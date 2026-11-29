@@ -163,6 +163,61 @@ test("the keys turn the page of a book that was just opened", async ({ page }) =
   await turn(page, "PageUp", 1);
 });
 
+test("the edges of the page and the keyboard turn it, and the progress line follows", async ({
+  page,
+}) => {
+  await openSample(page);
+  const line = page.locator("app-epub .progress");
+  await expect(line).toContainText("Chapter 1");
+  await expect(line).toContainText("%");
+  const start = await line.textContent();
+  const previous = page.getByRole("button", { name: "Previous page" });
+  const next = page.getByRole("button", { name: "Next page" });
+
+  // The zones lie over the edges of the stage.
+  const stage = (await page.locator("app-epub .stage").boundingBox())!;
+  const left = (await previous.boundingBox())!;
+  const right = (await next.boundingBox())!;
+  expect(left.x).toBeCloseTo(stage.x, 0);
+  expect(right.x + right.width).toBeCloseTo(stage.x + stage.width, 0);
+  expect(left.height).toBeCloseTo(stage.height, 0);
+  await expect(next.locator("svg")).toHaveCSS("opacity", "0");
+  await next.hover();
+  await expect(next.locator("svg")).toHaveCSS("opacity", "1");
+  await expect(next).toHaveCSS("cursor", "pointer");
+
+  // foliate-js drops a turn for a moment after the last one: the click is made again then.
+  const expectChapter = async (turnPage: () => Promise<void>, n: number) =>
+    expect(async () => {
+      await turnPage();
+      await expect(line).toContainText(`Chapter ${n}`, { timeout: 1_000 });
+    }).toPass();
+  await expectChapter(() => next.click(), 2);
+  expect(await line.textContent()).not.toBe(start);
+  await expectChapter(() => previous.click(), 1);
+  await expectChapter(() => next.press("Enter"), 2);
+  await expectChapter(() => previous.press("Space"), 1);
+
+  await page.getByRole("button", { name: "Scrolled" }).click();
+  await expect(next).toHaveCount(0);
+  await expect(previous).toHaveCount(0);
+  await expect(line).toContainText("%");
+});
+
+test("the zones do not cover the text of the book", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await openLong(page);
+  await expect(async () => {
+    const zone = (await page.getByRole("button", { name: "Next page" }).boundingBox())!;
+    const found = await columns(page);
+    expect(found.length).toBeGreaterThan(0);
+    for (const column of found) {
+      expect(column.left).toBeGreaterThanOrEqual(zone.width);
+      expect(column.right).toBeLessThanOrEqual(column.stage - zone.width);
+    }
+  }).toPass();
+});
+
 test("the keys turn the page after a click into the text", async ({ page }) => {
   await openSample(page);
   await turn(page, "ArrowRight", 2);

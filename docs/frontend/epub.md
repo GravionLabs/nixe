@@ -9,7 +9,7 @@ A book opens as a tab with the view `epub` (ADR [0009](../adr/0009-epub-reader-f
 | `core/epub/epub.service.ts` | `load(path)` reads the bytes with the Rust command `read_epub` (vault or open roots only) and parses them with foliate-js `makeBook`. It also keeps the reading mode (`paginated` or `scrolled`) in `localStorage` and the reading position (see below). |
 | `core/epub/epub.ts` | The book type, the title of a book and the table of contents as a tree (`tocTree`, `visibleToc`, `tocPath`). |
 | `TabsService.openEpub(path)` | Reads the book first (a book that cannot be read opens no tab), then opens a tab with the view `epub`; the tab that shows the book already is focused. The tab title is the book title. The tab is not stored with the layout. |
-| `features/epub/` | `EpubComponent`: the header (see below), the table of contents, the `<foliate-view>` and the page buttons. |
+| `features/epub/` | `EpubComponent`: the header (see below), the table of contents, the `<foliate-view>`, the turn zones and the progress line. |
 
 ## Header
 
@@ -100,6 +100,13 @@ The CSS is inline style, allowed by `style-src 'unsafe-inline'`; the stylesheets
 - **Clipping:** the chapter frame is wider than the stage in paged mode. The stage clips it (`overflow: hidden`, `contain: strict`) and has the background of a note, so nothing of the book shows outside and nothing behind it shows inside. Text of another view at the right edge of the reader (#622) was not reproduced in Chromium; check by hand on WebKitGTK when the reader changes.
 
 Specs: `core/epub/epub.spec.ts`, `features/epub/epub.component.spec.ts` and `e2e/epub.e2e.ts` (with `fixtures/books/long.epub`: the columns at two widths, the position after a resize).
+
+## Turning pages and progress
+
+- **Turn zones (paged mode only):** two zones over the left and right edge of the stage turn the page back and forward. They are icon buttons of the page, outside the chapter frame, so no event of the frame is needed. The arrow shows on hover and keyboard focus, the cursor is a pointer. They are reached with Tab and named *Previous page* and *Next page* (also the tooltip). They are `--h-space-8` wide, which stays in the margin beside the text. Scrolled mode has none.
+- **Progress line:** under the book, in both modes: the label of the current chapter (as in the header) and the progress through the whole book in percent (`fraction` of the `relocate` event: the share of the book up to the end of the visible page, by the size of the chapters; rounded), muted, in the font size of the status bar. It is empty until the first position.
+- A seek bar to jump to a position does not exist.
+- Specs: `features/epub/epub.component.spec.ts`, `e2e/epub.e2e.ts`.
 
 ## Keys
 
