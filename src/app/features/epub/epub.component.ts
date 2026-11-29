@@ -51,6 +51,7 @@ export class EpubComponent implements OnDestroy {
   /** The position of the visible text, to stay on it when the styles change. */
   private cfi: string | null = null;
   private css = "";
+  private readonly styles = new MutationObserver(() => void this.restyle());
 
   constructor() {
     // After the render: the stage is part of the template.
@@ -71,20 +72,42 @@ export class EpubComponent implements OnDestroy {
     });
     // The theme and the zoom of the app restyle the open book; the position stays.
     effect(() => {
-      this.css = bookCss(this.settings.dark(), this.settings.zoom());
+      this.settings.dark();
+      this.settings.zoom();
       untracked(() => void this.restyle());
     });
+    // A theme, a snippet and the accent color are `<style>` elements of the head, dark and light is
+    // a class of <html>: the colors are read again when the document has them.
+    this.styles.observe(document.head, { childList: true, characterData: true, subtree: true });
+    this.styles.observe(document.documentElement, { attributes: true });
   }
 
   ngOnDestroy(): void {
+    this.styles.disconnect();
     this.generation++;
     this.unmount();
   }
 
+  /** The CSS of the book from the values of the theme tokens on this element. */
+  private buildCss(): string {
+    const style = getComputedStyle(this.host.nativeElement);
+    const colors = {
+      background: style.getPropertyValue("--h-content-background"),
+      text: style.getPropertyValue("--h-text-color"),
+      link: style.getPropertyValue("--nixe-link-color"),
+      selection: style.getPropertyValue("--nixe-selection-background"),
+    };
+    return bookCss(colors, this.settings.dark(), this.settings.zoom());
+  }
+
   private async restyle(): Promise<void> {
+    const css = this.buildCss();
+    // Most changes of the document leave the book as it is.
+    if (css === this.css) return;
+    this.css = css;
     const view = this.view;
     if (!view?.renderer?.setStyles) return;
-    view.renderer.setStyles(this.css);
+    view.renderer.setStyles(css);
     // The text reflows with the size: go back to the text that was in view.
     const cfi = this.cfi;
     if (cfi === null) return;
@@ -156,6 +179,7 @@ export class EpubComponent implements OnDestroy {
       await view.open(book);
       if (run !== this.generation) return;
       view.renderer.setAttribute("flow", this.epub.flow());
+      this.css = this.buildCss();
       view.renderer.setStyles?.(this.css);
       const last = await this.epub.position(path);
       if (run !== this.generation) return;

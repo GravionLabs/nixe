@@ -47,14 +47,47 @@ describe("flattenToc", () => {
 });
 
 describe("bookCss", () => {
-  it("sets the colors of the light and the dark theme", () => {
-    expect(bookCss(false, 100)).toContain("color-scheme: light");
-    expect(bookCss(true, 100)).toContain("color-scheme: dark");
-    expect(bookCss(true, 100)).not.toBe(bookCss(false, 100));
+  const tokens = {
+    background: " #fffdf7",
+    text: "#222222",
+    link: "#aa0000",
+    selection: "color-mix(in srgb, #aa0000 30%, transparent)",
+  };
+  const none = { background: "", text: "", link: "", selection: "" };
+
+  it("takes the colors of the theme tokens", () => {
+    const css = bookCss(tokens, false, 100);
+
+    expect(css).toContain("html { color-scheme: light; background: #fffdf7; color: #222222;");
+    expect(css).toContain("body { background: #fffdf7; color: #222222; }");
+    expect(css).toContain("--theme-bg-color: #fffdf7;");
+    expect(css).toContain("a:link, a:visited { color: #aa0000; }");
+    expect(css).toContain(
+      "::selection { background: color-mix(in srgb, #aa0000 30%, transparent); }",
+    );
+  });
+
+  it("falls back to the colors of the light and the dark theme for an empty value", () => {
+    const light = bookCss(none, false, 100);
+    const dark = bookCss(none, true, 100);
+
+    expect(light).toContain("color-scheme: light; background: #ffffff; color: #1f2328;");
+    expect(light).toContain("color: #0b57d0");
+    expect(light).toContain("::selection { background: rgb(11 87 208 / 30%); }");
+    expect(dark).toContain("color-scheme: dark; background: #1e1f22; color: #dfe1e5;");
+    expect(dark).toContain("color: #8ab4f8");
+    expect(dark).toContain("::selection { background: rgb(138 180 248 / 30%); }");
+  });
+
+  it("falls back for the empty value only", () => {
+    const css = bookCss({ ...tokens, link: "  " }, true, 100);
+
+    expect(css).toContain("background: #fffdf7");
+    expect(css).toContain("a:link, a:visited { color: #8ab4f8; }");
   });
 
   it("scales the text with the zoom", () => {
-    expect(bookCss(false, 100)).toContain("font-size: 100% !important");
-    expect(bookCss(false, 150)).toContain("font-size: 150% !important");
+    expect(bookCss(none, false, 100)).toContain("font-size: 100% !important");
+    expect(bookCss(none, false, 150)).toContain("font-size: 150% !important");
   });
 });

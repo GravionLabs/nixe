@@ -5,7 +5,7 @@ import { signal } from "@angular/core";
 import type { ComponentFixture } from "@angular/core/testing";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const view = vi.hoisted(() => ({
   open: vi.fn(),
@@ -62,6 +62,24 @@ async function sample(): Promise<EpubBook> {
   return { path: "/v/sample.epub", title: "Nixe Sample Book", book: await makeBook(file) };
 }
 
+/** The CSS of a book in a document without theme tokens. */
+function plainCss(dark: boolean, zoom: number): string {
+  return bookCss({ background: "", text: "", link: "", selection: "" }, dark, zoom);
+}
+
+/** A `<style>` of the head, as a theme, the snippets or the settings are applied. */
+function appStyle(css: string): HTMLStyleElement {
+  const el = document.createElement("style");
+  el.dataset["test"] = "";
+  el.textContent = css;
+  document.head.append(el);
+  return el;
+}
+
+function lastCss(): string {
+  return view.setStyles.mock.lastCall?.[0] as string;
+}
+
 async function settle(fixture: ComponentFixture<EpubComponent>): Promise<void> {
   for (let i = 0; i < 5; i++) {
     fixture.detectChanges();
@@ -81,6 +99,12 @@ describe("EpubComponent", () => {
 
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+  });
+
+  afterEach(() => {
+    for (const el of document.head.querySelectorAll("style[data-test]")) el.remove();
+    document.documentElement.removeAttribute("style");
+    document.documentElement.classList.remove("app-dark");
   });
 
   beforeEach(() => {
@@ -173,15 +197,87 @@ describe("EpubComponent", () => {
 
   it("styles the book with the theme and the zoom of the app", async () => {
     const { fixture } = await render(await sample());
-    expect(view.setStyles).toHaveBeenLastCalledWith(bookCss(false, 100));
+    expect(view.setStyles).toHaveBeenLastCalledWith(plainCss(false, 100));
 
     dark.set(true);
     await settle(fixture);
-    expect(view.setStyles).toHaveBeenLastCalledWith(bookCss(true, 100));
+    expect(view.setStyles).toHaveBeenLastCalledWith(plainCss(true, 100));
 
     zoom.set(150);
     await settle(fixture);
-    expect(view.setStyles).toHaveBeenLastCalledWith(bookCss(true, 150));
+    expect(view.setStyles).toHaveBeenLastCalledWith(plainCss(true, 150));
+  });
+
+  it("opens the book with the colors of the theme tokens", async () => {
+    appStyle(
+      ":root { --h-content-background: #fffdf7; --h-text-color: #222222; --nixe-link-color: #aa0000; --nixe-selection-background: #ffee00; }",
+    );
+
+    await render(await sample());
+
+    expect(lastCss()).toBe(
+      bookCss(
+        { background: "#fffdf7", text: "#222222", link: "#aa0000", selection: "#ffee00" },
+        false,
+        100,
+      ),
+    );
+  });
+
+  it("restyles the open book when a theme or a snippet changes, and stays on the position", async () => {
+    const { fixture, el } = await render(await sample());
+    el.querySelector("foliate-view")!.dispatchEvent(
+      new CustomEvent("relocate", { detail: { cfi: "epubcfi(/6/4)" } }),
+    );
+    view.goTo.mockClear();
+
+    const theme = appStyle(":root { --h-content-background: #101418; }");
+    await settle(fixture);
+    expect(lastCss()).toContain("background: #101418");
+
+    theme.textContent = ":root { --h-content-background: #202428; }";
+    await settle(fixture);
+    expect(lastCss()).toContain("background: #202428");
+
+    theme.remove();
+    await settle(fixture);
+    expect(lastCss()).toBe(plainCss(false, 100));
+
+    expect(view.goTo.mock.calls).toEqual(Array(3).fill(["epubcfi(/6/4)"]));
+    expect(view.open).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives an open book the new accent color", async () => {
+    const accent = appStyle(":root { --nixe-link-color: #aa0000; }");
+    const { fixture } = await render(await sample());
+
+    accent.textContent = ":root { --nixe-link-color: #00aa00; }";
+    await settle(fixture);
+
+    expect(lastCss()).toContain("a:link, a:visited { color: #00aa00; }");
+    expect(view.open).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the colors again when <html> changes", async () => {
+    appStyle(":root.app-dark { --h-text-color: #eeeeee; }");
+    const { fixture } = await render(await sample());
+
+    document.documentElement.classList.add("app-dark");
+    await settle(fixture);
+
+    expect(lastCss()).toContain("color: #eeeeee");
+  });
+
+  it("leaves the book alone when the document changes but its colors do not", async () => {
+    const { fixture } = await render(await sample());
+    view.setStyles.mockClear();
+    view.goTo.mockClear();
+
+    appStyle(".other { color: red; }");
+    await settle(fixture);
+
+    expect(view.setStyles).not.toHaveBeenCalled();
+    expect(view.goTo).not.toHaveBeenCalled();
   });
 
   it("stays on the position when the theme or the zoom changes", async () => {

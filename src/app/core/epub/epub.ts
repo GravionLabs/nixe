@@ -60,24 +60,53 @@ export function parsePosition(text: string | null, root: string, relPath: string
   }
 }
 
-/** The colors of the book in the light and the dark theme of the app. */
-const BOOK_COLORS = {
-  light: { background: "#ffffff", text: "#1f2328", link: "#0b57d0" },
-  dark: { background: "#1e1f22", text: "#dfe1e5", link: "#8ab4f8" },
-} as const;
+/** The colors of the book: the computed values of the theme tokens of the app (#620). */
+export interface BookColors {
+  /** `--h-content-background`, the background of a note. */
+  background: string;
+  /** `--h-text-color` */
+  text: string;
+  /** `--nixe-link-color` */
+  link: string;
+  /** `--nixe-selection-background` */
+  selection: string;
+}
+
+/** The colors for a token that has no value. */
+const BOOK_COLORS: Record<"light" | "dark", BookColors> = {
+  light: {
+    background: "#ffffff",
+    text: "#1f2328",
+    link: "#0b57d0",
+    selection: "rgb(11 87 208 / 30%)",
+  },
+  dark: {
+    background: "#1e1f22",
+    text: "#dfe1e5",
+    link: "#8ab4f8",
+    selection: "rgb(138 180 248 / 30%)",
+  },
+};
 
 /**
  * The CSS that the reader injects into every frame of the book (foliate-js `setStyles`): the colors
- * of the app theme and the app zoom as the size of the text (100 = the size of the book).
+ * of the app theme and the app zoom as the size of the text (100 = the size of the book). A frame
+ * cannot read the variables of the app, so the caller passes their values; an empty one takes the
+ * fallback of the light or dark scheme. `--theme-bg-color` is for foliate-js: it paints the pages
+ * of a paginated book with it instead of the background the chapter had when it loaded.
  * Inline style in a frame of a `blob:` URL falls under `style-src 'unsafe-inline'` of the app.
  */
-export function bookCss(dark: boolean, zoom: number): string {
-  const c = BOOK_COLORS[dark ? "dark" : "light"];
+export function bookCss(colors: BookColors, dark: boolean, zoom: number): string {
+  const fallback = BOOK_COLORS[dark ? "dark" : "light"];
+  const color = (name: keyof BookColors): string => colors[name].trim() || fallback[name];
+  const background = color("background");
+  const text = color("text");
   const size = Math.round(zoom);
   return `
-    html { color-scheme: ${dark ? "dark" : "light"}; background: ${c.background}; color: ${c.text}; }
-    body { background: ${c.background}; color: ${c.text}; }
-    a:link, a:visited { color: ${c.link}; }
+    html { color-scheme: ${dark ? "dark" : "light"}; background: ${background}; color: ${text}; --theme-bg-color: ${background}; }
+    body { background: ${background}; color: ${text}; }
+    a:link, a:visited { color: ${color("link")}; }
+    ::selection { background: ${color("selection")}; }
     html { font-size: ${size}% !important; }
     body, p, li, dd, dt, td, th, blockquote { font-size: inherit; }
   `;
