@@ -8,7 +8,7 @@
       [severity]="settings.epubTocVisible() ? 'primary' : 'secondary'"
       size="small"
       iconOnly
-      [hx-tooltip]="settings.epubTocVisible() ? 'Hide table of contents' : 'Show table of contents'"
+      hx-tooltip="Table of contents"
       aria-label="Table of contents"
       [attr.aria-pressed]="settings.epubTocVisible()"
       (click)="toggleToc()"

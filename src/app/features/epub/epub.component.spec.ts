@@ -4,7 +4,9 @@ import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import type { ComponentFixture } from "@angular/core/testing";
 import { TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { HxTooltip } from "@gravionlabs/helix-ui";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const view = vi.hoisted(() => ({
@@ -762,6 +764,8 @@ describe("EpubComponent", () => {
       const book = el.querySelector("foliate-view");
       expect(toggle(el).getAttribute("aria-pressed")).toBe("true");
       expect(toggle(el).getAttribute("aria-label")).toBe("Table of contents");
+      const tooltip = fixture.debugElement.query(By.css(".toc-toggle")).injector.get(HxTooltip);
+      expect(tooltip.text()).toBe("Table of contents");
 
       toggle(el).click();
       await settle(fixture);
@@ -770,6 +774,7 @@ describe("EpubComponent", () => {
       expect(toc(el)).toBeNull();
       expect(edge(el)).toBeNull();
       expect(toggle(el).getAttribute("aria-pressed")).toBe("false");
+      expect(tooltip.text()).toBe("Table of contents");
 
       el.querySelector("foliate-view")!.dispatchEvent(
         new CustomEvent("relocate", { detail: { tocItem: { href: "chapter2.xhtml" } } }),
