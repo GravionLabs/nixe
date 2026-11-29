@@ -1,0 +1,127 @@
+@let setting = item();
+<div class="token">
+  @if (setting.prompt(); as reason) {
+    <p class="notice" role="alert">
+      {{
+        reason === "failed"
+          ? "GitHub rejected the token. Enter a new one."
+          : "Enter a personal access token to reach GitHub."
+      }}
+      <button
+        hx-button
+        type="button"
+        variant="text"
+        severity="secondary"
+        size="small"
+        (click)="setting.cancelPrompt()"
+      >
+        Cancel
+      </button>
+    </p>
+  }
+  <div class="token-state">
+    <span class="readonly">{{
+      setting.stored() ? "Token stored in the system keychain" : "No token stored"
+    }}</span>
+    @if (setting.stored()) {
+      <span class="actions">
+        <button
+          hx-button
+          type="button"
+          variant="text"
+          severity="secondary"
+          size="small"
+          (click)="tokenEditing.set(true)"
+        >
+          Replace
+        </button>
+        <button
+          hx-button
+          type="button"
+          variant="text"
+          severity="secondary"
+          size="small"
+          (click)="deleteToken()"
+        >
+          Delete token
+        </button>
+      </span>
+    }
+  </div>
+  @if (setting.gh; as gh) {
+    @if (gh.available()) {
+      <div class="token-signin">
+        @for (host of gh.hosts(); track host) {
+          <button hx-button type="button" [disabled]="gh.busy()" (click)="gh.signIn(host)">
+            {{
+              host === "github.com" ? "Sign in with GitHub (gh)" : "Sign in to " + host + " (gh)"
+            }}
+          </button>
+        }
+      </div>
+      @if (gh.busy()) {
+        <p class="notice">
+          @if (gh.code(); as code) {
+            Enter this code in the browser: <strong>{{ code }}</strong>
+          } @else {
+            Waiting for the GitHub CLI…
+          }
+          <button
+            hx-button
+            type="button"
+            variant="text"
+            severity="secondary"
+            size="small"
+            (click)="gh.cancel()"
+          >
+            Cancel
+          </button>
+        </p>
+      }
+      @if (gh.notice(); as ghNotice) {
+        <p class="notice" role="status">{{ ghNotice }}</p>
+      }
+      @if (gh.error(); as ghError) {
+        <p class="notice" role="alert">{{ ghError }}</p>
+      }
+    }
+  }
+  @if (showTokenInput()) {
+    <div class="token-manual">
+      <input
+        class="grow"
+        #token
+        hx-input
+        type="password"
+        autocomplete="off"
+        placeholder="Personal access token"
+        [id]="'setting-' + setting.id"
+      />
+      <button
+        hx-button
+        type="button"
+        variant="outlined"
+        severity="secondary"
+        (click)="saveToken(token)"
+      >
+        {{ setting.stored() ? "Replace token" : "Save token" }}
+      </button>
+    </div>
+  } @else if (!setting.stored()) {
+    <span class="actions">
+      <button
+        hx-button
+        type="button"
+        variant="text"
+        severity="secondary"
+        size="small"
+        (click)="tokenEditing.set(true)"
+      >
+        Use a personal access token instead
+      </button>
+    </span>
+  }
+  @if (tokenError(); as error) {
+    <p class="notice" role="alert">{{ error }}</p>
+  }
+</div>

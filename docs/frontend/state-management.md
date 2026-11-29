@@ -165,6 +165,11 @@ is watched for external changes; the watcher event goes to every tab showing tha
 - **Sections.** `SettingsRegistry.register()` adds a section (`id`, `title`, `order`, `items()`); the
   built-in ones (General, Editor, Files and links, Appearance, Git, Shortcuts) are in
   `builtin-sections.ts`. Features and plugins register theirs the same way.
+- **Rows with their own component (#729).** The kinds `shortcut`, `token` and `locations` are rendered
+  by `ShortcutSettingComponent`, `GitTokenSettingComponent` and `LocationsSettingComponent`
+  (`features/settings/`). Each takes its row as the input `item`, typed in `setting-rows.ts` without
+  the `SettingItem` union, and keeps its own state (token field, location form) as long as the row is
+  shown; a shortcut row cancels its recording and drops its unsaved shortcut when it goes.
 - **Obsidian settings** (new-note folder, attachment folder, link format, templates, daily notes) are
   read from `.nixe/config.json`, else `.obsidian/`, by `obsidian_settings` and shown read-only with their source file.
 - **Apply at once.** Items read and write the `SettingsService` signals, so changes need no restart.

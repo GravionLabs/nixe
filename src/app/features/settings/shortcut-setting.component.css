@@ -1,0 +1,34 @@
+/* No box of its own: the content stays a direct part of the control column of the page. */
+:host {
+  display: contents;
+}
+
+/* Key chips of the shortcuts. */
+.key {
+  min-width: 90px;
+  justify-content: center;
+}
+
+span.key {
+  padding: 3px var(--h-space-2);
+  border: 1px solid var(--h-content-border-color);
+  border-radius: 4px;
+  text-align: center;
+}
+
+.actions {
+  display: flex;
+  gap: 6px;
+}
+
+.hint,
+.conflict {
+  font-size: var(--h-font-size-xs);
+  color: var(--h-text-muted-color);
+}
+
+.conflict {
+  max-width: 260px;
+  color: var(--nixe-danger-color);
+  text-align: right;
+}

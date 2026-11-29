@@ -1,0 +1,86 @@
+/* No box of its own: the content stays a direct part of the control column of the page. */
+:host {
+  display: contents;
+}
+
+.actions {
+  display: flex;
+  gap: 6px;
+}
+
+.readonly {
+  text-align: right;
+}
+
+/* Right-aligned in the control column, like the controls of the other rows (#722). */
+.token {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--h-space-2);
+  width: 100%;
+  max-width: var(--settings-control-width);
+  min-width: 0;
+  text-align: right;
+}
+
+.token > * {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.token-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: var(--h-space-1) var(--h-space-3);
+}
+
+.token-signin {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--h-space-2);
+}
+
+.token .actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.token-manual {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  width: 100%;
+}
+
+.token-manual > .grow {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+
+.token .notice {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Too narrow for two columns: the page stacks the control below its label. */
+@container (max-width: 440px) {
+  .token,
+  .token .readonly {
+    text-align: left;
+  }
+
+  .token-signin {
+    align-items: flex-start;
+  }
+
+  .token-state,
+  .token-manual,
+  .token .actions {
+    justify-content: flex-start;
+  }
+}
