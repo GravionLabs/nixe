@@ -91,6 +91,18 @@ describe("DemoVault", () => {
     expect(v.listFolders(`${v.root}/Links`)).not.toContain(".archive");
   });
 
+  it("saves a link note once and finds it again", () => {
+    const v = vault();
+    const first = v.clipLink("https://example.com/new", "Links/Recipes", ["food"], "Soup");
+    expect(first).toEqual({ path: `${v.root}/Links/Recipes/example.com-new.md`, created: true });
+    expect(v.clipLink("https://example.com/new", "Links", [], null)).toEqual({
+      path: first.path,
+      created: false,
+    });
+    const row = v.baseQuery(JSON.stringify(linksBase), null, null).rows[0]!;
+    expect(row.path).toBe("Links/Recipes/example.com-new.md");
+  });
+
   it("answers the base of the Links view with the link notes only", () => {
     const v = vault();
     v.write(

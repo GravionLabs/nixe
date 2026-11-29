@@ -109,6 +109,7 @@ pub fn import(
             status: entry.read.then(|| "read".to_string()),
             offline,
             description: entry.description.clone(),
+            own_description: None,
             note: entry.note.clone(),
         };
         let mut result = clip_with(root, app_data, request(!fetch), now, fetcher);

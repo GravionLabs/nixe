@@ -191,6 +191,17 @@ export function createNixeDemo(): NixeDemo {
       created: true,
       warning: null,
     }),
+    // The demo has no network: the page is made up from its address.
+    clip_link: (a) => {
+      const saved = vault.clipLink(
+        str(a, "url"),
+        str(a, "folder"),
+        strings(a, "tags"),
+        strOrNull(a, "description"),
+      );
+      if (saved.created) backend.emit("vault-changed", [{ path: saved.path, kind: "create" }]);
+      return { ...saved, warning: null, fetchError: null };
+    },
     capture_hide: () => null,
     capture_apply: () => null,
     capture_link_title: () => null,

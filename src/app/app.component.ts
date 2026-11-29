@@ -72,7 +72,11 @@ import { ComposerComponent } from "./features/composer/composer.component";
 import { SidebarComponent } from "./features/sidebar/sidebar.component";
 import { CloneComponent } from "./features/clone/clone.component";
 import { FolderRoleComponent } from "./features/folder-role/folder-role.component";
+import { LinksViewService } from "./features/links/links-view.service";
+import { newLinkCommand } from "./features/links/new-link.command";
+import { NewLinkComponent } from "./features/links/new-link.component";
 import { FolderRolesService } from "./core/workspace/folder-roles.service";
+import { NewLinkService } from "./core/links/new-link.service";
 import { VaultSkillsService } from "./core/workspace/vault-skills.service";
 import { ConflictBarComponent } from "./features/conflict-bar/conflict-bar.component";
 import { GitComponent } from "./features/git/git.component";
@@ -107,6 +111,7 @@ import { NavIconDirective } from "./nav-icon.directive";
     RelatedComponent,
     CloneComponent,
     FolderRoleComponent,
+    NewLinkComponent,
     ConflictBarComponent,
     GitComponent,
     HistoryComponent,
@@ -147,6 +152,8 @@ export class AppComponent {
   protected readonly git = inject(GitService);
   protected readonly cloneVault = inject(CloneService);
   protected readonly folderRoles = inject(FolderRolesService);
+  protected readonly newLink = inject(NewLinkService);
+  private readonly linksView = inject(LinksViewService);
   private readonly autoSync = inject(AutoSyncService);
   protected readonly updater = inject(HxUpdateService);
   protected readonly switcher = inject(SwitcherService);
@@ -477,6 +484,7 @@ export class AppComponent {
         run: () =>
           this.run(async () => void (await this.ops.createFolder(this.workspace.root() as string))),
       },
+      newLinkCommand(this.newLink, this.linksView, inVault),
       ...TREE_SORTS.map((sort) => ({
         id: `sort-file-tree-${sort}`,
         group: "File" as const,

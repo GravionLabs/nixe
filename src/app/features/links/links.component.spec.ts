@@ -18,6 +18,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import type { BaseResult, IndexStatus } from "../../core/file/backend";
 import { IndexService } from "../../core/index/index.service";
 import { SearchService } from "../../core/index/search.service";
+import { NewLinkService } from "../../core/links/new-link.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { ShellService } from "../../core/shell/shell.service";
 import { TabsService } from "../../core/tabs/tabs.service";
@@ -250,6 +251,20 @@ describe("LinksComponent", () => {
     await settle();
     expect(heading()).toBe("Links");
     expect(titles()).toEqual(["One", "Two"]);
+  });
+
+  it("opens the dialog New link with the chosen collection from the navigation", async () => {
+    const { el, entry, settle } = await shown();
+    const dialog = () => TestBed.inject(NewLinkService).dialog();
+    const press = () =>
+      el.querySelector<HTMLButtonElement>("app-links-navigation .new-link")!.click();
+    press();
+    expect(dialog()).toEqual({ folder: "Links" });
+    TestBed.inject(NewLinkService).close();
+    entry("collection", "Recipes").click();
+    await settle();
+    press();
+    expect(dialog()).toEqual({ folder: "Links/Recipes" });
   });
 
   it("ignores a chosen collection that is gone", async () => {

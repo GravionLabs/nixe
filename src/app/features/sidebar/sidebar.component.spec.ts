@@ -11,6 +11,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(), open: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn() }));
 
 import { BookmarksService } from "../../core/bookmarks/bookmarks.service";
+import { NewLinkService } from "../../core/links/new-link.service";
 import { DocumentService } from "../../core/file/document.service";
 import { GitService } from "../../core/git/git.service";
 import { ShortcutService } from "../../core/commands/shortcut.service";
@@ -84,6 +85,7 @@ describe("SidebarComponent tree", () => {
         : null,
     ),
     tooltip: (r: { role: string }) => `Folder role: ${r.role}`,
+    roles: signal<{ role: string; path: string }[]>([]),
     relative: (path: string) => path.slice(3),
     openDialog: vi.fn(),
     remove: vi.fn(),
@@ -153,6 +155,20 @@ describe("SidebarComponent tree", () => {
     });
     sidebar = TestBed.runInInjectionContext(() => new SidebarComponent()) as SidebarComponent &
       Record<string, any>;
+  });
+
+  it("offers New link here on the links folder and below, and opens the dialog there", () => {
+    const entry = (n: TreeNode) => {
+      sidebar.menu.set({ node: n });
+      return sidebar.menuItems().find((i: { label?: string }) => i.label === "New link here");
+    };
+    expect(entry(node("alpha", "dir"))).toBeUndefined();
+    expect(entry(node("Links2", "dir"))).toBeUndefined();
+    expect(entry(node("Links/.archive", "dir", 1))).toBeUndefined();
+    expect(entry(node("Links/note.md", "file", 1))).toBeUndefined();
+    expect(entry(node("Links", "dir"))).toBeDefined();
+    entry(node("Links/Recipes", "dir", 1)).command();
+    expect(TestBed.inject(NewLinkService).dialog()).toEqual({ folder: "Links/Recipes" });
   });
 
   const focusedPath = () => (document.activeElement as HTMLElement | null)?.dataset["path"];
