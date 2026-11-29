@@ -16,7 +16,7 @@ Binding for every UI change. Read the base guide named above first (`pnpm instal
 
 - A widget of the live preview takes the background and text size of the note around it.
 - The reading view takes its width and padding from `--nixe-content-width` and `--nixe-content-padding-*`.
-- The EPUB reader follows the app's light or dark scheme and zoom through `bookCss` ([epub.md](frontend/epub.md)).
+- The EPUB reader follows the app's theme colors, light or dark scheme and zoom through `bookCss` ([epub.md](frontend/epub.md)).
 - A change made in the properties UI keeps key order, comments and the formatting of the other frontmatter keys.
 
 ## Panel layout

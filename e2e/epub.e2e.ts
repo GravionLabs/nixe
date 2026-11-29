@@ -138,3 +138,64 @@ test("the book follows the theme and the zoom of the app and keeps its place", a
     "location",
   );
 });
+
+test("a custom theme and the accent color reach the open book, which keeps its place", async ({
+  page,
+}) => {
+  await ready(page);
+  await openBook(page, BOOK);
+  const toc = page.getByRole("navigation", { name: "Table of contents" });
+  await bookFrame(page, "This is chapter 1");
+  await toc.getByRole("button", { name: "Chapter 2" }).click();
+  const frame = await bookFrame(page, "This is chapter 2");
+  const colors = () =>
+    frame.evaluate(() => {
+      const link = document.body.appendChild(document.createElement("a"));
+      link.href = "#";
+      const result = {
+        background: getComputedStyle(document.documentElement).backgroundColor,
+        link: getComputedStyle(link).color,
+        selection: getComputedStyle(document.body, "::selection").backgroundColor,
+      };
+      link.remove();
+      return result;
+    });
+
+  // Without a theme: the background of the app and its notes, in the light and the dark project.
+  const app = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await expect.poll(async () => (await colors()).background).toBe(app);
+
+  // As `AppearanceService` applies a theme and then the accent color of the settings.
+  await page.evaluate(() => {
+    const style = document.head.appendChild(document.createElement("style"));
+    style.textContent =
+      ":root, :root.app-dark { --h-content-background: #102030; --nixe-accent: #ff8800; --nixe-selection-background: #305070; }";
+  });
+
+  await expect.poll(colors).toEqual({
+    background: "rgb(16, 32, 48)",
+    link: "rgb(255, 136, 0)",
+    selection: "rgb(48, 80, 112)",
+  });
+  await expect(toc.getByRole("button", { name: "Chapter 2" })).toHaveAttribute(
+    "aria-current",
+    "location",
+  );
+  // The margin around the chapter frame is painted by foliate-js, outside of the frame.
+  const stage = (await page.locator("app-epub .stage").boundingBox())!;
+  await expect
+    .poll(async () => {
+      const png = await page.screenshot({
+        clip: { x: stage.x + 4, y: stage.y + 4, width: 1, height: 1 },
+      });
+      return page.evaluate(async (data) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${data}`;
+        await image.decode();
+        const context = new OffscreenCanvas(1, 1).getContext("2d")!;
+        context.drawImage(image, 0, 0);
+        return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3));
+      }, png.toString("base64"));
+    })
+    .toEqual([16, 32, 48]);
+});

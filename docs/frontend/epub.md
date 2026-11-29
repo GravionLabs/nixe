@@ -42,7 +42,22 @@ The CFI of the visible text is saved per book and restored when the book opens a
 
 ## Theme and zoom
 
-The book follows the app: `bookCss(dark, zoom)` (`core/epub/epub.ts`) builds the CSS (page and text colors, link color, `color-scheme`, and the font size as `zoom` percent of the size of the book) and `EpubComponent` hands it to foliate-js (`renderer.setStyles`), which injects it as a `<style>` into every chapter frame. An effect on `SettingsService.dark()` and `zoom()` sets it again when either changes, then goes back to the last position (`goTo` with the CFI of the visible text), so the reader stays on the text it read although the pages reflow. The CSS is inline style, allowed by `style-src 'unsafe-inline'`; the stylesheets of a book stay blocked (no `blob:` in `style-src`). Specs: `core/epub/epub.spec.ts`, `features/epub/epub.component.spec.ts` and `e2e/epub.e2e.ts`; the picture is `epub-reader` of `pnpm screenshots`.
+The book follows the app: `bookCss(colors, dark, zoom)` (`core/epub/epub.ts`, no DOM) builds the CSS (page, text, link and selection colors, `color-scheme`, and the font size as `zoom` percent of the size of the book) and `EpubComponent` hands it to foliate-js (`renderer.setStyles`), which injects it as a `<style>` into every chapter frame.
+
+**Colors.** A chapter frame cannot read the CSS variables of the app, so `EpubComponent` reads their computed values on its host element (`getComputedStyle`) and passes them on. A custom theme, a snippet and the accent color ([theming.md](../theming.md)) therefore reach the book too.
+
+| Token | In the book | Fallback for an empty value, light / dark (`BOOK_COLORS`) |
+|---|---|---|
+| `--h-content-background` | Background, as of a note | `#ffffff` / `#1e1f22` |
+| `--h-text-color` | Text | `#1f2328` / `#dfe1e5` |
+| `--nixe-link-color` | Links | `#0b57d0` / `#8ab4f8` |
+| `--nixe-selection-background` | Selected text | the fallback link color at 30% |
+
+In paged mode foliate-js paints the margins around the frame itself, with the background a chapter had when it loaded; the CSS sets `--theme-bg-color`, which foliate-js takes instead.
+
+**Restyle.** An effect on `SettingsService.dark()` and `zoom()` and a `MutationObserver` on the document head (the `<style>` elements of theme, snippets and settings) and on the attributes of `<html>` (`.app-dark`) build the CSS again. Only a CSS that differs is set; then the reader goes back to the last position (`goTo` with the CFI of the visible text), so it stays on the text it read although the pages reflow.
+
+The CSS is inline style, allowed by `style-src 'unsafe-inline'`; the stylesheets of a book stay blocked (no `blob:` in `style-src`). Specs: `core/epub/epub.spec.ts`, `features/epub/epub.component.spec.ts` and `e2e/epub.e2e.ts`; the picture is `epub-reader` of `pnpm screenshots`.
 
 ## Keys
 
