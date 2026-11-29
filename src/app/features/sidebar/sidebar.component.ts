@@ -133,6 +133,10 @@ export class SidebarComponent {
           ]
         : []),
       { label: this.revealLabel, command: () => void this.reveal(node) },
+      {
+        label: `${this.settings.treeShowAll() ? "✓ " : ""}Show all files`,
+        command: () => void this.attempt(() => this.workspace.toggleShowAll()),
+      },
     ];
   });
   /** Whether the filter field was asked for with the button; not stored, so it starts hidden. */

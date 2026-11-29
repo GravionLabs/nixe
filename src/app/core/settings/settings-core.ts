@@ -115,6 +115,10 @@ export interface StoredSettings {
   treeSort: TreeSort;
   /** The file tree shows the Git status of the notes (#248). */
   treeGitStatus: boolean;
+  /** File name globs the file tree leaves out (#676). */
+  treeHidden: string[];
+  /** The file tree shows the files `treeHidden` names too. */
+  treeShowAll: boolean;
   /** Shortcut of a command id that differs from its default; "" means removed. */
   shortcuts: Record<string, string>;
   /** Global shortcut (Tauri accelerator) that opens the capture window; "" turns capture off (#118). */
@@ -187,6 +191,8 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   ),
   treeSort: "name-asc",
   treeGitStatus: true,
+  treeHidden: ["CLAUDE.md", "AGENTS.md", "GEMINI.md"],
+  treeShowAll: false,
   shortcuts: {},
   captureShortcut: "",
   captureTarget: "daily",
@@ -267,6 +273,9 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
     textSize: sanitizeTextSize(o["textSize"], d.textSize),
     treeSort: sanitizeTreeSort(o["treeSort"]),
     treeGitStatus: o["treeGitStatus"] !== false,
+    // An empty list is a choice (hide nothing); anything that is no list gets the default.
+    treeHidden: Array.isArray(o["treeHidden"]) ? sanitizeNames(o["treeHidden"]) : [...d.treeHidden],
+    treeShowAll: o["treeShowAll"] === true,
     shortcuts: sanitizeShortcuts(o["shortcuts"]),
     captureShortcut: text(o["captureShortcut"], d.captureShortcut).trim(),
     captureTarget: o["captureTarget"] === "inbox" ? "inbox" : "daily",

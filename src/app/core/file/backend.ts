@@ -715,7 +715,9 @@ export const backend = {
   /** Whether anything is at `path`, also what the file tree hides. */
   pathExists: (path: string) => invoke<boolean>("path_exists", { path }),
   isDir: (path: string) => invoke<boolean>("is_dir", { path }),
-  listDir: (path: string) => invoke<DirEntry[]>("list_dir", { path }),
+  /** One folder level; without `filter` no file is left out by its name. */
+  listDir: (path: string, filter?: { hidden: string[]; showAll: boolean }) =>
+    invoke<DirEntry[]>("list_dir", { path, ...filter }),
   findWikiRoot: (path: string) => invoke<string>("find_wiki_root", { path }),
   findVaultRoot: (path: string) => invoke<string>("find_vault_root", { path }),
   listVaultFiles: (root: string) => invoke<string[]>("list_vault_files", { root }),

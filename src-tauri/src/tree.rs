@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use globset::{Glob, GlobSet, GlobSetBuilder};
 use serde::Serialize;
 
 const MARKDOWN_EXTENSIONS: &[&str] = &["md", "markdown", "mdown", "mkd", "mdx"];
@@ -57,12 +58,22 @@ fn is_listed(path: &Path) -> bool {
     is_markdown(path) || is_book(path) || is_base(path)
 }
 
+/// The file name globs the tree hides, e.g. the instruction files of coding agents. A pattern that
+/// is no valid glob is left out, so a typo never breaks the listing.
+fn hidden_set(patterns: &[String]) -> GlobSet {
+    let mut set = GlobSetBuilder::new();
+    for glob in patterns.iter().filter_map(|p| Glob::new(p).ok()) {
+        set.add(glob);
+    }
+    set.build().unwrap_or_else(|_| GlobSet::empty())
+}
+
 fn is_visible_dir(name: &str) -> bool {
     !name.starts_with('.') && !SKIPPED_DIRS.contains(&name)
 }
 
 /// True if `dir` (recursively) contains a file the tree shows.
-fn contains_markdown(dir: &Path, budget: &mut usize) -> bool {
+fn contains_markdown(dir: &Path, hidden: &GlobSet, budget: &mut usize) -> bool {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return false;
     };
@@ -78,18 +89,26 @@ fn contains_markdown(dir: &Path, budget: &mut usize) -> bool {
             if is_visible_dir(&name) {
                 subdirs.push(path);
             }
-        } else if is_listed(&path) {
+        } else if is_listed(&path) && !hidden.is_match(&name) {
             return true;
         }
     }
-    subdirs.iter().any(|d| contains_markdown(d, budget))
+    subdirs.iter().any(|d| contains_markdown(d, hidden, budget))
 }
 
 /// Folders (that contain a listed file), markdown files, `.epub` books and `.base` files of `dir`.
 ///
+/// Unless `show_all` is set, files whose name matches a glob of `hidden` are left out, and so are
+/// folders that hold nothing else.
+///
 /// Sorted like the Azure DevOps wiki: names listed in `.order` first (in that
 /// order), then the rest with folders before files, alphabetically.
-pub fn list_dir(dir: &Path) -> Result<Vec<DirEntry>, String> {
+pub fn list_dir(dir: &Path, hidden: &[String], show_all: bool) -> Result<Vec<DirEntry>, String> {
+    let hidden = if show_all {
+        GlobSet::empty()
+    } else {
+        hidden_set(hidden)
+    };
     let order: Vec<String> = std::fs::read_to_string(dir.join(".order"))
         .map(|s| {
             s.lines()
@@ -106,9 +125,9 @@ pub fn list_dir(dir: &Path) -> Result<Vec<DirEntry>, String> {
         let is_dir = path.is_dir();
         let visible = if is_dir {
             let mut budget = SCAN_BUDGET;
-            is_visible_dir(&name) && contains_markdown(&path, &mut budget)
+            is_visible_dir(&name) && contains_markdown(&path, &hidden, &mut budget)
         } else {
-            !name.starts_with('.') && is_listed(&path)
+            !name.starts_with('.') && is_listed(&path) && !hidden.is_match(&name)
         };
         if visible {
             entries.push(DirEntry {
@@ -155,7 +174,7 @@ mod tests {
         fs::write(root.join("image.png"), "").unwrap();
         fs::write(root.join(".order"), "Home\nZeta\n").unwrap();
 
-        let names: Vec<String> = list_dir(&root)
+        let names: Vec<String> = list_dir(&root, &[], false)
             .unwrap()
             .into_iter()
             .map(|e| e.name)
@@ -167,7 +186,7 @@ mod tests {
     fn reports_the_modified_time_in_milliseconds() {
         let root = TestDir::new("nixe-tree-mtime-");
         fs::write(root.join("Note.md"), "").unwrap();
-        let entries = list_dir(&root).unwrap();
+        let entries = list_dir(&root, &[], false).unwrap();
         // After 2001-09-09 in milliseconds, so not seconds and not the 0 of an unknown time.
         assert!(entries[0].modified > 1_000_000_000_000);
     }
@@ -180,13 +199,13 @@ mod tests {
         fs::write(root.join("Shelf/Sub/Novel.EPUB"), "").unwrap();
         fs::write(root.join("Book.epub"), "").unwrap();
         fs::write(root.join("Pictures/a.png"), "").unwrap();
-        let names: Vec<String> = list_dir(&root)
+        let names: Vec<String> = list_dir(&root, &[], false)
             .unwrap()
             .into_iter()
             .map(|e| e.name)
             .collect();
         assert_eq!(names, ["Shelf", "Book.epub"]);
-        let inner: Vec<String> = list_dir(&root.join("Shelf/Sub"))
+        let inner: Vec<String> = list_dir(&root.join("Shelf/Sub"), &[], false)
             .unwrap()
             .into_iter()
             .map(|e| e.name)
@@ -202,10 +221,85 @@ mod tests {
         fs::write(root.join("Library.base"), "").unwrap();
         fs::write(root.join(".hidden.base"), "").unwrap();
         let names = |dir: &Path| -> Vec<String> {
-            list_dir(dir).unwrap().into_iter().map(|e| e.name).collect()
+            list_dir(dir, &[], false)
+                .unwrap()
+                .into_iter()
+                .map(|e| e.name)
+                .collect()
         };
         assert_eq!(names(&root), ["Tables", "Library.base"]);
         assert_eq!(names(&root.join("Tables")), ["Sub"]);
         assert_eq!(names(&root.join("Tables/Sub")), ["Reading.BASE"]);
+    }
+
+    const AGENT_FILES: &[&str] = &["CLAUDE.md", "AGENTS.md", "GEMINI.md"];
+
+    fn filtered(dir: &Path, hidden: &[&str], show_all: bool) -> Vec<String> {
+        let hidden: Vec<String> = hidden.iter().map(|p| p.to_string()).collect();
+        list_dir(dir, &hidden, show_all)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.name)
+            .collect()
+    }
+
+    fn agent_vault() -> TestDir {
+        let root = TestDir::new("nixe-tree-hidden-");
+        fs::create_dir_all(root.join("Project/Sub")).unwrap();
+        fs::create_dir_all(root.join("Agents")).unwrap();
+        for file in [
+            "Home.md",
+            "CLAUDE.md",
+            "AGENTS.md",
+            "Project/Plan.md",
+            "Project/GEMINI.md",
+            "Project/Sub/CLAUDE.md",
+            "Agents/AGENTS.md",
+        ] {
+            fs::write(root.join(file), "").unwrap();
+        }
+        root
+    }
+
+    #[test]
+    fn hides_matching_files_in_every_folder_and_folders_that_hold_nothing_else() {
+        let root = agent_vault();
+        assert_eq!(filtered(&root, AGENT_FILES, false), ["Project", "Home.md"]);
+        let project = root.join("Project");
+        assert_eq!(filtered(&project, AGENT_FILES, false), ["Plan.md"]);
+        assert!(filtered(&project.join("Sub"), AGENT_FILES, false).is_empty());
+    }
+
+    #[test]
+    fn show_all_lists_the_hidden_files_and_their_folders() {
+        let root = agent_vault();
+        assert_eq!(
+            filtered(&root, AGENT_FILES, true),
+            ["Agents", "Project", "AGENTS.md", "CLAUDE.md", "Home.md"]
+        );
+        assert_eq!(
+            filtered(&root.join("Project"), AGENT_FILES, true),
+            ["Sub", "GEMINI.md", "Plan.md"]
+        );
+    }
+
+    #[test]
+    fn matches_globs_against_the_file_name_and_skips_invalid_patterns() {
+        let root = agent_vault();
+        assert_eq!(
+            filtered(&root.join("Project"), &["[", "P*.md"], false),
+            ["Sub", "GEMINI.md"]
+        );
+        // The match is case-sensitive, and an empty list hides nothing.
+        assert_eq!(filtered(&root, &["claude.md"], false).len(), 5);
+        assert_eq!(filtered(&root, &[], false).len(), 5);
+    }
+
+    #[test]
+    fn show_all_keeps_dot_files_hidden() {
+        let root = TestDir::new("nixe-tree-dot-");
+        fs::write(root.join(".secret.md"), "").unwrap();
+        fs::write(root.join("Note.md"), "").unwrap();
+        assert_eq!(filtered(&root, &[], true), ["Note.md"]);
     }
 }

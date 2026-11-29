@@ -499,6 +499,13 @@ export class AppComponent {
         run: () => this.workspace.collapseAll(),
       },
       {
+        id: "toggle-show-all-files",
+        group: "File",
+        title: "Toggle show all files in the file tree",
+        when: inVault,
+        run: () => this.run(() => this.workspace.toggleShowAll()),
+      },
+      {
         id: "reload-file-tree",
         group: "File",
         title: "Reload file tree",

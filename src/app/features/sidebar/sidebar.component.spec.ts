@@ -69,11 +69,13 @@ describe("SidebarComponent tree", () => {
     revealRequest: signal(0),
     sort: signal(TREE_SORTS[0]),
     setSort: vi.fn(),
+    toggleShowAll: vi.fn(async () => {}),
   };
   const gitStatus = signal<{
     changes: { path: string; kind: string; untracked?: boolean }[];
   } | null>(null);
   const treeGitStatus = signal(true);
+  const treeShowAll = signal(false);
   const ops = { trash: vi.fn(), move: vi.fn() };
   const roles = {
     roleOf: vi.fn((path: string) =>
@@ -138,7 +140,7 @@ describe("SidebarComponent tree", () => {
         { provide: TabsService, useValue: tabs },
         { provide: BookmarksService, useValue: { relative: () => null, items: () => [] } },
         { provide: GitService, useValue: { status: gitStatus } },
-        { provide: SettingsService, useValue: { treeGitStatus } },
+        { provide: SettingsService, useValue: { treeGitStatus, treeShowAll } },
         {
           provide: ShortcutService,
           useValue: {
@@ -433,6 +435,7 @@ describe("SidebarComponent tree", () => {
         "Rename",
         "Delete",
         sidebar.revealLabel,
+        "Show all files",
       ]);
       sidebar.menu.set({ node: rows[0] });
       expect(labels(sidebar.menuItems())).toEqual([
@@ -443,6 +446,7 @@ describe("SidebarComponent tree", () => {
         "Rename",
         "Delete",
         sidebar.revealLabel,
+        "Show all files",
       ]);
     });
 
@@ -477,7 +481,12 @@ describe("SidebarComponent tree", () => {
 
     it("offers only the creating and revealing entries on the empty area", () => {
       sidebar.menu.set({ node: null });
-      expect(labels(sidebar.menuItems())).toEqual(["New note", "New folder", sidebar.revealLabel]);
+      expect(labels(sidebar.menuItems())).toEqual([
+        "New note",
+        "New folder",
+        sidebar.revealLabel,
+        "Show all files",
+      ]);
     });
 
     it("deletes the node of the menu even after the menu state is cleared", () => {
@@ -486,6 +495,18 @@ describe("SidebarComponent tree", () => {
       sidebar.menu.set(null);
       del.command({});
       expect(ops.trash).toHaveBeenCalled();
+    });
+
+    it("toggles the hidden files from the menu and marks the state (#676)", () => {
+      sidebar.menu.set({ node: null });
+      const entry = () =>
+        sidebar.menuItems().find((i: { label?: string }) => i.label?.endsWith("Show all files"));
+      expect(entry().label).toBe("Show all files");
+      entry().command();
+      expect(workspace.toggleShowAll).toHaveBeenCalledTimes(1);
+      treeShowAll.set(true);
+      expect(entry().label).toBe("✓ Show all files");
+      treeShowAll.set(false);
     });
 
     it("marks the current sort order and sets another one", () => {

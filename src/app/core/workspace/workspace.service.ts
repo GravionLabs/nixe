@@ -62,10 +62,43 @@ export class WorkspaceService {
         untracked(() => this.rememberState(root, note));
       }
     });
+    // The settings page and the toggle change what the tree hides; the tree follows.
+    effect(() => {
+      this.hiddenKey();
+      untracked(() => void this.applyHidden());
+    });
     window.addEventListener("pagehide", () => {
       const root = this.root();
       if (root) this.rememberState(root, this.noteIn(root));
     });
+  }
+
+  /** What the tree hides, as one comparable value. */
+  private readonly hiddenKey = computed(() =>
+    JSON.stringify(this.settings.treeShowAll() ? [] : this.settings.treeHidden()),
+  );
+  /** The value of `hiddenKey` the trees were last read for. */
+  private appliedHidden = this.hiddenKey();
+  private hiddenReload: Promise<unknown> = Promise.resolve();
+
+  /** Re-reads the trees when what they hide has changed; resolves when they show it. */
+  private applyHidden(): Promise<unknown> {
+    const key = this.hiddenKey();
+    if (key !== this.appliedHidden) {
+      this.appliedHidden = key;
+      this.hiddenReload = Promise.all([this.queueTreeReload(), this.reloadExtraRoots()]);
+    }
+    return this.hiddenReload;
+  }
+
+  /** Shows the files the tree hides, or hides them again; the choice is kept across restarts. */
+  async setShowAll(show: boolean): Promise<void> {
+    this.settings.treeShowAll.set(show);
+    await this.applyHidden();
+  }
+
+  toggleShowAll(): Promise<void> {
+    return this.setShowAll(!this.settings.treeShowAll());
   }
 
   /** Flattened list of visible rows (expanded folders only). */
@@ -245,6 +278,11 @@ export class WorkspaceService {
    */
   async onVaultChanged(changes: VaultChange[]): Promise<void> {
     if (!changes.some((c) => c.kind !== "modify")) return;
+    return this.queueTreeReload();
+  }
+
+  /** Re-reads the tree; a request during a running reload makes it run once more. */
+  private queueTreeReload(): Promise<void> {
     if (this.treeReload) {
       this.treeReloadAgain = true;
       return this.treeReload;
@@ -395,7 +433,25 @@ export class WorkspaceService {
     // A filter that hides the note would hide the reveal too.
     if (this.treeFilter() !== "") await this.setTreeFilter("");
     await this.reveal(current);
+    if (await this.isHiddenByName(current)) {
+      await this.setShowAll(true);
+      await this.reveal(current);
+    }
     this.revealRequest.update((n) => n + 1);
+  }
+
+  /** Whether the tree of the first root leaves `filePath` out because of its name. */
+  private async isHiddenByName(filePath: string): Promise<boolean> {
+    const root = this.root();
+    if (this.settings.treeShowAll() || !root || !filePath.startsWith(`${root}/`)) return false;
+    const dir = filePath.slice(0, filePath.lastIndexOf("/"));
+    const lists = async (filter?: { hidden: string[]; showAll: boolean }) =>
+      (await backend.listDir(dir, filter).catch(() => [])).some((e) => e.path === filePath);
+    return !(await lists(this.hiddenFilter())) && (await lists());
+  }
+
+  private hiddenFilter(): { hidden: string[]; showAll: boolean } {
+    return { hidden: this.settings.treeHidden(), showAll: this.settings.treeShowAll() };
   }
 
   async toggle(node: TreeNode, expand = !node.expanded()): Promise<void> {
@@ -422,7 +478,7 @@ export class WorkspaceService {
   }
 
   private async load(dir: string, hasOrder: boolean, depth: number): Promise<TreeNode[]> {
-    const entries = await backend.listDir(dir);
+    const entries = await backend.listDir(dir, this.hiddenFilter());
     return sortItems(buildTreeItems(entries, hasOrder), this.settings.treeSort()).map((item) => ({
       ...item,
       depth,
