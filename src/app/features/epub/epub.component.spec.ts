@@ -102,6 +102,9 @@ describe("EpubComponent", () => {
   let resized: () => void = () => undefined;
   const disconnected = vi.fn();
 
+  /** The entries that were brought into view, with the options; jsdom does not scroll. */
+  const scrolled: unknown[] = [];
+
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
@@ -130,6 +133,10 @@ describe("EpubComponent", () => {
         disconnect = disconnected;
       },
     );
+    scrolled.length = 0;
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement, options) {
+      scrolled.push([this.textContent?.trim(), options]);
+    };
     dark.set(false);
     zoom.set(100);
     flow.set("paginated");
@@ -152,7 +159,7 @@ describe("EpubComponent", () => {
         },
       ],
     });
-    TestBed.overrideComponent(EpubComponent, { set: { styleUrl: undefined } });
+    TestBed.overrideComponent(EpubComponent, { set: { styleUrls: [] } });
     const fixture = TestBed.createComponent(EpubComponent);
     await settle(fixture);
     // The view is created after the module of foliate-js has loaded.
@@ -356,6 +363,140 @@ describe("EpubComponent", () => {
 
     const entries = [...el.querySelectorAll<HTMLButtonElement>(".toc .entry")];
     expect(entries.map((e) => e.getAttribute("aria-current"))).toEqual([null, "location"]);
+  });
+
+  /** A book with parts: Part 1 holds two chapters, the second one a section. */
+  async function nested(): Promise<EpubBook> {
+    const book = await sample();
+    book.book.toc = [
+      {
+        label: "Part 1",
+        href: "p1",
+        subitems: [
+          { label: "Chapter 1", href: "p1" },
+          { label: "Chapter 2", href: "c2", subitems: [{ label: "Section", href: "s" }] },
+        ],
+      },
+      { label: "Part 2", href: "p2" },
+    ];
+    return book;
+  }
+
+  const nearest = { block: "nearest" };
+  const labels = (el: HTMLElement) =>
+    [...el.querySelectorAll(".toc .entry")].map((e) => e.textContent?.trim());
+  const marked = (el: HTMLElement) =>
+    [...el.querySelectorAll(".toc .entry[aria-current=location]")].map((e) =>
+      e.textContent?.trim(),
+    );
+  const fold = (el: HTMLElement, name: string) =>
+    el.querySelector<HTMLButtonElement>(`.toc .fold[aria-label="${name}"]`)!;
+
+  it("gives every entry its full label as the tooltip and mutes the deeper levels", async () => {
+    const { el } = await render(await nested());
+
+    const entries = [...el.querySelectorAll<HTMLButtonElement>(".toc .entry")];
+    expect(entries.map((e) => e.title)).toEqual(labels(el));
+    expect(entries.every((e) => e.querySelector(".hx-list-row-label") !== null)).toBe(true);
+    expect(entries.map((e) => e.classList.contains("deeper"))).toEqual([
+      false,
+      true,
+      true,
+      true,
+      false,
+    ]);
+    expect(
+      [...el.querySelectorAll(".toc [role=treeitem]")].map((li) => li.getAttribute("aria-level")),
+    ).toEqual(["1", "2", "2", "3", "1"]);
+  });
+
+  it("folds and unfolds the entries with children", async () => {
+    const { fixture, el } = await render(await nested());
+    expect(el.querySelectorAll(".toc .fold")).toHaveLength(2);
+
+    fold(el, "Collapse Part 1").click();
+    fixture.detectChanges();
+    expect(labels(el)).toEqual(["Part 1", "Part 2"]);
+    expect(el.querySelector(".toc [role=treeitem]")!.getAttribute("aria-expanded")).toBe("false");
+    expect(view.goTo).not.toHaveBeenCalled();
+
+    fold(el, "Expand Part 1").click();
+    fixture.detectChanges();
+    expect(labels(el)).toEqual(["Part 1", "Chapter 1", "Chapter 2", "Section", "Part 2"]);
+    expect(el.querySelector(".toc [role=treeitem]")!.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("unfolds the chapter of a new position and brings it into view", async () => {
+    const book = await nested();
+    const { fixture, el } = await render(book);
+    fold(el, "Collapse Chapter 2").click();
+    fold(el, "Collapse Part 1").click();
+    fixture.detectChanges();
+    expect(scrolled).toEqual([]);
+
+    relocate(el, { href: "s", label: "Section" });
+    await settle(fixture);
+
+    expect(marked(el)).toEqual(["Section"]);
+    expect(scrolled).toEqual([["Section", nearest]]);
+
+    relocate(el, { href: "p2", label: "Part 2" });
+    await settle(fixture);
+    expect(scrolled).toEqual([
+      ["Section", nearest],
+      ["Part 2", nearest],
+    ]);
+  });
+
+  it("unfolds the entry of the position itself", async () => {
+    const { fixture, el } = await render(await nested());
+    fold(el, "Collapse Chapter 2").click();
+    fixture.detectChanges();
+
+    relocate(el, { href: "c2", label: "Chapter 2" });
+    await settle(fixture);
+
+    expect(labels(el)).toContain("Section");
+  });
+
+  it("keeps the folds of the reader on a page turn within the chapter", async () => {
+    const { fixture, el } = await render(await nested());
+    relocate(el, { href: "s", label: "Section" });
+    await settle(fixture);
+
+    fold(el, "Collapse Part 1").click();
+    await settle(fixture);
+    // The mark moves to the folded entry that hides the position.
+    expect(marked(el)).toEqual(["Part 1"]);
+    relocate(el, { href: "s", label: "Section" });
+    await settle(fixture);
+
+    expect(labels(el)).toEqual(["Part 1", "Part 2"]);
+    expect(scrolled).toHaveLength(1);
+  });
+
+  it("marks the entry that foliate-js reports, also when another one has its href", async () => {
+    const book = await nested();
+    const { fixture, el } = await render(book);
+
+    relocate(el, book.book.toc![0].subitems![0]);
+    await settle(fixture);
+
+    expect(marked(el)).toEqual(["Chapter 1"]);
+  });
+
+  it("starts the next book unfolded and without a mark", async () => {
+    const book = await nested();
+    const { fixture, el } = await render(book);
+    relocate(el, { href: "p2", label: "Part 2" });
+    fold(el, "Collapse Part 1").click();
+    await settle(fixture);
+
+    TestBed.inject(CURRENT_TAB).epub.set(await nested());
+    await settle(fixture);
+
+    expect(labels(el)).toHaveLength(5);
+    expect(marked(el)).toEqual([]);
   });
 
   /** Reports a position, as the view does after a page turn. */

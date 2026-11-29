@@ -7,7 +7,7 @@ A book opens as a tab with the view `epub` (ADR [0009](../adr/0009-epub-reader-f
 | Part | What it does |
 | --- | --- |
 | `core/epub/epub.service.ts` | `load(path)` reads the bytes with the Rust command `read_epub` (vault or open roots only) and parses them with foliate-js `makeBook`. It also keeps the reading mode (`paginated` or `scrolled`) in `localStorage` and the reading position (see below). |
-| `core/epub/epub.ts` | The book type, the title of a book and the table of contents as a flat list. |
+| `core/epub/epub.ts` | The book type, the title of a book and the table of contents as a tree (`tocTree`, `visibleToc`, `tocPath`). |
 | `TabsService.openEpub(path)` | Reads the book first (a book that cannot be read opens no tab), then opens a tab with the view `epub`; the tab that shows the book already is focused. The tab title is the book title. The tab is not stored with the layout. |
 | `features/epub/` | `EpubComponent`: the header (see below), the table of contents, the `<foliate-view>` and the page buttons. |
 
@@ -16,6 +16,16 @@ A book opens as a tab with the view `epub` (ADR [0009](../adr/0009-epub-reader-f
 The header shows the title of the book, then the label of the table of contents entry that holds the reading position, muted. The label comes from the `relocate` event of the view, so it follows page turns; a position outside the table of contents, or an entry without a label, shows none. A title or label that is cut off with an ellipsis has the full text as a tooltip.
 
 The mode switch at the right is a pair of icon buttons, *Paged* and *Scrolled*, each with a tooltip, an accessible name and `aria-pressed`; the active one is outlined in the accent color. Height, font size, colors and borders match the toolbar and the panel headers. Specs: `features/epub/epub.component.spec.ts`; the picture is `epub-reader` of `pnpm screenshots`.
+
+## Table of contents
+
+The list looks and behaves as the outline panel: an `hx-list` of Helix list rows, with the fold button and the styles of the tree in `shared/panel/tree-list.css`, used by both.
+
+- **Rows:** one line each; a label that is too long ends in an ellipsis and is the tooltip (`title`) in full. Deeper levels are indented and muted. Font size, hover (`--h-surface-hover`) and the current entry are those of the list row.
+- **Current entry:** the entry that holds the reading position has the accent bar at the left (`--h-primary-color`, drawn by the list row) and `aria-current="location"`. The entry foliate-js reports wins over another one with the same href.
+- **Folding:** an entry with children has a fold button. All are unfolded when a book opens. When the position moves into another entry, that entry and the ones above it unfold; page turns within it leave the folds alone. While a folded entry hides the position, it has the mark.
+- **In view:** a new entry of the position is scrolled into view (`block: "nearest"`).
+- Specs: `core/epub/epub.spec.ts`, `features/epub/epub.component.spec.ts`.
 
 ## Opening a book
 

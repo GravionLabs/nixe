@@ -11,7 +11,7 @@ import { OutlineService } from "../../core/outline/outline.service";
 @Component({
   selector: "app-outline",
   templateUrl: "./outline.component.html",
-  styleUrl: "./outline.component.css",
+  styleUrls: ["../../shared/panel/tree-list.css", "./outline.component.css"],
   imports: [HxList, HxListRow, HxButton],
 })
 export class OutlineComponent {

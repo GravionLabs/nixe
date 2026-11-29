@@ -56,11 +56,17 @@ export function bookLayout(
   };
 }
 
-/** A row of the table of contents with its depth, subitems flattened in reading order. */
-export interface TocRow {
+/** An entry of the table of contents with the entries below it. */
+export interface TocNode {
+  /** The number of the entry in reading order; unique in its book. */
+  id: number;
   label: string;
   href: string;
+  /** 0 for a top entry. */
   depth: number;
+  /** The entry of the book, as foliate-js reports it for a position. */
+  item: FoliateTocItem;
+  children: TocNode[];
 }
 
 /** The title of a book; the metadata holds a text or a text per language. */
@@ -71,12 +77,48 @@ export function bookTitle(book: FoliateBook, fallback: string): string {
   return title.trim() === "" ? fallback : title.trim();
 }
 
-/** The table of contents as one list in reading order. */
-export function flattenToc(items: readonly FoliateTocItem[] | undefined, depth = 0): TocRow[] {
-  return (items ?? []).flatMap((item) => [
-    { label: item.label.trim() || item.href, href: item.href, depth },
-    ...flattenToc(item.subitems, depth + 1),
+/** The table of contents as a tree. */
+export function tocTree(items: readonly FoliateTocItem[] | undefined): TocNode[] {
+  let id = 0;
+  const build = (list: readonly FoliateTocItem[], depth: number): TocNode[] =>
+    list.map((item) => ({
+      id: id++,
+      label: item.label.trim() || item.href,
+      href: item.href,
+      depth,
+      item,
+      children: build(item.subitems ?? [], depth + 1),
+    }));
+  return build(items ?? [], 0);
+}
+
+/** The entries that show, in reading order: the children of a folded entry are left out. */
+export function visibleToc(tree: readonly TocNode[], folded: ReadonlySet<number>): TocNode[] {
+  return tree.flatMap((node) => [
+    node,
+    ...(folded.has(node.id) ? [] : visibleToc(node.children, folded)),
   ]);
+}
+
+/**
+ * The ids from the top entry down to the entry of a position; empty when none holds it. The entry
+ * of the book itself wins over another one with the same href (a part and its first chapter).
+ */
+export function tocPath(
+  tree: readonly TocNode[],
+  target: { href: string } | null | undefined,
+): number[] {
+  if (!target) return [];
+  const find = (nodes: readonly TocNode[], matches: (node: TocNode) => boolean): number[] => {
+    for (const node of nodes) {
+      if (matches(node)) return [node.id];
+      const below = find(node.children, matches);
+      if (below.length > 0) return [node.id, ...below];
+    }
+    return [];
+  };
+  const same = find(tree, (node) => node.item === target);
+  return same.length > 0 ? same : find(tree, (node) => node.href === target.href);
 }
 
 /** The saved reading position of a book: a CFI, with the book it belongs to (#489). */
