@@ -56,9 +56,13 @@
   min-height: 0;
 }
 
+/* Nothing of the book is painted outside of the stage, and the page behind the app does not show in it. */
 .stage {
   flex: 1;
   min-height: 0;
+  overflow: hidden;
+  contain: strict;
+  background: var(--h-content-background);
 }
 
 .book {

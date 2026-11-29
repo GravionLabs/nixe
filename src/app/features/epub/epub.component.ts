@@ -13,7 +13,7 @@ import {
 import type { FoliateBook, FoliateRelocate, FoliateView } from "foliate-js/view.js";
 
 import type { EpubFlow } from "../../core/epub/epub";
-import { bookCss, flattenToc, keepBackgroundImages } from "../../core/epub/epub";
+import { bookCss, bookLayout, flattenToc, keepBackgroundImages } from "../../core/epub/epub";
 import { EpubService } from "../../core/epub/epub.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { CURRENT_TAB } from "../../core/tabs/tabs.service";
@@ -51,6 +51,12 @@ export class EpubComponent implements OnDestroy {
   /** The position of the visible text, to stay on it when the styles change. */
   private cfi: string | null = null;
   private css = "";
+  private stage: HTMLElement | null = null;
+  /** The layout attributes the renderer has: every one that is set lays the book out again. */
+  private attributes: Record<string, string> = {};
+  /** The gap of the layout is a share of the stage: it follows the width. jsdom has no observer. */
+  private readonly resizes =
+    typeof ResizeObserver === "function" ? new ResizeObserver(() => this.layout()) : null;
   private readonly styles = new MutationObserver(() => void this.restyle());
 
   constructor() {
@@ -67,8 +73,8 @@ export class EpubComponent implements OnDestroy {
       });
     });
     effect(() => {
-      const flow = this.epub.flow();
-      this.view?.renderer?.setAttribute("flow", flow);
+      this.epub.flow();
+      untracked(() => this.layout());
     });
     // The theme and the zoom of the app restyle the open book; the position stays.
     effect(() => {
@@ -100,7 +106,28 @@ export class EpubComponent implements OnDestroy {
     return bookCss(colors, this.settings.dark(), this.settings.zoom());
   }
 
+  /** Sets the layout attributes of the renderer that differ from the ones it has. */
+  private layout(): void {
+    const renderer = this.view?.renderer;
+    const stage = this.stage;
+    if (!renderer || !stage) return;
+    const style = getComputedStyle(this.host.nativeElement);
+    const padding = {
+      x: style.getPropertyValue("--nixe-content-padding-x"),
+      top: style.getPropertyValue("--nixe-content-padding-top"),
+    };
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || undefined;
+    const attributes = bookLayout(this.epub.flow(), stage.clientWidth, padding, rem);
+    for (const [name, value] of Object.entries(attributes)) {
+      if (this.attributes[name] === value) continue;
+      this.attributes[name] = value;
+      renderer.setAttribute(name, value);
+    }
+  }
+
   private async restyle(): Promise<void> {
+    // A theme or a snippet may change the padding of a note as well.
+    this.layout();
     const css = this.buildCss();
     // Most changes of the document leave the book as it is.
     if (css === this.css) return;
@@ -177,9 +204,11 @@ export class EpubComponent implements OnDestroy {
       stage.append(view);
       this.view = view;
       this.path = path;
+      this.stage = stage;
       await view.open(book);
       if (run !== this.generation) return;
-      view.renderer.setAttribute("flow", this.epub.flow());
+      this.layout();
+      this.resizes?.observe(stage);
       this.css = this.buildCss();
       view.renderer.setStyles?.(this.css);
       const last = await this.epub.position(path);
@@ -197,6 +226,9 @@ export class EpubComponent implements OnDestroy {
     if (this.path !== null) this.epub.flushPosition(this.path);
     this.path = null;
     this.cfi = null;
+    this.stage = null;
+    this.attributes = {};
+    this.resizes?.disconnect();
     if (!view) return;
     try {
       view.close();
