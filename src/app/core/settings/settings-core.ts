@@ -6,6 +6,8 @@ import {
   sanitizeNames,
   sanitizeTextSize,
 } from "../appearance/appearance-core";
+import type { HxDensity } from "@gravionlabs/helix-ui";
+
 import type { LogLevel } from "../log/log-level";
 import { DEFAULT_LOG_LEVEL, sanitizeLogLevel } from "../log/log-level";
 import { sanitizePageSize } from "../export/export-core";
@@ -42,6 +44,28 @@ export function sanitizePropertiesDisplay(value: unknown): PropertiesDisplay {
 
 /** Key of the settings in `localStorage` before they moved to the app config directory. */
 export const LEGACY_STORAGE_KEY = "nixe.settings";
+
+/** The UI font sizes helix applies to the root (`provideHxSettings`), in px. */
+export const UI_FONT_SIZE_MIN = 10;
+export const UI_FONT_SIZE_MAX = 24;
+/** The root size of nixe (`--nixe-font-size`) and of the helix density `comfortable`. */
+export const DEFAULT_UI_FONT_SIZE = 14;
+
+/** A UI font size clamped to 10–24 px; anything that is no finite positive number gives the default. */
+export function sanitizeUiFontSize(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0)
+    return DEFAULT_UI_FONT_SIZE;
+  return Math.min(UI_FONT_SIZE_MAX, Math.max(UI_FONT_SIZE_MIN, value));
+}
+
+/** A helix density, or null (the density of the theme preset) for anything else. */
+export function sanitizeDensity(value: unknown): HxDensity | null {
+  return value === "comfortable" || value === "compact" ? value : null;
+}
+
+export function sanitizeThemeMode(value: unknown): ThemeMode {
+  return value === "light" || value === "dark" || value === "system" ? value : "system";
+}
 
 export const ZOOM_MIN = 50;
 export const ZOOM_MAX = 300;
@@ -113,6 +137,12 @@ export interface StoredSettings {
   fontMono: string;
   /** Size of the note text in px, before the zoom (#374). */
   textSize: number;
+  /** Font family of the UI (helix Appearance page); "" keeps the default (#728). */
+  uiFontFamily: string;
+  /** Root font size of the UI in px, 10–24 (#728). */
+  uiFontSize: number;
+  /** Density of the UI; null is the one of the theme preset (#728). */
+  density: HxDensity | null;
   /** Order of the file tree (#230). */
   treeSort: TreeSort;
   /** The file tree shows the Git status of the notes (#248). */
@@ -192,6 +222,9 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   textSize: defaultTextSize(
     detectPlatform(typeof navigator === "undefined" ? "" : navigator.userAgent),
   ),
+  uiFontFamily: "",
+  uiFontSize: DEFAULT_UI_FONT_SIZE,
+  density: null,
   treeSort: "name-asc",
   treeGitStatus: true,
   treeHidden: ["CLAUDE.md", "AGENTS.md", "GEMINI.md"],
@@ -223,10 +256,7 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
       : {};
   const d = DEFAULT_SETTINGS;
   return {
-    theme:
-      o["theme"] === "light" || o["theme"] === "dark" || o["theme"] === "system"
-        ? o["theme"]
-        : d.theme,
+    theme: sanitizeThemeMode(o["theme"]),
     math: bool(o["math"], d.math),
     sidebar: bool(o["sidebar"], d.sidebar),
     sidebarWidth: finite(o["sidebarWidth"], d.sidebarWidth),
@@ -275,6 +305,9 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
     fontText: sanitizeFont(o["fontText"]),
     fontMono: sanitizeFont(o["fontMono"]),
     textSize: sanitizeTextSize(o["textSize"], d.textSize),
+    uiFontFamily: sanitizeFont(o["uiFontFamily"]),
+    uiFontSize: sanitizeUiFontSize(o["uiFontSize"]),
+    density: sanitizeDensity(o["density"]),
     treeSort: sanitizeTreeSort(o["treeSort"]),
     treeGitStatus: o["treeGitStatus"] !== false,
     // An empty list is a choice (hide nothing); anything that is no list gets the default.
