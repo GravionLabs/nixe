@@ -103,7 +103,7 @@ Specs: `core/epub/epub.spec.ts`, `features/epub/epub.component.spec.ts` and `e2e
 
 ## Turning pages and progress
 
-- **Turn zones (paged mode only):** two zones over the left and right edge of the stage turn the page back and forward. They are icon buttons of the page, outside the chapter frame, so no event of the frame is needed. The arrow shows on hover and keyboard focus, the cursor is a pointer. They are reached with Tab and named *Previous page* and *Next page* (also the tooltip). They are `--h-space-8` wide, which stays in the margin beside the text. Scrolled mode has none.
+- **Turn zones (paged mode only):** two zones over the left and right edge of the stage turn the page back and forward. They are icon buttons of the page, outside the chapter frame, so no event of the frame is needed. The arrow shows on hover and keyboard focus, the cursor is a pointer. They are reached with Tab and named *Previous page* and *Next page* (also the tooltip). They are `--h-space-8` wide, which stays in the margin beside the text. Size and arrow are [deviations from the style guide](../STYLEGUIDE.md#deviations). Scrolled mode has none.
 - **Progress line:** under the book, in both modes: the label of the current chapter (as in the header) and the progress through the whole book in percent (`fraction` of the `relocate` event: the share of the book up to the end of the visible page, by the size of the chapters; rounded), muted, in the font size of the status bar. It is empty until the first position.
 - A seek bar to jump to a position does not exist.
 - Specs: `features/epub/epub.component.spec.ts`, `e2e/epub.e2e.ts`.
