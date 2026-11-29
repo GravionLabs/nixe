@@ -1254,6 +1254,12 @@ fn list_dir(
     )
 }
 
+/// The sub folders of a folder, for the collections of the Links view.
+#[tauri::command]
+fn list_folders(path: String) -> Vec<String> {
+    tree::list_folders(Path::new(&path))
+}
+
 /// Root directory for wiki-absolute links ("/Page/Sub-Page").
 ///
 /// Azure DevOps wikis keep a `.order` file in every folder, so the root is the
@@ -1767,6 +1773,7 @@ pub fn run() {
         is_dir,
         path_exists,
         list_dir,
+        list_folders,
         find_wiki_root,
         find_vault_root,
         list_vault_files,
@@ -1925,6 +1932,7 @@ pub fn run() {
         is_dir,
         path_exists,
         list_dir,
+        list_folders,
         find_wiki_root,
         find_vault_root,
         list_vault_files,

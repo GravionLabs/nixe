@@ -1,4 +1,13 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from "@angular/core";
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from "@angular/core";
 import type { HxColumn } from "@gravionlabs/helix-ui";
 import {
   HxButton,
@@ -13,22 +22,29 @@ import type { BaseResult } from "../../core/file/backend";
 import { backend } from "../../core/file/backend";
 import { NoteEditService } from "../../core/file/note-edit.service";
 import { IndexService } from "../../core/index/index.service";
+import { SearchService } from "../../core/index/search.service";
 import { joinPath } from "../../core/markdown/paths";
+import { clampTocWidth } from "../../core/panel/panel-width";
 import { SettingsService } from "../../core/settings/settings.service";
+import { ShellService } from "../../core/shell/shell.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { FolderRolesService } from "../../core/workspace/folder-roles.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { coverImage } from "../bases/cover-image";
+import { PanelResizerComponent } from "../panel-resizer/panel-resizer.component";
 import {
   DEFAULT_LINKS_FOLDER,
-  collections,
+  collectionRows,
   filterLinks,
   linkItems,
-  linkTags,
+  openRows,
+  sortLinks,
+  tagRows,
   type LinkItem,
   type LinkStatus,
 } from "./link-list";
 import base from "./links-base.json";
+import { LinksNavigationComponent } from "./links-navigation.component";
 import { LinksViewService } from "./links-view.service";
 
 /** The base that lists the link notes. */
@@ -42,12 +58,20 @@ interface Marked {
 }
 
 /**
- * The Links tab: the `type: link` notes of the vault as cards or a table, with the inbox of the
- * unread ones. The core answers the list from the index, like a base.
+ * The Links tab: a navigation column and the page it chooses. The Links page shows the `type: link`
+ * notes of the vault as cards or a table; the core answers the list from the index, like a base.
  */
 @Component({
   selector: "app-links",
-  imports: [HxButton, HxDataTable, HxSelect, HxSelectButton, HxTableBody],
+  imports: [
+    HxButton,
+    HxDataTable,
+    HxSelect,
+    HxSelectButton,
+    HxTableBody,
+    LinksNavigationComponent,
+    PanelResizerComponent,
+  ],
   templateUrl: "./links.component.html",
   styleUrl: "./links.component.css",
 })
@@ -56,19 +80,26 @@ export class LinksComponent {
   private readonly index = inject(IndexService);
   private readonly notes = inject(NoteEditService);
   private readonly roles = inject(FolderRolesService);
-  private readonly settings = inject(SettingsService);
+  protected readonly settings = inject(SettingsService);
+  private readonly search = inject(SearchService);
+  private readonly shell = inject(ShellService);
   private readonly tabs = inject(TabsService);
   private readonly workspace = inject(WorkspaceService);
 
-  protected readonly tabOptions = [
+  protected readonly statusOptions = [
     { value: "unread", label: "Unread" },
+    { value: "read", label: "Read" },
     { value: "all", label: "All" },
+  ];
+  protected readonly sortOptions = [
+    { value: "saved", label: "Saved" },
+    { value: "title", label: "Title" },
+    { value: "site", label: "Site" },
   ];
   protected readonly layoutOptions = [
     { value: "cards", label: "Cards" },
     { value: "table", label: "Table" },
   ];
-  protected readonly statusOptions = filterOptions(["unread", "read"]);
   protected readonly columns: HxColumn[] = [
     { field: "title", header: "Title" },
     { field: "site", header: "Site" },
@@ -85,30 +116,71 @@ export class LinksComponent {
   /** The addresses of the cover images that could not be loaded. */
   private readonly failed = signal<ReadonlySet<string>>(new Set());
 
+  private readonly linksFolder = computed(
+    () => this.roles.roles().find((r) => r.role === "links")?.path ?? DEFAULT_LINKS_FOLDER,
+  );
+  /** The sub folders of the links folder. */
+  private readonly folders = signal<readonly string[]>([]);
+
   /** Null while there is no answer. */
   protected readonly links = computed<LinkItem[] | null>(() => {
     const result = this.result();
     if (!result) return null;
-    const folder = this.roles.roles().find((r) => r.role === "links")?.path ?? DEFAULT_LINKS_FOLDER;
     const marked = this.marked();
-    return linkItems(result, folder).map((link) => {
+    return linkItems(result, this.linksFolder()).map((link) => {
       const change = marked.get(link.path);
       return change ? { ...link, status: change.status } : link;
     });
   });
-  protected readonly collections = computed(() => collections(this.links() ?? []));
-  protected readonly tags = computed(() => linkTags(this.links() ?? []));
-  protected readonly collectionOptions = computed(() => filterOptions(this.collections()));
-  protected readonly tagFilterOptions = computed(() => filterOptions(this.tags()));
-  /** The chosen collection and tag, as long as a link has them. */
-  protected readonly collection = computed(() => known(this.view.collection(), this.collections()));
-  protected readonly tag = computed(() => known(this.view.tag(), this.tags()));
-  protected readonly shown = computed(() =>
-    filterLinks(this.links() ?? [], {
+  protected readonly collections = computed(() =>
+    collectionRows(this.folders(), this.links() ?? []),
+  );
+  protected readonly openCollections = computed(() =>
+    openRows(this.collections(), this.view.collapsed()),
+  );
+  protected readonly tags = computed(() => tagRows(this.links() ?? []));
+  /** The chosen collection and tag, as long as there is one of that name. */
+  protected readonly collection = computed(() => {
+    const chosen = this.view.collection();
+    return this.collections().some((row) => row.path === chosen) ? chosen : null;
+  });
+  protected readonly tag = computed(() => {
+    const chosen = this.view.tag()?.toLowerCase();
+    return this.tags().find((row) => row.tag.toLowerCase() === chosen)?.tag ?? null;
+  });
+  /** The title of the page; on the Links page it names the filter. */
+  protected readonly title = computed(() => {
+    const page = this.view.page();
+    if (page === "dashboard") return "Dashboard";
+    if (page === "pinned") return "Pinned";
+    const collection = this.collection();
+    if (collection !== null) return `Collection: ${collection}`;
+    const tag = this.tag();
+    return tag === null ? "Links" : `Tag: ${tag}`;
+  });
+  protected readonly shown = computed(() => {
+    const status = this.view.status();
+    const found = filterLinks(this.links() ?? [], {
       collection: this.collection(),
       tag: this.tag(),
-      status: this.view.tab() === "unread" ? "unread" : this.view.status(),
-    }),
+      status: status === "all" ? null : status,
+      search: this.view.search(),
+    });
+    return sortLinks(found, { by: this.view.sortBy(), ascending: this.view.ascending() });
+  });
+  /** Nothing but the status "Unread" hides links. */
+  protected readonly onlyInbox = computed(
+    () =>
+      this.view.status() === "unread" &&
+      this.collection() === null &&
+      this.tag() === null &&
+      !this.view.search().trim(),
+  );
+
+  /** The width of the view, which limits the navigation column; 0 until it is laid out. */
+  protected readonly viewWidth = signal(0);
+  protected readonly navWidth = computed(() =>
+    clampTocWidth(this.settings.linksNavWidth(), this.viewWidth()),
   );
 
   private readonly key = computed(() =>
@@ -116,14 +188,50 @@ export class LinksComponent {
   );
   /** Counts the queries: only the answer of the newest one is shown. */
   private request = 0;
+  private folderRequest = 0;
   private root: string | null = null;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.request++);
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    // jsdom has no observer.
+    const resizes =
+      typeof ResizeObserver === "function"
+        ? new ResizeObserver(() => this.viewWidth.set(host.clientWidth))
+        : null;
+    resizes?.observe(host);
+    inject(DestroyRef).onDestroy(() => {
+      this.request++;
+      this.folderRequest++;
+      resizes?.disconnect();
+    });
     effect(() => {
       this.key();
       untracked(() => void this.refresh());
     });
+    // A new list of files follows every change of the folders (`WorkspaceService.reloadTree`).
+    effect(() => {
+      const root = this.workspace.vaultRoot();
+      const folder = this.linksFolder();
+      this.workspace.vaultFiles();
+      untracked(() => void this.loadFolders(root, folder));
+    });
+  }
+
+  private async loadFolders(root: string | null, folder: string): Promise<void> {
+    const request = ++this.folderRequest;
+    let folders: string[] = [];
+    try {
+      if (root !== null) folders = await backend.listFolders(joinPath(root, folder));
+    } catch {
+      // The command log has the failure already; the folders of the links still show.
+    }
+    if (request === this.folderRequest) this.folders.set(folders);
+  }
+
+  /** The vault search reads the text of the notes, so also the reader text of the links. */
+  protected searchNotes(query: string): void {
+    this.search.openWith(query);
+    this.shell.show("search");
   }
 
   private async refresh(): Promise<void> {
@@ -222,22 +330,4 @@ export class LinksComponent {
   protected imageFailed(image: string): void {
     this.failed.update((failed) => new Set(failed).add(image));
   }
-
-  /** The empty value of the "All" option stands for no filter. */
-  protected chosen(value: string | null): string | null {
-    return value || null;
-  }
-
-  protected chooseStatus(value: string | null): void {
-    this.view.status.set(value === "read" || value === "unread" ? value : null);
-  }
-}
-
-/** The options of a filter: "All" with the empty value, then the values as they are. */
-function filterOptions(values: readonly string[]): { value: string; label: string }[] {
-  return [{ value: "", label: "All" }, ...values.map((value) => ({ value, label: value }))];
-}
-
-function known(value: string | null, options: readonly string[]): string | null {
-  return value !== null && options.includes(value) ? value : null;
 }

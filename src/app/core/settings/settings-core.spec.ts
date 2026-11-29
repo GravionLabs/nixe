@@ -223,5 +223,7 @@ describe("table of contents settings", () => {
       epubTocVisible: false,
     });
     expect(sanitizeSettings({ epubTocWidth: 5000 }).epubTocWidth).toBe(480);
+    expect(sanitizeSettings({}).linksNavWidth).toBe(220);
+    expect(sanitizeSettings({ linksNavWidth: 5 }).linksNavWidth).toBe(140);
   });
 });

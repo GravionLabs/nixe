@@ -155,11 +155,49 @@ pub fn list_dir(dir: &Path, hidden: &[String], show_all: bool) -> Result<Vec<Dir
     Ok(entries)
 }
 
+/// Every folder below `dir`, relative to it with forward slashes, whether it holds a file or not.
+/// Hidden folders are left out and symlinks are not followed; a missing `dir` has none.
+pub fn list_folders(dir: &Path) -> Vec<String> {
+    let mut folders = Vec::new();
+    let mut open = vec![String::new()];
+    while let Some(parent) = open.pop() {
+        let Ok(entries) = std::fs::read_dir(dir.join(&parent)) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') || !entry.file_type().is_ok_and(|t| t.is_dir()) {
+                continue;
+            }
+            let path = if parent.is_empty() {
+                name
+            } else {
+                format!("{parent}/{name}")
+            };
+            open.push(path.clone());
+            folders.push(path);
+        }
+    }
+    folders.sort();
+    folders
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::test_dir::TestDir;
     use std::fs;
+
+    #[test]
+    fn lists_every_sub_folder_but_the_hidden_ones() {
+        let root = TestDir::new("nixe-folders-");
+        for dir in ["Recipes/Cakes", "Empty", ".archive", "Recipes/.archive"] {
+            fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        fs::write(root.join("Note.md"), "").unwrap();
+        assert_eq!(list_folders(&root), ["Empty", "Recipes", "Recipes/Cakes"]);
+        assert!(list_folders(&root.join("missing")).is_empty());
+    }
 
     #[test]
     fn lists_markdown_sorted_by_order_file() {

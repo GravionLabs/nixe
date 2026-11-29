@@ -83,6 +83,14 @@ describe("DemoVault", () => {
     expect(() => vault().baseQuery(source, 0, null)).toThrow("no table view");
   });
 
+  it("lists the folders below a folder, without the hidden ones", () => {
+    const v = vault();
+    v.makeDir(`${v.root}/Links/Recipes`);
+    v.makeDir(`${v.root}/Links/.archive`);
+    expect(v.listFolders(`${v.root}/Links`)).toContain("Recipes");
+    expect(v.listFolders(`${v.root}/Links`)).not.toContain(".archive");
+  });
+
   it("answers the base of the Links view with the link notes only", () => {
     const v = vault();
     v.write(
