@@ -48,6 +48,7 @@ any thread:
 | `main.rs`   | Binary entry point, just calls `nixe_lib::run()`.                            |
 | `lib.rs`    | App setup, `AppState`, all `#[tauri::command]` functions, CLI/file-assoc glue. |
 | `menu.rs`   | Builds the native `Menu` (File/Edit/View, +App/Window on macOS) and forwards custom item clicks as a `"menu"` event. |
+| `piped.rs`  | Where piped content (`nixe -`) waits for the viewer: a private per-user cache file ([command line](../cli.md#piped-content)). |
 | `tree.rs`   | `list_dir()`: turns a directory into the sidebar's `DirEntry[]`, `.order`-aware. |
 | `bases/`    | Parses `.base` files and answers a table view from the vault index ([bases](../bases.md)). |
 

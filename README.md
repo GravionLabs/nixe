@@ -74,7 +74,7 @@ Get-FileHash .\Nixe_<version>_x64-setup.exe -Algorithm SHA256
 ## Development
 
 Prerequisites:
-- Node 24 (`nvm use`)
+- Node 26 (`nvm use`)
 - Rust (`rustup`)
 - platform-specific Tauri prerequisites, see <https://tauri.app/start/prerequisites/>. On Linux, e.g. `libwebkit2gtk-4.1-dev`.
 

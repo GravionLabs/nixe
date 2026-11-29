@@ -974,7 +974,7 @@ export interface ExportNoteReport {
 export const OPEN_FILE_EVENT = "open-file-requested";
 /** A `nixe export` reached the running window; `takePendingExport` holds it. */
 export const EXPORT_EVENT = "export-requested";
-/** Piped content (`nixe -`) lives in this temp file, see `stdin_file_path` in lib.rs. */
+/** Piped content (`nixe -`) lives in this private cache file, see `src-tauri/src/piped.rs`. */
 export const STDIN_FILE_SUFFIX = "/nixe-stdin/stdin.md";
 /** Emitted with an `IndexStatus` while the vault index is built. */
 export const INDEX_EVENT = "index-status";
