@@ -13,7 +13,7 @@ import {
 import type { FoliateBook, FoliateRelocate, FoliateView } from "foliate-js/view.js";
 
 import type { EpubFlow } from "../../core/epub/epub";
-import { bookCss, flattenToc } from "../../core/epub/epub";
+import { bookCss, flattenToc, keepBackgroundImages } from "../../core/epub/epub";
 import { EpubService } from "../../core/epub/epub.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { CURRENT_TAB } from "../../core/tabs/tabs.service";
@@ -171,6 +171,7 @@ export class EpubComponent implements OnDestroy {
       // The keys of a focused book frame do not reach the page: the frame's document tells them.
       view.addEventListener("load", (event) => {
         const doc = (event as CustomEvent<{ doc: Document }>).detail.doc;
+        keepBackgroundImages(doc);
         doc.addEventListener("keydown", (key) => this.onKey(key));
       });
       stage.append(view);

@@ -224,6 +224,18 @@ describe("EpubComponent", () => {
     );
   });
 
+  it("marks the elements with a background image of a chapter that loads", async () => {
+    const { el } = await render(await sample());
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const doc = frame.contentDocument!;
+    doc.body.innerHTML = '<div style="background-image: linear-gradient(red, blue)">a</div>';
+
+    el.querySelector("foliate-view")!.dispatchEvent(new CustomEvent("load", { detail: { doc } }));
+
+    expect(doc.querySelector("div")!.hasAttribute("data-nixe-keep-colors")).toBe(true);
+    frame.remove();
+  });
+
   it("restyles the open book when a theme or a snippet changes, and stays on the position", async () => {
     const { fixture, el } = await render(await sample());
     el.querySelector("foliate-view")!.dispatchEvent(
@@ -254,7 +266,7 @@ describe("EpubComponent", () => {
     accent.textContent = ":root { --nixe-link-color: #00aa00; }";
     await settle(fixture);
 
-    expect(lastCss()).toContain("a:link, a:visited { color: #00aa00; }");
+    expect(lastCss()).toContain("a:any-link:not(#_, svg *) { color: #00aa00 !important; }");
     expect(view.open).toHaveBeenCalledTimes(1);
   });
 

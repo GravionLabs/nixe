@@ -199,3 +199,59 @@ test("a custom theme and the accent color reach the open book, which keeps its p
     })
     .toEqual([16, 32, 48]);
 });
+
+test("the text of the book has the text color of the theme, its pictures keep theirs", async ({
+  page,
+}) => {
+  const colors = [...readFileSync("fixtures/books/colors.epub")];
+  await ready(page, { fake: true, script: { ...FAKE_VAULT, read_epub: colors } });
+  await openBook(page, "/fake/Notes/colors.epub");
+  const frame = await bookFrame(page, "colored words");
+
+  // The theme colors of the app, in the light and the dark project.
+  const theme = await page.evaluate(() => {
+    // A new element per color: a transition would report the color before a change.
+    const color = (token: string) => {
+      const probe = document.querySelector("app-epub")!.appendChild(document.createElement("span"));
+      probe.style.color = `var(${token})`;
+      const result = getComputedStyle(probe).color;
+      probe.remove();
+      return result;
+    };
+    return { text: color("--h-text-color"), link: color("--nixe-link-color") };
+  });
+  const style = (selector: string, property: string, pseudo?: string) =>
+    frame.evaluate(
+      ([s, p, e]) => getComputedStyle(document.querySelector(s!)!, e).getPropertyValue(p!),
+      [selector, property, pseudo] as const,
+    );
+
+  await expect.poll(() => style("span.word", "color")).toBe(theme.text);
+  for (const selector of ["body", "h1", "p.tinted", "#inline", "p[style]", "em", "td"])
+    expect(await style(selector, "color"), selector).toBe(theme.text);
+  expect(await style("p.tinted", "color", "::first-letter")).toBe(theme.text);
+  expect(await style("a", "color")).toBe(theme.link);
+  for (const selector of ["span.word", "#inline"])
+    expect(await style(selector, "background-color"), selector).toBe("rgba(0, 0, 0, 0)");
+
+  // The fonts and weights of the book stay.
+  expect(await style("h1", "font-family")).toBe("serif");
+  expect(await style("#inline", "font-weight")).toBe("700");
+
+  // Table cells, background images, images and SVG keep their colors.
+  expect(await style("td", "background-color")).toBe("rgb(204, 255, 204)");
+  expect(await style(".paper", "color")).toBe("rgb(51, 17, 0)");
+  expect(await style(".paper", "background-image")).toContain("linear-gradient");
+  expect(await style("svg", "color")).toBe("rgb(18, 52, 86)");
+  expect(await style("svg text", "fill")).toBe("rgb(18, 52, 86)");
+  expect(await style("svg rect", "fill")).toBe("rgb(200, 30, 90)");
+  expect(await style("img", "filter")).toBe("none");
+  expect(
+    await frame.evaluate(() => {
+      const image = document.querySelector("img")!;
+      const context = new OffscreenCanvas(1, 1).getContext("2d")!;
+      context.drawImage(image, 0, 0, 1, 1);
+      return Array.from(context.getImageData(0, 0, 1, 1).data);
+    }),
+  ).toEqual([200, 30, 90, 255]);
+});

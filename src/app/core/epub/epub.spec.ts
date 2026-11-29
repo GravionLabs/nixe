@@ -1,7 +1,8 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import type { FoliateBook } from "foliate-js/view.js";
 
-import { bookCss, bookTitle, flattenToc } from "./epub";
+import { bookCss, bookTitle, flattenToc, keepBackgroundImages } from "./epub";
 
 const book = (title: FoliateBook["metadata"]["title"]): FoliateBook => ({
   metadata: { title },
@@ -58,10 +59,12 @@ describe("bookCss", () => {
   it("takes the colors of the theme tokens", () => {
     const css = bookCss(tokens, false, 100);
 
-    expect(css).toContain("html { color-scheme: light; background: #fffdf7; color: #222222;");
-    expect(css).toContain("body { background: #fffdf7; color: #222222; }");
+    expect(css).toContain(
+      "html { color-scheme: light; background: #fffdf7; color: #222222 !important;",
+    );
+    expect(css).toContain("body { background: #fffdf7; color: #222222 !important; }");
     expect(css).toContain("--theme-bg-color: #fffdf7;");
-    expect(css).toContain("a:link, a:visited { color: #aa0000; }");
+    expect(css).toContain("a:any-link:not(#_, svg *) { color: #aa0000 !important; }");
     expect(css).toContain(
       "::selection { background: color-mix(in srgb, #aa0000 30%, transparent); }",
     );
@@ -71,10 +74,10 @@ describe("bookCss", () => {
     const light = bookCss(none, false, 100);
     const dark = bookCss(none, true, 100);
 
-    expect(light).toContain("color-scheme: light; background: #ffffff; color: #1f2328;");
+    expect(light).toContain("color-scheme: light; background: #ffffff; color: #1f2328 !important;");
     expect(light).toContain("color: #0b57d0");
     expect(light).toContain("::selection { background: rgb(11 87 208 / 30%); }");
-    expect(dark).toContain("color-scheme: dark; background: #1e1f22; color: #dfe1e5;");
+    expect(dark).toContain("color-scheme: dark; background: #1e1f22; color: #dfe1e5 !important;");
     expect(dark).toContain("color: #8ab4f8");
     expect(dark).toContain("::selection { background: rgb(138 180 248 / 30%); }");
   });
@@ -83,11 +86,87 @@ describe("bookCss", () => {
     const css = bookCss({ ...tokens, link: "  " }, true, 100);
 
     expect(css).toContain("background: #fffdf7");
-    expect(css).toContain("a:link, a:visited { color: #8ab4f8; }");
+    expect(css).toContain("a:any-link:not(#_, svg *) { color: #8ab4f8 !important; }");
+  });
+
+  describe("on the text of a book", () => {
+    /** The elements of `markup` that a rule of the CSS with `declaration` selects. */
+    const selected = (declaration: string, markup: string): string[] => {
+      const doc = new DOMParser().parseFromString(`<body>${markup}</body>`, "text/html");
+      const rule = bookCss(none, false, 100)
+        .split("\n")
+        .find((line) => line.trim().startsWith("body *") && line.includes(declaration));
+      const selector = rule!.split("{")[0]!.trim();
+      return [...doc.querySelectorAll(selector)].map((element) => element.id);
+    };
+    const markup = `
+      <h1 id="h1"><span id="span" style="color: red">a</span></h1>
+      <p id="p"><a id="link" href="#x"><em id="em">b</em></a><a id="anchor">c</a></p>
+      <table id="table"><tbody id="tbody"><tr id="tr"><td id="td"><b id="b">d</b></td></tr></tbody></table>
+      <img id="img" alt="" /><svg id="svg"><text id="text">e</text></svg>
+      <div id="picture" data-nixe-keep-colors=""><i id="i">f</i></div>`;
+
+    it("inherits the text color, but not in links, images, SVG and elements with a background image", () => {
+      expect(selected("color: inherit !important", markup)).toEqual([
+        "h1",
+        "span",
+        "p",
+        "em",
+        "anchor",
+        "table",
+        "tbody",
+        "tr",
+        "td",
+        "b",
+        "i",
+      ]);
+    });
+
+    it("takes the background color away, but not from tables, images, SVG and background images", () => {
+      expect(selected("background-color: transparent !important", markup)).toEqual([
+        "h1",
+        "span",
+        "p",
+        "link",
+        "em",
+        "anchor",
+        "b",
+        "i",
+      ]);
+    });
+
+    it("keeps the fonts, sizes and weights of the book", () => {
+      expect(bookCss(none, false, 100)).not.toMatch(/font-(family|weight|style)|font:/);
+    });
   });
 
   it("scales the text with the zoom", () => {
     expect(bookCss(none, false, 100)).toContain("font-size: 100% !important");
     expect(bookCss(none, false, 150)).toContain("font-size: 150% !important");
+  });
+});
+
+describe("keepBackgroundImages", () => {
+  it("marks the elements with a background image, from a style attribute or a style element", () => {
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const doc = frame.contentDocument!;
+    doc.head.innerHTML = "<style>.paper { background-image: url(paper.png); }</style>";
+    doc.body.innerHTML = `
+      <div id="class" class="paper"></div>
+      <div id="inline" style="background-image: linear-gradient(red, blue)"></div>
+      <p id="color" style="background-color: red"></p>
+      <p id="plain"></p>`;
+
+    keepBackgroundImages(doc);
+
+    const marked = [...doc.querySelectorAll("[data-nixe-keep-colors]")].map((e) => e.id);
+    expect(marked).toEqual(["class", "inline"]);
+    frame.remove();
+  });
+
+  it("does nothing for a document without a window", () => {
+    const doc = new DOMParser().parseFromString("<p>a</p>", "text/html");
+
+    expect(() => keepBackgroundImages(doc)).not.toThrow();
   });
 });
