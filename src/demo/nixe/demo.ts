@@ -3,6 +3,7 @@ import type { BaseSort } from "../../app/core/file/backend";
 // vault, shows a note and edits it, and those of the Git views, the workspaces and the terminal. A command that is not answered here fails the run with its name
 // (`kit/backend.ts`), so a new feature shows up as a red e2e test, not as a silent empty panel.
 import { DemoBackend } from "../kit/backend";
+import { openPath } from "../tauri/opener";
 import type { OwnLocations, Workspace } from "../../app/core/file/backend";
 import { DEMO_BOOK } from "./book";
 import { NOTES, TIME, VAULT } from "./data";
@@ -176,6 +177,13 @@ export function createNixeDemo(): NixeDemo {
         (a?.["view"] as number | null | undefined) ?? null,
         (a?.["sort"] as BaseSort | null | undefined) ?? null,
       ),
+    link_reader_notes: () => vault.linkReaderNotes(),
+    // The demo has no application of the system: the opener stub records the file.
+    open_link_archive: (a) => {
+      const note = str(a, "note");
+      const folder = note.slice(0, note.lastIndexOf("/") + 1);
+      return openPath(`${vault.root}/${folder}${str(a, "file")}`);
+    },
     search_notes: (a) => vault.search(str(a, "query")),
     capture_note_names: () => vault.notes().map((n) => n.title),
     // The spike editor lists the notes by name when the app starts (`editor-spike.component.ts`).

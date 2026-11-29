@@ -15,6 +15,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { displayDate } from "../../core/date";
 import type { BaseResult, IndexStatus } from "../../core/file/backend";
 import { IndexService } from "../../core/index/index.service";
 import { SearchService } from "../../core/index/search.service";
@@ -33,7 +34,18 @@ const invokeMock = vi.mocked(invoke);
 const note = (title: string, status: string, url = `https://example.com/${title}`, tags = "") =>
   `---\ntype: link\nurl: ${url}\ntitle: ${title}\n${tags && `tags: ${tags}\n`}status: ${status}\n---\n\n## Notes\n`;
 
-const COLUMNS = ["file.name", "title", "site", "tags", "saved", "status", "url", "description"];
+const COLUMNS = [
+  "file.name",
+  "title",
+  "site",
+  "tags",
+  "saved",
+  "status",
+  "url",
+  "description",
+  "favicon",
+  "archive",
+];
 
 describe("LinksComponent", () => {
   let files: Map<string, string>;
@@ -51,16 +63,21 @@ describe("LinksComponent", () => {
   const vaultFiles = signal<readonly string[]>([]);
   const linksNavWidth = signal(220);
   let folders: string[];
+  let readers: string[];
+  let covers: Record<string, string>;
 
   /** What the core answers for the files of the fake vault. */
   const answer = (): BaseResult => ({
     view: "Links",
     columns: COLUMNS.map((id) => ({ id, label: id })),
     rows: [...files].map(([path, content]) => {
-      const value = (key: string) => new RegExp(`^${key}: (.*)$`, "m").exec(content)?.[1] ?? null;
+      const value = (key: string) => {
+        const found = new RegExp(`^${key}: (.*)$`, "m").exec(content)?.[1] ?? null;
+        return found?.startsWith("[") ? (JSON.parse(found) as string[]) : found;
+      };
       return {
         path: path.slice("/vault/".length),
-        cover: null,
+        cover: covers[path] ? { type: "url", value: covers[path] } : null,
         cells: COLUMNS.map((id) => ({ type: "text", value: value(id) })),
       };
     }),
@@ -79,10 +96,13 @@ describe("LinksComponent", () => {
       ["/vault/Links/Recipes/Two.md", note("Two", "read", undefined, "food")],
     ]);
     folders = ["Empty", "Recipes"];
+    readers = [];
+    covers = {};
     invokeMock.mockImplementation(async (command: string, args?: unknown) => {
       const a = args as Record<string, string>;
       if (command === "base_query") return answer();
       if (command === "list_folders") return folders;
+      if (command === "link_reader_notes") return readers;
       if (command === "read_text_file") return files.get(a["path"]!);
       if (command === "replace_text_file") files.set(a["path"]!, a["content"]!);
       return undefined;
@@ -141,7 +161,17 @@ describe("LinksComponent", () => {
       searchField.dispatchEvent(new Event("input"));
     };
     const view = TestBed.inject(LinksViewService);
+    /** Chooses an entry of the "…" menu of a card; the menu is an overlay of the document. */
+    const choose = async (title: string, item: string) => {
+      button(`Actions for ${title}`).click();
+      await settle();
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        .find((e) => e.textContent!.trim() === item)!
+        .click();
+      await settle();
+    };
     return {
+      choose,
       el,
       settle,
       titles,
@@ -314,14 +344,14 @@ describe("LinksComponent", () => {
   });
 
   it("writes the status into the frontmatter and back", async () => {
-    const { titles, button, view, settle, el } = await shown();
-    button("Mark One read").click();
-    await settle();
+    const { titles, choose, button, view, settle, el } = await shown();
+    await choose("One", "Mark read");
     expect(files.get("/vault/Links/One.md")).toBe(note("One", "read"));
     expect(titles()).toEqual([]);
     expect(el.textContent).toContain("No unread links.");
 
     view.status.set("all");
+    view.layout.set("table");
     await settle();
     button("Mark One unread").click();
     await settle();
@@ -330,15 +360,14 @@ describe("LinksComponent", () => {
   });
 
   it("keeps the old status and says why when the note cannot be written", async () => {
-    const { titles, button, settle } = await shown();
+    const { titles, choose } = await shown();
     const answers = invokeMock.getMockImplementation()!;
     invokeMock.mockImplementation(async (command: string, args?: unknown) => {
       if (command === "replace_text_file") throw new Error("read-only");
       return answers(command, args as never);
     });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    button("Mark One read").click();
-    await settle();
+    await choose("One", "Mark read");
     expect(titles()).toEqual(["One"]);
     expect(tabs.notice()).toBe("One was not marked read: read-only");
   });
@@ -348,7 +377,7 @@ describe("LinksComponent", () => {
     const title = el.querySelector<HTMLButtonElement>(".card-title")!;
     title.click();
     await settle();
-    expect(tabs.openInNewTab).toHaveBeenCalledWith("/vault/Links/One.md");
+    expect(tabs.openInNewTab).toHaveBeenCalledWith("/vault/Links/One.md", {});
     expect(openUrl).not.toHaveBeenCalled();
 
     for (const key of ["ctrlKey", "metaKey"]) {
@@ -369,6 +398,112 @@ describe("LinksComponent", () => {
     await settle();
     expect(openUrl).not.toHaveBeenCalled();
     expect(tabs.notice()).toBe("Bad has no web address.");
+  });
+
+  it("shows the parts of a card: dot, host, collection, date and no read button", async () => {
+    files = new Map([
+      [
+        "/vault/Links/Recipes/Two.md",
+        "---\ntype: link\nurl: https://www.example.com/soup\ntitle: Two\nsaved: 2026-11-20\nstatus: unread\n---\n",
+      ],
+    ]);
+    const { el } = await shown();
+    const card = el.querySelector("article")!;
+    const text = (selector: string) => card.querySelector(selector)?.textContent?.trim();
+    expect(card.querySelector('[aria-label="Unread"]')).not.toBeNull();
+    expect(text(".host")).toBe("example.com");
+    expect(text(".collection")).toBe("Recipes");
+    expect(text(".saved")).toBe(displayDate(new Date(2026, 10, 20)));
+    expect(card.querySelector(".mark")).toBeNull();
+  });
+
+  it("does not mark a read link", async () => {
+    const { el, view, settle } = await shown();
+    view.status.set("read");
+    await settle();
+    expect(el.querySelector('[aria-label="Unread"]')).toBeNull();
+  });
+
+  it("covers a card with the image, then the screenshot, then nothing", async () => {
+    const path = "/vault/Links/One.md";
+    files = new Map([
+      [
+        path,
+        `${note("One", "unread").replace("---\n\n", 'archive: [".archive/One.png"]\n---\n\n')}`,
+      ],
+    ]);
+    covers = { [path]: "https://example.com/a.png" };
+    const { el, settle } = await shown();
+    const image = () => el.querySelector<HTMLImageElement>(".cover-image");
+    expect(image()!.getAttribute("src")).toBe("https://example.com/a.png");
+    image()!.dispatchEvent(new Event("error"));
+    await settle();
+    expect(image()!.getAttribute("src")).toBe("asset:///vault/Links/.archive/One.png");
+    image()!.dispatchEvent(new Event("error"));
+    await settle();
+    expect(image()).toBeNull();
+  });
+
+  it("shows a link icon for a missing favicon and does not ask again", async () => {
+    const { el, settle } = await shown();
+    const favicon = () => el.querySelector<HTMLImageElement>(".favicon img");
+    expect(favicon()!.getAttribute("src")).toBe("https://example.com/favicon.ico");
+    favicon()!.dispatchEvent(new Event("error"));
+    await settle();
+    expect(favicon()).toBeNull();
+    expect(el.querySelector(".favicon .link-icon")).not.toBeNull();
+    revision.update((r) => r + 1);
+    await settle();
+    expect(favicon()).toBeNull();
+  });
+
+  it("opens each archive format from its badge", async () => {
+    files = new Map([
+      [
+        "/vault/Links/One.md",
+        note("One", "unread").replace(
+          "---\n\n",
+          'archive: [".archive/One.html",".archive/One.pdf"]\n---\n\n',
+        ),
+      ],
+    ]);
+    readers = ["Links/One.md"];
+    const { el, button, settle } = await shown();
+    expect([...el.querySelectorAll(".badge")].map((b) => b.textContent!.trim())).toEqual([
+      "Reader",
+      "HTML",
+      "PDF",
+    ]);
+    button("Open PDF of One").click();
+    await settle();
+    expect(invokeMock).toHaveBeenCalledWith("open_link_archive", {
+      root: "/vault",
+      note: "Links/One.md",
+      file: ".archive/One.pdf",
+    });
+    expect(tabs.openInNewTab).not.toHaveBeenCalled();
+    button("Open Reader of One").click();
+    await settle();
+    expect(tabs.openInNewTab).toHaveBeenCalledWith("/vault/Links/One.md", { anchor: "Archive" });
+  });
+
+  it("says why an archive file was not opened", async () => {
+    readers = [];
+    files = new Map([
+      [
+        "/vault/Links/One.md",
+        note("One", "unread").replace("---\n\n", 'archive: [".archive/One.pdf"]\n---\n\n'),
+      ],
+    ]);
+    const { button, settle } = await shown();
+    const answers = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "open_link_archive") throw "gone";
+      return answers(command, args as never);
+    });
+    button("Open PDF of One").click();
+    await settle();
+    expect(tabs.notice()).toBe("The PDF archive of One was not opened: gone");
   });
 
   it("says when there are no links and when the index failed", async () => {

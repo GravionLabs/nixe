@@ -12,6 +12,8 @@ pub struct Metadata {
     pub image: Option<String>,
     pub site_name: Option<String>,
     pub canonical: Option<String>,
+    /// The `href` of the icon of the page as written (`rel=icon`, else `apple-touch-icon`).
+    pub favicon: Option<String>,
 }
 
 fn collapse(text: &str) -> Option<String> {
@@ -94,6 +96,7 @@ pub fn extract_metadata(html: &str) -> Metadata {
         ..Metadata::default()
     };
     let mut meta_description = None;
+    let mut touch_icon = None;
     let mut at = 0;
     while let Some(found) = lower[at..].find('<') {
         let start = at + found + 1;
@@ -118,12 +121,19 @@ pub fn extract_metadata(html: &str) -> Metadata {
                 .map(|(_, v)| v.as_str())
         };
         if name == "link" {
-            let is_canonical = get("rel").is_some_and(|r| {
-                r.split_whitespace()
-                    .any(|w| w.eq_ignore_ascii_case("canonical"))
-            });
-            if is_canonical && meta.canonical.is_none() {
-                meta.canonical = get("href").and_then(collapse);
+            let rel = |wanted: &str| {
+                get("rel")
+                    .is_some_and(|r| r.split_whitespace().any(|w| w.eq_ignore_ascii_case(wanted)))
+            };
+            let href = || get("href").and_then(collapse);
+            if rel("canonical") && meta.canonical.is_none() {
+                meta.canonical = href();
+            }
+            if rel("icon") && meta.favicon.is_none() {
+                meta.favicon = href();
+            }
+            if rel("apple-touch-icon") && touch_icon.is_none() {
+                touch_icon = href();
             }
             continue;
         }
@@ -147,6 +157,7 @@ pub fn extract_metadata(html: &str) -> Metadata {
         }
     }
     meta.description = meta.description.or(meta_description);
+    meta.favicon = meta.favicon.or(touch_icon);
     meta
 }
 
@@ -184,6 +195,8 @@ pub struct Note<'a> {
     pub status: &'a str,
     pub description: Option<&'a str>,
     pub image: Option<&'a str>,
+    /// The `http` or `https` address of the icon of the site.
+    pub favicon: Option<&'a str>,
     pub site: Option<&'a str>,
     /// Archive files next to the note, relative to its folder (`.archive/<stem>.html`).
     pub archive_files: &'a [String],
@@ -214,6 +227,7 @@ pub fn render(note: &Note) -> String {
     for (key, value) in [
         ("description", note.description),
         ("image", note.image),
+        ("favicon", note.favicon),
         ("site", note.site),
     ] {
         if let Some(v) = value.filter(|v| !v.trim().is_empty()) {
@@ -318,6 +332,7 @@ mod tests {
             status: "unread",
             description: Some("About it"),
             image: None,
+            favicon: Some("https://x.test/favicon.png"),
             site: Some("x.test"),
             archive_files: &[".archive/T.html".to_string()],
             archive: Some("# Body"),
@@ -326,7 +341,7 @@ mod tests {
         assert_eq!(
             text,
             "---\ntype: link\nurl: https://x.test/a\ntitle: 'Title: with colon'\ntags:\n  - reading\n\
-             saved: 2026-11-20T09:30:00+01:00\nstatus: unread\ndescription: About it\nsite: x.test\narchive:\n  - .archive/T.html\n---\n\n\
+             saved: 2026-11-20T09:30:00+01:00\nstatus: unread\ndescription: About it\nfavicon: https://x.test/favicon.png\nsite: x.test\narchive:\n  - .archive/T.html\n---\n\n\
              > About it\n\n## Notes\n\n## Archive\n\n# Body\n"
         );
         let bare = render(&Note {
@@ -337,6 +352,7 @@ mod tests {
             status: "unread",
             description: None,
             image: None,
+            favicon: None,
             site: None,
             archive_files: &[],
             archive: None,
@@ -353,5 +369,24 @@ mod tests {
         assert_eq!(file_name("  ..  ", "example.org"), "example.org.md");
         assert_eq!(file_name("", ""), "link.md");
         assert!(file_name(&"x".repeat(500), "h").len() <= 123);
+    }
+
+    #[test]
+    fn reads_the_icon_of_the_page() {
+        let icon = |head: &str| extract_metadata(&format!("<head>{head}</head>")).favicon;
+        assert_eq!(
+            icon("<link rel='apple-touch-icon' href='/touch.png'><link rel='shortcut icon' href='/a.ico'><link rel=icon href=/b.png>")
+                .as_deref(),
+            Some("/a.ico")
+        );
+        assert_eq!(
+            icon("<link rel='Apple-Touch-Icon' href='/touch.png'>").as_deref(),
+            Some("/touch.png")
+        );
+        assert_eq!(icon("<link rel=icon href=''>"), None);
+        assert_eq!(
+            icon("<link rel='mask-icon' href='/m.svg'><link rel=stylesheet href=/s.css>"),
+            None
+        );
     }
 }

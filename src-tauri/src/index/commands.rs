@@ -265,6 +265,17 @@ pub async fn base_query(
     .map_err(|e| e.to_string())?
 }
 
+/// The link notes with reader text under `## Archive`, for the badges of their cards.
+#[tauri::command]
+pub async fn link_reader_notes(state: State<'_, IndexState>) -> Result<Vec<String>, String> {
+    let conn = state.conn()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::links::cards::reader_notes(&conn).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub fn tags(state: State<'_, IndexState>) -> Result<Vec<TagCount>, String> {
     read::tags(&state.conn()?).map_err(|e| e.to_string())

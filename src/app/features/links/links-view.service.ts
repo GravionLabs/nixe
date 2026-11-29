@@ -22,6 +22,13 @@ export class LinksViewService {
   /** The collections whose sub collections are hidden. */
   readonly collapsed = signal<ReadonlySet<string>>(new Set());
 
+  /** The favicons that could not be loaded; each address is asked for once while the app runs. */
+  readonly missingFavicons = signal<ReadonlySet<string>>(new Set());
+
+  faviconMissing(address: string): void {
+    this.missingFavicons.update((all) => new Set(all).add(address));
+  }
+
   /** Shows a page without a collection or tag filter. */
   open(page: LinksPage): void {
     this.show(page, null, null);

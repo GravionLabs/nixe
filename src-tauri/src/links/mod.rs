@@ -4,6 +4,7 @@
 
 #[cfg(desktop)]
 pub mod archive;
+pub mod cards;
 pub mod dead;
 #[cfg(desktop)]
 pub mod fetch;
@@ -14,6 +15,9 @@ pub mod note;
 #[cfg(desktop)]
 pub mod render;
 pub mod url;
+
+/// The folder next to the link notes that holds the archive files.
+pub const ARCHIVE_DIR: &str = ".archive";
 
 /// The clip code lives in one module so that a single `cfg` keeps it off mobile.
 #[cfg(desktop)]
@@ -199,6 +203,11 @@ mod clip_impl {
                 all
             });
         let site = meta.site_name.clone().unwrap_or_else(|| host.clone());
+        // Seen from the address as given: the normal form drops the slash of a folder.
+        let favicon = meta
+            .favicon
+            .as_deref()
+            .and_then(|href| url::resolve(req.url.trim(), href));
         let note = Note {
             url,
             title: &title,
@@ -218,6 +227,7 @@ mod clip_impl {
                 .or(meta.description.as_deref())
                 .or(req.description.as_deref()),
             image: meta.image.as_deref(),
+            favicon: favicon.as_deref(),
             site: Some(&site),
             archive_files: &[],
             archive: archive.as_deref(),
@@ -571,6 +581,45 @@ mod clip_impl {
             let (fm, _) = text[4..].split_once("\n---\n").unwrap();
             let yaml: serde_yaml_ng::Value = serde_yaml_ng::from_str(fm).unwrap();
             assert_eq!(yaml["type"], "link");
+        }
+
+        #[test]
+        fn the_favicon_is_stored_as_an_absolute_web_address() {
+            let root = tmp("favicon");
+            let favicon = |url: &str, head: &str| {
+                let mut req = request(url);
+                req.html = Some(format!("<head><title>T</title>{head}</head>"));
+                let r = clip_with(&root, &data(&root), req, &at(), &no_network).unwrap();
+                std::fs::read_to_string(&r.path)
+                    .unwrap()
+                    .lines()
+                    .find_map(|l| l.strip_prefix("favicon: ").map(str::to_string))
+            };
+            assert_eq!(
+                favicon(
+                    "https://example.com/blog/",
+                    "<link rel=icon href='icon.png'>"
+                )
+                .as_deref(),
+                Some("https://example.com/blog/icon.png")
+            );
+            assert_eq!(
+                favicon(
+                    "https://example.com/b",
+                    "<link rel=icon href='//cdn.example.com/i.ico'>"
+                )
+                .as_deref(),
+                Some("https://cdn.example.com/i.ico")
+            );
+            // Nothing declared, or no web address: the key is left out.
+            assert_eq!(favicon("https://example.com/c", ""), None);
+            assert_eq!(
+                favicon(
+                    "https://example.com/d",
+                    "<link rel=icon href='data:image/png;base64,AA=='>"
+                ),
+                None
+            );
         }
 
         #[test]

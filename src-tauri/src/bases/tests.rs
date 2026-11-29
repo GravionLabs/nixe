@@ -2052,7 +2052,9 @@ fn the_base_of_the_links_view_lists_the_link_notes() {
             "saved",
             "status",
             "url",
-            "description"
+            "description",
+            "favicon",
+            "archive"
         ]
     );
     // The newest first; no other note of the vault.

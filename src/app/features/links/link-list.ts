@@ -21,6 +21,10 @@ export interface LinkItem {
   /** The folder of the collection below the links folder; empty for a note that is in none. */
   collection: string;
   cover: BaseCover | null;
+  /** The `favicon` property, when it is an address of the web. */
+  favicon: string | null;
+  /** The `archive` property: file names relative to the folder of the note. */
+  archive: string[];
 }
 
 /** What the view shows of the links; null and an empty search stand for "all". */
@@ -72,6 +76,12 @@ export function collectionOf(path: string, linksFolder: string): string {
   return folder.startsWith(`${linksFolder}/`) ? folder.slice(linksFolder.length + 1) : "";
 }
 
+function listOf(cell: BaseCell | undefined): string[] {
+  const value = cell?.value;
+  const items = Array.isArray(value) ? value : [value];
+  return items.filter((item): item is string => typeof item === "string" && item !== "");
+}
+
 function tagsOf(cell: BaseCell | undefined): string[] {
   const value = cell?.value;
   const items = Array.isArray(value)
@@ -105,6 +115,8 @@ export function linkItems(result: BaseResult, linksFolder: string): LinkItem[] {
       url: webAddress(address),
       collection: collectionOf(row.path, linksFolder),
       cover: row.cover,
+      favicon: webAddress(text("favicon")),
+      archive: listOf(cell("archive")),
     };
   });
 }

@@ -145,6 +145,16 @@ export class DemoVault {
     return { path, created: true };
   }
 
+  /** The link notes with text below `## Archive`, as `link_reader_notes` answers. */
+  linkReaderNotes(): string[] {
+    return this.notePaths().filter((path) => {
+      const text = this.read(`${this.root}/${path}`);
+      return (
+        /^---\n(?:(?!---\n).*\n)*?type: link\n/.test(text) && /^## Archive\s*?\n\s*\S/m.test(text)
+      );
+    });
+  }
+
   /** The folders below `path`, relative to it, without the hidden ones. */
   listFolders(path: string): string[] {
     const prefix = `${path}/`;

@@ -5,7 +5,18 @@
       "type": "cards",
       "name": "Links",
       "image": "note.image",
-      "order": ["file.name", "title", "site", "tags", "saved", "status", "url", "description"],
+      "order": [
+        "file.name",
+        "title",
+        "site",
+        "tags",
+        "saved",
+        "status",
+        "url",
+        "description",
+        "favicon",
+        "archive"
+      ],
       "sort": [{ "property": "saved", "direction": "DESC" }]
     }
   ]
