@@ -1,7 +1,8 @@
-import { Component, EventEmitter, Input, Output, inject } from "@angular/core";
+import { Component, ElementRef, EventEmitter, Input, Output, inject } from "@angular/core";
 import { HxButton, HxInput, HxList, HxListRow } from "@gravionlabs/helix-ui";
 
 import type { CollectionRow, TagRow } from "./link-list";
+import type { NavigationSection } from "./links-dashboard.component";
 import { LinksViewService, type LinksPage } from "./links-view.service";
 
 /**
@@ -17,6 +18,7 @@ import { LinksViewService, type LinksPage } from "./links-view.service";
 })
 export class LinksNavigationComponent {
   protected readonly view = inject(LinksViewService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   // Decorators: signal inputs and outputs are not registered when the specs run under the JIT compiler.
   /** The collections that are shown: those below a collapsed one are left out. */
@@ -35,6 +37,12 @@ export class LinksNavigationComponent {
     { id: "links", label: "Links" },
     { id: "pinned", label: "Pinned" },
   ];
+
+  /** Moves the focus to the first collection or tag, when there is one. */
+  focusSection(section: NavigationSection): void {
+    const selector = section === "collections" ? "button.collection" : "button.tag";
+    this.host.querySelector<HTMLElement>(selector)?.focus();
+  }
 
   /** A page is marked unless a collection or tag of it is. */
   protected isPage(page: LinksPage): boolean {

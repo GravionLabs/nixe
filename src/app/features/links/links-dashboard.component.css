@@ -1,0 +1,110 @@
+:host {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: var(--h-space-3);
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--h-space-3);
+  margin: 0;
+  padding: var(--h-space-3);
+  list-style: none;
+}
+
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--h-space-1);
+  min-width: 0;
+  padding: var(--h-space-2);
+  border: 1px solid var(--h-content-border-color);
+  border-radius: var(--h-border-radius-lg);
+  background: var(--h-content-background);
+}
+
+.tile:hover {
+  border-color: var(--h-text-muted-color);
+}
+
+.tile-icon {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--h-text-muted-color);
+}
+
+.count {
+  font-size: var(--h-font-size-xl);
+  font-weight: 700;
+}
+
+/* The whole tile is the target. */
+.tile-open {
+  position: static;
+}
+
+.tile-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: var(--h-space-2);
+  padding: var(--h-space-2) var(--h-space-3) 0;
+}
+
+h2 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--h-font-size-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The color of a collection; every one has the default color. */
+.color {
+  flex-shrink: 0;
+  width: var(--h-space-2);
+  height: var(--h-space-2);
+  border-radius: var(--h-border-radius-sm);
+  background: var(--h-text-muted-color);
+}
+
+.view-all {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+/* One row of cards of a fixed width; it scrolls when they do not fit. */
+.row {
+  display: flex;
+  gap: var(--h-space-3);
+  overflow-x: auto;
+  padding: var(--h-space-2) var(--h-space-3);
+}
+
+.slot {
+  display: grid;
+  flex: 0 0 min(260px, 100%);
+  min-width: 0;
+}
+
+.hint {
+  margin: var(--h-space-2) var(--h-space-3);
+  color: var(--h-text-muted-color);
+}

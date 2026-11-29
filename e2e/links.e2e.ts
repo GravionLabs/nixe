@@ -2,6 +2,7 @@
 // its collections and tags, the unread inbox, cards and table, mark as read, and the two ways to
 // open a link.
 import { readFileSync } from "node:fs";
+import type { Page } from "@playwright/test";
 import { parse } from "yaml";
 
 import { test, expect } from "./fixtures";
@@ -154,7 +155,53 @@ test("Enter in the search field of the column opens the vault search", async ({ 
     .toBe("reader text");
 });
 
+/** The demo has no network: every favicon is answered with an empty picture. */
+async function favicons(page: Page): Promise<void> {
+  await page.route("**/favicon.ico", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>',
+    }),
+  );
+}
+
+test("the Dashboard of the demo vault: tiles, rows and View All", async ({ page }, testInfo) => {
+  await favicons(page);
+  await ready(page);
+  await page.locator('hx-activity-bar [data-id="links"]').click();
+  const dashboard = page.locator("app-links-dashboard");
+  await expect(dashboard.locator(".tile")).toHaveText([
+    /5\s*Links/,
+    /2\s*Collections/,
+    /5\s*Tags/,
+    /0\s*Pinned/,
+  ]);
+  const recent = dashboard.getByRole("group", { name: "Recent Links" });
+  await expect(recent.getByRole("article")).toHaveCount(5);
+  await expect(recent.getByRole("article").first()).toContainText("Plain text lasts");
+  await expect(dashboard.getByRole("heading", { level: 2 })).toHaveText([
+    "Recent Links",
+    "Reading",
+    "Recipes",
+  ]);
+  await testInfo.attach("links-dashboard", {
+    body: await page.screenshot(),
+    contentType: "image/png",
+  });
+
+  // A row that has more cards than fit scrolls sideways.
+  await page.setViewportSize({ width: 800, height: 700 });
+  await expect.poll(() => recent.evaluate((row) => row.scrollWidth > row.clientWidth)).toBe(true);
+
+  await dashboard.getByRole("button", { name: "View All links of Recipes" }).click();
+  await expect(page.locator("app-links").getByRole("heading", { level: 1 })).toHaveText(
+    "Collection: Recipes",
+  );
+  await expect(page.getByRole("region", { name: "Links" }).getByRole("article")).toHaveCount(2);
+});
+
 test("New Link saves a URL in the demo, shows its card and finds it again", async ({ page }) => {
+  await favicons(page);
   await ready(page);
   await page.locator('hx-activity-bar [data-id="links"]').click();
   const navigation = page.locator("app-links-navigation");
@@ -169,8 +216,8 @@ test("New Link saves a URL in the demo, shows its card and finds it again", asyn
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toHaveCount(0);
   const cards = page.getByRole("region", { name: "Links" });
-  await expect(cards.getByRole("article")).toContainText("example.com-soup");
-  await expect(cards).toContainText("food");
+  const saved = cards.getByRole("article").filter({ hasText: "example.com-soup" });
+  await expect(saved).toContainText("food");
 
   // The same URL again opens the saved note.
   await navigation.getByRole("button", { name: "New Link" }).click();

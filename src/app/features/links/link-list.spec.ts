@@ -4,6 +4,7 @@ import type { BaseCell, BaseResult } from "../../core/file/backend";
 import {
   collectionOf,
   collectionRows,
+  dashboardOf,
   filterLinks,
   linkItems,
   openRows,
@@ -219,5 +220,28 @@ describe("linkItems", () => {
       favicon: null,
       archive: [],
     });
+  });
+});
+
+describe("dashboardOf", () => {
+  const saved = (path: string, collection: string, day: string): LinkItem =>
+    link(path, { collection, saved: day });
+
+  it("lists the newest links and a section per top-level collection", () => {
+    const links = [
+      saved("old", "Recipes", "2026-11-01"),
+      saved("new", "Recipes/Cakes", "2026-11-03"),
+      saved("loose", "", "2026-11-02"),
+    ];
+    const result = dashboardOf(links, collectionRows(["Empty"], links));
+    expect(result.recent.map((l) => l.path)).toEqual(["new", "loose", "old"]);
+    expect(result.sections.map((s) => [s.name, s.links.map((l) => l.path)])).toEqual([
+      ["Empty", []],
+      ["Recipes", ["new", "old"]],
+    ]);
+  });
+
+  it("is empty without links and collections", () => {
+    expect(dashboardOf([], [])).toEqual({ recent: [], sections: [] });
   });
 });
