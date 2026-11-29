@@ -5,6 +5,7 @@
   [tags]="tags()"
   [collection]="collection()"
   [tag]="tag()"
+  [pinnedCount]="pinned().length"
   (searchText)="searchNotes($event)"
   (addLink)="newLink.openCollection(collection())"
 />
@@ -18,18 +19,20 @@
 <div class="content">
   <header>
     <h1 class="name">{{ title() }}</h1>
-    @if (view.page() === "links") {
-      <hx-select-button
-        class="status-filter"
-        size="small"
-        ariaLabel="Status"
-        optionLabel="label"
-        optionValue="value"
-        [options]="statusOptions"
-        [allowEmpty]="false"
-        [value]="view.status()"
-        (valueChange)="view.status.set($any($event))"
-      />
+    @if (view.page() !== "dashboard") {
+      @if (view.page() === "links") {
+        <hx-select-button
+          class="status-filter"
+          size="small"
+          ariaLabel="Status"
+          optionLabel="label"
+          optionValue="value"
+          [options]="statusOptions"
+          [allowEmpty]="false"
+          [value]="view.status()"
+          (valueChange)="view.status.set($any($event))"
+        />
+      }
       <label for="links-sort">
         Sort
         <hx-select
@@ -78,10 +81,11 @@
       [linkCount]="links()!.length"
       [collectionCount]="collections().length"
       [tagCount]="tags().length"
+      [pinnedCount]="pinned().length"
       [card]="card"
       (showSection)="navigation.focusSection($event)"
     />
-  } @else if (view.page() === "pinned") {
+  } @else if (view.page() === "pinned" && !shown().length) {
     <p class="message" role="status">No pinned links.</p>
   } @else if (!shown().length) {
     <p class="message" role="status">
@@ -106,6 +110,9 @@
       <hx-data-table [value]="shown()" [columns]="columns" dataKey="path" ariaLabel="Links">
         <ng-template hxTableBody let-link>
           <td>
+            @if (link.pinned) {
+              <ng-container [ngTemplateOutlet]="pinIcon" />
+            }
             <button
               hx-button
               variant="link"
@@ -139,6 +146,9 @@
             >
               {{ link.status === "read" ? "Mark unread" : "Mark read" }}
             </button>
+          </td>
+          <td>
+            <ng-container *ngTemplateOutlet="more; context: { $implicit: link }" />
           </td>
         </ng-template>
       </hx-data-table>
@@ -197,6 +207,9 @@
       @if (link.status === "unread") {
         <hx-badge class="unread-dot" role="img" aria-label="Unread" />
       }
+      @if (link.pinned) {
+        <ng-container [ngTemplateOutlet]="pinIcon" />
+      }
       <button
         hx-button
         variant="link"
@@ -207,21 +220,7 @@
       >
         <span class="card-title-text">{{ link.title }}</span>
       </button>
-      <button
-        hx-button
-        variant="text"
-        severity="secondary"
-        size="small"
-        iconOnly
-        type="button"
-        class="more"
-        aria-haspopup="menu"
-        [attr.aria-label]="'Actions for ' + link.title"
-        [hx-tooltip]="'Actions for ' + link.title"
-        (click)="openMenu($event, link, cardMenu)"
-      >
-        <span class="hx-button-icon" aria-hidden="true">…</span>
-      </button>
+      <ng-container *ngTemplateOutlet="more; context: { $implicit: link }" />
     </div>
     <div class="details">
       @if (host(link); as name) {
@@ -250,6 +249,31 @@
       }
     </footer>
   </article>
+</ng-template>
+
+<!-- The "…" button of a card or a row. -->
+<ng-template #more let-link>
+  <button
+    hx-button
+    variant="text"
+    severity="secondary"
+    size="small"
+    iconOnly
+    type="button"
+    class="more"
+    aria-haspopup="menu"
+    [attr.aria-label]="'Actions for ' + link.title"
+    [hx-tooltip]="'Actions for ' + link.title"
+    (click)="openMenu($event, link, cardMenu)"
+  >
+    <span class="hx-button-icon" aria-hidden="true">…</span>
+  </button>
+</ng-template>
+
+<ng-template #pinIcon>
+  <svg class="pin-icon" viewBox="0 0 24 24" role="img" aria-label="Pinned">
+    <path d="M9 3h6l-1 6 4 4H6l4-4zM12 13v8" />
+  </svg>
 </ng-template>
 
 <ng-template #linkIcon>

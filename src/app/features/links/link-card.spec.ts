@@ -19,6 +19,7 @@ const link = (change: Partial<LinkItem> = {}): LinkItem => ({
   tags: [],
   saved: "",
   status: "unread",
+  pinned: false,
   url: "https://www.example.com:8080/soup",
   collection: "Recipes",
   cover: null,

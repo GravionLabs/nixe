@@ -36,6 +36,7 @@ import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { coverImage } from "../bases/cover-image";
 import { PanelResizerComponent } from "../panel-resizer/panel-resizer.component";
+import { LinkActionsService } from "./link-actions.service";
 import {
   archiveBadges,
   coverSource,
@@ -56,6 +57,7 @@ import {
   type LinkItem,
   type LinkStatus,
 } from "./link-list";
+import { linkMenu } from "./link-menu";
 import base from "./links-base.json";
 import { LinksDashboardComponent } from "./links-dashboard.component";
 import { LinksNavigationComponent } from "./links-navigation.component";
@@ -96,6 +98,7 @@ interface Marked {
 })
 export class LinksComponent {
   protected readonly view = inject(LinksViewService);
+  private readonly actions = inject(LinkActionsService);
   private readonly index = inject(IndexService);
   private readonly notes = inject(NoteEditService);
   protected readonly newLink = inject(NewLinkService);
@@ -125,6 +128,7 @@ export class LinksComponent {
     { field: "tags", header: "Tags" },
     { field: "saved", header: "Saved" },
     { field: "status", header: "Status" },
+    { field: "actions", header: "Actions" },
   ];
 
   /** The last answered list; null while loading and after a failure. */
@@ -137,13 +141,11 @@ export class LinksComponent {
   /** The notes with reader text. */
   private readonly readers = signal<ReadonlySet<string>>(new Set());
 
-  /** The link the menu of a card was opened on. */
+  /** The link the menu of a card or row was opened on. */
   private readonly menuPath = signal<string | null>(null);
   protected readonly menuItems = computed<HxMenuItem[]>(() => {
     const link = this.links()?.find((l) => l.path === this.menuPath());
-    if (!link) return [];
-    const label = link.status === "read" ? "Mark unread" : "Mark read";
-    return [{ label, command: () => void this.toggle(link) }];
+    return link ? linkMenu(link, this.actions, (chosen) => this.toggle(chosen)) : [];
   });
 
   private readonly linksFolder = this.newLink.linksFolder;
@@ -189,7 +191,11 @@ export class LinksComponent {
     const tag = this.tag();
     return tag === null ? "Links" : `Tag: ${tag}`;
   });
+  protected readonly pinned = computed(() => (this.links() ?? []).filter((link) => link.pinned));
+  /** The links of the Links page or of the Pinned page. */
   protected readonly shown = computed(() => {
+    const sort = { by: this.view.sortBy(), ascending: this.view.ascending() };
+    if (this.view.page() === "pinned") return sortLinks(this.pinned(), sort);
     const status = this.view.status();
     const found = filterLinks(this.links() ?? [], {
       collection: this.collection(),
@@ -197,7 +203,7 @@ export class LinksComponent {
       status: status === "all" ? null : status,
       search: this.view.search(),
     });
-    return sortLinks(found, { by: this.view.sortBy(), ascending: this.view.ascending() });
+    return sortLinks(found, sort);
   });
   /** Nothing but the status "Unread" hides links. */
   protected readonly onlyInbox = computed(

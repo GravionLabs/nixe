@@ -128,6 +128,18 @@ hx-select {
   object-fit: contain;
 }
 
+.pin-icon {
+  flex-shrink: 0;
+  align-self: center;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  vertical-align: middle;
+}
+
 .link-icon {
   flex-shrink: 0;
   width: 24px;

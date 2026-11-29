@@ -1790,6 +1790,12 @@ pub fn run() {
         index::commands::base_query,
         index::commands::link_reader_notes,
         links::cards::open_link_archive,
+        #[cfg(desktop)]
+        links::manage::link_target,
+        #[cfg(desktop)]
+        links::manage::move_link_archive,
+        #[cfg(desktop)]
+        links::manage::trash_link_archive,
         index::commands::search_notes,
         index::commands::workspace_index,
         index::commands::search_workspace,
@@ -1951,6 +1957,12 @@ pub fn run() {
         index::commands::base_query,
         index::commands::link_reader_notes,
         links::cards::open_link_archive,
+        #[cfg(desktop)]
+        links::manage::link_target,
+        #[cfg(desktop)]
+        links::manage::move_link_archive,
+        #[cfg(desktop)]
+        links::manage::trash_link_archive,
         index::commands::search_notes,
         index::commands::workspace_index,
         index::commands::search_workspace,

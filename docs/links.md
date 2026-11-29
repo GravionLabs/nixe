@@ -43,6 +43,7 @@ The reader text of the page as Markdown.
 | `tags` | yes | a list; empty when the page has none |
 | `saved` | yes | when the link was saved, ISO 8601 with offset (`2026-11-20T09:30:00+01:00` or `…Z`) |
 | `status` | yes | `unread` or `read`; a new link is `unread` |
+| `pinned` | no | `true` on a pinned link ([Pin](#actions-on-a-link)); Unpin removes the key |
 | `description` | no | the description of the page (meta description) |
 | `image` | no | the URL of the preview image |
 | `favicon` | no | the `http` or `https` URL of the icon of the site: the page's `<link rel="icon">`, else its `apple-touch-icon`, made absolute at clip time; left out when the page declares none |
@@ -177,8 +178,8 @@ keys, Home and End on the separator; 140 to 480 px, default 220, kept per vault 
   word must be found. It adds to the status and to a chosen collection or tag. **Enter** searches the
   same words in the [vault search](frontend/README.md), which reads the text of the notes and so the
   reader text.
-- **[Dashboard](#dashboard)** (the default), **Links** and **Pinned** are the pages; Links shows
-  every collection and tag. Pinned lists nothing yet.
+- **[Dashboard](#dashboard)** (the default), **Links** and **[Pinned](#pinned-page)** are the
+  pages; Links shows every collection and tag. The Pinned entry has the number of pinned links.
 - **Collections:** every sub folder of the links folder as a tree, also an empty one, without hidden
   folders such as `.archive` (command `list_folders`). Each has the default color and the number of
   links in it and its sub folders. The button before a collection, or Left and Right on its row,
@@ -194,8 +195,8 @@ keys, Home and End on the separator; 140 to 480 px, default 220, kept per vault 
 - **Tiles:** **Links**, **Collections** (every folder of the tree, also sub folders), **Tags** and
   **Pinned**, each with an icon and its count. Links opens the Links page with every link, Pinned
   the Pinned page. Collections and Tags have no page of their own: they open the Links page and
-  move the focus to the first collection or tag of the navigation column. No link can be pinned
-  yet, so Pinned counts 0.
+  move the focus to the first collection or tag of the navigation column. Pinned counts the links
+  with `pinned: true`.
 - **Recent Links:** the newest links by `saved`, read or not.
 - **One section per top-level collection**, in the order of the tree, with its color and name and
   its newest links, those of its sub folders included. A collection without links says so.
@@ -211,8 +212,8 @@ keys, Home and End on the separator; 140 to 480 px, default 220, kept per vault 
   not `read`), **Read** and **All**; the sort by **Saved** (the default, newest first), **Title** or
   **Site**, **Ascending** or **Descending**; and the layout.
 - The layout is [cards](#cards) or a **table** with the columns title, site, tags, saved and status.
-- **Mark read** / **Mark unread** (the **…** menu of a card, a button in the status column of the
-  table) writes `status` into the frontmatter of the note, like a
+- **Mark read** / **Mark unread** (the [**…** menu](#actions-on-a-link), a button in the status
+  column of the table) writes `status` into the frontmatter of the note, like a
   [cell of a base](bases.md#editing-cells).
 - A click on a link opens its note in a tab. Ctrl+click (Cmd+click on macOS) opens its `url` in the
   system browser; only `http` and `https` addresses are opened.
@@ -226,7 +227,7 @@ The cards have one width and fill the row with as many as fit. A card shows, fro
 | Cover | the `image`; without one, or when it cannot be loaded, the screenshot of the [archive](#screenshot-and-pdf-desktop-app); else a neutral surface |
 | Icon | centered on the cover: the `favicon`, for a note without that key `https://<host>/favicon.ico`; a link icon when it cannot be loaded. The webview caches it like the cover images, and an address that failed is not asked for again while the app runs |
 | Badges | lower right corner of the cover, one per format the note has: **Reader** (text under `## Archive`), **HTML**, **Screenshot**, **PDF** |
-| Title | at most two lines, in the link color; an unread link has a dot and a bold title; beside it the **…** menu |
+| Title | at most two lines, in the link color; an unread link has a dot and a bold title; a pinned link has a pin before it; beside it the [**…** menu](#actions-on-a-link) |
 | Below | the host of the `url` with a link icon, and the tags |
 | Footer | the collection with its color (every collection has the default color) and the `saved` date in the date format of the app |
 
@@ -234,6 +235,44 @@ The cards have one width and fill the row with as many as fit. A card shows, fro
   the system (command `open_link_archive`), which accepts only `.archive/<name>.html`, `.png` or
   `.pdf` next to the note and inside the vault; a file that is missing on this device is reported.
 - Which notes have reader text comes from the index (command `link_reader_notes`).
+
+### Pinned page
+
+The links with `pinned: true`, read or not, as cards or a table, with the sort and the layout of
+the Links page. The status filter and a chosen collection or tag do not apply.
+
+### Actions on a link
+
+Every card and table row has a **…** menu:
+
+| Entry | Does |
+|---|---|
+| Edit | opens the dialog **Edit link**: title, URL, description, tags (completed from the tags of the vault) and collection |
+| Pin / Unpin | writes `pinned: true` into the frontmatter, or removes the key |
+| Mark read / Mark unread | writes `status` |
+| Move to collection | asks for the links folder or one of its sub folders and moves the note there |
+| Open original | opens the `url` in the system browser |
+| Copy URL | copies the `url` |
+| Delete | asks, then moves the note and its archive files to the trash of the vault |
+
+The two entries for the `url` are off for a note without an `http` or `https` address.
+
+- **Save** of the edit dialog writes only the changed properties; an emptied description removes
+  the key. The text of the note, also the description quote, stays. A title needs text, a changed
+  URL must be `http` or `https` (it is stored as typed).
+- A new title renames the note like a [clip](#file-name) names it; another collection moves it. A
+  name that a note or another archive file has there gets ` 2`, ` 3`, …. Links to the note are
+  rewritten as for a rename in the file tree, which lists them first; when that is declined, nothing
+  is saved. The archive files move to the `.archive/` folder of the new place, take the name of the
+  note, and `archive` follows. A file that is not on this device keeps its entry.
+- **Delete** moves the note to `.trash/` and the archive files to `.trash/.archive/`, which is
+  added to the `.gitignore` when Git does not ignore it yet.
+- Undo of such a rename, move or delete (Git vaults) brings the note back. Archive files are not in
+  Git and stay where they went, so the restored note does not find them.
+
+The same actions are commands of the palette (group File) while the active tab holds a link note:
+**Edit link**, **Pin link** / **Unpin link**, **Mark link read** / **Mark link unread**, **Move link
+to collection**, **Open original page of the link**, **Copy link URL** and **Delete link**.
 
 ## Browser extension host
 

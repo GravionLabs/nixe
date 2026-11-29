@@ -1,0 +1,328 @@
+//! What editing, moving and deleting a link note needs from the core (#682): the path the note
+//! takes for a new title or collection, and keeping its archive files with it.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use tauri::State;
+
+use super::cards::archive_path;
+use super::clip_impl::{archive_dir, host_of};
+use super::{note, ARCHIVE_DIR};
+
+/// The archive folder of deleted link notes, below the vault root.
+const TRASH_ARCHIVE_DIR: &str = ".trash/.archive";
+
+/// What moving the archive files did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ArchiveMove {
+    /// The `archive` list of the note afterwards, in the order it came in.
+    pub files: Vec<String>,
+    /// Why a file stayed where it was.
+    pub failed: Vec<String>,
+}
+
+fn folder_of(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
+fn stem_of(path: &str) -> &str {
+    let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
+    name.strip_suffix(".md").unwrap_or(name)
+}
+
+fn join(folder: &str, name: &str) -> String {
+    if folder.is_empty() {
+        name.to_string()
+    } else {
+        format!("{folder}/{name}")
+    }
+}
+
+/// The extension of an archive file name as the note lists it.
+fn extension_of(file: &str) -> Option<&str> {
+    Path::new(file).extension().and_then(|e| e.to_str())
+}
+
+/// The vault-relative path the note `from` takes in `folder`: named after `title` (like a clip,
+/// `url` gives the fallback) or, without a new title, as it is. ` 2`, ` 3`, … is appended while
+/// another note or an archive file that is not one of `archive` has the name.
+pub fn target_path(
+    root: &Path,
+    from: &str,
+    folder: &str,
+    title: Option<&str>,
+    url: &str,
+    archive: &[String],
+) -> Result<String, String> {
+    let folder = folder.replace('\\', "/");
+    let folder = folder.trim_matches('/');
+    let name = match title {
+        Some(title) => note::file_name(title, &host_of(url)),
+        None => format!("{}.md", stem_of(from)),
+    };
+    let stem = name.strip_suffix(".md").unwrap_or(&name);
+    let dir = crate::cli_write::folder_path(root, folder).map_err(|e| match e {
+        crate::cli::CliError::Usage(m) | crate::cli::CliError::Failed(m) => m,
+    })?;
+    let current = dunce::canonicalize(root.join(from)).map_err(|e| format!("{from}: {e}"))?;
+    // The files the note has now are no obstacle: they move with it.
+    let own: Vec<PathBuf> = archive
+        .iter()
+        .filter_map(|file| archive_path(root, from, file).ok())
+        .collect();
+    let is_free = |stem: &str| {
+        let path = dir.join(format!("{stem}.md"));
+        // The note itself, also under another case on a file system that ignores it.
+        let note_free = fs::symlink_metadata(&path).is_err()
+            || dunce::canonicalize(&path).is_ok_and(|p| p == current);
+        note_free
+            && ["html", "png", "pdf"].iter().all(|extension| {
+                let file = dir.join(ARCHIVE_DIR).join(format!("{stem}.{extension}"));
+                fs::symlink_metadata(&file).is_err()
+                    || dunce::canonicalize(&file).is_ok_and(|p| own.contains(&p))
+            })
+    };
+    if join(folder, &name) == from {
+        return Ok(from.to_string());
+    }
+    let free = std::iter::once(stem.to_string())
+        .chain((2..1000).map(|n| format!("{stem} {n}")))
+        .find(|stem| is_free(stem))
+        .ok_or_else(|| format!("{name}: no free name in {folder}"))?;
+    Ok(join(folder, &format!("{free}.md")))
+}
+
+/// Brings the archive files of the note that moved from `from` to `to` to the `.archive/` folder
+/// of its new place, named after the note. A file that is not on this device keeps its entry.
+pub fn move_archive(root: &Path, from: &str, to: &str, files: &[String]) -> ArchiveMove {
+    let mut moved = ArchiveMove {
+        files: Vec::new(),
+        failed: Vec::new(),
+    };
+    for file in files {
+        let mut entry = file.clone();
+        if from != to && archive_path(root, from, file).is_ok() {
+            match move_file(root, from, to, file) {
+                Ok(name) => entry = name,
+                Err(why) => moved.failed.push(why),
+            }
+        }
+        moved.files.push(entry);
+    }
+    moved
+}
+
+fn move_file(root: &Path, from: &str, to: &str, file: &str) -> Result<String, String> {
+    let extension = extension_of(file).ok_or_else(|| format!("{file}: no extension"))?;
+    let name = format!("{}.{extension}", stem_of(to));
+    let source = root.join(folder_of(from)).join(file);
+    let root = dunce::canonicalize(root).map_err(|e| format!("{}: {e}", root.display()))?;
+    let dir = archive_dir(&root, &root.join(to))?;
+    let dest = dir.join(&name);
+    let same = dunce::canonicalize(&dest).ok() == dunce::canonicalize(&source).ok();
+    if fs::symlink_metadata(&dest).is_ok() && !same {
+        return Err(format!("{file}: {name} exists already"));
+    }
+    fs::rename(&source, &dest).map_err(|e| format!("{file}: {e}"))?;
+    Ok(format!("{ARCHIVE_DIR}/{name}"))
+}
+
+/// Moves the archive files of the deleted note `note_path` to `.trash/.archive/`, which Git
+/// ignores like the other archive folders. A file that is not on this device is left out; the
+/// reasons why others stayed are returned.
+pub fn trash_archive(root: &Path, note_path: &str, files: &[String]) -> Vec<String> {
+    let found: Vec<&String> = files
+        .iter()
+        .filter(|file| archive_path(root, note_path, file).is_ok())
+        .collect();
+    if found.is_empty() {
+        return Vec::new();
+    }
+    let trash = root.join(TRASH_ARCHIVE_DIR);
+    if let Err(why) = crate::git::gitignore_ensure(root, TRASH_ARCHIVE_DIR)
+        .and_then(|_| fs::create_dir_all(&trash).map_err(|e| format!("{TRASH_ARCHIVE_DIR}: {e}")))
+    {
+        return vec![why];
+    }
+    let mut failed = Vec::new();
+    for file in found {
+        let source = root.join(folder_of(note_path)).join(file);
+        let name = file.rsplit('/').next().unwrap_or(file);
+        let (stem, extension) = name.rsplit_once('.').unwrap_or((name, ""));
+        let mut dest = trash.join(name);
+        let mut n = 1;
+        while fs::symlink_metadata(&dest).is_ok() {
+            n += 1;
+            dest = trash.join(format!("{stem} {n}.{extension}"));
+        }
+        if let Err(e) = fs::rename(&source, &dest) {
+            failed.push(format!("{file}: {e}"));
+        }
+    }
+    failed
+}
+
+/// [`target_path`] in the open vault.
+#[tauri::command]
+pub fn link_target(
+    state: State<'_, crate::AppState>,
+    from: String,
+    folder: String,
+    title: Option<String>,
+    url: String,
+    archive: Vec<String>,
+) -> Result<String, String> {
+    let root = crate::vault_root_of(&state)?;
+    target_path(&root, &from, &folder, title.as_deref(), &url, &archive)
+}
+
+/// [`move_archive`] in the open vault.
+#[tauri::command]
+pub fn move_link_archive(
+    state: State<'_, crate::AppState>,
+    from: String,
+    to: String,
+    files: Vec<String>,
+) -> Result<ArchiveMove, String> {
+    let root = crate::vault_root_of(&state)?;
+    Ok(move_archive(&root, &from, &to, &files))
+}
+
+/// [`trash_archive`] in the open vault.
+#[tauri::command]
+pub fn trash_link_archive(
+    state: State<'_, crate::AppState>,
+    note: String,
+    files: Vec<String>,
+) -> Result<Vec<String>, String> {
+    let root = crate::vault_root_of(&state)?;
+    Ok(trash_archive(&root, &note, &files))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_dir::TestDir;
+
+    fn vault(files: &[&str]) -> TestDir {
+        let root = TestDir::nested("nixe-link-manage-", "vault");
+        for name in files {
+            let path = root.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, name).unwrap();
+        }
+        root
+    }
+
+    fn list(names: &[&str]) -> Vec<String> {
+        names.iter().map(|n| n.to_string()).collect()
+    }
+
+    fn target(root: &Path, folder: &str, title: Option<&str>, archive: &[&str]) -> String {
+        let url = "https://www.example.com/a";
+        target_path(root, "Links/Old.md", folder, title, url, &list(archive)).unwrap()
+    }
+
+    #[test]
+    fn a_new_title_names_the_note_like_a_clip() {
+        let root = vault(&["Links/Old.md"]);
+        assert_eq!(
+            target(&root, "Links", Some("A: new/title"), &[]),
+            "Links/A- new-title.md"
+        );
+        assert_eq!(
+            target(&root, "Links", Some("..."), &[]),
+            "Links/example.com.md"
+        );
+    }
+
+    #[test]
+    fn the_same_place_stays() {
+        let root = vault(&["Links/Old.md"]);
+        assert_eq!(target(&root, "Links", None, &[]), "Links/Old.md");
+        assert_eq!(target(&root, "Links", Some("Old"), &[]), "Links/Old.md");
+    }
+
+    #[test]
+    fn a_collection_keeps_the_name_and_creates_the_folder() {
+        let root = vault(&["Links/Old.md"]);
+        assert_eq!(target(&root, "Links/Sub", None, &[]), "Links/Sub/Old.md");
+        assert!(root.join("Links/Sub").is_dir());
+    }
+
+    #[test]
+    fn a_taken_name_gets_a_number() {
+        let root = vault(&["Links/Old.md", "Links/New.md", "Links/.archive/New 2.png"]);
+        assert_eq!(target(&root, "Links", Some("New"), &[]), "Links/New 3.md");
+    }
+
+    #[test]
+    fn the_own_archive_files_do_not_take_the_name() {
+        let root = vault(&["Links/Old.md", "Links/.archive/New.html"]);
+        let own = [".archive/New.html"];
+        assert_eq!(target(&root, "Links", Some("New"), &own), "Links/New.md");
+        assert_eq!(target(&root, "Links", Some("New"), &[]), "Links/New 2.md");
+    }
+
+    #[test]
+    fn refuses_a_folder_outside_the_vault_and_a_missing_note() {
+        let root = vault(&["Links/Old.md"]);
+        assert!(target_path(&root, "Links/Old.md", "../out", None, "", &[]).is_err());
+        assert!(target_path(&root, "Links/No.md", "Links", None, "", &[]).is_err());
+    }
+
+    #[test]
+    fn the_archive_follows_the_note_and_is_named_after_it() {
+        let root = vault(&["Links/.archive/Old.html", "Links/.archive/Old.png"]);
+        let files = list(&[".archive/Old.html", ".archive/Old.png", ".archive/Old.pdf"]);
+        let moved = move_archive(&root, "Links/Old.md", "Links/Sub/New.md", &files);
+        assert_eq!(
+            moved.files,
+            [".archive/New.html", ".archive/New.png", ".archive/Old.pdf"]
+        );
+        assert!(moved.failed.is_empty());
+        assert!(root.join("Links/Sub/.archive/New.html").is_file());
+        assert!(!root.join("Links/.archive/Old.png").exists());
+        let ignored = fs::read_to_string(root.join(".gitignore")).unwrap();
+        assert!(ignored.contains("Links/Sub/.archive/"));
+    }
+
+    #[test]
+    fn an_archive_file_is_never_replaced() {
+        let root = vault(&["Links/.archive/Old.html", "Links/.archive/New.html"]);
+        let files = list(&[".archive/Old.html"]);
+        let moved = move_archive(&root, "Links/Old.md", "Links/New.md", &files);
+        assert_eq!(moved.files, files);
+        assert_eq!(moved.failed.len(), 1);
+        assert_eq!(
+            fs::read_to_string(root.join("Links/.archive/New.html")).unwrap(),
+            "Links/.archive/New.html"
+        );
+    }
+
+    #[test]
+    fn a_name_that_is_no_archive_file_is_not_touched() {
+        let root = vault(&["Links/Other.md"]);
+        let files = list(&["Other.md", "../Other.md"]);
+        let moved = move_archive(&root, "Links/Old.md", "Links/Sub/New.md", &files);
+        assert_eq!(moved.files, files);
+        assert!(trash_archive(&root, "Links/Old.md", &files).is_empty());
+        assert!(root.join("Links/Other.md").is_file());
+    }
+
+    #[test]
+    fn deleting_moves_the_archive_to_the_trash_and_numbers_taken_names() {
+        let root = vault(&["Links/.archive/Old.html", ".trash/.archive/Old.html"]);
+        let files = list(&[".archive/Old.html", ".archive/missing.pdf"]);
+        assert!(trash_archive(&root, "Links/Old.md", &files).is_empty());
+        assert!(!root.join("Links/.archive/Old.html").exists());
+        assert_eq!(
+            fs::read_to_string(root.join(".trash/.archive/Old 2.html")).unwrap(),
+            "Links/.archive/Old.html"
+        );
+        let ignored = fs::read_to_string(root.join(".gitignore")).unwrap();
+        assert!(ignored.contains(".trash/.archive/"));
+    }
+}

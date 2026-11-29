@@ -21,6 +21,9 @@
       (click)="view.open(page.id)"
     >
       <span class="hx-list-row-label">{{ page.label }}</span>
+      @if (page.id === "pinned") {
+        <span class="hx-list-row-meta">{{ pinnedCount }}</span>
+      }
     </button>
   }
   <h2 class="section">Collections</h2>
