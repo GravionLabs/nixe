@@ -103,6 +103,14 @@ export const VIEWS = [
     },
   },
   {
+    name: "links-dashboard",
+    run: async (page) => {
+      await ready(page);
+      await openView(page, "links");
+      await page.getByRole("group", { name: "Recent Links" }).waitFor();
+    },
+  },
+  {
     name: "search",
     run: async (page) => {
       await ready(page);

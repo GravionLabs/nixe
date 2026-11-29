@@ -47,6 +47,7 @@ import {
 } from "./link-card";
 import {
   collectionRows,
+  dashboardOf,
   filterLinks,
   linkItems,
   openRows,
@@ -56,6 +57,7 @@ import {
   type LinkStatus,
 } from "./link-list";
 import base from "./links-base.json";
+import { LinksDashboardComponent } from "./links-dashboard.component";
 import { LinksNavigationComponent } from "./links-navigation.component";
 import { LinksViewService } from "./links-view.service";
 
@@ -84,6 +86,7 @@ interface Marked {
     HxSelectButton,
     HxTableBody,
     HxTooltip,
+    LinksDashboardComponent,
     LinksNavigationComponent,
     NgTemplateOutlet,
     PanelResizerComponent,
@@ -164,6 +167,9 @@ export class LinksComponent {
     openRows(this.collections(), this.view.collapsed()),
   );
   protected readonly tags = computed(() => tagRows(this.links() ?? []));
+  protected readonly dashboard = computed(() =>
+    dashboardOf(this.links() ?? [], this.collections()),
+  );
   /** The chosen collection and tag, as long as there is one of that name. */
   protected readonly collection = computed(() => {
     const chosen = this.view.collection();

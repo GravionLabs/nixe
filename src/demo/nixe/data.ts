@@ -71,4 +71,79 @@ Inline math: $e^{i\\pi} + 1 = 0$
 
 #daily
 `,
+  "Links/Reading/Plain text lasts.md": `---
+type: link
+url: https://essays.example/plain-text-lasts
+title: Plain text lasts
+tags: [reading, writing]
+saved: 2026-11-20T18:05:00Z
+status: unread
+site: essays.example
+description: Why files outlive the apps that made them.
+---
+
+## Notes
+
+## Archive
+`,
+  "Links/Reading/Quiet software.md": `---
+type: link
+url: https://journal.example/quiet-software
+title: Quiet software
+tags: [reading]
+saved: 2026-11-17T07:40:00Z
+status: read
+site: journal.example
+description: Tools that stay out of the way.
+---
+
+## Notes
+
+## Archive
+`,
+  "Links/Recipes/Lentil soup.md": `---
+type: link
+url: https://kitchen.example/lentil-soup
+title: Lentil soup
+tags: [food]
+saved: 2026-11-19T12:15:00Z
+status: unread
+site: kitchen.example
+description: One pot, forty minutes.
+---
+
+## Notes
+
+## Archive
+`,
+  "Links/Recipes/Sourdough basics.md": `---
+type: link
+url: https://bakery.example/sourdough-basics
+title: Sourdough basics
+tags: [food, baking]
+saved: 2026-11-12T09:00:00Z
+status: read
+site: bakery.example
+description: Starter, folding and the oven.
+---
+
+## Notes
+
+## Archive
+`,
+  "Links/Release checklist.md": `---
+type: link
+url: https://handbook.example/release-checklist
+title: Release checklist
+tags: [work]
+saved: 2026-11-15T15:30:00Z
+status: unread
+site: handbook.example
+description: What to look at before shipping.
+---
+
+## Notes
+
+## Archive
+`,
 };

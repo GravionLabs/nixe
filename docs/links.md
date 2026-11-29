@@ -177,8 +177,8 @@ keys, Home and End on the separator; 140 to 480 px, default 220, kept per vault 
   word must be found. It adds to the status and to a chosen collection or tag. **Enter** searches the
   same words in the [vault search](frontend/README.md), which reads the text of the notes and so the
   reader text.
-- **Dashboard** (the default), **Links** and **Pinned** are the pages; Links shows every collection
-  and tag. The Dashboard only names the number of links so far, and Pinned lists nothing yet.
+- **[Dashboard](#dashboard)** (the default), **Links** and **Pinned** are the pages; Links shows
+  every collection and tag. Pinned lists nothing yet.
 - **Collections:** every sub folder of the links folder as a tree, also an empty one, without hidden
   folders such as `.archive` (command `list_folders`). Each has the default color and the number of
   links in it and its sub folders. The button before a collection, or Left and Right on its row,
@@ -188,6 +188,22 @@ keys, Home and End on the separator; 140 to 480 px, default 220, kept per vault 
 - A click on a collection or a tag shows the Links page filtered by it, and the title of the page
   names the filter. The chosen entry is marked.
 - The entries are one list: Up, Down, Home and End move through it, Enter opens the entry.
+
+### Dashboard
+
+- **Tiles:** **Links**, **Collections** (every folder of the tree, also sub folders), **Tags** and
+  **Pinned**, each with an icon and its count. Links opens the Links page with every link, Pinned
+  the Pinned page. Collections and Tags have no page of their own: they open the Links page and
+  move the focus to the first collection or tag of the navigation column. No link can be pinned
+  yet, so Pinned counts 0.
+- **Recent Links:** the newest links by `saved`, read or not.
+- **One section per top-level collection**, in the order of the tree, with its color and name and
+  its newest links, those of its sub folders included. A collection without links says so.
+- A row holds at most 10 [cards](#cards) and scrolls sideways when they do not fit.
+- **View All** opens the Links page (of the collection, in its section) with the status **All**,
+  sorted by saved with the newest first, and clears the search.
+- A vault without links shows the tiles and how to add one: **New Link**, `nixe clip <url>` or the
+  [browser extension](#browser-extension).
 
 ### Links page
 
