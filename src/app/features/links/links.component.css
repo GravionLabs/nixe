@@ -61,10 +61,11 @@ hx-select {
   overflow: auto;
 }
 
+/* Cards of a fixed width, as many in a row as fit. */
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
-  align-items: start;
+  grid-template-columns: repeat(auto-fill, min(260px, 100%));
+  align-items: stretch;
   gap: var(--h-space-3);
   padding: var(--h-space-3);
 }
@@ -76,16 +77,16 @@ hx-select {
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--h-content-border-color);
-  border-radius: 8px;
+  border-radius: var(--h-border-radius-lg);
   background: var(--h-content-background);
   overflow-wrap: anywhere;
 }
 
 .card:hover {
-  border-color: var(--h-primary-color);
+  border-color: var(--h-text-muted-color);
 }
 
-/* The image is out of the flow, so it never changes the shape of the cover. */
+/* The images are out of the flow, so they never change the shape of the cover. */
 .cover {
   position: relative;
   display: flex;
@@ -98,41 +99,129 @@ hx-select {
   border-bottom: 1px solid var(--h-content-border-color);
 }
 
-.cover img {
+/* A screenshot shows the top of the page. */
+.cover-image {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: top;
 }
 
-.placeholder,
-.site {
+.favicon {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--h-content-border-color);
+  border-radius: var(--h-border-radius-lg);
+  background: var(--h-content-background);
   color: var(--h-text-muted-color);
-  font-size: var(--h-font-size-sm);
+}
+
+.favicon img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+
+.link-icon {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* Above the overlay of the card title. */
+.badges {
+  position: absolute;
+  right: var(--h-space-1);
+  bottom: var(--h-space-1);
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--h-space-1);
+}
+
+.heading {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--h-space-1);
+  padding: var(--h-space-2) var(--h-space-2) 0;
+}
+
+.unread-dot {
+  flex-shrink: 0;
+  margin-top: calc(var(--h-space-2) * 2);
 }
 
 .card-title {
+  flex: 1;
   justify-content: flex-start;
+  min-width: 0;
   /* The overlay below reaches past the box of the title. */
   position: static;
   overflow: visible;
   text-align: left;
+  white-space: normal;
 }
 
-/* The whole card opens the note; the button below lies above. */
+.card.unread .card-title-text {
+  font-weight: 700;
+}
+
+.card-title-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* The whole card opens the note; the buttons lie above. */
 .card-title::after {
   content: "";
   position: absolute;
   inset: 0;
 }
 
+/* Above the overlay of the card title. */
+.more {
+  position: relative;
+  z-index: 1;
+}
+
 .details {
   display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
-  padding: 0 10px 10px;
+  gap: var(--h-space-2);
+  padding: var(--h-space-1) var(--h-space-2) var(--h-space-2);
+}
+
+.host,
+.collection {
+  display: flex;
+  align-items: center;
+  gap: var(--h-space-1);
+  min-width: 0;
+}
+
+.host {
+  color: var(--h-text-muted-color);
+}
+
+.host .link-icon {
+  width: 14px;
+  height: 14px;
 }
 
 .tags {
@@ -147,11 +236,36 @@ hx-select {
 .tags li {
   padding: 1px var(--h-space-2);
   border: 1px solid var(--h-content-border-color);
-  border-radius: 999px;
+  border-radius: var(--h-border-radius-xl);
   font-size: var(--h-font-size-xs);
 }
 
-/* Above the overlay of the card title. */
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--h-space-1) var(--h-space-2);
+  padding: var(--h-space-1) var(--h-space-2);
+  border-top: 1px solid var(--h-content-border-color);
+  color: var(--h-text-muted-color);
+  font-size: var(--h-font-size-xs);
+}
+
+/* The color of a collection; every one has the default color. */
+.color {
+  flex-shrink: 0;
+  width: var(--h-space-2);
+  height: var(--h-space-2);
+  border-radius: var(--h-border-radius-sm);
+  background: var(--h-text-muted-color);
+}
+
+.saved {
+  margin-left: auto;
+}
+
+/* Above the overlay of the card title (the table has none). */
 .mark {
   position: relative;
   z-index: 1;

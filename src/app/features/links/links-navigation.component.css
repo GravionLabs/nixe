@@ -40,8 +40,8 @@ hx-list {
 .color {
   width: var(--h-space-2);
   height: var(--h-space-2);
-  border-radius: 999px;
-  background: var(--h-primary-color);
+  border-radius: var(--h-border-radius-sm);
+  background: var(--h-text-muted-color);
 }
 
 .none {

@@ -115,6 +115,14 @@ describe("DemoVault", () => {
     expect(result.unsupported).toEqual([]);
   });
 
+  it("lists the link notes with reader text", () => {
+    const v = vault();
+    v.write(`${v.root}/Links/Full.md`, "---\ntype: link\n---\n\n## Archive\n\ntext\n");
+    v.write(`${v.root}/Links/Empty.md`, "---\ntype: link\n---\n\n## Archive\n");
+    v.write(`${v.root}/Other.md`, "## Archive\n\ntext\n");
+    expect(v.linkReaderNotes()).toEqual(["Links/Full.md"]);
+  });
+
   it("searches the text and marks the match", () => {
     const hits = vault().search("backlinks");
     expect(hits.map((h) => h.path)).toEqual(["Ideas.md"]);

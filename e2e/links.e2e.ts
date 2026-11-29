@@ -8,7 +8,18 @@ import { test, expect } from "./fixtures";
 import { FAKE_VAULT } from "./fake-vault";
 import { ready, takeCalls } from "./steps";
 
-const COLUMNS = ["file.name", "title", "site", "tags", "saved", "status", "url", "description"];
+const COLUMNS = [
+  "file.name",
+  "title",
+  "site",
+  "tags",
+  "saved",
+  "status",
+  "url",
+  "description",
+  "favicon",
+  "archive",
+];
 
 const fixture = (name: string) => readFileSync(`fixtures/vault/Links/${name}.md`, "utf8");
 
@@ -42,6 +53,7 @@ test("the navigation, the unread inbox, the table, mark as read and opening a li
       read_text_file: fixture("Unread Page"),
       list_folders: ["Recipes", "Recipes/Cakes"],
       search_notes: [],
+      link_reader_notes: [],
     },
   });
   await page.locator('hx-activity-bar [data-id="links"]').click();
@@ -128,6 +140,7 @@ test("Enter in the search field of the column opens the vault search", async ({ 
       base_query: { view: "Links", columns: [], rows: [], grouping: null, unsupported: [] },
       list_folders: [],
       search_notes: [],
+      link_reader_notes: [],
     },
   });
   await page.locator('hx-activity-bar [data-id="links"]').click();

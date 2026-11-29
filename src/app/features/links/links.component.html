@@ -92,30 +92,87 @@
     <div class="scroll">
       <div class="cards" role="region" aria-label="Links">
         @for (link of shown(); track link.path) {
-          <article class="card">
+          <article class="card" [class.unread]="link.status === 'unread'">
             <div class="cover">
-              @if (image(link); as source) {
-                <img alt="" loading="lazy" [src]="source" (error)="imageFailed(source)" />
-              } @else {
-                <span class="placeholder">No image</span>
+              @if (cover(link); as source) {
+                <img
+                  class="cover-image"
+                  alt=""
+                  loading="lazy"
+                  [src]="source"
+                  (error)="imageFailed(source)"
+                />
+              }
+              <span class="favicon">
+                @if (favicon(link); as source) {
+                  <img
+                    alt=""
+                    loading="lazy"
+                    referrerpolicy="no-referrer"
+                    [src]="source"
+                    (error)="view.faviconMissing(source)"
+                  />
+                } @else {
+                  <ng-container [ngTemplateOutlet]="linkIcon" />
+                }
+              </span>
+              @if (badges(link); as formats) {
+                <div class="badges">
+                  @for (badge of formats; track badge.format) {
+                    <button
+                      hx-button
+                      severity="secondary"
+                      size="small"
+                      type="button"
+                      class="badge"
+                      [attr.data-format]="badge.format"
+                      [attr.aria-label]="'Open ' + badge.label + ' of ' + link.title"
+                      (click)="openFormat(link, badge, $event)"
+                    >
+                      {{ badge.label }}
+                    </button>
+                  }
+                </div>
               }
             </div>
-            <button
-              hx-button
-              variant="text"
-              severity="contrast"
-              type="button"
-              class="card-title"
-              [title]="
-                link.url ? link.path + ' (Ctrl/Cmd+click opens ' + link.url + ')' : link.path
-              "
-              (click)="open(link, $event)"
-            >
-              {{ link.title }}
-            </button>
+            <div class="heading">
+              @if (link.status === "unread") {
+                <hx-badge class="unread-dot" role="img" aria-label="Unread" />
+              }
+              <button
+                hx-button
+                variant="link"
+                type="button"
+                class="card-title"
+                [title]="
+                  link.url ? link.path + ' (Ctrl/Cmd+click opens ' + link.url + ')' : link.path
+                "
+                (click)="open(link, $event)"
+              >
+                <span class="card-title-text">{{ link.title }}</span>
+              </button>
+              <button
+                hx-button
+                variant="text"
+                severity="secondary"
+                size="small"
+                iconOnly
+                type="button"
+                class="more"
+                aria-haspopup="menu"
+                [attr.aria-label]="'Actions for ' + link.title"
+                [hx-tooltip]="'Actions for ' + link.title"
+                (click)="openMenu($event, link, cardMenu)"
+              >
+                <span class="hx-button-icon" aria-hidden="true">…</span>
+              </button>
+            </div>
             <div class="details">
-              @if (link.site) {
-                <span class="site">{{ link.site }}</span>
+              @if (host(link); as name) {
+                <span class="host">
+                  <ng-container [ngTemplateOutlet]="linkIcon" />
+                  {{ name }}
+                </span>
               }
               @if (link.tags.length) {
                 <ul class="tags" aria-label="Tags">
@@ -124,25 +181,23 @@
                   }
                 </ul>
               }
-              <button
-                hx-button
-                variant="outlined"
-                severity="secondary"
-                size="small"
-                type="button"
-                class="mark"
-                [attr.aria-label]="
-                  'Mark ' + link.title + (link.status === 'read' ? ' unread' : ' read')
-                "
-                (click)="toggle(link)"
-              >
-                {{ link.status === "read" ? "Mark unread" : "Mark read" }}
-              </button>
             </div>
+            <footer>
+              @if (link.collection) {
+                <span class="collection" [title]="link.collection">
+                  <span class="color" aria-hidden="true"></span>
+                  {{ link.collection }}
+                </span>
+              }
+              @if (link.saved) {
+                <time class="saved" [attr.datetime]="link.saved">{{ date(link.saved) }}</time>
+              }
+            </footer>
           </article>
         }
       </div>
     </div>
+    <hx-menu #cardMenu popup ariaLabel="Link actions" [model]="menuItems()" />
   } @else {
     <div class="scroll">
       <hx-data-table [value]="shown()" [columns]="columns" dataKey="path" ariaLabel="Links">
@@ -187,3 +242,11 @@
     </div>
   }
 </div>
+
+<ng-template #linkIcon>
+  <svg class="link-icon" viewBox="0 0 24 24" aria-hidden="true">
+    <path
+      d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"
+    />
+  </svg>
+</ng-template>

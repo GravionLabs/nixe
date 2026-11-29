@@ -18,6 +18,7 @@ saved: 2026-11-20T09:30:00+01:00
 status: unread
 description: A short article about keeping notes as plain files.
 image: https://example.com/images/vault-first.png
+favicon: https://example.com/favicon.png
 site: example.com
 ---
 
@@ -44,6 +45,7 @@ The reader text of the page as Markdown.
 | `status` | yes | `unread` or `read`; a new link is `unread` |
 | `description` | no | the description of the page (meta description) |
 | `image` | no | the URL of the preview image |
+| `favicon` | no | the `http` or `https` URL of the icon of the site: the page's `<link rel="icon">`, else its `apple-touch-icon`, made absolute at clip time; left out when the page declares none |
 | `site` | no | the name or host of the site |
 | `archive` | no | a list of archive files next to the note, relative to its folder (`.archive/<note stem>.html`); only when `links.archive` asked for them and the file was written |
 
@@ -192,12 +194,30 @@ keys, Home and End on the separator; 140 to 480 px, default 220, kept per vault 
 - The header has the status filter **Unread** (the default, the inbox: every link whose `status` is
   not `read`), **Read** and **All**; the sort by **Saved** (the default, newest first), **Title** or
   **Site**, **Ascending** or **Descending**; and the layout.
-- **Cards** show the image, title, site and tags; the **table** has the columns title, site, tags,
-  saved and status.
-- **Mark read** / **Mark unread** writes `status` into the frontmatter of the note, like a
+- The layout is [cards](#cards) or a **table** with the columns title, site, tags, saved and status.
+- **Mark read** / **Mark unread** (the **…** menu of a card, a button in the status column of the
+  table) writes `status` into the frontmatter of the note, like a
   [cell of a base](bases.md#editing-cells).
 - A click on a link opens its note in a tab. Ctrl+click (Cmd+click on macOS) opens its `url` in the
   system browser; only `http` and `https` addresses are opened.
+
+### Cards
+
+The cards have one width and fill the row with as many as fit. A card shows, from the top:
+
+| Part | Content |
+|---|---|
+| Cover | the `image`; without one, or when it cannot be loaded, the screenshot of the [archive](#screenshot-and-pdf-desktop-app); else a neutral surface |
+| Icon | centered on the cover: the `favicon`, for a note without that key `https://<host>/favicon.ico`; a link icon when it cannot be loaded. The webview caches it like the cover images, and an address that failed is not asked for again while the app runs |
+| Badges | lower right corner of the cover, one per format the note has: **Reader** (text under `## Archive`), **HTML**, **Screenshot**, **PDF** |
+| Title | at most two lines, in the link color; an unread link has a dot and a bold title; beside it the **…** menu |
+| Below | the host of the `url` with a link icon, and the tags |
+| Footer | the collection with its color (every collection has the default color) and the `saved` date in the date format of the app |
+
+- **Reader** opens the note at `## Archive`. The other badges open the file with the application of
+  the system (command `open_link_archive`), which accepts only `.archive/<name>.html`, `.png` or
+  `.pdf` next to the note and inside the vault; a file that is missing on this device is reported.
+- Which notes have reader text comes from the index (command `link_reader_notes`).
 
 ## Browser extension host
 

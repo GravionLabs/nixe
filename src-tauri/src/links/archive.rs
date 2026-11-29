@@ -9,8 +9,7 @@ use super::fetch::{Fetcher, Page};
 use super::note::attributes;
 use super::url::resolve;
 
-/// The folder next to the link notes that holds the archive files.
-pub const ARCHIVE_DIR: &str = ".archive";
+pub use super::ARCHIVE_DIR;
 /// The setting value of `links.archive` that asks for the HTML copy.
 pub const HTML: &str = "html";
 /// An archive file is never larger than this; a page that needs more is saved without it.

@@ -28,6 +28,8 @@ const link = (path: string, change: Partial<LinkItem> = {}): LinkItem => ({
   url: null,
   collection: "",
   cover: null,
+  favicon: null,
+  archive: [],
   ...change,
 });
 
@@ -163,6 +165,7 @@ describe("the values of a link", () => {
 
 describe("linkItems", () => {
   const ids = ["file.name", "title", "site", "tags", "saved", "status", "url", "description"];
+  ids.push("favicon", "archive");
   const result = (path: string, cells: BaseCell[]): BaseResult => ({
     view: "Links",
     columns: ids.map((id) => ({ id, label: id })),
@@ -183,6 +186,8 @@ describe("linkItems", () => {
       text("read"),
       text("https://example.com/a"),
       text("About it"),
+      text("https://example.com/i.png"),
+      { type: "list", value: [".archive/A.html"] },
     ];
     expect(linkItems(result("Links/Web/A.md", cells), "Links")).toEqual([
       {
@@ -196,12 +201,14 @@ describe("linkItems", () => {
         url: "https://example.com/a",
         collection: "Web",
         cover: null,
+        favicon: "https://example.com/i.png",
+        archive: [".archive/A.html"],
       },
     ]);
   });
 
   it("falls back for missing properties", () => {
-    const cells = [text("Bare"), none, none, none, none, none, none, none];
+    const cells = [text("Bare"), none, none, none, none, none, none, none, none, none];
     expect(linkItems(result("Links/Bare.md", cells), "Links")[0]).toMatchObject({
       title: "Bare",
       site: "",
@@ -209,6 +216,8 @@ describe("linkItems", () => {
       saved: "",
       status: "unread",
       url: null,
+      favicon: null,
+      archive: [],
     });
   });
 });

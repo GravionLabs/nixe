@@ -1,5 +1,6 @@
 import { Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
 
+import { displayDate } from "../date";
 import type { GitChange, VaultCommit } from "../file/backend";
 import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
@@ -22,11 +23,7 @@ export interface ChosenVersion {
 
 /** A commit's date as the picker shows it. */
 export function versionDate(seconds: number): string {
-  return new Date(seconds * 1000).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+  return displayDate(new Date(seconds * 1000));
 }
 
 const DAY_SECONDS = 86_400;

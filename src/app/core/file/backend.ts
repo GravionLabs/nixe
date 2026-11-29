@@ -715,6 +715,11 @@ export const backend = {
     invoke<string>("import_attachment", { note, source }),
   /** Every tag of the vault with the number of notes using it, most used first. */
   tags: () => invoke<TagCount[]>("tags"),
+  /** The link notes with reader text under `## Archive`, relative to the vault. */
+  linkReaderNotes: () => invoke<string[]>("link_reader_notes"),
+  /** Opens an archive file of a link note with the application of the system. */
+  openLinkArchive: (root: string, note: string, file: string) =>
+    invoke<void>("open_link_archive", { root, note, file }),
   isUtf8File: (path: string) => invoke<boolean>("is_utf8_file", { path }),
   isFile: (path: string) => invoke<boolean>("is_file", { path }),
   /** Whether anything is at `path`, also what the file tree hides. */

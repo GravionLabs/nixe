@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from "@angular/common";
 import {
   Component,
   DestroyRef,
@@ -8,13 +9,16 @@ import {
   signal,
   untracked,
 } from "@angular/core";
-import type { HxColumn } from "@gravionlabs/helix-ui";
+import type { HxColumn, HxMenuItem } from "@gravionlabs/helix-ui";
 import {
+  HxBadge,
   HxButton,
   HxDataTable,
+  HxMenu,
   HxSelect,
   HxSelectButton,
   HxTableBody,
+  HxTooltip,
 } from "@gravionlabs/helix-ui";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
@@ -32,6 +36,15 @@ import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { coverImage } from "../bases/cover-image";
 import { PanelResizerComponent } from "../panel-resizer/panel-resizer.component";
+import {
+  archiveBadges,
+  coverSource,
+  faviconAddress,
+  linkHost,
+  savedDate,
+  screenshotPath,
+  type ArchiveBadge,
+} from "./link-card";
 import {
   collectionRows,
   filterLinks,
@@ -63,12 +76,16 @@ interface Marked {
 @Component({
   selector: "app-links",
   imports: [
+    HxBadge,
     HxButton,
     HxDataTable,
+    HxMenu,
     HxSelect,
     HxSelectButton,
     HxTableBody,
+    HxTooltip,
     LinksNavigationComponent,
+    NgTemplateOutlet,
     PanelResizerComponent,
   ],
   templateUrl: "./links.component.html",
@@ -114,6 +131,17 @@ export class LinksComponent {
   private readonly marked = signal<ReadonlyMap<string, Marked>>(new Map());
   /** The addresses of the cover images that could not be loaded. */
   private readonly failed = signal<ReadonlySet<string>>(new Set());
+  /** The notes with reader text. */
+  private readonly readers = signal<ReadonlySet<string>>(new Set());
+
+  /** The link the menu of a card was opened on. */
+  private readonly menuPath = signal<string | null>(null);
+  protected readonly menuItems = computed<HxMenuItem[]>(() => {
+    const link = this.links()?.find((l) => l.path === this.menuPath());
+    if (!link) return [];
+    const label = link.status === "read" ? "Mark unread" : "Mark read";
+    return [{ label, command: () => void this.toggle(link) }];
+  });
 
   private readonly linksFolder = this.newLink.linksFolder;
   /** The sub folders of the links folder. */
@@ -251,9 +279,14 @@ export class LinksComponent {
       return;
     }
     try {
-      const result = await backend.baseQuery(SOURCE);
+      const [result, readers] = await Promise.all([
+        backend.baseQuery(SOURCE),
+        // The command log has the failure already; the cards then have no reader badge.
+        backend.linkReaderNotes().catch((): string[] => []),
+      ]);
       if (request !== this.request) return;
       this.failed.set(new Set());
+      this.readers.set(new Set(readers));
       this.result.set(result);
       // The result holds the stored values; those still being written stay as set.
       this.marked.update((marked) => new Map([...marked].filter(([, m]) => m.pending > 0)));
@@ -300,8 +333,11 @@ export class LinksComponent {
     });
   }
 
-  /** A click opens the note in a tab; with Ctrl or Cmd it opens the page in the system browser. */
-  protected async open(link: LinkItem, event: MouseEvent): Promise<void> {
+  /**
+   * A click opens the note in a tab, at `anchor` when given; with Ctrl or Cmd it opens the page in
+   * the system browser.
+   */
+  protected async open(link: LinkItem, event: MouseEvent, anchor?: string): Promise<void> {
     const external = event.ctrlKey || event.metaKey;
     const root = this.workspace.vaultRoot();
     try {
@@ -310,8 +346,9 @@ export class LinksComponent {
         else this.tabs.notice.set(`${link.title} has no web address.`);
       } else if (root) {
         const path = joinPath(root, link.path);
-        if (this.settings.previewTabs()) await this.tabs.openPreview(path);
-        else await this.tabs.openInNewTab(path);
+        const options = anchor ? { anchor } : {};
+        if (this.settings.previewTabs()) await this.tabs.openPreview(path, options);
+        else await this.tabs.openInNewTab(path, options);
       }
     } catch (err) {
       // Opening switches the tab, so this component may be gone: the notice goes to the app.
@@ -319,12 +356,51 @@ export class LinksComponent {
     }
   }
 
-  protected image(link: LinkItem): string | null {
-    const image = coverImage(link.cover, this.workspace.vaultRoot());
-    return image && !this.failed().has(image) ? image : null;
+  /** The `image` of the note, else the screenshot of its archive; null for neither. */
+  protected cover(link: LinkItem): string | null {
+    const root = this.workspace.vaultRoot();
+    const path = screenshotPath(link);
+    const screenshot = path === null ? null : coverImage({ type: "path", value: path }, root);
+    return coverSource(coverImage(link.cover, root), screenshot, this.failed());
   }
 
   protected imageFailed(image: string): void {
     this.failed.update((failed) => new Set(failed).add(image));
   }
+
+  /** Null once the favicon could not be loaded. */
+  protected favicon(link: LinkItem): string | null {
+    const address = faviconAddress(link);
+    return address !== null && !this.view.missingFavicons().has(address) ? address : null;
+  }
+
+  protected badges(link: LinkItem): ArchiveBadge[] {
+    return archiveBadges(link, this.readers().has(link.path));
+  }
+
+  protected async openFormat(
+    link: LinkItem,
+    badge: ArchiveBadge,
+    event: MouseEvent,
+  ): Promise<void> {
+    // The reader text is part of the note.
+    if (badge.file === null) return this.open(link, event, "Archive");
+    const root = this.workspace.vaultRoot();
+    if (!root) return;
+    try {
+      await backend.openLinkArchive(root, link.path, badge.file);
+    } catch (err) {
+      this.tabs.notice.set(
+        `The ${badge.label} archive of ${link.title} was not opened: ${String(err)}`,
+      );
+    }
+  }
+
+  protected openMenu(event: Event, link: LinkItem, menu: HxMenu): void {
+    this.menuPath.set(link.path);
+    menu.toggle(event);
+  }
+
+  protected host = linkHost;
+  protected date = savedDate;
 }
