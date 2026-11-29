@@ -5,7 +5,13 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { KeyInput } from "./command-registry";
-import { CommandRegistry, formatShortcut, matchesBinding, shortcutKeys } from "./command-registry";
+import {
+  CommandRegistry,
+  ariaShortcut,
+  formatShortcut,
+  matchesBinding,
+  shortcutKeys,
+} from "./command-registry";
 
 const key = (k: string, mods: Partial<KeyInput> = {}): KeyInput => ({
   key: k,
@@ -42,6 +48,13 @@ describe("matchesBinding / formatShortcut", () => {
     expect(shortcutKeys("Mod+Shift+F", true)).toEqual(["⌘", "⇧", "F"]);
     expect(shortcutKeys("Mod+Shift+F", false)).toEqual(["Ctrl", "Shift", "F"]);
     expect(shortcutKeys("", false)).toEqual([]);
+  });
+
+  it("names a shortcut for aria-keyshortcuts", () => {
+    expect(ariaShortcut("Mod+Shift+F", true)).toBe("Meta+Shift+F");
+    expect(ariaShortcut("Mod+Alt+`", false)).toBe("Control+Alt+`");
+    expect(ariaShortcut("Ctrl+K", true)).toBe("Control+K");
+    expect(ariaShortcut("", false)).toBeNull();
   });
 
   it("formats per platform", () => {

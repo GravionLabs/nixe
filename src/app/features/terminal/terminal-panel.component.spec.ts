@@ -91,6 +91,7 @@ vi.mock("@xterm/addon-webgl", () => ({
 import { SettingsService } from "../../core/settings/settings.service";
 import { TerminalBackend } from "../../core/terminal/terminal-backend";
 import { CommandRegistry } from "../../core/commands/command-registry";
+import { ShortcutService } from "../../core/commands/shortcut.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { TerminalPanelComponent } from "./terminal-panel.component";
@@ -190,6 +191,10 @@ describe("TerminalPanelComponent", () => {
           },
         },
         { provide: WorkspaceService, useValue: { vaultRoot } },
+        {
+          provide: ShortcutService,
+          useValue: { keys: () => ["Ctrl", "`"], aria: () => "Control+`" },
+        },
       ],
     });
   });
@@ -259,6 +264,27 @@ describe("TerminalPanelComponent", () => {
     fixture.detectChanges();
     expect(backend.opened).toHaveLength(1);
     expect(backend.closed).toEqual([]);
+  });
+
+  it("hides the panel with the button at the end of the tab row and keeps tabs and sessions", async () => {
+    const { fixture, term } = await render();
+    const el = fixture.nativeElement as HTMLElement;
+    const hide = el.querySelector<HTMLButtonElement>('button[aria-label="Hide terminal"]')!;
+    expect(el.querySelector(".tabs")!.lastElementChild).toBe(hide);
+    expect(hide.getAttribute("aria-keyshortcuts")).toBe("Control+`");
+    const tabs = TestBed.inject(TerminalService).tabs();
+    hide.click();
+    fixture.detectChanges();
+    expect(terminalVisible()).toBe(false);
+    expect(el.classList.contains("open")).toBe(false);
+    TestBed.inject(CommandRegistry).execute("toggle-terminal");
+    fixture.detectChanges();
+    expect(el.classList.contains("open")).toBe(true);
+    expect(TestBed.inject(TerminalService).tabs()).toBe(tabs);
+    expect(backend.opened).toHaveLength(1);
+    expect(backend.closed).toEqual([]);
+    expect(term.disposed).toBe(false);
+    expect(xterm.instances).toHaveLength(1);
   });
 
   it("starts no session while the panel was never shown", async () => {

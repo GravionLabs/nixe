@@ -15,6 +15,7 @@ import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 
+import { ShortcutService } from "../../core/commands/shortcut.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { TerminalBackend } from "../../core/terminal/terminal-backend";
 import {
@@ -58,6 +59,7 @@ interface Run {
 })
 export class TerminalPanelComponent {
   protected readonly terminal = inject(TerminalService);
+  protected readonly shortcuts = inject(ShortcutService);
   private readonly settings = inject(SettingsService);
   private readonly workspace = inject(WorkspaceService);
   private readonly backend = inject(TerminalBackend);

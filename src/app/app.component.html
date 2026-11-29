@@ -98,7 +98,7 @@
       }
     </main>
 
-    @if (terminal.supported && settings.terminalEnabled() && workspace.vaultRoot() !== null) {
+    @if (terminal.available()) {
       <app-terminal-panel />
     }
   </div>

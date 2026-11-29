@@ -87,6 +87,27 @@ describe("TerminalService", () => {
     expect(service.open()).toBe(false);
   });
 
+  it("is available with an enabled terminal and a vault, also while hidden", () => {
+    const { service } = create();
+    expect(service.available()).toBe(false);
+    terminalEnabled.set(true);
+    expect(service.available()).toBe(true);
+    vaultRoot.set(null);
+    expect(service.available()).toBe(false);
+    expect(create("mobile").service.available()).toBe(false);
+  });
+
+  it("hides the panel and keeps the tabs", () => {
+    terminalEnabled.set(true);
+    terminalVisible.set(true);
+    const { service } = create();
+    service.seed();
+    const tabs = service.tabs();
+    service.hide();
+    expect(terminalVisible()).toBe(false);
+    expect(service.tabs()).toBe(tabs);
+  });
+
   describe("while the terminal is off", () => {
     const triggers = [
       ["toggle-terminal", 0],
