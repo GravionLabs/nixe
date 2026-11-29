@@ -9,7 +9,13 @@ A book opens as a tab with the view `epub` (ADR [0009](../adr/0009-epub-reader-f
 | `core/epub/epub.service.ts` | `load(path)` reads the bytes with the Rust command `read_epub` (vault or open roots only) and parses them with foliate-js `makeBook`. It also keeps the reading mode (`paginated` or `scrolled`) in `localStorage` and the reading position (see below). |
 | `core/epub/epub.ts` | The book type, the title of a book and the table of contents as a flat list. |
 | `TabsService.openEpub(path)` | Reads the book first (a book that cannot be read opens no tab), then opens a tab with the view `epub`; the tab that shows the book already is focused. The tab title is the book title. The tab is not stored with the layout. |
-| `features/epub/` | `EpubComponent`: the header with the title and the mode switch, the table of contents, the `<foliate-view>` and the page buttons. |
+| `features/epub/` | `EpubComponent`: the header (see below), the table of contents, the `<foliate-view>` and the page buttons. |
+
+## Header
+
+The header shows the title of the book, then the label of the table of contents entry that holds the reading position, muted. The label comes from the `relocate` event of the view, so it follows page turns; a position outside the table of contents, or an entry without a label, shows none. A title or label that is cut off with an ellipsis has the full text as a tooltip.
+
+The mode switch at the right is a pair of icon buttons, *Paged* and *Scrolled*, each with a tooltip, an accessible name and `aria-pressed`; the active one is outlined in the accent color. Height, font size, colors and borders match the toolbar and the panel headers. Specs: `features/epub/epub.component.spec.ts`; the picture is `epub-reader` of `pnpm screenshots`.
 
 ## Opening a book
 

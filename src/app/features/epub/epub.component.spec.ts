@@ -358,6 +358,75 @@ describe("EpubComponent", () => {
     expect(entries.map((e) => e.getAttribute("aria-current"))).toEqual([null, "location"]);
   });
 
+  /** Reports a position, as the view does after a page turn. */
+  const relocate = (el: HTMLElement, tocItem?: { href: string; label: string }) =>
+    el
+      .querySelector("foliate-view")!
+      .dispatchEvent(new CustomEvent("relocate", { detail: { tocItem } }));
+
+  it("shows the chapter of the position in the header and follows page turns", async () => {
+    const { fixture, el } = await render(await sample());
+    const chapter = () => el.querySelector(".head .chapter")?.textContent?.trim();
+    expect(chapter()).toBeUndefined();
+
+    relocate(el, { href: "OEBPS/chapter-1.xhtml", label: "Chapter 1" });
+    fixture.detectChanges();
+    expect(chapter()).toBe("Chapter 1");
+
+    relocate(el, { href: "OEBPS/chapter-2.xhtml", label: "  Chapter 2\n" });
+    fixture.detectChanges();
+    expect(chapter()).toBe("Chapter 2");
+  });
+
+  it("shows no chapter for a position outside the table of contents or without a label", async () => {
+    const { fixture, el } = await render(await sample());
+
+    for (const tocItem of [undefined, { href: "OEBPS/chapter-2.xhtml", label: " " }]) {
+      relocate(el, { href: "OEBPS/chapter-1.xhtml", label: "Chapter 1" });
+      fixture.detectChanges();
+      relocate(el, tocItem);
+      fixture.detectChanges();
+
+      expect(el.querySelector(".head .chapter")).toBeNull();
+    }
+  });
+
+  it("offers the modes as icon buttons with a name", async () => {
+    const { el } = await render(await sample());
+
+    const group = el.querySelector(".head [role=group]")!;
+    expect(group.getAttribute("aria-label")).toBe("Reading mode");
+    const buttons = [...group.querySelectorAll("button")];
+    expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(["Paged", "Scrolled"]);
+    for (const button of buttons) {
+      expect(button.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+      expect(button.textContent?.trim()).toBe("");
+      expect(button.tabIndex).toBe(0);
+      expect(button.disabled).toBe(false);
+    }
+  });
+
+  it("marks the active mode with the accent", async () => {
+    const { fixture, el } = await render(await sample());
+    const look = (name: string) => {
+      const button = el.querySelector(`.mode-${name}`)!;
+      return {
+        pressed: button.getAttribute("aria-pressed"),
+        // The primary severity, the accent, is the one without a class of its own.
+        accent: !button.classList.contains("hx-button-secondary"),
+        outlined: button.classList.contains("hx-button-outlined"),
+      };
+    };
+    const on = { pressed: "true", accent: true, outlined: true };
+    const off = { pressed: "false", accent: false, outlined: false };
+    expect([look("paginated"), look("scrolled")]).toEqual([on, off]);
+
+    el.querySelector<HTMLButtonElement>(".mode-scrolled")!.click();
+    await settle(fixture);
+
+    expect([look("paginated"), look("scrolled")]).toEqual([off, on]);
+  });
+
   it("switches between paged and scrolled reading", async () => {
     const { fixture, el } = await render(await sample());
 

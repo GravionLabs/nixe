@@ -1,34 +1,49 @@
 @if (book(); as b) {
   <header class="head">
-    <h1 class="title">{{ b.title }}</h1>
-    <span class="modes" role="group" aria-label="Reading mode">
+    <h1 class="title" [hx-tooltip]="b.title" hxTooltipWhenTruncated>{{ b.title }}</h1>
+    <div class="current">
+      @if (chapter(); as label) {
+        <span class="chapter" [hx-tooltip]="label" hxTooltipWhenTruncated>{{ label }}</span>
+      }
+    </div>
+    <div class="modes" role="group" aria-label="Reading mode">
       <button
         hx-button
-        variant="text"
-        [severity]="epub.flow() === 'paginated' ? 'primary' : 'secondary'"
-        size="small"
         type="button"
         class="mode-paginated"
-        [class.on]="epub.flow() === 'paginated'"
+        [variant]="epub.flow() === 'paginated' ? 'outlined' : 'text'"
+        [severity]="epub.flow() === 'paginated' ? 'primary' : 'secondary'"
+        size="small"
+        iconOnly
+        hx-tooltip="Paged"
+        aria-label="Paged"
         [attr.aria-pressed]="epub.flow() === 'paginated'"
         (click)="setFlow('paginated')"
       >
-        Paged
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M3 5h7a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H3zM21 5h-7a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h7z"
+          />
+        </svg>
       </button>
       <button
         hx-button
-        variant="text"
-        [severity]="epub.flow() === 'scrolled' ? 'primary' : 'secondary'"
-        size="small"
         type="button"
         class="mode-scrolled"
-        [class.on]="epub.flow() === 'scrolled'"
+        [variant]="epub.flow() === 'scrolled' ? 'outlined' : 'text'"
+        [severity]="epub.flow() === 'scrolled' ? 'primary' : 'secondary'"
+        size="small"
+        iconOnly
+        hx-tooltip="Scrolled"
+        aria-label="Scrolled"
         [attr.aria-pressed]="epub.flow() === 'scrolled'"
         (click)="setFlow('scrolled')"
       >
-        Scrolled
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4" />
+        </svg>
       </button>
-    </span>
+    </div>
   </header>
   <div class="main">
     <nav class="toc" aria-label="Table of contents">

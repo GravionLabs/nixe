@@ -5,22 +5,62 @@
   min-width: 0;
 }
 
+/* As high as the toolbar and the panel headers. */
 .head {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: var(--h-space-3);
-  padding: var(--h-space-2) 14px;
+  min-height: 34px;
+  padding: 0 var(--h-space-3);
   border-bottom: 1px solid var(--h-content-border-color);
+  font-size: var(--h-font-size-sm);
+  color: var(--h-text-color);
+}
+
+/* The title keeps up to half of the header; the chapter gives way first. */
+.title,
+.chapter {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .title {
-  flex: 1;
+  flex: 0 1 auto;
+  max-width: 50%;
   margin: 0;
-  font-size: var(--h-font-size-lg);
+  font-size: var(--h-font-size-sm);
   font-weight: 600;
 }
 
-.modes > .on,
+.current {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.chapter {
+  min-width: 0;
+  color: var(--h-text-muted-color);
+}
+
+.modes {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: var(--h-space-1);
+}
+
+.modes svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .entry.on {
   font-weight: 600;
 }
