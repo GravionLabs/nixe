@@ -156,13 +156,15 @@
                 variant="text"
                 severity="secondary"
                 size="small"
+                iconOnly
                 type="button"
                 class="more"
                 aria-haspopup="menu"
                 [attr.aria-label]="'Actions for ' + link.title"
+                [hx-tooltip]="'Actions for ' + link.title"
                 (click)="openMenu($event, link, cardMenu)"
               >
-                …
+                <span class="hx-button-icon" aria-hidden="true">…</span>
               </button>
             </div>
             <div class="details">

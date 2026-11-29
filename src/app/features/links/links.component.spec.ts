@@ -359,6 +359,19 @@ describe("LinksComponent", () => {
     expect(button("Mark One read")).not.toBeNull();
   });
 
+  it("names the icon-only action button of a card in its label and tooltip", async () => {
+    const { button } = await shown();
+    const more = button("Actions for One");
+    expect(more.classList.contains("hx-button-icon-only")).toBe(true);
+    more.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="tooltip"]')?.textContent?.trim()).toBe(
+        "Actions for One",
+      ),
+    );
+    more.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+  });
+
   it("keeps the old status and says why when the note cannot be written", async () => {
     const { titles, choose } = await shown();
     const answers = invokeMock.getMockImplementation()!;

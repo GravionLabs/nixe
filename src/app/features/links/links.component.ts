@@ -18,6 +18,7 @@ import {
   HxSelect,
   HxSelectButton,
   HxTableBody,
+  HxTooltip,
 } from "@gravionlabs/helix-ui";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
@@ -82,6 +83,7 @@ interface Marked {
     HxSelect,
     HxSelectButton,
     HxTableBody,
+    HxTooltip,
     LinksNavigationComponent,
     NgTemplateOutlet,
     PanelResizerComponent,
