@@ -121,6 +121,7 @@ class TableEditor {
     el.append(this.table);
     this.build();
     this.table.addEventListener("mousedown", (e) => this.onMouseDown(e));
+    this.table.addEventListener("click", (e) => this.onClick(e));
     this.table.addEventListener("input", (e) => this.onInput(e));
     this.table.addEventListener("focusin", (e) => this.onFocusIn(e));
     this.table.addEventListener("focusout", (e) => this.onFocusOut(e));
@@ -268,6 +269,14 @@ class TableEditor {
     event.preventDefault();
     event.stopPropagation();
     hooks.openLink(link, event.metaKey || event.ctrlKey);
+  }
+
+  /**
+   * The mousedown already did what the link does. The click that follows must not act on the
+   * anchor too: `tauri-plugin-opener` opens a Ctrl+clicked one unless its default is prevented.
+   */
+  private onClick(event: MouseEvent): void {
+    if (event.target instanceof Element && event.target.closest("a")) event.preventDefault();
   }
 
   private onInput(event: Event): void {
