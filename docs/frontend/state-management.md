@@ -162,18 +162,39 @@ is watched for external changes; the watcher event goes to every tab showing tha
   helix applies them to `HxTheme` and the root font size; `provideHxTheme({ storageKey: null })`
   keeps `HxTheme` from writing to `localStorage`. `SettingsService.dark` reads `HxTheme.dark()`,
   which follows `prefers-color-scheme` in the mode `system`; `cycleTheme()` rotates system → light → dark.
-- **Sections.** `SettingsRegistry.register()` adds a section (`id`, `title`, `order`, `items()`); the
-  built-in ones (General, Editor, Files and links, Appearance, Git, Shortcuts) are in
-  `builtin-sections.ts`. Features and plugins register theirs the same way.
-- **Rows with their own component (#729).** The kinds `shortcut`, `token` and `locations` are rendered
-  by `ShortcutSettingComponent`, `GitTokenSettingComponent` and `LocationsSettingComponent`
-  (`features/settings/`). Each takes its row as the input `item`, typed in `setting-rows.ts` without
-  the `SettingItem` union, and keeps its own state (token field, location form) as long as the row is
-  shown; a shortcut row cancels its recording and drops its unsaved shortcut when it goes.
+- **Settings view (#730).** The settings tab is helix's `hx-settings-view`, hosted by
+  `SettingsComponent`: the search, the tree of groups and pages, the breadcrumb and the save on change
+  are helix's; nixe adds no search or layout of its own. `SettingsPageService` registers nixe's groups
+  and pages once with `HxSettingsRegistry`; `builtinSettings()` in `builtin-sections.ts` builds them
+  from helix `HxSettingItem`s:
+
+  | Group (order) | Pages |
+  | --- | --- |
+  | Appearance & Behavior (helix, 0) | `appearance` (helix: Theme, Density, Fonts; nixe adds "Notes" and "Themes and snippets"), `panels`, `shortcuts` |
+  | Editor (`editor`, 100) | `editor`, `export` |
+  | Vault (`vault`, 200) | `files`, `vault`, `capture`, `locations` (only with the locations source) |
+  | Sync & Tools (`sync-tools`, 300) | `sync` (GitHub, Automatic sync, Review), `terminal` (only where the terminal is supported) |
+  | General (helix, 1000) | `about` |
+
+  nixe's two Appearance sections reach helix's page through `appearance.extraSections` of
+  `HX_SETTINGS_OPTIONS` (`SettingsService.appearanceSections`). Features and plugins register their
+  own pages the same way, in a group that is registered first.
+- **Deep links.** `SettingsPageService.page` and `.collapsed` are the two models of the view, kept in
+  memory. `select(id)` sets the page (`GitComponent.openSyncSettings()` opens `sync`); the old id
+  `general` is retired to `about`, an unknown id shows the first page.
+- **Rows with their own component (#729, #730).** The shortcut, token and locations rows are helix
+  `custom` items with `keywords`, so the search finds them (command title and id; token, GitHub and
+  keychain; the location variables and their paths). `SettingsComponent` declares one `ng-template`
+  each for `ShortcutSettingComponent`, `GitTokenSettingComponent` and `LocationsSettingComponent` and
+  hands them to `SettingsPageService.useRows()`; while no host is open the rows are left out. Each
+  component takes its row (the item's `row`, typed in `setting-rows.ts`) as the input `item` and keeps
+  its own state (token field, location form) as long as the row is shown; a shortcut row cancels its
+  recording and drops its unsaved shortcut when it goes.
 - **Obsidian settings** (new-note folder, attachment folder, link format, templates, daily notes) are
   read from `.nixe/config.json`, else `.obsidian/`, by `obsidian_settings` and shown read-only with their source file.
-- **Apply at once.** Items read and write the `SettingsService` signals, so changes need no restart.
-  The search field filters items by label, description, keywords and section title.
+- **Apply at once.** Items read and write the `SettingsService` signals with the same sanitizers as
+  before, so changes need no restart. The search (`hxFilterSettings`) matches the group, page and
+  section titles, the label, the description and the keywords.
 
 ## File tree header
 

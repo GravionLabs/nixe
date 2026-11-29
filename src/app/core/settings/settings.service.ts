@@ -1,5 +1,9 @@
 import { Injectable, computed, effect, inject, signal } from "@angular/core";
-import type { HxAppearanceStore, HxSettingsOptions } from "@gravionlabs/helix-desktop";
+import type {
+  HxAppearanceStore,
+  HxSettingsOptions,
+  HxSettingsSection,
+} from "@gravionlabs/helix-desktop";
 import type { HxDensity } from "@gravionlabs/helix-ui";
 import { HxTheme } from "@gravionlabs/helix-ui";
 
@@ -217,6 +221,12 @@ export class SettingsService {
     density: this.density.asReadonly(),
     setDensity: (density) => this.density.set(sanitizeDensity(density)),
   };
+
+  /**
+   * The sections nixe adds to the helix Appearance page (#730), set by `SettingsPageService` when it registers its
+   * pages; `HX_SETTINGS_OPTIONS` hands them to `provideHxSettings` as `appearance.extraSections`.
+   */
+  readonly appearanceSections = signal<() => readonly HxSettingsSection[]>(() => []);
 
   constructor() {
     effect(() => this.persist(this.snapshot()));
@@ -474,13 +484,16 @@ export class SettingsService {
 
 /**
  * The options of `provideHxSettings` with the store of `SettingsService`, so the helix Appearance page reads and
- * writes the settings file and nothing goes to `localStorage`. helix reads `store` while it sets up its settings,
- * in an injection context, so the getter injects the service there.
+ * writes the settings file and nothing goes to `localStorage`, and with nixe's sections of that page (#730).
+ * helix reads `appearance` once while it sets up its settings, in an injection context, so the getter injects the
+ * service there.
  */
 export const HX_SETTINGS_OPTIONS: HxSettingsOptions = {
-  appearance: {
-    get store() {
-      return inject(SettingsService).appearanceStore;
-    },
+  get appearance() {
+    const settings = inject(SettingsService);
+    return {
+      store: settings.appearanceStore,
+      extraSections: () => settings.appearanceSections()(),
+    };
   },
 };

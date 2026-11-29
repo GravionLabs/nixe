@@ -34,9 +34,8 @@ Binding for every UI change. Read the base guide named above first (`pnpm instal
 
 ## Settings page
 
-- The search field sits above the section list in the left column.
-- The page of one section has no `hx-fieldset`, frame or legend: the navigation names it. Search results list several sections, each an `hx-fieldset` with its title as legend.
-- Controls are right-aligned in the control column; a single-line control and the access token are `--settings-control-width` wide.
+- The settings tab is helix's `hx-settings-view` (#730): its search above the tree of groups and pages, its breadcrumb and its rows. nixe adds no search, layout or row CSS; a setting is a helix `HxSettingItem`, a row with a component of its own a `custom` item with `keywords`.
+- A page has untitled or titled sections (helix `HxSettingsSection`); search results are helix's.
 
 ## Dialogs
 

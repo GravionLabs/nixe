@@ -5,7 +5,7 @@ text goes to today's daily note or becomes a new note in the inbox folder.
 
 ## Settings
 
-Settings page, section **Capture** (keys in `settings.json`):
+Settings, page **Vault › Capture** (keys in `settings.json`):
 
 | Key | Meaning |
 |---|---|
