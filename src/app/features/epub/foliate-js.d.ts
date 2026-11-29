@@ -37,6 +37,8 @@ declare module "foliate-js/view.js" {
     tocItem?: { href: string; label: string };
     /** The EPUB CFI of the start of the visible text. */
     cfi?: string;
+    /** The share of the book up to the end of the visible page, 0 to 1, by the chapter sizes. */
+    fraction?: number;
   }
 
   /** The `<foliate-view>` element; `view.js` registers it. */

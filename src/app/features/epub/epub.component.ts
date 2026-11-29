@@ -64,8 +64,15 @@ export class EpubComponent implements OnDestroy {
     const path = this.path();
     return path.slice(0, -1).find((id) => this.folded().has(id)) ?? path.at(-1) ?? null;
   });
-  /** The label of that entry, for the header; empty when no entry holds it. */
+  /** The label of that entry, for the header and the progress line; empty when no entry holds it. */
   protected readonly chapter = signal("");
+  /** The share of the book that is read, 0 to 1; null before the first position. */
+  private readonly fraction = signal<number | null>(null);
+  /** That share in percent, for the progress line; empty while it is unknown. */
+  protected readonly percent = computed(() => {
+    const fraction = this.fraction();
+    return fraction === null ? "" : `${Math.round(fraction * 100)} %`;
+  });
   protected readonly error = signal<string | null>(null);
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -268,6 +275,7 @@ export class EpubComponent implements OnDestroy {
         const detail = (event as CustomEvent<FoliateRelocate>).detail;
         this.locate(detail.tocItem);
         this.chapter.set(detail.tocItem?.label?.trim() ?? "");
+        this.fraction.set(Number.isFinite(detail.fraction) ? detail.fraction! : null);
         if (detail.cfi) this.cfi = detail.cfi;
         // The relocation that restores the saved position writes nothing.
         if (!detail.cfi) return;
@@ -320,5 +328,6 @@ export class EpubComponent implements OnDestroy {
     this.path.set([]);
     this.folded.set(new Set());
     this.chapter.set("");
+    this.fraction.set(null);
   }
 }

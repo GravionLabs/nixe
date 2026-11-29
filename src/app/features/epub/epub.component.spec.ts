@@ -610,6 +610,73 @@ describe("EpubComponent", () => {
     expect(view.prev).toHaveBeenCalledTimes(4);
   });
 
+  it("turns the page with a click on the zones at the edges of the stage", async () => {
+    const { el } = await render(await sample());
+    const zones = [...el.querySelectorAll<HTMLButtonElement>(".page .turn")];
+
+    expect(zones.map((z) => z.getAttribute("aria-label"))).toEqual(["Previous page", "Next page"]);
+    for (const zone of zones) {
+      expect(zone.closest(".stage")).toBeNull();
+      expect(zone.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+      expect(zone.textContent?.trim()).toBe("");
+      expect(zone.tabIndex).toBe(0);
+      expect(zone.disabled).toBe(false);
+    }
+    zones[1]!.click();
+    expect([view.prev.mock.calls.length, view.next.mock.calls.length]).toEqual([0, 1]);
+    zones[0]!.click();
+    expect([view.prev.mock.calls.length, view.next.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it("hides the zones in scrolled mode, and keeps the progress line", async () => {
+    const { fixture, el } = await render(await sample());
+
+    flow.set("scrolled");
+    await settle(fixture);
+    expect(el.querySelector(".turn")).toBeNull();
+    expect(el.querySelector(".progress")).not.toBeNull();
+
+    flow.set("paginated");
+    await settle(fixture);
+    expect(el.querySelectorAll(".turn")).toHaveLength(2);
+  });
+
+  it("shows the chapter and the percent of the position and follows page turns", async () => {
+    const { fixture, el } = await render(await sample());
+    const line = () => [...el.querySelectorAll(".progress span")].map((s) => s.textContent?.trim());
+    const turnTo = (fraction: number | undefined, label: string) => {
+      el.querySelector("foliate-view")!.dispatchEvent(
+        new CustomEvent("relocate", {
+          detail: { fraction, tocItem: { href: "OEBPS/chapter-1.xhtml", label } },
+        }),
+      );
+      fixture.detectChanges();
+    };
+    expect(line()).toEqual([""]);
+
+    turnTo(0, "Chapter 1");
+    expect(line()).toEqual(["Chapter 1", "0 %"]);
+    turnTo(0.426, "Chapter 2");
+    expect(line()).toEqual(["Chapter 2", "43 %"]);
+    turnTo(1, "Chapter 2");
+    expect(line()).toEqual(["Chapter 2", "100 %"]);
+    turnTo(undefined, "Chapter 2");
+    expect(line()).toEqual(["Chapter 2"]);
+  });
+
+  it("starts the next book without a percent", async () => {
+    const { fixture, el } = await render(await sample());
+    el.querySelector("foliate-view")!.dispatchEvent(
+      new CustomEvent("relocate", { detail: { fraction: 0.5 } }),
+    );
+    await settle(fixture);
+
+    TestBed.inject(CURRENT_TAB).epub.set(await sample());
+    await settle(fixture);
+
+    expect(el.querySelector(".progress-percent")).toBeNull();
+  });
+
   it("leaves Space to a button that has the focus", async () => {
     const { el } = await render(await sample());
     const button = el.querySelector<HTMLButtonElement>(".next")!;
