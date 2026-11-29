@@ -225,3 +225,41 @@ export function tagRows(links: readonly LinkItem[]): TagRow[] {
   }
   return [...all.values()].sort((a, b) => byName(a.tag, b.tag));
 }
+
+/** The most cards a row of the Dashboard holds. */
+export const ROW_SIZE = 10;
+
+/** A top-level collection on the Dashboard, with its newest links. */
+export interface DashboardSection {
+  /** The folder below the links folder. */
+  path: string;
+  name: string;
+  links: LinkItem[];
+}
+
+export interface Dashboard {
+  /** The newest links of the vault. */
+  recent: LinkItem[];
+  sections: DashboardSection[];
+}
+
+function newest(links: readonly LinkItem[]): LinkItem[] {
+  return sortLinks(links, { by: "saved", ascending: false }).slice(0, ROW_SIZE);
+}
+
+/** The rows of the Dashboard; a collection holds the links of its sub folders too. */
+export function dashboardOf(
+  links: readonly LinkItem[],
+  collections: readonly CollectionRow[],
+): Dashboard {
+  return {
+    recent: newest(links),
+    sections: collections
+      .filter((row) => row.depth === 0)
+      .map(({ path, name }) => ({
+        path,
+        name,
+        links: newest(links.filter((link) => within(link.collection, path))),
+      })),
+  };
+}

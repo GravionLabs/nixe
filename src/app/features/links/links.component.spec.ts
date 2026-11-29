@@ -25,6 +25,7 @@ import { ShellService } from "../../core/shell/shell.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { FolderRolesService } from "../../core/workspace/folder-roles.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { LinksDashboardComponent } from "./links-dashboard.component";
 import { LinksNavigationComponent } from "./links-navigation.component";
 import { LinksViewService } from "./links-view.service";
 import { LinksComponent } from "./links.component";
@@ -119,7 +120,7 @@ describe("LinksComponent", () => {
         { provide: WorkspaceService, useValue: { vaultRoot: signal("/vault"), vaultFiles } },
       ],
     });
-    for (const component of [LinksComponent, LinksNavigationComponent])
+    for (const component of [LinksComponent, LinksDashboardComponent, LinksNavigationComponent])
       TestBed.overrideComponent(component, { set: { styleUrl: undefined } });
   });
 
@@ -187,14 +188,156 @@ describe("LinksComponent", () => {
   }
 
   it("starts with the Dashboard, which is marked", async () => {
-    const { heading, marked, titles, entry, settle } = await shown("dashboard");
+    const { heading, marked, entry, settle } = await shown("dashboard");
     expect(heading()).toBe("Dashboard");
     expect(marked()).toEqual(["Dashboard"]);
-    expect(titles()).toEqual([]);
     entry("page", "Pinned").click();
     await settle();
     expect(heading()).toBe("Pinned");
     expect(marked()).toEqual(["Pinned"]);
+  });
+
+  /** A link note that was saved on that day of November 2026. */
+  const savedOn = (title: string, day: number) =>
+    note(title, "read").replace(
+      "status:",
+      `saved: 2026-11-${String(day).padStart(2, "0")}T10:00:00Z\nstatus:`,
+    );
+
+  /** The Dashboard with what it shows: the tiles and the card titles of a row. */
+  async function dashboard() {
+    const found = await shown("dashboard");
+    const { el } = found;
+    const tiles = () =>
+      [...el.querySelectorAll(".tile")].map((tile) =>
+        [".tile-open", ".count"].map((c) => tile.querySelector(c)!.textContent!.trim()).join(" "),
+      );
+    const tile = (id: string) =>
+      el.querySelector<HTMLButtonElement>(`.tile[data-tile="${id}"] .tile-open`)!;
+    const row = (label: string) =>
+      [...el.querySelectorAll(`[role="group"][aria-label="${label}"] .card-title`)].map((e) =>
+        e.textContent!.trim(),
+      );
+    const sections = () =>
+      [...el.querySelectorAll(".collection-section h2")].map((h) => h.textContent!.trim());
+    return { ...found, tiles, tile, row, sections };
+  }
+
+  it("counts links, collections, tags and pinned links in four tiles", async () => {
+    const { tiles, el } = await dashboard();
+    expect(tiles()).toEqual(["Links 2", "Collections 2", "Tags 1", "Pinned 0"]);
+    expect(el.querySelectorAll(".tile-icon path")).toHaveLength(4);
+  });
+
+  it("goes to the matching page from a tile", async () => {
+    const { tile, heading, titles, view, el, entry, settle } = await dashboard();
+    document.body.append(el);
+    const back = async () => {
+      entry("page", "Dashboard").click();
+      await settle();
+    };
+    tile("links").click();
+    await settle();
+    expect(heading()).toBe("Links");
+    expect(view.status()).toBe("all");
+    expect(titles()).toEqual(["One", "Two"]);
+
+    for (const [id, selector, first] of [
+      ["collections", "collection", "Empty"],
+      ["tags", "tag", "food"],
+    ] as const) {
+      await back();
+      tile(id).click();
+      await settle();
+      expect(heading()).toBe("Links");
+      expect(document.activeElement).toBe(entry(selector, first));
+    }
+
+    await back();
+    tile("pinned").click();
+    await settle();
+    expect(heading()).toBe("Pinned");
+    el.remove();
+  });
+
+  it("shows the ten newest links in the row Recent Links", async () => {
+    files = new Map(
+      Array.from({ length: 12 }, (_, i) => [
+        `/vault/Links/N${i + 1}.md`,
+        savedOn(`N${i + 1}`, i + 1),
+      ]),
+    );
+    const { row } = await dashboard();
+    expect(row("Recent Links")).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3].map((n) => `N${n}`));
+  });
+
+  it("has a row for every top-level collection, with the links of its sub folders", async () => {
+    folders = ["Empty", "Recipes", "Recipes/Cakes"];
+    files = new Map([
+      ["/vault/Links/Loose.md", savedOn("Loose", 3)],
+      ["/vault/Links/Recipes/Soup.md", savedOn("Soup", 1)],
+      ["/vault/Links/Recipes/Cakes/Tart.md", savedOn("Tart", 2)],
+    ]);
+    const { sections, row, el } = await dashboard();
+    expect(sections()).toEqual(["Empty", "Recipes"]);
+    expect(row("Links of Recipes")).toEqual(["Tart", "Soup"]);
+    const empty = el.querySelector('section[aria-label="Collection Empty"]')!;
+    expect(empty.textContent).toContain("No links in this collection.");
+    expect(empty.querySelector(".color")).not.toBeNull();
+  });
+
+  it("shows at most ten cards of a collection", async () => {
+    files = new Map(
+      Array.from({ length: 11 }, (_, i) => [
+        `/vault/Links/Recipes/N${i + 1}.md`,
+        savedOn(`N${i + 1}`, i + 1),
+      ]),
+    );
+    const { row } = await dashboard();
+    expect(row("Links of Recipes")).toHaveLength(10);
+    expect(row("Links of Recipes")).not.toContain("N1");
+  });
+
+  it("opens every link, the newest first, with View All of Recent Links", async () => {
+    const { button, view, heading, titles, settle } = await dashboard();
+    view.sortBy.set("title");
+    view.ascending.set(true);
+    view.search.set("nothing");
+    button("View All recent links").click();
+    await settle();
+    expect(heading()).toBe("Links");
+    expect([view.status(), view.sortBy(), view.ascending(), view.search()]).toEqual([
+      "all",
+      "saved",
+      false,
+      "",
+    ]);
+    expect(titles()).toHaveLength(2);
+  });
+
+  it("opens a collection with View All of its row", async () => {
+    const { button, heading, titles, settle } = await dashboard();
+    button("View All links of Recipes").click();
+    await settle();
+    expect(heading()).toBe("Collection: Recipes");
+    expect(titles()).toEqual(["Two"]);
+  });
+
+  it("offers the actions of a card on the Dashboard", async () => {
+    const { choose } = await dashboard();
+    await choose("One", "Mark read");
+    expect(files.get("/vault/Links/One.md")).toBe(note("One", "read"));
+  });
+
+  it("shows zeros and how to add a link in an empty vault", async () => {
+    files = new Map();
+    folders = [];
+    const { tiles, el, sections } = await dashboard();
+    expect(tiles()).toEqual(["Links 0", "Collections 0", "Tags 0", "Pinned 0"]);
+    const hint = el.querySelector(".hint")!.textContent!;
+    for (const way of ["New Link", "nixe clip", "browser extension"]) expect(hint).toContain(way);
+    expect(sections()).toEqual([]);
+    expect(el.querySelector('[aria-label="Recent Links"]')).toBeNull();
   });
 
   it("starts the Links page with the unread inbox and filters by status", async () => {

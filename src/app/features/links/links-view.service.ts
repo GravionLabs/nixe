@@ -38,6 +38,15 @@ export class LinksViewService {
     this.show("links", collection, null);
   }
 
+  /** Shows every link, of a collection or of all, the newest first: nothing else hides one. */
+  viewAll(collection: string | null): void {
+    this.status.set("all");
+    this.search.set("");
+    this.sortBy.set("saved");
+    this.ascending.set(false);
+    this.show("links", collection, null);
+  }
+
   openTag(tag: string): void {
     this.show("links", null, tag);
   }
