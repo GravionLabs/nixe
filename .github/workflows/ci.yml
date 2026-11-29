@@ -38,7 +38,7 @@ jobs:
 
   # Advisory (#401): not in `needs` of the `ci` job, so a red run does not block a merge.
   e2e:
-    name: e2e (Playwright, Chromium)
+    name: e2e (Playwright, Chromium and WebKit)
     runs-on: ubuntu-24.04
     continue-on-error: true
     # A hang is red after 10 minutes; `globalTimeout` of playwright.config.ts (8) names the test first.
@@ -51,7 +51,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright install --with-deps chromium webkit
       - run: pnpm e2e
       - name: Upload report and traces
         if: failure()

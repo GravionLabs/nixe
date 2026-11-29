@@ -16,7 +16,7 @@ import type { EpubFlow } from "../../core/epub/epub";
 import { bookCss, flattenToc } from "../../core/epub/epub";
 import { EpubService } from "../../core/epub/epub.service";
 import { SettingsService } from "../../core/settings/settings.service";
-import { CURRENT_TAB } from "../../core/tabs/tabs.service";
+import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { EmptyStateComponent } from "../../shared/panel/empty-state.component";
 
 /** The keys that turn the page forward and back; Shift+Space goes back. */
@@ -32,11 +32,18 @@ const PREV_KEYS = new Set(["ArrowLeft", "ArrowUp", "PageUp"]);
   imports: [EmptyStateComponent, HxButton],
   templateUrl: "./epub.component.html",
   styleUrl: "./epub.component.css",
+  host: {
+    "(keydown)": "onKey($event)",
+    "(window:blur)": "reclaimFocus()",
+  },
 })
 export class EpubComponent implements OnDestroy {
   private readonly tab = inject(CURRENT_TAB);
   protected readonly epub = inject(EpubService);
   private readonly settings = inject(SettingsService);
+  private readonly tabs = inject(TabsService);
+  /** True while this is the shown tab of the focused pane. */
+  private readonly active = computed(() => this.tabs.activeTab() === this.tab);
 
   protected readonly book = this.tab.epub;
   protected readonly toc = computed(() => flattenToc(this.book()?.book.toc));
@@ -63,6 +70,14 @@ export class EpubComponent implements OnDestroy {
           this.generation++;
           this.unmount();
         }
+      });
+    });
+    // A tab that becomes active takes the keys, unless the focus is inside it already (a click or
+    // the Tab key into the other pane of a split).
+    afterRenderEffect(() => {
+      if (!this.active()) return;
+      untracked(() => {
+        if (!this.host.nativeElement.contains(document.activeElement)) this.focusReader();
       });
     });
     effect(() => {
@@ -101,6 +116,7 @@ export class EpubComponent implements OnDestroy {
 
   protected go(href: string): void {
     this.view?.goTo(href).catch(() => undefined);
+    this.focusReader();
   }
 
   protected next(): void {
@@ -111,12 +127,36 @@ export class EpubComponent implements OnDestroy {
     this.view?.prev().catch(() => undefined);
   }
 
+  /**
+   * A chapter frame that takes the focus gives it back to the reader: WebKit delivers no events to
+   * a frame without `allow-scripts` (bug 218086), so its keys would be lost. Runs when the app
+   * window loses the focus and when the reader does: WebKit blurs only the reader at a further
+   * click into the text, and the page shows no focused element then.
+   */
+  protected reclaimFocus(): void {
+    // The focused element is set after the event.
+    setTimeout(() => {
+      // foliate-js keeps the frames in closed shadow roots: the page sees the `<foliate-view>`.
+      const stage = this.host.nativeElement.querySelector(".stage");
+      const focused = document.activeElement;
+      const inBook = focused !== stage && stage?.contains(focused);
+      if (inBook || (focused === document.body && this.active())) this.focusReader();
+    });
+  }
+
+  private focusReader(): void {
+    this.host.nativeElement.querySelector<HTMLElement>(".reader")?.focus({ preventScroll: true });
+  }
+
   /** Space, Page up/down and the arrow keys turn the page; keys typed into a control are left alone. */
   protected onKey(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
     // Space on a button or a link activates it.
     const target = event.target;
-    if (event.key === " " && target instanceof HTMLElement && target.closest("button, a")) return;
+    if (target instanceof HTMLElement) {
+      if (target.closest("input, textarea, select, [contenteditable]")) return;
+      if (event.key === " " && target.closest("button, a")) return;
+    }
     const forward = NEXT_KEYS.has(event.key) && !(event.key === " " && event.shiftKey);
     const back = PREV_KEYS.has(event.key) || (event.key === " " && event.shiftKey);
     if (!forward && !back) return;
@@ -161,6 +201,7 @@ export class EpubComponent implements OnDestroy {
       if (run !== this.generation) return;
       saved = last;
       await view.init({ lastLocation: last, showTextStart: last === null });
+      if (run === this.generation && this.active()) this.focusReader();
     } catch (err) {
       if (run === this.generation) this.error.set(String(err instanceof Error ? err.message : err));
     }

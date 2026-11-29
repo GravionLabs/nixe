@@ -74,12 +74,6 @@ test("paged and scrolled reading switch, and the keys turn the page", async ({ p
   await expect(paged).toHaveAttribute("aria-pressed", "false");
   await paged.click();
   await expect(paged).toHaveAttribute("aria-pressed", "true");
-
-  await page.getByLabel("Book", { exact: true }).focus();
-  await page.keyboard.press("PageDown");
-  await bookFrame(page, "This is chapter 2");
-  await page.keyboard.press("PageUp");
-  await bookFrame(page, "This is chapter 1");
 });
 
 test("a script in the book does not run", async ({ page }) => {
@@ -137,4 +131,77 @@ test("the book follows the theme and the zoom of the app and keeps its place", a
     "aria-current",
     "location",
   );
+});
+
+/** Opens the sample book and waits for the reader to have taken the focus. */
+async function openSample(page: Page): Promise<void> {
+  await ready(page);
+  await openBook(page, BOOK);
+  await bookFrame(page, "This is chapter 1");
+  await expect(page.getByLabel("Book", { exact: true })).toBeFocused();
+}
+
+/** Presses `key` and expects the table of contents to mark chapter `n` then. */
+async function turn(page: Page, key: string, n: number): Promise<void> {
+  const entry = page
+    .getByRole("navigation", { name: "Table of contents" })
+    .getByRole("button", { name: `Chapter ${n}` });
+  // foliate-js drops a turn for a moment after the last one: the key is pressed again then. The
+  // book has two chapters of one page, so one press too many changes nothing.
+  await expect(async () => {
+    await page.keyboard.press(key);
+    await expect(entry).toHaveAttribute("aria-current", "location", { timeout: 1_000 });
+  }).toPass();
+}
+
+test("the keys turn the page of a book that was just opened", async ({ page }) => {
+  await openSample(page);
+
+  await turn(page, "ArrowRight", 2);
+  await turn(page, "ArrowLeft", 1);
+  await turn(page, "PageDown", 2);
+  await turn(page, "PageUp", 1);
+});
+
+test("the keys turn the page after a click into the text", async ({ page }) => {
+  await openSample(page);
+  await turn(page, "ArrowRight", 2);
+
+  const frame = await bookFrame(page, "This is chapter 2");
+  await frame.locator("h1").click();
+  await expect(page.getByLabel("Book", { exact: true })).toBeFocused();
+
+  await turn(page, "ArrowLeft", 1);
+});
+
+test("the keys turn the page after a click on a table of contents entry", async ({ page }) => {
+  await openSample(page);
+  const toc = page.getByRole("navigation", { name: "Table of contents" });
+  await toc.getByRole("button", { name: "Chapter 2" }).click();
+  await bookFrame(page, "This is chapter 2");
+
+  await turn(page, "ArrowLeft", 1);
+  await turn(page, "ArrowRight", 2);
+});
+
+test("Space on a focused button activates it", async ({ page }) => {
+  await openSample(page);
+  const scrolled = page.getByRole("button", { name: "Scrolled" });
+  await scrolled.focus();
+
+  await page.keyboard.press("Space");
+
+  await expect(scrolled).toHaveAttribute("aria-pressed", "true");
+  await bookFrame(page, "This is chapter 1");
+});
+
+test("text in the book can still be selected with the mouse", async ({ page }) => {
+  await openSample(page);
+  const frame = await bookFrame(page, "This is chapter 1");
+
+  await frame.locator("h1").dblclick({ position: { x: 20, y: 10 } });
+
+  await expect(page.getByLabel("Book", { exact: true })).toBeFocused();
+  expect(await frame.evaluate(() => document.getSelection()!.toString())).toContain("Chapter");
+  await turn(page, "ArrowRight", 2);
 });

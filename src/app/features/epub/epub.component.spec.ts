@@ -52,7 +52,7 @@ import type { EpubBook, EpubFlow } from "../../core/epub/epub";
 import { bookCss } from "../../core/epub/epub";
 import { EpubService } from "../../core/epub/epub.service";
 import { SettingsService } from "../../core/settings/settings.service";
-import { CURRENT_TAB } from "../../core/tabs/tabs.service";
+import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import type { Tab } from "../../core/tabs/tabs.service";
 import { EpubComponent } from "./epub.component";
 
@@ -79,6 +79,9 @@ describe("EpubComponent", () => {
   const zoom = signal(100);
   const setFlow = vi.fn((value: EpubFlow) => flow.set(value));
 
+  const activeTab = signal<Tab | null>(null);
+  const otherTab = {} as Tab;
+
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
@@ -95,12 +98,14 @@ describe("EpubComponent", () => {
     flushPosition.mockReset();
   });
 
-  async function render(book: EpubBook | null) {
+  async function render(book: EpubBook | null, { active = true } = {}) {
     const tab = { id: 3, epub: signal(book) } as unknown as Tab;
+    activeTab.set(active ? tab : otherTab);
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
         { provide: CURRENT_TAB, useValue: tab },
+        { provide: TabsService, useValue: { activeTab } },
         { provide: SettingsService, useValue: { dark, zoom } },
         {
           provide: EpubService,
@@ -118,7 +123,7 @@ describe("EpubComponent", () => {
           if (view.open.mock.calls.length === 0) throw new Error("the book is not opened yet");
         }));
     await settle(fixture);
-    return { fixture, el: fixture.nativeElement as HTMLElement };
+    return { fixture, el: fixture.nativeElement as HTMLElement, tab };
   }
 
   it("opens the book in the view and shows the first text", async () => {
@@ -274,6 +279,143 @@ describe("EpubComponent", () => {
     button.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
 
     expect(view.next).not.toHaveBeenCalled();
+  });
+
+  it("turns the page with keys pressed anywhere in the component, and in a chapter", async () => {
+    const { el } = await render(await sample());
+    const press = (target: EventTarget, key: string) =>
+      target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+
+    press(el.querySelector(".toc .entry")!, "ArrowRight");
+    press(el.querySelector(".mode-paginated")!, "ArrowLeft");
+    press(el, "PageDown");
+    expect(view.next).toHaveBeenCalledTimes(2);
+    expect(view.prev).toHaveBeenCalledTimes(1);
+
+    const doc = document.implementation.createHTMLDocument();
+    el.querySelector("foliate-view")!.dispatchEvent(new CustomEvent("load", { detail: { doc } }));
+    press(doc, "ArrowRight");
+    expect(view.next).toHaveBeenCalledTimes(3);
+  });
+
+  it("leaves the keys typed into a field alone", async () => {
+    const { el } = await render(await sample());
+    const input = el.appendChild(document.createElement("input"));
+
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+
+    expect(view.next).not.toHaveBeenCalled();
+  });
+
+  it("focuses the reader once the book is open, without scrolling", async () => {
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    view.init.mockImplementation(async () => {
+      (document.activeElement as HTMLElement).blur();
+      focus.mockClear();
+    });
+
+    const { el } = await render(await sample());
+
+    expect(document.activeElement).toBe(el.querySelector(".reader"));
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    focus.mockRestore();
+  });
+
+  it("leaves the focus alone while another tab is active", async () => {
+    const { el } = await render(await sample(), { active: false });
+
+    expect(view.init).toHaveBeenCalled();
+    expect(el.contains(document.activeElement)).toBe(false);
+  });
+
+  it("focuses the reader when its tab becomes active", async () => {
+    const { fixture, el, tab } = await render(await sample(), { active: false });
+
+    activeTab.set(tab);
+    await settle(fixture);
+
+    expect(document.activeElement).toBe(el.querySelector(".reader"));
+  });
+
+  it("keeps the focus on a control of the book when its tab becomes active", async () => {
+    const { fixture, el, tab } = await render(await sample(), { active: false });
+    const button = el.querySelector<HTMLButtonElement>(".mode-scrolled")!;
+    button.focus();
+
+    activeTab.set(tab);
+    await settle(fixture);
+
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("focuses the reader after a jump from the table of contents", async () => {
+    const { el } = await render(await sample());
+    const entry = el.querySelector<HTMLButtonElement>(".toc .entry")!;
+    entry.focus();
+
+    entry.click();
+
+    expect(document.activeElement).toBe(el.querySelector(".reader"));
+  });
+
+  it.each(["iframe", "foliate-view"])(
+    "takes the focus back when the window blurs to the %s of the book",
+    async (name) => {
+      const { el } = await render(await sample());
+      const stage = el.querySelector(".stage")!;
+      const frame =
+        name === "iframe"
+          ? stage.appendChild(document.createElement("iframe"))
+          : stage.querySelector<HTMLElement>(name)!;
+      frame.tabIndex = 0;
+      frame.focus();
+      expect(document.activeElement).toBe(frame);
+
+      window.dispatchEvent(new Event("blur"));
+
+      await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector(".reader")));
+    },
+  );
+
+  it("keeps the focus where it is when the window blurs elsewhere", async () => {
+    const { el } = await render(await sample());
+    const button = el.querySelector<HTMLButtonElement>(".next")!;
+    button.focus();
+
+    window.dispatchEvent(new Event("blur"));
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("takes the focus back when the reader loses it to no other element", async () => {
+    const { el } = await render(await sample());
+    const reader = el.querySelector<HTMLElement>(".reader")!;
+
+    reader.blur();
+    expect(document.activeElement).toBe(document.body);
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(reader));
+  });
+
+  it("leaves a lost focus alone while another tab is active", async () => {
+    const { el } = await render(await sample());
+    activeTab.set(otherTab);
+
+    el.querySelector<HTMLElement>(".reader")!.blur();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("lets the focus move from the reader to a control", async () => {
+    const { el } = await render(await sample());
+    const button = el.querySelector<HTMLButtonElement>(".next")!;
+
+    button.focus();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(document.activeElement).toBe(button);
   });
 
   it("shows the reason when the book cannot be laid out", async () => {

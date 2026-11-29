@@ -85,7 +85,9 @@ await expect
 
 `pnpm e2e` runs `playwright test` (`playwright.config.ts`) against the demo dev server (it starts
 `pnpm start:demo` or reuses a running one) in Chromium, in a light and a dark project, with reduced
-motion. The first run needs `pnpm exec playwright install chromium`. CI runs the `e2e` job on pull
+motion. `e2e/epub.e2e.ts` also runs in a `webkit` project (the engine of the app on Linux and macOS,
+see [epub.md](epub.md) "Keys"). The first run needs
+`pnpm exec playwright install chromium webkit`. CI runs the `e2e` job on pull
 requests as advisory (it is not part of the `needs` of `ci`); a failed run uploads the report and the
 traces.
 

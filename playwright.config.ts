@@ -1,7 +1,8 @@
 import { defineConfig } from "@playwright/test";
 
 // The UI tests (#401) run against the browser build of the app with the fake backend (#400):
-// `pnpm start:demo` serves it on port 1422. Chromium only, in a light and a dark project.
+// `pnpm start:demo` serves it on port 1422. Chromium in a light and a dark project; the EPUB reader
+// in WebKit as well.
 const URL = "http://localhost:1422";
 
 export default defineConfig({
@@ -23,6 +24,8 @@ export default defineConfig({
   projects: [
     { name: "light", use: { browserName: "chromium", colorScheme: "light" } },
     { name: "dark", use: { browserName: "chromium", colorScheme: "dark" } },
+    // WebKit delivers no events to the book frame (#615): the reader is checked there as well.
+    { name: "webkit", testMatch: "epub.e2e.ts", use: { browserName: "webkit" } },
   ],
   webServer: {
     command: "pnpm start:demo",
