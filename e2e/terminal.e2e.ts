@@ -32,6 +32,7 @@ test("the panel is hidden and shown with its buttons, and the session lives on",
   await expect(screen).toBeHidden();
   await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
 
+  await expect(show(page)).toHaveAttribute("aria-keyshortcuts", /^(Control|Meta)\+`$/);
   await show(page).click();
   await expect(screen).toBeVisible();
   await expect(show(page)).toHaveCount(0);

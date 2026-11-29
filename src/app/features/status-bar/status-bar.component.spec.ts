@@ -91,6 +91,7 @@ function render(o: Options = {}) {
         useValue: {
           keys: (id: string) => KEYS[id] ?? [],
           display: (id: string) => (KEYS[id] ?? []).join("+"),
+          aria: (id: string) => (id === "toggle-terminal" ? "Control+`" : null),
         },
       },
       {
@@ -356,7 +357,12 @@ describe("StatusBarComponent", () => {
       expect(
         r.fixture.debugElement.query(By.css(".terminal-show")).injector.get(HxTooltip).shortcut(),
       ).toEqual(["Ctrl", "`"]);
-      r.el.querySelector<HTMLElement>(".terminal-show button")!.click();
+      const button = r.el.querySelector<HTMLElement>(".terminal-show button")!;
+      expect(button.getAttribute("aria-label")).toBe("Show the terminal");
+      expect(button.getAttribute("aria-keyshortcuts")).toBe("Control+`");
+      expect(button.textContent?.trim()).toBe("");
+      expect(button.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+      button.click();
       expect(r.execute).toHaveBeenCalledWith("toggle-terminal");
     });
 

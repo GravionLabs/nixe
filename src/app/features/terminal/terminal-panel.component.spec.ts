@@ -191,7 +191,10 @@ describe("TerminalPanelComponent", () => {
           },
         },
         { provide: WorkspaceService, useValue: { vaultRoot } },
-        { provide: ShortcutService, useValue: { keys: () => ["Ctrl", "`"] } },
+        {
+          provide: ShortcutService,
+          useValue: { keys: () => ["Ctrl", "`"], aria: () => "Control+`" },
+        },
       ],
     });
   });
@@ -268,6 +271,7 @@ describe("TerminalPanelComponent", () => {
     const el = fixture.nativeElement as HTMLElement;
     const hide = el.querySelector<HTMLButtonElement>('button[aria-label="Hide terminal"]')!;
     expect(el.querySelector(".tabs")!.lastElementChild).toBe(hide);
+    expect(hide.getAttribute("aria-keyshortcuts")).toBe("Control+`");
     const tabs = TestBed.inject(TerminalService).tabs();
     hide.click();
     fixture.detectChanges();

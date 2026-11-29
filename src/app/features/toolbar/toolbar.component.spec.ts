@@ -54,6 +54,7 @@ function render(opts: {
         useValue: {
           keys: (id: string) => KEYS[id] ?? [],
           display: (id: string) => (KEYS[id] ?? []).join("+"),
+          aria: (id: string) => (id === "toggle-terminal" ? "Control+`" : null),
         },
       },
       { provide: EditorService, useValue: { editing, blocked, mode } },
@@ -315,6 +316,8 @@ describe("ToolbarComponent terminal toggle", () => {
     const r = render({ path: null, editing: false, terminal: true });
     expect(button(r.el)!.getAttribute("aria-pressed")).toBe("false");
     expect(button(r.el)!.disabled).toBe(false);
+    expect(button(r.el)!.getAttribute("aria-keyshortcuts")).toBe("Control+`");
+    expect(button(r.el)!.querySelector("svg")!.getAttribute("aria-hidden")).toBe("true");
     button(r.el)!.click();
     expect(r.execute).toHaveBeenCalledWith("toggle-terminal");
     r.terminalOpen.set(true);
