@@ -27,6 +27,7 @@ export class LinksNavigationComponent {
   /** The collection and the tag that filter the Links page. */
   @Input() collection: string | null = null;
   @Input() tag: string | null = null;
+  @Input() pinnedCount = 0;
   /** Enter in the search field: search the text of the notes. */
   @Output() readonly searchText = new EventEmitter<string>();
   /** The button "New Link". */

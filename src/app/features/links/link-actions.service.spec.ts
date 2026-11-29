@@ -1,0 +1,242 @@
+// @vitest-environment jsdom
+import "@angular/compiler";
+import { signal } from "@angular/core";
+import { TestBed } from "@angular/core/testing";
+import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(), open: vi.fn() }));
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(), revealItemInDir: vi.fn() }));
+
+import { invoke } from "@tauri-apps/api/core";
+import { ask } from "@tauri-apps/plugin-dialog";
+import { openUrl } from "@tauri-apps/plugin-opener";
+
+import { DocumentService } from "../../core/file/document.service";
+import { TabsService } from "../../core/tabs/tabs.service";
+import { FolderRolesService } from "../../core/workspace/folder-roles.service";
+import { VaultOpsService } from "../../core/workspace/vault-ops.service";
+import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { LinkActionsService } from "./link-actions.service";
+import { linkCommands } from "./link.commands";
+
+const NOTE = `---
+type: link
+url: https://example.com/a
+title: Old
+tags: []
+status: unread
+archive:
+  - .archive/Old.html
+---
+`;
+
+describe("LinkActionsService", () => {
+  let files: Map<string, string>;
+  let target: string;
+  const path = signal<string | null>(null);
+  const content = signal("");
+  const vaultRoot = signal<string | null>("/v");
+  const tabs = { notice: signal<string | null>(null), tabsOf: vi.fn().mockReturnValue([]) };
+  const ops = {
+    trash: vi.fn(),
+    relocate: vi.fn(),
+  };
+  const calls = (command: string) =>
+    vi
+      .mocked(invoke)
+      .mock.calls.filter(([c]) => c === command)
+      .map(([, args]) => args);
+
+  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    files = new Map([["/v/Links/Old.md", NOTE]]);
+    target = "Links/Old.md";
+    path.set(null);
+    content.set("");
+    vaultRoot.set("/v");
+    tabs.notice.set(null);
+    ops.relocate.mockImplementation(
+      async (from: string, to: string, before: () => Promise<void>) => {
+        await before();
+        files.set(to, files.get(from)!);
+        files.delete(from);
+        return true;
+      },
+    );
+    vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+      const a = args as Record<string, string>;
+      if (command === "read_text_file") return files.get(a["path"]!);
+      if (command === "replace_text_file") files.set(a["path"]!, a["content"]!);
+      if (command === "link_target") return target;
+      if (command === "move_link_archive") return { files: [".archive/New.html"], failed: [] };
+      if (command === "trash_link_archive") return [];
+      return undefined;
+    });
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: DocumentService, useValue: { path, content } },
+        { provide: TabsService, useValue: tabs },
+        { provide: VaultOpsService, useValue: ops },
+        { provide: FolderRolesService, useValue: { roles: signal([]) } },
+        { provide: WorkspaceService, useValue: { vaultRoot } },
+      ],
+    });
+  });
+
+  const service = () => TestBed.inject(LinkActionsService);
+  const link = async () => (await service().read("Links/Old.md")).link;
+
+  it("writes the changes of an edit that keeps the place of the note", async () => {
+    await expect(service().save("Links/Old.md", { url: "https://b.org" }, "Links")).resolves.toBe(
+      true,
+    );
+    expect(files.get("/v/Links/Old.md")).toContain("url: https://b.org\n");
+    expect(calls("link_target")).toEqual([
+      {
+        from: "Links/Old.md",
+        folder: "Links",
+        title: null,
+        url: "https://b.org",
+        archive: [".archive/Old.html"],
+      },
+    ]);
+    expect(ops.relocate).not.toHaveBeenCalled();
+  });
+
+  it("renames the note for a new title and takes the archive along", async () => {
+    target = "Links/New.md";
+    await service().save("Links/Old.md", { title: "New" }, "Links");
+    expect(ops.relocate).toHaveBeenCalledWith(
+      "/v/Links/Old.md",
+      "/v/Links/New.md",
+      expect.any(Function),
+    );
+    expect(calls("move_link_archive")).toEqual([
+      { from: "Links/Old.md", to: "Links/New.md", files: [".archive/Old.html"] },
+    ]);
+    const text = files.get("/v/Links/New.md")!;
+    expect(text).toContain("title: New\n");
+    expect(text).toContain("- .archive/New.html\n");
+  });
+
+  it("changes nothing when the user declines the rename", async () => {
+    target = "Links/New.md";
+    ops.relocate.mockResolvedValue(false);
+    await expect(service().save("Links/Old.md", { title: "New" }, "Links")).resolves.toBe(false);
+    expect(files.get("/v/Links/Old.md")).toBe(NOTE);
+    expect(calls("move_link_archive")).toEqual([]);
+  });
+
+  it("says when the archive could not follow", async () => {
+    target = "Links/New.md";
+    const answers = vi.mocked(invoke).getMockImplementation()!;
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === "move_link_archive") return { files: [], failed: ["in use"] };
+      return answers(command, args);
+    });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(service().save("Links/Old.md", {}, "Links")).resolves.toBe(true);
+    expect(tabs.notice()).toContain("in use");
+  });
+
+  it("rejects a note that is no link note", async () => {
+    files.set("/v/Links/Old.md", "text");
+    await expect(service().save("Links/Old.md", {}, "Links")).rejects.toThrow(/not a link note/);
+  });
+
+  it("asks before it deletes, then trashes the note and its archive", async () => {
+    vi.mocked(ask).mockResolvedValue(true);
+    await service().delete(await link());
+    expect(vi.mocked(ask).mock.calls[0]![0]).toContain("Old");
+    expect(ops.trash).toHaveBeenCalledWith("/v/Links/Old.md");
+    expect(calls("trash_link_archive")).toEqual([
+      { note: "Links/Old.md", files: [".archive/Old.html"] },
+    ]);
+  });
+
+  it("keeps the link when the question is declined", async () => {
+    vi.mocked(ask).mockResolvedValue(false);
+    await service().delete(await link());
+    expect(ops.trash).not.toHaveBeenCalled();
+    expect(calls("trash_link_archive")).toEqual([]);
+  });
+
+  it("keeps the archive and says why when the note cannot be trashed", async () => {
+    vi.mocked(ask).mockResolvedValue(true);
+    ops.trash.mockRejectedValueOnce(new Error("locked"));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await service().delete(await link());
+    expect(calls("trash_link_archive")).toEqual([]);
+    expect(tabs.notice()).toBe("Old was not deleted: locked");
+  });
+
+  it("marks and pins the note", async () => {
+    const item = await link();
+    await service().setStatus(item, "read");
+    await service().setPinned(item, true);
+    expect(files.get("/v/Links/Old.md")).toContain("status: read\n");
+    expect(files.get("/v/Links/Old.md")).toContain("pinned: true\n");
+  });
+
+  it("opens the original page and copies the URL", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const item = await link();
+    await service().openOriginal(item);
+    await service().copyUrl(item);
+    expect(openUrl).toHaveBeenCalledWith("https://example.com/a");
+    expect(writeText).toHaveBeenCalledWith("https://example.com/a");
+    await service().copyUrl({ ...item, url: null });
+    expect(tabs.notice()).toBe("Old has no web address.");
+  });
+
+  describe("commands", () => {
+    const offered = () =>
+      linkCommands(service())
+        .filter((c) => c.when!())
+        .map((c) => c.id);
+    const openNote = (text: string, at = "/v/Links/Old.md") => {
+      path.set(at);
+      content.set(text);
+    };
+
+    it("offers none without a link note in the active tab", () => {
+      expect(offered()).toEqual([]);
+      openNote("# A note\n");
+      expect(offered()).toEqual([]);
+      openNote(NOTE, "/elsewhere/Old.md");
+      expect(offered()).toEqual([]);
+    });
+
+    it("offers every action of the menu for the link note", () => {
+      openNote(NOTE);
+      expect(offered()).toEqual([
+        "edit-link",
+        "pin-link",
+        "mark-link-read",
+        "move-link",
+        "open-link-original",
+        "copy-link-url",
+        "delete-link",
+      ]);
+      openNote(NOTE.replace("status: unread", "status: read\npinned: true"));
+      expect(offered()).toContain("unpin-link");
+      expect(offered()).toContain("mark-link-unread");
+      expect(offered()).not.toContain("pin-link");
+    });
+
+    it("runs on the note of the active tab", () => {
+      openNote(NOTE);
+      linkCommands(service())
+        .find((c) => c.id === "move-link")!
+        .run();
+      expect(service().dialog()).toEqual({ mode: "move", path: "Links/Old.md" });
+    });
+  });
+});

@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from "@angular/core";
+import { Component, inject, signal } from "@angular/core";
 import {
   HxButton,
   HxChip,
@@ -18,6 +18,7 @@ import { joinPath } from "../../core/markdown/paths";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { LinksViewService } from "./links-view.service";
+import { TagInput } from "./tag-input";
 
 /** A note that was saved without its page, and why. */
 interface Unfetched {
@@ -46,14 +47,7 @@ export class NewLinkComponent {
   protected readonly url = signal("");
   protected readonly folder = signal(this.newLink.dialog()?.folder ?? this.newLink.linksFolder());
   protected readonly folders = signal<string[]>([this.folder()]);
-  protected readonly tags = signal<readonly string[]>([]);
-  /** The text of the tag field that is no tag of the list yet. */
-  protected readonly tagText = signal("");
-  private readonly vaultTags = signal<readonly string[]>([]);
-  protected readonly suggestions = computed(() => {
-    const chosen = new Set(this.tags().map((tag) => tag.toLowerCase()));
-    return this.vaultTags().filter((tag) => !chosen.has(tag.toLowerCase()));
-  });
+  protected readonly tagInput = new TagInput();
   protected readonly description = signal("");
   protected readonly busy = signal(false);
   protected readonly error = signal("");
@@ -62,7 +56,7 @@ export class NewLinkComponent {
   constructor() {
     void this.prefill();
     void this.loadFolders();
-    void this.loadTags();
+    void this.tagInput.load();
   }
 
   private async prefill(): Promise<void> {
@@ -91,37 +85,6 @@ export class NewLinkComponent {
     if (!folders.includes(this.folder())) this.folder.set(links);
   }
 
-  private async loadTags(): Promise<void> {
-    try {
-      this.vaultTags.set((await backend.tags()).map((t) => t.tag));
-    } catch {
-      // Without the index there is no completion.
-    }
-  }
-
-  /** Moves the words of the tag field into the list of tags. */
-  protected addTags(): void {
-    const next = [...this.tags()];
-    for (const word of this.tagText().split(/[\s,]+/)) {
-      const tag = word.replace(/^#+/, "");
-      if (tag && !next.some((t) => t.toLowerCase() === tag.toLowerCase())) next.push(tag);
-    }
-    this.tags.set(next);
-    this.tagText.set("");
-  }
-
-  protected removeTag(tag: string): void {
-    this.tags.update((tags) => tags.filter((t) => t !== tag));
-  }
-
-  /** Enter and the comma take the typed tag; Enter in the empty field saves the link. */
-  protected onTagKey(event: KeyboardEvent): void {
-    if (event.key === "," || (event.key === "Enter" && this.tagText().trim())) {
-      event.preventDefault();
-      this.addTags();
-    }
-  }
-
   protected close(): void {
     if (!this.busy()) this.newLink.close();
   }
@@ -135,14 +98,14 @@ export class NewLinkComponent {
       this.error.set(url ? "Not an http or https address." : "A link needs a URL.");
       return;
     }
-    this.addTags();
+    this.tagInput.add();
     const folder = this.folder();
     this.error.set("");
     this.busy.set(true);
     try {
       const saved = await backend.clipLink(root, {
         url,
-        tags: [...this.tags()],
+        tags: [...this.tagInput.tags()],
         folder,
         description: this.description().trim() || null,
       });

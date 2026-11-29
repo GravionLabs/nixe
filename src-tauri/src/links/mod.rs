@@ -11,6 +11,8 @@ pub mod fetch;
 #[cfg(desktop)]
 pub mod import;
 #[cfg(desktop)]
+pub mod manage;
+#[cfg(desktop)]
 pub mod note;
 #[cfg(desktop)]
 pub mod render;
@@ -419,7 +421,7 @@ mod clip_impl {
     }
 
     /// The archive folder next to the note, created, and ignored by Git before the first file.
-    fn archive_dir(root: &Path, note_path: &Path) -> Result<PathBuf, String> {
+    pub(super) fn archive_dir(root: &Path, note_path: &Path) -> Result<PathBuf, String> {
         let dir = note_path.parent().ok_or("the note has no folder")?;
         let archive_dir = dir.join(archive::ARCHIVE_DIR);
         let rel = archive_dir
@@ -491,7 +493,7 @@ mod clip_impl {
     }
 
     /// The host of an `http(s)` URL, without port, user info and a leading `www.`.
-    fn host_of(url: &str) -> String {
+    pub(super) fn host_of(url: &str) -> String {
         let rest = url.split_once("://").map_or(url, |(_, r)| r);
         let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
         let host = authority.rsplit('@').next().unwrap_or_default();

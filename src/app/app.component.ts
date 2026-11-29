@@ -72,6 +72,9 @@ import { ComposerComponent } from "./features/composer/composer.component";
 import { SidebarComponent } from "./features/sidebar/sidebar.component";
 import { CloneComponent } from "./features/clone/clone.component";
 import { FolderRoleComponent } from "./features/folder-role/folder-role.component";
+import { LinkActionsService } from "./features/links/link-actions.service";
+import { LinkDialogComponent } from "./features/links/link-dialog.component";
+import { linkCommands } from "./features/links/link.commands";
 import { LinksViewService } from "./features/links/links-view.service";
 import { newLinkCommand } from "./features/links/new-link.command";
 import { NewLinkComponent } from "./features/links/new-link.component";
@@ -111,6 +114,7 @@ import { NavIconDirective } from "./nav-icon.directive";
     RelatedComponent,
     CloneComponent,
     FolderRoleComponent,
+    LinkDialogComponent,
     NewLinkComponent,
     ConflictBarComponent,
     GitComponent,
@@ -154,6 +158,7 @@ export class AppComponent {
   protected readonly folderRoles = inject(FolderRolesService);
   protected readonly newLink = inject(NewLinkService);
   private readonly linksView = inject(LinksViewService);
+  protected readonly linkActions = inject(LinkActionsService);
   private readonly autoSync = inject(AutoSyncService);
   protected readonly updater = inject(HxUpdateService);
   protected readonly switcher = inject(SwitcherService);
@@ -485,6 +490,7 @@ export class AppComponent {
           this.run(async () => void (await this.ops.createFolder(this.workspace.root() as string))),
       },
       newLinkCommand(this.newLink, this.linksView, inVault),
+      ...linkCommands(this.linkActions),
       ...TREE_SORTS.map((sort) => ({
         id: `sort-file-tree-${sort}`,
         group: "File" as const,

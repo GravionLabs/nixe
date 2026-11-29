@@ -2054,7 +2054,8 @@ fn the_base_of_the_links_view_lists_the_link_notes() {
             "url",
             "description",
             "favicon",
-            "archive"
+            "archive",
+            "pinned"
         ]
     );
     // The newest first; no other note of the vault.

@@ -37,15 +37,15 @@
           (valueChange)="folder.set($any($event))"
         />
       </hx-field>
-      @if (tags().length) {
+      @if (tagInput.tags().length) {
         <ul class="tags" aria-label="Tags of the link">
-          @for (tag of tags(); track tag) {
+          @for (tag of tagInput.tags(); track tag) {
             <li>
               <hx-chip
                 [label]="tag"
                 [removable]="!busy()"
                 [removeLabel]="'Remove ' + tag"
-                (remove)="removeTag(tag)"
+                (remove)="tagInput.remove(tag)"
               />
             </li>
           }
@@ -60,13 +60,13 @@
           autocomplete="off"
           spellcheck="false"
           [disabled]="busy()"
-          [value]="tagText()"
-          (input)="tagText.set($any($event.target).value)"
-          (change)="addTags()"
-          (keydown)="onTagKey($event)"
+          [value]="tagInput.text()"
+          (input)="tagInput.text.set($any($event.target).value)"
+          (change)="tagInput.add()"
+          (keydown)="tagInput.key($event)"
         />
         <datalist id="new-link-tags">
-          @for (tag of suggestions(); track tag) {
+          @for (tag of tagInput.suggestions(); track tag) {
             <option [value]="tag"></option>
           }
         </datalist>
