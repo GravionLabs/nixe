@@ -88,7 +88,7 @@
         </ul>
       </hx-list>
     </nav>
-    <div class="reader" tabindex="0" aria-label="Book" (keydown)="onKey($event)">
+    <div class="reader" tabindex="0" aria-label="Book" (blur)="reclaimFocus()">
       @if (error(); as message) {
         <p class="error" role="alert">{{ message }}</p>
       }

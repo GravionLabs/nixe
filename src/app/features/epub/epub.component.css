@@ -88,6 +88,13 @@ ul.tree {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  /* Room for the focus ring: the book frame would paint over it. */
+  padding: var(--h-focus-ring-width);
+}
+
+/* The reader takes the focus by itself: its ring is drawn inside, where the pane cuts nothing. */
+.reader:focus-visible {
+  outline-offset: calc(-1 * var(--h-focus-ring-width));
 }
 
 /* Nothing of the book is painted outside of the stage, and the page behind the app does not show in it. */

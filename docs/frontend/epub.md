@@ -103,7 +103,16 @@ Specs: `core/epub/epub.spec.ts`, `features/epub/epub.component.spec.ts` and `e2e
 
 ## Keys
 
-With the focus in the reader (or in the book): Page down, Arrow right, Arrow down and Space turn to the next page; Page up, Arrow left, Arrow up and Shift+Space turn back. In scrolled mode foliate-js scrolls and moves on to the next chapter at the end.
+Page down, Arrow right, Arrow down and Space turn to the next page; Page up, Arrow left, Arrow up and Shift+Space turn back. In scrolled mode foliate-js scrolls and moves on to the next chapter at the end. The keys work with the focus anywhere in the reader tab (the book, the table of contents, the header). Space on a button or a link activates it, and keys with Ctrl, Alt or Meta or typed into a field are left alone.
+
+`EpubComponent` listens on its host and gives the focus to the book area (`.reader`, without scrolling):
+
+- when the book has opened, when its tab becomes the active one and after a jump from the table of contents;
+- when a chapter frame takes it (a click into the text). WebKit delivers no events to a frame without `allow-scripts` (see below), so the focus must not stay there. The component sees this as a `blur` of the app window with the focus on the `<foliate-view>`, or, at a further click in WebKit, as a `blur` of `.reader` with no focused element. A text selection in the book stays.
+
+The listener on the document of each chapter frame stays for engines that deliver its events (Chromium, WebView2).
+
+`e2e/epub.e2e.ts` presses the keys without focusing anything first, in Chromium and in the `webkit` project. Playwright's WebKit is not the WebKitGTK of the app: after a change to the focus handling, check by hand in `pnpm tauri dev` on Linux: open a book and press Arrow right; click into the text and press Arrow left; double click a word (it stays selected) and press Arrow right.
 
 ## Sandbox
 
@@ -112,7 +121,7 @@ foliate-js renders each chapter in an `iframe` with a `blob:` URL. Upstream give
 - `src/app/features/epub/foliate.spec.ts` fails when the patch is not applied.
 - `e2e/epub.e2e.ts` opens `fixtures/books/script.epub` (an inline script and an `onclick`) in Chromium and proves that neither runs and that the frame has no `allow-scripts`.
 - When Renovate raises foliate-js, the patch has to be made again (`pnpm patch foliate-js`); the two tests above fail until it is.
-- The WebKit bug 218086 says events do not reach a frame without `allow-scripts`. Check the keys and the touch gestures in the book on WebKitGTK and macOS WebKit when the reader changes.
+- The WebKit bug 218086 says events do not reach a frame without `allow-scripts`. Check the keys (above) and the touch gestures in the book on WebKitGTK and macOS WebKit when the reader changes.
 
 ## Demo and tests
 
