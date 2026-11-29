@@ -154,6 +154,14 @@ is watched for external changes; the watcher event goes to every tab showing tha
   (`nixe.settings`) is migrated into it (`loadSettings` in `settings-core.ts`); if the file cannot be
   read, the settings stay in `localStorage` and the file is never overwritten. Every key is
   sanitized, so a missing or wrong-typed key falls back to its default.
+- **Color mode, density and UI font (#728).** `provideHxSettings(HX_SETTINGS_OPTIONS)` in
+  `app.config.ts` gives the helix Appearance page `SettingsService.appearanceStore`, an
+  `HxAppearanceStore` over `themeMode`, `uiFontFamily`, `uiFontSize` (10–24 px, default 14) and
+  `density` (`comfortable`, `compact` or `null` for the preset's). Its setters sanitize their input;
+  the values are kept in `settings.json` (keys `theme`, `uiFontFamily`, `uiFontSize`, `density`).
+  helix applies them to `HxTheme` and the root font size; `provideHxTheme({ storageKey: null })`
+  keeps `HxTheme` from writing to `localStorage`. `SettingsService.dark` reads `HxTheme.dark()`,
+  which follows `prefers-color-scheme` in the mode `system`; `cycleTheme()` rotates system → light → dark.
 - **Sections.** `SettingsRegistry.register()` adds a section (`id`, `title`, `order`, `items()`); the
   built-in ones (General, Editor, Files and links, Appearance, Git, Shortcuts) are in
   `builtin-sections.ts`. Features and plugins register theirs the same way.
