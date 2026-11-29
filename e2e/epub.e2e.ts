@@ -61,7 +61,7 @@ test("the tab has the title of the book and the table of contents jumps to a cha
   );
 });
 
-test("paged and scrolled reading switch, and the keys turn the page", async ({ page }) => {
+test("paged and scrolled reading switch", async ({ page }) => {
   await ready(page);
   await openBook(page, BOOK);
   await bookFrame(page, "This is chapter 1");
@@ -204,4 +204,250 @@ test("text in the book can still be selected with the mouse", async ({ page }) =
   await expect(page.getByLabel("Book", { exact: true })).toBeFocused();
   expect(await frame.evaluate(() => document.getSelection()!.toString())).toContain("Chapter");
   await turn(page, "ArrowRight", 2);
+});
+
+test("a custom theme and the accent color reach the open book, which keeps its place", async ({
+  page,
+}) => {
+  await ready(page);
+  await openBook(page, BOOK);
+  const toc = page.getByRole("navigation", { name: "Table of contents" });
+  await bookFrame(page, "This is chapter 1");
+  await toc.getByRole("button", { name: "Chapter 2" }).click();
+  const frame = await bookFrame(page, "This is chapter 2");
+  const colors = () =>
+    frame.evaluate(() => {
+      const link = document.body.appendChild(document.createElement("a"));
+      link.href = "#";
+      const result = {
+        background: getComputedStyle(document.documentElement).backgroundColor,
+        link: getComputedStyle(link).color,
+        selection: getComputedStyle(document.body, "::selection").backgroundColor,
+      };
+      link.remove();
+      return result;
+    });
+
+  // Without a theme: the background of the app and its notes, in the light and the dark project.
+  const app = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await expect.poll(async () => (await colors()).background).toBe(app);
+
+  // As `AppearanceService` applies a theme and then the accent color of the settings.
+  await page.evaluate(() => {
+    const style = document.head.appendChild(document.createElement("style"));
+    style.textContent =
+      ":root, :root.app-dark { --h-content-background: #102030; --nixe-accent: #ff8800; --nixe-selection-background: #305070; }";
+  });
+
+  await expect.poll(colors).toEqual({
+    background: "rgb(16, 32, 48)",
+    link: "rgb(255, 136, 0)",
+    selection: "rgb(48, 80, 112)",
+  });
+  await expect(toc.getByRole("button", { name: "Chapter 2" })).toHaveAttribute(
+    "aria-current",
+    "location",
+  );
+  // The margin around the chapter frame is painted by foliate-js, outside of the frame.
+  const stage = (await page.locator("app-epub .stage").boundingBox())!;
+  await expect
+    .poll(async () => {
+      const png = await page.screenshot({
+        clip: { x: stage.x + 4, y: stage.y + 4, width: 1, height: 1 },
+      });
+      return page.evaluate(async (data) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${data}`;
+        await image.decode();
+        const context = new OffscreenCanvas(1, 1).getContext("2d")!;
+        context.drawImage(image, 0, 0);
+        return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3));
+      }, png.toString("base64"));
+    })
+    .toEqual([16, 32, 48]);
+});
+
+test("the text of the book has the text color of the theme, its pictures keep theirs", async ({
+  page,
+}) => {
+  const colors = [...readFileSync("fixtures/books/colors.epub")];
+  await ready(page, { fake: true, script: { ...FAKE_VAULT, read_epub: colors } });
+  await openBook(page, "/fake/Notes/colors.epub");
+  const frame = await bookFrame(page, "colored words");
+
+  // The theme colors of the app, in the light and the dark project.
+  const theme = await page.evaluate(() => {
+    // A new element per color: a transition would report the color before a change.
+    const color = (token: string) => {
+      const probe = document.querySelector("app-epub")!.appendChild(document.createElement("span"));
+      probe.style.color = `var(${token})`;
+      const result = getComputedStyle(probe).color;
+      probe.remove();
+      return result;
+    };
+    return { text: color("--h-text-color"), link: color("--nixe-link-color") };
+  });
+  const style = (selector: string, property: string, pseudo?: string) =>
+    frame.evaluate(
+      ([s, p, e]) => getComputedStyle(document.querySelector(s!)!, e).getPropertyValue(p!),
+      [selector, property, pseudo] as const,
+    );
+
+  await expect.poll(() => style("span.word", "color")).toBe(theme.text);
+  for (const selector of ["body", "h1", "p.tinted", "#inline", "p[style]", "em", "td"])
+    expect(await style(selector, "color"), selector).toBe(theme.text);
+  expect(await style("p.tinted", "color", "::first-letter")).toBe(theme.text);
+  expect(await style("a", "color")).toBe(theme.link);
+  for (const selector of ["span.word", "#inline"])
+    expect(await style(selector, "background-color"), selector).toBe("rgba(0, 0, 0, 0)");
+
+  // The fonts and weights of the book stay.
+  expect(await style("h1", "font-family")).toBe("serif");
+  expect(await style("#inline", "font-weight")).toBe("700");
+
+  // Table cells, background images, images and SVG keep their colors.
+  expect(await style("td", "background-color")).toBe("rgb(204, 255, 204)");
+  expect(await style(".paper", "color")).toBe("rgb(51, 17, 0)");
+  expect(await style(".paper", "background-image")).toContain("linear-gradient");
+  expect(await style("svg", "color")).toBe("rgb(18, 52, 86)");
+  expect(await style("svg text", "fill")).toBe("rgb(18, 52, 86)");
+  expect(await style("svg rect", "fill")).toBe("rgb(200, 30, 90)");
+  expect(await style("img", "filter")).toBe("none");
+  expect(
+    await frame.evaluate(() => {
+      const image = document.querySelector("img")!;
+      const context = new OffscreenCanvas(1, 1).getContext("2d")!;
+      context.drawImage(image, 0, 0, 1, 1);
+      return Array.from(context.getImageData(0, 0, 1, 1).data);
+    }),
+  ).toEqual([200, 30, 90, 255]);
+});
+
+/** The left edges of the paragraphs in view, in px of the stage: one for every column in use. */
+async function columns(page: Page): Promise<{ left: number; right: number; stage: number }[]> {
+  const stage = (await page.locator("app-epub .stage").boundingBox())!;
+  const found = new Map<number, { left: number; right: number; stage: number }>();
+  for (const frame of page.frames()) {
+    if (!frame.url().startsWith("blob:")) continue;
+    const element = await frame.frameElement();
+    // The frame is as wide as the chapter and moves under the stage; its box is where it is now.
+    const box = await element.boundingBox();
+    if (!box) continue;
+    const rects = await frame
+      .locator("p")
+      .evaluateAll((all) =>
+        all.flatMap((p) => Array.from(p.getClientRects(), (r) => [r.left, r.right])),
+      );
+    for (const [l, r] of rects) {
+      const left = Math.round(box.x - stage.x + l!);
+      const right = Math.round(box.x - stage.x + r!);
+      if (left >= 0 && right <= stage.width)
+        found.set(left, { left, right, stage: Math.round(stage.width) });
+    }
+  }
+  return [...found.values()].sort((a, b) => a.left - b.left);
+}
+
+/** Opens the book with chapters of many pages. */
+async function openLong(page: Page): Promise<void> {
+  const long = [...readFileSync("fixtures/books/long.epub")];
+  await ready(page, { fake: true, script: { ...FAKE_VAULT, read_epub: long } });
+  await openBook(page, "/fake/Notes/long.epub");
+  await bookFrame(page, "Paragraph 1 of chapter 1");
+}
+
+/** Expects `count` columns of at most the line width, centered in the stage. */
+async function expectColumns(page: Page, count: number): Promise<void> {
+  await expect(async () => {
+    const found = await columns(page);
+    expect(found).toHaveLength(count);
+    const first = found[0]!;
+    const last = found.at(-1)!;
+    for (const column of found) expect(column.right - column.left).toBeLessThanOrEqual(720);
+    expect(Math.abs(first.left - (first.stage - last.right))).toBeLessThanOrEqual(8);
+  }).toPass();
+}
+
+test("paged reading has two columns on a wide stage and one on a narrow one", async ({ page }) => {
+  await page.setViewportSize({ width: 1700, height: 900 });
+  await openLong(page);
+  await expectColumns(page, 2);
+  // The columns use the stage: the space beside them is not a half of it.
+  const [first] = await columns(page);
+  expect(first!.left).toBeLessThan(first!.stage / 5);
+
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await expectColumns(page, 1);
+});
+
+test("scrolled reading has one centered column of at most the line width", async ({ page }) => {
+  await page.setViewportSize({ width: 1700, height: 900 });
+  await openLong(page);
+  await page.getByRole("button", { name: "Scrolled" }).click();
+  await expectColumns(page, 1);
+
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await expectColumns(page, 1);
+});
+
+for (const mode of ["Paged", "Scrolled"]) {
+  test(`a new window size keeps the reading position (${mode})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1700, height: 900 });
+    await openLong(page);
+    await page.getByRole("button", { name: mode }).click();
+    await expectColumns(page, mode === "Paged" ? 2 : 1);
+    // Go to a place in the middle of the chapter, as a jump of the reader does.
+    await page.evaluate(async () => {
+      const view = document.querySelector("foliate-view") as unknown as {
+        renderer: {
+          getContents(): { doc: Document }[];
+          scrollToAnchor(range: Range): Promise<void>;
+        };
+      };
+      const doc = view.renderer.getContents()[0]!.doc;
+      const range = doc.createRange();
+      range.selectNodeContents(doc.querySelectorAll("p")[29]!);
+      await view.renderer.scrollToAnchor(range);
+    });
+    const inView = () => visible(page, "Paragraph 30 of chapter 1:");
+    await expect.poll(inView).toBe(true);
+
+    for (const size of [
+      { width: 1000, height: 700 },
+      { width: 1500, height: 800 },
+      { width: 1700, height: 900 },
+    ]) {
+      await page.setViewportSize(size);
+      await expectColumns(page, mode === "Paged" && size.width > 1000 ? 2 : 1);
+      await expect.poll(inView).toBe(true);
+    }
+  });
+}
+
+/** Whether the paragraph that starts with `text` begins inside the stage. */
+async function visible(page: Page, text: string): Promise<boolean> {
+  const stage = (await page.locator("app-epub .stage").boundingBox())!;
+  const frame = await bookFrame(page, text);
+  const box = await frame.locator("p", { hasText: text }).boundingBox();
+  if (!box) return false;
+  return (
+    box.x >= stage.x &&
+    box.x < stage.x + stage.width &&
+    box.y >= stage.y &&
+    box.y < stage.y + stage.height
+  );
+}
+
+test("nothing of the book shows outside of the stage", async ({ page }) => {
+  await openLong(page);
+  // The chapter frame is wider than the stage in paged mode: only the stage may show and hit it.
+  const stage = page.locator("app-epub .stage");
+  await expect(stage).toHaveCSS("overflow", "hidden");
+  await expect(stage).toHaveCSS("contain", "strict");
+  const outside = await stage.evaluate((el) => {
+    const { left, right, top, height } = el.getBoundingClientRect();
+    const y = top + height / 2;
+    return [left - 2, right + 2].map((x) => el.contains(document.elementFromPoint(x, y)));
+  });
+  expect(outside).toEqual([false, false]);
 });

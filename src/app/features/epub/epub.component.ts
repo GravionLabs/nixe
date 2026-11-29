@@ -1,5 +1,5 @@
 import type { OnDestroy } from "@angular/core";
-import { HxButton } from "@gravionlabs/helix-ui";
+import { HxButton, HxList, HxListRow, HxTooltip } from "@gravionlabs/helix-ui";
 import {
   Component,
   ElementRef,
@@ -12,8 +12,15 @@ import {
 } from "@angular/core";
 import type { FoliateBook, FoliateRelocate, FoliateView } from "foliate-js/view.js";
 
-import type { EpubFlow } from "../../core/epub/epub";
-import { bookCss, flattenToc } from "../../core/epub/epub";
+import type { EpubFlow, TocNode } from "../../core/epub/epub";
+import {
+  bookCss,
+  bookLayout,
+  keepBackgroundImages,
+  tocPath,
+  tocTree,
+  visibleToc,
+} from "../../core/epub/epub";
 import { EpubService } from "../../core/epub/epub.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
@@ -29,9 +36,9 @@ const PREV_KEYS = new Set(["ArrowLeft", "ArrowUp", "PageUp"]);
  */
 @Component({
   selector: "app-epub",
-  imports: [EmptyStateComponent, HxButton],
+  imports: [EmptyStateComponent, HxButton, HxList, HxListRow, HxTooltip],
   templateUrl: "./epub.component.html",
-  styleUrl: "./epub.component.css",
+  styleUrls: ["../../shared/panel/tree-list.css", "./epub.component.css"],
   host: {
     "(keydown)": "onKey($event)",
     "(window:blur)": "reclaimFocus()",
@@ -46,18 +53,35 @@ export class EpubComponent implements OnDestroy {
   private readonly active = computed(() => this.tabs.activeTab() === this.tab);
 
   protected readonly book = this.tab.epub;
-  protected readonly toc = computed(() => flattenToc(this.book()?.book.toc));
-  /** The href of the table of contents entry that holds the reading position. */
-  protected readonly current = signal<string | null>(null);
+  private readonly toc = computed(() => tocTree(this.book()?.book.toc));
+  /** The ids of the table of contents from the top down to the entry of the reading position. */
+  private readonly path = signal<readonly number[]>([]);
+  /** The entries that are folded: their children are hidden. */
+  protected readonly folded = signal<ReadonlySet<number>>(new Set());
+  protected readonly rows = computed(() => visibleToc(this.toc(), this.folded()));
+  /** The entry to mark: the one of the position, or its outermost folded ancestor while hidden. */
+  protected readonly marked = computed(() => {
+    const path = this.path();
+    return path.slice(0, -1).find((id) => this.folded().has(id)) ?? path.at(-1) ?? null;
+  });
+  /** The label of that entry, for the header; empty when no entry holds it. */
+  protected readonly chapter = signal("");
   protected readonly error = signal<string | null>(null);
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private view: FoliateView | null = null;
-  private path: string | null = null;
+  private bookPath: string | null = null;
   private generation = 0;
   /** The position of the visible text, to stay on it when the styles change. */
   private cfi: string | null = null;
   private css = "";
+  private stage: HTMLElement | null = null;
+  /** The layout attributes the renderer has: every one that is set lays the book out again. */
+  private attributes: Record<string, string> = {};
+  /** The gap of the layout is a share of the stage: it follows the width. jsdom has no observer. */
+  private readonly resizes =
+    typeof ResizeObserver === "function" ? new ResizeObserver(() => this.layout()) : null;
+  private readonly styles = new MutationObserver(() => void this.restyle());
 
   constructor() {
     // After the render: the stage is part of the template.
@@ -80,26 +104,76 @@ export class EpubComponent implements OnDestroy {
         if (!this.host.nativeElement.contains(document.activeElement)) this.focusReader();
       });
     });
+    // A new chapter is brought into view; folding by hand does not move the list.
+    afterRenderEffect(() => {
+      if (this.path().length === 0) return;
+      this.host.nativeElement
+        .querySelector(".toc .hx-list-row-current")
+        ?.scrollIntoView({ block: "nearest" });
+    });
     effect(() => {
-      const flow = this.epub.flow();
-      this.view?.renderer?.setAttribute("flow", flow);
+      this.epub.flow();
+      untracked(() => this.layout());
     });
     // The theme and the zoom of the app restyle the open book; the position stays.
     effect(() => {
-      this.css = bookCss(this.settings.dark(), this.settings.zoom());
+      this.settings.dark();
+      this.settings.zoom();
       untracked(() => void this.restyle());
     });
+    // A theme, a snippet and the accent color are `<style>` elements of the head, dark and light is
+    // a class of <html>: the colors are read again when the document has them.
+    this.styles.observe(document.head, { childList: true, characterData: true, subtree: true });
+    this.styles.observe(document.documentElement, { attributes: true });
   }
 
   ngOnDestroy(): void {
+    this.styles.disconnect();
     this.generation++;
     this.unmount();
   }
 
+  /** The CSS of the book from the values of the theme tokens on this element. */
+  private buildCss(): string {
+    const style = getComputedStyle(this.host.nativeElement);
+    const colors = {
+      background: style.getPropertyValue("--h-content-background"),
+      text: style.getPropertyValue("--h-text-color"),
+      link: style.getPropertyValue("--nixe-link-color"),
+      selection: style.getPropertyValue("--nixe-selection-background"),
+    };
+    return bookCss(colors, this.settings.dark(), this.settings.zoom());
+  }
+
+  /** Sets the layout attributes of the renderer that differ from the ones it has. */
+  private layout(): void {
+    const renderer = this.view?.renderer;
+    const stage = this.stage;
+    if (!renderer || !stage) return;
+    const style = getComputedStyle(this.host.nativeElement);
+    const padding = {
+      x: style.getPropertyValue("--nixe-content-padding-x"),
+      top: style.getPropertyValue("--nixe-content-padding-top"),
+    };
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || undefined;
+    const attributes = bookLayout(this.epub.flow(), stage.clientWidth, padding, rem);
+    for (const [name, value] of Object.entries(attributes)) {
+      if (this.attributes[name] === value) continue;
+      this.attributes[name] = value;
+      renderer.setAttribute(name, value);
+    }
+  }
+
   private async restyle(): Promise<void> {
+    // A theme or a snippet may change the padding of a note as well.
+    this.layout();
+    const css = this.buildCss();
+    // Most changes of the document leave the book as it is.
+    if (css === this.css) return;
+    this.css = css;
     const view = this.view;
     if (!view?.renderer?.setStyles) return;
-    view.renderer.setStyles(this.css);
+    view.renderer.setStyles(css);
     // The text reflows with the size: go back to the text that was in view.
     const cfi = this.cfi;
     if (cfi === null) return;
@@ -112,6 +186,21 @@ export class EpubComponent implements OnDestroy {
 
   protected setFlow(flow: EpubFlow): void {
     this.epub.setFlow(flow);
+  }
+
+  protected toggle(node: TocNode): void {
+    const folded = new Set(this.folded());
+    if (!folded.delete(node.id)) folded.add(node.id);
+    this.folded.set(folded);
+  }
+
+  /** Moves the mark to the entry of a position; a new entry unfolds with the ones above it. */
+  private locate(tocItem: { href: string } | undefined): void {
+    const path = tocPath(this.toc(), tocItem);
+    // A page turn within the entry leaves the folds as the reader set them.
+    if (path.at(-1) === this.path().at(-1)) return;
+    this.path.set(path);
+    this.folded.update((folded) => new Set([...folded].filter((id) => !path.includes(id))));
   }
 
   protected go(href: string): void {
@@ -177,7 +266,8 @@ export class EpubComponent implements OnDestroy {
       view.className = "book";
       view.addEventListener("relocate", (event) => {
         const detail = (event as CustomEvent<FoliateRelocate>).detail;
-        this.current.set(detail.tocItem?.href ?? null);
+        this.locate(detail.tocItem);
+        this.chapter.set(detail.tocItem?.label?.trim() ?? "");
         if (detail.cfi) this.cfi = detail.cfi;
         // The relocation that restores the saved position writes nothing.
         if (!detail.cfi) return;
@@ -188,14 +278,18 @@ export class EpubComponent implements OnDestroy {
       // The keys of a focused book frame do not reach the page: the frame's document tells them.
       view.addEventListener("load", (event) => {
         const doc = (event as CustomEvent<{ doc: Document }>).detail.doc;
+        keepBackgroundImages(doc);
         doc.addEventListener("keydown", (key) => this.onKey(key));
       });
       stage.append(view);
       this.view = view;
-      this.path = path;
+      this.bookPath = path;
+      this.stage = stage;
       await view.open(book);
       if (run !== this.generation) return;
-      view.renderer.setAttribute("flow", this.epub.flow());
+      this.layout();
+      this.resizes?.observe(stage);
+      this.css = this.buildCss();
       view.renderer.setStyles?.(this.css);
       const last = await this.epub.position(path);
       if (run !== this.generation) return;
@@ -210,9 +304,12 @@ export class EpubComponent implements OnDestroy {
   private unmount(): void {
     const view = this.view;
     this.view = null;
-    if (this.path !== null) this.epub.flushPosition(this.path);
-    this.path = null;
+    if (this.bookPath !== null) this.epub.flushPosition(this.bookPath);
+    this.bookPath = null;
     this.cfi = null;
+    this.stage = null;
+    this.attributes = {};
+    this.resizes?.disconnect();
     if (!view) return;
     try {
       view.close();
@@ -220,6 +317,8 @@ export class EpubComponent implements OnDestroy {
       // A view that never opened has nothing to close.
     }
     view.remove();
-    this.current.set(null);
+    this.path.set([]);
+    this.folded.set(new Set());
+    this.chapter.set("");
   }
 }

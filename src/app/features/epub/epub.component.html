@@ -1,57 +1,92 @@
 @if (book(); as b) {
   <header class="head">
-    <h1 class="title">{{ b.title }}</h1>
-    <span class="modes" role="group" aria-label="Reading mode">
+    <h1 class="title" [hx-tooltip]="b.title" hxTooltipWhenTruncated>{{ b.title }}</h1>
+    <div class="current">
+      @if (chapter(); as label) {
+        <span class="chapter" [hx-tooltip]="label" hxTooltipWhenTruncated>{{ label }}</span>
+      }
+    </div>
+    <div class="modes" role="group" aria-label="Reading mode">
       <button
         hx-button
-        variant="text"
-        [severity]="epub.flow() === 'paginated' ? 'primary' : 'secondary'"
-        size="small"
         type="button"
         class="mode-paginated"
-        [class.on]="epub.flow() === 'paginated'"
+        [variant]="epub.flow() === 'paginated' ? 'outlined' : 'text'"
+        [severity]="epub.flow() === 'paginated' ? 'primary' : 'secondary'"
+        size="small"
+        iconOnly
+        hx-tooltip="Paged"
+        aria-label="Paged"
         [attr.aria-pressed]="epub.flow() === 'paginated'"
         (click)="setFlow('paginated')"
       >
-        Paged
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M3 5h7a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H3zM21 5h-7a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h7z"
+          />
+        </svg>
       </button>
       <button
         hx-button
-        variant="text"
-        [severity]="epub.flow() === 'scrolled' ? 'primary' : 'secondary'"
-        size="small"
         type="button"
         class="mode-scrolled"
-        [class.on]="epub.flow() === 'scrolled'"
+        [variant]="epub.flow() === 'scrolled' ? 'outlined' : 'text'"
+        [severity]="epub.flow() === 'scrolled' ? 'primary' : 'secondary'"
+        size="small"
+        iconOnly
+        hx-tooltip="Scrolled"
+        aria-label="Scrolled"
         [attr.aria-pressed]="epub.flow() === 'scrolled'"
         (click)="setFlow('scrolled')"
       >
-        Scrolled
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4" />
+        </svg>
       </button>
-    </span>
+    </div>
   </header>
   <div class="main">
     <nav class="toc" aria-label="Table of contents">
-      <ul>
-        @for (row of toc(); track $index) {
-          <li [style.padding-left.rem]="0.75 + row.depth * 0.9">
-            <button
-              hx-button
-              variant="text"
-              severity="contrast"
-              size="small"
-              fluid
-              type="button"
-              class="entry"
-              [class.on]="row.href === current()"
-              [attr.aria-current]="row.href === current() ? 'location' : null"
-              (click)="go(row.href)"
+      <hx-list>
+        <ul class="tree" role="tree" aria-label="Chapters">
+          @for (node of rows(); track node.id) {
+            <li
+              role="treeitem"
+              [attr.aria-level]="node.depth + 1"
+              [attr.aria-selected]="node.id === marked()"
+              [attr.aria-expanded]="node.children.length > 0 ? !folded().has(node.id) : null"
             >
-              {{ row.label }}
-            </button>
-          </li>
-        }
-      </ul>
+              @if (node.children.length > 0) {
+                <button
+                  hx-button
+                  variant="text"
+                  severity="secondary"
+                  size="small"
+                  type="button"
+                  class="fold"
+                  [style.left.px]="2 + node.depth * 12"
+                  [attr.aria-label]="(folded().has(node.id) ? 'Expand ' : 'Collapse ') + node.label"
+                  (click)="toggle(node)"
+                >
+                  {{ folded().has(node.id) ? "▸" : "▾" }}
+                </button>
+              }
+              <button
+                hx-list-row
+                type="button"
+                class="entry"
+                [class.deeper]="node.depth > 0"
+                [current]="node.id === marked() ? 'location' : false"
+                [style.padding-left.px]="16 + node.depth * 12"
+                [title]="node.label"
+                (click)="go(node.href)"
+              >
+                <span class="hx-list-row-label">{{ node.label }}</span>
+              </button>
+            </li>
+          }
+        </ul>
+      </hx-list>
     </nav>
     <div class="reader" tabindex="0" aria-label="Book" (blur)="reclaimFocus()">
       @if (error(); as message) {

@@ -82,6 +82,29 @@
         }}{{ stats.selection ? " selected" : "" }}
       </hx-status-item>
     }
+    @if (terminal.available() && !terminal.open()) {
+      <hx-status-item
+        slot="end"
+        kind="button"
+        class="terminal-show"
+        ariaLabel="Show the terminal"
+        hx-tooltip="Show the terminal"
+        [hxTooltipShortcut]="shortcuts.keys('toggle-terminal')"
+        (click)="commands.execute('toggle-terminal')"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="14"
+          height="14"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          aria-hidden="true"
+        >
+          <path d="M4 7l5 5-5 5M12 18h8" />
+        </svg>
+      </hx-status-item>
+    }
     <hx-status-zoom
       slot="end"
       [value]="settings.zoom()"

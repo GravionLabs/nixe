@@ -16,7 +16,7 @@ Binding for every UI change. Read the base guide named above first (`pnpm instal
 
 - A widget of the live preview takes the background and text size of the note around it.
 - The reading view takes its width and padding from `--nixe-content-width` and `--nixe-content-padding-*`.
-- The EPUB reader follows the app's light or dark scheme and zoom through `bookCss` ([epub.md](frontend/epub.md)).
+- The EPUB reader follows the app's theme colors, light or dark scheme and zoom through `bookCss` ([epub.md](frontend/epub.md)).
 - A change made in the properties UI keeps key order, comments and the formatting of the other frontmatter keys.
 
 ## Panel layout
@@ -64,7 +64,7 @@ The width of an `hx-dialog` is its `size`, never `width`; a dialog whose content
 | STYLEGUIDE.md, Typography: UI text is `--helix-font-sans`, code `--helix-font-mono` | `--nixe-font-text`, `--nixe-note-text` and `--nixe-font-mono` | Themes and the settings *Text font* and *Code font* change them ([theming.md](theming.md)) |
 | STYLEGUIDE.md, Typography: `font-size` is a `--h-font-size-*` step | The wordmark of the start screen is 44 px | A display size above the type scale (`scripts/lint/helix-allow.json`) |
 | STYLEGUIDE.md, Typography: `font-size` is a `--h-font-size-*` step | The dot of a folder with changed notes is 8 px | A fixed-size icon glyph (`scripts/lint/helix-allow.json`) |
-| STYLEGUIDE.md, Tokens: no literal colors, sizes or shadows in app CSS | `src/styles.scss` has literal diff and danger colors, shadows and font sizes | Open: why not `--h-*` tokens? |
+| STYLEGUIDE.md, Tokens: no literal colors, sizes or shadows in app CSS | `src/styles.scss` has literal diff, danger and terminal colors, shadows and font sizes | Open: why not `--h-*` tokens? |
 | STYLEGUIDE.md, UX rules: an irreversible action asks through `HxConfirmationService` | Most confirmations use the native `ask` dialog of Tauri | Open: why the native dialog? |
 | ux-rules.md, Confirm or undo: no question before a reversible action | Merge, extract, rename and move ask first, although they offer Undo | Open: why ask before an action that can be undone? |
 | platform.md, Platform switch: `providePlatform()` and `getHxPlatform()`, no `navigator.userAgent` | Shortcut and "reveal" labels read `navigator.userAgent`; `providePlatform()` is not provided | Open: why the user agent? |

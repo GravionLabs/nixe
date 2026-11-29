@@ -5,7 +5,7 @@ import { signal } from "@angular/core";
 import type { ComponentFixture } from "@angular/core/testing";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const view = vi.hoisted(() => ({
   open: vi.fn(),
@@ -62,6 +62,24 @@ async function sample(): Promise<EpubBook> {
   return { path: "/v/sample.epub", title: "Nixe Sample Book", book: await makeBook(file) };
 }
 
+/** The CSS of a book in a document without theme tokens. */
+function plainCss(dark: boolean, zoom: number): string {
+  return bookCss({ background: "", text: "", link: "", selection: "" }, dark, zoom);
+}
+
+/** A `<style>` of the head, as a theme, the snippets or the settings are applied. */
+function appStyle(css: string): HTMLStyleElement {
+  const el = document.createElement("style");
+  el.dataset["test"] = "";
+  el.textContent = css;
+  document.head.append(el);
+  return el;
+}
+
+function lastCss(): string {
+  return view.setStyles.mock.lastCall?.[0] as string;
+}
+
 async function settle(fixture: ComponentFixture<EpubComponent>): Promise<void> {
   for (let i = 0; i < 5; i++) {
     fixture.detectChanges();
@@ -78,6 +96,14 @@ describe("EpubComponent", () => {
   const dark = signal(false);
   const zoom = signal(100);
   const setFlow = vi.fn((value: EpubFlow) => flow.set(value));
+  /** The width of the stage; jsdom has no layout. */
+  let width = 0;
+  /** Reports a new size of the stage, as the `ResizeObserver` of the component gets it. */
+  let resized: () => void = () => undefined;
+  const disconnected = vi.fn();
+
+  /** The entries that were brought into view, with the options; jsdom does not scroll. */
+  const scrolled: unknown[] = [];
 
   const activeTab = signal<Tab | null>(null);
   const otherTab = {} as Tab;
@@ -86,9 +112,34 @@ describe("EpubComponent", () => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
 
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    for (const el of document.head.querySelectorAll("style[data-test]")) el.remove();
+    document.documentElement.removeAttribute("style");
+    document.documentElement.classList.remove("app-dark");
+  });
+
   beforeEach(() => {
     for (const fn of Object.values(view)) fn.mockReset().mockResolvedValue(undefined);
     view.setAttribute.mockReset();
+    width = 1000;
+    disconnected.mockClear();
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => width);
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe = vi.fn();
+        disconnect = disconnected;
+      },
+    );
+    scrolled.length = 0;
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement, options) {
+      scrolled.push([this.textContent?.trim(), options]);
+    };
     dark.set(false);
     zoom.set(100);
     flow.set("paginated");
@@ -113,7 +164,7 @@ describe("EpubComponent", () => {
         },
       ],
     });
-    TestBed.overrideComponent(EpubComponent, { set: { styleUrl: undefined } });
+    TestBed.overrideComponent(EpubComponent, { set: { styleUrls: [] } });
     const fixture = TestBed.createComponent(EpubComponent);
     await settle(fixture);
     // The view is created after the module of foliate-js has loaded.
@@ -178,15 +229,99 @@ describe("EpubComponent", () => {
 
   it("styles the book with the theme and the zoom of the app", async () => {
     const { fixture } = await render(await sample());
-    expect(view.setStyles).toHaveBeenLastCalledWith(bookCss(false, 100));
+    expect(view.setStyles).toHaveBeenLastCalledWith(plainCss(false, 100));
 
     dark.set(true);
     await settle(fixture);
-    expect(view.setStyles).toHaveBeenLastCalledWith(bookCss(true, 100));
+    expect(view.setStyles).toHaveBeenLastCalledWith(plainCss(true, 100));
 
     zoom.set(150);
     await settle(fixture);
-    expect(view.setStyles).toHaveBeenLastCalledWith(bookCss(true, 150));
+    expect(view.setStyles).toHaveBeenLastCalledWith(plainCss(true, 150));
+  });
+
+  it("opens the book with the colors of the theme tokens", async () => {
+    appStyle(
+      ":root { --h-content-background: #fffdf7; --h-text-color: #222222; --nixe-link-color: #aa0000; --nixe-selection-background: #ffee00; }",
+    );
+
+    await render(await sample());
+
+    expect(lastCss()).toBe(
+      bookCss(
+        { background: "#fffdf7", text: "#222222", link: "#aa0000", selection: "#ffee00" },
+        false,
+        100,
+      ),
+    );
+  });
+
+  it("marks the elements with a background image of a chapter that loads", async () => {
+    const { el } = await render(await sample());
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const doc = frame.contentDocument!;
+    doc.body.innerHTML = '<div style="background-image: linear-gradient(red, blue)">a</div>';
+
+    el.querySelector("foliate-view")!.dispatchEvent(new CustomEvent("load", { detail: { doc } }));
+
+    expect(doc.querySelector("div")!.hasAttribute("data-nixe-keep-colors")).toBe(true);
+    frame.remove();
+  });
+
+  it("restyles the open book when a theme or a snippet changes, and stays on the position", async () => {
+    const { fixture, el } = await render(await sample());
+    el.querySelector("foliate-view")!.dispatchEvent(
+      new CustomEvent("relocate", { detail: { cfi: "epubcfi(/6/4)" } }),
+    );
+    view.goTo.mockClear();
+
+    const theme = appStyle(":root { --h-content-background: #101418; }");
+    await settle(fixture);
+    expect(lastCss()).toContain("background: #101418");
+
+    theme.textContent = ":root { --h-content-background: #202428; }";
+    await settle(fixture);
+    expect(lastCss()).toContain("background: #202428");
+
+    theme.remove();
+    await settle(fixture);
+    expect(lastCss()).toBe(plainCss(false, 100));
+
+    expect(view.goTo.mock.calls).toEqual(Array(3).fill(["epubcfi(/6/4)"]));
+    expect(view.open).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives an open book the new accent color", async () => {
+    const accent = appStyle(":root { --nixe-link-color: #aa0000; }");
+    const { fixture } = await render(await sample());
+
+    accent.textContent = ":root { --nixe-link-color: #00aa00; }";
+    await settle(fixture);
+
+    expect(lastCss()).toContain("a:any-link:not(#_, svg *) { color: #00aa00 !important; }");
+    expect(view.open).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the colors again when <html> changes", async () => {
+    appStyle(":root.app-dark { --h-text-color: #eeeeee; }");
+    const { fixture } = await render(await sample());
+
+    document.documentElement.classList.add("app-dark");
+    await settle(fixture);
+
+    expect(lastCss()).toContain("color: #eeeeee");
+  });
+
+  it("leaves the book alone when the document changes but its colors do not", async () => {
+    const { fixture } = await render(await sample());
+    view.setStyles.mockClear();
+    view.goTo.mockClear();
+
+    appStyle(".other { color: red; }");
+    await settle(fixture);
+
+    expect(view.setStyles).not.toHaveBeenCalled();
+    expect(view.goTo).not.toHaveBeenCalled();
   });
 
   it("stays on the position when the theme or the zoom changes", async () => {
@@ -233,6 +368,209 @@ describe("EpubComponent", () => {
 
     const entries = [...el.querySelectorAll<HTMLButtonElement>(".toc .entry")];
     expect(entries.map((e) => e.getAttribute("aria-current"))).toEqual([null, "location"]);
+  });
+
+  /** A book with parts: Part 1 holds two chapters, the second one a section. */
+  async function nested(): Promise<EpubBook> {
+    const book = await sample();
+    book.book.toc = [
+      {
+        label: "Part 1",
+        href: "p1",
+        subitems: [
+          { label: "Chapter 1", href: "p1" },
+          { label: "Chapter 2", href: "c2", subitems: [{ label: "Section", href: "s" }] },
+        ],
+      },
+      { label: "Part 2", href: "p2" },
+    ];
+    return book;
+  }
+
+  const nearest = { block: "nearest" };
+  const labels = (el: HTMLElement) =>
+    [...el.querySelectorAll(".toc .entry")].map((e) => e.textContent?.trim());
+  const marked = (el: HTMLElement) =>
+    [...el.querySelectorAll(".toc .entry[aria-current=location]")].map((e) =>
+      e.textContent?.trim(),
+    );
+  const fold = (el: HTMLElement, name: string) =>
+    el.querySelector<HTMLButtonElement>(`.toc .fold[aria-label="${name}"]`)!;
+
+  it("gives every entry its full label as the tooltip and mutes the deeper levels", async () => {
+    const { el } = await render(await nested());
+
+    const entries = [...el.querySelectorAll<HTMLButtonElement>(".toc .entry")];
+    expect(entries.map((e) => e.title)).toEqual(labels(el));
+    expect(entries.every((e) => e.querySelector(".hx-list-row-label") !== null)).toBe(true);
+    expect(entries.map((e) => e.classList.contains("deeper"))).toEqual([
+      false,
+      true,
+      true,
+      true,
+      false,
+    ]);
+    expect(
+      [...el.querySelectorAll(".toc [role=treeitem]")].map((li) => li.getAttribute("aria-level")),
+    ).toEqual(["1", "2", "2", "3", "1"]);
+  });
+
+  it("folds and unfolds the entries with children", async () => {
+    const { fixture, el } = await render(await nested());
+    expect(el.querySelectorAll(".toc .fold")).toHaveLength(2);
+
+    fold(el, "Collapse Part 1").click();
+    fixture.detectChanges();
+    expect(labels(el)).toEqual(["Part 1", "Part 2"]);
+    expect(el.querySelector(".toc [role=treeitem]")!.getAttribute("aria-expanded")).toBe("false");
+    expect(view.goTo).not.toHaveBeenCalled();
+
+    fold(el, "Expand Part 1").click();
+    fixture.detectChanges();
+    expect(labels(el)).toEqual(["Part 1", "Chapter 1", "Chapter 2", "Section", "Part 2"]);
+    expect(el.querySelector(".toc [role=treeitem]")!.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("unfolds the chapter of a new position and brings it into view", async () => {
+    const book = await nested();
+    const { fixture, el } = await render(book);
+    fold(el, "Collapse Chapter 2").click();
+    fold(el, "Collapse Part 1").click();
+    fixture.detectChanges();
+    expect(scrolled).toEqual([]);
+
+    relocate(el, { href: "s", label: "Section" });
+    await settle(fixture);
+
+    expect(marked(el)).toEqual(["Section"]);
+    expect(scrolled).toEqual([["Section", nearest]]);
+
+    relocate(el, { href: "p2", label: "Part 2" });
+    await settle(fixture);
+    expect(scrolled).toEqual([
+      ["Section", nearest],
+      ["Part 2", nearest],
+    ]);
+  });
+
+  it("unfolds the entry of the position itself", async () => {
+    const { fixture, el } = await render(await nested());
+    fold(el, "Collapse Chapter 2").click();
+    fixture.detectChanges();
+
+    relocate(el, { href: "c2", label: "Chapter 2" });
+    await settle(fixture);
+
+    expect(labels(el)).toContain("Section");
+  });
+
+  it("keeps the folds of the reader on a page turn within the chapter", async () => {
+    const { fixture, el } = await render(await nested());
+    relocate(el, { href: "s", label: "Section" });
+    await settle(fixture);
+
+    fold(el, "Collapse Part 1").click();
+    await settle(fixture);
+    // The mark moves to the folded entry that hides the position.
+    expect(marked(el)).toEqual(["Part 1"]);
+    relocate(el, { href: "s", label: "Section" });
+    await settle(fixture);
+
+    expect(labels(el)).toEqual(["Part 1", "Part 2"]);
+    expect(scrolled).toHaveLength(1);
+  });
+
+  it("marks the entry that foliate-js reports, also when another one has its href", async () => {
+    const book = await nested();
+    const { fixture, el } = await render(book);
+
+    relocate(el, book.book.toc![0].subitems![0]);
+    await settle(fixture);
+
+    expect(marked(el)).toEqual(["Chapter 1"]);
+  });
+
+  it("starts the next book unfolded and without a mark", async () => {
+    const book = await nested();
+    const { fixture, el } = await render(book);
+    relocate(el, { href: "p2", label: "Part 2" });
+    fold(el, "Collapse Part 1").click();
+    await settle(fixture);
+
+    TestBed.inject(CURRENT_TAB).epub.set(await nested());
+    await settle(fixture);
+
+    expect(labels(el)).toHaveLength(5);
+    expect(marked(el)).toEqual([]);
+  });
+
+  /** Reports a position, as the view does after a page turn. */
+  const relocate = (el: HTMLElement, tocItem?: { href: string; label: string }) =>
+    el
+      .querySelector("foliate-view")!
+      .dispatchEvent(new CustomEvent("relocate", { detail: { tocItem } }));
+
+  it("shows the chapter of the position in the header and follows page turns", async () => {
+    const { fixture, el } = await render(await sample());
+    const chapter = () => el.querySelector(".head .chapter")?.textContent?.trim();
+    expect(chapter()).toBeUndefined();
+
+    relocate(el, { href: "OEBPS/chapter-1.xhtml", label: "Chapter 1" });
+    fixture.detectChanges();
+    expect(chapter()).toBe("Chapter 1");
+
+    relocate(el, { href: "OEBPS/chapter-2.xhtml", label: "  Chapter 2\n" });
+    fixture.detectChanges();
+    expect(chapter()).toBe("Chapter 2");
+  });
+
+  it("shows no chapter for a position outside the table of contents or without a label", async () => {
+    const { fixture, el } = await render(await sample());
+
+    for (const tocItem of [undefined, { href: "OEBPS/chapter-2.xhtml", label: " " }]) {
+      relocate(el, { href: "OEBPS/chapter-1.xhtml", label: "Chapter 1" });
+      fixture.detectChanges();
+      relocate(el, tocItem);
+      fixture.detectChanges();
+
+      expect(el.querySelector(".head .chapter")).toBeNull();
+    }
+  });
+
+  it("offers the modes as icon buttons with a name", async () => {
+    const { el } = await render(await sample());
+
+    const group = el.querySelector(".head [role=group]")!;
+    expect(group.getAttribute("aria-label")).toBe("Reading mode");
+    const buttons = [...group.querySelectorAll("button")];
+    expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(["Paged", "Scrolled"]);
+    for (const button of buttons) {
+      expect(button.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+      expect(button.textContent?.trim()).toBe("");
+      expect(button.tabIndex).toBe(0);
+      expect(button.disabled).toBe(false);
+    }
+  });
+
+  it("marks the active mode with the accent", async () => {
+    const { fixture, el } = await render(await sample());
+    const look = (name: string) => {
+      const button = el.querySelector(`.mode-${name}`)!;
+      return {
+        pressed: button.getAttribute("aria-pressed"),
+        // The primary severity, the accent, is the one without a class of its own.
+        accent: !button.classList.contains("hx-button-secondary"),
+        outlined: button.classList.contains("hx-button-outlined"),
+      };
+    };
+    const on = { pressed: "true", accent: true, outlined: true };
+    const off = { pressed: "false", accent: false, outlined: false };
+    expect([look("paginated"), look("scrolled")]).toEqual([on, off]);
+
+    el.querySelector<HTMLButtonElement>(".mode-scrolled")!.click();
+    await settle(fixture);
+
+    expect([look("paginated"), look("scrolled")]).toEqual([off, on]);
   });
 
   it("switches between paged and scrolled reading", async () => {
@@ -416,6 +754,82 @@ describe("EpubComponent", () => {
     await new Promise((resolve) => setTimeout(resolve));
 
     expect(document.activeElement).toBe(button);
+  });
+
+  /** The layout attributes the renderer has after all calls. */
+  const attributes = () => Object.fromEntries(view.setAttribute.mock.calls as [string, string][]);
+
+  it("lays the book out in two columns of the line width in paged mode", async () => {
+    await render(await sample());
+
+    expect(attributes()).toEqual({
+      flow: "paginated",
+      "max-inline-size": "720px",
+      "max-column-count": "2",
+      margin: "32px",
+      gap: "4.000%",
+    });
+    // The layout is there before the first text is shown.
+    expect(view.setAttribute.mock.invocationCallOrder.at(-1)!).toBeLessThan(
+      view.init.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("lays the book out in one column in scrolled mode", async () => {
+    flow.set("scrolled");
+
+    await render(await sample());
+
+    expect(attributes()).toMatchObject({
+      flow: "scrolled",
+      "max-inline-size": "720px",
+      "max-column-count": "1",
+      gap: "3.846%",
+    });
+  });
+
+  it("changes the columns with the mode", async () => {
+    const { fixture, el } = await render(await sample());
+    view.setAttribute.mockClear();
+
+    el.querySelector<HTMLButtonElement>(".mode-scrolled")!.click();
+    await settle(fixture);
+
+    expect(view.setAttribute.mock.calls).toEqual([
+      ["max-column-count", "1"],
+      ["gap", "3.846%"],
+      ["flow", "scrolled"],
+    ]);
+  });
+
+  it("keeps the space beside the text when the stage changes its width", async () => {
+    await render(await sample());
+    view.setAttribute.mockClear();
+
+    resized();
+    expect(view.setAttribute).not.toHaveBeenCalled();
+    width = 500;
+    resized();
+
+    expect(view.setAttribute.mock.calls).toEqual([["gap", "8.000%"]]);
+  });
+
+  it("takes the padding of a note from the theme tokens", async () => {
+    const { fixture } = await render(await sample());
+
+    appStyle(":root { --nixe-content-padding-x: 20px; --nixe-content-padding-top: 1rem; }");
+    await settle(fixture);
+
+    expect(attributes()).toMatchObject({ gap: "2.000%", margin: "16px" });
+  });
+
+  it("stops watching the size when the tab closes", async () => {
+    const { fixture } = await render(await sample());
+    disconnected.mockClear();
+
+    fixture.destroy();
+
+    expect(disconnected).toHaveBeenCalled();
   });
 
   it("shows the reason when the book cannot be laid out", async () => {
