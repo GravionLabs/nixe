@@ -187,6 +187,21 @@ Exit codes: `0` ok, `1` the query failed (unknown note, unreadable vault) or `ch
 On Windows a release build is a GUI program and has no console of its own, so the output of a
 subcommand only shows when it is redirected or piped.
 
+## Piped content
+
+`<command> | nixe -` shows the piped text; a running Nixe opens it. The text is kept in
+`nixe-stdin/stdin.md` in the cache directory of the app, readable only by you (directory 0700 and
+file 0600 on Unix; on Windows it inherits the access rights of your profile):
+
+| OS | Cache directory |
+|---|---|
+| Linux | `$XDG_CACHE_HOME/dev.nixe.app`, else `~/.cache/dev.nixe.app` |
+| macOS | `~/Library/Caches/dev.nixe.app` |
+| Windows | `%LOCALAPPDATA%\dev.nixe.app` |
+
+Nixe removes it when it quits. After a crash or a kill it stays until the next start. A symlink
+in place of the file is replaced, not followed.
+
 ## JSON shapes
 
 `line` is 1-based. `null` marks a part a link does not have.

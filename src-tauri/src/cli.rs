@@ -10,6 +10,7 @@ use serde::Serialize;
 use crate::index::{self, read, scan, search};
 use crate::vault::{find_vault_root, resolve::resolve_link};
 use crate::workspace::WorkspaceRoot;
+use crate::APP_IDENTIFIER;
 
 const SUBCOMMANDS: &[&str] = &[
     "search",
@@ -27,9 +28,6 @@ const SUBCOMMANDS: &[&str] = &[
     "mcp",
     "native-host",
 ];
-
-/// Matches `identifier` of `tauri.conf.json`: the app data directory holds the index.
-const APP_IDENTIFIER: &str = "dev.nixe.app";
 
 pub const USAGE: &str = "\
 usage: nixe <path>|-                       open the viewer
