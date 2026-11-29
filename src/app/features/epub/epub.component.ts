@@ -1,5 +1,5 @@
 import type { OnDestroy } from "@angular/core";
-import { HxButton, HxList, HxListRow, HxTooltip } from "@gravionlabs/helix-ui";
+import { HxButton, HxList, HxListRow, HxToggleButton, HxTooltip } from "@gravionlabs/helix-ui";
 import {
   Component,
   ElementRef,
@@ -22,9 +22,11 @@ import {
   visibleToc,
 } from "../../core/epub/epub";
 import { EpubService } from "../../core/epub/epub.service";
+import { clampTocWidth } from "../../core/panel/panel-width";
 import { SettingsService } from "../../core/settings/settings.service";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { EmptyStateComponent } from "../../shared/panel/empty-state.component";
+import { PanelResizerComponent } from "../panel-resizer/panel-resizer.component";
 
 /** The keys that turn the page forward and back; Shift+Space goes back. */
 const NEXT_KEYS = new Set(["ArrowRight", "ArrowDown", "PageDown", " "]);
@@ -36,7 +38,15 @@ const PREV_KEYS = new Set(["ArrowLeft", "ArrowUp", "PageUp"]);
  */
 @Component({
   selector: "app-epub",
-  imports: [EmptyStateComponent, HxButton, HxList, HxListRow, HxTooltip],
+  imports: [
+    EmptyStateComponent,
+    HxButton,
+    HxList,
+    HxListRow,
+    HxToggleButton,
+    HxTooltip,
+    PanelResizerComponent,
+  ],
   templateUrl: "./epub.component.html",
   styleUrls: ["../../shared/panel/tree-list.css", "./epub.component.css"],
   host: {
@@ -47,7 +57,7 @@ const PREV_KEYS = new Set(["ArrowLeft", "ArrowUp", "PageUp"]);
 export class EpubComponent implements OnDestroy {
   private readonly tab = inject(CURRENT_TAB);
   protected readonly epub = inject(EpubService);
-  private readonly settings = inject(SettingsService);
+  protected readonly settings = inject(SettingsService);
   private readonly tabs = inject(TabsService);
   /** True while this is the shown tab of the focused pane. */
   private readonly active = computed(() => this.tabs.activeTab() === this.tab);
@@ -74,6 +84,12 @@ export class EpubComponent implements OnDestroy {
     return fraction === null ? "" : `${Math.round(fraction * 100)} %`;
   });
   protected readonly error = signal<string | null>(null);
+  /** The width of the reader, which limits the table of contents; 0 until it is laid out. */
+  protected readonly readerWidth = signal(0);
+  /** The stored width, limited to what this reader has room for. */
+  protected readonly tocWidth = computed(() =>
+    clampTocWidth(this.settings.epubTocWidth(), this.readerWidth()),
+  );
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private view: FoliateView | null = null;
@@ -87,7 +103,7 @@ export class EpubComponent implements OnDestroy {
   private attributes: Record<string, string> = {};
   /** The gap of the layout is a share of the stage: it follows the width. jsdom has no observer. */
   private readonly resizes =
-    typeof ResizeObserver === "function" ? new ResizeObserver(() => this.layout()) : null;
+    typeof ResizeObserver === "function" ? new ResizeObserver(() => this.resized()) : null;
   private readonly styles = new MutationObserver(() => void this.restyle());
 
   constructor() {
@@ -111,9 +127,10 @@ export class EpubComponent implements OnDestroy {
         if (!this.host.nativeElement.contains(document.activeElement)) this.focusReader();
       });
     });
-    // A new chapter is brought into view; folding by hand does not move the list.
+    // A new chapter is brought into view, and the current one when the list is shown again;
+    // folding by hand does not move the list.
     afterRenderEffect(() => {
-      if (this.path().length === 0) return;
+      if (!this.settings.epubTocVisible() || this.path().length === 0) return;
       this.host.nativeElement
         .querySelector(".toc .hx-list-row-current")
         ?.scrollIntoView({ block: "nearest" });
@@ -150,6 +167,15 @@ export class EpubComponent implements OnDestroy {
       selection: style.getPropertyValue("--nixe-selection-background"),
     };
     return bookCss(colors, this.settings.dark(), this.settings.zoom());
+  }
+
+  private resized(): void {
+    this.readerWidth.set(this.host.nativeElement.clientWidth);
+    this.layout();
+  }
+
+  protected toggleToc(): void {
+    this.settings.epubTocVisible.update((visible) => !visible);
   }
 
   /** Sets the layout attributes of the renderer that differ from the ones it has. */
@@ -295,7 +321,7 @@ export class EpubComponent implements OnDestroy {
       this.stage = stage;
       await view.open(book);
       if (run !== this.generation) return;
-      this.layout();
+      this.resized();
       this.resizes?.observe(stage);
       this.css = this.buildCss();
       view.renderer.setStyles?.(this.css);

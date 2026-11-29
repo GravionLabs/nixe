@@ -8,6 +8,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CommandRegistry } from "../commands/command-registry";
 import { GitService } from "../git/git.service";
 import { SettingsService } from "../settings/settings.service";
+import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { ShellService } from "./shell.service";
 
@@ -17,6 +18,8 @@ describe("ShellService", () => {
   const vaultRoot = signal<string | null>("/v");
   const root = signal<string | null>("/v");
   const available = signal(true);
+  const epubTocVisible = signal(true);
+  const view = signal<string | null>(null);
   let shell: ShellService;
   let commands: CommandRegistry;
 
@@ -28,10 +31,16 @@ describe("ShellService", () => {
     vaultRoot.set("/v");
     root.set("/v");
     available.set(true);
+    epubTocVisible.set(true);
+    view.set(null);
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: SettingsService, useValue: { activeView, sidebarVisible } },
+        {
+          provide: SettingsService,
+          useValue: { activeView, sidebarVisible, epubTocVisible },
+        },
+        { provide: TabsService, useValue: { activeTab: () => ({ view }) } },
         { provide: WorkspaceService, useValue: { vaultRoot, root } },
         { provide: GitService, useValue: { available } },
       ],
@@ -131,6 +140,16 @@ describe("ShellService", () => {
       expect(shell.shownView()).toBeNull();
       commands.execute("toggle-sidebar");
       expect(shell.shownView()).toBe("files");
+    });
+
+    it("hide and show the table of contents of a book, only in a book tab", () => {
+      expect(commands.execute("toggle-epub-toc")).toBe(false);
+      expect(epubTocVisible()).toBe(true);
+      view.set("epub");
+      expect(commands.execute("toggle-epub-toc")).toBe(true);
+      expect(epubTocVisible()).toBe(false);
+      commands.execute("toggle-epub-toc");
+      expect(epubTocVisible()).toBe(true);
     });
 
     it("select the search view, also from a collapsed sidebar, instead of toggling a panel", () => {

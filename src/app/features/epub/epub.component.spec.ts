@@ -4,7 +4,9 @@ import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import type { ComponentFixture } from "@angular/core/testing";
 import { TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { HxTooltip } from "@gravionlabs/helix-ui";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const view = vi.hoisted(() => ({
@@ -95,6 +97,8 @@ describe("EpubComponent", () => {
   const flow = signal<EpubFlow>("paginated");
   const dark = signal(false);
   const zoom = signal(100);
+  const epubTocWidth = signal(220);
+  const epubTocVisible = signal(true);
   const setFlow = vi.fn((value: EpubFlow) => flow.set(value));
   /** The width of the stage; jsdom has no layout. */
   let width = 0;
@@ -142,6 +146,8 @@ describe("EpubComponent", () => {
     };
     dark.set(false);
     zoom.set(100);
+    epubTocWidth.set(220);
+    epubTocVisible.set(true);
     flow.set("paginated");
     setFlow.mockClear();
     position.mockReset().mockResolvedValue(null);
@@ -157,7 +163,10 @@ describe("EpubComponent", () => {
       providers: [
         { provide: CURRENT_TAB, useValue: tab },
         { provide: TabsService, useValue: { activeTab } },
-        { provide: SettingsService, useValue: { dark, zoom } },
+        {
+          provide: SettingsService,
+          useValue: { dark, zoom, epubTocWidth, epubTocVisible },
+        },
         {
           provide: EpubService,
           useValue: { flow, setFlow, position, savePosition, flushPosition },
@@ -914,6 +923,91 @@ describe("EpubComponent", () => {
 
     expect(view.close).toHaveBeenCalled();
     expect(el.querySelector("foliate-view")).toBeNull();
+  });
+
+  describe("the table of contents", () => {
+    const toc = (el: HTMLElement) => el.querySelector<HTMLElement>(".toc");
+    const toggle = (el: HTMLElement) =>
+      el.querySelector<HTMLButtonElement>(".head .toc-toggle button")!;
+    const edge = (el: HTMLElement) => el.querySelector<HTMLElement>("app-panel-resizer");
+
+    it("has the stored width and a resize edge before the book", async () => {
+      epubTocWidth.set(300);
+
+      const { el } = await render(await sample());
+
+      expect(toc(el)!.style.width).toBe("300px");
+      expect(edge(el)!.getAttribute("aria-label")).toBe("Resize table of contents");
+      expect(edge(el)!.previousElementSibling).toBe(toc(el));
+      expect(edge(el)!.nextElementSibling?.classList.contains("reader")).toBe(true);
+    });
+
+    it("keeps the width the edge sets, also for the next opening of the book", async () => {
+      const book = await sample();
+      const { fixture, el } = await render(book);
+
+      edge(el)!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+      await settle(fixture);
+
+      expect(epubTocWidth()).toBe(236);
+      expect(toc(el)!.style.width).toBe("236px");
+      fixture.destroy();
+      expect(toc((await render(book)).el)!.style.width).toBe("236px");
+    });
+
+    it("leaves a narrow reader room for the book and keeps the stored width", async () => {
+      epubTocWidth.set(400);
+      width = 500;
+
+      const { fixture, el } = await render(await sample());
+
+      expect(toc(el)!.style.width).toBe("260px");
+      width = 1000;
+      resized();
+      await settle(fixture);
+      expect(toc(el)!.style.width).toBe("400px");
+      expect(epubTocWidth()).toBe(400);
+    });
+
+    it("is hidden and shown by the button in the header, without opening the book again", async () => {
+      const { fixture, el } = await render(await sample());
+      const book = el.querySelector("foliate-view");
+      expect(toggle(el).getAttribute("aria-pressed")).toBe("true");
+      expect(toggle(el).getAttribute("aria-label")).toBe("Table of contents");
+      const tooltip = fixture.debugElement.query(By.css(".toc-toggle")).injector.get(HxTooltip);
+      expect(tooltip.text()).toBe("Table of contents");
+
+      toggle(el).click();
+      await settle(fixture);
+
+      expect(epubTocVisible()).toBe(false);
+      expect(toc(el)).toBeNull();
+      expect(edge(el)).toBeNull();
+      expect(toggle(el).getAttribute("aria-pressed")).toBe("false");
+      expect(tooltip.text()).toBe("Table of contents");
+
+      el.querySelector("foliate-view")!.dispatchEvent(
+        new CustomEvent("relocate", { detail: { tocItem: { href: "chapter2.xhtml" } } }),
+      );
+      scrolled.length = 0;
+      toggle(el).click();
+      await settle(fixture);
+
+      expect(toc(el)).not.toBeNull();
+      expect(el.querySelector("foliate-view")).toBe(book);
+      expect(view.open).toHaveBeenCalledTimes(1);
+      expect(view.init).toHaveBeenCalledTimes(1);
+      expect(view.goTo).not.toHaveBeenCalled();
+    });
+
+    it("stays hidden when a book opens", async () => {
+      epubTocVisible.set(false);
+
+      const { el } = await render(await sample());
+
+      expect(toc(el)).toBeNull();
+      expect(el.querySelector("foliate-view")).not.toBeNull();
+    });
   });
 
   it("shows an empty state without a book", async () => {

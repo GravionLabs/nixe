@@ -13,7 +13,7 @@ A book opens as a tab with the view `epub` (ADR [0009](../adr/0009-epub-reader-f
 
 ## Header
 
-The header shows the title of the book, then the label of the table of contents entry that holds the reading position, muted. The label comes from the `relocate` event of the view, so it follows page turns; a position outside the table of contents, or an entry without a label, shows none. A title or label that is cut off with an ellipsis has the full text as a tooltip.
+At the left, a button hides and shows the table of contents (see below). Next to it the header shows the title of the book, then the label of the table of contents entry that holds the reading position, muted. The label comes from the `relocate` event of the view, so it follows page turns; a position outside the table of contents, or an entry without a label, shows none. A title or label that is cut off with an ellipsis has the full text as a tooltip.
 
 The mode switch at the right is a pair of icon buttons, *Paged* and *Scrolled*, each with a tooltip, an accessible name and `aria-pressed`; the active one is outlined in the accent color. Height, font size, colors and borders match the toolbar and the panel headers. Specs: `features/epub/epub.component.spec.ts`; the picture is `epub-reader` of `pnpm screenshots`.
 
@@ -26,6 +26,14 @@ The list looks and behaves as the outline panel: an `hx-list` of Helix list rows
 - **Folding:** an entry with children has a fold button. All are unfolded when a book opens. When the position moves into another entry, that entry and the ones above it unfold; page turns within it leave the folds alone. While a folded entry hides the position, it has the mark.
 - **In view:** a new entry of the position is scrolled into view (`block: "nearest"`).
 - Specs: `core/epub/epub.spec.ts`, `features/epub/epub.component.spec.ts`.
+
+### Width and visibility
+
+- **Resize:** the edge between the table of contents and the book (`features/panel-resizer` with `side="left"`) is dragged, or moved with the arrow keys (Shift for larger steps), Home and End. The width is 140 to 480 px (default 220) and leaves the book at least 240 px; a narrower reader shows less without changing the stored width (`core/panel/panel-width.ts`).
+- **Hide:** the icon button *Table of contents* in the header (tooltip with the same text as its label; `aria-pressed` carries the state) takes the list and its edge away, and the book takes the full width. The command `toggle-epub-toc` (*Toggle table of contents of the book*, registered by `ShellService`, only in a book tab) does the same from the command palette or a shortcut of the user; it has no default shortcut and no menu item. The folds stay; when the list shows again, the current entry is scrolled into view.
+- **Kept:** `epubTocWidth` and `epubTocVisible` of `SettingsService`, one for all books of a vault, stored in the settings file and in the vault state as soon as they change.
+- **Reading position:** the book is not opened again; foliate-js lays the pages out for the new width and stays on the text that was in view.
+- Specs: `core/panel/panel-width.spec.ts`, `features/panel-resizer/panel-resizer.component.spec.ts`, `features/epub/epub.component.spec.ts`, `core/workspace/workspace.service.spec.ts`, `core/shell/shell.service.spec.ts` and `e2e/epub.e2e.ts` (the position in a long chapter).
 
 ## Opening a book
 

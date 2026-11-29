@@ -4,6 +4,7 @@ import type { HxActivityBarItem } from "@gravionlabs/helix-desktop";
 import { CommandRegistry, formatShortcut } from "../commands/command-registry";
 import { GitService } from "../git/git.service";
 import { SettingsService } from "../settings/settings.service";
+import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import type { NixeView, ViewContext } from "./views";
 import { availableViews, findView, isSidebarView, resolveView } from "./views";
@@ -14,6 +15,7 @@ export class ShellService {
   private readonly settings = inject(SettingsService);
   private readonly workspace = inject(WorkspaceService);
   private readonly git = inject(GitService);
+  private readonly tabs = inject(TabsService);
   private readonly commands = inject(CommandRegistry);
 
   constructor() {
@@ -24,6 +26,13 @@ export class ShellService {
       title: "Toggle sidebar",
       shortcut: "Mod+B",
       run: () => this.toggleSidebar(),
+    });
+    this.commands.register({
+      id: "toggle-epub-toc",
+      group: "View",
+      title: "Toggle table of contents of the book",
+      when: () => this.tabs.activeTab().view() === "epub",
+      run: () => this.settings.epubTocVisible.update((visible) => !visible),
     });
     this.commands.register({
       id: "show-files",
