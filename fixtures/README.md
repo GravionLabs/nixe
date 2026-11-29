@@ -41,6 +41,7 @@ export function greet(name: string): string {
 
 - `books/sample.epub`: a two-chapter book with a table of contents (the reader specs and the demo).
 - `books/script.epub`: the same book with an inline `<script>` and an `onclick` in chapter 1, both of which set `data-script-ran` on the page; the reader must not run them (ADR 0009).
+- `books/colors.epub`: one chapter with text colors from a `<style>` and from `style` attributes, a table cell with a background, an element with a background image, an image and an SVG (the e2e check of the text colors).
 
 ## Web pages
 

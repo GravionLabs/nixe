@@ -88,11 +88,30 @@ const BOOK_COLORS: Record<"light" | "dark", BookColors> = {
   },
 };
 
+/** Marks an element of the book that has a background image: `bookCss` leaves its colors alone. */
+const KEEP_COLORS = "data-nixe-keep-colors";
+
+/**
+ * Marks the elements of a chapter that have a background image, from an inline style or a `<style>`
+ * of the chapter: CSS cannot select them, so the reader calls this for every chapter that loads.
+ */
+export function keepBackgroundImages(doc: Document): void {
+  const view = doc.defaultView;
+  if (!view) return;
+  for (const element of doc.body?.querySelectorAll("*") ?? []) {
+    const image = view.getComputedStyle(element).backgroundImage;
+    if (image && image !== "none") element.setAttribute(KEEP_COLORS, "");
+  }
+}
+
 /**
  * The CSS that the reader injects into every frame of the book (foliate-js `setStyles`): the colors
  * of the app theme and the app zoom as the size of the text (100 = the size of the book). A frame
  * cannot read the variables of the app, so the caller passes their values; an empty one takes the
- * fallback of the light or dark scheme. `--theme-bg-color` is for foliate-js: it paints the pages
+ * fallback of the light or dark scheme. The text colors of the book are overridden (#621): its text
+ * takes the color of the theme and loses its background color; images, SVG, the backgrounds of
+ * tables and elements marked by `keepBackgroundImages` keep theirs. `:not(#_)` gives the rules the
+ * weight of an id, above an `!important` class rule of the book. `--theme-bg-color` is for foliate-js: it paints the pages
  * of a paginated book with it instead of the background the chapter had when it loaded.
  * Inline style in a frame of a `blob:` URL falls under `style-src 'unsafe-inline'` of the app.
  */
@@ -101,11 +120,18 @@ export function bookCss(colors: BookColors, dark: boolean, zoom: number): string
   const color = (name: keyof BookColors): string => colors[name].trim() || fallback[name];
   const background = color("background");
   const text = color("text");
+  const link = color("link");
   const size = Math.round(zoom);
+  // SVG is a picture with its own colors.
+  const kept = `svg, svg *, img, [${KEEP_COLORS}]`;
+  const tables = "table, caption, colgroup, col, thead, tbody, tfoot, tr, th, td";
   return `
-    html { color-scheme: ${dark ? "dark" : "light"}; background: ${background}; color: ${text}; --theme-bg-color: ${background}; }
-    body { background: ${background}; color: ${text}; }
-    a:link, a:visited { color: ${color("link")}; }
+    html { color-scheme: ${dark ? "dark" : "light"}; background: ${background}; color: ${text} !important; --theme-bg-color: ${background}; }
+    body { background: ${background}; color: ${text} !important; }
+    body *:not(#_, a:any-link, ${kept}) { color: inherit !important; }
+    body *:not(#_, ${tables}, ${kept}) { background-color: transparent !important; }
+    body :not(#_, ${kept})::before, body :not(#_, ${kept})::after, body :not(#_, ${kept})::first-letter, body li:not(#_)::marker { color: inherit !important; }
+    a:any-link:not(#_, svg *) { color: ${link} !important; }
     ::selection { background: ${color("selection")}; }
     html { font-size: ${size}% !important; }
     body, p, li, dd, dt, td, th, blockquote { font-size: inherit; }
