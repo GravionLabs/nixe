@@ -1,7 +1,8 @@
 # Terminal panel
 
 A shell in the vault under the note, rendered with [xterm.js](https://xtermjs.org) 6
-(`@xterm/xterm`, `@xterm/addon-fit`; no WebGL addon, the CSP in `tauri.conf.json` stays as it is).
+(`@xterm/xterm` with the addons `fit`, `webgl` and `unicode11`; the CSP in `tauri.conf.json` needs
+no change for them).
 The PTY lives in the Rust core (`terminal_open`, `terminal_write`, `terminal_resize`,
 `terminal_close`, see [../backend/tauri-commands.md](../backend/tauri-commands.md)); the decision is
 [ADR 0006](../adr/0006-terminal-and-agent-panel.md). Desktop only.
@@ -12,8 +13,22 @@ The PTY lives in the Rust core (`terminal_open`, `terminal_write`, `terminal_res
 |---|---|
 | `core/terminal/terminal.service.ts` | The commands `toggle-terminal` (shortcut `Mod+\``), `new-terminal-tab` and `close-terminal-tab` (need an open vault), the tab state (`tabs`, `activeKey`), the opt-in and its dialogs, the `open` signal, a `notice` for the toast. |
 | `core/terminal/terminal-backend.ts` | `invoke` and `listen` wrappers for the four commands and the events `terminal-output-<id>` (base64 bytes) and `terminal-exit-<id>`. A spec replaces it by a fake. |
+| `core/terminal/terminal-look.ts` | The font and colors of a terminal, read from the CSS variables ([Look](#look)). |
 | `core/terminal/terminal-height.ts` | Pure height rules: default 240, minimum 80, the note keeps 160px, keys and sanitising. |
-| `features/terminal/terminal-panel.component.ts` | The panel: the tab strip, one xterm with its fit addon and session per tab, the drag handle (a horizontal separator on the top edge). |
+| `features/terminal/terminal-panel.component.ts` | The panel: the tab strip, one xterm with its addons and session per tab, the drag handle (a horizontal separator on the top edge). |
+
+## Look
+
+The terminal looks like the one of Poimen.
+
+| What | How |
+|---|---|
+| Font | The computed value of `--nixe-font-mono` (setting *Code font*, themes, snippets), 13px. xterm measures cells outside CSS, so it never gets a `var()`. |
+| Colors | Background, foreground, cursor, selection and the 16 ANSI colors are `--nixe-term-bg`, `-fg`, `-cursor`, `-selection-bg`, `-selection-fg` and `-ansi-0` to `-ansi-15` of `styles.scss`, with Poimen's values for light and dark. A theme or snippet overrides them ([../theming.md](../theming.md)). |
+| Live changes | A `MutationObserver` on `<html>` (class, style) and `<head>` (the theme, snippet and settings styles) gives open terminals the new look and refits the shown one; the others are fitted when shown. |
+| Renderer | WebGL, which draws block and box drawing characters itself, so they join. Without WebGL, and after a lost context, the terminal goes on with the DOM renderer, which draws them with the font. |
+| Widths | Unicode 11: emoji and many symbols take two cells, as the agent CLIs count them. |
+| Size | The padding (4px 8px, in the terminal background) is on a wrapper; xterm opens in an element without padding, so the fit addon counts only whole rows and columns that fit. A `ResizeObserver` on the area of the terminals refits. |
 
 ## Settings
 
