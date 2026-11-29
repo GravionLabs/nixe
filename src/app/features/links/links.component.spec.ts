@@ -410,7 +410,7 @@ describe("LinksComponent", () => {
     const { el } = await shown();
     const card = el.querySelector("article")!;
     const text = (selector: string) => card.querySelector(selector)?.textContent?.trim();
-    expect(card.querySelector('[aria-label="Unread"]')).not.toBeNull();
+    expect(card.querySelector('hx-badge[role="img"][aria-label="Unread"]')).not.toBeNull();
     expect(text(".host")).toBe("example.com");
     expect(text(".collection")).toBe("Recipes");
     expect(text(".saved")).toBe(displayDate(new Date(2026, 10, 20)));

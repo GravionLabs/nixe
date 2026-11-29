@@ -11,6 +11,7 @@ import {
 } from "@angular/core";
 import type { HxColumn, HxMenuItem } from "@gravionlabs/helix-ui";
 import {
+  HxBadge,
   HxButton,
   HxDataTable,
   HxMenu,
@@ -74,6 +75,7 @@ interface Marked {
 @Component({
   selector: "app-links",
   imports: [
+    HxBadge,
     HxButton,
     HxDataTable,
     HxMenu,

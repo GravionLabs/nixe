@@ -77,13 +77,13 @@ hx-select {
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--h-content-border-color);
-  border-radius: 8px;
+  border-radius: var(--h-border-radius-lg);
   background: var(--h-content-background);
   overflow-wrap: anywhere;
 }
 
 .card:hover {
-  border-color: var(--h-primary-color);
+  border-color: var(--h-text-muted-color);
 }
 
 /* The images are out of the flow, so they never change the shape of the cover. */
@@ -117,7 +117,7 @@ hx-select {
   width: 48px;
   height: 48px;
   border: 1px solid var(--h-content-border-color);
-  border-radius: 8px;
+  border-radius: var(--h-border-radius-lg);
   background: var(--h-content-background);
   color: var(--h-text-muted-color);
 }
@@ -159,11 +159,7 @@ hx-select {
 
 .unread-dot {
   flex-shrink: 0;
-  width: var(--h-space-2);
-  height: var(--h-space-2);
   margin-top: calc(var(--h-space-2) * 2);
-  border-radius: 999px;
-  background: var(--h-primary-color);
 }
 
 .card-title {
@@ -240,7 +236,7 @@ hx-select {
 .tags li {
   padding: 1px var(--h-space-2);
   border: 1px solid var(--h-content-border-color);
-  border-radius: 999px;
+  border-radius: var(--h-border-radius-xl);
   font-size: var(--h-font-size-xs);
 }
 
@@ -261,8 +257,8 @@ footer {
   flex-shrink: 0;
   width: var(--h-space-2);
   height: var(--h-space-2);
-  border-radius: 999px;
-  background: var(--h-primary-color);
+  border-radius: var(--h-border-radius-sm);
+  background: var(--h-text-muted-color);
 }
 
 .saved {
