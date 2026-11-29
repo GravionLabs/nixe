@@ -11,6 +11,51 @@ export interface EpubBook {
 
 export type EpubFlow = "paginated" | "scrolled";
 
+/** The widest a column of the book gets, in px: the line width. */
+const LINE_WIDTH = 720;
+/** The largest share of the stage that foliate-js may get as its gap, in percent. */
+const MAX_GAP = 20;
+
+/** The computed values of the padding tokens of a note. */
+export interface BookPadding {
+  /** `--nixe-content-padding-x` */
+  x: string;
+  /** `--nixe-content-padding-top` */
+  top: string;
+}
+
+/** A length of a theme token in px; px and rem are read, anything else takes the fallback. */
+function pixels(value: string, fallback: number, rem: number): number {
+  const match = /^(\d*\.?\d+)(px|rem)?$/.exec(value.trim());
+  if (!match) return fallback;
+  return Number(match[1]) * (match[2] === "rem" ? rem : 1);
+}
+
+/**
+ * The layout attributes of the foliate-js renderer for a stage of `width` px (#622): columns of at
+ * most the line width, two of them in paged mode where the stage has room, and the padding of a note
+ * as the space around the text. foliate-js takes `gap` as a share of the stage, so it follows the
+ * width: paged, the space beside and between the columns is `gap * width`; scrolled, the space beside
+ * the text is `gap / (1 - gap) * width`. A stage without a width (not shown) gets no `gap`. `flow`
+ * comes last, so the others are there when it lays the book out.
+ */
+export function bookLayout(
+  flow: EpubFlow,
+  width: number,
+  padding: BookPadding,
+  rem = 16,
+): Record<string, string> {
+  const x = pixels(padding.x, 40, rem);
+  const share = (x / (flow === "scrolled" ? width + x : width)) * 100;
+  return {
+    "max-inline-size": `${LINE_WIDTH}px`,
+    "max-column-count": flow === "scrolled" ? "1" : "2",
+    margin: `${pixels(padding.top, 32, rem)}px`,
+    ...(width > 0 ? { gap: `${Math.min(share, MAX_GAP).toFixed(3)}%` } : {}),
+    flow,
+  };
+}
+
 /** A row of the table of contents with its depth, subitems flattened in reading order. */
 export interface TocRow {
   label: string;

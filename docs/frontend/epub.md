@@ -67,6 +67,24 @@ In paged mode foliate-js paints the margins around the frame itself, with the ba
 
 The CSS is inline style, allowed by `style-src 'unsafe-inline'`; the stylesheets of a book stay blocked (no `blob:` in `style-src`). Specs: `core/epub/epub.spec.ts`, `features/epub/epub.component.spec.ts` and `e2e/epub.e2e.ts` (with `fixtures/books/colors.epub`); the picture is `epub-reader` of `pnpm screenshots`.
 
+## Layout
+
+`EpubComponent` sets the layout attributes of the foliate-js renderer before the first text shows (`bookLayout` in `core/epub/epub.ts`):
+
+| Attribute | Paged | Scrolled |
+|---|---|---|
+| `max-inline-size` (widest column) | `720px`, the line width | `720px` |
+| `max-column-count` | `2` | `1` |
+| `margin` (above and below) | `--nixe-content-padding-top` (`32px`) | the same |
+| `gap` (beside the text) | `--nixe-content-padding-x` (`40px`) beside and between the columns | the same beside the column |
+
+- **Columns:** foliate-js uses the second column when the room for the text is wider than 720px and the stage is not taller than wide; else there is one. The columns are centered in the stage. A chapter that fits into one column leaves the second one empty, as a printed page does.
+- **Gap:** foliate-js takes it as a percentage of the stage, so a `ResizeObserver` on the stage sets it again when the width changes (at most 20%). The padding tokens are read as `px` or `rem`; another unit takes the default. A theme or a snippet that changes them reaches the open book. There is no setting for the line width or the number of columns.
+- **Resize:** foliate-js lays the pages out again and stays on the text that was in view.
+- **Clipping:** the chapter frame is wider than the stage in paged mode. The stage clips it (`overflow: hidden`, `contain: strict`) and has the background of a note, so nothing of the book shows outside and nothing behind it shows inside. Text of another view at the right edge of the reader (#622) was not reproduced in Chromium; check by hand on WebKitGTK when the reader changes.
+
+Specs: `core/epub/epub.spec.ts`, `features/epub/epub.component.spec.ts` and `e2e/epub.e2e.ts` (with `fixtures/books/long.epub`: the columns at two widths, the position after a resize).
+
 ## Keys
 
 With the focus in the reader (or in the book): Page down, Arrow right, Arrow down and Space turn to the next page; Page up, Arrow left, Arrow up and Shift+Space turn back. In scrolled mode foliate-js scrolls and moves on to the next chapter at the end.

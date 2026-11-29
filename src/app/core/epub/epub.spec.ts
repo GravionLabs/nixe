@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { FoliateBook } from "foliate-js/view.js";
 
-import { bookCss, bookTitle, flattenToc, keepBackgroundImages } from "./epub";
+import { bookCss, bookLayout, bookTitle, flattenToc, keepBackgroundImages } from "./epub";
 
 const book = (title: FoliateBook["metadata"]["title"]): FoliateBook => ({
   metadata: { title },
@@ -22,6 +22,40 @@ describe("bookTitle", () => {
     expect(bookTitle(book(undefined), "dune")).toBe("dune");
     expect(bookTitle(book("  "), "dune")).toBe("dune");
     expect(bookTitle(book({ en: "" }), "dune")).toBe("dune");
+  });
+});
+
+describe("bookLayout", () => {
+  const padding = { x: " 40px ", top: "32px" };
+
+  it("sets the flow last, after the attributes it lays out with", () => {
+    expect(Object.keys(bookLayout("paginated", 800, padding)).at(-1)).toBe("flow");
+  });
+
+  it("gives foliate-js the padding as a share of the stage", () => {
+    expect(bookLayout("paginated", 800, padding)["gap"]).toBe("5.000%");
+    // Scrolled: foliate-js pads by gap / (1 - gap) of the width.
+    const gap = parseFloat(bookLayout("scrolled", 760, padding)["gap"]) / 100;
+    expect((gap / (1 - gap)) * 760).toBeCloseTo(40, 1);
+  });
+
+  it("leaves room for the text on a very narrow stage", () => {
+    expect(bookLayout("paginated", 100, padding)["gap"]).toBe("20.000%");
+  });
+
+  it("sets no gap for a stage that is not shown", () => {
+    expect(bookLayout("paginated", 0, padding)).not.toHaveProperty("gap");
+  });
+
+  it("reads rem, and takes the padding of a note for a value it cannot read", () => {
+    expect(bookLayout("paginated", 800, { x: "2rem", top: ".5rem" }, 20)).toMatchObject({
+      gap: "5.000%",
+      margin: "10px",
+    });
+    expect(bookLayout("paginated", 800, { x: "", top: "calc(1px + 1em)" })).toMatchObject({
+      gap: "5.000%",
+      margin: "32px",
+    });
   });
 });
 

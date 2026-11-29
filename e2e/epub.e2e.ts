@@ -255,3 +255,132 @@ test("the text of the book has the text color of the theme, its pictures keep th
     }),
   ).toEqual([200, 30, 90, 255]);
 });
+
+/** The left edges of the paragraphs in view, in px of the stage: one for every column in use. */
+async function columns(page: Page): Promise<{ left: number; right: number; stage: number }[]> {
+  const stage = (await page.locator("app-epub .stage").boundingBox())!;
+  const found = new Map<number, { left: number; right: number; stage: number }>();
+  for (const frame of page.frames()) {
+    if (!frame.url().startsWith("blob:")) continue;
+    const element = await frame.frameElement();
+    // The frame is as wide as the chapter and moves under the stage; its box is where it is now.
+    const box = await element.boundingBox();
+    if (!box) continue;
+    const rects = await frame
+      .locator("p")
+      .evaluateAll((all) =>
+        all.flatMap((p) => Array.from(p.getClientRects(), (r) => [r.left, r.right])),
+      );
+    for (const [l, r] of rects) {
+      const left = Math.round(box.x - stage.x + l!);
+      const right = Math.round(box.x - stage.x + r!);
+      if (left >= 0 && right <= stage.width)
+        found.set(left, { left, right, stage: Math.round(stage.width) });
+    }
+  }
+  return [...found.values()].sort((a, b) => a.left - b.left);
+}
+
+/** Opens the book with chapters of many pages. */
+async function openLong(page: Page): Promise<void> {
+  const long = [...readFileSync("fixtures/books/long.epub")];
+  await ready(page, { fake: true, script: { ...FAKE_VAULT, read_epub: long } });
+  await openBook(page, "/fake/Notes/long.epub");
+  await bookFrame(page, "Paragraph 1 of chapter 1");
+}
+
+/** Expects `count` columns of at most the line width, centered in the stage. */
+async function expectColumns(page: Page, count: number): Promise<void> {
+  await expect(async () => {
+    const found = await columns(page);
+    expect(found).toHaveLength(count);
+    const first = found[0]!;
+    const last = found.at(-1)!;
+    for (const column of found) expect(column.right - column.left).toBeLessThanOrEqual(720);
+    expect(Math.abs(first.left - (first.stage - last.right))).toBeLessThanOrEqual(8);
+  }).toPass();
+}
+
+test("paged reading has two columns on a wide stage and one on a narrow one", async ({ page }) => {
+  await page.setViewportSize({ width: 1700, height: 900 });
+  await openLong(page);
+  await expectColumns(page, 2);
+  // The columns use the stage: the space beside them is not a half of it.
+  const [first] = await columns(page);
+  expect(first!.left).toBeLessThan(first!.stage / 5);
+
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await expectColumns(page, 1);
+});
+
+test("scrolled reading has one centered column of at most the line width", async ({ page }) => {
+  await page.setViewportSize({ width: 1700, height: 900 });
+  await openLong(page);
+  await page.getByRole("button", { name: "Scrolled" }).click();
+  await expectColumns(page, 1);
+
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await expectColumns(page, 1);
+});
+
+for (const mode of ["Paged", "Scrolled"]) {
+  test(`a new window size keeps the reading position (${mode})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1700, height: 900 });
+    await openLong(page);
+    await page.getByRole("button", { name: mode }).click();
+    await expectColumns(page, mode === "Paged" ? 2 : 1);
+    // Go to a place in the middle of the chapter, as a jump of the reader does.
+    await page.evaluate(async () => {
+      const view = document.querySelector("foliate-view") as unknown as {
+        renderer: {
+          getContents(): { doc: Document }[];
+          scrollToAnchor(range: Range): Promise<void>;
+        };
+      };
+      const doc = view.renderer.getContents()[0]!.doc;
+      const range = doc.createRange();
+      range.selectNodeContents(doc.querySelectorAll("p")[29]!);
+      await view.renderer.scrollToAnchor(range);
+    });
+    const inView = () => visible(page, "Paragraph 30 of chapter 1:");
+    await expect.poll(inView).toBe(true);
+
+    for (const size of [
+      { width: 1000, height: 700 },
+      { width: 1500, height: 800 },
+      { width: 1700, height: 900 },
+    ]) {
+      await page.setViewportSize(size);
+      await expectColumns(page, mode === "Paged" && size.width > 1000 ? 2 : 1);
+      await expect.poll(inView).toBe(true);
+    }
+  });
+}
+
+/** Whether the paragraph that starts with `text` begins inside the stage. */
+async function visible(page: Page, text: string): Promise<boolean> {
+  const stage = (await page.locator("app-epub .stage").boundingBox())!;
+  const frame = await bookFrame(page, text);
+  const box = await frame.locator("p", { hasText: text }).boundingBox();
+  if (!box) return false;
+  return (
+    box.x >= stage.x &&
+    box.x < stage.x + stage.width &&
+    box.y >= stage.y &&
+    box.y < stage.y + stage.height
+  );
+}
+
+test("nothing of the book shows outside of the stage", async ({ page }) => {
+  await openLong(page);
+  // The chapter frame is wider than the stage in paged mode: only the stage may show and hit it.
+  const stage = page.locator("app-epub .stage");
+  await expect(stage).toHaveCSS("overflow", "hidden");
+  await expect(stage).toHaveCSS("contain", "strict");
+  const outside = await stage.evaluate((el) => {
+    const { left, right, top, height } = el.getBoundingClientRect();
+    const y = top + height / 2;
+    return [left - 2, right + 2].map((x) => el.contains(document.elementFromPoint(x, y)));
+  });
+  expect(outside).toEqual([false, false]);
+});

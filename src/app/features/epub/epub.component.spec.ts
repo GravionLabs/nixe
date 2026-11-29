@@ -96,12 +96,19 @@ describe("EpubComponent", () => {
   const dark = signal(false);
   const zoom = signal(100);
   const setFlow = vi.fn((value: EpubFlow) => flow.set(value));
+  /** The width of the stage; jsdom has no layout. */
+  let width = 0;
+  /** Reports a new size of the stage, as the `ResizeObserver` of the component gets it. */
+  let resized: () => void = () => undefined;
+  const disconnected = vi.fn();
 
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     for (const el of document.head.querySelectorAll("style[data-test]")) el.remove();
     document.documentElement.removeAttribute("style");
     document.documentElement.classList.remove("app-dark");
@@ -110,6 +117,19 @@ describe("EpubComponent", () => {
   beforeEach(() => {
     for (const fn of Object.values(view)) fn.mockReset().mockResolvedValue(undefined);
     view.setAttribute.mockReset();
+    width = 1000;
+    disconnected.mockClear();
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => width);
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe = vi.fn();
+        disconnect = disconnected;
+      },
+    );
     dark.set(false);
     zoom.set(100);
     flow.set("paginated");
@@ -382,6 +402,82 @@ describe("EpubComponent", () => {
     button.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
 
     expect(view.next).not.toHaveBeenCalled();
+  });
+
+  /** The layout attributes the renderer has after all calls. */
+  const attributes = () => Object.fromEntries(view.setAttribute.mock.calls as [string, string][]);
+
+  it("lays the book out in two columns of the line width in paged mode", async () => {
+    await render(await sample());
+
+    expect(attributes()).toEqual({
+      flow: "paginated",
+      "max-inline-size": "720px",
+      "max-column-count": "2",
+      margin: "32px",
+      gap: "4.000%",
+    });
+    // The layout is there before the first text is shown.
+    expect(view.setAttribute.mock.invocationCallOrder.at(-1)!).toBeLessThan(
+      view.init.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("lays the book out in one column in scrolled mode", async () => {
+    flow.set("scrolled");
+
+    await render(await sample());
+
+    expect(attributes()).toMatchObject({
+      flow: "scrolled",
+      "max-inline-size": "720px",
+      "max-column-count": "1",
+      gap: "3.846%",
+    });
+  });
+
+  it("changes the columns with the mode", async () => {
+    const { fixture, el } = await render(await sample());
+    view.setAttribute.mockClear();
+
+    el.querySelector<HTMLButtonElement>(".mode-scrolled")!.click();
+    await settle(fixture);
+
+    expect(view.setAttribute.mock.calls).toEqual([
+      ["max-column-count", "1"],
+      ["gap", "3.846%"],
+      ["flow", "scrolled"],
+    ]);
+  });
+
+  it("keeps the space beside the text when the stage changes its width", async () => {
+    await render(await sample());
+    view.setAttribute.mockClear();
+
+    resized();
+    expect(view.setAttribute).not.toHaveBeenCalled();
+    width = 500;
+    resized();
+
+    expect(view.setAttribute.mock.calls).toEqual([["gap", "8.000%"]]);
+  });
+
+  it("takes the padding of a note from the theme tokens", async () => {
+    const { fixture } = await render(await sample());
+
+    appStyle(":root { --nixe-content-padding-x: 20px; --nixe-content-padding-top: 1rem; }");
+    await settle(fixture);
+
+    expect(attributes()).toMatchObject({ gap: "2.000%", margin: "16px" });
+  });
+
+  it("stops watching the size when the tab closes", async () => {
+    const { fixture } = await render(await sample());
+    disconnected.mockClear();
+
+    fixture.destroy();
+
+    expect(disconnected).toHaveBeenCalled();
   });
 
   it("shows the reason when the book cannot be laid out", async () => {
