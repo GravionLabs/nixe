@@ -35,6 +35,9 @@ export default defineConfig({
   test: {
     include: ["src/**/*.spec.ts"],
     environment: "node",
+    // Node 25+ defines a `localStorage` global that is undefined without `--localstorage-file`, and a
+    // jsdom spec does not replace an existing global. Without Node's one, jsdom provides it.
+    execArgv: ["--no-experimental-webstorage"],
     // helix-ui is partially compiled: the services SettingsService injects need the JIT compiler in every test.
     setupFiles: ["src/test-setup.ts"],
   },
