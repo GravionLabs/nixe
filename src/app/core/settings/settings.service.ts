@@ -1,6 +1,9 @@
 import { Injectable, computed, effect, inject, signal } from "@angular/core";
+import type { HxAppearanceStore, HxSettingsOptions } from "@gravionlabs/helix-desktop";
+import type { HxDensity } from "@gravionlabs/helix-ui";
 import { HxTheme } from "@gravionlabs/helix-ui";
 
+import { sanitizeFont } from "../appearance/appearance-core";
 import { backend } from "../file/backend";
 import type { LogLevel } from "../log/log-level";
 import type { TreeSort } from "../workspace/tree-model";
@@ -19,7 +22,10 @@ import {
   ZOOM_MAX,
   ZOOM_MIN,
   loadSettings,
+  sanitizeDensity,
   sanitizeSettings,
+  sanitizeThemeMode,
+  sanitizeUiFontSize,
   serializeSettings,
 } from "./settings-core";
 
@@ -158,6 +164,10 @@ export class SettingsService {
   readonly fontMono = signal<string>(this.stored.fontMono);
   /** Size of the note text in px (#374). */
   readonly textSize = signal<number>(this.stored.textSize);
+  /** The UI font and density of the helix Appearance page (#728); helix applies them through `appearanceStore`. */
+  readonly uiFontFamily = signal<string>(this.stored.uiFontFamily);
+  readonly uiFontSize = signal<number>(this.stored.uiFontSize);
+  readonly density = signal<HxDensity | null>(this.stored.density);
 
   /** Order of the file tree (#230). */
   readonly treeSort = signal<TreeSort>(this.stored.treeSort);
@@ -185,19 +195,30 @@ export class SettingsService {
   readonly terminalVisible = signal<boolean>(this.stored.terminalVisible);
   readonly terminalHeight = signal<number>(this.stored.terminalHeight);
 
-  private readonly systemDark = signal(false);
-  readonly dark = computed(
-    () => this.themeMode() === "dark" || (this.themeMode() === "system" && this.systemDark()),
-  );
+  /**
+   * Whether dark mode is shown. HxTheme owns the one switch (`.app-dark` on <html>) that the tokens, the
+   * Markdown and the code styles follow; `provideHxSettings` sets its mode from `appearanceStore`.
+   */
+  readonly dark = computed(() => this.theme.dark());
+
+  /**
+   * The values of the helix Appearance page (#728), kept in the settings file. The setters sanitize their input;
+   * a font size that is no number leaves the size as it is.
+   */
+  readonly appearanceStore: HxAppearanceStore = {
+    mode: this.themeMode.asReadonly(),
+    setMode: (mode) => this.themeMode.set(sanitizeThemeMode(mode)),
+    uiFontFamily: this.uiFontFamily.asReadonly(),
+    setUiFontFamily: (family) => this.uiFontFamily.set(sanitizeFont(family)),
+    uiFontSize: this.uiFontSize.asReadonly(),
+    setUiFontSize: (size) => {
+      if (Number.isFinite(size) && size > 0) this.uiFontSize.set(sanitizeUiFontSize(size));
+    },
+    density: this.density.asReadonly(),
+    setDensity: (density) => this.density.set(sanitizeDensity(density)),
+  };
 
   constructor() {
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    this.systemDark.set(media.matches);
-    media.addEventListener("change", (e) => this.systemDark.set(e.matches));
-
-    // HxTheme owns the one switch (`.app-dark` on <html>) that the tokens, the Markdown and the code styles follow.
-    effect(() => this.theme.setDark(this.dark()));
-
     effect(() => this.persist(this.snapshot()));
   }
 
@@ -248,6 +269,9 @@ export class SettingsService {
       fontText: this.fontText(),
       fontMono: this.fontMono(),
       textSize: this.textSize(),
+      uiFontFamily: this.uiFontFamily(),
+      uiFontSize: this.uiFontSize(),
+      density: this.density(),
       treeSort: this.treeSort(),
       treeGitStatus: this.treeGitStatus(),
       treeHidden: this.treeHidden(),
@@ -312,6 +336,9 @@ export class SettingsService {
     this.fontText.set(s.fontText);
     this.fontMono.set(s.fontMono);
     this.textSize.set(s.textSize);
+    this.uiFontFamily.set(s.uiFontFamily);
+    this.uiFontSize.set(s.uiFontSize);
+    this.density.set(s.density);
     this.treeSort.set(s.treeSort);
     this.treeGitStatus.set(s.treeGitStatus);
     this.treeHidden.set(s.treeHidden);
@@ -444,3 +471,16 @@ export class SettingsService {
     this.zoom.set(100);
   }
 }
+
+/**
+ * The options of `provideHxSettings` with the store of `SettingsService`, so the helix Appearance page reads and
+ * writes the settings file and nothing goes to `localStorage`. helix reads `store` while it sets up its settings,
+ * in an injection context, so the getter injects the service there.
+ */
+export const HX_SETTINGS_OPTIONS: HxSettingsOptions = {
+  appearance: {
+    get store() {
+      return inject(SettingsService).appearanceStore;
+    },
+  },
+};
