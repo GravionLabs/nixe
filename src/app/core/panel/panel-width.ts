@@ -1,4 +1,4 @@
-/** Width rules of the right panel. No Angular, no DOM. */
+/** Width rules of the right panel and of the table of contents of a book. No Angular, no DOM. */
 
 export const DEFAULT_PANEL_WIDTH = 280;
 export const MIN_PANEL_WIDTH = 180;
@@ -37,6 +37,28 @@ export function overlaysNote(windowWidth: number, sidebarWidth: number): boolean
   return room(windowWidth, sidebarWidth) < MIN_PANEL_WIDTH;
 }
 
+/** Where a panel lies of its resize edge: it grows away from that side of the window. */
+export type PanelSide = "left" | "right";
+
+/** The width a key on the separator asks for, before it is clamped; null for a key it ignores. */
+function keyedWidth(
+  key: string,
+  shift: boolean,
+  width: number,
+  side: PanelSide,
+  min: number,
+  max: number,
+): number | null {
+  const step = shift ? 64 : 16;
+  const grow = side === "right" ? "ArrowLeft" : "ArrowRight";
+  const shrink = side === "right" ? "ArrowRight" : "ArrowLeft";
+  if (key === grow) return width + step;
+  if (key === shrink) return width - step;
+  if (key === "Home") return min;
+  if (key === "End") return max;
+  return null;
+}
+
 /** The width after a key on the separator (the panel grows to the left), or null for a key it ignores. */
 export function widthAfterKey(
   key: string,
@@ -45,14 +67,8 @@ export function widthAfterKey(
   windowWidth: number,
   sidebarWidth: number,
 ): number | null {
-  const step = shift ? 64 : 16;
-  let next: number;
-  if (key === "ArrowLeft") next = width + step;
-  else if (key === "ArrowRight") next = width - step;
-  else if (key === "Home") next = MIN_PANEL_WIDTH;
-  else if (key === "End") next = MAX_PANEL_WIDTH;
-  else return null;
-  return clampPanelWidth(next, windowWidth, sidebarWidth);
+  const next = keyedWidth(key, shift, width, "right", MIN_PANEL_WIDTH, MAX_PANEL_WIDTH);
+  return next === null ? null : clampPanelWidth(next, windowWidth, sidebarWidth);
 }
 
 /** Reads a stored width defensively. */
@@ -60,4 +76,41 @@ export function sanitizePanelWidth(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value)
     ? Math.min(MAX_PANEL_WIDTH, Math.max(MIN_PANEL_WIDTH, Math.round(value)))
     : DEFAULT_PANEL_WIDTH;
+}
+
+export const DEFAULT_TOC_WIDTH = 220;
+export const MIN_TOC_WIDTH = 140;
+export const MAX_TOC_WIDTH = 480;
+/** The book keeps at least this much room next to its table of contents. */
+export const MIN_BOOK_WIDTH = 240;
+
+/**
+ * The widest the table of contents may be in a reader of `readerWidth`: the book keeps
+ * `MIN_BOOK_WIDTH`. A width of 0 is a reader that is not laid out yet and limits nothing.
+ */
+export function maxTocWidth(readerWidth: number): number {
+  if (readerWidth <= 0) return MAX_TOC_WIDTH;
+  return Math.max(MIN_TOC_WIDTH, Math.min(MAX_TOC_WIDTH, readerWidth - MIN_BOOK_WIDTH));
+}
+
+export function clampTocWidth(width: number, readerWidth: number): number {
+  return Math.round(Math.min(maxTocWidth(readerWidth), Math.max(MIN_TOC_WIDTH, width)));
+}
+
+/** The width after a key on the separator (the table grows to the right), or null for a key it ignores. */
+export function tocWidthAfterKey(
+  key: string,
+  shift: boolean,
+  width: number,
+  readerWidth: number,
+): number | null {
+  const next = keyedWidth(key, shift, width, "left", MIN_TOC_WIDTH, MAX_TOC_WIDTH);
+  return next === null ? null : clampTocWidth(next, readerWidth);
+}
+
+/** Reads a stored width of the table of contents defensively. */
+export function sanitizeTocWidth(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value)
+    ? clampTocWidth(value, 0)
+    : DEFAULT_TOC_WIDTH;
 }

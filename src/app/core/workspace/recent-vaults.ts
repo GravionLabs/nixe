@@ -1,4 +1,4 @@
-import { sanitizePanelWidth } from "../panel/panel-width";
+import { sanitizePanelWidth, sanitizeTocWidth } from "../panel/panel-width";
 import type { LayoutState } from "../tabs/layout";
 import { sanitizeLayout } from "../tabs/layout";
 
@@ -14,6 +14,9 @@ export interface VaultState {
   outline: boolean;
   /** Width of the right panel in px; absent in states stored before it was resizable. */
   panelWidth?: number;
+  /** The table of contents of a book: its width in px and whether it is shown. */
+  epubTocWidth?: number;
+  epubTocVisible?: boolean;
   /** The tabs and the split; absent in states stored before tabs existed. */
   layout?: LayoutState;
 }
@@ -60,6 +63,9 @@ export function sanitizeStates(value: unknown): VaultStates {
     };
     if (typeof s["panelWidth"] === "number")
       out[path].panelWidth = sanitizePanelWidth(s["panelWidth"]);
+    if (typeof s["epubTocWidth"] === "number")
+      out[path].epubTocWidth = sanitizeTocWidth(s["epubTocWidth"]);
+    if (typeof s["epubTocVisible"] === "boolean") out[path].epubTocVisible = s["epubTocVisible"];
     const layout = sanitizeLayout(s["layout"]);
     if (layout) out[path].layout = layout;
   }

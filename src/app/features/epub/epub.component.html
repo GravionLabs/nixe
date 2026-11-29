@@ -1,5 +1,22 @@
 @if (book(); as b) {
   <header class="head">
+    <button
+      hx-button
+      type="button"
+      class="toc-toggle"
+      [variant]="settings.epubTocVisible() ? 'outlined' : 'text'"
+      [severity]="settings.epubTocVisible() ? 'primary' : 'secondary'"
+      size="small"
+      iconOnly
+      [hx-tooltip]="settings.epubTocVisible() ? 'Hide table of contents' : 'Show table of contents'"
+      aria-label="Table of contents"
+      [attr.aria-pressed]="settings.epubTocVisible()"
+      (click)="toggleToc()"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />
+      </svg>
+    </button>
     <h1 class="title" [hx-tooltip]="b.title" hxTooltipWhenTruncated>{{ b.title }}</h1>
     <div class="current">
       @if (chapter(); as label) {
@@ -46,48 +63,59 @@
     </div>
   </header>
   <div class="main">
-    <nav class="toc" aria-label="Table of contents">
-      <hx-list>
-        <ul class="tree" role="tree" aria-label="Chapters">
-          @for (node of rows(); track node.id) {
-            <li
-              role="treeitem"
-              [attr.aria-level]="node.depth + 1"
-              [attr.aria-selected]="node.id === marked()"
-              [attr.aria-expanded]="node.children.length > 0 ? !folded().has(node.id) : null"
-            >
-              @if (node.children.length > 0) {
-                <button
-                  hx-button
-                  variant="text"
-                  severity="secondary"
-                  size="small"
-                  type="button"
-                  class="fold"
-                  [style.left.px]="2 + node.depth * 12"
-                  [attr.aria-label]="(folded().has(node.id) ? 'Expand ' : 'Collapse ') + node.label"
-                  (click)="toggle(node)"
-                >
-                  {{ folded().has(node.id) ? "▸" : "▾" }}
-                </button>
-              }
-              <button
-                hx-list-row
-                type="button"
-                class="entry"
-                [class.deeper]="node.depth > 0"
-                [current]="node.id === marked() ? 'location' : false"
-                [style.padding-left.px]="16 + node.depth * 12"
-                [title]="node.label"
-                (click)="go(node.href)"
+    @if (settings.epubTocVisible()) {
+      <nav class="toc" aria-label="Table of contents" [style.width.px]="tocWidth()">
+        <hx-list>
+          <ul class="tree" role="tree" aria-label="Chapters">
+            @for (node of rows(); track node.id) {
+              <li
+                role="treeitem"
+                [attr.aria-level]="node.depth + 1"
+                [attr.aria-selected]="node.id === marked()"
+                [attr.aria-expanded]="node.children.length > 0 ? !folded().has(node.id) : null"
               >
-                <span class="hx-list-row-label">{{ node.label }}</span>
-              </button>
-            </li>
-          }
-        </ul>
-      </hx-list>
-    </nav>
+                @if (node.children.length > 0) {
+                  <button
+                    hx-button
+                    variant="text"
+                    severity="secondary"
+                    size="small"
+                    type="button"
+                    class="fold"
+                    [style.left.px]="2 + node.depth * 12"
+                    [attr.aria-label]="
+                      (folded().has(node.id) ? 'Expand ' : 'Collapse ') + node.label
+                    "
+                    (click)="toggle(node)"
+                  >
+                    {{ folded().has(node.id) ? "▸" : "▾" }}
+                  </button>
+                }
+                <button
+                  hx-list-row
+                  type="button"
+                  class="entry"
+                  [class.deeper]="node.depth > 0"
+                  [current]="node.id === marked() ? 'location' : false"
+                  [style.padding-left.px]="16 + node.depth * 12"
+                  [title]="node.label"
+                  (click)="go(node.href)"
+                >
+                  <span class="hx-list-row-label">{{ node.label }}</span>
+                </button>
+              </li>
+            }
+          </ul>
+        </hx-list>
+      </nav>
+      <app-panel-resizer
+        side="left"
+        label="Resize table of contents"
+        [width]="tocWidth()"
+        [windowWidth]="readerWidth()"
+        (widthChange)="settings.epubTocWidth.set($event)"
+      />
+    }
     <div class="reader" tabindex="0" aria-label="Book" (keydown)="onKey($event)">
       @if (error(); as message) {
         <p class="error" role="alert">{{ message }}</p>

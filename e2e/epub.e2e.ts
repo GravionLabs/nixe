@@ -323,25 +323,29 @@ test("scrolled reading has one centered column of at most the line width", async
   await expectColumns(page, 1);
 });
 
+/** Goes to a place in the middle of the chapter, as a jump of the reader does. */
+async function goToParagraph(page: Page, number: number): Promise<void> {
+  await page.evaluate(async (index) => {
+    const view = document.querySelector("foliate-view") as unknown as {
+      renderer: {
+        getContents(): { doc: Document }[];
+        scrollToAnchor(range: Range): Promise<void>;
+      };
+    };
+    const doc = view.renderer.getContents()[0]!.doc;
+    const range = doc.createRange();
+    range.selectNodeContents(doc.querySelectorAll("p")[index]!);
+    await view.renderer.scrollToAnchor(range);
+  }, number - 1);
+}
+
 for (const mode of ["Paged", "Scrolled"]) {
   test(`a new window size keeps the reading position (${mode})`, async ({ page }) => {
     await page.setViewportSize({ width: 1700, height: 900 });
     await openLong(page);
     await page.getByRole("button", { name: mode }).click();
     await expectColumns(page, mode === "Paged" ? 2 : 1);
-    // Go to a place in the middle of the chapter, as a jump of the reader does.
-    await page.evaluate(async () => {
-      const view = document.querySelector("foliate-view") as unknown as {
-        renderer: {
-          getContents(): { doc: Document }[];
-          scrollToAnchor(range: Range): Promise<void>;
-        };
-      };
-      const doc = view.renderer.getContents()[0]!.doc;
-      const range = doc.createRange();
-      range.selectNodeContents(doc.querySelectorAll("p")[29]!);
-      await view.renderer.scrollToAnchor(range);
-    });
+    await goToParagraph(page, 30);
     const inView = () => visible(page, "Paragraph 30 of chapter 1:");
     await expect.poll(inView).toBe(true);
 
@@ -384,3 +388,38 @@ test("nothing of the book shows outside of the stage", async ({ page }) => {
   });
   expect(outside).toEqual([false, false]);
 });
+
+for (const mode of ["Paged", "Scrolled"]) {
+  test(`resizing and hiding the table of contents keeps the reading position (${mode})`, async ({
+    page,
+  }) => {
+    await openLong(page);
+    await page.getByRole("button", { name: mode }).click();
+    await goToParagraph(page, 30);
+    const inView = () => visible(page, "Paragraph 30 of chapter 1:");
+    await expect.poll(inView).toBe(true);
+    const toc = page.getByRole("navigation", { name: "Table of contents" });
+    const width = async () => (await toc.boundingBox())!.width;
+
+    const edge = page.getByRole("separator", { name: "Resize table of contents" });
+    const box = (await edge.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + 100);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 80, box.y + 100, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(width).toBe(300);
+    await expect.poll(inView).toBe(true);
+
+    const toggle = page.getByRole("button", { name: "Table of contents", exact: true });
+    const book = page.getByLabel("Book", { exact: true });
+    const before = (await book.boundingBox())!.width;
+    await toggle.click();
+    await expect(toc).toHaveCount(0);
+    await expect.poll(async () => (await book.boundingBox())!.width).toBeGreaterThan(before + 300);
+    await expect.poll(inView).toBe(true);
+
+    await toggle.click();
+    await expect.poll(width).toBe(300);
+    await expect.poll(inView).toBe(true);
+  });
+}

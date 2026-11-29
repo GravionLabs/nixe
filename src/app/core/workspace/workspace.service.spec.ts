@@ -117,6 +117,29 @@ describe("recent vaults in WorkspaceService", () => {
     expect(settings.sidebarVisible()).toBe(false);
   });
 
+  it("keeps the table of contents of a book per vault, stored as soon as it changes", async () => {
+    await workspace.openFolder("/a");
+    await flush();
+    settings.epubTocWidth.set(320);
+    settings.epubTocVisible.set(false);
+    await flush();
+    // Stored without a note or a tab change, so a restart finds it.
+    expect(settings.vaultStates()["/a"]).toMatchObject({
+      epubTocWidth: 320,
+      epubTocVisible: false,
+    });
+
+    await workspace.openFolder("/b");
+    await flush();
+    settings.epubTocWidth.set(200);
+    settings.epubTocVisible.set(true);
+    await flush();
+    await workspace.openFolder("/a");
+
+    expect(settings.epubTocWidth()).toBe(320);
+    expect(settings.epubTocVisible()).toBe(false);
+  });
+
   describe("tabs of a vault", () => {
     const layout = {
       panes: [

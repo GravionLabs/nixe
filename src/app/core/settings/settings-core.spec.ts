@@ -214,3 +214,14 @@ describe("shortcuts setting", () => {
     expect(sanitizeSettings({ shortcuts: "Mod+K" }).shortcuts).toEqual({});
   });
 });
+
+describe("table of contents settings", () => {
+  it("defaults to a shown table of 220px and keeps stored values within the limits", () => {
+    expect(sanitizeSettings({})).toMatchObject({ epubTocWidth: 220, epubTocVisible: true });
+    expect(sanitizeSettings({ epubTocWidth: 300, epubTocVisible: false })).toMatchObject({
+      epubTocWidth: 300,
+      epubTocVisible: false,
+    });
+    expect(sanitizeSettings({ epubTocWidth: 5000 }).epubTocWidth).toBe(480);
+  });
+});

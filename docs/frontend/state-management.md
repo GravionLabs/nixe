@@ -82,8 +82,9 @@ default page from disk rather than restoring exact scroll/expand state.
 ### Recent vaults
 
 `SettingsService.recentVaults` holds the last five opened folders, newest first, and
-`vaultStates` the open note and the sidebar, backlinks and outline visibility of each of them
-(`core/workspace/recent-vaults.ts`). `WorkspaceService.openFolder` saves the state of the vault it
+`vaultStates` the open note and the sidebar, backlinks and outline visibility of each of them, with
+the width of the right panel and the width and visibility of the table of contents of a book
+([epub.md](epub.md)) (`core/workspace/recent-vaults.ts`). `WorkspaceService.openFolder` saves the state of the vault it
 leaves and restores that of the vault it opens (a vault opened for the first time keeps the current
 panels and shows its default page). `File → Open Recent…` and the command `open-recent` show the
 recent vaults in the palette (`~` mode; `RecentPickerService` holds the list and opens a vault); a vault whose folder no longer exists is removed from the list and a

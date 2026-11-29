@@ -11,7 +11,12 @@ import { DEFAULT_LOG_LEVEL, sanitizeLogLevel } from "../log/log-level";
 import { sanitizePageSize } from "../export/export-core";
 import { sanitizeShortcuts } from "../commands/shortcuts-core";
 import { clampMinutes } from "../git/auto-sync";
-import { DEFAULT_PANEL_WIDTH, sanitizePanelWidth } from "../panel/panel-width";
+import {
+  DEFAULT_PANEL_WIDTH,
+  DEFAULT_TOC_WIDTH,
+  sanitizePanelWidth,
+  sanitizeTocWidth,
+} from "../panel/panel-width";
 import { DEFAULT_TERMINAL_HEIGHT, sanitizeTerminalHeight } from "../terminal/terminal-height";
 import type { LinkPreviewMode } from "../preview/preview-core";
 import { sanitizeMode } from "../preview/preview-core";
@@ -53,6 +58,10 @@ export interface StoredSettings {
   outline: boolean;
   /** Width of the right panel of the open vault, in px. */
   panelWidth: number;
+  /** Width of the table of contents of a book, in px; kept per vault like `panelWidth`. */
+  epubTocWidth: number;
+  /** The table of contents of a book is shown; kept per vault. */
+  epubTocVisible: boolean;
   linkPreview: LinkPreviewMode;
   lastFolder: string | null;
   recentVaults: string[];
@@ -139,6 +148,8 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   backlinks: false,
   outline: false,
   panelWidth: DEFAULT_PANEL_WIDTH,
+  epubTocWidth: DEFAULT_TOC_WIDTH,
+  epubTocVisible: true,
   linkPreview: "modifier",
   lastFolder: null,
   recentVaults: [],
@@ -214,6 +225,8 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
     backlinks: bool(o["backlinks"], d.backlinks),
     outline: o["outline"] === true,
     panelWidth: sanitizePanelWidth(o["panelWidth"]),
+    epubTocWidth: sanitizeTocWidth(o["epubTocWidth"]),
+    epubTocVisible: o["epubTocVisible"] !== false,
     linkPreview: sanitizeMode(o["linkPreview"]),
     lastFolder: typeof o["lastFolder"] === "string" ? o["lastFolder"] : null,
     recentVaults: sanitizeRecent(o["recentVaults"]),

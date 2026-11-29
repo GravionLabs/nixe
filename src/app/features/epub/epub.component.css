@@ -51,6 +51,11 @@
   gap: var(--h-space-1);
 }
 
+.toc-toggle {
+  flex-shrink: 0;
+}
+
+.toc-toggle svg,
 .modes svg {
   width: 15px;
   height: 15px;
@@ -68,9 +73,8 @@
 }
 
 .toc {
-  flex: 0 0 220px;
+  flex: none;
   overflow: auto;
-  border-right: 1px solid var(--h-content-border-color);
 }
 
 ul.tree {

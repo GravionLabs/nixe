@@ -2,6 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   DEFAULT_PANEL_WIDTH,
+  DEFAULT_TOC_WIDTH,
+  MAX_TOC_WIDTH,
+  MIN_BOOK_WIDTH,
+  MIN_TOC_WIDTH,
+  clampTocWidth,
+  maxTocWidth,
+  sanitizeTocWidth,
+  tocWidthAfterKey,
   MAX_PANEL_WIDTH,
   MIN_NOTE_WIDTH,
   MIN_PANEL_WIDTH,
@@ -58,5 +66,38 @@ describe("panel width", () => {
     expect(sanitizePanelWidth(1)).toBe(MIN_PANEL_WIDTH);
     expect(sanitizePanelWidth(9999)).toBe(MAX_PANEL_WIDTH);
     expect(sanitizePanelWidth(333.4)).toBe(333);
+  });
+});
+
+describe("width of the table of contents", () => {
+  it("clamps to the minimum and the maximum", () => {
+    expect(clampTocWidth(10, 2000)).toBe(MIN_TOC_WIDTH);
+    expect(clampTocWidth(5000, 2000)).toBe(MAX_TOC_WIDTH);
+    expect(clampTocWidth(300.4, 2000)).toBe(300);
+  });
+
+  it("leaves the book its room, but is never narrower than the minimum", () => {
+    expect(maxTocWidth(600)).toBe(600 - MIN_BOOK_WIDTH);
+    expect(maxTocWidth(200)).toBe(MIN_TOC_WIDTH);
+  });
+
+  it("is not limited by a reader that is not laid out", () => {
+    expect(maxTocWidth(0)).toBe(MAX_TOC_WIDTH);
+  });
+
+  it("grows to the right with the arrow keys", () => {
+    expect(tocWidthAfterKey("ArrowRight", false, 220, 2000)).toBe(236);
+    expect(tocWidthAfterKey("ArrowLeft", true, 220, 2000)).toBe(156);
+    expect(tocWidthAfterKey("Home", false, 220, 2000)).toBe(MIN_TOC_WIDTH);
+    expect(tocWidthAfterKey("End", false, 220, 600)).toBe(600 - MIN_BOOK_WIDTH);
+    expect(tocWidthAfterKey("x", false, 220, 2000)).toBeNull();
+  });
+
+  it("reads the stored width defensively", () => {
+    expect(sanitizeTocWidth(300)).toBe(300);
+    expect(sanitizeTocWidth(1)).toBe(MIN_TOC_WIDTH);
+    expect(sanitizeTocWidth(9999)).toBe(MAX_TOC_WIDTH);
+    for (const bad of [undefined, null, "300", Number.NaN])
+      expect(sanitizeTocWidth(bad)).toBe(DEFAULT_TOC_WIDTH);
   });
 });
