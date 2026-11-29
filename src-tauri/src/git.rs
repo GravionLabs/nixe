@@ -455,6 +455,8 @@ pub fn vault_commit_paths(
 const OPERATION_TRAILER: &str = "Nixe-Operation";
 /// Trailer of the commit that undid an operation: `Nixe-Undo: <id of the undone commit>`.
 const UNDO_TRAILER: &str = "Nixe-Undo";
+/// Trailer of the input commit of a script branch (ADR 0011): `Nixe-Script-Input: <path>`.
+const SCRIPT_INPUT_TRAILER: &str = "Nixe-Script-Input";
 /// How far back the last operation is looked for.
 const OPERATION_WALK: usize = 200;
 
@@ -1151,15 +1153,15 @@ pub struct ReviewBranch {
     pub messages: Vec<String>,
     /// How many commits the branch is ahead of the working branch.
     pub ahead: usize,
-    /// How many notes differ from the merge base.
+    /// How many notes differ from the review base ([`review_base`]).
     pub notes: usize,
 }
 
-/// The changes of a review branch against the merge base with HEAD.
+/// The changes of a review branch against its review base ([`review_base`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewChanges {
-    /// The merge base: the "before" side of every note.
+    /// The review base: the "before" side of every note.
     pub base: String,
     pub changes: Vec<GitChange>,
 }
@@ -1213,7 +1215,7 @@ pub fn review_branches(root: &Path, prefix: &str) -> Result<Vec<ReviewBranch>, S
             messages.push(c.summary().ok().flatten().unwrap_or("").to_owned());
         }
         // A branch without common history (orphan) cannot be reviewed; it must not hide the others.
-        let Ok(base) = repo.merge_base(head, tip) else {
+        let Ok(base) = review_base(repo, head, tip) else {
             continue;
         };
         let Ok(changed) = notes_changed(repo, &base.to_string(), &tip.to_string()) else {
@@ -1252,7 +1254,42 @@ pub fn review_branches(root: &Path, prefix: &str) -> Result<Vec<ReviewBranch>, S
     Ok(found)
 }
 
-/// The notes a branch (any revision) changed relative to its merge base with HEAD (#108).
+/// The commit a review of `tip` compares against, and the arrived file when that commit is the
+/// input commit of a script branch.
+pub(crate) fn review_range(
+    repo: &git2::Repository,
+    head: git2::Oid,
+    tip: git2::Oid,
+) -> Result<(git2::Oid, Option<String>), git2::Error> {
+    let merge_base = repo.merge_base(head, tip)?;
+    let mut walk = repo.revwalk()?;
+    walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::REVERSE)?;
+    walk.push(tip)?;
+    walk.hide(merge_base)?;
+    if let Some(oldest) = walk.next() {
+        let commit = repo.find_commit(oldest?)?;
+        let input = commit
+            .message()
+            .ok()
+            .and_then(|m| trailer(m, SCRIPT_INPUT_TRAILER));
+        if let Some(path) = input {
+            return Ok((commit.id(), Some(path.to_owned())));
+        }
+    }
+    Ok((merge_base, None))
+}
+
+/// The "before" commit of a review (ADR 0011): the input commit when the oldest commit of the
+/// branch above the merge base carries `Nixe-Script-Input`, otherwise the merge base.
+pub(crate) fn review_base(
+    repo: &git2::Repository,
+    head: git2::Oid,
+    tip: git2::Oid,
+) -> Result<git2::Oid, git2::Error> {
+    review_range(repo, head, tip).map(|(base, _)| base)
+}
+
+/// The notes a branch (any revision) changed relative to its [`review_base`] (#108).
 pub fn review_changes(root: &Path, rev: &str) -> Result<ReviewChanges, String> {
     let backend =
         Git2Backend::open(root).ok_or_else(|| "the vault is not a Git repository".to_string())?;
@@ -1267,7 +1304,7 @@ pub fn review_changes(root: &Path, rev: &str) -> Result<ReviewChanges, String> {
         .and_then(|o| o.peel_to_commit())
         .map_err(e)?
         .id();
-    let base = repo.merge_base(head, tip).map_err(e)?.to_string();
+    let base = review_base(repo, head, tip).map_err(e)?.to_string();
     let changes = notes_changed(repo, &base, &tip.to_string())?;
     Ok(ReviewChanges { base, changes })
 }
@@ -1470,6 +1507,96 @@ mod tests {
             "tidy"
         );
         assert!(review_changes(&dir, "nope").is_err());
+    }
+
+    /// Commits each `(message, file, text)` in turn on a new branch `name` cut from HEAD.
+    fn commits_on_branch(
+        dir: &Path,
+        backend: &Git2Backend,
+        name: &str,
+        commits: &[(&str, &str, &str)],
+    ) -> Vec<String> {
+        let repo = &backend.repo;
+        let work = repo.head().unwrap().name().unwrap().to_owned();
+        let head = repo.head().unwrap().peel_to_commit().unwrap();
+        repo.branch(name, &head, true).unwrap();
+        repo.set_head(&format!("refs/heads/{name}")).unwrap();
+        let mut ids = Vec::new();
+        for (message, file, text) in commits {
+            fs::write(dir.join(file), text).unwrap();
+            backend.commit(Some(message), None).unwrap();
+            ids.push(repo.head().unwrap().target().unwrap().to_string());
+        }
+        repo.set_head(&work).unwrap();
+        repo.checkout_head(Some(git2::build::CheckoutBuilder::new().force()))
+            .unwrap();
+        ids
+    }
+
+    #[test]
+    fn a_script_branch_is_reviewed_against_its_input_commit() {
+        let (dir, backend) = repo_with_commit("review-script");
+        let ids = commits_on_branch(
+            &dir,
+            &backend,
+            "claude/script",
+            &[
+                ("input\n\nNixe-Script-Input: in.md\n", "in.md", "arrived"),
+                ("run", "out.md", "result"),
+            ],
+        );
+        // Work on the main line after the branch was cut changes nothing.
+        commit_file(&dir, &backend, "main.md", "m", "main work");
+        let r = review_changes(&dir, "claude/script").unwrap();
+        assert_eq!(r.base, ids[0]);
+        let got: Vec<(&str, ChangeKind)> = r
+            .changes
+            .iter()
+            .map(|c| (c.path.as_str(), c.kind))
+            .collect();
+        assert_eq!(got, vec![("out.md", ChangeKind::Added)]);
+        assert_eq!(
+            note_version(&dir, "in.md", Some(&r.base)).unwrap(),
+            "arrived"
+        );
+        let branches = review_branches(&dir, "claude/").unwrap();
+        assert_eq!((branches[0].ahead, branches[0].notes), (2, 1));
+    }
+
+    #[test]
+    fn the_input_trailer_counts_only_on_the_oldest_commit_of_the_branch() {
+        let (dir, backend) = repo_with_commit("review-script-late");
+        let merge_base = backend.repo.head().unwrap().target().unwrap().to_string();
+        commits_on_branch(
+            &dir,
+            &backend,
+            "claude/late",
+            &[
+                ("first", "x.md", "x"),
+                ("second\n\nNixe-Script-Input: y.md\n", "y.md", "y"),
+            ],
+        );
+        let r = review_changes(&dir, "claude/late").unwrap();
+        assert_eq!(r.base, merge_base);
+        assert_eq!(r.changes.len(), 2);
+    }
+
+    #[test]
+    fn an_input_commit_already_on_the_working_branch_is_not_the_base() {
+        let (dir, backend) = repo_with_commit("review-script-merged");
+        commit_file(
+            &dir,
+            &backend,
+            "in.md",
+            "arrived",
+            "input\n\nNixe-Script-Input: in.md\n",
+        );
+        let merge_base = backend.repo.head().unwrap().target().unwrap().to_string();
+        commit_on_branch(&dir, &backend, "claude/next", &[("n.md", "n")]);
+        assert_eq!(
+            review_changes(&dir, "claude/next").unwrap().base,
+            merge_base
+        );
     }
 
     #[test]

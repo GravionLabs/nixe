@@ -23,8 +23,9 @@ you have merged it.
 1. The status bar shows the number of branches waiting. A click opens the Git view.
 2. The *Review* section lists each branch with its author, date, commit messages and the number of
    changed notes.
-3. Opening a branch lists its notes. The changes are measured against the merge base, so what you
-   changed on your own branch in the meantime does not show up as a change of the agent.
+3. Opening a branch lists its notes. The changes are measured against the merge base (for a
+   [script branch](#script-branches): its input commit), so what you changed on your own branch in
+   the meantime does not show up as a change of the agent.
 4. A note shows the line diff (*Source*) or both versions side by side (*Rendered*).
 5. *Hunks* lists the blocks of changed lines of a note. Accept or reject each hunk, or the whole
    note. An accepted hunk can be edited before it is applied. Nothing changes in the vault yet, and
@@ -37,6 +38,18 @@ you have merged it.
 7. A note you changed since the agent cut its branch is merged line by line. When your changes and
    the accepted ones overlap, Nixe writes nothing and shows both versions of that note: *Keep mine*
    or *Use branch version*, then finish again.
+
+## Script branches
+
+A branch that a triggered script run wrote
+([ADR 0011](adr/0011-agent-scripts-in-nixe.md), "Review branch, never the notes") starts with an
+**input commit** that adds the arrived file alone and carries the trailer
+`Nixe-Script-Input: <vault-relative path>`. When the oldest commit of a branch above the merge base
+carries this trailer, the review compares against that commit instead of the merge base: the list, the
+note count and the hunks show only what the run changed. The arrived file is in your vault already, so
+its accepted hunks merge against its content in the input commit; an unchanged file takes the changes
+of the run without a conflict. If you deleted it in the meantime, the accepted version is written as a
+new note. Branches without the trailer are measured against the merge base.
 
 ## Snippet for `CLAUDE.md` of the vault
 

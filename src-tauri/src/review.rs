@@ -1,6 +1,7 @@
 //! Accept or reject the changes of a review branch per note and hunk, and merge the result (#109).
 //!
-//! The hunks of a note are the line differences between the merge base and the branch tip. The
+//! The hunks of a note are the line differences between the review base ([`review_range`]: the merge
+//! base, or the input commit of a script branch) and the branch tip. The
 //! accepted ones (possibly edited) are applied to the base text; that text is then merged three
 //! ways with the note as it is in the vault now. A note that does not merge cleanly is reported
 //! with both versions and nothing is written until the user has decided on every one of them.
@@ -12,7 +13,7 @@ use git2::{BranchType, DiffOptions, IndexEntry, Patch, Repository, Signature};
 use serde::{Deserialize, Serialize};
 
 use crate::credentials::TokenStore;
-use crate::git::{notes_changed, ChangeKind, Identity};
+use crate::git::{notes_changed, review_range, ChangeKind, Identity};
 use crate::gitsync;
 
 fn e(err: git2::Error) -> String {
@@ -28,7 +29,7 @@ pub struct ReviewHunk {
     pub old_lines: usize,
     pub new_start: usize,
     pub new_lines: usize,
-    /// The lines of the merge base this hunk replaces.
+    /// The lines of the review base this hunk replaces.
     pub old: String,
     /// The lines the branch has instead.
     pub new: String,
@@ -135,7 +136,14 @@ fn lines(text: &str) -> Vec<&str> {
     text.split_inclusive('\n').collect()
 }
 
-fn resolve_rev(repo: &Repository, rev: &str) -> Result<(git2::Oid, git2::Oid), String> {
+struct Resolved {
+    base: git2::Oid,
+    tip: git2::Oid,
+    /// The arrived file of a script branch: it lies in the vault, not on the working branch.
+    input: Option<String>,
+}
+
+fn resolve_rev(repo: &Repository, rev: &str) -> Result<Resolved, String> {
     let head = repo
         .head()
         .ok()
@@ -146,14 +154,14 @@ fn resolve_rev(repo: &Repository, rev: &str) -> Result<(git2::Oid, git2::Oid), S
         .and_then(|o| o.peel_to_commit())
         .map_err(e)?
         .id();
-    let base = repo.merge_base(head, tip).map_err(e)?;
-    Ok((base, tip))
+    let (base, input) = review_range(repo, head, tip).map_err(e)?;
+    Ok(Resolved { base, tip, input })
 }
 
-/// The hunks of one note of the branch `tip` against the merge base with HEAD.
+/// The hunks of one note of the branch `tip` against its review base.
 pub fn review_hunks(root: &Path, tip: &str, path: &str) -> Result<Vec<ReviewHunk>, String> {
     let repo = Repository::open(root).map_err(|_| "the vault is not a Git repository")?;
-    let (base, tip) = resolve_rev(&repo, tip)?;
+    let Resolved { base, tip, .. } = resolve_rev(&repo, tip)?;
     let old = blob_text(&repo, base, path).unwrap_or_default();
     let new = blob_text(&repo, tip, path).unwrap_or_default();
     let (ol, nl) = (lines(&old), lines(&new));
@@ -270,7 +278,11 @@ pub fn review_finish(
     store: &dyn TokenStore,
 ) -> Result<ReviewOutcome, String> {
     let repo = Repository::open(root).map_err(|_| "the vault is not a Git repository")?;
-    let (base, tip_id) = resolve_rev(&repo, tip)?;
+    let Resolved {
+        base,
+        tip: tip_id,
+        input,
+    } = resolve_rev(&repo, tip)?;
     let changes = notes_changed(&repo, &base.to_string(), &tip_id.to_string())?;
     let mut outcome = ReviewOutcome::default();
     let mut actions: Vec<(String, Action)> = Vec::new();
@@ -305,7 +317,10 @@ pub fn review_finish(
             (None, Some(m)) if forced || old.as_deref() == Some(m.as_str()) => Action::Delete,
             (Some(t), Some(m)) if m == t => continue,
             (Some(t), _) if forced => Action::Write(t.clone()),
-            (Some(t), None) if old.is_none() => Action::Write(t.clone()),
+            // A new note, or the arrived file that left the vault meanwhile.
+            (Some(t), None) if old.is_none() || input.as_deref() == Some(d.path.as_str()) => {
+                Action::Write(t.clone())
+            }
             (Some(t), Some(m)) if old.as_deref() == Some(m.as_str()) => Action::Write(t.clone()),
             (Some(t), Some(m)) => match merge3(&repo, &d.path, old.as_deref(), m, t)? {
                 Some(merged) => Action::Write(merged),
@@ -582,6 +597,91 @@ mod tests {
             None,
             &MemoryStore::default(),
         )
+    }
+
+    /// A script branch (ADR 0011): the input commit adds `in.md`, the run changes it. The vault
+    /// is back on the working branch and holds `vault` as `in.md`, uncommitted.
+    fn script_branch(name: &str, vault: Option<&str>) -> (TestDir, Repository) {
+        let (dir, repo) = init(name);
+        commit(&dir, &repo, &[("a.md", Some("a\n"))], "init");
+        let work = repo.head().unwrap().name().unwrap().to_owned();
+        let head = repo.head().unwrap().peel_to_commit().unwrap();
+        repo.branch("claude/x", &head, true).unwrap();
+        repo.set_head("refs/heads/claude/x").unwrap();
+        drop(head);
+        commit(
+            &dir,
+            &repo,
+            &[("in.md", Some(BASE))],
+            "input\n\nNixe-Script-Input: in.md\n",
+        );
+        commit(&dir, &repo, &[("in.md", Some(THEIRS))], "run");
+        repo.set_head(&work).unwrap();
+        let mut index = repo.index().unwrap();
+        index
+            .read_tree(&repo.head().unwrap().peel_to_tree().unwrap())
+            .unwrap();
+        index.write().unwrap();
+        drop(index);
+        match vault {
+            Some(text) => fs::write(dir.join("in.md"), text).unwrap(),
+            None => fs::remove_file(dir.join("in.md")).unwrap(),
+        }
+        (dir, repo)
+    }
+
+    fn committed(repo: &Repository, path: &str) -> Option<String> {
+        blob_text(repo, repo.head().unwrap().target().unwrap(), path)
+    }
+
+    #[test]
+    fn hunks_of_a_script_branch_compare_against_the_input_commit() {
+        let (dir, repo) = script_branch("script-hunks", Some(BASE));
+        let h = review_hunks(&dir, &tip(&repo, "claude/x"), "in.md").unwrap();
+        assert_eq!(h.len(), 2);
+        assert_eq!((h[0].old.as_str(), h[0].new.as_str()), ("one\n", "ONE\n"));
+    }
+
+    #[test]
+    fn an_unchanged_arrived_file_takes_the_changes_of_the_run() {
+        let (dir, repo) = script_branch("script-clean", Some(BASE));
+        let d = note("in.md", vec![accept(0), accept(1)]);
+        let out = finish(&dir, &repo, &[d], false).unwrap();
+        assert!(out.conflicts.is_empty());
+        assert_eq!(out.applied, vec!["in.md"]);
+        assert_eq!(fs::read_to_string(dir.join("in.md")).unwrap(), THEIRS);
+        assert_eq!(committed(&repo, "in.md").as_deref(), Some(THEIRS));
+    }
+
+    #[test]
+    fn an_edited_arrived_file_merges_against_the_input_content() {
+        let mine = BASE.replace("four", "FOUR");
+        let (dir, repo) = script_branch("script-merge", Some(&mine));
+        let out = finish(&dir, &repo, &[note("in.md", vec![accept(0)])], false).unwrap();
+        assert!(out.conflicts.is_empty());
+        assert_eq!(
+            fs::read_to_string(dir.join("in.md")).unwrap(),
+            "ONE\ntwo\nthree\nFOUR\nfive\nsix\nseven\n"
+        );
+    }
+
+    #[test]
+    fn a_deleted_arrived_file_is_written_as_a_new_note() {
+        let (dir, repo) = script_branch("script-gone", None);
+        let out = finish(&dir, &repo, &[note("in.md", vec![accept(1)])], false).unwrap();
+        assert!(out.conflicts.is_empty());
+        assert_eq!(out.applied, vec!["in.md"]);
+        let want = BASE.replace("seven", "SEVEN");
+        assert_eq!(fs::read_to_string(dir.join("in.md")).unwrap(), want);
+        assert_eq!(committed(&repo, "in.md"), Some(want));
+    }
+
+    #[test]
+    fn a_rejected_arrived_file_that_was_deleted_stays_deleted() {
+        let (dir, repo) = script_branch("script-reject", None);
+        let out = finish(&dir, &repo, &[note("in.md", vec![])], false).unwrap();
+        assert!(out.applied.is_empty() && out.commit.is_none());
+        assert!(!dir.join("in.md").exists());
     }
 
     #[test]
