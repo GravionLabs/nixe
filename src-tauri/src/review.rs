@@ -7,6 +7,7 @@
 //! with both versions and nothing is written until the user has decided on every one of them.
 
 use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 
 use git2::{BranchType, DiffOptions, IndexEntry, Patch, Repository, Signature};
@@ -310,7 +311,10 @@ pub fn review_finish(
             Some(text)
         };
         let abs = root.join(&d.path);
-        let mine = fs::read_to_string(&abs).ok();
+        let read = fs::read_to_string(&abs);
+        // Only a file that does not exist is gone; an unreadable one is still the user's.
+        let gone = matches!(&read, Err(err) if err.kind() == ErrorKind::NotFound);
+        let mine = read.ok();
         let forced = d.resolve == Some(Resolve::Branch);
         let action = match (&target, &mine) {
             (None, None) => continue,
@@ -318,7 +322,9 @@ pub fn review_finish(
             (Some(t), Some(m)) if m == t => continue,
             (Some(t), _) if forced => Action::Write(t.clone()),
             // A new note, or the arrived file that left the vault meanwhile.
-            (Some(t), None) if old.is_none() || input.as_deref() == Some(d.path.as_str()) => {
+            (Some(t), None)
+                if old.is_none() || (gone && input.as_deref() == Some(d.path.as_str())) =>
+            {
                 Action::Write(t.clone())
             }
             (Some(t), Some(m)) if old.as_deref() == Some(m.as_str()) => Action::Write(t.clone()),
@@ -336,7 +342,10 @@ pub fn review_finish(
             _ => {
                 outcome.conflicts.push(ReviewConflict {
                     path: d.path.clone(),
-                    mine: mine.clone(),
+                    // A file that is not UTF-8 must not look deleted.
+                    mine: fs::read(&abs)
+                        .ok()
+                        .map(|b| String::from_utf8_lossy(&b).into_owned()),
                     branch: target.clone(),
                 });
                 continue;
@@ -674,6 +683,20 @@ mod tests {
         let want = BASE.replace("seven", "SEVEN");
         assert_eq!(fs::read_to_string(dir.join("in.md")).unwrap(), want);
         assert_eq!(committed(&repo, "in.md"), Some(want));
+    }
+
+    #[test]
+    fn an_arrived_file_that_is_not_utf8_conflicts_and_keeps_its_bytes() {
+        let (dir, repo) = script_branch("script-binary", Some(BASE));
+        let bytes = b"caf\xe9\n";
+        fs::write(dir.join("in.md"), bytes).unwrap();
+        let before = repo.head().unwrap().target();
+        let out = finish(&dir, &repo, &[note("in.md", vec![accept(0)])], false).unwrap();
+        assert_eq!(out.conflicts.len(), 1);
+        assert_eq!(out.conflicts[0].mine.as_deref(), Some("caf\u{fffd}\n"));
+        assert!(out.applied.is_empty() && out.commit.is_none());
+        assert_eq!(fs::read(dir.join("in.md")).unwrap(), bytes);
+        assert_eq!(repo.head().unwrap().target(), before);
     }
 
     #[test]

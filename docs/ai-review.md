@@ -49,7 +49,8 @@ carries this trailer, the review compares against that commit instead of the mer
 note count and the hunks show only what the run changed. The arrived file is in your vault already, so
 its accepted hunks merge against its content in the input commit; an unchanged file takes the changes
 of the run without a conflict. If you deleted it in the meantime, the accepted version is written as a
-new note. Branches without the trailer are measured against the merge base.
+new note. If it is there but cannot be read as text (for example not UTF-8), Nixe reports a conflict
+and leaves the file as it is. Branches without the trailer are measured against the merge base.
 
 ## Snippet for `CLAUDE.md` of the vault
 
