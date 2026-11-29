@@ -11,7 +11,7 @@ The PTY lives in the Rust core (`terminal_open`, `terminal_write`, `terminal_res
 
 | Part | Role |
 |---|---|
-| `core/terminal/terminal.service.ts` | The commands `toggle-terminal` (shortcut `Mod+\``), `new-terminal-tab` and `close-terminal-tab` (need an open vault), the tab state (`tabs`, `activeKey`), the opt-in and its dialogs, the `open` signal, a `notice` for the toast. |
+| `core/terminal/terminal.service.ts` | The commands `toggle-terminal` (shortcut `Mod+\``), `new-terminal-tab` and `close-terminal-tab` (need an open vault), the tab state (`tabs`, `activeKey`), the opt-in and its dialogs, the `available` and `open` signals, `hide()`, a `notice` for the toast. |
 | `core/terminal/terminal-backend.ts` | `invoke` and `listen` wrappers for the four commands and the events `terminal-output-<id>` (base64 bytes) and `terminal-exit-<id>`. A spec replaces it by a fake. |
 | `core/terminal/terminal-look.ts` | The font and colors of a terminal, read from the CSS variables ([Look](#look)). |
 | `core/terminal/terminal-height.ts` | Pure height rules: default 240, minimum 80, the note keeps 160px, keys and sanitising. |
@@ -48,8 +48,14 @@ panel and ends the session.
 
 ## Behaviour
 
-- **Toggle:** with the terminal on, `toggle-terminal` shows or hides the panel. Hiding keeps the
-  component mounted, so the session lives on.
+- **Hide and show:** with the terminal on, `toggle-terminal` (`Mod+\``) shows or hides the panel.
+  Three buttons do the same: "Hide terminal" (close icon) at the right end of the tab row, the
+  "Terminal" button of the status bar ("Show the terminal", only while the panel is hidden) and the
+  toggle "Toggle terminal" of the toolbar, which shows the state (`aria-pressed`). Their tooltips name
+  the shortcut. The status bar and toolbar buttons exist only while the terminal is supported and
+  enabled and a vault is open (`TerminalService.available`). Hiding keeps the component mounted, so
+  the tabs and their sessions live on and show unchanged. The visibility is stored
+  (`terminalVisible`) and survives a restart.
 - **Terminal off:** `toggle-terminal`, `new-terminal-tab`, `open-claude-in-vault` and
   `open-copilot-in-vault` (also "Update vault skills" and the vault setup) show a dialog that says the
   terminal is off and asks whether to enable it. While the user never confirmed, it carries the

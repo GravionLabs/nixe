@@ -20,10 +20,11 @@ import { GitService } from "../../core/git/git.service";
 import { ReviewService } from "../../core/git/review.service";
 import { SettingsService, ZOOM_MAX, ZOOM_MIN } from "../../core/settings/settings.service";
 import { ShellService } from "../../core/shell/shell.service";
+import { TerminalService } from "../../core/terminal/terminal.service";
 
 /**
- * Bottom bar, always visible on desktop: Git at the start (only in a repository), zoom, version, update
- * state and the shortcuts at the end. Another item is one more `hx-status-item` in a slot; nothing else
+ * Bottom bar, always visible on desktop: Git at the start (only in a repository), the button of a hidden
+ * terminal, zoom, version, update state and the shortcuts at the end. Another item is one more `hx-status-item` in a slot; nothing else
  * changes. On iOS the bar is not rendered; the version is on the settings page.
  */
 @Component({
@@ -47,6 +48,7 @@ export class StatusBarComponent {
   protected readonly editor = inject(EditorService);
   protected readonly doc = inject(DocumentService);
   protected readonly links = inject(BacklinksService);
+  protected readonly terminal = inject(TerminalService);
   protected readonly readingTime = readingTime;
 
   protected readonly zoomMin = ZOOM_MIN;

@@ -24,6 +24,7 @@ import { ReviewService } from "../../core/git/review.service";
 import { ShortcutService } from "../../core/commands/shortcut.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { ShellService } from "../../core/shell/shell.service";
+import { TerminalService } from "../../core/terminal/terminal.service";
 import { StatusBarComponent } from "./status-bar.component";
 
 interface Options {
@@ -39,6 +40,7 @@ interface Options {
   linksState?: string;
   mode?: "live" | "source" | "reading";
   path?: string | null;
+  terminal?: { available: boolean; open: boolean };
 }
 
 function render(o: Options = {}) {
@@ -104,6 +106,13 @@ function render(o: Options = {}) {
         useValue: { state: signal(o.linksState ?? "idle"), backlinks, key, refresh },
       },
       { provide: CommandRegistry, useValue: { execute } },
+      {
+        provide: TerminalService,
+        useValue: {
+          available: signal(o.terminal?.available ?? false),
+          open: signal(o.terminal?.open ?? false),
+        },
+      },
       provideHxAppInfo({ version: o.version ?? "1.2.0" }),
       { provide: HX_UPDATE_BACKEND, useValue: backend },
     ],
@@ -140,6 +149,7 @@ const KEYS: Record<string, string[]> = {
   "new-note": ["Ctrl", "N"],
   "new-folder": ["Ctrl", "Shift", "N"],
   "toggle-editor": ["Ctrl", "E"],
+  "toggle-terminal": ["Ctrl", "`"],
 };
 
 describe("StatusBarComponent", () => {
@@ -335,6 +345,29 @@ describe("StatusBarComponent", () => {
       const r = render();
       r.el.querySelector<HTMLElement>(".shortcuts button")!.click();
       expect(r.execute).toHaveBeenCalledWith("command-palette");
+    });
+  });
+
+  describe("terminal button", () => {
+    it("shows the hidden panel and names the shortcut", () => {
+      const r = render({ terminal: { available: true, open: false } });
+      const tip = r.fixture.debugElement.query(By.css(".terminal-show")).injector.get(HxTooltip);
+      expect(tip.text()).toBe("Show the terminal");
+      expect(
+        r.fixture.debugElement.query(By.css(".terminal-show")).injector.get(HxTooltip).shortcut(),
+      ).toEqual(["Ctrl", "`"]);
+      r.el.querySelector<HTMLElement>(".terminal-show button")!.click();
+      expect(r.execute).toHaveBeenCalledWith("toggle-terminal");
+    });
+
+    it("is absent while the panel is open", () => {
+      const r = render({ terminal: { available: true, open: true } });
+      expect(r.el.querySelector(".terminal-show")).toBeNull();
+    });
+
+    it("is absent without a supported and enabled terminal and a vault", () => {
+      const r = render({ terminal: { available: false, open: false } });
+      expect(r.el.querySelector(".terminal-show")).toBeNull();
     });
   });
 

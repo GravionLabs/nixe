@@ -14,6 +14,7 @@ import { CommandRegistry } from "../../core/commands/command-registry";
 import { EditorService } from "../../core/editor/editor.service";
 import { DocumentService } from "../../core/file/document.service";
 import { ShellService } from "../../core/shell/shell.service";
+import { TerminalService } from "../../core/terminal/terminal.service";
 import { ShortcutService } from "../../core/commands/shortcut.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
@@ -26,6 +27,7 @@ function render(opts: {
   blocked?: boolean;
   vault?: boolean;
   mode?: "live" | "source" | "reading";
+  terminal?: boolean;
 }) {
   const execute = vi.fn().mockReturnValue(true);
   const back = vi.fn();
@@ -37,10 +39,16 @@ function render(opts: {
   const blocked = signal(opts.blocked ?? false);
   const mode = signal<"live" | "source" | "reading">(opts.mode ?? "live");
   const propertiesDisplay = signal<"visible" | "folded" | "hidden">("folded");
+  const terminalAvailable = signal(opts.terminal ?? false);
+  const terminalOpen = signal(false);
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
       { provide: CommandRegistry, useValue: { execute } },
+      {
+        provide: TerminalService,
+        useValue: { available: terminalAvailable, open: terminalOpen },
+      },
       {
         provide: ShortcutService,
         useValue: {
@@ -103,6 +111,8 @@ function render(opts: {
     show,
     reveal,
     rename,
+    terminalAvailable,
+    terminalOpen,
   };
 }
 
@@ -294,5 +304,29 @@ describe("ToolbarComponent breadcrumb", () => {
       new KeyboardEvent("keydown", { key: "Enter" }),
     );
     expect(rename).not.toHaveBeenCalled();
+  });
+});
+
+describe("ToolbarComponent terminal toggle", () => {
+  const button = (el: HTMLElement) =>
+    el.querySelector<HTMLButtonElement>('button[aria-label="Toggle terminal"]');
+
+  it("shows the open state and runs the command", () => {
+    const r = render({ path: null, editing: false, terminal: true });
+    expect(button(r.el)!.getAttribute("aria-pressed")).toBe("false");
+    expect(button(r.el)!.disabled).toBe(false);
+    button(r.el)!.click();
+    expect(r.execute).toHaveBeenCalledWith("toggle-terminal");
+    r.terminalOpen.set(true);
+    r.fixture.detectChanges();
+    expect(button(r.el)!.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("is absent while the terminal is not available", () => {
+    const r = render({ path: "/n.md", editing: true });
+    expect(button(r.el)).toBeNull();
+    r.terminalAvailable.set(true);
+    r.fixture.detectChanges();
+    expect(button(r.el)).not.toBeNull();
   });
 });

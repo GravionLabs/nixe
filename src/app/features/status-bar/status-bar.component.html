@@ -82,6 +82,18 @@
         }}{{ stats.selection ? " selected" : "" }}
       </hx-status-item>
     }
+    @if (terminal.available() && !terminal.open()) {
+      <hx-status-item
+        slot="end"
+        kind="button"
+        class="terminal-show"
+        ariaLabel="Show the terminal"
+        hx-tooltip="Show the terminal"
+        [hxTooltipShortcut]="shortcuts.keys('toggle-terminal')"
+        (click)="commands.execute('toggle-terminal')"
+        >Terminal</hx-status-item
+      >
+    }
     <hx-status-zoom
       slot="end"
       [value]="settings.zoom()"
