@@ -112,7 +112,7 @@ never rewritten, under the `# Nixe` comment of [vault-git.md](vault-git.md)).
 
 ### Screenshot and PDF (desktop app)
 
-With `screenshot` or `pdf`, the app (command `clip_link`, `src-tauri/src/links/render.rs`) loads the
+With `screenshot` or `pdf`, the app (commands `clip_link` and `capture_save_link`, `src-tauri/src/links/render.rs`) loads the
 page in a hidden webview, waits for the load event plus 1.5 s, and stores
 `<folder>/.archive/<note stem>.png` (viewport width 1280, the full page) and/or `.pdf` next to the
 HTML copy; the files are named in `archive`. The webview follows the rule of the web tab (#461): no
@@ -130,6 +130,34 @@ still succeeds with a warning.
 | macOS | WKWebView | not wired yet (`takeSnapshot`) | not wired yet (`createPDF`) |
 | Windows | WebView2 | not wired yet (`CapturePreview`) | not wired yet (`PrintToPdf`) |
 
+## New link (app)
+
+The dialog **New link** saves a URL as a link note in the open vault. It opens with
+
+- the button **New Link** at the top of the [navigation column](#navigation-column),
+- the command **New link** (group File) of the palette,
+- **New link here** in the context menu of the file tree, on the links folder and its sub folders
+  (not on hidden ones such as `.archive`).
+
+| Field | Content |
+|---|---|
+| URL | required, `http` or `https`; prefilled when the clipboard holds one URL |
+| Collection | the links folder or one of its sub folders; starts with the folder of **New link here**, else the collection chosen in the Links view, else the links folder |
+| Tags | Enter or a comma adds one; the tags of the vault are offered for completion |
+| Description | optional; empty takes the description of the page |
+
+**Save** (command `clip_link`) clips the page like `nixe clip`, with the
+[archive](#the-archive-setting) formats of `links.archive`, and shows progress meanwhile. The
+dialog cannot be closed while it runs. Then:
+
+- The new card shows on the Links page of the chosen collection.
+- A URL that a link note holds already ([one note per URL](#one-note-per-url)) opens that note,
+  with the message "Already saved".
+- A page that cannot be fetched (no network, an HTTP error) is saved with the URL as title and
+  without reader text or archive files; the dialog says why and offers **Open note**.
+- An address that is not `http` or `https`, or a note that cannot be written, shows the error in
+  the dialog, which stays open.
+
 ## Links view
 
 The **Links** button of the activity bar (command "Show links", in a vault) opens a tab with the
@@ -142,6 +170,7 @@ is restored with the layout. The list is a [base](bases.md) answered from the in
 The column is resized at its right edge like the table of contents of a book (drag it, or the arrow
 keys, Home and End on the separator; 140 to 480 px, default 220, kept per vault as `linksNavWidth`).
 
+- **New Link** opens the dialog [New link](#new-link-app) with the chosen collection.
 - **Search for Links** filters the Links page by title, URL, description and tags as you type; every
   word must be found. It adds to the status and to a chosen collection or tag. **Enter** searches the
   same words in the [vault search](frontend/README.md), which reads the text of the notes and so the

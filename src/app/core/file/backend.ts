@@ -663,6 +663,11 @@ export const backend = {
     invoke<{ path: string; created: boolean; warning: string | null }>("capture_save_link", {
       url,
     }),
+  /**
+   * Saves a URL as a link note below the vault-relative `folder` (#675); `created` is false for a
+   * duplicate, `fetchError` says why the note holds the URL only.
+   */
+  clipLink: (root: string, link: NewLink) => invoke<LinkSaved>("clip_link", { root, ...link }),
   /** Note names of the vault for the `[[` completion of the capture window. */
   captureNoteNames: () => invoke<string[]>("capture_note_names"),
   /** The title of the page at a URL; null when it cannot be fetched within two seconds. */
@@ -985,6 +990,21 @@ export const INDEX_EVENT = "index-status";
 export const FILE_CHANGED_EVENT = "file-changed";
 /** A file or folder appeared, went or moved in a further root of the workspace. */
 export const ROOTS_CHANGED_EVENT = "roots-changed";
+/** A link to save with `clip_link`. */
+export interface NewLink {
+  url: string;
+  tags: string[];
+  folder: string;
+  /** Null takes the description of the page. */
+  description: string | null;
+}
+export interface LinkSaved {
+  /** The note (absolute path). */
+  path: string;
+  created: boolean;
+  warning: string | null;
+  fetchError: string | null;
+}
 /** Emitted with a `VaultChange[]` after the index applied a batch of vault file changes. */
 export const VAULT_CHANGED_EVENT = "vault-changed";
 export type VaultChangeKind = "create" | "modify" | "remove" | "rename";

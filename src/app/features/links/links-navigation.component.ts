@@ -27,6 +27,8 @@ export class LinksNavigationComponent {
   @Input() tag: string | null = null;
   /** Enter in the search field: search the text of the notes. */
   @Output() readonly searchText = new EventEmitter<string>();
+  /** The button "New Link". */
+  @Output() readonly addLink = new EventEmitter<void>();
 
   protected readonly pages: readonly { id: LinksPage; label: string }[] = [
     { id: "dashboard", label: "Dashboard" },

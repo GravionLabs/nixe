@@ -140,3 +140,29 @@ test("Enter in the search field of the column opens the vault search", async ({ 
     .poll(async () => (await takeCalls(page, "search_notes"))[0]?.args?.["query"])
     .toBe("reader text");
 });
+
+test("New Link saves a URL in the demo, shows its card and finds it again", async ({ page }) => {
+  await ready(page);
+  await page.locator('hx-activity-bar [data-id="links"]').click();
+  const navigation = page.locator("app-links-navigation");
+  await navigation.getByRole("button", { name: "New Link" }).click();
+  const dialog = page.getByRole("dialog", { name: "New link" });
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toContainText("A link needs a URL.");
+
+  await dialog.getByLabel("URL").fill("https://example.com/soup");
+  await dialog.getByLabel("Tags", { exact: true }).fill("food");
+  await dialog.getByLabel("Tags", { exact: true }).press("Enter");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toHaveCount(0);
+  const cards = page.getByRole("region", { name: "Links" });
+  await expect(cards.getByRole("article")).toContainText("example.com-soup");
+  await expect(cards).toContainText("food");
+
+  // The same URL again opens the saved note.
+  await navigation.getByRole("button", { name: "New Link" }).click();
+  await dialog.getByLabel("URL").fill("https://example.com/soup");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Already saved: example.com-soup.md")).toBeVisible();
+  await expect(page.getByRole("tab", { name: /example\.com-soup/ })).toBeVisible();
+});

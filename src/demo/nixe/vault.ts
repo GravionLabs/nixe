@@ -118,6 +118,33 @@ export class DemoVault {
     return entries;
   }
 
+  /** Saves `url` as a link note in `folder`, or finds the note that holds it already. */
+  clipLink(
+    url: string,
+    folder: string,
+    tags: readonly string[],
+    description: string | null,
+  ): { path: string; created: boolean } {
+    const address = new URL(url);
+    for (const [path, text] of this.files) {
+      if (text.split("\n").includes(`url: ${address.href}`)) return { path, created: false };
+    }
+    const name = `${address.hostname}${address.pathname}`.replace(/\/+$/, "").replaceAll("/", "-");
+    const path = `${this.root}/${folder}/${name}.md`;
+    const front = [
+      "type: link",
+      `url: ${address.href}`,
+      `title: ${name}`,
+      `tags: ${JSON.stringify(tags)}`,
+      "saved: 2026-11-29T09:30:00Z",
+      "status: unread",
+      `site: ${address.hostname}`,
+      ...(description ? [`description: ${JSON.stringify(description)}`] : []),
+    ];
+    this.write(path, `---\n${front.join("\n")}\n---\n\n## Notes\n`);
+    return { path, created: true };
+  }
+
   /** The folders below `path`, relative to it, without the hidden ones. */
   listFolders(path: string): string[] {
     const prefix = `${path}/`;

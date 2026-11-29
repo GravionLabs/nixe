@@ -1,9 +1,6 @@
 import type { BaseCell, BaseCover, BaseLink, BaseResult } from "../../core/file/backend";
 import { cellText } from "../bases/cell-text";
 
-/** The folder of the links without a `links` folder role. */
-export const DEFAULT_LINKS_FOLDER = "Links";
-
 export type LinkStatus = "unread" | "read";
 
 /** A link note as the Links view shows it. */

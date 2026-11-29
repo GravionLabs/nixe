@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "desktop",
-  "description": "Auto update and restart of the desktop app",
+  "description": "Auto update and restart of the desktop app, and reading the clipboard (the New Link dialog)",
   "windows": ["main"],
   "platforms": ["macOS", "windows", "linux"],
-  "permissions": ["updater:default", "process:allow-restart"]
+  "permissions": ["updater:default", "process:allow-restart", "clipboard-manager:allow-read-text"]
 }

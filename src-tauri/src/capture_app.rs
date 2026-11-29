@@ -9,6 +9,7 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
+use crate::links::LinkSaved;
 use crate::{capture, path_to_string, settings};
 
 /// Label of the capture window.
@@ -159,19 +160,7 @@ pub fn capture_save(app: AppHandle, text: String) -> Result<String, String> {
     capture::save(&root, &config, &text, &now).map(|p| path_to_string(&p))
 }
 
-/// What saving the capture text as a link note (#507) did.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LinkSaved {
-    pub path: String,
-    /// False when a link note of the URL existed already.
-    pub created: bool,
-    /// The page could not be fetched (or read): the note holds the URL as title.
-    pub warning: Option<String>,
-}
-
-/// Saves `url` as a link note. A page that cannot be fetched still becomes a note, titled with
-/// the URL, and the failure comes back as `warning`.
+/// Saves `url` as a link note ([`crate::links::save_link`]).
 pub fn save_link(
     root: &Path,
     app_data: &Path,
@@ -180,39 +169,12 @@ pub fn save_link(
     fetcher: crate::links::fetch::Fetcher,
     renderer: Option<&dyn crate::links::render::Renderer>,
 ) -> Result<LinkSaved, String> {
-    use crate::links::{clip_rendered, ClipError, ClipRequest};
-    let url = url.trim();
-    let request = |html: Option<String>, title: Option<String>| ClipRequest {
-        url: url.to_string(),
-        html,
-        title,
-        ..ClipRequest::default()
+    let request = crate::links::ClipRequest {
+        url: url.trim().to_string(),
+        ..Default::default()
     };
-    let (result, mut warning) =
-        match clip_rendered(root, app_data, request(None, None), now, fetcher, renderer) {
-            Ok(result) => (result, None),
-            Err(ClipError::Fetch(why)) => {
-                let result = clip_rendered(
-                    root,
-                    app_data,
-                    request(Some(String::new()), Some(url.to_string())),
-                    now,
-                    fetcher,
-                    None,
-                )
-                .map_err(|e| e.to_string())?;
-                (result, Some(why))
-            }
-            Err(e) => return Err(e.to_string()),
-        };
-    if warning.is_none() {
-        warning = result.warnings.first().cloned();
-    }
-    Ok(LinkSaved {
-        path: path_to_string(&result.path),
-        created: result.created,
-        warning,
-    })
+    crate::links::save_link(root, app_data, request, now, fetcher, renderer)
+        .map_err(|e| e.to_string())
 }
 
 /// Saves the capture text, one URL, as a link note (`nixe clip`, with the archive of the app).

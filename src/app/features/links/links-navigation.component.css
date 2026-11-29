@@ -49,3 +49,7 @@ hx-list {
   color: var(--h-text-muted-color);
   font-size: var(--h-font-size-sm);
 }
+
+.new-link {
+  margin: 0 var(--h-space-2);
+}

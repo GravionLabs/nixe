@@ -23,17 +23,16 @@ import { backend } from "../../core/file/backend";
 import { NoteEditService } from "../../core/file/note-edit.service";
 import { IndexService } from "../../core/index/index.service";
 import { SearchService } from "../../core/index/search.service";
+import { NewLinkService } from "../../core/links/new-link.service";
 import { joinPath } from "../../core/markdown/paths";
 import { clampTocWidth } from "../../core/panel/panel-width";
 import { SettingsService } from "../../core/settings/settings.service";
 import { ShellService } from "../../core/shell/shell.service";
 import { TabsService } from "../../core/tabs/tabs.service";
-import { FolderRolesService } from "../../core/workspace/folder-roles.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { coverImage } from "../bases/cover-image";
 import { PanelResizerComponent } from "../panel-resizer/panel-resizer.component";
 import {
-  DEFAULT_LINKS_FOLDER,
   collectionRows,
   filterLinks,
   linkItems,
@@ -79,7 +78,7 @@ export class LinksComponent {
   protected readonly view = inject(LinksViewService);
   private readonly index = inject(IndexService);
   private readonly notes = inject(NoteEditService);
-  private readonly roles = inject(FolderRolesService);
+  protected readonly newLink = inject(NewLinkService);
   protected readonly settings = inject(SettingsService);
   private readonly search = inject(SearchService);
   private readonly shell = inject(ShellService);
@@ -116,9 +115,7 @@ export class LinksComponent {
   /** The addresses of the cover images that could not be loaded. */
   private readonly failed = signal<ReadonlySet<string>>(new Set());
 
-  private readonly linksFolder = computed(
-    () => this.roles.roles().find((r) => r.role === "links")?.path ?? DEFAULT_LINKS_FOLDER,
-  );
+  private readonly linksFolder = this.newLink.linksFolder;
   /** The sub folders of the links folder. */
   private readonly folders = signal<readonly string[]>([]);
 

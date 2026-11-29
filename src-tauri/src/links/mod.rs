@@ -56,6 +56,8 @@ mod clip_impl {
         pub offline: bool,
         /// Used when the page names no description (an export carries its own).
         pub description: Option<String>,
+        /// The description the user typed: wins over the one of the page.
+        pub own_description: Option<String>,
         /// The text under `## Notes` (an import keeps the note of the export).
         pub note: Option<String>,
     }
@@ -210,7 +212,11 @@ mod clip_impl {
             } else {
                 "unread"
             },
-            description: meta.description.as_deref().or(req.description.as_deref()),
+            description: req
+                .own_description
+                .as_deref()
+                .or(meta.description.as_deref())
+                .or(req.description.as_deref()),
             image: meta.image.as_deref(),
             site: Some(&site),
             archive_files: &[],
@@ -230,7 +236,8 @@ mod clip_impl {
         })?;
         let path = free_path(&dir, &note::file_name(&title, &host));
         let mut archive_files = Vec::new();
-        if !req.offline {
+        // An empty page (a failed fetch) has nothing to archive.
+        if !req.offline && !html.is_empty() {
             archive_files = archive_html(&root, &path, url, &html, fetcher, &mut warnings);
             archive_files.extend(archive_rendered(&root, &path, url, renderer, &mut warnings));
         }
@@ -244,6 +251,60 @@ mod clip_impl {
             path,
             created: true,
             warnings,
+        })
+    }
+
+    /// What saving a link in the app did (the capture window and the New Link dialog).
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct LinkSaved {
+        /// The note, below the root as the caller gave it.
+        pub path: String,
+        /// False when a link note of the URL existed already.
+        pub created: bool,
+        /// The first thing that went less well than asked.
+        pub warning: Option<String>,
+        /// Why the page could not be fetched; the note then holds the URL and no reader text.
+        pub fetch_error: Option<String>,
+    }
+
+    /// [`clip_rendered`] for the app: a page that cannot be fetched still becomes a note, titled
+    /// with the URL (or the title of the request), and the failure comes back with the result.
+    pub fn save_link(
+        root: &Path,
+        app_data: &Path,
+        request: ClipRequest,
+        now: &DateTime<FixedOffset>,
+        fetcher: Fetcher,
+        renderer: Option<&dyn Renderer>,
+    ) -> Result<LinkSaved, ClipError> {
+        let (result, fetch_error) =
+            match clip_rendered(root, app_data, request.clone(), now, fetcher, renderer) {
+                Ok(result) => (result, None),
+                Err(ClipError::Fetch(why)) => {
+                    let url = request.url.trim().to_string();
+                    let fallback = ClipRequest {
+                        html: Some(String::new()),
+                        title: request.title.clone().or(Some(url)),
+                        ..request
+                    };
+                    let result = clip_rendered(root, app_data, fallback, now, fetcher, None)?;
+                    (result, Some(why))
+                }
+                Err(e) => return Err(e),
+            };
+        // The note is found below the canonical root; the app knows the vault by its own path.
+        let path = dunce::canonicalize(root)
+            .ok()
+            .and_then(|c| result.path.strip_prefix(c).ok().map(|rel| root.join(rel)))
+            .unwrap_or(result.path);
+        Ok(LinkSaved {
+            path: crate::path_to_string(&path),
+            created: result.created,
+            warning: fetch_error
+                .clone()
+                .or_else(|| result.warnings.into_iter().next()),
+            fetch_error,
         })
     }
 

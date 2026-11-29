@@ -5,6 +5,7 @@
   [collection]="collection()"
   [tag]="tag()"
   (searchText)="searchNotes($event)"
+  (addLink)="newLink.openCollection(collection())"
 />
 <app-panel-resizer
   side="left"
