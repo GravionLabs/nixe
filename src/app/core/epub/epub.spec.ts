@@ -2,7 +2,15 @@
 import { describe, expect, it } from "vitest";
 import type { FoliateBook } from "foliate-js/view.js";
 
-import { bookCss, bookLayout, bookTitle, flattenToc, keepBackgroundImages } from "./epub";
+import {
+  bookCss,
+  bookLayout,
+  bookTitle,
+  keepBackgroundImages,
+  tocPath,
+  tocTree,
+  visibleToc,
+} from "./epub";
 
 const book = (title: FoliateBook["metadata"]["title"]): FoliateBook => ({
   metadata: { title },
@@ -59,25 +67,44 @@ describe("bookLayout", () => {
   });
 });
 
-describe("flattenToc", () => {
-  it("lists the chapters in reading order with their depth", () => {
-    const rows = flattenToc([
-      {
-        label: "Part 1",
-        href: "p1.xhtml",
-        subitems: [{ label: "Chapter 1", href: "c1.xhtml" }],
-      },
-      { label: " ", href: "p2.xhtml" },
-    ]);
-    expect(rows).toEqual([
-      { label: "Part 1", href: "p1.xhtml", depth: 0 },
-      { label: "Chapter 1", href: "c1.xhtml", depth: 1 },
-      { label: "p2.xhtml", href: "p2.xhtml", depth: 0 },
-    ]);
+describe("tocTree", () => {
+  const items = [
+    { label: "Part 1", href: "p1.xhtml", subitems: [{ label: "Chapter 1", href: "p1.xhtml" }] },
+    { label: " ", href: "p2.xhtml" },
+  ];
+
+  it("numbers the entries in reading order with their depth", () => {
+    const [part, blank] = tocTree(items);
+
+    expect(part).toMatchObject({ id: 0, label: "Part 1", depth: 0, item: items[0] });
+    expect(part.children).toMatchObject([{ id: 1, label: "Chapter 1", depth: 1, children: [] }]);
+    expect(blank).toMatchObject({ id: 2, label: "p2.xhtml", depth: 0, children: [] });
   });
 
   it("is empty without a table of contents", () => {
-    expect(flattenToc(undefined)).toEqual([]);
+    expect(tocTree(undefined)).toEqual([]);
+  });
+
+  it("leaves out the children of a folded entry", () => {
+    const tree = tocTree(items);
+
+    expect(visibleToc(tree, new Set()).map((n) => n.id)).toEqual([0, 1, 2]);
+    expect(visibleToc(tree, new Set([0])).map((n) => n.id)).toEqual([0, 2]);
+  });
+
+  it("finds the path to the entry itself before another one with its href", () => {
+    const tree = tocTree(items);
+
+    expect(tocPath(tree, items[0].subitems![0])).toEqual([0, 1]);
+    expect(tocPath(tree, { href: "p1.xhtml" })).toEqual([0]);
+    expect(tocPath(tree, { href: "p2.xhtml" })).toEqual([2]);
+  });
+
+  it("finds no path without an entry", () => {
+    const tree = tocTree(items);
+
+    expect(tocPath(tree, undefined)).toEqual([]);
+    expect(tocPath(tree, { href: "other.xhtml" })).toEqual([]);
   });
 });
 

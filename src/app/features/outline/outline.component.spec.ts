@@ -40,7 +40,7 @@ function render(text: string, editing = false) {
       { provide: EditorService, useValue: { editing: signal(editing), handle: { scrollToLine } } },
     ],
   });
-  TestBed.overrideComponent(OutlineComponent, { set: { styleUrl: undefined, styles: [] } });
+  TestBed.overrideComponent(OutlineComponent, { set: { styleUrls: [], styles: [] } });
   const fixture = TestBed.createComponent(OutlineComponent);
   fixture.detectChanges();
   const outline = TestBed.inject(OutlineService);

@@ -4,31 +4,13 @@
   font-size: var(--h-font-size-sm);
 }
 
-ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 .status {
   margin: var(--h-space-2) var(--h-space-3);
   color: var(--h-text-muted-color);
-}
-
-li {
-  position: relative;
 }
 
 .levels {
   display: flex;
   gap: var(--h-space-1);
   padding: 6px var(--h-space-2);
-}
-
-.fold {
-  position: absolute;
-  top: 0;
-  z-index: 1;
-  width: 14px;
-  --h-button-sm-padding-x: 0;
 }

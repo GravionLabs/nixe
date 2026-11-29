@@ -61,10 +61,6 @@
   stroke-linejoin: round;
 }
 
-.entry.on {
-  font-weight: 600;
-}
-
 .main {
   display: flex;
   flex: 1;
@@ -77,15 +73,13 @@
   border-right: 1px solid var(--h-content-border-color);
 }
 
-.toc ul {
-  margin: 0;
+ul.tree {
   padding: 6px 0;
-  list-style: none;
 }
 
-.entry {
-  justify-content: flex-start;
-  text-align: left;
+/* Deeper levels step back; hover and the current entry keep the colors of the list row. */
+.entry.deeper:not(:hover, .hx-list-row-current) {
+  color: var(--h-text-muted-color);
 }
 
 .reader {
