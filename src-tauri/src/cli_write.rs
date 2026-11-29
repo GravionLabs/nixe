@@ -52,7 +52,7 @@ pub fn run(
 }
 
 /// The vault-relative folder (no slashes at the ends) a new note goes to by default.
-fn default_folder(root: &Path) -> String {
+pub(crate) fn default_folder(root: &Path) -> String {
     let setting = fileops::new_note_location(root);
     if setting.location == "folder" {
         setting.folder
@@ -71,7 +71,7 @@ pub(crate) fn inbox_folder(root: &Path) -> String {
 }
 
 /// A note name from the user: no separators or characters that links and file systems reject.
-fn note_file_name(title: &str) -> Result<String, CliError> {
+pub(crate) fn note_file_name(title: &str) -> Result<String, CliError> {
     let title = title.trim();
     let stem = title
         .strip_suffix(".md")

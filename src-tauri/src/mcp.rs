@@ -1,7 +1,8 @@
 //! `nixe mcp`: a read-only MCP server over stdio. Agents ask the vault index instead of
 //! scanning files. Tools: `search`, `backlinks`, `outgoing_links`, `tags`, `notes_by_property`,
 //! `read_note` and `resolve_link`. Nothing writes, except `clip_link` (#508) that only exists
-//! with `--allow-clip` and only creates new notes in the links folder; paths in and out are
+//! with `--allow-clip` and only creates new notes in the links folder, and the write tools of
+//! `mcp_write` (`create_note`, #789) that only exist with `--allow-write`; paths in and out are
 //! vault-relative, and a path outside the vault is refused. Protocol handling is the SDK's
 //! (`rmcp`).
 
@@ -21,11 +22,12 @@ use crate::workspace::WorkspaceRoot;
 
 /// Runs the server on stdin/stdout until the client closes it. `args` are those after `mcp`:
 /// `--vault <dir>` (several times), or `--workspace <name>` for a saved workspace, and
-/// `--allow-clip` to offer the write tool `clip_link`.
+/// `--allow-clip` to offer the write tool `clip_link`, `--allow-write` for `create_note`.
 pub fn run(args: &[String], cwd: &Path, app_data: &Path) -> Result<(), CliError> {
     let mut vaults = Vec::new();
     let mut workspace = None;
     let mut allow_clip = false;
+    let mut allow_write = false;
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         let (flag, inline) = match arg.split_once('=') {
@@ -34,6 +36,7 @@ pub fn run(args: &[String], cwd: &Path, app_data: &Path) -> Result<(), CliError>
         };
         match flag {
             "--allow-clip" if inline.is_none() => allow_clip = true,
+            "--allow-write" if inline.is_none() => allow_write = true,
             "--vault" | "--workspace" => {
                 let value = inline
                     .or_else(|| it.next().cloned())
@@ -48,7 +51,9 @@ pub fn run(args: &[String], cwd: &Path, app_data: &Path) -> Result<(), CliError>
         }
     }
     let roots = select_roots(&vaults, workspace.as_deref(), cwd, app_data)?;
-    let server = open_roots(&roots, app_data)?.allow_clip(allow_clip)?;
+    let server = open_roots(&roots, app_data)?
+        .allow_clip(allow_clip)?
+        .allow_write(allow_write);
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -93,17 +98,17 @@ pub fn open_roots(roots: &[WorkspaceRoot], app_data: &Path) -> Result<VaultServe
     })
 }
 
-struct McpRoot {
-    name: String,
-    path: PathBuf,
-    conn: Mutex<Connection>,
+pub(crate) struct McpRoot {
+    pub(crate) name: String,
+    pub(crate) path: PathBuf,
+    pub(crate) conn: Mutex<Connection>,
 }
 
 #[derive(Clone)]
 pub struct VaultServer {
     roots: Vec<Arc<McpRoot>>,
     app_data: PathBuf,
-    tool_router: ToolRouter<VaultServer>,
+    pub(crate) tool_router: ToolRouter<VaultServer>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -173,7 +178,7 @@ impl VaultServer {
     }
 
     /// The root a tool works on: the named one, else the only one.
-    fn pick(&self, name: Option<&str>) -> Result<&Arc<McpRoot>, String> {
+    pub(crate) fn pick(&self, name: Option<&str>) -> Result<&Arc<McpRoot>, String> {
         match (name, self.roots.as_slice()) {
             (Some(n), roots) => roots
                 .iter()

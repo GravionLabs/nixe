@@ -68,6 +68,8 @@ mod logging;
 #[cfg(desktop)]
 pub mod mcp;
 #[cfg(desktop)]
+mod mcp_write;
+#[cfg(desktop)]
 mod menu;
 #[cfg(desktop)]
 mod native_host;
