@@ -1,0 +1,44 @@
+/** The rows of the settings page that have a component of their own; independent of any registry. */
+
+/** The keyboard shortcut of a command: recorded, changed, removed and reset. */
+export interface ShortcutSetting {
+  id: string;
+  label: string;
+  commandId: string;
+}
+
+/** The access token for GitHub: saved, replaced or deleted; it is never read back. */
+export interface GitTokenSetting {
+  id: string;
+  stored: () => boolean;
+  /** Set while a running sync waits for a token. */
+  prompt: () => "required" | "failed" | null;
+  save: (token: string) => Promise<void>;
+  remove: () => Promise<void>;
+  cancelPrompt: () => void;
+  /** Sign-in through the GitHub CLI; absent when the app has no Git. */
+  gh?: {
+    available: () => boolean;
+    /** The one-time code of a running web login. */
+    code: () => string | null;
+    busy: () => boolean;
+    error: () => string;
+    /** The result of the last sign-in, for a few seconds. */
+    notice: () => string;
+    /** Hosts to sign in to: github.com and the configured Enterprise host. */
+    hosts: () => string[];
+    signIn: (host: string) => Promise<void>;
+    cancel: () => Promise<void>;
+  };
+}
+
+/** The own location variables of the device (#495): listed, added, edited and removed. */
+export interface LocationsSetting {
+  id: string;
+  variables: () => readonly { name: string; path: string }[];
+  /** Saves `name` as `path`; `previous` is the name of an edited row. Rejects with the reason. */
+  save: (name: string, path: string, previous: string | null) => Promise<void>;
+  remove: (name: string) => Promise<void>;
+  /** The built-in names, which an own variable cannot take. */
+  reserved: readonly string[];
+}

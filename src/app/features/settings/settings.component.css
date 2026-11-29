@@ -151,93 +151,8 @@ hx-fieldset {
   height: 34px;
 }
 
-/* Key chips of the shortcuts. */
-.key {
-  min-width: 90px;
-  justify-content: center;
-}
-
-span.key {
-  padding: 3px var(--h-space-2);
-  border: 1px solid var(--h-content-border-color);
-  border-radius: 4px;
-  text-align: center;
-}
-
-.actions {
-  display: flex;
-  gap: 6px;
-}
-
-.hint,
-.conflict {
-  font-size: var(--h-font-size-xs);
-  color: var(--h-text-muted-color);
-}
-
-.conflict {
-  max-width: 260px;
-  color: var(--nixe-danger-color);
-  text-align: right;
-}
-
 .readonly {
   text-align: right;
-}
-
-/* Right-aligned in the control column, like the controls of the other rows (#722). */
-.token {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--h-space-2);
-  width: 100%;
-  max-width: var(--settings-control-width);
-  min-width: 0;
-  text-align: right;
-}
-
-.token > * {
-  max-width: 100%;
-  box-sizing: border-box;
-}
-
-.token-state {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: flex-end;
-  gap: var(--h-space-1) var(--h-space-3);
-}
-
-.token-signin {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--h-space-2);
-}
-
-.token .actions {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
-.token-manual {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
-  width: 100%;
-}
-
-.token-manual > .grow {
-  flex: 1 1 120px;
-  min-width: 0;
-}
-
-.token .notice {
-  margin: 0;
-  overflow-wrap: anywhere;
 }
 
 .source {
@@ -249,60 +164,6 @@ span.key {
 .empty {
   padding: var(--h-space-3) 0;
   color: var(--h-text-muted-color);
-}
-
-.locations {
-  display: flex;
-  flex-direction: column;
-  gap: var(--h-space-2);
-  width: 100%;
-  max-width: 420px;
-  min-width: 0;
-}
-
-.locations ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.locations li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 2px var(--h-space-2);
-  padding: 2px 0;
-}
-
-/* The text of a row starts at its top (#722); the taller buttons are raised to the same line. */
-.locations li .actions {
-  margin-top: calc(-1 * var(--h-space-1));
-}
-
-.locations li:first-child {
-  padding-top: 0;
-}
-
-.loc-name {
-  font-weight: 600;
-}
-
-.loc-path {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  opacity: 0.8;
-}
-
-.loc-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.loc-form > .grow {
-  flex: 1 1 120px;
-  min-width: 0;
 }
 
 /* Too narrow for two columns: the control goes below its label, the hint below the control. */
@@ -324,20 +185,5 @@ span.key {
   .row ::ng-deep > .hx-field-control,
   .control {
     align-items: flex-start;
-  }
-
-  .token,
-  .token .readonly {
-    text-align: left;
-  }
-
-  .token-signin {
-    align-items: flex-start;
-  }
-
-  .token-state,
-  .token-manual,
-  .token .actions {
-    justify-content: flex-start;
   }
 }

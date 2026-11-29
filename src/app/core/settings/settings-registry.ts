@@ -1,5 +1,7 @@
 import { Injectable, computed, signal } from "@angular/core";
 
+import type { GitTokenSetting, LocationsSetting, ShortcutSetting } from "./setting-rows";
+
 interface SettingBase {
   id: string;
   label: string;
@@ -20,42 +22,10 @@ export type SettingItem = SettingBase &
       }
     | { kind: "text"; placeholder?: string; get: () => string; set: (value: string) => void }
     | { kind: "number"; min: number; max: number; get: () => number; set: (value: number) => void }
-    /** The keyboard shortcut of a command; the page records, changes, removes and resets it. */
-    | { kind: "shortcut"; commandId: string }
-    /** The access token for GitHub: saved, replaced or deleted; it is never read back. */
-    | {
-        kind: "token";
-        stored: () => boolean;
-        /** Set while a running sync waits for a token. */
-        prompt: () => "required" | "failed" | null;
-        save: (token: string) => Promise<void>;
-        remove: () => Promise<void>;
-        cancelPrompt: () => void;
-        /** Sign-in through the GitHub CLI; absent when the app has no Git. */
-        gh?: {
-          available: () => boolean;
-          /** The one-time code of a running web login. */
-          code: () => string | null;
-          busy: () => boolean;
-          error: () => string;
-          /** The result of the last sign-in, for a few seconds. */
-          notice: () => string;
-          /** Hosts to sign in to: github.com and the configured Enterprise host. */
-          hosts: () => string[];
-          signIn: (host: string) => Promise<void>;
-          cancel: () => Promise<void>;
-        };
-      }
-    /** The own location variables of the device (#495): listed, added, edited and removed. */
-    | {
-        kind: "locations";
-        variables: () => readonly { name: string; path: string }[];
-        /** Saves `name` as `path`; `previous` is the name of an edited row. Rejects with the reason. */
-        save: (name: string, path: string, previous: string | null) => Promise<void>;
-        remove: (name: string) => Promise<void>;
-        /** The built-in names, which an own variable cannot take. */
-        reserved: readonly string[];
-      }
+    /** The rows with a component of their own, see `setting-rows.ts`. */
+    | ({ kind: "shortcut" } & ShortcutSetting)
+    | ({ kind: "token" } & GitTokenSetting)
+    | ({ kind: "locations" } & LocationsSetting)
     /** A button that runs `run` (#445); it is shown only while `available` is true. */
     | { kind: "action"; buttonLabel: string; run: () => void }
     /** A value the app only shows: from `.obsidian/` (with its file as `source`) (or from the app). */
