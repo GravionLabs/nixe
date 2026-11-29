@@ -16,6 +16,7 @@ export interface VaultState {
   panelWidth?: number;
   /** The table of contents of a book: its width in px and whether it is shown. */
   epubTocWidth?: number;
+  linksNavWidth?: number;
   epubTocVisible?: boolean;
   /** The tabs and the split; absent in states stored before tabs existed. */
   layout?: LayoutState;
@@ -63,6 +64,8 @@ export function sanitizeStates(value: unknown): VaultStates {
     };
     if (typeof s["panelWidth"] === "number")
       out[path].panelWidth = sanitizePanelWidth(s["panelWidth"]);
+    if (typeof s["linksNavWidth"] === "number")
+      out[path].linksNavWidth = sanitizeTocWidth(s["linksNavWidth"]);
     if (typeof s["epubTocWidth"] === "number")
       out[path].epubTocWidth = sanitizeTocWidth(s["epubTocWidth"]);
     if (typeof s["epubTocVisible"] === "boolean") out[path].epubTocVisible = s["epubTocVisible"];

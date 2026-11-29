@@ -56,6 +56,7 @@ export class WorkspaceService {
       this.tabs.focusedId();
       // So is the table of contents of a book, which no tab change follows.
       this.settings.epubTocWidth();
+      this.settings.linksNavWidth();
       this.settings.epubTocVisible();
       // Closing every note stores the empty layout too, so the old tabs do not come back.
       if (root && !this.opening && (note === null || note.startsWith(`${root}/`))) {
@@ -192,6 +193,7 @@ export class WorkspaceService {
       this.settings.outlineVisible.set(state.outline);
       this.settings.panelWidth.set(state.panelWidth ?? DEFAULT_PANEL_WIDTH);
       this.settings.epubTocWidth.set(state.epubTocWidth ?? DEFAULT_TOC_WIDTH);
+      this.settings.linksNavWidth.set(state.linksNavWidth ?? DEFAULT_TOC_WIDTH);
       this.settings.epubTocVisible.set(state.epubTocVisible ?? true);
     }
 
@@ -250,6 +252,7 @@ export class WorkspaceService {
       outline: this.settings.outlineVisible(),
       panelWidth: this.settings.panelWidth(),
       epubTocWidth: this.settings.epubTocWidth(),
+      linksNavWidth: this.settings.linksNavWidth(),
       epubTocVisible: this.settings.epubTocVisible(),
       layout,
     });

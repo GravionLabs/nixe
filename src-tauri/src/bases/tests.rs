@@ -2051,7 +2051,8 @@ fn the_base_of_the_links_view_lists_the_link_notes() {
             "tags",
             "saved",
             "status",
-            "url"
+            "url",
+            "description"
         ]
     );
     // The newest first; no other note of the vault.
@@ -2067,6 +2068,13 @@ fn the_base_of_the_links_view_lists_the_link_notes() {
     assert_eq!(
         article.cells[6],
         cell("text", json!("https://example.com/articles/vault-first"))
+    );
+    assert_eq!(
+        article.cells[7],
+        cell(
+            "text",
+            json!("A short article about keeping notes as plain files.")
+        )
     );
     assert_eq!(
         article.cover,

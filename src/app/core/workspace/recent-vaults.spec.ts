@@ -84,12 +84,13 @@ describe("panelWidth in a vault state", () => {
 describe("the table of contents in a vault state", () => {
   it("keeps the width within its limits and the visibility, and ignores other types", () => {
     const out = sanitizeStates({
-      "/a": { epubTocWidth: 300, epubTocVisible: false },
+      "/a": { epubTocWidth: 300, epubTocVisible: false, linksNavWidth: 5000 },
       "/b": { epubTocWidth: 5, epubTocVisible: "no" },
       "/c": { epubTocWidth: "x" },
     });
 
     expect(out["/a"]).toMatchObject({ epubTocWidth: 300, epubTocVisible: false });
+    expect(out["/a"]!.linksNavWidth).toBe(480);
     expect(out["/b"]!.epubTocWidth).toBe(140);
     expect(out["/b"]!.epubTocVisible).toBeUndefined();
     expect(out["/c"]!.epubTocWidth).toBeUndefined();

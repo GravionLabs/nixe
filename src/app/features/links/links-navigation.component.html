@@ -1,0 +1,76 @@
+<input
+  hx-input
+  type="search"
+  class="search"
+  placeholder="Search for Links"
+  aria-label="Search for Links"
+  [value]="view.search()"
+  (input)="view.find($any($event.target).value)"
+  (keydown.enter)="enter($event)"
+/>
+<hx-list>
+  @for (page of pages; track page.id) {
+    <button
+      hx-list-row
+      type="button"
+      class="page"
+      [current]="isPage(page.id) ? 'page' : false"
+      (click)="view.open(page.id)"
+    >
+      <span class="hx-list-row-label">{{ page.label }}</span>
+    </button>
+  }
+  <h2 class="section">Collections</h2>
+  @for (row of collections; track row.path) {
+    <div class="folder">
+      @if (row.hasChildren) {
+        <button
+          hx-button
+          variant="text"
+          severity="secondary"
+          size="small"
+          type="button"
+          class="fold"
+          tabindex="-1"
+          [style.margin-left.px]="row.depth * 12"
+          [attr.aria-label]="(view.collapsed().has(row.path) ? 'Expand ' : 'Collapse ') + row.name"
+          (click)="toggle(row)"
+        >
+          {{ view.collapsed().has(row.path) ? "▸" : "▾" }}
+        </button>
+      }
+      <button
+        hx-list-row
+        type="button"
+        class="collection"
+        [style.padding-left.px]="32 + row.depth * 12"
+        [title]="row.path"
+        [current]="view.page() === 'links' && collection === row.path ? 'page' : false"
+        [attr.aria-expanded]="row.hasChildren ? !view.collapsed().has(row.path) : null"
+        (click)="view.openCollection(row.path)"
+        (keydown)="key(row, $event)"
+      >
+        <span class="hx-list-row-icon color" aria-hidden="true"></span>
+        <span class="hx-list-row-label">{{ row.name }}</span>
+        <span class="hx-list-row-meta">{{ row.count }}</span>
+      </button>
+    </div>
+  } @empty {
+    <p class="none">No collections</p>
+  }
+  <h2 class="section">Tags</h2>
+  @for (row of tags; track row.tag) {
+    <button
+      hx-list-row
+      type="button"
+      class="tag"
+      [current]="view.page() === 'links' && tag === row.tag ? 'page' : false"
+      (click)="view.openTag(row.tag)"
+    >
+      <span class="hx-list-row-label">{{ row.tag }}</span>
+      <span class="hx-list-row-meta">{{ row.count }}</span>
+    </button>
+  } @empty {
+    <p class="none">No tags</p>
+  }
+</hx-list>

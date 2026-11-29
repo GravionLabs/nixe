@@ -118,6 +118,16 @@ export class DemoVault {
     return entries;
   }
 
+  /** The folders below `path`, relative to it, without the hidden ones. */
+  listFolders(path: string): string[] {
+    const prefix = `${path}/`;
+    return [...this.dirs]
+      .filter((dir) => dir.startsWith(prefix))
+      .map((dir) => dir.slice(prefix.length))
+      .filter((rel) => !rel.split("/").some((part) => part.startsWith(".")))
+      .sort();
+  }
+
   private notePaths(): string[] {
     return this.relativeFiles().filter((p) => p.endsWith(".md"));
   }

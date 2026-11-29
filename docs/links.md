@@ -132,18 +132,39 @@ still succeeds with a warning.
 
 ## Links view
 
-The **Links** button of the activity bar (command "Show links", in a vault) opens a tab with all
-`type: link` notes of the vault, the newest `saved` first. The tab is restored with the layout. The
-list is a [base](bases.md) answered from the index
+The **Links** button of the activity bar (command "Show links", in a vault) opens a tab with the
+`type: link` notes of the vault: a navigation column and, beside it, the page chosen there. The tab
+is restored with the layout. The list is a [base](bases.md) answered from the index
 (`src/app/features/links/links-base.json`), so it follows changes in the vault.
 
-- **Unread** (the default) is the inbox: every link whose `status` is not `read`. **All** shows
-  every link and adds the status filter.
+### Navigation column
+
+The column is resized at its right edge like the table of contents of a book (drag it, or the arrow
+keys, Home and End on the separator; 140 to 480 px, default 220, kept per vault as `linksNavWidth`).
+
+- **Search for Links** filters the Links page by title, URL, description and tags as you type; every
+  word must be found. It adds to the status and to a chosen collection or tag. **Enter** searches the
+  same words in the [vault search](frontend/README.md), which reads the text of the notes and so the
+  reader text.
+- **Dashboard** (the default), **Links** and **Pinned** are the pages; Links shows every collection
+  and tag. The Dashboard only names the number of links so far, and Pinned lists nothing yet.
+- **Collections:** every sub folder of the links folder as a tree, also an empty one, without hidden
+  folders such as `.archive` (command `list_folders`). Each has the default color and the number of
+  links in it and its sub folders. The button before a collection, or Left and Right on its row,
+  collapses and expands it. A link note outside the links folder is in no collection.
+- **Tags:** every tag of the link notes, without regard to case, with the number of links that have
+  it.
+- A click on a collection or a tag shows the Links page filtered by it, and the title of the page
+  names the filter. The chosen entry is marked.
+- The entries are one list: Up, Down, Home and End move through it, Enter opens the entry.
+
+### Links page
+
+- The header has the status filter **Unread** (the default, the inbox: every link whose `status` is
+  not `read`), **Read** and **All**; the sort by **Saved** (the default, newest first), **Title** or
+  **Site**, **Ascending** or **Descending**; and the layout.
 - **Cards** show the image, title, site and tags; the **table** has the columns title, site, tags,
   saved and status.
-- **Collection** is the folder below the links folder, with its sub folders; for a link note outside
-  the links folder it is its folder in the vault. **Tag** is one of the `tags` of the links,
-  without regard to case.
 - **Mark read** / **Mark unread** writes `status` into the frontmatter of the note, like a
   [cell of a base](bases.md#editing-cells).
 - A click on a link opens its note in a tab. Ctrl+click (Cmd+click on macOS) opens its `url` in the

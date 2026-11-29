@@ -60,6 +60,8 @@ export interface StoredSettings {
   panelWidth: number;
   /** Width of the table of contents of a book, in px; kept per vault like `panelWidth`. */
   epubTocWidth: number;
+  /** Width of the navigation column of the Links view, in px; kept per vault. */
+  linksNavWidth: number;
   /** The table of contents of a book is shown; kept per vault. */
   epubTocVisible: boolean;
   linkPreview: LinkPreviewMode;
@@ -153,6 +155,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   outline: false,
   panelWidth: DEFAULT_PANEL_WIDTH,
   epubTocWidth: DEFAULT_TOC_WIDTH,
+  linksNavWidth: DEFAULT_TOC_WIDTH,
   epubTocVisible: true,
   linkPreview: "modifier",
   lastFolder: null,
@@ -232,6 +235,7 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
     outline: o["outline"] === true,
     panelWidth: sanitizePanelWidth(o["panelWidth"]),
     epubTocWidth: sanitizeTocWidth(o["epubTocWidth"]),
+    linksNavWidth: sanitizeTocWidth(o["linksNavWidth"]),
     epubTocVisible: o["epubTocVisible"] !== false,
     linkPreview: sanitizeMode(o["linkPreview"]),
     lastFolder: typeof o["lastFolder"] === "string" ? o["lastFolder"] : null,

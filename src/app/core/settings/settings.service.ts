@@ -58,6 +58,8 @@ export class SettingsService {
   /** Width and visibility of the table of contents of a book; kept per vault (#626). */
   readonly epubTocWidth = signal<number>(this.stored.epubTocWidth);
   readonly epubTocVisible = signal<boolean>(this.stored.epubTocVisible);
+  /** Width of the navigation column of the Links view; kept per vault. */
+  readonly linksNavWidth = signal<number>(this.stored.linksNavWidth);
   /**
    * The tab of the right panel. The panel is open when `outlineVisible` or `backlinksVisible` is
    * set; they are stored per vault, so the open tab survives a restart. Both set (an old
@@ -211,6 +213,7 @@ export class SettingsService {
       outline: this.outlineVisible(),
       panelWidth: this.panelWidth(),
       epubTocWidth: this.epubTocWidth(),
+      linksNavWidth: this.linksNavWidth(),
       epubTocVisible: this.epubTocVisible(),
       linkPreview: this.linkPreview(),
       lastFolder: this.lastFolder(),
@@ -273,6 +276,7 @@ export class SettingsService {
     this.outlineVisible.set(s.outline);
     this.panelWidth.set(s.panelWidth);
     this.epubTocWidth.set(s.epubTocWidth);
+    this.linksNavWidth.set(s.linksNavWidth);
     this.epubTocVisible.set(s.epubTocVisible);
     this.linkPreview.set(s.linkPreview);
     this.lastFolder.set(s.lastFolder);

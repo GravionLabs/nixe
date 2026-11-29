@@ -720,6 +720,8 @@ export const backend = {
     invoke<DirEntry[]>("list_dir", { path, ...filter }),
   findWikiRoot: (path: string) => invoke<string>("find_wiki_root", { path }),
   findVaultRoot: (path: string) => invoke<string>("find_vault_root", { path }),
+  /** The sub folders of `path`, relative to it, without the hidden ones; empty without the folder. */
+  listFolders: (path: string) => invoke<string[]>("list_folders", { path }),
   listVaultFiles: (root: string) => invoke<string[]>("list_vault_files", { root }),
   /** The names of the saved workspaces (app data directory, never the folders). */
   workspaceList: () => invoke<string[]>("workspace_list"),
