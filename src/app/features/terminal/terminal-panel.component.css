@@ -47,6 +47,20 @@
   background: var(--h-surface-hover);
 }
 
+/* The hide button sits at the right end of the tab row. */
+.panel-hide {
+  margin-inline-start: auto;
+}
+
+.panel-hide svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
 .screens {
   position: relative;
   flex: 1;

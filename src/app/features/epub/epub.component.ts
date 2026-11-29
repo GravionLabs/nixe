@@ -1,5 +1,5 @@
 import type { OnDestroy } from "@angular/core";
-import { HxButton, HxList, HxListRow, HxTooltip } from "@gravionlabs/helix-ui";
+import { HxButton, HxList, HxListRow, HxToggleButton, HxTooltip } from "@gravionlabs/helix-ui";
 import {
   Component,
   ElementRef,
@@ -24,7 +24,7 @@ import {
 import { EpubService } from "../../core/epub/epub.service";
 import { clampTocWidth } from "../../core/panel/panel-width";
 import { SettingsService } from "../../core/settings/settings.service";
-import { CURRENT_TAB } from "../../core/tabs/tabs.service";
+import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { EmptyStateComponent } from "../../shared/panel/empty-state.component";
 import { PanelResizerComponent } from "../panel-resizer/panel-resizer.component";
 
@@ -38,14 +38,29 @@ const PREV_KEYS = new Set(["ArrowLeft", "ArrowUp", "PageUp"]);
  */
 @Component({
   selector: "app-epub",
-  imports: [EmptyStateComponent, HxButton, HxList, HxListRow, HxTooltip, PanelResizerComponent],
+  imports: [
+    EmptyStateComponent,
+    HxButton,
+    HxList,
+    HxListRow,
+    HxToggleButton,
+    HxTooltip,
+    PanelResizerComponent,
+  ],
   templateUrl: "./epub.component.html",
   styleUrls: ["../../shared/panel/tree-list.css", "./epub.component.css"],
+  host: {
+    "(keydown)": "onKey($event)",
+    "(window:blur)": "reclaimFocus()",
+  },
 })
 export class EpubComponent implements OnDestroy {
   private readonly tab = inject(CURRENT_TAB);
   protected readonly epub = inject(EpubService);
   protected readonly settings = inject(SettingsService);
+  private readonly tabs = inject(TabsService);
+  /** True while this is the shown tab of the focused pane. */
+  private readonly active = computed(() => this.tabs.activeTab() === this.tab);
 
   protected readonly book = this.tab.epub;
   private readonly toc = computed(() => tocTree(this.book()?.book.toc));
@@ -59,8 +74,15 @@ export class EpubComponent implements OnDestroy {
     const path = this.path();
     return path.slice(0, -1).find((id) => this.folded().has(id)) ?? path.at(-1) ?? null;
   });
-  /** The label of that entry, for the header; empty when no entry holds it. */
+  /** The label of that entry, for the header and the progress line; empty when no entry holds it. */
   protected readonly chapter = signal("");
+  /** The share of the book that is read, 0 to 1; null before the first position. */
+  private readonly fraction = signal<number | null>(null);
+  /** That share in percent, for the progress line; empty while it is unknown. */
+  protected readonly percent = computed(() => {
+    const fraction = this.fraction();
+    return fraction === null ? "" : `${Math.round(fraction * 100)} %`;
+  });
   protected readonly error = signal<string | null>(null);
   /** The width of the reader, which limits the table of contents; 0 until it is laid out. */
   protected readonly readerWidth = signal(0);
@@ -95,6 +117,14 @@ export class EpubComponent implements OnDestroy {
           this.generation++;
           this.unmount();
         }
+      });
+    });
+    // A tab that becomes active takes the keys, unless the focus is inside it already (a click or
+    // the Tab key into the other pane of a split).
+    afterRenderEffect(() => {
+      if (!this.active()) return;
+      untracked(() => {
+        if (!this.host.nativeElement.contains(document.activeElement)) this.focusReader();
       });
     });
     // A new chapter is brought into view, and the current one when the list is shown again;
@@ -208,6 +238,7 @@ export class EpubComponent implements OnDestroy {
 
   protected go(href: string): void {
     this.view?.goTo(href).catch(() => undefined);
+    this.focusReader();
   }
 
   protected next(): void {
@@ -218,12 +249,36 @@ export class EpubComponent implements OnDestroy {
     this.view?.prev().catch(() => undefined);
   }
 
+  /**
+   * A chapter frame that takes the focus gives it back to the reader: WebKit delivers no events to
+   * a frame without `allow-scripts` (bug 218086), so its keys would be lost. Runs when the app
+   * window loses the focus and when the reader does: WebKit blurs only the reader at a further
+   * click into the text, and the page shows no focused element then.
+   */
+  protected reclaimFocus(): void {
+    // The focused element is set after the event.
+    setTimeout(() => {
+      // foliate-js keeps the frames in closed shadow roots: the page sees the `<foliate-view>`.
+      const stage = this.host.nativeElement.querySelector(".stage");
+      const focused = document.activeElement;
+      const inBook = focused !== stage && stage?.contains(focused);
+      if (inBook || (focused === document.body && this.active())) this.focusReader();
+    });
+  }
+
+  private focusReader(): void {
+    this.host.nativeElement.querySelector<HTMLElement>(".reader")?.focus({ preventScroll: true });
+  }
+
   /** Space, Page up/down and the arrow keys turn the page; keys typed into a control are left alone. */
   protected onKey(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
     // Space on a button or a link activates it.
     const target = event.target;
-    if (event.key === " " && target instanceof HTMLElement && target.closest("button, a")) return;
+    if (target instanceof HTMLElement) {
+      if (target.closest("input, textarea, select, [contenteditable]")) return;
+      if (event.key === " " && target.closest("button, a")) return;
+    }
     const forward = NEXT_KEYS.has(event.key) && !(event.key === " " && event.shiftKey);
     const back = PREV_KEYS.has(event.key) || (event.key === " " && event.shiftKey);
     if (!forward && !back) return;
@@ -246,6 +301,7 @@ export class EpubComponent implements OnDestroy {
         const detail = (event as CustomEvent<FoliateRelocate>).detail;
         this.locate(detail.tocItem);
         this.chapter.set(detail.tocItem?.label?.trim() ?? "");
+        this.fraction.set(Number.isFinite(detail.fraction) ? detail.fraction! : null);
         if (detail.cfi) this.cfi = detail.cfi;
         // The relocation that restores the saved position writes nothing.
         if (!detail.cfi) return;
@@ -273,6 +329,7 @@ export class EpubComponent implements OnDestroy {
       if (run !== this.generation) return;
       saved = last;
       await view.init({ lastLocation: last, showTextStart: last === null });
+      if (run === this.generation && this.active()) this.focusReader();
     } catch (err) {
       if (run === this.generation) this.error.set(String(err instanceof Error ? err.message : err));
     }
@@ -297,5 +354,6 @@ export class EpubComponent implements OnDestroy {
     this.path.set([]);
     this.folded.set(new Set());
     this.chapter.set("");
+    this.fraction.set(null);
   }
 }

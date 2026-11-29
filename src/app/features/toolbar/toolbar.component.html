@@ -163,4 +163,24 @@
       />
     </svg>
   </button>
+  @if (terminal.available()) {
+    <button
+      hx-button
+      slot="end"
+      type="button"
+      class="terminal-toggle"
+      [variant]="terminal.open() ? 'outlined' : 'text'"
+      severity="secondary"
+      size="small"
+      iconOnly
+      [attr.aria-pressed]="terminal.open()"
+      (click)="run('toggle-terminal')"
+      hx-tooltip="Toggle terminal"
+      [hxTooltipShortcut]="shortcuts.keys('toggle-terminal')"
+      [attr.aria-keyshortcuts]="shortcuts.aria('toggle-terminal')"
+      aria-label="Toggle terminal"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l5 5-5 5M12 18h8" /></svg>
+    </button>
+  }
 </hx-app-toolbar>

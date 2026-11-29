@@ -106,6 +106,18 @@ export function shortcutKeys(shortcut: string, mac: boolean): string[] {
   return shortcut.split("+").map((p) => (mac ? MAC_SYMBOLS : OTHER_NAMES)[p.toLowerCase()] ?? p);
 }
 
+const ARIA_NAMES: Record<string, string> = { ctrl: "Control", shift: "Shift", alt: "Alt" };
+
+/** A shortcut as the value of `aria-keyshortcuts`: `Meta+Shift+F` on macOS, `Control+Shift+F` elsewhere. */
+export function ariaShortcut(shortcut: string, mac: boolean): string | null {
+  if (!shortcut) return null;
+  const names: Record<string, string> = { ...ARIA_NAMES, mod: mac ? "Meta" : "Control" };
+  return shortcut
+    .split("+")
+    .map((p) => names[p.toLowerCase()] ?? p)
+    .join("+");
+}
+
 /** Every action of the app by id: menu, shortcuts and the palette all run commands from here. */
 @Injectable({ providedIn: "root" })
 export class CommandRegistry {

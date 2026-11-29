@@ -11,8 +11,11 @@ import {
 } from "@angular/core";
 import { HxButton, HxTooltip } from "@gravionlabs/helix-ui";
 import { FitAddon } from "@xterm/addon-fit";
+import { Unicode11Addon } from "@xterm/addon-unicode11";
+import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 
+import { ShortcutService } from "../../core/commands/shortcut.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { TerminalBackend } from "../../core/terminal/terminal-backend";
 import {
@@ -21,6 +24,7 @@ import {
   heightAfterKey,
   maxTerminalHeight,
 } from "../../core/terminal/terminal-height";
+import { terminalLook } from "../../core/terminal/terminal-look";
 import { TERMINAL_PRESETS } from "../../core/terminal/terminal-presets";
 import { TerminalService } from "../../core/terminal/terminal.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
@@ -55,6 +59,7 @@ interface Run {
 })
 export class TerminalPanelComponent {
   protected readonly terminal = inject(TerminalService);
+  protected readonly shortcuts = inject(ShortcutService);
   private readonly settings = inject(SettingsService);
   private readonly workspace = inject(WorkspaceService);
   private readonly backend = inject(TerminalBackend);
@@ -74,6 +79,8 @@ export class TerminalPanelComponent {
   private readonly runs = new Map<number, Run>();
   private readonly ready = signal(false);
   private observer: ResizeObserver | null = null;
+  private lookObserver: MutationObserver | null = null;
+  private look = terminalLook();
   private drag: { y: number; height: number } | null = null;
   private root: string | null = null;
 
@@ -81,8 +88,10 @@ export class TerminalPanelComponent {
     afterNextRender(() => {
       if (typeof ResizeObserver !== "undefined") {
         this.observer = new ResizeObserver(() => this.refit());
-        this.observer.observe(this.host.nativeElement);
+        // The area of the terminals, not the panel: the tab strip takes its height from it.
+        this.observer.observe(this.screens.nativeElement);
       }
+      this.watchLook();
       this.ready.set(true);
     });
 
@@ -110,6 +119,7 @@ export class TerminalPanelComponent {
 
     inject(DestroyRef).onDestroy(() => {
       this.observer?.disconnect();
+      this.lookObserver?.disconnect();
       for (const key of this.runs.keys()) this.dispose(key);
     });
   }
@@ -134,25 +144,63 @@ export class TerminalPanelComponent {
     if (run.session === null && !run.starting) void this.start(run);
   }
 
+  /**
+   * Follows the variables of the look: the scheme is the class `.app-dark` on `<html>`, themes,
+   * snippets and the font setting are `<style>` elements in `<head>` (`AppearanceService`).
+   */
+  private watchLook(): void {
+    this.lookObserver = new MutationObserver(() => this.applyLook());
+    this.lookObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class", "style"],
+    });
+    this.lookObserver.observe(document.head, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    this.applyLook(); // what changed before the observer ran
+  }
+
+  /** Gives the open terminals the current font and colors; a new font changes the cells, so refit. */
+  private applyLook(): void {
+    const look = terminalLook();
+    if (JSON.stringify(look) === JSON.stringify(this.look)) return;
+    this.look = look;
+    for (const run of this.runs.values()) Object.assign(run.term.options, look);
+    this.refit(); // the hidden tabs are fitted when they are shown
+  }
+
   private create(key: number): void {
     const el = document.createElement("div");
     // Created outside the template, so the component styles do not reach it.
-    el.style.cssText = "height:100%;padding:4px 8px;box-sizing:border-box";
+    el.style.cssText =
+      "height:100%;padding:4px 8px;box-sizing:border-box;background:var(--nixe-term-bg)";
     el.setAttribute("role", "region");
     el.setAttribute(
       "aria-label",
       this.terminal.tabs().find((t) => t.key === key)?.title ?? "Terminal",
     );
+    // xterm opens in an element without padding: FitAddon counts the padding of that parent as
+    // room for cells.
+    const body = document.createElement("div");
+    body.style.cssText = "height:100%;overflow:hidden";
+    el.append(body);
     this.screens.nativeElement.append(el);
     const term = new Terminal({
       cursorBlink: true,
-      fontFamily: "var(--nixe-font-mono)",
       fontSize: 13,
       scrollback: 5000,
+      allowProposedApi: true, // `term.unicode`
+      ...this.look,
     });
+    // Unicode 11 widths, as the agent CLIs count them: emoji and many symbols take two cells.
+    term.loadAddon(new Unicode11Addon());
+    term.unicode.activeVersion = "11";
     const fit = new FitAddon();
     term.loadAddon(fit);
-    term.open(el);
+    term.open(body);
+    this.useWebgl(term);
     const run: Run = {
       key,
       el,
@@ -169,6 +217,24 @@ export class TerminalPanelComponent {
         void this.backend.resize(run.session, rows, cols).catch(() => undefined);
     });
     this.runs.set(key, run);
+  }
+
+  /**
+   * The WebGL renderer draws block and box characters itself, so they join. Without WebGL, and after
+   * a lost context, xterm renders with the DOM.
+   */
+  private useWebgl(term: Terminal): void {
+    let addon: WebglAddon | undefined;
+    try {
+      const webgl = (addon = new WebglAddon());
+      webgl.onContextLoss(() => {
+        webgl.dispose();
+        this.refit(); // the DOM renderer has cells of another size
+      });
+      term.loadAddon(webgl);
+    } catch {
+      addon?.dispose();
+    }
   }
 
   private refit(): void {

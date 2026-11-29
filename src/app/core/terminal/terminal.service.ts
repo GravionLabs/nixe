@@ -37,14 +37,12 @@ export class TerminalService {
   readonly supported = getHxPlatformKind(getHxPlatform()) !== "mobile";
   /** A message for the toast; the app clears it. */
   readonly notice = signal<string | null>(null);
-  /** The panel is shown: enabled, wanted and a vault is open. */
-  readonly open = computed(
-    () =>
-      this.supported &&
-      this.settings.terminalEnabled() &&
-      this.settings.terminalVisible() &&
-      this.workspace.vaultRoot() !== null,
+  /** The panel exists: supported, enabled and a vault is open. Its buttons are shown only then. */
+  readonly available = computed(
+    () => this.supported && this.settings.terminalEnabled() && this.workspace.vaultRoot() !== null,
   );
+  /** The panel is shown: available and wanted. */
+  readonly open = computed(() => this.available() && this.settings.terminalVisible());
 
   /** The tabs of the panel, in order. */
   readonly tabs = signal<readonly TerminalTab[]>([]);
@@ -103,6 +101,11 @@ export class TerminalService {
     void this.offerEnable().then((ok) => {
       if (ok) this.settings.terminalVisible.set(true);
     });
+  }
+
+  /** Hides the panel; the tabs and their sessions live on. */
+  hide(): void {
+    this.settings.terminalVisible.set(false);
   }
 
   /** Opens a tab with its own session and shows it, also the panel. While the terminal is off it offers to enable it first. */

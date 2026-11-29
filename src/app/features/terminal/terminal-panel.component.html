@@ -73,6 +73,22 @@
       {{ preset.title }}
     </button>
   }
+  <button
+    hx-button
+    type="button"
+    class="panel-hide"
+    variant="text"
+    severity="secondary"
+    size="small"
+    iconOnly
+    aria-label="Hide terminal"
+    hx-tooltip="Hide terminal"
+    [hxTooltipShortcut]="shortcuts.keys('toggle-terminal')"
+    [attr.aria-keyshortcuts]="shortcuts.aria('toggle-terminal')"
+    (click)="terminal.hide()"
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+  </button>
 </div>
 <div class="screens" #screens></div>
 @if (terminal.tabs().length === 0) {

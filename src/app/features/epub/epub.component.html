@@ -1,22 +1,17 @@
 @if (book(); as b) {
   <header class="head">
-    <button
-      hx-button
-      type="button"
+    <hx-toggle-button
       class="toc-toggle"
-      [variant]="settings.epubTocVisible() ? 'outlined' : 'text'"
-      [severity]="settings.epubTocVisible() ? 'primary' : 'secondary'"
       size="small"
-      iconOnly
+      onIcon="nixe-icon-toc"
+      offIcon="nixe-icon-toc"
+      onLabel=""
+      offLabel=""
       hx-tooltip="Table of contents"
-      aria-label="Table of contents"
-      [attr.aria-pressed]="settings.epubTocVisible()"
-      (click)="toggleToc()"
-    >
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />
-      </svg>
-    </button>
+      ariaLabel="Table of contents"
+      [value]="settings.epubTocVisible()"
+      (valueChange)="toggleToc()"
+    />
     <h1 class="title" [hx-tooltip]="b.title" hxTooltipWhenTruncated>{{ b.title }}</h1>
     <div class="current">
       @if (chapter(); as label) {
@@ -116,34 +111,52 @@
         (widthChange)="settings.epubTocWidth.set($event)"
       />
     }
-    <div class="reader" tabindex="0" aria-label="Book" (keydown)="onKey($event)">
+    <div class="reader" tabindex="0" aria-label="Book" (blur)="reclaimFocus()">
       @if (error(); as message) {
         <p class="error" role="alert">{{ message }}</p>
       }
-      <div class="stage" #stage></div>
-      <div class="pager">
-        <button
-          hx-button
-          variant="outlined"
-          severity="secondary"
-          size="small"
-          type="button"
-          class="prev"
-          (click)="prev()"
-        >
-          Previous page
-        </button>
-        <button
-          hx-button
-          variant="outlined"
-          severity="secondary"
-          size="small"
-          type="button"
-          class="next"
-          (click)="next()"
-        >
-          Next page
-        </button>
+      <div class="page">
+        @if (epub.flow() === "paginated") {
+          <button
+            hx-button
+            variant="text"
+            severity="secondary"
+            type="button"
+            iconOnly
+            class="turn prev"
+            hx-tooltip="Previous page"
+            aria-label="Previous page"
+            (click)="prev()"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
+          </button>
+        }
+        <div class="stage" #stage></div>
+        @if (epub.flow() === "paginated") {
+          <button
+            hx-button
+            variant="text"
+            severity="secondary"
+            type="button"
+            iconOnly
+            class="turn next"
+            hx-tooltip="Next page"
+            aria-label="Next page"
+            (click)="next()"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+        }
+      </div>
+      <div class="progress">
+        <span class="progress-chapter">{{ chapter() }}</span>
+        @if (percent(); as value) {
+          <span class="progress-percent">{{ value }}</span>
+        }
       </div>
     </div>
   </div>

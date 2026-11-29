@@ -55,7 +55,6 @@
   flex-shrink: 0;
 }
 
-.toc-toggle svg,
 .modes svg {
   width: 15px;
   height: 15px;
@@ -92,6 +91,22 @@ ul.tree {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  /* Room for the focus ring: the book frame would paint over it. */
+  padding: var(--h-focus-ring-width);
+}
+
+/* The reader takes the focus by itself: its ring is drawn inside, where the pane cuts nothing. */
+.reader:focus-visible {
+  outline-offset: calc(-1 * var(--h-focus-ring-width));
+}
+
+/* The turn zones lie over the edges of the stage. */
+.page {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 
 /* Nothing of the book is painted outside of the stage, and the page behind the app does not show in it. */
@@ -109,11 +124,66 @@ ul.tree {
   height: 100%;
 }
 
-.pager {
+/*
+ * As high as the stage and no wider than the margin foliate-js leaves beside the text. Only the
+ * pointer cursor and the arrow show that it is there.
+ */
+.turn {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  width: var(--h-space-8);
+  cursor: pointer;
+}
+
+.turn.prev {
+  left: 0;
+}
+
+.turn.next {
+  right: 0;
+}
+
+.turn svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+
+.turn:hover svg,
+.turn:focus-visible svg {
+  opacity: 1;
+}
+
+/* Keeps its height without a text, so the book is not laid out again when the first one comes. */
+.progress {
   display: flex;
+  flex-shrink: 0;
   justify-content: space-between;
-  padding: 6px 14px;
+  gap: var(--h-space-3);
+  min-height: 22px;
+  align-items: center;
+  padding: 0 var(--h-space-3);
   border-top: 1px solid var(--h-content-border-color);
+  font-size: var(--h-font-size-xs);
+  color: var(--h-text-muted-color);
+}
+
+.progress-chapter {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.progress-percent {
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
 .error {

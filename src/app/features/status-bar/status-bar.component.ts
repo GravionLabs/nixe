@@ -1,4 +1,4 @@
-import { Component, effect, inject, untracked } from "@angular/core";
+import { Component, ElementRef, afterEveryRender, effect, inject, untracked } from "@angular/core";
 import {
   HxStatusBar,
   HxStatusItem,
@@ -20,11 +20,12 @@ import { GitService } from "../../core/git/git.service";
 import { ReviewService } from "../../core/git/review.service";
 import { SettingsService, ZOOM_MAX, ZOOM_MIN } from "../../core/settings/settings.service";
 import { ShellService } from "../../core/shell/shell.service";
+import { TerminalService } from "../../core/terminal/terminal.service";
 
 /**
- * Bottom bar, always visible on desktop: Git at the start (only in a repository), zoom, version, update
- * state and the shortcuts at the end. Another item is one more `hx-status-item` in a slot; nothing else
- * changes. On iOS the bar is not rendered; the version is on the settings page.
+ * Bottom bar, always visible on desktop: Git at the start (only in a repository), the button of a hidden
+ * terminal, zoom, version, update state and the shortcuts at the end. Another item is one more
+ * `hx-status-item` in a slot; nothing else changes. On iOS the bar is not rendered; the version is on the settings page.
  */
 @Component({
   selector: "app-status-bar",
@@ -47,6 +48,7 @@ export class StatusBarComponent {
   protected readonly editor = inject(EditorService);
   protected readonly doc = inject(DocumentService);
   protected readonly links = inject(BacklinksService);
+  protected readonly terminal = inject(TerminalService);
   protected readonly readingTime = readingTime;
 
   protected readonly zoomMin = ZOOM_MIN;
@@ -54,7 +56,16 @@ export class StatusBarComponent {
   /** The bar is for the desktop shell; iOS has none. */
   protected readonly shown = getHxPlatformKind(getHxPlatform()) !== "mobile";
 
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
   constructor() {
+    // `hx-status-item` renders its button itself and forwards no `aria-keyshortcuts` to it.
+    afterEveryRender(() => {
+      const button = this.host.nativeElement.querySelector(".terminal-show button");
+      const keys = this.shortcuts.aria("toggle-terminal");
+      if (keys) button?.setAttribute("aria-keyshortcuts", keys);
+      else button?.removeAttribute("aria-keyshortcuts");
+    });
     // The links panel reads the lists only while it is mounted; the count in the bar must follow the index too.
     effect(() => {
       this.links.key();

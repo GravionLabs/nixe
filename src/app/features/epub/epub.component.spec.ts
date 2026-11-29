@@ -54,7 +54,7 @@ import type { EpubBook, EpubFlow } from "../../core/epub/epub";
 import { bookCss } from "../../core/epub/epub";
 import { EpubService } from "../../core/epub/epub.service";
 import { SettingsService } from "../../core/settings/settings.service";
-import { CURRENT_TAB } from "../../core/tabs/tabs.service";
+import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import type { Tab } from "../../core/tabs/tabs.service";
 import { EpubComponent } from "./epub.component";
 
@@ -109,6 +109,9 @@ describe("EpubComponent", () => {
   /** The entries that were brought into view, with the options; jsdom does not scroll. */
   const scrolled: unknown[] = [];
 
+  const activeTab = signal<Tab | null>(null);
+  const otherTab = {} as Tab;
+
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
@@ -152,12 +155,14 @@ describe("EpubComponent", () => {
     flushPosition.mockReset();
   });
 
-  async function render(book: EpubBook | null) {
+  async function render(book: EpubBook | null, { active = true } = {}) {
     const tab = { id: 3, epub: signal(book) } as unknown as Tab;
+    activeTab.set(active ? tab : otherTab);
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
         { provide: CURRENT_TAB, useValue: tab },
+        { provide: TabsService, useValue: { activeTab } },
         {
           provide: SettingsService,
           useValue: { dark, zoom, epubTocWidth, epubTocVisible },
@@ -178,7 +183,7 @@ describe("EpubComponent", () => {
           if (view.open.mock.calls.length === 0) throw new Error("the book is not opened yet");
         }));
     await settle(fixture);
-    return { fixture, el: fixture.nativeElement as HTMLElement };
+    return { fixture, el: fixture.nativeElement as HTMLElement, tab };
   }
 
   it("opens the book in the view and shows the first text", async () => {
@@ -614,6 +619,73 @@ describe("EpubComponent", () => {
     expect(view.prev).toHaveBeenCalledTimes(4);
   });
 
+  it("turns the page with a click on the zones at the edges of the stage", async () => {
+    const { el } = await render(await sample());
+    const zones = [...el.querySelectorAll<HTMLButtonElement>(".page .turn")];
+
+    expect(zones.map((z) => z.getAttribute("aria-label"))).toEqual(["Previous page", "Next page"]);
+    for (const zone of zones) {
+      expect(zone.closest(".stage")).toBeNull();
+      expect(zone.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+      expect(zone.textContent?.trim()).toBe("");
+      expect(zone.tabIndex).toBe(0);
+      expect(zone.disabled).toBe(false);
+    }
+    zones[1]!.click();
+    expect([view.prev.mock.calls.length, view.next.mock.calls.length]).toEqual([0, 1]);
+    zones[0]!.click();
+    expect([view.prev.mock.calls.length, view.next.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it("hides the zones in scrolled mode, and keeps the progress line", async () => {
+    const { fixture, el } = await render(await sample());
+
+    flow.set("scrolled");
+    await settle(fixture);
+    expect(el.querySelector(".turn")).toBeNull();
+    expect(el.querySelector(".progress")).not.toBeNull();
+
+    flow.set("paginated");
+    await settle(fixture);
+    expect(el.querySelectorAll(".turn")).toHaveLength(2);
+  });
+
+  it("shows the chapter and the percent of the position and follows page turns", async () => {
+    const { fixture, el } = await render(await sample());
+    const line = () => [...el.querySelectorAll(".progress span")].map((s) => s.textContent?.trim());
+    const turnTo = (fraction: number | undefined, label: string) => {
+      el.querySelector("foliate-view")!.dispatchEvent(
+        new CustomEvent("relocate", {
+          detail: { fraction, tocItem: { href: "OEBPS/chapter-1.xhtml", label } },
+        }),
+      );
+      fixture.detectChanges();
+    };
+    expect(line()).toEqual([""]);
+
+    turnTo(0, "Chapter 1");
+    expect(line()).toEqual(["Chapter 1", "0 %"]);
+    turnTo(0.426, "Chapter 2");
+    expect(line()).toEqual(["Chapter 2", "43 %"]);
+    turnTo(1, "Chapter 2");
+    expect(line()).toEqual(["Chapter 2", "100 %"]);
+    turnTo(undefined, "Chapter 2");
+    expect(line()).toEqual(["Chapter 2"]);
+  });
+
+  it("starts the next book without a percent", async () => {
+    const { fixture, el } = await render(await sample());
+    el.querySelector("foliate-view")!.dispatchEvent(
+      new CustomEvent("relocate", { detail: { fraction: 0.5 } }),
+    );
+    await settle(fixture);
+
+    TestBed.inject(CURRENT_TAB).epub.set(await sample());
+    await settle(fixture);
+
+    expect(el.querySelector(".progress-percent")).toBeNull();
+  });
+
   it("leaves Space to a button that has the focus", async () => {
     const { el } = await render(await sample());
     const button = el.querySelector<HTMLButtonElement>(".next")!;
@@ -621,6 +693,143 @@ describe("EpubComponent", () => {
     button.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
 
     expect(view.next).not.toHaveBeenCalled();
+  });
+
+  it("turns the page with keys pressed anywhere in the component, and in a chapter", async () => {
+    const { el } = await render(await sample());
+    const press = (target: EventTarget, key: string) =>
+      target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+
+    press(el.querySelector(".toc .entry")!, "ArrowRight");
+    press(el.querySelector(".mode-paginated")!, "ArrowLeft");
+    press(el, "PageDown");
+    expect(view.next).toHaveBeenCalledTimes(2);
+    expect(view.prev).toHaveBeenCalledTimes(1);
+
+    const doc = document.implementation.createHTMLDocument();
+    el.querySelector("foliate-view")!.dispatchEvent(new CustomEvent("load", { detail: { doc } }));
+    press(doc, "ArrowRight");
+    expect(view.next).toHaveBeenCalledTimes(3);
+  });
+
+  it("leaves the keys typed into a field alone", async () => {
+    const { el } = await render(await sample());
+    const input = el.appendChild(document.createElement("input"));
+
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+
+    expect(view.next).not.toHaveBeenCalled();
+  });
+
+  it("focuses the reader once the book is open, without scrolling", async () => {
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    view.init.mockImplementation(async () => {
+      (document.activeElement as HTMLElement).blur();
+      focus.mockClear();
+    });
+
+    const { el } = await render(await sample());
+
+    expect(document.activeElement).toBe(el.querySelector(".reader"));
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    focus.mockRestore();
+  });
+
+  it("leaves the focus alone while another tab is active", async () => {
+    const { el } = await render(await sample(), { active: false });
+
+    expect(view.init).toHaveBeenCalled();
+    expect(el.contains(document.activeElement)).toBe(false);
+  });
+
+  it("focuses the reader when its tab becomes active", async () => {
+    const { fixture, el, tab } = await render(await sample(), { active: false });
+
+    activeTab.set(tab);
+    await settle(fixture);
+
+    expect(document.activeElement).toBe(el.querySelector(".reader"));
+  });
+
+  it("keeps the focus on a control of the book when its tab becomes active", async () => {
+    const { fixture, el, tab } = await render(await sample(), { active: false });
+    const button = el.querySelector<HTMLButtonElement>(".mode-scrolled")!;
+    button.focus();
+
+    activeTab.set(tab);
+    await settle(fixture);
+
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("focuses the reader after a jump from the table of contents", async () => {
+    const { el } = await render(await sample());
+    const entry = el.querySelector<HTMLButtonElement>(".toc .entry")!;
+    entry.focus();
+
+    entry.click();
+
+    expect(document.activeElement).toBe(el.querySelector(".reader"));
+  });
+
+  it.each(["iframe", "foliate-view"])(
+    "takes the focus back when the window blurs to the %s of the book",
+    async (name) => {
+      const { el } = await render(await sample());
+      const stage = el.querySelector(".stage")!;
+      const frame =
+        name === "iframe"
+          ? stage.appendChild(document.createElement("iframe"))
+          : stage.querySelector<HTMLElement>(name)!;
+      frame.tabIndex = 0;
+      frame.focus();
+      expect(document.activeElement).toBe(frame);
+
+      window.dispatchEvent(new Event("blur"));
+
+      await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector(".reader")));
+    },
+  );
+
+  it("keeps the focus where it is when the window blurs elsewhere", async () => {
+    const { el } = await render(await sample());
+    const button = el.querySelector<HTMLButtonElement>(".next")!;
+    button.focus();
+
+    window.dispatchEvent(new Event("blur"));
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("takes the focus back when the reader loses it to no other element", async () => {
+    const { el } = await render(await sample());
+    const reader = el.querySelector<HTMLElement>(".reader")!;
+
+    reader.blur();
+    expect(document.activeElement).toBe(document.body);
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(reader));
+  });
+
+  it("leaves a lost focus alone while another tab is active", async () => {
+    const { el } = await render(await sample());
+    activeTab.set(otherTab);
+
+    el.querySelector<HTMLElement>(".reader")!.blur();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("lets the focus move from the reader to a control", async () => {
+    const { el } = await render(await sample());
+    const button = el.querySelector<HTMLButtonElement>(".next")!;
+
+    button.focus();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(document.activeElement).toBe(button);
   });
 
   /** The layout attributes the renderer has after all calls. */
@@ -718,7 +927,8 @@ describe("EpubComponent", () => {
 
   describe("the table of contents", () => {
     const toc = (el: HTMLElement) => el.querySelector<HTMLElement>(".toc");
-    const toggle = (el: HTMLElement) => el.querySelector<HTMLButtonElement>(".head .toc-toggle")!;
+    const toggle = (el: HTMLElement) =>
+      el.querySelector<HTMLButtonElement>(".head .toc-toggle button")!;
     const edge = (el: HTMLElement) => el.querySelector<HTMLElement>("app-panel-resizer");
 
     it("has the stored width and a resize edge before the book", async () => {

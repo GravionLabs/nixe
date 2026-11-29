@@ -61,7 +61,7 @@ test("the tab has the title of the book and the table of contents jumps to a cha
   );
 });
 
-test("paged and scrolled reading switch, and the keys turn the page", async ({ page }) => {
+test("paged and scrolled reading switch", async ({ page }) => {
   await ready(page);
   await openBook(page, BOOK);
   await bookFrame(page, "This is chapter 1");
@@ -74,12 +74,6 @@ test("paged and scrolled reading switch, and the keys turn the page", async ({ p
   await expect(paged).toHaveAttribute("aria-pressed", "false");
   await paged.click();
   await expect(paged).toHaveAttribute("aria-pressed", "true");
-
-  await page.getByLabel("Book", { exact: true }).focus();
-  await page.keyboard.press("PageDown");
-  await bookFrame(page, "This is chapter 2");
-  await page.keyboard.press("PageUp");
-  await bookFrame(page, "This is chapter 1");
 });
 
 test("a script in the book does not run", async ({ page }) => {
@@ -137,6 +131,134 @@ test("the book follows the theme and the zoom of the app and keeps its place", a
     "aria-current",
     "location",
   );
+});
+
+/** Opens the sample book and waits for the reader to have taken the focus. */
+async function openSample(page: Page): Promise<void> {
+  await ready(page);
+  await openBook(page, BOOK);
+  await bookFrame(page, "This is chapter 1");
+  await expect(page.getByLabel("Book", { exact: true })).toBeFocused();
+}
+
+/** Presses `key` and expects the table of contents to mark chapter `n` then. */
+async function turn(page: Page, key: string, n: number): Promise<void> {
+  const entry = page
+    .getByRole("navigation", { name: "Table of contents" })
+    .getByRole("button", { name: `Chapter ${n}` });
+  // foliate-js drops a turn for a moment after the last one: the key is pressed again then. The
+  // book has two chapters of one page, so one press too many changes nothing.
+  await expect(async () => {
+    await page.keyboard.press(key);
+    await expect(entry).toHaveAttribute("aria-current", "location", { timeout: 1_000 });
+  }).toPass();
+}
+
+test("the keys turn the page of a book that was just opened", async ({ page }) => {
+  await openSample(page);
+
+  await turn(page, "ArrowRight", 2);
+  await turn(page, "ArrowLeft", 1);
+  await turn(page, "PageDown", 2);
+  await turn(page, "PageUp", 1);
+});
+
+test("the edges of the page and the keyboard turn it, and the progress line follows", async ({
+  page,
+}) => {
+  await openSample(page);
+  const line = page.locator("app-epub .progress");
+  await expect(line).toContainText("Chapter 1");
+  await expect(line).toContainText("%");
+  const start = await line.textContent();
+  const previous = page.getByRole("button", { name: "Previous page" });
+  const next = page.getByRole("button", { name: "Next page" });
+
+  // The zones lie over the edges of the stage.
+  const stage = (await page.locator("app-epub .stage").boundingBox())!;
+  const left = (await previous.boundingBox())!;
+  const right = (await next.boundingBox())!;
+  expect(left.x).toBeCloseTo(stage.x, 0);
+  expect(right.x + right.width).toBeCloseTo(stage.x + stage.width, 0);
+  expect(left.height).toBeCloseTo(stage.height, 0);
+  await expect(next.locator("svg")).toHaveCSS("opacity", "0");
+  await next.hover();
+  await expect(next.locator("svg")).toHaveCSS("opacity", "1");
+  await expect(next).toHaveCSS("cursor", "pointer");
+
+  // foliate-js drops a turn for a moment after the last one: the click is made again then.
+  const expectChapter = async (turnPage: () => Promise<void>, n: number) =>
+    expect(async () => {
+      await turnPage();
+      await expect(line).toContainText(`Chapter ${n}`, { timeout: 1_000 });
+    }).toPass();
+  await expectChapter(() => next.click(), 2);
+  expect(await line.textContent()).not.toBe(start);
+  await expectChapter(() => previous.click(), 1);
+  await expectChapter(() => next.press("Enter"), 2);
+  await expectChapter(() => previous.press("Space"), 1);
+
+  await page.getByRole("button", { name: "Scrolled" }).click();
+  await expect(next).toHaveCount(0);
+  await expect(previous).toHaveCount(0);
+  await expect(line).toContainText("%");
+});
+
+test("the zones do not cover the text of the book", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await openLong(page);
+  await expect(async () => {
+    const zone = (await page.getByRole("button", { name: "Next page" }).boundingBox())!;
+    const found = await columns(page);
+    expect(found.length).toBeGreaterThan(0);
+    for (const column of found) {
+      expect(column.left).toBeGreaterThanOrEqual(zone.width);
+      expect(column.right).toBeLessThanOrEqual(column.stage - zone.width);
+    }
+  }).toPass();
+});
+
+test("the keys turn the page after a click into the text", async ({ page }) => {
+  await openSample(page);
+  await turn(page, "ArrowRight", 2);
+
+  const frame = await bookFrame(page, "This is chapter 2");
+  await frame.locator("h1").click();
+  await expect(page.getByLabel("Book", { exact: true })).toBeFocused();
+
+  await turn(page, "ArrowLeft", 1);
+});
+
+test("the keys turn the page after a click on a table of contents entry", async ({ page }) => {
+  await openSample(page);
+  const toc = page.getByRole("navigation", { name: "Table of contents" });
+  await toc.getByRole("button", { name: "Chapter 2" }).click();
+  await bookFrame(page, "This is chapter 2");
+
+  await turn(page, "ArrowLeft", 1);
+  await turn(page, "ArrowRight", 2);
+});
+
+test("Space on a focused button activates it", async ({ page }) => {
+  await openSample(page);
+  const scrolled = page.getByRole("button", { name: "Scrolled" });
+  await scrolled.focus();
+
+  await page.keyboard.press("Space");
+
+  await expect(scrolled).toHaveAttribute("aria-pressed", "true");
+  await bookFrame(page, "This is chapter 1");
+});
+
+test("text in the book can still be selected with the mouse", async ({ page }) => {
+  await openSample(page);
+  const frame = await bookFrame(page, "This is chapter 1");
+
+  await frame.locator("h1").dblclick({ position: { x: 20, y: 10 } });
+
+  await expect(page.getByLabel("Book", { exact: true })).toBeFocused();
+  expect(await frame.evaluate(() => document.getSelection()!.toString())).toContain("Chapter");
+  await turn(page, "ArrowRight", 2);
 });
 
 test("a custom theme and the accent color reach the open book, which keeps its place", async ({
