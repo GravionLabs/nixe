@@ -163,6 +163,10 @@ export class SettingsService {
   /** The file tree marks changed notes with their Git status (#248). */
   readonly treeGitStatus = signal<boolean>(this.stored.treeGitStatus);
 
+  /** File name globs the file tree leaves out, and whether it shows those files anyway (#676). */
+  readonly treeHidden = signal<string[]>(this.stored.treeHidden);
+  readonly treeShowAll = signal<boolean>(this.stored.treeShowAll);
+
   /** The user's own shortcuts by command id; a command not listed keeps its default, "" is removed. */
   readonly shortcuts = signal<Record<string, string>>(this.stored.shortcuts);
 
@@ -243,6 +247,8 @@ export class SettingsService {
       textSize: this.textSize(),
       treeSort: this.treeSort(),
       treeGitStatus: this.treeGitStatus(),
+      treeHidden: this.treeHidden(),
+      treeShowAll: this.treeShowAll(),
       shortcuts: this.shortcuts(),
       captureShortcut: this.captureShortcut(),
       captureTarget: this.captureTarget(),
@@ -304,6 +310,8 @@ export class SettingsService {
     this.textSize.set(s.textSize);
     this.treeSort.set(s.treeSort);
     this.treeGitStatus.set(s.treeGitStatus);
+    this.treeHidden.set(s.treeHidden);
+    this.treeShowAll.set(s.treeShowAll);
     this.shortcuts.set(s.shortcuts);
     this.captureShortcut.set(s.captureShortcut);
     this.captureTarget.set(s.captureTarget);

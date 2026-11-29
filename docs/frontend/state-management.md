@@ -175,6 +175,22 @@ an Azure DevOps `.order` file. Reveal expands the folders of the open note and s
 view (`WorkspaceService.revealActive`).
 The button or command only flashes the row for 2 s; the reveal on a tab switch stays quiet.
 
+### Hidden files
+
+The tree leaves out the files whose name matches a glob of `treeHidden` in `settings.json`, in every
+folder, by default `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` (the instruction files of coding
+agents). A folder that holds nothing else is left out too. The list is edited under Settings →
+General → "Files hidden in the file tree", separated by commas; a pattern matches the file name only,
+case-sensitively, and a pattern that is no valid glob is ignored. An empty list hides nothing. Names
+that start with `.` stay hidden in any case.
+
+"Show all files" shows them: in the context menu of the tree, as the command
+`toggle-show-all-files` ("Toggle show all files in the file tree") and as a setting (`treeShowAll`,
+default off). The tree is read again as soon as the list or the toggle changes.
+
+Only the tree is affected: quick open, search and backlinks still find the files, and a link opens
+them. A hidden file in a tab stays open; "Reveal the active note" on it turns "Show all files" on.
+
 In a vault with Git a changed note shows a letter at the right of its row (`M` modified, `A`
 added, `U` untracked) and its name in the color of the status; a folder with such notes shows a
 dot. The status is the one of `GitService.status()`; the colors are `light-dark()` pairs of Helix

@@ -44,7 +44,7 @@ Everything that isn't pure presentation lives on the Rust side, mainly because t
 WebView has no direct filesystem access:
 
 - reading/watching files (`read_text_file`, `watch_file`)
-- listing directories for the sidebar, `.order`-aware (`list_dir`, see `tree.rs`)
+- listing directories for the sidebar, `.order`-aware and without the files hidden by name (`list_dir`, see `tree.rs`)
 - finding the Azure DevOps wiki root for `/absolute` link resolution (`find_wiki_root`)
 - the native menu (`menu.rs`) and OS file-association / CLI / single-instance handling
 

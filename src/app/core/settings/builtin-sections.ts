@@ -71,6 +71,14 @@ export function parseList(value: string): string[] {
     .filter(Boolean);
 }
 
+/** Comma-separated globs as typed in a text field; a comma inside `{a,b}` belongs to its glob. */
+export function parseGlobList(value: string): string[] {
+  return value
+    .split(/,(?![^{}]*\})/)
+    .map((v) => v.trim())
+    .filter(Boolean);
+}
+
 /** The shown form of an Obsidian setting that the file does not set. */
 export const NOT_SET = "Not set";
 
@@ -242,6 +250,24 @@ export function builtinSections(src: SectionSources): SettingsSection[] {
           s.treeGitStatus,
           "Mark changed, added and untracked notes with a letter and a color, and their folders with a dot.",
           ["git", "decoration", "files", "modified"],
+        ),
+        {
+          kind: "text" as const,
+          id: "tree-hidden",
+          label: "Files hidden in the file tree",
+          description:
+            "File name patterns (globs), separated by commas. Quick open, search and links still find these files.",
+          placeholder: "CLAUDE.md, AGENTS.md, GEMINI.md",
+          keywords: ["hide", "glob", "agent", "files", "tree"],
+          get: () => s.treeHidden().join(", "),
+          set: (v: string) => s.treeHidden.set(parseGlobList(v)),
+        },
+        toggle(
+          "tree-show-all",
+          "Show all files",
+          s.treeShowAll,
+          "Show the hidden files in the file tree too.",
+          ["hidden", "agent", "files", "tree"],
         ),
         toggle(
           "backlinks",

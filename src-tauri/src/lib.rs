@@ -1240,9 +1240,18 @@ fn path_exists(path: String) -> bool {
     fileops::entry_exists(Path::new(&path))
 }
 
+/// The entries of one folder of the file tree; without `hidden` no file is left out by its name.
 #[tauri::command]
-fn list_dir(path: String) -> Result<Vec<tree::DirEntry>, String> {
-    tree::list_dir(Path::new(&path))
+fn list_dir(
+    path: String,
+    hidden: Option<Vec<String>>,
+    show_all: Option<bool>,
+) -> Result<Vec<tree::DirEntry>, String> {
+    tree::list_dir(
+        Path::new(&path),
+        &hidden.unwrap_or_default(),
+        show_all.unwrap_or(false),
+    )
 }
 
 /// Root directory for wiki-absolute links ("/Page/Sub-Page").
