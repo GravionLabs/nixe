@@ -32,6 +32,57 @@
   --nixe-note-text: var(--nixe-font-text);
 }
 
+// The colours of the terminal panel, Poimen's values (docs/frontend/terminal.md). xterm paints them
+// itself, so `terminal-look.ts` reads the computed values. `.app-dark` comes after `:root`, so a theme
+// overrides both schemes with the same selectors.
+:root {
+  --nixe-term-bg: #fbfbf9;
+  --nixe-term-fg: #26272a;
+  --nixe-term-ansi-0: #26272a;
+  --nixe-term-ansi-1: #b4232a;
+  --nixe-term-ansi-2: #1f7a3a;
+  --nixe-term-ansi-3: #8a5a00;
+  --nixe-term-ansi-4: #1f5fbf;
+  --nixe-term-ansi-5: #8e3fa8;
+  --nixe-term-ansi-6: #0f7a85;
+  --nixe-term-ansi-7: #5c5f66;
+  --nixe-term-ansi-8: #4a4d55;
+  --nixe-term-ansi-9: #d6343c;
+  --nixe-term-ansi-10: #2a9a4c;
+  --nixe-term-ansi-11: #a86f00;
+  --nixe-term-ansi-12: #3a7ae0;
+  --nixe-term-ansi-13: #a855c4;
+  --nixe-term-ansi-14: #1493a0;
+  --nixe-term-ansi-15: #8a8d95;
+  --nixe-term-cursor: #26272a;
+  --nixe-term-selection-bg: #cfe0fa;
+  --nixe-term-selection-fg: #26272a;
+}
+
+.app-dark {
+  --nixe-term-bg: #111214;
+  --nixe-term-fg: #e4e4e0;
+  --nixe-term-ansi-0: #2a2c31;
+  --nixe-term-ansi-1: #f06a6a;
+  --nixe-term-ansi-2: #6bcf7f;
+  --nixe-term-ansi-3: #e0b94f;
+  --nixe-term-ansi-4: #6ea8fe;
+  --nixe-term-ansi-5: #c792ea;
+  --nixe-term-ansi-6: #5fd0d6;
+  --nixe-term-ansi-7: #c9cac5;
+  --nixe-term-ansi-8: #6b6e76;
+  --nixe-term-ansi-9: #ff8585;
+  --nixe-term-ansi-10: #8ae59b;
+  --nixe-term-ansi-11: #f0cc6c;
+  --nixe-term-ansi-12: #8dbcff;
+  --nixe-term-ansi-13: #d9a9f5;
+  --nixe-term-ansi-14: #86e3e8;
+  --nixe-term-ansi-15: #f4f4f0;
+  --nixe-term-cursor: #e4e4e0;
+  --nixe-term-selection-bg: #2f4a73;
+  --nixe-term-selection-fg: #f4f4f0;
+}
+
 ::selection {
   background: var(--nixe-selection-background);
 }
