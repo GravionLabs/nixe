@@ -1,5 +1,5 @@
 import type { OnDestroy } from "@angular/core";
-import { HxButton } from "@gravionlabs/helix-ui";
+import { HxButton, HxTooltip } from "@gravionlabs/helix-ui";
 import {
   Component,
   ElementRef,
@@ -29,7 +29,7 @@ const PREV_KEYS = new Set(["ArrowLeft", "ArrowUp", "PageUp"]);
  */
 @Component({
   selector: "app-epub",
-  imports: [EmptyStateComponent, HxButton],
+  imports: [EmptyStateComponent, HxButton, HxTooltip],
   templateUrl: "./epub.component.html",
   styleUrl: "./epub.component.css",
 })
@@ -42,6 +42,8 @@ export class EpubComponent implements OnDestroy {
   protected readonly toc = computed(() => flattenToc(this.book()?.book.toc));
   /** The href of the table of contents entry that holds the reading position. */
   protected readonly current = signal<string | null>(null);
+  /** The label of that entry, for the header; empty when no entry holds it. */
+  protected readonly chapter = signal("");
   protected readonly error = signal<string | null>(null);
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -188,6 +190,7 @@ export class EpubComponent implements OnDestroy {
       view.addEventListener("relocate", (event) => {
         const detail = (event as CustomEvent<FoliateRelocate>).detail;
         this.current.set(detail.tocItem?.href ?? null);
+        this.chapter.set(detail.tocItem?.label?.trim() ?? "");
         if (detail.cfi) this.cfi = detail.cfi;
         // The relocation that restores the saved position writes nothing.
         if (!detail.cfi) return;
@@ -237,5 +240,6 @@ export class EpubComponent implements OnDestroy {
     }
     view.remove();
     this.current.set(null);
+    this.chapter.set("");
   }
 }
