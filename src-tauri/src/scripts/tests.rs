@@ -65,6 +65,7 @@ impl Fixture {
                 tools_args: vec!["--tools".into(), "{tools}".into()],
                 allow_tool_args: vec!["--allow".into(), "{tool}".into()],
                 isolate_args: vec!["--isolated".into()],
+                triggered: None,
             }],
             config_file: None,
             user_scripts: None,

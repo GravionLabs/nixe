@@ -456,7 +456,7 @@ const OPERATION_TRAILER: &str = "Nixe-Operation";
 /// Trailer of the commit that undid an operation: `Nixe-Undo: <id of the undone commit>`.
 const UNDO_TRAILER: &str = "Nixe-Undo";
 /// Trailer of the input commit of a script branch (ADR 0011): `Nixe-Script-Input: <path>`.
-const SCRIPT_INPUT_TRAILER: &str = "Nixe-Script-Input";
+pub(crate) const SCRIPT_INPUT_TRAILER: &str = "Nixe-Script-Input";
 /// How far back the last operation is looked for.
 const OPERATION_WALK: usize = 200;
 
