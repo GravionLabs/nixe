@@ -42,6 +42,9 @@ shows its validation message. A `watch` trigger names its folder; a `schedule` t
 command, on the open note; it is disabled when no grant would let the script run. *Edit* opens the
 file. The scripts are not part of the file tree.
 
+While the list is first read, the view shows placeholders. Without a script it offers **New agent
+script**; when the list cannot be read, it says so and offers *Retry*.
+
 For a note in `.agents/scripts/` the **Properties** panel has a field for each key the runner knows;
 all other keys keep their generic field. The block in the note itself stays generic.
 

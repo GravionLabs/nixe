@@ -11,6 +11,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 import type { ScriptInfo } from "../../core/file/backend";
 import { SettingsService } from "../../core/settings/settings.service";
 import { script } from "../../core/scripts/scripts.testing";
+import { ScriptsService } from "../../core/scripts/scripts.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { ScriptNameDialogComponent } from "./script-name-dialog.component";
@@ -142,6 +143,38 @@ describe("ScriptsListComponent", () => {
     expect(button("Run triage").disabled).toBe(false);
   });
 
+  it("shows a loading state until the list is read", async () => {
+    invoke.mockImplementation(() => new Promise(() => undefined));
+    const { el } = await list();
+    expect(el.querySelector('[role="status"] hx-skeleton')).not.toBeNull();
+    expect(el.textContent).not.toContain("No agent scripts");
+  });
+
+  it("names the next action when there is no script", async () => {
+    invoke.mockImplementation(async () => []);
+    const { el } = await list();
+    expect(el.textContent).toContain("No agent scripts");
+    expect(el.querySelector("hx-skeleton")).toBeNull();
+    el.querySelector<HTMLButtonElement>("button.create")!.click();
+    expect(TestBed.inject(ScriptsService).nameRequest()).toBe(true);
+  });
+
+  it("shows that the list failed and reads it again with Retry", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    invoke.mockImplementation(async () => {
+      throw new Error("boom");
+    });
+    const { fixture, el } = await list();
+    expect(el.querySelector("hx-message")?.textContent).toContain("could not be listed");
+    expect(el.textContent).not.toContain("No agent scripts");
+
+    invoke.mockImplementation(async () => structuredClone(SCRIPTS));
+    el.querySelector<HTMLButtonElement>("button.retry")!.click();
+    await settle(fixture);
+    expect(el.querySelector("hx-message")).toBeNull();
+    expect(el.querySelectorAll("li")).toHaveLength(4);
+  });
+
   it("opens the file with Edit", async () => {
     const { fixture, button } = await list();
     button("Edit broken").click();
@@ -163,18 +196,25 @@ describe("ScriptNameDialogComponent", () => {
     document.querySelector("form")!.dispatchEvent(new Event("submit"));
     await settle(fixture);
   }
-  const text = () => document.body.textContent ?? "";
+  /** The error the field shows at the name, wired to its input. */
+  const error = () => {
+    const input = document.querySelector('input[name="name"]')!;
+    const shown = document.querySelector(".hx-field-error-shown")!;
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(input.getAttribute("aria-describedby")).toContain(shown.id);
+    return shown.textContent ?? "";
+  };
   const created = () => invoke.mock.calls.filter((c) => c[0] === "create_file");
 
   it("shows why a name is refused and creates nothing", async () => {
     await submit("Not Valid");
-    expect(text()).toContain("lowercase letters");
+    expect(error()).toContain("lowercase letters");
     expect(created()).toHaveLength(0);
   });
 
   it("shows that a name is taken and creates nothing", async () => {
     await submit("summarize");
-    expect(text()).toContain("already exists");
+    expect(error()).toContain("already exists");
     expect(created()).toHaveLength(0);
   });
 

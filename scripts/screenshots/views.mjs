@@ -145,7 +145,7 @@ export const VIEWS = [
       await page.keyboard.press("ControlOrMeta+P");
       await page.getByRole("combobox").fill(">Show properties panel");
       await page.getByRole("option", { name: /Show properties panel/ }).click();
-      await page.getByRole("textbox", { name: "output path" }).waitFor();
+      await page.getByRole("textbox", { name: "Output path" }).waitFor();
     },
   },
   {

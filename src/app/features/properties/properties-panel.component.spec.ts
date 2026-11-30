@@ -124,8 +124,12 @@ Summarize {file}.
   const open = async (over: Partial<Parameters<typeof render>[0]> = {}) => {
     const view = render({ editing: false, note, path, scripts: [script()], ...over });
     const field = (key: string) => view.el.querySelector<HTMLElement>(`[data-key="${key}"]`)!;
+    /** The field of a typed key by its visible label, a generic one by its aria-label. */
     const input = (label: string) =>
-      view.el.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+      (view.el.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`) ??
+        [...view.el.querySelectorAll("label")].find((l) => l.textContent?.trim() === label)
+          ?.control) as HTMLInputElement;
+    const error = (key: string) => field(key).querySelector(".hx-field-error-shown");
     const settle = async () => {
       await view.fixture.whenStable();
       await new Promise((r) => setTimeout(r));
@@ -146,7 +150,7 @@ Summarize {file}.
     };
     // The typed fields load deferred.
     await settle();
-    return { ...view, field, input, commit, choose, settle };
+    return { ...view, field, input, error, commit, choose, settle };
   };
 
   it("shows a typed field for each known key and generic ones for the others", async () => {
@@ -156,7 +160,7 @@ Summarize {file}.
     expect(field("harness").querySelector('[role="combobox"]')?.textContent).toContain("claude");
     expect(field("output").querySelector('[role="combobox"]')?.textContent).toContain("show");
     expect(field("tools").querySelector(".item-text")?.textContent).toBe("Read");
-    expect(input("output path")).toBeNull();
+    expect(input("Output path")).toBeUndefined();
     // Only `name` is left for the generic list.
     expect([...el.querySelectorAll(".prop .prop-key input")]).toHaveLength(1);
     expect(input("name").value).toBe("summarize");
@@ -168,9 +172,9 @@ Summarize {file}.
     await choose("harness", "copilot");
     expect(content()).toContain("harness: copilot");
     await choose("output", "file");
-    await commit("output path", "Summary.md");
+    await commit("Output path", "Summary.md");
     expect(content()).toContain("output:\n  target: file\n  path: Summary.md\n");
-    await commit("Add to tools", "Bash(git log:*)");
+    await commit("Tools", "Bash(git log:*)");
     expect(content()).toContain("tools: [Read, Bash(git log:*)]");
     expect(content()).toContain("Summarize {file}.");
   });
@@ -181,15 +185,15 @@ Summarize {file}.
       el.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click();
       await settle();
     };
-    await commit("model", "opus");
+    await commit("Model", "opus");
     expect(content()).toContain("model: opus");
-    await commit("model", "");
+    await commit("Model", "");
     expect(content()).not.toContain("model:");
-    await commit("Add to inputs", "length");
+    await commit("Inputs", "length");
     expect(content()).toContain("inputs:\n  length: {}\n");
     await remove("Remove length from inputs");
     expect(content()).not.toContain("inputs:");
-    await commit("Add to triggers", "Inbox");
+    await commit("Triggers", "Inbox");
     expect(content()).toContain("triggers:\n  - watch: Inbox\n");
     await remove("Remove watch: Inbox from triggers");
     expect(content()).not.toContain("triggers:");
@@ -203,22 +207,34 @@ Summarize {file}.
       { key: "name", reason: "not valid" },
       { key: "body", reason: "empty" },
     ];
-    const { el, field } = await open({ scripts: [script({ valid: false, issues })] });
-    expect(field("output").querySelector('[role="alert"]')?.textContent).toContain(
-      "output.path: required",
-    );
-    expect(field("tools").querySelector('[role="alert"]')).toBeNull();
+    const { el, error, input } = await open({ scripts: [script({ valid: false, issues })] });
+    expect(error("output")?.textContent).toContain("output.path: required");
+    expect(error("tools")).toBeNull();
+    expect(input("Tools").hasAttribute("aria-invalid")).toBe(false);
     expect(el.querySelector(".prop-error")?.textContent).toContain("name: not valid");
     const above = [...el.querySelectorAll(".script-problem")].map((e) => e.textContent?.trim());
     expect(above).toEqual(["body: empty"]);
   });
 
+  it("wires each typed field to a visible label and its error to the control", async () => {
+    const issues = [{ key: "model", reason: "must not be empty" }];
+    const { field, input, error } = await open({ scripts: [script({ valid: false, issues })] });
+    for (const key of ["harness", "output"]) {
+      const label = field(key).querySelector("label")!;
+      expect(label.control, key).toBe(field(key).querySelector('[role="combobox"]'));
+    }
+    for (const label of ["Model", "Tools", "Inputs", "Triggers"])
+      expect(input(label), label).toBeInstanceOf(HTMLInputElement);
+    expect(input("Model").getAttribute("aria-invalid")).toBe("true");
+    expect(input("Model").getAttribute("aria-describedby")).toBe(error("model")!.id);
+  });
+
   it("follows the list read again after a save", async () => {
-    const { el, scripts, fixture } = await open();
-    expect(el.querySelector('[role="alert"]')).toBeNull();
+    const { error, scripts, settle } = await open();
+    expect(error("tools")).toBeNull();
     scripts.set([script({ issues: [{ key: "tools", reason: "must be an array" }] })]);
-    fixture.detectChanges();
-    expect(el.querySelector('[data-key="tools"] [role="alert"]')).not.toBeNull();
+    await settle();
+    expect(error("tools")?.textContent).toContain("must be an array");
   });
 
   it("shows every problem above when the frontmatter cannot be read", async () => {

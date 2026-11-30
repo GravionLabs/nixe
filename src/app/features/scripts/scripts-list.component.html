@@ -15,8 +15,37 @@
     <span class="hx-button-icon" aria-hidden="true">+</span>
   </button>
 </header>
-@if (rows().length === 0) {
-  <p class="status">No agent scripts in <code>.agents/scripts/</code> yet.</p>
+@if (scripts.listFailed()) {
+  <div class="status actionable">
+    <hx-message severity="error">The agent scripts could not be listed.</hx-message>
+    <button
+      hx-button
+      type="button"
+      class="retry"
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      [loading]="scripts.loading()"
+      (click)="scripts.refresh()"
+    >
+      Retry
+    </button>
+  </div>
+} @else if (rows().length === 0) {
+  @if (scripts.listed()) {
+    <div class="status actionable">
+      <p>No agent scripts in <code>.agents/scripts/</code> yet.</p>
+      <button hx-button type="button" class="create" size="small" (click)="scripts.askName()">
+        New agent script
+      </button>
+    </div>
+  } @else {
+    <div class="status" role="status" aria-label="Loading agent scripts">
+      <hx-skeleton width="60%" />
+      <hx-skeleton />
+      <hx-skeleton width="80%" />
+    </div>
+  }
 }
 <hx-list>
   <ul aria-label="Agent scripts">

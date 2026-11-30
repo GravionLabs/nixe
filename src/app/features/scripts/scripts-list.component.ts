@@ -1,5 +1,5 @@
 import { Component, computed, inject } from "@angular/core";
-import { HxButton, HxList, HxTooltip } from "@gravionlabs/helix-ui";
+import { HxButton, HxList, HxMessage, HxSkeleton, HxTooltip } from "@gravionlabs/helix-ui";
 
 import type { ScriptInfo } from "../../core/file/backend";
 import { triggerSummary } from "../../core/scripts/scripts-core";
@@ -49,7 +49,7 @@ export function scriptRow(script: ScriptInfo): ScriptRow {
   selector: "app-scripts",
   templateUrl: "./scripts-list.component.html",
   styleUrl: "./scripts-list.component.css",
-  imports: [HxButton, HxList, HxTooltip],
+  imports: [HxButton, HxList, HxMessage, HxSkeleton, HxTooltip],
 })
 export class ScriptsListComponent {
   protected readonly scripts = inject(ScriptsService);

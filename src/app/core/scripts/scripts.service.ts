@@ -84,6 +84,12 @@ export class ScriptsService {
 
   /** The scripts of the open vault. */
   readonly scripts = signal<ScriptInfo[]>([]);
+  /** True while the list is read. */
+  readonly loading = signal(false);
+  /** True once the list of the open vault was read, or reading it failed. */
+  readonly listed = signal(false);
+  /** The last reading of the list failed. */
+  readonly listFailed = signal(false);
   /** A message for the toast; the app clears it. */
   readonly notice = signal<string | null>(null);
   /** Open while the trust dialog is shown; the answer is the granted tool entries. */
@@ -137,6 +143,8 @@ export class ScriptsService {
         this.nameRequest.set(false);
         this.outcome.set(null);
         this.scripts.set([]);
+        this.listed.set(false);
+        this.listFailed.set(false);
         void this.refresh();
       });
     });
@@ -157,15 +165,22 @@ export class ScriptsService {
     const vault = this.workspace.vaultRoot();
     const request = ++this.listing;
     let list: ScriptInfo[] = [];
+    let failed = false;
+    this.loading.set(true);
     if (vault !== null) {
       try {
         list = await backend.scriptsList();
       } catch (err) {
+        failed = true;
         console.warn("agent scripts cannot be listed", err);
       }
     }
     // A newer request, or another vault, has the say.
-    if (request === this.listing && vault === this.workspace.vaultRoot()) this.scripts.set(list);
+    if (request !== this.listing || vault !== this.workspace.vaultRoot()) return;
+    this.scripts.set(list);
+    this.listFailed.set(failed);
+    this.listed.set(true);
+    this.loading.set(false);
   }
 
   /** The vault watcher reported changes. */

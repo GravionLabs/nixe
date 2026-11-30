@@ -1,5 +1,5 @@
 import { Component, EventEmitter, Input, Output, computed, signal } from "@angular/core";
-import { HxButton, HxInput, HxSelect, HxTooltip } from "@gravionlabs/helix-ui";
+import { HxButton, HxField, HxInput, HxSelect, HxTooltip } from "@gravionlabs/helix-ui";
 
 import type { PropertyEdit } from "../../core/markdown/frontmatter-edit";
 import { triggerLabel } from "../../core/scripts/scripts-core";
@@ -18,6 +18,7 @@ type ListKey = "tools" | "inputs" | "triggers";
 /** One list field: its entries, or the value as written when it has another shape. */
 interface ListField {
   key: ListKey;
+  label: string;
   placeholder: string;
   /** Null: the value is no list (no mapping for `inputs`) and is shown read-only. */
   items: string[] | null;
@@ -39,7 +40,7 @@ function asText(value: unknown): string {
   selector: "app-script-properties",
   templateUrl: "./script-properties.component.html",
   styleUrl: "./script-properties.component.css",
-  imports: [HxButton, HxInput, HxSelect, HxTooltip],
+  imports: [HxButton, HxField, HxInput, HxSelect, HxTooltip],
 })
 export class ScriptPropertiesComponent {
   // `@Input` and `@Output` (not `input()`) so the bindings also work in the JIT-compiled tests.
@@ -67,8 +68,14 @@ export class ScriptPropertiesComponent {
   protected readonly hasPath = computed(() => needsPath(this.target()));
 
   protected readonly lists = computed<ListField[]>(() => {
-    const field = (key: ListKey, placeholder: string, items: string[] | null): ListField => ({
+    const field = (
+      key: ListKey,
+      label: string,
+      placeholder: string,
+      items: string[] | null,
+    ): ListField => ({
       key,
+      label,
       placeholder,
       items,
       raw: asText(this.values()[key]),
@@ -83,13 +90,19 @@ export class ScriptPropertiesComponent {
     return [
       field(
         "tools",
+        "Tools",
         "Add a tool…",
         list(tools, (t) => asText(t)),
       ),
-      field("inputs", "Add an input…", names),
-      field("triggers", "Add a watched folder…", list(triggers, triggerLabel)),
+      field("inputs", "Inputs", "Add an input…", names),
+      field("triggers", "Triggers", "Add a watched folder…", list(triggers, triggerLabel)),
     ];
   });
+
+  /** The validation problems of a key as the error of its field. */
+  protected message(key: string): string | null {
+    return this.problems().get(key)?.join("; ") ?? null;
+  }
 
   protected setHarness(value: string): void {
     if (value !== this.harness()) this.edit.emit({ kind: "set", key: "harness", value });
