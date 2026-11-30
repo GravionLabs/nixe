@@ -8,7 +8,7 @@ you have merged it.
 
 - **Branch prefix.** The agent names every branch with the prefix `claude/`, for example
   `claude/tidy-inbox`. Nixe lists the local and the remote branches with this prefix that are ahead of
-  the branch you have checked out. Change the prefix in Settings > Git (*Review branch prefix*); an
+  the branch you have checked out. Change the prefix in Settings > Sync & Tools > Sync (*Review branch prefix*); an
   empty prefix turns the review off.
 - **One topic per branch.** One branch holds one piece of work (clean up the inbox, add tags to the
   reading notes). You review and merge it as a whole, so a small branch is easy to judge.

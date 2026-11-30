@@ -1,57 +1,66 @@
-import { NgTemplateOutlet } from "@angular/common";
-import type { ElementRef } from "@angular/core";
-import { Component, effect, inject, viewChild } from "@angular/core";
-import { HxButton, HxField, HxFieldset, HxInput, HxSelect, HxSwitch } from "@gravionlabs/helix-ui";
+import type { TemplateRef } from "@angular/core";
+import { Component, ElementRef, afterNextRender, effect, inject, viewChild } from "@angular/core";
+import { HxSettingsView } from "@gravionlabs/helix-desktop";
 
-import type { SettingItem } from "../../core/settings/settings-registry";
+import type { CustomSettingRow } from "../../core/settings/builtin-sections";
+import type {
+  GitTokenSetting,
+  LocationsSetting,
+  ShortcutSetting,
+} from "../../core/settings/setting-rows";
 import { SettingsPageService } from "../../core/settings/settings-page.service";
 import { GitTokenSettingComponent } from "./git-token-setting.component";
 import { LocationsSettingComponent } from "./locations-setting.component";
 import { ShortcutSettingComponent } from "./shortcut-setting.component";
 
-/** The settings page: sections on the left, the settings of the section (or the search matches) on the right. */
+/**
+ * The host of the settings tab (#730): helix's `hx-settings-view` with the page and the collapsed groups of
+ * `SettingsPageService`, and the templates of the rows that have a component of their own.
+ */
 @Component({
   selector: "app-settings",
   templateUrl: "./settings.component.html",
   styleUrl: "./settings.component.css",
+  host: { role: "region", "aria-label": "Settings" },
   imports: [
     GitTokenSettingComponent,
-    HxButton,
-    HxField,
-    HxFieldset,
-    HxInput,
-    HxSelect,
-    HxSwitch,
+    HxSettingsView,
     LocationsSettingComponent,
-    NgTemplateOutlet,
     ShortcutSettingComponent,
   ],
 })
 export class SettingsComponent {
   protected readonly page = inject(SettingsPageService);
-  private readonly input = viewChild<ElementRef<HTMLInputElement>>("search");
+  private readonly shortcutRow = viewChild<TemplateRef<unknown>>("shortcutRow");
+  private readonly tokenRow = viewChild<TemplateRef<unknown>>("tokenRow");
+  private readonly locationsRow = viewChild<TemplateRef<unknown>>("locationsRow");
 
   constructor() {
     // A restored tab (or another vault) has no Obsidian settings loaded yet.
     void this.page.refreshObsidian();
     void this.page.loadLocations();
-    effect(() => this.input()?.nativeElement.focus());
+    effect((onCleanup) => {
+      const shortcut = this.shortcutRow();
+      const token = this.tokenRow();
+      const locations = this.locationsRow();
+      if (shortcut && token && locations)
+        onCleanup(this.page.useRows({ shortcut, token, locations }));
+    });
+    // Opening the tab puts the cursor into the search field, as before (#544).
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    afterNextRender(() => host.querySelector<HTMLInputElement>('input[type="search"]')?.focus());
   }
 
-  protected value(event: Event): string {
-    return (event.target as HTMLInputElement | HTMLSelectElement).value;
+  /** The data of a custom row: the template only gets the helix item. */
+  protected shortcut(item: unknown): ShortcutSetting {
+    return (item as CustomSettingRow<ShortcutSetting>).row;
   }
 
-  protected checked(event: Event): boolean {
-    return (event.target as HTMLInputElement).checked;
+  protected token(item: unknown): GitTokenSetting {
+    return (item as CustomSettingRow<GitTokenSetting>).row;
   }
 
-  protected setSelect(item: Extract<SettingItem, { kind: "select" }>, value: unknown): void {
-    if (typeof value === "string") item.set(value);
-  }
-
-  protected setNumber(item: Extract<SettingItem, { kind: "number" }>, event: Event): void {
-    const value = Number(this.value(event));
-    if (Number.isFinite(value)) item.set(value);
+  protected locations(item: unknown): LocationsSetting {
+    return (item as CustomSettingRow<LocationsSetting>).row;
   }
 }
