@@ -51,7 +51,7 @@ vault nothing changes.
 ## Tools
 
 All tools are read-only (`readOnlyHint`), except `clip_link`, which exists only with `--allow-clip`,
-and `create_note` and `append_note`, which exist only with `--allow-write`. Results are JSON text with the shapes of
+`create_note`, `append_note` and `set_property`, which exist only with `--allow-write`. Results are JSON text with the shapes of
 [`--json` in cli.md](cli.md#json-shapes).
 
 | Tool | Arguments | Returns |
@@ -93,8 +93,8 @@ role `links` of `.nixe/config.json`, else `Links/`).
 
 ## Writing notes
 
-`nixe mcp --allow-write` adds the write tools `create_note` and `append_note`, so an agent files a
-note or adds to one through the vault's own rules instead of writing the file itself. Without the
+`nixe mcp --allow-write` adds the write tools `create_note`, `append_note` and `set_property`, so
+an agent files a note, adds to one or sets a property through the vault's own rules instead of writing the file itself. Without the
 flag the tools are not listed and a call to one fails as an unknown tool: the server stays
 read-only. The flag combines with `--allow-clip`.
 
@@ -113,6 +113,7 @@ read-only. The flag combines with `--allow-clip`.
 |---|---|---|
 | `create_note` | `title`, optional `folder`, `template`, `content`, `vault` | `{path, created: true}`: the vault-relative path of the new note. |
 | `append_note` | `text`, `note` or `daily: true`, optional `vault` | `{path, created}`: the note written to; `created` is `true` only when this call created the daily note. |
+| `set_property` | `note`, `key`, `value`, optional `vault` | `{path, key, value}`: one frontmatter property of an existing note was set. |
 
 ### `create_note`
 
@@ -141,11 +142,31 @@ read-only. The flag combines with `--allow-clip`.
 - **No lost changes**: the note is replaced only while it still holds the text that was read. When
   it changed in between, the tool returns an error and writes nothing.
 
+### `set_property`
+
+- **Target**: an **existing** note, resolved like the read tools. A missing or an ambiguous name is
+  an error.
+- **Key**: a top-level frontmatter key; not empty, without `:` or a line break, not starting with a
+  space.
+- **Value**: a string (quoted when YAML needs it), a number, a boolean or a list of strings (written
+  as a block list, `[]` when empty). Anything else, also `null` and objects, is an error.
+- **Only that one entry changes**: the `key:` entry (with its continuation lines, such as a block
+  list) is replaced, else `key: value` is added as the last line of the frontmatter; a note without
+  frontmatter gets a block at the top. Other keys, their order, comments, quoting, line endings and
+  the body stay byte for byte. As in the properties panel, a quoted text stays quoted, a comment
+  behind the value stays, and a block list keeps the lines of the items that stay.
+- **Errors, nothing written**: frontmatter that is not valid YAML or not a mapping, a key that
+  appears twice, and a change that cannot be made without losing a comment or changing another
+  property (for example a `{a: 1}` frontmatter, or an anchor other keys refer to).
+- **No lost changes**: as for `append_note`.
+- Removing or renaming a property and nested keys are not offered.
+
 The guarantees, shared by every write tool:
 
 - **Never overwrites content.** When the note exists, `create_note` returns an error naming its
   vault-relative path and writes nothing. The file is created create-new, so a note that appears
-  in between is not overwritten either. `append_note` only adds to the end.
+  in between is not overwritten either. `append_note` only adds to the end,
+  `set_property` only writes its one entry.
 - **Never leaves the vault.** An absolute path, `..`, a drive letter or a symlinked folder that
   leads outside the vault is refused.
 - **No dot folders.** Any path part that starts with `.` (`.git/`, `.nixe/`, `.obsidian/`,
