@@ -87,7 +87,8 @@ never in the vault.
 
 `Read`, `Grep`, `Glob`, `Edit` and `Write` are allowed by trusting the script. Every other tool, in
 particular shell, web and MCP tools, needs a grant: one switch per entry, off by default. A script
-that misses a grant does not run; the result panel then offers *Review grants*.
+that misses a grant does not run; the result panel then offers *Review grants*. For a script with a
+`watch` trigger the dialog also states the [folder trigger](#folder-triggers).
 
 ![The trust dialog](../site/public/screenshots/script-trust-light.png)
 
@@ -120,4 +121,63 @@ the reason, and no target is applied.
   changed.
 - Without the agent CLI the run fails and names the program to install and sign in to. `copilot`
   scripts are refused.
-- Folder triggers run in the core: a trusted script with a `watch` entry runs once per new file of that folder while Nixe is open, on a review branch, never in the notes ([tauri-commands.md](backend/tauri-commands.md) "Folder triggers"). The trust dialog statement, the offered list and the settings come with #794.
+
+## Folder triggers
+
+A script with `triggers: [{ watch: "<folder or glob>" }]`, relative to the vault root, runs once for
+each new file that arrives there while Nixe is open, without a click
+([ADR 0011](adr/0011-agent-scripts-in-nixe.md) "Folder trigger" has all rules;
+[tauri-commands.md](backend/tauri-commands.md) "Agent scripts" the core).
+
+```markdown
+---
+name: triage-inbox
+tools: [Read, Edit]
+output: { target: append, path: Triage.md }
+triggers:
+  - watch: Inbox
+---
+Read {file} and add one line that says where it belongs.
+```
+
+### Trust
+
+The trust dialog of such a script states that it then runs without a user action when files arrive in
+the watched folders, that triggered runs get only `Read`, `Grep`, `Glob`, `Edit` and `Write` (grants
+do not apply) and that they write to a review branch. Only trust given with this statement turns the
+trigger on. A script that was trusted without it asks again at its next *Run*. The files that are in
+the folder when you trust the script count as handled.
+
+### What a run does
+
+A triggered run never writes into your notes: it works on a new review branch, which you accept or
+reject in the Git view. It runs only in a vault that is a Git repository and with a review branch
+prefix set.
+
+### Offered files
+
+Some files do not start a run by themselves: they arrived while Nixe was closed, changed while the
+script ran, are over the daily limit, were the input of a failed run, or were found when you switched
+folder triggers on again. A notice names how many wait; *Show files* (or the command *Show files
+offered by folder triggers*) opens the list with script, file and reason. *Run selected* runs the
+chosen files. *Dismiss* takes them off the list; a file that is still new is offered again after a
+restart or after you open another vault and come back.
+
+![The files offered by folder triggers](../site/public/screenshots/script-offered-light.png)
+
+### Status
+
+- The status bar shows a triggered run with the name of its script; a click stops it. After a failed
+  run it shows *Triggered run failed* until you click it, which opens the Scripts view.
+- The Scripts view shows for each script with a `watch` entry whether its trigger is *Active*, *Off*
+  (the setting) or *Not eligible* with the reason, and how the last triggered run since Nixe started
+  ended. *Review changes* opens the review of the branch of a finished run.
+
+### Settings
+
+**Settings → Agent scripts**:
+
+| Setting | Key | Meaning |
+|---|---|---|
+| Folder triggers | `scriptTriggersEnabled` | On by default. Off: no folder trigger runs. |
+| Triggered runs per script per day | `scriptTriggerRunsPerDay` | 1 to 96 in 24 hours, 24 by default. |

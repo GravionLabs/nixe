@@ -2,8 +2,12 @@ import { Component, computed, inject } from "@angular/core";
 import { HxButton, HxList, HxMessage, HxSkeleton, HxTooltip } from "@gravionlabs/helix-ui";
 
 import type { ScriptInfo } from "../../core/file/backend";
+import { ScriptTriggersService } from "../../core/scripts/script-triggers.service";
 import { triggerSummary } from "../../core/scripts/scripts-core";
 import { ScriptsService } from "../../core/scripts/scripts.service";
+import { SettingsService } from "../../core/settings/settings.service";
+import type { TriggerResult, TriggerState } from "../../core/scripts/triggers-core";
+import { resultText, triggerState } from "../../core/scripts/triggers-core";
 
 const TRUST: Record<ScriptInfo["trust"], string> = {
   trusted: "Trusted",
@@ -19,6 +23,10 @@ export interface ScriptRow {
   /** Null for an invalid script, whose output cannot be read. */
   output: string | null;
   triggers: string | null;
+  /** Whether the folder trigger runs; null without a `watch` entry. */
+  folderTrigger: TriggerState | null;
+  /** The last triggered run since Nixe started. */
+  lastRun: { text: string; failed: boolean; branch: string | null } | null;
   trust: string;
   /** The validation message of an invalid script, else why it cannot run. */
   reason: string | null;
@@ -26,7 +34,11 @@ export interface ScriptRow {
   blocked: boolean;
 }
 
-export function scriptRow(script: ScriptInfo): ScriptRow {
+export function scriptRow(
+  script: ScriptInfo,
+  triggersEnabled: boolean,
+  last: TriggerResult | null,
+): ScriptRow {
   return {
     file: script.file,
     name: script.name,
@@ -38,6 +50,11 @@ export function scriptRow(script: ScriptInfo): ScriptRow {
           ? script.output
           : `${script.output} → ${script.outputPath}`,
     triggers: triggerSummary(script.triggers),
+    folderTrigger: triggerState(script, triggersEnabled),
+    lastRun:
+      last === null
+        ? null
+        : { text: resultText(last), failed: last.state === "failed", branch: last.branch },
     trust: TRUST[script.trust],
     reason: script.validation ?? (script.runnable ? null : script.reason),
     blocked: script.blocked !== null,
@@ -53,7 +70,14 @@ export function scriptRow(script: ScriptInfo): ScriptRow {
 })
 export class ScriptsListComponent {
   protected readonly scripts = inject(ScriptsService);
-  protected readonly rows = computed(() => this.scripts.scripts().map(scriptRow));
+  protected readonly triggers = inject(ScriptTriggersService);
+  private readonly settings = inject(SettingsService);
+  protected readonly rows = computed(() => {
+    const enabled = this.settings.scriptTriggersEnabled();
+    return this.scripts
+      .scripts()
+      .map((script) => scriptRow(script, enabled, this.triggers.lastResult(script.file)));
+  });
 
   constructor() {
     // A program that was installed since the list was read makes a script runnable.

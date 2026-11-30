@@ -139,7 +139,7 @@ Output arrives as the event `terminal-output-<id>` with `{ data }` (base64 of th
 
 ## Agent scripts
 
-Desktop only (`cfg(desktop)`, `scripts/`; not compiled on iOS, the `agent-scripts` crate is a desktop-only dependency). The rules are [ADR 0011](../adr/0011-agent-scripts-in-nixe.md); the runner is the library of [GravionLabs/agent-scripts](https://github.com/GravionLabs/agent-scripts) `v0.1.1` (the first release with the triggered mode), called in-process. No open vault is an error. The typed wrappers are in `core/file/backend.ts`; `ScriptsService` calls them ([agent-scripts.md](../agent-scripts.md)).
+Desktop only (`cfg(desktop)`, `scripts/`; not compiled on iOS, the `agent-scripts` crate is a desktop-only dependency). The rules are [ADR 0011](../adr/0011-agent-scripts-in-nixe.md); the runner is the library of [GravionLabs/agent-scripts](https://github.com/GravionLabs/agent-scripts) `v0.1.1` (the first release with the triggered mode), called in-process. No open vault is an error. The typed wrappers are in `core/file/backend.ts`; `ScriptsService` and `ScriptTriggersService` call them ([agent-scripts.md](../agent-scripts.md)).
 
 | Command | Signature | Notes |
 |---|---|---|

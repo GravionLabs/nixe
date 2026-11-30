@@ -284,12 +284,47 @@ describe("ScriptsService", () => {
 
       // The file changes while the dialog is open: what was shown is what gets trusted.
       fake.scripts = [{ ...fake.scripts[0]!, sha256: "def" }];
-      service.trustRequest()!.answer(grantTools);
+      service.trustRequest()!.answer({ grants: grantTools, trigger: false });
       await done;
 
-      expect(calls("script_trust")[0]![1]).toEqual({ file, sha256: "abc", grants: grantTools });
+      expect(calls("script_trust")[0]![1]).toEqual({
+        file,
+        sha256: "abc",
+        grants: grantTools,
+        trigger: false,
+      });
       expect(log.indexOf("script_trust")).toBeLessThan(log.indexOf("script_run"));
       expect(service.trustRequest()).toBeNull();
+    });
+
+    it("trusts a script with a folder trigger with the trigger flag of the dialog", async () => {
+      fake.scripts = [script({ trust: "untrusted", watch: ["Inbox"] })];
+      const service = await create();
+      const done = service.start(file);
+      await flush();
+      service.trustRequest()!.answer({ grants: [], trigger: true });
+      await done;
+      expect(calls("script_trust")[0]![1]).toMatchObject({ file, trigger: true });
+    });
+
+    it("asks again for a trusted folder trigger whose statement was never shown", async () => {
+      fake.scripts = [script({ trust: "trusted", watch: ["Inbox"], triggerTrusted: false })];
+      const service = await create();
+      const done = service.start(file);
+      await flush();
+      expect(service.trustRequest()).not.toBeNull();
+      service.trustRequest()!.answer(null);
+      await done;
+      expect(calls("script_trust")).toHaveLength(0);
+      expect(calls("script_run")).toHaveLength(0);
+    });
+
+    it("does not ask for a folder trigger that is trusted with its statement", async () => {
+      fake.scripts = [script({ trust: "trusted", watch: ["Inbox"], triggerTrusted: true })];
+      const service = await create();
+      await service.start(file);
+      expect(service.trustRequest()).toBeNull();
+      expect(calls("script_run")).toHaveLength(1);
     });
 
     it("does nothing when the dialog is cancelled", async () => {
@@ -313,7 +348,7 @@ describe("ScriptsService", () => {
       });
       const done = service.start(file);
       await flush();
-      service.trustRequest()!.answer([]);
+      service.trustRequest()!.answer({ grants: [], trigger: false });
       await done;
       expect(calls("script_run")).toHaveLength(0);
       expect(service.outcome()?.reason).toContain("changed since it was shown");
@@ -329,7 +364,7 @@ describe("ScriptsService", () => {
 
       const done = service.start(file, { review: true });
       await flush();
-      service.trustRequest()!.answer(grantTools);
+      service.trustRequest()!.answer({ grants: grantTools, trigger: false });
       await done;
       expect(calls("script_run")).toHaveLength(1);
     });

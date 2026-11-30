@@ -73,6 +73,33 @@
       </hx-status-item>
     }
 
+    @for (run of triggers.running(); track run.script) {
+      <hx-status-item
+        slot="end"
+        kind="button"
+        class="trigger-run"
+        [ariaLabel]="'Stop the triggered run of the script ' + run.name"
+        hx-tooltip="Started by its folder trigger"
+        (click)="scripts.stop(run.script)"
+      >
+        <span class="script-name">Running {{ run.name }}</span>
+        <span class="script-stop">■ Stop</span>
+      </hx-status-item>
+    }
+    @for (failure of triggers.failures(); track failure.script) {
+      <hx-status-item
+        slot="end"
+        kind="button"
+        class="trigger-failed"
+        tone="error"
+        [ariaLabel]="'Show the failed triggered run of the script ' + failure.name"
+        hx-tooltip="Show the Scripts list"
+        (click)="triggers.openFailure(failure.script)"
+      >
+        Triggered run failed: {{ failure.name }}
+      </hx-status-item>
+    }
+
     @if (links.state() === "ready") {
       <hx-status-item
         slot="end"

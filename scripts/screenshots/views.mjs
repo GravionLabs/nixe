@@ -53,6 +53,18 @@ export async function startScript(page) {
   await page.getByRole("dialog", { name: /Trust the script summarize/ }).waitFor();
 }
 
+/** Trusts the demo folder trigger and opens the list of the files it offers. */
+export async function showOfferedFiles(page) {
+  await ready(page);
+  await page.keyboard.press("ControlOrMeta+P");
+  await page.getByRole("combobox").fill(">Script: triage-inbox");
+  await page.getByRole("option", { name: /Script: triage-inbox/ }).click();
+  await page.getByRole("button", { name: "Trust and run" }).click();
+  await page.getByRole("button", { name: "Show files" }).click();
+  await page.getByRole("dialog", { name: "Files for folder triggers" }).waitFor();
+  await page.getByRole("checkbox", { name: "Inbox/Meeting notes.md" }).check();
+}
+
 /** Opens the settings tab (helix's `hx-settings-view`, #730). */
 export async function openSettings(page) {
   await ready(page);
@@ -160,6 +172,10 @@ export const VIEWS = [
       await page.getByRole("button", { name: "Trust and run" }).click();
       await page.getByRole("region", { name: "Script result" }).getByText("Open tasks").waitFor();
     },
+  },
+  {
+    name: "script-offered",
+    run: showOfferedFiles,
   },
   {
     name: "links-dashboard",

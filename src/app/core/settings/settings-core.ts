@@ -13,6 +13,7 @@ import { DEFAULT_LOG_LEVEL, sanitizeLogLevel } from "../log/log-level";
 import { sanitizePageSize } from "../export/export-core";
 import { sanitizeShortcuts } from "../commands/shortcuts-core";
 import { clampMinutes } from "../git/auto-sync";
+import { RUNS_PER_DAY_DEFAULT, sanitizeRunsPerDay } from "../scripts/triggers-core";
 import {
   DEFAULT_PANEL_WIDTH,
   DEFAULT_TOC_WIDTH,
@@ -155,6 +156,10 @@ export interface StoredSettings {
   shortcuts: Record<string, string>;
   /** The agent scripts pinned to the toolbar, by vault folder (#792). */
   scriptPins: Record<string, string[]>;
+  /** Folder triggers of agent scripts run (#794); read by the Rust core. */
+  scriptTriggersEnabled: boolean;
+  /** Triggered runs per script in 24 hours, 1 to 96; read by the Rust core. */
+  scriptTriggerRunsPerDay: number;
   /** Global shortcut (Tauri accelerator) that opens the capture window; "" turns capture off (#118). */
   captureShortcut: string;
   /** Where a capture goes: today's daily note or a new note in the inbox folder. */
@@ -233,6 +238,8 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   treeShowAll: false,
   shortcuts: {},
   scriptPins: {},
+  scriptTriggersEnabled: true,
+  scriptTriggerRunsPerDay: RUNS_PER_DAY_DEFAULT,
   captureShortcut: "",
   captureTarget: "daily",
   captureInbox: "",
@@ -328,6 +335,8 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
     treeShowAll: o["treeShowAll"] === true,
     shortcuts: sanitizeShortcuts(o["shortcuts"]),
     scriptPins: sanitizeScriptPins(o["scriptPins"]),
+    scriptTriggersEnabled: bool(o["scriptTriggersEnabled"], d.scriptTriggersEnabled),
+    scriptTriggerRunsPerDay: sanitizeRunsPerDay(o["scriptTriggerRunsPerDay"]),
     captureShortcut: text(o["captureShortcut"], d.captureShortcut).trim(),
     captureTarget: o["captureTarget"] === "inbox" ? "inbox" : "daily",
     captureInbox: text(o["captureInbox"], d.captureInbox),
