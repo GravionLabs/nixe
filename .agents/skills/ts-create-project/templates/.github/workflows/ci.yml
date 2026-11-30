@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    uses: GravionLabs/ci/.github/workflows/node-package.yml@a4dc7df4dca51c5402b2e440451f59cb13ea5259 # v1
+    uses: GravionLabs/ci/.github/workflows/node-package.yml@ae93d527411cc2ac2c1a6b12444665c1e0e7791c # v1
     permissions:
       contents: write
       checks: write
