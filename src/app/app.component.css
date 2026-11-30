@@ -51,9 +51,9 @@ main {
   border-bottom: 1px solid var(--h-content-border-color);
 }
 
-/* The tabs share the width of the panel. */
+/* The tabs share the width of the panel; a longer name gets more of it. */
 .panel-tabs > * {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
 }
 

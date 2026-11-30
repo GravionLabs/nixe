@@ -1,0 +1,135 @@
+// @vitest-environment jsdom
+import "@angular/compiler";
+import { signal } from "@angular/core";
+import { TestBed } from "@angular/core/testing";
+import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+
+import { script } from "../../core/scripts/scripts.testing";
+import { ScriptsService } from "../../core/scripts/scripts.service";
+import { ScriptInputsDialogComponent } from "./script-inputs-dialog.component";
+import { ScriptTrustDialogComponent } from "./script-trust-dialog.component";
+
+beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
+
+function provide(requests: object): void {
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({
+    providers: [{ provide: ScriptsService, useValue: requests }],
+  });
+}
+
+/** The dialog is rendered into the body. */
+const text = () => document.body.textContent ?? "";
+const click = (selector: string) => document.querySelector<HTMLElement>(selector)!.click();
+
+describe("ScriptTrustDialogComponent", () => {
+  const shown = script({
+    trust: "untrusted",
+    tools: ["Read", "Bash(git status)", "WebFetch"],
+    grantTools: ["Bash(git status)", "WebFetch"],
+    frontmatter: "name: summarize\ntools: [Read]\n",
+    prompt: "Summarize {file}.",
+  });
+
+  async function open(over = {}) {
+    document.body.innerHTML = "";
+    const answer = vi.fn();
+    provide({ trustRequest: signal({ script: { ...shown, ...over }, answer }) });
+    TestBed.overrideComponent(ScriptTrustDialogComponent, { set: { styleUrl: undefined } });
+    const fixture = TestBed.createComponent(ScriptTrustDialogComponent);
+    fixture.autoDetectChanges();
+    await fixture.whenStable();
+    return { fixture, answer };
+  }
+
+  const switches = () =>
+    Array.from(document.querySelectorAll<HTMLInputElement>(".grant input[type=checkbox]"));
+
+  it("shows the frontmatter, the prompt, the tools and what a run may do", async () => {
+    await open();
+    expect(text()).toContain("name: summarize");
+    expect(text()).toContain("Summarize {file}.");
+    expect(text()).toContain("Read");
+    expect(text()).toContain("writes directly into your vault");
+    expect(text()).toContain("are not limited to the vault");
+    expect(text()).not.toContain("changed since you trusted it");
+  });
+
+  it("has one switch per tool that needs a grant, off by default", async () => {
+    const { answer } = await open();
+    expect(switches().map((s) => s.checked)).toEqual([false, false]);
+    click("button.confirm");
+    expect(answer).toHaveBeenCalledWith([]);
+  });
+
+  it("labels each switch with its tool through a Helix field", async () => {
+    await open();
+    expect(switches().map((s) => s.labels?.[0]?.textContent?.trim())).toEqual([
+      "Bash(git status)",
+      "WebFetch",
+    ]);
+    expect(switches().every((s) => s.closest("hx-field") !== null)).toBe(true);
+  });
+
+  it("answers with the granted tools", async () => {
+    const { answer } = await open();
+    switches()[1]!.click();
+    click("button.confirm");
+    expect(answer).toHaveBeenCalledWith(["WebFetch"]);
+  });
+
+  it("says that a changed script lost its grants", async () => {
+    await open({ trust: "changed" });
+    expect(text()).toContain("changed since you trusted it");
+  });
+
+  it("answers nothing on Cancel", async () => {
+    const { answer } = await open();
+    click("button.cancel");
+    expect(answer).toHaveBeenCalledWith(null);
+  });
+});
+
+describe("ScriptInputsDialogComponent", () => {
+  async function open() {
+    document.body.innerHTML = "";
+    const answer = vi.fn();
+    const asked = script({
+      inputs: [
+        { name: "language", description: "Language", default: "en", required: false },
+        { name: "topic", description: null, default: null, required: true },
+      ],
+    });
+    provide({ inputsRequest: signal({ script: asked, answer }) });
+    TestBed.overrideComponent(ScriptInputsDialogComponent, { set: { styleUrl: undefined } });
+    const fixture = TestBed.createComponent(ScriptInputsDialogComponent);
+    fixture.autoDetectChanges();
+    await fixture.whenStable();
+    return { fixture, answer };
+  }
+
+  const input = (name: string) => document.querySelector<HTMLInputElement>(`input[name=${name}]`)!;
+  const submit = () =>
+    document.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+
+  it("fills the defaults and needs the required inputs", async () => {
+    const { fixture, answer } = await open();
+    expect(input("language").value).toBe("en");
+    submit();
+    await fixture.whenStable();
+    expect(answer).not.toHaveBeenCalled();
+    expect(text()).toContain("Fill in: topic");
+
+    input("topic").value = "tests";
+    input("topic").dispatchEvent(new Event("input"));
+    submit();
+    expect(answer).toHaveBeenCalledWith({ language: "en", topic: "tests" });
+  });
+
+  it("answers nothing on Cancel", async () => {
+    const { answer } = await open();
+    click("button.cancel");
+    expect(answer).toHaveBeenCalledWith(null);
+  });
+});

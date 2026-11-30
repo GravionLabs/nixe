@@ -29,6 +29,7 @@ export const FAKE_VAULT: Record<string, unknown> = {
   vault_layout: { language: null, folders: {}, files: {} },
   index_status: { state: "ready", done: 1, total: 1, notes: 1, error: null },
   index_start: null,
+  scripts_list: [],
   notes: [],
   tags: [],
   backlinks: [],

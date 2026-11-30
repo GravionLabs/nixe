@@ -1,0 +1,75 @@
+<hx-dialog
+  [visible]="true"
+  (hidden)="cancel()"
+  [header]="'Trust the script ' + script.name + '?'"
+  position="top"
+  size="lg"
+>
+  <div class="trust">
+    @if (script.trust === "changed") {
+      <hx-message severity="warn">
+        The script changed since you trusted it. Check it and give its grants again.
+      </hx-message>
+    }
+    <p class="file">{{ script.file }}</p>
+
+    <h3 id="script-frontmatter">Frontmatter</h3>
+    <pre class="frontmatter" tabindex="0" aria-labelledby="script-frontmatter">{{
+      script.frontmatter
+    }}</pre>
+
+    <h3 id="script-prompt">Prompt</h3>
+    <pre class="prompt" tabindex="0" aria-labelledby="script-prompt">{{ script.prompt }}</pre>
+
+    <h3 id="script-tools">Tools</h3>
+    @if (script.tools.length) {
+      <ul class="tools" aria-labelledby="script-tools">
+        @for (tool of script.tools; track $index) {
+          <li>
+            <code>{{ tool }}</code>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p>The script lists no tools.</p>
+    }
+
+    @if (grants().length) {
+      <fieldset class="grants">
+        <legend>Grants</legend>
+        <p>These tools stay off until you grant them. Without them the script does not run.</p>
+        @for (grant of grants(); track grant.tool) {
+          <hx-field class="grant" [label]="grant.tool">
+            <input
+              type="checkbox"
+              hx-switch
+              [checked]="grant.on"
+              (change)="toggle(grant.tool, $any($event.target).checked)"
+            />
+          </hx-field>
+        }
+      </fieldset>
+    }
+
+    <hx-message severity="warn" class="warning">
+      A script you start writes directly into your vault; take changes back in the Git changes.
+      <code>Edit</code> and <code>Write</code> are not limited to the vault: the script, or text in
+      a note it reads, can read and change other files of yours. Trust holds until the file changes.
+    </hx-message>
+  </div>
+
+  <button
+    hxDialogFooter
+    hx-button
+    type="button"
+    class="cancel"
+    variant="text"
+    severity="secondary"
+    (click)="cancel()"
+  >
+    Cancel
+  </button>
+  <button hxDialogFooter hx-button type="button" class="confirm" (click)="trust()">
+    Trust and run
+  </button>
+</hx-dialog>

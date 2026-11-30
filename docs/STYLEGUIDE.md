@@ -22,7 +22,7 @@ Binding for every UI change. Read the base guide named above first (`pnpm instal
 ## Panel layout
 
 - The window is one `hx-app-shell`: toolbar, activity bar, sidebar with the chosen view, main area, right panel, status bar.
-- The right panel holds what belongs to the open note, as tabs (Outline, Properties, Links, Related).
+- The right panel holds what belongs to the open note, as tabs (Outline, Properties, Links, Related), and *Result* while an agent script has one; *Result* shows without an open note too.
 - A diff or a review opens as a tab of the main area; the sidebar renders no diff of a history version or a suggestion.
 - The right panel is 180 to 640 px wide (default 280) and leaves the note at least 320 px; in a narrower window it overlays the note (`src/app/core/panel/panel-width.ts`).
 - Its resize edge is a `role="separator"` that also works with the arrow keys, Home and End.
@@ -44,8 +44,8 @@ The width of an `hx-dialog` is its `size`, never `width`; a dialog whose content
 | Dialog type | `size` | Dialogs |
 | --- | --- | --- |
 | Confirmation or short message | `sm` | None as an `hx-dialog`: a question goes through `HxConfirmationService` or the native `ask` ([Deviations](#deviations)) |
-| Form of a few fields, or a field with a list of matches | `md` | *Clone vault*, *Set folder role*, *Add folder to workspace*, *New link*, palette, note composer |
-| Wide form, table or compare view | `lg` | *Compare* (version on disk and editor text), *Merge the two versions* |
+| Form of a few fields, or a field with a list of matches | `md` | *Clone vault*, *Set folder role*, *Add folder to workspace*, *New link*, palette, note composer, inputs of a script |
+| Wide form, table or compare view | `lg` | *Compare* (version on disk and editor text), *Merge the two versions*, trust of a script (frontmatter and prompt) |
 
 ## UX rules
 

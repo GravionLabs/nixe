@@ -8,6 +8,7 @@ import type { OwnLocations, Workspace } from "../../app/core/file/backend";
 import { DEMO_BOOK } from "./book";
 import { NOTES, TIME, VAULT } from "./data";
 import { DemoGit } from "./git";
+import { DemoScripts } from "./scripts";
 import { DemoVault } from "./vault";
 
 const num = (args: Record<string, unknown> | undefined, key: string): number => {
@@ -47,6 +48,7 @@ export function createNixeDemo(): NixeDemo {
   const backend = new DemoBackend();
   const vault = new DemoVault(VAULT, NOTES, Date.parse(TIME));
   const git = new DemoGit(vault, Date.parse(TIME));
+  const scripts = new DemoScripts();
   const workspaces = new Map<string, Workspace>();
   // The own location variables of the device (#495), in memory like the workspaces.
   let locations: OwnLocations = { variables: { Books: "/demo/Books" } };
@@ -99,6 +101,10 @@ export function createNixeDemo(): NixeDemo {
   });
 
   backend.answer({
+    scripts_list: () => scripts.list(),
+    script_trust: (a) => scripts.trust(strings(a, "grants")),
+    script_run: () => scripts.run(),
+    script_stop: () => false,
     // The browser has no log file; the line goes to the console (`info`, so the forward of
     // console.error and console.warn does not see it again).
     log_path: () => "/demo/logs/nixe.log",

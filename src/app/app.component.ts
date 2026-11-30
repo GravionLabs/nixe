@@ -95,6 +95,10 @@ import { TabsService } from "./core/tabs/tabs.service";
 import { FocusService } from "./core/shell/focus.service";
 import { ShellService } from "./core/shell/shell.service";
 import { NavIconDirective } from "./nav-icon.directive";
+import { ScriptsService } from "./core/scripts/scripts.service";
+import { ScriptInputsDialogComponent } from "./features/scripts/script-inputs-dialog.component";
+import { ScriptResultComponent } from "./features/scripts/script-result.component";
+import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dialog.component";
 
 @Component({
   selector: "app-root",
@@ -130,6 +134,9 @@ import { NavIconDirective } from "./nav-icon.directive";
     StartComponent,
     WorkspaceComponent,
     RootChoiceComponent,
+    ScriptInputsDialogComponent,
+    ScriptResultComponent,
+    ScriptTrustDialogComponent,
     HxButton,
   ],
   templateUrl: "./app.component.html",
@@ -173,6 +180,8 @@ export class AppComponent {
   protected readonly settingsPage = inject(SettingsPageService);
   /** Applies the user's shortcuts to the key handling and the native menu. */
   private readonly shortcuts = inject(ShortcutService);
+  /** Registers the commands of the agent scripts. */
+  protected readonly scripts = inject(ScriptsService);
 
   protected readonly gitSpike = isDevMode();
   private readonly messages = inject(HxMessageService);
@@ -210,16 +219,19 @@ export class AppComponent {
     clampPanelWidth(this.settings.panelWidth(), this.windowWidth(), this.sidebarShown()),
   );
 
-  protected readonly showPanel = computed(
-    () => this.doc.path() !== null && this.settings.panelOpen(),
-  );
+  /** The panel belongs to the open note; the result of a script shows without one too. */
+  protected readonly showPanel = computed(() => {
+    if (!this.settings.panelOpen()) return false;
+    if (this.panelTab() === "result") return true;
+    return this.tabs.showWorkspace() && this.doc.path() !== null;
+  });
 
-  protected readonly panelTab = computed<PanelTab>(() =>
-    this.settings.panelTab() === "properties" ||
-    (this.settings.panelTab() !== "outline" && this.linksAvailable())
-      ? this.settings.panelTab()
-      : "outline",
-  );
+  protected readonly panelTab = computed<PanelTab>(() => {
+    let tab = this.settings.panelTab();
+    // The result tab is there only while there is a result.
+    if (tab === "result" && this.scripts.outcome() === null) tab = "links";
+    return tab === "properties" || (tab !== "outline" && this.linksAvailable()) ? tab : "outline";
+  });
 
   constructor() {
     // Registers the command "Update vault skills".
@@ -252,6 +264,15 @@ export class AppComponent {
       untracked(() => {
         this.showToast(notice);
         this.terminal.notice.set(null);
+      });
+    });
+
+    effect(() => {
+      const notice = this.scripts.notice();
+      if (notice === null) return;
+      untracked(() => {
+        this.showToast(notice);
+        this.scripts.notice.set(null);
       });
     });
 
@@ -349,10 +370,10 @@ export class AppComponent {
       await listen(EXPORT_EVENT, () => void this.runPendingExport());
       await listen<string>(FILE_CHANGED_EVENT, (e) => void this.tabs.onExternalChange(e.payload));
       await listen(ROOTS_CHANGED_EVENT, () => void this.workspace.reloadExtraRoots());
-      await listen<VaultChange[]>(
-        VAULT_CHANGED_EVENT,
-        (e) => void this.workspace.onVaultChanged(e.payload ?? []),
-      );
+      await listen<VaultChange[]>(VAULT_CHANGED_EVENT, (e) => {
+        void this.workspace.onVaultChanged(e.payload ?? []);
+        void this.scripts.onVaultChanged(e.payload ?? []);
+      });
       await this.index.init();
       await this.bookmarks.init();
       await this.workspaces.refreshSaved();

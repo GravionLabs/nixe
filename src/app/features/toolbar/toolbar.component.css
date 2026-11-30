@@ -87,3 +87,10 @@ svg {
   display: inline-flex;
   gap: 2px;
 }
+
+.script .label {
+  max-width: 12ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

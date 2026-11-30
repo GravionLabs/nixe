@@ -10,6 +10,7 @@ import {
   sanitizeSettings,
   sanitizeUiFontSize,
   serializeSettings,
+  sanitizeScriptPins,
 } from "./settings-core";
 
 describe("sanitizeSettings", () => {
@@ -279,5 +280,15 @@ describe("UI font and density settings (#728)", () => {
     for (const unknown of ["dense", 1, true, null])
       expect(sanitizeSettings({ density: unknown }).density).toBeNull();
     expect(sanitizeDensity("roomy")).toBeNull();
+  });
+});
+
+describe("sanitizeScriptPins", () => {
+  it("keeps the lists of strings by vault and drops the rest", () => {
+    expect(sanitizeScriptPins({ "/v": [".agents/scripts/a.md", 3], "/w": [], "/x": "a" })).toEqual({
+      "/v": [".agents/scripts/a.md"],
+    });
+    expect(sanitizeScriptPins(["a"])).toEqual({});
+    expect(sanitizeScriptPins(undefined)).toEqual({});
   });
 });

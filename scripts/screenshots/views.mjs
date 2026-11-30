@@ -41,6 +41,18 @@ export async function showBacklinks(page) {
   await page.getByRole("region", { name: "Backlinks" }).waitFor();
 }
 
+/** Opens the trust dialog of the demo script `summarize` on the note Nixe. */
+export async function startScript(page) {
+  await ready(page);
+  await openFolder(page, "Projects");
+  await openNote(page, "Nixe");
+  await page.locator(".cm-content").waitFor();
+  await page.keyboard.press("ControlOrMeta+P");
+  await page.getByRole("combobox").fill(">Script: summarize");
+  await page.getByRole("option", { name: /Script: summarize/ }).click();
+  await page.getByRole("dialog", { name: /Trust the script summarize/ }).waitFor();
+}
+
 /** Opens the settings tab (helix's `hx-settings-view`, #730). */
 export async function openSettings(page) {
   await ready(page);
@@ -121,6 +133,19 @@ export const VIEWS = [
       await page.getByRole("combobox").fill(">Clone vault");
       await page.getByRole("option", { name: /Clone vault/ }).click();
       await page.getByRole("dialog", { name: "Clone vault" }).waitFor();
+    },
+  },
+  {
+    name: "script-trust",
+    run: startScript,
+  },
+  {
+    name: "script-result",
+    run: async (page) => {
+      await startScript(page);
+      await page.getByRole("switch", { name: /git log/ }).check();
+      await page.getByRole("button", { name: "Trust and run" }).click();
+      await page.getByRole("region", { name: "Script result" }).getByText("Open tasks").waitFor();
     },
   },
   {

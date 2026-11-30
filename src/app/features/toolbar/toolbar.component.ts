@@ -7,6 +7,7 @@ import { CommandRegistry } from "../../core/commands/command-registry";
 import { ShortcutService } from "../../core/commands/shortcut.service";
 import { EditorService } from "../../core/editor/editor.service";
 import { DocumentService } from "../../core/file/document.service";
+import { ScriptsService } from "../../core/scripts/scripts.service";
 import { ShellService } from "../../core/shell/shell.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
 import type { ViewMode } from "../../core/settings/settings-core";
@@ -33,6 +34,7 @@ export class ToolbarComponent {
   protected readonly settings = inject(SettingsService);
   protected readonly editor = inject(EditorService);
   protected readonly terminal = inject(TerminalService);
+  protected readonly scripts = inject(ScriptsService);
   private readonly commands = inject(CommandRegistry);
   private readonly shell = inject(ShellService);
   private readonly ops = inject(VaultOpsService);

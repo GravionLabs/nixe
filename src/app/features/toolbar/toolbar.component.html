@@ -86,6 +86,21 @@
     }
   </nav>
 
+  @for (script of scripts.pinned(); track script.file) {
+    <button
+      hx-button
+      slot="end"
+      type="button"
+      class="script"
+      variant="text"
+      severity="secondary"
+      size="small"
+      [attr.aria-label]="'Script: ' + script.name"
+      (click)="scripts.start(script.file)"
+    >
+      <span class="label" [hx-tooltip]="script.name" hxTooltipWhenTruncated>{{ script.name }}</span>
+    </button>
+  }
   <div slot="end" class="modes" role="group" aria-label="View mode">
     @for (m of modes; track m.id) {
       <button

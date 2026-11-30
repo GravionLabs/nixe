@@ -1,0 +1,39 @@
+<hx-dialog
+  [visible]="true"
+  (hidden)="cancel()"
+  [header]="'Run ' + script.name"
+  position="top"
+  size="md"
+>
+  <!-- novalidate: the dialog says itself what is missing. -->
+  <form id="script-inputs-form" novalidate (submit)="submit($event)">
+    @for (input of script.inputs; track input.name) {
+      <hx-field [label]="input.name" [hint]="input.description ?? ''" [required]="input.required">
+        <input
+          hx-input
+          type="text"
+          autocomplete="off"
+          [name]="input.name"
+          [value]="values()[input.name]"
+          (input)="set(input.name, $any($event.target).value)"
+        />
+      </hx-field>
+    }
+    @if (error()) {
+      <hx-message severity="error">{{ error() }}</hx-message>
+    }
+  </form>
+
+  <button
+    hxDialogFooter
+    hx-button
+    type="button"
+    class="cancel"
+    variant="text"
+    severity="secondary"
+    (click)="cancel()"
+  >
+    Cancel
+  </button>
+  <button hxDialogFooter hx-button type="submit" form="script-inputs-form">Run</button>
+</hx-dialog>

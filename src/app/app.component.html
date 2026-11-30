@@ -103,7 +103,7 @@
     }
   </div>
 
-  @if (tabs.showWorkspace() && showPanel()) {
+  @if (showPanel()) {
     <div
       slot="panel"
       class="panel"
@@ -179,6 +179,23 @@
             Related
           </button>
         }
+        @if (scripts.outcome()) {
+          <button
+            hx-button
+            variant="text"
+            [severity]="panelTab() === 'result' ? 'primary' : 'secondary'"
+            size="small"
+            type="button"
+            role="tab"
+            id="panel-tab-result"
+            aria-controls="panel-body"
+            [attr.aria-selected]="panelTab() === 'result'"
+            [class.active]="panelTab() === 'result'"
+            (click)="settings.showPanelTab('result')"
+          >
+            Result
+          </button>
+        }
       </div>
       <div
         class="panel-body"
@@ -186,7 +203,9 @@
         role="tabpanel"
         [attr.aria-labelledby]="'panel-tab-' + panelTab()"
       >
-        @if (panelTab() === "outline") {
+        @if (panelTab() === "result") {
+          <app-script-result (failed)="showError($event)" (copied)="showToast($event)" />
+        } @else if (panelTab() === "outline") {
           <app-outline />
         } @else if (panelTab() === "properties") {
           <app-properties-panel (failed)="showError($event)" />
@@ -220,6 +239,13 @@
 }
 
 <app-root-choice (failed)="showError($event)" />
+
+@if (scripts.trustRequest()) {
+  <app-script-trust-dialog />
+}
+@if (scripts.inputsRequest()) {
+  <app-script-inputs-dialog />
+}
 
 @if (palette.visible()) {
   <app-palette (failed)="showError($event)" />

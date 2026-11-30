@@ -153,6 +153,8 @@ export interface StoredSettings {
   treeShowAll: boolean;
   /** Shortcut of a command id that differs from its default; "" means removed. */
   shortcuts: Record<string, string>;
+  /** The agent scripts pinned to the toolbar, by vault folder (#792). */
+  scriptPins: Record<string, string[]>;
   /** Global shortcut (Tauri accelerator) that opens the capture window; "" turns capture off (#118). */
   captureShortcut: string;
   /** Where a capture goes: today's daily note or a new note in the inbox folder. */
@@ -230,6 +232,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   treeHidden: ["CLAUDE.md", "AGENTS.md", "GEMINI.md"],
   treeShowAll: false,
   shortcuts: {},
+  scriptPins: {},
   captureShortcut: "",
   captureTarget: "daily",
   captureInbox: "",
@@ -247,6 +250,16 @@ const text = (value: unknown, fallback: string): string =>
   typeof value === "string" ? value : fallback;
 const finite = (value: unknown, fallback: number): number =>
   typeof value === "number" && Number.isFinite(value) ? value : fallback;
+
+/** The pinned scripts by vault: lists of strings; empty lists and anything else are dropped. */
+export function sanitizeScriptPins(value: unknown): Record<string, string[]> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value)
+      .map(([vault, files]) => [vault, sanitizeNames(files)] as const)
+      .filter(([, files]) => files.length > 0),
+  );
+}
 
 /** Settings from any parsed JSON: every key that is missing or has the wrong type gets its default. */
 export function sanitizeSettings(raw: unknown): StoredSettings {
@@ -314,6 +327,7 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
     treeHidden: Array.isArray(o["treeHidden"]) ? sanitizeNames(o["treeHidden"]) : [...d.treeHidden],
     treeShowAll: o["treeShowAll"] === true,
     shortcuts: sanitizeShortcuts(o["shortcuts"]),
+    scriptPins: sanitizeScriptPins(o["scriptPins"]),
     captureShortcut: text(o["captureShortcut"], d.captureShortcut).trim(),
     captureTarget: o["captureTarget"] === "inbox" ? "inbox" : "daily",
     captureInbox: text(o["captureInbox"], d.captureInbox),
