@@ -6,12 +6,19 @@ import {
   sanitizeNames,
   sanitizeTextSize,
 } from "../appearance/appearance-core";
+import type { HxDensity } from "@gravionlabs/helix-ui";
+
 import type { LogLevel } from "../log/log-level";
 import { DEFAULT_LOG_LEVEL, sanitizeLogLevel } from "../log/log-level";
 import { sanitizePageSize } from "../export/export-core";
 import { sanitizeShortcuts } from "../commands/shortcuts-core";
 import { clampMinutes } from "../git/auto-sync";
-import { DEFAULT_PANEL_WIDTH, sanitizePanelWidth } from "../panel/panel-width";
+import {
+  DEFAULT_PANEL_WIDTH,
+  DEFAULT_TOC_WIDTH,
+  sanitizePanelWidth,
+  sanitizeTocWidth,
+} from "../panel/panel-width";
 import { DEFAULT_TERMINAL_HEIGHT, sanitizeTerminalHeight } from "../terminal/terminal-height";
 import type { LinkPreviewMode } from "../preview/preview-core";
 import { sanitizeMode } from "../preview/preview-core";
@@ -38,6 +45,28 @@ export function sanitizePropertiesDisplay(value: unknown): PropertiesDisplay {
 /** Key of the settings in `localStorage` before they moved to the app config directory. */
 export const LEGACY_STORAGE_KEY = "nixe.settings";
 
+/** The UI font sizes helix applies to the root (`provideHxSettings`), in px. */
+export const UI_FONT_SIZE_MIN = 10;
+export const UI_FONT_SIZE_MAX = 24;
+/** The root size of nixe (`--nixe-font-size`) and of the helix density `comfortable`. */
+export const DEFAULT_UI_FONT_SIZE = 14;
+
+/** A UI font size clamped to 10–24 px; anything that is no finite positive number gives the default. */
+export function sanitizeUiFontSize(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0)
+    return DEFAULT_UI_FONT_SIZE;
+  return Math.min(UI_FONT_SIZE_MAX, Math.max(UI_FONT_SIZE_MIN, value));
+}
+
+/** A helix density, or null (the density of the theme preset) for anything else. */
+export function sanitizeDensity(value: unknown): HxDensity | null {
+  return value === "comfortable" || value === "compact" ? value : null;
+}
+
+export function sanitizeThemeMode(value: unknown): ThemeMode {
+  return value === "light" || value === "dark" || value === "system" ? value : "system";
+}
+
 export const ZOOM_MIN = 50;
 export const ZOOM_MAX = 300;
 
@@ -53,6 +82,12 @@ export interface StoredSettings {
   outline: boolean;
   /** Width of the right panel of the open vault, in px. */
   panelWidth: number;
+  /** Width of the table of contents of a book, in px; kept per vault like `panelWidth`. */
+  epubTocWidth: number;
+  /** Width of the navigation column of the Links view, in px; kept per vault. */
+  linksNavWidth: number;
+  /** The table of contents of a book is shown; kept per vault. */
+  epubTocVisible: boolean;
   linkPreview: LinkPreviewMode;
   lastFolder: string | null;
   recentVaults: string[];
@@ -102,12 +137,24 @@ export interface StoredSettings {
   fontMono: string;
   /** Size of the note text in px, before the zoom (#374). */
   textSize: number;
+  /** Font family of the UI (helix Appearance page); "" keeps the default (#728). */
+  uiFontFamily: string;
+  /** Root font size of the UI in px, 10–24 (#728). */
+  uiFontSize: number;
+  /** Density of the UI; null is the one of the theme preset (#728). */
+  density: HxDensity | null;
   /** Order of the file tree (#230). */
   treeSort: TreeSort;
   /** The file tree shows the Git status of the notes (#248). */
   treeGitStatus: boolean;
+  /** File name globs the file tree leaves out (#676). */
+  treeHidden: string[];
+  /** The file tree shows the files `treeHidden` names too. */
+  treeShowAll: boolean;
   /** Shortcut of a command id that differs from its default; "" means removed. */
   shortcuts: Record<string, string>;
+  /** The agent scripts pinned to the toolbar, by vault folder (#792). */
+  scriptPins: Record<string, string[]>;
   /** Global shortcut (Tauri accelerator) that opens the capture window; "" turns capture off (#118). */
   captureShortcut: string;
   /** Where a capture goes: today's daily note or a new note in the inbox folder. */
@@ -139,6 +186,9 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   backlinks: false,
   outline: false,
   panelWidth: DEFAULT_PANEL_WIDTH,
+  epubTocWidth: DEFAULT_TOC_WIDTH,
+  linksNavWidth: DEFAULT_TOC_WIDTH,
+  epubTocVisible: true,
   linkPreview: "modifier",
   lastFolder: null,
   recentVaults: [],
@@ -174,9 +224,15 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   textSize: defaultTextSize(
     detectPlatform(typeof navigator === "undefined" ? "" : navigator.userAgent),
   ),
+  uiFontFamily: "",
+  uiFontSize: DEFAULT_UI_FONT_SIZE,
+  density: null,
   treeSort: "name-asc",
   treeGitStatus: true,
+  treeHidden: ["CLAUDE.md", "AGENTS.md", "GEMINI.md"],
+  treeShowAll: false,
   shortcuts: {},
+  scriptPins: {},
   captureShortcut: "",
   captureTarget: "daily",
   captureInbox: "",
@@ -195,6 +251,16 @@ const text = (value: unknown, fallback: string): string =>
 const finite = (value: unknown, fallback: number): number =>
   typeof value === "number" && Number.isFinite(value) ? value : fallback;
 
+/** The pinned scripts by vault: lists of strings; empty lists and anything else are dropped. */
+export function sanitizeScriptPins(value: unknown): Record<string, string[]> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value)
+      .map(([vault, files]) => [vault, sanitizeNames(files)] as const)
+      .filter(([, files]) => files.length > 0),
+  );
+}
+
 /** Settings from any parsed JSON: every key that is missing or has the wrong type gets its default. */
 export function sanitizeSettings(raw: unknown): StoredSettings {
   const o: Record<string, unknown> =
@@ -203,10 +269,7 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
       : {};
   const d = DEFAULT_SETTINGS;
   return {
-    theme:
-      o["theme"] === "light" || o["theme"] === "dark" || o["theme"] === "system"
-        ? o["theme"]
-        : d.theme,
+    theme: sanitizeThemeMode(o["theme"]),
     math: bool(o["math"], d.math),
     sidebar: bool(o["sidebar"], d.sidebar),
     sidebarWidth: finite(o["sidebarWidth"], d.sidebarWidth),
@@ -214,6 +277,9 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
     backlinks: bool(o["backlinks"], d.backlinks),
     outline: o["outline"] === true,
     panelWidth: sanitizePanelWidth(o["panelWidth"]),
+    epubTocWidth: sanitizeTocWidth(o["epubTocWidth"]),
+    linksNavWidth: sanitizeTocWidth(o["linksNavWidth"]),
+    epubTocVisible: o["epubTocVisible"] !== false,
     linkPreview: sanitizeMode(o["linkPreview"]),
     lastFolder: typeof o["lastFolder"] === "string" ? o["lastFolder"] : null,
     recentVaults: sanitizeRecent(o["recentVaults"]),
@@ -252,9 +318,16 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
     fontText: sanitizeFont(o["fontText"]),
     fontMono: sanitizeFont(o["fontMono"]),
     textSize: sanitizeTextSize(o["textSize"], d.textSize),
+    uiFontFamily: sanitizeFont(o["uiFontFamily"]),
+    uiFontSize: sanitizeUiFontSize(o["uiFontSize"]),
+    density: sanitizeDensity(o["density"]),
     treeSort: sanitizeTreeSort(o["treeSort"]),
     treeGitStatus: o["treeGitStatus"] !== false,
+    // An empty list is a choice (hide nothing); anything that is no list gets the default.
+    treeHidden: Array.isArray(o["treeHidden"]) ? sanitizeNames(o["treeHidden"]) : [...d.treeHidden],
+    treeShowAll: o["treeShowAll"] === true,
     shortcuts: sanitizeShortcuts(o["shortcuts"]),
+    scriptPins: sanitizeScriptPins(o["scriptPins"]),
     captureShortcut: text(o["captureShortcut"], d.captureShortcut).trim(),
     captureTarget: o["captureTarget"] === "inbox" ? "inbox" : "daily",
     captureInbox: text(o["captureInbox"], d.captureInbox),

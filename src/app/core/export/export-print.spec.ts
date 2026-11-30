@@ -34,6 +34,8 @@ describe("PDF export into a file", () => {
           provide: SettingsService,
           useValue: {
             math: signal(true),
+            treeHidden: signal<string[]>([]),
+            treeShowAll: signal(false),
             exportDark: signal(false),
             exportPageSize: signal("A4"),
             exportPageBreaks: signal(true),

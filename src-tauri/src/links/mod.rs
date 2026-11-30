@@ -4,16 +4,22 @@
 
 #[cfg(desktop)]
 pub mod archive;
+pub mod cards;
 pub mod dead;
 #[cfg(desktop)]
 pub mod fetch;
 #[cfg(desktop)]
 pub mod import;
 #[cfg(desktop)]
+pub mod manage;
+#[cfg(desktop)]
 pub mod note;
 #[cfg(desktop)]
 pub mod render;
 pub mod url;
+
+/// The folder next to the link notes that holds the archive files.
+pub const ARCHIVE_DIR: &str = ".archive";
 
 /// The clip code lives in one module so that a single `cfg` keeps it off mobile.
 #[cfg(desktop)]
@@ -56,6 +62,8 @@ mod clip_impl {
         pub offline: bool,
         /// Used when the page names no description (an export carries its own).
         pub description: Option<String>,
+        /// The description the user typed: wins over the one of the page.
+        pub own_description: Option<String>,
         /// The text under `## Notes` (an import keeps the note of the export).
         pub note: Option<String>,
     }
@@ -197,6 +205,11 @@ mod clip_impl {
                 all
             });
         let site = meta.site_name.clone().unwrap_or_else(|| host.clone());
+        // Seen from the address as given: the normal form drops the slash of a folder.
+        let favicon = meta
+            .favicon
+            .as_deref()
+            .and_then(|href| url::resolve(req.url.trim(), href));
         let note = Note {
             url,
             title: &title,
@@ -210,8 +223,13 @@ mod clip_impl {
             } else {
                 "unread"
             },
-            description: meta.description.as_deref().or(req.description.as_deref()),
+            description: req
+                .own_description
+                .as_deref()
+                .or(meta.description.as_deref())
+                .or(req.description.as_deref()),
             image: meta.image.as_deref(),
+            favicon: favicon.as_deref(),
             site: Some(&site),
             archive_files: &[],
             archive: archive.as_deref(),
@@ -230,7 +248,8 @@ mod clip_impl {
         })?;
         let path = free_path(&dir, &note::file_name(&title, &host));
         let mut archive_files = Vec::new();
-        if !req.offline {
+        // An empty page (a failed fetch) has nothing to archive.
+        if !req.offline && !html.is_empty() {
             archive_files = archive_html(&root, &path, url, &html, fetcher, &mut warnings);
             archive_files.extend(archive_rendered(&root, &path, url, renderer, &mut warnings));
         }
@@ -244,6 +263,60 @@ mod clip_impl {
             path,
             created: true,
             warnings,
+        })
+    }
+
+    /// What saving a link in the app did (the capture window and the New Link dialog).
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct LinkSaved {
+        /// The note, below the root as the caller gave it.
+        pub path: String,
+        /// False when a link note of the URL existed already.
+        pub created: bool,
+        /// The first thing that went less well than asked.
+        pub warning: Option<String>,
+        /// Why the page could not be fetched; the note then holds the URL and no reader text.
+        pub fetch_error: Option<String>,
+    }
+
+    /// [`clip_rendered`] for the app: a page that cannot be fetched still becomes a note, titled
+    /// with the URL (or the title of the request), and the failure comes back with the result.
+    pub fn save_link(
+        root: &Path,
+        app_data: &Path,
+        request: ClipRequest,
+        now: &DateTime<FixedOffset>,
+        fetcher: Fetcher,
+        renderer: Option<&dyn Renderer>,
+    ) -> Result<LinkSaved, ClipError> {
+        let (result, fetch_error) =
+            match clip_rendered(root, app_data, request.clone(), now, fetcher, renderer) {
+                Ok(result) => (result, None),
+                Err(ClipError::Fetch(why)) => {
+                    let url = request.url.trim().to_string();
+                    let fallback = ClipRequest {
+                        html: Some(String::new()),
+                        title: request.title.clone().or(Some(url)),
+                        ..request
+                    };
+                    let result = clip_rendered(root, app_data, fallback, now, fetcher, None)?;
+                    (result, Some(why))
+                }
+                Err(e) => return Err(e),
+            };
+        // The note is found below the canonical root; the app knows the vault by its own path.
+        let path = dunce::canonicalize(root)
+            .ok()
+            .and_then(|c| result.path.strip_prefix(c).ok().map(|rel| root.join(rel)))
+            .unwrap_or(result.path);
+        Ok(LinkSaved {
+            path: crate::path_to_string(&path),
+            created: result.created,
+            warning: fetch_error
+                .clone()
+                .or_else(|| result.warnings.into_iter().next()),
+            fetch_error,
         })
     }
 
@@ -348,7 +421,7 @@ mod clip_impl {
     }
 
     /// The archive folder next to the note, created, and ignored by Git before the first file.
-    fn archive_dir(root: &Path, note_path: &Path) -> Result<PathBuf, String> {
+    pub(super) fn archive_dir(root: &Path, note_path: &Path) -> Result<PathBuf, String> {
         let dir = note_path.parent().ok_or("the note has no folder")?;
         let archive_dir = dir.join(archive::ARCHIVE_DIR);
         let rel = archive_dir
@@ -420,7 +493,7 @@ mod clip_impl {
     }
 
     /// The host of an `http(s)` URL, without port, user info and a leading `www.`.
-    fn host_of(url: &str) -> String {
+    pub(super) fn host_of(url: &str) -> String {
         let rest = url.split_once("://").map_or(url, |(_, r)| r);
         let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
         let host = authority.rsplit('@').next().unwrap_or_default();
@@ -510,6 +583,45 @@ mod clip_impl {
             let (fm, _) = text[4..].split_once("\n---\n").unwrap();
             let yaml: serde_yaml_ng::Value = serde_yaml_ng::from_str(fm).unwrap();
             assert_eq!(yaml["type"], "link");
+        }
+
+        #[test]
+        fn the_favicon_is_stored_as_an_absolute_web_address() {
+            let root = tmp("favicon");
+            let favicon = |url: &str, head: &str| {
+                let mut req = request(url);
+                req.html = Some(format!("<head><title>T</title>{head}</head>"));
+                let r = clip_with(&root, &data(&root), req, &at(), &no_network).unwrap();
+                std::fs::read_to_string(&r.path)
+                    .unwrap()
+                    .lines()
+                    .find_map(|l| l.strip_prefix("favicon: ").map(str::to_string))
+            };
+            assert_eq!(
+                favicon(
+                    "https://example.com/blog/",
+                    "<link rel=icon href='icon.png'>"
+                )
+                .as_deref(),
+                Some("https://example.com/blog/icon.png")
+            );
+            assert_eq!(
+                favicon(
+                    "https://example.com/b",
+                    "<link rel=icon href='//cdn.example.com/i.ico'>"
+                )
+                .as_deref(),
+                Some("https://cdn.example.com/i.ico")
+            );
+            // Nothing declared, or no web address: the key is left out.
+            assert_eq!(favicon("https://example.com/c", ""), None);
+            assert_eq!(
+                favicon(
+                    "https://example.com/d",
+                    "<link rel=icon href='data:image/png;base64,AA=='>"
+                ),
+                None
+            );
         }
 
         #[test]

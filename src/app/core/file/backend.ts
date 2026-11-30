@@ -565,7 +565,87 @@ export interface ResolvedLink {
   path: string;
 }
 
+/** A declared input of an agent script. */
+export interface ScriptInput {
+  name: string;
+  description: string | null;
+  default: string | null;
+  required: boolean;
+}
+
+export type ScriptTarget = "show" | "file" | "append" | "replace";
+
+/** One validation problem of an invalid script. */
+export interface ScriptIssue {
+  /** The frontmatter key (`output.path`), or `frontmatter`, `body` or `file`. */
+  key: string;
+  reason: string;
+}
+
+/** One script of `.agents/scripts/` in the open vault (#297, ADR 0011). */
+export interface ScriptInfo {
+  /** Vault-relative: `.agents/scripts/<name>.md`. */
+  file: string;
+  name: string;
+  description: string | null;
+  harness: string | null;
+  model: string | null;
+  output: ScriptTarget | null;
+  outputPath: string | null;
+  tools: string[];
+  inputs: ScriptInput[];
+  triggers: unknown;
+  prompt: string;
+  /** The frontmatter as written. */
+  frontmatter: string;
+  /** The hash of the read the other fields come from. */
+  sha256: string;
+  valid: boolean;
+  validation: string | null;
+  /** The validation problems one by one; empty for a valid script. */
+  issues: ScriptIssue[];
+  runnable: boolean;
+  /** Why the script cannot run. */
+  reason: string | null;
+  /** Why it cannot run whatever is granted; null when only grants (or nothing) are missing. */
+  blocked: string | null;
+  /** The tool entries that need a grant. */
+  grantTools: string[];
+  /** The prompt or the output path holds `{selection}`. */
+  usesSelection: boolean;
+  trust: "untrusted" | "trusted" | "changed";
+  grants: string[];
+}
+
+export type ScriptStatus = "ok" | "error" | "failed" | "timeout" | "cancelled" | "refused";
+
+/** The end of a script run. */
+export interface ScriptRunResult {
+  status: ScriptStatus;
+  reason: string | null;
+  text: string;
+  changedFiles: string[] | null;
+  outputError: string | null;
+  target: ScriptTarget | null;
+}
+
+/** What a run gets besides the script. */
+export interface ScriptRunArgs {
+  /** `{file}`, vault-relative. */
+  fileArg: string | null;
+  selection: string | null;
+  inputs: Record<string, string>;
+}
+
 export const backend = {
+  scriptsList: () => invoke<ScriptInfo[]>("scripts_list"),
+  /** Trusts the script only while it still has the hash the dialog showed. */
+  scriptTrust: (file: string, sha256: string, grants: string[]) =>
+    invoke<void>("script_trust", { file, sha256, grants }),
+  /** Runs a trusted script in the vault root; resolves when the run ended. */
+  scriptRun: (file: string, args: ScriptRunArgs) =>
+    invoke<ScriptRunResult>("script_run", { file, ...args }),
+  scriptStop: (file: string) => invoke<boolean>("script_stop", { file }),
   takePendingFile: () => invoke<string | null>("take_pending_file"),
   readTextFile: (path: string) => invoke<string>("read_text_file", { path }),
   /**
@@ -663,6 +743,11 @@ export const backend = {
     invoke<{ path: string; created: boolean; warning: string | null }>("capture_save_link", {
       url,
     }),
+  /**
+   * Saves a URL as a link note below the vault-relative `folder` (#675); `created` is false for a
+   * duplicate, `fetchError` says why the note holds the URL only.
+   */
+  clipLink: (root: string, link: NewLink) => invoke<LinkSaved>("clip_link", { root, ...link }),
   /** Note names of the vault for the `[[` completion of the capture window. */
   captureNoteNames: () => invoke<string[]>("capture_note_names"),
   /** The title of the page at a URL; null when it cannot be fetched within two seconds. */
@@ -710,14 +795,40 @@ export const backend = {
     invoke<string>("import_attachment", { note, source }),
   /** Every tag of the vault with the number of notes using it, most used first. */
   tags: () => invoke<TagCount[]>("tags"),
+  /** The link notes with reader text under `## Archive`, relative to the vault. */
+  linkReaderNotes: () => invoke<string[]>("link_reader_notes"),
+  /**
+   * The vault-relative path the link note `from` takes in `folder`: named after `title`, or as it
+   * is without one. A name that a note or another archive file has gets a number.
+   */
+  linkTarget: (
+    from: string,
+    folder: string,
+    title: string | null,
+    url: string,
+    archive: string[],
+  ) => invoke<string>("link_target", { from, folder, title, url, archive }),
+  /** Moves the archive files of a link note that moved; returns its `archive` list afterwards. */
+  moveLinkArchive: (from: string, to: string, files: string[]) =>
+    invoke<{ files: string[]; failed: string[] }>("move_link_archive", { from, to, files }),
+  /** Moves the archive files of a deleted link note to the trash; returns why others stayed. */
+  trashLinkArchive: (note: string, files: string[]) =>
+    invoke<string[]>("trash_link_archive", { note, files }),
+  /** Opens an archive file of a link note with the application of the system. */
+  openLinkArchive: (root: string, note: string, file: string) =>
+    invoke<void>("open_link_archive", { root, note, file }),
   isUtf8File: (path: string) => invoke<boolean>("is_utf8_file", { path }),
   isFile: (path: string) => invoke<boolean>("is_file", { path }),
   /** Whether anything is at `path`, also what the file tree hides. */
   pathExists: (path: string) => invoke<boolean>("path_exists", { path }),
   isDir: (path: string) => invoke<boolean>("is_dir", { path }),
-  listDir: (path: string) => invoke<DirEntry[]>("list_dir", { path }),
+  /** One folder level; without `filter` no file is left out by its name. */
+  listDir: (path: string, filter?: { hidden: string[]; showAll: boolean }) =>
+    invoke<DirEntry[]>("list_dir", { path, ...filter }),
   findWikiRoot: (path: string) => invoke<string>("find_wiki_root", { path }),
   findVaultRoot: (path: string) => invoke<string>("find_vault_root", { path }),
+  /** The sub folders of `path`, relative to it, without the hidden ones; empty without the folder. */
+  listFolders: (path: string) => invoke<string[]>("list_folders", { path }),
   listVaultFiles: (root: string) => invoke<string[]>("list_vault_files", { root }),
   /** The names of the saved workspaces (app data directory, never the folders). */
   workspaceList: () => invoke<string[]>("workspace_list"),
@@ -974,13 +1085,28 @@ export interface ExportNoteReport {
 export const OPEN_FILE_EVENT = "open-file-requested";
 /** A `nixe export` reached the running window; `takePendingExport` holds it. */
 export const EXPORT_EVENT = "export-requested";
-/** Piped content (`nixe -`) lives in this temp file, see `stdin_file_path` in lib.rs. */
+/** Piped content (`nixe -`) lives in this private cache file, see `src-tauri/src/piped.rs`. */
 export const STDIN_FILE_SUFFIX = "/nixe-stdin/stdin.md";
 /** Emitted with an `IndexStatus` while the vault index is built. */
 export const INDEX_EVENT = "index-status";
 export const FILE_CHANGED_EVENT = "file-changed";
 /** A file or folder appeared, went or moved in a further root of the workspace. */
 export const ROOTS_CHANGED_EVENT = "roots-changed";
+/** A link to save with `clip_link`. */
+export interface NewLink {
+  url: string;
+  tags: string[];
+  folder: string;
+  /** Null takes the description of the page. */
+  description: string | null;
+}
+export interface LinkSaved {
+  /** The note (absolute path). */
+  path: string;
+  created: boolean;
+  warning: string | null;
+  fetchError: string | null;
+}
 /** Emitted with a `VaultChange[]` after the index applied a batch of vault file changes. */
 export const VAULT_CHANGED_EVENT = "vault-changed";
 export type VaultChangeKind = "create" | "modify" | "remove" | "rename";

@@ -9,6 +9,7 @@ export const COMMAND_GROUPS = [
   "Git",
   "Export",
   "Vault",
+  "Scripts",
   "Other",
 ] as const;
 export type CommandGroup = (typeof COMMAND_GROUPS)[number];
@@ -17,6 +18,8 @@ export interface Command {
   /** Unique id; the native menu emits it, plugins register their own. */
   id: string;
   title: string;
+  /** A second, muted text of the palette row: what the command is about, or why it cannot run. */
+  detail?: string;
   /** The palette lists the command under this heading. */
   group: CommandGroup;
   /** Display shortcut like `Mod+Shift+F` (`Mod` is ⌘ on macOS, Ctrl elsewhere). */
@@ -104,6 +107,18 @@ export function formatShortcut(shortcut: string, mac: boolean): string {
 export function shortcutKeys(shortcut: string, mac: boolean): string[] {
   if (!shortcut) return [];
   return shortcut.split("+").map((p) => (mac ? MAC_SYMBOLS : OTHER_NAMES)[p.toLowerCase()] ?? p);
+}
+
+const ARIA_NAMES: Record<string, string> = { ctrl: "Control", shift: "Shift", alt: "Alt" };
+
+/** A shortcut as the value of `aria-keyshortcuts`: `Meta+Shift+F` on macOS, `Control+Shift+F` elsewhere. */
+export function ariaShortcut(shortcut: string, mac: boolean): string | null {
+  if (!shortcut) return null;
+  const names: Record<string, string> = { ...ARIA_NAMES, mod: mac ? "Meta" : "Control" };
+  return shortcut
+    .split("+")
+    .map((p) => names[p.toLowerCase()] ?? p)
+    .join("+");
 }
 
 /** Every action of the app by id: menu, shortcuts and the palette all run commands from here. */

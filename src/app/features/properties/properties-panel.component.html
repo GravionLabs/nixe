@@ -1,6 +1,7 @@
 <app-properties
   [sidebarPanel]="true"
   [sourceText]="text()"
+  [scriptIssues]="scriptIssues()"
   (edited)="apply($event)"
   (failed)="failed.emit($event)"
 />

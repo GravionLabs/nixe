@@ -3,10 +3,12 @@ import type { BaseSort } from "../../app/core/file/backend";
 // vault, shows a note and edits it, and those of the Git views, the workspaces and the terminal. A command that is not answered here fails the run with its name
 // (`kit/backend.ts`), so a new feature shows up as a red e2e test, not as a silent empty panel.
 import { DemoBackend } from "../kit/backend";
+import { openPath } from "../tauri/opener";
 import type { OwnLocations, Workspace } from "../../app/core/file/backend";
 import { DEMO_BOOK } from "./book";
 import { NOTES, TIME, VAULT } from "./data";
 import { DemoGit } from "./git";
+import { DemoScripts, SCRIPT_FILES } from "./scripts";
 import { DemoVault } from "./vault";
 
 const num = (args: Record<string, unknown> | undefined, key: string): number => {
@@ -44,8 +46,9 @@ export interface NixeDemo {
 
 export function createNixeDemo(): NixeDemo {
   const backend = new DemoBackend();
-  const vault = new DemoVault(VAULT, NOTES, Date.parse(TIME));
+  const vault = new DemoVault(VAULT, { ...NOTES, ...SCRIPT_FILES }, Date.parse(TIME));
   const git = new DemoGit(vault, Date.parse(TIME));
+  const scripts = new DemoScripts();
   const workspaces = new Map<string, Workspace>();
   // The own location variables of the device (#495), in memory like the workspaces.
   let locations: OwnLocations = { variables: { Books: "/demo/Books" } };
@@ -98,6 +101,10 @@ export function createNixeDemo(): NixeDemo {
   });
 
   backend.answer({
+    scripts_list: () => scripts.list(),
+    script_trust: (a) => scripts.trust(strings(a, "grants")),
+    script_run: () => scripts.run(),
+    script_stop: () => false,
     // The browser has no log file; the line goes to the console (`info`, so the forward of
     // console.error and console.warn does not see it again).
     log_path: () => "/demo/logs/nixe.log",
@@ -129,6 +136,7 @@ export function createNixeDemo(): NixeDemo {
     is_file: (a) => vault.isFile(str(a, "path")),
     path_exists: (a) => vault.exists(str(a, "path")),
     list_dir: (a) => vault.listDir(str(a, "path")),
+    list_folders: (a) => vault.listFolders(str(a, "path")),
     list_vault_files: () => vault.relativeFiles(),
     read_text_file: (a) => vault.read(str(a, "path")),
     // No book is stored in the demo vault; the answer keeps the refusals of the Rust command
@@ -175,6 +183,13 @@ export function createNixeDemo(): NixeDemo {
         (a?.["view"] as number | null | undefined) ?? null,
         (a?.["sort"] as BaseSort | null | undefined) ?? null,
       ),
+    link_reader_notes: () => vault.linkReaderNotes(),
+    // The demo has no application of the system: the opener stub records the file.
+    open_link_archive: (a) => {
+      const note = str(a, "note");
+      const folder = note.slice(0, note.lastIndexOf("/") + 1);
+      return openPath(`${vault.root}/${folder}${str(a, "file")}`);
+    },
     search_notes: (a) => vault.search(str(a, "query")),
     capture_note_names: () => vault.notes().map((n) => n.title),
     // The spike editor lists the notes by name when the app starts (`editor-spike.component.ts`).
@@ -190,6 +205,17 @@ export function createNixeDemo(): NixeDemo {
       created: true,
       warning: null,
     }),
+    // The demo has no network: the page is made up from its address.
+    clip_link: (a) => {
+      const saved = vault.clipLink(
+        str(a, "url"),
+        str(a, "folder"),
+        strings(a, "tags"),
+        strOrNull(a, "description"),
+      );
+      if (saved.created) backend.emit("vault-changed", [{ path: saved.path, kind: "create" }]);
+      return { ...saved, warning: null, fetchError: null };
+    },
     capture_hide: () => null,
     capture_apply: () => null,
     capture_link_title: () => null,

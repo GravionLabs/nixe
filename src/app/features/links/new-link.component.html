@@ -1,0 +1,112 @@
+<hx-dialog
+  [visible]="true"
+  (hidden)="close()"
+  header="New link"
+  position="top"
+  size="md"
+  [closable]="!busy()"
+  [closeOnEscape]="!busy()"
+>
+  @if (unfetched(); as saved) {
+    <hx-message severity="warn">
+      The link is saved with its URL only, without reader text. The page was not fetched:
+      {{ saved.reason }}
+    </hx-message>
+  } @else {
+    <!-- novalidate: the dialog says itself what is wrong with the URL. -->
+    <form id="new-link-form" class="form" novalidate (submit)="submit($event)">
+      <hx-field label="URL" required>
+        <input
+          hx-input
+          type="url"
+          class="url"
+          autocomplete="off"
+          spellcheck="false"
+          [disabled]="busy()"
+          [value]="url()"
+          (input)="url.set($any($event.target).value)"
+        />
+      </hx-field>
+      <hx-field label="Collection">
+        <hx-select
+          class="collection"
+          ariaLabel="Collection"
+          [options]="folders()"
+          [disabled]="busy()"
+          [value]="folder()"
+          (valueChange)="folder.set($any($event))"
+        />
+      </hx-field>
+      @if (tagInput.tags().length) {
+        <ul class="tags" aria-label="Tags of the link">
+          @for (tag of tagInput.tags(); track tag) {
+            <li>
+              <hx-chip
+                [label]="tag"
+                [removable]="!busy()"
+                [removeLabel]="'Remove ' + tag"
+                (remove)="tagInput.remove(tag)"
+              />
+            </li>
+          }
+        </ul>
+      }
+      <hx-field label="Tags">
+        <input
+          hx-input
+          type="text"
+          class="tag"
+          list="new-link-tags"
+          autocomplete="off"
+          spellcheck="false"
+          [disabled]="busy()"
+          [value]="tagInput.text()"
+          (input)="tagInput.text.set($any($event.target).value)"
+          (change)="tagInput.add()"
+          (keydown)="tagInput.key($event)"
+        />
+        <datalist id="new-link-tags">
+          @for (tag of tagInput.suggestions(); track tag) {
+            <option [value]="tag"></option>
+          }
+        </datalist>
+      </hx-field>
+      <hx-field label="Description" hint="Empty takes the description of the page">
+        <textarea
+          hx-input
+          class="description"
+          rows="3"
+          [disabled]="busy()"
+          [value]="description()"
+          (input)="description.set($any($event.target).value)"
+        ></textarea>
+      </hx-field>
+      @if (busy()) {
+        <p class="status" role="status">Fetching the page…</p>
+        <hx-progress-bar ariaLabel="Fetching the page" mode="indeterminate" />
+      }
+      @if (error()) {
+        <hx-message severity="error">{{ error() }}</hx-message>
+      }
+    </form>
+  }
+
+  <button
+    hxDialogFooter
+    hx-button
+    type="button"
+    variant="text"
+    severity="secondary"
+    [disabled]="busy()"
+    (click)="close()"
+  >
+    {{ unfetched() ? "Close" : "Cancel" }}
+  </button>
+  @if (unfetched(); as saved) {
+    <button hxDialogFooter hx-button type="button" (click)="openNote(saved.path)">Open note</button>
+  } @else {
+    <button hxDialogFooter hx-button type="submit" form="new-link-form" [loading]="busy()">
+      Save
+    </button>
+  }
+</hx-dialog>

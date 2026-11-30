@@ -1,0 +1,92 @@
+@let setting = item();
+@let command = commands.get(setting.commandId);
+@if (command) {
+  @let pending = shortcuts.pending();
+  @if (shortcuts.recordingId() === setting.commandId) {
+    <button
+      hx-button
+      type="button"
+      variant="outlined"
+      size="small"
+      class="key recording"
+      [id]="'setting-' + setting.id"
+      (keydown)="onShortcutKey($event)"
+      (blur)="shortcuts.cancel()"
+      #recorder
+    >
+      Press the new shortcut…
+    </button>
+    <span class="hint">Esc cancels</span>
+  } @else if (pending && pending.id === setting.commandId) {
+    <span class="key" [id]="'setting-' + setting.id">{{
+      shortcuts.formatBinding(pending.binding)
+    }}</span>
+    @if (pending.conflicts.length) {
+      <span class="conflict" role="alert"
+        >Also used by {{ pending.conflicts.join(", ") }}; saving removes it there.</span
+      >
+    }
+    <span class="actions">
+      <button
+        hx-button
+        type="button"
+        variant="text"
+        severity="secondary"
+        size="small"
+        (click)="shortcuts.savePending()"
+      >
+        Save
+      </button>
+      <button
+        hx-button
+        type="button"
+        variant="text"
+        severity="secondary"
+        size="small"
+        (click)="shortcuts.cancel()"
+      >
+        Cancel
+      </button>
+    </span>
+  } @else {
+    <button
+      hx-button
+      type="button"
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      class="key"
+      [id]="'setting-' + setting.id"
+      [attr.aria-label]="setting.label + ': ' + (shortcuts.display(setting.commandId) || 'Not set')"
+      (click)="shortcuts.startRecording(setting.commandId)"
+    >
+      {{ shortcuts.display(setting.commandId) || "Not set" }}
+    </button>
+    <span class="actions">
+      @if (shortcuts.display(setting.commandId)) {
+        <button
+          hx-button
+          type="button"
+          variant="text"
+          severity="secondary"
+          size="small"
+          (click)="shortcuts.assign(command, '')"
+        >
+          Remove
+        </button>
+      }
+      @if (!shortcuts.isDefault(command)) {
+        <button
+          hx-button
+          type="button"
+          variant="text"
+          severity="secondary"
+          size="small"
+          (click)="shortcuts.reset(command)"
+        >
+          Reset
+        </button>
+      }
+    </span>
+  }
+}

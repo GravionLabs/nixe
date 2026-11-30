@@ -82,8 +82,9 @@ default page from disk rather than restoring exact scroll/expand state.
 ### Recent vaults
 
 `SettingsService.recentVaults` holds the last five opened folders, newest first, and
-`vaultStates` the open note and the sidebar, backlinks and outline visibility of each of them
-(`core/workspace/recent-vaults.ts`). `WorkspaceService.openFolder` saves the state of the vault it
+`vaultStates` the open note and the sidebar, backlinks and outline visibility of each of them, with
+the width of the right panel and the width and visibility of the table of contents of a book
+([epub.md](epub.md)) (`core/workspace/recent-vaults.ts`). `WorkspaceService.openFolder` saves the state of the vault it
 leaves and restores that of the vault it opens (a vault opened for the first time keeps the current
 panels and shows its default page). `File → Open Recent…` and the command `open-recent` show the
 recent vaults in the palette (`~` mode; `RecentPickerService` holds the list and opens a vault); a vault whose folder no longer exists is removed from the list and a
@@ -153,13 +154,50 @@ is watched for external changes; the watcher event goes to every tab showing tha
   (`nixe.settings`) is migrated into it (`loadSettings` in `settings-core.ts`); if the file cannot be
   read, the settings stay in `localStorage` and the file is never overwritten. Every key is
   sanitized, so a missing or wrong-typed key falls back to its default.
-- **Sections.** `SettingsRegistry.register()` adds a section (`id`, `title`, `order`, `items()`); the
-  built-in ones (General, Editor, Files and links, Appearance, Git, Shortcuts) are in
-  `builtin-sections.ts`. Features and plugins register theirs the same way.
+- **Color mode, density and UI font (#728).** `provideHxSettings(HX_SETTINGS_OPTIONS)` in
+  `app.config.ts` gives the helix Appearance page `SettingsService.appearanceStore`, an
+  `HxAppearanceStore` over `themeMode`, `uiFontFamily`, `uiFontSize` (10–24 px, default 14) and
+  `density` (`comfortable`, `compact` or `null` for the preset's). Its setters sanitize their input;
+  the values are kept in `settings.json` (keys `theme`, `uiFontFamily`, `uiFontSize`, `density`).
+  helix applies them to `HxTheme` and the root font size; `provideHxTheme({ storageKey: null })`
+  keeps `HxTheme` from writing to `localStorage`. `SettingsService.dark` reads `HxTheme.dark()`,
+  which follows `prefers-color-scheme` in the mode `system`; `cycleTheme()` rotates system → light → dark.
+- **Settings view (#730).** The settings tab is helix's `hx-settings-view`, hosted by
+  `SettingsComponent`: the search, the tree of groups and pages, the breadcrumb and the save on change
+  are helix's; nixe adds no search or layout of its own. `SettingsPageService` registers nixe's groups
+  and pages once with `HxSettingsRegistry`; `builtinSettings()` in `builtin-sections.ts` builds them
+  from helix `HxSettingItem`s:
+
+  | Group (order) | Pages |
+  | --- | --- |
+  | Appearance & Behavior (helix, 0) | `appearance` (helix: Theme, Density, Fonts; nixe adds "Notes" and "Themes and snippets"), `panels`, `shortcuts` |
+  | Editor (`editor`, 100) | `editor`, `export` |
+  | Vault (`vault`, 200) | `files`, `vault`, `capture`, `locations` (only with the locations source) |
+  | Sync & Tools (`sync-tools`, 300) | `sync` (GitHub, Automatic sync, Review), `terminal` (only where the terminal is supported) |
+  | General (helix, 1000) | `about` |
+
+  nixe's two Appearance sections reach helix's page through `appearance.extraSections` of
+  `HX_SETTINGS_OPTIONS` (`SettingsService.appearanceSections`). Features and plugins register their
+  own pages the same way, in a group that is registered first. Nixe's own pages are added in
+  `builtinSettings()` (`builtin-sections.ts`) with a `page(id, group, title, order, items)` call; the
+  groups are `SETTINGS_GROUPS` there (`editor`, `vault`, `sync-tools`) or helix's
+  `HX_SETTINGS_GROUP_APPEARANCE` and `HX_SETTINGS_GROUP_GENERAL`.
+- **Deep links.** `SettingsPageService.page` and `.collapsed` are the two models of the view, kept in
+  memory. `select(id)` sets the page (`GitComponent.openSyncSettings()` opens `sync`); the old id
+  `general` is retired to `about`, an unknown id shows the first page.
+- **Rows with their own component (#729, #730).** The shortcut, token and locations rows are helix
+  `custom` items with `keywords`, so the search finds them (command title and id; token, GitHub and
+  keychain; the location variables and their paths). `SettingsComponent` declares one `ng-template`
+  each for `ShortcutSettingComponent`, `GitTokenSettingComponent` and `LocationsSettingComponent` and
+  hands them to `SettingsPageService.useRows()`; while no host is open the rows are left out. Each
+  component takes its row (the item's `row`, typed in `setting-rows.ts`) as the input `item` and keeps
+  its own state (token field, location form) as long as the row is shown; a shortcut row cancels its
+  recording and drops its unsaved shortcut when it goes.
 - **Obsidian settings** (new-note folder, attachment folder, link format, templates, daily notes) are
   read from `.nixe/config.json`, else `.obsidian/`, by `obsidian_settings` and shown read-only with their source file.
-- **Apply at once.** Items read and write the `SettingsService` signals, so changes need no restart.
-  The search field filters items by label, description, keywords and section title.
+- **Apply at once.** Items read and write the `SettingsService` signals with the same sanitizers as
+  before, so changes need no restart. The search (`hxFilterSettings`) matches the group, page and
+  section titles, the label, the description and the keywords.
 
 ## File tree header
 
@@ -173,6 +211,22 @@ default `name-asc`). Folders stay first. Name ascending keeps the order of the b
 an Azure DevOps `.order` file. Reveal expands the folders of the open note and scrolls its row into
 view (`WorkspaceService.revealActive`).
 The button or command only flashes the row for 2 s; the reveal on a tab switch stays quiet.
+
+### Hidden files
+
+The tree leaves out the files whose name matches a glob of `treeHidden` in `settings.json`, in every
+folder, by default `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` (the instruction files of coding
+agents). A folder that holds nothing else is left out too. The list is edited under Settings →
+Appearance & Behavior → Panels → "Files hidden in the file tree", separated by commas; a pattern matches the file name only,
+case-sensitively, and a pattern that is no valid glob is ignored. An empty list hides nothing. Names
+that start with `.` stay hidden in any case.
+
+"Show all files" shows them: in the context menu of the tree, as the command
+`toggle-show-all-files` ("Toggle show all files in the file tree") and as a setting (`treeShowAll`,
+default off). The tree is read again as soon as the list or the toggle changes.
+
+Only the tree is affected: quick open, search and backlinks still find the files, and a link opens
+them. A hidden file in a tab stays open; "Reveal the active note" on it turns "Show all files" on.
 
 In a vault with Git a changed note shows a letter at the right of its row (`M` modified, `A`
 added, `U` untracked) and its name in the color of the status; a folder with such notes shows a

@@ -3,6 +3,9 @@ import { Component, computed, inject, output } from "@angular/core";
 import { EditorService } from "../../core/editor/editor.service";
 import { DocumentService } from "../../core/file/document.service";
 import { OutlineService } from "../../core/outline/outline.service";
+import { scriptOfPath } from "../../core/scripts/scripts-core";
+import { ScriptsService } from "../../core/scripts/scripts.service";
+import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { PropertiesComponent } from "./properties.component";
 
 /**
@@ -21,7 +24,18 @@ export class PropertiesPanelComponent {
   private readonly editor = inject(EditorService);
   private readonly outline = inject(OutlineService);
 
+  private readonly scripts = inject(ScriptsService);
+  private readonly workspace = inject(WorkspaceService);
+
   readonly failed = output<string>();
+
+  /** The problems of the script the note is; null for every other note, and on iOS. */
+  protected readonly scriptIssues = computed(() => {
+    if (!this.scripts.supported) return null;
+    const file = scriptOfPath(this.workspace.vaultRoot(), this.doc.path());
+    if (file === null) return null;
+    return this.scripts.scripts().find((s) => s.file === file)?.issues ?? [];
+  });
 
   protected readonly text = computed(() => this.outline.editorText() ?? this.doc.content());
 

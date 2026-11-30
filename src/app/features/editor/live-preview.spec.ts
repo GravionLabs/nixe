@@ -4,6 +4,7 @@ import { cursorCharRight } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it } from "vitest";
 
+import type { EditorLink } from "../../core/editor/editor-core";
 import type { PropertiesActions, PropertiesHandle } from "./live-preview";
 import { livePreview } from "./live-preview";
 import type { PropertiesDisplay } from "../../core/settings/settings-core";
@@ -328,5 +329,77 @@ describe("livePreview bases", () => {
     expect(v.state.selection.main.head).toBe(BASES.length);
     press(".cm-live-base header");
     expect(v.state.selection.main.head).toBe("```base".length);
+  });
+});
+
+describe("links in a rendered block", () => {
+  const CALLOUT = "intro\n\n> [!note]\n> | a |\n> | - |\n> | [[Note]] |\n\noutro";
+  const HTML = [
+    '<table><tr><td><a class="wikilink" data-target="Note" href="#">Note</a></td>',
+    '<td><a href="https://example.com"><strong>x</strong></a></td>',
+    '<td><a class="tag" href="#" data-tag="t">#t</a><a href="#top">top</a></td></tr></table>',
+  ].join("");
+
+  function mountCallout(openLink?: (link: EditorLink, newTab: boolean) => void): EditorView {
+    const parent = document.createElement("div");
+    document.body.append(parent);
+    view = new EditorView({
+      parent,
+      state: EditorState.create({
+        doc: CALLOUT,
+        selection: { anchor: 0 },
+        extensions: livePreview({ render: (el) => (el.innerHTML = HTML), openLink }),
+      }),
+    });
+    return view;
+  }
+
+  const click = (v: EditorView, selector: string, init: MouseEventInit = {}) => {
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true, ...init });
+    v.dom.querySelector(`.cm-live-callout ${selector}`)!.dispatchEvent(event);
+    return event;
+  };
+
+  it("opens a wikilink and, from a child of the anchor, a URL", () => {
+    const opened: [EditorLink, boolean][] = [];
+    const v = mountCallout((l, n) => opened.push([l, n]));
+    expect(click(v, "a.wikilink").defaultPrevented).toBe(true);
+    expect(click(v, "strong").defaultPrevented).toBe(true);
+    expect(opened).toEqual([
+      [{ kind: "wikilink", from: 0, to: 0, target: "Note" }, false],
+      [{ kind: "markdown", from: 0, to: 0, target: "https://example.com" }, false],
+    ]);
+  });
+
+  it("asks for a new tab with Ctrl or Cmd", () => {
+    const opened: boolean[] = [];
+    const v = mountCallout((_, n) => opened.push(n));
+    click(v, "a.wikilink", { ctrlKey: true });
+    click(v, "a.wikilink", { metaKey: true });
+    expect(opened).toEqual([true, true]);
+  });
+
+  it("opens nothing for tags, same-note anchors and shift or alt clicks, and stays in the app", () => {
+    const opened: unknown[] = [];
+    const v = mountCallout((l) => opened.push(l));
+    expect(click(v, "a.tag").defaultPrevented).toBe(true);
+    expect(click(v, 'a[href="#top"]').defaultPrevented).toBe(true);
+    click(v, "a.wikilink", { shiftKey: true });
+    click(v, "a.wikilink", { altKey: true });
+    expect(opened).toEqual([]);
+  });
+
+  it("leaves clicks beside a link, and all clicks without the hook, alone", () => {
+    const opened: unknown[] = [];
+    expect(
+      click(
+        mountCallout((l) => opened.push(l)),
+        "td",
+      ).defaultPrevented,
+    ).toBe(false);
+    expect(opened).toEqual([]);
+    view?.destroy();
+    document.body.innerHTML = "";
+    expect(click(mountCallout(), "a.wikilink").defaultPrevented).toBe(false);
   });
 });

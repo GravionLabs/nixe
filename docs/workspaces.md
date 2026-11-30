@@ -30,7 +30,7 @@ which is no folder, so it is skipped like a missing folder; saving writes the te
 unresolved and names the candidates until the user picks one. `$iCloud` is
 `~/Library/Mobile Documents/com~apple~CloudDocs` on macOS. Linux has neither. Opening the workspace
 shows one message that names the variable (`$Books has no value on this device`) with the action
-**Set variable**, which opens the **Locations** section of the settings; the other roots open as
+**Set variable**, which opens the page **Locations** of the settings (group Vault); the other roots open as
 before. The skipped root stays in the workspace and in `workspaces/<name>.json`, and reopening the
 workspace after the variable is set brings it back.
 
@@ -47,8 +47,8 @@ what gets added (Tauri command `workspace_variable_choices`).
 
 ### Own variables
 
-The section **Locations** of the settings page lists the own variables of the device
-(`Books = D:\Cloud\Bücher`) and adds, edits, renames and removes them; the section is found by the
+The page **Locations** of the settings lists the own variables of the device
+(`Books = D:\Cloud\Bücher`) and adds, edits, renames and removes them; the page is found by the
 settings search by its title, the name or the folder of a variable. A variable needs a name of
 letters, digits and `_`, which is none of the built-in names (`Home`, `Documents`, `OneDrive`,
 `iCloud`; any case), and an existing absolute folder; otherwise the page shows why it is refused and

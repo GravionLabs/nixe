@@ -60,6 +60,19 @@
       </ng-container>
     }
 
+    @for (run of scripts.running(); track run.id) {
+      <hx-status-item
+        slot="end"
+        kind="button"
+        class="script-run"
+        [ariaLabel]="'Stop the script ' + run.name"
+        (click)="scripts.stop(run.file)"
+      >
+        <span class="script-name">Running {{ run.name }}</span>
+        <span class="script-stop">■ Stop</span>
+      </hx-status-item>
+    }
+
     @if (links.state() === "ready") {
       <hx-status-item
         slot="end"
@@ -80,6 +93,29 @@
         {{ stats.words }} {{ stats.words === 1 ? "word" : "words" }}, {{ stats.characters }}
         {{ stats.characters === 1 ? "character" : "characters"
         }}{{ stats.selection ? " selected" : "" }}
+      </hx-status-item>
+    }
+    @if (terminal.available() && !terminal.open()) {
+      <hx-status-item
+        slot="end"
+        kind="button"
+        class="terminal-show"
+        ariaLabel="Show the terminal"
+        hx-tooltip="Show the terminal"
+        [hxTooltipShortcut]="shortcuts.keys('toggle-terminal')"
+        (click)="commands.execute('toggle-terminal')"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="14"
+          height="14"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          aria-hidden="true"
+        >
+          <path d="M4 7l5 5-5 5M12 18h8" />
+        </svg>
       </hx-status-item>
     }
     <hx-status-zoom

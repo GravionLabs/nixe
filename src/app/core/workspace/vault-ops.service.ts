@@ -90,6 +90,22 @@ export class VaultOpsService {
   }
 
   /**
+   * Renames or moves the note `path` to `to` and rewrites the links to it, like `rename`. `before`
+   * runs once the user agreed to that and before the note moves. False when the user declines.
+   */
+  async relocate(path: string, to: string, before: () => Promise<void>): Promise<boolean> {
+    await this.editor.handle?.flush();
+    const changes = await backend.relinkPreview(path, to).catch(() => [] as RelinkChange[]);
+    const verb = dirname(path) === dirname(to) ? "Rename" : "Move";
+    if (changes.length > 0 && !(await this.confirmRelink(changes, verb, false))) return false;
+    await before();
+    await this.apply(path, to);
+    await this.changed();
+    await this.undo.offer();
+    return true;
+  }
+
+  /**
    * Moves notes and folders into the folder `dir`; links to them are rewritten. Nothing is moved
    * when a name is taken in `dir`; when links change, the notes are listed first. Returns the new
    * paths, empty when the user declines or nothing has to move.
@@ -174,6 +190,7 @@ export class VaultOpsService {
   }
 
   private async names(dir: string): Promise<string[]> {
+    // Without a filter: a name taken by a hidden file is taken too.
     const entries = await backend.listDir(dir).catch(() => []);
     return entries.map((e) => e.name);
   }

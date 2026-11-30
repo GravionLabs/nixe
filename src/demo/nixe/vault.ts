@@ -91,10 +91,11 @@ export class DemoVault {
     return [...this.files.keys()].map((p) => p.slice(this.root.length + 1)).sort();
   }
 
+  /** Like the file tree of the app: hidden files and folders (`.agents/`) are left out. */
   listDir(path: string): DirEntry[] {
     const entries: DirEntry[] = [];
     for (const dir of this.dirs) {
-      if (dir !== path && dirname(dir) === path) {
+      if (dir !== path && dirname(dir) === path && !basename(dir).startsWith(".")) {
         entries.push({
           name: basename(dir),
           path: dir,
@@ -105,7 +106,7 @@ export class DemoVault {
       }
     }
     for (const file of this.files.keys()) {
-      if (dirname(file) === path) {
+      if (dirname(file) === path && !basename(file).startsWith(".")) {
         entries.push({
           name: basename(file),
           path: file,
@@ -118,8 +119,56 @@ export class DemoVault {
     return entries;
   }
 
+  /** Saves `url` as a link note in `folder`, or finds the note that holds it already. */
+  clipLink(
+    url: string,
+    folder: string,
+    tags: readonly string[],
+    description: string | null,
+  ): { path: string; created: boolean } {
+    const address = new URL(url);
+    for (const [path, text] of this.files) {
+      if (text.split("\n").includes(`url: ${address.href}`)) return { path, created: false };
+    }
+    const name = `${address.hostname}${address.pathname}`.replace(/\/+$/, "").replaceAll("/", "-");
+    const path = `${this.root}/${folder}/${name}.md`;
+    const front = [
+      "type: link",
+      `url: ${address.href}`,
+      `title: ${name}`,
+      `tags: ${JSON.stringify(tags)}`,
+      "saved: 2026-11-29T09:30:00Z",
+      "status: unread",
+      `site: ${address.hostname}`,
+      ...(description ? [`description: ${JSON.stringify(description)}`] : []),
+    ];
+    this.write(path, `---\n${front.join("\n")}\n---\n\n## Notes\n`);
+    return { path, created: true };
+  }
+
+  /** The link notes with text below `## Archive`, as `link_reader_notes` answers. */
+  linkReaderNotes(): string[] {
+    return this.notePaths().filter((path) => {
+      const text = this.read(`${this.root}/${path}`);
+      return (
+        /^---\n(?:(?!---\n).*\n)*?type: link\n/.test(text) && /^## Archive\s*?\n\s*\S/m.test(text)
+      );
+    });
+  }
+
+  /** The folders below `path`, relative to it, without the hidden ones. */
+  listFolders(path: string): string[] {
+    const prefix = `${path}/`;
+    return [...this.dirs]
+      .filter((dir) => dir.startsWith(prefix))
+      .map((dir) => dir.slice(prefix.length))
+      .filter((rel) => !rel.split("/").some((part) => part.startsWith(".")))
+      .sort();
+  }
+
   private notePaths(): string[] {
-    return this.relativeFiles().filter((p) => p.endsWith(".md"));
+    // The index knows no note of a hidden folder.
+    return this.relativeFiles().filter((p) => p.endsWith(".md") && !/(^|\/)\./.test(p));
   }
 
   private title(rel: string): string {

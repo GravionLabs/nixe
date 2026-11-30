@@ -26,6 +26,17 @@ export interface TableHooks {
   openLink?(link: EditorLink, newTab: boolean): void;
 }
 
+/** What a click on a drawn anchor opens; null for same-note anchors, unsafe schemes and tags. */
+export function drawnLink(anchor: Element): EditorLink | null {
+  const wiki = anchor.classList.contains("wikilink") ? anchor.getAttribute("data-target") : null;
+  if (wiki !== null) return { kind: "wikilink", from: 0, to: 0, target: wiki };
+  const href = anchor.getAttribute("href");
+  const kind = classifyHref(href).kind;
+  if (!href || kind === "anchor" || kind === "none" || anchor.classList.contains("tag"))
+    return null;
+  return { kind: "markdown", from: 0, to: 0, target: href };
+}
+
 /** A cell of the table, 0-based; row 0 is the header. */
 interface CellPos {
   row: number;
@@ -110,6 +121,7 @@ class TableEditor {
     el.append(this.table);
     this.build();
     this.table.addEventListener("mousedown", (e) => this.onMouseDown(e));
+    this.table.addEventListener("click", (e) => this.onClick(e));
     this.table.addEventListener("input", (e) => this.onInput(e));
     this.table.addEventListener("focusin", (e) => this.onFocusIn(e));
     this.table.addEventListener("focusout", (e) => this.onFocusOut(e));
@@ -251,20 +263,20 @@ class TableEditor {
     const hooks = this.hooks;
     const anchor = event.target instanceof Element ? event.target.closest("a") : null;
     if (!hooks.openLink || !anchor || event.button !== 0 || event.shiftKey || event.altKey) return;
-    const wiki = anchor.classList.contains("wikilink") ? anchor.getAttribute("data-target") : null;
-    const href = anchor.getAttribute("href");
-    let link: EditorLink;
-    if (wiki !== null) {
-      link = { kind: "wikilink", from: 0, to: 0, target: wiki };
-    } else {
-      const kind = classifyHref(href).kind;
-      // Same-note anchors, unsafe schemes and tags open nothing here: the click stays an edit.
-      if (!href || kind === "anchor" || kind === "none" || anchor.classList.contains("tag")) return;
-      link = { kind: "markdown", from: 0, to: 0, target: href };
-    }
+    const link = drawnLink(anchor);
+    // The click stays an edit.
+    if (!link) return;
     event.preventDefault();
     event.stopPropagation();
     hooks.openLink(link, event.metaKey || event.ctrlKey);
+  }
+
+  /**
+   * The mousedown already did what the link does. The click that follows must not act on the
+   * anchor too: `tauri-plugin-opener` opens a Ctrl+clicked one unless its default is prevented.
+   */
+  private onClick(event: MouseEvent): void {
+    if (event.target instanceof Element && event.target.closest("a")) event.preventDefault();
   }
 
   private onInput(event: Event): void {

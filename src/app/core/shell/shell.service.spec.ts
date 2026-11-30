@@ -8,8 +8,15 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CommandRegistry } from "../commands/command-registry";
 import { GitService } from "../git/git.service";
 import { SettingsService } from "../settings/settings.service";
+import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { ShellService } from "./shell.service";
+
+const platform = vi.hoisted(() => ({ kind: "desktop" }));
+vi.mock("@gravionlabs/helix-desktop", () => ({
+  getHxPlatform: () => platform.kind,
+  getHxPlatformKind: (p: string) => p,
+}));
 
 describe("ShellService", () => {
   const activeView = signal("files");
@@ -17,6 +24,8 @@ describe("ShellService", () => {
   const vaultRoot = signal<string | null>("/v");
   const root = signal<string | null>("/v");
   const available = signal(true);
+  const epubTocVisible = signal(true);
+  const view = signal<string | null>(null);
   let shell: ShellService;
   let commands: CommandRegistry;
 
@@ -28,16 +37,49 @@ describe("ShellService", () => {
     vaultRoot.set("/v");
     root.set("/v");
     available.set(true);
+    epubTocVisible.set(true);
+    view.set(null);
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: SettingsService, useValue: { activeView, sidebarVisible } },
+        {
+          provide: SettingsService,
+          useValue: { activeView, sidebarVisible, epubTocVisible },
+        },
+        { provide: TabsService, useValue: { activeTab: () => ({ view }) } },
         { provide: WorkspaceService, useValue: { vaultRoot, root } },
         { provide: GitService, useValue: { available } },
       ],
     });
     commands = TestBed.inject(CommandRegistry);
     shell = TestBed.inject(ShellService);
+  });
+
+  describe("agent scripts", () => {
+    it("shows the Scripts view with its command on the desktop", () => {
+      expect(shell.items().map((i) => i.id)).toContain("scripts");
+      expect(commands.execute("show-scripts")).toBe(true);
+      expect(shell.shownView()).toBe("scripts");
+    });
+
+    it("has neither the view nor the command on iOS", () => {
+      platform.kind = "mobile";
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: SettingsService, useValue: { activeView, sidebarVisible, epubTocVisible } },
+          { provide: TabsService, useValue: { activeTab: () => ({ view }) } },
+          { provide: WorkspaceService, useValue: { vaultRoot, root } },
+          { provide: GitService, useValue: { available } },
+        ],
+      });
+      const ios = TestBed.inject(ShellService);
+      expect(ios.items().map((i) => i.id)).not.toContain("scripts");
+      expect(TestBed.inject(CommandRegistry).get("show-scripts")).toBeUndefined();
+      ios.show("scripts");
+      expect(ios.activeView()).toBe("files");
+      platform.kind = "desktop";
+    });
   });
 
   describe("the view switch", () => {
@@ -88,6 +130,7 @@ describe("ShellService", () => {
         "links",
         "git",
         "history",
+        "scripts",
         "daily-note",
         "health",
         "settings",
@@ -131,6 +174,16 @@ describe("ShellService", () => {
       expect(shell.shownView()).toBeNull();
       commands.execute("toggle-sidebar");
       expect(shell.shownView()).toBe("files");
+    });
+
+    it("hide and show the table of contents of a book, only in a book tab", () => {
+      expect(commands.execute("toggle-epub-toc")).toBe(false);
+      expect(epubTocVisible()).toBe(true);
+      view.set("epub");
+      expect(commands.execute("toggle-epub-toc")).toBe(true);
+      expect(epubTocVisible()).toBe(false);
+      commands.execute("toggle-epub-toc");
+      expect(epubTocVisible()).toBe(true);
     });
 
     it("select the search view, also from a collapsed sidebar, instead of toggling a panel", () => {

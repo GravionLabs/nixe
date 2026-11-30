@@ -15,11 +15,27 @@ beforeEach(() => {
 
 describe("DemoVault", () => {
   const vault = () => new DemoVault(VAULT, NOTES, Date.parse(TIME));
+  /** A vault without the link notes of the demo. */
+  const emptyVault = () => new DemoVault(VAULT, {}, Date.parse(TIME));
 
   it("lists a folder with a fixed modification time", () => {
     const entries = vault().listDir(VAULT);
-    expect(entries.map((e) => e.name).sort()).toEqual(["Daily", "Home.md", "Ideas.md", "Projects"]);
+    expect(entries.map((e) => e.name).sort()).toEqual([
+      "Daily",
+      "Home.md",
+      "Ideas.md",
+      "Links",
+      "Projects",
+    ]);
     expect(new Set(entries.map((e) => e.modified))).toEqual(new Set([Date.parse(TIME)]));
+  });
+
+  it("keeps the agent scripts out of the tree and the notes", () => {
+    const v = vault();
+    v.write(`${VAULT}/.agents/scripts/summarize.md`, "Summarize.");
+    expect(v.listDir(VAULT).map((e) => e.name)).not.toContain(".agents");
+    expect(v.notes().map((n) => n.path)).not.toContain(".agents/scripts/summarize.md");
+    expect(v.read(`${VAULT}/.agents/scripts/summarize.md`)).toBe("Summarize.");
   });
 
   it("gives the same listing in two runs", () => {
@@ -83,8 +99,28 @@ describe("DemoVault", () => {
     expect(() => vault().baseQuery(source, 0, null)).toThrow("no table view");
   });
 
-  it("answers the base of the Links view with the link notes only", () => {
+  it("lists the folders below a folder, without the hidden ones", () => {
     const v = vault();
+    v.makeDir(`${v.root}/Links/Recipes`);
+    v.makeDir(`${v.root}/Links/.archive`);
+    expect(v.listFolders(`${v.root}/Links`)).toContain("Recipes");
+    expect(v.listFolders(`${v.root}/Links`)).not.toContain(".archive");
+  });
+
+  it("saves a link note once and finds it again", () => {
+    const v = emptyVault();
+    const first = v.clipLink("https://example.com/new", "Links/Recipes", ["food"], "Soup");
+    expect(first).toEqual({ path: `${v.root}/Links/Recipes/example.com-new.md`, created: true });
+    expect(v.clipLink("https://example.com/new", "Links", [], null)).toEqual({
+      path: first.path,
+      created: false,
+    });
+    const row = v.baseQuery(JSON.stringify(linksBase), null, null).rows[0]!;
+    expect(row.path).toBe("Links/Recipes/example.com-new.md");
+  });
+
+  it("answers the base of the Links view with the link notes only", () => {
+    const v = emptyVault();
     v.write(
       `${v.root}/Links/A.md`,
       "---\ntype: link\nstatus: unread\nimage: https://example.com/a.png\n---\n",
@@ -93,6 +129,14 @@ describe("DemoVault", () => {
     expect(result.rows.map((r) => r.path)).toEqual(["Links/A.md"]);
     expect(result.rows[0]!.cover).toEqual({ type: "url", value: "https://example.com/a.png" });
     expect(result.unsupported).toEqual([]);
+  });
+
+  it("lists the link notes with reader text", () => {
+    const v = vault();
+    v.write(`${v.root}/Links/Full.md`, "---\ntype: link\n---\n\n## Archive\n\ntext\n");
+    v.write(`${v.root}/Links/Empty.md`, "---\ntype: link\n---\n\n## Archive\n");
+    v.write(`${v.root}/Other.md`, "## Archive\n\ntext\n");
+    expect(v.linkReaderNotes()).toEqual(["Links/Full.md"]);
   });
 
   it("searches the text and marks the match", () => {
@@ -114,7 +158,7 @@ describe("the demo backend of Nixe", () => {
   it("answers the file tree, the index status and the side panels", async () => {
     const { backend } = createNixeDemo();
     const entries = await backend.invoke<{ name: string }[]>("list_dir", { path: VAULT });
-    expect(entries).toHaveLength(4);
+    expect(entries).toHaveLength(5);
     expect(await backend.invoke("index_status")).toMatchObject({
       state: "ready",
       total: Object.keys(NOTES).length,

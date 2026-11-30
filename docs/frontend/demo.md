@@ -85,7 +85,9 @@ await expect
 
 `pnpm e2e` runs `playwright test` (`playwright.config.ts`) against the demo dev server (it starts
 `pnpm start:demo` or reuses a running one) in Chromium, in a light and a dark project, with reduced
-motion. The first run needs `pnpm exec playwright install chromium`. CI runs the `e2e` job on pull
+motion. `e2e/epub.e2e.ts` also runs in a `webkit` project (the engine of the app on Linux and macOS,
+see [epub.md](epub.md) "Keys"). The first run needs
+`pnpm exec playwright install chromium webkit`. CI runs the `e2e` job on pull
 requests as advisory (it is not part of the `needs` of `ci`); a failed run uploads the report and the
 traces.
 
@@ -95,8 +97,8 @@ traces.
 (default folder `site/public/screenshots`). `scripts/browser/playwright.mjs` installs Chromium when
 it is missing, starts the demo server (or reuses the running one) and opens a page per theme with a
 fixed clock, no animation and a 1280×800 window, so two runs give the same images.
-`scripts/screenshots/views.mjs` lists the views (`editor`, `backlinks`, `settings-locations`, `epub-reader`, `clone`,
-`search`) and has its own
+`scripts/screenshots/views.mjs` lists the views (`editor`, `backlinks`, `settings-appearance`, `settings-locations`, `epub-reader`, `clone`,
+`links-dashboard`, `search`) and has its own
 step helpers in plain JavaScript; they are not the TypeScript steps of `e2e/steps.ts`, so a renamed
 label is fixed in both places. To add a view, add an entry there with the steps a user would take.
 An unknown view name is an error (exit 2); a command the demo does not answer fails the run with its

@@ -27,6 +27,7 @@ const DIRECTIVES: Record<string, string> = {
   "hx-list": "HxList",
   "hx-tooltip": "HxTooltip",
   "hx-select-button": "HxSelectButton",
+  "hx-toggle-button": "HxToggleButton",
 };
 
 const templates = DIRECTORIES.flatMap((dir) =>

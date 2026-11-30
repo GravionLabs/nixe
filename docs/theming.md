@@ -4,7 +4,7 @@ The look of Nixe is adjustable with plain CSS. Nothing here needs a restart: a t
 
 ## Where the files live
 
-In the app config directory (**Settings → Appearance → Themes and snippets folder** shows the path):
+In the app config directory (**Settings → Appearance & Behavior → Appearance → Themes and snippets folder** shows the path):
 
 | Folder | What | Active |
 |---|---|---|
@@ -33,7 +33,7 @@ Set them on `:root`:
 | Variable | Default | What |
 |---|---|---|
 | `--nixe-font-text` | system UI font | Font of the app and the rendered note. |
-| `--nixe-font-mono` | system monospace | Font of code in the rendered note. |
+| `--nixe-font-mono` | system monospace | Font of code in the rendered note, the editor and the terminal. |
 | `--nixe-font-size` | `14px` | Base font size of the app. |
 | `--nixe-note-font-size` | `14px` | Size of the note text in the live preview, the source mode and the reading view. The editor multiplies it with the zoom. Headings, code and widgets use `em` and scale with it. The setting *Text size* (10 to 24 px) sets it when it differs from `14px`. |
 | `--nixe-line-height` | `1.5` | Line height of the rendered note. |
@@ -50,6 +50,10 @@ Set them on `:root`:
 | `--nixe-added-color` | `#2da44e` | Added lines and files in history. |
 | `--nixe-removed-color` | `#cf222e` | Removed lines and files in history. |
 | `--nixe-danger-color` | `#c0392b` | Destructive and error text in settings. |
+| `--nixe-term-bg`, `--nixe-term-fg` | off-white / dark gray, swapped in the dark scheme | Background and text of the terminal. |
+| `--nixe-term-cursor` | the text color | Cursor of the terminal. |
+| `--nixe-term-selection-bg`, `--nixe-term-selection-fg` | blue / the text color | Selected text of the terminal. |
+| `--nixe-term-ansi-0` … `--nixe-term-ansi-15` | per scheme | The ANSI colors, black to white and then the bright ones. Set the terminal colors on `:root` and `.app-dark`, as the [colors](#colors) below. |
 
 ### Colors
 

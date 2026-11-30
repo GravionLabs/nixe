@@ -16,6 +16,7 @@ import { HxButton, HxInput, HxMenu, HxTooltip } from "@gravionlabs/helix-ui";
 import { DocumentService } from "../../core/file/document.service";
 import { BookmarksService } from "../../core/bookmarks/bookmarks.service";
 import { ChangesService } from "../../core/git/changes.service";
+import { NewLinkService } from "../../core/links/new-link.service";
 import { GitService } from "../../core/git/git.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { basename, isBasePath, isEpubPath } from "../../core/markdown/paths";
@@ -66,6 +67,7 @@ export class SidebarComponent {
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly folderRoles = inject(FolderRolesService);
+  private readonly newLink = inject(NewLinkService);
   readonly failed = output<string>();
   /** A deletion that left something behind the user should know about. */
   readonly warned = output<string>();
@@ -119,6 +121,7 @@ export class SidebarComponent {
         badge: this.shortcuts.display("new-folder"),
         command: () => void this.newFolder(node),
       },
+      ...(node?.dirPath ? this.linkItems(node.dirPath) : []),
       ...(node?.filePath
         ? [{ label: this.bookmarkLabel(node), command: () => this.bookmark(node) }]
         : []),
@@ -133,6 +136,10 @@ export class SidebarComponent {
           ]
         : []),
       { label: this.revealLabel, command: () => void this.reveal(node) },
+      {
+        label: `${this.settings.treeShowAll() ? "✓ " : ""}Show all files`,
+        command: () => void this.attempt(() => this.workspace.toggleShowAll()),
+      },
     ];
   });
   /** Whether the filter field was asked for with the button; not stored, so it starts hidden. */
@@ -577,6 +584,13 @@ export class SidebarComponent {
   protected cancelRename(): void {
     this.renameDone = true;
     this.renaming.set(null);
+  }
+
+  /** "New link here" for the links folder and its sub folders. */
+  private linkItems(dir: string): HxMenuItem[] {
+    return this.newLink.folderOf(dir) === null
+      ? []
+      : [{ label: "New link here", command: () => this.newLink.openFolder(dir) }];
   }
 
   /** The context menu entries for the folder role of `node`. */

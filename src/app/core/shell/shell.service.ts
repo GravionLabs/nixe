@@ -3,7 +3,9 @@ import type { HxActivityBarItem } from "@gravionlabs/helix-desktop";
 
 import { CommandRegistry, formatShortcut } from "../commands/command-registry";
 import { GitService } from "../git/git.service";
+import { scriptsSupported } from "../scripts/scripts-platform";
 import { SettingsService } from "../settings/settings.service";
+import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import type { NixeView, ViewContext } from "./views";
 import { availableViews, findView, isSidebarView, resolveView } from "./views";
@@ -14,7 +16,11 @@ export class ShellService {
   private readonly settings = inject(SettingsService);
   private readonly workspace = inject(WorkspaceService);
   private readonly git = inject(GitService);
+  private readonly tabs = inject(TabsService);
   private readonly commands = inject(CommandRegistry);
+
+  /** Views of the desktop only are left out on iOS. */
+  private readonly desktop = scriptsSupported();
 
   constructor() {
     const inVault = () => this.workspace.vaultRoot() !== null;
@@ -24,6 +30,13 @@ export class ShellService {
       title: "Toggle sidebar",
       shortcut: "Mod+B",
       run: () => this.toggleSidebar(),
+    });
+    this.commands.register({
+      id: "toggle-epub-toc",
+      group: "View",
+      title: "Toggle table of contents of the book",
+      when: () => this.tabs.activeTab().view() === "epub",
+      run: () => this.settings.epubTocVisible.update((visible) => !visible),
     });
     this.commands.register({
       id: "show-files",
@@ -40,6 +53,15 @@ export class ShellService {
       when: inVault,
       run: () => this.show("search"),
     });
+    if (this.desktop) {
+      this.commands.register({
+        id: "show-scripts",
+        group: "Scripts",
+        title: "Show scripts",
+        when: inVault,
+        run: () => this.show("scripts"),
+      });
+    }
     this.commands.register({
       id: "note-history",
       group: "Git",
@@ -59,6 +81,7 @@ export class ShellService {
   private readonly context = computed<ViewContext>(() => ({
     vault: this.workspace.vaultRoot() !== null,
     git: this.git.available(),
+    desktop: this.desktop,
   }));
 
   /** The view of the sidebar: the stored one, or the files when it is not available. */

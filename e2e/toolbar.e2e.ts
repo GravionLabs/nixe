@@ -116,6 +116,11 @@ test.describe("properties toggle", () => {
   test("the settings page offers the three states and the toggle follows", async ({ page }) => {
     await page.keyboard.press("ControlOrMeta+,");
     await page.getByRole("searchbox", { name: "Search settings" }).fill("Properties in document");
+    // The search lists the matching pages (#730); the page itself opens from the tree.
+    await page
+      .getByRole("tree", { name: "Settings" })
+      .getByRole("treeitem", { name: "Editor", exact: true, level: 2 })
+      .click();
     const select = page.getByRole("combobox", { name: "Properties in document" });
     await select.click();
     await expect(page.locator(".hx-select-panel").getByRole("option")).toHaveText([

@@ -3,7 +3,9 @@ import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { HxTooltip } from "@gravionlabs/helix-ui";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -13,7 +15,10 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 import { CommandRegistry } from "../../core/commands/command-registry";
 import { EditorService } from "../../core/editor/editor.service";
 import { DocumentService } from "../../core/file/document.service";
+import { ScriptsService } from "../../core/scripts/scripts.service";
+import { script } from "../../core/scripts/scripts.testing";
 import { ShellService } from "../../core/shell/shell.service";
+import { TerminalService } from "../../core/terminal/terminal.service";
 import { ShortcutService } from "../../core/commands/shortcut.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
@@ -26,7 +31,10 @@ function render(opts: {
   blocked?: boolean;
   vault?: boolean;
   mode?: "live" | "source" | "reading";
+  terminal?: boolean;
+  pinned?: ReturnType<typeof script>[];
 }) {
+  const start = vi.fn();
   const execute = vi.fn().mockReturnValue(true);
   const back = vi.fn();
   const forward = vi.fn();
@@ -37,15 +45,23 @@ function render(opts: {
   const blocked = signal(opts.blocked ?? false);
   const mode = signal<"live" | "source" | "reading">(opts.mode ?? "live");
   const propertiesDisplay = signal<"visible" | "folded" | "hidden">("folded");
+  const terminalAvailable = signal(opts.terminal ?? false);
+  const terminalOpen = signal(false);
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
+      { provide: ScriptsService, useValue: { pinned: signal(opts.pinned ?? []), start } },
       { provide: CommandRegistry, useValue: { execute } },
+      {
+        provide: TerminalService,
+        useValue: { available: terminalAvailable, open: terminalOpen },
+      },
       {
         provide: ShortcutService,
         useValue: {
           keys: (id: string) => KEYS[id] ?? [],
           display: (id: string) => (KEYS[id] ?? []).join("+"),
+          aria: (id: string) => (id === "toggle-terminal" ? "Control+`" : null),
         },
       },
       { provide: EditorService, useValue: { editing, blocked, mode } },
@@ -103,6 +119,9 @@ function render(opts: {
     show,
     reveal,
     rename,
+    terminalAvailable,
+    terminalOpen,
+    start,
   };
 }
 
@@ -176,6 +195,30 @@ describe("ToolbarComponent view mode", () => {
   it("keeps the properties button disabled without a note", () => {
     const { el } = render({ path: null, editing: false });
     expect(el.querySelector<HTMLButtonElement>("button.props")!.disabled).toBe(true);
+  });
+});
+
+describe("ToolbarComponent scripts", () => {
+  it("tooltips only the cut-off name, not the labelled button", () => {
+    const { fixture } = render({ path: "/n.md", editing: true, pinned: [script()] });
+    const button = fixture.debugElement.query(By.css("button.script"));
+    expect(button.injector.get(HxTooltip, null)).toBeNull();
+    const tip = fixture.debugElement.query(By.css("button.script .label")).injector.get(HxTooltip);
+    expect(tip.text()).toBe("summarize");
+    expect(tip.whenTruncated()).toBe(true);
+  });
+
+  it("has a button per pinned script that starts it", () => {
+    const { el, start } = render({ path: "/n.md", editing: true, pinned: [script()] });
+    const button = el.querySelector<HTMLButtonElement>("button.script")!;
+    expect(button.getAttribute("aria-label")).toBe("Script: summarize");
+    button.click();
+    expect(start).toHaveBeenCalledWith(".agents/scripts/summarize.md");
+  });
+
+  it("has none without a pinned script", () => {
+    const { el } = render({ path: "/n.md", editing: true });
+    expect(el.querySelector("button.script")).toBeNull();
   });
 });
 
@@ -294,5 +337,31 @@ describe("ToolbarComponent breadcrumb", () => {
       new KeyboardEvent("keydown", { key: "Enter" }),
     );
     expect(rename).not.toHaveBeenCalled();
+  });
+});
+
+describe("ToolbarComponent terminal toggle", () => {
+  const button = (el: HTMLElement) =>
+    el.querySelector<HTMLButtonElement>('button[aria-label="Toggle terminal"]');
+
+  it("shows the open state and runs the command", () => {
+    const r = render({ path: null, editing: false, terminal: true });
+    expect(button(r.el)!.getAttribute("aria-pressed")).toBe("false");
+    expect(button(r.el)!.disabled).toBe(false);
+    expect(button(r.el)!.getAttribute("aria-keyshortcuts")).toBe("Control+`");
+    expect(button(r.el)!.querySelector("svg")!.getAttribute("aria-hidden")).toBe("true");
+    button(r.el)!.click();
+    expect(r.execute).toHaveBeenCalledWith("toggle-terminal");
+    r.terminalOpen.set(true);
+    r.fixture.detectChanges();
+    expect(button(r.el)!.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("is absent while the terminal is not available", () => {
+    const r = render({ path: "/n.md", editing: true });
+    expect(button(r.el)).toBeNull();
+    r.terminalAvailable.set(true);
+    r.fixture.detectChanges();
+    expect(button(r.el)).not.toBeNull();
   });
 });

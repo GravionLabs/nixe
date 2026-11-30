@@ -6,12 +6,13 @@ import {
   provideBrowserGlobalErrorListeners,
 } from "@angular/core";
 
+import { provideHxSettings } from "@gravionlabs/helix-desktop";
 import { HX_UPDATE_BEFORE_INSTALL } from "@gravionlabs/helix-desktop/tauri";
 import { provideHxTheme } from "@gravionlabs/helix-ui";
 
 import { AppearanceService } from "./core/appearance/appearance.service";
 import { LogService } from "./core/log/log.service";
-import { SettingsService } from "./core/settings/settings.service";
+import { HX_SETTINGS_OPTIONS, SettingsService } from "./core/settings/settings.service";
 import { ACTIVE_TAB_PROVIDERS, TabsService } from "./core/tabs/tabs.service";
 import { saveBeforeInstall } from "./core/updater/save-before-install";
 
@@ -26,6 +27,8 @@ export const appConfig: ApplicationConfig = {
     provideAppInitializer(() => inject(AppearanceService).start()),
     // The theme choice lives in the settings file, so HxTheme remembers nothing itself.
     provideHxTheme({ storageKey: null }),
+    // The helix Appearance page (mode, density, UI font) keeps its values in the settings file too (#728).
+    provideHxSettings(HX_SETTINGS_OPTIONS),
     // The open note is saved before an update is installed; the app version is provided in `main.ts`.
     { provide: HX_UPDATE_BEFORE_INSTALL, useFactory: saveBeforeInstall },
     // The demo build and `ng serve` (never the release build) offer the e2e tests and the

@@ -1,6 +1,13 @@
 import { Injectable, computed, effect, inject, signal } from "@angular/core";
+import type {
+  HxAppearanceStore,
+  HxSettingsOptions,
+  HxSettingsSection,
+} from "@gravionlabs/helix-desktop";
+import type { HxDensity } from "@gravionlabs/helix-ui";
 import { HxTheme } from "@gravionlabs/helix-ui";
 
+import { sanitizeFont } from "../appearance/appearance-core";
 import { backend } from "../file/backend";
 import type { LogLevel } from "../log/log-level";
 import type { TreeSort } from "../workspace/tree-model";
@@ -19,13 +26,16 @@ import {
   ZOOM_MAX,
   ZOOM_MIN,
   loadSettings,
+  sanitizeDensity,
   sanitizeSettings,
+  sanitizeThemeMode,
+  sanitizeUiFontSize,
   serializeSettings,
 } from "./settings-core";
 
 export { ZOOM_MAX, ZOOM_MIN };
 export type { ThemeMode };
-export type PanelTab = "outline" | "links" | "related" | "properties";
+export type PanelTab = "outline" | "links" | "related" | "properties" | "result";
 
 const ZOOM_STEP = 10;
 
@@ -55,6 +65,11 @@ export class SettingsService {
   readonly outlineVisible = signal<boolean>(this.stored.outline);
   /** Width of the right panel; kept per vault (#250). */
   readonly panelWidth = signal<number>(this.stored.panelWidth);
+  /** Width and visibility of the table of contents of a book; kept per vault (#626). */
+  readonly epubTocWidth = signal<number>(this.stored.epubTocWidth);
+  readonly epubTocVisible = signal<boolean>(this.stored.epubTocVisible);
+  /** Width of the navigation column of the Links view; kept per vault. */
+  readonly linksNavWidth = signal<number>(this.stored.linksNavWidth);
   /**
    * The tab of the right panel. The panel is open when `outlineVisible` or `backlinksVisible` is
    * set; they are stored per vault, so the open tab survives a restart. Both set (an old
@@ -65,17 +80,18 @@ export class SettingsService {
     return this.otherSelected() ?? "links";
   });
   /**
-   * The Related and Properties tabs share the stored `backlinksVisible` flag with Links: one is
-   * open when that flag is set and this names it. Not stored, so a restart reopens the panel on Links.
+   * The Related, Properties and script Result tabs share the stored `backlinksVisible` flag with
+   * Links: one is open when that flag is set and this names it. Not stored, so a restart reopens
+   * the panel on Links.
    */
-  private readonly otherSelected = signal<"related" | "properties" | null>(null);
+  private readonly otherSelected = signal<"related" | "properties" | "result" | null>(null);
   readonly panelOpen = computed(() => this.outlineVisible() || this.backlinksVisible());
 
   /** Opens the panel on `tab`. */
   showPanelTab(tab: PanelTab): void {
     this.outlineVisible.set(tab === "outline");
     this.backlinksVisible.set(tab !== "outline");
-    this.otherSelected.set(tab === "related" || tab === "properties" ? tab : null);
+    this.otherSelected.set(tab === "outline" || tab === "links" ? null : tab);
   }
 
   /** Opens the panel on `tab`; closes it when that tab is the open one. */
@@ -153,6 +169,10 @@ export class SettingsService {
   readonly fontMono = signal<string>(this.stored.fontMono);
   /** Size of the note text in px (#374). */
   readonly textSize = signal<number>(this.stored.textSize);
+  /** The UI font and density of the helix Appearance page (#728); helix applies them through `appearanceStore`. */
+  readonly uiFontFamily = signal<string>(this.stored.uiFontFamily);
+  readonly uiFontSize = signal<number>(this.stored.uiFontSize);
+  readonly density = signal<HxDensity | null>(this.stored.density);
 
   /** Order of the file tree (#230). */
   readonly treeSort = signal<TreeSort>(this.stored.treeSort);
@@ -160,8 +180,15 @@ export class SettingsService {
   /** The file tree marks changed notes with their Git status (#248). */
   readonly treeGitStatus = signal<boolean>(this.stored.treeGitStatus);
 
+  /** File name globs the file tree leaves out, and whether it shows those files anyway (#676). */
+  readonly treeHidden = signal<string[]>(this.stored.treeHidden);
+  readonly treeShowAll = signal<boolean>(this.stored.treeShowAll);
+
   /** The user's own shortcuts by command id; a command not listed keeps its default, "" is removed. */
   readonly shortcuts = signal<Record<string, string>>(this.stored.shortcuts);
+
+  /** The agent scripts pinned to the toolbar, by vault folder (#792). */
+  readonly scriptPins = signal<Record<string, string[]>>(this.stored.scriptPins);
 
   /** The capture window (#118): its global shortcut ("" is off), the target and the inbox. */
   readonly captureShortcut = signal<string>(this.stored.captureShortcut);
@@ -176,19 +203,36 @@ export class SettingsService {
   readonly terminalVisible = signal<boolean>(this.stored.terminalVisible);
   readonly terminalHeight = signal<number>(this.stored.terminalHeight);
 
-  private readonly systemDark = signal(false);
-  readonly dark = computed(
-    () => this.themeMode() === "dark" || (this.themeMode() === "system" && this.systemDark()),
-  );
+  /**
+   * Whether dark mode is shown. HxTheme owns the one switch (`.app-dark` on <html>) that the tokens, the
+   * Markdown and the code styles follow; `provideHxSettings` sets its mode from `appearanceStore`.
+   */
+  readonly dark = computed(() => this.theme.dark());
+
+  /**
+   * The values of the helix Appearance page (#728), kept in the settings file. The setters sanitize their input;
+   * a font size that is no number leaves the size as it is.
+   */
+  readonly appearanceStore: HxAppearanceStore = {
+    mode: this.themeMode.asReadonly(),
+    setMode: (mode) => this.themeMode.set(sanitizeThemeMode(mode)),
+    uiFontFamily: this.uiFontFamily.asReadonly(),
+    setUiFontFamily: (family) => this.uiFontFamily.set(sanitizeFont(family)),
+    uiFontSize: this.uiFontSize.asReadonly(),
+    setUiFontSize: (size) => {
+      if (Number.isFinite(size) && size > 0) this.uiFontSize.set(sanitizeUiFontSize(size));
+    },
+    density: this.density.asReadonly(),
+    setDensity: (density) => this.density.set(sanitizeDensity(density)),
+  };
+
+  /**
+   * The sections nixe adds to the helix Appearance page (#730), set by `SettingsPageService` when it registers its
+   * pages; `HX_SETTINGS_OPTIONS` hands them to `provideHxSettings` as `appearance.extraSections`.
+   */
+  readonly appearanceSections = signal<() => readonly HxSettingsSection[]>(() => []);
 
   constructor() {
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    this.systemDark.set(media.matches);
-    media.addEventListener("change", (e) => this.systemDark.set(e.matches));
-
-    // HxTheme owns the one switch (`.app-dark` on <html>) that the tokens, the Markdown and the code styles follow.
-    effect(() => this.theme.setDark(this.dark()));
-
     effect(() => this.persist(this.snapshot()));
   }
 
@@ -203,6 +247,9 @@ export class SettingsService {
       backlinks: this.backlinksVisible(),
       outline: this.outlineVisible(),
       panelWidth: this.panelWidth(),
+      epubTocWidth: this.epubTocWidth(),
+      linksNavWidth: this.linksNavWidth(),
+      epubTocVisible: this.epubTocVisible(),
       linkPreview: this.linkPreview(),
       lastFolder: this.lastFolder(),
       recentVaults: this.recentVaults(),
@@ -236,9 +283,15 @@ export class SettingsService {
       fontText: this.fontText(),
       fontMono: this.fontMono(),
       textSize: this.textSize(),
+      uiFontFamily: this.uiFontFamily(),
+      uiFontSize: this.uiFontSize(),
+      density: this.density(),
       treeSort: this.treeSort(),
       treeGitStatus: this.treeGitStatus(),
+      treeHidden: this.treeHidden(),
+      treeShowAll: this.treeShowAll(),
       shortcuts: this.shortcuts(),
+      scriptPins: this.scriptPins(),
       captureShortcut: this.captureShortcut(),
       captureTarget: this.captureTarget(),
       captureInbox: this.captureInbox(),
@@ -261,6 +314,9 @@ export class SettingsService {
     this.backlinksVisible.set(s.backlinks);
     this.outlineVisible.set(s.outline);
     this.panelWidth.set(s.panelWidth);
+    this.epubTocWidth.set(s.epubTocWidth);
+    this.linksNavWidth.set(s.linksNavWidth);
+    this.epubTocVisible.set(s.epubTocVisible);
     this.linkPreview.set(s.linkPreview);
     this.lastFolder.set(s.lastFolder);
     this.recentVaults.set(s.recentVaults);
@@ -295,9 +351,15 @@ export class SettingsService {
     this.fontText.set(s.fontText);
     this.fontMono.set(s.fontMono);
     this.textSize.set(s.textSize);
+    this.uiFontFamily.set(s.uiFontFamily);
+    this.uiFontSize.set(s.uiFontSize);
+    this.density.set(s.density);
     this.treeSort.set(s.treeSort);
     this.treeGitStatus.set(s.treeGitStatus);
+    this.treeHidden.set(s.treeHidden);
+    this.treeShowAll.set(s.treeShowAll);
     this.shortcuts.set(s.shortcuts);
+    this.scriptPins.set(s.scriptPins);
     this.captureShortcut.set(s.captureShortcut);
     this.captureTarget.set(s.captureTarget);
     this.captureInbox.set(s.captureInbox);
@@ -425,3 +487,19 @@ export class SettingsService {
     this.zoom.set(100);
   }
 }
+
+/**
+ * The options of `provideHxSettings` with the store of `SettingsService`, so the helix Appearance page reads and
+ * writes the settings file and nothing goes to `localStorage`, and with nixe's sections of that page (#730).
+ * helix reads `appearance` once while it sets up its settings, in an injection context, so the getter injects the
+ * service there.
+ */
+export const HX_SETTINGS_OPTIONS: HxSettingsOptions = {
+  get appearance() {
+    const settings = inject(SettingsService);
+    return {
+      store: settings.appearanceStore,
+      extraSections: () => settings.appearanceSections()(),
+    };
+  },
+};

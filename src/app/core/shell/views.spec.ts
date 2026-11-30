@@ -14,7 +14,7 @@ describe("views registry", () => {
 
   it("puts the views at the top, the actions at the bottom; outline and backlinks are not in it", () => {
     const top = VIEWS.filter((v) => v.position === "top").map((v) => v.id);
-    expect(top).toEqual(["files", "search", "bookmarks", "links", "git", "history"]);
+    expect(top).toEqual(["files", "search", "bookmarks", "links", "git", "history", "scripts"]);
     expect(VIEWS.filter((v) => v.position === "bottom").map((v) => v.id)).toEqual([
       "daily-note",
       "health",
@@ -36,6 +36,7 @@ describe("views registry", () => {
       "bookmarks",
       "git",
       "history",
+      "scripts",
     ]);
     expect(findView("health")?.placement).toBe("tab");
     expect(findView("daily-note")?.kind).toBe("action");
@@ -45,12 +46,17 @@ describe("views registry", () => {
   it("opens the links as a tab with its command, in a vault only", () => {
     expect(findView("links")).toMatchObject({ placement: "tab", command: "show-links" });
     expect(isSidebarView("links")).toBe(false);
-    expect(availableViews({ vault: true, git: false }).map((v) => v.id)).toContain("links");
-    expect(availableViews({ vault: false, git: false }).map((v) => v.id)).not.toContain("links");
+    expect(availableViews({ vault: true, git: false, desktop: true }).map((v) => v.id)).toContain(
+      "links",
+    );
+    expect(
+      availableViews({ vault: false, git: false, desktop: true }).map((v) => v.id),
+    ).not.toContain("links");
   });
 
   it("offers only what the vault allows", () => {
-    const ids = (vault: boolean, git: boolean) => availableViews({ vault, git }).map((v) => v.id);
+    const ids = (vault: boolean, git: boolean) =>
+      availableViews({ vault, git, desktop: true }).map((v) => v.id);
     expect(ids(false, false)).toEqual(["files", "settings"]);
     expect(ids(true, false)).toContain("bookmarks");
     expect(ids(true, false)).not.toContain("git");
@@ -59,11 +65,20 @@ describe("views registry", () => {
     expect(ids(true, true)).toContain("git");
   });
 
+  it("offers the scripts in a vault on the desktop only", () => {
+    const ids = (vault: boolean, desktop: boolean) =>
+      availableViews({ vault, git: false, desktop }).map((v) => v.id);
+    expect(ids(true, true)).toContain("scripts");
+    expect(ids(false, true)).not.toContain("scripts");
+    expect(ids(true, false)).not.toContain("scripts");
+    expect(resolveView("scripts", { vault: true, git: false, desktop: false })).toBe(DEFAULT_VIEW);
+  });
+
   it("resolves an unknown or unavailable view to the files", () => {
-    expect(resolveView("search", { vault: true, git: false })).toBe("search");
-    expect(resolveView("git", { vault: true, git: false })).toBe(DEFAULT_VIEW);
-    expect(resolveView("search", { vault: false, git: false })).toBe(DEFAULT_VIEW);
-    expect(resolveView("nope", { vault: true, git: true })).toBe(DEFAULT_VIEW);
-    expect(resolveView("health", { vault: true, git: true })).toBe(DEFAULT_VIEW);
+    expect(resolveView("search", { vault: true, git: false, desktop: true })).toBe("search");
+    expect(resolveView("git", { vault: true, git: false, desktop: true })).toBe(DEFAULT_VIEW);
+    expect(resolveView("search", { vault: false, git: false, desktop: true })).toBe(DEFAULT_VIEW);
+    expect(resolveView("nope", { vault: true, git: true, desktop: true })).toBe(DEFAULT_VIEW);
+    expect(resolveView("health", { vault: true, git: true, desktop: true })).toBe(DEFAULT_VIEW);
   });
 });

@@ -68,6 +68,8 @@ mod logging;
 #[cfg(desktop)]
 pub mod mcp;
 #[cfg(desktop)]
+mod mcp_write;
+#[cfg(desktop)]
 mod menu;
 #[cfg(desktop)]
 mod native_host;
@@ -75,8 +77,11 @@ mod native_host;
 mod notes;
 #[cfg(desktop)]
 mod pdf_print;
+mod piped;
 mod reading;
 mod review;
+#[cfg(desktop)]
+mod scripts;
 mod settings;
 mod site;
 #[cfg(desktop)]
@@ -87,6 +92,9 @@ mod tree;
 mod vault;
 pub mod workspace;
 mod write;
+
+/// The identifier of `tauri.conf.json`, for the directories that are needed without a running app.
+const APP_IDENTIFIER: &str = "dev.nixe.app";
 
 /// Event telling the frontend that a file or folder is waiting in `take_pending_file`.
 const OPEN_FILE_EVENT: &str = "open-file-requested";
@@ -121,13 +129,6 @@ fn path_to_string(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
-/// Where piped content (`nixe -`) is stored. The path is fixed because a second
-/// instance only forwards its arguments, so the running one must be able to
-/// find the file from the bare `-` argument.
-fn stdin_file_path() -> PathBuf {
-    std::env::temp_dir().join("nixe-stdin").join("stdin.md")
-}
-
 /// Smoke-test document shown on mobile, where there is no CLI or file association yet.
 /// Writes `BUNDLED_FIXTURE` below `dir` and returns its path.
 #[cfg(any(mobile, test))]
@@ -138,30 +139,37 @@ fn write_bundled_fixture(dir: &Path) -> std::io::Result<PathBuf> {
     Ok(path)
 }
 
-/// Reads piped Markdown into `stdin_file_path()`. Does nothing for a terminal stdin.
+/// Reads piped Markdown into `piped::file_path()`. Does nothing for a terminal stdin. True when
+/// this process stored content, which its start must then keep.
 #[cfg(desktop)]
-fn capture_stdin(args: &[String]) {
+fn capture_stdin(args: &[String]) -> bool {
     if !args.iter().skip(1).any(|arg| arg == "-") || std::io::stdin().is_terminal() {
-        return;
+        return false;
     }
     let mut content = Vec::new();
     if std::io::stdin().read_to_end(&mut content).is_err() {
-        return;
+        return false;
     }
-    let path = stdin_file_path();
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let _ = std::fs::write(path, content);
+    let Some(path) = piped::file_path() else {
+        eprintln!("nixe: no home directory to keep the piped content in");
+        return false;
+    };
+    // The logger starts later, so the error goes to the terminal that piped the content.
+    piped::write(&path, &content)
+        .map_err(|e| eprintln!("nixe: piped content not stored: {e}"))
+        .is_ok()
 }
 
 /// First CLI argument (after the binary) that points to an existing file or folder.
-/// `-` stands for the captured stdin content.
-fn path_from_args(args: &[String], cwd: &Path) -> Option<String> {
+/// `-` stands for the captured stdin content in `piped` (`piped::file_path()`).
+fn path_from_args(args: &[String], cwd: &Path, piped: Option<&Path>) -> Option<String> {
     args.iter()
         .skip(1)
         .filter_map(|arg| match arg.as_str() {
-            "-" => Some(stdin_file_path()),
+            // Only the file itself: a symlink in its place is not followed.
+            "-" => piped
+                .filter(|path| path.symlink_metadata().is_ok_and(|m| m.is_file()))
+                .map(Path::to_path_buf),
             _ if arg.starts_with('-') => None,
             _ => dunce::canonicalize(cwd.join(arg)).ok(),
         })
@@ -1236,9 +1244,24 @@ fn path_exists(path: String) -> bool {
     fileops::entry_exists(Path::new(&path))
 }
 
+/// The entries of one folder of the file tree; without `hidden` no file is left out by its name.
 #[tauri::command]
-fn list_dir(path: String) -> Result<Vec<tree::DirEntry>, String> {
-    tree::list_dir(Path::new(&path))
+fn list_dir(
+    path: String,
+    hidden: Option<Vec<String>>,
+    show_all: Option<bool>,
+) -> Result<Vec<tree::DirEntry>, String> {
+    tree::list_dir(
+        Path::new(&path),
+        &hidden.unwrap_or_default(),
+        show_all.unwrap_or(false),
+    )
+}
+
+/// The sub folders of a folder, for the collections of the Links view.
+#[tauri::command]
+fn list_folders(path: String) -> Vec<String> {
+    tree::list_folders(Path::new(&path))
 }
 
 /// Root directory for wiki-absolute links ("/Page/Sub-Page").
@@ -1544,7 +1567,7 @@ pub fn run() {
 
     // Must happen before the single-instance plugin hands control to a running instance.
     #[cfg(desktop)]
-    capture_stdin(&std::env::args().collect::<Vec<_>>());
+    let captured = capture_stdin(&std::env::args().collect::<Vec<_>>());
 
     let mut builder = tauri::Builder::default();
 
@@ -1569,7 +1592,9 @@ pub fn run() {
                     *app.state::<AppState>().pending_export.lock().unwrap() = Some(request);
                     let _ = app.emit(EXPORT_EVENT, ());
                 }
-            } else if let Some(path) = path_from_args(&argv, Path::new(&cwd)) {
+            } else if let Some(path) =
+                path_from_args(&argv, Path::new(&cwd), piped::file_path().as_deref())
+            {
                 queue_file(app, path);
             }
             if let Some(window) = app.get_webview_window("main") {
@@ -1587,7 +1612,9 @@ pub fn run() {
 
     #[cfg(desktop)]
     {
-        builder = builder.manage(terminal::Sessions::default());
+        builder = builder
+            .manage(terminal::Sessions::default())
+            .manage(scripts::Scripts::default());
     }
 
     // The updater checks only when the user asks (frontend `check()`); nothing runs at startup.
@@ -1625,6 +1652,15 @@ pub fn run() {
         log_start(app.handle());
         let cwd = std::env::current_dir().unwrap_or_default();
         let args: Vec<String> = std::env::args().collect();
+        let piped = piped::file_path();
+        // Only the primary instance gets here (a second one ends in the single-instance plugin):
+        // without content of its own, what an earlier run left goes.
+        #[cfg(desktop)]
+        if !alone && !captured {
+            if let Some(piped) = &piped {
+                piped::remove(piped);
+            }
+        }
         #[cfg(desktop)]
         if let Some(request) = cli_export::REQUEST.get() {
             let state = app.state::<AppState>();
@@ -1637,11 +1673,11 @@ pub fn run() {
                     let _ = window.hide();
                 }
             }
-        } else if let Some(path) = path_from_args(&args, &cwd) {
+        } else if let Some(path) = path_from_args(&args, &cwd, piped.as_deref()) {
             *app.state::<AppState>().pending_file.lock().unwrap() = Some(path);
         }
         #[cfg(not(desktop))]
-        if let Some(path) = path_from_args(&args, &cwd) {
+        if let Some(path) = path_from_args(&args, &cwd, piped.as_deref()) {
             *app.state::<AppState>().pending_file.lock().unwrap() = Some(path);
         }
         // A shortcut that cannot be registered leaves capture off; the settings page shows why.
@@ -1743,6 +1779,7 @@ pub fn run() {
         is_dir,
         path_exists,
         list_dir,
+        list_folders,
         find_wiki_root,
         find_vault_root,
         list_vault_files,
@@ -1757,6 +1794,14 @@ pub fn run() {
         index::commands::tags,
         index::commands::base_views,
         index::commands::base_query,
+        index::commands::link_reader_notes,
+        links::cards::open_link_archive,
+        #[cfg(desktop)]
+        links::manage::link_target,
+        #[cfg(desktop)]
+        links::manage::move_link_archive,
+        #[cfg(desktop)]
+        links::manage::trash_link_archive,
         index::commands::search_notes,
         index::commands::workspace_index,
         index::commands::search_workspace,
@@ -1830,7 +1875,19 @@ pub fn run() {
         #[cfg(desktop)]
         terminal::terminal_resize,
         #[cfg(desktop)]
-        terminal::terminal_close
+        terminal::terminal_close,
+        #[cfg(desktop)]
+        scripts::scripts_list,
+        #[cfg(desktop)]
+        scripts::script_trust,
+        #[cfg(desktop)]
+        scripts::script_run,
+        #[cfg(desktop)]
+        scripts::script_stop,
+        #[cfg(desktop)]
+        scripts::trigger::script_trigger_offered,
+        #[cfg(desktop)]
+        scripts::trigger::script_trigger_run_offered
     ]);
     #[cfg(not(any(debug_assertions, mobile)))]
     let builder = builder.invoke_handler(tauri::generate_handler![
@@ -1901,6 +1958,7 @@ pub fn run() {
         is_dir,
         path_exists,
         list_dir,
+        list_folders,
         find_wiki_root,
         find_vault_root,
         list_vault_files,
@@ -1915,6 +1973,14 @@ pub fn run() {
         index::commands::tags,
         index::commands::base_views,
         index::commands::base_query,
+        index::commands::link_reader_notes,
+        links::cards::open_link_archive,
+        #[cfg(desktop)]
+        links::manage::link_target,
+        #[cfg(desktop)]
+        links::manage::move_link_archive,
+        #[cfg(desktop)]
+        links::manage::trash_link_archive,
         index::commands::search_notes,
         index::commands::workspace_index,
         index::commands::search_workspace,
@@ -1977,19 +2043,44 @@ pub fn run() {
         #[cfg(desktop)]
         terminal::terminal_resize,
         #[cfg(desktop)]
-        terminal::terminal_close
+        terminal::terminal_close,
+        #[cfg(desktop)]
+        scripts::scripts_list,
+        #[cfg(desktop)]
+        scripts::script_trust,
+        #[cfg(desktop)]
+        scripts::script_run,
+        #[cfg(desktop)]
+        scripts::script_stop,
+        #[cfg(desktop)]
+        scripts::trigger::script_trigger_offered,
+        #[cfg(desktop)]
+        scripts::trigger::script_trigger_run_offered
     ]);
 
     let app = builder
         .build(tauri::generate_context!())
         .expect("error while building nixe");
 
-    app.run(|_app, _event| {
+    app.run(move |_app, _event| {
         // No child process outlives the app.
         #[cfg(desktop)]
         if let tauri::RunEvent::Exit = &_event {
             if let Some(sessions) = _app.try_state::<terminal::Sessions>() {
                 sessions.close_all();
+            }
+            // Running scripts are asked to stop: the runner then ends the process tree of the agent.
+            if let Some(scripts) = _app.try_state::<scripts::Scripts>() {
+                scripts.stop_all();
+            }
+        }
+        // Piped content does not outlive the app. A headless export leaves that of a running one.
+        #[cfg(desktop)]
+        if let tauri::RunEvent::Exit = &_event {
+            if !alone {
+                if let Some(piped) = piped::file_path() {
+                    piped::remove(&piped);
+                }
             }
         }
         // macOS delivers files opened via Finder / file association as an event.
@@ -2067,11 +2158,14 @@ mod tests {
             "README.md".into(),
         ];
         assert_eq!(
-            path_from_args(&args, &root),
+            path_from_args(&args, &root, None),
             Some(path_to_string(&root.join("README.md")))
         );
         let args = vec!["nixe".into(), ".".into()];
-        assert_eq!(path_from_args(&args, &root), Some(path_to_string(&root)));
+        assert_eq!(
+            path_from_args(&args, &root, None),
+            Some(path_to_string(&root))
+        );
     }
 
     #[test]
@@ -2096,15 +2190,28 @@ mod tests {
 
     #[test]
     fn dash_argument_resolves_to_captured_stdin() {
+        let root = temp_dir("stdin");
         let args = vec!["nixe".into(), "-".into()];
-        // A fixed path on purpose: the running app finds piped content only there. One file, no growth.
-        let expected = stdin_file_path();
-        fs::create_dir_all(expected.parent().unwrap()).unwrap();
-        fs::write(&expected, "# piped").unwrap();
+        let file = root.join("nixe-stdin/stdin.md");
+        assert_eq!(path_from_args(&args, &root, Some(&file)), None);
+        piped::write(&file, b"# piped").unwrap();
         assert_eq!(
-            path_from_args(&args, Path::new("/")),
-            Some(path_to_string(&expected))
+            path_from_args(&args, &root, Some(&file)),
+            Some(path_to_string(&file))
         );
+        assert_eq!(path_from_args(&args, &root, None), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dash_argument_does_not_follow_a_symlink() {
+        let root = temp_dir("stdin-link");
+        let target = root.join("secret.md");
+        fs::write(&target, "secret").unwrap();
+        let file = root.join("stdin.md");
+        std::os::unix::fs::symlink(&target, &file).unwrap();
+        let args = vec!["nixe".into(), "-".into()];
+        assert_eq!(path_from_args(&args, &root, Some(&file)), None);
     }
 
     #[test]

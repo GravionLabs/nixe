@@ -8,6 +8,7 @@ use ignore::WalkBuilder;
 // Not called yet: the vault index (a later item of the same feature) is the first user.
 pub mod composer;
 pub mod config;
+pub mod frontmatter;
 pub mod import;
 #[allow(dead_code)]
 pub mod mentions;

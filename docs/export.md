@@ -101,7 +101,7 @@ PDF per note of a folder (a vault, or a part of it), each as [above](#pdf-withou
 
 ## Settings
 
-Settings, section "Export and print" (`settings.json`):
+Settings, page "Export and print" (group Editor; `settings.json`):
 
 | Setting | Key | Default |
 |---|---|---|

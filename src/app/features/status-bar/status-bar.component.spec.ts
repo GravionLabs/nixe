@@ -22,8 +22,10 @@ import { ChangesService } from "../../core/git/changes.service";
 import { GitService } from "../../core/git/git.service";
 import { ReviewService } from "../../core/git/review.service";
 import { ShortcutService } from "../../core/commands/shortcut.service";
+import { ScriptsService } from "../../core/scripts/scripts.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { ShellService } from "../../core/shell/shell.service";
+import { TerminalService } from "../../core/terminal/terminal.service";
 import { StatusBarComponent } from "./status-bar.component";
 
 interface Options {
@@ -39,6 +41,8 @@ interface Options {
   linksState?: string;
   mode?: "live" | "source" | "reading";
   path?: string | null;
+  terminal?: { available: boolean; open: boolean };
+  scripts?: string[];
 }
 
 function render(o: Options = {}) {
@@ -51,6 +55,10 @@ function render(o: Options = {}) {
     relaunch: vi.fn(async () => {}),
   } satisfies HxUpdateBackend;
   const execute = vi.fn();
+  const stop = vi.fn();
+  const running = signal(
+    (o.scripts ?? []).map((name, id) => ({ id, name, file: `.agents/scripts/${name}.md` })),
+  );
   const zoom = signal(o.zoom ?? 100);
   const showPanelTab = vi.fn();
   const backlinks = signal(
@@ -61,6 +69,7 @@ function render(o: Options = {}) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
+      { provide: ScriptsService, useValue: { running, stop } },
       {
         provide: GitService,
         useValue: {
@@ -89,6 +98,7 @@ function render(o: Options = {}) {
         useValue: {
           keys: (id: string) => KEYS[id] ?? [],
           display: (id: string) => (KEYS[id] ?? []).join("+"),
+          aria: (id: string) => (id === "toggle-terminal" ? "Control+`" : null),
         },
       },
       {
@@ -104,6 +114,13 @@ function render(o: Options = {}) {
         useValue: { state: signal(o.linksState ?? "idle"), backlinks, key, refresh },
       },
       { provide: CommandRegistry, useValue: { execute } },
+      {
+        provide: TerminalService,
+        useValue: {
+          available: signal(o.terminal?.available ?? false),
+          open: signal(o.terminal?.open ?? false),
+        },
+      },
       provideHxAppInfo({ version: o.version ?? "1.2.0" }),
       { provide: HX_UPDATE_BACKEND, useValue: backend },
     ],
@@ -124,6 +141,8 @@ function render(o: Options = {}) {
     execute,
     zoom,
     fixture,
+    stop,
+    running,
     text: () => el.textContent ?? "",
   };
 }
@@ -140,11 +159,27 @@ const KEYS: Record<string, string[]> = {
   "new-note": ["Ctrl", "N"],
   "new-folder": ["Ctrl", "Shift", "N"],
   "toggle-editor": ["Ctrl", "E"],
+  "toggle-terminal": ["Ctrl", "`"],
 };
 
 describe("StatusBarComponent", () => {
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+  });
+
+  it("shows a running script and stops it", () => {
+    const { el, stop, running, fixture } = render({ scripts: ["summarize"] });
+    const item = el.querySelector<HTMLElement>(".script-run")!;
+    expect(item.textContent).toContain("summarize");
+    expect(item.textContent).toContain("Stop");
+    expect(
+      fixture.debugElement.query(By.css(".script-run")).injector.get(HxTooltip, null),
+    ).toBeNull();
+    item.querySelector("button")!.click();
+    expect(stop).toHaveBeenCalledWith(".agents/scripts/summarize.md");
+    running.set([]);
+    fixture.detectChanges();
+    expect(el.querySelector(".script-run")).toBeNull();
   });
 
   it("shows branch, changed files and ahead/behind", () => {
@@ -335,6 +370,34 @@ describe("StatusBarComponent", () => {
       const r = render();
       r.el.querySelector<HTMLElement>(".shortcuts button")!.click();
       expect(r.execute).toHaveBeenCalledWith("command-palette");
+    });
+  });
+
+  describe("terminal button", () => {
+    it("shows the hidden panel and names the shortcut", () => {
+      const r = render({ terminal: { available: true, open: false } });
+      const tip = r.fixture.debugElement.query(By.css(".terminal-show")).injector.get(HxTooltip);
+      expect(tip.text()).toBe("Show the terminal");
+      expect(
+        r.fixture.debugElement.query(By.css(".terminal-show")).injector.get(HxTooltip).shortcut(),
+      ).toEqual(["Ctrl", "`"]);
+      const button = r.el.querySelector<HTMLElement>(".terminal-show button")!;
+      expect(button.getAttribute("aria-label")).toBe("Show the terminal");
+      expect(button.getAttribute("aria-keyshortcuts")).toBe("Control+`");
+      expect(button.textContent?.trim()).toBe("");
+      expect(button.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+      button.click();
+      expect(r.execute).toHaveBeenCalledWith("toggle-terminal");
+    });
+
+    it("is absent while the panel is open", () => {
+      const r = render({ terminal: { available: true, open: true } });
+      expect(r.el.querySelector(".terminal-show")).toBeNull();
+    });
+
+    it("is absent without a supported and enabled terminal and a vault", () => {
+      const r = render({ terminal: { available: false, open: false } });
+      expect(r.el.querySelector(".terminal-show")).toBeNull();
     });
   });
 

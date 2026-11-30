@@ -6,7 +6,7 @@ import { Decoration, EditorView, ViewPlugin, WidgetType } from "@codemirror/view
 
 import type { BaseOrigin, Block, BlockKind } from "../../core/editor/live-preview-core";
 import { splitFrontmatter } from "../../core/markdown/frontmatter";
-import { TableWidget } from "./table-widget";
+import { TableWidget, drawnLink } from "./table-widget";
 import type { PropertiesDisplay } from "../../core/settings/settings-core";
 import {
   WIDGET_KINDS,
@@ -35,7 +35,10 @@ export interface LivePreviewHooks {
   mountBase?(el: HTMLElement, origin: BaseOrigin, occurrence: number): BaseHandle;
   /** How the properties show in the document; `hidden` draws no frontmatter at all. */
   propertiesDisplay?(): PropertiesDisplay;
-  /** A click on a link drawn in a table cell opens it (`newTab` with ⌘/Ctrl). Absent: the click edits the cell. */
+  /**
+   * A click on a drawn link, in a table cell or in a rendered block, opens it (`newTab` with
+   * ⌘/Ctrl). Absent: a click in a table cell edits it.
+   */
   openLink?(link: EditorLink, newTab: boolean): void;
 }
 
@@ -66,6 +69,19 @@ function hasOwnClick(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(OWN_CLICK) !== null;
 }
 
+/**
+ * A click on a link of a rendered block opens it like one in a table cell. The browser must not
+ * follow the anchor itself: that would only change the URL of the app.
+ */
+function openClickedLink(event: MouseEvent, hooks: LivePreviewHooks): void {
+  const anchor = event.target instanceof Element ? event.target.closest("a") : null;
+  if (!hooks.openLink || !anchor) return;
+  event.preventDefault();
+  if (event.shiftKey || event.altKey) return;
+  const link = drawnLink(anchor);
+  if (link) hooks.openLink(link, event.metaKey || event.ctrlKey);
+}
+
 /** Lines of the block source before the clicked row: a table row is its own line, the rest starts at the top. */
 function clickedLine(target: Element): number {
   const row = target.closest("tr");
@@ -93,6 +109,7 @@ class BlockWidget extends WidgetType {
     const el = document.createElement("div");
     el.className = `cm-live-block cm-live-${this.kind}`;
     this.hooks.render(el, this.source, this.kind);
+    el.addEventListener("click", (e) => openClickedLink(e, this.hooks));
     return el;
   }
 

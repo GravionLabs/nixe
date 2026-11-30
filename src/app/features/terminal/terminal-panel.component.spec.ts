@@ -7,7 +7,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const xterm = vi.hoisted(() => {
   const instances: unknown[] = [];
-  return { instances };
+  const webgl: unknown[] = [];
+  return { instances, webgl, fits: 0, noWebgl: false };
 });
 
 vi.mock("@xterm/xterm", () => {
@@ -17,13 +18,23 @@ vi.mock("@xterm/xterm", () => {
     written: (Uint8Array | string)[] = [];
     disposed = false;
     focused = 0;
+    options: Record<string, unknown>;
+    addons: unknown[] = [];
+    openedIn: HTMLElement | null = null;
+    unicode = { activeVersion: "6" };
     dataHandler: (d: string) => void = () => undefined;
     resizeHandler: (s: { rows: number; cols: number }) => void = () => undefined;
-    constructor() {
+    constructor(options: Record<string, unknown>) {
+      this.options = { ...options };
       xterm.instances.push(this);
     }
-    loadAddon() {}
-    open() {}
+    loadAddon(addon: { activate?: () => void }) {
+      addon.activate?.();
+      this.addons.push(addon);
+    }
+    open(el: HTMLElement) {
+      this.openedIn = el;
+    }
     focus() {
       this.focused++;
     }
@@ -52,13 +63,35 @@ vi.mock("@gravionlabs/helix-desktop", () => ({
 }));
 vi.mock("@xterm/addon-fit", () => ({
   FitAddon: class {
-    fit() {}
+    fit() {
+      xterm.fits++;
+    }
+  },
+}));
+vi.mock("@xterm/addon-unicode11", () => ({ Unicode11Addon: class {} }));
+vi.mock("@xterm/addon-webgl", () => ({
+  WebglAddon: class {
+    disposed = false;
+    lose: () => void = () => undefined;
+    constructor() {
+      xterm.webgl.push(this);
+    }
+    activate() {
+      if (xterm.noWebgl) throw new Error("WebGL2 not supported");
+    }
+    onContextLoss(handler: () => void) {
+      this.lose = handler;
+    }
+    dispose() {
+      this.disposed = true;
+    }
   },
 }));
 
 import { SettingsService } from "../../core/settings/settings.service";
 import { TerminalBackend } from "../../core/terminal/terminal-backend";
 import { CommandRegistry } from "../../core/commands/command-registry";
+import { ShortcutService } from "../../core/commands/shortcut.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { TerminalPanelComponent } from "./terminal-panel.component";
@@ -71,6 +104,15 @@ interface FakeTerm {
   focused: number;
   dataHandler: (d: string) => void;
   resizeHandler: (s: { rows: number; cols: number }) => void;
+  options: { fontFamily?: string; theme?: { background?: string } };
+  addons: unknown[];
+  openedIn: HTMLElement;
+  unicode: { activeVersion: string };
+}
+
+interface FakeWebgl {
+  disposed: boolean;
+  lose: () => void;
 }
 
 class FakeBackend {
@@ -127,6 +169,9 @@ describe("TerminalPanelComponent", () => {
 
   beforeEach(() => {
     xterm.instances.length = 0;
+    xterm.webgl.length = 0;
+    xterm.noWebgl = false;
+    document.documentElement.removeAttribute("style");
     terminalEnabled.set(true);
     terminalVisible.set(true);
     terminalHeight.set(240);
@@ -146,6 +191,10 @@ describe("TerminalPanelComponent", () => {
           },
         },
         { provide: WorkspaceService, useValue: { vaultRoot } },
+        {
+          provide: ShortcutService,
+          useValue: { keys: () => ["Ctrl", "`"], aria: () => "Control+`" },
+        },
       ],
     });
   });
@@ -215,6 +264,27 @@ describe("TerminalPanelComponent", () => {
     fixture.detectChanges();
     expect(backend.opened).toHaveLength(1);
     expect(backend.closed).toEqual([]);
+  });
+
+  it("hides the panel with the button at the end of the tab row and keeps tabs and sessions", async () => {
+    const { fixture, term } = await render();
+    const el = fixture.nativeElement as HTMLElement;
+    const hide = el.querySelector<HTMLButtonElement>('button[aria-label="Hide terminal"]')!;
+    expect(el.querySelector(".tabs")!.lastElementChild).toBe(hide);
+    expect(hide.getAttribute("aria-keyshortcuts")).toBe("Control+`");
+    const tabs = TestBed.inject(TerminalService).tabs();
+    hide.click();
+    fixture.detectChanges();
+    expect(terminalVisible()).toBe(false);
+    expect(el.classList.contains("open")).toBe(false);
+    TestBed.inject(CommandRegistry).execute("toggle-terminal");
+    fixture.detectChanges();
+    expect(el.classList.contains("open")).toBe(true);
+    expect(TestBed.inject(TerminalService).tabs()).toBe(tabs);
+    expect(backend.opened).toHaveLength(1);
+    expect(backend.closed).toEqual([]);
+    expect(term.disposed).toBe(false);
+    expect(xterm.instances).toHaveLength(1);
   });
 
   it("starts no session while the panel was never shown", async () => {
@@ -313,6 +383,72 @@ describe("TerminalPanelComponent", () => {
     button.click();
     fixture.detectChanges();
     await vi.waitFor(() => expect(backend.opened).toHaveLength(3));
+  });
+
+  it("opens xterm in an element without padding, inside the padded terminal background", async () => {
+    const { fixture, term } = await render();
+    const screen = fixture.nativeElement.querySelector(".screens > div") as HTMLElement;
+    expect(term.openedIn.parentElement).toBe(screen);
+    expect(term.openedIn.style.padding).toBe("");
+    expect(screen.style.padding).toBe("4px 8px");
+    expect(screen.style.background).toBe("var(--nixe-term-bg)");
+  });
+
+  it("measures characters with Unicode 11 and renders with WebGL", async () => {
+    const { term } = await render();
+    expect(term.unicode.activeVersion).toBe("11");
+    expect(term.addons).toContain(xterm.webgl[0]);
+  });
+
+  it("keeps working without WebGL", async () => {
+    xterm.noWebgl = true;
+    const { term } = await render();
+    expect((xterm.webgl[0] as FakeWebgl).disposed).toBe(true);
+    term.dataHandler("a");
+    expect(backend.written).toEqual([[1, "a"]]);
+  });
+
+  it("drops the WebGL renderer after a lost context and refits", async () => {
+    const { term } = await render();
+    const webgl = xterm.webgl[0] as FakeWebgl;
+    const fits = xterm.fits;
+    webgl.lose();
+    expect(webgl.disposed).toBe(true);
+    expect(xterm.fits).toBeGreaterThan(fits);
+    expect(term.disposed).toBe(false);
+  });
+
+  it("gets the resolved font and colors, and follows a change in every open terminal", async () => {
+    const style = document.documentElement.style;
+    style.setProperty("--nixe-font-mono", "Fira Code, monospace");
+    style.setProperty("--nixe-term-bg", "#fbfbf9");
+    const { fixture, term } = await render();
+    expect(term.options.fontFamily).toBe("Fira Code, monospace");
+    expect(term.options.theme?.background).toBe("#fbfbf9");
+    TestBed.inject(TerminalService).newTab();
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(backend.attached).toEqual([1, 2]));
+    const fits = xterm.fits;
+    style.setProperty("--nixe-term-bg", "#111214");
+    await vi.waitFor(() => expect(term.options.theme?.background).toBe("#111214"));
+    expect((xterm.instances[1] as FakeTerm).options.theme?.background).toBe("#111214");
+    expect(xterm.fits).toBeGreaterThan(fits);
+  });
+
+  it("follows a font of a theme or the settings, a style element in the head", async () => {
+    const { term } = await render();
+    const css = document.createElement("style");
+    css.textContent = ":root{--nixe-font-mono:Theme Mono}";
+    document.head.append(css);
+    try {
+      await vi.waitFor(() => expect(term.options.fontFamily).toBe("Theme Mono"));
+      css.textContent = ":root{--nixe-font-mono:Other Mono}";
+      await vi.waitFor(() => expect(term.options.fontFamily).toBe("Other Mono"));
+      css.remove();
+      await vi.waitFor(() => expect(term.options.fontFamily).toBe("monospace"));
+    } finally {
+      css.remove();
+    }
   });
 
   it("is resized by the keys and the drag, and the height is stored", async () => {

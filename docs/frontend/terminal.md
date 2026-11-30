@@ -1,7 +1,8 @@
 # Terminal panel
 
 A shell in the vault under the note, rendered with [xterm.js](https://xtermjs.org) 6
-(`@xterm/xterm`, `@xterm/addon-fit`; no WebGL addon, the CSP in `tauri.conf.json` stays as it is).
+(`@xterm/xterm` with the addons `fit`, `webgl` and `unicode11`; the CSP in `tauri.conf.json` needs
+no change for them).
 The PTY lives in the Rust core (`terminal_open`, `terminal_write`, `terminal_resize`,
 `terminal_close`, see [../backend/tauri-commands.md](../backend/tauri-commands.md)); the decision is
 [ADR 0006](../adr/0006-terminal-and-agent-panel.md). Desktop only.
@@ -10,10 +11,24 @@ The PTY lives in the Rust core (`terminal_open`, `terminal_write`, `terminal_res
 
 | Part | Role |
 |---|---|
-| `core/terminal/terminal.service.ts` | The commands `toggle-terminal` (shortcut `Mod+\``), `new-terminal-tab` and `close-terminal-tab` (need an open vault), the tab state (`tabs`, `activeKey`), the opt-in and its dialogs, the `open` signal, a `notice` for the toast. |
+| `core/terminal/terminal.service.ts` | The commands `toggle-terminal` (shortcut `Mod+\``), `new-terminal-tab` and `close-terminal-tab` (need an open vault), the tab state (`tabs`, `activeKey`), the opt-in and its dialogs, the `available` and `open` signals, `hide()`, a `notice` for the toast. |
 | `core/terminal/terminal-backend.ts` | `invoke` and `listen` wrappers for the four commands and the events `terminal-output-<id>` (base64 bytes) and `terminal-exit-<id>`. A spec replaces it by a fake. |
+| `core/terminal/terminal-look.ts` | The font and colors of a terminal, read from the CSS variables ([Look](#look)). |
 | `core/terminal/terminal-height.ts` | Pure height rules: default 240, minimum 80, the note keeps 160px, keys and sanitising. |
-| `features/terminal/terminal-panel.component.ts` | The panel: the tab strip, one xterm with its fit addon and session per tab, the drag handle (a horizontal separator on the top edge). |
+| `features/terminal/terminal-panel.component.ts` | The panel: the tab strip, one xterm with its addons and session per tab, the drag handle (a horizontal separator on the top edge). |
+
+## Look
+
+The terminal looks like the one of Poimen.
+
+| What | How |
+|---|---|
+| Font | The computed value of `--nixe-font-mono` (setting *Code font*, themes, snippets), 13px. xterm measures cells outside CSS, so it never gets a `var()`. |
+| Colors | Background, foreground, cursor, selection and the 16 ANSI colors are `--nixe-term-bg`, `-fg`, `-cursor`, `-selection-bg`, `-selection-fg` and `-ansi-0` to `-ansi-15` of `styles.scss`, with Poimen's values for light and dark. A theme or snippet overrides them ([../theming.md](../theming.md)). |
+| Live changes | A `MutationObserver` on `<html>` (class, style) and `<head>` (the theme, snippet and settings styles) gives open terminals the new look and refits the shown one; the others are fitted when shown. |
+| Renderer | WebGL, which draws block and box drawing characters itself, so they join. Without WebGL, and after a lost context, the terminal goes on with the DOM renderer, which draws them with the font. |
+| Widths | Unicode 11: emoji and many symbols take two cells, as the agent CLIs count them. |
+| Size | The padding (4px 8px, in the terminal background) is on a wrapper; xterm opens in an element without padding, so the fit addon counts only whole rows and columns that fit. A `ResizeObserver` on the area of the terminals refits. |
 
 ## Settings
 
@@ -26,15 +41,21 @@ Stored in `settings.json` (`SettingsService`), next to `sidebarVisible` and `pan
 | `terminalVisible` | `false` | The panel is shown; survives a restart. |
 | `terminalHeight` | `240` | Height of the panel in px; survives a restart. |
 
-The setting "Enable terminal" (section Terminal of the settings page) asks for a confirmation the
+The setting "Enable terminal" (page Terminal, group Sync & Tools, of the settings) asks for a confirmation the
 first time it is turned on, because a shell runs arbitrary code with the rights of the user. Declining
 leaves it off and asks again next time; once confirmed it never asks again. Turning it off hides the
 panel and ends the session.
 
 ## Behaviour
 
-- **Toggle:** with the terminal on, `toggle-terminal` shows or hides the panel. Hiding keeps the
-  component mounted, so the session lives on.
+- **Hide and show:** with the terminal on, `toggle-terminal` (`Mod+\``) shows or hides the panel.
+  Three buttons do the same: "Hide terminal" (close icon) at the right end of the tab row, the
+  icon button "Show the terminal" of the status bar (only while the panel is hidden) and the toggle
+  "Toggle terminal" of the toolbar, which shows the state (`aria-pressed`). Their tooltips show the
+  shortcut, and each has it in `aria-keyshortcuts`. The status bar and toolbar buttons exist only while the terminal is supported and
+  enabled and a vault is open (`TerminalService.available`). Hiding keeps the component mounted, so
+  the tabs and their sessions live on and show unchanged. The visibility is stored
+  (`terminalVisible`) and survives a restart.
 - **Terminal off:** `toggle-terminal`, `new-terminal-tab`, `open-claude-in-vault` and
   `open-copilot-in-vault` (also "Update vault skills" and the vault setup) show a dialog that says the
   terminal is off and asks whether to enable it. While the user never confirmed, it carries the
@@ -57,7 +78,7 @@ panel and ends the session.
 ## Update vault skills
 
 A vault with a `skills-lock.json` (skills from GravionLabs/skills) offers the command "Update vault
-skills" in the palette and a button in the section Vault of the settings (`core/workspace/vault-skills.service.ts`).
+skills" in the palette and a button on the page Vault of the settings (`core/workspace/vault-skills.service.ts`).
 It opens a terminal tab in the vault that runs `npx skills update -y` (the Rust preset `skills-update`),
 so the output and a failure are visible. Without `npx` on the PATH no tab opens (also no shell
 instead) and a message names Node.js; the same holds for a missing Claude at the vault setup. With the

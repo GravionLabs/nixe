@@ -26,6 +26,10 @@
 <ng-template appNavIcon="history"
   ><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2" /></svg
 ></ng-template>
+<ng-template appNavIcon="script"
+  ><svg viewBox="0 0 24 24">
+    <path d="M6 3h9l4 4v14H6zM15 3v4h4M10 11l5 3.5-5 3.5z" /></svg
+></ng-template>
 <ng-template appNavIcon="health"
   ><svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4" /></svg
 ></ng-template>
@@ -70,6 +74,9 @@
     @case ("bookmarks") {
       <app-bookmarks slot="sidebar" />
     }
+    @case ("scripts") {
+      <app-scripts slot="sidebar" />
+    }
     @case ("history") {
       <app-history slot="sidebar" />
     }
@@ -98,12 +105,12 @@
       }
     </main>
 
-    @if (terminal.supported && settings.terminalEnabled() && workspace.vaultRoot() !== null) {
+    @if (terminal.available()) {
       <app-terminal-panel />
     }
   </div>
 
-  @if (tabs.showWorkspace() && showPanel()) {
+  @if (showPanel()) {
     <div
       slot="panel"
       class="panel"
@@ -179,6 +186,23 @@
             Related
           </button>
         }
+        @if (scripts.outcome()) {
+          <button
+            hx-button
+            variant="text"
+            [severity]="panelTab() === 'result' ? 'primary' : 'secondary'"
+            size="small"
+            type="button"
+            role="tab"
+            id="panel-tab-result"
+            aria-controls="panel-body"
+            [attr.aria-selected]="panelTab() === 'result'"
+            [class.active]="panelTab() === 'result'"
+            (click)="settings.showPanelTab('result')"
+          >
+            Result
+          </button>
+        }
       </div>
       <div
         class="panel-body"
@@ -186,7 +210,9 @@
         role="tabpanel"
         [attr.aria-labelledby]="'panel-tab-' + panelTab()"
       >
-        @if (panelTab() === "outline") {
+        @if (panelTab() === "result") {
+          <app-script-result (failed)="showError($event)" (copied)="showToast($event)" />
+        } @else if (panelTab() === "outline") {
           <app-outline />
         } @else if (panelTab() === "properties") {
           <app-properties-panel (failed)="showError($event)" />
@@ -212,8 +238,26 @@
 @if (folderRoles.dialog()) {
   <app-folder-role />
 }
+@if (newLink.dialog()) {
+  <app-new-link />
+}
+@if (linkActions.dialog()) {
+  <app-link-dialog />
+}
 
 <app-root-choice (failed)="showError($event)" />
+
+@if (scripts.trustRequest()) {
+  <app-script-trust-dialog />
+}
+@if (scripts.inputsRequest()) {
+  <app-script-inputs-dialog />
+}
+@if (scripts.nameRequest()) {
+  @defer (on immediate) {
+    <app-script-name-dialog />
+  }
+}
 
 @if (palette.visible()) {
   <app-palette (failed)="showError($event)" />

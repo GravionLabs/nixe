@@ -13,6 +13,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 import { SettingsService } from "../../core/settings/settings.service";
 import { DocumentService } from "../../core/file/document.service";
 import { PropertiesComponent } from "./properties.component";
+import { ScriptPropertiesComponent } from "./script-properties.component";
 
 const NOTE =
   "---\n# keep\ntitle: Hi\ncount: 2\ndone: false\nwhen: 2024-01-02\ntags:\n  - a\n---\nBody\n";
@@ -37,6 +38,7 @@ function render(text: string) {
       { provide: DocumentService, useValue: { path: signal("/v/n.md"), content, write } },
     ],
   });
+  TestBed.overrideComponent(ScriptPropertiesComponent, { set: { styleUrl: undefined } });
   TestBed.overrideComponent(PropertiesComponent, { set: { styleUrl: undefined, styles: [] } });
   // The default is folded (#375); most tests work on the unfolded list.
   TestBed.inject(SettingsService).propertiesDisplay.set("visible");
@@ -322,6 +324,7 @@ describe("PropertiesComponent", () => {
       TestBed.configureTestingModule({
         providers: [{ provide: DocumentService, useValue: { path: signal("/v/n.md") } }],
       });
+      TestBed.overrideComponent(ScriptPropertiesComponent, { set: { styleUrl: undefined } });
       TestBed.overrideComponent(PropertiesComponent, { set: { styleUrl: undefined, styles: [] } });
       TestBed.inject(SettingsService).propertiesDisplay.set(display);
       const fixture = TestBed.createComponent(PropertiesComponent);

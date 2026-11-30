@@ -2,7 +2,7 @@
 import { undo, history } from "@codemirror/commands";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { EditorLink } from "../../core/editor/editor-core";
 import { livePreview } from "./live-preview";
@@ -150,6 +150,54 @@ describe("table widget", () => {
       down(link(v, "a.wikilink"), { ctrlKey: true });
       expect(opened[0][0]).toMatchObject({ kind: "wikilink", target: "Note" });
       expect(opened[0][1]).toBe(true);
+    });
+
+    describe("with the click listener of tauri-plugin-opener", () => {
+      let external: string[] = [];
+      // What the init script of the plugin does on the window of the Tauri app.
+      const plugin = (e: MouseEvent) => {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.altKey) return;
+        const a = e.composedPath().find((n) => n instanceof HTMLAnchorElement);
+        if (!a?.href || (a.target !== "_blank" && !e.ctrlKey && !e.shiftKey)) return;
+        if (!["http:", "https:", "mailto:", "tel:"].includes(new URL(a.href).protocol)) return;
+        e.preventDefault();
+        external.push(a.href);
+      };
+      beforeEach(() => {
+        external = [];
+        window.addEventListener("click", plugin);
+      });
+      afterEach(() => window.removeEventListener("click", plugin));
+
+      /** A whole click of the left button, as the webview sends it. */
+      const click = (el: HTMLElement, init: MouseEventInit) => {
+        down(el, init);
+        const ev = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ...init });
+        el.dispatchEvent(ev);
+        return ev;
+      };
+
+      it.each([
+        ["Ctrl", { ctrlKey: true }],
+        ["⌘", { metaKey: true }],
+      ])("opens a URL once on %s+click", (_, init) => {
+        const opened: string[] = [];
+        const v = mountLinks((l) => opened.push(l.target));
+        click(link(v, "a[href]"), init);
+        expect([...opened, ...external]).toEqual(["https://example.com"]);
+      });
+
+      it("opens nothing on a shift click, which belongs to the cell", () => {
+        const opened: string[] = [];
+        const v = mountLinks((l) => opened.push(l.target));
+        click(link(v, "a[href]"), { shiftKey: true });
+        expect([...opened, ...external]).toEqual([]);
+      });
+
+      it("leaves a click beside the link alone", () => {
+        const v = mountLinks(() => undefined);
+        expect(click(cells(v)[3], { ctrlKey: true }).defaultPrevented).toBe(false);
+      });
     });
 
     it("leaves a click beside the link and a shift click to the cell", () => {

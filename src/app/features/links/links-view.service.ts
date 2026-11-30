@@ -1,17 +1,74 @@
 import { Injectable, signal } from "@angular/core";
 
-import type { LinkStatus } from "./link-list";
+import type { LinkSortKey } from "./link-list";
 
-export type LinksTab = "unread" | "all";
+/** The entries at the top of the navigation column; each is a page of the view. */
+export type LinksPage = "dashboard" | "links" | "pinned";
+export type LinksStatusFilter = "unread" | "read" | "all";
 export type LinksLayout = "cards" | "table";
 
 /** What was chosen in the Links view. It outlives the component, which goes when its tab hides. */
 @Injectable({ providedIn: "root" })
 export class LinksViewService {
-  readonly tab = signal<LinksTab>("unread");
-  readonly layout = signal<LinksLayout>("cards");
+  readonly page = signal<LinksPage>("dashboard");
+  /** The collection or the tag the Links page is filtered by; at most one of them. */
   readonly collection = signal<string | null>(null);
   readonly tag = signal<string | null>(null);
-  /** The status filter of the tab "All"; the inbox shows the unread links only. */
-  readonly status = signal<LinkStatus | null>(null);
+  readonly search = signal("");
+  readonly status = signal<LinksStatusFilter>("unread");
+  readonly sortBy = signal<LinkSortKey>("saved");
+  readonly ascending = signal(false);
+  readonly layout = signal<LinksLayout>("cards");
+  /** The collections whose sub collections are hidden. */
+  readonly collapsed = signal<ReadonlySet<string>>(new Set());
+
+  /** The favicons that could not be loaded; each address is asked for once while the app runs. */
+  readonly missingFavicons = signal<ReadonlySet<string>>(new Set());
+
+  faviconMissing(address: string): void {
+    this.missingFavicons.update((all) => new Set(all).add(address));
+  }
+
+  /** Shows a page without a collection or tag filter. */
+  open(page: LinksPage): void {
+    this.show(page, null, null);
+  }
+
+  openCollection(collection: string): void {
+    this.show("links", collection, null);
+  }
+
+  /** Shows every link, of a collection or of all, the newest first: nothing else hides one. */
+  viewAll(collection: string | null): void {
+    this.status.set("all");
+    this.search.set("");
+    this.sortBy.set("saved");
+    this.ascending.set(false);
+    this.show("links", collection, null);
+  }
+
+  openTag(tag: string): void {
+    this.show("links", null, tag);
+  }
+
+  /** A search shows its matches on the Links page. */
+  find(text: string): void {
+    this.search.set(text);
+    if (text.trim()) this.page.set("links");
+  }
+
+  setCollapsed(collection: string, collapsed: boolean): void {
+    this.collapsed.update((all) => {
+      const next = new Set(all);
+      if (collapsed) next.add(collection);
+      else next.delete(collection);
+      return next;
+    });
+  }
+
+  private show(page: LinksPage, collection: string | null, tag: string | null): void {
+    this.page.set(page);
+    this.collection.set(collection);
+    this.tag.set(tag);
+  }
 }

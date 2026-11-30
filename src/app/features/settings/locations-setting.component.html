@@ -1,0 +1,75 @@
+@let setting = item();
+<div class="locations">
+  <ul aria-label="Location variables">
+    @for (v of setting.variables(); track v.name) {
+      <li>
+        <span class="loc-name">${{ v.name }}</span>
+        <span class="loc-path">{{ v.path }}</span>
+        <span class="actions">
+          <button
+            hx-button
+            type="button"
+            variant="text"
+            severity="secondary"
+            size="small"
+            (click)="editLocation(v)"
+          >
+            Edit
+          </button>
+          <button
+            hx-button
+            type="button"
+            variant="text"
+            severity="secondary"
+            size="small"
+            (click)="removeLocation(v.name)"
+          >
+            Remove
+          </button>
+        </span>
+      </li>
+    } @empty {
+      <li class="empty">No variable defined</li>
+    }
+  </ul>
+  <div class="loc-form">
+    <input
+      class="grow"
+      hx-input
+      type="text"
+      [id]="'setting-' + setting.id"
+      aria-label="Variable name"
+      placeholder="Books"
+      [value]="locName()"
+      (input)="locName.set(value($event))"
+    />
+    <input
+      class="grow"
+      hx-input
+      type="text"
+      aria-label="Folder"
+      placeholder="Absolute folder, like D:\Cloud\Books"
+      [value]="locPath()"
+      (input)="locPath.set(value($event))"
+      (keydown.enter)="saveLocation()"
+    />
+    <button hx-button type="button" (click)="saveLocation()">
+      {{ locPrevious() === null ? "Add" : "Save" }}
+    </button>
+    @if (locPrevious() !== null) {
+      <button
+        hx-button
+        type="button"
+        variant="text"
+        severity="secondary"
+        size="small"
+        (click)="cancelLocation()"
+      >
+        Cancel
+      </button>
+    }
+  </div>
+  @if (locError(); as error) {
+    <p class="notice" role="alert">{{ error }}</p>
+  }
+</div>

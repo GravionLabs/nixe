@@ -231,6 +231,22 @@ pub(crate) fn ensure_with(
     if target.is_file() {
         return Ok(target);
     }
+    let text = new_text(root, config, &rel, now)?;
+    if let Some(dir) = target.parent() {
+        fileops::create_dir(root, dir).map_err(failed)?;
+    }
+    let write_root = write::write_root(Some(root), None, &target).map_err(failed)?;
+    write::write_text_file(&write_root, &target, &text).map_err(failed)?;
+    Ok(target)
+}
+
+/// The text a missing daily note `rel` starts with: the expanded template, else nothing.
+pub(crate) fn new_text(
+    root: &Path,
+    config: &fileops::DailyNotesConfig,
+    rel: &str,
+    now: &DateTime<FixedOffset>,
+) -> Result<String, CliError> {
     let template = match &config.template {
         Some(t) => {
             let t = if t.to_lowercase().ends_with(".md") {
@@ -244,21 +260,11 @@ pub(crate) fn ensure_with(
         }
         None => String::new(),
     };
-    let title = Path::new(&rel)
+    let title = Path::new(rel)
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
-    if let Some(dir) = target.parent() {
-        fileops::create_dir(root, dir).map_err(failed)?;
-    }
-    let write_root = write::write_root(Some(root), None, &target).map_err(failed)?;
-    write::write_text_file(
-        &write_root,
-        &target,
-        &expand_template(&template, &title, now),
-    )
-    .map_err(failed)?;
-    Ok(target)
+    Ok(expand_template(&template, &title, now))
 }
 
 /// `nixe daily [--append text]`: prints the path of today's daily note. With text it is appended

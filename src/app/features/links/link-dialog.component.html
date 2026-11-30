@@ -1,0 +1,121 @@
+<hx-dialog
+  [visible]="true"
+  (hidden)="close()"
+  [header]="request.mode === 'edit' ? 'Edit link' : 'Move to collection'"
+  position="top"
+  size="md"
+  [closable]="!busy()"
+  [closeOnEscape]="!busy()"
+>
+  <!-- novalidate: the dialog says itself what is wrong with a field. -->
+  <form id="link-form" class="form" novalidate (submit)="submit($event)">
+    @if (note()) {
+      @if (request.mode === "edit") {
+        <hx-field label="Title" required>
+          <input
+            hx-input
+            type="text"
+            class="title"
+            autocomplete="off"
+            [disabled]="busy()"
+            [value]="title()"
+            (input)="title.set($any($event.target).value)"
+          />
+        </hx-field>
+        <hx-field label="URL" required>
+          <input
+            hx-input
+            type="url"
+            class="url"
+            autocomplete="off"
+            spellcheck="false"
+            [disabled]="busy()"
+            [value]="url()"
+            (input)="url.set($any($event.target).value)"
+          />
+        </hx-field>
+        <hx-field label="Description">
+          <textarea
+            hx-input
+            class="description"
+            rows="3"
+            [disabled]="busy()"
+            [value]="description()"
+            (input)="description.set($any($event.target).value)"
+          ></textarea>
+        </hx-field>
+        @if (tagInput.tags().length) {
+          <ul class="tags" aria-label="Tags of the link">
+            @for (tag of tagInput.tags(); track tag) {
+              <li>
+                <hx-chip
+                  [label]="tag"
+                  [removable]="!busy()"
+                  [removeLabel]="'Remove ' + tag"
+                  (remove)="tagInput.remove(tag)"
+                />
+              </li>
+            }
+          </ul>
+        }
+        <hx-field label="Tags">
+          <input
+            hx-input
+            type="text"
+            class="tag"
+            list="link-tags"
+            autocomplete="off"
+            spellcheck="false"
+            [disabled]="busy()"
+            [value]="tagInput.text()"
+            (input)="tagInput.text.set($any($event.target).value)"
+            (change)="tagInput.add()"
+            (keydown)="tagInput.key($event)"
+          />
+          <datalist id="link-tags">
+            @for (tag of tagInput.suggestions(); track tag) {
+              <option [value]="tag"></option>
+            }
+          </datalist>
+        </hx-field>
+      }
+      <hx-field label="Collection">
+        <hx-select
+          class="collection"
+          ariaLabel="Collection"
+          [options]="folders()"
+          [disabled]="busy()"
+          [value]="folder()"
+          (valueChange)="folder.set($any($event))"
+        />
+      </hx-field>
+    } @else if (!error()) {
+      <p role="status">Loading…</p>
+    }
+    @if (error()) {
+      <hx-message severity="error">{{ error() }}</hx-message>
+    }
+  </form>
+
+  <button
+    hxDialogFooter
+    hx-button
+    type="button"
+    variant="text"
+    severity="secondary"
+    [disabled]="busy()"
+    (click)="close()"
+  >
+    Cancel
+  </button>
+  <button
+    hxDialogFooter
+    hx-button
+    type="submit"
+    form="link-form"
+    [disabled]="!note()"
+    [loading]="busy()"
+  >
+    {{ request.mode === "edit" ? "Save" : "Move" }}
+  </button>
+</hx-dialog>

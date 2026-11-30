@@ -18,6 +18,12 @@
   padding: 2px 0;
 }
 
+.prop-error {
+  flex: 1 0 100%;
+  order: 4;
+  color: light-dark(var(--h-red-700), var(--h-red-300));
+}
+
 .prop-key {
   flex: 0 0 140px;
   min-width: 0;

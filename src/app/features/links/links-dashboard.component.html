@@ -1,0 +1,92 @@
+<ul class="tiles" aria-label="Counts">
+  @for (tile of tiles; track tile.id) {
+    <li class="tile" [attr.data-tile]="tile.id">
+      <svg class="tile-icon" viewBox="0 0 24 24" aria-hidden="true">
+        @switch (tile.id) {
+          @case ("links") {
+            <path
+              d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"
+            />
+          }
+          @case ("collections") {
+            <path d="M3 6h6l2 2h10v11H3z" />
+          }
+          @case ("tags") {
+            <path d="M3 3h8l10 10-8 8L3 11zM7.5 7.5h.01" />
+          }
+          @case ("pinned") {
+            <path d="M9 3h6l-1 6 4 4H6l4-4zM12 13v8" />
+          }
+        }
+      </svg>
+      <span class="count">{{ tile.count }}</span>
+      <button hx-button variant="link" type="button" class="tile-open" (click)="openTile(tile.id)">
+        {{ tile.label }}
+      </button>
+    </li>
+  }
+</ul>
+
+@if (!linkCount) {
+  <p class="hint">
+    No links yet. Add one with the button <strong>New Link</strong>, with
+    <code>nixe clip &lt;url&gt;</code> in a terminal or with the browser extension.
+  </p>
+} @else {
+  <section aria-labelledby="links-recent">
+    <header>
+      <h2 id="links-recent">Recent Links</h2>
+      <button
+        hx-button
+        variant="text"
+        severity="secondary"
+        size="small"
+        type="button"
+        class="view-all"
+        aria-label="View All recent links"
+        (click)="viewAll(null)"
+      >
+        View All
+      </button>
+    </header>
+    <div class="row" role="group" aria-label="Recent Links">
+      @for (link of dashboard.recent; track link.path) {
+        <div class="slot">
+          <ng-container *ngTemplateOutlet="card; context: { $implicit: link }" />
+        </div>
+      }
+    </div>
+  </section>
+}
+
+@for (section of dashboard.sections; track section.path) {
+  <section class="collection-section" [attr.aria-label]="'Collection ' + section.name">
+    <header>
+      <span class="color" aria-hidden="true"></span>
+      <h2>{{ section.name }}</h2>
+      <button
+        hx-button
+        variant="text"
+        severity="secondary"
+        size="small"
+        type="button"
+        class="view-all"
+        [attr.aria-label]="'View All links of ' + section.name"
+        (click)="viewAll(section.path)"
+      >
+        View All
+      </button>
+    </header>
+    @if (section.links.length) {
+      <div class="row" role="group" [attr.aria-label]="'Links of ' + section.name">
+        @for (link of section.links; track link.path) {
+          <div class="slot">
+            <ng-container *ngTemplateOutlet="card; context: { $implicit: link }" />
+          </div>
+        }
+      </div>
+    } @else {
+      <p class="hint">No links in this collection.</p>
+    }
+  </section>
+}

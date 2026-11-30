@@ -1,0 +1,21 @@
+/*
+ * A tree as one flat Helix list: the outline of a note and the table of contents of a book. A fold
+ * button sits in front of the row of an entry with children.
+ */
+ul.tree {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tree li {
+  position: relative;
+}
+
+.fold {
+  position: absolute;
+  top: 0;
+  z-index: 1;
+  width: 14px;
+  --h-button-sm-padding-x: 0;
+}

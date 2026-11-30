@@ -1,0 +1,123 @@
+# Agent scripts
+
+An agent script is a saved agent call: a Markdown file whose frontmatter names the harness, model,
+tools, inputs and output target, and whose body is the prompt. You run it on the open note. The
+format is the one of [GravionLabs/agent-scripts](https://github.com/GravionLabs/agent-scripts);
+the decisions for Nixe are in [ADR 0011](adr/0011-agent-scripts-in-nixe.md).
+
+Agent scripts exist on the desktop only. The iOS build has no script commands and buttons and never
+calls the runner; the files stay in the vault.
+
+Nixe starts the installed agent CLI with your login. It has no API client and stores no key.
+
+## Where scripts live
+
+Scripts are the files `.agents/scripts/*.md` of the vault root (in a workspace with several folders
+the first one), one level. They are committed with the vault. The list is read when the vault opens
+and when a file under `.agents/scripts/` changes.
+
+```markdown
+---
+name: summarize
+description: Summarize the open note
+tools: [Read]
+output: { target: show }
+---
+Summarize the note {file} in three bullet points.
+```
+
+## Create and edit scripts
+
+![The Scripts view and the properties of a script](../site/public/screenshots/scripts-light.png)
+
+**New agent script** (command palette, or `+` in the Scripts view) asks for a name: lowercase
+letters, digits and `-`, not starting with `-`, at most 64. Nixe writes `.agents/scripts/<name>.md`
+from a template (harness `claude`, output `show`, tools `Read`, a prompt on `{file}`) and opens it in
+the editor. A name that a script or a file already has is refused; nothing is overwritten.
+
+The **Scripts** view of the activity bar (command *Show scripts*) lists the scripts, one row each:
+name, description, output target, triggers, trust state and why it cannot run. An invalid script
+shows its validation message. A `watch` trigger names its folder; a `schedule` trigger shows
+"schedule: runs in poimen", because Nixe runs no schedule. *Run* starts the script like its palette
+command, on the open note; it is disabled when no grant would let the script run. *Edit* opens the
+file. The scripts are not part of the file tree.
+
+While the list is first read, the view shows placeholders. Without a script it offers **New agent
+script**; when the list cannot be read, it says so and offers *Retry*.
+
+For a note in `.agents/scripts/` the **Properties** panel has a field for each key the runner knows;
+all other keys keep their generic field. The block in the note itself stays generic.
+
+| Key | Field |
+|---|---|
+| `harness` | A choice of `claude` and `copilot`, and the value the file has. |
+| `model` | Text; an empty field removes the key. |
+| `output` | The target, and `path` for `file` and `append`. |
+| `tools` | A list of tool entries. |
+| `inputs` | A list of input names. A new one is required; its description and default are edited in the source. |
+| `triggers` | A list. A new entry watches a folder (`watch`); a `schedule` is written in the source. |
+
+A mapping with comments inside (`output`, `inputs`) is not rewritten by a field; edit it in the
+source.
+
+Saving a script reads the list again. A validation message shows at the field it names, else above
+the panel; it is the state of the saved file. Saving changes the hash, so the script is *Changed since
+trusted* and asks for trust again.
+
+## Running on a note
+
+- Each script is a command `Script: <name>` of the command palette. A script that cannot run shows
+  why instead of its description, and choosing it shows that reason in the result panel.
+- `Pin script to toolbar: <name>` adds a toolbar button, `Unpin script from toolbar: <name>`
+  removes it. The pins are an app setting per vault.
+- Before the start Nixe saves the unsaved edits of the open note, because the agent reads the disk.
+  A note that cannot be saved (an external change waits for your choice) stops the start.
+- `{file}` is the open note, relative to the vault root. `{selection}` is the text selected in the
+  editor (live preview or source mode); a script that uses it does not start without a selection.
+- Declared `inputs` are asked for in a dialog, with their defaults filled in.
+- While a script runs, the status bar shows its name; a click on it stops the run. You can keep
+  editing. A second start of a running script is refused.
+
+## Trust and grants
+
+A script runs only while its content is what you trusted. A new script, and one whose file changed
+(also by your own edit or a pull), opens the trust dialog. It shows the frontmatter, the prompt and
+the tools of exactly the read whose SHA-256 is stored. The trust is kept in the app data directory,
+never in the vault.
+
+`Read`, `Grep`, `Glob`, `Edit` and `Write` are allowed by trusting the script. Every other tool, in
+particular shell, web and MCP tools, needs a grant: one switch per entry, off by default. A script
+that misses a grant does not run; the result panel then offers *Review grants*.
+
+![The trust dialog](../site/public/screenshots/script-trust-light.png)
+
+## Output targets
+
+A target applies only when the run ends `ok`.
+
+| `output.target` | What happens |
+|---|---|
+| `show` | The answer shows in the result panel. |
+| `file` | The runner writes a new note at `path`. An existing file is an error and the text stays in the panel. |
+| `append` | The runner appends to the note at `path`; `{file}` is the open note. |
+| `replace` | The answer replaces the selection in the editor, as one change you can undo. When the selected text changed during the run, or the editor of the note is not open any more (another tab shows), it shows in the panel instead. |
+
+A note that the runner wrote reloads like after every change on disk.
+
+The result panel is the tab *Result* of the right panel. It renders the answer as Markdown and has a
+copy button. After `error`, `failed`, `timeout`, `cancelled` or `refused` it shows the status and
+the reason, and no target is applied.
+
+![The result panel](../site/public/screenshots/script-result-light.png)
+
+## Limits
+
+- A run you start writes directly into the vault: the agent's own edits and the output target. Take
+  changes back in the Git changes. A vault without Git has no undo for them.
+- `Edit` and `Write` are **not limited to the vault**. A trusted script, or text in a note it reads,
+  can read and change other files of yours.
+- After a failure or a stop no target is written, but files the agent had already edited stay
+  changed.
+- Without the agent CLI the run fails and names the program to install and sign in to. `copilot`
+  scripts are refused.
+- Folder triggers run in the core: a trusted script with a `watch` entry runs once per new file of that folder while Nixe is open, on a review branch, never in the notes ([tauri-commands.md](backend/tauri-commands.md) "Folder triggers"). The trust dialog statement, the offered list and the settings come with #794.

@@ -3,7 +3,7 @@ import { Injectable, computed, effect, inject, signal } from "@angular/core";
 import { backend } from "../file/backend";
 import { SettingsService } from "../settings/settings.service";
 import type { Command } from "./command-registry";
-import { CommandRegistry, formatShortcut, shortcutKeys } from "./command-registry";
+import { CommandRegistry, ariaShortcut, formatShortcut, shortcutKeys } from "./command-registry";
 import type { Bindings, RecordedKey } from "./shortcuts-core";
 import {
   bindingFromEvent,
@@ -155,6 +155,11 @@ export class ShortcutService {
   /** The key caps of the shortcut of a command for `hx-kbd`; empty when it has none. */
   keys(id: string): readonly string[] {
     return this.keyCaps()[id] ?? NO_KEYS;
+  }
+
+  /** The `aria-keyshortcuts` value of the shortcut of a command; null when it has none. */
+  aria(id: string): string | null {
+    return ariaShortcut(this.bindings()[id] ?? "", this.platform === "mac");
   }
 
   /** The key caps by command id; one array per binding, so a template binding stays stable. */

@@ -2,9 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import {
   DEFAULT_SETTINGS,
+  DEFAULT_UI_FONT_SIZE,
+  UI_FONT_SIZE_MAX,
+  UI_FONT_SIZE_MIN,
   loadSettings,
+  sanitizeDensity,
   sanitizeSettings,
+  sanitizeUiFontSize,
   serializeSettings,
+  sanitizeScriptPins,
 } from "./settings-core";
 
 describe("sanitizeSettings", () => {
@@ -212,5 +218,77 @@ describe("shortcuts setting", () => {
       c: "",
     });
     expect(sanitizeSettings({ shortcuts: "Mod+K" }).shortcuts).toEqual({});
+  });
+});
+
+describe("table of contents settings", () => {
+  it("defaults to a shown table of 220px and keeps stored values within the limits", () => {
+    expect(sanitizeSettings({})).toMatchObject({ epubTocWidth: 220, epubTocVisible: true });
+    expect(sanitizeSettings({ epubTocWidth: 300, epubTocVisible: false })).toMatchObject({
+      epubTocWidth: 300,
+      epubTocVisible: false,
+    });
+    expect(sanitizeSettings({ epubTocWidth: 5000 }).epubTocWidth).toBe(480);
+    expect(sanitizeSettings({}).linksNavWidth).toBe(220);
+    expect(sanitizeSettings({ linksNavWidth: 5 }).linksNavWidth).toBe(140);
+  });
+});
+
+describe("UI font and density settings (#728)", () => {
+  it("round-trip through serializeSettings and loadSettings", () => {
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      uiFontFamily: "Inter, sans-serif",
+      uiFontSize: 16,
+      density: "compact" as const,
+    };
+    const loaded = loadSettings(serializeSettings(settings), null);
+    expect(loaded.source).toBe("file");
+    expect(loaded.settings.uiFontFamily).toBe("Inter, sans-serif");
+    expect(loaded.settings.uiFontSize).toBe(16);
+    expect(loaded.settings.density).toBe("compact");
+  });
+
+  it("load with the defaults from a settings file without them", () => {
+    const { settings } = loadSettings(JSON.stringify({ theme: "dark", zoom: 120 }), null);
+    expect(settings.uiFontFamily).toBe("");
+    expect(settings.uiFontSize).toBe(DEFAULT_UI_FONT_SIZE);
+    expect(settings.density).toBeNull();
+    expect(DEFAULT_UI_FONT_SIZE).toBe(14);
+  });
+
+  it("sanitize the font family like the other font settings", () => {
+    expect(sanitizeSettings({ uiFontFamily: "  Inter  " }).uiFontFamily).toBe("Inter");
+    expect(sanitizeSettings({ uiFontFamily: "a; color: red" }).uiFontFamily).toBe("");
+    expect(sanitizeSettings({ uiFontFamily: "url(x)" }).uiFontFamily).toBe("");
+    expect(sanitizeSettings({ uiFontFamily: "x".repeat(201) }).uiFontFamily).toBe("");
+    expect(sanitizeSettings({ uiFontFamily: 5 }).uiFontFamily).toBe("");
+  });
+
+  it("clamp the font size to 10–24 and fall back to the default when it is invalid", () => {
+    expect(sanitizeSettings({ uiFontSize: 4 }).uiFontSize).toBe(UI_FONT_SIZE_MIN);
+    expect(sanitizeSettings({ uiFontSize: 40 }).uiFontSize).toBe(UI_FONT_SIZE_MAX);
+    expect(sanitizeSettings({ uiFontSize: 15 }).uiFontSize).toBe(15);
+    for (const invalid of ["16", null, Number.NaN, Infinity, 0, -3])
+      expect(sanitizeSettings({ uiFontSize: invalid }).uiFontSize).toBe(DEFAULT_UI_FONT_SIZE);
+    expect(sanitizeUiFontSize(12)).toBe(12);
+  });
+
+  it("turn an unknown density into null", () => {
+    expect(sanitizeSettings({ density: "comfortable" }).density).toBe("comfortable");
+    expect(sanitizeSettings({ density: "compact" }).density).toBe("compact");
+    for (const unknown of ["dense", 1, true, null])
+      expect(sanitizeSettings({ density: unknown }).density).toBeNull();
+    expect(sanitizeDensity("roomy")).toBeNull();
+  });
+});
+
+describe("sanitizeScriptPins", () => {
+  it("keeps the lists of strings by vault and drops the rest", () => {
+    expect(sanitizeScriptPins({ "/v": [".agents/scripts/a.md", 3], "/w": [], "/x": "a" })).toEqual({
+      "/v": [".agents/scripts/a.md"],
+    });
+    expect(sanitizeScriptPins(["a"])).toEqual({});
+    expect(sanitizeScriptPins(undefined)).toEqual({});
   });
 });

@@ -7,7 +7,9 @@ import { CommandRegistry } from "../../core/commands/command-registry";
 import { ShortcutService } from "../../core/commands/shortcut.service";
 import { EditorService } from "../../core/editor/editor.service";
 import { DocumentService } from "../../core/file/document.service";
+import { ScriptsService } from "../../core/scripts/scripts.service";
 import { ShellService } from "../../core/shell/shell.service";
+import { TerminalService } from "../../core/terminal/terminal.service";
 import type { ViewMode } from "../../core/settings/settings-core";
 import { SettingsService } from "../../core/settings/settings.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
@@ -16,8 +18,8 @@ import type { Crumb } from "./breadcrumb";
 import { breadcrumb } from "./breadcrumb";
 
 /**
- * The slim bar of the open note: back and forward, the title, the view mode and properties controls, outline and backlinks.
- * Everything else (sidebar, open, zoom, version, LaTeX, theme) lives in the activity bar, the status
+ * The slim bar of the open note: back and forward, the title, the view mode and properties controls, outline, backlinks and
+ * the terminal toggle. Everything else (sidebar, open, zoom, version, LaTeX, theme) lives in the activity bar, the status
  * bar, the settings page and the command palette.
  */
 @Component({
@@ -31,6 +33,8 @@ export class ToolbarComponent {
   protected readonly workspace = inject(WorkspaceService);
   protected readonly settings = inject(SettingsService);
   protected readonly editor = inject(EditorService);
+  protected readonly terminal = inject(TerminalService);
+  protected readonly scripts = inject(ScriptsService);
   private readonly commands = inject(CommandRegistry);
   private readonly shell = inject(ShellService);
   private readonly ops = inject(VaultOpsService);

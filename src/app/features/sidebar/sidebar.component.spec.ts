@@ -11,6 +11,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(), open: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn() }));
 
 import { BookmarksService } from "../../core/bookmarks/bookmarks.service";
+import { NewLinkService } from "../../core/links/new-link.service";
 import { DocumentService } from "../../core/file/document.service";
 import { GitService } from "../../core/git/git.service";
 import { ShortcutService } from "../../core/commands/shortcut.service";
@@ -69,11 +70,13 @@ describe("SidebarComponent tree", () => {
     revealRequest: signal(0),
     sort: signal(TREE_SORTS[0]),
     setSort: vi.fn(),
+    toggleShowAll: vi.fn(async () => {}),
   };
   const gitStatus = signal<{
     changes: { path: string; kind: string; untracked?: boolean }[];
   } | null>(null);
   const treeGitStatus = signal(true);
+  const treeShowAll = signal(false);
   const ops = { trash: vi.fn(), move: vi.fn() };
   const roles = {
     roleOf: vi.fn((path: string) =>
@@ -82,6 +85,7 @@ describe("SidebarComponent tree", () => {
         : null,
     ),
     tooltip: (r: { role: string }) => `Folder role: ${r.role}`,
+    roles: signal<{ role: string; path: string }[]>([]),
     relative: (path: string) => path.slice(3),
     openDialog: vi.fn(),
     remove: vi.fn(),
@@ -138,7 +142,7 @@ describe("SidebarComponent tree", () => {
         { provide: TabsService, useValue: tabs },
         { provide: BookmarksService, useValue: { relative: () => null, items: () => [] } },
         { provide: GitService, useValue: { status: gitStatus } },
-        { provide: SettingsService, useValue: { treeGitStatus } },
+        { provide: SettingsService, useValue: { treeGitStatus, treeShowAll } },
         {
           provide: ShortcutService,
           useValue: {
@@ -151,6 +155,20 @@ describe("SidebarComponent tree", () => {
     });
     sidebar = TestBed.runInInjectionContext(() => new SidebarComponent()) as SidebarComponent &
       Record<string, any>;
+  });
+
+  it("offers New link here on the links folder and below, and opens the dialog there", () => {
+    const entry = (n: TreeNode) => {
+      sidebar.menu.set({ node: n });
+      return sidebar.menuItems().find((i: { label?: string }) => i.label === "New link here");
+    };
+    expect(entry(node("alpha", "dir"))).toBeUndefined();
+    expect(entry(node("Links2", "dir"))).toBeUndefined();
+    expect(entry(node("Links/.archive", "dir", 1))).toBeUndefined();
+    expect(entry(node("Links/note.md", "file", 1))).toBeUndefined();
+    expect(entry(node("Links", "dir"))).toBeDefined();
+    entry(node("Links/Recipes", "dir", 1)).command();
+    expect(TestBed.inject(NewLinkService).dialog()).toEqual({ folder: "Links/Recipes" });
   });
 
   const focusedPath = () => (document.activeElement as HTMLElement | null)?.dataset["path"];
@@ -433,6 +451,7 @@ describe("SidebarComponent tree", () => {
         "Rename",
         "Delete",
         sidebar.revealLabel,
+        "Show all files",
       ]);
       sidebar.menu.set({ node: rows[0] });
       expect(labels(sidebar.menuItems())).toEqual([
@@ -443,6 +462,7 @@ describe("SidebarComponent tree", () => {
         "Rename",
         "Delete",
         sidebar.revealLabel,
+        "Show all files",
       ]);
     });
 
@@ -477,7 +497,12 @@ describe("SidebarComponent tree", () => {
 
     it("offers only the creating and revealing entries on the empty area", () => {
       sidebar.menu.set({ node: null });
-      expect(labels(sidebar.menuItems())).toEqual(["New note", "New folder", sidebar.revealLabel]);
+      expect(labels(sidebar.menuItems())).toEqual([
+        "New note",
+        "New folder",
+        sidebar.revealLabel,
+        "Show all files",
+      ]);
     });
 
     it("deletes the node of the menu even after the menu state is cleared", () => {
@@ -486,6 +511,18 @@ describe("SidebarComponent tree", () => {
       sidebar.menu.set(null);
       del.command({});
       expect(ops.trash).toHaveBeenCalled();
+    });
+
+    it("toggles the hidden files from the menu and marks the state (#676)", () => {
+      sidebar.menu.set({ node: null });
+      const entry = () =>
+        sidebar.menuItems().find((i: { label?: string }) => i.label?.endsWith("Show all files"));
+      expect(entry().label).toBe("Show all files");
+      entry().command();
+      expect(workspace.toggleShowAll).toHaveBeenCalledTimes(1);
+      treeShowAll.set(true);
+      expect(entry().label).toBe("✓ Show all files");
+      treeShowAll.set(false);
     });
 
     it("marks the current sort order and sets another one", () => {

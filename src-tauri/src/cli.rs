@@ -10,6 +10,7 @@ use serde::Serialize;
 use crate::index::{self, read, scan, search};
 use crate::vault::{find_vault_root, resolve::resolve_link};
 use crate::workspace::WorkspaceRoot;
+use crate::APP_IDENTIFIER;
 
 const SUBCOMMANDS: &[&str] = &[
     "search",
@@ -27,9 +28,6 @@ const SUBCOMMANDS: &[&str] = &[
     "mcp",
     "native-host",
 ];
-
-/// Matches `identifier` of `tauri.conf.json`: the app data directory holds the index.
-const APP_IDENTIFIER: &str = "dev.nixe.app";
 
 pub const USAGE: &str = "\
 usage: nixe <path>|-                       open the viewer
@@ -50,7 +48,7 @@ usage: nixe <path>|-                       open the viewer
        nixe export <folder> --format pdf --out <dir> [--include <glob>]... [--exclude <dir>]... [--dark|--light] [--page-size A4] [--vault <dir>]   one PDF per note
        nixe export <folder> --site <out> [--exclude <dir>]... [--vault <dir>]   a folder as a static website
        nixe native-host                           Native Messaging host of the browser extension (started by the browser)
-       nixe mcp [--vault <dir>]...                MCP server over stdio (read-only)
+       nixe mcp [--vault <dir>]... [--allow-clip] [--allow-write [--review-branch <name>]]   MCP server over stdio (read-only; --allow-write adds create_note, append_note, set_property; --review-branch commits them to a review branch)
 
 search, notes and tags also take several --vault <dir> or --workspace <name> (a saved
 workspace) and then name the root of each result; search accepts root:<name> to narrow it.";

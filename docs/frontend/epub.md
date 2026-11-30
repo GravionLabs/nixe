@@ -7,9 +7,33 @@ A book opens as a tab with the view `epub` (ADR [0009](../adr/0009-epub-reader-f
 | Part | What it does |
 | --- | --- |
 | `core/epub/epub.service.ts` | `load(path)` reads the bytes with the Rust command `read_epub` (vault or open roots only) and parses them with foliate-js `makeBook`. It also keeps the reading mode (`paginated` or `scrolled`) in `localStorage` and the reading position (see below). |
-| `core/epub/epub.ts` | The book type, the title of a book and the table of contents as a flat list. |
+| `core/epub/epub.ts` | The book type, the title of a book and the table of contents as a tree (`tocTree`, `visibleToc`, `tocPath`). |
 | `TabsService.openEpub(path)` | Reads the book first (a book that cannot be read opens no tab), then opens a tab with the view `epub`; the tab that shows the book already is focused. The tab title is the book title. The tab is not stored with the layout. |
-| `features/epub/` | `EpubComponent`: the header with the title and the mode switch, the table of contents, the `<foliate-view>` and the page buttons. |
+| `features/epub/` | `EpubComponent`: the header (see below), the table of contents, the `<foliate-view>`, the turn zones and the progress line. |
+
+## Header
+
+At the left, a button hides and shows the table of contents (see below). Next to it the header shows the title of the book, then the label of the table of contents entry that holds the reading position, muted. The label comes from the `relocate` event of the view, so it follows page turns; a position outside the table of contents, or an entry without a label, shows none. A title or label that is cut off with an ellipsis has the full text as a tooltip.
+
+The mode switch at the right is a pair of icon buttons, *Paged* and *Scrolled*, each with a tooltip, an accessible name and `aria-pressed`; the active one is outlined in the accent color. Height, font size, colors and borders match the toolbar and the panel headers. Specs: `features/epub/epub.component.spec.ts`; the picture is `epub-reader` of `pnpm screenshots`.
+
+## Table of contents
+
+The list looks and behaves as the outline panel: an `hx-list` of Helix list rows, with the fold button and the styles of the tree in `shared/panel/tree-list.css`, used by both.
+
+- **Rows:** one line each; a label that is too long ends in an ellipsis and is the tooltip (`title`) in full. Deeper levels are indented and muted. Font size, hover (`--h-surface-hover`) and the current entry are those of the list row.
+- **Current entry:** the entry that holds the reading position has the accent bar at the left (`--h-primary-color`, drawn by the list row) and `aria-current="location"`. The entry foliate-js reports wins over another one with the same href.
+- **Folding:** an entry with children has a fold button. All are unfolded when a book opens. When the position moves into another entry, that entry and the ones above it unfold; page turns within it leave the folds alone. While a folded entry hides the position, it has the mark.
+- **In view:** a new entry of the position is scrolled into view (`block: "nearest"`).
+- Specs: `core/epub/epub.spec.ts`, `features/epub/epub.component.spec.ts`.
+
+### Width and visibility
+
+- **Resize:** the edge between the table of contents and the book (`features/panel-resizer` with `side="left"`) is dragged, or moved with the arrow keys (Shift for larger steps), Home and End. The width is 140 to 480 px (default 220) and leaves the book at least 240 px; a narrower reader shows less without changing the stored width (`core/panel/panel-width.ts`).
+- **Hide:** the icon button *Table of contents* in the header (tooltip with the same text as its label; `aria-pressed` carries the state) takes the list and its edge away, and the book takes the full width. The command `toggle-epub-toc` (*Toggle table of contents of the book*, registered by `ShellService`, only in a book tab) does the same from the command palette or a shortcut of the user; it has no default shortcut and no menu item. The folds stay; when the list shows again, the current entry is scrolled into view.
+- **Kept:** `epubTocWidth` and `epubTocVisible` of `SettingsService`, one for all books of a vault, stored in the settings file and in the vault state as soon as they change.
+- **Reading position:** the book is not opened again; foliate-js lays the pages out for the new width and stays on the text that was in view.
+- Specs: `core/panel/panel-width.spec.ts`, `features/panel-resizer/panel-resizer.component.spec.ts`, `features/epub/epub.component.spec.ts`, `core/workspace/workspace.service.spec.ts`, `core/shell/shell.service.spec.ts` and `e2e/epub.e2e.ts` (the position in a long chapter).
 
 ## Opening a book
 
@@ -42,11 +66,68 @@ The CFI of the visible text is saved per book and restored when the book opens a
 
 ## Theme and zoom
 
-The book follows the app: `bookCss(dark, zoom)` (`core/epub/epub.ts`) builds the CSS (page and text colors, link color, `color-scheme`, and the font size as `zoom` percent of the size of the book) and `EpubComponent` hands it to foliate-js (`renderer.setStyles`), which injects it as a `<style>` into every chapter frame. An effect on `SettingsService.dark()` and `zoom()` sets it again when either changes, then goes back to the last position (`goTo` with the CFI of the visible text), so the reader stays on the text it read although the pages reflow. The CSS is inline style, allowed by `style-src 'unsafe-inline'`; the stylesheets of a book stay blocked (no `blob:` in `style-src`). Specs: `core/epub/epub.spec.ts`, `features/epub/epub.component.spec.ts` and `e2e/epub.e2e.ts`; the picture is `epub-reader` of `pnpm screenshots`.
+The book follows the app: `bookCss(colors, dark, zoom)` (`core/epub/epub.ts`, no DOM) builds the CSS (page, text, link and selection colors, the override of the text colors of the book, `color-scheme`, and the font size as `zoom` percent of the size of the book) and `EpubComponent` hands it to foliate-js (`renderer.setStyles`), which injects it as a `<style>` into every chapter frame.
+
+**Colors.** A chapter frame cannot read the CSS variables of the app, so `EpubComponent` reads their computed values on its host element (`getComputedStyle`) and passes them on. A custom theme, a snippet and the accent color ([theming.md](../theming.md)) therefore reach the book too.
+
+| Token | In the book | Fallback for an empty value, light / dark (`BOOK_COLORS`) |
+|---|---|---|
+| `--h-content-background` | Background, as of a note | `#ffffff` / `#1e1f22` |
+| `--h-text-color` | Text | `#1f2328` / `#dfe1e5` |
+| `--nixe-link-color` | Links | `#0b57d0` / `#8ab4f8` |
+| `--nixe-selection-background` | Selected text | the fallback link color at 30% |
+
+**Text colors of the book (#621).** The text of the book has the text color of the theme, links have the link color; colors of a `<style>` of a chapter or of a `style` attribute do not show. There is no setting to keep them. The rules set `color: inherit !important` on the elements of the body (also on `::before`, `::after`, `::first-letter` and list markers) and take their background color away, so no light highlight stays under light text. These keep their colors:
+
+- images and SVG;
+- the backgrounds of tables (table, caption, columns, row groups, rows and cells); their text has the theme color;
+- an element with a background image, with its text color. CSS cannot select it, so `keepBackgroundImages` marks it (`data-nixe-keep-colors`) when a chapter loads. Elements inside it follow its color.
+
+Fonts, sizes and weights of the book stay. The rules weigh as much as an id (`:not(#_)`), so an `!important` class rule of the book loses; an `!important` in a `style` attribute or in a rule with an id still wins.
+
+In paged mode foliate-js paints the margins around the frame itself, with the background a chapter had when it loaded; the CSS sets `--theme-bg-color`, which foliate-js takes instead.
+
+**Restyle.** An effect on `SettingsService.dark()` and `zoom()` and a `MutationObserver` on the document head (the `<style>` elements of theme, snippets and settings) and on the attributes of `<html>` (`.app-dark`) build the CSS again. Only a CSS that differs is set; then the reader goes back to the last position (`goTo` with the CFI of the visible text), so it stays on the text it read although the pages reflow.
+
+The CSS is inline style, allowed by `style-src 'unsafe-inline'`; the stylesheets of a book stay blocked (no `blob:` in `style-src`). Specs: `core/epub/epub.spec.ts`, `features/epub/epub.component.spec.ts` and `e2e/epub.e2e.ts` (with `fixtures/books/colors.epub`); the picture is `epub-reader` of `pnpm screenshots`.
+
+## Layout
+
+`EpubComponent` sets the layout attributes of the foliate-js renderer before the first text shows (`bookLayout` in `core/epub/epub.ts`):
+
+| Attribute | Paged | Scrolled |
+|---|---|---|
+| `max-inline-size` (widest column) | `720px`, the line width | `720px` |
+| `max-column-count` | `2` | `1` |
+| `margin` (above and below) | `--nixe-content-padding-top` (`32px`) | the same |
+| `gap` (beside the text) | `--nixe-content-padding-x` (`40px`) beside and between the columns | the same beside the column |
+
+- **Columns:** foliate-js uses the second column when the room for the text is wider than 720px and the stage is not taller than wide; else there is one. The columns are centered in the stage. A chapter that fits into one column leaves the second one empty, as a printed page does.
+- **Gap:** foliate-js takes it as a percentage of the stage, so a `ResizeObserver` on the stage sets it again when the width changes (at most 20%). The padding tokens are read as `px` or `rem`; another unit takes the default. A theme or a snippet that changes them reaches the open book. There is no setting for the line width or the number of columns.
+- **Resize:** foliate-js lays the pages out again and stays on the text that was in view.
+- **Clipping:** the chapter frame is wider than the stage in paged mode. The stage clips it (`overflow: hidden`, `contain: strict`) and has the background of a note, so nothing of the book shows outside and nothing behind it shows inside. Text of another view at the right edge of the reader (#622) was not reproduced in Chromium; check by hand on WebKitGTK when the reader changes.
+
+Specs: `core/epub/epub.spec.ts`, `features/epub/epub.component.spec.ts` and `e2e/epub.e2e.ts` (with `fixtures/books/long.epub`: the columns at two widths, the position after a resize).
+
+## Turning pages and progress
+
+- **Turn zones (paged mode only):** two zones over the left and right edge of the stage turn the page back and forward. They are icon buttons of the page, outside the chapter frame, so no event of the frame is needed. The arrow shows on hover and keyboard focus, the cursor is a pointer. They are reached with Tab and named *Previous page* and *Next page* (also the tooltip). They are `--h-space-8` wide, which stays in the margin beside the text. Size and arrow are [deviations from the style guide](../STYLEGUIDE.md#deviations). Scrolled mode has none.
+- **Progress line:** under the book, in both modes: the label of the current chapter (as in the header) and the progress through the whole book in percent (`fraction` of the `relocate` event: the share of the book up to the end of the visible page, by the size of the chapters; rounded), muted, in the font size of the status bar. It is empty until the first position.
+- A seek bar to jump to a position does not exist.
+- Specs: `features/epub/epub.component.spec.ts`, `e2e/epub.e2e.ts`.
 
 ## Keys
 
-With the focus in the reader (or in the book): Page down, Arrow right, Arrow down and Space turn to the next page; Page up, Arrow left, Arrow up and Shift+Space turn back. In scrolled mode foliate-js scrolls and moves on to the next chapter at the end.
+Page down, Arrow right, Arrow down and Space turn to the next page; Page up, Arrow left, Arrow up and Shift+Space turn back. In scrolled mode foliate-js scrolls and moves on to the next chapter at the end. The keys work with the focus anywhere in the reader tab (the book, the table of contents, the header). Space on a button or a link activates it, and keys with Ctrl, Alt or Meta or typed into a field are left alone.
+
+`EpubComponent` listens on its host and gives the focus to the book area (`.reader`, without scrolling):
+
+- when the book has opened, when its tab becomes the active one and after a jump from the table of contents;
+- when a chapter frame takes it (a click into the text). WebKit delivers no events to a frame without `allow-scripts` (see below), so the focus must not stay there. The component sees this as a `blur` of the app window with the focus on the `<foliate-view>`, or, at a further click in WebKit, as a `blur` of `.reader` with no focused element. A text selection in the book stays.
+
+The listener on the document of each chapter frame stays for engines that deliver its events (Chromium, WebView2).
+
+`e2e/epub.e2e.ts` presses the keys without focusing anything first, in Chromium and in the `webkit` project. Playwright's WebKit is not the WebKitGTK of the app: after a change to the focus handling, check by hand in `pnpm tauri dev` on Linux: open a book and press Arrow right; click into the text and press Arrow left; double click a word (it stays selected) and press Arrow right.
 
 ## Sandbox
 
@@ -55,7 +136,7 @@ foliate-js renders each chapter in an `iframe` with a `blob:` URL. Upstream give
 - `src/app/features/epub/foliate.spec.ts` fails when the patch is not applied.
 - `e2e/epub.e2e.ts` opens `fixtures/books/script.epub` (an inline script and an `onclick`) in Chromium and proves that neither runs and that the frame has no `allow-scripts`.
 - When Renovate raises foliate-js, the patch has to be made again (`pnpm patch foliate-js`); the two tests above fail until it is.
-- The WebKit bug 218086 says events do not reach a frame without `allow-scripts`. Check the keys and the touch gestures in the book on WebKitGTK and macOS WebKit when the reader changes.
+- The WebKit bug 218086 says events do not reach a frame without `allow-scripts`. Check the keys (above) and the touch gestures in the book on WebKitGTK and macOS WebKit when the reader changes.
 
 ## Demo and tests
 

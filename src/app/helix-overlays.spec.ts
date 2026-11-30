@@ -68,7 +68,12 @@ describe("helix overlays", () => {
     "app/features/conflict-bar/conflict-merge.component.html": "lg",
     "app/features/editor/external-compare.component.html": "lg",
     "app/features/folder-role/folder-role.component.html": "md",
+    "app/features/links/link-dialog.component.html": "md",
+    "app/features/links/new-link.component.html": "md",
     "app/features/palette/palette.component.html": "md",
+    "app/features/scripts/script-inputs-dialog.component.html": "md",
+    "app/features/scripts/script-name-dialog.component.html": "md",
+    "app/features/scripts/script-trust-dialog.component.html": "lg",
     "app/features/workspace/root-choice.component.html": "md",
   };
   const dialogs = sources.flatMap(({ path, text }) =>

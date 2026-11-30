@@ -16,13 +16,13 @@ Binding for every UI change. Read the base guide named above first (`pnpm instal
 
 - A widget of the live preview takes the background and text size of the note around it.
 - The reading view takes its width and padding from `--nixe-content-width` and `--nixe-content-padding-*`.
-- The EPUB reader follows the app's light or dark scheme and zoom through `bookCss` ([epub.md](frontend/epub.md)).
+- The EPUB reader follows the app's theme colors, light or dark scheme and zoom through `bookCss` ([epub.md](frontend/epub.md)).
 - A change made in the properties UI keeps key order, comments and the formatting of the other frontmatter keys.
 
 ## Panel layout
 
 - The window is one `hx-app-shell`: toolbar, activity bar, sidebar with the chosen view, main area, right panel, status bar.
-- The right panel holds what belongs to the open note, as tabs (Outline, Properties, Links, Related).
+- The right panel holds what belongs to the open note, as tabs (Outline, Properties, Links, Related), and *Result* while an agent script has one; *Result* shows without an open note too.
 - A diff or a review opens as a tab of the main area; the sidebar renders no diff of a history version or a suggestion.
 - The right panel is 180 to 640 px wide (default 280) and leaves the note at least 320 px; in a narrower window it overlays the note (`src/app/core/panel/panel-width.ts`).
 - Its resize edge is a `role="separator"` that also works with the arrow keys, Home and End.
@@ -34,9 +34,8 @@ Binding for every UI change. Read the base guide named above first (`pnpm instal
 
 ## Settings page
 
-- The search field sits above the section list in the left column.
-- The page of one section has no `hx-fieldset`, frame or legend: the navigation names it. Search results list several sections, each an `hx-fieldset` with its title as legend.
-- Controls are right-aligned in the control column; a single-line control and the access token are `--settings-control-width` wide.
+- The settings tab is helix's `hx-settings-view` (#730): its search above the tree of groups and pages, its breadcrumb and its rows. nixe adds no search, layout or row CSS; a setting is a helix `HxSettingItem`, a row with a component of its own a `custom` item with `keywords`.
+- A page has untitled or titled sections (helix `HxSettingsSection`); search results are helix's.
 
 ## Dialogs
 
@@ -45,8 +44,8 @@ The width of an `hx-dialog` is its `size`, never `width`; a dialog whose content
 | Dialog type | `size` | Dialogs |
 | --- | --- | --- |
 | Confirmation or short message | `sm` | None as an `hx-dialog`: a question goes through `HxConfirmationService` or the native `ask` ([Deviations](#deviations)) |
-| Form of a few fields, or a field with a list of matches | `md` | *Clone vault*, *Set folder role*, *Add folder to workspace*, palette, note composer |
-| Wide form, table or compare view | `lg` | *Compare* (version on disk and editor text), *Merge the two versions* |
+| Form of a few fields, or a field with a list of matches | `md` | *Clone vault*, *Set folder role*, *Add folder to workspace*, *New link*, palette, note composer, name and inputs of a script |
+| Wide form, table or compare view | `lg` | *Compare* (version on disk and editor text), *Merge the two versions*, trust of a script (frontmatter and prompt) |
 
 ## UX rules
 
@@ -64,7 +63,9 @@ The width of an `hx-dialog` is its `size`, never `width`; a dialog whose content
 | STYLEGUIDE.md, Typography: UI text is `--helix-font-sans`, code `--helix-font-mono` | `--nixe-font-text`, `--nixe-note-text` and `--nixe-font-mono` | Themes and the settings *Text font* and *Code font* change them ([theming.md](theming.md)) |
 | STYLEGUIDE.md, Typography: `font-size` is a `--h-font-size-*` step | The wordmark of the start screen is 44 px | A display size above the type scale (`scripts/lint/helix-allow.json`) |
 | STYLEGUIDE.md, Typography: `font-size` is a `--h-font-size-*` step | The dot of a folder with changed notes is 8 px | A fixed-size icon glyph (`scripts/lint/helix-allow.json`) |
-| STYLEGUIDE.md, Tokens: no literal colors, sizes or shadows in app CSS | `src/styles.scss` has literal diff and danger colors, shadows and font sizes | Open: why not `--h-*` tokens? |
+| components.md, Button size: the app sets no height, padding or font size on a control | The two turn zones of the EPUB reader (icon `hx-button`s) are as high as the book and `--h-space-8` wide (`epub.component.css`) | A click zone covers the whole edge of the book and stays in the margin beside the text ([epub.md](frontend/epub.md#turning-pages-and-progress)); Helix has no click-zone component |
+| STYLEGUIDE.md, Components: hover and focus states are the component's, the app draws no state itself | The arrow of a turn zone of the EPUB reader shows only on hover and keyboard focus (`epub.component.css`) | The arrow stays out of the page while reading (#624); `hx-button` cannot hide its icon at rest |
+| STYLEGUIDE.md, Tokens: no literal colors, sizes or shadows in app CSS | `src/styles.scss` has literal diff, danger and terminal colors, shadows and font sizes | Open: why not `--h-*` tokens? |
 | STYLEGUIDE.md, UX rules: an irreversible action asks through `HxConfirmationService` | Most confirmations use the native `ask` dialog of Tauri | Open: why the native dialog? |
 | ux-rules.md, Confirm or undo: no question before a reversible action | Merge, extract, rename and move ask first, although they offer Undo | Open: why ask before an action that can be undone? |
 | platform.md, Platform switch: `providePlatform()` and `getHxPlatform()`, no `navigator.userAgent` | Shortcut and "reveal" labels read `navigator.userAgent`; `providePlatform()` is not provided | Open: why the user agent? |

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { changeProperty } from "./property-change";
+import { changeProperty, removeProperty } from "./property-change";
 
 describe("changeProperty", () => {
   const note = "---\n# c\nStatus: draft # keep\nother:   1\n---\nBody\n";
@@ -34,5 +34,22 @@ describe("changeProperty", () => {
 
   it("refuses invalid frontmatter", () => {
     expect(() => changeProperty("---\n: [\n---\n", "a", () => 1)).toThrow(/Invalid frontmatter/);
+  });
+});
+
+describe("removeProperty", () => {
+  const note = "---\n# c\nPinned: true\nother:   1\n---\nBody\n";
+
+  it("removes the key that differs in case only and keeps every other line", () => {
+    expect(removeProperty(note, "pinned")).toBe("---\n# c\nother:   1\n---\nBody\n");
+  });
+
+  it("keeps the text of a note without the property", () => {
+    expect(removeProperty(note, "missing")).toBe(note);
+    expect(removeProperty("Body\n", "pinned")).toBe("Body\n");
+  });
+
+  it("refuses broken frontmatter", () => {
+    expect(() => removeProperty("---\na: [\n---\n", "a")).toThrow(/Invalid frontmatter/);
   });
 });

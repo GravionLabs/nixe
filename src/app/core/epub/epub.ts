@@ -11,11 +11,62 @@ export interface EpubBook {
 
 export type EpubFlow = "paginated" | "scrolled";
 
-/** A row of the table of contents with its depth, subitems flattened in reading order. */
-export interface TocRow {
+/** The widest a column of the book gets, in px: the line width. */
+const LINE_WIDTH = 720;
+/** The largest share of the stage that foliate-js may get as its gap, in percent. */
+const MAX_GAP = 20;
+
+/** The computed values of the padding tokens of a note. */
+export interface BookPadding {
+  /** `--nixe-content-padding-x` */
+  x: string;
+  /** `--nixe-content-padding-top` */
+  top: string;
+}
+
+/** A length of a theme token in px; px and rem are read, anything else takes the fallback. */
+function pixels(value: string, fallback: number, rem: number): number {
+  const match = /^(\d*\.?\d+)(px|rem)?$/.exec(value.trim());
+  if (!match) return fallback;
+  return Number(match[1]) * (match[2] === "rem" ? rem : 1);
+}
+
+/**
+ * The layout attributes of the foliate-js renderer for a stage of `width` px (#622): columns of at
+ * most the line width, two of them in paged mode where the stage has room, and the padding of a note
+ * as the space around the text. foliate-js takes `gap` as a share of the stage, so it follows the
+ * width: paged, the space beside and between the columns is `gap * width`; scrolled, the space beside
+ * the text is `gap / (1 - gap) * width`. A stage without a width (not shown) gets no `gap`. `flow`
+ * comes last, so the others are there when it lays the book out.
+ */
+export function bookLayout(
+  flow: EpubFlow,
+  width: number,
+  padding: BookPadding,
+  rem = 16,
+): Record<string, string> {
+  const x = pixels(padding.x, 40, rem);
+  const share = (x / (flow === "scrolled" ? width + x : width)) * 100;
+  return {
+    "max-inline-size": `${LINE_WIDTH}px`,
+    "max-column-count": flow === "scrolled" ? "1" : "2",
+    margin: `${pixels(padding.top, 32, rem)}px`,
+    ...(width > 0 ? { gap: `${Math.min(share, MAX_GAP).toFixed(3)}%` } : {}),
+    flow,
+  };
+}
+
+/** An entry of the table of contents with the entries below it. */
+export interface TocNode {
+  /** The number of the entry in reading order; unique in its book. */
+  id: number;
   label: string;
   href: string;
+  /** 0 for a top entry. */
   depth: number;
+  /** The entry of the book, as foliate-js reports it for a position. */
+  item: FoliateTocItem;
+  children: TocNode[];
 }
 
 /** The title of a book; the metadata holds a text or a text per language. */
@@ -26,12 +77,48 @@ export function bookTitle(book: FoliateBook, fallback: string): string {
   return title.trim() === "" ? fallback : title.trim();
 }
 
-/** The table of contents as one list in reading order. */
-export function flattenToc(items: readonly FoliateTocItem[] | undefined, depth = 0): TocRow[] {
-  return (items ?? []).flatMap((item) => [
-    { label: item.label.trim() || item.href, href: item.href, depth },
-    ...flattenToc(item.subitems, depth + 1),
+/** The table of contents as a tree. */
+export function tocTree(items: readonly FoliateTocItem[] | undefined): TocNode[] {
+  let id = 0;
+  const build = (list: readonly FoliateTocItem[], depth: number): TocNode[] =>
+    list.map((item) => ({
+      id: id++,
+      label: item.label.trim() || item.href,
+      href: item.href,
+      depth,
+      item,
+      children: build(item.subitems ?? [], depth + 1),
+    }));
+  return build(items ?? [], 0);
+}
+
+/** The entries that show, in reading order: the children of a folded entry are left out. */
+export function visibleToc(tree: readonly TocNode[], folded: ReadonlySet<number>): TocNode[] {
+  return tree.flatMap((node) => [
+    node,
+    ...(folded.has(node.id) ? [] : visibleToc(node.children, folded)),
   ]);
+}
+
+/**
+ * The ids from the top entry down to the entry of a position; empty when none holds it. The entry
+ * of the book itself wins over another one with the same href (a part and its first chapter).
+ */
+export function tocPath(
+  tree: readonly TocNode[],
+  target: { href: string } | null | undefined,
+): number[] {
+  if (!target) return [];
+  const find = (nodes: readonly TocNode[], matches: (node: TocNode) => boolean): number[] => {
+    for (const node of nodes) {
+      if (matches(node)) return [node.id];
+      const below = find(node.children, matches);
+      if (below.length > 0) return [node.id, ...below];
+    }
+    return [];
+  };
+  const same = find(tree, (node) => node.item === target);
+  return same.length > 0 ? same : find(tree, (node) => node.href === target.href);
 }
 
 /** The saved reading position of a book: a CFI, with the book it belongs to (#489). */
@@ -60,24 +147,79 @@ export function parsePosition(text: string | null, root: string, relPath: string
   }
 }
 
-/** The colors of the book in the light and the dark theme of the app. */
-const BOOK_COLORS = {
-  light: { background: "#ffffff", text: "#1f2328", link: "#0b57d0" },
-  dark: { background: "#1e1f22", text: "#dfe1e5", link: "#8ab4f8" },
-} as const;
+/** The colors of the book: the computed values of the theme tokens of the app (#620). */
+export interface BookColors {
+  /** `--h-content-background`, the background of a note. */
+  background: string;
+  /** `--h-text-color` */
+  text: string;
+  /** `--nixe-link-color` */
+  link: string;
+  /** `--nixe-selection-background` */
+  selection: string;
+}
+
+/** The colors for a token that has no value. */
+const BOOK_COLORS: Record<"light" | "dark", BookColors> = {
+  light: {
+    background: "#ffffff",
+    text: "#1f2328",
+    link: "#0b57d0",
+    selection: "rgb(11 87 208 / 30%)",
+  },
+  dark: {
+    background: "#1e1f22",
+    text: "#dfe1e5",
+    link: "#8ab4f8",
+    selection: "rgb(138 180 248 / 30%)",
+  },
+};
+
+/** Marks an element of the book that has a background image: `bookCss` leaves its colors alone. */
+const KEEP_COLORS = "data-nixe-keep-colors";
+
+/**
+ * Marks the elements of a chapter that have a background image, from an inline style or a `<style>`
+ * of the chapter: CSS cannot select them, so the reader calls this for every chapter that loads.
+ */
+export function keepBackgroundImages(doc: Document): void {
+  const view = doc.defaultView;
+  if (!view) return;
+  for (const element of doc.body?.querySelectorAll("*") ?? []) {
+    const image = view.getComputedStyle(element).backgroundImage;
+    if (image && image !== "none") element.setAttribute(KEEP_COLORS, "");
+  }
+}
 
 /**
  * The CSS that the reader injects into every frame of the book (foliate-js `setStyles`): the colors
- * of the app theme and the app zoom as the size of the text (100 = the size of the book).
+ * of the app theme and the app zoom as the size of the text (100 = the size of the book). A frame
+ * cannot read the variables of the app, so the caller passes their values; an empty one takes the
+ * fallback of the light or dark scheme. The text colors of the book are overridden (#621): its text
+ * takes the color of the theme and loses its background color; images, SVG, the backgrounds of
+ * tables and elements marked by `keepBackgroundImages` keep theirs. `:not(#_)` gives the rules the
+ * weight of an id, above an `!important` class rule of the book. `--theme-bg-color` is for foliate-js: it paints the pages
+ * of a paginated book with it instead of the background the chapter had when it loaded.
  * Inline style in a frame of a `blob:` URL falls under `style-src 'unsafe-inline'` of the app.
  */
-export function bookCss(dark: boolean, zoom: number): string {
-  const c = BOOK_COLORS[dark ? "dark" : "light"];
+export function bookCss(colors: BookColors, dark: boolean, zoom: number): string {
+  const fallback = BOOK_COLORS[dark ? "dark" : "light"];
+  const color = (name: keyof BookColors): string => colors[name].trim() || fallback[name];
+  const background = color("background");
+  const text = color("text");
+  const link = color("link");
   const size = Math.round(zoom);
+  // SVG is a picture with its own colors.
+  const kept = `svg, svg *, img, [${KEEP_COLORS}]`;
+  const tables = "table, caption, colgroup, col, thead, tbody, tfoot, tr, th, td";
   return `
-    html { color-scheme: ${dark ? "dark" : "light"}; background: ${c.background}; color: ${c.text}; }
-    body { background: ${c.background}; color: ${c.text}; }
-    a:link, a:visited { color: ${c.link}; }
+    html { color-scheme: ${dark ? "dark" : "light"}; background: ${background}; color: ${text} !important; --theme-bg-color: ${background}; }
+    body { background: ${background}; color: ${text} !important; }
+    body *:not(#_, a:any-link, ${kept}) { color: inherit !important; }
+    body *:not(#_, ${tables}, ${kept}) { background-color: transparent !important; }
+    body :not(#_, ${kept})::before, body :not(#_, ${kept})::after, body :not(#_, ${kept})::first-letter, body li:not(#_)::marker { color: inherit !important; }
+    a:any-link:not(#_, svg *) { color: ${link} !important; }
+    ::selection { background: ${color("selection")}; }
     html { font-size: ${size}% !important; }
     body, p, li, dd, dt, td, th, blockquote { font-size: inherit; }
   `;

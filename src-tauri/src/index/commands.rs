@@ -109,6 +109,9 @@ pub fn index_start(
         Ok(w) => *state.watcher.lock().unwrap() = Some(w),
         Err(e) => log::warn!("vault watcher not started: {e}"),
     }
+    // The folder triggers of agent scripts follow the vault that is open (#299).
+    #[cfg(desktop)]
+    crate::scripts::trigger::open_vault(&app, &root);
     let generation = {
         let mut tracked = shared.lock().unwrap();
         tracked.generation += 1;
@@ -144,6 +147,8 @@ fn watch_vault(
         move |res: DebounceEventResult| {
             let Ok(events) = res else { return };
             let raw: Vec<PathBuf> = events.into_iter().map(|e| e.path).collect();
+            #[cfg(desktop)]
+            crate::scripts::trigger::notice(&app, &raw);
             let _one_at_a_time = scan_lock.lock().unwrap_or_else(|e| e.into_inner());
             let Ok(mut conn) = open(&db) else { return };
             let Ok(known) = known_files(&conn) else {
@@ -260,6 +265,17 @@ pub async fn base_query(
             this_file.as_deref(),
             now,
         )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The link notes with reader text under `## Archive`, for the badges of their cards.
+#[tauri::command]
+pub async fn link_reader_notes(state: State<'_, IndexState>) -> Result<Vec<String>, String> {
+    let conn = state.conn()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::links::cards::reader_notes(&conn).map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?

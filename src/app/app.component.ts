@@ -72,7 +72,14 @@ import { ComposerComponent } from "./features/composer/composer.component";
 import { SidebarComponent } from "./features/sidebar/sidebar.component";
 import { CloneComponent } from "./features/clone/clone.component";
 import { FolderRoleComponent } from "./features/folder-role/folder-role.component";
+import { LinkActionsService } from "./features/links/link-actions.service";
+import { LinkDialogComponent } from "./features/links/link-dialog.component";
+import { linkCommands } from "./features/links/link.commands";
+import { LinksViewService } from "./features/links/links-view.service";
+import { newLinkCommand } from "./features/links/new-link.command";
+import { NewLinkComponent } from "./features/links/new-link.component";
 import { FolderRolesService } from "./core/workspace/folder-roles.service";
+import { NewLinkService } from "./core/links/new-link.service";
 import { VaultSkillsService } from "./core/workspace/vault-skills.service";
 import { ConflictBarComponent } from "./features/conflict-bar/conflict-bar.component";
 import { GitComponent } from "./features/git/git.component";
@@ -88,6 +95,12 @@ import { TabsService } from "./core/tabs/tabs.service";
 import { FocusService } from "./core/shell/focus.service";
 import { ShellService } from "./core/shell/shell.service";
 import { NavIconDirective } from "./nav-icon.directive";
+import { ScriptsService } from "./core/scripts/scripts.service";
+import { ScriptInputsDialogComponent } from "./features/scripts/script-inputs-dialog.component";
+import { ScriptNameDialogComponent } from "./features/scripts/script-name-dialog.component";
+import { ScriptsListComponent } from "./features/scripts/scripts-list.component";
+import { ScriptResultComponent } from "./features/scripts/script-result.component";
+import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dialog.component";
 
 @Component({
   selector: "app-root",
@@ -107,6 +120,8 @@ import { NavIconDirective } from "./nav-icon.directive";
     RelatedComponent,
     CloneComponent,
     FolderRoleComponent,
+    LinkDialogComponent,
+    NewLinkComponent,
     ConflictBarComponent,
     GitComponent,
     HistoryComponent,
@@ -121,6 +136,11 @@ import { NavIconDirective } from "./nav-icon.directive";
     StartComponent,
     WorkspaceComponent,
     RootChoiceComponent,
+    ScriptInputsDialogComponent,
+    ScriptNameDialogComponent,
+    ScriptResultComponent,
+    ScriptsListComponent,
+    ScriptTrustDialogComponent,
     HxButton,
   ],
   templateUrl: "./app.component.html",
@@ -147,6 +167,9 @@ export class AppComponent {
   protected readonly git = inject(GitService);
   protected readonly cloneVault = inject(CloneService);
   protected readonly folderRoles = inject(FolderRolesService);
+  protected readonly newLink = inject(NewLinkService);
+  private readonly linksView = inject(LinksViewService);
+  protected readonly linkActions = inject(LinkActionsService);
   private readonly autoSync = inject(AutoSyncService);
   protected readonly updater = inject(HxUpdateService);
   protected readonly switcher = inject(SwitcherService);
@@ -161,6 +184,8 @@ export class AppComponent {
   protected readonly settingsPage = inject(SettingsPageService);
   /** Applies the user's shortcuts to the key handling and the native menu. */
   private readonly shortcuts = inject(ShortcutService);
+  /** Registers the commands of the agent scripts. */
+  protected readonly scripts = inject(ScriptsService);
 
   protected readonly gitSpike = isDevMode();
   private readonly messages = inject(HxMessageService);
@@ -198,16 +223,19 @@ export class AppComponent {
     clampPanelWidth(this.settings.panelWidth(), this.windowWidth(), this.sidebarShown()),
   );
 
-  protected readonly showPanel = computed(
-    () => this.doc.path() !== null && this.settings.panelOpen(),
-  );
+  /** The panel belongs to the open note; the result of a script shows without one too. */
+  protected readonly showPanel = computed(() => {
+    if (!this.settings.panelOpen()) return false;
+    if (this.panelTab() === "result") return true;
+    return this.tabs.showWorkspace() && this.doc.path() !== null;
+  });
 
-  protected readonly panelTab = computed<PanelTab>(() =>
-    this.settings.panelTab() === "properties" ||
-    (this.settings.panelTab() !== "outline" && this.linksAvailable())
-      ? this.settings.panelTab()
-      : "outline",
-  );
+  protected readonly panelTab = computed<PanelTab>(() => {
+    let tab = this.settings.panelTab();
+    // The result tab is there only while there is a result.
+    if (tab === "result" && this.scripts.outcome() === null) tab = "links";
+    return tab === "properties" || (tab !== "outline" && this.linksAvailable()) ? tab : "outline";
+  });
 
   constructor() {
     // Registers the command "Update vault skills".
@@ -240,6 +268,15 @@ export class AppComponent {
       untracked(() => {
         this.showToast(notice);
         this.terminal.notice.set(null);
+      });
+    });
+
+    effect(() => {
+      const notice = this.scripts.notice();
+      if (notice === null) return;
+      untracked(() => {
+        this.showToast(notice);
+        this.scripts.notice.set(null);
       });
     });
 
@@ -337,10 +374,10 @@ export class AppComponent {
       await listen(EXPORT_EVENT, () => void this.runPendingExport());
       await listen<string>(FILE_CHANGED_EVENT, (e) => void this.tabs.onExternalChange(e.payload));
       await listen(ROOTS_CHANGED_EVENT, () => void this.workspace.reloadExtraRoots());
-      await listen<VaultChange[]>(
-        VAULT_CHANGED_EVENT,
-        (e) => void this.workspace.onVaultChanged(e.payload ?? []),
-      );
+      await listen<VaultChange[]>(VAULT_CHANGED_EVENT, (e) => {
+        void this.workspace.onVaultChanged(e.payload ?? []);
+        void this.scripts.onVaultChanged(e.payload ?? []);
+      });
       await this.index.init();
       await this.bookmarks.init();
       await this.workspaces.refreshSaved();
@@ -477,6 +514,8 @@ export class AppComponent {
         run: () =>
           this.run(async () => void (await this.ops.createFolder(this.workspace.root() as string))),
       },
+      newLinkCommand(this.newLink, this.linksView, inVault),
+      ...linkCommands(this.linkActions),
       ...TREE_SORTS.map((sort) => ({
         id: `sort-file-tree-${sort}`,
         group: "File" as const,
@@ -497,6 +536,13 @@ export class AppComponent {
         title: "Collapse all folders in the file tree",
         when: inVault,
         run: () => this.workspace.collapseAll(),
+      },
+      {
+        id: "toggle-show-all-files",
+        group: "File",
+        title: "Toggle show all files in the file tree",
+        when: inVault,
+        run: () => this.run(() => this.workspace.toggleShowAll()),
       },
       {
         id: "reload-file-tree",

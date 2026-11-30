@@ -1,9 +1,11 @@
 //! `nixe mcp`: a read-only MCP server over stdio. Agents ask the vault index instead of
 //! scanning files. Tools: `search`, `backlinks`, `outgoing_links`, `tags`, `notes_by_property`,
 //! `read_note` and `resolve_link`. Nothing writes, except `clip_link` (#508) that only exists
-//! with `--allow-clip` and only creates new notes in the links folder; paths in and out are
-//! vault-relative, and a path outside the vault is refused. Protocol handling is the SDK's
-//! (`rmcp`).
+//! with `--allow-clip` and only creates new notes in the links folder, and the write tools of
+//! `mcp_write` (`create_note`, #789; `append_note`, #790; `set_property`, #791) that only exist
+//! with `--allow-write` (with `--review-branch`, #795, they commit to a review branch instead of
+//! writing the files); paths in and out are vault-relative, and a path outside the vault is refused. Protocol handling
+//! is the SDK's (`rmcp`).
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -21,11 +23,15 @@ use crate::workspace::WorkspaceRoot;
 
 /// Runs the server on stdin/stdout until the client closes it. `args` are those after `mcp`:
 /// `--vault <dir>` (several times), or `--workspace <name>` for a saved workspace, and
-/// `--allow-clip` to offer the write tool `clip_link`.
+/// `--allow-clip` to offer the write tool `clip_link`, `--allow-write` for `create_note`,
+/// `append_note` and `set_property`, and `--review-branch <name>` to send those writes to a review
+/// branch of the first root.
 pub fn run(args: &[String], cwd: &Path, app_data: &Path) -> Result<(), CliError> {
     let mut vaults = Vec::new();
     let mut workspace = None;
     let mut allow_clip = false;
+    let mut allow_write = false;
+    let mut review_branch = None;
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         let (flag, inline) = match arg.split_once('=') {
@@ -34,21 +40,44 @@ pub fn run(args: &[String], cwd: &Path, app_data: &Path) -> Result<(), CliError>
         };
         match flag {
             "--allow-clip" if inline.is_none() => allow_clip = true,
-            "--vault" | "--workspace" => {
+            "--allow-write" if inline.is_none() => allow_write = true,
+            "--vault" | "--workspace" | "--review-branch" => {
                 let value = inline
                     .or_else(|| it.next().cloned())
                     .ok_or_else(|| CliError::Usage(format!("{flag} needs a value")))?;
-                if flag == "--vault" {
-                    vaults.push(value);
-                } else {
-                    workspace = Some(value);
+                match flag {
+                    "--vault" => vaults.push(value),
+                    "--workspace" => workspace = Some(value),
+                    _ => review_branch = Some(value),
                 }
             }
             _ => return Err(CliError::Usage(format!("unexpected argument {arg}"))),
         }
     }
+    if review_branch.is_some() {
+        if !allow_write {
+            return Err(CliError::Usage(
+                "--review-branch needs --allow-write".into(),
+            ));
+        }
+        if allow_clip {
+            return Err(CliError::Usage(
+                "--review-branch cannot be combined with --allow-clip (clip_link writes to the working tree)".into(),
+            ));
+        }
+    }
     let roots = select_roots(&vaults, workspace.as_deref(), cwd, app_data)?;
-    let server = open_roots(&roots, app_data)?.allow_clip(allow_clip)?;
+    let review_branch = match (&review_branch, roots.first()) {
+        (Some(name), Some(first)) => Some(crate::mcp_write::checked_branch(
+            Path::new(&first.path),
+            name,
+        )?),
+        _ => None,
+    };
+    let mut server = open_roots(&roots, app_data)?
+        .allow_clip(allow_clip)?
+        .allow_write(allow_write);
+    server.review_branch = review_branch;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -88,22 +117,25 @@ pub fn open_roots(roots: &[WorkspaceRoot], app_data: &Path) -> Result<VaultServe
     }
     Ok(VaultServer {
         roots: list,
+        review_branch: None,
         app_data: app_data.to_path_buf(),
         tool_router: VaultServer::read_router(),
     })
 }
 
-struct McpRoot {
-    name: String,
-    path: PathBuf,
-    conn: Mutex<Connection>,
+pub(crate) struct McpRoot {
+    pub(crate) name: String,
+    pub(crate) path: PathBuf,
+    pub(crate) conn: Mutex<Connection>,
 }
 
 #[derive(Clone)]
 pub struct VaultServer {
-    roots: Vec<Arc<McpRoot>>,
+    pub(crate) roots: Vec<Arc<McpRoot>>,
+    /// The review branch the write tools commit to (`--review-branch`), else the working tree.
+    pub(crate) review_branch: Option<String>,
     app_data: PathBuf,
-    tool_router: ToolRouter<VaultServer>,
+    pub(crate) tool_router: ToolRouter<VaultServer>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -173,7 +205,7 @@ impl VaultServer {
     }
 
     /// The root a tool works on: the named one, else the only one.
-    fn pick(&self, name: Option<&str>) -> Result<&Arc<McpRoot>, String> {
+    pub(crate) fn pick(&self, name: Option<&str>) -> Result<&Arc<McpRoot>, String> {
         match (name, self.roots.as_slice()) {
             (Some(n), roots) => roots
                 .iter()
@@ -212,7 +244,7 @@ impl VaultServer {
         Self::with_root(self.pick(name)?, f)
     }
 
-    fn note(conn: &Connection, name: &str) -> Result<String, String> {
+    pub(crate) fn note(conn: &Connection, name: &str) -> Result<String, String> {
         refuse_outside(name)?;
         note_path(conn, name).map_err(|e| match e {
             CliError::Usage(m) | CliError::Failed(m) => m,

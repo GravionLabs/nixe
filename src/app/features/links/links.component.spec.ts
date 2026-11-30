@@ -2,8 +2,6 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { By } from "@angular/platform-browser";
-import { HxSelect } from "@gravionlabs/helix-ui";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -17,21 +15,42 @@ vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { displayDate } from "../../core/date";
 import type { BaseResult, IndexStatus } from "../../core/file/backend";
+import { DocumentService } from "../../core/file/document.service";
 import { IndexService } from "../../core/index/index.service";
+import { SearchService } from "../../core/index/search.service";
+import { NewLinkService } from "../../core/links/new-link.service";
 import { SettingsService } from "../../core/settings/settings.service";
+import { ShellService } from "../../core/shell/shell.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { FolderRolesService } from "../../core/workspace/folder-roles.service";
+import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { LinkActionsService } from "./link-actions.service";
+import { LinksDashboardComponent } from "./links-dashboard.component";
+import { LinksNavigationComponent } from "./links-navigation.component";
 import { LinksViewService } from "./links-view.service";
 import { LinksComponent } from "./links.component";
 
 const invokeMock = vi.mocked(invoke);
 
-const note = (title: string, status: string, url = `https://example.com/${title}`) =>
-  `---\ntype: link\nurl: ${url}\ntitle: ${title}\nstatus: ${status}\n---\n\n## Notes\n`;
+const note = (title: string, status: string, url = `https://example.com/${title}`, tags = "") =>
+  `---\ntype: link\nurl: ${url}\ntitle: ${title}\n${tags && `tags: ${tags}\n`}status: ${status}\n---\n\n## Notes\n`;
 
-const COLUMNS = ["file.name", "title", "site", "tags", "saved", "status", "url"];
+const COLUMNS = [
+  "file.name",
+  "title",
+  "site",
+  "tags",
+  "saved",
+  "status",
+  "url",
+  "description",
+  "favicon",
+  "archive",
+  "pinned",
+];
 
 describe("LinksComponent", () => {
   let files: Map<string, string>;
@@ -44,16 +63,31 @@ describe("LinksComponent", () => {
     tabsOf: vi.fn().mockReturnValue([]),
   };
 
+  const search = { openWith: vi.fn() };
+  const shell = { show: vi.fn() };
+  const vaultFiles = signal<readonly string[]>([]);
+  const linksNavWidth = signal(220);
+  let folders: string[];
+  let readers: string[];
+  let covers: Record<string, string>;
+
   /** What the core answers for the files of the fake vault. */
   const answer = (): BaseResult => ({
     view: "Links",
     columns: COLUMNS.map((id) => ({ id, label: id })),
     rows: [...files].map(([path, content]) => {
-      const value = (key: string) => new RegExp(`^${key}: (.*)$`, "m").exec(content)?.[1] ?? null;
+      const value = (key: string) => {
+        const found = new RegExp(`^${key}: (.*)$`, "m").exec(content)?.[1] ?? null;
+        return found?.startsWith("[") ? (JSON.parse(found) as string[]) : found;
+      };
       return {
         path: path.slice("/vault/".length),
-        cover: null,
-        cells: COLUMNS.map((id) => ({ type: "text", value: value(id) })),
+        cover: covers[path] ? { type: "url", value: covers[path] } : null,
+        cells: COLUMNS.map((id) =>
+          id === "pinned" && value(id) !== null
+            ? { type: "checkbox", value: value(id) === "true" }
+            : { type: "text", value: value(id) },
+        ),
       };
     }),
     grouping: null,
@@ -68,11 +102,16 @@ describe("LinksComponent", () => {
     state.set({ state: "ready" } as IndexStatus);
     files = new Map([
       ["/vault/Links/One.md", note("One", "unread")],
-      ["/vault/Links/Recipes/Two.md", note("Two", "read")],
+      ["/vault/Links/Recipes/Two.md", note("Two", "read", undefined, "food")],
     ]);
+    folders = ["Empty", "Recipes"];
+    readers = [];
+    covers = {};
     invokeMock.mockImplementation(async (command: string, args?: unknown) => {
       const a = args as Record<string, string>;
       if (command === "base_query") return answer();
+      if (command === "list_folders") return folders;
+      if (command === "link_reader_notes") return readers;
       if (command === "read_text_file") return files.get(a["path"]!);
       if (command === "replace_text_file") files.set(a["path"]!, a["content"]!);
       return undefined;
@@ -81,16 +120,23 @@ describe("LinksComponent", () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: IndexService, useValue: { status: state, revision } },
-        { provide: SettingsService, useValue: { previewTabs: signal(false) } },
+        { provide: SettingsService, useValue: { previewTabs: signal(false), linksNavWidth } },
+        { provide: SearchService, useValue: search },
+        { provide: ShellService, useValue: shell },
         { provide: TabsService, useValue: tabs },
+        { provide: DocumentService, useValue: { path: signal(null), content: signal("") } },
+        { provide: VaultOpsService, useValue: {} },
         { provide: FolderRolesService, useValue: { roles: signal([]) } },
-        { provide: WorkspaceService, useValue: { vaultRoot: signal("/vault") } },
+        { provide: WorkspaceService, useValue: { vaultRoot: signal("/vault"), vaultFiles } },
       ],
     });
-    TestBed.overrideComponent(LinksComponent, { set: { styleUrl: undefined } });
+    for (const component of [LinksComponent, LinksDashboardComponent, LinksNavigationComponent])
+      TestBed.overrideComponent(component, { set: { styleUrl: undefined } });
   });
 
-  async function shown() {
+  /** The view on its Links page, or on the page it starts with. */
+  async function shown(page: "links" | "dashboard" = "links") {
+    if (page === "links") TestBed.inject(LinksViewService).open("links");
     const fixture = TestBed.createComponent(LinksComponent);
     const el = fixture.nativeElement as HTMLElement;
     const settle = async () => {
@@ -105,17 +151,210 @@ describe("LinksComponent", () => {
       [...el.querySelectorAll(".card-title, td .note-link")].map((e) => e.textContent!.trim());
     const button = (label: string) =>
       el.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
-    // The first select of the header is the collection filter.
-    const choose = (value: string) =>
-      fixture.debugElement.query(By.directive(HxSelect)).componentInstance.value.set(value);
-    return { el, choose, settle, titles, button, view: TestBed.inject(LinksViewService) };
+    const entry = (selector: string, label: string) =>
+      [...el.querySelectorAll<HTMLButtonElement>(`button.${selector}`)].find(
+        (e) => e.querySelector(".hx-list-row-label")!.textContent!.trim() === label,
+      )!;
+    const counts = (selector: string) =>
+      [...el.querySelectorAll(`button.${selector}`)].map((e) =>
+        [".hx-list-row-label", ".hx-list-row-meta"]
+          .map((part) => e.querySelector(part)?.textContent?.trim())
+          .join(" "),
+      );
+    const heading = () => el.querySelector("h1")!.textContent!.trim();
+    const marked = () =>
+      [...el.querySelectorAll('[aria-current="page"] .hx-list-row-label')].map((e) =>
+        e.textContent!.trim(),
+      );
+    const searchField = el.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const type = (text: string) => {
+      searchField.value = text;
+      searchField.dispatchEvent(new Event("input"));
+    };
+    const view = TestBed.inject(LinksViewService);
+    /** Chooses an entry of the "…" menu of a card; the menu is an overlay of the document. */
+    const choose = async (title: string, item: string) => {
+      button(`Actions for ${title}`).click();
+      await settle();
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        .find((e) => e.textContent!.trim() === item)!
+        .click();
+      await settle();
+    };
+    return {
+      choose,
+      el,
+      settle,
+      titles,
+      button,
+      view,
+      entry,
+      counts,
+      heading,
+      marked,
+      searchField,
+      type,
+    };
   }
 
-  it("starts with the unread inbox and shows every link in All", async () => {
+  it("starts with the Dashboard, which is marked", async () => {
+    const { heading, marked, entry, settle } = await shown("dashboard");
+    expect(heading()).toBe("Dashboard");
+    expect(marked()).toEqual(["Dashboard"]);
+    entry("page", "Pinned").click();
+    await settle();
+    expect(heading()).toBe("Pinned");
+    expect(marked()).toEqual(["Pinned"]);
+  });
+
+  /** A link note that was saved on that day of November 2026. */
+  const savedOn = (title: string, day: number) =>
+    note(title, "read").replace(
+      "status:",
+      `saved: 2026-11-${String(day).padStart(2, "0")}T10:00:00Z\nstatus:`,
+    );
+
+  /** The Dashboard with what it shows: the tiles and the card titles of a row. */
+  async function dashboard() {
+    const found = await shown("dashboard");
+    const { el } = found;
+    const tiles = () =>
+      [...el.querySelectorAll(".tile")].map((tile) =>
+        [".tile-open", ".count"].map((c) => tile.querySelector(c)!.textContent!.trim()).join(" "),
+      );
+    const tile = (id: string) =>
+      el.querySelector<HTMLButtonElement>(`.tile[data-tile="${id}"] .tile-open`)!;
+    const row = (label: string) =>
+      [...el.querySelectorAll(`[role="group"][aria-label="${label}"] .card-title`)].map((e) =>
+        e.textContent!.trim(),
+      );
+    const sections = () =>
+      [...el.querySelectorAll(".collection-section h2")].map((h) => h.textContent!.trim());
+    return { ...found, tiles, tile, row, sections };
+  }
+
+  it("counts links, collections, tags and pinned links in four tiles", async () => {
+    const { tiles, el } = await dashboard();
+    expect(tiles()).toEqual(["Links 2", "Collections 2", "Tags 1", "Pinned 0"]);
+    expect(el.querySelectorAll(".tile-icon path")).toHaveLength(4);
+  });
+
+  it("goes to the matching page from a tile", async () => {
+    const { tile, heading, titles, view, el, entry, settle } = await dashboard();
+    document.body.append(el);
+    const back = async () => {
+      entry("page", "Dashboard").click();
+      await settle();
+    };
+    tile("links").click();
+    await settle();
+    expect(heading()).toBe("Links");
+    expect(view.status()).toBe("all");
+    expect(titles()).toEqual(["One", "Two"]);
+
+    for (const [id, selector, first] of [
+      ["collections", "collection", "Empty"],
+      ["tags", "tag", "food"],
+    ] as const) {
+      await back();
+      tile(id).click();
+      await settle();
+      expect(heading()).toBe("Links");
+      expect(document.activeElement).toBe(entry(selector, first));
+    }
+
+    await back();
+    tile("pinned").click();
+    await settle();
+    expect(heading()).toBe("Pinned");
+    el.remove();
+  });
+
+  it("shows the ten newest links in the row Recent Links", async () => {
+    files = new Map(
+      Array.from({ length: 12 }, (_, i) => [
+        `/vault/Links/N${i + 1}.md`,
+        savedOn(`N${i + 1}`, i + 1),
+      ]),
+    );
+    const { row } = await dashboard();
+    expect(row("Recent Links")).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3].map((n) => `N${n}`));
+  });
+
+  it("has a row for every top-level collection, with the links of its sub folders", async () => {
+    folders = ["Empty", "Recipes", "Recipes/Cakes"];
+    files = new Map([
+      ["/vault/Links/Loose.md", savedOn("Loose", 3)],
+      ["/vault/Links/Recipes/Soup.md", savedOn("Soup", 1)],
+      ["/vault/Links/Recipes/Cakes/Tart.md", savedOn("Tart", 2)],
+    ]);
+    const { sections, row, el } = await dashboard();
+    expect(sections()).toEqual(["Empty", "Recipes"]);
+    expect(row("Links of Recipes")).toEqual(["Tart", "Soup"]);
+    const empty = el.querySelector('section[aria-label="Collection Empty"]')!;
+    expect(empty.textContent).toContain("No links in this collection.");
+    expect(empty.querySelector(".color")).not.toBeNull();
+  });
+
+  it("shows at most ten cards of a collection", async () => {
+    files = new Map(
+      Array.from({ length: 11 }, (_, i) => [
+        `/vault/Links/Recipes/N${i + 1}.md`,
+        savedOn(`N${i + 1}`, i + 1),
+      ]),
+    );
+    const { row } = await dashboard();
+    expect(row("Links of Recipes")).toHaveLength(10);
+    expect(row("Links of Recipes")).not.toContain("N1");
+  });
+
+  it("opens every link, the newest first, with View All of Recent Links", async () => {
+    const { button, view, heading, titles, settle } = await dashboard();
+    view.sortBy.set("title");
+    view.ascending.set(true);
+    view.search.set("nothing");
+    button("View All recent links").click();
+    await settle();
+    expect(heading()).toBe("Links");
+    expect([view.status(), view.sortBy(), view.ascending(), view.search()]).toEqual([
+      "all",
+      "saved",
+      false,
+      "",
+    ]);
+    expect(titles()).toHaveLength(2);
+  });
+
+  it("opens a collection with View All of its row", async () => {
+    const { button, heading, titles, settle } = await dashboard();
+    button("View All links of Recipes").click();
+    await settle();
+    expect(heading()).toBe("Collection: Recipes");
+    expect(titles()).toEqual(["Two"]);
+  });
+
+  it("offers the actions of a card on the Dashboard", async () => {
+    const { choose } = await dashboard();
+    await choose("One", "Mark read");
+    expect(files.get("/vault/Links/One.md")).toBe(note("One", "read"));
+  });
+
+  it("shows zeros and how to add a link in an empty vault", async () => {
+    files = new Map();
+    folders = [];
+    const { tiles, el, sections } = await dashboard();
+    expect(tiles()).toEqual(["Links 0", "Collections 0", "Tags 0", "Pinned 0"]);
+    const hint = el.querySelector(".hint")!.textContent!;
+    for (const way of ["New Link", "nixe clip", "browser extension"]) expect(hint).toContain(way);
+    expect(sections()).toEqual([]);
+    expect(el.querySelector('[aria-label="Recent Links"]')).toBeNull();
+  });
+
+  it("starts the Links page with the unread inbox and filters by status", async () => {
     const { titles, view, settle } = await shown();
-    expect(view.tab()).toBe("unread");
+    expect(view.status()).toBe("unread");
     expect(titles()).toEqual(["One"]);
-    view.tab.set("all");
+    view.status.set("all");
     await settle();
     expect(titles()).toEqual(["One", "Two"]);
     view.status.set("read");
@@ -123,16 +362,124 @@ describe("LinksComponent", () => {
     expect(titles()).toEqual(["Two"]);
   });
 
-  it("filters by the chosen collection, and ignores one no link has", async () => {
-    const { choose, titles, view, settle } = await shown();
-    view.tab.set("all");
+  it("sorts the Links page up and down", async () => {
+    const { el, titles, view, settle } = await shown();
+    view.status.set("all");
+    view.sortBy.set("title");
     await settle();
-    choose("Recipes");
-    await settle();
-    expect(titles()).toEqual(["Two"]);
-    view.collection.set("Gone");
+    expect(titles()).toEqual(["Two", "One"]);
+    el.querySelector<HTMLButtonElement>(".direction")!.click();
     await settle();
     expect(titles()).toEqual(["One", "Two"]);
+  });
+
+  it("lists every folder as a collection and every tag with their counts", async () => {
+    const { counts, el, settle } = await shown();
+    expect(counts("collection")).toEqual(["Empty 0", "Recipes 1"]);
+    expect(counts("tag")).toEqual(["food 1"]);
+    expect(el.querySelector(".color")).not.toBeNull();
+    expect(invokeMock).toHaveBeenCalledWith("list_folders", { path: "/vault/Links" });
+
+    folders = ["Empty", "Recipes", "Recipes/New"];
+    vaultFiles.set(["changed"]);
+    await settle();
+    expect(counts("collection")).toEqual(["Empty 0", "Recipes 1", "New 0"]);
+  });
+
+  it("collapses and expands a collection by its button and with Left and Right", async () => {
+    folders = ["Recipes", "Recipes/Cakes"];
+    const { el, entry, counts, settle } = await shown();
+    const press = (key: string) =>
+      entry("collection", "Recipes").dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true }),
+      );
+    press("ArrowLeft");
+    await settle();
+    expect(counts("collection")).toEqual(["Recipes 1"]);
+    expect(entry("collection", "Recipes").getAttribute("aria-expanded")).toBe("false");
+    press("ArrowRight");
+    await settle();
+    expect(counts("collection")).toEqual(["Recipes 1", "Cakes 0"]);
+    el.querySelector<HTMLButtonElement>('button[aria-label="Collapse Recipes"]')!.click();
+    await settle();
+    expect(counts("collection")).toEqual(["Recipes 1"]);
+  });
+
+  it("moves through the entries with the arrow keys", async () => {
+    const { el, entry } = await shown();
+    document.body.append(el);
+    const dashboard = entry("page", "Dashboard");
+    dashboard.focus();
+    dashboard.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", keyCode: 40, bubbles: true }),
+    );
+    expect(document.activeElement).toBe(entry("page", "Links"));
+    el.remove();
+  });
+
+  it("filters by a clicked collection or tag and names it in the title", async () => {
+    const { entry, titles, heading, marked, view, settle } = await shown();
+    view.status.set("all");
+    entry("collection", "Recipes").click();
+    await settle();
+    expect(heading()).toBe("Collection: Recipes");
+    expect(marked()).toEqual(["Recipes"]);
+    expect(titles()).toEqual(["Two"]);
+    entry("tag", "food").click();
+    await settle();
+    expect(heading()).toBe("Tag: food");
+    expect(marked()).toEqual(["food"]);
+    expect(titles()).toEqual(["Two"]);
+    entry("page", "Links").click();
+    await settle();
+    expect(heading()).toBe("Links");
+    expect(titles()).toEqual(["One", "Two"]);
+  });
+
+  it("opens the dialog New link with the chosen collection from the navigation", async () => {
+    const { el, entry, settle } = await shown();
+    const dialog = () => TestBed.inject(NewLinkService).dialog();
+    const press = () =>
+      el.querySelector<HTMLButtonElement>("app-links-navigation .new-link")!.click();
+    press();
+    expect(dialog()).toEqual({ folder: "Links" });
+    TestBed.inject(NewLinkService).close();
+    entry("collection", "Recipes").click();
+    await settle();
+    press();
+    expect(dialog()).toEqual({ folder: "Links/Recipes" });
+  });
+
+  it("ignores a chosen collection that is gone", async () => {
+    const { titles, view, heading, settle } = await shown();
+    view.status.set("all");
+    view.openCollection("Gone");
+    await settle();
+    expect(heading()).toBe("Links");
+    expect(titles()).toEqual(["One", "Two"]);
+  });
+
+  it("filters while typing and hands Enter to the vault search", async () => {
+    const { type, searchField, titles, heading, view, settle } = await shown("dashboard");
+    view.status.set("all");
+    type("two");
+    await settle();
+    expect(heading()).toBe("Links");
+    expect(titles()).toEqual(["Two"]);
+    expect(search.openWith).not.toHaveBeenCalled();
+    searchField.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    expect(search.openWith).toHaveBeenCalledWith("two");
+    expect(shell.show).toHaveBeenCalledWith("search");
+  });
+
+  it("stores the width of the navigation column", async () => {
+    const { el, settle } = await shown();
+    el.querySelector("app-panel-resizer")!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight" }),
+    );
+    await settle();
+    expect(linksNavWidth()).toBe(236);
+    expect(el.querySelector<HTMLElement>("app-links-navigation")!.style.width).toBe("236px");
   });
 
   it("shows the table with a status column", async () => {
@@ -145,19 +492,20 @@ describe("LinksComponent", () => {
       "Tags",
       "Saved",
       "Status",
+      "Actions",
     ]);
     expect(titles()).toEqual(["One"]);
   });
 
   it("writes the status into the frontmatter and back", async () => {
-    const { titles, button, view, settle, el } = await shown();
-    button("Mark One read").click();
-    await settle();
+    const { titles, choose, button, view, settle, el } = await shown();
+    await choose("One", "Mark read");
     expect(files.get("/vault/Links/One.md")).toBe(note("One", "read"));
     expect(titles()).toEqual([]);
     expect(el.textContent).toContain("No unread links.");
 
-    view.tab.set("all");
+    view.status.set("all");
+    view.layout.set("table");
     await settle();
     button("Mark One unread").click();
     await settle();
@@ -165,16 +513,28 @@ describe("LinksComponent", () => {
     expect(button("Mark One read")).not.toBeNull();
   });
 
+  it("names the icon-only action button of a card in its label and tooltip", async () => {
+    const { button } = await shown();
+    const more = button("Actions for One");
+    expect(more.classList.contains("hx-button-icon-only")).toBe(true);
+    more.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="tooltip"]')?.textContent?.trim()).toBe(
+        "Actions for One",
+      ),
+    );
+    more.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+  });
+
   it("keeps the old status and says why when the note cannot be written", async () => {
-    const { titles, button, settle } = await shown();
+    const { titles, choose } = await shown();
     const answers = invokeMock.getMockImplementation()!;
     invokeMock.mockImplementation(async (command: string, args?: unknown) => {
       if (command === "replace_text_file") throw new Error("read-only");
       return answers(command, args as never);
     });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    button("Mark One read").click();
-    await settle();
+    await choose("One", "Mark read");
     expect(titles()).toEqual(["One"]);
     expect(tabs.notice()).toBe("One was not marked read: read-only");
   });
@@ -184,7 +544,7 @@ describe("LinksComponent", () => {
     const title = el.querySelector<HTMLButtonElement>(".card-title")!;
     title.click();
     await settle();
-    expect(tabs.openInNewTab).toHaveBeenCalledWith("/vault/Links/One.md");
+    expect(tabs.openInNewTab).toHaveBeenCalledWith("/vault/Links/One.md", {});
     expect(openUrl).not.toHaveBeenCalled();
 
     for (const key of ["ctrlKey", "metaKey"]) {
@@ -207,6 +567,112 @@ describe("LinksComponent", () => {
     expect(tabs.notice()).toBe("Bad has no web address.");
   });
 
+  it("shows the parts of a card: dot, host, collection, date and no read button", async () => {
+    files = new Map([
+      [
+        "/vault/Links/Recipes/Two.md",
+        "---\ntype: link\nurl: https://www.example.com/soup\ntitle: Two\nsaved: 2026-11-20\nstatus: unread\n---\n",
+      ],
+    ]);
+    const { el } = await shown();
+    const card = el.querySelector("article")!;
+    const text = (selector: string) => card.querySelector(selector)?.textContent?.trim();
+    expect(card.querySelector('hx-badge[role="img"][aria-label="Unread"]')).not.toBeNull();
+    expect(text(".host")).toBe("example.com");
+    expect(text(".collection")).toBe("Recipes");
+    expect(text(".saved")).toBe(displayDate(new Date(2026, 10, 20)));
+    expect(card.querySelector(".mark")).toBeNull();
+  });
+
+  it("does not mark a read link", async () => {
+    const { el, view, settle } = await shown();
+    view.status.set("read");
+    await settle();
+    expect(el.querySelector('[aria-label="Unread"]')).toBeNull();
+  });
+
+  it("covers a card with the image, then the screenshot, then nothing", async () => {
+    const path = "/vault/Links/One.md";
+    files = new Map([
+      [
+        path,
+        `${note("One", "unread").replace("---\n\n", 'archive: [".archive/One.png"]\n---\n\n')}`,
+      ],
+    ]);
+    covers = { [path]: "https://example.com/a.png" };
+    const { el, settle } = await shown();
+    const image = () => el.querySelector<HTMLImageElement>(".cover-image");
+    expect(image()!.getAttribute("src")).toBe("https://example.com/a.png");
+    image()!.dispatchEvent(new Event("error"));
+    await settle();
+    expect(image()!.getAttribute("src")).toBe("asset:///vault/Links/.archive/One.png");
+    image()!.dispatchEvent(new Event("error"));
+    await settle();
+    expect(image()).toBeNull();
+  });
+
+  it("shows a link icon for a missing favicon and does not ask again", async () => {
+    const { el, settle } = await shown();
+    const favicon = () => el.querySelector<HTMLImageElement>(".favicon img");
+    expect(favicon()!.getAttribute("src")).toBe("https://example.com/favicon.ico");
+    favicon()!.dispatchEvent(new Event("error"));
+    await settle();
+    expect(favicon()).toBeNull();
+    expect(el.querySelector(".favicon .link-icon")).not.toBeNull();
+    revision.update((r) => r + 1);
+    await settle();
+    expect(favicon()).toBeNull();
+  });
+
+  it("opens each archive format from its badge", async () => {
+    files = new Map([
+      [
+        "/vault/Links/One.md",
+        note("One", "unread").replace(
+          "---\n\n",
+          'archive: [".archive/One.html",".archive/One.pdf"]\n---\n\n',
+        ),
+      ],
+    ]);
+    readers = ["Links/One.md"];
+    const { el, button, settle } = await shown();
+    expect([...el.querySelectorAll(".badge")].map((b) => b.textContent!.trim())).toEqual([
+      "Reader",
+      "HTML",
+      "PDF",
+    ]);
+    button("Open PDF of One").click();
+    await settle();
+    expect(invokeMock).toHaveBeenCalledWith("open_link_archive", {
+      root: "/vault",
+      note: "Links/One.md",
+      file: ".archive/One.pdf",
+    });
+    expect(tabs.openInNewTab).not.toHaveBeenCalled();
+    button("Open Reader of One").click();
+    await settle();
+    expect(tabs.openInNewTab).toHaveBeenCalledWith("/vault/Links/One.md", { anchor: "Archive" });
+  });
+
+  it("says why an archive file was not opened", async () => {
+    readers = [];
+    files = new Map([
+      [
+        "/vault/Links/One.md",
+        note("One", "unread").replace("---\n\n", 'archive: [".archive/One.pdf"]\n---\n\n'),
+      ],
+    ]);
+    const { button, settle } = await shown();
+    const answers = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "open_link_archive") throw "gone";
+      return answers(command, args as never);
+    });
+    button("Open PDF of One").click();
+    await settle();
+    expect(tabs.notice()).toBe("The PDF archive of One was not opened: gone");
+  });
+
   it("says when there are no links and when the index failed", async () => {
     files = new Map();
     const { el, settle } = await shown();
@@ -216,5 +682,84 @@ describe("LinksComponent", () => {
     expect(el.querySelector('[role="alert"]')!.textContent).toContain(
       "The vault index is not available.",
     );
+  });
+
+  const pinnedNote = (title: string, status = "read") =>
+    note(title, status).replace("status:", "pinned: true\nstatus:");
+  const menuLabels = () =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((e) =>
+      e.textContent!.trim(),
+    );
+
+  it.each(["cards", "table"] as const)("offers every action in the menu of the %s", async (as) => {
+    const { button, view, settle } = await shown();
+    view.layout.set(as);
+    await settle();
+    button("Actions for One").click();
+    await settle();
+    expect(menuLabels()).toEqual([
+      "Edit",
+      "Pin",
+      "Mark read",
+      "Move to collection",
+      "Open original",
+      "Copy URL",
+      "Delete",
+    ]);
+  });
+
+  it("offers the menu on the cards of the Dashboard", async () => {
+    const { button, settle } = await shown("dashboard");
+    button("Actions for One").click();
+    await settle();
+    expect(menuLabels()).toHaveLength(7);
+  });
+
+  it("opens the dialogs from the menu", async () => {
+    const { choose } = await shown();
+    const actions = TestBed.inject(LinkActionsService);
+    await choose("One", "Edit");
+    expect(actions.dialog()).toEqual({ mode: "edit", path: "Links/One.md" });
+    actions.close();
+    await choose("One", "Move to collection");
+    expect(actions.dialog()).toEqual({ mode: "move", path: "Links/One.md" });
+  });
+
+  it("pins a link by writing pinned into its frontmatter", async () => {
+    const { choose, el, settle } = await shown();
+    expect(el.querySelector(".pin-icon")).toBeNull();
+    await choose("One", "Pin");
+    expect(files.get("/vault/Links/One.md")).toContain("pinned: true\n");
+    revision.update((r) => r + 1);
+    await settle();
+    expect(el.querySelector('.card [aria-label="Pinned"]')).not.toBeNull();
+  });
+
+  it("unpins a link by removing the key", async () => {
+    files.set("/vault/Links/One.md", pinnedNote("One", "unread"));
+    const { choose } = await shown();
+    await choose("One", "Unpin");
+    expect(files.get("/vault/Links/One.md")).toBe(note("One", "unread"));
+  });
+
+  it("lists the pinned links, read or not, and counts them", async () => {
+    files.set("/vault/Links/Recipes/Two.md", pinnedNote("Two"));
+    const { el, titles, entry, tiles, settle, heading } = await dashboard();
+    expect(tiles()).toContain("Pinned 1");
+    const meta = () => entry("page", "Pinned").querySelector(".hx-list-row-meta")!.textContent;
+    expect(meta()!.trim()).toBe("1");
+    entry("page", "Pinned").click();
+    await settle();
+    expect(heading()).toBe("Pinned");
+    expect(titles()).toEqual(["Two"]);
+    expect(el.querySelector(".status-filter")).toBeNull();
+    expect(el.querySelector(".layout")).not.toBeNull();
+  });
+
+  it("says that no link is pinned", async () => {
+    const { el, view, settle } = await shown();
+    view.open("pinned");
+    await settle();
+    expect(el.textContent).toContain("No pinned links.");
   });
 });

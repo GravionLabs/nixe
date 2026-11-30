@@ -55,6 +55,10 @@ tauri-plugin-process = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
 ureq = "3"
+# Agent scripts (#297, ADR 0011): the runner library, embedded; not compiled on mobile (ADR 0004).
+agent-scripts = { git = "https://github.com/GravionLabs/agent-scripts", tag = "v0.1.1" }
+# The SHA-256 of a script file that the trust is keyed by; the version the runner uses.
+sha2 = "0.11"
 
 # Terminal panel (#291): a real PTY (ConPTY on Windows) for the shell; not compiled on mobile.
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies.portable-pty]

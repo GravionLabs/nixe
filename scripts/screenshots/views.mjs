@@ -41,6 +41,33 @@ export async function showBacklinks(page) {
   await page.getByRole("region", { name: "Backlinks" }).waitFor();
 }
 
+/** Opens the trust dialog of the demo script `summarize` on the note Nixe. */
+export async function startScript(page) {
+  await ready(page);
+  await openFolder(page, "Projects");
+  await openNote(page, "Nixe");
+  await page.locator(".cm-content").waitFor();
+  await page.keyboard.press("ControlOrMeta+P");
+  await page.getByRole("combobox").fill(">Script: summarize");
+  await page.getByRole("option", { name: /Script: summarize/ }).click();
+  await page.getByRole("dialog", { name: /Trust the script summarize/ }).waitFor();
+}
+
+/** Opens the settings tab (helix's `hx-settings-view`, #730). */
+export async function openSettings(page) {
+  await ready(page);
+  await page.keyboard.press("ControlOrMeta+,");
+  await page.getByRole("region", { name: "Settings" }).waitFor();
+}
+
+/** Opens a page of the settings tree by its title. */
+export async function openSettingsPage(page, title) {
+  await page
+    .getByRole("tree", { name: "Settings" })
+    .getByRole("treeitem", { name: title, exact: true })
+    .click();
+}
+
 /** Each view: `name` (the file is `<name>-<theme>.png`) and `run(page)`. */
 export const VIEWS = [
   {
@@ -64,12 +91,18 @@ export const VIEWS = [
     },
   },
   {
+    name: "settings-appearance",
+    run: async (page) => {
+      await openSettings(page);
+      // helix's Appearance page with the two sections of nixe (#730).
+      await page.getByRole("heading", { name: "Themes and snippets" }).waitFor();
+    },
+  },
+  {
     name: "settings-locations",
     run: async (page) => {
-      await ready(page);
-      await page.keyboard.press("ControlOrMeta+,");
-      await page.getByRole("region", { name: "Settings" }).waitFor();
-      await page.getByRole("button", { name: "Locations", exact: true }).click();
+      await openSettings(page);
+      await openSettingsPage(page, "Locations");
       await page.getByRole("list", { name: "Location variables" }).waitFor();
     },
   },
@@ -100,6 +133,40 @@ export const VIEWS = [
       await page.getByRole("combobox").fill(">Clone vault");
       await page.getByRole("option", { name: /Clone vault/ }).click();
       await page.getByRole("dialog", { name: "Clone vault" }).waitFor();
+    },
+  },
+  {
+    name: "scripts",
+    run: async (page) => {
+      await ready(page);
+      await openView(page, "scripts");
+      await page.getByRole("button", { name: "Edit triage-inbox" }).click();
+      await page.locator(".cm-content").waitFor();
+      await page.keyboard.press("ControlOrMeta+P");
+      await page.getByRole("combobox").fill(">Show properties panel");
+      await page.getByRole("option", { name: /Show properties panel/ }).click();
+      await page.getByRole("textbox", { name: "Output path" }).waitFor();
+    },
+  },
+  {
+    name: "script-trust",
+    run: startScript,
+  },
+  {
+    name: "script-result",
+    run: async (page) => {
+      await startScript(page);
+      await page.getByRole("switch", { name: /git log/ }).check();
+      await page.getByRole("button", { name: "Trust and run" }).click();
+      await page.getByRole("region", { name: "Script result" }).getByText("Open tasks").waitFor();
+    },
+  },
+  {
+    name: "links-dashboard",
+    run: async (page) => {
+      await ready(page);
+      await openView(page, "links");
+      await page.getByRole("group", { name: "Recent Links" }).waitFor();
     },
   },
   {
