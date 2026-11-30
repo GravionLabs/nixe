@@ -19,8 +19,8 @@ never recorded, and nothing enforces it:
   into a suffixed project.
 - No lint rule checks the class suffix.
 - A few classes already drifted: `NavIconDirective` lived in `app.component.ts` (since #659 in
-  `src/app/nav-icon.directive.ts`); `CommandRegistry`,
-  `SettingsRegistry` and `TerminalBackend` are `@Injectable` without `Service`.
+  `src/app/nav-icon.directive.ts`); `CommandRegistry` and
+  `TerminalBackend` are `@Injectable` without `Service`.
 
 A switch to suffixless names would rename about 265 files and touch about 1 900 class references
 in about 195 files, and it would conflict with every open pull request. It is no plain search and
@@ -39,7 +39,7 @@ Nixe keeps the role suffixes, as a declared convention:
   and interceptors `<name>.<type>.ts` if they appear.
 - One Angular class per file.
 - An `@Injectable` whose name already says its role may keep it without `Service`: `…Registry`
-  (`CommandRegistry`, `SettingsRegistry`) and `…Backend` (`TerminalBackend`, a seam that specs
+  (`CommandRegistry`) and `…Backend` (`TerminalBackend`, a seam that specs
   replace with a fake). New exceptions are added to this list, not invented in passing.
 - `angular.json` declares the convention, as `ng update` writes it for suffixed projects:
   `@schematics/angular:component|directive|service` with `type`,

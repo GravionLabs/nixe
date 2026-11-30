@@ -178,7 +178,10 @@ is watched for external changes; the watcher event goes to every tab showing tha
 
   nixe's two Appearance sections reach helix's page through `appearance.extraSections` of
   `HX_SETTINGS_OPTIONS` (`SettingsService.appearanceSections`). Features and plugins register their
-  own pages the same way, in a group that is registered first.
+  own pages the same way, in a group that is registered first. Nixe's own pages are added in
+  `builtinSettings()` (`builtin-sections.ts`) with a `page(id, group, title, order, items)` call; the
+  groups are `SETTINGS_GROUPS` there (`editor`, `vault`, `sync-tools`) or helix's
+  `HX_SETTINGS_GROUP_APPEARANCE` and `HX_SETTINGS_GROUP_GENERAL`.
 - **Deep links.** `SettingsPageService.page` and `.collapsed` are the two models of the view, kept in
   memory. `select(id)` sets the page (`GitComponent.openSyncSettings()` opens `sync`); the old id
   `general` is retired to `about`, an unknown id shows the first page.

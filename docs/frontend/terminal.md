@@ -41,7 +41,7 @@ Stored in `settings.json` (`SettingsService`), next to `sidebarVisible` and `pan
 | `terminalVisible` | `false` | The panel is shown; survives a restart. |
 | `terminalHeight` | `240` | Height of the panel in px; survives a restart. |
 
-The setting "Enable terminal" (section Terminal of the settings page) asks for a confirmation the
+The setting "Enable terminal" (page Terminal, group Sync & Tools, of the settings) asks for a confirmation the
 first time it is turned on, because a shell runs arbitrary code with the rights of the user. Declining
 leaves it off and asks again next time; once confirmed it never asks again. Turning it off hides the
 panel and ends the session.
@@ -78,7 +78,7 @@ panel and ends the session.
 ## Update vault skills
 
 A vault with a `skills-lock.json` (skills from GravionLabs/skills) offers the command "Update vault
-skills" in the palette and a button in the section Vault of the settings (`core/workspace/vault-skills.service.ts`).
+skills" in the palette and a button on the page Vault of the settings (`core/workspace/vault-skills.service.ts`).
 It opens a terminal tab in the vault that runs `npx skills update -y` (the Rust preset `skills-update`),
 so the output and a failure are visible. Without `npx` on the PATH no tab opens (also no shell
 instead) and a message names Node.js; the same holds for a missing Claude at the vault setup. With the
