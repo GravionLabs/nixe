@@ -214,6 +214,44 @@ describe("BaseSourceService", () => {
     expect(message).toBe(`${PATH} changed on disk; your edits were saved to ${copy}`);
   });
 
+  it("shows the disk after the copy of a conflict: no conflict, no hold, later edits are saved", async () => {
+    const disk = fakeDisk();
+    const { source, editor } = setup();
+    await source.showSource(PATH);
+    disk.text = "theirs: 2\n";
+    source.change("mine: 1\n");
+    await source.flush();
+    expect(source.conflict()).not.toBeNull();
+
+    // The tab is left and shown again.
+    const message = await source.settle();
+    await source.showSource(PATH);
+    expect(source.conflict()).toBeNull();
+    expect(source.text()).toBe("theirs: 2\n");
+    expect(source.dirty()).toBe(false);
+    expect(editor.unsaved()).toBe(false);
+    expect(source.failure()).toBe(message);
+
+    source.change("next: 3\n");
+    await source.flush();
+    expect(disk.text).toBe("next: 3\n");
+    expect(source.failure()).toBeNull();
+  });
+
+  it("keep mine after the copy of a conflict writes nothing, as there is no conflict left", async () => {
+    const disk = fakeDisk();
+    const { source } = setup();
+    await source.showSource(PATH);
+    disk.text = "theirs: 2\n";
+    source.change("mine: 1\n");
+    await source.flush();
+    await source.settle();
+
+    await source.keepMine();
+    expect(disk.text).toBe("theirs: 2\n");
+    expect(writes()).toHaveLength(1);
+  });
+
   it("writes the typed text when the tab closes", async () => {
     const disk = fakeDisk();
     const { source } = setup();
@@ -251,7 +289,9 @@ describe("BaseSourceService", () => {
     const message = await source.settle();
     await writing;
 
-    expect(source.conflict()).toBe("theirs: 2\n");
+    // The copy holds the edits: the tab shows the disk again.
+    expect(source.conflict()).toBeNull();
+    expect(source.text()).toBe("theirs: 2\n");
     expect(disk.text).toBe("theirs: 2\n");
     const [[copy, text]] = [...disk.files];
     expect(text).toBe("mine: 1\n");

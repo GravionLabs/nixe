@@ -349,7 +349,11 @@ describe("BaseComponent YAML", () => {
   const YAML = "views:\n  - type: table\n    name: All\n";
 
   // A tab that closes writes its YAML: it must close against the disk of its own test.
-  afterEach(() => TestBed.resetTestingModule());
+  // The calls of a test (the copy of a conflict) must not reach the checks of a later describe.
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    invokeMock.mockClear();
+  });
 
   /** A `.base` file on a disk; an unclosed `[` is invalid YAML. */
   function fakeDisk() {
@@ -488,6 +492,45 @@ describe("BaseComponent YAML", () => {
     expect(disk.text).toBe("views:\n  - type: cards\n");
   });
 
+  it("shows the disk after a tab switch during a conflict and saves later edits", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+    toggle(view.el).click();
+    await view.settle();
+
+    disk.text = "views:\n  - type: cards\n";
+    type(editorOf(view.el)!, "views: []\n");
+    await TestBed.inject(BaseSourceService).flush();
+    await view.settle();
+    expect(view.alert()).toContain("This base changed on disk while you were editing.");
+
+    // Another tab is shown: the component goes, the YAML of the tab stays in its service.
+    view.fixture.destroy();
+    for (let i = 0; i < 3; i++) await new Promise((resolve) => setTimeout(resolve));
+    const notice = view.tabs.notice();
+    expect(notice).toMatch(
+      /^\/vault\/Library\.base changed on disk; your edits were saved to \/vault\/Library \(unsaved copy .+\)\.base$/,
+    );
+
+    // Back in the tab.
+    const back = TestBed.createComponent(BaseComponent);
+    const el = back.nativeElement as HTMLElement;
+    for (let i = 0; i < 3; i++) {
+      back.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+    back.detectChanges();
+    expect(el.textContent).not.toContain("This base changed on disk while you were editing.");
+    expect(el.querySelector("hx-message")!.textContent!.trim()).toBe(notice);
+    expect(editorOf(el)!.state.doc.toString()).toBe("views:\n  - type: cards\n");
+
+    type(editorOf(el)!, "views: [a]\n");
+    await TestBed.inject(BaseSourceService).flush();
+    expect(disk.text).toBe("views: [a]\n");
+    back.destroy();
+  });
+
   it("writes the typed YAML when the tab closes", async () => {
     const disk = fakeDisk();
     const view = render();
@@ -521,7 +564,7 @@ describe("BaseComponent YAML", () => {
     error.mockRestore();
   });
 
-  it("labels the YAML toggle without a tooltip", async () => {
+  it("labels the YAML toggle without a tooltip, with the same name in both states", async () => {
     fakeDisk();
     const view = render();
     await view.settle();
@@ -529,6 +572,12 @@ describe("BaseComponent YAML", () => {
     expect(button.textContent!.trim()).toBe("YAML");
     expect(button.getAttribute("aria-label")).toBe("Edit the YAML of the base");
     expect(view.el.querySelector(".source-toggle[hx-tooltip]")).toBeNull();
+
+    // The state is in aria-pressed, so the name stays (the e2e test finds it by name).
+    button.click();
+    await view.settle();
+    expect(toggle(view.el).getAttribute("aria-pressed")).toBe("true");
+    expect(toggle(view.el).getAttribute("aria-label")).toBe("Edit the YAML of the base");
   });
 });
 

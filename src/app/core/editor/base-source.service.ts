@@ -126,14 +126,23 @@ export class BaseSourceService {
     await session.saver.flush();
     const pending = session.saver.pendingText;
     if (pending === null) return null;
-    if (this.conflict() === null)
+    const disk = this.conflict();
+    if (disk === null)
       return `Your edits of ${session.path} could not be saved: ${this.failure() ?? "unknown error"}`;
     const copy = unsavedCopyPath(session.path);
     try {
       await backend.writeTextFile(copy, session.crlf ? toCrlf(pending) : pending);
-      session.saver.discard();
       const message = `${session.path} changed on disk; your edits were saved to ${copy}`;
-      if (this.session === session) this.failure.set(message);
+      // The copy holds the edits: the tab takes the disk as on Reload, and the message stays.
+      session.saver.discard();
+      session.tracker.accept(disk);
+      session.disk = disk;
+      session.saver.hold(false);
+      if (this.session === session) {
+        this.conflict.set(null);
+        this.failure.set(message);
+        this.text.set(disk.replace(/\r\n/g, "\n"));
+      }
       return message;
     } catch (error) {
       return this.report(session, error, `Your edits of ${session.path} could not be saved`);

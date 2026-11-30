@@ -16,7 +16,9 @@ layout. [Vault health](cli.md) does not count a base as an unused attachment.
 
 The button **YAML** in the header of the tab (and the command *Toggle YAML of the base*) switches
 between the view and the YAML of the file in a plain editor; a second press shows the view again,
-which then reads the YAML as it was typed. There is no completion and no validation while typing.
+which then reads the YAML as it was typed. The button keeps its name *Edit the YAML of the base* in
+both states; it is shown as pressed while the YAML is open. There is no completion and no validation
+while typing.
 
 Saving works as for a note:
 
@@ -27,8 +29,10 @@ Saving works as for a note:
   (`replace_text_file`), so a change made elsewhere is never overwritten. The tab then says that the
   base changed on disk: *Reload* takes the version on disk and drops the edits, *Keep mine* writes the
   edits over it. While nothing is typed, a change on disk is taken over into the editor. A tab that
-  closes during such a conflict, also one that a write still under way runs into, writes the edits to
-  a copy next to the file (`Books (unsaved copy …).base`), and the app says where.
+  closes or is left during such a conflict, also one that a write still under way runs into, writes
+  the edits to a copy next to the file (`Books (unsaved copy …).base`), and the app says where. Back
+  in the tab, the editor holds the version on disk without a conflict, the message with the path of
+  the copy stays, and new edits are saved again.
 - Invalid YAML is saved as typed; the view shows its [error](#errors).
 - A failed write is shown in the tab and written to the log; the text stays in the editor and is
   written by the next save. A write that fails as the tab closes is shown by the app, which stays.
