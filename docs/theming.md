@@ -4,7 +4,7 @@ The look of Nixe is adjustable with plain CSS. Nothing here needs a restart: a t
 
 ## Where the files live
 
-In the app config directory (**Settings → Appearance → Themes and snippets folder** shows the path):
+In the app config directory (**Settings → Appearance & Behavior → Appearance → Themes and snippets folder** shows the path):
 
 | Folder | What | Active |
 |---|---|---|

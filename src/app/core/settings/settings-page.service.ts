@@ -1,4 +1,5 @@
-import { Injectable, computed, inject, signal } from "@angular/core";
+import { Injectable, inject, signal } from "@angular/core";
+import { HX_SETTINGS_PAGE_APPEARANCE, HxSettingsRegistry } from "@gravionlabs/helix-desktop";
 
 import { AppearanceService } from "../appearance/appearance.service";
 import { CommandRegistry } from "../commands/command-registry";
@@ -12,24 +13,28 @@ import { LogActionsService } from "../log/log-actions.service";
 import { TerminalService } from "../terminal/terminal.service";
 import { HxUpdateService } from "@gravionlabs/helix-desktop/tauri";
 import { LocationsService } from "./locations.service";
-import { builtinSections } from "./builtin-sections";
-import { SettingsRegistry, filterSections } from "./settings-registry";
+import type { SettingRowTemplates } from "./builtin-sections";
+import { RETIRED_PAGES, builtinSettings } from "./builtin-sections";
 import { SettingsService } from "./settings.service";
 
-/** State of the settings page: the search field and the Obsidian settings of the vault. */
+/**
+ * The settings of nixe in the helix settings view (#730): registers the groups and pages once with
+ * `HxSettingsRegistry` and keeps the page and the collapsed groups of the view (in memory) and the Obsidian
+ * settings of the vault.
+ */
 @Injectable({ providedIn: "root" })
 export class SettingsPageService {
-  private readonly registry = inject(SettingsRegistry);
+  private readonly registry = inject(HxSettingsRegistry);
   private readonly workspace = inject(WorkspaceService);
   private readonly locations: LocationsService;
 
-  readonly query = signal("");
-  /** Section shown when no search is active. */
-  readonly selectedId = signal("general");
+  /** The id of the page `hx-settings-view` shows; a deep link sets it. */
+  readonly page = signal<string>(HX_SETTINGS_PAGE_APPEARANCE);
+  /** The ids of the collapsed groups of the view. */
+  readonly collapsed = signal<readonly string[]>([]);
+  /** The templates of the custom rows, handed over by the host; without them those rows are left out. */
+  private readonly rows = signal<SettingRowTemplates | null>(null);
   private readonly obsidian = signal<readonly ObsidianSetting[] | null>(null);
-
-  /** The sections with the settings that match the search field. */
-  readonly sections = computed(() => filterSections(this.registry.shown(), this.query()));
 
   constructor() {
     const commands = inject(CommandRegistry);
@@ -42,58 +47,68 @@ export class SettingsPageService {
     const vaultSkills = inject(VaultSkillsService);
     const locations = inject(LocationsService);
     this.locations = locations;
-    const sections = builtinSections({
-      appearance: {
-        themes: () => appearance.themes(),
-        snippets: () => appearance.snippets(),
-        folder: () => appearance.folder(),
-      },
-      git: {
-        tokenStored: () => git.tokenStored(),
-        tokenPrompt: () => git.tokenPrompt()?.reason ?? null,
-        saveToken: (token) => git.saveToken(token),
-        deleteToken: () => git.deleteToken(),
-        cancelTokenPrompt: () => git.cancelTokenPrompt(),
-        gh: {
-          available: () => git.ghAvailable(),
-          code: () => git.ghCode(),
-          busy: () => git.ghSigningIn(),
-          error: () => git.ghError(),
-          notice: () => git.ghNotice(),
-          hosts: () => git.hosts(),
-          signIn: (host) => git.signInWithGh(host),
-          cancel: () => git.cancelGhSignIn(),
+    const settings = inject(SettingsService);
+    const builtin = builtinSettings(
+      {
+        appearance: {
+          themes: () => appearance.themes(),
+          snippets: () => appearance.snippets(),
+          folder: () => appearance.folder(),
         },
+        git: {
+          tokenStored: () => git.tokenStored(),
+          tokenPrompt: () => git.tokenPrompt()?.reason ?? null,
+          saveToken: (token) => git.saveToken(token),
+          deleteToken: () => git.deleteToken(),
+          cancelTokenPrompt: () => git.cancelTokenPrompt(),
+          gh: {
+            available: () => git.ghAvailable(),
+            code: () => git.ghCode(),
+            busy: () => git.ghSigningIn(),
+            error: () => git.ghError(),
+            notice: () => git.ghNotice(),
+            hosts: () => git.hosts(),
+            signIn: (host) => git.signInWithGh(host),
+            cancel: () => git.cancelGhSignIn(),
+          },
+        },
+        locations: {
+          variables: () => locations.variables(),
+          save: (name, path, previous) => locations.save(name, path, previous),
+          remove: (name) => locations.remove(name),
+        },
+        terminal: terminal.supported ? { setEnabled: (v) => terminal.setEnabled(v) } : undefined,
+        settings,
+        obsidian: () => this.obsidian(),
+        roles: () => folderRoles.roles(),
+        skills: terminal.supported
+          ? { available: () => vaultSkills.available(), update: () => void vaultSkills.update() }
+          : undefined,
+        commands: () => commands.all(),
+        version: () => updater.version,
+        logFolder: () => logActions.folder(),
       },
-      locations: {
-        variables: () => locations.variables(),
-        save: (name, path, previous) => locations.save(name, path, previous),
-        remove: (name) => locations.remove(name),
-      },
-      terminal: terminal.supported ? { setEnabled: (v) => terminal.setEnabled(v) } : undefined,
-      settings: inject(SettingsService),
-      obsidian: () => this.obsidian(),
-      roles: () => folderRoles.roles(),
-      skills: terminal.supported
-        ? { available: () => vaultSkills.available(), update: () => void vaultSkills.update() }
-        : undefined,
-      commands: () => commands.all(),
-      version: () => updater.version,
-      logFolder: () => logActions.folder(),
-    });
-    for (const section of sections) this.registry.register(section);
+      () => this.rows(),
+    );
+    for (const group of builtin.groups) this.registry.registerGroup(group);
+    for (const page of builtin.pages) this.registry.registerPage(page);
+    for (const [old, page] of RETIRED_PAGES) this.registry.retire(old, page);
+    settings.appearanceSections.set(builtin.appearanceSections);
   }
 
-  /** The sections to list: all matches while searching, else the selected one. */
-  readonly listed = computed(() => {
-    const sections = this.sections();
-    if (this.query().trim()) return sections;
-    return sections.filter((s) => s.id === this.selectedId());
-  });
+  /**
+   * The host of the view hands over the templates of the custom rows. Returns a function that takes them back,
+   * for when the host goes; a newer host keeps its own.
+   */
+  useRows(templates: SettingRowTemplates): () => void {
+    this.rows.set(templates);
+    return () => {
+      if (this.rows() === templates) this.rows.set(null);
+    };
+  }
 
-  /** Resets the search and reads the Obsidian settings; the tab itself is opened by `TabsService`. */
+  /** Reads the Obsidian settings and the locations; the tab itself is opened by `TabsService`. */
   async open(): Promise<void> {
-    this.query.set("");
     await Promise.all([this.refreshObsidian(), this.locations.load()]);
   }
 
@@ -102,9 +117,9 @@ export class SettingsPageService {
     return this.locations.load();
   }
 
+  /** Shows the page `id` (a retired id opens its replacement). */
   select(id: string): void {
-    this.query.set("");
-    this.selectedId.set(id);
+    this.page.set(id);
   }
 
   /** Reads `.nixe/config.json` and `.obsidian/` of the open vault again; no vault open shows nothing. */

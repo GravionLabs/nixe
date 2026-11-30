@@ -53,6 +53,21 @@ export async function startScript(page) {
   await page.getByRole("dialog", { name: /Trust the script summarize/ }).waitFor();
 }
 
+/** Opens the settings tab (helix's `hx-settings-view`, #730). */
+export async function openSettings(page) {
+  await ready(page);
+  await page.keyboard.press("ControlOrMeta+,");
+  await page.getByRole("region", { name: "Settings" }).waitFor();
+}
+
+/** Opens a page of the settings tree by its title. */
+export async function openSettingsPage(page, title) {
+  await page
+    .getByRole("tree", { name: "Settings" })
+    .getByRole("treeitem", { name: title, exact: true })
+    .click();
+}
+
 /** Each view: `name` (the file is `<name>-<theme>.png`) and `run(page)`. */
 export const VIEWS = [
   {
@@ -76,12 +91,18 @@ export const VIEWS = [
     },
   },
   {
+    name: "settings-appearance",
+    run: async (page) => {
+      await openSettings(page);
+      // helix's Appearance page with the two sections of nixe (#730).
+      await page.getByRole("heading", { name: "Themes and snippets" }).waitFor();
+    },
+  },
+  {
     name: "settings-locations",
     run: async (page) => {
-      await ready(page);
-      await page.keyboard.press("ControlOrMeta+,");
-      await page.getByRole("region", { name: "Settings" }).waitFor();
-      await page.getByRole("button", { name: "Locations", exact: true }).click();
+      await openSettings(page);
+      await openSettingsPage(page, "Locations");
       await page.getByRole("list", { name: "Location variables" }).waitFor();
     },
   },
