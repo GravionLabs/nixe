@@ -1,6 +1,6 @@
 # Bases
 
-A `.base` file shows the notes of the vault as a table or as [cards](#cards). The format is the one of
+A `.base` file shows the files of the vault, notes and attachments, as a table or as [cards](#cards). The format is the one of
 [Obsidian Bases](https://obsidian.md/help/bases/syntax); Nixe supports a first part of it and never
 writes a `.base` file. The table [edits](#editing-cells) the properties of the notes. A note can
 [show a base](#bases-in-notes) of its own or [embed](#embedding-a-base-file) a `.base` file.
@@ -87,12 +87,17 @@ embed of a `.base` file, as a widget with the base:
 
 The tab shows one view at a time, at first the first view of type `table`, without one the first
 view. A view has one row (or [card](#cards)) per
-indexed note that matches the [filters](#filters), sorted by path unless the view
-[sorts](#sorting) them. The columns are the entries of the view's `order`:
+file of the vault that matches the [filters](#filters), sorted by path unless the view
+[sorts](#sorting) them. As in Obsidian, these are all files, not only the notes: attachments (images,
+PDFs, …) and `.base` files are rows too, so a base without filters shows every file and
+`file.ext == "base"` finds the bases. Hidden files (a name or a folder that starts with `.`), the
+folders `.obsidian`, `.git` and `.trash` and files that a `.gitignore` excludes are never rows. A
+file that is no note has its [`file.` fields](#file-fields) and nothing else: no note properties,
+tags or links, and its cells are read-only. The columns are the entries of the view's `order`:
 
 | Entry | Column |
 | --- | --- |
-| `file.name` | The name of the note without its extension; a click opens the note |
+| `file.name` | The name of the note without its extension, of any other file with it (`photo.png`); a click opens the file as the file tree does: a note as a preview, a book in the reader, a base in its tab, any other file in the app of the system |
 | every other [`file.` field](#file-fields) | The value of the field; dates in local time as `YYYY-MM-DD hh:mm:ss`, lists separated by commas, `file.properties` as `key: value` items |
 | `status`, `note.status`, `note["status"]` | The note property `status` (the name ignores case) |
 | `formula.total`, `formula["total"]` | The value of the [formula](#formulas) `total`. A `true` or `false` shows as a checkbox, a [date](#dates-and-durations) as `YYYY-MM-DD`, with ` hh:mm:ss` when it has a time, a duration in words (`1 day 2 hours`), a [link](#links) can be clicked, an error shows in the cell |
@@ -188,7 +193,7 @@ to the tab: switching the view drops it, and nothing is written to the file.
 ## Editing cells
 
 In a table (in the tab of a `.base` file and in the [live preview](#in-the-live-preview)), a cell
-of a note property is edited in place and written into the frontmatter of the note of its row. `file.` fields and formulas are read-only, and so are [cards](#cards).
+of a note property is edited in place and written into the frontmatter of the note of its row. `file.` fields and formulas are read-only, and so are [cards](#cards) and every cell of a file that is no note.
 
 A click on a cell shows its input; a checkbox is switched at once. Enter or leaving the cell takes
 the value, Escape drops it.
@@ -230,12 +235,12 @@ Renaming or deleting properties and creating notes from a base are not supported
 
 ## Cards
 
-A view of `type: cards` shows one card per note: the cover image, the name of the note and below it
+A view of `type: cards` shows one card per file: the cover image, the name of the file and below it
 every other entry of `order` with its header and value, written as in a [table cell](#what-is-shown).
 [Filters](#filters), `sort`, `groupBy`, `groupOrder` and `limit` apply as in a table; a group has its
 heading above its cards. Cards have no headers to click, so only the saved sort applies.
 
-A click on a card opens the note, a click on a link in a value opens its target. The cards fill the
+A click on a card opens its file as a click on its name in a table does, a click on a link in a value opens its target. The cards fill the
 width of the tab in columns; in a pane narrower than a card there is one column as wide as the pane.
 
 ```yaml
@@ -386,11 +391,11 @@ as an entry of `order`, `sort` or `groupBy`; put it into a [formula](#formulas) 
 | `file.ext` | The extension without the dot (`md`) |
 | `file.size` | The size in bytes |
 | `file.ctime`, `file.mtime` | When the file was created and last changed. Where the file system records no creation time, `ctime` is the change time; a save that replaces the file can renew it |
-| `file.tags` | The tags of the text and the frontmatter, without `#` |
+| `file.tags` | The tags of the text and the frontmatter, without `#`; none for a file that is no note |
 | `file.links` | The targets of the wikilinks and Markdown links: the path of the file, else the target as written |
 | `file.embeds` | The same for embeds (`![[…]]`) |
-| `file.backlinks` | The paths of the other notes that link to or embed this one |
-| `file.properties` | The frontmatter properties |
+| `file.backlinks` | The paths of the other notes that link to or embed this file, also for a file that is no note |
+| `file.properties` | The frontmatter properties; none for a file that is no note |
 
 Links inside frontmatter values are not indexed and count in none of these.
 
@@ -583,7 +588,8 @@ file `this` stands for. The Markdown renderer turns a `base` fence into a placeh
 (`core/markdown/plugins/base-fence.plugin.ts`, for an embed `embed.plugin.ts`); the reading view puts a base component in its place
 (`features/bases/base-blocks.ts`) and destroys it before the note is rendered again (the live preview
 destroys it with its widget). The Rust core (`src-tauri/src/bases/`) parses the YAML
-and answers the view from the [vault index](architecture.md), sorted, grouped and limited, with the
+and answers the view from the [vault index](architecture.md) (every file is in its `files` table, so
+no other file is read), sorted, grouped and limited, with the
 cover of each card resolved; the frontend only renders the result. Only the answer of the newest query is shown.
 
 An edited cell goes to `NoteEditService` (`core/file/note-edit.service.ts`), which changes the

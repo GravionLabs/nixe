@@ -88,7 +88,7 @@
             </article>
           }
         } @empty {
-          <p class="message">No notes</p>
+          <p class="message">No files</p>
         }
       </div>
     </div>
@@ -104,7 +104,7 @@
         [sortOrder]="sortOrder()"
         (lazyLoad)="sortBy($event)"
         [ariaLabel]="name()"
-        emptyMessage="No notes"
+        emptyMessage="No files"
       >
         <ng-template hxTableBody let-row>
           @if (row.group; as group) {

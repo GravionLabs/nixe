@@ -190,11 +190,15 @@ pub struct NoteLink {
     pub embed: bool,
 }
 
-/// A note with everything the bases filter and show.
+/// A file of the vault with everything the bases filter and show. A file that is no indexed note
+/// (an attachment, a `.base` file) has its file data and backlinks, and no properties, tags or links.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct NoteFile {
     pub path: String,
+    /// The name without its extension.
     pub title: String,
+    /// An indexed Markdown note; false for any other file.
+    pub note: bool,
     pub size: u64,
     pub ctime_ns: i64,
     pub mtime_ns: i64,
@@ -210,37 +214,60 @@ pub struct NoteFile {
 /// What a base is answered from.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct BaseNotes {
-    /// Every note, sorted by path.
+    /// Every file of the vault but the hidden ones, notes and other files, sorted by path: the
+    /// rows of a base.
     pub notes: Vec<NoteFile>,
     /// The path of every file of the vault, sorted.
     pub files: Vec<String>,
 }
 
-/// Every note with its file data, properties, tags and links.
+/// A file in a folder whose name starts with a dot, or one whose own name does.
+fn is_hidden(path: &str) -> bool {
+    path.split('/').any(|part| part.starts_with('.'))
+}
+
+/// The name of the file at `path` without its extension.
+fn stem(path: &str) -> &str {
+    let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
+    name.rsplit_once('.').map_or(name, |(stem, _)| stem)
+}
+
+/// Every file of the vault but the hidden ones, with its file data; the notes also with their
+/// properties, tags and links.
 pub fn base_notes(conn: &Connection) -> rusqlite::Result<BaseNotes> {
     // One transaction, so every statement sees the same state of the index.
     let tx = conn.unchecked_transaction()?;
-    let files = tx
-        .prepare("SELECT path FROM files ORDER BY path")?
-        .query_map([], |r| r.get(0))?
-        .collect::<Result<_, _>>()?;
-
+    let mut files = Vec::new();
     let mut notes: Vec<NoteFile> = Vec::new();
-    // Row id and path of a note to its position in `notes`.
+    // Row id of a note and path of a file to its position in `notes`.
     let mut by_id: HashMap<i64, usize> = HashMap::new();
     let mut by_path: HashMap<String, usize> = HashMap::new();
+    // Row id of a hidden note to its path.
+    let mut hidden_notes: HashMap<i64, String> = HashMap::new();
     let mut stmt = tx.prepare(
-        "SELECT n.id, n.path, n.title, f.size, f.ctime_ns, f.mtime_ns
-         FROM notes n JOIN files f ON f.path = n.path ORDER BY n.path",
+        "SELECT f.path, n.id, n.title, f.size, f.ctime_ns, f.mtime_ns
+         FROM files f LEFT JOIN notes n ON n.path = f.path ORDER BY f.path",
     )?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
-        let path: String = row.get(1)?;
-        by_id.insert(row.get(0)?, notes.len());
+        let path: String = row.get(0)?;
+        files.push(path.clone());
+        let id: Option<i64> = row.get(1)?;
+        if is_hidden(&path) {
+            if let Some(id) = id {
+                hidden_notes.insert(id, path);
+            }
+            continue;
+        }
+        let title: Option<String> = row.get(2)?;
+        if let Some(id) = id {
+            by_id.insert(id, notes.len());
+        }
         by_path.insert(path.clone(), notes.len());
         notes.push(NoteFile {
+            title: title.unwrap_or_else(|| stem(&path).to_string()),
+            note: id.is_some(),
             path,
-            title: row.get(2)?,
             size: row.get::<_, i64>(3)? as u64,
             ctime_ns: row.get(4)?,
             mtime_ns: row.get(5)?,
@@ -272,8 +299,13 @@ pub fn base_notes(conn: &Connection) -> rusqlite::Result<BaseNotes> {
     let mut stmt = tx.prepare("SELECT source_id, target, resolved, kind FROM links ORDER BY id")?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
-        let Some(&source) = by_id.get(&row.get(0)?) else {
-            continue;
+        let id: i64 = row.get(0)?;
+        let source = by_id.get(&id).copied();
+        // A hidden note is no row, but its links are backlinks of the files it links to.
+        let from = match (source, hidden_notes.get(&id)) {
+            (Some(i), _) => notes[i].path.clone(),
+            (None, Some(path)) => path.clone(),
+            (None, None) => continue,
         };
         let link = NoteLink {
             target: row.get(1)?,
@@ -281,12 +313,13 @@ pub fn base_notes(conn: &Connection) -> rusqlite::Result<BaseNotes> {
             embed: row.get::<_, String>(3)? == "embed",
         };
         if let Some(&target) = link.resolved.as_ref().and_then(|p| by_path.get(p)) {
-            if target != source {
-                let from = notes[source].path.clone();
+            if notes[target].path != from {
                 notes[target].backlinks.push(from);
             }
         }
-        notes[source].links.push(link);
+        if let Some(i) = source {
+            notes[i].links.push(link);
+        }
     }
     for note in &mut notes {
         note.backlinks.sort();
@@ -298,10 +331,9 @@ pub fn base_notes(conn: &Connection) -> rusqlite::Result<BaseNotes> {
 /// A file that is no indexed note, like a `.base` file, with what the index knows of it: its
 /// data and the notes that link to or embed it. An unknown file has its path alone.
 pub fn base_file(conn: &Connection, path: &str) -> rusqlite::Result<NoteFile> {
-    let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
     let mut file = NoteFile {
         path: path.to_string(),
-        title: name.rsplit_once('.').map_or(name, |(stem, _)| stem).into(),
+        title: stem(path).into(),
         ..NoteFile::default()
     };
     let data = conn

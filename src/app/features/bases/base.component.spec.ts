@@ -12,10 +12,10 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(), openPath: vi.fn() }));
 
 import { invoke } from "@tauri-apps/api/core";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 import type { BaseResult, BaseSort, BaseView, IndexStatus } from "../../core/file/backend";
 import { IndexService } from "../../core/index/index.service";
 import { SettingsService } from "../../core/settings/settings.service";
@@ -38,6 +38,7 @@ const table = (name: string, unsupported: string[] = []): BaseResult => ({
   rows: [
     {
       path: `sub/${name}.md`,
+      note: true,
       cover: null,
       cells: [
         { type: "text", value: name },
@@ -48,6 +49,7 @@ const table = (name: string, unsupported: string[] = []): BaseResult => ({
     },
     {
       path: "Empty.md",
+      note: true,
       cover: null,
       cells: [
         { type: "text", value: "Empty" },
@@ -96,6 +98,8 @@ function render(previewTabs = true) {
     notice: signal<string | null>(null),
     openPreview: vi.fn().mockResolvedValue(undefined),
     openInNewTab: vi.fn().mockResolvedValue(undefined),
+    openBase: vi.fn(),
+    openEpub: vi.fn().mockResolvedValue(undefined),
     tabsOf: vi.fn().mockReturnValue([]),
   };
   TestBed.resetTestingModule();
@@ -196,6 +200,32 @@ describe("BaseComponent", () => {
     await new Promise((resolve) => setTimeout(resolve));
     expect(off.tabs.openInNewTab).toHaveBeenCalledWith("/vault/sub/Dune.md");
     expect(off.tabs.notice()).toBe("gone");
+  });
+
+  it("opens a file that is no note as the file tree does, and any other file in its app", async () => {
+    const files = ["Shelf.base", "books/Dune.epub", "art/photo.png"];
+    fakeBackend(async () => ({
+      ...table("Dune"),
+      columns: [{ id: "file.name", label: "file.name" }],
+      rows: files.map((path) => ({
+        path,
+        note: false,
+        cover: null,
+        cells: [{ type: "text", value: path.split("/").pop()! }],
+      })),
+    }));
+    const view = render();
+    await view.settle();
+
+    expect(view.cells()).toEqual([["Shelf.base"], ["Dune.epub"], ["photo.png"]]);
+    const links = view.el.querySelectorAll<HTMLButtonElement>("button.note-link");
+    expect([...links].map((b) => b.title)).toEqual(files);
+    for (const link of links) link.click();
+    await view.settle();
+    expect(view.tabs.openBase).toHaveBeenCalledWith("/vault/Shelf.base");
+    expect(view.tabs.openEpub).toHaveBeenCalledWith("/vault/books/Dune.epub");
+    expect(openPath).toHaveBeenCalledWith("/vault/art/photo.png");
+    expect(view.tabs.openPreview).not.toHaveBeenCalled();
   });
 
   it("does not list the vault's notes for a base outside the vault", async () => {
@@ -316,6 +346,7 @@ describe("BaseComponent formula cells", () => {
     rows: [
       {
         path: "Row.md",
+        note: true,
         cells: [
           { type: "error", value: "unknown formula `x`" },
           link("Emma", "books/Emma.md"),
@@ -545,6 +576,7 @@ describe("BaseComponent cards", () => {
       { path: "None.md", cover: null },
     ].map(({ path, cover }) => ({
       path,
+      note: true,
       cover: cover as BaseResult["rows"][number]["cover"],
       cells: [
         { type: "text", value: path },
@@ -648,7 +680,7 @@ describe("BaseComponent cards", () => {
     view.index.revision.set(1);
     await view.settle();
     expect(view.cards()).toHaveLength(0);
-    expect(text(view.el.querySelector(".cards")!)).toBe("No notes");
+    expect(text(view.el.querySelector(".cards")!)).toBe("No files");
   });
 });
 
@@ -673,6 +705,7 @@ describe("BaseComponent editing", () => {
     rows: [
       {
         path: "sub/Dune.md",
+        note: true,
         cover: null,
         cells: [
           { type: "text", value: "Dune" },
@@ -748,6 +781,17 @@ Body
     expect(view.cell(0).querySelector("app-base-cell")).toBeNull();
     expect(view.cell(8).querySelector("app-base-cell, input, button")).toBeNull();
     expect(view.el.querySelectorAll("app-base-cell").length).toBe(7);
+  });
+
+  it("never edits the cells of a file that is no note", async () => {
+    const view = await shown();
+    const attachment = { ...result().rows[0]!, path: "art/photo.png", note: false };
+    fakeBackend(async () => ({ ...result(), rows: [attachment] }));
+    view.index.revision.set(1);
+    await view.settle();
+    expect(view.el.querySelectorAll("tbody tr").length).toBe(1);
+    expect(view.el.querySelectorAll("app-base-cell").length).toBe(0);
+    expect(view.cell(1).textContent!.trim()).toBe("Old");
   });
 
   it.each([

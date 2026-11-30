@@ -128,7 +128,7 @@ impl Cards {
         files: &[String],
     ) -> Option<BaseCover> {
         let value = match self.image.as_ref()? {
-            Source::FileName => Value::Text(context.note.title.clone()),
+            Source::FileName => Value::Text(super::shown_name(context.note)),
             Source::File(field) => context.field(*field),
             Source::Note(name) => context
                 .property(name)
