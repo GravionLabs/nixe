@@ -391,3 +391,198 @@ async fn clip_link_refuses_a_folder_outside_the_links_folder() {
         .unwrap_err();
     assert!(err.contains("http"), "{err}");
 }
+
+/// Every file and folder below `dir`, vault-relative, sorted.
+fn tree(dir: &Path) -> Vec<String> {
+    fn walk(base: &Path, dir: &Path, out: &mut Vec<String>) {
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            out.push(
+                path.strip_prefix(base)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/"),
+            );
+            if entry.file_type().unwrap().is_dir() {
+                walk(base, &path, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(dir, dir, &mut out);
+    out.sort();
+    out
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn create_note_exists_only_with_the_flag() {
+    let (_off, without, _) = start_clip("write-off", &["--allow-clip"]).await;
+    let tools = without.list_all_tools().await.unwrap();
+    assert!(tools.iter().all(|t| t.name != "create_note"));
+    assert_eq!(tools.len(), 8);
+    let err = call(&without, "create_note", json!({"title": "Nope"}))
+        .await
+        .unwrap_err();
+    assert!(!err.is_empty());
+
+    let (_on, with, vault) = start_clip("write-on", &["--allow-write"]).await;
+    let tools = with.list_all_tools().await.unwrap();
+    let mut names: Vec<String> = tools.iter().map(|t| t.name.to_string()).collect();
+    names.sort();
+    assert_eq!(names.len(), 8, "{names:?}");
+    assert!(!names.contains(&"clip_link".to_string()), "{names:?}");
+    let tool = tools.iter().find(|t| t.name == "create_note").unwrap();
+    let ann = tool.annotations.as_ref().unwrap();
+    assert_eq!(ann.read_only_hint, Some(false));
+    assert_eq!(ann.destructive_hint, Some(false));
+    assert_eq!(ann.idempotent_hint, Some(false));
+    assert!(!vault.join("Nope.md").exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn create_note_uses_the_new_note_folder_a_folder_and_a_template() {
+    let (_base, client, vault) = start_clip("write-new", &["--allow-write"]).await;
+    std::fs::create_dir_all(vault.join(".obsidian")).unwrap();
+    std::fs::write(
+        vault.join(".obsidian/app.json"),
+        r#"{"newFileLocation": "folder", "newFileFolderPath": "Inbox"}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        vault.join(".obsidian/templates.json"),
+        r#"{"folder": "Templates"}"#,
+    )
+    .unwrap();
+    std::fs::create_dir_all(vault.join("Templates")).unwrap();
+    std::fs::write(vault.join("Templates/Meeting.md"), "# {{title}}\n").unwrap();
+
+    let made = call(
+        &client,
+        "create_note",
+        json!({"title": "Capybara", "content": "Wombatfacts here"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(made, json!({"path": "Inbox/Capybara.md", "created": true}));
+    assert_eq!(
+        std::fs::read_to_string(vault.join("Inbox/Capybara.md")).unwrap(),
+        "Wombatfacts here"
+    );
+
+    let made = call(
+        &client,
+        "create_note",
+        json!({"title": "Deep", "folder": "Projects/new"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(made["path"], "Projects/new/Deep.md");
+    assert_eq!(
+        std::fs::read_to_string(vault.join("Projects/new/Deep.md")).unwrap(),
+        ""
+    );
+
+    let made = call(
+        &client,
+        "create_note",
+        json!({"title": "Standup", "folder": "Meetings", "template": "Meeting", "content": "- item"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(made["path"], "Meetings/Standup.md");
+    assert_eq!(
+        std::fs::read_to_string(vault.join("Meetings/Standup.md")).unwrap(),
+        "# Standup\n- item\n"
+    );
+
+    // The same session finds the new note.
+    let hits = call(&client, "search", json!({"query": "Wombatfacts"}))
+        .await
+        .unwrap();
+    assert!(hits
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|h| h["path"] == "Inbox/Capybara.md"));
+
+    let err = call(
+        &client,
+        "create_note",
+        json!({"title": "X", "template": "../Plain"}),
+    )
+    .await
+    .unwrap_err();
+    assert!(err.contains("outside"), "{err}");
+    let err = call(
+        &client,
+        "create_note",
+        json!({"title": "X", "template": "Plain"}),
+    )
+    .await
+    .unwrap_err();
+    assert!(err.contains("no such template"), "{err}");
+    let err = call(
+        &client,
+        "create_note",
+        json!({"title": "X", "template": "Inbox/Capybara"}),
+    )
+    .await
+    .unwrap_err();
+    assert!(err.contains("outside the template folder"), "{err}");
+    assert!(!vault.join("Inbox/X.md").exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn create_note_never_replaces_a_note() {
+    let (_base, client, vault) = start_clip("write-exists", &["--allow-write"]).await;
+    let before = std::fs::read(vault.join("Plain.md")).unwrap();
+    let err = call(
+        &client,
+        "create_note",
+        json!({"title": "Plain", "content": "other"}),
+    )
+    .await
+    .unwrap_err();
+    assert!(err.contains("Plain.md") && err.contains("exists"), "{err}");
+    assert!(!err.contains(&*vault.to_string_lossy()), "{err}");
+    assert_eq!(std::fs::read(vault.join("Plain.md")).unwrap(), before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn create_note_refuses_folders_outside_the_vault_and_hidden_ones() {
+    let (base, client, vault) = start_clip("write-refuse", &["--allow-write"]).await;
+    let outside = base.join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::create_dir_all(vault.join(".git")).unwrap();
+    let mut folders = vec![
+        "../x",
+        "/abs",
+        "C:\\x",
+        ".git",
+        ".nixe",
+        ".agents/scripts",
+        "a/.hidden",
+    ];
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&outside, vault.join("escape")).unwrap();
+        folders.push("escape");
+        folders.push("escape/deeper");
+    }
+    let before = tree(&vault);
+    for folder in folders {
+        let err = call(
+            &client,
+            "create_note",
+            json!({"title": "Planted", "folder": folder, "content": "x"}),
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            err.contains("outside the vault") || err.contains("hidden"),
+            "{folder}: {err}"
+        );
+    }
+    assert_eq!(tree(&vault), before);
+    assert_eq!(tree(&outside), Vec::<String>::new());
+}
