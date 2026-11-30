@@ -95,11 +95,10 @@
       variant="text"
       severity="secondary"
       size="small"
-      [hx-tooltip]="startRefusal(script) ?? 'Run the script ' + script.name"
       [attr.aria-label]="'Script: ' + script.name"
       (click)="scripts.start(script.file)"
     >
-      <span class="label">{{ script.name }}</span>
+      <span class="label" [hx-tooltip]="script.name" hxTooltipWhenTruncated>{{ script.name }}</span>
     </button>
   }
   <div slot="end" class="modes" role="group" aria-label="View mode">

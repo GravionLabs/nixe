@@ -3,7 +3,9 @@ import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { HxTooltip } from "@gravionlabs/helix-ui";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -197,6 +199,15 @@ describe("ToolbarComponent view mode", () => {
 });
 
 describe("ToolbarComponent scripts", () => {
+  it("tooltips only the cut-off name, not the labelled button", () => {
+    const { fixture } = render({ path: "/n.md", editing: true, pinned: [script()] });
+    const button = fixture.debugElement.query(By.css("button.script"));
+    expect(button.injector.get(HxTooltip, null)).toBeNull();
+    const tip = fixture.debugElement.query(By.css("button.script .label")).injector.get(HxTooltip);
+    expect(tip.text()).toBe("summarize");
+    expect(tip.whenTruncated()).toBe(true);
+  });
+
   it("has a button per pinned script that starts it", () => {
     const { el, start } = render({ path: "/n.md", editing: true, pinned: [script()] });
     const button = el.querySelector<HTMLButtonElement>("button.script")!;

@@ -39,15 +39,14 @@
         <legend>Grants</legend>
         <p>These tools stay off until you grant them. Without them the script does not run.</p>
         @for (grant of grants(); track grant.tool) {
-          <label class="grant">
+          <hx-field class="grant" [label]="grant.tool">
             <input
               type="checkbox"
               hx-switch
               [checked]="grant.on"
               (change)="toggle(grant.tool, $any($event.target).checked)"
             />
-            <code>{{ grant.tool }}</code>
-          </label>
+          </hx-field>
         }
       </fieldset>
     }

@@ -172,6 +172,9 @@ describe("StatusBarComponent", () => {
     const item = el.querySelector<HTMLElement>(".script-run")!;
     expect(item.textContent).toContain("summarize");
     expect(item.textContent).toContain("Stop");
+    expect(
+      fixture.debugElement.query(By.css(".script-run")).injector.get(HxTooltip, null),
+    ).toBeNull();
     item.querySelector("button")!.click();
     expect(stop).toHaveBeenCalledWith(".agents/scripts/summarize.md");
     running.set([]);

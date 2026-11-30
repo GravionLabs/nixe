@@ -63,6 +63,15 @@ describe("ScriptTrustDialogComponent", () => {
     expect(answer).toHaveBeenCalledWith([]);
   });
 
+  it("labels each switch with its tool through a Helix field", async () => {
+    await open();
+    expect(switches().map((s) => s.labels?.[0]?.textContent?.trim())).toEqual([
+      "Bash(git status)",
+      "WebFetch",
+    ]);
+    expect(switches().every((s) => s.closest("hx-field") !== null)).toBe(true);
+  });
+
   it("answers with the granted tools", async () => {
     const { answer } = await open();
     switches()[1]!.click();

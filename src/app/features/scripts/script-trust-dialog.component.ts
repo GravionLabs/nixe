@@ -1,5 +1,5 @@
 import { Component, computed, inject, signal } from "@angular/core";
-import { HxButton, HxDialog, HxMessage, HxSwitch } from "@gravionlabs/helix-ui";
+import { HxButton, HxDialog, HxField, HxMessage, HxSwitch } from "@gravionlabs/helix-ui";
 
 import { ScriptsService } from "../../core/scripts/scripts.service";
 
@@ -11,7 +11,7 @@ import { ScriptsService } from "../../core/scripts/scripts.service";
   selector: "app-script-trust-dialog",
   templateUrl: "./script-trust-dialog.component.html",
   styleUrl: "./script-trust-dialog.component.css",
-  imports: [HxButton, HxDialog, HxMessage, HxSwitch],
+  imports: [HxButton, HxDialog, HxField, HxMessage, HxSwitch],
 })
 export class ScriptTrustDialogComponent {
   private readonly scripts = inject(ScriptsService);
