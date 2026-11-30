@@ -1,5 +1,6 @@
-//! The write tools of `nixe mcp`, offered only with `--allow-write`: `create_note` (#789) and
-//! `append_note` (#790). Every write goes through the guard of this module and through `Target`:
+//! The write tools of `nixe mcp`, offered only with `--allow-write`: `create_note` (#789),
+//! `append_note` (#790) and `set_property` (#791). Every write goes through the guard of this
+//! module and through `Target`:
 //! vault-relative note paths only, nothing outside the vault root (symlinks resolved), no path
 //! component that starts with `.` (Git internals, vault configuration, agent scripts and
 //! settings), and nothing above `write::MAX_BYTES`. Creating never replaces a file; an existing
@@ -12,10 +13,12 @@ use chrono::{DateTime, FixedOffset};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::{schemars, tool, tool_router};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::cli::CliError;
 use crate::index::scan;
 use crate::mcp::{refuse_outside, VaultServer};
+use crate::vault::frontmatter;
 use crate::{cli_write, daily, fileops, write};
 
 /// Where a write lands. Only the working tree of the vault for now; `--review-branch` (#795)
@@ -186,6 +189,15 @@ fn append_to(target: &Target, root: &Path, rel: &str, text: &str) -> Result<(), 
     target.replace(root, rel, &old, &new)
 }
 
+/// Sets one frontmatter property of the existing note `rel`.
+fn set_in(target: &Target, root: &Path, rel: &str, key: &str, value: &Value) -> Result<(), String> {
+    let old = target
+        .read(root, rel)?
+        .ok_or_else(|| format!("{rel}: no such note (create it with create_note)"))?;
+    let new = frontmatter::set_property(&old, key, value).map_err(|e| format!("{rel}: {e}"))?;
+    target.replace(root, rel, &old, &new)
+}
+
 /// Appends `text` to the daily note of `now`, creating it from its template when it is missing.
 fn append_daily(
     target: &Target,
@@ -309,7 +321,39 @@ struct AppendArgs {
     vault: Option<String>,
 }
 
-/// The result of a write tool: the note and whether this call created it.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+struct SetPropertyArgs {
+    /// Vault-relative path (with or without `.md`) or unique name of an existing note.
+    note: String,
+    /// The top-level frontmatter key; no `:`, no line break, no leading space.
+    key: String,
+    /// The new value: a string, a number, a boolean or a list of strings.
+    #[schemars(schema_with = "property_value_schema")]
+    value: Value,
+    /// Name of the vault, when the server covers several.
+    vault: Option<String>,
+}
+
+fn property_value_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "anyOf": [
+            {"type": "string"},
+            {"type": "number"},
+            {"type": "boolean"},
+            {"type": "array", "items": {"type": "string"}}
+        ]
+    })
+}
+
+/// The result of `set_property`.
+#[derive(Debug, Serialize)]
+struct PropertySet {
+    path: String,
+    key: String,
+    value: Value,
+}
+
+/// The result of `create_note` and `append_note`: the note and whether this call created it.
 #[derive(Debug, Serialize)]
 struct Written {
     path: String,
@@ -418,6 +462,32 @@ impl VaultServer {
         // The next search sees the text.
         scan(&mut conn, &root.path, |_| {}).map_err(|e| format!("index: {e}"))?;
         serde_json::to_string_pretty(&written).map_err(|e| e.to_string())
+    }
+
+    #[tool(
+        description = "Sets one frontmatter property of an existing note and returns {path, key, value}. `value` is a string, a number, a boolean or a list of strings. Only that entry changes: it is replaced, or added when missing (a note without frontmatter gets one). Frontmatter that is not a valid YAML mapping, or that holds the key twice, is an error. Hidden folders (starting with `.`) and paths outside the vault are refused.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true
+        )
+    )]
+    fn set_property(&self, Parameters(a): Parameters<SetPropertyArgs>) -> Result<String, String> {
+        let root = self.pick(a.vault.as_deref())?;
+        let canonical = fileops::canonical_root(&root.path)?;
+        // Held to the end: two writes of this server do not run into each other.
+        let mut conn = root.conn.lock().map_err(|_| "index is unavailable")?;
+        scan(&mut conn, &root.path, |_| {}).map_err(|e| format!("index: {e}"))?;
+        let path = VaultServer::note(&conn, &a.note)?;
+        set_in(&Target::WorkingTree, &canonical, &path, &a.key, &a.value)?;
+        // The next query sees the value.
+        scan(&mut conn, &root.path, |_| {}).map_err(|e| format!("index: {e}"))?;
+        serde_json::to_string_pretty(&PropertySet {
+            path,
+            key: a.key,
+            value: a.value,
+        })
+        .map_err(|e| e.to_string())
     }
 }
 
@@ -568,6 +638,22 @@ mod tests {
         );
         assert!(append_to(&Target::WorkingTree, &dir, "Missing.md", "x").is_err());
         assert!(!dir.join("Missing.md").exists());
+    }
+
+    #[test]
+    fn set_property_changes_an_existing_note_only() {
+        let dir = TestDir::new("nixe-mcp-write-property-");
+        fs::write(dir.join("A.md"), "text\n").unwrap();
+        let done = Value::from("done");
+        set_in(&Target::WorkingTree, &dir, "A.md", "status", &done).unwrap();
+        assert_eq!(
+            fs::read_to_string(dir.join("A.md")).unwrap(),
+            "---\nstatus: done\n---\ntext\n"
+        );
+        let big = Value::from("x".repeat(write::MAX_BYTES));
+        assert!(set_in(&Target::WorkingTree, &dir, "A.md", "k", &big).is_err());
+        assert!(set_in(&Target::WorkingTree, &dir, "B.md", "k", &done).is_err());
+        assert!(!dir.join("B.md").exists());
     }
 
     #[test]
