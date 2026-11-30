@@ -429,7 +429,7 @@ async fn create_note_exists_only_with_the_flag() {
     let tools = with.list_all_tools().await.unwrap();
     let mut names: Vec<String> = tools.iter().map(|t| t.name.to_string()).collect();
     names.sort();
-    assert_eq!(names.len(), 9, "{names:?}");
+    assert_eq!(names.len(), 10, "{names:?}");
     assert!(!names.contains(&"clip_link".to_string()), "{names:?}");
     let tool = tools.iter().find(|t| t.name == "create_note").unwrap();
     let ann = tool.annotations.as_ref().unwrap();
@@ -735,4 +735,107 @@ async fn append_note_creates_the_daily_note_from_its_template() {
         .unwrap()
         .iter()
         .any(|h| h["path"] == "Journal/today.md"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn set_property_exists_only_with_the_flag() {
+    let (_off, without, vault) = start_clip("property-off", &["--allow-clip"]).await;
+    let tools = without.list_all_tools().await.unwrap();
+    assert!(tools.iter().all(|t| t.name != "set_property"));
+    let args = json!({"note": "Plain", "key": "status", "value": "done"});
+    let err = call(&without, "set_property", args).await.unwrap_err();
+    assert!(!err.is_empty());
+    assert_eq!(std::fs::read(vault.join("Plain.md")).unwrap(), b"plain");
+
+    let (_on, with, _) = start_clip("property-on", &["--allow-write"]).await;
+    let tools = with.list_all_tools().await.unwrap();
+    let tool = tools.iter().find(|t| t.name == "set_property").unwrap();
+    let ann = tool.annotations.as_ref().unwrap();
+    assert_eq!(ann.read_only_hint, Some(false));
+    assert_eq!(ann.destructive_hint, Some(false));
+    assert_eq!(ann.idempotent_hint, Some(true));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn set_property_is_seen_by_notes_by_property() {
+    let fixture = vault().join("Frontmatter.md");
+    let (_base, client, vault) = start_clip("property-set", &["--allow-write"]).await;
+    let copy = vault.join("Frontmatter.md");
+    std::fs::copy(fixture, &copy).unwrap();
+    let before = std::fs::read_to_string(&copy).unwrap();
+
+    let made = call(
+        &client,
+        "set_property",
+        json!({"note": "Frontmatter", "key": "status", "value": "done"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        made,
+        json!({"path": "Frontmatter.md", "key": "status", "value": "done"})
+    );
+    let found = call(
+        &client,
+        "notes_by_property",
+        json!({"key": "status", "value": "done"}),
+    )
+    .await
+    .unwrap();
+    assert!(found
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|n| n["path"] == "Frontmatter.md"));
+    // Only one line was added.
+    let after = std::fs::read_to_string(&copy).unwrap();
+    assert_eq!(after.replacen("status: done\n", "", 1), before);
+
+    for value in [json!(7), json!(true), json!(["a", "b"])] {
+        let made = call(
+            &client,
+            "set_property",
+            json!({"note": "Frontmatter.md", "key": "status", "value": value}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(made["value"], value);
+        let found = call(&client, "notes_by_property", json!({"key": "status"}))
+            .await
+            .unwrap();
+        assert_eq!(found[0]["value"], value);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn set_property_refuses_bad_calls_and_writes_nothing() {
+    let (_base, client, vault) = start_clip("property-refuse", &["--allow-write"]).await;
+    std::fs::create_dir_all(vault.join(".nixe")).unwrap();
+    std::fs::write(vault.join(".nixe/Hidden.md"), "hidden").unwrap();
+    std::fs::write(vault.join("Broken.md"), "---\na: [\n---\n").unwrap();
+    let before = tree(&vault);
+    let bad = [
+        json!({"note": "Plain", "key": "k", "value": {"a": 1}}),
+        json!({"note": "Plain", "key": "k", "value": null}),
+        json!({"note": "Plain", "key": "k", "value": [1]}),
+        json!({"note": "Plain", "key": "k"}),
+        json!({"note": "Plain", "key": "a:b", "value": "x"}),
+        json!({"note": "Missing", "key": "k", "value": "x"}),
+        json!({"note": ".nixe/Hidden", "key": "k", "value": "x"}),
+        json!({"note": ".nixe/Hidden.md", "key": "k", "value": "x"}),
+        json!({"note": "../x", "key": "k", "value": "x"}),
+        json!({"note": "Broken", "key": "k", "value": "x"}),
+    ];
+    for args in bad {
+        let err = call(&client, "set_property", args.clone()).await;
+        assert!(err.is_err(), "{args}: {err:?}");
+    }
+    assert_eq!(tree(&vault), before);
+    for (file, text) in [
+        ("Plain.md", "plain"),
+        (".nixe/Hidden.md", "hidden"),
+        ("Broken.md", "---\na: [\n---\n"),
+    ] {
+        assert_eq!(std::fs::read_to_string(vault.join(file)).unwrap(), text);
+    }
 }
