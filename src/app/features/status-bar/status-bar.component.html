@@ -60,6 +60,20 @@
       </ng-container>
     }
 
+    @for (run of scripts.running(); track run.id) {
+      <hx-status-item
+        slot="end"
+        kind="button"
+        class="script-run"
+        [ariaLabel]="'Stop the script ' + run.name"
+        hx-tooltip="The script is running; click to stop it"
+        (click)="scripts.stop(run.file)"
+      >
+        <span class="script-name">Running {{ run.name }}</span>
+        <span class="script-stop">■ Stop</span>
+      </hx-status-item>
+    }
+
     @if (links.state() === "ready") {
       <hx-status-item
         slot="end"

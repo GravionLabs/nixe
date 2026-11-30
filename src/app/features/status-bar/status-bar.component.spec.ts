@@ -22,6 +22,7 @@ import { ChangesService } from "../../core/git/changes.service";
 import { GitService } from "../../core/git/git.service";
 import { ReviewService } from "../../core/git/review.service";
 import { ShortcutService } from "../../core/commands/shortcut.service";
+import { ScriptsService } from "../../core/scripts/scripts.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { ShellService } from "../../core/shell/shell.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
@@ -41,6 +42,7 @@ interface Options {
   mode?: "live" | "source" | "reading";
   path?: string | null;
   terminal?: { available: boolean; open: boolean };
+  scripts?: string[];
 }
 
 function render(o: Options = {}) {
@@ -53,6 +55,10 @@ function render(o: Options = {}) {
     relaunch: vi.fn(async () => {}),
   } satisfies HxUpdateBackend;
   const execute = vi.fn();
+  const stop = vi.fn();
+  const running = signal(
+    (o.scripts ?? []).map((name, id) => ({ id, name, file: `.agents/scripts/${name}.md` })),
+  );
   const zoom = signal(o.zoom ?? 100);
   const showPanelTab = vi.fn();
   const backlinks = signal(
@@ -63,6 +69,7 @@ function render(o: Options = {}) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
+      { provide: ScriptsService, useValue: { running, stop } },
       {
         provide: GitService,
         useValue: {
@@ -134,6 +141,8 @@ function render(o: Options = {}) {
     execute,
     zoom,
     fixture,
+    stop,
+    running,
     text: () => el.textContent ?? "",
   };
 }
@@ -156,6 +165,18 @@ const KEYS: Record<string, string[]> = {
 describe("StatusBarComponent", () => {
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+  });
+
+  it("shows a running script and stops it", () => {
+    const { el, stop, running, fixture } = render({ scripts: ["summarize"] });
+    const item = el.querySelector<HTMLElement>(".script-run")!;
+    expect(item.textContent).toContain("summarize");
+    expect(item.textContent).toContain("Stop");
+    item.querySelector("button")!.click();
+    expect(stop).toHaveBeenCalledWith(".agents/scripts/summarize.md");
+    running.set([]);
+    fixture.detectChanges();
+    expect(el.querySelector(".script-run")).toBeNull();
   });
 
   it("shows branch, changed files and ahead/behind", () => {

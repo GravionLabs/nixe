@@ -31,7 +31,12 @@
       <li
         role="option"
         [attr.aria-label]="
-          item.kind === 'command' ? item.command.title + ', ' + item.command.group : null
+          item.kind === 'command'
+            ? item.command.title +
+              ', ' +
+              item.command.group +
+              (item.command.detail ? ', ' + item.command.detail : '')
+            : null
         "
         [attr.aria-selected]="i === palette.selected()"
         [class.selected]="i === palette.selected()"
@@ -79,6 +84,9 @@
               (click)="run(item)"
             >
               <span class="name">{{ item.command.title }}</span>
+              @if (item.command.detail) {
+                <span class="detail" [title]="item.command.detail">{{ item.command.detail }}</span>
+              }
               @if (shortcuts.keys(item.command.id); as keys) {
                 @if (keys.length) {
                   <hx-kbd class="shortcut" [keys]="keys" size="sm" />

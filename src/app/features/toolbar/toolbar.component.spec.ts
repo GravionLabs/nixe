@@ -13,6 +13,8 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 import { CommandRegistry } from "../../core/commands/command-registry";
 import { EditorService } from "../../core/editor/editor.service";
 import { DocumentService } from "../../core/file/document.service";
+import { ScriptsService } from "../../core/scripts/scripts.service";
+import { script } from "../../core/scripts/scripts.testing";
 import { ShellService } from "../../core/shell/shell.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
 import { ShortcutService } from "../../core/commands/shortcut.service";
@@ -28,7 +30,9 @@ function render(opts: {
   vault?: boolean;
   mode?: "live" | "source" | "reading";
   terminal?: boolean;
+  pinned?: ReturnType<typeof script>[];
 }) {
+  const start = vi.fn();
   const execute = vi.fn().mockReturnValue(true);
   const back = vi.fn();
   const forward = vi.fn();
@@ -44,6 +48,7 @@ function render(opts: {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
+      { provide: ScriptsService, useValue: { pinned: signal(opts.pinned ?? []), start } },
       { provide: CommandRegistry, useValue: { execute } },
       {
         provide: TerminalService,
@@ -114,6 +119,7 @@ function render(opts: {
     rename,
     terminalAvailable,
     terminalOpen,
+    start,
   };
 }
 
@@ -187,6 +193,21 @@ describe("ToolbarComponent view mode", () => {
   it("keeps the properties button disabled without a note", () => {
     const { el } = render({ path: null, editing: false });
     expect(el.querySelector<HTMLButtonElement>("button.props")!.disabled).toBe(true);
+  });
+});
+
+describe("ToolbarComponent scripts", () => {
+  it("has a button per pinned script that starts it", () => {
+    const { el, start } = render({ path: "/n.md", editing: true, pinned: [script()] });
+    const button = el.querySelector<HTMLButtonElement>("button.script")!;
+    expect(button.getAttribute("aria-label")).toBe("Script: summarize");
+    button.click();
+    expect(start).toHaveBeenCalledWith(".agents/scripts/summarize.md");
+  });
+
+  it("has none without a pinned script", () => {
+    const { el } = render({ path: "/n.md", editing: true });
+    expect(el.querySelector("button.script")).toBeNull();
   });
 });
 

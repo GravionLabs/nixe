@@ -31,7 +31,7 @@ import {
 
 export { ZOOM_MAX, ZOOM_MIN };
 export type { ThemeMode };
-export type PanelTab = "outline" | "links" | "related" | "properties";
+export type PanelTab = "outline" | "links" | "related" | "properties" | "result";
 
 const ZOOM_STEP = 10;
 
@@ -76,17 +76,18 @@ export class SettingsService {
     return this.otherSelected() ?? "links";
   });
   /**
-   * The Related and Properties tabs share the stored `backlinksVisible` flag with Links: one is
-   * open when that flag is set and this names it. Not stored, so a restart reopens the panel on Links.
+   * The Related, Properties and script Result tabs share the stored `backlinksVisible` flag with
+   * Links: one is open when that flag is set and this names it. Not stored, so a restart reopens
+   * the panel on Links.
    */
-  private readonly otherSelected = signal<"related" | "properties" | null>(null);
+  private readonly otherSelected = signal<"related" | "properties" | "result" | null>(null);
   readonly panelOpen = computed(() => this.outlineVisible() || this.backlinksVisible());
 
   /** Opens the panel on `tab`. */
   showPanelTab(tab: PanelTab): void {
     this.outlineVisible.set(tab === "outline");
     this.backlinksVisible.set(tab !== "outline");
-    this.otherSelected.set(tab === "related" || tab === "properties" ? tab : null);
+    this.otherSelected.set(tab === "outline" || tab === "links" ? null : tab);
   }
 
   /** Opens the panel on `tab`; closes it when that tab is the open one. */
@@ -181,6 +182,9 @@ export class SettingsService {
 
   /** The user's own shortcuts by command id; a command not listed keeps its default, "" is removed. */
   readonly shortcuts = signal<Record<string, string>>(this.stored.shortcuts);
+
+  /** The agent scripts pinned to the toolbar, by vault folder (#792). */
+  readonly scriptPins = signal<Record<string, string[]>>(this.stored.scriptPins);
 
   /** The capture window (#118): its global shortcut ("" is off), the target and the inbox. */
   readonly captureShortcut = signal<string>(this.stored.captureShortcut);
@@ -277,6 +281,7 @@ export class SettingsService {
       treeHidden: this.treeHidden(),
       treeShowAll: this.treeShowAll(),
       shortcuts: this.shortcuts(),
+      scriptPins: this.scriptPins(),
       captureShortcut: this.captureShortcut(),
       captureTarget: this.captureTarget(),
       captureInbox: this.captureInbox(),
@@ -344,6 +349,7 @@ export class SettingsService {
     this.treeHidden.set(s.treeHidden);
     this.treeShowAll.set(s.treeShowAll);
     this.shortcuts.set(s.shortcuts);
+    this.scriptPins.set(s.scriptPins);
     this.captureShortcut.set(s.captureShortcut);
     this.captureTarget.set(s.captureTarget);
     this.captureInbox.set(s.captureInbox);

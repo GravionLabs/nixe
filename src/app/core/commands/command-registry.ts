@@ -9,6 +9,7 @@ export const COMMAND_GROUPS = [
   "Git",
   "Export",
   "Vault",
+  "Scripts",
   "Other",
 ] as const;
 export type CommandGroup = (typeof COMMAND_GROUPS)[number];
@@ -17,6 +18,8 @@ export interface Command {
   /** Unique id; the native menu emits it, plugins register their own. */
   id: string;
   title: string;
+  /** A second, muted text of the palette row: what the command is about, or why it cannot run. */
+  detail?: string;
   /** The palette lists the command under this heading. */
   group: CommandGroup;
   /** Display shortcut like `Mod+Shift+F` (`Mod` is ⌘ on macOS, Ctrl elsewhere). */

@@ -565,7 +565,78 @@ export interface ResolvedLink {
   path: string;
 }
 
+/** A declared input of an agent script. */
+export interface ScriptInput {
+  name: string;
+  description: string | null;
+  default: string | null;
+  required: boolean;
+}
+
+export type ScriptTarget = "show" | "file" | "append" | "replace";
+
+/** One script of `.agents/scripts/` in the open vault (#297, ADR 0011). */
+export interface ScriptInfo {
+  /** Vault-relative: `.agents/scripts/<name>.md`. */
+  file: string;
+  name: string;
+  description: string | null;
+  harness: string | null;
+  model: string | null;
+  output: ScriptTarget | null;
+  outputPath: string | null;
+  tools: string[];
+  inputs: ScriptInput[];
+  triggers: unknown;
+  prompt: string;
+  /** The frontmatter as written. */
+  frontmatter: string;
+  /** The hash of the read the other fields come from. */
+  sha256: string;
+  valid: boolean;
+  validation: string | null;
+  runnable: boolean;
+  /** Why the script cannot run. */
+  reason: string | null;
+  /** Why it cannot run whatever is granted; null when only grants (or nothing) are missing. */
+  blocked: string | null;
+  /** The tool entries that need a grant. */
+  grantTools: string[];
+  /** The prompt or the output path holds `{selection}`. */
+  usesSelection: boolean;
+  trust: "untrusted" | "trusted" | "changed";
+  grants: string[];
+}
+
+export type ScriptStatus = "ok" | "error" | "failed" | "timeout" | "cancelled" | "refused";
+
+/** The end of a script run. */
+export interface ScriptRunResult {
+  status: ScriptStatus;
+  reason: string | null;
+  text: string;
+  changedFiles: string[] | null;
+  outputError: string | null;
+  target: ScriptTarget | null;
+}
+
+/** What a run gets besides the script. */
+export interface ScriptRunArgs {
+  /** `{file}`, vault-relative. */
+  fileArg: string | null;
+  selection: string | null;
+  inputs: Record<string, string>;
+}
+
 export const backend = {
+  scriptsList: () => invoke<ScriptInfo[]>("scripts_list"),
+  /** Trusts the script only while it still has the hash the dialog showed. */
+  scriptTrust: (file: string, sha256: string, grants: string[]) =>
+    invoke<void>("script_trust", { file, sha256, grants }),
+  /** Runs a trusted script in the vault root; resolves when the run ended. */
+  scriptRun: (file: string, args: ScriptRunArgs) =>
+    invoke<ScriptRunResult>("script_run", { file, ...args }),
+  scriptStop: (file: string) => invoke<boolean>("script_stop", { file }),
   takePendingFile: () => invoke<string | null>("take_pending_file"),
   readTextFile: (path: string) => invoke<string>("read_text_file", { path }),
   /**

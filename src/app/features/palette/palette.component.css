@@ -110,3 +110,13 @@ li:not(.group, .empty):hover {
 .shortcut + .label {
   margin-left: var(--h-space-2);
 }
+
+.detail {
+  min-width: 0;
+  margin-left: var(--h-space-2);
+  overflow: hidden;
+  color: var(--h-text-muted-color);
+  font-size: var(--h-font-size-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

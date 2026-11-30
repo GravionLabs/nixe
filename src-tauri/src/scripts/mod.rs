@@ -15,7 +15,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use agent_scripts::dir::{self, Loaded};
-use agent_scripts::format::Target;
+use agent_scripts::expand;
+use agent_scripts::format::{self, Script, Target};
 use agent_scripts::harness::{self, Call};
 use agent_scripts::run::{self as runner, Host, Request, Status};
 use serde::Serialize;
@@ -70,6 +71,8 @@ pub struct ScriptInfo {
     pub triggers: serde_json::Value,
     /// The prompt (the body); empty for an invalid script.
     pub prompt: String,
+    /// The frontmatter as written, without its `---` lines; empty when the file has none.
+    pub frontmatter: String,
     /// The SHA-256 (hex) of the file bytes the other fields were read from.
     pub sha256: String,
     pub valid: bool,
@@ -78,6 +81,13 @@ pub struct ScriptInfo {
     pub runnable: bool,
     /// Why the script cannot run.
     pub reason: Option<String>,
+    /// Why the script cannot run whatever is granted; `None` when only grants (or nothing) are
+    /// missing.
+    pub blocked: Option<String>,
+    /// The tool entries that need a grant, each once, in the order of the script.
+    pub grant_tools: Vec<String>,
+    /// The prompt or the output path holds `{selection}`.
+    pub uses_selection: bool,
     pub trust: Trust,
     /// The granted tool entries; empty unless `trust` is `trusted`.
     pub grants: Vec<String>,
@@ -170,13 +180,29 @@ fn script_path(vault: &Path, file: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// Reads a script file once: its hash and what the runner makes of exactly these bytes (with the
-/// check against the other scripts of its folder).
-fn read_script(path: &Path) -> Result<(String, Loaded), String> {
+/// One read of a script file.
+struct Read {
+    sha256: String,
+    frontmatter: String,
+    loaded: Loaded,
+}
+
+/// Reads a script file once: its hash, its frontmatter and what the runner makes of exactly these
+/// bytes (with the check against the other scripts of its folder).
+fn read_script(path: &Path) -> Result<Read, String> {
     let bytes = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let sha = sha256_hex(&bytes);
+    let sha256 = sha256_hex(&bytes);
+    let frontmatter = std::str::from_utf8(&bytes)
+        .ok()
+        .and_then(|text| format::split_frontmatter(text).ok())
+        .map(|(front, _)| front.to_owned())
+        .unwrap_or_default();
     let loaded = dir::load_bytes(path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok((sha, loaded))
+    Ok(Read {
+        sha256,
+        frontmatter,
+        loaded,
+    })
 }
 
 /// The tool of an entry: the part before its `(`.
@@ -186,6 +212,24 @@ fn tool_name(entry: &str) -> &str {
 
 fn needs_grant(entry: &str) -> bool {
     !WITHOUT_GRANT.contains(&tool_name(entry))
+}
+
+/// The tool entries of `tools` that need a grant, each once.
+fn grant_tools(tools: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for entry in tools {
+        if needs_grant(entry) && !out.contains(entry) {
+            out.push(entry.clone());
+        }
+    }
+    out
+}
+
+fn uses_selection(script: &Script) -> bool {
+    [Some(&script.prompt), script.output.path.as_ref()]
+        .into_iter()
+        .flatten()
+        .any(|text| expand::placeholders(text).contains(&"selection"))
 }
 
 /// The program of a harness command as the runner resolves it: an absolute path, or a name in a
@@ -283,13 +327,23 @@ fn trust_of(store: &trust::Store, vault: &str, file: &str, sha: &str) -> (Trust,
 
 fn info(
     file: String,
-    sha256: String,
-    loaded: &Loaded,
+    read: Read,
     trust: Trust,
     grants: Vec<String>,
     host: &Host,
     path: Option<&OsStr>,
 ) -> ScriptInfo {
+    let Read {
+        sha256,
+        frontmatter,
+        loaded,
+    } = read;
+    let loaded = &loaded;
+    let grant_tools = loaded
+        .as_ref()
+        .map_or_else(|_| Vec::new(), |s| grant_tools(&s.tools));
+    // With every grant given, what is left is what no grant changes.
+    let blocked = runnable(loaded, &grant_tools, host, path).err();
     let check = runnable(loaded, &grants, host, path);
     let (runnable, reason) = match check {
         Ok(()) => (true, None),
@@ -317,7 +371,11 @@ fn info(
                 .collect(),
             triggers: serde_json::to_value(&s.triggers).unwrap_or_default(),
             prompt: s.prompt.clone(),
+            frontmatter,
             sha256,
+            blocked,
+            grant_tools,
+            uses_selection: uses_selection(s),
             valid: true,
             validation: None,
             runnable,
@@ -337,7 +395,11 @@ fn info(
             inputs: Vec::new(),
             triggers: serde_json::Value::Array(Vec::new()),
             prompt: String::new(),
+            frontmatter,
             sha256,
+            blocked,
+            grant_tools,
+            uses_selection: false,
             valid: false,
             validation: Some(validation(invalid)),
             runnable,
@@ -381,15 +443,15 @@ pub fn list(
             continue;
         };
         // One read gives the hash and what is shown, so the trust dialog shows what it trusts.
-        let (sha, loaded) = match read_script(&path_of) {
+        let read = match read_script(&path_of) {
             Ok(read) => read,
             Err(e) => {
                 log::warn!("agent scripts: {e}");
                 continue;
             }
         };
-        let (trust, grants) = trust_of(&store, &key, &rel, &sha);
-        out.push(info(rel, sha, &loaded, trust, grants, host, path));
+        let (trust, grants) = trust_of(&store, &key, &rel, &read.sha256);
+        out.push(info(rel, read, trust, grants, host, path));
     }
     Ok(out)
 }
@@ -405,7 +467,11 @@ pub fn trust(
     grants: Vec<String>,
 ) -> Result<(), String> {
     let path = script_path(vault, file)?;
-    let (sha, loaded) = read_script(&path)?;
+    let Read {
+        sha256: sha,
+        loaded,
+        ..
+    } = read_script(&path)?;
     if !sha.eq_ignore_ascii_case(sha256) {
         return Err(format!(
             "{file} changed since it was shown: read it again before trusting it"
@@ -459,7 +525,11 @@ pub fn run(
 ) -> RunResult {
     let prepared = (|| {
         let script = script_path(vault, file)?;
-        let (sha, loaded) = read_script(&script)?;
+        let Read {
+            sha256: sha,
+            loaded,
+            ..
+        } = read_script(&script)?;
         let store = trust::read(store_dir)?;
         let target = loaded.as_ref().ok().map(|s| target_name(s.output.target));
         Ok::<_, String>((script, sha, loaded, store, target))

@@ -288,6 +288,43 @@ fn a_tool_that_needs_a_grant_is_runnable_only_with_it() {
 }
 
 #[test]
+fn the_list_says_what_the_trust_dialog_and_a_start_need() {
+    let fx = Fixture::new();
+    let host = fx.host(&existing_program(&fx));
+    let granted = fx.script(
+        "granted",
+        "tools: [Read, \"Bash(git status)\", \"Bash(git status)\", WebFetch]\n",
+        "About {selection}",
+    );
+    let plain = fx.script(
+        "plain",
+        "output: { target: append, path: \"{file}\" }\n",
+        "Write {{selection}} about {file}",
+    );
+
+    let info = fx.get(&host, &granted);
+    assert_eq!(info.grant_tools, ["Bash(git status)", "WebFetch"]);
+    assert!(info.uses_selection);
+    // Only grants are missing: the script can be trusted.
+    assert!(!info.runnable);
+    assert_eq!(info.blocked, None);
+    assert!(info
+        .frontmatter
+        .starts_with("name: granted\ntools: [Read, "));
+    assert!(!info.frontmatter.contains("About"));
+
+    let info = fx.get(&host, &plain);
+    assert!(info.grant_tools.is_empty());
+    assert!(!info.uses_selection, "doubled braces are literal text");
+
+    // What no grant changes blocks the script.
+    let host = fx.host("no-such-agent");
+    let info = fx.get(&host, &granted);
+    assert_eq!(info.blocked.as_deref(), info.reason.as_deref());
+    assert!(info.blocked.unwrap().contains("no-such-agent"));
+}
+
+#[test]
 fn trust_refuses_another_hash_and_a_grant_the_script_does_not_list() {
     let fx = Fixture::new();
     let host = fx.host(&existing_program(&fx));

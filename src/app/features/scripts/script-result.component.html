@@ -1,0 +1,63 @@
+<section aria-label="Script result" aria-live="polite">
+  @if (scripts.outcome(); as outcome) {
+    <header>
+      <h2>{{ outcome.name }}</h2>
+      <span class="state">{{ labels[outcome.status] }}</span>
+    </header>
+    @if (outcome.status !== "ok" || outcome.reason) {
+      <hx-message severity="error">
+        {{ labels[outcome.status] }} ({{ outcome.status }}):
+        {{ outcome.reason ?? "no reason was given" }}
+      </hx-message>
+    }
+    @if (outcome.note) {
+      <hx-message severity="info">{{ outcome.note }}</hx-message>
+    }
+    <div class="actions">
+      @if (outcome.text) {
+        <button
+          hx-button
+          type="button"
+          class="copy"
+          variant="outlined"
+          severity="secondary"
+          size="small"
+          (click)="copy(outcome.text)"
+        >
+          Copy
+        </button>
+      }
+      @if (outcome.review) {
+        <button
+          hx-button
+          type="button"
+          class="review"
+          variant="outlined"
+          severity="secondary"
+          size="small"
+          (click)="scripts.start(outcome.file, { review: true })"
+        >
+          Review grants
+        </button>
+      }
+      <button
+        hx-button
+        type="button"
+        class="close"
+        variant="text"
+        severity="secondary"
+        size="small"
+        (click)="scripts.dismiss()"
+      >
+        Close
+      </button>
+    </div>
+    @if (outcome.text) {
+      <!-- A click on a link; the link itself takes the keyboard. -->
+      <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+      <article class="markdown-body" [innerHTML]="html()" (click)="onClick($event)"></article>
+    }
+  } @else {
+    <p class="empty">No script result.</p>
+  }
+</section>
