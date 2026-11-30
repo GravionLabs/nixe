@@ -5,6 +5,7 @@ import {
   isSeq,
   parseDocument,
   stringify,
+  visit,
   type Pair,
   type YAMLSeq,
 } from "yaml";
@@ -108,6 +109,19 @@ function guardComments(key: string, old: unknown): void {
   const nodes = old.items as { comment?: string | null; commentBefore?: string | null }[];
   if (old.commentBefore || nodes.some((n) => n?.comment || n?.commentBefore))
     throw new Error(`"${key}" has comments inside its list and cannot be changed here.`);
+}
+
+/** A mapping (`output:`) is written again as a whole, which would drop the comments inside it. */
+function guardMapComments(key: string, old: unknown): void {
+  if (!isMap(old)) return;
+  let commented = false;
+  visit(old, {
+    Node: (_, node) => {
+      const n = node as { comment?: string | null; commentBefore?: string | null };
+      if (n.comment || n.commentBefore) commented = true;
+    },
+  });
+  if (commented) throw new Error(`"${key}" has comments inside and cannot be changed here.`);
 }
 
 /**
@@ -273,6 +287,7 @@ export function editFrontmatter(text: string, edit: PropertyEdit): string {
     }
     guardAnchor(pair, yamlText);
     guardComments(edit.key, pair.value);
+    guardMapComments(edit.key, pair.value);
     const keyRange = (pair.key as { range: [number, number, number] }).range;
     const valueRange = (pair.value as { range?: [number, number, number] } | null)?.range;
     if (isSeq(pair.value) && Array.isArray(edit.value)) {

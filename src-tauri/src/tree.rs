@@ -333,6 +333,17 @@ mod tests {
         assert_eq!(filtered(&root, &[], false).len(), 5);
     }
 
+    /// Agent scripts show in the Scripts view, not in the tree (ADR 0011 "Storage", #298).
+    #[test]
+    fn never_lists_the_agents_folder() {
+        let root = TestDir::new("nixe-tree-agents-");
+        fs::create_dir_all(root.join(".agents/scripts")).unwrap();
+        fs::write(root.join(".agents/scripts/summarize.md"), "").unwrap();
+        fs::write(root.join("Note.md"), "").unwrap();
+        assert_eq!(filtered(&root, &[], false), ["Note.md"]);
+        assert_eq!(filtered(&root, &[], true), ["Note.md"]);
+    }
+
     #[test]
     fn show_all_keeps_dot_files_hidden() {
         let root = TestDir::new("nixe-tree-dot-");

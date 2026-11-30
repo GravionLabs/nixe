@@ -1,0 +1,33 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--h-space-2);
+  padding-bottom: var(--h-space-2);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--h-space-1);
+}
+
+.label {
+  color: var(--h-text-muted-color);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--h-space-1);
+}
+
+.item-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.error {
+  color: light-dark(var(--h-red-700), var(--h-red-300));
+  overflow-wrap: anywhere;
+}

@@ -1,6 +1,15 @@
+import { parse } from "yaml";
 import { describe, expect, it } from "vitest";
 
-import { findSelection, replaceSelection, touchesScripts } from "./scripts-core";
+import {
+  findSelection,
+  replaceSelection,
+  touchesScripts,
+  isScriptName,
+  scriptOfPath,
+  scriptTemplate,
+  triggerSummary,
+} from "./scripts-core";
 
 const sel = (text: string, part: string, from = 0) => {
   const start = text.indexOf(part, from);
@@ -49,5 +58,49 @@ describe("touchesScripts", () => {
     expect(touchesScripts(".agents")).toBe(true);
     expect(touchesScripts(".agents/skills/a.md")).toBe(false);
     expect(touchesScripts("notes/.agents/scripts/a.md")).toBe(false);
+  });
+});
+
+describe("a new script", () => {
+  it("takes the names of the runner only", () => {
+    for (const name of ["a", "summarize", "a-1", "1", "x".repeat(64)])
+      expect(isScriptName(name), name).toBe(true);
+    for (const name of ["", "-a", "A", "a b", "a_b", "a.md", "../a", "ü", "x".repeat(65)])
+      expect(isScriptName(name), name).toBe(false);
+  });
+
+  it("is written from the template, with a name YAML reads as text", () => {
+    for (const name of ["summarize", "123", "true", "null"]) {
+      const [, front, prompt] = scriptTemplate(name).split("---\n");
+      expect(parse(front!)).toMatchObject({
+        name,
+        harness: "claude",
+        tools: ["Read"],
+        output: { target: "show" },
+      });
+      expect(prompt).toContain("{file}");
+    }
+  });
+});
+
+describe("a script note", () => {
+  it("is a Markdown file directly in the scripts folder of the vault", () => {
+    expect(scriptOfPath("/v", "/v/.agents/scripts/a.md")).toBe(".agents/scripts/a.md");
+    for (const path of ["/v/a.md", "/v/.agents/scripts/b/a.md", "/w/.agents/scripts/a.md"])
+      expect(scriptOfPath("/v", path), path).toBeNull();
+    expect(scriptOfPath("/v", "/v/.agents/scripts/a.txt")).toBeNull();
+    expect(scriptOfPath(null, "/v/.agents/scripts/a.md")).toBeNull();
+    expect(scriptOfPath("/v", null)).toBeNull();
+  });
+});
+
+describe("the trigger summary", () => {
+  it("names the watched folder and leaves a schedule to poimen", () => {
+    expect(triggerSummary([])).toBeNull();
+    expect(triggerSummary([{ watch: "Inbox" }])).toBe("watch: Inbox");
+    expect(
+      triggerSummary([{ schedule: "0 8 * * 1" }, { schedule: "0 9 * * 1" }, { watch: "In/*.md" }]),
+    ).toBe("schedule: runs in poimen, watch: In/*.md");
+    expect(triggerSummary(["x"])).toBe('unknown: "x"');
   });
 });

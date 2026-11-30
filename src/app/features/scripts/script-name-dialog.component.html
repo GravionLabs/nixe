@@ -1,0 +1,35 @@
+<hx-dialog [visible]="true" (hidden)="cancel()" header="New agent script" position="top" size="md">
+  <!-- novalidate: the dialog says itself what is wrong. -->
+  <form id="script-name-form" novalidate (submit)="submit($event)">
+    <hx-field label="Name" [hint]="rule" required>
+      <input
+        hx-input
+        type="text"
+        autocomplete="off"
+        spellcheck="false"
+        name="name"
+        [attr.aria-invalid]="error() ? 'true' : null"
+        [value]="name()"
+        (input)="set($any($event.target).value)"
+      />
+    </hx-field>
+    @if (error()) {
+      <hx-message severity="error">{{ error() }}</hx-message>
+    }
+  </form>
+
+  <button
+    hxDialogFooter
+    hx-button
+    type="button"
+    class="cancel"
+    variant="text"
+    severity="secondary"
+    (click)="cancel()"
+  >
+    Cancel
+  </button>
+  <button hxDialogFooter hx-button type="submit" form="script-name-form" [loading]="busy()">
+    Create
+  </button>
+</hx-dialog>

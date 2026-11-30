@@ -1,0 +1,74 @@
+<header>
+  <span>Scripts</span>
+  <button
+    hx-button
+    type="button"
+    class="add"
+    variant="text"
+    severity="secondary"
+    size="small"
+    iconOnly
+    aria-label="New agent script"
+    hx-tooltip="New agent script"
+    (click)="scripts.askName()"
+  >
+    <span class="hx-button-icon" aria-hidden="true">+</span>
+  </button>
+</header>
+@if (rows().length === 0) {
+  <p class="status">No agent scripts in <code>.agents/scripts/</code> yet.</p>
+}
+<hx-list>
+  <ul aria-label="Agent scripts">
+    @for (row of rows(); track row.file) {
+      <li [attr.data-file]="row.file">
+        <div class="name">{{ row.name }}</div>
+        @if (row.description) {
+          <div class="description">{{ row.description }}</div>
+        }
+        <dl>
+          @if (row.output) {
+            <dt>Output</dt>
+            <dd class="output">{{ row.output }}</dd>
+          }
+          @if (row.triggers) {
+            <dt>Trigger</dt>
+            <dd class="triggers">{{ row.triggers }}</dd>
+          }
+          <dt>Trust</dt>
+          <dd class="trust">{{ row.trust }}</dd>
+        </dl>
+        @if (row.reason) {
+          <div class="reason">{{ row.reason }}</div>
+        }
+        <div class="actions">
+          <button
+            hx-button
+            type="button"
+            class="run"
+            variant="outlined"
+            severity="secondary"
+            size="small"
+            [disabled]="row.blocked"
+            [attr.aria-label]="'Run ' + row.name"
+            (click)="scripts.start(row.file)"
+          >
+            Run
+          </button>
+          <button
+            hx-button
+            type="button"
+            class="edit"
+            variant="text"
+            severity="secondary"
+            size="small"
+            [attr.aria-label]="'Edit ' + row.name"
+            (click)="scripts.edit(row.file)"
+          >
+            Edit
+          </button>
+        </div>
+      </li>
+    }
+  </ul>
+</hx-list>

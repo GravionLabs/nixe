@@ -97,6 +97,8 @@ import { ShellService } from "./core/shell/shell.service";
 import { NavIconDirective } from "./nav-icon.directive";
 import { ScriptsService } from "./core/scripts/scripts.service";
 import { ScriptInputsDialogComponent } from "./features/scripts/script-inputs-dialog.component";
+import { ScriptNameDialogComponent } from "./features/scripts/script-name-dialog.component";
+import { ScriptsListComponent } from "./features/scripts/scripts-list.component";
 import { ScriptResultComponent } from "./features/scripts/script-result.component";
 import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dialog.component";
 
@@ -135,7 +137,9 @@ import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dial
     WorkspaceComponent,
     RootChoiceComponent,
     ScriptInputsDialogComponent,
+    ScriptNameDialogComponent,
     ScriptResultComponent,
+    ScriptsListComponent,
     ScriptTrustDialogComponent,
     HxButton,
   ],

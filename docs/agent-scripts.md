@@ -26,6 +26,41 @@ output: { target: show }
 Summarize the note {file} in three bullet points.
 ```
 
+## Create and edit scripts
+
+![The Scripts view and the properties of a script](../site/public/screenshots/scripts-light.png)
+
+**New agent script** (command palette, or `+` in the Scripts view) asks for a name: lowercase
+letters, digits and `-`, not starting with `-`, at most 64. Nixe writes `.agents/scripts/<name>.md`
+from a template (harness `claude`, output `show`, tools `Read`, a prompt on `{file}`) and opens it in
+the editor. A name that a script or a file already has is refused; nothing is overwritten.
+
+The **Scripts** view of the activity bar (command *Show scripts*) lists the scripts, one row each:
+name, description, output target, triggers, trust state and why it cannot run. An invalid script
+shows its validation message. A `watch` trigger names its folder; a `schedule` trigger shows
+"schedule: runs in poimen", because Nixe runs no schedule. *Run* starts the script like its palette
+command, on the open note; it is disabled when no grant would let the script run. *Edit* opens the
+file. The scripts are not part of the file tree.
+
+For a note in `.agents/scripts/` the **Properties** panel has a field for each key the runner knows;
+all other keys keep their generic field. The block in the note itself stays generic.
+
+| Key | Field |
+|---|---|
+| `harness` | A choice of `claude` and `copilot`, and the value the file has. |
+| `model` | Text; an empty field removes the key. |
+| `output` | The target, and `path` for `file` and `append`. |
+| `tools` | A list of tool entries. |
+| `inputs` | A list of input names. A new one is required; its description and default are edited in the source. |
+| `triggers` | A list. A new entry watches a folder (`watch`); a `schedule` is written in the source. |
+
+A mapping with comments inside (`output`, `inputs`) is not rewritten by a field; edit it in the
+source.
+
+Saving a script reads the list again. A validation message shows at the field it names, else above
+the panel; it is the state of the saved file. Saving changes the hash, so the script is *Changed since
+trusted* and asks for trust again.
+
 ## Running on a note
 
 - Each script is a command `Script: <name>` of the command palette. A script that cannot run shows

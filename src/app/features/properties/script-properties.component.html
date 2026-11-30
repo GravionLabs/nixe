@@ -1,0 +1,108 @@
+<div class="field" data-key="harness">
+  <span class="label">harness</span>
+  <hx-select
+    size="small"
+    ariaLabel="harness"
+    [options]="harnesses()"
+    [value]="harness()"
+    (valueChange)="setHarness($any($event))"
+  />
+  @for (error of problems().get("harness"); track error) {
+    <span class="error" role="alert">{{ error }}</span>
+  }
+</div>
+
+<div class="field" data-key="model">
+  <span class="label">model</span>
+  <input
+    hx-input
+    type="text"
+    size="small"
+    fluid
+    aria-label="model"
+    placeholder="Default of the harness"
+    [attr.aria-invalid]="problems().has('model') ? 'true' : null"
+    [value]="model()"
+    (change)="setModel($any($event.target))"
+  />
+  @for (error of problems().get("model"); track error) {
+    <span class="error" role="alert">{{ error }}</span>
+  }
+</div>
+
+<div class="field" data-key="output">
+  <span class="label">output</span>
+  <hx-select
+    size="small"
+    ariaLabel="output target"
+    [options]="targets()"
+    [value]="target()"
+    (valueChange)="setTarget($any($event))"
+  />
+  @if (hasPath()) {
+    <input
+      hx-input
+      type="text"
+      size="small"
+      fluid
+      aria-label="output path"
+      placeholder="Path in the vault"
+      [attr.aria-invalid]="problems().has('output') ? 'true' : null"
+      [value]="path()"
+      (change)="setPath($any($event.target))"
+    />
+  }
+  @for (error of problems().get("output"); track error) {
+    <span class="error" role="alert">{{ error }}</span>
+  }
+</div>
+
+@for (field of lists(); track field.key) {
+  <div class="field" [attr.data-key]="field.key">
+    <span class="label">{{ field.key }}</span>
+    @if (field.items; as items) {
+      @for (item of items; track $index) {
+        <span class="item">
+          <span class="item-text">{{ item }}</span>
+          <button
+            hx-button
+            type="button"
+            variant="text"
+            severity="secondary"
+            size="small"
+            iconOnly
+            [attr.aria-label]="'Remove ' + item + ' from ' + field.key"
+            hx-tooltip="Remove"
+            (click)="removeItem(field.key, $index)"
+          >
+            <span aria-hidden="true">✕</span>
+          </button>
+        </span>
+      }
+      <input
+        hx-input
+        type="text"
+        size="small"
+        fluid
+        [attr.aria-label]="'Add to ' + field.key"
+        [attr.aria-invalid]="problems().has(field.key) ? 'true' : null"
+        [placeholder]="field.placeholder"
+        (keydown.enter)="$event.preventDefault(); add(field.key, $any($event.target))"
+        (change)="add(field.key, $any($event.target))"
+      />
+    } @else {
+      <input
+        hx-input
+        type="text"
+        size="small"
+        fluid
+        disabled
+        [attr.aria-label]="field.key"
+        [value]="field.raw"
+      />
+    }
+    @for (error of problems().get(field.key); track error) {
+      <span class="error" role="alert">{{ error }}</span>
+    }
+  </div>
+}

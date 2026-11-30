@@ -44,7 +44,7 @@ The width of an `hx-dialog` is its `size`, never `width`; a dialog whose content
 | Dialog type | `size` | Dialogs |
 | --- | --- | --- |
 | Confirmation or short message | `sm` | None as an `hx-dialog`: a question goes through `HxConfirmationService` or the native `ask` ([Deviations](#deviations)) |
-| Form of a few fields, or a field with a list of matches | `md` | *Clone vault*, *Set folder role*, *Add folder to workspace*, *New link*, palette, note composer, inputs of a script |
+| Form of a few fields, or a field with a list of matches | `md` | *Clone vault*, *Set folder role*, *Add folder to workspace*, *New link*, palette, note composer, name and inputs of a script |
 | Wide form, table or compare view | `lg` | *Compare* (version on disk and editor text), *Merge the two versions*, trust of a script (frontmatter and prompt) |
 
 ## UX rules

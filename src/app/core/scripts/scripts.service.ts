@@ -1,5 +1,4 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
-import { getHxPlatform, getHxPlatformKind } from "@gravionlabs/helix-desktop";
 
 import type { Command } from "../commands/command-registry";
 import { CommandRegistry } from "../commands/command-registry";
@@ -10,7 +9,18 @@ import type { Tab } from "../tabs/tabs.service";
 import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import type { Selection } from "./scripts-core";
-import { replaceSelection, scriptDetail, startRefusal, touchesScripts } from "./scripts-core";
+import {
+  NAME_RULE,
+  SCRIPTS_FOLDER,
+  isScriptName,
+  replaceSelection,
+  scriptDetail,
+  scriptFile,
+  scriptTemplate,
+  startRefusal,
+  touchesScripts,
+} from "./scripts-core";
+import { scriptsSupported } from "./scripts-platform";
 
 /** The result panel: what a run ended with, or why it did not start. */
 export interface ScriptOutcome {
@@ -70,7 +80,7 @@ export class ScriptsService {
   private readonly workspace = inject(WorkspaceService);
 
   /** iOS cannot start processes: there are no commands, buttons or calls there. */
-  readonly supported = getHxPlatformKind(getHxPlatform()) !== "mobile";
+  readonly supported = scriptsSupported();
 
   /** The scripts of the open vault. */
   readonly scripts = signal<ScriptInfo[]>([]);
@@ -80,6 +90,8 @@ export class ScriptsService {
   readonly trustRequest = signal<ScriptRequest<string[]> | null>(null);
   /** Open while the inputs of a script are asked for. */
   readonly inputsRequest = signal<ScriptRequest<Record<string, string>> | null>(null);
+  /** True while the name of a new script is asked for. */
+  readonly nameRequest = signal(false);
   /** What the result panel shows. */
   readonly outcome = signal<ScriptOutcome | null>(null);
 
@@ -103,17 +115,26 @@ export class ScriptsService {
   private nextRun = 1;
   /** A start is between the click and the run: it may have a dialog open. */
   private starting = false;
+  private creating = false;
   private listing = 0;
   private registered: (() => void)[] = [];
 
   constructor() {
     if (!this.supported) return;
+    const removeNew = this.commands.register({
+      id: "new-agent-script",
+      group: "Scripts",
+      title: "New agent script",
+      when: () => this.workspace.vaultRoot() !== null,
+      run: () => this.askName(),
+    });
     effect(() => {
       this.workspace.vaultRoot();
       untracked(() => {
         // What was asked or shown belongs to the vault that was left.
         this.trustRequest()?.answer(null);
         this.inputsRequest()?.answer(null);
+        this.nameRequest.set(false);
         this.outcome.set(null);
         this.scripts.set([]);
         void this.refresh();
@@ -124,7 +145,10 @@ export class ScriptsService {
       const pins = this.pins();
       untracked(() => this.register(scripts, pins));
     });
-    inject(DestroyRef).onDestroy(() => this.unregister());
+    inject(DestroyRef).onDestroy(() => {
+      removeNew();
+      this.unregister();
+    });
   }
 
   /** Reads the list of the open vault again; a failure keeps no script. */
@@ -150,6 +174,56 @@ export class ScriptsService {
       (c) => touchesScripts(c.path) || (c.from !== undefined && touchesScripts(c.from)),
     );
     if (touched) await this.refresh();
+  }
+
+  /** Opens the dialog that asks for the name of a new script. */
+  askName(): void {
+    if (this.supported && this.workspace.vaultRoot() !== null) this.nameRequest.set(true);
+  }
+
+  /**
+   * Creates the script `name` from the template and opens it in the editor. Returns why nothing
+   * was created, else null; an existing file is never overwritten.
+   */
+  async create(name: string): Promise<string | null> {
+    const vault = this.workspace.vaultRoot();
+    if (!this.supported || vault === null) return "No vault is open.";
+    if (!isScriptName(name)) return `A name has ${NAME_RULE}.`;
+    if (this.creating) return "A script is being created.";
+    this.creating = true;
+    const file = scriptFile(name);
+    const path = `${vault}/${file}`;
+    try {
+      await this.refresh();
+      if (this.workspace.vaultRoot() !== vault) return "The vault was closed.";
+      // A script may set a name that is not its file name; two of one name would both be invalid.
+      if (this.scripts().some((s) => s.name === name) || (await backend.pathExists(path)))
+        return `A script named ${name} already exists.`;
+      await backend.createDir(`${vault}/${SCRIPTS_FOLDER}`);
+      await backend.createFile(path);
+      await backend.replaceTextFile(path, "", scriptTemplate(name));
+    } catch (err) {
+      return `The script was not created: ${String(err)}`;
+    } finally {
+      this.creating = false;
+    }
+    await this.refresh();
+    await this.edit(file);
+    return null;
+  }
+
+  /** Opens the file of a script in the editor, in a tab of its own. */
+  async edit(file: string): Promise<void> {
+    const vault = this.workspace.vaultRoot();
+    if (!this.supported || vault === null) return;
+    try {
+      await this.tabs.activeTab().editor.handle?.flush();
+      await this.tabs.openPinned(`${vault}/${file}`);
+      const editor = this.tabs.activeTab().editor;
+      if (!editor.editing()) await editor.toggle(null);
+    } catch (err) {
+      this.notice.set(`The script could not be opened: ${String(err)}`);
+    }
   }
 
   isPinned(file: string): boolean {

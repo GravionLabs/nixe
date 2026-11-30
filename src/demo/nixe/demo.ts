@@ -8,7 +8,7 @@ import type { OwnLocations, Workspace } from "../../app/core/file/backend";
 import { DEMO_BOOK } from "./book";
 import { NOTES, TIME, VAULT } from "./data";
 import { DemoGit } from "./git";
-import { DemoScripts } from "./scripts";
+import { DemoScripts, SCRIPT_FILES } from "./scripts";
 import { DemoVault } from "./vault";
 
 const num = (args: Record<string, unknown> | undefined, key: string): number => {
@@ -46,7 +46,7 @@ export interface NixeDemo {
 
 export function createNixeDemo(): NixeDemo {
   const backend = new DemoBackend();
-  const vault = new DemoVault(VAULT, NOTES, Date.parse(TIME));
+  const vault = new DemoVault(VAULT, { ...NOTES, ...SCRIPT_FILES }, Date.parse(TIME));
   const git = new DemoGit(vault, Date.parse(TIME));
   const scripts = new DemoScripts();
   const workspaces = new Map<string, Workspace>();

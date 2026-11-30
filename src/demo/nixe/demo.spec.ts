@@ -30,6 +30,14 @@ describe("DemoVault", () => {
     expect(new Set(entries.map((e) => e.modified))).toEqual(new Set([Date.parse(TIME)]));
   });
 
+  it("keeps the agent scripts out of the tree and the notes", () => {
+    const v = vault();
+    v.write(`${VAULT}/.agents/scripts/summarize.md`, "Summarize.");
+    expect(v.listDir(VAULT).map((e) => e.name)).not.toContain(".agents");
+    expect(v.notes().map((n) => n.path)).not.toContain(".agents/scripts/summarize.md");
+    expect(v.read(`${VAULT}/.agents/scripts/summarize.md`)).toBe("Summarize.");
+  });
+
   it("gives the same listing in two runs", () => {
     expect(vault().listDir(VAULT)).toEqual(vault().listDir(VAULT));
   });

@@ -575,6 +575,13 @@ export interface ScriptInput {
 
 export type ScriptTarget = "show" | "file" | "append" | "replace";
 
+/** One validation problem of an invalid script. */
+export interface ScriptIssue {
+  /** The frontmatter key (`output.path`), or `frontmatter`, `body` or `file`. */
+  key: string;
+  reason: string;
+}
+
 /** One script of `.agents/scripts/` in the open vault (#297, ADR 0011). */
 export interface ScriptInfo {
   /** Vault-relative: `.agents/scripts/<name>.md`. */
@@ -595,6 +602,8 @@ export interface ScriptInfo {
   sha256: string;
   valid: boolean;
   validation: string | null;
+  /** The validation problems one by one; empty for a valid script. */
+  issues: ScriptIssue[];
   runnable: boolean;
   /** Why the script cannot run. */
   reason: string | null;

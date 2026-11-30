@@ -30,6 +30,9 @@ import {
   parseNumber,
   storedItems,
 } from "../../core/markdown/properties-edit";
+import type { ScriptIssue } from "../../core/file/backend";
+import { SCRIPT_KEYS, isScriptKey, placeIssues } from "../../core/scripts/script-fields";
+import { ScriptPropertiesComponent } from "./script-properties.component";
 
 const today = (): string => {
   const d = new Date();
@@ -42,7 +45,15 @@ const today = (): string => {
   selector: "app-properties",
   templateUrl: "./properties.component.html",
   styleUrl: "./properties.component.css",
-  imports: [NgTemplateOutlet, HxButton, HxCheckbox, HxInput, HxSelect, HxTooltip],
+  imports: [
+    NgTemplateOutlet,
+    HxButton,
+    HxCheckbox,
+    HxInput,
+    HxSelect,
+    HxTooltip,
+    ScriptPropertiesComponent,
+  ],
   host: { "[class.in-editor]": "inEditor()", "[class.in-sidebar]": "panel()" },
 })
 export class PropertiesComponent {
@@ -70,6 +81,14 @@ export class PropertiesComponent {
   @Input() set sidebarPanel(value: boolean) {
     this.panel.set(value);
   }
+  /**
+   * The note is an agent script (#298): the known keys get typed fields; the value holds the
+   * validation problems of the saved file. Null for every other note.
+   */
+  protected readonly script = signal<readonly ScriptIssue[] | null>(null);
+  @Input() set scriptIssues(value: readonly ScriptIssue[] | null) {
+    this.script.set(value);
+  }
   protected readonly inEditor = computed(() => this.source() !== null && !this.panel());
 
   private readonly doc = inject(DocumentService);
@@ -88,6 +107,18 @@ export class PropertiesComponent {
   protected readonly nameTaken = signal(false);
   protected readonly parsed = computed(() => splitFrontmatter(this.source() ?? this.doc.content()));
   protected readonly props = computed(() => toProperties(this.parsed().data));
+  /** The properties with a generic field: all but the typed ones of a script. */
+  protected readonly generic = computed(() =>
+    this.script() === null ? this.props() : this.props().filter((p) => !isScriptKey(p.key)),
+  );
+  /** Where each validation problem shows: at its field, else above the panel. */
+  protected readonly problems = computed(() =>
+    placeIssues(
+      this.script() ?? [],
+      // Unreadable frontmatter shows no field.
+      this.parsed().error ? [] : [...SCRIPT_KEYS, ...this.generic().map((p) => p.key)],
+    ),
+  );
   private readonly tagIndex = signal<string[]>([]);
   private readonly aliasIndex = signal<string[]>([]);
 
@@ -202,7 +233,7 @@ export class PropertiesComponent {
   }
 
   /** Writes the change into the note; false (and an error) when the note could not be changed. */
-  private async apply(edit: PropertyEdit): Promise<boolean> {
+  protected async apply(edit: PropertyEdit): Promise<boolean> {
     const local = this.source();
     const path = this.doc.path();
     if (local === null && !path) return false;

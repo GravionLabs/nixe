@@ -72,6 +72,7 @@ describe("helix overlays", () => {
     "app/features/links/new-link.component.html": "md",
     "app/features/palette/palette.component.html": "md",
     "app/features/scripts/script-inputs-dialog.component.html": "md",
+    "app/features/scripts/script-name-dialog.component.html": "md",
     "app/features/scripts/script-trust-dialog.component.html": "lg",
     "app/features/workspace/root-choice.component.html": "md",
   };
