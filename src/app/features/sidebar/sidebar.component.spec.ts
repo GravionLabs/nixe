@@ -77,7 +77,7 @@ describe("SidebarComponent tree", () => {
   } | null>(null);
   const treeGitStatus = signal(true);
   const treeShowAll = signal(false);
-  const ops = { trash: vi.fn(), move: vi.fn() };
+  const ops = { trash: vi.fn(), move: vi.fn(), createFolder: vi.fn() };
   const roles = {
     roleOf: vi.fn((path: string) =>
       path === "/v/alpha"
@@ -244,6 +244,23 @@ describe("SidebarComponent tree", () => {
     expect(tabs.openPreview).not.toHaveBeenCalled();
     expect(tabs.openInNewTab).not.toHaveBeenCalled();
     expect(tabs.openPinned).not.toHaveBeenCalled();
+  });
+
+  it("starts renaming the new folder of the button and of the menu (#844)", async () => {
+    ops.createFolder.mockResolvedValueOnce("/v/Untitled");
+    await sidebar.newFolder();
+    expect(ops.createFolder).toHaveBeenLastCalledWith("/v");
+    expect(sidebar.renaming()).toBe("/v/Untitled");
+
+    ops.createFolder.mockResolvedValueOnce("/v/box/Untitled");
+    sidebar.menu.set({ node: rows[3] });
+    sidebar
+      .menuItems()
+      .find((i: { label?: string }) => i.label === "New folder")
+      .command();
+    await vi.waitFor(() => expect(sidebar.renaming()).toBe("/v/box/Untitled"));
+    expect(workspace.toggle).toHaveBeenCalledWith(rows[3], true);
+    expect(ops.createFolder).toHaveBeenLastCalledWith("/v/box");
   });
 
   it("selects several rows with Ctrl and Shift and does not open them", async () => {

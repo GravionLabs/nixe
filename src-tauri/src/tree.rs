@@ -11,8 +11,8 @@ const BOOK_EXTENSIONS: &[&str] = &["epub"];
 /// Bases (tables of the notes), listed next to the notes.
 const BASE_EXTENSIONS: &[&str] = &["base"];
 const SKIPPED_DIRS: &[&str] = &["node_modules", "target"];
-/// Upper bound of directory entries inspected when checking whether a folder
-/// contains markdown at all; beyond that the folder is simply shown.
+/// Upper bound of directory entries inspected when checking whether the tree shows a folder;
+/// beyond that the folder is simply shown.
 const SCAN_BUDGET: usize = 2000;
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -72,34 +72,48 @@ fn is_visible_dir(name: &str) -> bool {
     !name.starts_with('.') && !SKIPPED_DIRS.contains(&name)
 }
 
-/// True if `dir` (recursively) contains a file the tree shows.
-fn contains_markdown(dir: &Path, hidden: &GlobSet, budget: &mut usize) -> bool {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return false;
-    };
-    let mut subdirs = Vec::new();
-    for entry in entries.flatten() {
-        if *budget == 0 {
-            return true;
-        }
-        *budget -= 1;
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if path.is_dir() {
-            if is_visible_dir(&name) {
-                subdirs.push(path);
+/// True if the tree shows the folder `dir`: it holds a listed file at some depth, or no file at
+/// all. Dot files and dot folders do not count; a skipped folder (`node_modules`, `target`) counts
+/// as content that is left out, without being read, and so does a folder that cannot be read.
+fn shows_dir(dir: &Path, hidden: &GlobSet, budget: &mut usize) -> bool {
+    let mut open = vec![dir.to_path_buf()];
+    let mut left_out = false;
+    while let Some(dir) = open.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            left_out = true;
+            continue;
+        };
+        for entry in entries.flatten() {
+            if *budget == 0 {
+                return true;
             }
-        } else if is_listed(&path) && !hidden.is_match(&name) {
-            return true;
+            *budget -= 1;
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') {
+                continue;
+            }
+            if path.is_dir() {
+                if is_visible_dir(&name) {
+                    open.push(path);
+                } else {
+                    left_out = true;
+                }
+            } else if is_listed(&path) && !hidden.is_match(&name) {
+                return true;
+            } else {
+                left_out = true;
+            }
         }
     }
-    subdirs.iter().any(|d| contains_markdown(d, hidden, budget))
+    !left_out
 }
 
-/// Folders (that contain a listed file), markdown files, `.epub` books and `.base` files of `dir`.
+/// Folders, markdown files, `.epub` books and `.base` files of `dir`.
 ///
 /// Unless `show_all` is set, files whose name matches a glob of `hidden` are left out, and so are
-/// folders that hold nothing else.
+/// folders whose files are all left out (unlisted types or hidden names). A folder without any file
+/// is listed. With `show_all`, every folder but the dot and skipped ones is listed.
 ///
 /// Sorted like the Azure DevOps wiki: names listed in `.order` first (in that
 /// order), then the rest with folders before files, alphabetically.
@@ -125,7 +139,7 @@ pub fn list_dir(dir: &Path, hidden: &[String], show_all: bool) -> Result<Vec<Dir
         let is_dir = path.is_dir();
         let visible = if is_dir {
             let mut budget = SCAN_BUDGET;
-            is_visible_dir(&name) && contains_markdown(&path, &hidden, &mut budget)
+            is_visible_dir(&name) && (show_all || shows_dir(&path, &hidden, &mut budget))
         } else {
             !name.starts_with('.') && is_listed(&path) && !hidden.is_match(&name)
         };
@@ -217,7 +231,57 @@ mod tests {
             .into_iter()
             .map(|e| e.name)
             .collect();
-        assert_eq!(names, ["Home.md", "Zeta", "Alpha.md", "Beta.md"]);
+        assert_eq!(names, ["Home.md", "Zeta", "Empty", "Alpha.md", "Beta.md"]);
+    }
+
+    #[test]
+    fn lists_a_folder_that_holds_no_file_at_any_depth() {
+        let root = TestDir::new("nixe-tree-empty-");
+        for dir in ["Untitled", "Nested/Deeper/Deepest", "DotFiles/Sub"] {
+            fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        fs::create_dir_all(root.join("DotFolder/.cache")).unwrap();
+        fs::write(root.join("DotFiles/.DS_Store"), "").unwrap();
+        fs::write(root.join("DotFiles/Sub/.draft.md"), "").unwrap();
+        fs::write(root.join("DotFolder/.cache/image.png"), "").unwrap();
+        assert_eq!(
+            filtered(&root, AGENT_FILES, false),
+            ["DotFiles", "DotFolder", "Nested", "Untitled"]
+        );
+        assert_eq!(filtered(&root.join("Nested"), &[], false), ["Deeper"]);
+    }
+
+    #[test]
+    fn hides_a_folder_whose_files_are_all_left_out_unless_all_files_are_shown() {
+        let root = TestDir::new("nixe-tree-left-out-");
+        for dir in [
+            "Agents/Empty",
+            "Deep/Sub",
+            "Mixed/Empty",
+            "Pictures",
+            "Dot/.cache",
+            "Code/node_modules",
+        ] {
+            fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        for file in [
+            "Agents/CLAUDE.md",
+            "Deep/Sub/a.png",
+            "Mixed/a.png",
+            "Pictures/a.png",
+            "Pictures/.draft.md",
+            "Code/node_modules/readme.md",
+        ] {
+            fs::write(root.join(file), "").unwrap();
+        }
+        assert_eq!(filtered(&root, AGENT_FILES, false), ["Dot"]);
+        // Skipped and dot folders stay hidden even then.
+        assert_eq!(
+            filtered(&root, AGENT_FILES, true),
+            ["Agents", "Code", "Deep", "Dot", "Mixed", "Pictures"]
+        );
+        assert!(filtered(&root.join("Code"), AGENT_FILES, true).is_empty());
+        assert!(filtered(&root.join("Dot"), AGENT_FILES, true).is_empty());
     }
 
     #[test]
