@@ -51,6 +51,14 @@ pub struct InputInfo {
     pub required: bool,
 }
 
+/// One validation problem of an invalid script.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct IssueInfo {
+    /// The frontmatter key (`output.path`), or `frontmatter`, `body` or `file`.
+    pub key: String,
+    pub reason: String,
+}
+
 /// One script of the vault, as the Scripts list and the trust dialog show it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -78,6 +86,8 @@ pub struct ScriptInfo {
     pub valid: bool,
     /// Why the script is invalid.
     pub validation: Option<String>,
+    /// The same, one entry per problem with the key it belongs to; empty for a valid script.
+    pub issues: Vec<IssueInfo>,
     pub runnable: bool,
     /// Why the script cannot run.
     pub reason: Option<String>,
@@ -378,6 +388,7 @@ fn info(
             uses_selection: uses_selection(s),
             valid: true,
             validation: None,
+            issues: Vec::new(),
             runnable,
             reason,
             trust,
@@ -402,6 +413,14 @@ fn info(
             uses_selection: false,
             valid: false,
             validation: Some(validation(invalid)),
+            issues: invalid
+                .errors
+                .iter()
+                .map(|e| IssueInfo {
+                    key: e.key.clone(),
+                    reason: e.reason.clone(),
+                })
+                .collect(),
             runnable,
             reason,
             trust,

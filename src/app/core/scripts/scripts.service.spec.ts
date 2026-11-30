@@ -19,6 +19,7 @@ import { SettingsService } from "../settings/settings.service";
 import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { ScriptsService } from "./scripts.service";
+import { scriptTemplate } from "./scripts-core";
 import { script } from "./scripts.testing";
 
 const NOTE = "# Note\n\nold words\n";
@@ -36,6 +37,8 @@ const ok = (over: Partial<ScriptRunResult> = {}): ScriptRunResult => ({
 interface Fake {
   scripts: ScriptInfo[];
   result: ScriptRunResult | Promise<ScriptRunResult>;
+  /** The paths of the vault that exist. */
+  existing: string[];
 }
 
 describe("ScriptsService", () => {
@@ -60,10 +63,12 @@ describe("ScriptsService", () => {
       text = change(text);
     }),
   };
+  const openPinned = vi.fn(async (path: string) => void log.push(`open ${path}`));
+  const toggle = vi.fn(async () => void log.push("edit"));
   const tab = {
     view: () => null,
     doc: { path: () => "/v/notes/a.md", content: () => text },
-    editor: { editing: () => editing, handle },
+    editor: { editing: () => editing, handle, toggle },
   };
 
   const calls = (command: string) => invoke.mock.calls.filter((c) => c[0] === command);
@@ -76,7 +81,8 @@ describe("ScriptsService", () => {
     scriptPins.set({});
     showPanelTab.mockClear();
     handle.editText.mockClear();
-    fake = { scripts: [script()], result: ok() };
+    openPinned.mockClear();
+    fake = { scripts: [script()], result: ok(), existing: [] };
     log = [];
     text = NOTE;
     selection = null;
@@ -96,6 +102,7 @@ describe("ScriptsService", () => {
       }
       if (command === "script_run") return fake.result;
       if (command === "script_stop") return true;
+      if (command === "path_exists") return fake.existing.includes((args as { path: string }).path);
       return undefined;
     });
   });
@@ -112,6 +119,7 @@ describe("ScriptsService", () => {
             activeTab: () => tab,
             tabsOf: () => [tab],
             panes: () => [{ tabs: [tab] }],
+            openPinned,
           },
         },
       ],
@@ -181,6 +189,77 @@ describe("ScriptsService", () => {
       vaultRoot.set("/w");
       await flush();
       expect(service.scripts()).toHaveLength(1);
+    });
+  });
+
+  describe("a new script", () => {
+    const path = "/v/.agents/scripts/translate.md";
+
+    it("is a command of the palette that asks for the name", async () => {
+      const service = await create();
+      const commands = TestBed.inject(CommandRegistry);
+      expect(commands.get("new-agent-script")?.title).toBe("New agent script");
+      commands.execute("new-agent-script");
+      expect(service.nameRequest()).toBe(true);
+    });
+
+    it("is created from the template through the file commands and opened", async () => {
+      editing = false;
+      const service = await create();
+      log = [];
+
+      await expect(service.create("translate")).resolves.toBeNull();
+
+      expect(calls("create_dir")[0]![1]).toEqual({ path: "/v/.agents/scripts" });
+      expect(calls("create_file")[0]![1]).toEqual({ path });
+      expect(calls("replace_text_file")[0]![1]).toEqual({
+        path,
+        expected: "",
+        content: scriptTemplate("translate"),
+      });
+      expect(log.filter((c) => !["scripts_list", "flush"].includes(c))).toEqual([
+        "path_exists",
+        "create_dir",
+        "create_file",
+        "replace_text_file",
+        `open ${path}`,
+        "edit",
+      ]);
+    });
+
+    it.each(["", "Translate", "a b", "../x", "-a"])(
+      "creates nothing for the name %j",
+      async (name) => {
+        const service = await create();
+        await expect(service.create(name)).resolves.toContain("lowercase letters");
+        for (const command of ["create_dir", "create_file", "replace_text_file"])
+          expect(calls(command), command).toHaveLength(0);
+        expect(openPinned).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ["a script of that name", "summarize", []],
+      ["a file of that name", "translate", [path]],
+    ])("creates nothing when there is %s", async (_why, name, existing) => {
+      fake.existing = existing;
+      const service = await create();
+      await expect(service.create(name)).resolves.toBe(`A script named ${name} already exists.`);
+      for (const command of ["create_dir", "create_file", "replace_text_file"])
+        expect(calls(command), command).toHaveLength(0);
+      expect(openPinned).not.toHaveBeenCalled();
+    });
+
+    it("says why the file commands refused, and writes nothing over a file", async () => {
+      const service = await create();
+      const answer = invoke.getMockImplementation()!;
+      invoke.mockImplementation(async (command: string, args) => {
+        if (command === "create_file") throw "already exists";
+        return answer(command, args);
+      });
+      await expect(service.create("translate")).resolves.toContain("already exists");
+      expect(calls("replace_text_file")).toHaveLength(0);
+      expect(openPinned).not.toHaveBeenCalled();
     });
   });
 
@@ -458,6 +537,11 @@ describe("ScriptsService", () => {
     service.togglePin(file);
     expect(TestBed.inject(CommandRegistry).all()).toEqual([]);
     expect(service.pinned()).toEqual([]);
+    service.askName();
+    await service.edit(file);
+    await expect(service.create("translate")).resolves.toBe("No vault is open.");
+    expect(service.nameRequest()).toBe(false);
+    expect(openPinned).not.toHaveBeenCalled();
     expect(invoke).not.toHaveBeenCalled();
   });
 });

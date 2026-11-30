@@ -1,7 +1,62 @@
+import { stringify } from "yaml";
+
 import type { ScriptInfo } from "../file/backend";
 
 /** The folder of the scripts, relative to the vault root (ADR 0011 "Storage"). */
 export const SCRIPTS_FOLDER = ".agents/scripts";
+
+/** The rule of the runner for the name of a script, as the message says it. */
+export const NAME_RULE = "lowercase letters, digits and `-`, not starting with `-`, at most 64";
+
+export function isScriptName(name: string): boolean {
+  return /^[a-z0-9][a-z0-9-]{0,63}$/.test(name);
+}
+
+/** The vault-relative file of the script `name`. */
+export function scriptFile(name: string): string {
+  return `${SCRIPTS_FOLDER}/${name}.md`;
+}
+
+/** The content of a new script. */
+export function scriptTemplate(name: string): string {
+  // Quoted where YAML would read the name as a number or a boolean.
+  const written = stringify({ name }).trimEnd();
+  return `---
+${written}
+description: Describe what the script does
+harness: claude
+tools: [Read]
+output:
+  target: show
+---
+Read the note {file} and describe here what the agent shall do with it.
+`;
+}
+
+/** The vault-relative path of the note `path` when it is a script of the vault; else null. */
+export function scriptOfPath(vault: string | null, path: string | null): string | null {
+  if (vault === null || path === null || !path.startsWith(`${vault}/`)) return null;
+  const file = path.slice(vault.length + 1);
+  const name = file.startsWith(`${SCRIPTS_FOLDER}/`) ? file.slice(SCRIPTS_FOLDER.length + 1) : "";
+  return name.endsWith(".md") && !name.includes("/") ? file : null;
+}
+
+/** One entry of `triggers` in a few words (ADR 0011 "Folder trigger"). */
+export function triggerLabel(trigger: unknown): string {
+  if (typeof trigger === "object" && trigger !== null) {
+    const entry = trigger as Record<string, unknown>;
+    if (typeof entry["watch"] === "string") return `watch: ${entry["watch"]}`;
+    // Nixe runs no schedule; poimen does.
+    if ("schedule" in entry) return "schedule: runs in poimen";
+  }
+  return `unknown: ${JSON.stringify(trigger)}`;
+}
+
+/** The triggers of a script, each kind of text once; null without one. */
+export function triggerSummary(triggers: unknown): string | null {
+  if (!Array.isArray(triggers) || triggers.length === 0) return null;
+  return [...new Set(triggers.map(triggerLabel))].join(", ");
+}
 
 /** True for a changed path that can change the list of scripts. */
 export function touchesScripts(path: string): boolean {

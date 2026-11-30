@@ -12,6 +12,12 @@ import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { ShellService } from "./shell.service";
 
+const platform = vi.hoisted(() => ({ kind: "desktop" }));
+vi.mock("@gravionlabs/helix-desktop", () => ({
+  getHxPlatform: () => platform.kind,
+  getHxPlatformKind: (p: string) => p,
+}));
+
 describe("ShellService", () => {
   const activeView = signal("files");
   const sidebarVisible = signal(true);
@@ -47,6 +53,33 @@ describe("ShellService", () => {
     });
     commands = TestBed.inject(CommandRegistry);
     shell = TestBed.inject(ShellService);
+  });
+
+  describe("agent scripts", () => {
+    it("shows the Scripts view with its command on the desktop", () => {
+      expect(shell.items().map((i) => i.id)).toContain("scripts");
+      expect(commands.execute("show-scripts")).toBe(true);
+      expect(shell.shownView()).toBe("scripts");
+    });
+
+    it("has neither the view nor the command on iOS", () => {
+      platform.kind = "mobile";
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: SettingsService, useValue: { activeView, sidebarVisible, epubTocVisible } },
+          { provide: TabsService, useValue: { activeTab: () => ({ view }) } },
+          { provide: WorkspaceService, useValue: { vaultRoot, root } },
+          { provide: GitService, useValue: { available } },
+        ],
+      });
+      const ios = TestBed.inject(ShellService);
+      expect(ios.items().map((i) => i.id)).not.toContain("scripts");
+      expect(TestBed.inject(CommandRegistry).get("show-scripts")).toBeUndefined();
+      ios.show("scripts");
+      expect(ios.activeView()).toBe("files");
+      platform.kind = "desktop";
+    });
   });
 
   describe("the view switch", () => {
@@ -97,6 +130,7 @@ describe("ShellService", () => {
         "links",
         "git",
         "history",
+        "scripts",
         "daily-note",
         "health",
         "settings",

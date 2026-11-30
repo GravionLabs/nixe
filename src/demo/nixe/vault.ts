@@ -91,10 +91,11 @@ export class DemoVault {
     return [...this.files.keys()].map((p) => p.slice(this.root.length + 1)).sort();
   }
 
+  /** Like the file tree of the app: hidden files and folders (`.agents/`) are left out. */
   listDir(path: string): DirEntry[] {
     const entries: DirEntry[] = [];
     for (const dir of this.dirs) {
-      if (dir !== path && dirname(dir) === path) {
+      if (dir !== path && dirname(dir) === path && !basename(dir).startsWith(".")) {
         entries.push({
           name: basename(dir),
           path: dir,
@@ -105,7 +106,7 @@ export class DemoVault {
       }
     }
     for (const file of this.files.keys()) {
-      if (dirname(file) === path) {
+      if (dirname(file) === path && !basename(file).startsWith(".")) {
         entries.push({
           name: basename(file),
           path: file,
@@ -166,7 +167,8 @@ export class DemoVault {
   }
 
   private notePaths(): string[] {
-    return this.relativeFiles().filter((p) => p.endsWith(".md"));
+    // The index knows no note of a hidden folder.
+    return this.relativeFiles().filter((p) => p.endsWith(".md") && !/(^|\/)\./.test(p));
   }
 
   private title(rel: string): string {

@@ -136,6 +136,19 @@ export const VIEWS = [
     },
   },
   {
+    name: "scripts",
+    run: async (page) => {
+      await ready(page);
+      await openView(page, "scripts");
+      await page.getByRole("button", { name: "Edit triage-inbox" }).click();
+      await page.locator(".cm-content").waitFor();
+      await page.keyboard.press("ControlOrMeta+P");
+      await page.getByRole("combobox").fill(">Show properties panel");
+      await page.getByRole("option", { name: /Show properties panel/ }).click();
+      await page.getByRole("textbox", { name: "Output path" }).waitFor();
+    },
+  },
+  {
     name: "script-trust",
     run: startScript,
   },

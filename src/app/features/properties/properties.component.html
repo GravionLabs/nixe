@@ -1,3 +1,6 @@
+@for (problem of problems().above; track problem) {
+  <div class="frontmatter-warning script-problem" role="alert">{{ problem }}</div>
+}
 @if (display() === "hidden") {
   <!-- nothing: the properties are switched off in the settings -->
 } @else if (parsed().error; as error) {
@@ -22,7 +25,15 @@
   }
 } @else {
   <section class="properties-panel" aria-label="Properties">
-    @if (panel() && !props().length) {
+    @if (script() !== null) {
+      @defer (on immediate) {
+        <app-script-properties
+          [data]="parsed().data"
+          [errors]="problems().at"
+          (edit)="apply($event)"
+        />
+      }
+    } @else if (panel() && !props().length) {
       <p class="properties-empty">No properties</p>
     } @else if (props().length && !panel()) {
       <button
@@ -39,7 +50,7 @@
         <span class="fold-icon" aria-hidden="true">▾</span> Properties
       </button>
     }
-    @for (p of props(); track p.key; let first = $first; let last = $last) {
+    @for (p of generic(); track p.key; let first = $first; let last = $last) {
       <div class="prop" [attr.data-type]="p.type">
         <div class="prop-key">
           <input
@@ -119,7 +130,8 @@
             }
           }
         </div>
-        @if (panel()) {
+        <!-- A script hides some keys here, so "one up" would not be what the list shows. -->
+        @if (panel() && script() === null) {
           <button
             hx-button
             type="button"
@@ -166,6 +178,9 @@
             <span aria-hidden="true">✕</span>
           </button>
         </span>
+        @for (error of problems().at.get(p.key); track error) {
+          <span class="prop-error" role="alert">{{ error }}</span>
+        }
       </div>
     }
 

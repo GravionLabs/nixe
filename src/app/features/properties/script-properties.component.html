@@ -1,0 +1,81 @@
+<hx-field label="Harness" data-key="harness" [error]="message('harness')">
+  <hx-select
+    size="small"
+    [options]="harnesses()"
+    [value]="harness()"
+    (valueChange)="setHarness($any($event))"
+  />
+</hx-field>
+
+<hx-field label="Model" data-key="model" [error]="message('model')">
+  <input
+    hx-input
+    type="text"
+    size="small"
+    fluid
+    placeholder="Default of the harness"
+    [value]="model()"
+    (change)="setModel($any($event.target))"
+  />
+</hx-field>
+
+<div class="field" data-key="output">
+  <!-- A problem of `output` shows at the path where there is one, else at the target. -->
+  <hx-field label="Output target" [error]="hasPath() ? null : message('output')">
+    <hx-select
+      size="small"
+      [options]="targets()"
+      [value]="target()"
+      (valueChange)="setTarget($any($event))"
+    />
+  </hx-field>
+  @if (hasPath()) {
+    <hx-field label="Output path" [error]="message('output')">
+      <input
+        hx-input
+        type="text"
+        size="small"
+        fluid
+        placeholder="Path in the vault"
+        [value]="path()"
+        (change)="setPath($any($event.target))"
+      />
+    </hx-field>
+  }
+</div>
+
+@for (field of lists(); track field.key) {
+  <hx-field [label]="field.label" [attr.data-key]="field.key" [error]="message(field.key)">
+    @if (field.items; as items) {
+      @for (item of items; track $index) {
+        <span class="item">
+          <span class="item-text">{{ item }}</span>
+          <button
+            hx-button
+            type="button"
+            variant="text"
+            severity="secondary"
+            size="small"
+            iconOnly
+            [attr.aria-label]="'Remove ' + item + ' from ' + field.key"
+            hx-tooltip="Remove"
+            (click)="removeItem(field.key, $index)"
+          >
+            <span aria-hidden="true">✕</span>
+          </button>
+        </span>
+      }
+      <input
+        hx-input
+        type="text"
+        size="small"
+        fluid
+        [placeholder]="field.placeholder"
+        (keydown.enter)="$event.preventDefault(); add(field.key, $any($event.target))"
+        (change)="add(field.key, $any($event.target))"
+      />
+    } @else {
+      <input hx-input type="text" size="small" fluid disabled [value]="field.raw" />
+    }
+  </hx-field>
+}

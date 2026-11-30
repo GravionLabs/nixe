@@ -11,21 +11,39 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import { EditorService } from "../../core/editor/editor.service";
 import { DocumentService } from "../../core/file/document.service";
+import type { ScriptInfo } from "../../core/file/backend";
 import { OutlineService } from "../../core/outline/outline.service";
+import { script } from "../../core/scripts/scripts.testing";
+import { ScriptsService } from "../../core/scripts/scripts.service";
+import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { PropertiesComponent } from "./properties.component";
+import { ScriptPropertiesComponent } from "./script-properties.component";
 import { PropertiesPanelComponent } from "./properties-panel.component";
 
 const NOTE = "---\ntitle: Hi\n---\nBody\n";
 
-function render(opts: { editing: boolean; applyText?: (t: string) => void }) {
-  const content = signal(NOTE);
+function render(opts: {
+  editing: boolean;
+  applyText?: (t: string) => void;
+  note?: string;
+  path?: string;
+  scripts?: ScriptInfo[];
+  supported?: boolean;
+}) {
+  const content = signal(opts.note ?? NOTE);
+  const scripts = signal(opts.scripts ?? []);
   const write = vi.fn(async (_path: string, next: string) => content.set(next));
   const editorText = signal<string | null>(null);
   const editing = signal(opts.editing);
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
-      { provide: DocumentService, useValue: { path: signal("/v/n.md"), content, write } },
+      {
+        provide: DocumentService,
+        useValue: { path: signal(opts.path ?? "/v/n.md"), content, write },
+      },
+      { provide: ScriptsService, useValue: { supported: opts.supported ?? true, scripts } },
+      { provide: WorkspaceService, useValue: { vaultRoot: signal("/v") } },
       { provide: OutlineService, useValue: { editorText } },
       {
         provide: EditorService,
@@ -33,6 +51,7 @@ function render(opts: { editing: boolean; applyText?: (t: string) => void }) {
       },
     ],
   });
+  TestBed.overrideComponent(ScriptPropertiesComponent, { set: { styleUrl: undefined } });
   TestBed.overrideComponent(PropertiesComponent, { set: { styleUrl: undefined, styles: [] } });
   TestBed.overrideComponent(PropertiesPanelComponent, { set: { styleUrl: undefined, styles: [] } });
   const fixture = TestBed.createComponent(PropertiesPanelComponent);
@@ -49,7 +68,7 @@ function render(opts: { editing: boolean; applyText?: (t: string) => void }) {
     await new Promise((r) => setTimeout(r));
     fixture.detectChanges();
   };
-  return { fixture, el, write, editorText, change, title, errors };
+  return { fixture, el, write, content, scripts, editorText, change, title, errors };
 }
 
 describe("PropertiesPanelComponent", () => {
@@ -86,5 +105,148 @@ describe("PropertiesPanelComponent", () => {
     write.mockRejectedValueOnce(new Error("disk full"));
     await change("Bye");
     expect(errors).toEqual(["disk full"]);
+  });
+});
+
+describe("PropertiesPanelComponent on an agent script", () => {
+  // The open list of a select scrolls to the chosen option; jsdom cannot.
+  beforeAll(() => void (Element.prototype.scrollIntoView ??= () => undefined));
+
+  const path = "/v/.agents/scripts/summarize.md";
+  const note = `---
+name: summarize
+tools: [Read]
+output: { target: show }
+---
+Summarize {file}.
+`;
+
+  const open = async (over: Partial<Parameters<typeof render>[0]> = {}) => {
+    const view = render({ editing: false, note, path, scripts: [script()], ...over });
+    const field = (key: string) => view.el.querySelector<HTMLElement>(`[data-key="${key}"]`)!;
+    /** The field of a typed key by its visible label, a generic one by its aria-label. */
+    const input = (label: string) =>
+      (view.el.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`) ??
+        [...view.el.querySelectorAll("label")].find((l) => l.textContent?.trim() === label)
+          ?.control) as HTMLInputElement;
+    const error = (key: string) => field(key).querySelector(".hx-field-error-shown");
+    const settle = async () => {
+      await view.fixture.whenStable();
+      await new Promise((r) => setTimeout(r));
+      view.fixture.detectChanges();
+    };
+    const commit = async (label: string, value: string) => {
+      input(label).value = value;
+      input(label).dispatchEvent(new Event("change"));
+      await settle();
+    };
+    const choose = async (select: string, option: string) => {
+      field(select).querySelector<HTMLButtonElement>('[role="combobox"]')!.click();
+      await settle();
+      [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+        .find((o) => o.textContent?.trim() === option)!
+        .click();
+      await settle();
+    };
+    // The typed fields load deferred.
+    await settle();
+    return { ...view, field, input, error, commit, choose, settle };
+  };
+
+  it("shows a typed field for each known key and generic ones for the others", async () => {
+    const { el, field, input } = await open();
+    for (const key of ["harness", "model", "output", "tools", "inputs", "triggers"])
+      expect(field(key), key).not.toBeNull();
+    expect(field("harness").querySelector('[role="combobox"]')?.textContent).toContain("claude");
+    expect(field("output").querySelector('[role="combobox"]')?.textContent).toContain("show");
+    expect(field("tools").querySelector(".item-text")?.textContent).toBe("Read");
+    expect(input("Output path")).toBeUndefined();
+    // Only `name` is left for the generic list.
+    expect([...el.querySelectorAll(".prop .prop-key input")]).toHaveLength(1);
+    expect(input("name").value).toBe("summarize");
+    expect(el.querySelector(".prop-move")).toBeNull();
+  });
+
+  it("writes the harness, the output with its path and the tools", async () => {
+    const { content, commit, choose } = await open();
+    await choose("harness", "copilot");
+    expect(content()).toContain("harness: copilot");
+    await choose("output", "file");
+    await commit("Output path", "Summary.md");
+    expect(content()).toContain("output:\n  target: file\n  path: Summary.md\n");
+    await commit("Tools", "Bash(git log:*)");
+    expect(content()).toContain("tools: [Read, Bash(git log:*)]");
+    expect(content()).toContain("Summarize {file}.");
+  });
+
+  it("writes the model, the inputs and the triggers, and removes them again", async () => {
+    const { content, commit, el, settle } = await open();
+    const remove = async (label: string) => {
+      el.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click();
+      await settle();
+    };
+    await commit("Model", "opus");
+    expect(content()).toContain("model: opus");
+    await commit("Model", "");
+    expect(content()).not.toContain("model:");
+    await commit("Inputs", "length");
+    expect(content()).toContain("inputs:\n  length: {}\n");
+    await remove("Remove length from inputs");
+    expect(content()).not.toContain("inputs:");
+    await commit("Triggers", "Inbox");
+    expect(content()).toContain("triggers:\n  - watch: Inbox\n");
+    await remove("Remove watch: Inbox from triggers");
+    expect(content()).not.toContain("triggers:");
+    await remove("Remove Read from tools");
+    expect(content()).toContain("tools: []");
+  });
+
+  it("shows a validation problem at its field, any other above the panel", async () => {
+    const issues = [
+      { key: "output.path", reason: "required for the targets file and append" },
+      { key: "name", reason: "not valid" },
+      { key: "body", reason: "empty" },
+    ];
+    const { el, error, input } = await open({ scripts: [script({ valid: false, issues })] });
+    expect(error("output")?.textContent).toContain("output.path: required");
+    expect(error("tools")).toBeNull();
+    expect(input("Tools").hasAttribute("aria-invalid")).toBe(false);
+    expect(el.querySelector(".prop-error")?.textContent).toContain("name: not valid");
+    const above = [...el.querySelectorAll(".script-problem")].map((e) => e.textContent?.trim());
+    expect(above).toEqual(["body: empty"]);
+  });
+
+  it("wires each typed field to a visible label and its error to the control", async () => {
+    const issues = [{ key: "model", reason: "must not be empty" }];
+    const { field, input, error } = await open({ scripts: [script({ valid: false, issues })] });
+    for (const key of ["harness", "output"]) {
+      const label = field(key).querySelector("label")!;
+      expect(label.control, key).toBe(field(key).querySelector('[role="combobox"]'));
+    }
+    for (const label of ["Model", "Tools", "Inputs", "Triggers"])
+      expect(input(label), label).toBeInstanceOf(HTMLInputElement);
+    expect(input("Model").getAttribute("aria-invalid")).toBe("true");
+    expect(input("Model").getAttribute("aria-describedby")).toBe(error("model")!.id);
+  });
+
+  it("follows the list read again after a save", async () => {
+    const { error, scripts, settle } = await open();
+    expect(error("tools")).toBeNull();
+    scripts.set([script({ issues: [{ key: "tools", reason: "must be an array" }] })]);
+    await settle();
+    expect(error("tools")?.textContent).toContain("must be an array");
+  });
+
+  it("shows every problem above when the frontmatter cannot be read", async () => {
+    const issues = [{ key: "tools", reason: "broken" }];
+    const { el } = await open({ note: "---\n[\n---\n", scripts: [script({ issues })] });
+    expect(el.querySelector(".script-problem")?.textContent).toContain("tools: broken");
+  });
+
+  it("is a note like every other one outside the scripts folder and on iOS", async () => {
+    for (const over of [{ path: "/v/n.md" }, { supported: false }]) {
+      const { el } = await open(over);
+      expect(el.querySelector("app-script-properties")).toBeNull();
+    }
   });
 });

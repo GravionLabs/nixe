@@ -18,6 +18,7 @@ export function script(over: Partial<ScriptInfo> = {}): ScriptInfo {
     sha256: "abc",
     valid: true,
     validation: null,
+    issues: [],
     runnable: true,
     reason: null,
     blocked: null,

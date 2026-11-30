@@ -16,6 +16,8 @@ export interface NixeView extends HelixView {
   readonly needsVault?: boolean;
   /** The view needs a vault under Git. */
   readonly needsGit?: boolean;
+  /** The view does not exist on iOS. */
+  readonly desktopOnly?: boolean;
 }
 
 /** The view the sidebar falls back to. */
@@ -84,6 +86,17 @@ export const VIEWS: readonly NixeView[] = [
     needsGit: true,
   },
   {
+    id: "scripts",
+    shortcutCommand: "show-scripts",
+    label: "Scripts",
+    icon: "script",
+    placement: "sidebar",
+    position: "top",
+    kind: "view",
+    needsVault: true,
+    desktopOnly: true,
+  },
+  {
     id: "daily-note",
     label: "Daily note",
     icon: "calendar",
@@ -118,6 +131,7 @@ export const VIEWS: readonly NixeView[] = [
 export interface ViewContext {
   vault: boolean;
   git: boolean;
+  desktop: boolean;
 }
 
 export function findView(id: string): NixeView | undefined {
@@ -132,7 +146,10 @@ export function isSidebarView(id: string): boolean {
 
 /** The views and actions that are available now. */
 export function availableViews(ctx: ViewContext): NixeView[] {
-  return VIEWS.filter((v) => (!v.needsVault || ctx.vault) && (!v.needsGit || ctx.git));
+  return VIEWS.filter(
+    (v) =>
+      (!v.needsVault || ctx.vault) && (!v.needsGit || ctx.git) && (!v.desktopOnly || ctx.desktop),
+  );
 }
 
 /** The view the sidebar shows: the wanted one when it exists and is available, else the files. */

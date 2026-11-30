@@ -199,6 +199,13 @@ fn lists_valid_invalid_and_copilot_scripts_of_the_folder_only() {
     let why = b.validation.as_deref().unwrap();
     assert!(why.contains("timeout"), "{why}");
     assert_eq!(b.reason.as_deref(), Some(why));
+    // The same one by one, with the key each belongs to.
+    assert!(
+        b.issues.iter().any(|i| i.key == "timeout"),
+        "{:?}",
+        b.issues
+    );
+    assert!(listed[2].issues.is_empty());
 
     let c = &listed[1];
     assert!(c.valid && !c.runnable);
