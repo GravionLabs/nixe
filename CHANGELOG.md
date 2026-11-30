@@ -5,11 +5,118 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.18.3] — 2026-11-30
+
+### Bug Fixes
+- **deps**: Update dependency zod to v4 [security]
+- **deps**: Update dependency zod to v4 [security] (#807)
+- **types**: Declare record output and input as members, not base type
+- **v4**: Check array, set and map size bounds before parsing elements
+- **v4**: Make z.properties() a check again
+- Preserve undefined prefault outputs and object keys
+- Preserve unique tags with defaulted discriminators
+- **v4**: Defer recursive object index inference
+- **v4**: Stop the memoizer from pinning a finished parse
+- **compile**: Unwind the doc indent when a child generator throws
+- **v4**: Derive JSON Schema constraints by folding checks in the
+- **v4**: Don't let format checks overwrite tighter min/max bounds
+- **v4**: Parse recursive schemas built by a factory
+- **v4**: Enforce the six JSON Schema keywords fromJSONSchema silently
+- **v4**: Reject component-only strings from z.emoji()
+- **ci**: Read zod's latest version with npm view when picking the
+- **docs**: Render the docs 404 page inside the (doc) layout once by
+- **docs**: Retry the GitHub stars fetch and log the real status by
+- **v4**: Stop the cycle walk from firing a default factory
+- **docs**: Drop the OG description when the title wraps past two lines
+- **v4**: Emit record numeric keys as strings in toJSONSchema
+- **docs**: Keep blog posts out of the docs collection
+- **v4**: Let a prototype method getter answer a bare call so vi.spyOn
+- **docs**: Match the blog TOC hover bar to the 2px active indicator
+
+
+### Documentation
+- Load the en locale directly in Zod Mini
+- Import locales from zod/locales, not z.locales
+- Tighten the z.locales tree-shaking note
+- Add Code for Japan to bronze sponsors
+- Crop the Code for Japan logo and list it first in bronze
+- Square the Code for Japan logo to match the other bronze tiles
+- Add the 4.6.x patch highlights to the 4.6 post
+- Fold the 4.6.x patch highlights into the 4.6 post's own sections
+- Lead the properties section with the check and add a Zod Mini tab
+- Show only the `.properties()` method form in the 4.6 post
+- Match the error-message examples to what the parsers emit
+- The [Zod 4.6 announcement post](https://zod.dev/blog/zod-4-6)
+- Use Trigger.dev's brand-kit lockups for the platinum card
+- Make the 9thCO logo visible on the light theme by
+- Reconcile the sponsor listings against every active sponsorship
+- Reconcile the sponsor listings with active sponsorships
+- **ecosystem**: Add
+- Move the release procedure to the maintainer-local notes by
+- Attribute the compiled failure cost to the fallback, not the
+- Cover the 4.5 API surface that never made it into the reference by
+- Use a Response example for z.properties() by
+- Bump the star pill's GitHub mark to 20px by
+- Drop the toZod enum block from basics and pin the page's curation
+- Add an RSS feed to the blog at /blog/rss.xml by
+- Drop the circle around the star pill's GitHub mark and center it
+- Replace the blog navbar's GitHub icon with a star-count pill by
+- Tighten the memory chart callout, pad the canvas, say "less
+- Center the memory chart callout labels and pad them off the number
+- Center the memory chart callout labels by
+- Label the memory chart like the compile chart by
+- Surface the blog on the home page and in the sidebar by
+- Drop the bound-methods section from the Zod package page by
+- Drop the traits section and the compilation feature bullet by
+- Bring the 4.5 charts and worked examples into the docs pages by
+- **wiki**: Move plans and comparisons into a gitignored internal/
+- **wiki**: Drop the zod-compiler benchmark
+- **blog**: Widen the z.compile example to a 20-property schema
+- **v4**: Record the email regex and container output-shape findings
+- **blog**: Drop the reading time and put a GitHub link in the navbar
+- **blog**: Let the page show through the navbar in dark mode
+- **blog**: Soften the "method memoization" attribution
+
+
+### Features
+- **instanceof**: Key the .properties() shape off the instance type
+- Add `z.currencyCode()` over a vendored ISO 4217 list, refreshed
+- **lang**: Add Tajik (`tg`) locale
+- **compile**: Add z.withParser for externally generated parsers
+- **v4**: Add z.iban() string format with mod-97 checksum
+- **v4**: Add .validate() and .validateAsync() to Zod Classic
+- **v4**: Make z.properties() a schema, and give z.instanceof() a
+- **mini**: Publish Zod Mini as the standalone
+
+
+### Performance
+- `z.url()` rejects an invalid URL with `URL.canParse()` instead of
+- **v4**: Drop the lookaheads from the email regex
+- **compile**: For-in record walk, cheaper issue finalization, and a
+- Seal the CommonJS exports so require("zod") stops reading through
+- **v4**: Settle z.validate on the first failure in parse order
+- Answer z.validate from the compiled fast path on invalid input
+- Move util.cached's accessor to a prototype
+- **v4**: Build the safeParse error on first read
+- Build literal and enum pattern regexes lazily
+- **v4**: Read Luhn digits with charCodeAt instead of string indexing
+- **v4**: Report Standard Schema issues without constructing a ZodError
+
+
+### Refactoring
+- Collapse cachedInternal back into cached
+- Collapse toZod's enum leaf normalizer to a dummy union
+
+
 ## [1.18.2] — 2026-11-27
 
 ### Bug Fixes
 - **ui**: A size class for every hx-dialog (#721) (#723)
 - **settings**: Search in the navigation column, aligned locations and token rows, no redundant card titles (#722) (#725)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.18.2 [skip ci]
 
 
 ## [1.18.1] — 2026-11-27
