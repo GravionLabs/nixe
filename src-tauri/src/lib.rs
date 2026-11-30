@@ -1883,7 +1883,11 @@ pub fn run() {
         #[cfg(desktop)]
         scripts::script_run,
         #[cfg(desktop)]
-        scripts::script_stop
+        scripts::script_stop,
+        #[cfg(desktop)]
+        scripts::trigger::script_trigger_offered,
+        #[cfg(desktop)]
+        scripts::trigger::script_trigger_run_offered
     ]);
     #[cfg(not(any(debug_assertions, mobile)))]
     let builder = builder.invoke_handler(tauri::generate_handler![
@@ -2047,7 +2051,11 @@ pub fn run() {
         #[cfg(desktop)]
         scripts::script_run,
         #[cfg(desktop)]
-        scripts::script_stop
+        scripts::script_stop,
+        #[cfg(desktop)]
+        scripts::trigger::script_trigger_offered,
+        #[cfg(desktop)]
+        scripts::trigger::script_trigger_run_offered
     ]);
 
     let app = builder

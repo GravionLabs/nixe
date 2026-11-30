@@ -4,7 +4,10 @@
 //!
 //! The runner of `v0.1.0` has no check that says without a run whether a script can run, so
 //! [`runnable`] does it with its public API (ADR 0011 "Needed from the runner library").
+//!
+//! [`trigger`] runs trusted scripts with a folder trigger (#299).
 
+pub mod trigger;
 pub mod trust;
 
 use std::collections::{BTreeMap, HashMap};
@@ -101,6 +104,16 @@ pub struct ScriptInfo {
     pub trust: Trust,
     /// The granted tool entries; empty unless `trust` is `trusted`.
     pub grants: Vec<String>,
+    /// The folders or globs of the `watch` entries of `triggers` (#299).
+    pub watch: Vec<String>,
+    /// The trigger entries Nixe does not run, each with why (`schedule` entries run in poimen).
+    pub ignored_triggers: Vec<String>,
+    /// The trust of the current hash includes the trigger statement.
+    pub trigger_trusted: bool,
+    /// The folder trigger runs when files arrive.
+    pub trigger_active: bool,
+    /// Why a script with a `watch` entry does not trigger; `None` when it does or has none.
+    pub trigger_reason: Option<String>,
 }
 
 /// The end of a run.
@@ -335,11 +348,25 @@ fn trust_of(store: &trust::Store, vault: &str, file: &str, sha: &str) -> (Trust,
     }
 }
 
+/// Whether the trust of the script `file` with the current hash `sha` includes the trigger.
+fn trigger_trusted(store: &trust::Store, vault: &str, file: &str, sha: &str) -> bool {
+    store
+        .entry(vault, file)
+        .is_some_and(|entry| entry.trigger && entry.sha256.eq_ignore_ascii_case(sha))
+}
+
+/// The trust of one script as `info` needs it.
+struct TrustOf {
+    trust: Trust,
+    grants: Vec<String>,
+    trigger: bool,
+}
+
 fn info(
     file: String,
     read: Read,
-    trust: Trust,
-    grants: Vec<String>,
+    trust_of: TrustOf,
+    vault: &trigger::VaultFacts<'_>,
     host: &Host,
     path: Option<&OsStr>,
 ) -> ScriptInfo {
@@ -348,14 +375,19 @@ fn info(
         frontmatter,
         loaded,
     } = read;
+    let TrustOf {
+        trust,
+        grants,
+        trigger: trigger_trusted,
+    } = trust_of;
     let loaded = &loaded;
+    let check = trigger::check(loaded, trust, trigger_trusted, vault, host, path);
     let grant_tools = loaded
         .as_ref()
         .map_or_else(|_| Vec::new(), |s| grant_tools(&s.tools));
     // With every grant given, what is left is what no grant changes.
     let blocked = runnable(loaded, &grant_tools, host, path).err();
-    let check = runnable(loaded, &grants, host, path);
-    let (runnable, reason) = match check {
+    let (runnable, reason) = match runnable(loaded, &grants, host, path) {
         Ok(()) => (true, None),
         Err(reason) => (false, Some(reason)),
     };
@@ -393,6 +425,11 @@ fn info(
             reason,
             trust,
             grants,
+            trigger_active: !check.watch.is_empty() && check.reason.is_none(),
+            watch: check.watch,
+            ignored_triggers: check.ignored,
+            trigger_trusted,
+            trigger_reason: check.reason,
         },
         Err(invalid) => ScriptInfo {
             file,
@@ -425,17 +462,34 @@ fn info(
             reason,
             trust,
             grants,
+            trigger_active: !check.watch.is_empty() && check.reason.is_none(),
+            watch: check.watch,
+            ignored_triggers: check.ignored,
+            trigger_trusted,
+            trigger_reason: check.reason,
         },
     }
 }
 
 /// The scripts of `<vault>/.agents/scripts/`, in the order of their file names. `store_dir` holds
 /// the trust store; `path` is the `PATH` the harness programs are looked up in.
+#[cfg(test)]
 pub fn list(
     vault: &Path,
     store_dir: &Path,
     host: &Host,
     path: Option<&OsStr>,
+) -> Result<Vec<ScriptInfo>, String> {
+    list_with(vault, store_dir, host, path, &trigger::Config::default())
+}
+
+/// [`list`] with the trigger settings `config`.
+pub fn list_with(
+    vault: &Path,
+    store_dir: &Path,
+    host: &Host,
+    path: Option<&OsStr>,
+    config: &trigger::Config,
 ) -> Result<Vec<ScriptInfo>, String> {
     let folder = scripts_dir(vault);
     let scanned = dir::scan(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
@@ -447,6 +501,10 @@ pub fn list(
         log::warn!("agent scripts: the trust store cannot be read: {e}");
         trust::Store::default()
     });
+    let facts = trigger::VaultFacts {
+        git: git2::Repository::open(vault).is_ok(),
+        config,
+    };
     let mut out = Vec::new();
     for loaded in scanned {
         let file = match &loaded {
@@ -470,7 +528,13 @@ pub fn list(
             }
         };
         let (trust, grants) = trust_of(&store, &key, &rel, &read.sha256);
-        out.push(info(rel, read, trust, grants, host, path));
+        let trigger = trigger_trusted(&store, &key, &rel, &read.sha256);
+        let of = TrustOf {
+            trust,
+            grants,
+            trigger,
+        };
+        out.push(info(rel, read, of, &facts, host, path));
     }
     Ok(out)
 }
@@ -478,12 +542,27 @@ pub fn list(
 /// Trusts the script `file` with the granted tool entries `grants`, only while its content still
 /// has the hash `sha256` that the trust dialog showed. A grant must be a tool entry of the script
 /// that needs one.
+#[cfg(test)]
 pub fn trust(
     vault: &Path,
     store_dir: &Path,
     file: &str,
     sha256: &str,
     grants: Vec<String>,
+) -> Result<(), String> {
+    trust_with(vault, store_dir, file, sha256, grants, false)
+}
+
+/// [`trust`], and with `trigger` also the folder trigger (the statement of the trust dialog, #299):
+/// the files its `watch` entries match now are recorded as handled, so only files that arrive
+/// later run it.
+pub fn trust_with(
+    vault: &Path,
+    store_dir: &Path,
+    file: &str,
+    sha256: &str,
+    grants: Vec<String>,
+    trigger: bool,
 ) -> Result<(), String> {
     let path = script_path(vault, file)?;
     let Read {
@@ -508,14 +587,21 @@ pub fn trust(
             granted.push(grant);
         }
     }
+    let watch = trigger::watch_entries(&serde_json::to_value(&script.triggers).unwrap_or_default());
+    let trigger = trigger && !watch.watch.is_empty();
+    let key = vault_key(vault)?;
+    if trigger {
+        // before the trust: no run can start for a file that was there when the user trusted
+        trigger::record_present(vault, store_dir, &key, file, &watch.watch)?;
+    }
     let mut store = trust::read(store_dir)?;
     store.set(
-        &vault_key(vault)?,
+        &key,
         file,
         trust::Entry {
             sha256: sha,
             grants: granted,
-            trigger: false,
+            trigger,
         },
     );
     trust::write(store_dir, &store)
@@ -582,6 +668,7 @@ pub fn run(
         inputs: args.inputs,
         // The runner reads the file once more and refuses any other content.
         expect_sha256: Some(sha),
+        triggered: false,
     };
     let outcome = runner::run(&request, host, cancel);
     RunResult {
@@ -596,11 +683,43 @@ pub fn run(
 
 type RunKey = (String, String);
 
-/// The managed state: the running runs by vault and script, and the lock of the trust store.
+/// The running runs by vault and script, manual and triggered: one at a time per script.
+#[derive(Clone, Default)]
+pub struct Runs(Arc<Mutex<HashMap<RunKey, Arc<AtomicBool>>>>);
+
+impl Runs {
+    /// Registers a run of `file` in `vault`; one at a time per script.
+    pub fn start(&self, vault: &str, file: &str) -> Result<RunSlot, String> {
+        let key = (vault.to_owned(), file.to_owned());
+        let mut runs = self.0.lock().unwrap();
+        if runs.contains_key(&key) {
+            return Err("a run of this script is already running".into());
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        runs.insert(key.clone(), cancel.clone());
+        Ok(RunSlot {
+            runs: self.0.clone(),
+            key,
+            cancel,
+        })
+    }
+
+    /// Whether a run of `file` in `vault` is registered.
+    pub fn running(&self, vault: &str, file: &str) -> bool {
+        self.0
+            .lock()
+            .unwrap()
+            .contains_key(&(vault.to_owned(), file.to_owned()))
+    }
+}
+
+/// The managed state: the running runs by vault and script, the lock of the trust store and the
+/// folder triggers of the open vault.
 #[derive(Default)]
 pub struct Scripts {
-    runs: Arc<Mutex<HashMap<RunKey, Arc<AtomicBool>>>>,
+    runs: Runs,
     trust: Mutex<()>,
+    triggers: Mutex<Option<Arc<trigger::Engine>>>,
 }
 
 /// A registered run; dropping it removes it from the registry.
@@ -625,23 +744,17 @@ impl Drop for RunSlot {
 impl Scripts {
     /// Registers a run of `file` in `vault`; one at a time per script.
     pub fn start(&self, vault: &str, file: &str) -> Result<RunSlot, String> {
-        let key = (vault.to_owned(), file.to_owned());
-        let mut runs = self.runs.lock().unwrap();
-        if runs.contains_key(&key) {
-            return Err("a run of this script is already running".into());
-        }
-        let cancel = Arc::new(AtomicBool::new(false));
-        runs.insert(key.clone(), cancel.clone());
-        Ok(RunSlot {
-            runs: self.runs.clone(),
-            key,
-            cancel,
-        })
+        self.runs.start(vault, file)
+    }
+
+    /// The registry the folder triggers share with the manual runs.
+    pub fn runs(&self) -> Runs {
+        self.runs.clone()
     }
 
     /// Stops the run of `file` in `vault`; false when none is running.
     pub fn stop(&self, vault: &str, file: &str) -> bool {
-        let runs = self.runs.lock().unwrap();
+        let runs = self.runs.0.lock().unwrap();
         match runs.get(&(vault.to_owned(), file.to_owned())) {
             Some(cancel) => {
                 cancel.store(true, Ordering::SeqCst);
@@ -653,7 +766,7 @@ impl Scripts {
 
     /// Stops every run; the app exits.
     pub fn stop_all(&self) {
-        for cancel in self.runs.lock().unwrap().values() {
+        for cancel in self.runs.0.lock().unwrap().values() {
             cancel.store(true, Ordering::SeqCst);
         }
     }
@@ -661,6 +774,11 @@ impl Scripts {
 
 fn store_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_data_dir().map_err(|e| e.to_string())
+}
+
+/// The directory of `settings.json`.
+fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path().app_config_dir().map_err(|e| e.to_string())
 }
 
 /// The scripts of the open vault with their trust and whether they can run.
@@ -671,19 +789,22 @@ pub async fn scripts_list(
 ) -> Result<Vec<ScriptInfo>, String> {
     let vault = crate::vault_root_of(&state)?;
     let store = store_dir(&app)?;
+    let config = trigger::Config::read(&config_dir(&app)?);
     tauri::async_runtime::spawn_blocking(move || {
-        list(
+        list_with(
             &vault,
             &store,
             &nixe_host(),
             std::env::var_os("PATH").as_deref(),
+            &config,
         )
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
-/// Trusts the script `file` of the open vault as the dialog showed it (`sha256`) with `grants`.
+/// Trusts the script `file` of the open vault as the dialog showed it (`sha256`) with `grants`;
+/// `trigger` is the statement that it then runs when files arrive (#299).
 #[tauri::command]
 pub fn script_trust(
     app: AppHandle,
@@ -692,11 +813,19 @@ pub fn script_trust(
     file: String,
     sha256: String,
     grants: Vec<String>,
+    trigger: Option<bool>,
 ) -> Result<(), String> {
     let vault = crate::vault_root_of(&state)?;
     let store = store_dir(&app)?;
     let _lock = scripts.trust.lock().unwrap();
-    trust(&vault, &store, &file, &sha256, grants)
+    trust_with(
+        &vault,
+        &store,
+        &file,
+        &sha256,
+        grants,
+        trigger.unwrap_or(false),
+    )
 }
 
 /// Runs the trusted script `file` of the open vault off the UI thread; `script_stop` ends it.

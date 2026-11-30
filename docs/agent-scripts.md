@@ -120,4 +120,4 @@ the reason, and no target is applied.
   changed.
 - Without the agent CLI the run fails and names the program to install and sign in to. `copilot`
   scripts are refused.
-- Folder triggers do not run yet (#299).
+- Folder triggers run in the core: a trusted script with a `watch` entry runs once per new file of that folder while Nixe is open, on a review branch, never in the notes ([tauri-commands.md](backend/tauri-commands.md) "Folder triggers"). The trust dialog statement, the offered list and the settings come with #794.
