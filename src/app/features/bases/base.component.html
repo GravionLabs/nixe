@@ -22,8 +22,7 @@
         size="small"
         onLabel="YAML"
         offLabel="YAML"
-        ariaLabel="YAML"
-        [hx-tooltip]="editingSource() ? 'Show the view of the base' : 'Edit the YAML of the base'"
+        [ariaLabel]="editingSource() ? 'Show the view of the base' : 'Edit the YAML of the base'"
         [value]="editingSource()"
         (valueChange)="toggleSource()"
       />
@@ -33,38 +32,38 @@
 
 @if (source) {
   @if (source.conflict() !== null) {
-    <div class="bar" role="alert">
-      <span class="bar-text">
-        This base changed on disk while you were editing.
-        <span class="hints">
+    <hx-message severity="error" class="source-message">
+      <span class="message-body">
+        <span>This base changed on disk while you were editing.</span>
+        <span>
           <b>Reload</b> discards your unsaved edits. <b>Keep mine</b> replaces the version on disk.
         </span>
+        <span class="message-actions">
+          <button
+            hx-button
+            type="button"
+            variant="outlined"
+            severity="secondary"
+            size="small"
+            (click)="source.reload()"
+          >
+            Reload
+          </button>
+          <button
+            hx-button
+            type="button"
+            variant="outlined"
+            severity="secondary"
+            size="small"
+            (click)="source.keepMine()"
+          >
+            Keep mine
+          </button>
+        </span>
       </span>
-      <button
-        hx-button
-        type="button"
-        variant="outlined"
-        severity="secondary"
-        size="small"
-        (click)="source.reload()"
-      >
-        Reload
-      </button>
-      <button
-        hx-button
-        type="button"
-        variant="outlined"
-        severity="secondary"
-        size="small"
-        (click)="source.keepMine()"
-      >
-        Keep mine
-      </button>
-    </div>
+    </hx-message>
   } @else if (source.failure(); as failure) {
-    <div class="bar" role="alert">
-      <span class="bar-text">{{ failure }}</span>
-    </div>
+    <hx-message severity="error" class="source-message">{{ failure }}</hx-message>
   }
 }
 

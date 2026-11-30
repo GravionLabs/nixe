@@ -205,11 +205,13 @@ describe("BaseSourceService", () => {
     await source.flush();
     expect(source.conflict()).not.toBeNull();
 
-    await source.settle();
+    const message = await source.settle();
     expect(disk.text).toBe("theirs: 2\n");
     const [[copy, text]] = [...disk.files];
     expect(copy).toMatch(/^\/vault\/Books \(unsaved copy .+\)\.base$/);
     expect(text).toBe("mine: 1\n");
+    // The caller shows it where it outlives the tab.
+    expect(message).toBe(`${PATH} changed on disk; your edits were saved to ${copy}`);
   });
 
   it("writes the typed text when the tab closes", async () => {
@@ -217,8 +219,43 @@ describe("BaseSourceService", () => {
     const { source } = setup();
     await source.showSource(PATH);
     source.change("mine: 1\n");
-    await source.settle();
+    expect(await source.settle()).toBeNull();
     expect(disk.text).toBe("mine: 1\n");
+  });
+
+  it("tells and logs a write that fails as the tab closes", async () => {
+    const disk = fakeDisk();
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { source } = setup();
+    await source.showSource(PATH);
+    disk.fail = `${PATH}: Permission denied`;
+    source.change("mine: 1\n");
+
+    const message = await source.settle();
+    expect(message).toBe(
+      `Your edits of ${PATH} could not be saved: Saving failed: ${PATH}: Permission denied`,
+    );
+    expect(error).toHaveBeenCalledWith(`${PATH}: Saving failed: ${PATH}: Permission denied`);
+    expect(disk.text).toBe(YAML);
+    error.mockRestore();
+  });
+
+  it("waits for a write under way that turns into a conflict, and writes the copy", async () => {
+    const disk = fakeDisk();
+    const { source } = setup();
+    await source.showSource(PATH);
+    disk.text = "theirs: 2\n";
+    source.change("mine: 1\n");
+    // The write starts before the tab closes; the conflict is only known after it.
+    const writing = source.flush();
+    const message = await source.settle();
+    await writing;
+
+    expect(source.conflict()).toBe("theirs: 2\n");
+    expect(disk.text).toBe("theirs: 2\n");
+    const [[copy, text]] = [...disk.files];
+    expect(text).toBe("mine: 1\n");
+    expect(message).toBe(`${PATH} changed on disk; your edits were saved to ${copy}`);
   });
 
   it("keeps the CRLF line endings of the file", async () => {

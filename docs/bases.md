@@ -27,11 +27,11 @@ Saving works as for a note:
   (`replace_text_file`), so a change made elsewhere is never overwritten. The tab then says that the
   base changed on disk: *Reload* takes the version on disk and drops the edits, *Keep mine* writes the
   edits over it. While nothing is typed, a change on disk is taken over into the editor. A tab that
-  closes during such a conflict writes the edits to a copy next to the file
-  (`Books (unsaved copy …).base`).
+  closes during such a conflict, also one that a write still under way runs into, writes the edits to
+  a copy next to the file (`Books (unsaved copy …).base`), and the app says where.
 - Invalid YAML is saved as typed; the view shows its [error](#errors).
 - A failed write is shown in the tab and written to the log; the text stays in the editor and is
-  written by the next save.
+  written by the next save. A write that fails as the tab closes is shown by the app, which stays.
 - The typed text belongs to the tab: switching between the YAML and the view, or to another tab,
   loses nothing.
 

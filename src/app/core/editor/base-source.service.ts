@@ -73,7 +73,9 @@ export class BaseSourceService {
   }
 
   private async open(path: string): Promise<void> {
-    await this.settle();
+    // What became of the edits of the file before stays in the tab; its message names that file.
+    const settled = await this.settle();
+    if (settled !== null) this.failure.set(settled);
     if (!(await backend.isUtf8File(path)))
       throw new Error("This base is not valid UTF-8; editing it would damage it.");
     const text = await backend.readTextFile(path);
@@ -92,7 +94,7 @@ export class BaseSourceService {
     };
     this.session = session;
     this.conflict.set(null);
-    this.failure.set(null);
+    this.failure.set(settled);
     this.editor.unsaved.set(false);
     this.text.set(text.replace(/\r\n/g, "\n"));
   }
@@ -112,20 +114,29 @@ export class BaseSourceService {
 
   /**
    * Before the tab or the window closes: writes what is typed. While a conflict is open the file
-   * must not be overwritten, so the text goes to a copy next to it.
+   * must not be overwritten, so the text goes to a copy next to it. Resolves to what the user must
+   * be told (a failed write, the path of the copy), which the caller shows where it outlives the
+   * tab; null when everything was written.
    */
-  async settle(): Promise<void> {
+  async settle(): Promise<string | null> {
     const session = this.session;
-    if (!session) return;
+    if (!session) return null;
+    // A write that is under way may end in a conflict: decide after it. While a conflict holds the
+    // saver this only waits; else it writes what is typed.
+    await session.saver.flush();
     const pending = session.saver.pendingText;
-    if (this.conflict() === null || pending === null) return session.saver.flush();
+    if (pending === null) return null;
+    if (this.conflict() === null)
+      return `Your edits of ${session.path} could not be saved: ${this.failure() ?? "unknown error"}`;
     const copy = unsavedCopyPath(session.path);
     try {
       await backend.writeTextFile(copy, session.crlf ? toCrlf(pending) : pending);
       session.saver.discard();
-      this.failure.set(`The base changed on disk; your edits were saved to ${copy}`);
+      const message = `${session.path} changed on disk; your edits were saved to ${copy}`;
+      if (this.session === session) this.failure.set(message);
+      return message;
     } catch (error) {
-      this.report(session, error, "Your edits could not be saved");
+      return this.report(session, error, `Your edits of ${session.path} could not be saved`);
     }
   }
 
@@ -209,11 +220,12 @@ export class BaseSourceService {
   }
 
   /** A failed write is shown in the tab and logged; the text stays in the editor. */
-  private report(session: Session, error: unknown, what = "Saving failed"): void {
+  private report(session: Session, error: unknown, what = "Saving failed"): string {
     const reason = error instanceof Error ? error.message : String(error);
     const message = `${what}: ${reason}`;
     console.error(`${session.path}: ${message}`);
     if (this.session === session) this.failure.set(message);
+    return message;
   }
 }
 

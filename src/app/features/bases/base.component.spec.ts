@@ -476,7 +476,9 @@ describe("BaseComponent YAML", () => {
     expect(view.alert()).toContain("This base changed on disk while you were editing.");
     expect(disk.text).toBe("views:\n  - type: cards\n");
 
-    const reload = [...view.el.querySelectorAll<HTMLButtonElement>(".bar button")].find(
+    const message = view.el.querySelector("hx-message")!;
+    expect(message.classList).toContain("hx-message-error");
+    const reload = [...message.querySelectorAll<HTMLButtonElement>("button")].find(
       (b) => b.textContent!.trim() === "Reload",
     )!;
     reload.click();
@@ -497,6 +499,36 @@ describe("BaseComponent YAML", () => {
     view.fixture.destroy();
     await new Promise((resolve) => setTimeout(resolve));
     expect(disk.text).toBe("views: []\n");
+  });
+
+  it("tells the app when the typed YAML cannot be written as the tab closes", async () => {
+    const disk = fakeDisk();
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const view = render();
+    await view.settle();
+    toggle(view.el).click();
+    await view.settle();
+
+    disk.fail = "/vault/Library.base: Permission denied";
+    type(editorOf(view.el)!, "views: []\n");
+    view.fixture.destroy();
+    for (let i = 0; i < 3; i++) await new Promise((resolve) => setTimeout(resolve));
+    expect(view.tabs.notice()).toBe(
+      "Your edits of /vault/Library.base could not be saved: Saving failed: /vault/Library.base: Permission denied",
+    );
+    expect(error).toHaveBeenCalled();
+    expect(disk.text).toBe(YAML);
+    error.mockRestore();
+  });
+
+  it("labels the YAML toggle without a tooltip", async () => {
+    fakeDisk();
+    const view = render();
+    await view.settle();
+    const button = toggle(view.el);
+    expect(button.textContent!.trim()).toBe("YAML");
+    expect(button.getAttribute("aria-label")).toBe("Edit the YAML of the base");
+    expect(view.el.querySelector(".source-toggle[hx-tooltip]")).toBeNull();
   });
 });
 

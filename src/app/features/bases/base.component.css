@@ -30,27 +30,22 @@ header {
 }
 
 /* A failed write or a change on disk, as in the editor of a note. */
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.source-message {
   flex-shrink: 0;
-  padding: var(--h-space-2) 14px;
-  border-bottom: 1px solid var(--h-message-error-border-color);
-  background: var(--h-message-error-background);
-  color: light-dark(var(--h-red-700), var(--h-red-300));
-}
-
-.bar-text {
-  flex: 1;
-  white-space: pre-wrap;
+  margin: var(--h-space-2) var(--h-space-3) 0;
   overflow-wrap: anywhere;
 }
 
-.hints {
-  display: block;
-  font-size: var(--h-font-size-xs);
-  opacity: 0.85;
+.message-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--h-space-2);
+}
+
+.message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--h-space-2);
 }
 
 .views {

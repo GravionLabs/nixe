@@ -15,10 +15,10 @@ import {
   HxButton,
   HxCheckbox,
   HxDataTable,
+  HxMessage,
   HxSelectButton,
   HxTableBody,
   HxToggleButton,
-  HxTooltip,
 } from "@gravionlabs/helix-ui";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
@@ -157,8 +157,8 @@ export const BASE_BLOCK = new InjectionToken<BaseBlock>("BASE_BLOCK");
     NgTemplateOutlet,
     HxButton,
     HxCheckbox,
+    HxMessage,
     HxToggleButton,
-    HxTooltip,
   ],
   templateUrl: "./base.component.html",
   styleUrl: "./base.component.css",
@@ -312,7 +312,7 @@ export class BaseComponent {
       this.destroyed = true;
       this.unlistenClose?.();
       // The tab closes or another one is shown: the typed YAML is written.
-      void this.source?.settle();
+      if (this.source) void this.settle(this.source);
     });
     effect(() => {
       this.key();
@@ -323,12 +323,21 @@ export class BaseComponent {
 
   private async watchWindowClose(source: BaseSourceService): Promise<void> {
     try {
-      const unlisten = await getCurrentWindow().onCloseRequested(() => source.settle());
+      const unlisten = await getCurrentWindow().onCloseRequested(() => this.settle(source));
       if (this.destroyed) unlisten();
       else this.unlistenClose = unlisten;
     } catch {
       // No window API (tests, mobile): closing the tab still writes.
     }
+  }
+
+  /**
+   * Writes the typed YAML before the tab is left or closed. A failed write or the copy of a
+   * conflict is told by the app, as for a note: the tab may be gone by now.
+   */
+  private async settle(source: BaseSourceService): Promise<void> {
+    const message = await source.settle();
+    if (message !== null) this.tabs.notice.set(message);
   }
 
   /** The toggle of the tab: between the view and the YAML. A failure is shown in the tab. */
