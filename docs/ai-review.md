@@ -18,6 +18,14 @@ you have merged it.
   fetches only the working branch, so on another device run `git fetch` first; the status bar then
   shows `n branches to review`.
 
+## Producing review branches
+
+An agent that commits with Git itself follows the convention above. An agent that writes through the
+[MCP server](mcp.md) gets the branches for free: `nixe mcp --allow-write --review-branch <name>`
+commits every write of its tools to `claude/<name>` without a checkout and never to your branch
+([Review before it lands](mcp.md#review-before-it-lands)). The branch is not pushed; Nixe lists it as
+a local branch.
+
 ## In Nixe
 
 1. The status bar shows the number of branches waiting. A click opens the Git view.

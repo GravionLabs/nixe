@@ -236,6 +236,25 @@ impl GitBackend for Git2Backend {
     }
 }
 
+/// The author of a commit in `repo`: `user.name` and `user.email` of its Git config, else
+/// `fallback` (the identity of the settings, or a fixed one such as that of `nixe mcp`).
+pub(crate) fn signature(
+    repo: &Repository,
+    fallback: Option<&Identity>,
+) -> Result<Signature<'static>, String> {
+    match repo.signature() {
+        Ok(sig) => Ok(sig),
+        Err(_) => {
+            let id = fallback
+                .filter(|i| !i.name.trim().is_empty() && !i.email.trim().is_empty())
+                .ok_or(
+                    "no author: set user.name and user.email in the Git config or in the settings",
+                )?;
+            Signature::now(id.name.trim(), id.email.trim()).map_err(e)
+        }
+    }
+}
+
 impl Git2Backend {
     /// Writes the tree of the index as a commit on HEAD.
     fn commit_index(
@@ -254,15 +273,7 @@ impl Git2Backend {
         } else if tree.is_empty() {
             return Err("nothing to commit".into());
         }
-        let sig = match repo.signature() {
-            Ok(sig) => sig,
-            Err(_) => {
-                let id = fallback
-                    .filter(|i| !i.name.trim().is_empty() && !i.email.trim().is_empty())
-                    .ok_or("no author: set user.name and user.email in the Git config or in the settings")?;
-                Signature::now(id.name.trim(), id.email.trim()).map_err(e)?
-            }
-        };
+        let sig = signature(repo, fallback)?;
         let message = message
             .map(str::trim)
             .filter(|m| !m.is_empty())
