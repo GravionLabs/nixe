@@ -78,6 +78,8 @@ mod pdf_print;
 mod piped;
 mod reading;
 mod review;
+#[cfg(desktop)]
+mod scripts;
 mod settings;
 mod site;
 #[cfg(desktop)]
@@ -1608,7 +1610,9 @@ pub fn run() {
 
     #[cfg(desktop)]
     {
-        builder = builder.manage(terminal::Sessions::default());
+        builder = builder
+            .manage(terminal::Sessions::default())
+            .manage(scripts::Scripts::default());
     }
 
     // The updater checks only when the user asks (frontend `check()`); nothing runs at startup.
@@ -1790,6 +1794,12 @@ pub fn run() {
         index::commands::base_query,
         index::commands::link_reader_notes,
         links::cards::open_link_archive,
+        #[cfg(desktop)]
+        links::manage::link_target,
+        #[cfg(desktop)]
+        links::manage::move_link_archive,
+        #[cfg(desktop)]
+        links::manage::trash_link_archive,
         index::commands::search_notes,
         index::commands::workspace_index,
         index::commands::search_workspace,
@@ -1863,7 +1873,15 @@ pub fn run() {
         #[cfg(desktop)]
         terminal::terminal_resize,
         #[cfg(desktop)]
-        terminal::terminal_close
+        terminal::terminal_close,
+        #[cfg(desktop)]
+        scripts::scripts_list,
+        #[cfg(desktop)]
+        scripts::script_trust,
+        #[cfg(desktop)]
+        scripts::script_run,
+        #[cfg(desktop)]
+        scripts::script_stop
     ]);
     #[cfg(not(any(debug_assertions, mobile)))]
     let builder = builder.invoke_handler(tauri::generate_handler![
@@ -1951,6 +1969,12 @@ pub fn run() {
         index::commands::base_query,
         index::commands::link_reader_notes,
         links::cards::open_link_archive,
+        #[cfg(desktop)]
+        links::manage::link_target,
+        #[cfg(desktop)]
+        links::manage::move_link_archive,
+        #[cfg(desktop)]
+        links::manage::trash_link_archive,
         index::commands::search_notes,
         index::commands::workspace_index,
         index::commands::search_workspace,
@@ -2013,7 +2037,15 @@ pub fn run() {
         #[cfg(desktop)]
         terminal::terminal_resize,
         #[cfg(desktop)]
-        terminal::terminal_close
+        terminal::terminal_close,
+        #[cfg(desktop)]
+        scripts::scripts_list,
+        #[cfg(desktop)]
+        scripts::script_trust,
+        #[cfg(desktop)]
+        scripts::script_run,
+        #[cfg(desktop)]
+        scripts::script_stop
     ]);
 
     let app = builder
@@ -2026,6 +2058,10 @@ pub fn run() {
         if let tauri::RunEvent::Exit = &_event {
             if let Some(sessions) = _app.try_state::<terminal::Sessions>() {
                 sessions.close_all();
+            }
+            // Running scripts are asked to stop: the runner then ends the process tree of the agent.
+            if let Some(scripts) = _app.try_state::<scripts::Scripts>() {
+                scripts.stop_all();
             }
         }
         // Piped content does not outlive the app. A headless export leaves that of a running one.

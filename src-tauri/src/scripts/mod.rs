@@ -1,0 +1,662 @@
+//! Agent scripts (#297, ADR 0011), desktop only: the scripts of `.agents/scripts/*.md` in the vault
+//! root, whether each can run, the trust per script by content hash, and a run of a trusted script
+//! through the embedded runner (GravionLabs/agent-scripts) with Stop.
+//!
+//! The runner of `v0.1.0` has no check that says without a run whether a script can run, so
+//! [`runnable`] does it with its public API (ADR 0011 "Needed from the runner library").
+
+pub mod trust;
+
+use std::collections::{BTreeMap, HashMap};
+use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use agent_scripts::dir::{self, Loaded};
+use agent_scripts::format::Target;
+use agent_scripts::harness::{self, Call};
+use agent_scripts::run::{self as runner, Host, Request, Status};
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use tauri::{AppHandle, Manager, State};
+
+use crate::AppState;
+
+/// The tools that trusting a script allows; every other tool entry needs a grant (ADR 0011 "Tools").
+const WITHOUT_GRANT: [&str; 5] = ["Read", "Grep", "Glob", "Edit", "Write"];
+
+/// Why a `copilot` script does not run (ADR 0011 "Harness refused").
+const COPILOT_REASON: &str = "the harness \"copilot\" does not run scripts in Nixe: Copilot CLI reads .github/copilot/settings.json of the repository and has no flag to skip it";
+
+/// The trust state of a script.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Trust {
+    Untrusted,
+    Trusted,
+    /// Trusted once, but the content changed since: it has no grants until trusted again.
+    Changed,
+}
+
+/// A declared input of a script.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InputInfo {
+    pub name: String,
+    pub description: Option<String>,
+    pub default: Option<String>,
+    pub required: bool,
+}
+
+/// One script of the vault, as the Scripts list and the trust dialog show it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScriptInfo {
+    /// Vault-relative, `/`-separated: `.agents/scripts/<name>.md`.
+    pub file: String,
+    pub name: String,
+    pub description: Option<String>,
+    /// `None` for an invalid script whose harness cannot be read.
+    pub harness: Option<String>,
+    pub model: Option<String>,
+    /// `show`, `file`, `append` or `replace`; `None` for an invalid script.
+    pub output: Option<&'static str>,
+    pub output_path: Option<String>,
+    pub tools: Vec<String>,
+    pub inputs: Vec<InputInfo>,
+    /// As written in the file.
+    pub triggers: serde_json::Value,
+    /// The prompt (the body); empty for an invalid script.
+    pub prompt: String,
+    /// The SHA-256 (hex) of the file bytes the other fields were read from.
+    pub sha256: String,
+    pub valid: bool,
+    /// Why the script is invalid.
+    pub validation: Option<String>,
+    pub runnable: bool,
+    /// Why the script cannot run.
+    pub reason: Option<String>,
+    pub trust: Trust,
+    /// The granted tool entries; empty unless `trust` is `trusted`.
+    pub grants: Vec<String>,
+}
+
+/// The end of a run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunResult {
+    /// `ok`, `error`, `failed`, `timeout`, `cancelled` or `refused`.
+    pub status: &'static str,
+    pub reason: Option<String>,
+    /// The answer of the agent. For the target `replace` the frontend replaces the selection with
+    /// it (#792).
+    pub text: String,
+    /// Relative to the repository root; `None` outside Git or without a start.
+    pub changed_files: Option<Vec<String>>,
+    pub output_error: Option<String>,
+    /// The output target of the script that ran; `None` when it was refused before it was read.
+    pub target: Option<&'static str>,
+}
+
+fn refused(reason: impl Into<String>, target: Option<&'static str>) -> RunResult {
+    RunResult {
+        status: Status::Refused.as_str(),
+        reason: Some(reason.into()),
+        text: String::new(),
+        changed_files: None,
+        output_error: None,
+        target,
+    }
+}
+
+fn target_name(target: Target) -> &'static str {
+    match target {
+        Target::Show => "show",
+        Target::File => "file",
+        Target::Append => "append",
+        Target::Replace => "replace",
+    }
+}
+
+/// The host of a run in Nixe: the user's harness config and state directory, no user scripts, and
+/// Nixe applies `replace` itself.
+pub fn nixe_host() -> Host {
+    Host {
+        user_scripts: None,
+        replace: true,
+        ..Host::user()
+    }
+}
+
+/// The key of a vault in the trust store and the run registry.
+fn vault_key(vault: &Path) -> Result<String, String> {
+    dunce::canonicalize(vault)
+        .map(|p| p.to_string_lossy().into_owned())
+        .map_err(|e| format!("{}: {e}", vault.display()))
+}
+
+fn scripts_dir(vault: &Path) -> PathBuf {
+    vault.join(dir::PROJECT_SCRIPTS)
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// The file of the vault-relative script path `file`: only `.agents/scripts/<name>.md`, one level,
+/// and it must still be in that folder once links are followed.
+fn script_path(vault: &Path, file: &str) -> Result<PathBuf, String> {
+    let not_a_script = || format!("{file}: not a script of {}", dir::PROJECT_SCRIPTS);
+    let name = file
+        .strip_prefix(dir::PROJECT_SCRIPTS)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .filter(|name| {
+            name.ends_with(".md")
+                && !name.contains(['/', '\\'])
+                && Path::new(name).file_name() == Some(OsStr::new(name))
+        })
+        .ok_or_else(not_a_script)?;
+    let path = scripts_dir(vault).join(name);
+    let folder = dunce::canonicalize(scripts_dir(vault)).map_err(|e| format!("{file}: {e}"))?;
+    let real = dunce::canonicalize(&path).map_err(|e| format!("{file}: {e}"))?;
+    if real.parent() != Some(folder.as_path()) || !real.is_file() {
+        return Err(not_a_script());
+    }
+    Ok(path)
+}
+
+/// Reads a script file once: its hash and what the runner makes of exactly these bytes (with the
+/// check against the other scripts of its folder).
+fn read_script(path: &Path) -> Result<(String, Loaded), String> {
+    let bytes = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let sha = sha256_hex(&bytes);
+    let loaded = dir::load_bytes(path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok((sha, loaded))
+}
+
+/// The tool of an entry: the part before its `(`.
+fn tool_name(entry: &str) -> &str {
+    entry.split_once('(').map_or(entry, |(name, _)| name)
+}
+
+fn needs_grant(entry: &str) -> bool {
+    !WITHOUT_GRANT.contains(&tool_name(entry))
+}
+
+/// The program of a harness command as the runner resolves it: an absolute path, or a name in a
+/// directory of `path`.
+fn find_program(program: &str, path: Option<&OsStr>) -> Option<PathBuf> {
+    let p = Path::new(program);
+    if p.is_absolute() {
+        return is_program(p).then(|| p.to_owned());
+    }
+    let name: OsString = if cfg!(windows) && p.extension().is_none() {
+        format!("{program}.exe").into()
+    } else {
+        program.into()
+    };
+    std::env::split_paths(path?)
+        .filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join(&name))
+        .find(|file| is_program(file))
+}
+
+#[cfg(unix)]
+fn is_program(p: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    p.metadata()
+        .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        .unwrap_or(false)
+}
+
+#[cfg(not(unix))]
+fn is_program(p: &Path) -> bool {
+    p.is_file()
+}
+
+/// Whether the script can run with `grants`, else why not, without starting anything: valid,
+/// a known harness that is not `copilot` and can be limited, its program found on `path`, and a
+/// grant for every tool entry that needs one.
+pub fn runnable(
+    loaded: &Loaded,
+    grants: &[String],
+    host: &Host,
+    path: Option<&OsStr>,
+) -> Result<(), String> {
+    let script = match loaded {
+        Ok(script) => script,
+        Err(invalid) => return Err(validation(invalid)),
+    };
+    let harness = harness::find(
+        &script.harness,
+        &host.harnesses,
+        host.config_file.as_deref(),
+    )?;
+    if harness.id == "copilot" {
+        return Err(COPILOT_REASON.into());
+    }
+    harness.argv(Call {
+        model: script.model.as_deref(),
+        tools: &script.tools,
+        prompt: &script.prompt,
+    })?;
+    let program = harness.command.first().map(String::as_str).unwrap_or("");
+    if find_program(program, path).is_none() {
+        return Err(format!("{program} was not found: install it and sign in"));
+    }
+    let mut missing: Vec<&str> = Vec::new();
+    for entry in &script.tools {
+        let name = tool_name(entry);
+        if needs_grant(entry) && !grants.contains(entry) && !missing.contains(&name) {
+            missing.push(name);
+        }
+    }
+    if !missing.is_empty() {
+        return Err(format!(
+            "the tools {} need a grant in the trust dialog",
+            missing.join(", ")
+        ));
+    }
+    Ok(())
+}
+
+fn validation(invalid: &agent_scripts::format::Invalid) -> String {
+    let errors: Vec<String> = invalid.errors.iter().map(ToString::to_string).collect();
+    format!("invalid: {}", errors.join("; "))
+}
+
+/// The trust of the script `file` with the current hash `sha` and its grants.
+fn trust_of(store: &trust::Store, vault: &str, file: &str, sha: &str) -> (Trust, Vec<String>) {
+    match store.entry(vault, file) {
+        None => (Trust::Untrusted, Vec::new()),
+        Some(entry) if entry.sha256.eq_ignore_ascii_case(sha) => {
+            (Trust::Trusted, entry.grants.clone())
+        }
+        Some(_) => (Trust::Changed, Vec::new()),
+    }
+}
+
+fn info(
+    file: String,
+    sha256: String,
+    loaded: &Loaded,
+    trust: Trust,
+    grants: Vec<String>,
+    host: &Host,
+    path: Option<&OsStr>,
+) -> ScriptInfo {
+    let check = runnable(loaded, &grants, host, path);
+    let (runnable, reason) = match check {
+        Ok(()) => (true, None),
+        Err(reason) => (false, Some(reason)),
+    };
+    match loaded {
+        Ok(s) => ScriptInfo {
+            file,
+            name: s.name.clone(),
+            description: s.description.clone(),
+            harness: Some(s.harness.clone()),
+            model: s.model.clone(),
+            output: Some(target_name(s.output.target)),
+            output_path: s.output.path.clone(),
+            tools: s.tools.clone(),
+            inputs: s
+                .inputs
+                .iter()
+                .map(|(name, input)| InputInfo {
+                    name: name.clone(),
+                    description: input.description.clone(),
+                    default: input.default.clone(),
+                    required: input.required,
+                })
+                .collect(),
+            triggers: serde_json::to_value(&s.triggers).unwrap_or_default(),
+            prompt: s.prompt.clone(),
+            sha256,
+            valid: true,
+            validation: None,
+            runnable,
+            reason,
+            trust,
+            grants,
+        },
+        Err(invalid) => ScriptInfo {
+            file,
+            name: invalid.name.clone(),
+            description: None,
+            harness: invalid.harness.clone(),
+            model: None,
+            output: None,
+            output_path: None,
+            tools: Vec::new(),
+            inputs: Vec::new(),
+            triggers: serde_json::Value::Array(Vec::new()),
+            prompt: String::new(),
+            sha256,
+            valid: false,
+            validation: Some(validation(invalid)),
+            runnable,
+            reason,
+            trust,
+            grants,
+        },
+    }
+}
+
+/// The scripts of `<vault>/.agents/scripts/`, in the order of their file names. `store_dir` holds
+/// the trust store; `path` is the `PATH` the harness programs are looked up in.
+pub fn list(
+    vault: &Path,
+    store_dir: &Path,
+    host: &Host,
+    path: Option<&OsStr>,
+) -> Result<Vec<ScriptInfo>, String> {
+    let folder = scripts_dir(vault);
+    let scanned = dir::scan(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    if scanned.is_empty() {
+        return Ok(Vec::new());
+    }
+    let key = vault_key(vault)?;
+    let store = trust::read(store_dir).unwrap_or_else(|e| {
+        log::warn!("agent scripts: the trust store cannot be read: {e}");
+        trust::Store::default()
+    });
+    let mut out = Vec::new();
+    for loaded in scanned {
+        let file = match &loaded {
+            Ok(s) => s.file.clone(),
+            Err(i) => i.file.clone(),
+        };
+        let Some(name) = file.file_name().and_then(OsStr::to_str) else {
+            continue;
+        };
+        let rel = format!("{}/{name}", dir::PROJECT_SCRIPTS);
+        // A link out of the folder is not a script of the vault.
+        let Ok(path_of) = script_path(vault, &rel) else {
+            continue;
+        };
+        // One read gives the hash and what is shown, so the trust dialog shows what it trusts.
+        let (sha, loaded) = match read_script(&path_of) {
+            Ok(read) => read,
+            Err(e) => {
+                log::warn!("agent scripts: {e}");
+                continue;
+            }
+        };
+        let (trust, grants) = trust_of(&store, &key, &rel, &sha);
+        out.push(info(rel, sha, &loaded, trust, grants, host, path));
+    }
+    Ok(out)
+}
+
+/// Trusts the script `file` with the granted tool entries `grants`, only while its content still
+/// has the hash `sha256` that the trust dialog showed. A grant must be a tool entry of the script
+/// that needs one.
+pub fn trust(
+    vault: &Path,
+    store_dir: &Path,
+    file: &str,
+    sha256: &str,
+    grants: Vec<String>,
+) -> Result<(), String> {
+    let path = script_path(vault, file)?;
+    let (sha, loaded) = read_script(&path)?;
+    if !sha.eq_ignore_ascii_case(sha256) {
+        return Err(format!(
+            "{file} changed since it was shown: read it again before trusting it"
+        ));
+    }
+    let script = loaded.map_err(|invalid| format!("{file}: {}", validation(&invalid)))?;
+    let mut granted: Vec<String> = Vec::new();
+    for grant in grants {
+        if !script.tools.contains(&grant) || !needs_grant(&grant) {
+            return Err(format!(
+                "{file}: {grant:?} is no tool of the script that needs a grant"
+            ));
+        }
+        if !granted.contains(&grant) {
+            granted.push(grant);
+        }
+    }
+    let mut store = trust::read(store_dir)?;
+    store.set(
+        &vault_key(vault)?,
+        file,
+        trust::Entry {
+            sha256: sha,
+            grants: granted,
+            trigger: false,
+        },
+    );
+    trust::write(store_dir, &store)
+}
+
+/// What a run gets besides the script.
+#[derive(Debug, Clone, Default)]
+pub struct RunArgs {
+    /// `{file}`, relative to the vault root.
+    pub file: Option<String>,
+    pub selection: Option<String>,
+    pub inputs: BTreeMap<String, String>,
+}
+
+/// Runs the trusted script `file` in the vault root and returns when it ended; setting `cancel`
+/// stops it. An untrusted or changed script, and one that cannot run, is refused before anything
+/// starts.
+pub fn run(
+    vault: &Path,
+    store_dir: &Path,
+    host: &Host,
+    path: Option<&OsStr>,
+    file: &str,
+    args: RunArgs,
+    cancel: &AtomicBool,
+) -> RunResult {
+    let prepared = (|| {
+        let script = script_path(vault, file)?;
+        let (sha, loaded) = read_script(&script)?;
+        let store = trust::read(store_dir)?;
+        let target = loaded.as_ref().ok().map(|s| target_name(s.output.target));
+        Ok::<_, String>((script, sha, loaded, store, target))
+    })();
+    let (script, sha, loaded, store, target) = match prepared {
+        Ok(prepared) => prepared,
+        Err(e) => return refused(e, None),
+    };
+    let key = match vault_key(vault) {
+        Ok(key) => key,
+        Err(e) => return refused(e, target),
+    };
+    let grants = match trust_of(&store, &key, file, &sha) {
+        (Trust::Untrusted, _) => return refused(format!("{file} is not trusted"), target),
+        (Trust::Changed, _) => {
+            return refused(
+                format!("{file} changed since it was trusted: trust it again"),
+                target,
+            )
+        }
+        (Trust::Trusted, grants) => grants,
+    };
+    if let Err(reason) = runnable(&loaded, &grants, host, path) {
+        return refused(reason, target);
+    }
+    let request = Request {
+        script: script.to_string_lossy().into_owned(),
+        dir: vault.to_owned(),
+        file: args.file,
+        selection: args.selection,
+        inputs: args.inputs,
+        // The runner reads the file once more and refuses any other content.
+        expect_sha256: Some(sha),
+    };
+    let outcome = runner::run(&request, host, cancel);
+    RunResult {
+        status: outcome.record.status.as_str(),
+        reason: outcome.reason,
+        text: outcome.record.text,
+        changed_files: outcome.record.changed_files,
+        output_error: outcome.record.output_error,
+        target,
+    }
+}
+
+type RunKey = (String, String);
+
+/// The managed state: the running runs by vault and script, and the lock of the trust store.
+#[derive(Default)]
+pub struct Scripts {
+    runs: Arc<Mutex<HashMap<RunKey, Arc<AtomicBool>>>>,
+    trust: Mutex<()>,
+}
+
+/// A registered run; dropping it removes it from the registry.
+pub struct RunSlot {
+    runs: Arc<Mutex<HashMap<RunKey, Arc<AtomicBool>>>>,
+    key: RunKey,
+    cancel: Arc<AtomicBool>,
+}
+
+impl RunSlot {
+    pub fn cancel(&self) -> &AtomicBool {
+        &self.cancel
+    }
+}
+
+impl Drop for RunSlot {
+    fn drop(&mut self) {
+        self.runs.lock().unwrap().remove(&self.key);
+    }
+}
+
+impl Scripts {
+    /// Registers a run of `file` in `vault`; one at a time per script.
+    pub fn start(&self, vault: &str, file: &str) -> Result<RunSlot, String> {
+        let key = (vault.to_owned(), file.to_owned());
+        let mut runs = self.runs.lock().unwrap();
+        if runs.contains_key(&key) {
+            return Err("a run of this script is already running".into());
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        runs.insert(key.clone(), cancel.clone());
+        Ok(RunSlot {
+            runs: self.runs.clone(),
+            key,
+            cancel,
+        })
+    }
+
+    /// Stops the run of `file` in `vault`; false when none is running.
+    pub fn stop(&self, vault: &str, file: &str) -> bool {
+        let runs = self.runs.lock().unwrap();
+        match runs.get(&(vault.to_owned(), file.to_owned())) {
+            Some(cancel) => {
+                cancel.store(true, Ordering::SeqCst);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Stops every run; the app exits.
+    pub fn stop_all(&self) {
+        for cancel in self.runs.lock().unwrap().values() {
+            cancel.store(true, Ordering::SeqCst);
+        }
+    }
+}
+
+fn store_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path().app_data_dir().map_err(|e| e.to_string())
+}
+
+/// The scripts of the open vault with their trust and whether they can run.
+#[tauri::command]
+pub async fn scripts_list(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Vec<ScriptInfo>, String> {
+    let vault = crate::vault_root_of(&state)?;
+    let store = store_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        list(
+            &vault,
+            &store,
+            &nixe_host(),
+            std::env::var_os("PATH").as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Trusts the script `file` of the open vault as the dialog showed it (`sha256`) with `grants`.
+#[tauri::command]
+pub fn script_trust(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    scripts: State<'_, Scripts>,
+    file: String,
+    sha256: String,
+    grants: Vec<String>,
+) -> Result<(), String> {
+    let vault = crate::vault_root_of(&state)?;
+    let store = store_dir(&app)?;
+    let _lock = scripts.trust.lock().unwrap();
+    trust(&vault, &store, &file, &sha256, grants)
+}
+
+/// Runs the trusted script `file` of the open vault off the UI thread; `script_stop` ends it.
+#[tauri::command]
+pub async fn script_run(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    scripts: State<'_, Scripts>,
+    file: String,
+    file_arg: Option<String>,
+    selection: Option<String>,
+    inputs: Option<BTreeMap<String, String>>,
+) -> Result<RunResult, String> {
+    let vault = crate::vault_root_of(&state)?;
+    let store = store_dir(&app)?;
+    let slot = match scripts.start(&vault_key(&vault)?, &file) {
+        Ok(slot) => slot,
+        Err(e) => return Ok(refused(e, None)),
+    };
+    let args = RunArgs {
+        file: file_arg,
+        selection,
+        inputs: inputs.unwrap_or_default(),
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        run(
+            &vault,
+            &store,
+            &nixe_host(),
+            std::env::var_os("PATH").as_deref(),
+            &file,
+            args,
+            slot.cancel(),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Stops the running run of the script `file` of the open vault; false when none runs.
+#[tauri::command]
+pub fn script_stop(
+    state: State<'_, AppState>,
+    scripts: State<'_, Scripts>,
+    file: String,
+) -> Result<bool, String> {
+    let vault = crate::vault_root_of(&state)?;
+    Ok(scripts.stop(&vault_key(&vault)?, &file))
+}
+
+#[cfg(test)]
+mod tests;

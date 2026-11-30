@@ -26,6 +26,7 @@ const link = (path: string, change: Partial<LinkItem> = {}): LinkItem => ({
   tags: [],
   saved: "",
   status: "unread",
+  pinned: false,
   url: null,
   collection: "",
   cover: null,
@@ -166,7 +167,7 @@ describe("the values of a link", () => {
 
 describe("linkItems", () => {
   const ids = ["file.name", "title", "site", "tags", "saved", "status", "url", "description"];
-  ids.push("favicon", "archive");
+  ids.push("favicon", "archive", "pinned");
   const result = (path: string, cells: BaseCell[]): BaseResult => ({
     view: "Links",
     columns: ids.map((id) => ({ id, label: id })),
@@ -189,6 +190,7 @@ describe("linkItems", () => {
       text("About it"),
       text("https://example.com/i.png"),
       { type: "list", value: [".archive/A.html"] },
+      { type: "checkbox", value: true },
     ];
     expect(linkItems(result("Links/Web/A.md", cells), "Links")).toEqual([
       {
@@ -199,6 +201,7 @@ describe("linkItems", () => {
         tags: ["reading", "web"],
         saved: "2026-11-20T09:30:00+01:00",
         status: "read",
+        pinned: true,
         url: "https://example.com/a",
         collection: "Web",
         cover: null,
@@ -216,10 +219,32 @@ describe("linkItems", () => {
       tags: [],
       saved: "",
       status: "unread",
+      pinned: false,
       url: null,
       favicon: null,
       archive: [],
     });
+  });
+});
+
+describe("pinned", () => {
+  it("is only the boolean true", () => {
+    const columns = [{ id: "pinned", label: "Pinned" }];
+    const pinned = (cell: BaseCell) =>
+      linkItems(
+        {
+          view: "Links",
+          columns,
+          rows: [{ path: "Links/A.md", cells: [cell], cover: null }],
+          grouping: null,
+          unsupported: [],
+        },
+        "Links",
+      )[0]!.pinned;
+    expect(pinned({ type: "checkbox", value: true })).toBe(true);
+    expect(pinned({ type: "checkbox", value: false })).toBe(false);
+    expect(pinned({ type: "text", value: "true" })).toBe(false);
+    expect(pinned({ type: null, value: null })).toBe(false);
   });
 });
 

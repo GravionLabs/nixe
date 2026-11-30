@@ -20,6 +20,7 @@ const COLUMNS = [
   "description",
   "favicon",
   "archive",
+  "pinned",
 ];
 
 const fixture = (name: string) => readFileSync(`fixtures/vault/Links/${name}.md`, "utf8");
@@ -110,6 +111,7 @@ test("the navigation, the unread inbox, the table, mark as read and opening a li
     "Tags",
     "Saved",
     "Status",
+    "Actions",
   ]);
 
   await takeCalls(page);

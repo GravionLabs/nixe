@@ -717,6 +717,23 @@ export const backend = {
   tags: () => invoke<TagCount[]>("tags"),
   /** The link notes with reader text under `## Archive`, relative to the vault. */
   linkReaderNotes: () => invoke<string[]>("link_reader_notes"),
+  /**
+   * The vault-relative path the link note `from` takes in `folder`: named after `title`, or as it
+   * is without one. A name that a note or another archive file has gets a number.
+   */
+  linkTarget: (
+    from: string,
+    folder: string,
+    title: string | null,
+    url: string,
+    archive: string[],
+  ) => invoke<string>("link_target", { from, folder, title, url, archive }),
+  /** Moves the archive files of a link note that moved; returns its `archive` list afterwards. */
+  moveLinkArchive: (from: string, to: string, files: string[]) =>
+    invoke<{ files: string[]; failed: string[] }>("move_link_archive", { from, to, files }),
+  /** Moves the archive files of a deleted link note to the trash; returns why others stayed. */
+  trashLinkArchive: (note: string, files: string[]) =>
+    invoke<string[]>("trash_link_archive", { note, files }),
   /** Opens an archive file of a link note with the application of the system. */
   openLinkArchive: (root: string, note: string, file: string) =>
     invoke<void>("open_link_archive", { root, note, file }),

@@ -17,6 +17,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { displayDate } from "../../core/date";
 import type { BaseResult, IndexStatus } from "../../core/file/backend";
+import { DocumentService } from "../../core/file/document.service";
 import { IndexService } from "../../core/index/index.service";
 import { SearchService } from "../../core/index/search.service";
 import { NewLinkService } from "../../core/links/new-link.service";
@@ -24,7 +25,9 @@ import { SettingsService } from "../../core/settings/settings.service";
 import { ShellService } from "../../core/shell/shell.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { FolderRolesService } from "../../core/workspace/folder-roles.service";
+import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { LinkActionsService } from "./link-actions.service";
 import { LinksDashboardComponent } from "./links-dashboard.component";
 import { LinksNavigationComponent } from "./links-navigation.component";
 import { LinksViewService } from "./links-view.service";
@@ -46,6 +49,7 @@ const COLUMNS = [
   "description",
   "favicon",
   "archive",
+  "pinned",
 ];
 
 describe("LinksComponent", () => {
@@ -79,7 +83,11 @@ describe("LinksComponent", () => {
       return {
         path: path.slice("/vault/".length),
         cover: covers[path] ? { type: "url", value: covers[path] } : null,
-        cells: COLUMNS.map((id) => ({ type: "text", value: value(id) })),
+        cells: COLUMNS.map((id) =>
+          id === "pinned" && value(id) !== null
+            ? { type: "checkbox", value: value(id) === "true" }
+            : { type: "text", value: value(id) },
+        ),
       };
     }),
     grouping: null,
@@ -116,6 +124,8 @@ describe("LinksComponent", () => {
         { provide: SearchService, useValue: search },
         { provide: ShellService, useValue: shell },
         { provide: TabsService, useValue: tabs },
+        { provide: DocumentService, useValue: { path: signal(null), content: signal("") } },
+        { provide: VaultOpsService, useValue: {} },
         { provide: FolderRolesService, useValue: { roles: signal([]) } },
         { provide: WorkspaceService, useValue: { vaultRoot: signal("/vault"), vaultFiles } },
       ],
@@ -482,6 +492,7 @@ describe("LinksComponent", () => {
       "Tags",
       "Saved",
       "Status",
+      "Actions",
     ]);
     expect(titles()).toEqual(["One"]);
   });
@@ -671,5 +682,84 @@ describe("LinksComponent", () => {
     expect(el.querySelector('[role="alert"]')!.textContent).toContain(
       "The vault index is not available.",
     );
+  });
+
+  const pinnedNote = (title: string, status = "read") =>
+    note(title, status).replace("status:", "pinned: true\nstatus:");
+  const menuLabels = () =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((e) =>
+      e.textContent!.trim(),
+    );
+
+  it.each(["cards", "table"] as const)("offers every action in the menu of the %s", async (as) => {
+    const { button, view, settle } = await shown();
+    view.layout.set(as);
+    await settle();
+    button("Actions for One").click();
+    await settle();
+    expect(menuLabels()).toEqual([
+      "Edit",
+      "Pin",
+      "Mark read",
+      "Move to collection",
+      "Open original",
+      "Copy URL",
+      "Delete",
+    ]);
+  });
+
+  it("offers the menu on the cards of the Dashboard", async () => {
+    const { button, settle } = await shown("dashboard");
+    button("Actions for One").click();
+    await settle();
+    expect(menuLabels()).toHaveLength(7);
+  });
+
+  it("opens the dialogs from the menu", async () => {
+    const { choose } = await shown();
+    const actions = TestBed.inject(LinkActionsService);
+    await choose("One", "Edit");
+    expect(actions.dialog()).toEqual({ mode: "edit", path: "Links/One.md" });
+    actions.close();
+    await choose("One", "Move to collection");
+    expect(actions.dialog()).toEqual({ mode: "move", path: "Links/One.md" });
+  });
+
+  it("pins a link by writing pinned into its frontmatter", async () => {
+    const { choose, el, settle } = await shown();
+    expect(el.querySelector(".pin-icon")).toBeNull();
+    await choose("One", "Pin");
+    expect(files.get("/vault/Links/One.md")).toContain("pinned: true\n");
+    revision.update((r) => r + 1);
+    await settle();
+    expect(el.querySelector('.card [aria-label="Pinned"]')).not.toBeNull();
+  });
+
+  it("unpins a link by removing the key", async () => {
+    files.set("/vault/Links/One.md", pinnedNote("One", "unread"));
+    const { choose } = await shown();
+    await choose("One", "Unpin");
+    expect(files.get("/vault/Links/One.md")).toBe(note("One", "unread"));
+  });
+
+  it("lists the pinned links, read or not, and counts them", async () => {
+    files.set("/vault/Links/Recipes/Two.md", pinnedNote("Two"));
+    const { el, titles, entry, tiles, settle, heading } = await dashboard();
+    expect(tiles()).toContain("Pinned 1");
+    const meta = () => entry("page", "Pinned").querySelector(".hx-list-row-meta")!.textContent;
+    expect(meta()!.trim()).toBe("1");
+    entry("page", "Pinned").click();
+    await settle();
+    expect(heading()).toBe("Pinned");
+    expect(titles()).toEqual(["Two"]);
+    expect(el.querySelector(".status-filter")).toBeNull();
+    expect(el.querySelector(".layout")).not.toBeNull();
+  });
+
+  it("says that no link is pinned", async () => {
+    const { el, view, settle } = await shown();
+    view.open("pinned");
+    await settle();
+    expect(el.textContent).toContain("No pinned links.");
   });
 });

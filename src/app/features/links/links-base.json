@@ -15,7 +15,8 @@
         "url",
         "description",
         "favicon",
-        "archive"
+        "archive",
+        "pinned"
       ],
       "sort": [{ "property": "saved", "direction": "DESC" }]
     }

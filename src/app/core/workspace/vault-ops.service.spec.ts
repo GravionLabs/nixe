@@ -233,6 +233,31 @@ describe("VaultOpsService", () => {
     expect(workspace.reloadTree).toHaveBeenCalled();
   });
 
+  describe("relocate", () => {
+    const changed = [{ path: "b.md", links: 1 }];
+
+    it("runs the change first, then renames", async () => {
+      const order: string[] = [];
+      vi.mocked(backend.renamePath).mockImplementation(async () => (order.push("rename"), []));
+      vi.spyOn(backend, "relinkPreview").mockResolvedValue([]);
+      await expect(
+        ops.relocate("/v/a.md", "/v/b.md", async () => void order.push("write")),
+      ).resolves.toBe(true);
+      expect(order).toEqual(["write", "rename"]);
+      expect(ask).not.toHaveBeenCalled();
+    });
+
+    it("changes nothing when the user declines to update the links", async () => {
+      vi.spyOn(backend, "relinkPreview").mockResolvedValue(changed);
+      vi.mocked(ask).mockResolvedValue(false);
+      const before = vi.fn();
+      await expect(ops.relocate("/v/a.md", "/v/d/a.md", before)).resolves.toBe(false);
+      expect(before).not.toHaveBeenCalled();
+      expect(backend.renamePath).not.toHaveBeenCalled();
+      expect(vi.mocked(ask).mock.calls[0]![1]).toMatchObject({ okLabel: "Move" });
+    });
+  });
+
   describe("move", () => {
     it("moves the entries into the folder", async () => {
       await expect(ops.move(["/v/a.md", "/v/b"], "/v/d")).resolves.toEqual(["/v/d/a.md", "/v/d/b"]);

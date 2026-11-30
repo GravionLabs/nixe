@@ -28,6 +28,7 @@ export class LinksDashboardComponent {
   @Input() linkCount = 0;
   @Input() collectionCount = 0;
   @Input() tagCount = 0;
+  @Input() pinnedCount = 0;
   /** The card of a link; its context is the link (`let-link`). */
   @Input({ required: true }) card!: TemplateRef<{ $implicit: LinkItem }>;
   /** A tile of the collections or the tags: show that part of the navigation column. */
@@ -38,8 +39,7 @@ export class LinksDashboardComponent {
       { id: "links", label: "Links", count: this.linkCount },
       { id: "collections", label: "Collections", count: this.collectionCount },
       { id: "tags", label: "Tags", count: this.tagCount },
-      // No link can be pinned yet (#682), so the Pinned page lists none.
-      { id: "pinned", label: "Pinned", count: 0 },
+      { id: "pinned", label: "Pinned", count: this.pinnedCount },
     ];
   }
 

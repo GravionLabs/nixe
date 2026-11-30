@@ -16,10 +16,21 @@ export class NoteEditService {
   private readonly queues = new Map<string, Promise<unknown>>();
 
   /** Resolves with the stored value; rejects, with the note unchanged, when it was not stored. */
-  editProperty(path: string, property: string, change: PropertyChange): Promise<unknown> {
+  async editProperty(path: string, property: string, change: PropertyChange): Promise<unknown> {
+    let value: unknown;
+    await this.editText(path, (text) => {
+      const changed = changeProperty(text, property, change);
+      value = changed.value;
+      return changed.text;
+    });
+    return value;
+  }
+
+  /** Like `editProperty` with any change of the note text: several properties in one write. */
+  editText(path: string, apply: (text: string) => string): Promise<void> {
     const run = (this.queues.get(path) ?? Promise.resolve())
       .catch(() => undefined)
-      .then(() => this.run(path, property, change));
+      .then(() => this.run(path, apply));
     this.queues.set(path, run);
     const done = () => {
       if (this.queues.get(path) === run) this.queues.delete(path);
@@ -28,13 +39,7 @@ export class NoteEditService {
     return run;
   }
 
-  private async run(path: string, property: string, change: PropertyChange): Promise<unknown> {
-    let value: unknown;
-    const apply = (text: string): string => {
-      const changed = changeProperty(text, property, change);
-      value = changed.value;
-      return changed.text;
-    };
+  private async run(path: string, apply: (text: string) => string): Promise<void> {
     // An editor that was just closed may still be saving.
     await Promise.all(this.tabs.tabsOf(path).map((t) => t.editor.settling));
     const tabs = this.tabs.tabsOf(path);
@@ -47,7 +52,7 @@ export class NoteEditService {
       const handle = target.editor.handle;
       if (!handle?.editText) throw new Error("The note was closed while it was changed.");
       await handle.editText(apply);
-      return value;
+      return;
     }
     if (tabs.some((t) => t.editor.unsaved()))
       throw new Error("The note has changes that are not saved: open its tab first.");
@@ -57,6 +62,5 @@ export class NoteEditService {
       await backend.replaceTextFile(path, before, next);
       for (const tab of this.tabs.tabsOf(path)) tab.doc.remote(path, next, true);
     }
-    return value;
   }
 }

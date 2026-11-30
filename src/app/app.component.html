@@ -215,6 +215,9 @@
 @if (newLink.dialog()) {
   <app-new-link />
 }
+@if (linkActions.dialog()) {
+  <app-link-dialog />
+}
 
 <app-root-choice (failed)="showError($event)" />
 

@@ -116,6 +116,38 @@ mod tests {
     }
 
     #[test]
+    fn the_links_base_answers_pinned_as_a_checkbox() {
+        let root = vault(&[
+            ("Links/A.md", "---\ntype: link\npinned: true\n---\n"),
+            ("Links/B.md", "---\ntype: link\n---\n"),
+        ]);
+        let mut conn = index::open(&root.with_extension("sqlite")).unwrap();
+        index::scan(&mut conn, &root, |_| {}).unwrap();
+        let source = include_str!("../../../src/app/features/links/links-base.json");
+        let result = crate::bases::query(&conn, source, None, None, None, 0).unwrap();
+        let result = serde_json::to_value(result).unwrap();
+        let column = result["columns"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|c| c["id"] == "pinned")
+            .expect("a pinned column");
+        let pinned: Vec<(String, serde_json::Value)> = result["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| {
+                let path = row["path"].as_str().unwrap().to_string();
+                (path, row["cells"][column].clone())
+            })
+            .collect();
+        let value = |path: &str| pinned.iter().find(|(p, _)| p == path).unwrap().1.clone();
+        assert_eq!(value("Links/A.md")["type"], "checkbox");
+        assert_eq!(value("Links/A.md")["value"], true);
+        assert_ne!(value("Links/B.md")["value"], true);
+    }
+
+    #[test]
     fn finds_an_archive_file_next_to_the_note() {
         let root = vault(&[("Links/Sub/.archive/A.png", "png")]);
         let path = archive_path(&root, "Links/Sub/A.md", ".archive/A.png").unwrap();

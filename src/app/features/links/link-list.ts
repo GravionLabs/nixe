@@ -16,6 +16,8 @@ export interface LinkItem {
   /** The `saved` property as text; empty without one. */
   saved: string;
   status: LinkStatus;
+  /** Whether the note has `pinned: true`. */
+  pinned: boolean;
   /** The `http` or `https` address of the page; null without one. */
   url: string | null;
   /** The folder of the collection below the links folder; empty for a note that is in none. */
@@ -76,14 +78,12 @@ export function collectionOf(path: string, linksFolder: string): string {
   return folder.startsWith(`${linksFolder}/`) ? folder.slice(linksFolder.length + 1) : "";
 }
 
-function listOf(cell: BaseCell | undefined): string[] {
-  const value = cell?.value;
+export function listOf(value: unknown): string[] {
   const items = Array.isArray(value) ? value : [value];
   return items.filter((item): item is string => typeof item === "string" && item !== "");
 }
 
-function tagsOf(cell: BaseCell | undefined): string[] {
-  const value = cell?.value;
+export function tagsOf(value: unknown): string[] {
   const items = Array.isArray(value)
     ? value
     : typeof value === "string"
@@ -109,14 +109,15 @@ export function linkItems(result: BaseResult, linksFolder: string): LinkItem[] {
       title: text("title") || file,
       site: text("site"),
       description: text("description"),
-      tags: tagsOf(cell("tags")),
+      tags: tagsOf(cell("tags")?.value),
       saved: text("saved"),
       status: statusOf(text("status")),
+      pinned: cell("pinned")?.value === true,
       url: webAddress(address),
       collection: collectionOf(row.path, linksFolder),
       cover: row.cover,
       favicon: webAddress(text("favicon")),
-      archive: listOf(cell("archive")),
+      archive: listOf(cell("archive")?.value),
     };
   });
 }
