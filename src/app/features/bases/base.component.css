@@ -21,6 +21,33 @@ header {
   font-weight: 600;
 }
 
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--h-space-2);
+  min-width: 0;
+  font-weight: 400;
+}
+
+/* A failed write or a change on disk, as in the editor of a note. */
+.source-message {
+  flex-shrink: 0;
+  margin: var(--h-space-2) var(--h-space-3) 0;
+  overflow-wrap: anywhere;
+}
+
+.message-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--h-space-2);
+}
+
+.message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--h-space-2);
+}
+
 .views {
   min-width: 0;
   overflow-x: auto;

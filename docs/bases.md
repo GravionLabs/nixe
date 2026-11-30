@@ -1,15 +1,42 @@
 # Bases
 
 A `.base` file shows the files of the vault, notes and attachments, as a table or as [cards](#cards). The format is the one of
-[Obsidian Bases](https://obsidian.md/help/bases/syntax); Nixe supports a first part of it and never
-writes a `.base` file. The table [edits](#editing-cells) the properties of the notes. A note can
-[show a base](#bases-in-notes) of its own or [embed](#embedding-a-base-file) a `.base` file.
+[Obsidian Bases](https://obsidian.md/help/bases/syntax); Nixe supports a first part of it. The tab of
+a base [edits its YAML](#editing-the-yaml), and the table [edits](#editing-cells) the properties of
+the notes. A note can [show a base](#bases-in-notes) of its own or [embed](#embedding-a-base-file) a
+`.base` file.
 
 ## Opening a base
 
 The file tree lists `.base` files, also in folders that contain nothing else that is listed. A click
 (in the tree or on a bookmark) opens the base in a tab of its own; a second click focuses that tab. The tab is not restored with the
 layout. [Vault health](cli.md) does not count a base as an unused attachment.
+
+## Editing the YAML
+
+The button **YAML** in the header of the tab (and the command *Toggle YAML of the base*) switches
+between the view and the YAML of the file in a plain editor; a second press shows the view again,
+which then reads the YAML as it was typed. There is no completion and no validation while typing.
+
+Saving works as for a note:
+
+- The text is written a second after typing stops, on Mod+S, when the editor loses the focus, when
+  the view is shown again, when the tab closes and when the window closes. The tab title marks
+  unsaved edits.
+- A write replaces the file only while it still holds the text that was read or written last
+  (`replace_text_file`), so a change made elsewhere is never overwritten. The tab then says that the
+  base changed on disk: *Reload* takes the version on disk and drops the edits, *Keep mine* writes the
+  edits over it. While nothing is typed, a change on disk is taken over into the editor. A tab that
+  closes during such a conflict, also one that a write still under way runs into, writes the edits to
+  a copy next to the file (`Books (unsaved copy …).base`), and the app says where.
+- Invalid YAML is saved as typed; the view shows its [error](#errors).
+- A failed write is shown in the tab and written to the log; the text stays in the editor and is
+  written by the next save. A write that fails as the tab closes is shown by the app, which stays.
+- The typed text belongs to the tab: switching between the YAML and the view, or to another tab,
+  loses nothing.
+
+Only a `.base` file inside the open vault is written; a file that is not valid UTF-8 is not opened in
+the editor. A base in a note (a block or an embed) has no YAML editor: a block is edited in the note.
 
 ## Bases in notes
 
@@ -557,8 +584,9 @@ In filters and formulas, other functions (the list functions `filter`, `map` and
 `html`, `image`, `icon`, `random`, object functions), regular expressions and other fields of values
 are not supported: they are [errors](#errors).
 
-Other keys are ignored. Other view types, changing the definition in the tab and the CLI and MCP
-are not supported. [Editing](#editing-cells) is limited to the cells of a table.
+Other keys are ignored. Other view types, a form that changes the definition (only its
+[YAML](#editing-the-yaml) is edited) and the CLI and MCP are not supported. [Editing](#editing-cells)
+of values is limited to the cells of a table.
 
 ## Errors
 
@@ -595,3 +623,11 @@ cover of each card resolved; the frontend only renders the result. Only the answ
 An edited cell goes to `NoteEditService` (`core/file/note-edit.service.ts`), which changes the
 frontmatter with `editFrontmatter` in the open editor, or writes the file with
 `replace_text_file`.
+
+The YAML of a base tab lives in the `BaseSourceService` of the tab (`core/editor/base-source.service.ts`,
+one per tab like its document and editor services): it reads the file, saves with the `AutoSaver` and
+`ExternalChangeTracker` of the note editor (`core/editor/editor-core.ts`) and writes with
+`replace_text_file`. `BaseSourceComponent` (`features/bases/base-source.component.ts`) is the
+CodeMirror editor. A vault change makes the tab read the file again (`checkDisk`). The write
+commands accept a `.base` file only below the vault root (`editor_write_root` in
+`src-tauri/src/write.rs`); the other writers (CLI, capture, daily notes) still write notes only.

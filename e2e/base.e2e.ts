@@ -32,6 +32,45 @@ test("a .base file opens as a table of the notes", async ({ page }) => {
   await expect(page.getByRole("tab", { name: "Home", selected: true })).toBeVisible();
 });
 
+// The YAML of a base (#668): the toggle shows it in an editor, typing is saved, the toggle goes back.
+test("the YAML of a base is edited in its tab and saved", async ({ page }) => {
+  const yaml = "views:\n  - type: table\n    name: All\n";
+  await ready(page, {
+    fake: true,
+    script: {
+      ...FAKE_VAULT,
+      list_dir: [entry("Home.md", FAKE_NOTE), entry("Library.base", "/fake/Notes/Library.base")],
+      read_text_file: yaml,
+    },
+  });
+  await page.getByRole("treeitem", { name: "Library.base" }).click();
+  await expect(page.getByRole("table", { name: "Library.base" })).toBeVisible();
+
+  const toggle = page.getByRole("button", { name: "YAML" });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  const editor = page.getByRole("textbox", { name: "YAML of the base" });
+  await expect(editor).toContainText("name: All");
+  await expect(page.getByRole("table", { name: "Library.base" })).toHaveCount(0);
+
+  await takeCalls(page);
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type("filters: x");
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect
+    .poll(async () => (await takeCalls(page, "replace_text_file")).at(-1)?.args)
+    .toMatchObject({
+      path: "/fake/Notes/Library.base",
+      expected: yaml,
+      content: `${yaml}filters: x`,
+    });
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("table", { name: "Library.base" })).toBeVisible();
+});
+
 const note = (name: string, color: string | null) => ({
   path: `${name}.md`,
   cells: [

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -22,7 +22,11 @@ import { SettingsService } from "../../core/settings/settings.service";
 import type { BaseChoice } from "../../core/tabs/tabs.service";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { EditorView } from "@codemirror/view";
+import { BaseSourceService } from "../../core/editor/base-source.service";
+import { EditorService } from "../../core/editor/editor.service";
 import { BaseCellComponent } from "./base-cell.component";
+import { BaseSourceComponent } from "./base-source.component";
 import { BaseComponent } from "./base.component";
 
 const invokeMock = vi.mocked(invoke);
@@ -106,8 +110,13 @@ function render(previewTabs = true) {
   TestBed.configureTestingModule({
     providers: [
       { provide: CURRENT_TAB, useValue: { base, baseChoice } },
+      BaseSourceService,
+      EditorService,
       { provide: IndexService, useValue: index },
-      { provide: SettingsService, useValue: { previewTabs: signal(previewTabs) } },
+      {
+        provide: SettingsService,
+        useValue: { previewTabs: signal(previewTabs), dark: signal(false), zoom: signal(100) },
+      },
       { provide: TabsService, useValue: tabs },
       { provide: WorkspaceService, useValue: { vaultRoot: signal("/vault") } },
     ],
@@ -115,6 +124,7 @@ function render(previewTabs = true) {
   for (const [component, name] of [
     [BaseComponent, "base"],
     [BaseCellComponent, "base-cell"],
+    [BaseSourceComponent, "base-source"],
   ] as const) {
     TestBed.overrideComponent(component, {
       set: {
@@ -332,6 +342,193 @@ describe("BaseComponent", () => {
 
     expect(view.cells()[0]![0]).toBe("Other");
     expect(view.el.querySelector("header")?.textContent).toContain("Other.base");
+  });
+});
+
+describe("BaseComponent YAML", () => {
+  const YAML = "views:\n  - type: table\n    name: All\n";
+
+  // A tab that closes writes its YAML: it must close against the disk of its own test.
+  afterEach(() => TestBed.resetTestingModule());
+
+  /** A `.base` file on a disk; an unclosed `[` is invalid YAML. */
+  function fakeDisk() {
+    const disk = { text: YAML, fail: null as string | null };
+    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+      const a = args as Record<string, string>;
+      if (command === "is_utf8_file") return true;
+      if (command === "read_text_file") return disk.text;
+      if (command === "replace_text_file") {
+        if (disk.fail) throw disk.fail;
+        if (disk.text !== a["expected"]) throw "the note changed on disk; nothing was written";
+        disk.text = a["content"]!;
+        return undefined;
+      }
+      if (command === "base_views") {
+        const yaml = a["source"]!;
+        if (yaml.includes("[") && !yaml.includes("]"))
+          throw "Invalid YAML: did not find expected node content";
+        return ONE_VIEW;
+      }
+      if (command === "base_query") return table("Dune");
+      return undefined;
+    });
+    return disk;
+  }
+
+  const toggle = (el: HTMLElement) => el.querySelector<HTMLButtonElement>(".source-toggle button")!;
+  const editorOf = (el: HTMLElement) => {
+    const content = el.querySelector<HTMLElement>("app-base-source .cm-content");
+    return content ? EditorView.findFromDOM(content) : null;
+  };
+  const type = (view: EditorView, text: string) =>
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+
+  it("shows the YAML in an editor on the toggle and switches back to the view", async () => {
+    fakeDisk();
+    const view = render();
+    await view.settle();
+    expect(toggle(view.el).getAttribute("aria-pressed")).toBe("false");
+    expect(editorOf(view.el)).toBeNull();
+
+    toggle(view.el).click();
+    await view.settle();
+    const editor = editorOf(view.el)!;
+    expect(editor.state.doc.toString()).toBe(YAML);
+    expect(toggle(view.el).getAttribute("aria-pressed")).toBe("true");
+    expect(view.el.querySelector("table")).toBeNull();
+    expect(view.el.querySelector("hx-select-button")).toBeNull();
+
+    toggle(view.el).click();
+    await view.settle();
+    expect(editorOf(view.el)).toBeNull();
+    expect(view.cells()[0]![0]).toBe("Dune");
+  });
+
+  it("saves the typed YAML and the view shows it", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+    toggle(view.el).click();
+    await view.settle();
+
+    const changed = `${YAML}  - type: cards\n`;
+    type(editorOf(view.el)!, changed);
+    toggle(view.el).click();
+    await view.settle();
+
+    expect(disk.text).toBe(changed);
+    expect(invokeMock).toHaveBeenCalledWith(
+      "base_query",
+      expect.objectContaining({ source: changed }),
+    );
+  });
+
+  it("saves invalid YAML as typed; the view shows its error", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+    toggle(view.el).click();
+    await view.settle();
+
+    type(editorOf(view.el)!, "views: [\n");
+    toggle(view.el).click();
+    await view.settle();
+
+    expect(disk.text).toBe("views: [\n");
+    expect(view.alert()).toBe("Invalid YAML: did not find expected node content");
+    expect(view.el.querySelector("table")).toBeNull();
+  });
+
+  it("shows a failed write and keeps the text in the editor across the modes", async () => {
+    const disk = fakeDisk();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const view = render();
+    await view.settle();
+    toggle(view.el).click();
+    await view.settle();
+
+    disk.fail = "/vault/Library.base: Permission denied";
+    type(editorOf(view.el)!, "views: []\n");
+    toggle(view.el).click();
+    await view.settle();
+    expect(view.alert()).toBe("Saving failed: /vault/Library.base: Permission denied");
+    expect(disk.text).toBe(YAML);
+
+    toggle(view.el).click();
+    await view.settle();
+    expect(editorOf(view.el)!.state.doc.toString()).toBe("views: []\n");
+    expect(TestBed.inject(EditorService).unsaved()).toBe(true);
+  });
+
+  it("asks before it replaces a change on disk", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+    toggle(view.el).click();
+    await view.settle();
+
+    disk.text = "views:\n  - type: cards\n";
+    type(editorOf(view.el)!, "views: []\n");
+    // Mod+S
+    await TestBed.inject(BaseSourceService).flush();
+    await view.settle();
+    expect(view.alert()).toContain("This base changed on disk while you were editing.");
+    expect(disk.text).toBe("views:\n  - type: cards\n");
+
+    const message = view.el.querySelector("hx-message")!;
+    expect(message.classList).toContain("hx-message-error");
+    const reload = [...message.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent!.trim() === "Reload",
+    )!;
+    reload.click();
+    await view.settle();
+    expect(editorOf(view.el)!.state.doc.toString()).toBe("views:\n  - type: cards\n");
+    expect(view.alert()).toBeNull();
+    expect(disk.text).toBe("views:\n  - type: cards\n");
+  });
+
+  it("writes the typed YAML when the tab closes", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+    toggle(view.el).click();
+    await view.settle();
+
+    type(editorOf(view.el)!, "views: []\n");
+    view.fixture.destroy();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(disk.text).toBe("views: []\n");
+  });
+
+  it("tells the app when the typed YAML cannot be written as the tab closes", async () => {
+    const disk = fakeDisk();
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const view = render();
+    await view.settle();
+    toggle(view.el).click();
+    await view.settle();
+
+    disk.fail = "/vault/Library.base: Permission denied";
+    type(editorOf(view.el)!, "views: []\n");
+    view.fixture.destroy();
+    for (let i = 0; i < 3; i++) await new Promise((resolve) => setTimeout(resolve));
+    expect(view.tabs.notice()).toBe(
+      "Your edits of /vault/Library.base could not be saved: Saving failed: /vault/Library.base: Permission denied",
+    );
+    expect(error).toHaveBeenCalled();
+    expect(disk.text).toBe(YAML);
+    error.mockRestore();
+  });
+
+  it("labels the YAML toggle without a tooltip", async () => {
+    fakeDisk();
+    const view = render();
+    await view.settle();
+    const button = toggle(view.el);
+    expect(button.textContent!.trim()).toBe("YAML");
+    expect(button.getAttribute("aria-label")).toBe("Edit the YAML of the base");
+    expect(view.el.querySelector(".source-toggle[hx-tooltip]")).toBeNull();
   });
 });
 

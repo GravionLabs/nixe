@@ -30,6 +30,7 @@ import {
 } from "./core/file/backend";
 import { LogActionsService } from "./core/log/log-actions.service";
 import { LogService } from "./core/log/log.service";
+import { BaseSourceService } from "./core/editor/base-source.service";
 import { EditorService } from "./core/editor/editor.service";
 import type { Command } from "./core/commands/command-registry";
 import { CommandRegistry } from "./core/commands/command-registry";
@@ -614,6 +615,17 @@ export class AppComponent {
           this.run(() =>
             this.editor.toggleReading(this.tabs.activeTab().viewer?.topLine() ?? null),
           ),
+      },
+      {
+        id: "toggle-base-source",
+        group: "View",
+        title: "Toggle YAML of the base",
+        when: () => this.tabs.activeTab().view() === "base",
+        run: () => {
+          const tab = this.tabs.activeTab();
+          const path = tab.base();
+          if (path) void this.run(() => tab.injector.get(BaseSourceService).toggle(path));
+        },
       },
       {
         id: "view-live",

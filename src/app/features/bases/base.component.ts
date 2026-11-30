@@ -15,11 +15,15 @@ import {
   HxButton,
   HxCheckbox,
   HxDataTable,
+  HxMessage,
   HxSelectButton,
   HxTableBody,
+  HxToggleButton,
 } from "@gravionlabs/helix-ui";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 
+import { BaseSourceService } from "../../core/editor/base-source.service";
 import type {
   BaseCell,
   BaseCover,
@@ -45,6 +49,7 @@ import type { BaseChoice } from "../../core/tabs/tabs.service";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { BaseCellComponent } from "./base-cell.component";
+import { BaseSourceComponent } from "./base-source.component";
 import { cellEditor, cellOfValue, type CellEditor } from "./cell-edit";
 import { cellText } from "./cell-text";
 import { coverImage } from "./cover-image";
@@ -145,12 +150,15 @@ export const BASE_BLOCK = new InjectionToken<BaseBlock>("BASE_BLOCK");
   selector: "app-base",
   imports: [
     BaseCellComponent,
+    BaseSourceComponent,
     HxDataTable,
     HxSelectButton,
     HxTableBody,
     NgTemplateOutlet,
     HxButton,
     HxCheckbox,
+    HxMessage,
+    HxToggleButton,
   ],
   templateUrl: "./base.component.html",
   styleUrl: "./base.component.css",
@@ -163,6 +171,10 @@ export class BaseComponent {
   /** The file `this` refers to: the note of the block, else the base file. */
   private readonly file = computed(() => (this.tab ? this.tab.base() : this.block!.note));
   private readonly choice = this.tab ? this.tab.baseChoice : this.block!.choice;
+  /** The YAML of the file of the tab and its unsaved edits; null for a base in a note. */
+  protected readonly source = this.block ? null : inject(BaseSourceService);
+  /** The tab shows the YAML instead of the view. */
+  protected readonly editingSource = computed(() => this.source?.editing() ?? false);
   private readonly index = inject(IndexService);
   private readonly notes = inject(NoteEditService);
   private readonly settings = inject(SettingsService);
@@ -283,25 +295,72 @@ export class BaseComponent {
       this.workspace.vaultRoot(),
       this.index.status().state,
       this.index.revision(),
+      this.editingSource(),
+      this.source?.saved() ?? 0,
     ].join("\n"),
   );
   /** Counts the queries: only the answer of the newest one is shown. */
   private request = 0;
   private shown: string | null = null;
+  private unlistenClose: (() => void) | undefined;
+  private destroyed = false;
 
   constructor() {
-    // An answer that arrives after the component is gone is dropped.
-    inject(DestroyRef).onDestroy(() => this.request++);
+    inject(DestroyRef).onDestroy(() => {
+      // An answer that arrives after the component is gone is dropped.
+      this.request++;
+      this.destroyed = true;
+      this.unlistenClose?.();
+      // The tab closes or another one is shown: the typed YAML is written.
+      if (this.source) void this.settle(this.source);
+    });
     effect(() => {
       this.key();
       untracked(() => void this.refresh());
     });
+    if (this.source) void this.watchWindowClose(this.source);
+  }
+
+  private async watchWindowClose(source: BaseSourceService): Promise<void> {
+    try {
+      const unlisten = await getCurrentWindow().onCloseRequested(() => this.settle(source));
+      if (this.destroyed) unlisten();
+      else this.unlistenClose = unlisten;
+    } catch {
+      // No window API (tests, mobile): closing the tab still writes.
+    }
+  }
+
+  /**
+   * Writes the typed YAML before the tab is left or closed. A failed write or the copy of a
+   * conflict is told by the app, as for a note: the tab may be gone by now.
+   */
+  private async settle(source: BaseSourceService): Promise<void> {
+    const message = await source.settle();
+    if (message !== null) this.tabs.notice.set(message);
+  }
+
+  /** The toggle of the tab: between the view and the YAML. A failure is shown in the tab. */
+  protected async toggleSource(): Promise<void> {
+    const path = this.file();
+    if (!this.source || path === null) return;
+    try {
+      await this.source.toggle(path);
+    } catch (err) {
+      this.tabs.notice.set(err instanceof Error ? err.message : String(err));
+    }
   }
 
   private async refresh(): Promise<void> {
     const request = ++this.request;
     const path = this.file();
     const embedded = this.embedded();
+    const source = this.source;
+    // While the YAML is shown the view is not: a change on disk only reaches the editor.
+    if (source?.editing()) {
+      await source.checkDisk();
+      return;
+    }
     // The table of another file is not shown while this one is read.
     const shown = `${path}\n${embedded}`;
     if (shown !== this.shown) {
@@ -345,7 +404,8 @@ export class BaseComponent {
       const source =
         this.block && "source" in this.block
           ? this.block.source
-          : await backend.readTextFile(embedded ? joinPath(root!, embedded) : path);
+          : ((await this.typedYaml(path)) ??
+            (await backend.readTextFile(embedded ? joinPath(root!, embedded) : path)));
       if (request !== this.request) return;
       const views = await backend.baseViews(source);
       if (request !== this.request) return;
@@ -383,6 +443,17 @@ export class BaseComponent {
       this.error.set(String(err));
       this.keep(key);
     }
+  }
+
+  /**
+   * The YAML of the tab's file once it was opened in the editor: also what could not be written,
+   * so the view shows what was typed. Null for a base in a note and before the first edit.
+   */
+  private async typedYaml(path: string): Promise<string | null> {
+    const source = this.source;
+    if (!source || source.path() !== path) return null;
+    await source.checkDisk();
+    return source.text();
   }
 
   private keep(key: string): void {
