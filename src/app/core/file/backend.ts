@@ -484,8 +484,10 @@ export interface BaseCell {
 }
 
 export interface BaseRow {
-  /** Vault-relative path of the note. */
+  /** Vault-relative path of the file. */
   path: string;
+  /** The file is an indexed note; the cells of any other file (an attachment, a base) are read-only. */
+  note: boolean;
   /** One cell per column, in their order. */
   cells: BaseCell[];
   /** The cover of the card; null in a table and without an image that can be shown. */

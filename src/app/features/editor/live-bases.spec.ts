@@ -47,6 +47,7 @@ const result = (status: string): BaseResult => ({
   rows: [
     {
       path: "Home.md",
+      note: true,
       cover: null,
       cells: [
         { type: "text", value: "Home" },

@@ -58,6 +58,7 @@ const answer = (title: string): BaseResult => ({
   rows: [
     {
       path: `${title}.md`,
+      note: true,
       cover: null,
       cells: [
         { type: "text", value: title },

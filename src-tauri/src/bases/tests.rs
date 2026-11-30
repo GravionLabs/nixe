@@ -105,7 +105,7 @@ fn the_second_view_of_the_fixture_base_groups_sorts_and_limits() {
 }
 
 #[test]
-fn without_order_every_note_is_a_row_with_its_name() {
+fn without_order_every_file_is_a_row_with_its_name() {
     let (_dir, conn) = indexed();
     let result = query_now(&conn, "views:\n  - type: table\n    name: All\n", None).unwrap();
     assert_eq!(result.view.as_deref(), Some("All"));
@@ -119,10 +119,85 @@ fn without_order_every_note_is_a_row_with_its_name() {
         rows,
         [
             ("Empty.md", &cell("text", json!("Empty"))),
+            // A file that is no note shows its whole name.
+            ("Library.base", &cell("text", json!("Library.base"))),
             ("books/Dune.md", &cell("text", json!("Dune"))),
         ]
     );
+    let notes: Vec<bool> = result.rows.iter().map(|r| r.note).collect();
+    assert_eq!(notes, [true, false, true]);
     assert!(result.unsupported.is_empty());
+}
+
+#[test]
+fn every_file_but_the_hidden_and_ignored_ones_is_a_row() {
+    let dir = TestDir::new("nixe-bases-files-");
+    let vault = dir.join("vault");
+    for folder in ["docs", ".config", ".obsidian", "ignored"] {
+        fs::create_dir_all(vault.join(folder)).unwrap();
+    }
+    for (path, text) in [
+        (
+            "Note.md",
+            "---\nstatus: open\ntags: [a]\n---\n![[photo.png]] [[Shelf.base]]\n",
+        ),
+        ("photo.png", "png"),
+        ("Shelf.base", "views:\n  - type: table\n"),
+        ("docs/manual.pdf", "%PDF"),
+        (".secret.txt", "hidden"),
+        (".config/Setup.md", "[[photo.png]]\n"),
+        (".obsidian/app.json", "{}"),
+        (".gitignore", "ignored/\n"),
+        ("ignored/big.png", "png"),
+    ] {
+        fs::write(vault.join(path), text).unwrap();
+    }
+    let mut conn = index::open(&dir.join("index.sqlite")).unwrap();
+    index::scan(&mut conn, &vault, |_| {}).unwrap();
+    let source = "views:\n  - type: table\n    order: [file.name, file.ext, file.size, \
+                  file.backlinks, status, file.tags, file.links, file.properties]\n";
+
+    let result = query_now(&conn, source, None).unwrap();
+
+    let rows: Vec<(&str, bool)> = result
+        .rows
+        .iter()
+        .map(|r| (r.path.as_str(), r.note))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("Note.md", true),
+            ("Shelf.base", false),
+            ("docs/manual.pdf", false),
+            ("photo.png", false)
+        ]
+    );
+    // The file fields of a file that is no note, without properties, tags or links. A hidden
+    // note is no row, but its link is a backlink.
+    assert_eq!(
+        result.rows[3].cells,
+        [
+            cell("text", json!("photo.png")),
+            cell("text", json!("png")),
+            cell("number", json!(3)),
+            cell("list", json!([".config/Setup.md", "Note.md"])),
+            BaseCell::default(),
+            cell("list", json!([])),
+            cell("list", json!([])),
+            cell("list", json!([])),
+        ]
+    );
+    assert_eq!(result.rows[0].cells[4], cell("text", json!("open")));
+    // The filters decide which files are rows.
+    let notes = "views:\n  - type: table\n    filters: file.ext == \"md\"\n";
+    let paths: Vec<String> = query_now(&conn, notes, None)
+        .unwrap()
+        .rows
+        .into_iter()
+        .map(|r| r.path)
+        .collect();
+    assert_eq!(paths, ["Note.md"]);
 }
 
 #[test]
@@ -158,7 +233,7 @@ views:
         ]
     );
     assert_eq!(
-        result.rows[1].cells,
+        result.rows[2].cells,
         [
             cell("text", json!("read")),
             cell("text", json!("Dune")),
@@ -170,6 +245,10 @@ views:
         ]
     );
     assert_eq!(result.rows[0].cells[0], BaseCell::default());
+    // The base file is a row without note properties.
+    let mut base = vec![BaseCell::default(); 7];
+    base[1] = cell("text", json!("Library.base"));
+    assert_eq!(result.rows[1].cells, base);
     // Only the columns of note properties name one, without the prefix: those can be edited.
     let properties: Vec<Option<&str>> = result
         .columns
@@ -206,7 +285,7 @@ views:
         ["summaries", "view summaries", "column file.unknown"]
     );
     assert_eq!(ids(&result), ["rating"]);
-    assert_eq!(result.rows.len(), 2);
+    assert_eq!(result.rows.len(), 3);
 }
 
 #[test]
@@ -250,7 +329,10 @@ const DUNE: &str = "books/Dune.md";
 const EMMA: &str = "books/old/Emma.md";
 const HOME: &str = "Home.md";
 const SHOP: &str = "booksellers/Shop.md";
-const ALL: [&str; 4] = [HOME, DUNE, EMMA, SHOP];
+/// An attachment: a row like the notes, with its file fields alone.
+const COVER: &str = "cover.png";
+const NOTES: [&str; 4] = [HOME, DUNE, EMMA, SHOP];
+const ALL: [&str; 5] = [HOME, DUNE, EMMA, SHOP, COVER];
 
 fn paths(conn: &Connection, source: &str) -> Vec<String> {
     let result = query_now(conn, source, None).unwrap_or_else(|e| panic!("{source}: {e}"));
@@ -317,7 +399,7 @@ views:
     // `not` holds when no entry does.
     assert_eq!(
         paths(&conn, &group("{ not: [rating == 5, rating == 3] }")),
-        [HOME, SHOP]
+        [HOME, SHOP, COVER]
     );
     assert_eq!(paths(&conn, &group("{ and: [owned, rating > 4] }")), [DUNE]);
     assert_eq!(
@@ -346,15 +428,15 @@ fn operators_and_literals() {
             ("rating <= 3", &[EMMA]),
             // Missing and non-numeric values are in no order, and unequal to everything.
             ("rating > 0", &[DUNE, EMMA]),
-            ("status != \"read\"", &[HOME, EMMA, SHOP]),
-            ("!status", &[HOME, SHOP]),
+            ("status != \"read\"", &[HOME, EMMA, SHOP, COVER]),
+            ("!status", &[HOME, SHOP, COVER]),
             ("rating / 0 > 0", &[]),
             ("rating == \"5\"", &[]),
             ("owned == true", &[DUNE]),
             ("owned == false", &[EMMA]),
             ("owned && rating == 5", &[DUNE]),
             ("owned || rating == 3", &[DUNE, EMMA]),
-            ("!(owned || rating == 3)", &[HOME, SHOP]),
+            ("!(owned || rating == 3)", &[HOME, SHOP, COVER]),
             ("authors == [\"Frank\", 'Brian']", &[DUNE]),
             ("authors != []", &ALL),
             (
@@ -380,8 +462,14 @@ fn file_fields() {
             ("file.basename == \"Dune\"", &[DUNE]),
             ("file.path == \"books/old/Emma.md\"", &[EMMA]),
             ("file.folder == \"books\"", &[DUNE]),
-            ("file.folder == \"\"", &[HOME]),
-            ("file.ext == \"md\"", &ALL),
+            ("file.folder == \"\"", &[HOME, COVER]),
+            ("file.ext == \"md\"", &NOTES),
+            ("file.ext == \"png\"", &[COVER]),
+            (
+                "file.name == \"cover.png\" && file.basename == \"cover\"",
+                &[COVER],
+            ),
+            ("file.size == 3", &[COVER]),
             ("file.size == 10", &[SHOP]),
             ("file.mtime > \"2000-01-01\"", &ALL),
             ("file.mtime < \"2000-01-01 12:00\"", &[]),
@@ -391,8 +479,13 @@ fn file_fields() {
             ("file.links == [\"books/old/Emma.md\", \"Ghost\"]", &[DUNE]),
             ("file.embeds == [\"cover.png\"]", &[DUNE]),
             ("file.embeds == [\"books/Dune.md\"]", &[SHOP]),
-            ("file.backlinks == [\"books/Dune.md\"]", &[EMMA]),
-            ("file.backlinks", &[DUNE, EMMA]),
+            ("file.backlinks == [\"books/Dune.md\"]", &[EMMA, COVER]),
+            ("file.backlinks", &[DUNE, EMMA, COVER]),
+            // A file that is no note has no tags, links or properties.
+            (
+                "file.ext == \"png\" && (file.tags || file.links || file.embeds)",
+                &[],
+            ),
             ("file.properties", &[HOME, DUNE, EMMA]),
         ],
     );
@@ -419,7 +512,7 @@ fn file_functions() {
             ("file.hasLink(\"Nobody\")", &[]),
             ("file.hasProperty(\"Owned\")", &[DUNE, EMMA]),
             ("file.hasProperty(\"missing\")", &[]),
-            ("!file.hasProperty(\"rating\")", &[SHOP]),
+            ("!file.hasProperty(\"rating\")", &[SHOP, COVER]),
         ],
     );
 }
@@ -647,7 +740,7 @@ fn a_cycle_is_an_error_in_its_column_and_in_filters() {
         "{formulas}views:\n  - type: table\n    order: [formula.a, formula.ok, formula.nope]\n"
     );
     let result = query_now(&conn, &columns, None).unwrap();
-    assert_eq!(result.rows.len(), 4);
+    assert_eq!(result.rows.len(), 5);
     for row in &result.rows {
         assert_eq!(
             row.cells,
@@ -679,7 +772,7 @@ views:
 "#;
     let result = query_now(&conn, source, None).unwrap();
     let row = |path: &str| &result.rows.iter().find(|r| r.path == path).unwrap().cells;
-    assert_eq!(result.rows.len(), 4);
+    assert_eq!(result.rows.len(), 5);
     // `rating` of Home is the text "high".
     let error = cell("error", json!("`number` cannot read \"high\""));
     assert_eq!(
@@ -948,7 +1041,7 @@ fn the_formula_values_of_a_note_and_of_the_table_are_limited() {
          order: [formula.f0, formula.f30, formula.one]\n"
     );
     let result = query_now(&conn, &source, None).unwrap();
-    assert_eq!(result.rows.len(), 4);
+    assert_eq!(result.rows.len(), 5);
     for row in &result.rows {
         assert_eq!(
             row.cells[0],
@@ -1771,8 +1864,10 @@ fn covers_are_vault_images_web_addresses_or_colors() {
     let source = "views:\n  - type: cards\n    image: note.cover\n";
     let result = query_now(&conn, source, None).unwrap();
 
-    assert_eq!(result.rows.len(), cases.len());
-    for (row, (name, cover, wanted)) in result.rows.iter().zip(cases) {
+    // The images are rows too.
+    let notes: Vec<&BaseRow> = result.rows.iter().filter(|r| r.note).collect();
+    assert_eq!(notes.len(), cases.len());
+    for (row, (name, cover, wanted)) in notes.into_iter().zip(cases) {
         assert_eq!(row.path, format!("notes/{name}.md"));
         assert_eq!(row.cover, wanted, "{cover}");
     }
@@ -1786,7 +1881,13 @@ fn a_cover_can_come_from_a_formula_with_a_link() {
     };
     let cover = |formula: &str| {
         let result = query_now(&conn, &base(formula), None).unwrap();
-        result.rows[0].cover.clone()
+        result
+            .rows
+            .iter()
+            .find(|r| r.path == "notes/a.md")
+            .unwrap()
+            .cover
+            .clone()
     };
     let root = Some(BaseCover::Path("root.svg".into()));
     assert_eq!(cover("cover + \".svg\""), root);
@@ -1813,7 +1914,8 @@ fn a_cards_view_gives_its_settings() {
         serde_json::to_value(&defaults.cards).unwrap(),
         json!({ "image": false, "imageFit": "cover", "imageAspectRatio": 1.0, "cardSize": 200.0 })
     );
-    assert_eq!(defaults.rows[0].cover, None);
+    let note = |result: &BaseResult| result.rows.iter().position(|r| r.note).unwrap();
+    assert_eq!(defaults.rows[note(&defaults)].cover, None);
     assert_eq!(ids(&defaults), ["file.name"]);
 
     let all = settings(
@@ -1826,7 +1928,7 @@ fn a_cards_view_gives_its_settings() {
     );
     assert_eq!(ids(&all), ["file.name", "cover"]);
     assert_eq!(
-        serde_json::to_value(&all.rows[0].cover).unwrap(),
+        serde_json::to_value(&all.rows[note(&all)].cover).unwrap(),
         json!({ "type": "path", "value": "notes/img/near.png" })
     );
 
@@ -1975,11 +2077,11 @@ fn this_is_the_embedding_note() {
             "this.file.hasTag(\"person\") && file.name == \"Emma.md\"",
             vec!["Emma.md"],
         ),
-        ("this.file.hasLink(file.name)", vec![]),
+        // Ann embeds the base, which is a row like the notes.
+        ("this.file.hasLink(file.name)", vec!["Shelf.base"]),
+        ("file.ext == \"base\"", vec!["Shelf.base"]),
     ] {
         let mut kept = kept_for(&conn, ann, filter);
-        // The base file is no note, so it is never a row.
-        let wanted: Vec<&str> = wanted.into_iter().filter(|p| p.ends_with(".md")).collect();
         kept.sort();
         let mut wanted: Vec<String> = wanted.into_iter().map(String::from).collect();
         wanted.sort();

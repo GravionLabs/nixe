@@ -18,7 +18,7 @@ import {
   HxSelectButton,
   HxTableBody,
 } from "@gravionlabs/helix-ui";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 
 import type {
   BaseCell,
@@ -31,7 +31,13 @@ import type {
 import { backend } from "../../core/file/backend";
 import { NoteEditService } from "../../core/file/note-edit.service";
 import { IndexService } from "../../core/index/index.service";
-import { basename, isBasePath, isMarkdownPath, joinPath } from "../../core/markdown/paths";
+import {
+  basename,
+  isBasePath,
+  isEpubPath,
+  isMarkdownPath,
+  joinPath,
+} from "../../core/markdown/paths";
 import type { PropertyChange } from "../../core/markdown/property-change";
 import { parseWikilinkTarget, resolveWikilink } from "../../core/markdown/wikilink-resolver";
 import { SettingsService } from "../../core/settings/settings.service";
@@ -43,14 +49,14 @@ import { cellEditor, cellOfValue, type CellEditor } from "./cell-edit";
 import { cellText } from "./cell-text";
 import { coverImage } from "./cover-image";
 
-/** The column whose cells open the note. */
+/** The column whose cells open the file of the row. */
 const FILE_NAME = "file.name";
 
 interface ViewCell {
   text: string;
   /** Set for a checkbox property: the cell shows a box instead of the text. */
   checked: boolean | null;
-  /** The note a click opens, relative to the vault. */
+  /** The file a click opens, relative to the vault: a note, or the file of the row. */
   note: string | null;
   /** The address a click opens outside the app. */
   url: string | null;
@@ -82,15 +88,15 @@ interface ViewCover {
   color: string | null;
 }
 
-/** A row of the table or a card: a note, or the heading of a group. */
+/** A row of the table or a card: a file of the vault, or the heading of a group. */
 interface ViewRow {
   key: string;
   /** Set for the heading of a group. */
   group: { label: string; value: string; count: number } | null;
   cells: ViewCell[];
-  /** The note of the row, relative to the vault; empty for a heading. */
+  /** The file of the row, relative to the vault; empty for a heading. */
   path: string;
-  /** The name of the note, the title of its card. */
+  /** The name of the note without its extension, of another file with it: the title of its card. */
   title: string;
   /** The values a card lists: every column but the name of the note, which is its title. */
   properties: { label: string; cell: ViewCell }[];
@@ -223,17 +229,19 @@ export class BaseComponent {
     const columnCells = result.columns.map((column, i) =>
       column.property ? result.rows.flatMap((row) => row.cells[i] ?? []) : [],
     );
+    // The reading view shows the values; they are edited in a base tab or the live preview.
+    const readOnly = this.block !== null && !this.block.editable;
     const rows: ViewRow[] = result.rows.map((row) => {
-      const title = basename(row.path).replace(/\.[^.]*$/, "");
+      const name = basename(row.path);
+      const title = row.note ? name.replace(/\.[^.]*$/, "") : name;
       const cells = row.cells.map((cell, i) => {
         const column = result.columns[i];
         const property = column?.property;
         const change = property ? edited.get(editKey(row.path, property)) : undefined;
         const shown = change ? cellOfValue(change.value) : cell;
         const view = viewCell(shown, column?.id === FILE_NAME ? row.path : null);
-        if (!column || !property) return view;
-        // The reading view shows the values; they are edited in a base tab or the live preview.
-        const readOnly = this.block !== null && !this.block.editable;
+        // A file that is no note has no properties to write.
+        if (!column || !property || !row.note) return view;
         const editor = readOnly ? null : cellEditor(property, shown, columnCells[i] ?? []);
         if (editor) {
           const label = `${column.label} of ${title}`;
@@ -486,13 +494,20 @@ export class BaseComponent {
     }
   }
 
-  /** Opens the note of a row or of a link beside the table, which stays. */
+  /**
+   * Opens the file of a row or the note of a link beside the table, which stays, as the file tree
+   * does: a book in the reader, a base in its tab, a note as a preview. Any other file opens in
+   * the app of the system, like a link to it in a note.
+   */
   protected async open(rel: string): Promise<void> {
     const root = this.workspace.vaultRoot();
     if (!root) return;
     const path = joinPath(root, rel);
     try {
-      if (this.settings.previewTabs()) await this.tabs.openPreview(path);
+      if (isEpubPath(path)) await this.tabs.openEpub(path);
+      else if (isBasePath(path)) this.tabs.openBase(path);
+      else if (!isMarkdownPath(path)) await openPath(path);
+      else if (this.settings.previewTabs()) await this.tabs.openPreview(path);
       else await this.tabs.openInNewTab(path);
     } catch (err) {
       // Opening switches the tab, so this component may be gone: the notice goes to the app.
