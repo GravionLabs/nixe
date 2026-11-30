@@ -124,6 +124,7 @@ test("the live preview shows a base block and an embed as interactive widgets", 
         rows: [
           {
             path: "Home.md",
+            note: true,
             cover: null,
             cells: [
               { type: "text", value: "Home" },
@@ -132,6 +133,7 @@ test("the live preview shows a base block and an embed as interactive widgets", 
           },
           {
             path: "Other.md",
+            note: true,
             cover: null,
             cells: [
               { type: "text", value: "Other" },

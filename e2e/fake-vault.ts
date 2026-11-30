@@ -39,7 +39,7 @@ export const FAKE_VAULT: Record<string, unknown> = {
   base_query: {
     view: "All",
     columns: [{ id: "file.name", label: "file.name" }],
-    rows: [{ path: "Home.md", cells: [{ type: "text", value: "Home" }] }],
+    rows: [{ path: "Home.md", note: true, cells: [{ type: "text", value: "Home" }] }],
     grouping: null,
     unsupported: [],
   },
