@@ -69,7 +69,7 @@ calls `invoke()` directly.
 | `resolve_conflict`   | `(path: String, keep: "this"\|"other") -> Result<String, String>` | `ConflictService.keep` | Replaces the original with the chosen text and moves the copy to `.trash/`; returns the original's path. |
 | `log_command_error` | `(command: String, error: String)` | `loggedInvoke` (`core/log/logged-invoke.ts`) | Writes a failed command with its name and error text to the log (`nixe.log`). Sent by `loggedInvoke` for every command of `backend.ts` and `terminal-backend.ts` that rejects; never the arguments. |
 | `log_write` | `(level: String, message: String)` | `LogService` (`core/log/log.service.ts`) | Writes one line `frontend: <message>` to the log at `error`, `warn`, `info` or `debug`. Sent for `console.error`, `console.warn`, uncaught errors and the toast of an error (`showError`); one bounded line, never arguments; paths and tokens in the text are replaced by `<path>` and `<token>`. The demo build answers it with `console.info`. |
-| `log_path` | `() -> String` | `LogActionsService` | The path of `nixe.log`; *Reveal log folder* shows it, the settings page names its folder. |
+| `log_path` | `() -> String` | `LogActionsService` | The path of `nixe.log`; *Reveal log folder* shows it, the About page of the settings names its folder. |
 | `log_read` | `(lines: Option<usize>) -> String` | `LogComponent`, `LogActionsService` | The text of `nixe.log` (empty before the first line), only the last `lines` lines when given. *Show log* reads all, *Copy log* the last 500. |
 | `log_set_level` | `(level: String) -> String` | `LogActionsService` | Puts `error`, `warn`, `info` or `debug` in effect without a restart; `NIXE_LOG` still wins. Returns the level in effect. |
 | `git_token_status`   | `(host: String) -> Result<bool, String>` | `GitService.refreshToken` | Whether an HTTPS access token is stored for the remote host. The token itself is never returned. |
@@ -117,7 +117,7 @@ try/catch scattered through the services.
 
 ## Automatic sync
 
-Off by default; settings (Git panel, stored in `nixe.settings`): `autoSync`, `autoSyncMinutes` (1–1440, default 10), `autoSyncOnFocus`, `autoSyncOnQuit`. `AutoSyncService` runs `GitService.sync({ auto: true })` through `AutoSyncScheduler` (`core/git/auto-sync.ts`): a request (interval tick, window focus) waits until there has been no keyboard or pointer input for 5 s, and never overlaps a running sync (requests that arrive meanwhile merge into one follow-up). On quit the window close is held until the sync has finished (at most 15 s). An automatic sync never asks for a token, and an error already shown is not shown again until a sync succeeds or the error changes.
+Off by default; settings (Sync & Tools → Sync → Automatic sync, stored in `settings.json`): `autoSync`, `autoSyncMinutes` (1–1440, default 10), `autoSyncOnFocus`, `autoSyncOnQuit`. `AutoSyncService` runs `GitService.sync({ auto: true })` through `AutoSyncScheduler` (`core/git/auto-sync.ts`): a request (interval tick, window focus) waits until there has been no keyboard or pointer input for 5 s, and never overlaps a running sync (requests that arrive meanwhile merge into one follow-up). On quit the window close is held until the sync has finished (at most 15 s). An automatic sync never asks for a token, and an error already shown is not shown again until a sync succeeds or the error changes.
 
 ## Capture window
 
