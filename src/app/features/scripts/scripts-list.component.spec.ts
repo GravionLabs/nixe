@@ -11,7 +11,9 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 import type { ScriptInfo } from "../../core/file/backend";
 import { SettingsService } from "../../core/settings/settings.service";
 import { script } from "../../core/scripts/scripts.testing";
+import { ScriptTriggersService } from "../../core/scripts/script-triggers.service";
 import { ScriptsService } from "../../core/scripts/scripts.service";
+import type { TriggerResult } from "../../core/scripts/triggers-core";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { ScriptNameDialogComponent } from "./script-name-dialog.component";
@@ -50,6 +52,9 @@ const SCRIPTS: ScriptInfo[] = [
 ];
 
 const openPinned = vi.fn(async () => undefined);
+const openReview = vi.fn();
+const triggersEnabled = signal(true);
+const results = signal<Record<string, TriggerResult>>({});
 const tab = {
   view: () => null,
   doc: { path: () => null, content: () => "" },
@@ -63,6 +68,9 @@ beforeAll(() => {
 
 beforeEach(() => {
   openPinned.mockClear();
+  openReview.mockClear();
+  triggersEnabled.set(true);
+  results.set({});
   invoke.mockReset().mockImplementation(async (command: string) => {
     if (command === "scripts_list") return structuredClone(SCRIPTS);
     if (command === "script_run")
@@ -75,7 +83,15 @@ beforeEach(() => {
     providers: [
       {
         provide: SettingsService,
-        useValue: { scriptPins: signal({}), showPanelTab: vi.fn() },
+        useValue: {
+          scriptPins: signal({}),
+          showPanelTab: vi.fn(),
+          scriptTriggersEnabled: triggersEnabled,
+        },
+      },
+      {
+        provide: ScriptTriggersService,
+        useValue: { lastResult: (file: string) => results()[file] ?? null, openReview },
       },
       { provide: WorkspaceService, useValue: { vaultRoot: signal("/v") } },
       {
@@ -122,6 +138,56 @@ describe("ScriptsListComponent", () => {
     expect(field("other", ".reason")).toBe(COPILOT);
     expect(field("broken", ".reason")).toBe("invalid: tools: must be an array of tool names");
     expect(field("broken", ".output")).toBeUndefined();
+  });
+
+  const watching = (over: Partial<ScriptInfo>) =>
+    script({ name: "triage", file: ".agents/scripts/triage.md", watch: ["Inbox"], ...over });
+
+  it("shows whether a folder trigger is active, off or why it is not eligible", async () => {
+    const reason = "the vault is no Git repository, so there is no review branch to run on";
+    invoke.mockImplementation(async () => [
+      watching({ triggerReason: reason }),
+      script({ watch: ["Clips"], triggerActive: true, triggerTrusted: true }),
+    ]);
+    const { fixture, field } = await list();
+    expect(field("triage", ".folder-trigger")).toBe(`Not eligible: ${reason}`);
+    expect(field("summarize", ".folder-trigger")).toBe("Active");
+
+    triggersEnabled.set(false);
+    await settle(fixture);
+    expect(field("summarize", ".folder-trigger")).toBe(
+      "Off: folder triggers are switched off in the settings",
+    );
+  });
+
+  it("shows no folder trigger state without a watch entry", async () => {
+    const { field } = await list();
+    expect(field("summarize", ".folder-trigger")).toBeUndefined();
+    expect(field("summarize", ".last-run")).toBeUndefined();
+  });
+
+  it("shows the last triggered run with its reason and links to its review branch", async () => {
+    invoke.mockImplementation(async () => [watching({ triggerActive: true }), script()]);
+    results.set({
+      ".agents/scripts/triage.md": {
+        state: "done",
+        file: "Inbox/a.md",
+        reason: null,
+        branch: "claude/script-triage-1",
+      },
+      ".agents/scripts/summarize.md": {
+        state: "failed",
+        file: "Inbox/b.md",
+        reason: "the run ended timeout",
+        branch: null,
+      },
+    });
+    const { field, button } = await list();
+    expect(field("triage", ".last-run")).toBe("Finished on Inbox/a.md");
+    expect(field("summarize", ".last-run")).toBe("Failed on Inbox/b.md: the run ended timeout");
+    expect(button("Review the changes of summarize")).toBeNull();
+    button("Review the changes of triage").click();
+    expect(openReview).toHaveBeenCalledWith("claude/script-triage-1");
   });
 
   it("starts the run flow with Run", async () => {

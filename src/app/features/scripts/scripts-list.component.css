@@ -85,5 +85,6 @@ dd {
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--h-space-2);
 }

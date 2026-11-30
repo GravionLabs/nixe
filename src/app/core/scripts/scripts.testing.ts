@@ -26,6 +26,11 @@ export function script(over: Partial<ScriptInfo> = {}): ScriptInfo {
     usesSelection: false,
     trust: "trusted",
     grants: [],
+    watch: [],
+    ignoredTriggers: [],
+    triggerTrusted: false,
+    triggerActive: false,
+    triggerReason: null,
     ...over,
   };
 }

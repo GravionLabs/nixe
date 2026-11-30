@@ -29,7 +29,7 @@ links and Mermaid rendering all at once.
 - [EPUB reader](adr/0009-epub-reader-foliate-js-sandbox-and-storage.md) — foliate-js, the sandboxed iframe, files through the Rust core, books outside git
 - [Links](links.md) — the bookmark library in the vault: the link note, the folder role `links`, the archive ([ADR 0010](adr/0010-links-a-bookmark-library-in-the-vault.md))
 - [bases.md](bases.md) — `.base` files, their embeds and `base` blocks as tables and cards of the notes
-- [agent-scripts.md](agent-scripts.md) — saved agent prompts in the vault: trust and grants, running on a note, output targets ([ADR 0011](adr/0011-agent-scripts-in-nixe.md))
+- [agent-scripts.md](agent-scripts.md) — saved agent prompts in the vault: trust and grants, running on a note, output targets, folder triggers ([ADR 0011](adr/0011-agent-scripts-in-nixe.md))
 - [Angular naming](adr/0012-keep-the-role-suffixes-of-angular-classes.md) — role suffixes of components, services and directives
 - [adr/](adr/) — architecture decisions
 - [backend/README.md](backend/README.md) — the Rust core (`src-tauri/`)

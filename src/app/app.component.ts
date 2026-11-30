@@ -96,6 +96,8 @@ import { FocusService } from "./core/shell/focus.service";
 import { ShellService } from "./core/shell/shell.service";
 import { NavIconDirective } from "./nav-icon.directive";
 import { ScriptsService } from "./core/scripts/scripts.service";
+import { ScriptTriggersService } from "./core/scripts/script-triggers.service";
+import { ScriptOfferedDialogComponent } from "./features/scripts/script-offered-dialog.component";
 import { ScriptInputsDialogComponent } from "./features/scripts/script-inputs-dialog.component";
 import { ScriptNameDialogComponent } from "./features/scripts/script-name-dialog.component";
 import { ScriptsListComponent } from "./features/scripts/scripts-list.component";
@@ -141,6 +143,7 @@ import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dial
     ScriptResultComponent,
     ScriptsListComponent,
     ScriptTrustDialogComponent,
+    ScriptOfferedDialogComponent,
     HxButton,
   ],
   templateUrl: "./app.component.html",
@@ -186,6 +189,8 @@ export class AppComponent {
   private readonly shortcuts = inject(ShortcutService);
   /** Registers the commands of the agent scripts. */
   protected readonly scripts = inject(ScriptsService);
+  /** Follows the folder triggers of the agent scripts from the start. */
+  protected readonly scriptTriggers = inject(ScriptTriggersService);
 
   protected readonly gitSpike = isDevMode();
   private readonly messages = inject(HxMessageService);

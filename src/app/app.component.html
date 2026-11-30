@@ -250,6 +250,11 @@
 @if (scripts.trustRequest()) {
   <app-script-trust-dialog />
 }
+@if (scriptTriggers.dialogOpen()) {
+  @defer (on immediate) {
+    <app-script-offered-dialog />
+  }
+}
 @if (scripts.inputsRequest()) {
   <app-script-inputs-dialog />
 }

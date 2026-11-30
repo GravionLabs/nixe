@@ -110,7 +110,7 @@ describe("settings page", () => {
       ["Appearance & Behavior", ["appearance", "panels", "shortcuts"]],
       ["Editor", ["editor", "export"]],
       ["Vault", ["files", "vault", "capture", "locations"]],
-      ["Sync & Tools", ["sync", "terminal"]],
+      ["Sync & Tools", ["sync", "terminal", "agent-scripts"]],
       ["General", ["about"]],
     ]);
   });
@@ -444,6 +444,26 @@ describe("settings page", () => {
     expect(folder.value()).toBe("/home/me/.local/share/dev.nixe.app/logs");
   });
 
+  it("has the folder triggers on by default and clamps the runs per day to 1 to 96 (#794)", () => {
+    expect(items("agent-scripts").map((i) => i.id)).toEqual([
+      "script-triggers-enabled",
+      "script-trigger-runs-per-day",
+    ]);
+    expect(settings.scriptTriggersEnabled()).toBe(true);
+    expect(settings.scriptTriggerRunsPerDay()).toBe(24);
+    set("script-triggers-enabled", false);
+    expect(settings.scriptTriggersEnabled()).toBe(false);
+    for (const [typed, saved] of [
+      [0, 1],
+      [500, 96],
+      [12.6, 13],
+      [Number.NaN, 13],
+    ]) {
+      set("script-trigger-runs-per-day", typed);
+      expect(settings.scriptTriggerRunsPerDay(), String(typed)).toBe(saved);
+    }
+  });
+
   it("has the terminal off by default and asks before it turns on", async () => {
     ask.mockResolvedValue(true);
     const enabled = item("terminal-enabled");
@@ -473,6 +493,8 @@ describe("settings page", () => {
     };
     const ids = (src: SectionSources) => builtinSettings(src, () => ROWS).pages.map((p) => p.id);
     expect(ids(base)).not.toContain("terminal");
+    expect(ids(base)).not.toContain("agent-scripts");
+    expect(ids({ ...base, scripts: true })).toContain("agent-scripts");
     expect(ids(base)).not.toContain("locations");
     expect(ids({ ...base, terminal: { setEnabled: async () => true } })).toContain("terminal");
     expect(

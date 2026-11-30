@@ -17,6 +17,8 @@ export class ScriptTrustDialogComponent {
   private readonly scripts = inject(ScriptsService);
   protected readonly request = this.scripts.trustRequest()!;
   protected readonly script = this.request.script;
+  /** A folder trigger: the dialog states it, and only then it is trusted. */
+  protected readonly triggers = this.script.watch.length > 0;
 
   /** The grants the script has already; off for a new or changed one. */
   private readonly granted = signal<ReadonlySet<string>>(new Set(this.script.grants));
@@ -38,6 +40,9 @@ export class ScriptTrustDialogComponent {
   }
 
   protected trust(): void {
-    this.request.answer(this.script.grantTools.filter((t) => this.granted().has(t)));
+    this.request.answer({
+      grants: this.script.grantTools.filter((t) => this.granted().has(t)),
+      trigger: this.triggers,
+    });
   }
 }

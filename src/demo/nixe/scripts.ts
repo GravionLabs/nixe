@@ -1,6 +1,6 @@
 // The agent scripts of the demo vault (#792): fixed data, no agent runs in a browser. A run of a
 // trusted script answers with a fixed text.
-import type { ScriptInfo, ScriptRunResult } from "../../app/core/file/backend";
+import type { OfferedFile, ScriptInfo, ScriptRunResult } from "../../app/core/file/backend";
 
 const SUMMARIZE_FRONT = `name: summarize
 description: Summarize the open note
@@ -48,8 +48,21 @@ export const SCRIPT_FILES: Record<string, string> = {
 
 const WEEKLY_ERROR = "must be an array of tool names";
 
+const NOT_TRIGGERED = {
+  watch: [],
+  ignoredTriggers: [],
+  triggerTrusted: false,
+  triggerActive: false,
+  triggerReason: null,
+};
+
+const TRIAGE = ".agents/scripts/triage-inbox.md";
+const CLOSED = "it arrived while Nixe was closed";
+
 export class DemoScripts {
   private grants: string[] | null = null;
+  private triggerTrusted = false;
+  private waiting: OfferedFile[] = [];
 
   list(): ScriptInfo[] {
     const trusted = this.grants !== null;
@@ -79,6 +92,7 @@ export class DemoScripts {
         usesSelection: false,
         trust: trusted ? "trusted" : "untrusted",
         grants: this.grants ?? [],
+        ...NOT_TRIGGERED,
       },
       {
         file: ".agents/scripts/triage-inbox.md",
@@ -102,8 +116,15 @@ export class DemoScripts {
         blocked: null,
         grantTools: [],
         usesSelection: false,
-        trust: "changed",
+        trust: this.triggerTrusted ? "trusted" : "changed",
         grants: [],
+        watch: ["Inbox"],
+        ignoredTriggers: [],
+        triggerTrusted: this.triggerTrusted,
+        triggerActive: this.triggerTrusted,
+        triggerReason: this.triggerTrusted
+          ? null
+          : "the script changed since it was trusted: trust it again",
       },
       {
         file: ".agents/scripts/weekly-review.md",
@@ -129,15 +150,47 @@ export class DemoScripts {
         usesSelection: false,
         trust: "untrusted",
         grants: [],
+        ...NOT_TRIGGERED,
       },
     ];
   }
 
-  trust(grants: string[]): void {
-    this.grants = grants;
+  /**
+   * Trusts a script. With the trigger statement the demo offers two files of the inbox, as if they
+   * had arrived while the app was closed; true when it did.
+   */
+  trust(file: string, grants: string[], trigger: boolean): boolean {
+    if (file !== TRIAGE) {
+      this.grants = grants;
+      return false;
+    }
+    this.triggerTrusted = trigger;
+    this.waiting = ["Inbox/Meeting notes.md", "Inbox/Reading list.md"].map((arrived) => ({
+      script: TRIAGE,
+      file: arrived,
+      reason: CLOSED,
+    }));
+    return trigger;
   }
 
-  run(): ScriptRunResult {
+  offered(): OfferedFile[] {
+    return [...this.waiting];
+  }
+
+  runOffered(script: string, file: string): void {
+    this.waiting = this.waiting.filter((o) => o.script !== script || o.file !== file);
+  }
+
+  run(file: string): ScriptRunResult {
+    if (file === TRIAGE)
+      return {
+        changedFiles: [],
+        outputError: null,
+        target: "append",
+        status: "ok",
+        reason: null,
+        text: "",
+      };
     const result = { changedFiles: [], outputError: null, target: "show" as const };
     const reason = this.list()[0]!.reason;
     if (this.grants === null || reason !== null)

@@ -10,6 +10,7 @@ import { FolderRolesService } from "../workspace/folder-roles.service";
 import { VaultSkillsService } from "../workspace/vault-skills.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { LogActionsService } from "../log/log-actions.service";
+import { scriptsSupported } from "../scripts/scripts-platform";
 import { TerminalService } from "../terminal/terminal.service";
 import { HxUpdateService } from "@gravionlabs/helix-desktop/tauri";
 import { LocationsService } from "./locations.service";
@@ -78,6 +79,7 @@ export class SettingsPageService {
           remove: (name) => locations.remove(name),
         },
         terminal: terminal.supported ? { setEnabled: (v) => terminal.setEnabled(v) } : undefined,
+        scripts: scriptsSupported(),
         settings,
         obsidian: () => this.obsidian(),
         roles: () => folderRoles.roles(),

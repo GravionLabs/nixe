@@ -38,6 +38,8 @@ export class WorkspaceService {
   });
   /** Vault root of the opened folder (topmost ancestor with `.obsidian/`, else the folder itself). */
   readonly vaultRoot = signal<string | null>(null);
+  /** Counts the times the core started to watch an opened vault (`index_start`). */
+  readonly watched = signal(0);
   /** Vault-relative files, held in memory for wikilink resolution. */
   readonly vaultFiles = signal<readonly string[] | null>(null);
   private readonly rootNodes = signal<TreeNode[]>([]);
@@ -213,7 +215,10 @@ export class WorkspaceService {
     }
     // After the first note is shown, so the scan never delays rendering. A failed index is not
     // fatal: the viewer works without it.
-    backend.indexStart(vaultRoot).catch(() => undefined);
+    backend
+      .indexStart(vaultRoot)
+      .then(() => this.watched.update((n) => n + 1))
+      .catch(() => undefined);
   }
 
   /**

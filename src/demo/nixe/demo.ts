@@ -102,8 +102,14 @@ export function createNixeDemo(): NixeDemo {
 
   backend.answer({
     scripts_list: () => scripts.list(),
-    script_trust: (a) => scripts.trust(strings(a, "grants")),
-    script_run: () => scripts.run(),
+    script_trust: (a) => {
+      const file = str(a, "file");
+      if (scripts.trust(file, strings(a, "grants"), a?.["trigger"] === true))
+        queueMicrotask(() => backend.emit("script-trigger", { script: file, state: "offered" }));
+    },
+    script_run: (a) => scripts.run(str(a, "file")),
+    script_trigger_offered: () => scripts.offered(),
+    script_trigger_run_offered: (a) => scripts.runOffered(str(a, "script"), str(a, "file")),
     script_stop: () => false,
     // The browser has no log file; the line goes to the console (`info`, so the forward of
     // console.error and console.warn does not see it again).

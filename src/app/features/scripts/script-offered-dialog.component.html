@@ -1,0 +1,74 @@
+<hx-dialog
+  [visible]="true"
+  (hidden)="triggers.close()"
+  header="Files for folder triggers"
+  position="top"
+  size="lg"
+>
+  <div class="offered">
+    @if (triggers.error(); as error) {
+      <hx-message severity="error" class="error">{{ error }}</hx-message>
+    }
+    @if (rows().length) {
+      <p>
+        These files did not start a script by themselves. Choose the files to run, each on a review
+        branch, or dismiss them until Nixe is closed.
+      </p>
+      <ul aria-label="Offered files">
+        @for (row of rows(); track row.key) {
+          <li>
+            <hx-field class="file" [label]="row.offered.file">
+              <input
+                type="checkbox"
+                hx-checkbox
+                [checked]="row.on"
+                (change)="toggle(row.key, $any($event.target).checked)"
+              />
+            </hx-field>
+            <div class="detail">
+              <span class="script">{{ row.script }}</span
+              >: <span class="why">{{ row.offered.reason }}</span>
+            </div>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p>No files are waiting.</p>
+    }
+  </div>
+
+  <button
+    hxDialogFooter
+    hx-button
+    type="button"
+    class="close"
+    variant="text"
+    severity="secondary"
+    (click)="triggers.close()"
+  >
+    Close
+  </button>
+  <button
+    hxDialogFooter
+    hx-button
+    type="button"
+    class="dismiss"
+    variant="outlined"
+    severity="secondary"
+    [disabled]="selected().length === 0 || triggers.starting()"
+    (click)="dismiss()"
+  >
+    Dismiss
+  </button>
+  <button
+    hxDialogFooter
+    hx-button
+    type="button"
+    class="confirm"
+    [disabled]="selected().length === 0"
+    [loading]="triggers.starting()"
+    (click)="run()"
+  >
+    Run selected
+  </button>
+</hx-dialog>

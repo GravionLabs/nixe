@@ -615,6 +615,37 @@ export interface ScriptInfo {
   usesSelection: boolean;
   trust: "untrusted" | "trusted" | "changed";
   grants: string[];
+  /** The folders or globs of the `watch` entries of `triggers` (#299). */
+  watch: string[];
+  /** The trigger entries Nixe does not run, each with why. */
+  ignoredTriggers: string[];
+  /** The trust of the current hash includes the trigger statement. */
+  triggerTrusted: boolean;
+  /** The folder trigger runs when files arrive. */
+  triggerActive: boolean;
+  /** Why a script with a `watch` entry does not trigger; null when it does or has none. */
+  triggerReason: string | null;
+}
+
+/** The event of the folder triggers: every state of a file of a trigger. */
+export const SCRIPT_TRIGGER_EVENT = "script-trigger";
+
+export interface ScriptTriggerEvent {
+  /** The vault-relative path of the script. */
+  script: string;
+  /** The vault-relative path of the file. */
+  file: string;
+  state: "queued" | "running" | "done" | "failed" | "offered";
+  reason: string | null;
+  /** The review branch of a finished run that changed notes. */
+  branch: string | null;
+}
+
+/** A file that waits until the user chooses it. */
+export interface OfferedFile {
+  script: string;
+  file: string;
+  reason: string;
 }
 
 export type ScriptStatus = "ok" | "error" | "failed" | "timeout" | "cancelled" | "refused";
@@ -640,12 +671,15 @@ export interface ScriptRunArgs {
 export const backend = {
   scriptsList: () => invoke<ScriptInfo[]>("scripts_list"),
   /** Trusts the script only while it still has the hash the dialog showed. */
-  scriptTrust: (file: string, sha256: string, grants: string[]) =>
-    invoke<void>("script_trust", { file, sha256, grants }),
+  scriptTrust: (file: string, sha256: string, grants: string[], trigger: boolean) =>
+    invoke<void>("script_trust", { file, sha256, grants, trigger }),
   /** Runs a trusted script in the vault root; resolves when the run ended. */
   scriptRun: (file: string, args: ScriptRunArgs) =>
     invoke<ScriptRunResult>("script_run", { file, ...args }),
   scriptStop: (file: string) => invoke<boolean>("script_stop", { file }),
+  scriptTriggerOffered: () => invoke<OfferedFile[]>("script_trigger_offered"),
+  scriptTriggerRunOffered: (script: string, file: string) =>
+    invoke<void>("script_trigger_run_offered", { script, file }),
   takePendingFile: () => invoke<string | null>("take_pending_file"),
   readTextFile: (path: string) => invoke<string>("read_text_file", { path }),
   /**

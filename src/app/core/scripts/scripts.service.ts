@@ -36,6 +36,14 @@ export interface ScriptOutcome {
   review: boolean;
 }
 
+/** What the user trusts a script with. */
+export interface TrustAnswer {
+  /** The granted tool entries. */
+  grants: string[];
+  /** The dialog showed that the script then runs when files arrive (the folder trigger). */
+  trigger: boolean;
+}
+
 /** A question of the start of a run that a dialog answers; null cancels. */
 export interface ScriptRequest<T> {
   script: ScriptInfo;
@@ -92,8 +100,8 @@ export class ScriptsService {
   readonly listFailed = signal(false);
   /** A message for the toast; the app clears it. */
   readonly notice = signal<string | null>(null);
-  /** Open while the trust dialog is shown; the answer is the granted tool entries. */
-  readonly trustRequest = signal<ScriptRequest<string[]> | null>(null);
+  /** Open while the trust dialog is shown. */
+  readonly trustRequest = signal<ScriptRequest<TrustAnswer> | null>(null);
   /** Open while the inputs of a script are asked for. */
   readonly inputsRequest = signal<ScriptRequest<Record<string, string>> | null>(null);
   /** True while the name of a new script is asked for. */
@@ -293,7 +301,9 @@ export class ScriptsService {
       this.notice.set(`The script ${file} was not found.`);
       return null;
     }
-    const askTrust = script.blocked === null && (review || script.trust !== "trusted");
+    // A hash trusted without the trigger statement does not trigger: ask again with it.
+    const unstated = script.watch.length > 0 && !script.triggerTrusted;
+    const askTrust = script.blocked === null && (review || script.trust !== "trusted" || unstated);
     const refusal = askTrust ? null : startRefusal(script);
     if (refusal !== null) {
       this.refuse(script, refusal);
@@ -308,10 +318,11 @@ export class ScriptsService {
     }
     if (askTrust) {
       const shown = script;
-      const grants = await this.ask(this.trustRequest, shown);
-      if (grants === null || left()) return null;
+      const answer = await this.ask(this.trustRequest, shown);
+      if (answer === null || left()) return null;
+      const { grants, trigger } = answer;
       try {
-        await backend.scriptTrust(shown.file, shown.sha256, grants);
+        await backend.scriptTrust(shown.file, shown.sha256, grants, trigger);
       } catch (err) {
         this.refuse(shown, String(err));
         await this.refresh();

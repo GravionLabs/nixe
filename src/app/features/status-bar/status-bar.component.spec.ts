@@ -22,6 +22,7 @@ import { ChangesService } from "../../core/git/changes.service";
 import { GitService } from "../../core/git/git.service";
 import { ReviewService } from "../../core/git/review.service";
 import { ShortcutService } from "../../core/commands/shortcut.service";
+import { ScriptTriggersService } from "../../core/scripts/script-triggers.service";
 import { ScriptsService } from "../../core/scripts/scripts.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { ShellService } from "../../core/shell/shell.service";
@@ -43,6 +44,8 @@ interface Options {
   path?: string | null;
   terminal?: { available: boolean; open: boolean };
   scripts?: string[];
+  triggered?: string[];
+  failed?: string[];
 }
 
 function render(o: Options = {}) {
@@ -59,6 +62,13 @@ function render(o: Options = {}) {
   const running = signal(
     (o.scripts ?? []).map((name, id) => ({ id, name, file: `.agents/scripts/${name}.md` })),
   );
+  const named = (names: string[] = []) =>
+    signal(names.map((name) => ({ name, script: `.agents/scripts/${name}.md` })));
+  const triggers = {
+    running: named(o.triggered),
+    failures: named(o.failed),
+    openFailure: vi.fn(),
+  };
   const zoom = signal(o.zoom ?? 100);
   const showPanelTab = vi.fn();
   const backlinks = signal(
@@ -70,6 +80,7 @@ function render(o: Options = {}) {
   TestBed.configureTestingModule({
     providers: [
       { provide: ScriptsService, useValue: { running, stop } },
+      { provide: ScriptTriggersService, useValue: triggers },
       {
         provide: GitService,
         useValue: {
@@ -143,6 +154,7 @@ function render(o: Options = {}) {
     fixture,
     stop,
     running,
+    triggers,
     text: () => el.textContent ?? "",
   };
 }
@@ -180,6 +192,28 @@ describe("StatusBarComponent", () => {
     running.set([]);
     fixture.detectChanges();
     expect(el.querySelector(".script-run")).toBeNull();
+  });
+
+  it("shows a running triggered run with the name of its script, and stops it", () => {
+    const { el, stop, triggers, fixture } = render({ triggered: ["triage"] });
+    const item = el.querySelector<HTMLElement>(".trigger-run")!;
+    expect(item.textContent).toContain("Running triage");
+    item.querySelector("button")!.click();
+    expect(stop).toHaveBeenCalledWith(".agents/scripts/triage.md");
+    triggers.running.set([]);
+    fixture.detectChanges();
+    expect(el.querySelector(".trigger-run")).toBeNull();
+  });
+
+  it("shows a failed triggered run until the user opens it", () => {
+    const { el, triggers, fixture } = render({ failed: ["triage"] });
+    const item = el.querySelector<HTMLElement>(".trigger-failed")!;
+    expect(item.textContent).toContain("Triggered run failed: triage");
+    item.querySelector("button")!.click();
+    expect(triggers.openFailure).toHaveBeenCalledWith(".agents/scripts/triage.md");
+    triggers.failures.set([]);
+    fixture.detectChanges();
+    expect(el.querySelector(".trigger-failed")).toBeNull();
   });
 
   it("shows branch, changed files and ahead/behind", () => {
