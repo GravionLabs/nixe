@@ -2,9 +2,9 @@
 //! scanning files. Tools: `search`, `backlinks`, `outgoing_links`, `tags`, `notes_by_property`,
 //! `read_note` and `resolve_link`. Nothing writes, except `clip_link` (#508) that only exists
 //! with `--allow-clip` and only creates new notes in the links folder, and the write tools of
-//! `mcp_write` (`create_note`, #789) that only exist with `--allow-write`; paths in and out are
-//! vault-relative, and a path outside the vault is refused. Protocol handling is the SDK's
-//! (`rmcp`).
+//! `mcp_write` (`create_note`, #789; `append_note`, #790) that only exist with `--allow-write`;
+//! paths in and out are vault-relative, and a path outside the vault is refused. Protocol handling
+//! is the SDK's (`rmcp`).
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -22,7 +22,8 @@ use crate::workspace::WorkspaceRoot;
 
 /// Runs the server on stdin/stdout until the client closes it. `args` are those after `mcp`:
 /// `--vault <dir>` (several times), or `--workspace <name>` for a saved workspace, and
-/// `--allow-clip` to offer the write tool `clip_link`, `--allow-write` for `create_note`.
+/// `--allow-clip` to offer the write tool `clip_link`, `--allow-write` for `create_note` and
+/// `append_note`.
 pub fn run(args: &[String], cwd: &Path, app_data: &Path) -> Result<(), CliError> {
     let mut vaults = Vec::new();
     let mut workspace = None;
@@ -217,7 +218,7 @@ impl VaultServer {
         Self::with_root(self.pick(name)?, f)
     }
 
-    fn note(conn: &Connection, name: &str) -> Result<String, String> {
+    pub(crate) fn note(conn: &Connection, name: &str) -> Result<String, String> {
         refuse_outside(name)?;
         note_path(conn, name).map_err(|e| match e {
             CliError::Usage(m) | CliError::Failed(m) => m,
