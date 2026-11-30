@@ -217,7 +217,7 @@ The button or command only flashes the row for 2 s; the reveal on a tab switch s
 The tree leaves out the files whose name matches a glob of `treeHidden` in `settings.json`, in every
 folder, by default `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` (the instruction files of coding
 agents). A folder that holds nothing else is left out too. The list is edited under Settings →
-General → "Files hidden in the file tree", separated by commas; a pattern matches the file name only,
+Appearance & Behavior → Panels → "Files hidden in the file tree", separated by commas; a pattern matches the file name only,
 case-sensitively, and a pattern that is no valid glob is ignored. An empty list hides nothing. Names
 that start with `.` stay hidden in any case.
 
