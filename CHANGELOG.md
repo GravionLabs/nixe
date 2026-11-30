@@ -5,6 +5,53 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.19.0] — 2026-11-30
+
+### Bug Fixes
+- The terminal renders agent CLIs worse than in Poimen (#673) (#775)
+- **terminal**: The terminal panel has no button to hide and show it (#674) (#776)
+- **epub**: The keys do not turn the page of a book (#615) (#768)
+- Piped stdin content stays in a shared temp file (#777) (#780)
+- **tree**: CLAUDE.md and AGENTS.md show in the file tree (#676) (#785)
+- A link in a table inside a callout does not open (#781) (#801)
+- Ctrl+click on a URL in a table cell opens it twice (#782) (#802)
+
+
+### Features
+- **epub**: Book CSS from the theme tokens of the app (#620) (#769)
+- **epub**: Override the text colors of the book (#621) (#770)
+- **epub**: Line width, margins and two columns in paged mode (#622) (#771)
+- **epub**: Reader header with chapter and mode switch in the Helix style (#623) (#772)
+- **epub**: Table of contents styled like the outline panel (#625) (#773)
+- **epub**: Page turn zones and progress line replace the pager bar (#624) (#778)
+- **epub**: Resize and hide the table of contents (#626) (#774)
+- **links**: Navigation column with search, collections and tags (#678) (#786)
+- **links**: New Link dialog saves a URL as a link note (#675) (#787)
+- **links**: Link cards with favicon, archive badges and collection (#679) (#788)
+- **settings**: Adopt provideHxSettings and make HxTheme.mode the color mode (#728) (#796)
+- **links**: Dashboard with counts, recent links and a row per collection (#680) (#798)
+- **links**: Edit, pin, move and delete a link from its menu (#682) (#799)
+- **review**: Review a script branch against its input commit (#793) (#805)
+- **scripts**: Run a trusted agent script from the Rust core with the embedded runner (#297) (#803)
+- **settings**: Register the nixe groups and pages with the helix registry and host hx-settings-view (#730) (#800)
+- **mcp**: --allow-write and the create_note tool (#789) (#804)
+- **mcp**: Append_note tool for a note or the daily note (#790) (#810)
+- **mcp**: Set_property tool (#791) (#811)
+- **scripts**: Create and edit agent scripts in the vault (#298) (#812)
+- **mcp**: --review-branch commits MCP writes to a review branch (#795) (#818)
+
+
+### Refactoring
+- **settings**: Extract the shortcut, token and locations rows into components (#729) (#797)
+- **settings**: Remove the own settings registry and the old settings layout (#731) (#806)
+
+
+### Reverts
+- **epub**: Book CSS from the theme tokens of the app (#620) (#769)
+- **links**: Link cards with favicon, archive badges and collection (#679) (#788)
+- **settings**: Adopt provideHxSettings and make HxTheme.mode the color mode (#728) (#796)
+
+
 ## [1.18.3] — 2026-11-30
 
 ### Bug Fixes
@@ -76,6 +123,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **blog**: Drop the reading time and put a GitHub link in the navbar
 - **blog**: Let the page show through the navbar in dark mode
 - **blog**: Soften the "method memoization" attribution
+- Update CHANGELOG.md for v1.18.3 [skip ci]
 
 
 ### Features
