@@ -186,6 +186,17 @@ export const VIEWS = [
     },
   },
   {
+    name: "links-collection-menu",
+    run: async (page) => {
+      await ready(page);
+      await openView(page, "links");
+      await page.getByRole("group", { name: "Recent Links" }).waitFor();
+      await page.locator('button.collection[title="Recipes"]').click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Color" }).click();
+      await page.getByRole("menuitem", { name: "Teal" }).waitFor();
+    },
+  },
+  {
     name: "search",
     run: async (page) => {
       await ready(page);

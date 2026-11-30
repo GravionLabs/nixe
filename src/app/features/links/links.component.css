@@ -264,7 +264,28 @@ footer {
   font-size: var(--h-font-size-xs);
 }
 
-/* The color of a collection; every one has the default color. */
+/* A link on its way to a collection: nothing is selected, and its title follows the pointer. */
+:host(.dragging) {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.drag-label {
+  position: fixed;
+  z-index: 10;
+  max-width: 260px;
+  padding: var(--h-space-1) var(--h-space-2);
+  overflow: hidden;
+  border: 1px solid var(--h-content-border-color);
+  border-radius: var(--h-border-radius-lg);
+  background: var(--h-content-background);
+  /* The target below the pointer is found through it. */
+  pointer-events: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The color of a collection; this is the default one, a stored one is set on the element. */
 .color {
   flex-shrink: 0;
   width: var(--h-space-2);

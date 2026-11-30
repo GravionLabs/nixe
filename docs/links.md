@@ -86,7 +86,8 @@ prints `exists: <path>` (exit code 0; `--open` opens that note).
 - **Role `links`:** `.nixe/config.json` → `folders.links`; without an entry the folder is `Links/`
   (see [ADR 0007](adr/0007-vault-configuration-in-nixe.md)). Tools resolve it through the role.
 - **Collections:** a subfolder of the links folder is a collection (`Links/Recipes/`). A link note
-  may sit in any subfolder; the collection is the folder, not a property.
+  may sit in any subfolder; the collection is the folder, not a property. Its color is the one
+  thing stored besides the folder ([collection colors](#collection-colors)).
 - **`Links/.archive/`:** optional copies of a page next to the reader text, in the `.archive/`
   folder of the folder that holds the note. The folder is gitignored and not synced by Git; use a
   file sync service for it if the files are wanted on other devices. A link note refers to such a
@@ -181,9 +182,11 @@ keys, Home and End on the separator; 140 to 480 px, default 220, kept per vault 
 - **[Dashboard](#dashboard)** (the default), **Links** and **[Pinned](#pinned-page)** are the
   pages; Links shows every collection and tag. The Pinned entry has the number of pinned links.
 - **Collections:** every sub folder of the links folder as a tree, also an empty one, without hidden
-  folders such as `.archive` (command `list_folders`). Each has the default color and the number of
-  links in it and its sub folders. The button before a collection, or Left and Right on its row,
-  collapses and expands it. A link note outside the links folder is in no collection.
+  folders such as `.archive` (command `list_folders`). Each has its [color](#collection-colors) and
+  the number of links in it and its sub folders. The button before a collection, or Left and Right
+  on its row, collapses and expands it. A link note outside the links folder is in no collection.
+  **+** beside the heading is **New collection**, and each collection has a
+  [menu](#actions-on-a-collection).
 - **Tags:** every tag of the link notes, without regard to case, with the number of links that have
   it.
 - A click on a collection or a tag shows the Links page filtered by it, and the title of the page
@@ -191,6 +194,8 @@ keys, Home and End on the separator; 140 to 480 px, default 220, kept per vault 
 - The entries are one list: Up, Down, Home and End move through it, Enter opens the entry.
 
 ### Dashboard
+
+![The Dashboard with colored collections](../site/public/screenshots/links-dashboard-light.png)
 
 - **Tiles:** **Links**, **Collections** (every folder of the tree, also sub folders), **Tags** and
   **Pinned**, each with an icon and its count. Links opens the Links page with every link, Pinned
@@ -229,7 +234,7 @@ The cards have one width and fill the row with as many as fit. A card shows, fro
 | Badges | lower right corner of the cover, one per format the note has: **Reader** (text under `## Archive`), **HTML**, **Screenshot**, **PDF** |
 | Title | at most two lines, in the link color; an unread link has a dot and a bold title; a pinned link has a pin before it; beside it the [**…** menu](#actions-on-a-link) |
 | Below | the host of the `url` with a link icon, and the tags |
-| Footer | the collection with its color (every collection has the default color) and the `saved` date in the date format of the app |
+| Footer | the collection with its [color](#collection-colors) and the `saved` date in the date format of the app |
 
 - **Reader** opens the note at `## Archive`. The other badges open the file with the application of
   the system (command `open_link_archive`), which accepts only `.archive/<name>.html`, `.png` or
@@ -273,6 +278,65 @@ The two entries for the `url` are off for a note without an `http` or `https` ad
 The same actions are commands of the palette (group File) while the active tab holds a link note:
 **Edit link**, **Pin link** / **Unpin link**, **Mark link read** / **Mark link unread**, **Move link
 to collection**, **Open original page of the link**, **Copy link URL** and **Delete link**.
+
+### Actions on a collection
+
+**New collection** (the **+** of the navigation column) asks for a name and creates the folder in
+the links folder; with a collection chosen it creates a sub collection of that one. The new
+collection gets the next free [color](#collection-colors) and is selected. A name is refused, and
+nothing is created, when it is empty, holds `\ / : * ? " < > | # ^ [ ]` or a control character,
+starts or ends with a dot, or is taken by a folder (in any case) or file there.
+
+The menu of a collection opens with a right click, the menu key or Shift+F10:
+
+![The menu of a collection with its colors](../site/public/screenshots/links-collection-menu-light.png)
+
+| Entry | Does |
+|---|---|
+| Rename | renames the folder; the links to its notes are rewritten as for a rename in the file tree, which lists them first, and the colors of the collection and its sub collections stay with them |
+| Color | a submenu: **Default** or a color of the palette; the current one is marked |
+| New subcollection | **New collection** in this one |
+| Delete | removes the collection, see below |
+
+**Delete** on an empty collection (an empty `.archive/` counts as empty, and so does a `.DS_Store`)
+moves the folder to the trash of the vault. On another one it asks first. On confirm all notes, sub
+collections, archive files and other files move into the parent (for a top-level collection the
+links folder), the links to them are rewritten and the empty folder goes (command
+`dissolve_collection`). `.archive/` is merged file by file; the files keep their names, so the
+`archive` entries of the notes, which are relative to the folder of the note, still find them. When
+the parent has a note, folder or file of one of the names (in any case), also in its `.archive/`,
+nothing moves and the message names the clashes. In a Git vault the move is one commit that Undo
+takes back; the ignored archive files stay in the parent, as after other [moves](#actions-on-a-link).
+
+### Drag and drop
+
+A card or table row dragged onto a collection moves the note there with its archive files, like
+**Move to collection**: the links to the note are rewritten, and a name that is taken there gets
+` 2`. Dropped on the **Links** page entry it moves into the links folder itself. A drop on its own
+collection, or anywhere else, does nothing; Escape ends the drag. The drag works with a mouse or
+pen, not by touch, and is built on pointer events, because HTML5 drag and drop does not work on
+Windows while the window takes dropped files (`dragDropEnabled`).
+
+### Collection colors
+
+The palette has the theme colors **red**, **orange**, **amber**, **green**, **teal**, **blue**,
+**violet** and **pink**. The color shows in the navigation column, on the Dashboard and on the
+cards. It is stored in `.nixe/config.json`, keyed by the collection path below the links folder:
+
+```json
+{ "links": { "colors": { "Recipes": "orange", "Recipes/Cakes": "teal" } } }
+```
+
+- A collection without a stored color (an existing folder, an import, a folder made outside Nixe)
+  shows the neutral default color, and nothing is written for it. An unknown value reads as the
+  default color.
+- **New collection** stores the first palette color that no collection uses, else the least used
+  one.
+- A rename or move of the folder inside Nixe, also in the file tree, moves the keys in the same
+  operation; deleting it or moving it out of the links folder removes them. A folder renamed
+  outside Nixe loses its color.
+- The other keys of the file stay, in their order. An invalid file or one with a newer
+  `schemaVersion` is not written.
 
 ## Browser extension host
 

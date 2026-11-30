@@ -1,6 +1,16 @@
-import { Component, ElementRef, EventEmitter, Input, Output, inject } from "@angular/core";
-import { HxButton, HxInput, HxList, HxListRow } from "@gravionlabs/helix-ui";
+import { Component, ElementRef, EventEmitter, Input, Output, inject, signal } from "@angular/core";
+import {
+  HxButton,
+  HxInput,
+  HxList,
+  HxListRow,
+  HxMenu,
+  type HxMenuItem,
+} from "@gravionlabs/helix-ui";
 
+import { CollectionActionsService } from "./collection-actions.service";
+import { swatch } from "./collection-colors";
+import { collectionMenu } from "./collection-menu";
 import type { CollectionRow, TagRow } from "./link-list";
 import type { NavigationSection } from "./links-dashboard.component";
 import { LinksViewService, type LinksPage } from "./links-view.service";
@@ -8,16 +18,21 @@ import { LinksViewService, type LinksPage } from "./links-view.service";
 /**
  * The navigation column of the Links view: the search, the pages, the collections and the tags.
  * The entries are one list: the arrow keys move through it and Enter opens an entry; Right and
- * Left expand and collapse a collection.
+ * Left expand and collapse a collection. A collection has a context menu (right click, the menu
+ * key or Shift+F10) and takes a link that is dropped on it.
  */
 @Component({
   selector: "app-links-navigation",
-  imports: [HxButton, HxInput, HxList, HxListRow],
+  imports: [HxButton, HxInput, HxList, HxListRow, HxMenu],
   templateUrl: "./links-navigation.component.html",
   styleUrl: "./links-navigation.component.css",
 })
 export class LinksNavigationComponent {
   protected readonly view = inject(LinksViewService);
+  protected readonly actions = inject(CollectionActionsService);
+  protected readonly swatch = swatch;
+  /** The entries of the context menu of the collection it was opened on. */
+  protected readonly menuItems = signal<HxMenuItem[]>([]);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   // Decorators: signal inputs and outputs are not registered when the specs run under the JIT compiler.
@@ -28,6 +43,8 @@ export class LinksNavigationComponent {
   @Input() collection: string | null = null;
   @Input() tag: string | null = null;
   @Input() pinnedCount = 0;
+  /** The drop target under a dragged link: a collection, `""` for the Links page entry. */
+  @Input() dropTarget: string | null = null;
   /** Enter in the search field: search the text of the notes. */
   @Output() readonly searchText = new EventEmitter<string>();
   /** The button "New Link". */
@@ -59,7 +76,32 @@ export class LinksNavigationComponent {
     this.view.setCollapsed(row.path, !this.view.collapsed().has(row.path));
   }
 
-  protected key(row: CollectionRow, event: KeyboardEvent): void {
+  /** Opens the context menu of a collection at a point; `entry` gets the focus back. */
+  openMenu(
+    row: CollectionRow,
+    point: { x: number; y: number },
+    entry: Element,
+    menu: HxMenu,
+  ): void {
+    this.menuItems.set(collectionMenu(row.path, this.actions));
+    menu.showAt(point, entry);
+  }
+
+  protected context(row: CollectionRow, event: MouseEvent, menu: HxMenu): void {
+    event.preventDefault();
+    const entry = event.currentTarget as Element;
+    this.openMenu(row, { x: event.clientX, y: event.clientY }, entry, menu);
+  }
+
+  protected key(row: CollectionRow, event: KeyboardEvent, menu: HxMenu): void {
+    if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
+      // Also stops the `contextmenu` event the webview would send for the key.
+      event.preventDefault();
+      const entry = event.currentTarget as Element;
+      const box = entry.getBoundingClientRect();
+      this.openMenu(row, { x: box.left, y: box.bottom }, entry, menu);
+      return;
+    }
     if (!row.hasChildren || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
     event.preventDefault();
     this.view.setCollapsed(row.path, event.key === "ArrowLeft");

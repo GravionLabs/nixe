@@ -6,6 +6,7 @@
   [collection]="collection()"
   [tag]="tag()"
   [pinnedCount]="pinned().length"
+  [dropTarget]="drag.over()"
   (searchText)="searchNotes($event)"
   (addLink)="newLink.openCollection(collection())"
 />
@@ -16,7 +17,8 @@
   [windowWidth]="viewWidth()"
   (widthChange)="settings.linksNavWidth.set($event)"
 />
-<div class="content">
+<!-- A link is dragged with the pointer; the keyboard moves one with "Move to collection". -->
+<div class="content" (pointerdown)="drag.press($event)" (dragstart)="$event.preventDefault()">
   <header>
     <h1 class="name">{{ title() }}</h1>
     @if (view.page() !== "dashboard") {
@@ -119,6 +121,8 @@
               size="small"
               type="button"
               class="note-link"
+              [attr.data-link-path]="link.path"
+              [attr.data-link-title]="link.title"
               [title]="
                 link.url ? link.path + ' (Ctrl/Cmd+click opens ' + link.url + ')' : link.path
               "
@@ -158,9 +162,28 @@
 
 <hx-menu #cardMenu popup ariaLabel="Link actions" [model]="menuItems()" />
 
+@if (collectionActions.dialog()) {
+  <app-collection-dialog />
+}
+@if (drag.dragged(); as link) {
+  <div
+    class="drag-label"
+    aria-hidden="true"
+    [style.left.px]="link.x + 12"
+    [style.top.px]="link.y + 12"
+  >
+    {{ link.title }}
+  </div>
+}
+
 <!-- The card of a link, on the Links page and in the rows of the Dashboard. -->
 <ng-template #card let-link>
-  <article class="card" [class.unread]="link.status === 'unread'">
+  <article
+    class="card"
+    [class.unread]="link.status === 'unread'"
+    [attr.data-link-path]="link.path"
+    [attr.data-link-title]="link.title"
+  >
     <div class="cover">
       @if (cover(link); as source) {
         <img
@@ -240,7 +263,12 @@
     <footer>
       @if (link.collection) {
         <span class="collection" [title]="link.collection">
-          <span class="color" aria-hidden="true"></span>
+          <span
+            class="color"
+            aria-hidden="true"
+            [attr.data-color]="colorOf(link)"
+            [style.background]="swatch(colorOf(link))"
+          ></span>
           {{ link.collection }}
         </span>
       }

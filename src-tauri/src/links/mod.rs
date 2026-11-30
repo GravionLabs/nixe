@@ -5,6 +5,8 @@
 #[cfg(desktop)]
 pub mod archive;
 pub mod cards;
+#[cfg(desktop)]
+pub mod collections;
 pub mod dead;
 #[cfg(desktop)]
 pub mod fetch;
@@ -20,6 +22,9 @@ pub mod url;
 
 /// The folder next to the link notes that holds the archive files.
 pub const ARCHIVE_DIR: &str = ".archive";
+
+/// The folder of the link notes until the role `links` of `.nixe/config.json` names one (#504).
+pub const DEFAULT_FOLDER: &str = "Links";
 
 /// The clip code lives in one module so that a single `cfg` keeps it off mobile.
 #[cfg(desktop)]
@@ -40,8 +45,7 @@ mod clip_impl {
     use crate::vault::config::Config;
     use crate::{cli_write, write};
 
-    /// The folder of the link notes until the role `links` of `.nixe/config.json` names one (#504).
-    pub const DEFAULT_FOLDER: &str = "Links";
+    use super::DEFAULT_FOLDER;
 
     #[derive(Debug, Clone, Default)]
     pub struct ClipRequest {

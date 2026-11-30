@@ -1,0 +1,206 @@
+import { Injectable, inject, signal } from "@angular/core";
+import { ask } from "@tauri-apps/plugin-dialog";
+
+import { backend } from "../../core/file/backend";
+import { NewLinkService } from "../../core/links/new-link.service";
+import { basename, joinPath } from "../../core/markdown/paths";
+import { TabsService } from "../../core/tabs/tabs.service";
+import { VaultOpsService } from "../../core/workspace/vault-ops.service";
+import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { nextColor, type CollectionColor, type CollectionColors } from "./collection-colors";
+import { LinkActionsService } from "./link-actions.service";
+import { LinksViewService } from "./links-view.service";
+
+/** The dialog that asks for the name of a collection. */
+export type CollectionDialog =
+  /** `parent` is the collection the new one goes into; null for the links folder. */
+  { mode: "new"; parent: string | null } | { mode: "rename"; collection: string };
+
+const reasonOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+/** Characters a file system or a link to a note cannot take. */
+const INVALID = /[\\/:*?"<>|#^[\]\p{Cc}]/u;
+
+/** The name of a folder that can be a collection, trimmed; throws with what is wrong. */
+export function collectionName(typed: string): string {
+  const name = typed.trim();
+  if (!name) throw new Error("A collection needs a name.");
+  // A folder that starts with a dot is hidden; Windows drops a dot at the end.
+  if (INVALID.test(name) || name.startsWith(".") || name.endsWith(".")) {
+    throw new Error(
+      'Not a valid name: no \\ / : * ? " < > | # ^ [ ] and no dot at the start or the end.',
+    );
+  }
+  return name;
+}
+
+const parentOf = (collection: string): string =>
+  collection.slice(0, Math.max(collection.lastIndexOf("/"), 0));
+
+const below = (parent: string, name: string): string => (parent ? `${parent}/${name}` : name);
+
+/**
+ * The actions on the collections of the Links view (#681): their colors, create, rename and delete,
+ * and the drop of a link on one. A collection is named by its path below the links folder.
+ */
+@Injectable({ providedIn: "root" })
+export class CollectionActionsService {
+  private readonly links = inject(LinkActionsService);
+  private readonly newLink = inject(NewLinkService);
+  private readonly ops = inject(VaultOpsService);
+  private readonly tabs = inject(TabsService);
+  private readonly view = inject(LinksViewService);
+  private readonly workspace = inject(WorkspaceService);
+
+  /** The stored colors; a collection without one has the default color. */
+  readonly colors = signal<CollectionColors>({});
+  /** The open dialog, or null. */
+  readonly dialog = signal<CollectionDialog | null>(null);
+  /** Counts the reads and writes of the colors: only the newest answer is kept. */
+  private request = 0;
+
+  openNew(parent: string | null): void {
+    if (!this.dialog()) this.dialog.set({ mode: "new", parent });
+  }
+
+  openRename(collection: string): void {
+    if (!this.dialog()) this.dialog.set({ mode: "rename", collection });
+  }
+
+  close(): void {
+    this.dialog.set(null);
+  }
+
+  async loadColors(): Promise<void> {
+    const request = ++this.request;
+    let colors: CollectionColors = {};
+    try {
+      if (this.workspace.vaultRoot() !== null) colors = (await backend.linkColors()) ?? {};
+    } catch {
+      // The command log has the failure already; every collection has the default color then.
+    }
+    if (request === this.request) this.colors.set(colors);
+  }
+
+  /** Stores the color of a collection; null stands for the default color. */
+  async setColor(collection: string, color: CollectionColor | null): Promise<void> {
+    await this.attempt(`The color of “${collection}” was not stored`, async () => {
+      const request = ++this.request;
+      const colors = await backend.setLinkColor(collection, color);
+      if (request === this.request) this.colors.set(colors);
+    });
+  }
+
+  /**
+   * Creates the collection `typed` in `parent`, gives it the next free color and selects it.
+   * Rejects, and creates nothing, when the name is invalid or taken.
+   */
+  async create(parent: string | null, typed: string): Promise<void> {
+    const name = collectionName(typed);
+    const dir = this.absolute(parent ?? "");
+    await this.refuseTaken(dir, name);
+    await this.ops.createFolder(dir, name);
+    const collection = below(parent ?? "", name);
+    // The parents open, so the new collection shows.
+    const parts = collection.split("/");
+    parts.slice(0, -1).forEach((_, i) => {
+      this.view.setCollapsed(parts.slice(0, i + 1).join("/"), false);
+    });
+    this.view.openCollection(collection);
+    await this.loadColors();
+    await this.setColor(collection, nextColor(this.colors()));
+  }
+
+  /**
+   * Renames a collection like a folder of the file tree: the links to its notes are rewritten and
+   * the colors follow. False when the user declines that; rejects when it cannot be renamed.
+   */
+  async rename(collection: string, typed: string): Promise<boolean> {
+    const name = collectionName(typed);
+    const old = basename(collection);
+    if (name === old) return true;
+    const path = this.absolute(collection);
+    const parent = parentOf(collection);
+    // A change of the case alone names the same folder.
+    if (name.toLowerCase() !== old.toLowerCase()) {
+      await this.refuseTaken(this.absolute(parent), name);
+    }
+    if ((await this.ops.rename(path, name)) === path) return false;
+    this.view.relocate(collection, below(parent, name));
+    await this.loadColors();
+    return true;
+  }
+
+  /**
+   * Deletes a collection. An empty one goes to the trash of the vault. The content of another one
+   * moves into the parent after a question; nothing moves when a name is taken there.
+   */
+  async delete(collection: string): Promise<void> {
+    const root = this.workspace.vaultRoot();
+    await this.attempt(`“${collection}” was not deleted`, async () => {
+      const path = this.absolute(collection);
+      const parent = parentOf(collection);
+      const into = parent || this.newLink.linksFolder();
+      const { empty, clashes } = await backend.collectionContents(collection);
+      let warning: string | null = null;
+      if (empty) {
+        warning = await this.ops.trash(path);
+      } else {
+        if (clashes.length) {
+          throw new Error(`${clashes.join(", ")} already in “${into}”. Nothing was moved.`);
+        }
+        const confirmed = await ask(
+          `Delete the collection “${collection}”? Everything in it moves into “${into}”, and the ` +
+            "links to the moved notes are updated.",
+          { title: "Delete collection", okLabel: "Delete", kind: "warning" },
+        );
+        // Another vault may be open meanwhile: the path means another folder there.
+        if (!confirmed || this.workspace.vaultRoot() !== root) return;
+        await this.ops.dissolveCollection(collection);
+      }
+      this.view.relocate(collection, parent);
+      await this.loadColors();
+      if (warning) this.tabs.notice.set(warning);
+    });
+  }
+
+  /**
+   * Moves the link note `path` into a collection, or into the links folder itself (`""`), like
+   * "Move to collection". Nothing happens when it is there already.
+   */
+  async drop(path: string, collection: string): Promise<void> {
+    const folder = below(this.newLink.linksFolder(), collection).replace(/\/$/, "");
+    if (parentOf(path) === folder) return;
+    await this.attempt(`${basename(path)} was not moved`, () => this.links.save(path, {}, folder));
+  }
+
+  /** The folder of a collection; the links folder itself for `""`. */
+  private absolute(collection: string): string {
+    const root = this.workspace.vaultRoot();
+    if (root === null) throw new Error("No vault is open.");
+    const links = joinPath(root, this.newLink.linksFolder());
+    return collection ? joinPath(links, collection) : links;
+  }
+
+  /** Also hidden entries and folders without notes take a name; folders ignoring the case. */
+  private async refuseTaken(dir: string, name: string): Promise<void> {
+    const lower = name.toLowerCase();
+    const folders = await backend.listFolders(dir);
+    if (
+      folders.some((folder) => folder.toLowerCase() === lower) ||
+      (await backend.pathExists(joinPath(dir, name)))
+    ) {
+      throw new Error(`“${name}” exists already.`);
+    }
+  }
+
+  private async attempt(failure: string, action: () => Promise<unknown>): Promise<void> {
+    try {
+      await action();
+    } catch (err) {
+      const message = `${failure}: ${reasonOf(err)}`;
+      console.error(message);
+      this.tabs.notice.set(message);
+    }
+  }
+}

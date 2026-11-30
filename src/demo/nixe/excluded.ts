@@ -13,6 +13,8 @@ export const EXCLUDED: Readonly<Record<string, string>> = {
   link_target: REWRITE,
   move_link_archive: REWRITE,
   trash_link_archive: REWRITE,
+  collection_contents: "asked before a delete of a collection, which the demo does not do",
+  dissolve_collection: REWRITE,
   relink_preview: REWRITE,
   extract_preview: REWRITE,
   extract_text: REWRITE,

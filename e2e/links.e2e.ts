@@ -54,6 +54,7 @@ test("the navigation, the unread inbox, the table, mark as read and opening a li
       },
       read_text_file: fixture("Unread Page"),
       list_folders: ["Recipes", "Recipes/Cakes"],
+      link_colors: {},
       search_notes: [],
       link_reader_notes: [],
     },
@@ -142,6 +143,7 @@ test("Enter in the search field of the column opens the vault search", async ({ 
       ...FAKE_VAULT,
       base_query: { view: "Links", columns: [], rows: [], grouping: null, unsupported: [] },
       list_folders: [],
+      link_colors: {},
       search_notes: [],
       link_reader_notes: [],
     },
@@ -200,6 +202,62 @@ test("the Dashboard of the demo vault: tiles, rows and View All", async ({ page 
     "Collection: Recipes",
   );
   await expect(page.getByRole("region", { name: "Links" }).getByRole("article")).toHaveCount(2);
+});
+
+test("a collection of the demo: new, color from the keyboard menu and a drag target", async ({
+  page,
+}) => {
+  await favicons(page);
+  await ready(page);
+  await page.locator('hx-activity-bar [data-id="links"]').click();
+  const navigation = page.locator("app-links-navigation");
+  const collection = (path: string) => navigation.locator(`button.collection[title="${path}"]`);
+  await expect(collection("Recipes").locator(".color")).toHaveAttribute("data-color", "orange");
+
+  await navigation.getByRole("button", { name: "New collection" }).click();
+  const dialog = page.getByRole("dialog", { name: "New collection" });
+  const name = dialog.getByLabel("Name");
+  await expect(name).toBeFocused();
+  await name.fill("recipes");
+  await name.press("Enter");
+  await expect(dialog).toContainText("exists already");
+  await name.fill("Travel");
+  await name.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator("app-links").getByRole("heading", { level: 1 })).toHaveText(
+    "Collection: Travel",
+  );
+  // The first color that no collection uses.
+  await expect(collection("Travel").locator(".color")).toHaveAttribute("data-color", "red");
+
+  await collection("Travel").focus();
+  await page.keyboard.press("Shift+F10");
+  const menu = page.getByRole("menu", { name: "Collection actions" });
+  await expect(menu.getByRole("menuitem", { name: "Rename" })).toBeFocused();
+  // Down to "Color", Right into its submenu.
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
+  const teal = page.getByRole("menuitem", { name: "Teal" });
+  await expect(teal).toBeInViewport();
+  await teal.press("Enter");
+  await expect(menu).toHaveCount(0);
+  await expect(collection("Travel").locator(".color")).toHaveAttribute("data-color", "teal");
+  await expect(collection("Travel")).toBeFocused();
+
+  // A card on its way to a collection marks it; Escape drops nothing.
+  await navigation.getByRole("button", { name: "Dashboard" }).click();
+  const card = page.getByRole("group", { name: "Recent Links" }).getByRole("article").first();
+  const from = (await card.locator(".cover").boundingBox())!;
+  const to = (await collection("Travel").boundingBox())!;
+  await page.mouse.move(from.x + 10, from.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 5 });
+  await expect(collection("Travel")).toHaveClass(/drop-target/);
+  await expect(page.locator(".drag-label")).toContainText("Plain text lasts");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(page.locator(".drag-label")).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Links", selected: true })).toBeVisible();
 });
 
 test("New Link saves a URL in the demo, shows its card and finds it again", async ({ page }) => {

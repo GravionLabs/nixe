@@ -248,6 +248,16 @@ describe("pinned", () => {
   });
 });
 
+describe("collection colors", () => {
+  const colors = { Recipes: "teal", "Recipes/Cakes": "mauve" };
+
+  it("gives rows and Dashboard sections the stored color, else none", () => {
+    const rows = collectionRows(["Empty", "Recipes", "Recipes/Cakes"], [], colors);
+    expect(rows.map((r) => r.color)).toEqual([null, "teal", null]);
+    expect(dashboardOf([], rows).sections.map((s) => s.color)).toEqual([null, "teal"]);
+  });
+});
+
 describe("dashboardOf", () => {
   const saved = (path: string, collection: string, day: string): LinkItem =>
     link(path, { collection, saved: day });

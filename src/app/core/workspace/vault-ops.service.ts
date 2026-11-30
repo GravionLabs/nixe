@@ -62,8 +62,9 @@ export class VaultOpsService {
     return path;
   }
 
-  async createFolder(dir: string): Promise<string> {
-    const path = joinPath(dir, uniqueName(await this.names(dir), "Untitled", ""));
+  /** A new folder in `dir`: `name`, which the caller has checked, else `Untitled`. */
+  async createFolder(dir: string, name?: string): Promise<string> {
+    const path = joinPath(dir, name ?? uniqueName(await this.names(dir), "Untitled", ""));
     await backend.createDir(path);
     await this.changed();
     return path;
@@ -141,9 +142,33 @@ export class VaultOpsService {
     return moves.map((m) => m.to);
   }
 
+  /**
+   * Moves everything in the collection of links `collection` into its parent and removes the
+   * folder; the links are rewritten by the backend. In a Git vault one commit that Undo takes back.
+   */
+  async dissolveCollection(collection: string): Promise<void> {
+    const vault = this.workspace.vaultRoot();
+    if (!vault) throw new Error("No vault is open.");
+    await this.editor.handle?.flush();
+    try {
+      const moved = await backend.dissolveCollection(collection, this.undo.author());
+      for (const { from, to } of moved) {
+        await this.follow(joinPath(vault, from), joinPath(vault, to));
+      }
+    } finally {
+      await this.changed();
+      await this.undo.offer();
+    }
+  }
+
   /** Renames on disk and brings the bookmarks and the open note along. */
   private async apply(path: string, to: string): Promise<void> {
     await backend.renamePath(path, to, this.undo.author());
+    await this.follow(path, to);
+  }
+
+  /** Brings the bookmarks and the open note along with an entry that moved. */
+  private async follow(path: string, to: string): Promise<void> {
     const [relFrom, relTo] = [this.bookmarks.relative(path), this.bookmarks.relative(to)];
     if (relFrom !== null && relTo !== null) this.bookmarks.renamed(relFrom, relTo);
     const open = this.doc.path();

@@ -2,6 +2,7 @@ import { NgTemplateOutlet } from "@angular/common";
 import { Component, EventEmitter, Input, Output, type TemplateRef, inject } from "@angular/core";
 import { HxButton } from "@gravionlabs/helix-ui";
 
+import { swatch } from "./collection-colors";
 import type { Dashboard, LinkItem } from "./link-list";
 import { LinksViewService } from "./links-view.service";
 
@@ -49,6 +50,8 @@ export class LinksDashboardComponent {
     this.view.viewAll(null);
     if (id !== "links") this.showSection.emit(id);
   }
+
+  protected readonly swatch = swatch;
 
   protected viewAll(collection: string | null): void {
     this.view.viewAll(collection);

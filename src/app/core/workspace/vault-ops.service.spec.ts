@@ -129,6 +129,22 @@ describe("VaultOpsService", () => {
     expect(backend.createDir).toHaveBeenCalledWith("/v/Untitled 1");
   });
 
+  it("creates a folder with the given name", async () => {
+    await expect(ops.createFolder("/v", "Recipes")).resolves.toBe("/v/Recipes");
+    expect(backend.createDir).toHaveBeenCalledWith("/v/Recipes");
+  });
+
+  it("dissolves a collection and follows the open note", async () => {
+    path.set("/v/Links/A/Sub/a.md");
+    const dissolve = vi
+      .spyOn(backend, "dissolveCollection")
+      .mockResolvedValue([{ from: "Links/A/Sub", to: "Links/Sub" }]);
+    await ops.dissolveCollection("A");
+    expect(dissolve).toHaveBeenCalledWith("A", undo.author());
+    expect(doc.open).toHaveBeenCalledWith("/v/Links/Sub/a.md", { addToHistory: false });
+    expect(workspace.reloadTree).toHaveBeenCalled();
+  });
+
   it("renames and follows the open note", async () => {
     path.set("/v/d/a.md");
     await expect(ops.rename("/v/d", "e")).resolves.toBe("/v/e");

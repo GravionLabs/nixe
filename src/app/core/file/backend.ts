@@ -221,6 +221,20 @@ export interface RelinkChange {
   links: number;
 }
 
+/** What deleting a collection of links would meet (#681). */
+export interface CollectionContents {
+  /** Nothing is in it, apart from an empty `.archive/`. */
+  empty: boolean;
+  /** The names that the parent folder has already; with one of them nothing can move. */
+  clashes: string[];
+}
+
+/** An entry that moved; both paths relative to the vault. */
+export interface MovedEntry {
+  from: string;
+  to: string;
+}
+
 /** What the note composer does to a note (#113). */
 export type ComposeAction = "create" | "append" | "update" | "trash";
 
@@ -848,6 +862,17 @@ export const backend = {
   /** Moves the archive files of a deleted link note to the trash; returns why others stayed. */
   trashLinkArchive: (note: string, files: string[]) =>
     invoke<string[]>("trash_link_archive", { note, files }),
+  /** `links.colors` of `.nixe/config.json`: the color name by collection path. */
+  linkColors: () => invoke<Record<string, string>>("link_colors"),
+  /** Stores the color of a collection (null: the default color); returns the colors afterwards. */
+  setLinkColor: (collection: string, color: string | null) =>
+    invoke<Record<string, string>>("set_link_color", { collection, color }),
+  /** Whether a collection is empty, and the names its parent folder has already. */
+  collectionContents: (collection: string) =>
+    invoke<CollectionContents>("collection_contents", { collection }),
+  /** Moves everything in a collection into its parent and removes the folder. */
+  dissolveCollection: (collection: string, author?: GitAuthor) =>
+    invoke<MovedEntry[]>("dissolve_collection", { collection, ...author }),
   /** Opens an archive file of a link note with the application of the system. */
   openLinkArchive: (root: string, note: string, file: string) =>
     invoke<void>("open_link_archive", { root, note, file }),

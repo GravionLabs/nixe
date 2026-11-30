@@ -234,6 +234,13 @@ describe("the commands of the app", () => {
     expect(answered.has(LOG_COMMAND)).toBe(true);
   });
 
+  it("keeps the collection colors that are set", async () => {
+    const { backend } = createNixeDemo();
+    await backend.invoke("set_link_color", { collection: "Recipes", color: "teal" });
+    await backend.invoke("set_link_color", { collection: "Reading", color: null });
+    await expect(backend.invoke("link_colors")).resolves.toEqual({ Recipes: "teal" });
+  });
+
   it("answers every command or lists it as excluded with a reason", () => {
     const missing = app.filter((c) => !answered.has(c) && !(c in EXCLUDED));
     expect(
