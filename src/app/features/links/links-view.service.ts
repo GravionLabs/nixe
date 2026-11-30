@@ -66,6 +66,23 @@ export class LinksViewService {
     });
   }
 
+  /**
+   * Follows a collection that was renamed, or whose content moved into `to` (`""`: the links
+   * folder, which is no collection): the filter and the collapsed collections move with it.
+   */
+  relocate(from: string, to: string): void {
+    const moved = (collection: string): string | null => {
+      if (collection !== from && !collection.startsWith(`${from}/`)) return collection;
+      const rest = collection.slice(from.length + 1);
+      return [to, rest].filter(Boolean).join("/") || null;
+    };
+    const chosen = this.collection();
+    if (chosen !== null) this.collection.set(moved(chosen));
+    this.collapsed.update(
+      (all) => new Set([...all].map(moved).filter((path): path is string => path !== null)),
+    );
+  }
+
   private show(page: LinksPage, collection: string | null, tag: string | null): void {
     this.page.set(page);
     this.collection.set(collection);

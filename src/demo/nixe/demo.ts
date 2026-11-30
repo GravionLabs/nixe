@@ -69,6 +69,11 @@ export function createNixeDemo(): NixeDemo {
     ),
     files: {},
   });
+  // `links.colors` of `.nixe/config.json`, in memory (#681).
+  const linkColors = new Map<string, string>([
+    ["Reading", "blue"],
+    ["Recipes", "orange"],
+  ]);
 
   backend.fixed({
     take_pending_file: null,
@@ -190,6 +195,13 @@ export function createNixeDemo(): NixeDemo {
         (a?.["sort"] as BaseSort | null | undefined) ?? null,
       ),
     link_reader_notes: () => vault.linkReaderNotes(),
+    link_colors: () => Object.fromEntries(linkColors),
+    set_link_color: (a) => {
+      const [collection, color] = [str(a, "collection"), strOrNull(a, "color")];
+      if (color === null) linkColors.delete(collection);
+      else linkColors.set(collection, color);
+      return Object.fromEntries(linkColors);
+    },
     // The demo has no application of the system: the opener stub records the file.
     open_link_archive: (a) => {
       const note = str(a, "note");

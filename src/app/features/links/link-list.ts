@@ -1,5 +1,6 @@
 import type { BaseCell, BaseCover, BaseLink, BaseResult } from "../../core/file/backend";
 import { cellText } from "../bases/cell-text";
+import { colorOf, type CollectionColor, type CollectionColors } from "./collection-colors";
 
 export type LinkStatus = "unread" | "read";
 
@@ -54,6 +55,8 @@ export interface CollectionRow {
   /** The links in the folder and its sub folders. */
   count: number;
   hasChildren: boolean;
+  /** The stored color; null for the default color. */
+  color: CollectionColor | null;
 }
 
 export interface TagRow {
@@ -182,6 +185,7 @@ function byFolder(a: string, b: string): number {
 export function collectionRows(
   folders: readonly string[],
   links: readonly LinkItem[],
+  colors: CollectionColors = {},
 ): CollectionRow[] {
   const all = new Set<string>();
   for (const folder of [...folders, ...links.map((link) => link.collection)]) {
@@ -197,6 +201,7 @@ export function collectionRows(
       depth: parts.length - 1,
       count: links.filter((link) => within(link.collection, path)).length,
       hasChildren: sorted[i + 1]?.startsWith(`${path}/`) ?? false,
+      color: colorOf(colors, path),
     };
   });
 }
@@ -235,6 +240,7 @@ export interface DashboardSection {
   /** The folder below the links folder. */
   path: string;
   name: string;
+  color: CollectionColor | null;
   links: LinkItem[];
 }
 
@@ -257,9 +263,10 @@ export function dashboardOf(
     recent: newest(links),
     sections: collections
       .filter((row) => row.depth === 0)
-      .map(({ path, name }) => ({
+      .map(({ path, name, color }) => ({
         path,
         name,
+        color,
         links: newest(links.filter((link) => within(link.collection, path))),
       })),
   };

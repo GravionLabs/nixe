@@ -18,6 +18,8 @@
       type="button"
       class="page"
       [current]="isPage(page.id) ? 'page' : false"
+      [attr.data-drop-collection]="page.id === 'links' ? '' : null"
+      [class.drop-target]="page.id === 'links' && dropTarget === ''"
       (click)="view.open(page.id)"
     >
       <span class="hx-list-row-label">{{ page.label }}</span>
@@ -26,7 +28,22 @@
       }
     </button>
   }
-  <h2 class="section">Collections</h2>
+  <div class="section-head">
+    <h2 class="section">Collections</h2>
+    <button
+      hx-button
+      variant="text"
+      severity="secondary"
+      size="small"
+      type="button"
+      class="new-collection"
+      aria-label="New collection"
+      title="New collection"
+      (click)="actions.openNew(collection)"
+    >
+      +
+    </button>
+  </div>
   @for (row of collections; track row.path) {
     <div class="folder">
       @if (row.hasChildren) {
@@ -53,10 +70,19 @@
         [title]="row.path"
         [current]="view.page() === 'links' && collection === row.path ? 'page' : false"
         [attr.aria-expanded]="row.hasChildren ? !view.collapsed().has(row.path) : null"
+        aria-haspopup="menu"
+        [attr.data-drop-collection]="row.path"
+        [class.drop-target]="dropTarget === row.path"
         (click)="view.openCollection(row.path)"
-        (keydown)="key(row, $event)"
+        (contextmenu)="context(row, $event, collectionContext)"
+        (keydown)="key(row, $event, collectionContext)"
       >
-        <span class="hx-list-row-icon color" aria-hidden="true"></span>
+        <span
+          class="hx-list-row-icon color"
+          aria-hidden="true"
+          [attr.data-color]="row.color"
+          [style.background]="swatch(row.color)"
+        ></span>
         <span class="hx-list-row-label">{{ row.name }}</span>
         <span class="hx-list-row-meta">{{ row.count }}</span>
       </button>
@@ -80,3 +106,4 @@
     <p class="none">No tags</p>
   }
 </hx-list>
+<hx-menu #collectionContext popup ariaLabel="Collection actions" [model]="menuItems()" />

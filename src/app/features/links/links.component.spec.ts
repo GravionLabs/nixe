@@ -10,7 +10,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   convertFileSrc: (path: string) => `asset://${path}`,
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(async () => true), open: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
 import { invoke } from "@tauri-apps/api/core";
@@ -27,6 +27,8 @@ import { TabsService } from "../../core/tabs/tabs.service";
 import { FolderRolesService } from "../../core/workspace/folder-roles.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { CollectionActionsService } from "./collection-actions.service";
+import { CollectionDialogComponent } from "./collection-dialog.component";
 import { LinkActionsService } from "./link-actions.service";
 import { LinksDashboardComponent } from "./links-dashboard.component";
 import { LinksNavigationComponent } from "./links-navigation.component";
@@ -68,6 +70,14 @@ describe("LinksComponent", () => {
   const vaultFiles = signal<readonly string[]>([]);
   const linksNavWidth = signal(220);
   let folders: string[];
+  let colors: Record<string, string>;
+  const ops = {
+    createFolder: vi.fn(),
+    rename: vi.fn(),
+    trash: vi.fn(),
+    dissolveCollection: vi.fn(),
+  };
+  const save = vi.spyOn(LinkActionsService.prototype, "save");
   let readers: string[];
   let covers: Record<string, string>;
 
@@ -107,10 +117,19 @@ describe("LinksComponent", () => {
     folders = ["Empty", "Recipes"];
     readers = [];
     covers = {};
+    colors = {};
+    save.mockResolvedValue(true);
     invokeMock.mockImplementation(async (command: string, args?: unknown) => {
       const a = args as Record<string, string>;
       if (command === "base_query") return answer();
-      if (command === "list_folders") return folders;
+      if (command === "list_folders") return a["path"] === "/vault/Links" ? folders : [];
+      if (command === "link_colors") return { ...colors };
+      if (command === "set_link_color") {
+        colors = { ...colors, [a["collection"]!]: a["color"]! };
+        return colors;
+      }
+      if (command === "path_exists") return false;
+      if (command === "collection_contents") return { empty: false, clashes: [] };
       if (command === "link_reader_notes") return readers;
       if (command === "read_text_file") return files.get(a["path"]!);
       if (command === "replace_text_file") files.set(a["path"]!, a["content"]!);
@@ -125,12 +144,17 @@ describe("LinksComponent", () => {
         { provide: ShellService, useValue: shell },
         { provide: TabsService, useValue: tabs },
         { provide: DocumentService, useValue: { path: signal(null), content: signal("") } },
-        { provide: VaultOpsService, useValue: {} },
+        { provide: VaultOpsService, useValue: ops },
         { provide: FolderRolesService, useValue: { roles: signal([]) } },
         { provide: WorkspaceService, useValue: { vaultRoot: signal("/vault"), vaultFiles } },
       ],
     });
-    for (const component of [LinksComponent, LinksDashboardComponent, LinksNavigationComponent])
+    for (const component of [
+      CollectionDialogComponent,
+      LinksComponent,
+      LinksDashboardComponent,
+      LinksNavigationComponent,
+    ])
       TestBed.overrideComponent(component, { set: { styleUrl: undefined } });
   });
 
@@ -761,5 +785,214 @@ describe("LinksComponent", () => {
     view.open("pinned");
     await settle();
     expect(el.textContent).toContain("No pinned links.");
+  });
+
+  const swatchOf = (element: Element) =>
+    element.querySelector(".color")!.getAttribute("data-color");
+
+  it("shows the stored color in the navigation, on the Dashboard and on the cards", async () => {
+    colors = { Recipes: "teal", Empty: "mauve" };
+    const { el, entry } = await shown("dashboard");
+    expect(swatchOf(entry("collection", "Recipes"))).toBe("teal");
+    expect(
+      entry("collection", "Recipes").querySelector<HTMLElement>(".color")!.style.background,
+    ).toBe("var(--h-teal-500)");
+    // No stored color, or an unknown one: the default color.
+    expect(swatchOf(entry("collection", "Empty"))).toBeNull();
+    expect(swatchOf(el.querySelector('[aria-label="Collection Recipes"]')!)).toBe("teal");
+    expect(swatchOf(el.querySelector('[aria-label="Collection Empty"]')!)).toBeNull();
+    const cards = [...el.querySelectorAll("article .collection")];
+    expect(cards.length).toBeGreaterThan(0);
+    expect(cards.map(swatchOf)).toEqual(cards.map(() => "teal"));
+  });
+
+  /** The view with the context menu of the collection Recipes. */
+  async function collectionMenu(open: "mouse" | "ContextMenu" | "Shift+F10" = "mouse") {
+    const found = await shown();
+    const row = found.entry("collection", "Recipes");
+    const event =
+      open === "mouse"
+        ? new MouseEvent("contextmenu", { bubbles: true, cancelable: true })
+        : new KeyboardEvent("keydown", {
+            key: open === "ContextMenu" ? "ContextMenu" : "F10",
+            shiftKey: open === "Shift+F10",
+            bubbles: true,
+            cancelable: true,
+          });
+    row.dispatchEvent(event);
+    await found.settle();
+    const pick = async (label: string) => {
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        .find((e) => e.textContent!.trim() === label)!
+        .click();
+      await found.settle();
+    };
+    /** Opens the submenu "Color". */
+    const colorsMenu = async () => {
+      const color = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((e) =>
+        e.textContent!.trim().startsWith("Color"),
+      )!;
+      color.focus();
+      color.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowRight", keyCode: 39, bubbles: true }),
+      );
+      await found.settle();
+    };
+    return { ...found, event, pick, colorsMenu };
+  }
+
+  it.each(["mouse", "ContextMenu", "Shift+F10"] as const)(
+    "offers the actions of a collection in its menu, opened with %s",
+    async (open) => {
+      colors = { Recipes: "blue" };
+      const { event, colorsMenu } = await collectionMenu(open);
+      expect(event.defaultPrevented).toBe(true);
+      // "Color" carries the mark of its submenu.
+      expect(menuLabels().map((label) => label.replace(/\W+$/, ""))).toEqual([
+        "Rename",
+        "Color",
+        "New subcollection",
+        "Delete",
+      ]);
+      await colorsMenu();
+      expect(menuLabels().slice(4)).toEqual([
+        "Default",
+        "Red",
+        "Orange",
+        "Amber",
+        "Green",
+        "Teal",
+        "✓ Blue",
+        "Violet",
+        "Pink",
+      ]);
+    },
+  );
+
+  it("stores the color chosen in the menu and shows it", async () => {
+    const { pick, colorsMenu, entry } = await collectionMenu();
+    await colorsMenu();
+    await pick("Violet");
+    expect(colors).toEqual({ Recipes: "violet" });
+    expect(swatchOf(entry("collection", "Recipes"))).toBe("violet");
+  });
+
+  const submit = async (el: HTMLElement, name: string, settle: () => Promise<void>) => {
+    const field =
+      el.querySelector<HTMLInputElement>("app-collection-dialog input.name") ??
+      document.querySelector<HTMLInputElement>("input.name")!;
+    field.value = name;
+    field.dispatchEvent(new Event("input"));
+    field.form!.dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle();
+  };
+
+  it("renames a collection with the dialog of the menu", async () => {
+    const { pick, el, settle } = await collectionMenu();
+    await pick("Rename");
+    ops.rename.mockResolvedValue("/vault/Links/Food");
+    await submit(el, "Food", settle);
+    expect(ops.rename).toHaveBeenCalledWith("/vault/Links/Recipes", "Food");
+    expect(TestBed.inject(CollectionActionsService).dialog()).toBeNull();
+  });
+
+  it("creates a sub collection from the menu", async () => {
+    const { pick, el, settle, view } = await collectionMenu();
+    await pick("New subcollection");
+    await submit(el, "Cakes", settle);
+    expect(ops.createFolder).toHaveBeenCalledWith("/vault/Links/Recipes", "Cakes");
+    expect(view.collection()).toBe("Recipes/Cakes");
+    expect(colors).toEqual({ "Recipes/Cakes": "red" });
+  });
+
+  it("reports an invalid name in the dialog and creates nothing", async () => {
+    const { el, settle } = await shown();
+    el.querySelector<HTMLButtonElement>(".new-collection")!.click();
+    await settle();
+    await submit(el, "a/b", settle);
+    expect(document.body.textContent + el.textContent!).toContain("Not a valid name");
+    expect(ops.createFolder).not.toHaveBeenCalled();
+    expect(TestBed.inject(CollectionActionsService).dialog()).not.toBeNull();
+  });
+
+  it("creates a new collection in the chosen one", async () => {
+    const { el, entry, settle } = await shown();
+    const add = () => el.querySelector<HTMLButtonElement>(".new-collection")!.click();
+    const actions = TestBed.inject(CollectionActionsService);
+    add();
+    expect(actions.dialog()).toEqual({ mode: "new", parent: null });
+    actions.close();
+    entry("collection", "Recipes").click();
+    await settle();
+    add();
+    expect(actions.dialog()).toEqual({ mode: "new", parent: "Recipes" });
+  });
+
+  it("deletes a collection from its menu", async () => {
+    const { pick } = await collectionMenu();
+    await pick("Delete");
+    expect(ops.dissolveCollection).toHaveBeenCalledWith("Recipes");
+  });
+
+  /** Drags from `from` and releases over the element `over`. */
+  async function drag(from: Element, over: Element | null, settle: () => Promise<void>) {
+    document.elementFromPoint = () => over;
+    const pointer = (type: string, target: EventTarget, x: number) =>
+      target.dispatchEvent(
+        Object.assign(new MouseEvent(type, { bubbles: true, button: 0, clientX: x }), {
+          pointerType: "mouse",
+        }),
+      );
+    pointer("pointerdown", from, 0);
+    pointer("pointermove", window, 40);
+    await settle();
+    const highlighted = over?.classList.contains("drop-target") ?? false;
+    const label = from.ownerDocument.querySelector(".drag-label") ?? null;
+    pointer("pointerup", window, 40);
+    // The release over the card it started on sends a click.
+    (from as HTMLElement).click();
+    await settle();
+    return { highlighted, label };
+  }
+
+  it.each(["cards", "table"] as const)(
+    "moves a link of the %s that is dropped on a collection",
+    async (layout) => {
+      const { el, view, entry, settle } = await shown();
+      view.layout.set(layout);
+      await settle();
+      document.body.append(el);
+      const from = el.querySelector(layout === "cards" ? ".card-title-text" : "td .note-link")!;
+      const target = entry("collection", "Empty");
+      const { highlighted } = await drag(from, target.querySelector("span"), settle);
+      expect(highlighted).toBe(false);
+      expect(save).toHaveBeenCalledWith("Links/One.md", {}, "Links/Empty");
+      expect(tabs.openInNewTab).not.toHaveBeenCalled();
+      expect(el.querySelector(".drag-label")).toBeNull();
+      el.remove();
+    },
+  );
+
+  it("marks the target of a drag and moves a link dropped on the Links entry", async () => {
+    const { el, view, entry, settle } = await shown();
+    view.status.set("all");
+    await settle();
+    document.body.append(el);
+    const card = el.querySelectorAll("article")[1]!;
+    const { highlighted } = await drag(card, entry("page", "Links"), settle);
+    expect(highlighted).toBe(true);
+    expect(save).toHaveBeenCalledWith("Links/Recipes/Two.md", {}, "Links");
+    el.remove();
+  });
+
+  it("moves nothing for a drop elsewhere, on the own collection or from a button", async () => {
+    const { el, entry, settle } = await shown();
+    document.body.append(el);
+    const card = el.querySelector("article")!;
+    await drag(card, entry("page", "Dashboard"), settle);
+    await drag(card, entry("page", "Links"), settle);
+    await drag(el.querySelector(".more")!, entry("collection", "Empty"), settle);
+    expect(save).not.toHaveBeenCalled();
+    el.remove();
   });
 });

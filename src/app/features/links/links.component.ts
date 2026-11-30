@@ -36,6 +36,9 @@ import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { coverImage } from "../bases/cover-image";
 import { PanelResizerComponent } from "../panel-resizer/panel-resizer.component";
+import { CollectionActionsService } from "./collection-actions.service";
+import { colorOf, swatch, type CollectionColor } from "./collection-colors";
+import { CollectionDialogComponent } from "./collection-dialog.component";
 import { LinkActionsService } from "./link-actions.service";
 import {
   archiveBadges,
@@ -57,6 +60,7 @@ import {
   type LinkItem,
   type LinkStatus,
 } from "./link-list";
+import { LinkDrag } from "./link-drag";
 import { linkMenu } from "./link-menu";
 import base from "./links-base.json";
 import { LinksDashboardComponent } from "./links-dashboard.component";
@@ -80,6 +84,7 @@ interface Marked {
 @Component({
   selector: "app-links",
   imports: [
+    CollectionDialogComponent,
     HxBadge,
     HxButton,
     HxDataTable,
@@ -95,10 +100,16 @@ interface Marked {
   ],
   templateUrl: "./links.component.html",
   styleUrl: "./links.component.css",
+  host: { "[class.dragging]": "drag.dragged() !== null" },
 })
 export class LinksComponent {
   protected readonly view = inject(LinksViewService);
   private readonly actions = inject(LinkActionsService);
+  protected readonly collectionActions = inject(CollectionActionsService);
+  /** A card or row on its way to a collection. */
+  protected readonly drag = new LinkDrag(
+    (path, collection) => void this.collectionActions.drop(path, collection),
+  );
   private readonly index = inject(IndexService);
   private readonly notes = inject(NoteEditService);
   protected readonly newLink = inject(NewLinkService);
@@ -163,7 +174,7 @@ export class LinksComponent {
     });
   });
   protected readonly collections = computed(() =>
-    collectionRows(this.folders(), this.links() ?? []),
+    collectionRows(this.folders(), this.links() ?? [], this.collectionActions.colors()),
   );
   protected readonly openCollections = computed(() =>
     openRows(this.collections(), this.view.collapsed()),
@@ -240,6 +251,7 @@ export class LinksComponent {
       this.request++;
       this.folderRequest++;
       resizes?.disconnect();
+      this.drag.cancel();
     });
     effect(() => {
       this.key();
@@ -250,7 +262,11 @@ export class LinksComponent {
       const root = this.workspace.vaultRoot();
       const folder = this.linksFolder();
       this.workspace.vaultFiles();
-      untracked(() => void this.loadFolders(root, folder));
+      untracked(() => {
+        void this.loadFolders(root, folder);
+        // The colors follow a folder that is renamed, moved or deleted.
+        void this.collectionActions.loadColors();
+      });
     });
   }
 
@@ -413,6 +429,12 @@ export class LinksComponent {
     menu.toggle(event);
   }
 
+  /** The color of the collection of a link; null for the default color. */
+  protected colorOf(link: LinkItem): CollectionColor | null {
+    return colorOf(this.collectionActions.colors(), link.collection);
+  }
+
+  protected readonly swatch = swatch;
   protected host = linkHost;
   protected date = savedDate;
 }
