@@ -16,7 +16,7 @@ links and Mermaid rendering all at once.
 - [capture.md](capture.md) — the global shortcut and the capture window
 - [cli.md](cli.md) — querying the vault from the terminal
 - [export.md](export.md) — a note as standalone HTML, PDF or print
-- [mcp.md](mcp.md) — the read-only MCP server for agents
+- [mcp.md](mcp.md) — the read-only MCP server for agents, its write tools and review branches
 - [updater.md](updater.md) — auto update, signing and key handling
 - [Vault configuration](adr/0007-vault-configuration-in-nixe.md) — `.nixe/config.json`, `.nixe/bookmarks.json`, `.nixe/local/`, the import from `.obsidian/`
 - [vault-git.md](vault-git.md) — what a vault commits and what not, the `.gitignore` block

@@ -4,10 +4,14 @@
 //! vault-relative note paths only, nothing outside the vault root (symlinks resolved), no path
 //! component that starts with `.` (Git internals, vault configuration, agent scripts and
 //! settings), and nothing above `write::MAX_BYTES`. Creating never replaces a file; an existing
-//! note is only replaced against the text that was read from it.
+//! note is only replaced against the text that was read from it. With `--review-branch` (#795)
+//! the writes go to a review branch instead of the working tree (`branch`).
+
+mod branch;
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use chrono::{DateTime, FixedOffset};
 use rmcp::handler::server::wrapper::Parameters;
@@ -17,23 +21,36 @@ use serde_json::Value;
 
 use crate::cli::CliError;
 use crate::index::scan;
-use crate::mcp::{refuse_outside, VaultServer};
+use crate::mcp::{refuse_outside, McpRoot, VaultServer};
 use crate::vault::frontmatter;
 use crate::{cli_write, daily, fileops, write};
 
-/// Where a write lands. Only the working tree of the vault for now; `--review-branch` (#795)
-/// adds a second target without touching the tools.
+pub(crate) use branch::checked_branch;
+use branch::BranchTarget;
+
+/// Where a write lands: the files of the vault, or one commit per call on a review branch
+/// (`--review-branch`, #795) without a checkout.
 pub(crate) enum Target {
     WorkingTree,
+    Branch(BranchTarget),
 }
 
 impl Target {
+    /// The review branch the writes go to; `None` for the working tree.
+    fn branch(&self) -> Option<&str> {
+        match self {
+            Target::WorkingTree => None,
+            Target::Branch(b) => Some(b.name()),
+        }
+    }
+
     /// Creates the note `rel` (vault-relative) below `root` with `content` and returns its
     /// normalised vault-relative path. Fails, writing nothing, when the guard refuses the path or
     /// the content, or when a file of that name exists.
     pub(crate) fn create(&self, root: &Path, rel: &str, content: &str) -> Result<String, String> {
         match self {
             Target::WorkingTree => create_in_tree(root, rel, content),
+            Target::Branch(b) => b.create(root, rel, content),
         }
     }
 
@@ -42,6 +59,7 @@ impl Target {
     pub(crate) fn read(&self, root: &Path, rel: &str) -> Result<Option<String>, String> {
         match self {
             Target::WorkingTree => read_in_tree(root, rel),
+            Target::Branch(b) => b.read(root, rel),
         }
     }
 
@@ -56,6 +74,7 @@ impl Target {
     ) -> Result<(), String> {
         match self {
             Target::WorkingTree => replace_in_tree(root, rel, expected, content),
+            Target::Branch(b) => b.replace(root, rel, expected, content),
         }
     }
 }
@@ -212,16 +231,41 @@ fn append_daily(
         return Ok(Written {
             path,
             created: false,
+            review: None,
         });
     }
-    if let Some(template) = &config.template {
-        confined_template(root, template)?;
-    }
-    let start = daily::new_text(root, &config, &path, now).map_err(message)?;
+    let start = match target {
+        Target::WorkingTree => {
+            if let Some(template) = &config.template {
+                confined_template(root, template)?;
+            }
+            daily::new_text(root, &config, &path, now).map_err(message)?
+        }
+        Target::Branch(b) => {
+            let template = match &config.template {
+                Some(t) => {
+                    let t = if t.to_lowercase().ends_with(".md") {
+                        t.clone()
+                    } else {
+                        format!("{t}.md")
+                    };
+                    b.read_file(root, &t)?
+                        .ok_or_else(|| format!("template {t}: not on {}", b.name()))?
+                }
+                None => String::new(),
+            };
+            let title = Path::new(&path)
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            daily::expand_template(&template, &title, now)
+        }
+    };
     let path = target.create(root, &path, &cli_write::appended(start, text))?;
     Ok(Written {
         path,
         created: true,
+        review: None,
     })
 }
 
@@ -245,8 +289,9 @@ fn message(e: CliError) -> String {
     }
 }
 
-/// The text of `template` (a name or a vault-relative path of a note in the template folder).
-fn template_text(root: &Path, template: &str) -> Result<String, String> {
+/// The text of `template` (a name or a vault-relative path of a note in the template folder); on a
+/// review branch from the branch tip.
+fn template_text(target: &Target, root: &Path, template: &str) -> Result<String, String> {
     let folder = fileops::template_folder(root)
         .ok_or_else(|| format!("{template}: the vault sets no template folder"))?;
     refuse_outside(template)?;
@@ -270,6 +315,11 @@ fn template_text(root: &Path, template: &str) -> Result<String, String> {
     } else {
         format!("{folder}/{name}")
     };
+    if let Target::Branch(b) = target {
+        return b
+            .read_file(root, &rel)?
+            .ok_or_else(|| format!("{template}: no such template in {folder} on {}", b.name()));
+    }
     let root = fileops::canonical_root(root)?;
     let missing = |_| format!("{template}: no such template in {folder}");
     let dir = dunce::canonicalize(root.join(&folder)).map_err(missing)?;
@@ -351,6 +401,8 @@ struct PropertySet {
     path: String,
     key: String,
     value: Value,
+    #[serde(flatten)]
+    review: Option<Review>,
 }
 
 /// The result of `create_note` and `append_note`: the note and whether this call created it.
@@ -358,9 +410,84 @@ struct PropertySet {
 struct Written {
     path: String,
     created: bool,
+    #[serde(flatten)]
+    review: Option<Review>,
+}
+
+/// Added to a result when the write went to a review branch.
+#[derive(Debug, Serialize)]
+struct Review {
+    branch: String,
+    message: String,
+}
+
+impl Review {
+    fn of(target: &Target) -> Option<Self> {
+        target.branch().map(|b| Review {
+            branch: b.to_string(),
+            message: format!(
+                "Committed to the review branch {b}; the change waits for review in Nixe (Git view, Review). The files of the vault are unchanged."
+            ),
+        })
+    }
+}
+
+/// The note `name` (a path or a unique name) for a write: from the index of the working tree, or
+/// from the notes of the branch tip.
+fn note_for(
+    target: &Target,
+    conn: &mut rusqlite::Connection,
+    root: &McpRoot,
+    canonical: &Path,
+    name: &str,
+) -> Result<String, String> {
+    match target {
+        Target::WorkingTree => {
+            scan(conn, &root.path, |_| {}).map_err(|e| format!("index: {e}"))?;
+            VaultServer::note(conn, name)
+        }
+        Target::Branch(b) => {
+            refuse_outside(name)?;
+            let paths = b.notes(canonical)?;
+            crate::vault::resolve::resolve_link(name.trim_start_matches("./"), &paths).ok_or_else(
+                || {
+                    format!(
+                        "{name}: no such note on {}, or the name is ambiguous",
+                        b.name()
+                    )
+                },
+            )
+        }
+    }
+}
+
+/// Brings the index up to date after a write to the working tree; a branch write leaves the
+/// working tree, and so the index, as it was.
+fn rescan(target: &Target, conn: &mut rusqlite::Connection, root: &McpRoot) -> Result<(), String> {
+    if let Target::WorkingTree = target {
+        scan(conn, &root.path, |_| {}).map_err(|e| format!("index: {e}"))?;
+    }
+    Ok(())
 }
 
 impl VaultServer {
+    /// The target of one call of `tool` on `root`: the review branch for the first root when
+    /// `--review-branch` is set (other roots are refused), else the working tree.
+    fn target(&self, root: &Arc<McpRoot>, tool: &'static str) -> Result<Target, String> {
+        let Some(name) = &self.review_branch else {
+            return Ok(Target::WorkingTree);
+        };
+        match self.roots.first() {
+            Some(first) if Arc::ptr_eq(first, root) => {
+                Ok(Target::Branch(BranchTarget::new(name, tool)))
+            }
+            _ => Err(format!(
+                "{}: writes go to the review branch {name} of the first root only; nothing was written",
+                root.name
+            )),
+        }
+    }
+
     /// Adds the write tools when `allow` is set (`--allow-write`); without it they do not exist.
     pub fn allow_write(mut self, allow: bool) -> Self {
         if allow {
@@ -397,27 +524,31 @@ impl VaultServer {
         } else {
             format!("{folder}/{name}")
         };
+        let target = self.target(root, "create_note")?;
         // The guard runs before the template is read and before anything is created.
-        resolve(&canonical, &checked_rel(&rel)?)?;
+        let checked = checked_rel(&rel)?;
+        if let Target::WorkingTree = target {
+            resolve(&canonical, &checked)?;
+        }
         let title = name.strip_suffix(".md").unwrap_or(&name);
         let template = match a.template.as_deref() {
             Some(t) => Some(daily::expand_template(
-                &template_text(&canonical, t)?,
+                &template_text(&target, &canonical, t)?,
                 title,
                 &chrono::Local::now().fixed_offset(),
             )),
             None => None,
         };
         let text = note_text(template, a.content.as_deref());
-        let path = Target::WorkingTree.create(&canonical, &rel, &text)?;
+        // Held to the end: two writes of this server do not run into each other.
+        let mut conn = root.conn.lock().map_err(|_| "index is unavailable")?;
+        let path = target.create(&canonical, &rel, &text)?;
         // The next search sees the note.
-        {
-            let mut conn = root.conn.lock().map_err(|_| "index is unavailable")?;
-            scan(&mut conn, &root.path, |_| {}).map_err(|e| format!("index: {e}"))?;
-        }
+        rescan(&target, &mut conn, root)?;
         serde_json::to_string_pretty(&Written {
             path,
             created: true,
+            review: Review::of(&target),
         })
         .map_err(|e| e.to_string())
     }
@@ -440,27 +571,29 @@ impl VaultServer {
         }
         let root = self.pick(a.vault.as_deref())?;
         let canonical = fileops::canonical_root(&root.path)?;
+        let target = self.target(root, "append_note")?;
         // Held to the end: two appends of this server do not run into each other.
         let mut conn = root.conn.lock().map_err(|_| "index is unavailable")?;
-        let written = match a.note.as_deref() {
+        let mut written = match a.note.as_deref() {
             Some(note) => {
-                scan(&mut conn, &root.path, |_| {}).map_err(|e| format!("index: {e}"))?;
-                let path = VaultServer::note(&conn, note)?;
-                append_to(&Target::WorkingTree, &canonical, &path, &a.text)?;
+                let path = note_for(&target, &mut conn, root, &canonical, note)?;
+                append_to(&target, &canonical, &path, &a.text)?;
                 Written {
                     path,
                     created: false,
+                    review: None,
                 }
             }
             None => append_daily(
-                &Target::WorkingTree,
+                &target,
                 &canonical,
                 &a.text,
                 &chrono::Local::now().fixed_offset(),
             )?,
         };
+        written.review = Review::of(&target);
         // The next search sees the text.
-        scan(&mut conn, &root.path, |_| {}).map_err(|e| format!("index: {e}"))?;
+        rescan(&target, &mut conn, root)?;
         serde_json::to_string_pretty(&written).map_err(|e| e.to_string())
     }
 
@@ -475,17 +608,18 @@ impl VaultServer {
     fn set_property(&self, Parameters(a): Parameters<SetPropertyArgs>) -> Result<String, String> {
         let root = self.pick(a.vault.as_deref())?;
         let canonical = fileops::canonical_root(&root.path)?;
+        let target = self.target(root, "set_property")?;
         // Held to the end: two writes of this server do not run into each other.
         let mut conn = root.conn.lock().map_err(|_| "index is unavailable")?;
-        scan(&mut conn, &root.path, |_| {}).map_err(|e| format!("index: {e}"))?;
-        let path = VaultServer::note(&conn, &a.note)?;
-        set_in(&Target::WorkingTree, &canonical, &path, &a.key, &a.value)?;
+        let path = note_for(&target, &mut conn, root, &canonical, &a.note)?;
+        set_in(&target, &canonical, &path, &a.key, &a.value)?;
         // The next query sees the value.
-        scan(&mut conn, &root.path, |_| {}).map_err(|e| format!("index: {e}"))?;
+        rescan(&target, &mut conn, root)?;
         serde_json::to_string_pretty(&PropertySet {
             path,
             key: a.key,
             value: a.value,
+            review: Review::of(&target),
         })
         .map_err(|e| e.to_string())
     }
@@ -594,13 +728,19 @@ mod tests {
         .unwrap();
         fs::write(dir.join("Templates/Meeting.md"), "# {{title}}\n").unwrap();
         fs::write(dir.join("Other.md"), "other").unwrap();
-        assert_eq!(template_text(&dir, "Meeting").unwrap(), "# {{title}}\n");
         assert_eq!(
-            template_text(&dir, "Templates/Meeting.md").unwrap(),
+            template_text(&Target::WorkingTree, &dir, "Meeting").unwrap(),
+            "# {{title}}\n"
+        );
+        assert_eq!(
+            template_text(&Target::WorkingTree, &dir, "Templates/Meeting.md").unwrap(),
             "# {{title}}\n"
         );
         for bad in ["Other", "../Other", "/Other", "Notes/Other", "Missing"] {
-            assert!(template_text(&dir, bad).is_err(), "{bad}");
+            assert!(
+                template_text(&Target::WorkingTree, &dir, bad).is_err(),
+                "{bad}"
+            );
         }
     }
 

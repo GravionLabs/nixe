@@ -839,3 +839,212 @@ async fn set_property_refuses_bad_calls_and_writes_nothing() {
         assert_eq!(std::fs::read_to_string(vault.join(file)).unwrap(), text);
     }
 }
+
+/// Makes `vault` a Git repository on `main` with one commit of its files (no `git` binary).
+fn git_init(vault: &Path) -> git2::Repository {
+    let repo = git2::Repository::init(vault).unwrap();
+    repo.set_head("refs/heads/main").unwrap();
+    {
+        let mut index = repo.index().unwrap();
+        index
+            .add_all(["*"], git2::IndexAddOption::DEFAULT, None)
+            .unwrap();
+        index.write().unwrap();
+        let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
+        let sig = git2::Signature::now("Owner", "owner@example.com").unwrap();
+        repo.commit(Some("HEAD"), &sig, &sig, "init", &tree, &[])
+            .unwrap();
+    }
+    repo
+}
+
+/// Starts `nixe mcp --vault <vault> <extra>` and returns its exit code and stderr; for arguments
+/// the server refuses at start, so it ends without reading stdin.
+fn refused(data: &Path, vault: &Path, extra: &[&str]) -> (Option<i32>, String) {
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_nixe"))
+        .env("HOME", data)
+        .env("XDG_DATA_HOME", data)
+        .env("APPDATA", data)
+        .arg("mcp")
+        .arg("--vault")
+        .arg(vault)
+        .args(extra)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    (
+        out.status.code(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+#[test]
+fn review_branch_is_refused_at_start_without_its_preconditions() {
+    let base = TestDir::new("nixe-mcp-review-refuse-");
+    let (vault, data) = (base.join("vault"), base.join("data"));
+    std::fs::create_dir_all(&vault).unwrap();
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(vault.join("Plain.md"), "plain").unwrap();
+
+    // Not a Git repository, then one without a commit.
+    let (code, err) = refused(&data, &vault, &["--allow-write", "--review-branch", "x"]);
+    assert_eq!(code, Some(1), "{err}");
+    assert!(err.contains("not a Git repository"), "{err}");
+    git2::Repository::init(&vault).unwrap();
+    let (code, err) = refused(&data, &vault, &["--allow-write", "--review-branch", "x"]);
+    assert_eq!(code, Some(1), "{err}");
+    assert!(err.contains("no commit"), "{err}");
+
+    let repo = git_init(&vault);
+    let head = repo.head().unwrap().peel_to_commit().unwrap();
+    repo.branch("claude/work", &head, false).unwrap();
+    repo.set_head("refs/heads/claude/work").unwrap();
+    for (extra, says) in [
+        (vec!["--review-branch", "x"], "needs --allow-write"),
+        (
+            vec!["--allow-write", "--allow-clip", "--review-branch", "x"],
+            "--allow-clip",
+        ),
+        (vec!["--allow-write", "--review-branch", "a..b"], "valid"),
+        (vec!["--allow-write", "--review-branch=work"], "checked-out"),
+        (
+            vec!["--allow-write", "--review-branch", "claude/work"],
+            "checked-out",
+        ),
+        (vec!["--allow-write", "--review-branch"], "needs a value"),
+    ] {
+        let (code, err) = refused(&data, &vault, &extra);
+        assert_eq!(code, Some(2), "{extra:?}: {err}");
+        assert!(err.contains(says), "{extra:?}: {err}");
+    }
+    assert!(repo
+        .find_branch("claude/x", git2::BranchType::Local)
+        .is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn review_branch_commits_each_write_and_leaves_the_vault_alone() {
+    let (_base, client, vault) = {
+        // The repository must exist before the server starts.
+        let base = TestDir::new("nixe-mcp-review-writes-");
+        let (vault, data) = (base.join("vault"), base.join("data"));
+        std::fs::create_dir_all(vault.join("Templates")).unwrap();
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(vault.join("Plain.md"), "plain").unwrap();
+        std::fs::write(vault.join("Templates/Idea.md"), "# {{title}}\n").unwrap();
+        std::fs::create_dir_all(vault.join(".obsidian")).unwrap();
+        std::fs::write(
+            vault.join(".obsidian/templates.json"),
+            r#"{"folder": "Templates"}"#,
+        )
+        .unwrap();
+        git_init(&vault);
+        let transport =
+            TokioChildProcess::new(Command::new(env!("CARGO_BIN_EXE_nixe")).configure(|cmd| {
+                cmd.env("HOME", &data)
+                    .env("XDG_DATA_HOME", &data)
+                    .env("XDG_CONFIG_HOME", &data)
+                    .env("APPDATA", &data)
+                    .arg("mcp")
+                    .arg("--vault")
+                    .arg(&vault)
+                    .args(["--allow-write", "--review-branch", "notes"]);
+            }))
+            .unwrap();
+        let client = ().serve(transport).await.unwrap();
+        (base, client, vault)
+    };
+    let repo = git2::Repository::open(&vault).unwrap();
+    let head = repo.head().unwrap().target().unwrap();
+    // The files of the vault; `.git/` gains the objects and the ref of the branch.
+    let files = || -> Vec<String> {
+        tree(&vault)
+            .into_iter()
+            .filter(|p| !p.starts_with(".git"))
+            .collect()
+    };
+    let before = files();
+
+    let created = call(
+        &client,
+        "create_note",
+        json!({"title": "Fresh", "template": "Idea", "content": "body"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(created["path"], "Fresh.md");
+    assert_eq!(created["branch"], "claude/notes");
+    assert!(
+        created["message"]
+            .as_str()
+            .unwrap()
+            .contains("review in Nixe"),
+        "{created}"
+    );
+    // The note exists on the branch only: its name is taken there, the read tools do not see it.
+    let err = call(&client, "create_note", json!({"title": "Fresh"}))
+        .await
+        .unwrap_err();
+    assert!(err.contains("exists"), "{err}");
+    assert!(call(&client, "read_note", json!({"note": "Fresh"}))
+        .await
+        .is_err());
+
+    let appended = call(
+        &client,
+        "append_note",
+        json!({"note": "Fresh", "text": "more"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(appended["branch"], "claude/notes");
+    let set = call(
+        &client,
+        "set_property",
+        json!({"note": "Plain", "key": "status", "value": "done"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(set["branch"], "claude/notes");
+
+    // Three commits on the branch, one per call, with the fallback author.
+    let mut walk = repo.revwalk().unwrap();
+    walk.push_ref("refs/heads/claude/notes").unwrap();
+    walk.hide(head).unwrap();
+    let commits: Vec<git2::Commit> = walk
+        .map(|id| repo.find_commit(id.unwrap()).unwrap())
+        .collect();
+    let summaries: Vec<&str> = commits
+        .iter()
+        .map(|c| c.summary().unwrap().unwrap())
+        .collect();
+    assert_eq!(
+        summaries,
+        [
+            "mcp: set_property Plain.md",
+            "mcp: append_note Fresh.md",
+            "mcp: create_note Fresh.md"
+        ]
+    );
+    assert_eq!(commits[0].author().name().unwrap(), "Nixe MCP");
+    assert_eq!(commits[0].author().email().unwrap(), "nixe-mcp@localhost");
+    let tip = commits[0].tree().unwrap();
+    let text = |rel: &str| {
+        let blob = repo
+            .find_blob(tip.get_path(Path::new(rel)).unwrap().id())
+            .unwrap();
+        String::from_utf8(blob.content().to_vec()).unwrap()
+    };
+    assert_eq!(text("Fresh.md"), "# Fresh\nbody\nmore\n");
+    assert_eq!(text("Plain.md"), "---\nstatus: done\n---\nplain");
+
+    // The working tree, `git status` and HEAD are as before.
+    assert_eq!(files(), before);
+    assert_eq!(
+        std::fs::read_to_string(vault.join("Plain.md")).unwrap(),
+        "plain"
+    );
+    assert_eq!(repo.statuses(None).unwrap().len(), 0);
+    assert_eq!(repo.head().unwrap().target().unwrap(), head);
+    assert_eq!(repo.head().unwrap().name().unwrap(), "refs/heads/main");
+}

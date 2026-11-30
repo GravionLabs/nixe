@@ -5,7 +5,8 @@ over stdio. An agent asks the vault index (the one the app and the [command line
 instead of scanning files. Before each call the index is brought up to date with an incremental
 scan, so answers reflect the files on disk. The server never writes to the vault, unless you start it
 with `--allow-clip` (see [Saving links](#saving-links)) or `--allow-write` (see
-[Writing notes](#writing-notes)).
+[Writing notes](#writing-notes)); with `--review-branch` the writes become commits on a review
+branch instead (see [Review before it lands](#review-before-it-lands)).
 
 Protocol revision `2026-07-28`, served with the official Rust SDK `rmcp` 3.10 (both checked
 against the current specification and crates.io when this was built; the SDK negotiates older
@@ -176,3 +177,51 @@ The guarantees, shared by every write tool:
 - Only note files (`.md`), at most 5 MiB.
 - **Index updated**: the index is rescanned after the write, so the next `search` finds the note.
 - `vault` names the vault when the server covers several. The tools are not available on mobile.
+
+## Review before it lands
+
+`nixe mcp --allow-write --review-branch <name>` sends every write of `create_note`, `append_note`
+and `set_property` to a review branch instead of the files of the vault. You accept or reject the
+changes in the Review view of Nixe ([Reviewing changes of an agent](ai-review.md)).
+
+```json
+{
+  "mcpServers": {
+    "nixe": {
+      "command": "nixe",
+      "args": ["mcp", "--vault", ".", "--allow-write", "--review-branch", "inbox"]
+    }
+  }
+}
+```
+
+- **Branch name**: `<name>` as given when it contains a `/` (`ai/inbox`), else `claude/<name>`
+  (`inbox` becomes `claude/inbox`, the default review prefix). The command line cannot read the
+  app setting *Review branch prefix*; with another prefix, pass the full name.
+- **Refused at start**: without `--allow-write`, together with `--allow-clip` (`clip_link` writes
+  archive files and stays a working-tree tool), an invalid branch name, the name of the checked-out
+  branch, and a vault that is not a Git repository or has no commit yet. The server does not start
+  (exit code 2 for a usage error, 1 otherwise).
+- **No checkout, never the working branch**: the commit is written straight to the branch ref from
+  the tree of its tip plus the changed note. The files of the vault, the index of Git and the branch
+  you work on stay as they are; `git status` shows nothing.
+- **One commit per call**: the branch is created from `HEAD` on the first write, an existing branch
+  is continued. Each successful call adds one commit `mcp: <tool> <vault-relative path>`, with the
+  author of the Git config of the vault, else `Nixe MCP <nixe-mcp@localhost>`. A call that changes
+  nothing (a property set to the value it has) adds no commit.
+- **The branch tip is what the tools see**: the text `append_note` and `set_property` change, the
+  note a name resolves to, the "note exists" check of `create_note` and the templates come from the
+  branch tip. A note created on the branch can be appended to; the read tools (`search`,
+  `read_note`, …) keep reading the files of the vault and do not see it.
+- **No lost commits**: the branch is moved only when it still points to the tip the call read.
+  When another writer moved it in between, the call fails with "the branch moved; retry" and
+  nothing is committed.
+- **The same guard**: the rules of the write tools apply; a path is checked as a path in the tree
+  (no `..`, no absolute path, no part starting with `.`), since the symlinks of the working tree do
+  not apply to a branch.
+- **Results**: they carry `branch` (the full name) and a `message` that the change waits for review
+  in Nixe. The index is not rescanned.
+- **No push**: the branch stays local. Nixe lists it in the Review view as a local branch ahead of
+  `HEAD`.
+- **Several roots**: the branch belongs to the first root (the one with the Git sync); a write to
+  another root is refused.
