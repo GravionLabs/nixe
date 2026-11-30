@@ -1,16 +1,19 @@
-//! The write tools of `nixe mcp` (#789), offered only with `--allow-write`: `create_note`. Every
-//! write goes through the guard of this module and through `Target`: vault-relative note paths
-//! only, nothing outside the vault root (symlinks resolved), no path component that starts with
-//! `.` (Git internals, vault configuration, agent scripts and settings), nothing above
-//! `write::MAX_BYTES`, and an existing file is never replaced.
+//! The write tools of `nixe mcp`, offered only with `--allow-write`: `create_note` (#789) and
+//! `append_note` (#790). Every write goes through the guard of this module and through `Target`:
+//! vault-relative note paths only, nothing outside the vault root (symlinks resolved), no path
+//! component that starts with `.` (Git internals, vault configuration, agent scripts and
+//! settings), and nothing above `write::MAX_BYTES`. Creating never replaces a file; an existing
+//! note is only replaced against the text that was read from it.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use chrono::{DateTime, FixedOffset};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::{schemars, tool, tool_router};
 use serde::{Deserialize, Serialize};
 
+use crate::cli::CliError;
 use crate::index::scan;
 use crate::mcp::{refuse_outside, VaultServer};
 use crate::{cli_write, daily, fileops, write};
@@ -28,6 +31,28 @@ impl Target {
     pub(crate) fn create(&self, root: &Path, rel: &str, content: &str) -> Result<String, String> {
         match self {
             Target::WorkingTree => create_in_tree(root, rel, content),
+        }
+    }
+
+    /// The text of the note `rel` (vault-relative) below `root`; `None` when there is no such
+    /// file. Fails when the guard refuses the path.
+    pub(crate) fn read(&self, root: &Path, rel: &str) -> Result<Option<String>, String> {
+        match self {
+            Target::WorkingTree => read_in_tree(root, rel),
+        }
+    }
+
+    /// Replaces the text of the existing note `rel` with `content`. Writes nothing when the guard
+    /// refuses the path or the content, or when the note no longer holds `expected`.
+    pub(crate) fn replace(
+        &self,
+        root: &Path,
+        rel: &str,
+        expected: &str,
+        content: &str,
+    ) -> Result<(), String> {
+        match self {
+            Target::WorkingTree => replace_in_tree(root, rel, expected, content),
         }
     }
 }
@@ -82,6 +107,23 @@ fn resolve(root: &Path, rel: &str) -> Result<PathBuf, String> {
     Ok(abs)
 }
 
+/// `resolve` for a note that may exist: a symlink must not lead to a file that is no note.
+fn resolve_note(root: &Path, rel: &str) -> Result<PathBuf, String> {
+    let abs = resolve(root, rel)?;
+    if !abs
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("md"))
+    {
+        return Err(format!("{rel}: not a note file (.md)"));
+    }
+    Ok(abs)
+}
+
+/// The error `e` of a file operation on `rel`, without the absolute path it starts with.
+fn failed_on(rel: &str, e: &str) -> String {
+    format!("{rel}: {}", e.rsplit(": ").next().unwrap_or(e))
+}
+
 fn outside(rel: &str) -> String {
     format!("{rel}: the path is outside the vault")
 }
@@ -106,15 +148,89 @@ fn create_in_tree(root: &Path, rel: &str, content: &str) -> Result<String, Strin
         if fs::symlink_metadata(&abs).is_ok() {
             exists(&rel)
         } else {
-            format!("{rel}: {}", e.rsplit(": ").next().unwrap_or(&e))
+            failed_on(&rel, &e)
         }
     })?;
     if !content.is_empty() {
         // Against the empty text: a writer that filled the new file meanwhile is not overwritten.
-        write::replace_text_file(&root, &abs, "", content)
-            .map_err(|e| format!("{rel}: {}", e.rsplit(": ").next().unwrap_or(&e)))?;
+        write::replace_text_file(&root, &abs, "", content).map_err(|e| failed_on(&rel, &e))?;
     }
     Ok(rel)
+}
+
+fn read_in_tree(root: &Path, rel: &str) -> Result<Option<String>, String> {
+    let root = fileops::canonical_root(root)?;
+    let rel = checked_rel(rel)?;
+    let abs = resolve_note(&root, &rel)?;
+    match fs::read_to_string(&abs) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("{rel}: {e}")),
+    }
+}
+
+fn replace_in_tree(root: &Path, rel: &str, expected: &str, content: &str) -> Result<(), String> {
+    let root = fileops::canonical_root(root)?;
+    let rel = checked_rel(rel)?;
+    check_size(content)?;
+    let abs = resolve_note(&root, &rel)?;
+    write::replace_text_file(&root, &abs, expected, content).map_err(|e| failed_on(&rel, &e))
+}
+
+/// Appends `text` on its own line(s) to the existing note `rel`.
+fn append_to(target: &Target, root: &Path, rel: &str, text: &str) -> Result<(), String> {
+    let old = target
+        .read(root, rel)?
+        .ok_or_else(|| format!("{rel}: no such note (create it with create_note)"))?;
+    let new = cli_write::appended(old.clone(), text);
+    target.replace(root, rel, &old, &new)
+}
+
+/// Appends `text` to the daily note of `now`, creating it from its template when it is missing.
+fn append_daily(
+    target: &Target,
+    root: &Path,
+    text: &str,
+    now: &DateTime<FixedOffset>,
+) -> Result<Written, String> {
+    let config = fileops::daily_notes_config(root);
+    let path = checked_rel(&daily::daily_path(&config, now).map_err(message)?)?;
+    if target.read(root, &path)?.is_some() {
+        append_to(target, root, &path, text)?;
+        return Ok(Written {
+            path,
+            created: false,
+        });
+    }
+    if let Some(template) = &config.template {
+        confined_template(root, template)?;
+    }
+    let start = daily::new_text(root, &config, &path, now).map_err(message)?;
+    let path = target.create(root, &path, &cli_write::appended(start, text))?;
+    Ok(Written {
+        path,
+        created: true,
+    })
+}
+
+/// Refuses a daily note template outside the vault: its text would reach a note the agent reads.
+/// A missing template is left to the caller, which reports it.
+fn confined_template(root: &Path, template: &str) -> Result<(), String> {
+    refuse_outside(template)?;
+    let mut file = root.join(template);
+    if !template.to_lowercase().ends_with(".md") {
+        file = root.join(format!("{template}.md"));
+    }
+    match dunce::canonicalize(file) {
+        Ok(file) if !file.starts_with(fileops::canonical_root(root)?) => Err(outside(template)),
+        _ => Ok(()),
+    }
+}
+
+fn message(e: CliError) -> String {
+    match e {
+        CliError::Usage(m) | CliError::Failed(m) => m,
+    }
 }
 
 /// The text of `template` (a name or a vault-relative path of a note in the template folder).
@@ -180,8 +296,22 @@ struct CreateArgs {
     vault: Option<String>,
 }
 
-#[derive(Serialize)]
-struct Created {
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+struct AppendArgs {
+    /// Markdown text to add at the end, on its own line(s); not empty.
+    text: String,
+    /// Vault-relative path (with or without `.md`) or unique name of an existing note. Give
+    /// either `note` or `daily`.
+    note: Option<String>,
+    /// `true` appends to today's daily note, which is created when missing.
+    daily: Option<bool>,
+    /// Name of the vault, when the server covers several.
+    vault: Option<String>,
+}
+
+/// The result of a write tool: the note and whether this call created it.
+#[derive(Debug, Serialize)]
+struct Written {
     path: String,
     created: bool,
 }
@@ -209,9 +339,7 @@ impl VaultServer {
     fn create_note(&self, Parameters(a): Parameters<CreateArgs>) -> Result<String, String> {
         let root = self.pick(a.vault.as_deref())?;
         let canonical = fileops::canonical_root(&root.path)?;
-        let name = cli_write::note_file_name(&a.title).map_err(|e| match e {
-            crate::cli::CliError::Usage(m) | crate::cli::CliError::Failed(m) => m,
-        })?;
+        let name = cli_write::note_file_name(&a.title).map_err(message)?;
         let folder = match a.folder {
             Some(f) => {
                 refuse_outside(&f)?;
@@ -243,11 +371,53 @@ impl VaultServer {
             let mut conn = root.conn.lock().map_err(|_| "index is unavailable")?;
             scan(&mut conn, &root.path, |_| {}).map_err(|e| format!("index: {e}"))?;
         }
-        serde_json::to_string_pretty(&Created {
+        serde_json::to_string_pretty(&Written {
             path,
             created: true,
         })
         .map_err(|e| e.to_string())
+    }
+
+    #[tool(
+        description = "Appends `text` on its own line(s) to the end of a note and returns {path, created}. Name either an existing `note` (a missing or ambiguous name is an error; create notes with create_note) or set `daily: true` for today's daily note, which is created from its template when missing (created: true). Nothing else in the note changes. Hidden folders (starting with `.`) and paths outside the vault are refused.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false
+        )
+    )]
+    fn append_note(&self, Parameters(a): Parameters<AppendArgs>) -> Result<String, String> {
+        if a.text.is_empty() {
+            return Err("nothing to append: `text` is empty".into());
+        }
+        let daily = a.daily.unwrap_or(false);
+        if daily == a.note.is_some() {
+            return Err("name either `note` or `daily: true`".into());
+        }
+        let root = self.pick(a.vault.as_deref())?;
+        let canonical = fileops::canonical_root(&root.path)?;
+        // Held to the end: two appends of this server do not run into each other.
+        let mut conn = root.conn.lock().map_err(|_| "index is unavailable")?;
+        let written = match a.note.as_deref() {
+            Some(note) => {
+                scan(&mut conn, &root.path, |_| {}).map_err(|e| format!("index: {e}"))?;
+                let path = VaultServer::note(&conn, note)?;
+                append_to(&Target::WorkingTree, &canonical, &path, &a.text)?;
+                Written {
+                    path,
+                    created: false,
+                }
+            }
+            None => append_daily(
+                &Target::WorkingTree,
+                &canonical,
+                &a.text,
+                &chrono::Local::now().fixed_offset(),
+            )?,
+        };
+        // The next search sees the text.
+        scan(&mut conn, &root.path, |_| {}).map_err(|e| format!("index: {e}"))?;
+        serde_json::to_string_pretty(&written).map_err(|e| e.to_string())
     }
 }
 
@@ -370,5 +540,125 @@ mod tests {
         assert_eq!(note_text(Some("# T\n".into()), None), "# T\n");
         assert_eq!(note_text(None, Some("body")), "body");
         assert_eq!(note_text(None, None), "");
+    }
+
+    #[test]
+    fn a_note_changed_since_it_was_read_is_not_overwritten() {
+        let dir = TestDir::new("nixe-mcp-write-changed-");
+        fs::write(dir.join("Idea.md"), "old\n").unwrap();
+        let read = Target::WorkingTree.read(&dir, "Idea.md").unwrap().unwrap();
+        fs::write(dir.join("Idea.md"), "theirs\n").unwrap();
+        let err = Target::WorkingTree
+            .replace(&dir, "Idea.md", &read, "old\nmine\n")
+            .unwrap_err();
+        assert!(err.contains("Idea.md") && err.contains("changed"), "{err}");
+        assert!(!err.contains(&*dir.to_string_lossy()), "{err}");
+        assert_eq!(fs::read_to_string(dir.join("Idea.md")).unwrap(), "theirs\n");
+        assert_eq!(fs::read_dir(&*dir).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn append_keeps_the_text_and_adds_whole_lines() {
+        let dir = TestDir::new("nixe-mcp-write-append-");
+        fs::write(dir.join("A.md"), "one\r\ntwo").unwrap();
+        append_to(&Target::WorkingTree, &dir, "A.md", "three").unwrap();
+        assert_eq!(
+            fs::read_to_string(dir.join("A.md")).unwrap(),
+            "one\r\ntwo\nthree\n"
+        );
+        assert!(append_to(&Target::WorkingTree, &dir, "Missing.md", "x").is_err());
+        assert!(!dir.join("Missing.md").exists());
+    }
+
+    #[test]
+    fn append_refuses_too_much_text_and_a_note_that_is_not_utf8() {
+        let dir = TestDir::new("nixe-mcp-write-append-bad-");
+        fs::write(dir.join("A.md"), "a").unwrap();
+        let big = "x".repeat(write::MAX_BYTES);
+        assert!(append_to(&Target::WorkingTree, &dir, "A.md", &big).is_err());
+        assert_eq!(fs::read(dir.join("A.md")).unwrap(), b"a");
+        fs::write(dir.join("B.md"), [0xff, 0xfe]).unwrap();
+        assert!(append_to(&Target::WorkingTree, &dir, "B.md", "x").is_err());
+        assert_eq!(fs::read(dir.join("B.md")).unwrap(), [0xff, 0xfe]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn append_refuses_a_symlink_out_of_the_vault_into_a_hidden_folder_or_to_no_note() {
+        let base = TestDir::new("nixe-mcp-write-append-link-");
+        let vault = base.join("vault");
+        fs::create_dir_all(vault.join(".git")).unwrap();
+        let targets = [
+            ("Out.md", base.join("outside.md")),
+            ("Git.md", vault.join(".git/x.md")),
+            ("Json.md", vault.join("data.json")),
+        ];
+        for (link, target) in &targets {
+            fs::write(target, "keep").unwrap();
+            std::os::unix::fs::symlink(target, vault.join(link)).unwrap();
+        }
+        for (link, target) in &targets {
+            assert!(
+                append_to(&Target::WorkingTree, &vault, link, "x").is_err(),
+                "{link}"
+            );
+            assert_eq!(fs::read_to_string(target).unwrap(), "keep", "{link}");
+        }
+    }
+
+    fn noon() -> DateTime<FixedOffset> {
+        use chrono::TimeZone;
+        FixedOffset::east_opt(3600)
+            .unwrap()
+            .with_ymd_and_hms(2026, 3, 2, 12, 0, 0)
+            .unwrap()
+    }
+
+    fn daily_vault(name: &str, config: &str) -> TestDir {
+        let dir = TestDir::new(&format!("nixe-mcp-write-{name}-"));
+        fs::create_dir_all(dir.join(".nixe")).unwrap();
+        fs::write(dir.join(".nixe/config.json"), config).unwrap();
+        dir
+    }
+
+    #[test]
+    fn the_daily_note_is_created_from_its_template_then_appended_to() {
+        let dir = daily_vault(
+            "daily",
+            r#"{"daily": {"folder": "Journal", "template": "Templates/Daily"}}"#,
+        );
+        fs::create_dir_all(dir.join("Templates")).unwrap();
+        fs::write(dir.join("Templates/Daily.md"), "# {{title}}\n").unwrap();
+        let first = append_daily(&Target::WorkingTree, &dir, "- one", &noon()).unwrap();
+        assert_eq!(first.path, "Journal/2026-03-02.md");
+        assert!(first.created);
+        let second = append_daily(&Target::WorkingTree, &dir, "- two", &noon()).unwrap();
+        assert!(!second.created);
+        assert_eq!(
+            fs::read_to_string(dir.join("Journal/2026-03-02.md")).unwrap(),
+            "# 2026-03-02\n- one\n- two\n"
+        );
+    }
+
+    #[test]
+    fn the_daily_note_needs_its_template_inside_the_vault_and_a_visible_folder() {
+        // `.obsidian/daily-notes.json` keeps `..` as written, so the write path has to refuse it.
+        for config in [
+            r#"{"template": "Nope"}"#,
+            r#"{"template": "../secret"}"#,
+            r#"{"folder": ".hidden"}"#,
+            r#"{"folder": "../out"}"#,
+        ] {
+            let base = TestDir::new("nixe-mcp-write-daily-bad-");
+            let vault = base.join("vault");
+            fs::create_dir_all(vault.join(".obsidian")).unwrap();
+            fs::write(vault.join(".obsidian/daily-notes.json"), config).unwrap();
+            fs::write(base.join("secret.md"), "secret").unwrap();
+            assert!(
+                append_daily(&Target::WorkingTree, &vault, "x", &noon()).is_err(),
+                "{config}"
+            );
+            assert_eq!(fs::read_dir(&vault).unwrap().count(), 1, "{config}");
+        }
     }
 }

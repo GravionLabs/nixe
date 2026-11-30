@@ -429,7 +429,7 @@ async fn create_note_exists_only_with_the_flag() {
     let tools = with.list_all_tools().await.unwrap();
     let mut names: Vec<String> = tools.iter().map(|t| t.name.to_string()).collect();
     names.sort();
-    assert_eq!(names.len(), 8, "{names:?}");
+    assert_eq!(names.len(), 9, "{names:?}");
     assert!(!names.contains(&"clip_link".to_string()), "{names:?}");
     let tool = tools.iter().find(|t| t.name == "create_note").unwrap();
     let ann = tool.annotations.as_ref().unwrap();
@@ -585,4 +585,154 @@ async fn create_note_refuses_folders_outside_the_vault_and_hidden_ones() {
     }
     assert_eq!(tree(&vault), before);
     assert_eq!(tree(&outside), Vec::<String>::new());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn append_note_exists_only_with_the_flag() {
+    let (_off, without, vault) = start_clip("append-off", &["--allow-clip"]).await;
+    let tools = without.list_all_tools().await.unwrap();
+    assert!(tools.iter().all(|t| t.name != "append_note"));
+    let err = call(
+        &without,
+        "append_note",
+        json!({"note": "Plain", "text": "x"}),
+    )
+    .await
+    .unwrap_err();
+    assert!(!err.is_empty());
+    assert_eq!(std::fs::read(vault.join("Plain.md")).unwrap(), b"plain");
+
+    let (_on, with, _) = start_clip("append-on", &["--allow-write"]).await;
+    let tools = with.list_all_tools().await.unwrap();
+    let tool = tools.iter().find(|t| t.name == "append_note").unwrap();
+    let ann = tool.annotations.as_ref().unwrap();
+    assert_eq!(ann.read_only_hint, Some(false));
+    assert_eq!(ann.destructive_hint, Some(false));
+    assert_eq!(ann.idempotent_hint, Some(false));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn append_note_adds_a_line_and_search_sees_it() {
+    let (_base, client, vault) = start_clip("append-note", &["--allow-write"]).await;
+    let before = "---\r\na: 1\r\n---\r\n# Log  \r\n\ttab";
+    std::fs::create_dir_all(vault.join("Notes")).unwrap();
+    std::fs::write(vault.join("Notes/Log.md"), before).unwrap();
+
+    let made = call(
+        &client,
+        "append_note",
+        json!({"note": "Log", "text": "Axolotlfacts"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(made, json!({"path": "Notes/Log.md", "created": false}));
+    assert_eq!(
+        std::fs::read_to_string(vault.join("Notes/Log.md")).unwrap(),
+        format!("{before}\nAxolotlfacts\n")
+    );
+    let hits = call(&client, "search", json!({"query": "Axolotlfacts"}))
+        .await
+        .unwrap();
+    assert!(hits
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|h| h["path"] == "Notes/Log.md"));
+
+    // By path, with and without the extension.
+    for note in ["Notes/Log", "Notes/Log.md"] {
+        call(
+            &client,
+            "append_note",
+            json!({"note": note, "text": "more"}),
+        )
+        .await
+        .unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(vault.join("Notes/Log.md")).unwrap(),
+        format!("{before}\nAxolotlfacts\nmore\nmore\n")
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn append_note_refuses_bad_notes_and_writes_nothing() {
+    let (base, client, vault) = start_clip("append-refuse", &["--allow-write"]).await;
+    for dir in ["a", "b", ".nixe"] {
+        std::fs::create_dir_all(vault.join(dir)).unwrap();
+        std::fs::write(vault.join(dir).join("Twice.md"), dir).unwrap();
+    }
+    std::fs::write(vault.join(".nixe/Hidden.md"), "hidden").unwrap();
+    std::fs::write(base.join("x.md"), "outside").unwrap();
+    let absolute = base.join("x.md").to_string_lossy().into_owned();
+    let before = tree(&vault);
+    let bad = [
+        json!({"note": "Missing", "text": "x"}),
+        json!({"note": "Twice", "text": "x"}),
+        json!({"note": "../x", "text": "x"}),
+        json!({"note": absolute, "text": "x"}),
+        json!({"note": ".nixe/Hidden", "text": "x"}),
+        json!({"note": ".nixe/Hidden.md", "text": "x"}),
+        json!({"note": "Plain", "text": ""}),
+        json!({"note": "Plain", "daily": true, "text": "x"}),
+        json!({"daily": false, "text": "x"}),
+        json!({"text": "x"}),
+    ];
+    for args in bad {
+        let err = call(&client, "append_note", args.clone()).await;
+        assert!(err.is_err(), "{args}: {err:?}");
+    }
+    assert_eq!(tree(&vault), before);
+    for (file, text) in [
+        ("Plain.md", "plain"),
+        ("a/Twice.md", "a"),
+        ("b/Twice.md", "b"),
+        (".nixe/Hidden.md", "hidden"),
+        ("../x.md", "outside"),
+    ] {
+        assert_eq!(std::fs::read_to_string(vault.join(file)).unwrap(), text);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn append_note_creates_the_daily_note_from_its_template() {
+    let (_base, client, vault) = start_clip("append-daily", &["--allow-write"]).await;
+    std::fs::create_dir_all(vault.join(".nixe")).unwrap();
+    // A format without date tokens: the name does not depend on the day the test runs.
+    std::fs::write(
+        vault.join(".nixe/config.json"),
+        r#"{"daily": {"folder": "Journal", "format": "[today]", "template": "Templates/Daily"}}"#,
+    )
+    .unwrap();
+    std::fs::create_dir_all(vault.join("Templates")).unwrap();
+    std::fs::write(vault.join("Templates/Daily.md"), "# {{title}}\n").unwrap();
+
+    let first = call(
+        &client,
+        "append_note",
+        json!({"daily": true, "text": "- one"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(first, json!({"path": "Journal/today.md", "created": true}));
+    let second = call(
+        &client,
+        "append_note",
+        json!({"daily": true, "text": "- Numbatfacts"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(second["created"], false);
+    assert_eq!(
+        std::fs::read_to_string(vault.join("Journal/today.md")).unwrap(),
+        "# today\n- one\n- Numbatfacts\n"
+    );
+    let hits = call(&client, "search", json!({"query": "Numbatfacts"}))
+        .await
+        .unwrap();
+    assert!(hits
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|h| h["path"] == "Journal/today.md"));
 }

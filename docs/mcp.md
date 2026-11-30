@@ -51,7 +51,7 @@ vault nothing changes.
 ## Tools
 
 All tools are read-only (`readOnlyHint`), except `clip_link`, which exists only with `--allow-clip`,
-and `create_note`, which exists only with `--allow-write`. Results are JSON text with the shapes of
+and `create_note` and `append_note`, which exist only with `--allow-write`. Results are JSON text with the shapes of
 [`--json` in cli.md](cli.md#json-shapes).
 
 | Tool | Arguments | Returns |
@@ -93,10 +93,10 @@ role `links` of `.nixe/config.json`, else `Links/`).
 
 ## Writing notes
 
-`nixe mcp --allow-write` adds the write tool `create_note`, so an agent files a note through the
-vault's own rules instead of writing the file itself. Without the flag the tool is not listed and
-a call to it fails as an unknown tool: the server stays read-only. The flag combines with
-`--allow-clip`.
+`nixe mcp --allow-write` adds the write tools `create_note` and `append_note`, so an agent files a
+note or adds to one through the vault's own rules instead of writing the file itself. Without the
+flag the tools are not listed and a call to one fails as an unknown tool: the server stays
+read-only. The flag combines with `--allow-clip`.
 
 ```json
 {
@@ -112,6 +112,9 @@ a call to it fails as an unknown tool: the server stays read-only. The flag comb
 | Tool | Arguments | Returns |
 |---|---|---|
 | `create_note` | `title`, optional `folder`, `template`, `content`, `vault` | `{path, created: true}`: the vault-relative path of the new note. |
+| `append_note` | `text`, `note` or `daily: true`, optional `vault` | `{path, created}`: the note written to; `created` is `true` only when this call created the daily note. |
+
+### `create_note`
 
 - **Folder**: `folder` (vault-relative), else the new-note folder (as `nixe new`), else the vault
   root. A missing folder is created.
@@ -123,11 +126,26 @@ a call to it fails as an unknown tool: the server stays read-only. The flag comb
 - **Name**: the title is the file name, with the rules of `nixe new` (no separators or
   `\/:*?"<>|#^[]`).
 
+### `append_note`
+
+- **Target**: exactly one of `note` and `daily: true`; both, or neither, is an error. `text` must
+  not be empty.
+- **`note`**: an **existing** note, as a vault-relative path (with or without `.md`) or a unique
+  note name, resolved like the read tools. A missing or an ambiguous name is an error; an agent
+  creates notes with `create_note`, so unlike `nixe append` nothing is created.
+- **`daily: true`**: today's daily note of the vault (folder, date format and template as for
+  [`nixe daily`](cli.md)). A missing one is created from its template first, as
+  `nixe daily --append` does; here a template outside the vault is refused.
+- **Text**: it goes on its own line(s) at the end (a line break is added before and after it where
+  there is none). The rest of the note stays byte for byte.
+- **No lost changes**: the note is replaced only while it still holds the text that was read. When
+  it changed in between, the tool returns an error and writes nothing.
+
 The guarantees, shared by every write tool:
 
-- **Never replaces a note.** When the note exists, the tool returns an error naming its
+- **Never overwrites content.** When the note exists, `create_note` returns an error naming its
   vault-relative path and writes nothing. The file is created create-new, so a note that appears
-  in between is not overwritten either.
+  in between is not overwritten either. `append_note` only adds to the end.
 - **Never leaves the vault.** An absolute path, `..`, a drive letter or a symlinked folder that
   leads outside the vault is refused.
 - **No dot folders.** Any path part that starts with `.` (`.git/`, `.nixe/`, `.obsidian/`,
@@ -136,4 +154,4 @@ The guarantees, shared by every write tool:
   rights.
 - Only note files (`.md`), at most 5 MiB.
 - **Index updated**: the index is rescanned after the write, so the next `search` finds the note.
-- `vault` names the vault when the server covers several. The tool is not available on mobile.
+- `vault` names the vault when the server covers several. The tools are not available on mobile.
