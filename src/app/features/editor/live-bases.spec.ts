@@ -27,6 +27,7 @@ import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { BaseBlocks } from "../bases/base-blocks";
 import { BaseCellComponent } from "../bases/base-cell.component";
+import { BaseSourceComponent } from "../bases/base-source.component";
 import { BaseComponent } from "../bases/base.component";
 import { mountLiveBase } from "./live-bases";
 import { textChange } from "./text-change";
@@ -124,6 +125,7 @@ function mount(doc = DOC) {
   for (const [component, name] of [
     [BaseComponent, "base"],
     [BaseCellComponent, "base-cell"],
+    [BaseSourceComponent, "base-source"],
   ] as const) {
     TestBed.overrideComponent(component, {
       set: {

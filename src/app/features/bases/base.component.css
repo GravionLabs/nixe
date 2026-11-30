@@ -21,6 +21,38 @@ header {
   font-weight: 600;
 }
 
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--h-space-2);
+  min-width: 0;
+  font-weight: 400;
+}
+
+/* A failed write or a change on disk, as in the editor of a note. */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  padding: var(--h-space-2) 14px;
+  border-bottom: 1px solid var(--h-message-error-border-color);
+  background: var(--h-message-error-background);
+  color: light-dark(var(--h-red-700), var(--h-red-300));
+}
+
+.bar-text {
+  flex: 1;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.hints {
+  display: block;
+  font-size: var(--h-font-size-xs);
+  opacity: 0.85;
+}
+
 .views {
   min-width: 0;
   overflow-x: auto;

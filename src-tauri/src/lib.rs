@@ -393,8 +393,9 @@ fn read_text_file(path: String) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// Atomically writes a note. The backend decides what may be written: a Markdown file below the
-/// vault root, or one in the folder of the open note. The caller cannot name the root.
+/// Atomically writes a note or a base. The backend decides what may be written: a Markdown or
+/// `.base` file below the vault root, or a Markdown file in the folder of the open note. The
+/// caller cannot name the root.
 #[tauri::command]
 fn write_text_file(
     state: State<'_, AppState>,
@@ -403,7 +404,7 @@ fn write_text_file(
 ) -> Result<(), String> {
     let vault = state.vault_root.lock().unwrap().clone();
     let open = state.open_file.lock().unwrap().clone();
-    let root = write::write_root(vault.as_deref(), open.as_deref(), Path::new(&path))?;
+    let root = write::editor_write_root(vault.as_deref(), open.as_deref(), Path::new(&path))?;
     write::write_text_file(&root, Path::new(&path), &content)
 }
 
@@ -417,7 +418,7 @@ fn replace_text_file(
 ) -> Result<(), String> {
     let vault = state.vault_root.lock().unwrap().clone();
     let open = state.open_file.lock().unwrap().clone();
-    let root = write::write_root(vault.as_deref(), open.as_deref(), Path::new(&path))?;
+    let root = write::editor_write_root(vault.as_deref(), open.as_deref(), Path::new(&path))?;
     write::replace_text_file(&root, Path::new(&path), &expected, &content)
 }
 

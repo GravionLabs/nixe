@@ -9,6 +9,7 @@ import {
   signal,
 } from "@angular/core";
 
+import { BaseSourceService } from "../editor/base-source.service";
 import { EditorService } from "../editor/editor.service";
 import { backend, type BaseSort } from "../file/backend";
 import { DocumentService } from "../file/document.service";
@@ -736,6 +737,8 @@ export class TabsService {
         { provide: DocumentService, useClass: DocumentService, deps: [] },
         { provide: EditorService, useClass: EditorService, deps: [] },
         { provide: OutlineService, useClass: OutlineService, deps: [] },
+        // The YAML of the base tab, with its unsaved edits, lives as long as the tab.
+        { provide: BaseSourceService, useClass: BaseSourceService, deps: [] },
         { provide: CURRENT_TAB, useFactory: () => holder.tab, deps: [] },
       ],
     });

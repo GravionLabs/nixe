@@ -60,6 +60,33 @@ pub fn write_root(
     Err(format!("not allowed to write: {}", path.display()))
 }
 
+/// The extension of a base file, which the base tab writes as YAML (#668).
+const BASE_EXTENSION: &str = "base";
+
+/// `write_root` of the write commands of the app: a note as there, and also a `.base` file, but only
+/// below the vault root; a base next to a loose note is not written.
+pub fn editor_write_root(
+    vault: Option<&Path>,
+    open: Option<&Path>,
+    path: &Path,
+) -> Result<PathBuf, String> {
+    let is_base = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case(BASE_EXTENSION));
+    if !is_base {
+        return write_root(vault, open, path);
+    }
+    let parent = path
+        .parent()
+        .and_then(|p| dunce::canonicalize(p).ok())
+        .ok_or_else(|| format!("not a file path: {}", path.display()))?;
+    match vault.filter(|v| parent.starts_with(v)) {
+        Some(vault) => Ok(vault.to_path_buf()),
+        None => Err(format!("not allowed to write: {}", path.display())),
+    }
+}
+
 /// Writes `content` through a temp file in the same folder and renames it over `path`, so a
 /// crash leaves either the old or the new note, never half of one.
 pub fn write_text_file(root: &Path, path: &Path, content: &str) -> Result<(), String> {
@@ -161,6 +188,49 @@ mod tests {
         assert!(write_root(Some(&base), None, &base.join(".zshrc")).is_err());
         assert!(write_root(Some(&base), None, &base.join("x.sh")).is_err());
         assert!(write_root(Some(&base), None, &base.join("X.MD")).is_ok());
+    }
+
+    #[test]
+    fn a_base_file_is_written_by_the_app_only_inside_the_vault() {
+        let guard = tmp("wbase");
+        let base = dunce::canonicalize(&guard).unwrap();
+        let vault = base.join("vault");
+        let loose = base.join("loose");
+        for d in [&vault, &loose, &vault.join("sub")] {
+            fs::create_dir_all(d).unwrap();
+        }
+        let open = loose.join("a.md");
+        let root = |p: &Path| editor_write_root(Some(&vault), Some(&open), p);
+        assert_eq!(root(&vault.join("Books.base")).unwrap(), vault);
+        assert_eq!(root(&vault.join("sub").join("B.BASE")).unwrap(), vault);
+        // Not next to a loose note, not without a vault, not outside it.
+        assert!(root(&loose.join("Books.base")).is_err());
+        assert!(editor_write_root(None, Some(&open), &loose.join("Books.base")).is_err());
+        assert!(root(&base.join("Books.base")).is_err());
+        // The notes keep their rules; nothing else is widened.
+        assert_eq!(root(&loose.join("b.md")).unwrap(), loose);
+        assert!(root(&vault.join("x.sh")).is_err());
+        assert!(root(&vault.join("x.yaml")).is_err());
+        assert!(root(&vault.join("base")).is_err());
+    }
+
+    #[test]
+    fn the_other_writers_still_refuse_a_base_file() {
+        let guard = tmp("wbase-other");
+        let vault = dunce::canonicalize(&guard).unwrap();
+        assert!(write_root(Some(&vault), None, &vault.join("Books.base")).is_err());
+    }
+
+    #[test]
+    fn a_base_file_is_replaced_only_while_it_holds_the_expected_yaml() {
+        let root = tmp("base-replace");
+        let file = root.join("Books.base");
+        fs::write(&file, "views: []\n").unwrap();
+        replace_text_file(&root, &file, "views: []\n", "views: [\n").unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "views: [\n");
+        let error = replace_text_file(&root, &file, "views: []\n", "mine").unwrap_err();
+        assert!(error.contains("changed on disk"), "{error}");
+        assert_eq!(fs::read_to_string(&file).unwrap(), "views: [\n");
     }
 
     #[test]
