@@ -25,30 +25,59 @@ const pdfjs = vi.hoisted(() => {
       for (const listener of this.listeners.get(name) ?? []) listener(event);
     }
   }
+  class PDFLinkService {
+    viewer: unknown = null;
+    readonly documents: unknown[] = [];
+    constructor(readonly options: { eventBus: EventBus }) {}
+    setViewer(viewer: unknown): void {
+      this.viewer = viewer;
+    }
+    setDocument(document: unknown): void {
+      this.documents.push(document);
+    }
+    addLinkAttributes(): void {}
+  }
   class PDFViewer {
     static last: PDFViewer | null = null;
     readonly documents: unknown[] = [];
     currentScaleValue = "auto";
-    currentPageNumber = 1;
     pagesCount = 0;
-    constructor(readonly options: Record<string, unknown> & { eventBus: EventBus }) {
+    private page = 1;
+    constructor(
+      readonly options: Record<string, unknown> & {
+        eventBus: EventBus;
+        linkService: PDFLinkService;
+      },
+    ) {
       PDFViewer.last = this;
+    }
+    get linkService(): PDFLinkService {
+      return this.options.linkService;
+    }
+    get currentPageNumber(): number {
+      return this.page;
+    }
+    /** Like PDF.js: a new page is announced at once, then scrolled into view. */
+    set currentPageNumber(page: number) {
+      this.page = page;
+      this.options.eventBus.dispatch("pagechanging", { pageNumber: page });
     }
     setDocument(document: unknown): void {
       this.documents.push(document);
     }
   }
-  return { EventBus, PDFViewer, load: vi.fn() };
+  return { EventBus, PDFLinkService, PDFViewer, load: vi.fn(), openUrl: vi.fn() };
 });
 
 vi.mock("../../core/pdf/pdfjs", async (actual) => ({
   ...(await actual<typeof PdfjsModule>()),
   loadPdfViewer: pdfjs.load,
 }));
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: pdfjs.openUrl }));
 
 import { PdfFile } from "../../core/pdf/pdf-file";
 import type * as PdfjsModule from "../../core/pdf/pdfjs";
-import { CURRENT_TAB } from "../../core/tabs/tabs.service";
+import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import type { Tab } from "../../core/tabs/tabs.service";
 import { PdfComponent } from "./pdf.component";
 
@@ -80,6 +109,7 @@ describe("PdfComponent", () => {
   beforeEach(() => {
     pdfjs.PDFViewer.last = null;
     pdfjs.load.mockReset().mockResolvedValue(pdfjs);
+    pdfjs.openUrl.mockReset().mockResolvedValue(undefined);
     observed.mockClear();
     disconnected.mockClear();
     vi.stubGlobal(
@@ -94,15 +124,27 @@ describe("PdfComponent", () => {
     );
   });
 
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.body.replaceChildren();
+  });
 
-  async function render(file: PdfFile | null) {
+  const activeTab = signal<Tab | null>(null);
+
+  async function render(file: PdfFile | null, { active = true } = {}) {
     const tab = { id: 7, pdf: signal(file) } as unknown as Tab;
+    activeTab.set(active ? tab : null);
     TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ providers: [{ provide: CURRENT_TAB, useValue: tab }] });
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: CURRENT_TAB, useValue: tab },
+        { provide: TabsService, useValue: { activeTab } },
+      ],
+    });
     // Specs load no style files (`vitest.config.mts`).
     TestBed.overrideComponent(PdfComponent, { set: { styleUrl: undefined, styles: [] } });
     const fixture = TestBed.createComponent(PdfComponent);
+    document.body.append(fixture.nativeElement);
     await settle(fixture);
     return { fixture, tab, el: fixture.nativeElement as HTMLElement };
   }
@@ -113,7 +155,7 @@ describe("PdfComponent", () => {
     expect(el.querySelector("h1")?.textContent?.trim()).toBe("doc.pdf");
   });
 
-  it("renders the document with PDFViewer: text layer on, annotations and scripting off", async () => {
+  it("renders the document with PDFViewer: text layer and links on, forms and scripting off", async () => {
     const file = pdfFile();
     const { el } = await render(file);
 
@@ -122,11 +164,11 @@ describe("PdfComponent", () => {
     expect(options["viewer"]).toBe(el.querySelector(".viewport > .pdfViewer"));
     expect(options).toMatchObject({
       textLayerMode: 1,
-      annotationMode: 0,
+      annotationMode: 1,
       annotationEditorMode: -1,
       enableScripting: false,
     });
-    expect(options["linkService"]).toBeUndefined();
+    expect(options["imageResourcesPath"]).toBe(new URL("pdfjs/images/", document.baseURI).href);
     expect(options["scriptingManager"]).toBeUndefined();
     expect(options["downloadManager"]).toBeUndefined();
     expect(viewer().documents).toEqual([file.document]);
@@ -220,6 +262,237 @@ describe("PdfComponent", () => {
     const { el } = await render(pdfFile());
 
     expect(el.querySelector('[role="alert"]')?.textContent).toContain("chunk failed");
+  });
+
+  describe("page navigation", () => {
+    const field = (el: HTMLElement) =>
+      el.querySelector<HTMLInputElement>('input[aria-label="Page number"]')!;
+    const button = (el: HTMLElement, name: string) =>
+      el.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
+
+    async function shown(file = pdfFile()) {
+      const rendered = await render(file);
+      viewer().options.eventBus.dispatch("pagesinit");
+      await settle(rendered.fixture);
+      return { ...rendered, file };
+    }
+
+    async function type(
+      fixture: ComponentFixture<PdfComponent>,
+      input: HTMLInputElement,
+      text: string,
+    ) {
+      input.value = text;
+      input.dispatchEvent(new Event("change"));
+      await settle(fixture);
+    }
+
+    it("shows the current page and the page count", async () => {
+      const { el } = await shown();
+
+      expect(field(el).value).toBe("1");
+      expect(el.querySelector(".count")?.textContent?.trim()).toBe("/ 4");
+      expect(button(el, "Previous page").disabled).toBe(true);
+      expect(button(el, "Next page").disabled).toBe(false);
+    });
+
+    it("turns the page with previous and next, up to the ends of the document", async () => {
+      const { el, fixture, file } = await shown();
+
+      button(el, "Next page").click();
+      await settle(fixture);
+      expect(viewer().currentPageNumber).toBe(2);
+      expect(field(el).value).toBe("2");
+      expect(button(el, "Previous page").disabled).toBe(false);
+
+      button(el, "Previous page").click();
+      await settle(fixture);
+      expect(viewer().currentPageNumber).toBe(1);
+
+      file.viewer()!.goToPage(4);
+      await settle(fixture);
+      expect(button(el, "Next page").disabled).toBe(true);
+    });
+
+    it("follows the scrolling", async () => {
+      const { el, fixture } = await shown();
+
+      viewer().options.eventBus.dispatch("pagechanging", { pageNumber: 3 });
+      await settle(fixture);
+
+      expect(field(el).value).toBe("3");
+    });
+
+    it("goes to the page typed into the field", async () => {
+      const { el, fixture } = await shown();
+
+      await type(fixture, field(el), " 3 ");
+
+      expect(viewer().currentPageNumber).toBe(3);
+      expect(field(el).value).toBe("3");
+    });
+
+    it.each(["abc", "0", "5", "2.5", "-1", ""])(
+      "restores the current page after the invalid input %j",
+      async (text) => {
+        const { el, fixture } = await shown();
+        viewer().currentPageNumber = 2;
+        await settle(fixture);
+
+        await type(fixture, field(el), text);
+
+        expect(viewer().currentPageNumber).toBe(2);
+        expect(field(el).value).toBe("2");
+      },
+    );
+
+    it("goes with Enter and restores the page with Escape and when the field loses the focus", async () => {
+      const { el, fixture } = await shown();
+      const input = field(el);
+
+      input.value = "4";
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await settle(fixture);
+      expect(viewer().currentPageNumber).toBe(4);
+
+      input.value = "2";
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(input.value).toBe("4");
+
+      input.value = "1";
+      input.dispatchEvent(new Event("blur"));
+      expect(input.value).toBe("4");
+      expect(viewer().currentPageNumber).toBe(4);
+    });
+  });
+
+  describe("keys", () => {
+    function press(target: Element, key: string, init: KeyboardEventInit = {}): KeyboardEvent {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+      target.dispatchEvent(event);
+      return event;
+    }
+
+    async function shown() {
+      const rendered = await render(pdfFile());
+      viewer().options.eventBus.dispatch("pagesinit");
+      return { ...rendered, pages: rendered.el.querySelector(".viewport")! };
+    }
+
+    it.each([
+      ["PageDown", 2, 3],
+      ["ArrowRight", 2, 3],
+      ["PageUp", 2, 1],
+      ["ArrowLeft", 2, 1],
+      ["Home", 3, 1],
+      ["End", 2, 4],
+      ["PageUp", 1, 1],
+      ["PageDown", 4, 4],
+    ])("%s on page %i shows page %i", async (key, from, to) => {
+      const { pages } = await shown();
+      viewer().currentPageNumber = from;
+
+      const event = press(pages, key);
+
+      expect(event.defaultPrevented).toBe(true);
+      expect(viewer().currentPageNumber).toBe(to);
+    });
+
+    it.each(["ArrowDown", "ArrowUp", " ", "a"])("leaves %j to the scrolled column", async (key) => {
+      const { pages } = await shown();
+
+      const event = press(pages, key);
+
+      expect(event.defaultPrevented).toBe(false);
+      expect(viewer().currentPageNumber).toBe(1);
+    });
+
+    it.each([{ ctrlKey: true }, { altKey: true }, { metaKey: true }])(
+      "leaves a key with %o alone",
+      async (modifier) => {
+        const { pages } = await shown();
+
+        const event = press(pages, "End", modifier);
+
+        expect(event.defaultPrevented).toBe(false);
+        expect(viewer().currentPageNumber).toBe(1);
+      },
+    );
+
+    it("leaves the keys typed into the page field alone", async () => {
+      const { el } = await shown();
+      const input = el.querySelector("input")!;
+
+      for (const key of ["Home", "End", "ArrowLeft", "ArrowRight"])
+        expect(press(input, key).defaultPrevented).toBe(false);
+      expect(viewer().currentPageNumber).toBe(1);
+    });
+
+    it("gives the page area the focus when the tab is active", async () => {
+      const { el } = await shown();
+
+      expect(document.activeElement).toBe(el.querySelector(".viewport"));
+    });
+
+    it("leaves the focus where it is when the tab is not active", async () => {
+      const outside = document.createElement("button");
+      document.body.append(outside);
+      outside.focus();
+
+      await render(pdfFile(), { active: false });
+
+      expect(document.activeElement).toBe(outside);
+    });
+  });
+
+  describe("links", () => {
+    it("gives the viewer a link service on the document", async () => {
+      const file = pdfFile();
+      await render(file);
+      const links = viewer().linkService;
+
+      expect(links).toBeInstanceOf(pdfjs.PDFLinkService);
+      expect(links.options.eventBus).toBe(viewer().options.eventBus);
+      expect(links.viewer).toBe(viewer());
+      expect(links.documents).toEqual([file.document]);
+    });
+
+    it("opens an external link with the system opener", async () => {
+      await render(pdfFile());
+      const link = document.createElement("a");
+
+      // The service of `pdf-links.ts` (its own spec covers it) over the mocked class of PDF.js.
+      viewer().linkService.addLinkAttributes(link, "https://example.com/");
+      link.click();
+
+      expect(pdfjs.openUrl).toHaveBeenCalledWith("https://example.com/");
+    });
+
+    it("never follows a link of the pages, neither by a click nor by the middle button", async () => {
+      const { el } = await render(pdfFile());
+      const layer = document.createElement("div");
+      layer.className = "annotationLayer";
+      const link = document.createElement("a");
+      link.href = "https://example.com/";
+      layer.append(link);
+      el.querySelector(".pdfViewer")!.append(layer);
+
+      for (const type of ["click", "auxclick"]) {
+        const event = new MouseEvent(type, { bubbles: true, cancelable: true, button: 1 });
+        link.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(true);
+      }
+    });
+
+    it("takes the document from the link service when the tab is hidden", async () => {
+      const file = pdfFile();
+      const { fixture } = await render(file);
+      const links = viewer().linkService;
+
+      fixture.destroy();
+
+      expect(links.documents).toEqual([file.document, null]);
+    });
   });
 });
 

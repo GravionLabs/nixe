@@ -9,6 +9,7 @@ import {
   loadPdfViewer,
   openPdfDocument,
   pdfjsAssetUrls,
+  pdfjsImagesUrl,
 } from "./pdfjs";
 
 const bytes = (path: string) => new Uint8Array(readFileSync(path));
@@ -65,6 +66,9 @@ describe("pdfjsAssetUrls", () => {
       standardFontDataUrl: "http://tauri.localhost/pdfjs/standard_fonts/",
       wasmUrl: "http://tauri.localhost/pdfjs/wasm/",
     });
+    expect(pdfjsImagesUrl("http://tauri.localhost/index.html")).toBe(
+      "http://tauri.localhost/pdfjs/images/",
+    );
   });
 
   it("names files that the assets of angular.json copy into the output", () => {
@@ -85,6 +89,8 @@ describe("pdfjsAssetUrls", () => {
     expect(output).toContain(`${path(urls.standardFontDataUrl)}LiberationSans-Regular.ttf`);
     expect(output).toContain(`${path(urls.wasmUrl)}openjpeg_nowasm_fallback.js`);
     expect(output).toContain(`${path(urls.wasmUrl)}jbig2_nowasm_fallback.js`);
+    for (const icon of ["paperclip", "note", "comment", "pushpin"])
+      expect(output).toContain(`${path(pdfjsImagesUrl("http://app/"))}annotation-${icon}.svg`);
     // ADR 0013: no wasm, no scripting engine and no scripting sandbox in the output.
     const forbidden = [...output].filter((file) => /\.wasm$|quickjs|sandbox/.test(file));
     expect(forbidden).toEqual([]);
@@ -115,11 +121,11 @@ describe("PDF_SAFETY", () => {
 });
 
 describe("PDF_VIEWER_OPTIONS", () => {
-  it("are the text layer on, the annotation layer and the annotation editor off of PDF.js", async () => {
+  it("are the text layer on, links without forms and the annotation editor off of PDF.js", async () => {
     const api = await import("pdfjs-dist/legacy/build/pdf.mjs");
     expect(PDF_VIEWER_OPTIONS).toEqual({
       textLayerMode: 1,
-      annotationMode: api.AnnotationMode.DISABLE,
+      annotationMode: api.AnnotationMode.ENABLE,
       annotationEditorMode: api.AnnotationEditorType.DISABLE,
     });
   });

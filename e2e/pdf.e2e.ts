@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
+import { FAKE_VAULT } from "./fake-vault";
 import { ready } from "./steps";
 
 const PDF = "/demo/Notes/assets/doc.pdf";
@@ -125,4 +126,165 @@ test("a second open focuses the tab of the PDF", async ({ page }) => {
 
   await expect(page.getByRole("tab", { name: "doc.pdf" })).toHaveCount(1);
   await expect(page.getByRole("tab", { name: "doc.pdf", selected: true })).toBeVisible();
+});
+
+// Page navigation and links (#836).
+const pageField = (page: Page) => page.getByRole("textbox", { name: "Page number" });
+
+test("previous, next, the page field and the keys move by a page and follow the scrolling", async ({
+  page,
+}) => {
+  await ready(page);
+  await openPdf(page, PDF);
+  const viewport = page.locator("app-pdf .viewport");
+  const field = pageField(page);
+  await expect(viewer(page).locator('.page[data-page-number="1"]')).toHaveAttribute(
+    "data-loaded",
+    "true",
+  );
+  await expect(field).toHaveValue("1");
+  await expect(page.locator("app-pdf .count")).toHaveText("/ 2");
+  // The page area has the keys when the tab opens.
+  await expect(viewport).toBeFocused();
+
+  await page.getByRole("button", { name: "Next page" }).click();
+  await expect(field).toHaveValue("2");
+  await expect(page.getByRole("button", { name: "Next page" })).toBeDisabled();
+  await page.getByRole("button", { name: "Previous page" }).click();
+  await expect(field).toHaveValue("1");
+
+  await field.fill("2");
+  await field.press("Enter");
+  await expect(field).toHaveValue("2");
+  for (const invalid of ["x", "7", "0"]) {
+    await field.fill(invalid);
+    await field.press("Enter");
+    await expect(field).toHaveValue("2");
+  }
+  // Keys typed into the field stay there.
+  await field.press("Home");
+  await field.press("ArrowLeft");
+  await expect(field).toHaveValue("2");
+  await expect(field).toBeFocused();
+
+  // The field follows the scrolling.
+  await viewport.evaluate((el) => (el.scrollTop = 0));
+  await expect(field).toHaveValue("1");
+
+  await viewport.focus();
+  for (const [key, expected] of [
+    ["End", "2"],
+    ["Home", "1"],
+    ["PageDown", "2"],
+    ["PageUp", "1"],
+    ["ArrowRight", "2"],
+    ["ArrowLeft", "1"],
+  ]) {
+    await page.keyboard.press(key);
+    await expect(field, key).toHaveValue(expected);
+  }
+});
+
+/** The bytes of the link fixture (`fixtures/pdf/links.mjs`): every kind of link, a form, scripts. */
+const LINKS_PDF = [...readFileSync("fixtures/pdf/links.pdf")];
+
+function viewer(page: Page) {
+  return page.locator("app-pdf .pdfViewer");
+}
+
+/** Clicks the middle of a line of the first page, where its link lies over the text. */
+async function clickLine(
+  page: Page,
+  text: string,
+  options: Parameters<Page["mouse"]["click"]>[2] = {},
+): Promise<void> {
+  const line = viewer(page)
+    .locator('.page[data-page-number="1"] .textLayer')
+    .getByText(text, { exact: true });
+  await line.scrollIntoViewIfNeeded();
+  const box = (await line.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, options);
+}
+
+const opened = (page: Page) =>
+  page.evaluate(() => [...((window as { __demoOpened?: string[] }).__demoOpened ?? [])]);
+
+test("links jump inside the document or open in the system browser; no script, form or attachment runs", async ({
+  page,
+}) => {
+  await ready(page, { fake: true, script: { ...FAKE_VAULT, read_pdf: LINKS_PDF } });
+  const navigations: string[] = [];
+  page.on("framenavigated", (frame) => navigations.push(frame.url()));
+  const popups: string[] = [];
+  page.context().on("page", (popup) => popups.push(popup.url()));
+  const downloads: string[] = [];
+  page.on("download", (download) => downloads.push(download.suggestedFilename()));
+  const url = page.url();
+
+  await openPdf(page, "/fake/Notes/links.pdf");
+  const first = viewer(page).locator('.page[data-page-number="1"]');
+  await expect(first.locator(".annotationLayer .linkAnnotation").first()).toBeAttached();
+  await expect(first.locator(".textLayer")).toContainText("JavaScript action");
+  const field = pageField(page);
+  // The open action and the document script would have shown page 2.
+  await expect(field).toHaveValue("1");
+
+  // Internal links and named destinations jump; Home goes back to the first page.
+  for (const line of ["Internal link to page 2", "Named destination chapter2"]) {
+    await clickLine(page, line);
+    await expect(field, line).toHaveValue("2");
+    await page.locator("app-pdf .viewport").focus();
+    await page.keyboard.press("Home");
+    await expect(field).toHaveValue("1");
+  }
+
+  // http, https and mailto go to the system opener, also with a modifier; the middle button does nothing.
+  await clickLine(page, "Web link https");
+  await clickLine(page, "Web link http");
+  await clickLine(page, "Mail link", { modifiers: ["Shift"] });
+  await clickLine(page, "Web link https", { button: "middle" });
+  // A URL in the text, which PDF.js makes a link of, as well.
+  await first.locator('.annotationLayer a[href="https://example.net/text"]').click();
+  await expect
+    .poll(() => opened(page))
+    .toEqual([
+      "https://example.com/paper",
+      "http://example.org/",
+      "mailto:author@example.com",
+      "https://example.net/text",
+    ]);
+
+  // Every other scheme, a launch action and a JavaScript action do nothing.
+  for (const line of [
+    "FTP link",
+    "Telephone link",
+    "File link",
+    "JavaScript URI",
+    "Launch action",
+    "JavaScript action",
+  ])
+    await clickLine(page, line);
+  // The form field shows its value and is no control; its attachment does not open.
+  await expect(
+    first.locator(".annotationLayer").locator("input, textarea, select, button"),
+  ).toHaveCount(0);
+  const attachment = first.locator(".annotationLayer .fileAttachmentAnnotation");
+  await attachment.dblclick();
+  // A last link that opens: what the clicks before it did has happened by then.
+  await clickLine(page, "Mail link");
+  await expect
+    .poll(() => opened(page))
+    .toEqual([
+      "https://example.com/paper",
+      "http://example.org/",
+      "mailto:author@example.com",
+      "https://example.net/text",
+      "mailto:author@example.com",
+    ]);
+
+  await expect(field).toHaveValue("1");
+  expect(page.url()).toBe(url);
+  expect(navigations).toEqual([]);
+  expect(popups).toEqual([]);
+  expect(downloads).toEqual([]);
 });

@@ -44,6 +44,14 @@ export function pdfjsAssetUrls(base: string): {
 }
 
 /**
+ * The same-origin folder of the icons the annotation layer shows (an attachment, a note), below
+ * `base`: the `imageResourcesPath` of the viewer.
+ */
+export function pdfjsImagesUrl(base: string): string {
+  return new URL(`${PDFJS_ASSET_DIR}images/`, base).href;
+}
+
+/**
  * Parses `bytes` as a PDF and returns its document (page count, outline, pages). The buffer is handed
  * to the worker of PDF.js and is detached afterwards. A broken file and a password-protected one
  * (not supported) reject with a readable `Error`. `pdf.loadingTask.destroy()` closes the document
@@ -79,14 +87,14 @@ function pdfError(error: unknown): Error {
 export type PdfViewerModule = typeof PdfViewerExports;
 
 /**
- * The options of the PDF tab's `PDFViewer` that this PBI sets: the text layer on (selectable text),
- * the annotation layer and the annotation editor off (links come with their own PBI). The numbers
- * are `TextLayerMode.ENABLE`, `AnnotationMode.DISABLE` and `AnnotationEditorType.DISABLE` of PDF.js
- * (`pdfjs.spec.ts` checks them against the library).
+ * The options of the PDF tab's `PDFViewer`: the text layer on (selectable text), the annotation
+ * layer with links but without forms (a form field shows its appearance and cannot be edited), the
+ * annotation editor off. The numbers are `TextLayerMode.ENABLE`, `AnnotationMode.ENABLE` and
+ * `AnnotationEditorType.DISABLE` of PDF.js (`pdfjs.spec.ts` checks them against the library).
  */
 export const PDF_VIEWER_OPTIONS = {
   textLayerMode: 1,
-  annotationMode: 0,
+  annotationMode: 1,
   annotationEditorMode: -1,
 } as const;
 

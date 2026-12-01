@@ -1,8 +1,8 @@
 # PDF.js
 
 The PDF tab (Feature #752) renders with PDF.js (`pdfjs-dist`, legacy build) under the rules of ADR
-[0013](../adr/0013-pdf-tab-pdfjs-sandbox-and-storage.md). This page describes the tab (#833) and how
-the library gets into the app.
+[0013](../adr/0013-pdf-tab-pdfjs-sandbox-and-storage.md). This page describes the tab (#833), its
+page navigation and links (#836) and how the library gets into the app.
 
 ## The tab
 
@@ -36,7 +36,8 @@ openPdf(path) ── mobile? ──> PdfService.openWithSystem (system opener, n
 | --- | --- | --- |
 | `PdfFile`: path, title, the `PDFDocumentProxy`, the last page, the viewer handle | `core/pdf/pdf-file.ts` | as long as the tab shows the PDF |
 | `PdfService`: reads through the core, parses, the platform check | `core/pdf/pdf.service.ts` | the app |
-| `PdfComponent`: header and `PDFViewer` | `features/pdf/` | while the tab is shown |
+| `PdfComponent`: header, keys and `PDFViewer` | `features/pdf/` | while the tab is shown |
+| `createPdfLinkService`: what a link of the PDF may do | `core/pdf/pdf-links.ts` | with the viewer |
 
 The tab owns the document. `TabsService` destroys it (`PdfFile.destroy()`, which ends the loading
 task and its worker exactly once) when the tab closes in any way (close, close others, close all, a
@@ -52,14 +53,67 @@ viewer application) in an absolutely positioned container:
 
 - every page in one continuously scrolled column; PDF.js draws only the pages near the view;
 - the text layer is on (`TextLayerMode.ENABLE`), so text can be selected;
-- the annotation layer and the annotation editor are off (`PDF_VIEWER_OPTIONS`): links come with
-  their own PBI; no link service, scripting manager or download manager is given;
+- the annotation layer shows links but no forms (`AnnotationMode.ENABLE` in `PDF_VIEWER_OPTIONS`):
+  a form field shows its appearance and is no control; the annotation editor is off;
+- the link service is the one of [Links](#links); no scripting manager and no download manager
+  are given;
+- the icons of the annotation layer (an attachment, a note) are bundled files
+  (`imageResourcesPath`, [Bundled files](#bundled-files));
 - the scale is `page-width` when the pages are ready and again whenever the container is resized (a
   `ResizeObserver`: window, split, side panels);
 - on destroy it sets no document on the viewer (rendering stops) and aborts its listeners.
 
-The header is a single line with the title, in the colors and type of the theme tokens, light and
-dark; the area around the pages is `--h-surface-frame`. The pages keep the colors of the PDF.
+The header is a single line with the title and the page navigation, in the colors and type of the
+theme tokens, light and dark; the area around the pages is `--h-surface-frame`. The pages keep the
+colors of the PDF.
+
+### Page navigation
+
+The right of the header shows *Previous page*, the page field, `/ <page count>` and *Next page*
+(Helix `hx-button` and `hx-input`):
+
+- the field shows the page at the top of the view (`PdfFile.page`) and follows the scrolling;
+- *Previous page* and *Next page* move by one page and are disabled on the first and the last page;
+- a page typed into the field opens with Enter or when the field is left (`change`); anything else
+  than a whole number from 1 to the page count, and Escape, put the current page back.
+
+### Keys
+
+As in the EPUB tab, the page area (`.viewport`) takes the focus when the tab opens or becomes the
+active tab, unless the focus is inside the tab already. The keys act on the whole tab (`onKey`):
+
+| Key | Does |
+| --- | --- |
+| Page Down, Arrow Right | next page |
+| Page Up, Arrow Left | previous page |
+| Home, End | first, last page |
+| Arrow Up, Arrow Down, Space, Shift+Space | scroll the column natively (a line, a screen) |
+
+A key with Ctrl, Alt or Meta and a key typed into a field (the page field, any `input`,
+`textarea`, `select` or `contenteditable`) are left alone. Back after a jump is not offered.
+
+### Links
+
+`createPdfLinkService` (`core/pdf/pdf-links.ts`) extends the `PDFLinkService` of PDF.js; the
+viewer gets it as `linkService`. It holds the link rules of ADR 0013:
+
+- **Inside the document:** a link to a page and a named destination jump there
+  (`goToDestination` of PDF.js); the field follows.
+- **Out of the app:** an `http`, `https` or `mailto` link opens through the system opener
+  (`openUrl` of `@tauri-apps/plugin-opener`, `openablePdfUrl`). Its tooltip shows the URL without a
+  user name and password.
+- **Nothing:** every other scheme (`ftp`, `tel`, …) gets no `href` and a tooltip *Not opened: …*;
+  PDF.js itself drops `file:`, `javascript:` and launch actions.
+- **The WebView never navigates:** the service sets no `target` and its click handler always returns
+  false, also with a modifier; the component also cancels a click and a middle click
+  (`auxclick`) on any link of the annotation layer.
+- **No scripts, forms or attachments:** JavaScript actions (open action, document scripts, link and
+  field actions) do not run, as scripting is off; form fields are not editable; the service gives no
+  attachment content (`getAttachmentContent`) and there is no download manager, so an attachment
+  does not open.
+
+The same holds for the links PDF.js makes from URLs in the text: they go through the same
+`addLinkAttributes`.
 
 ### The handle on `Tab`
 
@@ -69,7 +123,7 @@ outline extend it:
 - `document`: the `PDFDocumentProxy` (page count, outline, pages);
 - `page`: the 1-based page at the top of the view, kept while the tab is hidden;
 - `viewer()`: while the tab is shown, a `PdfViewerHandle` with `page` and `goToPage(n)` (clamped to
-  the document); `null` while it is hidden.
+  the document); `null` while it is hidden. The navigation of the header and the keys use it.
 
 ### Styles of the viewer
 
@@ -151,6 +205,7 @@ same-origin URLs:
 | `pdfjs/cmaps/` | `cmaps/` | `cMapUrl` |
 | `pdfjs/standard_fonts/` | `standard_fonts/` | `standardFontDataUrl` |
 | `pdfjs/wasm/` | the `*_nowasm_fallback.js` of `wasm/` and their licenses | `wasmUrl` |
+| `pdfjs/images/` | the `annotation-*.svg` of `legacy/web/images/` | `imageResourcesPath` of the viewer (`pdfjsImagesUrl`) |
 
 No `.wasm` file, no ICC profile (they need wasm), no `pdf.sandbox` and no `quickjs-eval` are copied.
 
@@ -172,11 +227,18 @@ PDF) with the system font of the same name (`useSystemFonts`), so such a page lo
 - `core/pdf/pdf.service.spec.ts`: reading through the core, the platform check.
 - `core/tabs/tabs.service.spec.ts` (`openPdf`): loaded before the tab, errors, one tab per path,
   destroyed once on every way a tab closes, not stored.
-- `features/pdf/pdf.component.spec.ts`: the viewer options, fit to the width, the handle, unmount.
+- `core/pdf/pdf-links.spec.ts`: the link service on the `PDFLinkService` of PDF.js: the schemes
+  that open, the ones that do nothing, no navigation, no attachment, named destinations.
+- `features/pdf/pdf.component.spec.ts`: the viewer options, fit to the width, the handle, unmount,
+  the page navigation, the keys, the focus and the link service.
 - `e2e/pdf.e2e.ts` (Chromium and WebKit, demo build): the sample PDF renders both pages with
   selectable text under the policy of `tauri.conf.json` (set as a `<meta>` policy), with no CSP
   violation and no console error; the pages fit the width after a resize; a second open focuses
-  the tab.
+  the tab; previous, next, the page field and the keys. With `fixtures/pdf/links.pdf` (see
+  `fixtures/pdf/README.md`, served by the fake backend): internal links and named destinations
+  jump, `http`, `https`, `mailto` and a URL in the text reach the opener, every other scheme, a
+  launch action and the JavaScript actions do nothing, no form control, the attachment does not
+  open, and the page never navigates, opens a window or downloads.
 - `core/switcher/switcher.service.spec.ts` and `core/commands/palette.service.spec.ts`: the PDFs in
   the quick switcher.
 - `src-tauri/tests/csp.rs`: the policy.

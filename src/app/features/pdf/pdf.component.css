@@ -10,6 +10,7 @@
   display: flex;
   flex-shrink: 0;
   align-items: center;
+  gap: var(--h-space-3);
   min-height: 34px;
   padding: 0 var(--h-space-3);
   border-bottom: 1px solid var(--h-content-border-color);
@@ -18,6 +19,7 @@
 }
 
 .title {
+  flex: 1;
   overflow: hidden;
   min-width: 0;
   margin: 0;
@@ -25,6 +27,34 @@
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.pages {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--h-space-1);
+  font-size: var(--h-font-size-sm);
+}
+
+/* Room for four digits; the field fills it. */
+.page-field {
+  width: 4.5em;
+}
+
+.count {
+  color: var(--h-text-muted-color);
+  white-space: nowrap;
+}
+
+.pages svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .error {
@@ -45,4 +75,9 @@
   inset: 0;
   overflow: auto;
   background: var(--h-surface-frame);
+}
+
+/* The page area takes the focus by itself: its ring is drawn inside, where the pane cuts nothing. */
+.viewport:focus-visible {
+  outline-offset: calc(-1 * var(--h-focus-ring-width));
 }

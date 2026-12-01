@@ -1,11 +1,26 @@
 import type { OnDestroy } from "@angular/core";
-import { HxTooltip } from "@gravionlabs/helix-ui";
-import { Component, ElementRef, afterRenderEffect, inject, signal, untracked } from "@angular/core";
+import { HxButton, HxInput, HxTooltip } from "@gravionlabs/helix-ui";
+import {
+  Component,
+  ElementRef,
+  afterRenderEffect,
+  computed,
+  inject,
+  signal,
+  untracked,
+} from "@angular/core";
+import { openUrl } from "@tauri-apps/plugin-opener";
 
 import type { PdfFile, PdfViewerHandle } from "../../core/pdf/pdf-file";
+import { createPdfLinkService } from "../../core/pdf/pdf-links";
 import type { PdfViewerModule } from "../../core/pdf/pdfjs";
-import { PDF_SAFETY, PDF_VIEWER_OPTIONS, loadPdfViewer } from "../../core/pdf/pdfjs";
-import { CURRENT_TAB } from "../../core/tabs/tabs.service";
+import {
+  PDF_SAFETY,
+  PDF_VIEWER_OPTIONS,
+  loadPdfViewer,
+  pdfjsImagesUrl,
+} from "../../core/pdf/pdfjs";
+import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 
 type PdfViewer = InstanceType<PdfViewerModule["PDFViewer"]>;
 /** `abortSignal` (it ends the observers of the viewer) is an option of PDF.js 6.5 its types lack. */
@@ -26,22 +41,42 @@ interface Mounted {
 const FIT = "page-width";
 
 /**
+ * The keys that move by a page, as in a document reader. Arrow up and down and Space are left to
+ * the scrolled column, which moves by a line and by a screen.
+ */
+const PAGE_KEYS: Readonly<Record<string, (page: number, count: number) => number>> = {
+  PageDown: (page) => page + 1,
+  ArrowRight: (page) => page + 1,
+  PageUp: (page) => page - 1,
+  ArrowLeft: (page) => page - 1,
+  Home: () => 1,
+  End: (_, count) => count,
+};
+
+/**
  * One PDF in the main area (ADR 0013): every page in a continuously scrolled column, fitted to the
- * width, with the viewer components of PDF.js (virtualised pages, selectable text). The tab owns the
- * document (`Tab.pdf`); this component owns the viewer while the tab is shown.
+ * width, with the viewer components of PDF.js (virtualised pages, selectable text, links). The tab
+ * owns the document (`Tab.pdf`); this component owns the viewer while the tab is shown.
  */
 @Component({
   selector: "app-pdf",
-  imports: [HxTooltip],
+  imports: [HxButton, HxInput, HxTooltip],
   templateUrl: "./pdf.component.html",
   styleUrl: "./pdf.component.css",
+  host: { "(keydown)": "onKey($event)" },
 })
 export class PdfComponent implements OnDestroy {
   private readonly tab = inject(CURRENT_TAB);
+  private readonly tabs = inject(TabsService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** True while this is the shown tab of the focused pane. */
+  private readonly active = computed(() => this.tabs.activeTab() === this.tab);
 
   protected readonly file = this.tab.pdf;
   protected readonly error = signal<string | null>(null);
+  /** The 1-based page at the top of the view. */
+  protected readonly page = computed(() => this.file()?.page() ?? 1);
+  protected readonly pageCount = computed(() => this.file()?.document.numPages ?? 0);
 
   private mounted: Mounted | null = null;
   /** Counts the mounts and unmounts: a viewer that loads after either is dropped. */
@@ -61,11 +96,53 @@ export class PdfComponent implements OnDestroy {
         else this.unmount();
       });
     });
+    // A tab that opens or becomes active takes the keys, unless the focus is inside it already.
+    afterRenderEffect(() => {
+      if (!this.active()) return;
+      untracked(() => {
+        if (!this.host.nativeElement.contains(document.activeElement)) this.focusPages();
+      });
+    });
   }
 
   ngOnDestroy(): void {
     this.unmount();
     this.resizes?.disconnect();
+  }
+
+  /** Scrolls to the 1-based page `page`, clamped to the document. */
+  protected goTo(page: number): void {
+    this.file()?.viewer()?.goToPage(page);
+  }
+
+  /** Goes to the page typed into the field; anything else than a page of the document is undone. */
+  protected jump(field: HTMLInputElement): void {
+    const typed = field.value.trim();
+    const page = /^\d+$/.test(typed) ? Number(typed) : NaN;
+    const valid = page >= 1 && page <= this.pageCount();
+    if (valid) this.goTo(page);
+    field.value = String(valid ? page : this.page());
+  }
+
+  /** Shows the current page in the field again. */
+  protected restore(field: HTMLInputElement): void {
+    field.value = String(this.page());
+  }
+
+  /** Page up and down, Home, End and the left and right arrows move by a page. */
+  protected onKey(event: KeyboardEvent): void {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest("input, textarea, select, [contenteditable]"))
+      return;
+    const move = Object.hasOwn(PAGE_KEYS, event.key) ? PAGE_KEYS[event.key] : undefined;
+    if (!move || !this.file()?.viewer()) return;
+    event.preventDefault();
+    this.goTo(move(this.page(), this.pageCount()));
+  }
+
+  private focusPages(): void {
+    this.host.nativeElement.querySelector<HTMLElement>(".viewport")?.focus({ preventScroll: true });
   }
 
   private async mount(file: PdfFile, container: HTMLDivElement): Promise<void> {
@@ -87,15 +164,30 @@ export class PdfComponent implements OnDestroy {
     const abort = new AbortController();
     const { signal: aborted } = abort;
     const eventBus = new pdfjs.EventBus();
+    const linkService = createPdfLinkService(pdfjs, eventBus, (url) => {
+      openUrl(url).catch(() => undefined);
+    });
     const options: PdfViewerOptions = {
       container,
       viewer: container.querySelector<HTMLDivElement>(".pdfViewer")!,
       eventBus,
       abortSignal: aborted,
+      linkService,
+      imageResourcesPath: pdfjsImagesUrl(document.baseURI),
       ...PDF_VIEWER_OPTIONS,
       ...PDF_SAFETY.viewer,
     };
     const viewer = new pdfjs.PDFViewer(options);
+    linkService.setViewer(viewer);
+    linkService.setDocument(file.document);
+    // A link never navigates the WebView, neither by a click with a modifier nor by the middle
+    // button: the link service handles every click itself.
+    const stay = (event: MouseEvent) => {
+      if (event.target instanceof Element && event.target.closest(".annotationLayer a"))
+        event.preventDefault();
+    };
+    container.addEventListener("click", stay, { signal: aborted });
+    container.addEventListener("auxclick", stay, { signal: aborted });
     eventBus.on(
       "pagesinit",
       () => {
@@ -133,6 +225,7 @@ export class PdfComponent implements OnDestroy {
     if (mounted.file.viewer() === mounted.handle) mounted.file.viewer.set(null);
     // Stops the rendering and lets go of the pages; the document itself belongs to the tab.
     mounted.viewer.setDocument(null);
+    mounted.viewer.linkService.setDocument(null);
   }
 
   private fit(): void {
