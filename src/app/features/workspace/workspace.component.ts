@@ -8,11 +8,27 @@ import { basename } from "../../core/markdown/paths";
 import { SettingsService } from "../../core/settings/settings.service";
 import type { TabView } from "../../core/tabs/layout";
 import { MAX_RATIO, MIN_RATIO } from "../../core/tabs/layout";
-import type { Pane, Tab } from "../../core/tabs/tabs.service";
+import type { CloseScope, Pane, Tab } from "../../core/tabs/tabs.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { PaneComponent } from "./pane.component";
 
 const KEY_STEP = 0.02;
+/** The menu entries that close several tabs; `command` is the palette command of each. */
+const CLOSE_ENTRIES: readonly {
+  scope: CloseScope;
+  action: string;
+  label: string;
+  command: string;
+}[] = [
+  { scope: "others", action: "close-others", label: "Close others", command: "close-other-tabs" },
+  {
+    scope: "right",
+    action: "close-right",
+    label: "Close to the right",
+    command: "close-tabs-right",
+  },
+  { scope: "all", action: "close-all", label: "Close all", command: "close-all-tabs" },
+];
 type UntitledView = "compare" | "review" | "log" | "epub" | "base";
 const VIEW_TITLES: Record<Exclude<TabView, UntitledView>, string> = {
   settings: "Settings",
@@ -46,6 +62,12 @@ export class WorkspaceComponent {
         ]
       : []),
     { action: "close", label: "Close", shortcut: this.shortcuts.display("close-tab") },
+    ...CLOSE_ENTRIES.map(({ scope, action, label, command }) => ({
+      action,
+      label,
+      shortcut: this.shortcuts.display(command),
+      appliesTo: (id: string) => this.canClose(scope, Number(id)),
+    })),
   ]);
   protected readonly paneType = PaneComponent;
   protected readonly minPercent = MIN_RATIO * 100;
@@ -94,6 +116,11 @@ export class WorkspaceComponent {
       .some((p) => p.tabs.some((t) => t.id === tabId && this.tabs.isPreview(t)));
   }
 
+  private canClose(scope: CloseScope, tabId: number): boolean {
+    const pane = this.tabs.panes().find((p) => p.tabs.some((t) => t.id === tabId));
+    return pane !== undefined && this.tabs.canClose(scope, pane.id, tabId);
+  }
+
   protected keep(pane: Pane, id: string): void {
     this.tabs.keepOpen(Number(id), pane.id);
   }
@@ -109,6 +136,9 @@ export class WorkspaceComponent {
   protected onMenu(pane: Pane, event: { id: string; action: string }): void {
     if (event.action === "close") this.closeTab(pane, event.id);
     else if (event.action === "keep") this.keep(pane, event.id);
+    else if (event.action === "close-others") this.tabs.closeOthers(pane.id, Number(event.id));
+    else if (event.action === "close-right") this.tabs.closeToTheRight(pane.id, Number(event.id));
+    else if (event.action === "close-all") this.tabs.closeAll(pane.id);
   }
 
   protected receive(pane: Pane, event: HxTabBarReceive): void {

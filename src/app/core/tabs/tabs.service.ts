@@ -79,6 +79,9 @@ export interface Pane {
   readonly activeId: number;
 }
 
+/** Which tabs a close of several takes: all but the chosen one, those after it, or all. */
+export type CloseScope = "others" | "right" | "all";
+
 /** The tab a pane component belongs to; provided by the tab's injector. */
 export const CURRENT_TAB = new InjectionToken<Tab>("CURRENT_TAB");
 
@@ -458,28 +461,85 @@ export class TabsService {
     const id = tabId ?? pane.activeId;
     const at = pane.tabs.findIndex((t) => t.id === id);
     if (at < 0) return false;
-    const closing = pane.tabs[at];
 
-    if (pane.tabs.length === 1) {
-      if (panes.length > 1) {
-        const rest = panes.filter((p) => p.id !== paneId);
-        this.panes.set(rest);
-        this.focusedId.set(rest[0].id);
-        this.watch();
-        return true;
-      }
-      if (closing.doc.path() === null && closing.view() === null) return false;
-      const fresh = this.createTab(false);
-      this.panes.set([{ ...pane, tabs: [fresh], activeId: fresh.id }]);
-      this.watch();
-      return true;
-    }
+    if (pane.tabs.length === 1) return this.closeAll(paneId);
 
     const tabs = pane.tabs.filter((t) => t.id !== id);
     const activeId = id === pane.activeId ? tabs[Math.min(at, tabs.length - 1)].id : pane.activeId;
     this.updatePane(paneId, (p) => ({ ...p, tabs, activeId }));
     this.watch();
     return true;
+  }
+
+  /**
+   * True when closing in `scope` from a tab (default: the shown one of the focused pane) has
+   * something to close.
+   */
+  canClose(scope: CloseScope, paneId: number = this.focusedPane().id, tabId?: number): boolean {
+    const panes = this.panes();
+    const pane = panes.find((p) => p.id === paneId);
+    if (!pane) return false;
+    const at = pane.tabs.findIndex((t) => t.id === (tabId ?? pane.activeId));
+    if (at < 0) return false;
+    if (scope === "others") return pane.tabs.length > 1;
+    if (scope === "right") return at < pane.tabs.length - 1;
+    return panes.length > 1 || pane.tabs.length > 1 || !this.isEmpty(pane.tabs[0]);
+  }
+
+  /** Closes every other tab of the pane and shows the chosen one (default: the shown one). */
+  closeOthers(paneId: number = this.focusedPane().id, tabId?: number): boolean {
+    return this.keepOnly("others", paneId, tabId, (tabs, at) => [tabs[at]]);
+  }
+
+  /**
+   * Closes every tab after the chosen one (default: the shown one); the chosen one is shown when
+   * the shown tab is among them.
+   */
+  closeToTheRight(paneId: number = this.focusedPane().id, tabId?: number): boolean {
+    return this.keepOnly("right", paneId, tabId, (tabs, at) => tabs.slice(0, at + 1));
+  }
+
+  /**
+   * Closes every tab of a pane (default: the focused one). One of two panes goes with its tabs; the
+   * last pane keeps one empty tab. Returns false when there was nothing to close.
+   */
+  closeAll(paneId: number = this.focusedPane().id): boolean {
+    if (!this.canClose("all", paneId)) return false;
+    const panes = this.panes();
+    if (panes.length > 1) {
+      const rest = panes.filter((p) => p.id !== paneId);
+      this.panes.set(rest);
+      this.focusedId.set(rest[0].id);
+    } else {
+      const fresh = this.createTab(false);
+      this.panes.set([{ ...panes[0], tabs: [fresh], activeId: fresh.id }]);
+    }
+    this.watch();
+    return true;
+  }
+
+  /** Leaves the pane with the tabs `kept` picks around the chosen one. */
+  private keepOnly(
+    scope: CloseScope,
+    paneId: number,
+    tabId: number | undefined,
+    kept: (tabs: readonly Tab[], at: number) => readonly Tab[],
+  ): boolean {
+    if (!this.canClose(scope, paneId, tabId)) return false;
+    const pane = this.panes().find((p) => p.id === paneId)!;
+    const chosen = tabId ?? pane.activeId;
+    const tabs = kept(
+      pane.tabs,
+      pane.tabs.findIndex((t) => t.id === chosen),
+    );
+    const activeId = tabs.some((t) => t.id === pane.activeId) ? pane.activeId : chosen;
+    this.updatePane(paneId, (p) => ({ ...p, tabs, activeId }));
+    this.watch();
+    return true;
+  }
+
+  private isEmpty(tab: Tab): boolean {
+    return tab.doc.path() === null && tab.view() === null;
   }
 
   /** Shows a tab and focuses its pane. */
