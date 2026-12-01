@@ -96,10 +96,10 @@ describe("a link to an .epub in the viewer", () => {
   });
 
   it("still opens other files in the system app", async () => {
-    files.add("/v/x.pdf");
+    files.add("/v/x.zip");
     const self = stand();
-    await click(self, "x.pdf");
-    expect(openPath).toHaveBeenCalledWith("/v/x.pdf");
+    await click(self, "x.zip");
+    expect(openPath).toHaveBeenCalledWith("/v/x.zip");
     expect(self.tabs.openEpub).not.toHaveBeenCalled();
   });
 
@@ -140,7 +140,7 @@ describe("a link to an .epub in the viewer", () => {
     self.tabs.openEpub = vi.fn(async () => {
       throw new Error("broken");
     });
-    await (ViewerComponent.prototype as any).openBook.call(self, "/v/Books/Title.epub");
+    await (ViewerComponent.prototype as any).openReader.call(self, "/v/Books/Title.epub");
     expect(self.notify.emit).toHaveBeenCalledWith("Error: broken");
   });
 });

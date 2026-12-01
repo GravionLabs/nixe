@@ -906,7 +906,7 @@ describe("TabsService", () => {
       pdfs = {
         tabSupported: true,
         load: vi.fn(async (path: string): Promise<PdfFile> => {
-          if (!path.endsWith(".pdf")) throw new Error("This file is not a valid PDF: bad");
+          if (!/\.pdf$/i.test(path)) throw new Error("This file is not a valid PDF: bad");
           return new PdfFile(path, fakeDocument() as never);
         }),
         openWithSystem: vi.fn(async (_path: string) => undefined),
@@ -973,6 +973,34 @@ describe("TabsService", () => {
       expect(a).toBe(b);
       expect(pdfs.load).toHaveBeenCalledTimes(1);
       expect(tabs.panes()[0].tabs.filter((t) => t.view() === "pdf").length).toBe(1);
+    });
+
+    it.each([
+      ["openPreview", true],
+      ["openPreview", false],
+      ["openInNewTab", true],
+      ["openPinned", true],
+      ["openPinned", false],
+    ] as const)("%s opens a PDF in the PDF tab (previews: %s)", async (method, previews) => {
+      TestBed.inject(SettingsService).previewTabs.set(previews);
+
+      await tabs[method]("C:\\v\\Doc.PDF", { line: 3 });
+      await tabs[method]("C:/v/Doc.PDF");
+
+      expect(tabs.activeTab().view()).toBe("pdf");
+      expect(tabs.activeTab().pdf()?.path).toBe("C:/v/Doc.PDF");
+      expect(tabs.activeTab().doc.path()).toBeNull();
+      expect(tabs.panes()[0].tabs.length).toBe(2);
+      expect(pdfs.load).toHaveBeenCalledTimes(1);
+    });
+
+    it("openPreview hands a PDF to the system app on a mobile system, without a tab", async () => {
+      pdfs.tabSupported = false;
+
+      await tabs.openPreview("/v/doc.pdf");
+
+      expect(pdfs.openWithSystem).toHaveBeenCalledWith("/v/doc.pdf");
+      expect(tabs.panes()[0].tabs.length).toBe(1);
     });
 
     it("destroys the document once when the tab closes", async () => {

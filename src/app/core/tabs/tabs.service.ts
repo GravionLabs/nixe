@@ -17,7 +17,7 @@ import { backend, type BaseSort } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { OutlineService } from "../outline/outline.service";
 import { SettingsService } from "../settings/settings.service";
-import { isRemoteEpubUrl, toSlashes } from "../markdown/paths";
+import { isPdfPath, isRemoteEpubUrl, toSlashes } from "../markdown/paths";
 import type { CompareInput } from "../compare/compare";
 import type { EpubBook } from "../epub/epub";
 import { EpubService } from "../epub/epub.service";
@@ -387,11 +387,18 @@ export class TabsService {
     this.watch();
   }
 
-  /** Opens a note in a new tab of the focused pane; the tab is dropped again when it fails. */
+  /**
+   * Opens a note in a new tab of the focused pane; the tab is dropped again when it fails. A PDF is
+   * never read as a note: it goes to `openPdf`.
+   */
   async openInNewTab(
     path: string,
     options: Parameters<DocumentService["open"]>[1] = {},
   ): Promise<void> {
+    if (isPdfPath(path)) {
+      await this.openPdf(path);
+      return;
+    }
     const paneId = this.focusedPane().id;
     const tab = this.newTab();
     try {
@@ -410,9 +417,10 @@ export class TabsService {
   /**
    * A single click on a note (#416): it shows in the preview tab of the focused pane, which it
    * replaces or which is added; a pinned tab that shows the note is focused instead. With the
-   * setting off, the note opens in the shown tab as before.
+   * setting off, the note opens in the shown tab as before. A PDF opens in its PDF tab.
    */
   openPreview(path: string, options: Parameters<DocumentService["open"]>[1] = {}): Promise<void> {
+    if (isPdfPath(path)) return this.openPdf(path).then(() => undefined);
     path = toSlashes(path);
     const run = this.previewOpen(path, options);
     const entry = { path, run };
@@ -465,12 +473,17 @@ export class TabsService {
 
   /**
    * A double click on a note (#416): the note stays in a tab of its own. The preview tab that shows
-   * it turns pinned; a pinned tab that shows it is focused; else a new pinned tab opens.
+   * it turns pinned; a pinned tab that shows it is focused; else a new pinned tab opens. A PDF
+   * opens in its PDF tab.
    */
   async openPinned(
     path: string,
     options: Parameters<DocumentService["open"]>[1] = {},
   ): Promise<void> {
+    if (isPdfPath(path)) {
+      await this.openPdf(path);
+      return;
+    }
     path = toSlashes(path);
     if (this.opening?.path === path) await this.opening.run.catch(() => undefined);
     if (!this.settings.previewTabs()) {
