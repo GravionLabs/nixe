@@ -86,11 +86,11 @@
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
+  gap: var(--h-space-2);
+  padding: var(--h-space-2) var(--h-space-3);
   background: var(--h-surface-frame);
   color: var(--h-text-color);
-  border-bottom: 1px solid var(--h-text-muted-color);
+  border-bottom: 1px solid var(--h-border-divider);
 }
 
 .find-bar .find-input {
