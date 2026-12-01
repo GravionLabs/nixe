@@ -158,6 +158,11 @@ export class TabsService {
     const pane = this.focusedPane();
     return pane.tabs.find((t) => t.id === pane.activeId) ?? pane.tabs[0];
   });
+  /** The PDF the active tab shows, or null (a note, another view). */
+  readonly activePdf = computed(() => {
+    const tab = this.activeTab();
+    return tab.view() === "pdf" ? tab.pdf() : null;
+  });
   readonly split = computed(() => this.panes().length > 1);
   /** False while there is only one empty tab: the welcome page is shown then. */
   readonly showWorkspace = computed(() => {
@@ -910,6 +915,7 @@ export class TabsService {
       scrollLine: null,
     };
     holder.tab = tab;
+    tab.outline.pdfSource = () => (tab.view() === "pdf" ? tab.pdf() : null);
     doc.positionHook = () => tab.viewer?.topLine() ?? tab.editor.handle?.topLine() ?? null;
     doc.revealHook = (line) => {
       const handle = tab.editor.editing() ? tab.editor.handle : null;

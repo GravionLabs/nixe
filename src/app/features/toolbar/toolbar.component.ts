@@ -7,6 +7,7 @@ import { CommandRegistry } from "../../core/commands/command-registry";
 import { ShortcutService } from "../../core/commands/shortcut.service";
 import { EditorService } from "../../core/editor/editor.service";
 import { DocumentService } from "../../core/file/document.service";
+import { TabsService } from "../../core/tabs/tabs.service";
 import { ScriptsService } from "../../core/scripts/scripts.service";
 import { ShellService } from "../../core/shell/shell.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
@@ -30,6 +31,7 @@ import { breadcrumb } from "./breadcrumb";
 })
 export class ToolbarComponent {
   protected readonly doc = inject(DocumentService);
+  protected readonly tabs = inject(TabsService);
   protected readonly workspace = inject(WorkspaceService);
   protected readonly settings = inject(SettingsService);
   protected readonly editor = inject(EditorService);

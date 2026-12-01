@@ -1,5 +1,5 @@
 @if (outline.tree().length === 0) {
-  <p class="status">No headings</p>
+  <p class="status">{{ outline.pdf() ? "No outline" : "No headings" }}</p>
 } @else {
   <div class="levels" role="group" aria-label="Fold the outline">
     <button
@@ -85,7 +85,7 @@
             [style.padding-left.px]="16 + (node.level - 1) * 12"
             (click)="go(node)"
             (contextmenu)="bookmark($event, node)"
-            title="Right-click to bookmark the heading"
+            [attr.title]="outline.pdf() ? null : 'Right-click to bookmark the heading'"
           >
             <span class="hx-list-row-label">{{ node.text }}</span>
           </button>
