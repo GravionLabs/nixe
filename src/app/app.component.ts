@@ -505,6 +505,10 @@ export class AppComponent {
   private registerCommands(): void {
     const inVault = () => this.workspace.vaultRoot() !== null;
     const noteOpen = () => this.doc.path() !== null;
+    const pdfOpen = () => {
+      const tab = this.tabs.activeTab();
+      return tab.view() === "pdf" && tab.pdf()?.viewer() != null;
+    };
     const commands: Command[] = [
       {
         id: "command-palette",
@@ -770,11 +774,15 @@ export class AppComponent {
       {
         id: "find",
         group: "Edit",
-        title: "Find in note",
+        title: "Find in note or PDF",
         shortcut: "Mod+F",
         keys: ["Mod+F"],
-        when: () => noteOpen() && !this.editor.editing(),
-        run: () => this.tabs.activeTab().viewer?.openFind(),
+        when: () => pdfOpen() || (noteOpen() && !this.editor.editing()),
+        run: () => {
+          const tab = this.tabs.activeTab();
+          if (tab.view() === "pdf") tab.pdf()?.viewer()?.openFind();
+          else tab.viewer?.openFind();
+        },
       },
       {
         id: "new-tab",

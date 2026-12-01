@@ -2,7 +2,7 @@
 
 The PDF tab (Feature #752) renders with PDF.js (`pdfjs-dist`, legacy build) under the rules of ADR
 [0013](../adr/0013-pdf-tab-pdfjs-sandbox-and-storage.md). This page describes the tab (#833), its
-page navigation and links (#836), its reading position (#838) and how the library gets into the app.
+page navigation and links (#836), its reading position (#838), find (#839) and how the library gets into the app.
 
 ## The tab
 
@@ -118,6 +118,31 @@ active tab, unless the focus is inside the tab already. The keys act on the whol
 
 A key with Ctrl, Alt or Meta and a key typed into a field (the page field, any `input`,
 `textarea`, `select` or `contenteditable`) are left alone. Back after a jump is not offered.
+
+### Find
+
+The command `find` (Mod+F) is enabled on a PDF tab whose viewer is shown, and opens a find bar under
+the header (`openFind` of `PdfViewerHandle`; for a note it still calls `Tab.viewer.openFind()`, the
+PDF does not go through `Tab.viewer`, whose `topLine` feeds the history). The engine is the
+`PDFFindController` of PDF.js, which the component gives the viewer as `findController`; the bar is
+Nixe's own and looks and is labelled like the one of the note viewer (`role="search"`, *Previous
+match*, *Next match*, *Close find bar*, light and dark).
+
+- **Search:** every keystroke sends a `find` event on the event bus of the viewer; the controller
+  highlights every hit (`highlightAll`) and scrolls to the current one. It reads the text of every
+  page, so hits on pages that are not rendered yet are counted and reached.
+- **Options:** only what the controller supports. The query is matched case-insensitively; *Match
+  case* (`Aa`) toggles it. There is no regular expression, no whole-word match, no replace and no
+  search across PDFs.
+- **Count:** `current / total` from the controller (`updatefindmatchescount`,
+  `updatefindcontrolstate`); *No matches* for a query with no hit and for a scan without a text
+  layer (zero, no error); nothing while the search runs or the query is empty.
+- **Keys:** Enter and Shift+Enter, and *Next match* and *Previous match*, step forward and back and
+  wrap around at the ends. Escape and *Close find bar* close the bar, send `findbarclose` (the
+  highlights go) and give the focus back to the pages. The page keys do not act while the field has
+  the focus.
+- **Lifetime:** the bar and the highlights belong to the shown viewer; a tab that is hidden and
+  shown again opens with the bar closed.
 
 ### Links
 
@@ -266,11 +291,15 @@ PDF) with the system font of the same name (`useSystemFonts`), so such a page lo
 - `e2e/pdf.e2e.ts` (Chromium and WebKit, demo build): the sample PDF renders both pages with
   selectable text under the policy of `tauri.conf.json` (set as a `<meta>` policy), with no CSP
   violation and no console error; the pages fit the width after a resize; a second open focuses
-  the tab; previous, next, the page field and the keys. With `fixtures/pdf/links.pdf` (see
+  the tab; previous, next, the page field and the keys; Mod+F finds text of both pages, steps with
+  wrap-around, shows zero for no hit and closes without highlights. With `fixtures/pdf/links.pdf` (see
   `fixtures/pdf/README.md`, served by the fake backend): internal links and named destinations
   jump, `http`, `https`, `mailto` and a URL in the text reach the opener, every other scheme, a
   launch action and the JavaScript actions do nothing, no form control, the attachment does not
   open, and the page never navigates, opens a window or downloads.
+- `features/pdf/pdf.component.spec.ts` (`find`): the controller on the viewer, the bar and its
+  labels, the events for typing, Enter, Shift+Enter, the buttons, the case, the counts and zero,
+  closing.
 - `core/switcher/switcher.service.spec.ts` and `core/commands/palette.service.spec.ts`: the PDFs in
   the quick switcher.
 - `src-tauri/tests/csp.rs`: the policy.

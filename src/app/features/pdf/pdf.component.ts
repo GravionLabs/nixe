@@ -9,6 +9,7 @@ import {
   signal,
   untracked,
 } from "@angular/core";
+import type { Signal } from "@angular/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 import type { PdfFile, PdfViewerHandle } from "../../core/pdf/pdf-file";
@@ -31,6 +32,12 @@ type PdfViewerOptions = ConstructorParameters<PdfViewerModule["PDFViewer"]>[0] &
   abortSignal: AbortSignal;
 };
 
+/** What the controller of PDF.js reports about a search: the hit in view and all of them. */
+interface FindCounts {
+  readonly current: number;
+  readonly total: number;
+}
+
 /** The viewer that shows a document, and what ends it. */
 interface Mounted {
   readonly file: PdfFile;
@@ -38,6 +45,7 @@ interface Mounted {
   readonly handle: PdfViewerHandle;
   /** Ends the listeners of the event bus and the observers of the viewer. */
   readonly abort: AbortController;
+  readonly eventBus: InstanceType<PdfViewerModule["EventBus"]>;
 }
 
 /** The scale that fits a page to the width of the tab; it is set again when the tab is resized. */
@@ -82,6 +90,19 @@ export class PdfComponent implements OnDestroy {
   protected readonly page = computed(() => this.file()?.page() ?? 1);
   protected readonly pageCount = computed(() => this.file()?.document.numPages ?? 0);
 
+  protected readonly findOpen = signal(false);
+  protected readonly findQuery = signal("");
+  protected readonly findCase = signal(false);
+  private readonly findCounts = signal<FindCounts>({ current: 0, total: 0 });
+  /** True while the controller still reads the pages: the total can grow. */
+  private readonly findPending = signal(false);
+  protected readonly findStatus: Signal<string> = computed(() => {
+    if (!this.findQuery()) return "";
+    const { current, total } = this.findCounts();
+    if (total === 0) return this.findPending() ? "" : "No matches";
+    return `${current} / ${total}`;
+  });
+
   private mounted: Mounted | null = null;
   /** Counts the mounts and unmounts: a viewer that loads after either is dropped. */
   private generation = 0;
@@ -117,6 +138,75 @@ export class PdfComponent implements OnDestroy {
   /** Scrolls to the 1-based page `page`, clamped to the document. */
   protected goTo(page: number): void {
     this.file()?.viewer()?.goToPage(page);
+  }
+
+  /** Opens the find bar (⌘/Ctrl+F), or focuses it when it is open. */
+  protected openFind(): void {
+    this.findOpen.set(true);
+    setTimeout(() => {
+      const input = this.host.nativeElement.querySelector<HTMLInputElement>(".find-input");
+      input?.focus();
+      input?.select();
+    });
+    this.dispatchFind("");
+  }
+
+  protected closeFind(): void {
+    if (!this.findOpen()) return;
+    this.findOpen.set(false);
+    this.findCounts.set({ current: 0, total: 0 });
+    this.findPending.set(false);
+    this.mounted?.eventBus.dispatch("findbarclose", { source: this });
+    this.focusPages();
+  }
+
+  protected onFindKeydown(event: KeyboardEvent): void {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      this.closeFind();
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      this.findStep(event.shiftKey ? -1 : 1);
+    }
+  }
+
+  protected setFindQuery(query: string): void {
+    this.findQuery.set(query);
+    this.dispatchFind("");
+  }
+
+  protected toggleFindCase(): void {
+    this.findCase.update((v) => !v);
+    this.dispatchFind("casesensitivitychange");
+  }
+
+  /** The next or previous hit, with wrap-around (the controller wraps at both ends). */
+  protected findStep(step: 1 | -1): void {
+    this.dispatchFind("again", step === -1);
+  }
+
+  /** Hands the search to `PDFFindController`; an empty query clears the highlights. */
+  private dispatchFind(type: string, findPrevious = false): void {
+    const mounted = this.mounted;
+    if (!mounted || !this.findOpen()) return;
+    const query = this.findQuery();
+    if (!query) {
+      this.findCounts.set({ current: 0, total: 0 });
+      this.findPending.set(false);
+    } else {
+      this.findPending.set(true);
+    }
+    mounted.eventBus.dispatch("find", {
+      source: this,
+      type,
+      query,
+      caseSensitive: this.findCase(),
+      entireWord: false,
+      highlightAll: true,
+      findPrevious,
+      matchDiacritics: false,
+    });
   }
 
   /** Goes to the page typed into the field; anything else than a page of the document is undone. */
@@ -187,6 +277,8 @@ export class PdfComponent implements OnDestroy {
       ...PDF_VIEWER_OPTIONS,
       ...PDF_SAFETY.viewer,
     };
+    const findController = new pdfjs.PDFFindController({ linkService, eventBus });
+    options.findController = findController;
     const viewer = new pdfjs.PDFViewer(options);
     linkService.setViewer(viewer);
     linkService.setDocument(file.document);
@@ -233,14 +325,28 @@ export class PdfComponent implements OnDestroy {
       ({ pageNumber }: { pageNumber: number }) => file.page.set(pageNumber),
       { signal: aborted },
     );
+    const counts = ({ matchesCount }: { matchesCount?: FindCounts }) => {
+      if (matchesCount) this.findCounts.set({ ...matchesCount });
+    };
+    eventBus.on("updatefindmatchescount", counts, { signal: aborted });
+    eventBus.on(
+      "updatefindcontrolstate",
+      (event: { state: number; matchesCount?: FindCounts }) => {
+        counts(event);
+        // 3 is `FindState.PENDING`; every other state means the search is through.
+        this.findPending.set(event.state === 3);
+      },
+      { signal: aborted },
+    );
     const handle: PdfViewerHandle = {
+      openFind: () => this.openFind(),
       page: file.page.asReadonly(),
       goToPage: (page) => {
         const last = file.document.numPages;
         viewer.currentPageNumber = Math.min(Math.max(Math.round(page), 1), last);
       },
     };
-    this.mounted = { file, viewer, handle, abort };
+    this.mounted = { file, viewer, handle, abort, eventBus };
     viewer.setDocument(file.document);
     file.viewer.set(handle);
     this.resizes?.observe(container);
@@ -253,6 +359,10 @@ export class PdfComponent implements OnDestroy {
     this.mounted = null;
     this.resizes?.disconnect();
     mounted.abort.abort();
+    // The hits go with the viewer; a tab shown again opens with the bar closed.
+    this.findOpen.set(false);
+    this.findCounts.set({ current: 0, total: 0 });
+    this.findPending.set(false);
     // The last position in view is written now, not a second later.
     this.pdfs.flushPosition(mounted.file.path);
     if (mounted.file.viewer() === mounted.handle) mounted.file.viewer.set(null);

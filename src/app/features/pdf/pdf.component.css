@@ -81,3 +81,26 @@
 .viewport:focus-visible {
   outline-offset: calc(-1 * var(--h-focus-ring-width));
 }
+
+.find-bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--h-surface-frame);
+  color: var(--h-text-color);
+  border-bottom: 1px solid var(--h-text-muted-color);
+}
+
+.find-bar .find-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.find-bar .find-count {
+  min-width: 5em;
+  color: var(--h-text-muted-color);
+  font-size: var(--h-font-size-sm);
+  text-align: right;
+}
