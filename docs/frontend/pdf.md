@@ -2,7 +2,7 @@
 
 The PDF tab (Feature #752) renders with PDF.js (`pdfjs-dist`, legacy build) under the rules of ADR
 [0013](../adr/0013-pdf-tab-pdfjs-sandbox-and-storage.md). This page describes the tab (#833), its
-page navigation and links (#836) and how the library gets into the app.
+page navigation and links (#836), its reading position (#838) and how the library gets into the app.
 
 ## The tab
 
@@ -34,8 +34,8 @@ openPdf(path) ── mobile? ──> PdfService.openWithSystem (system opener, n
 
 | Part | File | Lives |
 | --- | --- | --- |
-| `PdfFile`: path, title, the `PDFDocumentProxy`, the last page, the viewer handle | `core/pdf/pdf-file.ts` | as long as the tab shows the PDF |
-| `PdfService`: reads through the core, parses, the platform check | `core/pdf/pdf.service.ts` | the app |
+| `PdfFile`: path, title, the `PDFDocumentProxy`, the last page and position, the viewer handle | `core/pdf/pdf-file.ts` | as long as the tab shows the PDF |
+| `PdfService`: reads through the core, parses, the platform check, the reading position | `core/pdf/pdf.service.ts` | the app |
 | `PdfComponent`: header, keys and `PDFViewer` | `features/pdf/` | while the tab is shown |
 | `createPdfLinkService`: what a link of the PDF may do | `core/pdf/pdf-links.ts` | with the viewer |
 
@@ -44,7 +44,7 @@ task and its worker exactly once) when the tab closes in any way (close, close o
 new layout, a reset) or when a note opens in it; an effect compares the tabs that were given a PDF
 with the open tabs of view `pdf`. A document that is loaded but finds no room for a tab
 (`MAX_TABS`) is destroyed at once. Switching to another tab only takes the component away: the
-viewer goes, the document stays, and the tab opens again at the page it showed.
+viewer goes, the document stays, and the tab opens again at the position it showed.
 
 ### The viewer
 
@@ -76,6 +76,33 @@ The right of the header shows *Previous page*, the page field, `/ <page count>` 
 - *Previous page* and *Next page* move by one page and are disabled on the first and the last page;
 - a page typed into the field opens with Enter or when the field is left (`change`); anything else
   than a whole number from 1 to the page count, and Escape, put the current page back.
+
+### Reading position
+
+Where a PDF was read is saved per PDF and restored when it opens again, also after a restart and on
+another machine after a Git sync (`position`, `savePosition`, `flushPosition` of `PdfService`,
+#838).
+
+- **Where:** one small JSON file per PDF in `.nixe/pdf/` of the vault (`src-tauri/src/reading.rs`
+  with `Kind::Pdf`, commands `read_pdf_position` and `write_pdf_position`), so it travels with Git;
+  the PDF itself is never written. A PDF of a further root uses the vault of the window. The file
+  name is the one of an EPUB position (`<name>-<hash>.json` of the key `<root>:<path>`,
+  `positionKey` and `locateInRoots` in `core/workspace/reading-root.ts`). Nothing in the
+  [`.gitignore` block](../vault-git.md#gitignore-block) ignores the folder.
+- **Format:** plain JSON `{"root": "<root name>", "path": "<path relative to the root>", "page": 3,
+  "offset": 0.25}`. `page` is the 1-based first page in view; `offset`, 0 to 1, is the share of that
+  page above the top of the view. There are no pixels and no zoom in it, so the place stays the same
+  after a change of the zoom or the width of the window.
+- **Write:** atomic (a temporary file, then a rename) and at most 64 KB. Debounced: 1 s after the
+  view last moved (`updateviewarea` of PDF.js), and at once when the tab closes or is hidden. It
+  never blocks reading; a failed write shows no dialog and the next change writes again. Nothing is
+  written before the saved position has been applied, and applying it writes nothing.
+- **Read:** once per tab, before the viewer gets the document; a tab shown again opens at the last
+  position in view (`PdfFile.position`). A missing, damaged or foreign file (another root or path,
+  a page that is no whole number from 1, an offset outside 0 to 1) opens the PDF at its start; a
+  page beyond the page count opens the top of the last page (`clampPdfPosition`).
+- **Moved or renamed:** the position is not carried along; the PDF opens at its start. Two positions
+  after a sync conflict are not merged.
 
 ### Keys
 
@@ -122,6 +149,7 @@ outline extend it:
 
 - `document`: the `PDFDocumentProxy` (page count, outline, pages);
 - `page`: the 1-based page at the top of the view, kept while the tab is hidden;
+- `position`: the [reading position](#reading-position) to show when the viewer mounts;
 - `viewer()`: while the tab is shown, a `PdfViewerHandle` with `page` and `goToPage(n)` (clamped to
   the document); `null` while it is hidden. The navigation of the header and the keys use it.
 
@@ -224,13 +252,17 @@ PDF) with the system font of the same name (`useSystemFonts`), so such a page lo
 - `core/pdf/pdfjs.spec.ts` (with `fixtures/vault/assets/doc.pdf` and `fixtures/pdf/protected.pdf`,
   see `fixtures/pdf/README.md`): the loader, the options against the constants of PDF.js, the lazy
   style bundle.
-- `core/pdf/pdf.service.spec.ts`: reading through the core, the platform check.
+- `core/pdf/pdf.service.spec.ts`: reading through the core, the platform check, reading and
+  writing the position (key, debounce, flush, silent failure, damaged and foreign files).
+- `core/pdf/pdf-position.spec.ts` and `core/workspace/reading-root.spec.ts`: the format, the
+  clamping, the key.
 - `core/tabs/tabs.service.spec.ts` (`openPdf`): loaded before the tab, errors, one tab per path,
   destroyed once on every way a tab closes, not stored.
 - `core/pdf/pdf-links.spec.ts`: the link service on the `PDFLinkService` of PDF.js: the schemes
   that open, the ones that do nothing, no navigation, no attachment, named destinations.
 - `features/pdf/pdf.component.spec.ts`: the viewer options, fit to the width, the handle, unmount,
-  the page navigation, the keys, the focus and the link service.
+  the page navigation, the keys, the focus, the link service and the reading position (restore,
+  no write before or for it, the last page, zoom, flush on close, a tab shown again).
 - `e2e/pdf.e2e.ts` (Chromium and WebKit, demo build): the sample PDF renders both pages with
   selectable text under the policy of `tauri.conf.json` (set as a `<meta>` policy), with no CSP
   violation and no console error; the pages fit the width after a resize; a second open focuses
@@ -242,3 +274,5 @@ PDF) with the system font of the same name (`useSystemFonts`), so such a page lo
 - `core/switcher/switcher.service.spec.ts` and `core/commands/palette.service.spec.ts`: the PDFs in
   the quick switcher.
 - `src-tauri/tests/csp.rs`: the policy.
+- The tests of `reading.rs` (the `.nixe/pdf/` folder next to `.nixe/epub/`) and of `git.rs` (the
+  `.gitignore` entries keep both folders in Git).

@@ -3,6 +3,7 @@ import { signal } from "@angular/core";
 import type { PDFDocumentProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 import { basename } from "../markdown/paths";
+import type { PdfPosition } from "./pdf-position";
 
 /** What the viewer of a PDF tab offers while it is shown; later PBIs extend it (zoom, find, …). */
 export interface PdfViewerHandle {
@@ -23,6 +24,12 @@ export class PdfFile {
   readonly viewer = signal<PdfViewerHandle | null>(null);
   /** The page the viewer showed last: a tab shown again opens there. */
   readonly page = signal(1);
+  /**
+   * The position to show when the viewer mounts (#838): `undefined` until the saved one has been
+   * read, then the saved one (`null`: the start) and from then on the last one in view, so a tab
+   * shown again opens there.
+   */
+  position: PdfPosition | null | undefined = undefined;
   private readonly isDestroyed = signal(false);
   readonly destroyed = this.isDestroyed.asReadonly();
 

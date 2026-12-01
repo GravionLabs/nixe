@@ -393,7 +393,7 @@ async fn download_epub(app: AppHandle, url: String) -> Result<String, String> {
 /// there is none, the file is damaged or no vault is open.
 #[tauri::command]
 fn read_epub_position(state: State<'_, AppState>, key: String) -> Option<String> {
-    reading::read_position(&vault_root_of(&state).ok()?, &key)
+    reading::read_position(&vault_root_of(&state).ok()?, reading::Kind::Epub, &key)
 }
 
 /// Saves the reading position of an EPUB book in `.nixe/epub/` of the open vault.
@@ -403,7 +403,24 @@ fn write_epub_position(
     key: String,
     content: String,
 ) -> Result<(), String> {
-    reading::write_position(&vault_root_of(&state)?, &key, &content)
+    reading::write_position(&vault_root_of(&state)?, reading::Kind::Epub, &key, &content)
+}
+
+/// The saved reading position (JSON text) of a PDF in the open vault (#838); `None` when there is
+/// none, the file is damaged or no vault is open.
+#[tauri::command]
+fn read_pdf_position(state: State<'_, AppState>, key: String) -> Option<String> {
+    reading::read_position(&vault_root_of(&state).ok()?, reading::Kind::Pdf, &key)
+}
+
+/// Saves the reading position of a PDF in `.nixe/pdf/` of the open vault.
+#[tauri::command]
+fn write_pdf_position(
+    state: State<'_, AppState>,
+    key: String,
+    content: String,
+) -> Result<(), String> {
+    reading::write_position(&vault_root_of(&state)?, reading::Kind::Pdf, &key, &content)
 }
 
 #[tauri::command]
@@ -1736,6 +1753,8 @@ pub fn run() {
         download_epub,
         read_epub_position,
         write_epub_position,
+        read_pdf_position,
+        write_pdf_position,
         write_text_file,
         replace_text_file,
         create_file,
@@ -1930,6 +1949,8 @@ pub fn run() {
         download_epub,
         read_epub_position,
         write_epub_position,
+        read_pdf_position,
+        write_pdf_position,
         write_text_file,
         replace_text_file,
         create_file,
