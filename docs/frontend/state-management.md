@@ -212,11 +212,22 @@ an Azure DevOps `.order` file. Reveal expands the folders of the open note and s
 view (`WorkspaceService.revealActive`).
 The button or command only flashes the row for 2 s; the reveal on a tab switch stays quiet.
 
+### Listed folders
+
+The tree lists a folder that holds a note, a book or a base at any depth, and a folder that holds no
+file at all, so a new folder (button, context menu or command `new-folder`) shows at once and after a
+restart; the button and the context menu entry start renaming it. A folder whose files are all left
+out (other file types, or hidden names, see below) is not listed; "Show all files" lists it, and it
+opens without those other file types. Dot files and dot folders do not count and are never listed.
+`node_modules` and `target` are never listed either, and a folder that holds nothing but them is
+left out like one with only unlisted files. A folder with so many entries that the check gives up
+(2000) is listed.
+
 ### Hidden files
 
 The tree leaves out the files whose name matches a glob of `treeHidden` in `settings.json`, in every
 folder, by default `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` (the instruction files of coding
-agents). A folder that holds nothing else is left out too. The list is edited under Settings →
+agents). A folder whose files are all left out is left out too. The list is edited under Settings →
 Appearance & Behavior → Panels → "Files hidden in the file tree", separated by commas; a pattern matches the file name only,
 case-sensitively, and a pattern that is no valid glob is ignored. An empty list hides nothing. Names
 that start with `.` stay hidden in any case.

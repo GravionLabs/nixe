@@ -129,6 +129,16 @@ describe("VaultOpsService", () => {
     expect(backend.createDir).toHaveBeenCalledWith("/v/Untitled 1");
   });
 
+  it("numbers past a folder the tree leaves out (#844)", async () => {
+    // Stands for `list_dir`: a folder of unlisted files comes only when all files are shown.
+    vi.spyOn(backend, "listDir").mockImplementation(async (_dir, filter) =>
+      filter?.showAll
+        ? [{ name: "Untitled", path: "/v/Untitled", isDir: true, hasOrder: false, modified: 0 }]
+        : [],
+    );
+    await expect(ops.createFolder("/v")).resolves.toBe("/v/Untitled 1");
+  });
+
   it("creates a folder with the given name", async () => {
     await expect(ops.createFolder("/v", "Recipes")).resolves.toBe("/v/Recipes");
     expect(backend.createDir).toHaveBeenCalledWith("/v/Recipes");

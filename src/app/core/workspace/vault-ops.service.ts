@@ -215,8 +215,8 @@ export class VaultOpsService {
   }
 
   private async names(dir: string): Promise<string[]> {
-    // Without a filter: a name taken by a hidden file is taken too.
-    const entries = await backend.listDir(dir).catch(() => []);
+    // All files shown: a name taken by a hidden file, or a folder the tree leaves out, is taken too.
+    const entries = await backend.listDir(dir, { hidden: [], showAll: true }).catch(() => []);
     return entries.map((e) => e.name);
   }
 
