@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
 
 import { backend } from "../file/backend";
-import { isPdfPath } from "../pdf/pdf-path";
+import { isPdfPath } from "../markdown/paths";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
 import type { SwitcherEntry, SwitcherMatch } from "./fuzzy";

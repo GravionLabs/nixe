@@ -5,7 +5,7 @@ import type { VaultChange } from "../file/backend";
 import { VAULT_CHANGED_EVENT, backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { SearchService } from "../index/search.service";
-import { isBasePath } from "../markdown/paths";
+import { isBasePath, isPdfPath } from "../markdown/paths";
 import { outlineOf } from "../outline/outline-core";
 import { OutlineService } from "../outline/outline.service";
 import { SettingsService } from "../settings/settings.service";
@@ -248,6 +248,8 @@ export class BookmarksService {
     }
     if (pin) await this.tabs.openPinned(path);
     else await this.tabs.openPreview(path);
+    // A PDF has no headings; on a mobile system the note that was shown stays and must not jump.
+    if (isPdfPath(path)) return;
     const line = headingLine(bookmark.subpath, outlineOf(this.doc.content()));
     if (line !== null) this.doc.pendingLine.set(line);
   }

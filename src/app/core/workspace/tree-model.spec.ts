@@ -70,6 +70,11 @@ describe("defaultPage", () => {
     expect(defaultPage(buildTreeItems([file("A.base"), file("b.md")], false))).toBe("/w/b.md");
     expect(defaultPage(buildTreeItems([file("A.base")], false))).toBeNull();
   });
+
+  it("never picks a book or a PDF", () => {
+    expect(defaultPage(buildTreeItems([file("A.PDF"), file("b.md")], false))).toBe("/w/b.md");
+    expect(defaultPage(buildTreeItems([file("A.pdf"), file("B.epub")], false))).toBeNull();
+  });
 });
 
 describe("conflict copies", () => {

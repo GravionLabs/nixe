@@ -6,9 +6,9 @@ the library gets into the app.
 
 ## The tab
 
-`TabsService.openPdf(path)` opens a PDF as a tab of the main area. In `ng serve` and the demo build,
-`window.__nixeDev.openPdf(path)` calls it (`app.config.ts`), for the e2e tests and the screenshots.
-The [quick switcher](#quick-switcher) opens a PDF; opening from the file tree and links comes later.
+`TabsService.openPdf(path)` opens a PDF as a tab of the main area (the ways to get there:
+[Opening a PDF](#opening-a-pdf)). In `ng serve` and the demo build, `window.__nixeDev.openPdf(path)`
+calls it too (`app.config.ts`), for the e2e tests and the screenshots.
 
 ```text
 openPdf(path) ── mobile? ──> PdfService.openWithSystem (system opener, no tab)
@@ -29,21 +29,6 @@ openPdf(path) ── mobile? ──> PdfService.openWithSystem (system opener, n
   title of the PDF's metadata; the tooltip of the tab shows the path.
 - **Not stored.** The view `pdf` is not one of the `TAB_VIEWS`: the layout of the vault does not keep
   the tab. Like an EPUB tab, it has no history and no *Split right*.
-
-### Quick switcher
-
-The quick switcher lists the PDFs next to the notes (#835), each with its `.pdf` extension and its
-folder, ranked by the same matcher (`core/switcher/fuzzy.ts`) over the file name.
-
-- **Source.** `SwitcherService` takes the files that end in `.pdf` (any case) from the list that
-  resolves wikilinks (`WorkspaceService.vaultFiles()`, command `list_vault_files`), which leaves out
-  gitignored and trashed files. In a workspace it lists every root with the same command, so the
-  entries carry their root and `root:name` narrows them; a root that cannot be listed has no PDFs.
-- **Open.** `PaletteService.run` calls `openPdf`. Enter and Mod+Enter do the same: a PDF has no
-  preview tab and at most one tab, which is opened or focused. On a mobile system the system opener
-  takes the file.
-- **Recent.** PDFs are not added to the recent notes; with an empty query they follow those.
-- Only the quick switcher lists them: `[[` completion and the other note lists stay Markdown only.
 
 ### Who owns what
 
@@ -93,6 +78,47 @@ style bundle `pdf-viewer.css` (`inject: false`) from `src/pdf-viewer.css`, and `
 adds it to the head once, as a same-origin `<link>` (`style-src 'self'`). Its rules sit in the
 cascade layer `pdfjs`, so every unlayered style of the app wins over them: its `:root`
 `color-scheme`, for example, does not override the one of Helix.
+
+## Opening a PDF
+
+A file with the extension `.pdf`, in any case (`isPdfPath` in `core/markdown/paths.ts`), opens the
+PDF tab (#834, #835):
+
+- **Quick switcher:** [below](#quick-switcher).
+- **File tree:** the tree lists PDFs, and folders that hold only PDFs (`BOOK_EXTENSIONS` in
+  `src-tauri/src/tree.rs`). A click, also with Alt, opens the tab; a double click adds nothing.
+- **Links in the viewer and the editor:** a wikilink, `[[Paper.pdf]]`, also with a root prefix
+  (`[[Papers:Paper.pdf]]`) and into a further root, and a Markdown link relative to the note,
+  `[Paper](assets/Paper.pdf)`. An embed `![[Paper.pdf]]` stays a link that opens the tab.
+- **Missing file:** `File not found: <target>`; a wikilink to a missing PDF creates no note.
+- **Everything that opens a vault path:** bases open the file of a row with `openPdf`. Bookmarks,
+  backlinks and outgoing links, script results and every other caller of `openPreview`,
+  `openInNewTab` or `openPinned` are covered by one guard in `TabsService`, so a PDF is never read as
+  text. For the same reason a folder that is opened never shows a PDF as its first page
+  (`defaultPage`).
+
+On a mobile system all of these hand the file to the system app (`openPdf`, above). Unchanged: a link
+to a PDF on the web opens in the system browser, and the `.pdf` badge of a saved link
+([links.md](../links.md)) opens in the system app.
+
+Specs: `features/pdf/pdf-links.spec.ts` (viewer, editor, bases, bookmarks),
+`features/sidebar/sidebar.component.spec.ts`, `core/tabs/tabs.service.spec.ts` and the tests of
+`tree.rs`.
+
+### Quick switcher
+
+The quick switcher lists the PDFs next to the notes (#835), each with its `.pdf` extension and its
+folder, ranked by the same matcher (`core/switcher/fuzzy.ts`) over the file name.
+
+- **Source.** `SwitcherService` takes the files that end in `.pdf` (any case) from the list that
+  resolves wikilinks (`WorkspaceService.vaultFiles()`, command `list_vault_files`), which leaves out
+  gitignored and trashed files. In a workspace it lists every root with the same command, so the
+  entries carry their root and `root:name` narrows them; a root that cannot be listed has no PDFs.
+- **Open.** `PaletteService.run` calls `openPdf`. Enter and Mod+Enter do the same: a PDF has no
+  preview tab and at most one tab, which is opened or focused. On a mobile system the system opener
+  takes the file.
+- **Recent.** PDFs are not added to the recent notes; with an empty query they follow those.
+- Only the quick switcher lists them: `[[` completion and the other note lists stay Markdown only.
 
 ## Loader
 

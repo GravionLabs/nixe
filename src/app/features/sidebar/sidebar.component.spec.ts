@@ -103,6 +103,7 @@ describe("SidebarComponent tree", () => {
     openPreview: vi.fn(),
     openPinned: vi.fn(),
     openEpub: vi.fn(),
+    openPdf: vi.fn(),
     openBase: vi.fn(),
   };
   const doc = { path: signal<string | null>(null), open: vi.fn() };
@@ -234,6 +235,24 @@ describe("SidebarComponent tree", () => {
     sidebar.failed.subscribe(failed);
     tabs.openEpub.mockRejectedValueOnce(new Error("gone"));
     await sidebar.select(book, new MouseEvent("click"));
+    expect(failed).toHaveBeenCalledWith("Error: gone");
+  });
+
+  it("opens a .pdf in the PDF tab, also with Alt, and a double click adds nothing", async () => {
+    const pdf = node("Paper.PDF", "file");
+    await sidebar.select(pdf, new MouseEvent("click"));
+    await sidebar.select(pdf, new MouseEvent("click", { altKey: true }));
+    await sidebar.pin(pdf, new MouseEvent("dblclick"));
+    expect(tabs.openPdf).toHaveBeenCalledTimes(2);
+    expect(tabs.openPdf).toHaveBeenCalledWith("/v/Paper.PDF");
+    expect(tabs.openPreview).not.toHaveBeenCalled();
+    expect(tabs.openInNewTab).not.toHaveBeenCalled();
+    expect(tabs.openPinned).not.toHaveBeenCalled();
+
+    const failed = vi.fn();
+    sidebar.failed.subscribe(failed);
+    tabs.openPdf.mockRejectedValueOnce(new Error("gone"));
+    await sidebar.select(pdf, new MouseEvent("click"));
     expect(failed).toHaveBeenCalledWith("Error: gone");
   });
 

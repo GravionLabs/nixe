@@ -1,5 +1,5 @@
 import type { DirEntry } from "../file/backend";
-import { isBasePath, isMarkdownPath } from "../markdown/paths";
+import { isBasePath, isMarkdownPath, isReaderPath } from "../markdown/paths";
 
 export interface TreeItem {
   /** Display name. */
@@ -98,8 +98,9 @@ export function defaultPage(items: TreeItem[]): string | null {
     const hit = items.find((i) => !i.dirPath && i.filePath?.toLowerCase().endsWith(`/${name}`));
     if (hit) return hit.filePath;
   }
-  // A base opens in its table tab only, never as the text of a page.
-  return items.find((i) => i.filePath && !isBasePath(i.filePath))?.filePath ?? null;
+  // A base, a book and a PDF open in a tab of their own only, never as the text of a page.
+  const isPage = (path: string) => !isBasePath(path) && !isReaderPath(path);
+  return items.find((i) => i.filePath && isPage(i.filePath))?.filePath ?? null;
 }
 
 const COPY_RE = /^(.+) \(conflict \d{4}-\d{2}-\d{2} [^)]+\)(\.[^./\\]*)?$/;
