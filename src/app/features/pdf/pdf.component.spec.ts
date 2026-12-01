@@ -42,6 +42,13 @@ const pdfjs = vi.hoisted(() => {
       return dest === "broken" ? Promise.reject(new Error("no destination")) : Promise.resolve();
     }
   }
+  /** Records what the component sends to the find controller of PDF.js. */
+  class PDFFindController {
+    static last: PDFFindController | null = null;
+    constructor(readonly options: { eventBus: EventBus }) {
+      PDFFindController.last = this;
+    }
+  }
   class PDFViewer {
     static last: PDFViewer | null = null;
     readonly documents: unknown[] = [];
@@ -86,7 +93,14 @@ const pdfjs = vi.hoisted(() => {
       this.pagesCount = (document as { numPages?: number } | null)?.numPages ?? 0;
     }
   }
-  return { EventBus, PDFLinkService, PDFViewer, load: vi.fn(), openUrl: vi.fn() };
+  return {
+    EventBus,
+    PDFFindController,
+    PDFLinkService,
+    PDFViewer,
+    load: vi.fn(),
+    openUrl: vi.fn(),
+  };
 });
 
 vi.mock("../../core/pdf/pdfjs", async (actual) => ({
@@ -130,6 +144,7 @@ describe("PdfComponent", () => {
 
   beforeEach(() => {
     pdfjs.PDFViewer.last = null;
+    pdfjs.PDFFindController.last = null;
     pdfjs.load.mockReset().mockResolvedValue(pdfjs);
     pdfjs.openUrl.mockReset().mockResolvedValue(undefined);
     observed.mockClear();
@@ -647,6 +662,170 @@ describe("PdfComponent", () => {
       fixture.destroy();
 
       expect(links.documents).toEqual([file.document, null]);
+    });
+  });
+  describe("find", () => {
+    /** The events the controller of PDF.js would get on the bus. */
+    function listen() {
+      const found: Record<string, unknown>[] = [];
+      let closed = 0;
+      const bus = viewer().options.eventBus;
+      bus.on("find", (e) => found.push(e));
+      bus.on("findbarclose", () => closed++);
+      return { found, closed: () => closed, bus };
+    }
+    const bar = (el: HTMLElement) => el.querySelector<HTMLElement>(".find-bar");
+    const type = (el: HTMLElement, text: string) => {
+      const input = el.querySelector<HTMLInputElement>(".find-input")!;
+      input.value = text;
+      input.dispatchEvent(new Event("input"));
+    };
+    const key = (el: HTMLElement, init: KeyboardEventInit) =>
+      bar(el)!.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, ...init }));
+
+    it("gives the viewer a find controller and has no bar until it is opened", async () => {
+      const { el } = await render(pdfFile());
+
+      expect(viewer().options["findController"]).toBe(pdfjs.PDFFindController.last);
+      expect(bar(el)).toBeNull();
+    });
+
+    it("opens the bar through the handle, labelled like the one of the viewer", async () => {
+      const file = pdfFile();
+      const { fixture, el } = await render(file);
+
+      file.viewer()!.openFind();
+      await settle(fixture);
+
+      expect(bar(el)?.getAttribute("role")).toBe("search");
+      expect(el.querySelector(".find-input")?.getAttribute("aria-label")).toBe("Find in PDF");
+      expect(el.querySelector('[aria-label="Previous match"]')).not.toBeNull();
+      expect(el.querySelector('[aria-label="Next match"]')).not.toBeNull();
+      expect(el.querySelector('[aria-label="Close find bar"]')).not.toBeNull();
+      expect(document.activeElement).toBe(el.querySelector(".find-input"));
+    });
+
+    it("searches case-insensitively with highlights and steps with Enter, Shift+Enter and the buttons", async () => {
+      const file = pdfFile();
+      const { fixture, el } = await render(file);
+      const { found } = listen();
+      file.viewer()!.openFind();
+      await settle(fixture);
+
+      type(el, "Hello");
+      key(el, { key: "Enter" });
+      key(el, { key: "Enter", shiftKey: true });
+      el.querySelector<HTMLElement>('[aria-label="Next match"]')!.click();
+      el.querySelector<HTMLElement>('[aria-label="Previous match"]')!.click();
+
+      expect(found.slice(-5).map((e) => [e["type"], e["findPrevious"]])).toEqual([
+        ["", false],
+        ["again", false],
+        ["again", true],
+        ["again", false],
+        ["again", true],
+      ]);
+      expect(found.at(-1)).toMatchObject({
+        query: "Hello",
+        caseSensitive: false,
+        highlightAll: true,
+        entireWord: false,
+      });
+    });
+
+    it("toggles the case", async () => {
+      const file = pdfFile();
+      const { fixture, el } = await render(file);
+      const { found } = listen();
+      file.viewer()!.openFind();
+      await settle(fixture);
+      type(el, "a");
+
+      el.querySelector<HTMLElement>('[aria-label="Match case"]')!.click();
+      await settle(fixture);
+
+      expect(found.at(-1)).toMatchObject({ type: "casesensitivitychange", caseSensitive: true });
+      expect(el.querySelector('[aria-label="Match case"]')?.getAttribute("aria-pressed")).toBe(
+        "true",
+      );
+    });
+
+    it("shows the current and the total count, and a count of zero without error", async () => {
+      const file = pdfFile();
+      const { fixture, el } = await render(file);
+      const { bus } = listen();
+      file.viewer()!.openFind();
+      await settle(fixture);
+      const status = () => el.querySelector(".find-count")?.textContent?.trim();
+
+      type(el, "x");
+      bus.dispatch("updatefindmatchescount", { matchesCount: { current: 2, total: 7 } });
+      await settle(fixture);
+      expect(status()).toBe("2 / 7");
+
+      bus.dispatch("updatefindcontrolstate", { state: 1, matchesCount: { current: 0, total: 0 } });
+      await settle(fixture);
+      expect(status()).toBe("No matches");
+      expect(el.querySelector(".error")).toBeNull();
+    });
+
+    it("shows nothing while the search runs and for an empty query", async () => {
+      const file = pdfFile();
+      const { fixture, el } = await render(file);
+      const { bus } = listen();
+      file.viewer()!.openFind();
+      await settle(fixture);
+      const status = () => el.querySelector(".find-count")?.textContent?.trim();
+
+      expect(status()).toBe("");
+      type(el, "x");
+      bus.dispatch("updatefindcontrolstate", { state: 3, matchesCount: { current: 0, total: 0 } });
+      await settle(fixture);
+      expect(status()).toBe("");
+    });
+
+    it("closes with Escape and the button, and tells the controller to remove the highlights", async () => {
+      const file = pdfFile();
+      const { fixture, el } = await render(file);
+      const events = listen();
+      file.viewer()!.openFind();
+      await settle(fixture);
+
+      key(el, { key: "Escape" });
+      await settle(fixture);
+      expect(bar(el)).toBeNull();
+      expect(events.closed()).toBe(1);
+
+      file.viewer()!.openFind();
+      await settle(fixture);
+      el.querySelector<HTMLElement>('[aria-label="Close find bar"]')!.click();
+      await settle(fixture);
+      expect(bar(el)).toBeNull();
+      expect(events.closed()).toBe(2);
+    });
+
+    it("keeps the page keys out of the field", async () => {
+      const file = pdfFile();
+      const { fixture, el } = await render(file);
+      file.viewer()!.openFind();
+      await settle(fixture);
+      const input = el.querySelector<HTMLInputElement>(".find-input")!;
+
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+
+      expect(viewer().currentPageNumber).toBe(1);
+    });
+
+    it("opens with the bar closed when the tab is shown again", async () => {
+      const file = pdfFile();
+      const first = await render(file);
+      file.viewer()!.openFind();
+      await settle(first.fixture);
+      first.fixture.destroy();
+
+      const { el } = await render(file);
+
+      expect(bar(el)).toBeNull();
     });
   });
 });

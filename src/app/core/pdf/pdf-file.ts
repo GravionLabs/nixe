@@ -11,6 +11,8 @@ export interface PdfViewerHandle {
   readonly page: Signal<number>;
   /** Scrolls to the 1-based page `page` (clamped to the document). */
   goToPage(page: number): void;
+  /** Opens the find bar (or focuses it when it is open). */
+  openFind(): void;
   /** Jumps to a destination of the document (a named or an explicit one) through the link service. */
   goToDestination(dest: string | unknown[]): void;
 }

@@ -288,3 +288,47 @@ test("links jump inside the document or open in the system browser; no script, f
   expect(popups).toEqual([]);
   expect(downloads).toEqual([]);
 });
+
+// Find in a PDF (#839).
+test("Mod+F finds text on every page, steps with wrap-around, counts zero without error and closes clean", async ({
+  page,
+}) => {
+  await ready(page);
+  await openPdf(page, PDF);
+  const viewer = page.locator("app-pdf .pdfViewer");
+  await expect(viewer.locator(".page")).toHaveCount(2);
+  await expect(viewer.locator('.page[data-page-number="1"] .textLayer')).toContainText(
+    "The first page",
+  );
+  const count = page.locator("app-pdf .find-count");
+  const input = page.getByRole("textbox", { name: "Find in PDF" });
+
+  await page.keyboard.press("ControlOrMeta+F");
+  await expect(page.getByRole("search")).toBeVisible();
+  await expect(input).toBeFocused();
+
+  // "page of the sample" is on both pages, the second of which has not been drawn yet.
+  await input.fill("page of the sample");
+  await expect(count).toHaveText("1 / 2");
+  await expect(viewer.locator(".textLayer .highlight").first()).toBeVisible();
+  await input.press("Enter");
+  await expect(count).toHaveText("2 / 2");
+  await input.press("Enter");
+  await expect(count).toHaveText("1 / 2");
+  await input.press("Shift+Enter");
+  await expect(count).toHaveText("2 / 2");
+  await page.getByRole("button", { name: "Next match" }).click();
+  await expect(count).toHaveText("1 / 2");
+  await page.getByRole("button", { name: "Previous match" }).click();
+  await expect(count).toHaveText("2 / 2");
+
+  await input.fill("no such words");
+  await expect(count).toHaveText("No matches");
+  await expect(viewer.locator(".textLayer .highlight")).toHaveCount(0);
+
+  await input.fill("PAGE OF THE SAMPLE");
+  await expect(count).toHaveText(/\/ 2$/);
+  await input.press("Escape");
+  await expect(page.getByRole("search")).toHaveCount(0);
+  await expect(viewer.locator(".textLayer .highlight")).toHaveCount(0);
+});
