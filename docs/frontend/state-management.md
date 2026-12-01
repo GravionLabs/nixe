@@ -118,8 +118,16 @@ is watched for external changes; the watcher event goes to every tab showing tha
   `preview` per tab (`TabState`; an older layout reads as pinned). The setting `previewTabs` (Editor, on by
   default) turns it off: a click opens the note in the shown tab as before, nothing is italic and *Keep open*
   does nothing; open tabs stay as they are.
+- Closing several tabs: the tab menu offers *Close*, *Close others* (the chosen tab stays and is
+  shown), *Close to the right* (the chosen tab is shown when the shown one was among the closed) and
+  *Close all*. They act on the pane of that tab (`closeTab`, `closeOthers`, `closeToTheRight`,
+  `closeAll`); *Close all* takes one of two panes with it and leaves one empty tab in the last one.
+  `canClose` hides an entry that has nothing to close. Typed text is written as with *Close*: the
+  editor of the shown tab writes it when it goes, and a hidden tab wrote it when it was left.
 - Commands: `new-tab` (⌘/Ctrl+T), `close-tab` (⌘/Ctrl+W; closes the window when only an empty tab is
-  left), `next-tab` / `previous-tab` (⌃Tab, ⌃⇧Tab), `split-right`, `unsplit`, `focus-other-pane`.
+  left), `close-other-tabs`, `close-tabs-right` and `close-all-tabs` (for the shown tab of the focused
+  pane; they never close the window), `next-tab` / `previous-tab` (⌃Tab, ⌃⇧Tab), `split-right`,
+  `unsplit`, `focus-other-pane`.
   ⌘/Ctrl+click on a link, a tree entry or a backlink opens the note in a new tab.
 - Focus regions: `FocusService` (`core/shell/focus.service.ts`) registers `focus-file-tree` (⌘/Ctrl+Shift+E),
   `focus-note` (⌘/Ctrl+Shift+N) and `focus-panel` (⌘/Ctrl+Shift+I); the shortcuts can be changed like any other.

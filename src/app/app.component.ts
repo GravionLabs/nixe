@@ -775,6 +775,27 @@ export class AppComponent {
         run: () => this.closeTab(),
       },
       {
+        id: "close-other-tabs",
+        group: "File",
+        title: "Close other tabs",
+        when: () => this.tabs.canClose("others"),
+        run: () => void this.tabs.closeOthers(),
+      },
+      {
+        id: "close-tabs-right",
+        group: "File",
+        title: "Close tabs to the right",
+        when: () => this.tabs.canClose("right"),
+        run: () => void this.tabs.closeToTheRight(),
+      },
+      {
+        id: "close-all-tabs",
+        group: "File",
+        title: "Close all tabs",
+        when: () => this.tabs.canClose("all"),
+        run: () => void this.tabs.closeAll(),
+      },
+      {
         id: "next-tab",
         group: "Navigate",
         title: "Next tab",
