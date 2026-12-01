@@ -3,8 +3,9 @@ import { signal } from "@angular/core";
 import type { PDFDocumentProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 import { basename } from "../markdown/paths";
+import { nextPdfZoom } from "./pdf-zoom";
 
-/** What the viewer of a PDF tab offers while it is shown; later PBIs extend it (zoom, find, …). */
+/** What the viewer of a PDF tab offers while it is shown; later PBIs extend it (find, …). */
 export interface PdfViewerHandle {
   /** The 1-based page at the top of the view. */
   readonly page: Signal<number>;
@@ -23,6 +24,10 @@ export class PdfFile {
   readonly viewer = signal<PdfViewerHandle | null>(null);
   /** The page the viewer showed last: a tab shown again opens there. */
   readonly page = signal(1);
+  /** The zoom in percent the user chose, or null for *Fit width*; per tab, not stored. */
+  readonly zoom = signal<number | null>(null);
+  /** The zoom in percent the viewer shows, also when it fits the width. */
+  readonly scale = signal(100);
   private readonly isDestroyed = signal(false);
   readonly destroyed = this.isDestroyed.asReadonly();
 
@@ -31,6 +36,23 @@ export class PdfFile {
     readonly document: PDFDocumentProxy,
   ) {
     this.title = basename(path);
+  }
+
+  zoomIn(): void {
+    this.stepZoom(1);
+  }
+
+  zoomOut(): void {
+    this.stepZoom(-1);
+  }
+
+  fitWidth(): void {
+    this.zoom.set(null);
+  }
+
+  private stepZoom(direction: 1 | -1): void {
+    const next = nextPdfZoom(this.zoom() ?? this.scale(), direction);
+    if (next !== null) this.zoom.set(next);
   }
 
   /** Destroys the document and its worker task; every later call does nothing. */

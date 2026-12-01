@@ -4,3 +4,8 @@
  * style of the app (the `color-scheme` of `:root`, any class of the same name) wins over them.
  */
 @import "pdfjs-dist/legacy/web/pdf_viewer.css" layer(pdfjs);
+
+/* PDF.js draws the selection of a page itself, in a fixed blue: it takes the color of the theme. */
+.pdfViewer .page .canvasWrapper .selection {
+  background: var(--nixe-selection-background);
+}

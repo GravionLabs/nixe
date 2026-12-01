@@ -31,6 +31,9 @@ const pdfjs = vi.hoisted(() => {
     currentScaleValue = "auto";
     currentPageNumber = 1;
     pagesCount = 0;
+    currentScale = 1;
+    readonly updateScale = vi.fn();
+    readonly update = vi.fn();
     constructor(readonly options: Record<string, unknown> & { eventBus: EventBus }) {
       PDFViewer.last = this;
     }
@@ -143,6 +146,132 @@ describe("PdfComponent", () => {
     v.currentScaleValue = "1.2";
     resized();
     expect(v.currentScaleValue).toBe("page-width");
+  });
+
+  async function zoomable(file = pdfFile()) {
+    const rendered = await render(file);
+    const v = viewer();
+    v.pagesCount = 4;
+    v.options.eventBus.dispatch("pagesinit");
+    const button = (name: string) =>
+      rendered.el.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
+    /** What PDF.js reports after it set a scale. */
+    const scaled = async (scale: number) => {
+      v.options.eventBus.dispatch("scalechanging", { scale });
+      await settle(rendered.fixture);
+    };
+    return { ...rendered, file, v, button, scaled };
+  }
+
+  it("shows icon buttons for the zoom with an accessible name, and the percentage", async () => {
+    const { el, scaled } = await zoomable();
+    await scaled(1.3749);
+
+    const buttons = Array.from(el.querySelectorAll(".head .zoom button"));
+    expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Zoom out",
+      "Zoom in",
+      "Fit width",
+    ]);
+    expect(buttons.every((b) => b.querySelector("svg") && b.textContent?.trim() === "")).toBe(true);
+    expect(el.querySelector(".head .level")?.textContent?.trim()).toBe("137%");
+  });
+
+  it("steps the zoom with the buttons; Fit width is the default and shown as pressed", async () => {
+    const { fixture, file, v, button, scaled } = await zoomable();
+    await scaled(1.37);
+    expect(button("Fit width").getAttribute("aria-pressed")).toBe("true");
+
+    button("Zoom in").click();
+    await settle(fixture);
+    expect(file.zoom()).toBe(150);
+    expect(v.currentScaleValue).toBe("1.5");
+    expect(button("Fit width").getAttribute("aria-pressed")).toBe("false");
+
+    button("Zoom out").click();
+    await settle(fixture);
+    expect(v.currentScaleValue).toBe("1.25");
+
+    button("Fit width").click();
+    await settle(fixture);
+    expect(file.zoom()).toBeNull();
+    expect(v.currentScaleValue).toBe("page-width");
+    expect(button("Fit width").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("disables the zoom buttons at the limits", async () => {
+    const { fixture, file, button } = await zoomable();
+
+    file.zoom.set(500);
+    await settle(fixture);
+    expect(button("Zoom in").disabled).toBe(true);
+    expect(button("Zoom out").disabled).toBe(false);
+
+    file.zoom.set(25);
+    await settle(fixture);
+    expect(button("Zoom in").disabled).toBe(false);
+    expect(button("Zoom out").disabled).toBe(true);
+  });
+
+  it("keeps a chosen zoom when the pane is resized", async () => {
+    const { fixture, file, v } = await zoomable();
+    file.zoom.set(150);
+    await settle(fixture);
+
+    resized();
+
+    expect(v.currentScaleValue).toBe("1.5");
+    expect(v.update).toHaveBeenCalled();
+  });
+
+  it("opens a tab shown again with its zoom", async () => {
+    const file = pdfFile();
+    file.zoom.set(200);
+
+    const { v } = await zoomable(file);
+
+    expect(v.currentScaleValue).toBe("2");
+  });
+
+  function wheel(el: HTMLElement, init: WheelEventInit): WheelEvent {
+    const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, ...init });
+    el.querySelector(".viewport")!.dispatchEvent(event);
+    return event;
+  }
+
+  it.each([{ ctrlKey: true }, { metaKey: true }])(
+    "zooms around the pointer with the wheel and %o",
+    async (modifier) => {
+      const { el, file, v } = await zoomable();
+
+      const event = wheel(el, { ...modifier, deltaY: -100, clientX: 40, clientY: 60 });
+
+      expect(event.defaultPrevented).toBe(true);
+      expect(file.zoom()).toBe(110);
+      expect(v.updateScale).toHaveBeenCalledWith({ scaleFactor: 1.1, origin: [40, 60] });
+
+      wheel(el, { ...modifier, deltaY: 100 });
+      expect(file.zoom()).toBe(100);
+    },
+  );
+
+  it("adds up the small deltas of a pinch to one step", async () => {
+    const { el, file } = await zoomable();
+
+    for (let i = 0; i < 3; i++) wheel(el, { ctrlKey: true, deltaY: -10 });
+    expect(file.zoom()).toBeNull();
+    wheel(el, { ctrlKey: true, deltaY: -10 });
+
+    expect(file.zoom()).toBe(110);
+  });
+
+  it("leaves a plain wheel to the scrolling", async () => {
+    const { el, file } = await zoomable();
+
+    const event = wheel(el, { deltaY: -100 });
+
+    expect(event.defaultPrevented).toBe(false);
+    expect(file.zoom()).toBeNull();
   });
 
   it("exposes the current page and goToPage on the tab", async () => {

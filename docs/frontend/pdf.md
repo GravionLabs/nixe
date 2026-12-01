@@ -1,7 +1,7 @@
 # PDF.js
 
 The PDF tab (Feature #752) renders with PDF.js (`pdfjs-dist`, legacy build) under the rules of ADR
-[0013](../adr/0013-pdf-tab-pdfjs-sandbox-and-storage.md). This page describes the tab (#833) and how
+[0013](../adr/0013-pdf-tab-pdfjs-sandbox-and-storage.md). This page describes the tab (#833, zoom #837) and how
 the library gets into the app.
 
 ## The tab
@@ -54,12 +54,52 @@ viewer application) in an absolutely positioned container:
 - the text layer is on (`TextLayerMode.ENABLE`), so text can be selected;
 - the annotation layer and the annotation editor are off (`PDF_VIEWER_OPTIONS`): links come with
   their own PBI; no link service, scripting manager or download manager is given;
-- the scale is `page-width` when the pages are ready and again whenever the container is resized (a
-  `ResizeObserver`: window, split, side panels);
+- the scale is *Fit width* (`page-width`) when the pages are ready and again whenever the container
+  is resized (a `ResizeObserver`: window, split, side panels), unless the user chose a zoom
+  ([Zoom](#zoom));
 - on destroy it sets no document on the viewer (rendering stops) and aborts its listeners.
 
-The header is a single line with the title, in the colors and type of the theme tokens, light and
-dark; the area around the pages is `--h-surface-frame`. The pages keep the colors of the PDF.
+The header is a single line with the title and, at the right, the zoom group, in the colors and type
+of the theme tokens, light and dark; the area around the pages is `--h-surface-frame`. The pages keep
+the colors of the PDF, also in the dark theme (no inversion).
+
+![The PDF tab](../../site/public/screenshots/pdf-reader-light.png)
+
+Everything that is colored comes from tokens, so a theme, a snippet or the accent color restyles an
+open tab at once: the header and the area around the pages (`--h-*`), the scrollbar
+(`scrollbar-color` from `--h-text-muted-color`) and the selected text. PDF.js draws the selection of
+a page itself in a fixed blue; `src/pdf-viewer.css` sets it to `--nixe-selection-background`, like
+the selection in a note.
+
+### Zoom
+
+*Fit width* is the default; the user's zoom belongs to the tab (`PdfFile.zoom`, a percentage, `null`
+for *Fit width*) and is not stored: a new tab, or a tab opened again, fits the width. `PdfFile.scale`
+is the percentage the viewer shows, also while it fits the width (it follows the `scalechanging`
+event of PDF.js).
+
+- **Steps and limits.** Zoom in and out go to the next of the fixed steps of `core/pdf/pdf-zoom.ts`
+  (25, 33, 50, 67, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500 %), counted from the
+  current scale, so the first step after *Fit width* is the neighbour of its value. At the end there
+  is no next step, and the button is disabled; a width fit beyond the limits never makes a zoom in
+  zoom out.
+- **Header.** Icon buttons *Zoom out*, *Zoom in* and *Fit width* with a tooltip and an accessible
+  name, as the buttons of the EPUB reader, and the percentage between the first two. *Fit width* is
+  outlined and `aria-pressed` while it is the zoom; it follows resizes (above).
+- **Commands.** `zoom-in`, `zoom-out` and `zoom-reset` (`core/commands/zoom.commands.ts`, with their
+  shortcuts, the native menu and the palette) change only the active PDF while a PDF tab is active
+  (`TabsService.activePdf`); *Actual size* returns it to *Fit width*. Without one they change the
+  zoom of the notes, as before, and the zoom of the notes never changes while a PDF is zoomed.
+- **Wheel.** Ctrl/Cmd + wheel over the PDF, and a pinch on a trackpad, step the zoom around the
+  pointer (small deltas add up to one step: 40 px). Over a note beside the PDF tab it zooms the
+  PDF while that tab is active (`ViewerComponent.onWheel`).
+- **Place.** A zoom keeps the place at the top of the view (PDF.js scrolls to the location it had);
+  the wheel keeps the point under the pointer.
+- **Status bar.** While a PDF tab is active the zoom item of the status bar shows the percentage of
+  the PDF and its *−*, *+* and the click on the percentage (*Fit width*) change the PDF; else it is
+  the zoom of the notes. `hx-status-zoom` reports a value, not a button: the item has a step of 1
+  and a reset of 0, so `StatusBarComponent.zoomPdf` reads 0 as *Fit width* and a value above or
+  below the current scale as the step in that direction.
 
 ### The handle on `Tab`
 
@@ -69,7 +109,9 @@ outline extend it:
 - `document`: the `PDFDocumentProxy` (page count, outline, pages);
 - `page`: the 1-based page at the top of the view, kept while the tab is hidden;
 - `viewer()`: while the tab is shown, a `PdfViewerHandle` with `page` and `goToPage(n)` (clamped to
-  the document); `null` while it is hidden.
+  the document); `null` while it is hidden;
+- `zoom`, `scale`, `zoomIn()`, `zoomOut()` and `fitWidth()`: the [zoom](#zoom), kept while the tab
+  is hidden.
 
 ### Styles of the viewer
 
@@ -172,11 +214,15 @@ PDF) with the system font of the same name (`useSystemFonts`), so such a page lo
 - `core/pdf/pdf.service.spec.ts`: reading through the core, the platform check.
 - `core/tabs/tabs.service.spec.ts` (`openPdf`): loaded before the tab, errors, one tab per path,
   destroyed once on every way a tab closes, not stored.
-- `features/pdf/pdf.component.spec.ts`: the viewer options, fit to the width, the handle, unmount.
+- `features/pdf/pdf.component.spec.ts`: the viewer options, fit to the width, the handle, unmount,
+  the zoom buttons, the wheel and a resize with a chosen zoom.
+- `core/pdf/pdf-zoom.spec.ts` (the steps), `core/commands/zoom.commands.spec.ts` (the commands with
+  and without an active PDF) and `features/status-bar/status-bar.component.spec.ts` (the zoom item).
 - `e2e/pdf.e2e.ts` (Chromium and WebKit, demo build): the sample PDF renders both pages with
   selectable text under the policy of `tauri.conf.json` (set as a `<meta>` policy), with no CSP
   violation and no console error; the pages fit the width after a resize; a second open focuses
-  the tab.
+  the tab; zoom by command and wheel keeps the place and the zoom of the notes. The picture above
+  is the view `pdf-reader` of `pnpm screenshots`.
 - `core/switcher/switcher.service.spec.ts` and `core/commands/palette.service.spec.ts`: the PDFs in
   the quick switcher.
 - `src-tauri/tests/csp.rs`: the policy.

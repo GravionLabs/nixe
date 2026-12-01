@@ -138,6 +138,16 @@ export const VIEWS = [
     },
   },
   {
+    name: "pdf-reader",
+    run: async (page) => {
+      await ready(page);
+      await page.evaluate(() => window.__nixeDev.openPdf("/demo/Notes/assets/doc.pdf"));
+      // The first page is drawn and has its text layer.
+      await page.locator('app-pdf .page[data-page-number="1"][data-loaded="true"]').waitFor();
+      await page.locator("app-pdf .textLayer").first().waitFor();
+    },
+  },
+  {
     name: "clone",
     run: async (page) => {
       await ready(page);
