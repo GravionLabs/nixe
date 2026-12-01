@@ -11,36 +11,38 @@ working after the first external save. Instead, `watch_file` watches the **paren
 directory** non-recursively and filters events by file name:
 
 ```rust
-let mut debouncer = new_debouncer(Duration::from_millis(250), move |res| {
-    if let Ok(events) = res {
-        if events.iter().any(|e| e.path.file_name() == file_name) {
-            let _ = app.emit(FILE_CHANGED_EVENT, &path);
-        }
+let watch = watcher::watch(&[dir], RecursiveMode::NonRecursive, DELAY, move |paths| {
+    if paths.iter().any(|p| p.file_name() == file_name) {
+        let _ = app.emit(FILE_CHANGED_EVENT, &path);
     }
 });
-debouncer.watcher().watch(&dir, RecursiveMode::NonRecursive)?;
 ```
+
+All watchers go through `watcher.rs`. It uses the events of the OS (`notify`; nothing polls) and
+drops read access: on Linux every open of a file or folder is an event too, and a watcher that
+passes it on reacts to its own reads forever. A batch is delivered once no change arrived for the
+delay, at the latest after four delays.
 
 The 250 ms debounce absorbs editors that emit several filesystem events per save.
 
 ## One watcher at a time
 
-`AppState.watcher` holds a single `Debouncer`. Calling `watch_file` again — which
+`AppState.watcher` holds a single `Watch`. Calling `watch_file` again — which
 happens every time `DocumentService.open()` runs — simply overwrites the `Mutex`'s
-content; the old `Debouncer` is dropped, which stops its `notify` watcher. So only the
+content; the old `Watch` is dropped, which stops its `notify` watcher. So only the
 file currently on screen is ever watched, and switching documents can't leak watchers.
 
 ```mermaid
 sequenceDiagram
     participant FS as File system
     participant Notify as notify (OS events)
-    participant Deb as Debouncer (250ms)
+    participant Deb as watcher.rs (250ms)
     participant Rust as lib.rs
     participant Doc as DocumentService
 
     Note over Doc,Rust: on DocumentService.open(path)
     Doc->>Rust: invoke(watch_file, path)
-    Rust->>Rust: drop old Debouncer, create new one
+    Rust->>Rust: drop old Watch, create new one
     Rust->>Notify: watch(parent dir, NonRecursive)
 
     FS-->>Notify: write/rename events
@@ -67,7 +69,7 @@ next debounced event picks up the final content.
 
 ## Vault-wide watcher
 
-Next to the single-file watcher, `index_start` starts a second debouncer (300 ms) that watches
+Next to the single-file watcher, `index_start` starts a second watch (300 ms) that watches
 the **vault root recursively** (`index/commands.rs`, `watch_vault`). It catches changes of
 other editors and `git pull`. One batch goes through three steps:
 

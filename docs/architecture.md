@@ -25,7 +25,7 @@ flowchart TB
         Commands["#[tauri::command] fns\n(lib.rs)"]
         Menu["Native menu\n(menu.rs)"]
         Tree["Directory listing\n(tree.rs)"]
-        Watcher["notify-debouncer-mini"]
+        Watcher["watcher.rs (notify)"]
     end
 
     DocumentService --> Invoke

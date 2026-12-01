@@ -4,8 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
-use notify_debouncer_mini::{new_debouncer, DebounceEventResult, Debouncer};
+use notify::RecursiveMode;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 mod appearance;
@@ -90,6 +89,7 @@ mod terminal;
 mod test_dir;
 mod tree;
 mod vault;
+mod watcher;
 pub mod workspace;
 mod write;
 
@@ -113,9 +113,9 @@ struct AppState {
     pending_export: Mutex<Option<cli_export::ExportRequest>>,
     /// The process runs only for a `nixe export` into a file: `finish_export` ends it.
     headless_export: std::sync::atomic::AtomicBool,
-    watcher: Mutex<Option<Debouncer<RecommendedWatcher>>>,
+    watcher: Mutex<Option<watcher::Watch>>,
     /// Watches the further roots of the workspace so the file tree follows the disk (#568).
-    roots_watcher: Mutex<Option<Debouncer<RecommendedWatcher>>>,
+    roots_watcher: Mutex<Option<watcher::Watch>>,
     /// Vault root last returned by `find_vault_root`; notes below it may be written.
     vault_root: Mutex<Option<PathBuf>>,
     /// Note last passed to `watch_file` (the open one); it and its siblings may be written.
@@ -1464,22 +1464,20 @@ fn watch_roots(
     }
     let roots: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
     let watched = roots.clone();
-    let mut debouncer = new_debouncer(
+    // A root that is gone is skipped; the others still watch.
+    let existing: Vec<PathBuf> = roots.iter().filter(|r| r.exists()).cloned().collect();
+    let watch = watcher::watch(
+        &existing,
+        RecursiveMode::Recursive,
         Duration::from_millis(250),
-        move |res: DebounceEventResult| {
-            if let Ok(events) = res {
-                if events.iter().any(|e| shows_in_tree(&watched, &e.path)) {
-                    let _ = app.emit(ROOTS_CHANGED_EVENT, ());
-                }
+        move |changed| {
+            if changed.iter().any(|p| shows_in_tree(&watched, p)) {
+                let _ = app.emit(ROOTS_CHANGED_EVENT, ());
             }
         },
     )
     .map_err(|e| e.to_string())?;
-    for root in &roots {
-        // A root that is gone is skipped; the others still watch.
-        let _ = debouncer.watcher().watch(root, RecursiveMode::Recursive);
-    }
-    *state.roots_watcher.lock().unwrap() = Some(debouncer);
+    *state.roots_watcher.lock().unwrap() = Some(watch);
     Ok(())
 }
 
@@ -1494,30 +1492,25 @@ fn watch_file(app: AppHandle, state: State<'_, AppState>, path: String) -> Resul
         .to_path_buf();
     let file_name = target.file_name().map(|n| n.to_os_string());
 
-    let mut debouncer = new_debouncer(
+    let watch = watcher::watch(
+        &[dir],
+        RecursiveMode::NonRecursive,
         Duration::from_millis(250),
-        move |res: DebounceEventResult| {
-            if let Ok(events) = res {
-                if events
-                    .iter()
-                    .any(|e| e.path.file_name().map(|n| n.to_os_string()) == file_name)
-                {
-                    let _ = app.emit(FILE_CHANGED_EVENT, &path);
-                }
+        move |paths| {
+            if paths
+                .iter()
+                .any(|p| p.file_name().map(|n| n.to_os_string()) == file_name)
+            {
+                let _ = app.emit(FILE_CHANGED_EVENT, &path);
             }
         },
     )
     .map_err(|e| e.to_string())?;
 
-    debouncer
-        .watcher()
-        .watch(&dir, RecursiveMode::NonRecursive)
-        .map_err(|e| e.to_string())?;
-
     *state.open_file.lock().unwrap() = dunce::canonicalize(&target).ok();
 
-    // Replacing the old debouncer drops (and stops) the previous watch.
-    *state.watcher.lock().unwrap() = Some(debouncer);
+    // Replacing the old watch drops (and stops) it.
+    *state.watcher.lock().unwrap() = Some(watch);
     Ok(())
 }
 
