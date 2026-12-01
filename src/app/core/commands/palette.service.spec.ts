@@ -41,6 +41,7 @@ describe("PaletteService", () => {
   let palette: PaletteService;
   const docOpen = vi.fn();
   const newTab = vi.fn();
+  const openPdf = vi.fn();
   const scrollToLine = vi.fn();
   const insert = vi.fn();
   const choose = vi.fn();
@@ -94,7 +95,7 @@ describe("PaletteService", () => {
         { provide: WorkspaceService, useValue: { vaultRoot: signal("/v") } },
         { provide: DocumentService, useValue: { open: docOpen, pendingLine } },
         { provide: EditorService, useValue: { editing: () => true, handle: { scrollToLine } } },
-        { provide: TabsService, useValue: { openInNewTab: newTab, openPreview: docOpen } },
+        { provide: TabsService, useValue: { openInNewTab: newTab, openPreview: docOpen, openPdf } },
         { provide: VaultOpsService, useValue: { createNoteForLink: vi.fn() } },
         { provide: SearchService, useValue: { setQuery: searchQuery } },
         { provide: ShellService, useValue: { show } },
@@ -273,6 +274,37 @@ describe("PaletteService", () => {
     palette.open();
     await palette.run(palette.current()!, true);
     expect(newTab).toHaveBeenCalledWith("/v/Alpha.md");
+  });
+
+  it("opens a PDF in its tab, with and without the new-tab modifier (#835)", async () => {
+    search.mockReturnValue({
+      matches: [
+        {
+          entry: { path: "Papers/Doc.PDF", title: "Doc.PDF", aliases: [] },
+          label: "Doc.PDF",
+          isAlias: false,
+          score: 0,
+          positions: [],
+        },
+        {
+          entry: { path: "spec.pdf", title: "spec.pdf", aliases: [], root: "W", rootPath: "/w" },
+          label: "spec.pdf",
+          isAlias: false,
+          score: 0,
+          positions: [],
+        },
+      ],
+      truncated: false,
+    });
+    palette.open();
+    await palette.run(palette.items()[0]);
+    expect(palette.visible()).toBe(false);
+    expect(openPdf).toHaveBeenLastCalledWith("/v/Papers/Doc.PDF");
+    palette.open();
+    await palette.run(palette.items()[1], true);
+    expect(openPdf).toHaveBeenLastCalledWith("/w/spec.pdf");
+    expect(docOpen).not.toHaveBeenCalled();
+    expect(newTab).not.toHaveBeenCalled();
   });
 
   it("wraps the selection and has no current item when nothing matches", () => {

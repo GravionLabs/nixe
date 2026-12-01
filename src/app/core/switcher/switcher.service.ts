@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
 
 import { backend } from "../file/backend";
+import { isPdfPath } from "../markdown/paths";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
 import type { SwitcherEntry, SwitcherMatch } from "./fuzzy";
@@ -9,7 +10,10 @@ import { fileLabel, rank, splitRootFilter } from "./fuzzy";
 const MAX_RECENT = 50;
 const MAX_RESULTS = 50;
 
-/** The notes the palette finds without a prefix: the vault index, the recently opened notes. */
+/**
+ * What the palette finds without a prefix: the notes (vault index) and the PDFs (file list), the
+ * recently opened notes first.
+ */
 @Injectable({ providedIn: "root" })
 export class SwitcherService {
   private readonly workspace = inject(WorkspaceService);
@@ -26,7 +30,7 @@ export class SwitcherService {
       .map((o) => o.rel);
   });
 
-  /** The notes matching `query`, best first, cut to the list length; empty query: recent notes first. */
+  /** The notes and PDFs matching `query`, best first, cut to the list length; empty query: recent notes first. */
   search(query: string): { matches: SwitcherMatch[]; truncated: boolean } {
     // `root:name` narrows the list to the notes of that root (#117).
     const { roots, text } = splitRootFilter(query);
@@ -37,7 +41,7 @@ export class SwitcherService {
     return { matches: ranked.slice(0, MAX_RESULTS), truncated: ranked.length > MAX_RESULTS };
   }
 
-  /** Loads the notes of the vault (or of all roots of the workspace) for the quick switcher. */
+  /** Loads the notes and PDFs of the vault (or of all roots of the workspace). */
   async load(): Promise<void> {
     this.entries.set(await this.loadEntries());
   }
@@ -53,6 +57,11 @@ export class SwitcherService {
   }
 
   private async loadEntries(): Promise<SwitcherEntry[]> {
+    const [notes, pdfs] = await Promise.all([this.loadNotes(), this.loadPdfs()]);
+    return [...notes, ...pdfs];
+  }
+
+  private async loadNotes(): Promise<SwitcherEntry[]> {
     try {
       const roots = this.workspaces.searchRoots();
       if (roots) {
@@ -64,8 +73,27 @@ export class SwitcherService {
     } catch {
       // The index is not ready or unavailable: fall back to the file list without aliases.
     }
-    return (this.workspace.vaultFiles() ?? [])
-      .filter((p) => /\.md$/iu.test(p))
-      .map((path) => ({ path, title: fileLabel(path), aliases: [] }));
+    return fileEntries(this.workspace.vaultFiles() ?? [], (p) => /\.md$/iu.test(p));
   }
+
+  /**
+   * The PDFs of the file lists (`list_vault_files`, without gitignored and trashed files): the one
+   * that resolves wikilinks, or in a workspace one per root. A root that cannot be listed has none.
+   */
+  private async loadPdfs(): Promise<SwitcherEntry[]> {
+    const roots = this.workspaces.searchRoots();
+    if (!roots) return fileEntries(this.workspace.vaultFiles() ?? [], isPdfPath);
+    const perRoot = await Promise.all(
+      roots.map(async ({ path: rootPath, name: root }) => {
+        const files = await backend.listVaultFiles(rootPath).catch(() => []);
+        return fileEntries(files, isPdfPath).map((entry) => ({ ...entry, root, rootPath }));
+      }),
+    );
+    return perRoot.flat();
+  }
+}
+
+/** The files of `paths` that `wanted` takes, as entries without aliases. */
+function fileEntries(paths: readonly string[], wanted: (path: string) => boolean): SwitcherEntry[] {
+  return paths.filter(wanted).map((path) => ({ path, title: fileLabel(path), aliases: [] }));
 }
