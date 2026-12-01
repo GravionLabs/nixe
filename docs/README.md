@@ -31,6 +31,7 @@ links and Mermaid rendering all at once.
 - [bases.md](bases.md) — `.base` files, their embeds and `base` blocks as tables and cards of the notes
 - [agent-scripts.md](agent-scripts.md) — saved agent prompts in the vault: trust and grants, running on a note, output targets, folder triggers ([ADR 0011](adr/0011-agent-scripts-in-nixe.md))
 - [Angular naming](adr/0012-keep-the-role-suffixes-of-angular-classes.md) — role suffixes of components, services and directives
+- [PDF tab](adr/0013-pdf-tab-pdfjs-sandbox-and-storage.md) — PDF.js, what a PDF may do, files through the Rust core, the reading position
 - [adr/](adr/) — architecture decisions
 - [backend/README.md](backend/README.md) — the Rust core (`src-tauri/`)
   - [backend/tauri-commands.md](backend/tauri-commands.md) — the command surface
