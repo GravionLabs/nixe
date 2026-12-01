@@ -43,9 +43,23 @@ fn frame_src_allows_only_blob() {
     );
 }
 
-/// The CSP widened by `frame-src blob:` only: every other directive is as before #485.
+/// ADR 0013: PDF.js loads its CMaps and standard fonts from the app itself; its worker and the
+/// decoder fallbacks are files of the app too, so no script source is added.
 #[test]
-fn csp_directives_are_unchanged_besides_frame_src() {
+fn connect_src_allows_the_app_itself_for_pdfjs() {
+    let config = config();
+    let csp = &config["app"]["security"]["csp"];
+    assert_eq!(csp["connect-src"], "'self' ipc: http://ipc.localhost");
+    assert_eq!(
+        csp["script-src"], "'self'",
+        "PDF.js adds no script source, no 'wasm-unsafe-eval'"
+    );
+}
+
+/// The CSP widened by `frame-src blob:` (#485) and `connect-src 'self'` (#832) only: every other
+/// directive is as before.
+#[test]
+fn csp_directives_are_unchanged_besides_frame_src_and_connect_src() {
     let config = config();
     let csp = config["app"]["security"]["csp"]
         .as_object()
@@ -57,7 +71,7 @@ fn csp_directives_are_unchanged_besides_frame_src() {
         "img-src": "'self' asset: http://asset.localhost https: data: blob:",
         "font-src": "'self' data:",
         "frame-src": "blob:",
-        "connect-src": "ipc: http://ipc.localhost"
+        "connect-src": "'self' ipc: http://ipc.localhost"
     });
     assert_eq!(&serde_json::Value::Object(csp.clone()), &expected);
 }

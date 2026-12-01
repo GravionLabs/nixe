@@ -44,6 +44,7 @@ links and Mermaid rendering all at once.
   - [frontend/bookmarks.md](frontend/bookmarks.md) — bookmarks of notes, headings and searches
   - [frontend/state-management.md](frontend/state-management.md) — signals & navigation
   - [frontend/epub.md](frontend/epub.md) — the EPUB reader tab
+  - [frontend/pdf.md](frontend/pdf.md) — PDF.js: the loader, its bundled files and the CSP
   - [frontend/terminal.md](frontend/terminal.md) — the terminal panel with xterm.js
   - [frontend/demo.md](frontend/demo.md) — the demo build, e2e tests and screenshots
 - [theming.md](theming.md) — themes, CSS snippets and the CSS variables
