@@ -1,6 +1,6 @@
 # ADR 0013: PDF tab: PDF.js, sandbox and storage
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-01
 - Issues: #752 (PBI #830)
 
