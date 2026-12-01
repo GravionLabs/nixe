@@ -720,6 +720,11 @@ export const backend = {
   /** Saves the reading position of a book in `.nixe/epub/` of the vault. */
   writeEpubPosition: (key: string, content: string) =>
     invoke<void>("write_epub_position", { key, content }),
+  /** The saved reading position (JSON text) of a PDF in `.nixe/pdf/` of the vault; null when there is none (#838). */
+  readPdfPosition: (key: string) => invoke<string | null>("read_pdf_position", { key }),
+  /** Saves the reading position of a PDF in `.nixe/pdf/` of the vault. */
+  writePdfPosition: (key: string, content: string) =>
+    invoke<void>("write_pdf_position", { key, content }),
   /** Atomic write; the Rust side only accepts the open note or a note inside the vault. */
   writeTextFile: (path: string, content: string) =>
     invoke<void>("write_text_file", { path, content }),

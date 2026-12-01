@@ -1912,6 +1912,20 @@ mod tests {
     }
 
     #[test]
+    fn the_added_entries_keep_the_reading_positions_in_git() {
+        let (dir, b) = repo_with_commit("gi-reading");
+        gitignore_add(&dir).unwrap();
+        for path in [".nixe/epub/a.epub-0.json", ".nixe/pdf/a.pdf-0.json"] {
+            assert!(!b.repo.is_path_ignored(path).unwrap(), "{path}");
+        }
+        assert!(b
+            .repo
+            .is_path_ignored(".nixe/pdf/.a.pdf-0.json.nixe-tmp")
+            .unwrap());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn gitignore_add_creates_the_file() {
         let (dir, _b) = repo_with_commit("gi-create");
         gitignore_add(&dir).unwrap();

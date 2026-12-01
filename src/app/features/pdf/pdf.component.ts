@@ -13,6 +13,9 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 
 import type { PdfFile, PdfViewerHandle } from "../../core/pdf/pdf-file";
 import { createPdfLinkService } from "../../core/pdf/pdf-links";
+import type { PdfPosition } from "../../core/pdf/pdf-position";
+import { clampPdfPosition, pdfPosition, samePdfPosition } from "../../core/pdf/pdf-position";
+import { PdfService } from "../../core/pdf/pdf.service";
 import type { PdfViewerModule } from "../../core/pdf/pdfjs";
 import {
   PDF_SAFETY,
@@ -68,6 +71,7 @@ const PAGE_KEYS: Readonly<Record<string, (page: number, count: number) => number
 export class PdfComponent implements OnDestroy {
   private readonly tab = inject(CURRENT_TAB);
   private readonly tabs = inject(TabsService);
+  private readonly pdfs = inject(PdfService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** True while this is the shown tab of the focused pane. */
   private readonly active = computed(() => this.tabs.activeTab() === this.tab);
@@ -159,6 +163,12 @@ export class PdfComponent implements OnDestroy {
     }
     // The tab was closed, hidden or given another document while the viewer loaded.
     if (generation !== this.generation || file.destroyed()) return;
+    // The saved position is read once per tab; later mounts show the last position in view.
+    if (file.position === undefined) {
+      const saved = await this.pdfs.position(file.path);
+      if (generation !== this.generation || file.destroyed()) return;
+      file.position = saved;
+    }
     this.error.set(null);
 
     const abort = new AbortController();
@@ -188,12 +198,33 @@ export class PdfComponent implements OnDestroy {
     };
     container.addEventListener("click", stay, { signal: aborted });
     container.addEventListener("auxclick", stay, { signal: aborted });
+    /** The position shown last: null until the restore has been applied, so nothing is written before. */
+    let shown: PdfPosition | null = null;
     eventBus.on(
       "pagesinit",
       () => {
         viewer.currentScaleValue = FIT;
-        // A tab shown again opens at the page it showed last.
-        if (file.page() > 1) viewer.currentPageNumber = file.page();
+        // The saved position, or the one a tab shown again showed last.
+        const target = file.position ? clampPdfPosition(file.position, viewer.pagesCount) : null;
+        if (target) this.show(viewer, container, target);
+        // What the view shows now, which the restore does not write.
+        shown =
+          this.positionInView(viewer, container, viewer.currentPageNumber) ??
+          target ??
+          pdfPosition(1, 0);
+      },
+      { signal: aborted },
+    );
+    // A scroll, a jump, a new zoom or width: the position in view is kept and, once it rests, saved.
+    eventBus.on(
+      "updateviewarea",
+      ({ location }: { location?: { pageNumber?: number } }) => {
+        if (shown === null || !location?.pageNumber) return;
+        const now = this.positionInView(viewer, container, location.pageNumber);
+        if (now === null || samePdfPosition(now, shown)) return;
+        shown = now;
+        file.position = now;
+        this.pdfs.savePosition(file.path, now);
       },
       { signal: aborted },
     );
@@ -222,10 +253,30 @@ export class PdfComponent implements OnDestroy {
     this.mounted = null;
     this.resizes?.disconnect();
     mounted.abort.abort();
+    // The last position in view is written now, not a second later.
+    this.pdfs.flushPosition(mounted.file.path);
     if (mounted.file.viewer() === mounted.handle) mounted.file.viewer.set(null);
     // Stops the rendering and lets go of the pages; the document itself belongs to the tab.
     mounted.viewer.setDocument(null);
     mounted.viewer.linkService.setDocument(null);
+  }
+
+  /** Scrolls the share `offset` of the page `page` above the top of the view. */
+  private show(viewer: PdfViewer, container: HTMLElement, { page, offset }: PdfPosition): void {
+    viewer.currentPageNumber = page;
+    const div = (viewer.getPageView(page - 1) as { div?: HTMLElement } | undefined)?.div;
+    if (div) container.scrollTop = div.offsetTop + offset * div.offsetHeight;
+  }
+
+  /** The page `page` (the first one in view) and the share of it above the top of the view. */
+  private positionInView(
+    viewer: PdfViewer,
+    container: HTMLElement,
+    page: number,
+  ): PdfPosition | null {
+    const div = (viewer.getPageView(page - 1) as { div?: HTMLElement } | undefined)?.div;
+    if (!div || div.offsetHeight <= 0) return null;
+    return pdfPosition(page, (container.scrollTop - div.offsetTop) / div.offsetHeight);
   }
 
   private fit(): void {

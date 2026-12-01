@@ -50,6 +50,20 @@ const pdfjs = vi.hoisted(() => {
       },
     ) {
       PDFViewer.last = this;
+      // jsdom does not scroll: the container keeps what is set.
+      let top = 0;
+      Object.defineProperty(options["container"], "scrollTop", {
+        configurable: true,
+        get: () => top,
+        set: (value: number) => {
+          top = value;
+        },
+      });
+    }
+    /** Pages of 1000 px with a gap of 10 px, as PDF.js lays out the column. */
+    getPageView(index: number): { div: { offsetTop: number; offsetHeight: number } } | undefined {
+      if (index < 0 || index >= this.pagesCount) return undefined;
+      return { div: { offsetTop: index * 1010 + 10, offsetHeight: 1000 } };
     }
     get linkService(): PDFLinkService {
       return this.options.linkService;
@@ -64,6 +78,7 @@ const pdfjs = vi.hoisted(() => {
     }
     setDocument(document: unknown): void {
       this.documents.push(document);
+      this.pagesCount = (document as { numPages?: number } | null)?.numPages ?? 0;
     }
   }
   return { EventBus, PDFLinkService, PDFViewer, load: vi.fn(), openUrl: vi.fn() };
@@ -76,6 +91,8 @@ vi.mock("../../core/pdf/pdfjs", async (actual) => ({
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: pdfjs.openUrl }));
 
 import { PdfFile } from "../../core/pdf/pdf-file";
+import type { PdfPosition } from "../../core/pdf/pdf-position";
+import { PdfService } from "../../core/pdf/pdf.service";
 import type * as PdfjsModule from "../../core/pdf/pdfjs";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import type { Tab } from "../../core/tabs/tabs.service";
@@ -130,6 +147,17 @@ describe("PdfComponent", () => {
   });
 
   const activeTab = signal<Tab | null>(null);
+  /** The reading position of the PDF in the vault, as `PdfService` reads and writes it. */
+  const positions = {
+    position: vi.fn<(path: string) => Promise<PdfPosition | null>>(),
+    savePosition: vi.fn<(path: string, position: PdfPosition) => void>(),
+    flushPosition: vi.fn<(path: string) => void>(),
+  };
+  beforeEach(() => {
+    positions.position.mockReset().mockResolvedValue(null);
+    positions.savePosition.mockReset();
+    positions.flushPosition.mockReset();
+  });
 
   async function render(file: PdfFile | null, { active = true } = {}) {
     const tab = { id: 7, pdf: signal(file) } as unknown as Tab;
@@ -139,6 +167,7 @@ describe("PdfComponent", () => {
       providers: [
         { provide: CURRENT_TAB, useValue: tab },
         { provide: TabsService, useValue: { activeTab } },
+        { provide: PdfService, useValue: positions },
       ],
     });
     // Specs load no style files (`vitest.config.mts`).
@@ -204,14 +233,123 @@ describe("PdfComponent", () => {
     expect(v.currentPageNumber).toBe(1);
   });
 
-  it("opens a tab shown again at the page it showed last", async () => {
-    const file = pdfFile();
-    file.page.set(3);
-    await render(file);
+  describe("reading position", () => {
+    const container = () => viewer().options["container"] as HTMLElement;
+    const scrollTo = (top: number, pageNumber: number) => {
+      container().scrollTop = top;
+      viewer().options.eventBus.dispatch("updateviewarea", { location: { pageNumber } });
+    };
 
-    viewer().options.eventBus.dispatch("pagesinit");
+    it("opens the saved page and place, read by the path of the tab", async () => {
+      positions.position.mockResolvedValue({ page: 3, offset: 0.25 });
+      const file = pdfFile();
+      await render(file);
 
-    expect(viewer().currentPageNumber).toBe(3);
+      viewer().options.eventBus.dispatch("pagesinit");
+
+      expect(positions.position).toHaveBeenCalledWith("/v/Papers/doc.pdf");
+      expect(viewer().currentPageNumber).toBe(3);
+      expect(file.page()).toBe(3);
+      expect(container().scrollTop).toBe(2 * 1010 + 10 + 250);
+    });
+
+    it("opens at the start without a saved position", async () => {
+      await render(pdfFile());
+
+      viewer().options.eventBus.dispatch("pagesinit");
+
+      expect(viewer().currentPageNumber).toBe(1);
+      expect(container().scrollTop).toBe(0);
+    });
+
+    it("opens a page beyond the page count at the last page", async () => {
+      positions.position.mockResolvedValue({ page: 9, offset: 0.5 });
+      await render(pdfFile());
+
+      viewer().options.eventBus.dispatch("pagesinit");
+
+      expect(viewer().currentPageNumber).toBe(4);
+      expect(container().scrollTop).toBe(3 * 1010 + 10);
+    });
+
+    it("writes nothing for the restore, only for a new position in view", async () => {
+      positions.position.mockResolvedValue({ page: 2, offset: 0.5 });
+      const file = pdfFile();
+      await render(file);
+      const bus = viewer().options.eventBus;
+
+      // Before the restore, a view update writes nothing.
+      scrollTo(0, 1);
+      bus.dispatch("pagesinit");
+      bus.dispatch("updateviewarea", { location: { pageNumber: 2 } });
+      expect(positions.savePosition).not.toHaveBeenCalled();
+
+      scrollTo(2 * 1010 + 10 + 100, 3);
+      expect(positions.savePosition).toHaveBeenCalledExactlyOnceWith("/v/Papers/doc.pdf", {
+        page: 3,
+        offset: 0.1,
+      });
+      expect(file.position).toEqual({ page: 3, offset: 0.1 });
+      scrollTo(2 * 1010 + 10 + 100, 3);
+      expect(positions.savePosition).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the share of the page, not pixels, when the zoom or the width changes", async () => {
+      await render(pdfFile());
+      const v = viewer();
+      v.options.eventBus.dispatch("pagesinit");
+      scrollTo(1010 + 10 + 400, 2);
+
+      // The pages are twice as tall; PDF.js keeps the place in view.
+      v.getPageView = (index: number) =>
+        index < 4 ? { div: { offsetTop: index * 2020 + 20, offsetHeight: 2000 } } : undefined;
+      scrollTo(2020 + 20 + 800, 2);
+
+      expect(positions.savePosition).toHaveBeenCalledTimes(1);
+      expect(positions.savePosition).toHaveBeenLastCalledWith("/v/Papers/doc.pdf", {
+        page: 2,
+        offset: 0.4,
+      });
+    });
+
+    it("flushes the position when the tab closes or is hidden", async () => {
+      const { fixture } = await render(pdfFile());
+
+      fixture.destroy();
+
+      expect(positions.flushPosition).toHaveBeenCalledWith("/v/Papers/doc.pdf");
+    });
+
+    it("opens a tab shown again at the last position in view without reading the file again", async () => {
+      positions.position.mockResolvedValue({ page: 2, offset: 0 });
+      const file = pdfFile();
+      const first = await render(file);
+      viewer().options.eventBus.dispatch("pagesinit");
+      scrollTo(2 * 1010 + 10 + 500, 3);
+      first.fixture.destroy();
+
+      await render(file);
+      viewer().options.eventBus.dispatch("pagesinit");
+
+      expect(positions.position).toHaveBeenCalledTimes(1);
+      expect(viewer().currentPageNumber).toBe(3);
+      expect(container().scrollTop).toBe(2 * 1010 + 10 + 500);
+      expect(positions.savePosition).toHaveBeenCalledTimes(1);
+    });
+
+    it("builds no viewer when the tab closes while the position is read", async () => {
+      let read!: (position: PdfPosition | null) => void;
+      positions.position.mockReturnValue(new Promise((resolve) => (read = resolve)));
+      const file = pdfFile();
+      const { fixture } = await render(file);
+
+      fixture.destroy();
+      read({ page: 2, offset: 0 });
+      await new Promise((resolve) => setTimeout(resolve));
+
+      expect(pdfjs.PDFViewer.last).toBeNull();
+      expect(file.position).toBeUndefined();
+    });
   });
 
   it("lets go of the viewer when the tab is hidden; the document stays with the tab", async () => {
