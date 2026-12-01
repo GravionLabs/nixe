@@ -14,6 +14,18 @@ import {
 } from "./settings-core";
 
 describe("sanitizeSettings", () => {
+  it("keeps the folder trigger settings, the runs per day clamped to 1 to 96 (#794)", () => {
+    const read = (raw: object) => {
+      const s = sanitizeSettings(raw);
+      return [s.scriptTriggersEnabled, s.scriptTriggerRunsPerDay];
+    };
+    expect(read({})).toEqual([true, 24]);
+    expect(read({ scriptTriggersEnabled: false, scriptTriggerRunsPerDay: 8 })).toEqual([false, 8]);
+    expect(read({ scriptTriggerRunsPerDay: 0 })).toEqual([true, 1]);
+    expect(read({ scriptTriggerRunsPerDay: 1000 })).toEqual([true, 96]);
+    expect(read({ scriptTriggersEnabled: "no", scriptTriggerRunsPerDay: "5" })).toEqual([true, 24]);
+  });
+
   it("gives defaults for anything that is not an object", () => {
     for (const raw of [null, undefined, 3, "x", [1]])
       expect(sanitizeSettings(raw)).toEqual(DEFAULT_SETTINGS);

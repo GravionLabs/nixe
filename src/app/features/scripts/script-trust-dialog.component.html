@@ -51,6 +51,20 @@
       </fieldset>
     }
 
+    @if (triggers) {
+      <hx-message severity="warn" class="trigger">
+        This script has a folder trigger. After you trust it, it runs without a user action when
+        files arrive in
+        @for (folder of script.watch; track $index) {
+          <code>{{ folder }}</code
+          >{{ $last ? "" : ", " }}
+        }
+        while Nixe is open. Triggered runs get only <code>Read</code>, <code>Grep</code>,
+        <code>Glob</code>, <code>Edit</code> and <code>Write</code>, as far as the script lists
+        them: grants do not apply. They write to a review branch, never into your notes.
+      </hx-message>
+    }
+
     <hx-message severity="warn" class="warning">
       A script you start writes directly into your vault; take changes back in the Git changes.
       <code>Edit</code> and <code>Write</code> are not limited to the vault: the script, or text in

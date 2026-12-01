@@ -69,6 +69,11 @@ export function createNixeDemo(): NixeDemo {
     ),
     files: {},
   });
+  // `links.colors` of `.nixe/config.json`, in memory (#681).
+  const linkColors = new Map<string, string>([
+    ["Reading", "blue"],
+    ["Recipes", "orange"],
+  ]);
 
   backend.fixed({
     take_pending_file: null,
@@ -102,8 +107,14 @@ export function createNixeDemo(): NixeDemo {
 
   backend.answer({
     scripts_list: () => scripts.list(),
-    script_trust: (a) => scripts.trust(strings(a, "grants")),
-    script_run: () => scripts.run(),
+    script_trust: (a) => {
+      const file = str(a, "file");
+      if (scripts.trust(file, strings(a, "grants"), a?.["trigger"] === true))
+        queueMicrotask(() => backend.emit("script-trigger", { script: file, state: "offered" }));
+    },
+    script_run: (a) => scripts.run(str(a, "file")),
+    script_trigger_offered: () => scripts.offered(),
+    script_trigger_run_offered: (a) => scripts.runOffered(str(a, "script"), str(a, "file")),
     script_stop: () => false,
     // The browser has no log file; the line goes to the console (`info`, so the forward of
     // console.error and console.warn does not see it again).
@@ -184,6 +195,13 @@ export function createNixeDemo(): NixeDemo {
         (a?.["sort"] as BaseSort | null | undefined) ?? null,
       ),
     link_reader_notes: () => vault.linkReaderNotes(),
+    link_colors: () => Object.fromEntries(linkColors),
+    set_link_color: (a) => {
+      const [collection, color] = [str(a, "collection"), strOrNull(a, "color")];
+      if (color === null) linkColors.delete(collection);
+      else linkColors.set(collection, color);
+      return Object.fromEntries(linkColors);
+    },
     // The demo has no application of the system: the opener stub records the file.
     open_link_archive: (a) => {
       const note = str(a, "note");

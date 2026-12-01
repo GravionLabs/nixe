@@ -64,6 +64,14 @@
             <dt>Trigger</dt>
             <dd class="triggers">{{ row.triggers }}</dd>
           }
+          @if (row.folderTrigger; as trigger) {
+            <dt>Folder trigger</dt>
+            <dd class="folder-trigger" [attr.data-state]="trigger.state">{{ trigger.text }}</dd>
+          }
+          @if (row.lastRun; as last) {
+            <dt>Last run</dt>
+            <dd class="last-run" [class.reason]="last.failed">{{ last.text }}</dd>
+          }
           <dt>Trust</dt>
           <dd class="trust">{{ row.trust }}</dd>
         </dl>
@@ -96,6 +104,21 @@
           >
             Edit
           </button>
+          @if (row.lastRun?.branch; as branch) {
+            <button
+              hx-button
+              type="button"
+              class="review"
+              variant="text"
+              severity="secondary"
+              size="small"
+              [attr.aria-label]="'Review the changes of ' + row.name"
+              [hx-tooltip]="branch"
+              (click)="triggers.openReview(branch)"
+            >
+              Review changes
+            </button>
+          }
         </div>
       </li>
     }

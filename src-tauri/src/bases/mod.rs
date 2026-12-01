@@ -1,6 +1,7 @@
-//! Bases: a `.base` file shows the notes of the vault as a table or as cards (`cards`). The file is parsed (`parse`) and
+//! Bases: a `.base` file shows the files of the vault as a table or as cards (`cards`). The file is parsed (`parse`) and
 //! its view is answered from the vault index; the frontend only renders the result. The rows are
-//! the notes that match the filters (`filter`, `expr`, `eval`) of the base and of the view. The
+//! the files, notes and others, that match the filters (`filter`, `expr`, `eval`) of the base and
+//! of the view; hidden files are none. The
 //! `formulas` of the base (`formula`) are columns and values in filters and other formulas. Dates
 //! and durations are in `date`; the current time is given to the query. `arrange` sorts, groups
 //! and cuts the rows as the view says.
@@ -63,8 +64,10 @@ pub struct BaseCell {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct BaseRow {
-    /// Vault-relative path of the note.
+    /// Vault-relative path of the file.
     pub path: String,
+    /// The file is an indexed note; the cells of any other file are read-only.
+    pub note: bool,
     /// One cell per column, in their order.
     pub cells: Vec<BaseCell>,
     /// The cover image of the card; `None` in a table and without an image that can be shown.
@@ -222,10 +225,20 @@ fn typed(kind: &str, value: Value) -> BaseCell {
     }
 }
 
+/// What the `file.name` column shows: the name of a note without its extension, the whole name of
+/// any other file, so that `Library.base` and `Library.md` can be told apart.
+fn shown_name(file: &NoteFile) -> String {
+    if file.note {
+        return file.title.clone();
+    }
+    let path = file.path.as_str();
+    path.rsplit_once('/').map_or(path, |(_, name)| name).into()
+}
+
 /// `room` is what is left of `MAX_FORMULA_CELLS`.
 fn cell(context: &Context, source: &Source, room: &mut usize) -> BaseCell {
     match source {
-        Source::FileName => typed("text", Value::String(context.note.title.clone())),
+        Source::FileName => typed("text", Value::String(shown_name(context.note))),
         Source::File(field) => value_cell(context.field(*field)),
         Source::Note(name) => context
             .property(name)
@@ -361,7 +374,7 @@ impl Key {
         room: &mut usize,
     ) -> Result<eval::Value, String> {
         Ok(match &self.source {
-            Source::FileName => eval::Value::Text(context.note.title.clone()),
+            Source::FileName => eval::Value::Text(shown_name(context.note)),
             Source::File(field) => context.field(*field),
             Source::Note(name) => context
                 .property(name)
@@ -594,6 +607,7 @@ pub fn query(
                 .and_then(|cards| cards.cover(&context, &resolver, &index.files));
             BaseRow {
                 path: m.note.path.clone(),
+                note: m.note.note,
                 cells,
                 cover,
             }

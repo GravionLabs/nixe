@@ -393,8 +393,9 @@ fn read_text_file(path: String) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// Atomically writes a note. The backend decides what may be written: a Markdown file below the
-/// vault root, or one in the folder of the open note. The caller cannot name the root.
+/// Atomically writes a note or a base. The backend decides what may be written: a Markdown or
+/// `.base` file below the vault root, or a Markdown file in the folder of the open note. The
+/// caller cannot name the root.
 #[tauri::command]
 fn write_text_file(
     state: State<'_, AppState>,
@@ -403,7 +404,7 @@ fn write_text_file(
 ) -> Result<(), String> {
     let vault = state.vault_root.lock().unwrap().clone();
     let open = state.open_file.lock().unwrap().clone();
-    let root = write::write_root(vault.as_deref(), open.as_deref(), Path::new(&path))?;
+    let root = write::editor_write_root(vault.as_deref(), open.as_deref(), Path::new(&path))?;
     write::write_text_file(&root, Path::new(&path), &content)
 }
 
@@ -417,7 +418,7 @@ fn replace_text_file(
 ) -> Result<(), String> {
     let vault = state.vault_root.lock().unwrap().clone();
     let open = state.open_file.lock().unwrap().clone();
-    let root = write::write_root(vault.as_deref(), open.as_deref(), Path::new(&path))?;
+    let root = write::editor_write_root(vault.as_deref(), open.as_deref(), Path::new(&path))?;
     write::replace_text_file(&root, Path::new(&path), &expected, &content)
 }
 
@@ -1031,7 +1032,15 @@ fn trash_path(
         &root,
         "delete",
         fallback.as_ref(),
-        || fileops::trash_path(&root, Path::new(&path)).map(|p| path_to_string(&p)),
+        || {
+            let trashed = fileops::trash_path(&root, Path::new(&path))?;
+            // The colors of a deleted collection go (#681). The folder is in the trash already:
+            // a file that cannot be written must not look like a failed delete.
+            if let Err(e) = vault::config::forget_link_colors(&root, &rel) {
+                log::warn!("the collection colors of {rel} stayed: {e}");
+            }
+            Ok(path_to_string(&trashed))
+        },
         |_| ("delete", format!("delete: {rel}")),
     )
 }
@@ -1802,6 +1811,14 @@ pub fn run() {
         links::manage::move_link_archive,
         #[cfg(desktop)]
         links::manage::trash_link_archive,
+        #[cfg(desktop)]
+        links::collections::link_colors,
+        #[cfg(desktop)]
+        links::collections::set_link_color,
+        #[cfg(desktop)]
+        links::collections::collection_contents,
+        #[cfg(desktop)]
+        links::collections::dissolve_collection,
         index::commands::search_notes,
         index::commands::workspace_index,
         index::commands::search_workspace,
@@ -1981,6 +1998,14 @@ pub fn run() {
         links::manage::move_link_archive,
         #[cfg(desktop)]
         links::manage::trash_link_archive,
+        #[cfg(desktop)]
+        links::collections::link_colors,
+        #[cfg(desktop)]
+        links::collections::set_link_color,
+        #[cfg(desktop)]
+        links::collections::collection_contents,
+        #[cfg(desktop)]
+        links::collections::dissolve_collection,
         index::commands::search_notes,
         index::commands::workspace_index,
         index::commands::search_workspace,

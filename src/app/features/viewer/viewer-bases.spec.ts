@@ -34,6 +34,7 @@ import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
 import { BaseCellComponent } from "../bases/base-cell.component";
+import { BaseSourceComponent } from "../bases/base-source.component";
 import { BaseComponent } from "../bases/base.component";
 import { ViewerComponent } from "./viewer.component";
 
@@ -58,6 +59,7 @@ const answer = (title: string): BaseResult => ({
   rows: [
     {
       path: `${title}.md`,
+      note: true,
       cover: null,
       cells: [
         { type: "text", value: title },
@@ -150,6 +152,7 @@ function render(
   for (const [component, name] of [
     [BaseComponent, "base"],
     [BaseCellComponent, "base-cell"],
+    [BaseSourceComponent, "base-source"],
   ] as const) {
     TestBed.overrideComponent(component, {
       set: {

@@ -36,7 +36,22 @@ hx-list {
   z-index: 1;
 }
 
-/* The color of a collection; every one has the default color. */
+/* The heading of the collections with the button for a new one. */
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--h-space-2);
+  padding-inline-end: var(--h-space-2);
+}
+
+/* Where a dragged link would go. */
+.drop-target {
+  background: var(--h-highlight-background);
+  color: var(--h-highlight-color);
+}
+
+/* The color of a collection; this is the default one, a stored one is set on the element. */
 .color {
   width: var(--h-space-2);
   height: var(--h-space-2);

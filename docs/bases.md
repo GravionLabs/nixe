@@ -1,15 +1,63 @@
 # Bases
 
-A `.base` file shows the notes of the vault as a table or as [cards](#cards). The format is the one of
-[Obsidian Bases](https://obsidian.md/help/bases/syntax); Nixe supports a first part of it and never
-writes a `.base` file. The table [edits](#editing-cells) the properties of the notes. A note can
-[show a base](#bases-in-notes) of its own or [embed](#embedding-a-base-file) a `.base` file.
+A `.base` file shows the files of the vault, notes and attachments, as a table or as [cards](#cards). The format is the one of
+[Obsidian Bases](https://obsidian.md/help/bases/syntax); Nixe supports a first part of it. The tab of
+a base [edits its YAML](#editing-the-yaml), and the table [edits](#editing-cells) the properties of
+the notes. A note can [show a base](#bases-in-notes) of its own or [embed](#embedding-a-base-file) a
+`.base` file.
 
 ## Opening a base
 
 The file tree lists `.base` files, also in folders that contain nothing else that is listed. A click
-(in the tree or on a bookmark) opens the base in a tab of its own; a second click focuses that tab. The tab is not restored with the
+(in the tree, in the [Bases view](#the-bases-view) or on a bookmark) opens the base in a tab of its own; a second click focuses that tab. The tab is not restored with the
 layout. [Vault health](cli.md) does not count a base as an unused attachment.
+
+## The Bases view
+
+The button **Bases** of the activity bar (and the command *Show bases*) opens a sidebar view that
+lists every `.base` file of the vault by name, with its folder next to it, sorted by name. The list
+follows the vault: a base created, renamed or deleted elsewhere shows up or goes away. A click opens
+the base in its tab; the row of the base in the active tab is marked. The button **+** in the header
+does what the command *New base* does (see [Creating a base](#creating-a-base)); a vault without bases
+shows a hint with that button. Renaming, deleting and reordering are left to the file tree.
+
+## Creating a base
+
+The command *New base* (command palette) creates `Untitled.base` in the folder new notes go to; the
+entry **New base** of the context menu of a folder in the file tree (or of its empty area, for the
+vault root) creates it in that folder. A taken name gets a number (`Untitled 1.base`); nothing is
+overwritten. The new base holds one table view that shows the file name, as Obsidian's *Create new
+base*, and opens in its tab, where the button **YAML** [edits it](#editing-the-yaml).
+
+## Editing the YAML
+
+The button **YAML** in the header of the tab (and the command *Toggle YAML of the base*) switches
+between the view and the YAML of the file in a plain editor; a second press shows the view again,
+which then reads the YAML as it was typed. The button keeps its name *Edit the YAML of the base* in
+both states; it is shown as pressed while the YAML is open. There is no completion and no validation
+while typing.
+
+Saving works as for a note:
+
+- The text is written a second after typing stops, on Mod+S, when the editor loses the focus, when
+  the view is shown again, when the tab closes and when the window closes. The tab title marks
+  unsaved edits.
+- A write replaces the file only while it still holds the text that was read or written last
+  (`replace_text_file`), so a change made elsewhere is never overwritten. The tab then says that the
+  base changed on disk: *Reload* takes the version on disk and drops the edits, *Keep mine* writes the
+  edits over it. While nothing is typed, a change on disk is taken over into the editor. A tab that
+  closes or is left during such a conflict, also one that a write still under way runs into, writes
+  the edits to a copy next to the file (`Books (unsaved copy …).base`), and the app says where. Back
+  in the tab, the editor holds the version on disk without a conflict, the message with the path of
+  the copy stays, and new edits are saved again.
+- Invalid YAML is saved as typed; the view shows its [error](#errors).
+- A failed write is shown in the tab and written to the log; the text stays in the editor and is
+  written by the next save. A write that fails as the tab closes is shown by the app, which stays.
+- The typed text belongs to the tab: switching between the YAML and the view, or to another tab,
+  loses nothing.
+
+Only a `.base` file inside the open vault is written; a file that is not valid UTF-8 is not opened in
+the editor. A base in a note (a block or an embed) has no YAML editor: a block is edited in the note.
 
 ## Bases in notes
 
@@ -87,12 +135,17 @@ embed of a `.base` file, as a widget with the base:
 
 The tab shows one view at a time, at first the first view of type `table`, without one the first
 view. A view has one row (or [card](#cards)) per
-indexed note that matches the [filters](#filters), sorted by path unless the view
-[sorts](#sorting) them. The columns are the entries of the view's `order`:
+file of the vault that matches the [filters](#filters), sorted by path unless the view
+[sorts](#sorting) them. As in Obsidian, these are all files, not only the notes: attachments (images,
+PDFs, …) and `.base` files are rows too, so a base without filters shows every file and
+`file.ext == "base"` finds the bases. Hidden files (a name or a folder that starts with `.`), the
+folders `.obsidian`, `.git` and `.trash` and files that a `.gitignore` excludes are never rows. A
+file that is no note has its [`file.` fields](#file-fields) and nothing else: no note properties,
+tags or links, and its cells are read-only. The columns are the entries of the view's `order`:
 
 | Entry | Column |
 | --- | --- |
-| `file.name` | The name of the note without its extension; a click opens the note |
+| `file.name` | The name of the note without its extension, of any other file with it (`photo.png`); a click opens the file as the file tree does: a note as a preview, a book in the reader, a base in its tab, any other file in the app of the system |
 | every other [`file.` field](#file-fields) | The value of the field; dates in local time as `YYYY-MM-DD hh:mm:ss`, lists separated by commas, `file.properties` as `key: value` items |
 | `status`, `note.status`, `note["status"]` | The note property `status` (the name ignores case) |
 | `formula.total`, `formula["total"]` | The value of the [formula](#formulas) `total`. A `true` or `false` shows as a checkbox, a [date](#dates-and-durations) as `YYYY-MM-DD`, with ` hh:mm:ss` when it has a time, a duration in words (`1 day 2 hours`), a [link](#links) can be clicked, an error shows in the cell |
@@ -188,7 +241,7 @@ to the tab: switching the view drops it, and nothing is written to the file.
 ## Editing cells
 
 In a table (in the tab of a `.base` file and in the [live preview](#in-the-live-preview)), a cell
-of a note property is edited in place and written into the frontmatter of the note of its row. `file.` fields and formulas are read-only, and so are [cards](#cards).
+of a note property is edited in place and written into the frontmatter of the note of its row. `file.` fields and formulas are read-only, and so are [cards](#cards) and every cell of a file that is no note.
 
 A click on a cell shows its input; a checkbox is switched at once. Enter or leaving the cell takes
 the value, Escape drops it.
@@ -230,12 +283,12 @@ Renaming or deleting properties and creating notes from a base are not supported
 
 ## Cards
 
-A view of `type: cards` shows one card per note: the cover image, the name of the note and below it
+A view of `type: cards` shows one card per file: the cover image, the name of the file and below it
 every other entry of `order` with its header and value, written as in a [table cell](#what-is-shown).
 [Filters](#filters), `sort`, `groupBy`, `groupOrder` and `limit` apply as in a table; a group has its
 heading above its cards. Cards have no headers to click, so only the saved sort applies.
 
-A click on a card opens the note, a click on a link in a value opens its target. The cards fill the
+A click on a card opens its file as a click on its name in a table does, a click on a link in a value opens its target. The cards fill the
 width of the tab in columns; in a pane narrower than a card there is one column as wide as the pane.
 
 ```yaml
@@ -386,11 +439,11 @@ as an entry of `order`, `sort` or `groupBy`; put it into a [formula](#formulas) 
 | `file.ext` | The extension without the dot (`md`) |
 | `file.size` | The size in bytes |
 | `file.ctime`, `file.mtime` | When the file was created and last changed. Where the file system records no creation time, `ctime` is the change time; a save that replaces the file can renew it |
-| `file.tags` | The tags of the text and the frontmatter, without `#` |
+| `file.tags` | The tags of the text and the frontmatter, without `#`; none for a file that is no note |
 | `file.links` | The targets of the wikilinks and Markdown links: the path of the file, else the target as written |
 | `file.embeds` | The same for embeds (`![[…]]`) |
-| `file.backlinks` | The paths of the other notes that link to or embed this one |
-| `file.properties` | The frontmatter properties |
+| `file.backlinks` | The paths of the other notes that link to or embed this file, also for a file that is no note |
+| `file.properties` | The frontmatter properties; none for a file that is no note |
 
 Links inside frontmatter values are not indexed and count in none of these.
 
@@ -552,8 +605,9 @@ In filters and formulas, other functions (the list functions `filter`, `map` and
 `html`, `image`, `icon`, `random`, object functions), regular expressions and other fields of values
 are not supported: they are [errors](#errors).
 
-Other keys are ignored. Other view types, changing the definition in the tab and the CLI and MCP
-are not supported. [Editing](#editing-cells) is limited to the cells of a table.
+Other keys are ignored. Other view types, a form that changes the definition (only its
+[YAML](#editing-the-yaml) is edited) and the CLI and MCP are not supported. [Editing](#editing-cells)
+of values is limited to the cells of a table.
 
 ## Errors
 
@@ -583,9 +637,18 @@ file `this` stands for. The Markdown renderer turns a `base` fence into a placeh
 (`core/markdown/plugins/base-fence.plugin.ts`, for an embed `embed.plugin.ts`); the reading view puts a base component in its place
 (`features/bases/base-blocks.ts`) and destroys it before the note is rendered again (the live preview
 destroys it with its widget). The Rust core (`src-tauri/src/bases/`) parses the YAML
-and answers the view from the [vault index](architecture.md), sorted, grouped and limited, with the
+and answers the view from the [vault index](architecture.md) (every file is in its `files` table, so
+no other file is read), sorted, grouped and limited, with the
 cover of each card resolved; the frontend only renders the result. Only the answer of the newest query is shown.
 
 An edited cell goes to `NoteEditService` (`core/file/note-edit.service.ts`), which changes the
 frontmatter with `editFrontmatter` in the open editor, or writes the file with
 `replace_text_file`.
+
+The YAML of a base tab lives in the `BaseSourceService` of the tab (`core/editor/base-source.service.ts`,
+one per tab like its document and editor services): it reads the file, saves with the `AutoSaver` and
+`ExternalChangeTracker` of the note editor (`core/editor/editor-core.ts`) and writes with
+`replace_text_file`. `BaseSourceComponent` (`features/bases/base-source.component.ts`) is the
+CodeMirror editor. A vault change makes the tab read the file again (`checkDisk`). The write
+commands accept a `.base` file only below the vault root (`editor_write_root` in
+`src-tauri/src/write.rs`); the other writers (CLI, capture, daily notes) still write notes only.

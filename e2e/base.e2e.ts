@@ -32,6 +32,45 @@ test("a .base file opens as a table of the notes", async ({ page }) => {
   await expect(page.getByRole("tab", { name: "Home", selected: true })).toBeVisible();
 });
 
+// The YAML of a base (#668): the toggle shows it in an editor, typing is saved, the toggle goes back.
+test("the YAML of a base is edited in its tab and saved", async ({ page }) => {
+  const yaml = "views:\n  - type: table\n    name: All\n";
+  await ready(page, {
+    fake: true,
+    script: {
+      ...FAKE_VAULT,
+      list_dir: [entry("Home.md", FAKE_NOTE), entry("Library.base", "/fake/Notes/Library.base")],
+      read_text_file: yaml,
+    },
+  });
+  await page.getByRole("treeitem", { name: "Library.base" }).click();
+  await expect(page.getByRole("table", { name: "Library.base" })).toBeVisible();
+
+  const toggle = page.getByRole("button", { name: "YAML" });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  const editor = page.getByRole("textbox", { name: "YAML of the base" });
+  await expect(editor).toContainText("name: All");
+  await expect(page.getByRole("table", { name: "Library.base" })).toHaveCount(0);
+
+  await takeCalls(page);
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type("filters: x");
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect
+    .poll(async () => (await takeCalls(page, "replace_text_file")).at(-1)?.args)
+    .toMatchObject({
+      path: "/fake/Notes/Library.base",
+      expected: yaml,
+      content: `${yaml}filters: x`,
+    });
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("table", { name: "Library.base" })).toBeVisible();
+});
+
 const note = (name: string, color: string | null) => ({
   path: `${name}.md`,
   cells: [
@@ -124,6 +163,7 @@ test("the live preview shows a base block and an embed as interactive widgets", 
         rows: [
           {
             path: "Home.md",
+            note: true,
             cover: null,
             cells: [
               { type: "text", value: "Home" },
@@ -132,6 +172,7 @@ test("the live preview shows a base block and an embed as interactive widgets", 
           },
           {
             path: "Other.md",
+            note: true,
             cover: null,
             cells: [
               { type: "text", value: "Other" },
@@ -214,4 +255,49 @@ test("the live preview shows a base block and an embed as interactive widgets", 
   // A click on a name opens the note.
   await widgets.first().getByRole("button", { name: "Other", exact: true }).click();
   await expect(page.getByRole("tab", { name: "Other", selected: true })).toBeVisible();
+});
+
+// The Bases view (#670): the activity bar lists every base with its folder; a click opens it, and
+// "New base" creates one (#669) when the vault has none.
+test("the Bases view lists the bases and opens one", async ({ page }) => {
+  await ready(page, {
+    fake: true,
+    script: {
+      ...FAKE_VAULT,
+      list_dir: [entry("Home.md", FAKE_NOTE), entry("Library.base", "/fake/Notes/Library.base")],
+      list_vault_files: ["Home.md", "Library.base", "Projects/Active.base"],
+    },
+  });
+  await page.getByRole("button", { name: "Bases", exact: true }).click();
+  const list = page.getByRole("list", { name: "Bases" });
+  const items = list.getByRole("listitem");
+  await expect(items).toHaveCount(2);
+  await expect(items.nth(0)).toContainText("Active");
+  await expect(items.nth(0)).toContainText("Projects");
+  await expect(items.nth(1)).toContainText("Library");
+
+  await list.getByRole("button", { name: "Library" }).click();
+  await expect(page.getByRole("tab", { name: "Library", selected: true })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Library.base" })).toBeVisible();
+});
+
+test("the Bases view of a vault without bases creates a new one", async ({ page }) => {
+  await ready(page, {
+    fake: true,
+    script: {
+      ...FAKE_VAULT,
+      list_dir: [entry("Home.md", FAKE_NOTE)],
+      create_dir: null,
+      create_file: null,
+    },
+  });
+  await page.getByRole("button", { name: "Bases", exact: true }).click();
+  await expect(page.getByText("No bases in this vault yet.")).toBeVisible();
+
+  await takeCalls(page);
+  // The hint has a button of its own next to the one in the header.
+  await page.locator("app-bases .empty").getByRole("button", { name: "New base" }).click();
+  await expect(page.getByRole("tab", { name: "Untitled", selected: true })).toBeVisible();
+  const created = await takeCalls(page, "create_file");
+  expect(created.map((c) => c.args?.["path"])).toEqual(["/fake/Notes/Untitled.base"]);
 });

@@ -30,6 +30,7 @@ import {
 } from "./core/file/backend";
 import { LogActionsService } from "./core/log/log-actions.service";
 import { LogService } from "./core/log/log.service";
+import { BaseSourceService } from "./core/editor/base-source.service";
 import { EditorService } from "./core/editor/editor.service";
 import type { Command } from "./core/commands/command-registry";
 import { CommandRegistry } from "./core/commands/command-registry";
@@ -83,6 +84,7 @@ import { NewLinkService } from "./core/links/new-link.service";
 import { VaultSkillsService } from "./core/workspace/vault-skills.service";
 import { ConflictBarComponent } from "./features/conflict-bar/conflict-bar.component";
 import { GitComponent } from "./features/git/git.component";
+import { BasesViewComponent } from "./features/bases/bases-view.component";
 import { BookmarksComponent } from "./features/bookmarks/bookmarks.component";
 import { HistoryComponent } from "./features/history/history.component";
 import { StatusBarComponent } from "./features/status-bar/status-bar.component";
@@ -96,6 +98,8 @@ import { FocusService } from "./core/shell/focus.service";
 import { ShellService } from "./core/shell/shell.service";
 import { NavIconDirective } from "./nav-icon.directive";
 import { ScriptsService } from "./core/scripts/scripts.service";
+import { ScriptTriggersService } from "./core/scripts/script-triggers.service";
+import { ScriptOfferedDialogComponent } from "./features/scripts/script-offered-dialog.component";
 import { ScriptInputsDialogComponent } from "./features/scripts/script-inputs-dialog.component";
 import { ScriptNameDialogComponent } from "./features/scripts/script-name-dialog.component";
 import { ScriptsListComponent } from "./features/scripts/scripts-list.component";
@@ -109,6 +113,7 @@ import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dial
     HxConfirmDialog,
     PanelResizerComponent,
     TerminalPanelComponent,
+    BasesViewComponent,
     BookmarksComponent,
     HxActivityBar,
     HxAppShell,
@@ -141,6 +146,7 @@ import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dial
     ScriptResultComponent,
     ScriptsListComponent,
     ScriptTrustDialogComponent,
+    ScriptOfferedDialogComponent,
     HxButton,
   ],
   templateUrl: "./app.component.html",
@@ -186,6 +192,8 @@ export class AppComponent {
   private readonly shortcuts = inject(ShortcutService);
   /** Registers the commands of the agent scripts. */
   protected readonly scripts = inject(ScriptsService);
+  /** Follows the folder triggers of the agent scripts from the start. */
+  protected readonly scriptTriggers = inject(ScriptTriggersService);
 
   protected readonly gitSpike = isDevMode();
   private readonly messages = inject(HxMessageService);
@@ -514,6 +522,13 @@ export class AppComponent {
         run: () =>
           this.run(async () => void (await this.ops.createFolder(this.workspace.root() as string))),
       },
+      {
+        id: "new-base",
+        group: "File",
+        title: "New base",
+        when: inVault,
+        run: () => this.newBase(),
+      },
       newLinkCommand(this.newLink, this.linksView, inVault),
       ...linkCommands(this.linkActions),
       ...TREE_SORTS.map((sort) => ({
@@ -611,6 +626,17 @@ export class AppComponent {
           ),
       },
       {
+        id: "toggle-base-source",
+        group: "View",
+        title: "Toggle YAML of the base",
+        when: () => this.tabs.activeTab().view() === "base",
+        run: () => {
+          const tab = this.tabs.activeTab();
+          const path = tab.base();
+          if (path) void this.run(() => tab.injector.get(BaseSourceService).toggle(path));
+        },
+      },
+      {
         id: "view-live",
         group: "View",
         title: "Live preview",
@@ -668,6 +694,13 @@ export class AppComponent {
         title: "Show bookmarks",
         when: inVault,
         run: () => this.shell.show("bookmarks"),
+      },
+      {
+        id: "show-bases",
+        group: "Navigate",
+        title: "Show bases",
+        when: inVault,
+        run: () => this.shell.show("bases"),
       },
       {
         id: "show-links",
@@ -756,6 +789,27 @@ export class AppComponent {
         title: "Close tab",
         shortcut: "Mod+W",
         run: () => this.closeTab(),
+      },
+      {
+        id: "close-other-tabs",
+        group: "File",
+        title: "Close other tabs",
+        when: () => this.tabs.canClose("others"),
+        run: () => void this.tabs.closeOthers(),
+      },
+      {
+        id: "close-tabs-right",
+        group: "File",
+        title: "Close tabs to the right",
+        when: () => this.tabs.canClose("right"),
+        run: () => void this.tabs.closeToTheRight(),
+      },
+      {
+        id: "close-all-tabs",
+        group: "File",
+        title: "Close all tabs",
+        when: () => this.tabs.canClose("all"),
+        run: () => void this.tabs.closeAll(),
       },
       {
         id: "next-tab",
@@ -1052,6 +1106,12 @@ export class AppComponent {
       await this.ops.createNote();
       if (!this.editor.editing()) await this.editor.toggle(null);
     });
+  }
+
+  /** A new base in the new-note folder of the vault, opened in its tab (#669). */
+  private newBase(): void {
+    if (this.workspace.vaultRoot() === null) return;
+    void this.run(async () => void this.tabs.openBase(await this.ops.createBase()));
   }
 
   /** Keys the webview handles itself; the native menu accelerators cover the other shortcuts. */

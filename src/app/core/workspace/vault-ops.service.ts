@@ -13,6 +13,9 @@ import { FolderRolesService } from "./folder-roles.service";
 import { VaultUndoService } from "./vault-undo.service";
 import { WorkspaceService } from "./workspace.service";
 
+/** The text of a new base: one table view that shows the file name, as Obsidian's "Create new base". */
+export const NEW_BASE = "views:\n  - type: table\n    name: Table\n    order:\n      - file.name\n";
+
 /** Creating, renaming and deleting notes and folders of the vault, and keeping the UI in step. */
 @Injectable({ providedIn: "root" })
 export class VaultOpsService {
@@ -48,6 +51,20 @@ export class VaultOpsService {
     return path;
   }
 
+  /**
+   * `Untitled.base` (numbered if taken) in `dir`, else in the new-note folder, with one table view
+   * of `file.name` (#669). Nothing is overwritten. Returns its path; the caller opens it.
+   */
+  async createBase(dir?: string): Promise<string> {
+    const folder = dir ?? (await this.newNoteFolder());
+    await backend.createDir(folder);
+    const path = joinPath(folder, uniqueName(await this.names(folder), "Untitled", ".base"));
+    await backend.createFile(path);
+    await backend.replaceTextFile(path, "", NEW_BASE);
+    await this.changed();
+    return path;
+  }
+
   /** The note a wikilink points to, created by the same rule as a new note; null for an empty target. */
   async createNoteForLink(target: string): Promise<string | null> {
     const vault = this.workspace.vaultRoot();
@@ -62,8 +79,9 @@ export class VaultOpsService {
     return path;
   }
 
-  async createFolder(dir: string): Promise<string> {
-    const path = joinPath(dir, uniqueName(await this.names(dir), "Untitled", ""));
+  /** A new folder in `dir`: `name`, which the caller has checked, else `Untitled`. */
+  async createFolder(dir: string, name?: string): Promise<string> {
+    const path = joinPath(dir, name ?? uniqueName(await this.names(dir), "Untitled", ""));
     await backend.createDir(path);
     await this.changed();
     return path;
@@ -141,9 +159,33 @@ export class VaultOpsService {
     return moves.map((m) => m.to);
   }
 
+  /**
+   * Moves everything in the collection of links `collection` into its parent and removes the
+   * folder; the links are rewritten by the backend. In a Git vault one commit that Undo takes back.
+   */
+  async dissolveCollection(collection: string): Promise<void> {
+    const vault = this.workspace.vaultRoot();
+    if (!vault) throw new Error("No vault is open.");
+    await this.editor.handle?.flush();
+    try {
+      const moved = await backend.dissolveCollection(collection, this.undo.author());
+      for (const { from, to } of moved) {
+        await this.follow(joinPath(vault, from), joinPath(vault, to));
+      }
+    } finally {
+      await this.changed();
+      await this.undo.offer();
+    }
+  }
+
   /** Renames on disk and brings the bookmarks and the open note along. */
   private async apply(path: string, to: string): Promise<void> {
     await backend.renamePath(path, to, this.undo.author());
+    await this.follow(path, to);
+  }
+
+  /** Brings the bookmarks and the open note along with an entry that moved. */
+  private async follow(path: string, to: string): Promise<void> {
     const [relFrom, relTo] = [this.bookmarks.relative(path), this.bookmarks.relative(to)];
     if (relFrom !== null && relTo !== null) this.bookmarks.renamed(relFrom, relTo);
     const open = this.doc.path();
@@ -190,8 +232,8 @@ export class VaultOpsService {
   }
 
   private async names(dir: string): Promise<string[]> {
-    // Without a filter: a name taken by a hidden file is taken too.
-    const entries = await backend.listDir(dir).catch(() => []);
+    // All files shown: a name taken by a hidden file, or a folder the tree leaves out, is taken too.
+    const entries = await backend.listDir(dir, { hidden: [], showAll: true }).catch(() => []);
     return entries.map((e) => e.name);
   }
 

@@ -76,8 +76,79 @@ describe("WorkspaceComponent", () => {
       ],
     });
     const ws = TestBed.runInInjectionContext(() => new WorkspaceComponent());
-    expect((ws as unknown as Items).menu().map((m) => m.action)).toEqual(["keep", "close"]);
+    expect((ws as unknown as Items).menu().map((m) => m.action)).toEqual([
+      "keep",
+      "close",
+      "close-others",
+      "close-right",
+      "close-all",
+    ]);
     expect((ws as unknown as Items).menu()[1]).toMatchObject({ shortcut: "Ctrl+W" });
+  });
+
+  describe("the entries that close several tabs", () => {
+    type Menu = {
+      menu(): Array<{ action: string; label: string; appliesTo?: (id: string) => boolean }>;
+      onMenu(pane: Pane, event: { id: string; action: string }): void;
+    };
+
+    /** A workspace with the notes a, b and c open in one pane. */
+    async function three() {
+      invoke.mockImplementation(async (cmd: string) => (cmd === "read_text_file" ? "# A" : "/v"));
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          ...ACTIVE_TAB_PROVIDERS,
+          { provide: ShortcutService, useValue: { display: () => "" } },
+          { provide: SettingsService, useValue: { previewTabs: signal(false) } },
+          { provide: ElementRef, useValue: new ElementRef(document.body) },
+        ],
+      });
+      const tabs = TestBed.inject(TabsService);
+      const ws = TestBed.runInInjectionContext(() => new WorkspaceComponent()) as unknown as Menu;
+      await tabs.activeTab().doc.open("/v/a.md");
+      await tabs.openInNewTab("/v/b.md");
+      await tabs.openInNewTab("/v/c.md");
+      const ids = tabs.panes()[0].tabs.map((t) => String(t.id));
+      /** The labels offered in the context menu of a tab. */
+      const offered = (id: string) =>
+        ws
+          .menu()
+          .filter((m) => m.appliesTo?.(id) ?? true)
+          .map((m) => m.label);
+      const choose = (id: string, action: string) => ws.onMenu(tabs.panes()[0], { id, action });
+      const paths = () => tabs.panes().map((p) => p.tabs.map((t) => t.doc.path()));
+      return { tabs, ids, offered, choose, paths };
+    }
+
+    it("offers only what has something to close", async () => {
+      const { tabs, ids, offered, choose } = await three();
+      expect(offered(ids[0])).toEqual(["Close", "Close others", "Close to the right", "Close all"]);
+      expect(offered(ids[2])).toEqual(["Close", "Close others", "Close all"]);
+      choose(ids[0], "close-others");
+      expect(offered(ids[0])).toEqual(["Close", "Close all"]);
+      choose(ids[0], "close-all");
+      expect(offered(String(tabs.activeTab().id))).toEqual(["Close"]);
+    });
+
+    it("closes the others of the chosen tab", async () => {
+      const { ids, choose, paths } = await three();
+      choose(ids[1], "close-others");
+      expect(paths()).toEqual([["/v/b.md"]]);
+    });
+
+    it("closes the tabs to the right of the chosen one", async () => {
+      const { ids, choose, paths } = await three();
+      choose(ids[0], "close-right");
+      expect(paths()).toEqual([["/v/a.md"]]);
+    });
+
+    it("closes all tabs of the pane of the chosen tab", async () => {
+      const { tabs, ids, choose, paths } = await three();
+      await tabs.splitRight();
+      choose(ids[0], "close-all");
+      expect(paths()).toEqual([["/v/c.md"]]);
+    });
   });
 
   it("shows a preview tab in italics with a text alternative, and no mark while previews are off", async () => {

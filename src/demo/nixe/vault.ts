@@ -286,6 +286,7 @@ export class DemoVault {
         return [
           {
             path,
+            note: true,
             cover:
               typeof image === "string" && /^https?:/.test(image)
                 ? { type: "url" as const, value: image }

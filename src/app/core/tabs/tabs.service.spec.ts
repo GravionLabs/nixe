@@ -122,6 +122,134 @@ describe("TabsService", () => {
     expect(tabs.closeTab()).toBe(false);
   });
 
+  describe("closing several tabs", () => {
+    const paths = () => tabs.panes().map((p) => p.tabs.map((t) => t.doc.path()));
+    /** Three notes in one pane; the last one is shown. */
+    async function three() {
+      await tabs.activeTab().doc.open("/v/a.md");
+      await tabs.openInNewTab("/v/b.md");
+      await tabs.openInNewTab("/v/c.md");
+      const pane = tabs.focusedPane();
+      return { pane, ids: pane.tabs.map((t) => t.id) };
+    }
+
+    it("closes every other tab and shows the chosen one", async () => {
+      const { pane, ids } = await three();
+      expect(tabs.closeOthers(pane.id, ids[1])).toBe(true);
+      expect(paths()).toEqual([["/v/b.md"]]);
+      expect(shown()).toBe("/v/b.md");
+    });
+
+    it("closes every tab after the chosen one and shows it when the shown tab is gone", async () => {
+      const { pane, ids } = await three();
+      expect(tabs.closeToTheRight(pane.id, ids[0])).toBe(true);
+      expect(paths()).toEqual([["/v/a.md"]]);
+      expect(shown()).toBe("/v/a.md");
+    });
+
+    it("keeps the shown tab when it is not right of the chosen one", async () => {
+      const { pane, ids } = await three();
+      tabs.activate(pane.id, ids[0]);
+      expect(tabs.closeToTheRight(pane.id, ids[1])).toBe(true);
+      expect(paths()).toEqual([["/v/a.md", "/v/b.md"]]);
+      expect(shown()).toBe("/v/a.md");
+    });
+
+    it("closes all tabs of the only pane and keeps one empty tab", async () => {
+      const { pane, ids } = await three();
+      expect(tabs.closeAll(pane.id)).toBe(true);
+      expect(paths()).toEqual([[null]]);
+      expect(ids).not.toContain(tabs.activeTab().id);
+      expect(tabs.showWorkspace()).toBe(false);
+    });
+
+    it("removes the second pane with all its tabs and focuses the first one", async () => {
+      await tabs.activeTab().doc.open("/v/a.md");
+      await tabs.splitRight();
+      await tabs.openInNewTab("/v/b.md");
+      expect(tabs.closeAll()).toBe(true);
+      expect(paths()).toEqual([["/v/a.md"]]);
+      expect(tabs.focusedPane().id).toBe(tabs.panes()[0].id);
+    });
+
+    it("removes the first pane with all its tabs and keeps the second one", async () => {
+      await tabs.activeTab().doc.open("/v/a.md");
+      await tabs.splitRight();
+      await tabs.openInNewTab("/v/b.md");
+      const [left, right] = tabs.panes();
+      expect(tabs.closeAll(left.id)).toBe(true);
+      expect(tabs.panes().map((p) => p.id)).toEqual([right.id]);
+      expect(paths()).toEqual([["/v/a.md", "/v/b.md"]]);
+    });
+
+    it("leaves the other pane untouched", async () => {
+      await tabs.activeTab().doc.open("/v/a.md");
+      await tabs.openInNewTab("/v/b.md");
+      await tabs.splitRight();
+      await tabs.openInNewTab("/v/c.md");
+      const right = tabs.panes()[1];
+      tabs.closeOthers(right.id, right.tabs[1].id);
+      expect(paths()).toEqual([["/v/a.md", "/v/b.md"], ["/v/c.md"]]);
+      tabs.focusPane(tabs.panes()[0].id);
+      tabs.closeToTheRight(tabs.panes()[0].id, tabs.panes()[0].tabs[0].id);
+      expect(paths()).toEqual([["/v/a.md"], ["/v/c.md"]]);
+    });
+
+    it("acts on the shown tab of the focused pane by default", async () => {
+      const { pane, ids } = await three();
+      tabs.activate(pane.id, ids[1]);
+      expect(tabs.closeToTheRight()).toBe(true);
+      expect(paths()).toEqual([["/v/a.md", "/v/b.md"]]);
+      expect(tabs.closeOthers()).toBe(true);
+      expect(paths()).toEqual([["/v/b.md"]]);
+    });
+
+    it("watches the note that is shown afterwards", async () => {
+      const { pane, ids } = await three();
+      invoke.mockClear();
+      tabs.closeOthers(pane.id, ids[0]);
+      expect(invoke).toHaveBeenCalledWith("watch_file", { path: "/v/a.md" });
+    });
+
+    it("says what there is to close", async () => {
+      const { pane, ids } = await three();
+      const can = (id: number) =>
+        (["others", "right", "all"] as const).map((scope) => tabs.canClose(scope, pane.id, id));
+      expect(can(ids[0])).toEqual([true, true, true]);
+      expect(can(ids[2])).toEqual([true, false, true]);
+      tabs.closeOthers(pane.id, ids[0]);
+      expect(can(ids[0])).toEqual([false, false, true]);
+    });
+
+    it("has nothing to close with a single empty tab", () => {
+      const only = tabs.activeTab();
+      expect(tabs.canClose("others")).toBe(false);
+      expect(tabs.canClose("right")).toBe(false);
+      expect(tabs.canClose("all")).toBe(false);
+      expect(tabs.closeOthers()).toBe(false);
+      expect(tabs.closeToTheRight()).toBe(false);
+      expect(tabs.closeAll()).toBe(false);
+      expect(tabs.activeTab()).toBe(only);
+    });
+
+    it("can close the single empty tab of a second pane", async () => {
+      await tabs.splitRight();
+      expect(tabs.canClose("all")).toBe(true);
+      expect(tabs.closeAll()).toBe(true);
+      expect(tabs.split()).toBe(false);
+    });
+
+    it("ignores a pane or a tab that does not exist", async () => {
+      const { pane } = await three();
+      expect(tabs.canClose("all", 999)).toBe(false);
+      expect(tabs.canClose("others", pane.id, 999)).toBe(false);
+      expect(tabs.closeAll(999)).toBe(false);
+      expect(tabs.closeOthers(pane.id, 999)).toBe(false);
+      expect(tabs.closeToTheRight(999)).toBe(false);
+      expect(paths()).toEqual([["/v/a.md", "/v/b.md", "/v/c.md"]]);
+    });
+  });
+
   it("cycles through the tabs and wraps around", async () => {
     await tabs.activeTab().doc.open("/v/a.md");
     await tabs.openInNewTab("/v/b.md");

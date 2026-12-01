@@ -190,6 +190,10 @@ export class SettingsService {
   /** The agent scripts pinned to the toolbar, by vault folder (#792). */
   readonly scriptPins = signal<Record<string, string[]>>(this.stored.scriptPins);
 
+  /** The folder triggers of agent scripts (#794): on or off, and the runs per script a day. */
+  readonly scriptTriggersEnabled = signal<boolean>(this.stored.scriptTriggersEnabled);
+  readonly scriptTriggerRunsPerDay = signal<number>(this.stored.scriptTriggerRunsPerDay);
+
   /** The capture window (#118): its global shortcut ("" is off), the target and the inbox. */
   readonly captureShortcut = signal<string>(this.stored.captureShortcut);
   readonly captureTarget = signal<CaptureTarget>(this.stored.captureTarget);
@@ -292,6 +296,8 @@ export class SettingsService {
       treeShowAll: this.treeShowAll(),
       shortcuts: this.shortcuts(),
       scriptPins: this.scriptPins(),
+      scriptTriggersEnabled: this.scriptTriggersEnabled(),
+      scriptTriggerRunsPerDay: this.scriptTriggerRunsPerDay(),
       captureShortcut: this.captureShortcut(),
       captureTarget: this.captureTarget(),
       captureInbox: this.captureInbox(),
@@ -360,6 +366,8 @@ export class SettingsService {
     this.treeShowAll.set(s.treeShowAll);
     this.shortcuts.set(s.shortcuts);
     this.scriptPins.set(s.scriptPins);
+    this.scriptTriggersEnabled.set(s.scriptTriggersEnabled);
+    this.scriptTriggerRunsPerDay.set(s.scriptTriggerRunsPerDay);
     this.captureShortcut.set(s.captureShortcut);
     this.captureTarget.set(s.captureTarget);
     this.captureInbox.set(s.captureInbox);

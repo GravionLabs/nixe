@@ -77,7 +77,7 @@ describe("SidebarComponent tree", () => {
   } | null>(null);
   const treeGitStatus = signal(true);
   const treeShowAll = signal(false);
-  const ops = { trash: vi.fn(), move: vi.fn() };
+  const ops = { trash: vi.fn(), move: vi.fn(), createFolder: vi.fn(), createBase: vi.fn() };
   const roles = {
     roleOf: vi.fn((path: string) =>
       path === "/v/alpha"
@@ -244,6 +244,43 @@ describe("SidebarComponent tree", () => {
     expect(tabs.openPreview).not.toHaveBeenCalled();
     expect(tabs.openInNewTab).not.toHaveBeenCalled();
     expect(tabs.openPinned).not.toHaveBeenCalled();
+  });
+
+  it("starts renaming the new folder of the button and of the menu (#844)", async () => {
+    ops.createFolder.mockResolvedValueOnce("/v/Untitled");
+    await sidebar.newFolder();
+    expect(ops.createFolder).toHaveBeenLastCalledWith("/v");
+    expect(sidebar.renaming()).toBe("/v/Untitled");
+
+    ops.createFolder.mockResolvedValueOnce("/v/box/Untitled");
+    sidebar.menu.set({ node: rows[3] });
+    sidebar
+      .menuItems()
+      .find((i: { label?: string }) => i.label === "New folder")
+      .command();
+    await vi.waitFor(() => expect(sidebar.renaming()).toBe("/v/box/Untitled"));
+    expect(workspace.toggle).toHaveBeenCalledWith(rows[3], true);
+    expect(ops.createFolder).toHaveBeenLastCalledWith("/v/box");
+  });
+
+  it("creates a base in the folder of the menu and opens it (#669)", async () => {
+    ops.createBase.mockResolvedValueOnce("/v/box/Untitled.base");
+    sidebar.menu.set({ node: rows[3] });
+    sidebar
+      .menuItems()
+      .find((i: { label?: string }) => i.label === "New base")
+      .command();
+    await vi.waitFor(() => expect(tabs.openBase).toHaveBeenCalledWith("/v/box/Untitled.base"));
+    expect(ops.createBase).toHaveBeenCalledWith("/v/box");
+    expect(workspace.toggle).toHaveBeenCalledWith(rows[3], true);
+
+    ops.createBase.mockResolvedValueOnce("/v/Untitled.base");
+    sidebar.menu.set({ node: null });
+    sidebar
+      .menuItems()
+      .find((i: { label?: string }) => i.label === "New base")
+      .command();
+    await vi.waitFor(() => expect(ops.createBase).toHaveBeenLastCalledWith("/v"));
   });
 
   it("selects several rows with Ctrl and Shift and does not open them", async () => {
@@ -457,6 +494,7 @@ describe("SidebarComponent tree", () => {
       expect(labels(sidebar.menuItems())).toEqual([
         "New note",
         "New folder",
+        "New base",
         "Set folder role…",
         "Remove folder role",
         "Rename",
@@ -500,6 +538,7 @@ describe("SidebarComponent tree", () => {
       expect(labels(sidebar.menuItems())).toEqual([
         "New note",
         "New folder",
+        "New base",
         sidebar.revealLabel,
         "Show all files",
       ]);

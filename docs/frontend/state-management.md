@@ -118,8 +118,16 @@ is watched for external changes; the watcher event goes to every tab showing tha
   `preview` per tab (`TabState`; an older layout reads as pinned). The setting `previewTabs` (Editor, on by
   default) turns it off: a click opens the note in the shown tab as before, nothing is italic and *Keep open*
   does nothing; open tabs stay as they are.
+- Closing several tabs: the tab menu offers *Close*, *Close others* (the chosen tab stays and is
+  shown), *Close to the right* (the chosen tab is shown when the shown one was among the closed) and
+  *Close all*. They act on the pane of that tab (`closeTab`, `closeOthers`, `closeToTheRight`,
+  `closeAll`); *Close all* takes one of two panes with it and leaves one empty tab in the last one.
+  `canClose` hides an entry that has nothing to close. Typed text is written as with *Close*: the
+  editor of the shown tab writes it when it goes, and a hidden tab wrote it when it was left.
 - Commands: `new-tab` (⌘/Ctrl+T), `close-tab` (⌘/Ctrl+W; closes the window when only an empty tab is
-  left), `next-tab` / `previous-tab` (⌃Tab, ⌃⇧Tab), `split-right`, `unsplit`, `focus-other-pane`.
+  left), `close-other-tabs`, `close-tabs-right` and `close-all-tabs` (for the shown tab of the focused
+  pane; they never close the window), `next-tab` / `previous-tab` (⌃Tab, ⌃⇧Tab), `split-right`,
+  `unsplit`, `focus-other-pane`.
   ⌘/Ctrl+click on a link, a tree entry or a backlink opens the note in a new tab.
 - Focus regions: `FocusService` (`core/shell/focus.service.ts`) registers `focus-file-tree` (⌘/Ctrl+Shift+E),
   `focus-note` (⌘/Ctrl+Shift+N) and `focus-panel` (⌘/Ctrl+Shift+I); the shortcuts can be changed like any other.
@@ -212,11 +220,22 @@ an Azure DevOps `.order` file. Reveal expands the folders of the open note and s
 view (`WorkspaceService.revealActive`).
 The button or command only flashes the row for 2 s; the reveal on a tab switch stays quiet.
 
+### Listed folders
+
+The tree lists a folder that holds a note, a book or a base at any depth, and a folder that holds no
+file at all, so a new folder (button, context menu or command `new-folder`) shows at once and after a
+restart; the button and the context menu entry start renaming it. A folder whose files are all left
+out (other file types, or hidden names, see below) is not listed; "Show all files" lists it, and it
+opens without those other file types. Dot files and dot folders do not count and are never listed.
+`node_modules` and `target` are never listed either, and a folder that holds nothing but them is
+left out like one with only unlisted files. A folder with so many entries that the check gives up
+(2000) is listed.
+
 ### Hidden files
 
 The tree leaves out the files whose name matches a glob of `treeHidden` in `settings.json`, in every
 folder, by default `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` (the instruction files of coding
-agents). A folder that holds nothing else is left out too. The list is edited under Settings →
+agents). A folder whose files are all left out is left out too. The list is edited under Settings →
 Appearance & Behavior → Panels → "Files hidden in the file tree", separated by commas; a pattern matches the file name only,
 case-sensitively, and a pattern that is no valid glob is ignored. An empty list hides nothing. Names
 that start with `.` stay hidden in any case.

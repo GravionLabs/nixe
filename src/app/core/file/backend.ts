@@ -221,6 +221,20 @@ export interface RelinkChange {
   links: number;
 }
 
+/** What deleting a collection of links would meet (#681). */
+export interface CollectionContents {
+  /** Nothing is in it, apart from an empty `.archive/`. */
+  empty: boolean;
+  /** The names that the parent folder has already; with one of them nothing can move. */
+  clashes: string[];
+}
+
+/** An entry that moved; both paths relative to the vault. */
+export interface MovedEntry {
+  from: string;
+  to: string;
+}
+
 /** What the note composer does to a note (#113). */
 export type ComposeAction = "create" | "append" | "update" | "trash";
 
@@ -470,8 +484,10 @@ export interface BaseCell {
 }
 
 export interface BaseRow {
-  /** Vault-relative path of the note. */
+  /** Vault-relative path of the file. */
   path: string;
+  /** The file is an indexed note; the cells of any other file (an attachment, a base) are read-only. */
+  note: boolean;
   /** One cell per column, in their order. */
   cells: BaseCell[];
   /** The cover of the card; null in a table and without an image that can be shown. */
@@ -615,6 +631,37 @@ export interface ScriptInfo {
   usesSelection: boolean;
   trust: "untrusted" | "trusted" | "changed";
   grants: string[];
+  /** The folders or globs of the `watch` entries of `triggers` (#299). */
+  watch: string[];
+  /** The trigger entries Nixe does not run, each with why. */
+  ignoredTriggers: string[];
+  /** The trust of the current hash includes the trigger statement. */
+  triggerTrusted: boolean;
+  /** The folder trigger runs when files arrive. */
+  triggerActive: boolean;
+  /** Why a script with a `watch` entry does not trigger; null when it does or has none. */
+  triggerReason: string | null;
+}
+
+/** The event of the folder triggers: every state of a file of a trigger. */
+export const SCRIPT_TRIGGER_EVENT = "script-trigger";
+
+export interface ScriptTriggerEvent {
+  /** The vault-relative path of the script. */
+  script: string;
+  /** The vault-relative path of the file. */
+  file: string;
+  state: "queued" | "running" | "done" | "failed" | "offered";
+  reason: string | null;
+  /** The review branch of a finished run that changed notes. */
+  branch: string | null;
+}
+
+/** A file that waits until the user chooses it. */
+export interface OfferedFile {
+  script: string;
+  file: string;
+  reason: string;
 }
 
 export type ScriptStatus = "ok" | "error" | "failed" | "timeout" | "cancelled" | "refused";
@@ -640,12 +687,15 @@ export interface ScriptRunArgs {
 export const backend = {
   scriptsList: () => invoke<ScriptInfo[]>("scripts_list"),
   /** Trusts the script only while it still has the hash the dialog showed. */
-  scriptTrust: (file: string, sha256: string, grants: string[]) =>
-    invoke<void>("script_trust", { file, sha256, grants }),
+  scriptTrust: (file: string, sha256: string, grants: string[], trigger: boolean) =>
+    invoke<void>("script_trust", { file, sha256, grants, trigger }),
   /** Runs a trusted script in the vault root; resolves when the run ended. */
   scriptRun: (file: string, args: ScriptRunArgs) =>
     invoke<ScriptRunResult>("script_run", { file, ...args }),
   scriptStop: (file: string) => invoke<boolean>("script_stop", { file }),
+  scriptTriggerOffered: () => invoke<OfferedFile[]>("script_trigger_offered"),
+  scriptTriggerRunOffered: (script: string, file: string) =>
+    invoke<void>("script_trigger_run_offered", { script, file }),
   takePendingFile: () => invoke<string | null>("take_pending_file"),
   readTextFile: (path: string) => invoke<string>("read_text_file", { path }),
   /**
@@ -814,6 +864,17 @@ export const backend = {
   /** Moves the archive files of a deleted link note to the trash; returns why others stayed. */
   trashLinkArchive: (note: string, files: string[]) =>
     invoke<string[]>("trash_link_archive", { note, files }),
+  /** `links.colors` of `.nixe/config.json`: the color name by collection path. */
+  linkColors: () => invoke<Record<string, string>>("link_colors"),
+  /** Stores the color of a collection (null: the default color); returns the colors afterwards. */
+  setLinkColor: (collection: string, color: string | null) =>
+    invoke<Record<string, string>>("set_link_color", { collection, color }),
+  /** Whether a collection is empty, and the names its parent folder has already. */
+  collectionContents: (collection: string) =>
+    invoke<CollectionContents>("collection_contents", { collection }),
+  /** Moves everything in a collection into its parent and removes the folder. */
+  dissolveCollection: (collection: string, author?: GitAuthor) =>
+    invoke<MovedEntry[]>("dissolve_collection", { collection, ...author }),
   /** Opens an archive file of a link note with the application of the system. */
   openLinkArchive: (root: string, note: string, file: string) =>
     invoke<void>("open_link_archive", { root, note, file }),

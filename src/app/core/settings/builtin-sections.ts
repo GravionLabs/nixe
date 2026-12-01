@@ -13,6 +13,7 @@ import { PAGE_SIZES, sanitizePageSize } from "../export/export-core";
 import { clampMinutes } from "../git/auto-sync";
 import { BUILTIN_LOCATIONS } from "./locations.service";
 import { sanitizeMode } from "../preview/preview-core";
+import { RUNS_PER_DAY_MAX, RUNS_PER_DAY_MIN, sanitizeRunsPerDay } from "../scripts/triggers-core";
 import type { TemplateRef } from "@angular/core";
 import type {
   HxCustomSettingItem,
@@ -66,6 +67,8 @@ export interface SectionSources {
   };
   /** The terminal (#360); absent where there is none (iOS), so the setting is not shown. */
   terminal?: { setEnabled: (value: boolean) => Promise<boolean> };
+  /** Agent scripts exist (desktop only): without them their page is not shown. */
+  scripts?: boolean;
   /** The theme and snippet files and the folder they live in (#114); none without the appearance service. */
   appearance?: {
     themes: () => readonly CssFile[];
@@ -777,6 +780,45 @@ export function builtinSettings(
       ]
     : [];
 
+  const scriptsPage: HxSettingsPage[] = src.scripts
+    ? [
+        {
+          id: "agent-scripts",
+          group: "sync-tools",
+          title: "Agent scripts",
+          order: 30,
+          sections: () => [
+            {
+              id: "folder-triggers",
+              title: "Folder triggers",
+              items: [
+                toggle(
+                  "script-triggers-enabled",
+                  "Folder triggers",
+                  s.scriptTriggersEnabled,
+                  "Trusted scripts with a `watch` trigger run when files arrive in their folder. Off: no script runs without your action.",
+                  ["agent", "script", "watch", "trigger", "automatic"],
+                ),
+                {
+                  kind: "number",
+                  id: "script-trigger-runs-per-day",
+                  label: "Triggered runs per script per day",
+                  description:
+                    "1 to 96 runs in 24 hours. Files over the limit are listed and wait.",
+                  keywords: ["agent", "script", "watch", "trigger", "limit"],
+                  min: RUNS_PER_DAY_MIN,
+                  max: RUNS_PER_DAY_MAX,
+                  disabled: () => !s.scriptTriggersEnabled(),
+                  get: () => s.scriptTriggerRunsPerDay(),
+                  set: finite((v) => s.scriptTriggerRunsPerDay.set(sanitizeRunsPerDay(v))),
+                },
+              ],
+            },
+          ],
+        },
+      ]
+    : [];
+
   const about = page("about", HX_SETTINGS_GROUP_GENERAL, "About", 10, () => [
     {
       kind: "readonly",
@@ -824,6 +866,7 @@ export function builtinSettings(
       ...locations,
       sync,
       ...terminalPage,
+      ...scriptsPage,
       about,
     ],
     appearanceSections,

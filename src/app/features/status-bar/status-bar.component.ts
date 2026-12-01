@@ -18,6 +18,7 @@ import { BacklinksService } from "../../core/index/backlinks.service";
 import { ChangesService } from "../../core/git/changes.service";
 import { GitService } from "../../core/git/git.service";
 import { ReviewService } from "../../core/git/review.service";
+import { ScriptTriggersService } from "../../core/scripts/script-triggers.service";
 import { ScriptsService } from "../../core/scripts/scripts.service";
 import { SettingsService, ZOOM_MAX, ZOOM_MIN } from "../../core/settings/settings.service";
 import { ShellService } from "../../core/shell/shell.service";
@@ -51,6 +52,7 @@ export class StatusBarComponent {
   protected readonly links = inject(BacklinksService);
   protected readonly terminal = inject(TerminalService);
   protected readonly scripts = inject(ScriptsService);
+  protected readonly triggers = inject(ScriptTriggersService);
   protected readonly readingTime = readingTime;
 
   protected readonly zoomMin = ZOOM_MIN;
