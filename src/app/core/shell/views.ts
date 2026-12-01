@@ -64,6 +64,16 @@ export const VIEWS: readonly NixeView[] = [
     needsVault: true,
   },
   {
+    id: "bases",
+    shortcutCommand: "show-bases",
+    label: "Bases",
+    icon: "base",
+    placement: "sidebar",
+    position: "top",
+    kind: "view",
+    needsVault: true,
+  },
+  {
     id: "git",
     shortcutCommand: "git-changes",
     label: "Git",
