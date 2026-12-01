@@ -65,6 +65,8 @@
         size="small"
         iconOnly
         hx-tooltip="Zoom out"
+        [hxTooltipShortcut]="shortcuts.keys('zoom-out')"
+        [attr.aria-keyshortcuts]="shortcuts.aria('zoom-out')"
         aria-label="Zoom out"
         [disabled]="!canZoomOut()"
         (click)="f.zoomOut()"
@@ -83,6 +85,8 @@
         size="small"
         iconOnly
         hx-tooltip="Zoom in"
+        [hxTooltipShortcut]="shortcuts.keys('zoom-in')"
+        [attr.aria-keyshortcuts]="shortcuts.aria('zoom-in')"
         aria-label="Zoom in"
         [disabled]="!canZoomIn()"
         (click)="f.zoomIn()"
@@ -91,23 +95,20 @@
           <path d="M12 5v14M5 12h14" />
         </svg>
       </button>
-      <button
-        hx-button
-        type="button"
+      <hx-toggle-button
         class="fit-width"
-        [variant]="f.zoom() === null ? 'outlined' : 'text'"
-        [severity]="f.zoom() === null ? 'primary' : 'secondary'"
         size="small"
-        iconOnly
+        onIcon="nixe-icon-fit-width"
+        offIcon="nixe-icon-fit-width"
+        onLabel=""
+        offLabel=""
         hx-tooltip="Fit width"
-        aria-label="Fit width"
-        [attr.aria-pressed]="f.zoom() === null"
-        (click)="f.fitWidth()"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M3 5v14M21 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3" />
-        </svg>
-      </button>
+        [hxTooltipShortcut]="shortcuts.keys('zoom-reset')"
+        [attr.aria-keyshortcuts]="shortcuts.aria('zoom-reset')"
+        ariaLabel="Fit width"
+        [value]="f.zoom() === null"
+        (valueChange)="setFit(f, $event)"
+      />
     </div>
   </header>
 }

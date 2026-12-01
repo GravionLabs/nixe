@@ -1,5 +1,5 @@
 import type { OnDestroy } from "@angular/core";
-import { HxButton, HxInput, HxTooltip } from "@gravionlabs/helix-ui";
+import { HxButton, HxInput, HxToggleButton, HxTooltip } from "@gravionlabs/helix-ui";
 import {
   Component,
   ElementRef,
@@ -12,6 +12,7 @@ import {
 } from "@angular/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
+import { ShortcutService } from "../../core/commands/shortcut.service";
 import type { PdfFile, PdfViewerHandle } from "../../core/pdf/pdf-file";
 import { createPdfLinkService } from "../../core/pdf/pdf-links";
 import type { PdfViewerModule } from "../../core/pdf/pdfjs";
@@ -69,7 +70,7 @@ const PAGE_KEYS: Readonly<Record<string, (page: number, count: number) => number
  */
 @Component({
   selector: "app-pdf",
-  imports: [HxButton, HxInput, HxTooltip],
+  imports: [HxButton, HxInput, HxToggleButton, HxTooltip],
   templateUrl: "./pdf.component.html",
   styleUrl: "./pdf.component.css",
   host: { "(keydown)": "onKey($event)", "(wheel)": "onWheel($event)" },
@@ -77,6 +78,7 @@ const PAGE_KEYS: Readonly<Record<string, (page: number, count: number) => number
 export class PdfComponent implements OnDestroy {
   private readonly tab = inject(CURRENT_TAB);
   private readonly tabs = inject(TabsService);
+  protected readonly shortcuts = inject(ShortcutService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** True while this is the shown tab of the focused pane. */
   private readonly active = computed(() => this.tabs.activeTab() === this.tab);
@@ -275,6 +277,12 @@ export class PdfComponent implements OnDestroy {
       origin: [event.clientX - box.left, event.clientY - box.top],
     });
     file.zoom.set(next);
+  }
+
+  /** The toggle of *Fit width*: on fits again, off keeps the zoom that the fit shows now. */
+  protected setFit(file: PdfFile, fit: boolean): void {
+    if (fit) file.fitWidth();
+    else file.zoom.set(file.scale());
   }
 
   private canZoom(direction: 1 | -1): boolean {

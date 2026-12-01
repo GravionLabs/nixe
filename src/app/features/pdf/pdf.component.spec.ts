@@ -78,6 +78,7 @@ vi.mock("../../core/pdf/pdfjs", async (actual) => ({
 }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: pdfjs.openUrl }));
 
+import { ShortcutService } from "../../core/commands/shortcut.service";
 import { PdfFile } from "../../core/pdf/pdf-file";
 import type * as PdfjsModule from "../../core/pdf/pdfjs";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
@@ -98,6 +99,13 @@ async function settle(fixture: ComponentFixture<PdfComponent>): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve));
   }
 }
+
+/** The shortcuts of the zoom commands, as the stub of the shortcut service answers them. */
+const SHORTCUTS: Record<string, string> = {
+  "zoom-out": "Control+-",
+  "zoom-in": "Control+=",
+  "zoom-reset": "Control+0",
+};
 
 describe("PdfComponent", () => {
   /** Reports a new size of the pane, as the `ResizeObserver` of the component gets it. */
@@ -142,6 +150,13 @@ describe("PdfComponent", () => {
       providers: [
         { provide: CURRENT_TAB, useValue: tab },
         { provide: TabsService, useValue: { activeTab } },
+        {
+          provide: ShortcutService,
+          useValue: {
+            keys: (id: string) => SHORTCUTS[id]?.split("+") ?? [],
+            aria: (id: string) => SHORTCUTS[id] ?? null,
+          },
+        },
       ],
     });
     // Specs load no style files (`vitest.config.mts`).
@@ -209,13 +224,14 @@ describe("PdfComponent", () => {
     const { el, scaled } = await zoomable();
     await scaled(1.3749);
 
-    const buttons = Array.from(el.querySelectorAll(".head .zoom button"));
+    const buttons = Array.from(el.querySelectorAll<HTMLElement>(".head .zoom button"));
     expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual([
       "Zoom out",
       "Zoom in",
       "Fit width",
     ]);
-    expect(buttons.every((b) => b.querySelector("svg") && b.textContent?.trim() === "")).toBe(true);
+    expect(buttons.every((b) => b.textContent?.trim() === "")).toBe(true);
+    expect(el.querySelector(".head .zoom hx-toggle-button")).not.toBeNull();
     expect(el.querySelector(".head .level")?.textContent?.trim()).toBe("137%");
   });
 
@@ -239,6 +255,22 @@ describe("PdfComponent", () => {
     expect(file.zoom()).toBeNull();
     expect(v.currentScaleValue).toBe("page-width");
     expect(button("Fit width").getAttribute("aria-pressed")).toBe("true");
+
+    // Pressed again, it keeps the zoom that the fit shows.
+    await scaled(1.37);
+    button("Fit width").click();
+    await settle(fixture);
+    expect(file.zoom()).toBe(137);
+    expect(button("Fit width").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("names the shortcuts of the zoom commands in the buttons", async () => {
+    const { el } = await zoomable();
+    const keys = (host: string) =>
+      el.querySelector(`.head .${host}`)?.getAttribute("aria-keyshortcuts") ?? "";
+    expect(keys("zoom-out")).toBe("Control+-");
+    expect(keys("zoom-in")).toBe("Control+=");
+    expect(keys("fit-width")).toBe("Control+0");
   });
 
   it("disables the zoom buttons at the limits", async () => {

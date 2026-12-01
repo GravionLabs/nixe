@@ -157,8 +157,10 @@ event of PDF.js).
   is no next step, and the button is disabled; a width fit beyond the limits never makes a zoom in
   zoom out.
 - **Header.** Icon buttons *Zoom out*, *Zoom in* and *Fit width* with a tooltip and an accessible
-  name, as the buttons of the EPUB reader, and the percentage between the first two. *Fit width* is
-  outlined and `aria-pressed` while it is the zoom; it follows resizes (above).
+  name, as the buttons of the EPUB reader, and the percentage between the first two. Each tooltip
+  shows the shortcut of its command (`hxTooltipShortcut`, `aria-keyshortcuts`). *Fit width* is an
+  `hx-toggle-button`, pressed (`aria-pressed`) while it is the zoom; pressed again it keeps the
+  zoom that the fit shows. It follows resizes (above).
 - **Commands.** `zoom-in`, `zoom-out` and `zoom-reset` (`core/commands/zoom.commands.ts`, with their
   shortcuts, the native menu and the palette) change only the active PDF while a PDF tab is active
   (`TabsService.activePdf`); *Actual size* returns it to *Fit width*. Without one they change the
