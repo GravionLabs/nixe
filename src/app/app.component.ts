@@ -520,6 +520,13 @@ export class AppComponent {
         run: () =>
           this.run(async () => void (await this.ops.createFolder(this.workspace.root() as string))),
       },
+      {
+        id: "new-base",
+        group: "File",
+        title: "New base",
+        when: inVault,
+        run: () => this.newBase(),
+      },
       newLinkCommand(this.newLink, this.linksView, inVault),
       ...linkCommands(this.linkActions),
       ...TREE_SORTS.map((sort) => ({
@@ -1090,6 +1097,12 @@ export class AppComponent {
       await this.ops.createNote();
       if (!this.editor.editing()) await this.editor.toggle(null);
     });
+  }
+
+  /** A new base in the new-note folder of the vault, opened in its tab (#669). */
+  private newBase(): void {
+    if (this.workspace.vaultRoot() === null) return;
+    void this.run(async () => void this.tabs.openBase(await this.ops.createBase()));
   }
 
   /** Keys the webview handles itself; the native menu accelerators cover the other shortcuts. */

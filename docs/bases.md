@@ -12,6 +12,14 @@ The file tree lists `.base` files, also in folders that contain nothing else tha
 (in the tree or on a bookmark) opens the base in a tab of its own; a second click focuses that tab. The tab is not restored with the
 layout. [Vault health](cli.md) does not count a base as an unused attachment.
 
+## Creating a base
+
+The command *New base* (command palette) creates `Untitled.base` in the folder new notes go to; the
+entry **New base** of the context menu of a folder in the file tree (or of its empty area, for the
+vault root) creates it in that folder. A taken name gets a number (`Untitled 1.base`); nothing is
+overwritten. The new base holds one table view that shows the file name, as Obsidian's *Create new
+base*, and opens in its tab, where the button **YAML** [edits it](#editing-the-yaml).
+
 ## Editing the YAML
 
 The button **YAML** in the header of the tab (and the command *Toggle YAML of the base*) switches
