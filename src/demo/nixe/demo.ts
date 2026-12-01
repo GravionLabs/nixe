@@ -8,6 +8,7 @@ import type { OwnLocations, Workspace } from "../../app/core/file/backend";
 import { DEMO_BOOK } from "./book";
 import { NOTES, TIME, VAULT } from "./data";
 import { DemoGit } from "./git";
+import { DEMO_PDF } from "./pdf";
 import { DemoScripts, SCRIPT_FILES } from "./scripts";
 import { DemoVault } from "./vault";
 
@@ -167,6 +168,16 @@ export function createNixeDemo(): NixeDemo {
         throw `outside the open roots and the vault: ${path}. Use "Add folder to workspace…" to add its folder.`;
       }
       return [...DEMO_BOOK];
+    },
+    // Like read_epub: the refusals of the Rust command and the sample PDF for any other path (#831).
+    read_pdf: (a) => {
+      const path = str(a, "path");
+      const roots = [vault.root, ...strings(a, "roots")];
+      if (!path.toLowerCase().endsWith(".pdf")) throw `not a PDF file: ${path}`;
+      if (!roots.some((r) => path === r || path.startsWith(`${r.replace(/\/$/, "")}/`))) {
+        throw `outside the open roots and the vault: ${path}. Use "Add folder to workspace…" to add its folder.`;
+      }
+      return [...DEMO_PDF];
     },
     write_text_file: (a) => vault.write(str(a, "path"), str(a, "content")),
     replace_text_file: (a) => {

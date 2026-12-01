@@ -74,11 +74,13 @@ mod menu;
 mod native_host;
 #[cfg(any(debug_assertions, mobile))]
 mod notes;
+mod pdf;
 #[cfg(desktop)]
 mod pdf_print;
 mod piped;
 mod reading;
 mod review;
+mod rooted;
 #[cfg(desktop)]
 mod scripts;
 mod settings;
@@ -348,6 +350,23 @@ fn read_epub(
     // The books that were downloaded (#491) live outside every vault.
     allowed.extend(books_dir(&app).ok());
     epub::read_epub(&allowed, Path::new(&path)).map(tauri::ipc::Response::new)
+}
+
+/// The bytes of a `.pdf` document for the PDF tab (#831). Only a PDF in the vault or in one of
+/// the `roots` of the open workspace is returned, up to `pdf::MAX_BYTES`. Read off the main
+/// thread: a PDF can be large.
+#[tauri::command]
+async fn read_pdf(
+    state: State<'_, AppState>,
+    path: String,
+    roots: Vec<String>,
+) -> Result<tauri::ipc::Response, String> {
+    let mut allowed: Vec<PathBuf> = roots.into_iter().map(PathBuf::from).collect();
+    allowed.extend(state.vault_root.lock().unwrap().clone());
+    tauri::async_runtime::spawn_blocking(move || pdf::read_pdf(&allowed, Path::new(&path)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(tauri::ipc::Response::new)
 }
 
 /// `books/` of the app data directory: the downloaded EPUB books, never inside a vault (#491).
@@ -1713,6 +1732,7 @@ pub fn run() {
         read_bundled_data_uri,
         read_text_file,
         read_epub,
+        read_pdf,
         download_epub,
         read_epub_position,
         write_epub_position,
@@ -1906,6 +1926,7 @@ pub fn run() {
         read_bundled_data_uri,
         read_text_file,
         read_epub,
+        read_pdf,
         download_epub,
         read_epub_position,
         write_epub_position,
