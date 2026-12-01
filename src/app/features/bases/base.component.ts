@@ -39,6 +39,7 @@ import {
   basename,
   isBasePath,
   isEpubPath,
+  isPdfPath,
   isMarkdownPath,
   joinPath,
 } from "../../core/markdown/paths";
@@ -567,8 +568,8 @@ export class BaseComponent {
 
   /**
    * Opens the file of a row or the note of a link beside the table, which stays, as the file tree
-   * does: a book in the reader, a base in its tab, a note as a preview. Any other file opens in
-   * the app of the system, like a link to it in a note.
+   * does: a book in the reader, a PDF in the PDF tab, a base in its tab, a note as a preview. Any
+   * other file opens in the app of the system, like a link to it in a note.
    */
   protected async open(rel: string): Promise<void> {
     const root = this.workspace.vaultRoot();
@@ -576,6 +577,7 @@ export class BaseComponent {
     const path = joinPath(root, rel);
     try {
       if (isEpubPath(path)) await this.tabs.openEpub(path);
+      else if (isPdfPath(path)) await this.tabs.openPdf(path);
       else if (isBasePath(path)) this.tabs.openBase(path);
       else if (!isMarkdownPath(path)) await openPath(path);
       else if (this.settings.previewTabs()) await this.tabs.openPreview(path);

@@ -71,6 +71,16 @@ export function isEpubPath(p: string): boolean {
   return extname(p) === ".epub";
 }
 
+/** A PDF opens in the PDF tab (ADR 0013), not as text. */
+export function isPdfPath(p: string): boolean {
+  return extname(p) === ".pdf";
+}
+
+/** A file of the vault that a tab of its own reads: an EPUB book or a PDF. */
+export function isReaderPath(p: string): boolean {
+  return isEpubPath(p) || isPdfPath(p);
+}
+
 /**
  * A link to an EPUB book on the web: `https` and a path that ends in `.epub` (query and fragment
  * do not count). Other schemes are not downloaded (#491).

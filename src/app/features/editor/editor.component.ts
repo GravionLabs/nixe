@@ -44,7 +44,13 @@ import { embedFor, pastedImageName } from "../../core/editor/attachment-core";
 import { MarkdownService } from "../../core/markdown/markdown.service";
 import { MermaidRenderer } from "../../core/markdown/mermaid-renderer";
 import { insertTemplate } from "../../core/templates/template-core";
-import { isEpubPath, isMarkdownPath, isRemoteEpubUrl, joinPath } from "../../core/markdown/paths";
+import {
+  isMarkdownPath,
+  isPdfPath,
+  isReaderPath,
+  isRemoteEpubUrl,
+  joinPath,
+} from "../../core/markdown/paths";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
 import { parseWikilinkTarget, resolveWikilink } from "../../core/markdown/wikilink-resolver";
 import { fileLabel } from "../../core/switcher/fuzzy";
@@ -773,7 +779,7 @@ export class EditorComponent implements OnDestroy {
       const href = classifyHref(link.target);
       switch (href.kind) {
         case "external":
-          if (isRemoteEpubUrl(href.url)) await this.openBook(href.url);
+          if (isRemoteEpubUrl(href.url)) await this.openReader(href.url);
           else await openUrl(href.url);
           break;
         case "local": {
@@ -786,7 +792,7 @@ export class EditorComponent implements OnDestroy {
           });
           if (!resolved) this.failed.emit(`File not found: ${href.path}`);
           else if (isMarkdownPath(resolved)) await this.openAt(resolved, href.anchor, newTab);
-          else if (isEpubPath(resolved)) await this.openBook(resolved);
+          else if (isReaderPath(resolved)) await this.openReader(resolved);
           else await openPath(resolved);
           break;
         }
@@ -804,22 +810,28 @@ export class EditorComponent implements OnDestroy {
     else await this.tabs.openPreview(path, { anchor });
   }
 
-  private async openBook(path: string): Promise<void> {
+  /** A PDF opens in the PDF tab, an EPUB book (also one on the web) in the reader tab. */
+  private async openReader(path: string): Promise<void> {
     await this.settle();
-    await this.tabs.openEpub(path);
+    // The URL of a web book may end in `.pdf` (in its query): it stays a book.
+    if (isPdfPath(path) && !isRemoteEpubUrl(path)) await this.tabs.openPdf(path);
+    else await this.tabs.openEpub(path);
   }
 
   private async openWikilink(value: string, newTab: boolean): Promise<void> {
+    // The source text still has the alias or the size of an embed: `[[x.pdf|Title]]`.
+    const bare = value.split("|")[0];
+    if (isPdfPath(parseWikilinkTarget(bare).note)) value = bare;
     const { note, heading } = parseWikilinkTarget(value);
     const other = note
       ? await this.workspaces.resolveLink(value, this.session?.path ?? null)
       : undefined;
     if (other) {
-      if (isEpubPath(other)) await this.openBook(other);
+      if (isReaderPath(other)) await this.openReader(other);
       else await this.openAt(other, heading, newTab);
       return;
     }
-    if (note && isEpubPath(note) && other === null) {
+    if (note && isReaderPath(note) && other === null) {
       this.failed.emit(`File not found: ${note}`);
       return;
     }
@@ -827,7 +839,7 @@ export class EditorComponent implements OnDestroy {
     const files = this.workspace.vaultFiles();
     const resolved = note && root && files ? resolveWikilink(value, files) : null;
     if (!root || !files || !note) return;
-    if (!resolved && isEpubPath(note)) {
+    if (!resolved && isReaderPath(note)) {
       this.failed.emit(`File not found: ${note}`);
       return;
     }
@@ -837,8 +849,8 @@ export class EditorComponent implements OnDestroy {
       return;
     }
     const path = joinPath(root, resolved);
-    if (isEpubPath(path)) {
-      await this.openBook(path);
+    if (isReaderPath(path)) {
+      await this.openReader(path);
       return;
     }
     if (!isMarkdownPath(path)) return;

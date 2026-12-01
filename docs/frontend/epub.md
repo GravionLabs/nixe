@@ -43,7 +43,7 @@ A link to a file with the extension `.epub` opens the reader tab instead of the 
 - a Markdown link, `[Title](Books/Title.epub)`, relative to the note as for every local link;
 - a click in the file tree (also with Alt; a double click has nothing more to do).
 
-The viewer and the editor do the same. A book that does not exist shows `File not found: <target>`, as a missing Markdown link does, and a wikilink to a missing book creates no note. A book that cannot be read shows the error of the reader. Every other file that is not Markdown keeps opening in the system app. Specs: `features/epub/epub-links.spec.ts` and `features/sidebar/sidebar.component.spec.ts`.
+The viewer and the editor do the same. A book that does not exist shows `File not found: <target>`, as a missing Markdown link does, and a wikilink to a missing book creates no note. A book that cannot be read shows the error of the reader. A PDF opens the PDF tab ([pdf.md](pdf.md#opening-a-pdf)); every other file that is not Markdown or a base keeps opening in the system app. Specs: `features/epub/epub-links.spec.ts` and `features/sidebar/sidebar.component.spec.ts`.
 
 ## Books from the web
 
