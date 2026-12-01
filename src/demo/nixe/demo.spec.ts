@@ -6,6 +6,7 @@ import { HOME_NOTE, NOTES, TIME, VAULT } from "./data";
 import { createNixeDemo } from "./demo";
 import { EXCLUDED } from "./excluded";
 import { DemoVault } from "./vault";
+import { FAKE_VAULT } from "../../../e2e/fake-vault";
 import linksBase from "../../app/features/links/links-base.json";
 
 beforeEach(() => {
@@ -197,6 +198,28 @@ describe("the demo backend of Nixe", () => {
     await expect(
       backend.invoke("read_epub", { path: `${VAULT}/Home.md`, roots: [] }),
     ).rejects.toMatch("not an EPUB");
+  });
+
+  it("answers read_pdf for a PDF in the vault or a root and refuses the rest", async () => {
+    const { backend } = createNixeDemo();
+    const bytes = await backend.invoke<number[]>("read_pdf", {
+      path: `${VAULT}/assets/doc.pdf`,
+      roots: [],
+    });
+    // The demo returns the sample PDF of the fixtures (#831).
+    expect(bytes).toEqual([...readFileSync("fixtures/vault/assets/doc.pdf")]);
+    expect(String.fromCharCode(...bytes.slice(0, 5))).toBe("%PDF-");
+    await backend.invoke("read_pdf", { path: "/other/b.PDF", roots: ["/other/"] });
+    await expect(
+      backend.invoke("read_pdf", { path: "/elsewhere/c.pdf", roots: [VAULT] }),
+    ).rejects.toMatch("outside");
+    await expect(
+      backend.invoke("read_pdf", { path: `${VAULT}/Home.md`, roots: [] }),
+    ).rejects.toMatch("not a PDF");
+  });
+
+  it("the e2e fake vault answers read_pdf with the sample PDF of the fixtures", () => {
+    expect(FAKE_VAULT["read_pdf"]).toEqual([...readFileSync("fixtures/vault/assets/doc.pdf")]);
   });
 
   it("fails a command it does not know and names it", async () => {

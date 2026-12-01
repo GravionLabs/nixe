@@ -58,3 +58,28 @@ describe("read_epub", () => {
     await expect(backend.readEpub("/x.epub", [])).rejects.toMatch("outside");
   });
 });
+
+describe("read_pdf", () => {
+  beforeEach(() => invoke.mockReset());
+
+  it("passes the roots and returns the bytes of the PDF", async () => {
+    invoke.mockResolvedValue(new Uint8Array([0x25, 0x50]).buffer);
+    const bytes = await backend.readPdf("/r/a.pdf", ["/r"]);
+    expect(invoke).toHaveBeenCalledWith("read_pdf", { path: "/r/a.pdf", roots: ["/r"] });
+    expect([...bytes]).toEqual([0x25, 0x50]);
+  });
+
+  it("accepts the bytes as a number array", async () => {
+    invoke.mockResolvedValue([1, 2]);
+    expect([...(await backend.readPdf("/r/a.pdf", []))]).toEqual([1, 2]);
+  });
+
+  it("passes on the refusal of the backend", async () => {
+    invoke.mockImplementation((command: string) =>
+      command === "read_pdf"
+        ? Promise.reject("PDF too large (limit 200 MB): /r/big.pdf")
+        : Promise.resolve(),
+    );
+    await expect(backend.readPdf("/r/big.pdf", [])).rejects.toMatch("too large");
+  });
+});
