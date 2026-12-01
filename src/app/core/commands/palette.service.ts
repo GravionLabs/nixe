@@ -5,7 +5,7 @@ import { EditorService } from "../editor/editor.service";
 import type { TagCount } from "../file/backend";
 import { backend } from "../file/backend";
 import { SearchService } from "../index/search.service";
-import { joinPath } from "../markdown/paths";
+import { isPdfPath, joinPath } from "../markdown/paths";
 import type { OutlineHeading } from "../outline/outline-core";
 import { OutlineService } from "../outline/outline.service";
 import { ShellService } from "../shell/shell.service";
@@ -243,7 +243,10 @@ export class PaletteService {
     return this.items()[this.selected()] ?? null;
   }
 
-  /** Runs an item and closes the overlay; `newTab` opens a note in a new tab. */
+  /**
+   * Runs an item and closes the overlay; `newTab` opens a note in a new tab. A PDF opens in its
+   * tab, with or without `newTab`: it has no preview tab, and at most one tab shows it.
+   */
   async run(item: PaletteItem, newTab = false): Promise<void> {
     switch (item.kind) {
       case "note": {
@@ -251,7 +254,8 @@ export class PaletteService {
         if (!root) return;
         this.close();
         const path = joinPath(root, item.match.entry.path);
-        if (newTab) await this.tabs.openInNewTab(path);
+        if (isPdfPath(path)) await this.tabs.openPdf(path);
+        else if (newTab) await this.tabs.openInNewTab(path);
         else await this.tabs.openPreview(path);
         return;
       }

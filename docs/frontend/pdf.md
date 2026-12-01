@@ -82,8 +82,9 @@ cascade layer `pdfjs`, so every unlayered style of the app wins over them: its `
 ## Opening a PDF
 
 A file with the extension `.pdf`, in any case (`isPdfPath` in `core/markdown/paths.ts`), opens the
-PDF tab (#834):
+PDF tab (#834, #835):
 
+- **Quick switcher:** [below](#quick-switcher).
 - **File tree:** the tree lists PDFs, and folders that hold only PDFs (`BOOK_EXTENSIONS` in
   `src-tauri/src/tree.rs`). A click, also with Alt, opens the tab; a double click adds nothing.
 - **Links in the viewer and the editor:** a wikilink, `[[Paper.pdf]]`, also with a root prefix
@@ -103,6 +104,21 @@ to a PDF on the web opens in the system browser, and the `.pdf` badge of a saved
 Specs: `features/pdf/pdf-links.spec.ts` (viewer, editor, bases, bookmarks),
 `features/sidebar/sidebar.component.spec.ts`, `core/tabs/tabs.service.spec.ts` and the tests of
 `tree.rs`.
+
+### Quick switcher
+
+The quick switcher lists the PDFs next to the notes (#835), each with its `.pdf` extension and its
+folder, ranked by the same matcher (`core/switcher/fuzzy.ts`) over the file name.
+
+- **Source.** `SwitcherService` takes the files that end in `.pdf` (any case) from the list that
+  resolves wikilinks (`WorkspaceService.vaultFiles()`, command `list_vault_files`), which leaves out
+  gitignored and trashed files. In a workspace it lists every root with the same command, so the
+  entries carry their root and `root:name` narrows them; a root that cannot be listed has no PDFs.
+- **Open.** `PaletteService.run` calls `openPdf`. Enter and Mod+Enter do the same: a PDF has no
+  preview tab and at most one tab, which is opened or focused. On a mobile system the system opener
+  takes the file.
+- **Recent.** PDFs are not added to the recent notes; with an empty query they follow those.
+- Only the quick switcher lists them: `[[` completion and the other note lists stay Markdown only.
 
 ## Loader
 
@@ -161,4 +177,6 @@ PDF) with the system font of the same name (`useSystemFonts`), so such a page lo
   selectable text under the policy of `tauri.conf.json` (set as a `<meta>` policy), with no CSP
   violation and no console error; the pages fit the width after a resize; a second open focuses
   the tab.
+- `core/switcher/switcher.service.spec.ts` and `core/commands/palette.service.spec.ts`: the PDFs in
+  the quick switcher.
 - `src-tauri/tests/csp.rs`: the policy.
