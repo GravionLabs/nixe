@@ -5,6 +5,26 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.20.0] — 2026-12-01
+
+### Bug Fixes
+- **bases**: YAML conflict stays after a tab switch and the toggle name changes (#848) (#849)
+- **tree**: New folder shows no folder (#844) (#846)
+
+
+### Features
+- **scripts**: Folder trigger UI: trust statement, offered files, settings, status (#794) (#819)
+- **bases**: Show every file of the vault as a row (#667) (#841)
+- **bases**: Edit the YAML of a base in the app (#668) (#842)
+- **tabs**: Close others, to the right and all from the tab menu (#845) (#850)
+- **bases**: Create a new base (#669) (#851)
+- **bases**: List all bases in a view of the activity bar (#670) (#852)
+
+
+### Reverts
+- **tree**: New folder shows no folder (#844) (#846)
+
+
 ## [1.19.0] — 2026-11-30
 
 ### Bug Fixes
@@ -15,6 +35,10 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **tree**: CLAUDE.md and AGENTS.md show in the file tree (#676) (#785)
 - A link in a table inside a callout does not open (#781) (#801)
 - Ctrl+click on a URL in a table cell opens it twice (#782) (#802)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.19.0 [skip ci]
 
 
 ### Features
