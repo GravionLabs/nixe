@@ -310,11 +310,28 @@ pub fn dissolve_collection(
     let fallback = name
         .zip(email)
         .map(|(name, email)| git::Identity { name, email });
+    dissolve_in_git(&root, &collection, fallback.as_ref(), |targets| {
+        index.referrers(targets)
+    })
+}
+
+/// [`dissolve`] as one operation: in a Git vault one commit that Undo takes back.
+fn dissolve_in_git(
+    root: &Path,
+    collection: &str,
+    fallback: Option<&git::Identity>,
+    referrers: impl Fn(&[String]) -> Option<Vec<String>>,
+) -> Result<Vec<Moved>, String> {
+    let found = locate(root, collection)?;
+    // With a clash nothing moves.
+    if found.clashes(&found.items()?)?.is_empty() {
+        super::ignore_moved_archives(&found.root, &found.folder, &found.parent)?;
+    }
     crate::vault::ops::commit_around(
-        &root,
+        root,
         "delete",
-        fallback.as_ref(),
-        || dissolve(&root, &collection, |targets| index.referrers(targets)),
+        fallback,
+        || dissolve(root, collection, referrers),
         |moved| {
             (
                 "delete",
@@ -444,6 +461,95 @@ mod tests {
         assert_eq!(error.matches("newer schemaVersion").count(), 1, "{error}");
         assert!(root.join("Links/x.md").is_file());
         assert_eq!(read(&root, ".nixe/config.json"), config);
+    }
+
+    /// A Git vault whose archive folders are ignored by their path, as clipping leaves them.
+    fn git_vault(files: &[(&str, &str)]) -> TestDir {
+        let root = vault(files);
+        let repo = git2::Repository::init(&root).unwrap();
+        let mut config = repo.config().unwrap();
+        config.set_str("user.name", "T").unwrap();
+        config.set_str("user.email", "t@example.com").unwrap();
+        for (name, _) in files {
+            if let Some((folder, _)) = name.split_once("/.archive/") {
+                git::gitignore_ensure(&root, &format!("{folder}/.archive/")).unwrap();
+            }
+        }
+        git::vault_commit(&root, Some("init"), None).unwrap();
+        root
+    }
+
+    /// The paths below an `.archive/` folder in the tree of any commit.
+    fn committed_archives(root: &Path) -> Vec<String> {
+        let repo = git2::Repository::open(root).unwrap();
+        let mut walk = repo.revwalk().unwrap();
+        walk.push_head().unwrap();
+        let mut found = Vec::new();
+        for id in walk {
+            let tree = repo.find_commit(id.unwrap()).unwrap().tree().unwrap();
+            tree.walk(git2::TreeWalkMode::PreOrder, |dir, entry| {
+                if dir.contains(".archive/") {
+                    found.push(format!("{dir}{}", entry.name().unwrap()));
+                }
+                git2::TreeWalkResult::Ok
+            })
+            .unwrap();
+        }
+        found
+    }
+
+    #[test]
+    fn archives_of_a_dissolved_collection_stay_ignored_through_undo() {
+        let root = git_vault(&[
+            ("Links/A/One.md", "one"),
+            ("Links/A/.archive/One.html", "own"),
+            ("Links/A/Sub/Two.md", "two"),
+            ("Links/A/Sub/.archive/Two.html", "sub"),
+            ("Links/A/Sub/Deep [x]/.archive/Three.html", "deep"),
+        ]);
+        dissolve_in_git(&root, "A", None, |_| None).unwrap();
+        assert_eq!(read(&root, "Links/Sub/.archive/Two.html"), "sub");
+        assert_eq!(committed_archives(&root), Vec::<String>::new());
+
+        git::undo_operation(&root, None).unwrap();
+        assert!(root.join("Links/A/Sub/Two.md").is_file());
+        // The ignored files do not move back; they are neither lost nor committed later.
+        git::vault_commit(&root, Some("later"), None).ok();
+        assert_eq!(read(&root, "Links/.archive/One.html"), "own");
+        assert_eq!(read(&root, "Links/Sub/.archive/Two.html"), "sub");
+        assert_eq!(
+            read(&root, "Links/Sub/Deep [x]/.archive/Three.html"),
+            "deep"
+        );
+        assert_eq!(committed_archives(&root), Vec::<String>::new());
+    }
+
+    #[test]
+    fn archives_of_a_renamed_or_moved_folder_stay_ignored_through_undo() {
+        for to in ["Links/B", "Links/Other/A", "Links/[old] A"] {
+            let root = git_vault(&[
+                ("Links/Other/x.md", ""),
+                ("Links/A/One.md", "one"),
+                ("Links/A/.archive/One.html", "own"),
+                ("Links/A/Sub/.archive/Two.html", "sub"),
+            ]);
+            let archived = |folder: &str| {
+                [
+                    read(&root, &format!("{folder}/.archive/One.html")),
+                    read(&root, &format!("{folder}/Sub/.archive/Two.html")),
+                ]
+            };
+            crate::vault::ops::rename(&root, &root.join("Links/A"), &root.join(to), None, |_| None)
+                .unwrap();
+            assert_eq!(archived(to), ["own", "sub"], "{to}");
+            assert_eq!(committed_archives(&root), Vec::<String>::new(), "{to}");
+
+            git::undo_operation(&root, None).unwrap();
+            assert!(root.join("Links/A/One.md").is_file(), "{to}");
+            git::vault_commit(&root, Some("later"), None).ok();
+            assert_eq!(archived(to), ["own", "sub"], "{to}");
+            assert_eq!(committed_archives(&root), Vec::<String>::new(), "{to}");
+        }
     }
 
     #[test]
