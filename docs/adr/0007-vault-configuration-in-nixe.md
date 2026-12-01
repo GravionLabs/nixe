@@ -22,6 +22,7 @@ one place, owned by Nixe, that says how the vault is laid out.
 |---|---|---|
 | `.nixe/config.json` | the vault layout: `language`, `folders`, `files`, `newNotes`, `templates`, `daily`, and `schemaVersion` | yes |
 | `.nixe/bookmarks.json` | the bookmarks of the vault | yes |
+| `.nixe/epub/` | the reading positions of EPUB books, one JSON file per book ([ADR 0009](0009-epub-reader-foliate-js-sandbox-and-storage.md)) | yes |
 | `.nixe/local/` | state of one machine; never committed | no |
 
 `schemaVersion` is an integer. Nixe refuses to write a file with a newer `schemaVersion` than it
@@ -82,6 +83,7 @@ The full list and the `.gitignore` block are in [vault-git.md](../vault-git.md).
 |---|---|---|
 | notes, attachments | yes | the content |
 | `.nixe/config.json`, `.nixe/bookmarks.json` | yes | the layout is the same on every machine |
+| `.nixe/epub/` | yes | the reading position of a book is the same on every machine |
 | `.nixe/local/` | no | state of one machine |
 | `.obsidian/` | the user's choice | Nixe only reads it (until the expiry) |
 | `.<name>.nixe-tmp` | no | temp file of an atomic save |
