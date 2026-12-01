@@ -76,3 +76,8 @@
   overflow: auto;
   background: var(--h-surface-frame);
 }
+
+/* The page area takes the focus by itself: its ring is drawn inside, where the pane cuts nothing. */
+.viewport:focus-visible {
+  outline-offset: calc(-1 * var(--h-focus-ring-width));
+}
