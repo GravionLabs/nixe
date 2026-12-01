@@ -19,6 +19,7 @@
 }
 
 .title {
+  flex: 1;
   overflow: hidden;
   min-width: 0;
   margin: 0;
@@ -28,12 +29,31 @@
   white-space: nowrap;
 }
 
+.pages,
 .zoom {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
   gap: var(--h-space-1);
+}
+
+.zoom {
+  margin-left: var(--h-space-3);
+}
+
+.pages {
   margin-left: auto;
+  font-size: var(--h-font-size-sm);
+}
+
+/* Room for four digits; the field fills it. */
+.page-field {
+  width: 4.5em;
+}
+
+.count {
+  color: var(--h-text-muted-color);
+  white-space: nowrap;
 }
 
 /* As wide as the longest value, so the buttons stay in place while zooming. */
@@ -44,6 +64,7 @@
   text-align: center;
 }
 
+.pages svg,
 .zoom svg {
   width: 15px;
   height: 15px;
@@ -73,4 +94,9 @@
   overflow: auto;
   background: var(--h-surface-frame);
   scrollbar-color: var(--h-text-muted-color) var(--h-surface-frame);
+}
+
+/* The page area takes the focus by itself: its ring is drawn inside, where the pane cuts nothing. */
+.viewport:focus-visible {
+  outline-offset: calc(-1 * var(--h-focus-ring-width));
 }

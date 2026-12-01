@@ -14,6 +14,7 @@ const DIRECTORIES = [
   "features/compare",
   "features/editor",
   "features/workspace",
+  "features/pdf",
   "shared/diff",
   "shared/panel",
 ];

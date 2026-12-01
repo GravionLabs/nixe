@@ -1,6 +1,60 @@
 @if (file(); as f) {
   <header class="head">
     <h1 class="title" [hx-tooltip]="f.path" hxTooltipWhenTruncated>{{ f.title }}</h1>
+    <div class="pages" role="group" aria-label="Pages">
+      <button
+        hx-button
+        type="button"
+        variant="text"
+        severity="secondary"
+        size="small"
+        iconOnly
+        class="prev"
+        hx-tooltip="Previous page"
+        aria-label="Previous page"
+        [disabled]="page() <= 1"
+        (click)="goTo(page() - 1)"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M15 5l-7 7 7 7" />
+        </svg>
+      </button>
+      <span class="page-field">
+        <input
+          #pageField
+          hx-input
+          type="text"
+          inputmode="numeric"
+          autocomplete="off"
+          size="small"
+          fluid
+          aria-label="Page number"
+          [value]="page()"
+          (change)="jump(pageField)"
+          (keydown.enter)="jump(pageField)"
+          (keydown.escape)="restore(pageField)"
+          (blur)="restore(pageField)"
+        />
+      </span>
+      <span class="count">/ {{ pageCount() }}</span>
+      <button
+        hx-button
+        type="button"
+        variant="text"
+        severity="secondary"
+        size="small"
+        iconOnly
+        class="next"
+        hx-tooltip="Next page"
+        aria-label="Next page"
+        [disabled]="page() >= pageCount()"
+        (click)="goTo(page() + 1)"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9 5l7 7-7 7" />
+        </svg>
+      </button>
+    </div>
     <div class="zoom" role="group" aria-label="Zoom">
       <button
         hx-button
