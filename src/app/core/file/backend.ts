@@ -705,6 +705,12 @@ export const backend = {
   readEpub: async (path: string, roots: string[]) =>
     new Uint8Array(await invoke<ArrayBuffer | number[]>("read_epub", { path, roots })),
   /**
+   * The bytes of a `.pdf` document (#831). The Rust side returns it only from the vault or from
+   * one of `roots`, the roots of the open workspace, and refuses a PDF over 200 MB.
+   */
+  readPdf: async (path: string, roots: string[]) =>
+    new Uint8Array(await invoke<ArrayBuffer | number[]>("read_pdf", { path, roots })),
+  /**
    * Downloads the EPUB book at an `https` URL into `books/` of the app data directory (outside
    * every vault) and returns its path; a book downloaded before is reused (#491).
    */

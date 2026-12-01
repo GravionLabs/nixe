@@ -7,56 +7,23 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::rooted::{read_in_roots, Kind};
+
 /// Largest book that is returned. A book is 1 to 20 MB; this leaves room for an illustrated one.
 pub const MAX_BYTES: u64 = 50 * 1024 * 1024;
+
+/// What `read_epub` accepts.
+const EPUB: Kind = Kind {
+    extension: "epub",
+    name: "an EPUB",
+    noun: "book",
+    max_bytes: MAX_BYTES,
+};
 
 /// The bytes of the book `path`. The file must be a regular `.epub` file whose canonical path
 /// (symlinks resolved, so a link cannot lead out) lies below one of `roots`.
 pub fn read_epub(roots: &[PathBuf], path: &Path) -> Result<Vec<u8>, String> {
-    let is_epub = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case("epub"));
-    if !is_epub {
-        return Err(format!("not an EPUB file: {}", path.display()));
-    }
-    let real = dunce::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let inside = roots
-        .iter()
-        .filter_map(|r| dunce::canonicalize(r).ok())
-        .any(|r| real.starts_with(r));
-    if !inside {
-        return Err(format!(
-            "outside the open roots and the vault: {}. Use \"Add folder to workspace…\" to add its folder.",
-            path.display()
-        ));
-    }
-    let file = fs::File::open(&real).map_err(|e| format!("{}: {e}", path.display()))?;
-    let meta = file
-        .metadata()
-        .map_err(|e| format!("{}: {e}", path.display()))?;
-    if !meta.is_file() {
-        return Err(format!("not a regular file: {}", path.display()));
-    }
-    let too_large = || {
-        format!(
-            "book too large (limit {} MB): {}",
-            MAX_BYTES / 1024 / 1024,
-            path.display()
-        )
-    };
-    if meta.len() > MAX_BYTES {
-        return Err(too_large());
-    }
-    // The file may grow between the check and the read: never take more than the limit.
-    let mut bytes = Vec::with_capacity(meta.len() as usize);
-    file.take(MAX_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| format!("{}: {e}", path.display()))?;
-    if bytes.len() as u64 > MAX_BYTES {
-        return Err(too_large());
-    }
-    Ok(bytes)
+    read_in_roots(roots, path, &EPUB)
 }
 
 /// Time a download may take in total.
