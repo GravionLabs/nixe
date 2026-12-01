@@ -108,6 +108,20 @@
   <button
     hx-button
     variant="text"
+    severity="secondary"
+    size="small"
+    iconOnly
+    type="button"
+    class="icon"
+    (click)="reload()"
+    hx-tooltip="Reload file tree"
+    aria-label="Reload file tree"
+  >
+    <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" /></svg>
+  </button>
+  <button
+    hx-button
+    variant="text"
     [severity]="filterShown() ? 'primary' : 'secondary'"
     size="small"
     iconOnly

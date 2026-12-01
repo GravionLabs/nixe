@@ -513,6 +513,10 @@ export class SidebarComponent {
     }
   }
 
+  protected reload(): Promise<void> {
+    return this.attempt(() => this.workspace.reloadTree());
+  }
+
   protected newNote(node: TreeNode | null = null): Promise<void> {
     return this.attempt(async () => {
       const dir = this.targetDir(node);

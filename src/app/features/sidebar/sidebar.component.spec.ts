@@ -71,6 +71,7 @@ describe("SidebarComponent tree", () => {
     sort: signal(TREE_SORTS[0]),
     setSort: vi.fn(),
     toggleShowAll: vi.fn(async () => {}),
+    reloadTree: vi.fn(async () => {}),
   };
   const gitStatus = signal<{
     changes: { path: string; kind: string; untracked?: boolean }[];
@@ -426,6 +427,21 @@ describe("SidebarComponent tree", () => {
       vi.useRealTimers();
     }
   });
+  describe("reload button", () => {
+    it("reads the tree again", async () => {
+      await sidebar["reload"]();
+      expect(workspace.reloadTree).toHaveBeenCalledOnce();
+    });
+
+    it("reports a failure", async () => {
+      workspace.reloadTree.mockRejectedValueOnce(new Error("gone"));
+      const failed = vi.fn();
+      sidebar.failed.subscribe(failed);
+      await sidebar["reload"]();
+      expect(failed).toHaveBeenCalledWith("Error: gone");
+    });
+  });
+
   describe("root names (#497)", () => {
     const input = (value: string) => ({ value }) as HTMLInputElement;
 
