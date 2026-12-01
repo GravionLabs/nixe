@@ -84,6 +84,7 @@ import { NewLinkService } from "./core/links/new-link.service";
 import { VaultSkillsService } from "./core/workspace/vault-skills.service";
 import { ConflictBarComponent } from "./features/conflict-bar/conflict-bar.component";
 import { GitComponent } from "./features/git/git.component";
+import { BasesViewComponent } from "./features/bases/bases-view.component";
 import { BookmarksComponent } from "./features/bookmarks/bookmarks.component";
 import { HistoryComponent } from "./features/history/history.component";
 import { StatusBarComponent } from "./features/status-bar/status-bar.component";
@@ -112,6 +113,7 @@ import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dial
     HxConfirmDialog,
     PanelResizerComponent,
     TerminalPanelComponent,
+    BasesViewComponent,
     BookmarksComponent,
     HxActivityBar,
     HxAppShell,
@@ -692,6 +694,13 @@ export class AppComponent {
         title: "Show bookmarks",
         when: inVault,
         run: () => this.shell.show("bookmarks"),
+      },
+      {
+        id: "show-bases",
+        group: "Navigate",
+        title: "Show bases",
+        when: inVault,
+        run: () => this.shell.show("bases"),
       },
       {
         id: "show-links",

@@ -9,8 +9,17 @@ the notes. A note can [show a base](#bases-in-notes) of its own or [embed](#embe
 ## Opening a base
 
 The file tree lists `.base` files, also in folders that contain nothing else that is listed. A click
-(in the tree or on a bookmark) opens the base in a tab of its own; a second click focuses that tab. The tab is not restored with the
+(in the tree, in the [Bases view](#the-bases-view) or on a bookmark) opens the base in a tab of its own; a second click focuses that tab. The tab is not restored with the
 layout. [Vault health](cli.md) does not count a base as an unused attachment.
+
+## The Bases view
+
+The button **Bases** of the activity bar (and the command *Show bases*) opens a sidebar view that
+lists every `.base` file of the vault by name, with its folder next to it, sorted by name. The list
+follows the vault: a base created, renamed or deleted elsewhere shows up or goes away. A click opens
+the base in its tab; the row of the base in the active tab is marked. The button **+** in the header
+does what the command *New base* does (see [Creating a base](#creating-a-base)); a vault without bases
+shows a hint with that button. Renaming, deleting and reordering are left to the file tree.
 
 ## Creating a base
 

@@ -14,7 +14,16 @@ describe("views registry", () => {
 
   it("puts the views at the top, the actions at the bottom; outline and backlinks are not in it", () => {
     const top = VIEWS.filter((v) => v.position === "top").map((v) => v.id);
-    expect(top).toEqual(["files", "search", "bookmarks", "links", "git", "history", "scripts"]);
+    expect(top).toEqual([
+      "files",
+      "search",
+      "bookmarks",
+      "links",
+      "bases",
+      "git",
+      "history",
+      "scripts",
+    ]);
     expect(VIEWS.filter((v) => v.position === "bottom").map((v) => v.id)).toEqual([
       "daily-note",
       "health",
@@ -29,11 +38,12 @@ describe("views registry", () => {
     expect(findView("backlinks")).toBeUndefined();
   });
 
-  it("fills the sidebar with files, search, bookmarks, Git and the note history; health is a tab, the rest are actions", () => {
+  it("fills the sidebar with files, search, bookmarks, bases, Git and the note history; health is a tab, the rest are actions", () => {
     expect(VIEWS.filter((v) => isSidebarView(v.id)).map((v) => v.id)).toEqual([
       "files",
       "search",
       "bookmarks",
+      "bases",
       "git",
       "history",
       "scripts",
@@ -59,6 +69,7 @@ describe("views registry", () => {
       availableViews({ vault, git, desktop: true }).map((v) => v.id);
     expect(ids(false, false)).toEqual(["files", "settings"]);
     expect(ids(true, false)).toContain("bookmarks");
+    expect(ids(true, false)).toContain("bases");
     expect(ids(true, false)).not.toContain("git");
     expect(ids(true, false)).not.toContain("history");
     expect(ids(true, true)).toContain("history");

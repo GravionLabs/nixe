@@ -1,0 +1,47 @@
+<header>
+  <span>Bases</span>
+  <button
+    hx-button
+    type="button"
+    class="add"
+    variant="text"
+    severity="secondary"
+    size="small"
+    iconOnly
+    aria-label="New base"
+    hx-tooltip="New base"
+    (click)="newBase()"
+  >
+    <span class="hx-button-icon" aria-hidden="true">+</span>
+  </button>
+</header>
+@if (rows().length === 0) {
+  <div class="empty">
+    <p class="status">
+      No bases in this vault yet. A base shows the files of the vault as a table.
+    </p>
+    <button hx-button type="button" size="small" (click)="newBase()">New base</button>
+  </div>
+} @else {
+  <hx-list>
+    <ul aria-label="Bases">
+      @for (row of rows(); track row.path) {
+        <li>
+          <button
+            hx-list-row
+            type="button"
+            class="row"
+            [current]="isCurrent(row)"
+            [title]="row.path"
+            (click)="open(row)"
+          >
+            <span class="hx-list-row-label">{{ row.name }}</span>
+            @if (row.folder) {
+              <span class="folder">{{ row.folder }}</span>
+            }
+          </button>
+        </li>
+      }
+    </ul>
+  </hx-list>
+}
