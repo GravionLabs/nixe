@@ -4,9 +4,11 @@ import {
   InjectionToken,
   Injector,
   computed,
+  effect,
   inject,
   isSignal,
   signal,
+  untracked,
 } from "@angular/core";
 
 import { BaseSourceService } from "../editor/base-source.service";
@@ -19,6 +21,8 @@ import { isRemoteEpubUrl, toSlashes } from "../markdown/paths";
 import type { CompareInput } from "../compare/compare";
 import type { EpubBook } from "../epub/epub";
 import { EpubService } from "../epub/epub.service";
+import type { PdfFile } from "../pdf/pdf-file";
+import { PdfService } from "../pdf/pdf.service";
 import type { LayoutState, TabState, TabView } from "./layout";
 import { TAB_VIEWS } from "./layout";
 import { MAX_TABS, clampRatio } from "./layout";
@@ -63,6 +67,12 @@ export interface Tab {
   readonly compare: WritableSignal<CompareInput | null>;
   /** The book the epub view of this tab shows; set together with the view `epub` (#487). */
   readonly epub: WritableSignal<EpubBook | null>;
+  /**
+   * The PDF the pdf view of this tab shows, with its viewer while the tab is shown; set together
+   * with the view `pdf` (#833). The tab owns the document: it is destroyed when the tab closes or
+   * a note opens in it.
+   */
+  readonly pdf: WritableSignal<PdfFile | null>;
   /** The path of the `.base` file the base view of this tab shows; set with the view `base`. */
   readonly base: WritableSignal<string | null>;
   /** What was chosen in the base view of this tab; it is never written to the file. */
@@ -171,8 +181,19 @@ export class TabsService {
     },
   };
 
+  /** The tabs that were given a PDF; their documents are destroyed when the tabs let go of them. */
+  private readonly pdfTabs = new Set<Tab>();
+  /** The PDFs being read, by path: a second open of the same path waits for the first one. */
+  private readonly pdfLoads = new Map<string, Promise<Tab>>();
+
   constructor() {
     this.reset();
+    // A tab that closes (in any way: close, close others, a new layout, …) or shows something else
+    // than its PDF destroys the document and its worker task.
+    effect(() => {
+      const open = new Set(this.allTabs().filter((t) => t.view() === "pdf"));
+      untracked(() => this.releasePdfs(open));
+    });
   }
 
   /** Closes everything and starts with one empty tab. */
@@ -237,6 +258,61 @@ export class TabsService {
     tab.epub.set(book);
     tab.view.set("epub");
     return tab;
+  }
+
+  /**
+   * Opens the PDF at `path` in a tab; the tab that shows it already is focused. The document is read
+   * first, so a PDF that cannot be read opens no tab and the error reaches the caller. On a mobile
+   * system the file goes to the system opener instead, and there is no tab (null).
+   */
+  async openPdf(path: string): Promise<Tab | null> {
+    const pdfs = this.injector.get(PdfService);
+    if (!pdfs.tabSupported) {
+      await pdfs.openWithSystem(path);
+      return null;
+    }
+    path = toSlashes(path);
+    const known = this.allTabs().find((t) => t.view() === "pdf" && t.pdf()?.path === path);
+    if (known) return this.show(known);
+    // At most one tab per path: an open while the same PDF is read shows the tab of that read.
+    const pending = this.pdfLoads.get(path);
+    if (pending) return this.show(await pending);
+    const load = this.loadPdf(pdfs, path).finally(() => this.pdfLoads.delete(path));
+    this.pdfLoads.set(path, load);
+    return load;
+  }
+
+  private async loadPdf(pdfs: PdfService, path: string): Promise<Tab> {
+    const file = await pdfs.load(path);
+    let tab: Tab;
+    try {
+      tab = this.newTab();
+    } catch (error) {
+      // No room for a tab (MAX_TABS): the document has no owner, so it goes now.
+      file.destroy();
+      throw error;
+    }
+    this.pdfTabs.add(tab);
+    tab.pdf.set(file);
+    tab.view.set("pdf");
+    return tab;
+  }
+
+  /** Shows `tab` in its pane, when it is still open. */
+  private show(tab: Tab): Tab {
+    const pane = this.panes().find((p) => p.tabs.includes(tab));
+    if (pane) this.activate(pane.id, tab.id);
+    return tab;
+  }
+
+  /** Destroys the PDF of every tab that has one and is not among `open` (open with the view `pdf`). */
+  private releasePdfs(open: ReadonlySet<Tab>): void {
+    for (const tab of this.pdfTabs) {
+      if (open.has(tab)) continue;
+      this.pdfTabs.delete(tab);
+      tab.pdf()?.destroy();
+      tab.pdf.set(null);
+    }
   }
 
   /** Opens the `.base` file at `path` in a table tab; the tab that shows it already is focused. */
@@ -814,6 +890,7 @@ export class TabsService {
       pinned: signal(pinned),
       compare: signal<CompareInput | null>(null),
       epub: signal<EpubBook | null>(null),
+      pdf: signal<PdfFile | null>(null),
       base: signal<string | null>(null),
       baseChoice: signal<BaseChoice>({ view: null, sort: null }),
       viewer: null,

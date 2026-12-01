@@ -1,0 +1,128 @@
+// The PDF tab (#833): PDF.js renders the sample PDF of the demo build (`fixtures/vault/assets/doc.pdf`,
+// two pages in Helvetica, a standard font that is not embedded in the file) under the content
+// security policy of the app (ADR 0013).
+import { readFileSync } from "node:fs";
+import type { Page } from "@playwright/test";
+import { test, expect } from "./fixtures";
+import { ready } from "./steps";
+
+const PDF = "/demo/Notes/assets/doc.pdf";
+
+/** The policy of `src-tauri/tauri.conf.json` as a header value. */
+function appCsp(): string {
+  const conf = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
+  const csp: Record<string, string> = conf.app.security.csp;
+  return Object.entries(csp)
+    .map(([directive, value]) => `${directive} ${value}`)
+    .join("; ");
+}
+
+/**
+ * Puts the policy of the app on the page, as the WebView has it, and records what it blocks. A
+ * `<meta>` policy holds for everything loaded after it: PDF.js, its worker, its files and the style
+ * sheet of the viewer. (A routed document with the header would cut the dev server's websocket.)
+ */
+async function withAppCsp(page: Page): Promise<void> {
+  await page.evaluate((csp) => {
+    const blocked: string[] = [];
+    (window as unknown as { __cspBlocked: string[] }).__cspBlocked = blocked;
+    document.addEventListener("securitypolicyviolation", (event) =>
+      blocked.push(`${event.violatedDirective} ${event.blockedURI}`),
+    );
+    const meta = document.createElement("meta");
+    meta.httpEquiv = "Content-Security-Policy";
+    meta.content = csp;
+    document.head.prepend(meta);
+  }, appCsp());
+}
+
+/** The share of the pixels of a canvas that are not white: the text that PDF.js drew. */
+function inkOf(canvas: HTMLCanvasElement): number {
+  const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+  let ink = 0;
+  for (let i = 0; i < data.length; i += 4) if (data[i] < 128 && data[i + 3] > 0) ink++;
+  return ink / (data.length / 4);
+}
+
+async function openPdf(page: Page, path: string): Promise<void> {
+  await page.evaluate(
+    (p) =>
+      (window as unknown as { __nixeDev: { openPdf(p: string): Promise<void> } }).__nixeDev.openPdf(
+        p,
+      ),
+    path,
+  );
+}
+
+test("a PDF opens as a tab and renders its pages under the app's CSP", async ({ page }) => {
+  const files: number[] = [];
+  page.on("response", (response) => {
+    if (new URL(response.url()).pathname.startsWith("/pdfjs/")) files.push(response.status());
+  });
+  await ready(page);
+  await withAppCsp(page);
+
+  await openPdf(page, PDF);
+
+  await expect(page.getByRole("tab", { name: "doc.pdf", selected: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "doc.pdf" })).toBeVisible();
+  const viewer = page.locator("app-pdf .pdfViewer");
+  await expect(viewer.locator(".page")).toHaveCount(2);
+
+  // The first page is drawn and its text is selectable in the text layer.
+  const first = viewer.locator('.page[data-page-number="1"]');
+  await expect(first.locator(".canvasWrapper canvas")).toBeVisible();
+  await expect(first).toHaveAttribute("data-loaded", "true");
+  await expect(first.locator(".textLayer")).toContainText("The first page of the sample PDF.");
+  // The standard font draws the glyphs: the page is not blank.
+  const canvas = first.locator(".canvasWrapper canvas");
+  await expect.poll(() => canvas.evaluate(inkOf)).toBeGreaterThan(0.001);
+  // Fitted to the width: the page fills the pane but for the margins of the viewer.
+  const pane = await page.locator("app-pdf .viewport").boundingBox();
+  const sheet = await first.boundingBox();
+  expect(sheet!.width).toBeGreaterThan(pane!.width * 0.8);
+  expect(sheet!.width).toBeLessThanOrEqual(pane!.width);
+
+  // The second page is rendered when it scrolls into view.
+  const second = viewer.locator('.page[data-page-number="2"]');
+  await second.scrollIntoViewIfNeeded();
+  await expect(second).toHaveAttribute("data-loaded", "true");
+  await expect(second.locator(".textLayer")).toContainText("The second page of the sample PDF.");
+
+  await expect
+    .poll(() => second.locator(".canvasWrapper canvas").evaluate(inkOf))
+    .toBeGreaterThan(0.001);
+
+  // The worker and every other file of PDF.js came from the app; the policy blocked nothing.
+  expect(files.length).toBeGreaterThan(0);
+  expect(files.every((status) => status === 200 || status === 304)).toBe(true);
+  expect(
+    await page.evaluate(() => (window as unknown as { __cspBlocked: string[] }).__cspBlocked),
+  ).toEqual([]);
+});
+
+test("the pages fit the width again after the window is resized", async ({ page }) => {
+  await ready(page);
+  await openPdf(page, PDF);
+  const first = page.locator('app-pdf .page[data-page-number="1"]');
+  await expect(first).toHaveAttribute("data-loaded", "true");
+  const before = (await first.boundingBox())!.width;
+
+  await page.setViewportSize({ width: 900, height: 800 });
+
+  await expect.poll(async () => (await first.boundingBox())!.width).toBeLessThan(before - 100);
+  const pane = (await page.locator("app-pdf .viewport").boundingBox())!;
+  expect((await first.boundingBox())!.width).toBeGreaterThan(pane.width * 0.8);
+});
+
+test("a second open focuses the tab of the PDF", async ({ page }) => {
+  await ready(page);
+  await openPdf(page, PDF);
+  await expect(page.getByRole("tab", { name: "doc.pdf" })).toBeVisible();
+  await page.getByRole("treeitem").first().click();
+
+  await openPdf(page, PDF);
+
+  await expect(page.getByRole("tab", { name: "doc.pdf" })).toHaveCount(1);
+  await expect(page.getByRole("tab", { name: "doc.pdf", selected: true })).toBeVisible();
+});
