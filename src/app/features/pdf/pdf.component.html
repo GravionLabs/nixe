@@ -1,0 +1,14 @@
+@if (file(); as f) {
+  <header class="head">
+    <h1 class="title" [hx-tooltip]="f.path" hxTooltipWhenTruncated>{{ f.title }}</h1>
+  </header>
+}
+@if (error(); as message) {
+  <p class="error" role="alert">{{ message }}</p>
+}
+<div class="stage">
+  <!-- PDFViewer needs an absolutely positioned container with the page column as its first child. -->
+  <div class="viewport" tabindex="0" role="document" [attr.aria-label]="file()?.title ?? 'PDF'">
+    <div class="pdfViewer"></div>
+  </div>
+</div>

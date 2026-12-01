@@ -2,7 +2,14 @@
 import { globSync, readFileSync } from "node:fs";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { PDF_SAFETY, openPdfDocument, pdfjsAssetUrls } from "./pdfjs";
+import {
+  PDF_SAFETY,
+  PDF_VIEWER_OPTIONS,
+  PDF_VIEWER_STYLES,
+  loadPdfViewer,
+  openPdfDocument,
+  pdfjsAssetUrls,
+} from "./pdfjs";
 
 const bytes = (path: string) => new Uint8Array(readFileSync(path));
 
@@ -104,5 +111,55 @@ describe("PDF_SAFETY", () => {
       document: { useWasm: false, enableXfa: false },
       viewer: { enableScripting: false },
     });
+  });
+});
+
+describe("PDF_VIEWER_OPTIONS", () => {
+  it("are the text layer on, the annotation layer and the annotation editor off of PDF.js", async () => {
+    const api = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    expect(PDF_VIEWER_OPTIONS).toEqual({
+      textLayerMode: 1,
+      annotationMode: api.AnnotationMode.DISABLE,
+      annotationEditorMode: api.AnnotationEditorType.DISABLE,
+    });
+  });
+});
+
+describe("loadPdfViewer", () => {
+  it("returns the viewer components and adds their style sheet once", async () => {
+    const links = () => document.head.querySelectorAll('link[data-nixe="pdf-viewer"]');
+    const loading = loadPdfViewer();
+    const again = loadPdfViewer();
+    // jsdom loads no style sheets: the link reports its load itself.
+    await vi.waitFor(() => expect(links().length).toBe(1));
+    links()[0].dispatchEvent(new Event("load"));
+
+    const [viewer] = await Promise.all([loading, again]);
+
+    expect(typeof viewer.PDFViewer).toBe("function");
+    expect(typeof viewer.EventBus).toBe("function");
+    expect((links()[0] as HTMLLinkElement).href).toBe(
+      new URL(PDF_VIEWER_STYLES, document.baseURI).href,
+    );
+    expect(links().length).toBe(1);
+  });
+
+  it("is a lazy style bundle of angular.json that holds pdf_viewer.css in a cascade layer", () => {
+    const angular = JSON.parse(readFileSync("angular.json", "utf8"));
+    const styles: (string | { input: string; bundleName: string; inject: boolean })[] =
+      angular.projects.nixe.architect.build.options.styles;
+    const bundle = styles.find((s) => typeof s === "object" && s.bundleName === "pdf-viewer");
+
+    expect(bundle).toEqual({
+      input: "src/pdf-viewer.css",
+      bundleName: "pdf-viewer",
+      inject: false,
+    });
+    expect(`${bundle && typeof bundle === "object" ? bundle.bundleName : ""}.css`).toBe(
+      PDF_VIEWER_STYLES,
+    );
+    expect(readFileSync("src/pdf-viewer.css", "utf8")).toContain(
+      '@import "pdfjs-dist/legacy/web/pdf_viewer.css" layer(pdfjs);',
+    );
   });
 });

@@ -1,8 +1,83 @@
 # PDF.js
 
 The PDF tab (Feature #752) renders with PDF.js (`pdfjs-dist`, legacy build) under the rules of ADR
-[0013](../adr/0013-pdf-tab-pdfjs-sandbox-and-storage.md). This page describes how the library gets
-into the app; the tab follows with #833.
+[0013](../adr/0013-pdf-tab-pdfjs-sandbox-and-storage.md). This page describes the tab (#833) and how
+the library gets into the app.
+
+## The tab
+
+`TabsService.openPdf(path)` opens a PDF as a tab of the main area. In `ng serve` and the demo build,
+`window.__nixeDev.openPdf(path)` calls it (`app.config.ts`), for the e2e tests and the screenshots;
+opening from the file tree, links and the quick switcher comes later.
+
+```text
+openPdf(path) ── mobile? ──> PdfService.openWithSystem (system opener, no tab)
+     │
+     ├─ a tab shows the path already ─> focus it
+     ├─ the same path is being read ──> wait for that read, focus its tab
+     └─ PdfService.load(path) ── backend.readPdf ── openPdfDocument ──> PdfFile
+                                                                         │
+                     new tab: Tab.pdf = PdfFile, Tab.view = "pdf" <──────┘
+```
+
+- **Loaded first.** The document is read and parsed before the tab is created: a PDF that cannot be
+  read opens no tab, and the error (of the core or of PDF.js) reaches the caller. At most one tab
+  shows a path, also when `openPdf` is called twice before the first read ends (`pdfLoads`).
+- **Platform.** `PdfService.tabSupported` is the one check: on a mobile system (`getHxPlatformKind`)
+  `openPdf` hands the file to the system opener (`openPath`) and returns `null`.
+- **Title.** The tab and its header show the file name without folders (`PdfFile.title`), not the
+  title of the PDF's metadata; the tooltip of the tab shows the path.
+- **Not stored.** The view `pdf` is not one of the `TAB_VIEWS`: the layout of the vault does not keep
+  the tab. Like an EPUB tab, it has no history and no *Split right*.
+
+### Who owns what
+
+| Part | File | Lives |
+| --- | --- | --- |
+| `PdfFile`: path, title, the `PDFDocumentProxy`, the last page, the viewer handle | `core/pdf/pdf-file.ts` | as long as the tab shows the PDF |
+| `PdfService`: reads through the core, parses, the platform check | `core/pdf/pdf.service.ts` | the app |
+| `PdfComponent`: header and `PDFViewer` | `features/pdf/` | while the tab is shown |
+
+The tab owns the document. `TabsService` destroys it (`PdfFile.destroy()`, which ends the loading
+task and its worker exactly once) when the tab closes in any way (close, close others, close all, a
+new layout, a reset) or when a note opens in it; an effect compares the tabs that were given a PDF
+with the open tabs of view `pdf`. A document that is loaded but finds no room for a tab
+(`MAX_TABS`) is destroyed at once. Switching to another tab only takes the component away: the
+viewer goes, the document stays, and the tab opens again at the page it showed.
+
+### The viewer
+
+`PdfComponent` loads the viewer components with `loadPdfViewer()` and builds a `PDFViewer` (no full
+viewer application) in an absolutely positioned container:
+
+- every page in one continuously scrolled column; PDF.js draws only the pages near the view;
+- the text layer is on (`TextLayerMode.ENABLE`), so text can be selected;
+- the annotation layer and the annotation editor are off (`PDF_VIEWER_OPTIONS`): links come with
+  their own PBI; no link service, scripting manager or download manager is given;
+- the scale is `page-width` when the pages are ready and again whenever the container is resized (a
+  `ResizeObserver`: window, split, side panels);
+- on destroy it sets no document on the viewer (rendering stops) and aborts its listeners.
+
+The header is a single line with the title, in the colors and type of the theme tokens, light and
+dark; the area around the pages is `--h-surface-frame`. The pages keep the colors of the PDF.
+
+### The handle on `Tab`
+
+`Tab.pdf()` is the `PdfFile`; the PBIs for navigation, zoom, find, the reading position and the
+outline extend it:
+
+- `document`: the `PDFDocumentProxy` (page count, outline, pages);
+- `page`: the 1-based page at the top of the view, kept while the tab is hidden;
+- `viewer()`: while the tab is shown, a `PdfViewerHandle` with `page` and `goToPage(n)` (clamped to
+  the document); `null` while it is hidden.
+
+### Styles of the viewer
+
+`pdf_viewer.css` of PDF.js is not part of the initial styles: `angular.json` builds it as the lazy
+style bundle `pdf-viewer.css` (`inject: false`) from `src/pdf-viewer.css`, and `loadPdfViewer()`
+adds it to the head once, as a same-origin `<link>` (`style-src 'self'`). Its rules sit in the
+cascade layer `pdfjs`, so every unlayered style of the app wins over them: its `:root`
+`color-scheme`, for example, does not override the one of Helix.
 
 ## Loader
 
@@ -11,6 +86,8 @@ into the app; the tab follows with #833.
 window without a PDF never loads it. Other code imports the loader, never `pdfjs-dist` (types
 excepted).
 
+- `loadPdfViewer()` loads the viewer components (`pdf_viewer.mjs`, which reads the API from the
+  `globalThis.pdfjsLib` that `pdf.mjs` sets, so the API loads first) and their style sheet.
 - `openPdfDocument(bytes)` parses the bytes and returns the `PDFDocumentProxy` (page count,
   outline, pages). The buffer goes to the worker and is detached. `pdf.loadingTask.destroy()` closes
   the document and its worker.
@@ -42,5 +119,21 @@ No `.wasm` file, no ICC profile (they need wasm), no `pdf.sandbox` and no `quick
 fonts from the app. The worker and the decoder fallbacks are scripts of the app, so `script-src`
 stays `'self'`; there is no `'wasm-unsafe-eval'`. `src-tauri/tests/csp.rs` pins the policy.
 
-Specs: `core/pdf/pdfjs.spec.ts` (with `fixtures/vault/assets/doc.pdf` and
-`fixtures/pdf/protected.pdf`, see `fixtures/pdf/README.md`), `src-tauri/tests/csp.rs`.
+In a browser, PDF.js draws a standard font that a PDF does not embed (the Helvetica of the sample
+PDF) with the system font of the same name (`useSystemFonts`), so such a page loads no file of
+`standard_fonts/`.
+
+## Tests
+
+- `core/pdf/pdfjs.spec.ts` (with `fixtures/vault/assets/doc.pdf` and `fixtures/pdf/protected.pdf`,
+  see `fixtures/pdf/README.md`): the loader, the options against the constants of PDF.js, the lazy
+  style bundle.
+- `core/pdf/pdf.service.spec.ts`: reading through the core, the platform check.
+- `core/tabs/tabs.service.spec.ts` (`openPdf`): loaded before the tab, errors, one tab per path,
+  destroyed once on every way a tab closes, not stored.
+- `features/pdf/pdf.component.spec.ts`: the viewer options, fit to the width, the handle, unmount.
+- `e2e/pdf.e2e.ts` (Chromium and WebKit, demo build): the sample PDF renders both pages with
+  selectable text under the policy of `tauri.conf.json` (set as a `<meta>` policy), with no CSP
+  violation and no console error; the pages fit the width after a resize; a second open focuses
+  the tab.
+- `src-tauri/tests/csp.rs`: the policy.

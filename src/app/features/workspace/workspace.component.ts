@@ -29,7 +29,7 @@ const CLOSE_ENTRIES: readonly {
   },
   { scope: "all", action: "close-all", label: "Close all", command: "close-all-tabs" },
 ];
-type UntitledView = "compare" | "review" | "log" | "epub" | "base";
+type UntitledView = "compare" | "review" | "log" | "epub" | "pdf" | "base";
 const VIEW_TITLES: Record<Exclude<TabView, UntitledView>, string> = {
   settings: "Settings",
   health: "Vault health",
@@ -86,6 +86,7 @@ export class WorkspaceComponent {
     if (view === "compare")
       return `Compare ${basename(tab.compare()?.path ?? "").replace(/\.(md|markdown|mdown|mkd)$/i, "")}`.trim();
     if (view === "epub") return tab.epub()?.title ?? "Book";
+    if (view === "pdf") return tab.pdf()?.title ?? "PDF";
     if (view === "base") return basename(tab.base() ?? "").replace(/\.base$/i, "");
     if (view === "review") return "Review a suggestion";
     if (view === "log") return "Log";
@@ -103,7 +104,7 @@ export class WorkspaceComponent {
         label: this.title(tab),
         preview,
         // The italic title has no text of its own: the tooltip and its description say "preview".
-        title: `${tab.doc.path() ?? tab.base() ?? this.title(tab)}${preview ? " (preview)" : ""}`,
+        title: `${tab.doc.path() ?? tab.base() ?? tab.pdf()?.path ?? this.title(tab)}${preview ? " (preview)" : ""}`,
         modified: tab.editor.unsaved(),
         missing: tab.doc.missing(),
       };
