@@ -95,6 +95,8 @@ describe("SidebarComponent tree", () => {
     current: signal<object | null>(null),
     rootName: vi.fn((path: string) => (path === "/v" ? "Own" : path.split("/").pop())),
     renameRoot: vi.fn(async () => {}),
+    addFolderWithDialog: vi.fn(async () => {}),
+    removeFolder: vi.fn(async () => {}),
   };
   const tabs = {
     openInNewTab: vi.fn(),
@@ -495,6 +497,23 @@ describe("SidebarComponent tree", () => {
       expect(items.find((i) => i.label === "New folder")?.badge).toBe("Ctrl+Shift+N");
     });
 
+    it("adds a folder from the empty area and removes a further root (#855)", () => {
+      const run = (label: string) =>
+        sidebar
+          .menuItems()
+          .find((i: { label?: string }) => i.label === label)
+          .command();
+      sidebar.menu.set({ node: null });
+      run("Add folder to workspace…");
+      expect(workspaces.addFolderWithDialog).toHaveBeenCalledOnce();
+      const further = node("books", "dir", 0);
+      workspace.extraRoots.set([further]);
+      sidebar.menu.set({ node: further });
+      expect(labels(sidebar.menuItems())).toContain("Add folder to workspace…");
+      run("Remove folder from workspace");
+      expect(workspaces.removeFolder).toHaveBeenCalledWith(further.dirPath);
+    });
+
     it("offers the folder and file entries of the node the menu opened on", () => {
       sidebar.menu.set({ node: rows[1] });
       expect(labels(sidebar.menuItems())).toEqual([
@@ -555,6 +574,7 @@ describe("SidebarComponent tree", () => {
         "New note",
         "New folder",
         "New base",
+        "Add folder to workspace…",
         sidebar.revealLabel,
         "Show all files",
       ]);

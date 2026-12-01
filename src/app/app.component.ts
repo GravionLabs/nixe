@@ -325,6 +325,15 @@ export class AppComponent {
     });
 
     effect(() => {
+      const failed = this.workspaces.loadFailed();
+      if (failed === null) return;
+      untracked(() => {
+        this.showError(failed);
+        this.workspaces.loadFailed.set(null);
+      });
+    });
+
+    effect(() => {
       const skipped = this.workspaces.skipped();
       if (skipped === null) return;
       untracked(() => {

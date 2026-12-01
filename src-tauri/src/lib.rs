@@ -1196,6 +1196,25 @@ fn write_vault_bookmarks(state: State<'_, AppState>, content: String) -> Result<
     bookmarks::write_vault(&vault_root_of(&state)?, &content)
 }
 
+/// The folders added to the open vault (`.nixe/workspace.json`); `None` when it stores none.
+#[tauri::command]
+fn read_vault_workspace(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<workspace::Workspace>, String> {
+    let locations = workspace::Locations::from_app(&app);
+    workspace::load_vault(&vault_root_of(&state)?, &locations)
+}
+
+/// Stores the folders of `workspace` in `.nixe/workspace.json` of the open vault.
+#[tauri::command]
+fn write_vault_workspace(
+    state: State<'_, AppState>,
+    workspace: workspace::Workspace,
+) -> Result<(), String> {
+    workspace::save_vault(&vault_root_of(&state)?, &workspace)
+}
+
 /// The bookmarks file of the app data directory; `None` when there is none yet.
 #[tauri::command]
 fn read_app_bookmarks(app: AppHandle) -> Result<Option<String>, String> {
@@ -1764,6 +1783,8 @@ pub fn run() {
         workspace_resolve_links,
         read_folds,
         write_folds,
+        read_vault_workspace,
+        write_vault_workspace,
         read_vault_bookmarks,
         write_vault_bookmarks,
         read_app_bookmarks,
@@ -1951,6 +1972,8 @@ pub fn run() {
         workspace_resolve_links,
         read_folds,
         write_folds,
+        read_vault_workspace,
+        write_vault_workspace,
         read_vault_bookmarks,
         write_vault_bookmarks,
         read_app_bookmarks,

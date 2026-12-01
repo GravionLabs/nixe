@@ -1,6 +1,6 @@
-//! Workspaces (#116): several folders ("roots") in one window. A workspace is a named list of
-//! roots, saved in the app data directory (`workspaces/<name>.json`); nothing is written into the
-//! folders. Each root keeps its own kind, its own file list (so its own link resolution) and its
+//! Workspaces (#116): several folders ("roots") in one window. The folders added to a vault are
+//! stored in its `.nixe/workspace.json`; a workspace saved under a name is a list in the app data
+//! directory (`workspaces/<name>.json`). Nothing is written into the added folders. Each root keeps its own kind, its own file list (so its own link resolution) and its
 //! own index (`index::index_path` is per root path).
 //!
 //! A wikilink resolves inside the root of the note that holds it. A link to a note of another root
@@ -690,6 +690,112 @@ pub fn load(dir: &Path, name: &str, locations: &Locations) -> Result<Workspace, 
     })
 }
 
+/// File inside `.nixe/` of a vault that holds the folders added to it (#855).
+pub const VAULT_FILE: &str = "workspace.json";
+/// How the vault file writes the vault's own folder, which is no path of one device.
+const VAULT_SELF: &str = ".";
+
+fn vault_file(vault: &Path) -> PathBuf {
+    vault.join(".nixe").join(VAULT_FILE)
+}
+
+fn read_stored(file: &Path) -> Result<Option<StoredWorkspace>, String> {
+    let fail = |e: String| format!("{}: {e}", file.display());
+    let len = match fs::metadata(file) {
+        Ok(meta) => meta.len(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(fail(e.to_string())),
+    };
+    if len > MAX_BYTES {
+        return Err(fail("workspace file too large".into()));
+    }
+    let text = fs::read_to_string(file).map_err(|e| fail(e.to_string()))?;
+    serde_json::from_str(&text)
+        .map(Some)
+        .map_err(|e| fail(e.to_string()))
+}
+
+/// Saves the folders of `workspace` in `.nixe/workspace.json` of `vault`: the vault's own root as
+/// `.`, a root with a template as the template. With no further root and the vault under its folder
+/// name there is nothing to keep, and the file is removed. A file that cannot be read is never
+/// replaced.
+pub fn save_vault(vault: &Path, workspace: &Workspace) -> Result<(), String> {
+    let target = vault_file(vault);
+    read_stored(&target)?;
+    let canon = |p: &Path| dunce::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let own = canon(vault);
+    let default_name = own.file_name().map(|n| n.to_string_lossy().into_owned());
+    let mut plain = true;
+    let roots: Vec<StoredRoot> = workspace
+        .roots
+        .iter()
+        .map(|root| {
+            let mut stored = StoredRoot::of(root);
+            if canon(Path::new(&root.path)) == own {
+                stored.path = VAULT_SELF.into();
+                plain &= default_name.as_deref() == Some(root.name.as_str());
+            } else {
+                plain = false;
+            }
+            stored
+        })
+        .collect();
+    if plain {
+        return match fs::remove_file(&target) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(format!("{}: {e}", target.display())),
+        };
+    }
+    let stored = StoredWorkspace {
+        name: String::new(),
+        roots,
+    };
+    let json = serde_json::to_string_pretty(&stored).map_err(|e| e.to_string())?;
+    let folder = target.parent().expect("a file below .nixe");
+    fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    let tmp = folder.join(format!(".{VAULT_FILE}.nixe-tmp"));
+    let result = (|| {
+        let mut file = fs::File::create(&tmp)?;
+        file.write_all(json.as_bytes())?;
+        file.sync_all()?;
+        fs::rename(&tmp, &target)
+    })();
+    result.map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("{}: {e}", target.display())
+    })
+}
+
+/// The folders stored in `vault`, resolved for this device like those of [`load`]; the vault's own
+/// root gets the path `vault` as given. `None` when the vault stores none.
+pub fn load_vault(vault: &Path, locations: &Locations) -> Result<Option<Workspace>, String> {
+    let Some(stored) = read_stored(&vault_file(vault))? else {
+        return Ok(None);
+    };
+    let roots = stored
+        .roots
+        .into_iter()
+        .map(|mut root| {
+            if root.path == VAULT_SELF {
+                root.path = slashes(vault);
+                // The vault is a folder whatever its name starts with.
+                return WorkspaceRoot {
+                    path: root.path,
+                    template: None,
+                    name: root.name,
+                    kind: root.kind,
+                };
+            }
+            root.resolve(locations)
+        })
+        .collect();
+    Ok(Some(Workspace {
+        name: String::new(),
+        roots,
+    }))
+}
+
 /// The names of the saved workspaces, sorted.
 pub fn list(dir: &Path) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(dir.join(DIR))
@@ -773,6 +879,76 @@ impl WorkspaceLinks {
 mod tests {
     use super::*;
     use crate::test_dir::TestDir;
+
+    fn vault_with_folder() -> (TestDir, PathBuf, PathBuf, Locations) {
+        let dir = TestDir::new("nixe-vault-ws-");
+        let (vault, books) = (dir.join("vault"), dir.join("home/books"));
+        fs::create_dir_all(&vault).unwrap();
+        fs::create_dir_all(&books).unwrap();
+        let locations = Locations {
+            home: Some(dir.join("home")),
+            ..Locations::default()
+        };
+        (dir, vault, books, locations)
+    }
+
+    #[test]
+    fn the_folders_of_a_vault_round_trip_without_device_paths() {
+        let (_dir, vault, _books, locations) = vault_with_folder();
+        assert_eq!(load_vault(&vault, &locations), Ok(None));
+        let mut ws = Workspace {
+            name: String::new(),
+            roots: Vec::new(),
+        };
+        ws.add_root(&vault, &locations).unwrap();
+        ws.add_root(Path::new("$Home/books"), &locations).unwrap();
+        save_vault(&vault, &ws).unwrap();
+
+        let text = fs::read_to_string(vault.join(".nixe/workspace.json")).unwrap();
+        assert!(text.contains("\"$Home/books\""), "{text}");
+        assert!(text.contains("\"path\": \".\""), "{text}");
+        assert!(!text.contains(&slashes(&vault)), "{text}");
+        assert_eq!(load_vault(&vault, &locations), Ok(Some(ws)));
+    }
+
+    #[test]
+    fn a_vault_without_further_folders_keeps_no_file_unless_it_is_renamed() {
+        let (_dir, vault, books, locations) = vault_with_folder();
+        let file = vault.join(".nixe/workspace.json");
+        let mut ws = Workspace {
+            name: String::new(),
+            roots: Vec::new(),
+        };
+        ws.add_root(&vault, &locations).unwrap();
+        save_vault(&vault, &ws).unwrap();
+        assert!(!file.exists());
+        let added = ws.add_root(&books, &locations).unwrap();
+        save_vault(&vault, &ws).unwrap();
+        assert!(file.is_file());
+        ws.remove_root(&added.path);
+        save_vault(&vault, &ws).unwrap();
+        assert!(!file.exists());
+        let own = ws.roots[0].path.clone();
+        ws.rename_root(&own, "Mine").unwrap();
+        save_vault(&vault, &ws).unwrap();
+        assert!(file.is_file());
+    }
+
+    #[test]
+    fn a_damaged_vault_file_is_an_error_and_is_not_replaced() {
+        let (_dir, vault, books, locations) = vault_with_folder();
+        fs::create_dir_all(vault.join(".nixe")).unwrap();
+        let file = vault.join(".nixe/workspace.json");
+        fs::write(&file, "<<<<<<< conflict").unwrap();
+        assert!(load_vault(&vault, &locations).is_err());
+        let mut ws = Workspace {
+            name: String::new(),
+            roots: Vec::new(),
+        };
+        ws.add_root(&books, &locations).unwrap();
+        assert!(save_vault(&vault, &ws).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "<<<<<<< conflict");
+    }
 
     const NONE: Locations = Locations {
         home: None,

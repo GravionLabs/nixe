@@ -28,6 +28,7 @@ describe("WorkspacesService", () => {
   let workspace: WorkspaceService;
   let commands: CommandRegistry;
   let stored: Map<string, Workspace>;
+  let vaultStored: Map<string, Workspace>;
 
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -37,6 +38,13 @@ describe("WorkspacesService", () => {
     localStorage.clear();
     window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn() });
     stored = new Map();
+    vaultStored = new Map();
+    vi.spyOn(backend, "readVaultWorkspace").mockImplementation(
+      async () => vaultStored.get(workspace.vaultRoot()!) ?? null,
+    );
+    vi.spyOn(backend, "writeVaultWorkspace").mockImplementation(
+      async (ws) => void vaultStored.set(workspace.vaultRoot()!, ws),
+    );
     vi.spyOn(backend, "isFile").mockResolvedValue(false);
     vi.spyOn(backend, "isDir").mockResolvedValue(true);
     vi.spyOn(backend, "listDir").mockResolvedValue([]);
@@ -93,6 +101,77 @@ describe("WorkspacesService", () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     await service.addFolder("/c");
     await vi.waitFor(() => expect(service.indexRevision()).toBe(2));
+  });
+
+  describe("folders stored in the vault (#855)", () => {
+    const reopen = async () => {
+      await workspace.openFolder("/z", { openDefaultPage: false });
+      TestBed.tick();
+      await workspace.openFolder("/a", { openDefaultPage: false });
+      TestBed.tick();
+    };
+    const extra = () => workspace.extraRoots().map((n) => n.dirPath);
+
+    beforeEach(async () => {
+      await workspace.openFolder("/a", { openDefaultPage: false });
+      TestBed.tick();
+    });
+
+    it("brings an added folder back when the vault is opened again", async () => {
+      await service.addFolder("/b");
+      expect(vaultStored.get("/a")?.roots.map((r) => r.path)).toEqual(["/a", "/b"]);
+      await reopen();
+      await vi.waitFor(() => expect(extra()).toEqual(["/b"]));
+      expect(service.searchRoots()?.map((r) => r.path)).toEqual(["/a", "/b"]);
+    });
+
+    it("removes a folder for good, never the vault itself", async () => {
+      await service.addFolder("/b");
+      await service.addFolder("/c");
+      await service.removeFolder("/a");
+      await service.removeFolder("/b");
+      expect(extra()).toEqual(["/c"]);
+      expect(vaultStored.get("/a")?.roots.map((r) => r.path)).toEqual(["/a", "/c"]);
+    });
+
+    it("stores a new root name", async () => {
+      vi.spyOn(backend, "workspaceRenameRoot").mockImplementation(async (ws, path, name) => ({
+        ...ws,
+        roots: ws.roots.map((r) => (r.path === path ? { ...r, name } : r)),
+      }));
+      await service.addFolder("/b");
+      await service.renameRoot("/b", "Books");
+      expect(vaultStored.get("/a")?.roots[1].name).toBe("Books");
+    });
+
+    it("skips a folder with an unset variable, reports it and keeps it stored", async () => {
+      const unset = { path: "$Books/n", template: "$Books/n", name: "n", kind: "folder" as const };
+      vaultStored.set("/a", { name: "", roots: [root("/a", "a"), unset] });
+      vi.mocked(backend.isDir).mockImplementation(async (p) => !p.startsWith("$"));
+      await reopen();
+      await vi.waitFor(() => expect(service.skipped()?.variables).toEqual(["Books"]));
+      expect(extra()).toEqual([]);
+      await service.addFolder("/c");
+      expect(vaultStored.get("/a")?.roots).toContainEqual(unset);
+    });
+
+    it("reports a file that cannot be read", async () => {
+      vi.mocked(backend.readVaultWorkspace).mockRejectedValue("workspace.json: bad");
+      await reopen();
+      await vi.waitFor(() => expect(service.loadFailed()).toBe("workspace.json: bad"));
+      expect(service.current()).toBeNull();
+    });
+
+    it("does not replace a saved workspace opened over the vault", async () => {
+      vaultStored.set("/a", { name: "", roots: [root("/a", "a"), root("/b", "b")] });
+      stored.set("w", { name: "w", roots: [root("/a", "a"), root("/c", "c")] });
+      await workspace.openFolder("/z", { openDefaultPage: false });
+      TestBed.tick();
+      await service.openSaved("w");
+      TestBed.tick();
+      await service.restore();
+      expect(extra()).toEqual(["/c"]);
+    });
   });
 
   describe("choosing a variable (#498)", () => {

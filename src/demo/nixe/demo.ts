@@ -50,6 +50,7 @@ export function createNixeDemo(): NixeDemo {
   const git = new DemoGit(vault, Date.parse(TIME));
   const scripts = new DemoScripts();
   const workspaces = new Map<string, Workspace>();
+  let vaultWorkspace: Workspace | null = null;
   // The own location variables of the device (#495), in memory like the workspaces.
   let locations: OwnLocations = { variables: { Books: "/demo/Books" } };
   const tokens = new Set<string>();
@@ -274,6 +275,10 @@ export function createNixeDemo(): NixeDemo {
     git_set_hosts: () => null,
 
     // Workspaces: kept in memory; every root resolves to the demo vault.
+    read_vault_workspace: () => vaultWorkspace,
+    write_vault_workspace: (a) => {
+      vaultWorkspace = structuredClone(a?.["workspace"] as Workspace);
+    },
     workspace_list: () => [...workspaces.keys()].sort(),
     workspace_load: (a) => {
       const workspace = workspaces.get(str(a, "name"));
