@@ -121,6 +121,9 @@ export class SidebarComponent {
         badge: this.shortcuts.display("new-folder"),
         command: () => void this.newFolder(node),
       },
+      ...(!node || node.dirPath
+        ? [{ label: "New base", command: () => void this.newBase(node) }]
+        : []),
       ...(node?.dirPath ? this.linkItems(node.dirPath) : []),
       ...(node?.filePath
         ? [{ label: this.bookmarkLabel(node), command: () => this.bookmark(node) }]
@@ -517,6 +520,16 @@ export class SidebarComponent {
       if (node?.dirPath) await this.workspace.toggle(node, true);
       const path = await this.ops.createNote(dir);
       this.startRenaming(path);
+    });
+  }
+
+  /** A new base in the folder of the menu (the root without one), opened in its tab (#669). */
+  protected newBase(node: TreeNode | null = null): Promise<void> {
+    return this.attempt(async () => {
+      const dir = this.targetDir(node);
+      if (!dir) return;
+      if (node?.dirPath) await this.workspace.toggle(node, true);
+      this.tabs.openBase(await this.ops.createBase(dir));
     });
   }
 

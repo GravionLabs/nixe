@@ -16,7 +16,7 @@ import { EditorService } from "../editor/editor.service";
 import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { FolderRolesService } from "./folder-roles.service";
-import { VaultOpsService } from "./vault-ops.service";
+import { NEW_BASE, VaultOpsService } from "./vault-ops.service";
 import { VaultUndoService } from "./vault-undo.service";
 import { WorkspaceService } from "./workspace.service";
 
@@ -119,6 +119,30 @@ describe("VaultOpsService", () => {
     expect(doc.open).toHaveBeenCalledWith("/v/Inbox/Idea.md");
     await expect(ops.createNoteForLink("a/b/Deep")).resolves.toBe("/v/a/b/Deep.md");
     await expect(ops.createNoteForLink("  ")).resolves.toBeNull();
+  });
+
+  it("creates Untitled.base with one table view in the new-note folder (#669)", async () => {
+    vi.spyOn(backend, "newNoteLocation").mockResolvedValue({ location: "folder", folder: "Inbox" });
+    const replace = vi.spyOn(backend, "replaceTextFile").mockResolvedValue(undefined);
+    await expect(ops.createBase()).resolves.toBe("/v/Inbox/Untitled.base");
+    expect(backend.createDir).toHaveBeenCalledWith("/v/Inbox");
+    expect(backend.createFile).toHaveBeenCalledWith("/v/Inbox/Untitled.base");
+    expect(replace).toHaveBeenCalledWith("/v/Inbox/Untitled.base", "", NEW_BASE);
+    expect(NEW_BASE).toContain("type: table");
+    expect(NEW_BASE).toContain("- file.name");
+    expect(workspace.reloadTree).toHaveBeenCalled();
+    expect(doc.open).not.toHaveBeenCalled();
+  });
+
+  it("numbers a new base in the chosen folder and never overwrites (#669)", async () => {
+    vi.spyOn(backend, "replaceTextFile").mockResolvedValue(undefined);
+    vi.spyOn(backend, "listDir").mockResolvedValue([
+      { name: "untitled.base", path: "/v/d/untitled.base", isDir: false, hasOrder: false },
+    ]);
+    await expect(ops.createBase("/v/d")).resolves.toBe("/v/d/Untitled 1.base");
+    vi.spyOn(backend, "createFile").mockRejectedValue("exists");
+    await expect(ops.createBase("/v/d")).rejects.toBe("exists");
+    expect(backend.replaceTextFile).toHaveBeenCalledTimes(1);
   });
 
   it("creates a numbered folder", async () => {

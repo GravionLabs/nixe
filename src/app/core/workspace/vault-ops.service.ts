@@ -13,6 +13,9 @@ import { FolderRolesService } from "./folder-roles.service";
 import { VaultUndoService } from "./vault-undo.service";
 import { WorkspaceService } from "./workspace.service";
 
+/** The text of a new base: one table view that shows the file name, as Obsidian's "Create new base". */
+export const NEW_BASE = "views:\n  - type: table\n    name: Table\n    order:\n      - file.name\n";
+
 /** Creating, renaming and deleting notes and folders of the vault, and keeping the UI in step. */
 @Injectable({ providedIn: "root" })
 export class VaultOpsService {
@@ -45,6 +48,20 @@ export class VaultOpsService {
     await backend.createFile(path);
     await this.changed();
     if (options.open ?? true) await this.openNote(path);
+    return path;
+  }
+
+  /**
+   * `Untitled.base` (numbered if taken) in `dir`, else in the new-note folder, with one table view
+   * of `file.name` (#669). Nothing is overwritten. Returns its path; the caller opens it.
+   */
+  async createBase(dir?: string): Promise<string> {
+    const folder = dir ?? (await this.newNoteFolder());
+    await backend.createDir(folder);
+    const path = joinPath(folder, uniqueName(await this.names(folder), "Untitled", ".base"));
+    await backend.createFile(path);
+    await backend.replaceTextFile(path, "", NEW_BASE);
+    await this.changed();
     return path;
   }
 
