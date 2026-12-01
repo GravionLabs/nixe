@@ -2,7 +2,7 @@
 
 The PDF tab (Feature #752) renders with PDF.js (`pdfjs-dist`, legacy build) under the rules of ADR
 [0013](../adr/0013-pdf-tab-pdfjs-sandbox-and-storage.md). This page describes the tab (#833), its
-page navigation and links (#836), its reading position (#838), find (#839) and how the library gets into the app.
+page navigation and links (#836), its reading position (#838), find (#839), its outline (#840) and how the library gets into the app.
 
 ## The tab
 
@@ -103,6 +103,31 @@ another machine after a Git sync (`position`, `savePosition`, `flushPosition` of
   page beyond the page count opens the top of the last page (`clampPdfPosition`).
 - **Moved or renamed:** the position is not carried along; the PDF opens at its start. Two positions
   after a sync conflict are not merged.
+
+### Outline
+
+The outline panel (right side) lists the bookmarks of the PDF (#840). `OutlineService` has a second
+source next to the headings of a note: with a PDF tab active (`TabsService.activePdf`,
+`OutlineService.pdf`) `entries` is `readPdfOutline(document)` (`core/pdf/pdf-outline.ts`,
+`getOutline()` of PDF.js), read once per document.
+
+- **Show and hide:** the command *Toggle outline panel* (`toggle-outline`, Mod+Shift+L) and the
+  outline button of the toolbar work on a PDF tab as on a note. The panel then offers the outline
+  only: no Properties, Links or Related (the stored tab is left alone and comes back with a note);
+  the script *Result* tab stays where a result exists.
+- **List:** the nested entries as a tree, depth as level (at most 5000 entries), with the fold
+  buttons and the level buttons of the note outline; folds last while the tab is open (not stored).
+  An entry without a title reads *Untitled*. A PDF without an outline shows *No outline*.
+- **Click:** an entry with a destination (named or explicit) goes there through the link service
+  (`PdfViewerHandle.goToDestination`, `PDFLinkService.goToDestination`). An entry with a web URL
+  follows the rule of [Links](#links): `http`, `https` and `mailto` open through the system opener
+  (`openablePdfUrl`), every other scheme does nothing; no entry runs a script, a launch action or
+  a named action, or navigates the WebView.
+- **Current entry:** the entry whose destination page is the greatest one at or before the page at
+  the top of the view (`currentPdfEntry`, the later of equals); it follows the scrolling
+  (`PdfFile.page`) and is marked as for a note, also through a folded parent. An entry whose
+  destination does not resolve to a page is listed but never marked.
+- **No bookmark:** unlike a note heading, an entry cannot be bookmarked (no context menu).
 
 ### Keys
 
@@ -285,6 +310,10 @@ PDF) with the system font of the same name (`useSystemFonts`), so such a page lo
   destroyed once on every way a tab closes, not stored.
 - `core/pdf/pdf-links.spec.ts`: the link service on the `PDFLinkService` of PDF.js: the schemes
   that open, the ones that do nothing, no navigation, no attachment, named destinations.
+- `core/pdf/pdf-outline.spec.ts`, `core/outline/outline.service.spec.ts` and
+  `features/outline/outline.component.spec.ts`: reading, nesting and the current entry of the
+  outline, the click, the URL rule, the empty state, folds; `features/toolbar/toolbar.component.spec.ts`
+  the toolbar button.
 - `features/pdf/pdf.component.spec.ts`: the viewer options, fit to the width, the handle, unmount,
   the page navigation, the keys, the focus, the link service and the reading position (restore,
   no write before or for it, the last page, zoom, flush on close, a tab shown again).

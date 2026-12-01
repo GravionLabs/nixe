@@ -147,52 +147,54 @@
         >
           Outline
         </button>
-        <button
-          hx-button
-          variant="text"
-          [severity]="panelTab() === 'properties' ? 'primary' : 'secondary'"
-          size="small"
-          type="button"
-          role="tab"
-          id="panel-tab-properties"
-          aria-controls="panel-body"
-          [attr.aria-selected]="panelTab() === 'properties'"
-          [class.active]="panelTab() === 'properties'"
-          (click)="settings.showPanelTab('properties')"
-        >
-          Properties
-        </button>
-        @if (linksAvailable()) {
+        @if (!pdfActive()) {
           <button
             hx-button
             variant="text"
-            [severity]="panelTab() === 'links' ? 'primary' : 'secondary'"
+            [severity]="panelTab() === 'properties' ? 'primary' : 'secondary'"
             size="small"
             type="button"
             role="tab"
-            id="panel-tab-links"
+            id="panel-tab-properties"
             aria-controls="panel-body"
-            [attr.aria-selected]="panelTab() === 'links'"
-            [class.active]="panelTab() === 'links'"
-            (click)="settings.showPanelTab('links')"
+            [attr.aria-selected]="panelTab() === 'properties'"
+            [class.active]="panelTab() === 'properties'"
+            (click)="settings.showPanelTab('properties')"
           >
-            Links
+            Properties
           </button>
-          <button
-            hx-button
-            variant="text"
-            [severity]="panelTab() === 'related' ? 'primary' : 'secondary'"
-            size="small"
-            type="button"
-            role="tab"
-            id="panel-tab-related"
-            aria-controls="panel-body"
-            [attr.aria-selected]="panelTab() === 'related'"
-            [class.active]="panelTab() === 'related'"
-            (click)="settings.showPanelTab('related')"
-          >
-            Related
-          </button>
+          @if (linksAvailable()) {
+            <button
+              hx-button
+              variant="text"
+              [severity]="panelTab() === 'links' ? 'primary' : 'secondary'"
+              size="small"
+              type="button"
+              role="tab"
+              id="panel-tab-links"
+              aria-controls="panel-body"
+              [attr.aria-selected]="panelTab() === 'links'"
+              [class.active]="panelTab() === 'links'"
+              (click)="settings.showPanelTab('links')"
+            >
+              Links
+            </button>
+            <button
+              hx-button
+              variant="text"
+              [severity]="panelTab() === 'related' ? 'primary' : 'secondary'"
+              size="small"
+              type="button"
+              role="tab"
+              id="panel-tab-related"
+              aria-controls="panel-body"
+              [attr.aria-selected]="panelTab() === 'related'"
+              [class.active]="panelTab() === 'related'"
+              (click)="settings.showPanelTab('related')"
+            >
+              Related
+            </button>
+          }
         }
         @if (scripts.outcome()) {
           <button

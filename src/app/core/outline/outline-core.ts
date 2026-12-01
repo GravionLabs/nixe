@@ -3,8 +3,20 @@
 export interface OutlineHeading {
   level: number;
   text: string;
-  /** 1-based source line. */
+  /** 1-based source line; 0 for an entry of a PDF, which has a `pdf` target instead. */
   line: number;
+  /** Where an entry of a PDF outline goes (#840); not set for the heading of a note. */
+  pdf?: PdfOutlineTarget;
+}
+
+/** The target of an entry of a PDF outline: a destination inside the document or a web URL. */
+export interface PdfOutlineTarget {
+  /** A named destination or an explicit one, as PDF.js gives it; null without one. */
+  dest: string | unknown[] | null;
+  /** The URL of the entry as PDF.js validated it; null without one. */
+  url: string | null;
+  /** The 1-based page of the destination; null when it cannot be resolved. */
+  page: number | null;
 }
 
 export interface OutlineNode extends OutlineHeading {

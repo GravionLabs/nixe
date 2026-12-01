@@ -1,13 +1,16 @@
 import { Component, computed, inject } from "@angular/core";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { HxButton, HxList, HxListRow } from "@gravionlabs/helix-ui";
 
 import { EditorService } from "../../core/editor/editor.service";
 import { BookmarksService } from "../../core/bookmarks/bookmarks.service";
 import { DocumentService } from "../../core/file/document.service";
+import type { PdfViewerHandle } from "../../core/pdf/pdf-file";
 import type { OutlineNode } from "../../core/outline/outline-core";
+import { openablePdfUrl } from "../../core/pdf/pdf-links";
 import { OutlineService } from "../../core/outline/outline.service";
 
-/** Right-hand panel: the headings of the open note as a tree; a click scrolls the note to the heading. */
+/** Right-hand panel: the headings of the open note, or the outline of the open PDF, as a tree; a click goes to the heading or destination. */
 @Component({
   selector: "app-outline",
   templateUrl: "./outline.component.html",
@@ -29,17 +32,34 @@ export class OutlineComponent {
   });
 
   protected bookmark(event: MouseEvent, node: OutlineNode): void {
+    // An entry of a PDF is not bookmarked: the browser menu stays.
+    if (this.outline.pdf()) return;
     event.preventDefault();
     const rel = this.bookmarks.relative(this.doc.path());
     if (rel !== null) this.bookmarks.bookmarkHeading(rel, node.text);
   }
 
   protected go(node: OutlineNode): void {
+    const file = this.outline.pdf();
+    if (file) {
+      this.goPdf(file.viewer(), node);
+      return;
+    }
     const handle = this.editor.editing() ? this.editor.handle : null;
     this.doc.jump({ line: node.line }, () => {
       if (handle) handle.scrollToLine(node.line);
       else this.doc.pendingLine.set(node.line);
       return true;
     });
+  }
+
+  /** An entry of a PDF goes to its destination; a web URL follows the scheme rule of the links. */
+  private goPdf(viewer: PdfViewerHandle | null, node: OutlineNode): void {
+    const target = node.pdf;
+    if (target?.dest) viewer?.goToDestination(target.dest);
+    else if (target?.url) {
+      const url = openablePdfUrl(target.url);
+      if (url) openUrl(url).catch(() => undefined);
+    }
   }
 }

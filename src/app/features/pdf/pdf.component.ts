@@ -345,6 +345,9 @@ export class PdfComponent implements OnDestroy {
         const last = file.document.numPages;
         viewer.currentPageNumber = Math.min(Math.max(Math.round(page), 1), last);
       },
+      goToDestination: (dest) => {
+        linkService.goToDestination(dest).catch(() => undefined);
+      },
     };
     this.mounted = { file, viewer, handle, abort, eventBus };
     viewer.setDocument(file.document);

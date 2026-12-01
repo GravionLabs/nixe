@@ -28,6 +28,7 @@ const pdfjs = vi.hoisted(() => {
   class PDFLinkService {
     viewer: unknown = null;
     readonly documents: unknown[] = [];
+    readonly destinations: unknown[] = [];
     constructor(readonly options: { eventBus: EventBus }) {}
     setViewer(viewer: unknown): void {
       this.viewer = viewer;
@@ -36,6 +37,10 @@ const pdfjs = vi.hoisted(() => {
       this.documents.push(document);
     }
     addLinkAttributes(): void {}
+    goToDestination(dest: unknown): Promise<void> {
+      this.destinations.push(dest);
+      return dest === "broken" ? Promise.reject(new Error("no destination")) : Promise.resolve();
+    }
   }
   /** Records what the component sends to the find controller of PDF.js. */
   class PDFFindController {
@@ -246,6 +251,18 @@ describe("PdfComponent", () => {
     expect(v.currentPageNumber).toBe(4);
     handle.goToPage(0);
     expect(v.currentPageNumber).toBe(1);
+  });
+
+  it("exposes goToDestination on the tab, through the link service", async () => {
+    const file = pdfFile();
+    await render(file);
+    const links = viewer().linkService as unknown as { destinations: unknown[] };
+    const dest = [{ num: 1, gen: 0 }, { name: "Fit" }];
+    file.viewer()!.goToDestination(dest);
+    file.viewer()!.goToDestination("chapter");
+    // A destination that fails to resolve is ignored.
+    expect(() => file.viewer()!.goToDestination("broken")).not.toThrow();
+    expect(links.destinations).toEqual([dest, "chapter", "broken"]);
   });
 
   describe("reading position", () => {
