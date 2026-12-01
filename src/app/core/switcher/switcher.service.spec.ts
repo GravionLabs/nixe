@@ -25,6 +25,8 @@ describe("SwitcherService", () => {
   beforeEach(() => {
     vaultFiles.set(["Alpha.md", "Beta.md", "img.png"]);
     searchRoots.set(null);
+    vi.restoreAllMocks();
+    vi.spyOn(backend, "listVaultFiles").mockResolvedValue([]);
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
@@ -92,6 +94,78 @@ describe("SwitcherService", () => {
     expect(switcher.search("n1").truncated).toBe(false);
   });
 
+  describe("PDFs (#835)", () => {
+    const files = ["Alpha.md", "Papers/Report.PDF", "Papers/report notes.md", "book.epub", "x.pdf"];
+    const index = [
+      { path: "Alpha.md", title: "Alpha", aliases: [] },
+      { path: "Papers/report notes.md", title: "report notes", aliases: [] },
+    ];
+    const found = (query: string) => switcher.search(query).matches.map((m) => m.entry.path);
+
+    it("lists the PDFs of the file list next to the notes of the index", async () => {
+      vaultFiles.set(files);
+      vi.spyOn(backend, "notes").mockResolvedValue(index);
+      await switcher.load();
+      expect(found("")).toEqual([
+        "Alpha.md",
+        "Papers/report notes.md",
+        "Papers/Report.PDF",
+        "x.pdf",
+      ]);
+      expect(switcher.search("x.pd").matches[0]?.label).toBe("x.pdf");
+    });
+
+    it("ranks notes and PDFs by the same matcher", async () => {
+      vaultFiles.set(files);
+      vi.spyOn(backend, "notes").mockResolvedValue(index);
+      await switcher.load();
+      expect(found("report")).toEqual(["Papers/Report.PDF", "Papers/report notes.md"]);
+      expect(found("report notes")).toEqual(["Papers/report notes.md"]);
+    });
+
+    it("lists them when the index is unavailable, each file once", async () => {
+      vaultFiles.set(files);
+      vi.spyOn(backend, "notes").mockRejectedValue("no index");
+      await switcher.load();
+      expect(found("")).toEqual([
+        "Alpha.md",
+        "Papers/report notes.md",
+        "Papers/Report.PDF",
+        "x.pdf",
+      ]);
+    });
+
+    it("lists the PDFs of every root of a workspace, and root: narrows them", async () => {
+      const roots = [
+        { path: "/v", name: "Notes" },
+        { path: "/w", name: "Wiki" },
+        { path: "/gone", name: "Gone" },
+      ];
+      searchRoots.set(roots);
+      vi.spyOn(backend, "workspaceNotes").mockResolvedValue([
+        { root: "Notes", rootPath: "/v", path: "Todo.md", title: "Todo", aliases: [] },
+      ]);
+      vi.spyOn(backend, "listVaultFiles").mockImplementation(async (root) => {
+        if (root === "/gone") throw new Error("gone");
+        return root === "/w" ? ["Guide.md", "docs/spec.pdf"] : ["Todo.md", "spec.pdf"];
+      });
+      await switcher.load();
+      expect(switcher.search("spec").matches.map((m) => [m.entry.rootPath, m.entry.path])).toEqual([
+        ["/w", "docs/spec.pdf"],
+        ["/v", "spec.pdf"],
+      ]);
+      expect(switcher.search("root:wiki spec").matches.map((m) => m.entry.root)).toEqual(["Wiki"]);
+      expect(found("")).toEqual(["docs/spec.pdf", "spec.pdf", "Todo.md"]);
+    });
+
+    it("does not add PDFs to the recent notes by listing them", async () => {
+      vaultFiles.set(files);
+      vi.spyOn(backend, "notes").mockResolvedValue(index);
+      await switcher.load();
+      expect(switcher.recentNotes()).toEqual([]);
+    });
+  });
+
   describe("over a workspace (#117)", () => {
     const roots = [
       { path: "/v", name: "Notes" },
@@ -127,7 +201,6 @@ describe("SwitcherService", () => {
 
     it("uses the notes of the open folder when there is no workspace", async () => {
       const spy = vi.spyOn(backend, "workspaceNotes");
-      spy.mockClear();
       vi.spyOn(backend, "notes").mockResolvedValue([{ path: "A.md", title: "A", aliases: [] }]);
       await switcher.load();
       expect(spy).not.toHaveBeenCalled();

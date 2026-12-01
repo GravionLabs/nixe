@@ -7,8 +7,8 @@ the library gets into the app.
 ## The tab
 
 `TabsService.openPdf(path)` opens a PDF as a tab of the main area. In `ng serve` and the demo build,
-`window.__nixeDev.openPdf(path)` calls it (`app.config.ts`), for the e2e tests and the screenshots;
-opening from the file tree, links and the quick switcher comes later.
+`window.__nixeDev.openPdf(path)` calls it (`app.config.ts`), for the e2e tests and the screenshots.
+The [quick switcher](#quick-switcher) opens a PDF; opening from the file tree and links comes later.
 
 ```text
 openPdf(path) ── mobile? ──> PdfService.openWithSystem (system opener, no tab)
@@ -29,6 +29,21 @@ openPdf(path) ── mobile? ──> PdfService.openWithSystem (system opener, n
   title of the PDF's metadata; the tooltip of the tab shows the path.
 - **Not stored.** The view `pdf` is not one of the `TAB_VIEWS`: the layout of the vault does not keep
   the tab. Like an EPUB tab, it has no history and no *Split right*.
+
+### Quick switcher
+
+The quick switcher lists the PDFs next to the notes (#835), each with its `.pdf` extension and its
+folder, ranked by the same matcher (`core/switcher/fuzzy.ts`) over the file name.
+
+- **Source.** `SwitcherService` takes the files that end in `.pdf` (any case) from the list that
+  resolves wikilinks (`WorkspaceService.vaultFiles()`, command `list_vault_files`), which leaves out
+  gitignored and trashed files. In a workspace it lists every root with the same command, so the
+  entries carry their root and `root:name` narrows them; a root that cannot be listed has no PDFs.
+- **Open.** `PaletteService.run` calls `openPdf`. Enter and Mod+Enter do the same: a PDF has no
+  preview tab and at most one tab, which is opened or focused. On a mobile system the system opener
+  takes the file.
+- **Recent.** PDFs are not added to the recent notes; with an empty query they follow those.
+- Only the quick switcher lists them: `[[` completion and the other note lists stay Markdown only.
 
 ### Who owns what
 
@@ -136,4 +151,6 @@ PDF) with the system font of the same name (`useSystemFonts`), so such a page lo
   selectable text under the policy of `tauri.conf.json` (set as a `<meta>` policy), with no CSP
   violation and no console error; the pages fit the width after a resize; a second open focuses
   the tab.
+- `core/switcher/switcher.service.spec.ts` and `core/commands/palette.service.spec.ts`: the PDFs in
+  the quick switcher.
 - `src-tauri/tests/csp.rs`: the policy.

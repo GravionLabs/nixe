@@ -103,7 +103,8 @@ the operator `root:name` (`root:"two words"`; case-insensitive) keeps the notes 
 the panel and in the switcher alike. Opening the workspace scans the further roots into their
 own indexes in the background (`workspace_index`); the search reads all indexes
 (`search_workspace`, `workspace_notes`) and ranks the hits of all roots together by FTS rank, at
-most 50. Ten roots with 5000 notes in total answer in well under 150 ms
+most 50. The quick switcher also lists the PDFs of every root, from its file list
+([PDF tab](frontend/pdf.md#quick-switcher)). Ten roots with 5000 notes in total answer in well under 150 ms
 (`ten_roots_with_5000_notes_answer_within_150_ms`). A further root is scanned once when the
 workspace opens; its later changes are picked up on the next opening (no file watcher on further
 roots).
