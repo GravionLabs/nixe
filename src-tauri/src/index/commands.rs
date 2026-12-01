@@ -5,11 +5,11 @@ use std::sync::{Arc, Mutex};
 
 use std::time::Duration;
 
-use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
-use notify_debouncer_mini::{new_debouncer, DebounceEventResult, Debouncer};
+use notify::RecursiveMode;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use super::watch::{apply_changes, known_files, map_events};
+use crate::watcher::{self, Watch};
 
 use super::health::{self, HealthReport};
 use super::read::{self, IndexStatus, UnlinkedMention};
@@ -33,7 +33,7 @@ pub struct IndexState {
     /// Only one scan runs at a time; a later one waits and then finds little to do.
     scan_lock: Arc<Mutex<()>>,
     /// Watches the whole vault; replacing it stops the previous watch.
-    watcher: Mutex<Option<Debouncer<RecommendedWatcher>>>,
+    watcher: Mutex<Option<Watch>>,
 }
 
 #[derive(Default)]
@@ -140,13 +140,13 @@ fn watch_vault(
     db: &Path,
     root: &Path,
     scan_lock: Arc<Mutex<()>>,
-) -> Result<Debouncer<RecommendedWatcher>, String> {
+) -> Result<Watch, String> {
     let (app, db, vault) = (app.clone(), db.to_path_buf(), root.to_path_buf());
-    let mut debouncer = new_debouncer(
+    watcher::watch(
+        &[root.to_path_buf()],
+        RecursiveMode::Recursive,
         Duration::from_millis(300),
-        move |res: DebounceEventResult| {
-            let Ok(events) = res else { return };
-            let raw: Vec<PathBuf> = events.into_iter().map(|e| e.path).collect();
+        move |raw| {
             #[cfg(desktop)]
             crate::scripts::trigger::notice(&app, &raw);
             let _one_at_a_time = scan_lock.lock().unwrap_or_else(|e| e.into_inner());
@@ -161,12 +161,7 @@ fn watch_vault(
             let _ = app.emit(VAULT_CHANGED_EVENT, &changes);
         },
     )
-    .map_err(|e| e.to_string())?;
-    debouncer
-        .watcher()
-        .watch(root, RecursiveMode::Recursive)
-        .map_err(|e| e.to_string())?;
-    Ok(debouncer)
+    .map_err(|e| e.to_string())
 }
 
 fn run_scan(app: &AppHandle, shared: &Mutex<Tracked>, generation: u64, db: &Path, root: &Path) {
