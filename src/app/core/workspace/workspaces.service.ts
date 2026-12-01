@@ -50,8 +50,8 @@ export function defaultWorkspaceName(workspace: Workspace): string {
 }
 
 /**
- * Several folders in one window (#116). The workspace is saved by name in the app data directory,
- * never in the folders. Each root keeps its kind; links resolve inside the root, and
+ * Several folders in one window (#116). The folders added to a vault are stored in it and come back
+ * when it opens (#855); a workspace can also be saved by name in the app data directory. Each root keeps its kind; links resolve inside the root, and
  * `[[Root name:Note]]` reaches a note of another root.
  */
 @Injectable({ providedIn: "root" })
@@ -71,19 +71,67 @@ export class WorkspacesService {
   readonly indexRevision = signal(0);
   /** Set when a workspace opened without some roots; the shell shows one message and clears it. */
   readonly skipped = signal<SkippedRoots | null>(null);
+  /** Why the stored folders of the opened vault could not be read; the shell shows and clears it. */
+  readonly loadFailed = signal<string | null>(null);
   /** Set while the user picks between the absolute path and a `$Variable` form of a folder. */
   readonly rootChoice = signal<RootChoice | null>(null);
   private unregister: (() => void)[] = [];
 
   constructor() {
-    // Another folder in the window ends the workspace: its extra roots are dropped with it.
+    // Another folder in the window ends the workspace (its extra roots are dropped with it) and
+    // brings the folders that folder stores.
     effect(() => {
       const first = this.workspace.root();
       untracked(() => {
         const ws = this.current();
         if (ws && !ws.roots.some((r) => r.path === first)) this.current.set(null);
+        if (first) void this.restore();
       });
     });
+  }
+
+  /** Shows the folders stored in the open vault, unless a workspace is shown already. */
+  async restore(): Promise<void> {
+    const vault = this.workspace.vaultRoot();
+    if (!vault || this.holds(vault)) return;
+    try {
+      const ws = await backend.readVaultWorkspace();
+      if (!ws) return;
+      const present = await this.presentRoots(ws);
+      // Another folder or a workspace may have been opened while reading.
+      if (this.workspace.vaultRoot() !== vault || this.holds(vault)) return;
+      this.report(ws);
+      this.apply(ws, present);
+    } catch (err) {
+      this.loadFailed.set(String(err));
+    }
+  }
+
+  private holds(path: string): boolean {
+    return this.current()?.roots.some((r) => r.path === path) ?? false;
+  }
+
+  /**
+   * Makes `ws` the workspace of the window and shows its `present` roots. The skipped roots stay
+   * in `current`, so storing the workspace writes them back untouched.
+   */
+  private apply(ws: Workspace, present: Workspace["roots"]): void {
+    this.current.set(ws);
+    this.show({ ...ws, roots: present });
+  }
+
+  private async presentRoots(ws: Workspace): Promise<Workspace["roots"]> {
+    const checked = await Promise.all(
+      ws.roots.map(async (r) => ((await backend.isDir(r.path)) ? r : null)),
+    );
+    return checked.filter((r) => r !== null);
+  }
+
+  private report(ws: Workspace): void {
+    const variables = [
+      ...new Set(ws.roots.map(unresolvedVariable).filter((v): v is string => v !== null)),
+    ];
+    if (variables.length > 0) this.skipped.set({ workspace: ws.name, variables });
   }
 
   /** Asks for a folder and adds it as a root. */
@@ -118,8 +166,17 @@ export class WorkspacesService {
       ws = await backend.workspaceAddRoot({ name: "", roots: [] }, first);
     }
     ws = await backend.workspaceAddRoot(ws, path);
-    this.current.set(ws);
-    this.show(ws);
+    this.apply(ws, await this.presentRoots(ws));
+    await backend.writeVaultWorkspace(ws);
+  }
+
+  /** Takes the folder at `path` out of the workspace and the vault's list; the folder stays. */
+  async removeFolder(path: string): Promise<void> {
+    const ws = this.current();
+    if (!ws || path === this.workspace.vaultRoot()) return;
+    const left = { ...ws, roots: ws.roots.filter((r) => r.path !== path) };
+    this.apply(left, await this.presentRoots(left));
+    await backend.writeVaultWorkspace(left);
   }
 
   /** The name of the root at `path` as links use it; the folder name outside a workspace. */
@@ -138,6 +195,7 @@ export class WorkspacesService {
     const renamed = await backend.workspaceRenameRoot(ws, path, name);
     this.current.set(renamed);
     this.workspace.renameExtraRoot(path, this.rootName(path));
+    await backend.writeVaultWorkspace(renamed);
   }
 
   /**
@@ -172,18 +230,11 @@ export class WorkspacesService {
   /** Reopens a saved workspace: its first root as the folder, the others below it. */
   async openSaved(name: string): Promise<void> {
     const ws = await backend.workspaceLoad(name);
-    const present = (
-      await Promise.all(ws.roots.map(async (r) => ((await backend.isDir(r.path)) ? r : null)))
-    ).filter((r) => r !== null);
-    const variables = [
-      ...new Set(ws.roots.map(unresolvedVariable).filter((v): v is string => v !== null)),
-    ];
-    if (variables.length > 0) this.skipped.set({ workspace: name, variables });
+    const present = await this.presentRoots(ws);
+    this.report(ws);
     if (present.length === 0) throw new Error(`No folder of the workspace "${name}" exists.`);
     await this.workspace.openFolder(present[0].path);
-    // The skipped roots stay in `current`, so a save writes them back untouched.
-    this.current.set(ws);
-    this.show({ ...ws, roots: present });
+    this.apply(ws, present);
   }
 
   async forget(name: string): Promise<void> {

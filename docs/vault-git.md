@@ -11,6 +11,7 @@ vault and what does not, and gives the `.gitignore` block that keeps the rest ou
 | notes (`*.md`) and attachments | the content |
 | `.nixe/config.json` | the vault layout, the same on every machine |
 | `.nixe/bookmarks.json` | the bookmarks of the vault |
+| `.nixe/workspace.json` | the folders added to the vault ([workspaces.md](workspaces.md)) |
 | `.poimen/config.json` | the configuration of the agent panel for the vault |
 | `.order` | the manual order of notes and folders |
 | `.attachments/` | the attachment folder of the vault |

@@ -18,6 +18,8 @@ export const FAKE_VAULT: Record<string, unknown> = {
   read_folds: null,
   read_epub_position: null,
   write_epub_position: null,
+  read_vault_workspace: null,
+  write_vault_workspace: null,
   read_vault_bookmarks: null,
   write_vault_bookmarks: null,
   appearance_dir: "/fake/config",

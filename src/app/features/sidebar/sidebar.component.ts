@@ -130,7 +130,22 @@ export class SidebarComponent {
         : []),
       ...(node?.dirPath ? this.roleItems(node) : []),
       ...(node && this.isExtraRoot(node)
-        ? [{ label: "Rename root", command: () => this.beginRenameRoot(node.dirPath) }]
+        ? [
+            { label: "Rename root", command: () => this.beginRenameRoot(node.dirPath) },
+            {
+              label: "Remove folder from workspace",
+              command: () =>
+                void this.attempt(() => this.workspaces.removeFolder(node.dirPath ?? "")),
+            },
+          ]
+        : []),
+      ...(!node || this.isExtraRoot(node)
+        ? [
+            {
+              label: "Add folder to workspace…",
+              command: () => void this.attempt(() => this.workspaces.addFolderWithDialog()),
+            },
+          ]
         : []),
       ...(node
         ? [

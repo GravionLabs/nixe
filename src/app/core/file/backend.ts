@@ -891,6 +891,10 @@ export const backend = {
   /** The sub folders of `path`, relative to it, without the hidden ones; empty without the folder. */
   listFolders: (path: string) => invoke<string[]>("list_folders", { path }),
   listVaultFiles: (root: string) => invoke<string[]>("list_vault_files", { root }),
+  /** The folders stored in `.nixe/workspace.json` of the open vault; null when it stores none. */
+  readVaultWorkspace: () => invoke<Workspace | null>("read_vault_workspace"),
+  writeVaultWorkspace: (workspace: Workspace) =>
+    invoke<void>("write_vault_workspace", { workspace }),
   /** The names of the saved workspaces (app data directory, never the folders). */
   workspaceList: () => invoke<string[]>("workspace_list"),
   workspaceLoad: (name: string) => invoke<Workspace>("workspace_load", { name }),
