@@ -411,23 +411,37 @@ fn append_gitignore(root: &Path, entries: &[String]) -> Result<(), String> {
         .map_err(|err| format!(".gitignore: {err}"))
 }
 
+/// The `.gitignore` pattern that matches the path `path` itself: the characters of a name that
+/// a pattern would read as a wildcard, a comment or a negation are escaped.
+fn literal_pattern(path: &str) -> String {
+    let mut pattern = String::with_capacity(path.len());
+    for (at, c) in path.chars().enumerate() {
+        if matches!(c, '\\' | '*' | '?' | '[') || (at == 0 && matches!(c, '#' | '!')) {
+            pattern.push('\\');
+        }
+        pattern.push(c);
+    }
+    pattern
+}
+
 /// Makes sure the vault-relative folder `dir` (with a trailing `/`, like `Links/.archive/`) is
 /// ignored: appends it to `.gitignore` when Git does not ignore it yet (without a repository: when
 /// no line of the file names it). Returns whether a line was added. Never rewrites the file.
 pub fn gitignore_ensure(root: &Path, dir: &str) -> Result<bool, String> {
     let dir = format!("{}/", dir.trim_matches('/'));
+    let pattern = literal_pattern(&dir);
     let covered = match Git2Backend::open(root) {
         Some(backend) => backend.repo.is_path_ignored(format!("{dir}x")).map_err(e)?,
         None => std::fs::read_to_string(root.join(".gitignore"))
             .unwrap_or_default()
             .lines()
             .map(|l| l.trim().trim_start_matches('/'))
-            .any(|l| l == dir || l == dir.trim_end_matches('/')),
+            .any(|l| l == pattern || l == pattern.trim_end_matches('/')),
     };
     if covered {
         return Ok(false);
     }
-    append_gitignore(root, &[dir])?;
+    append_gitignore(root, &[pattern])?;
     Ok(true)
 }
 
@@ -1925,6 +1939,21 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn gitignore_ensure_matches_names_with_pattern_characters_literally() {
+        for folder in ["[old] Links", "#later", "!keep", "a*b?"] {
+            // `*` and `?` are no file name characters on Windows.
+            if cfg!(windows) && folder.contains(['*', '?']) {
+                continue;
+            }
+            let dir = TestDir::new("nixe-gitignore-literal-");
+            git2::Repository::init(&dir).unwrap();
+            let archive = format!("{folder}/.archive/");
+            assert!(gitignore_ensure(&dir, &archive).unwrap(), "{folder}");
+            assert!(!gitignore_ensure(&dir, &archive).unwrap(), "{folder}");
+        }
     }
 
     #[test]

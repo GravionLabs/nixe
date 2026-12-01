@@ -768,40 +768,12 @@ fn rename_path(
 ) -> Result<Vec<vault::relink::Change>, String> {
     let root = vault_root_of(&state)?;
     let fallback = identity_of(name, email);
-    let (rel_from, rel_to) = (
-        vault::ops::display(&root, Path::new(&from)),
-        vault::ops::display(&root, Path::new(&to)),
-    );
-    let kind = vault::ops::rename_kind(&rel_from, &rel_to);
-    vault::ops::commit_around(
+    vault::ops::rename(
         &root,
-        kind,
+        Path::new(&from),
+        Path::new(&to),
         fallback.as_ref(),
-        || {
-            // The roles of `.nixe/config.json` follow in the same operation, so the commit (and
-            // its undo) holds both.
-            let changes = vault::relink::rename_with_links(
-                &root,
-                Path::new(&from),
-                Path::new(&to),
-                |targets| index.referrers(targets),
-            )?;
-            if let Err(e) = vault::config::rename_roles(&root, &rel_from, &rel_to) {
-                return Err(format!(
-                    "renamed, but the folder roles could not follow: {e}"
-                ));
-            }
-            Ok(changes)
-        },
-        |changes| {
-            (
-                kind,
-                format!(
-                    "{kind}: {rel_from} -> {rel_to}{}",
-                    vault::ops::links_suffix(changes.len())
-                ),
-            )
-        },
+        |targets| index.referrers(targets),
     )
 }
 

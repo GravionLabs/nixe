@@ -308,6 +308,15 @@ the parent has a note, folder or file of one of the names (in any case), also in
 nothing moves and the message names the clashes. In a Git vault the move is one commit that Undo
 takes back; the ignored archive files stay in the parent, as after other [moves](#actions-on-a-link).
 
+### Archive folders that move
+
+Deleting or renaming a collection, and renaming or moving a folder in the file tree, move the
+`.archive/` folders below it. Each one that holds files gets its new path appended to the
+`.gitignore` before the open changes are committed (`links::ignore_moved_archives`). The entry is
+therefore not part of the operation commit: no archive file is committed, and Undo keeps both the
+files and the entry. Names with `[`, `*`, `?`, `\`, or a leading `#` or `!` are escaped. The entry
+of the old path stays.
+
 ### Drag and drop
 
 A card or table row dragged onto a collection moves the note there with its archive files, like

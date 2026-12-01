@@ -5,7 +5,9 @@
 
 use std::path::Path;
 
+use super::{config, relink};
 use crate::git::{self, Identity};
+use crate::links;
 
 /// `path` relative to the vault root with forward slashes, as it appears in a commit message.
 pub fn display(root: &Path, path: &Path) -> String {
@@ -53,6 +55,48 @@ pub fn commit_around<T>(
         }
     }
     Ok(done)
+}
+
+/// Renames or moves a file or folder and rewrites the links to it, as one operation (#241).
+/// The roles of `.nixe/config.json` follow in the same operation, so the commit (and its undo)
+/// holds both.
+pub fn rename(
+    root: &Path,
+    from: &Path,
+    to: &Path,
+    fallback: Option<&Identity>,
+    referrers: impl Fn(&[String]) -> Option<Vec<String>>,
+) -> Result<Vec<relink::Change>, String> {
+    let (rel_from, rel_to) = (display(root, from), display(root, to));
+    let kind = rename_kind(&rel_from, &rel_to);
+    // Not for paths outside the vault or into itself, which the rename refuses.
+    let inside = from.starts_with(root) && to.starts_with(root);
+    if inside && from != root && !to.starts_with(from) {
+        links::ignore_moved_archives(root, &rel_from, &rel_to)?;
+    }
+    commit_around(
+        root,
+        kind,
+        fallback,
+        || {
+            let changes = relink::rename_with_links(root, from, to, referrers)?;
+            if let Err(e) = config::rename_roles(root, &rel_from, &rel_to) {
+                return Err(format!(
+                    "renamed, but the folder roles could not follow: {e}"
+                ));
+            }
+            Ok(changes)
+        },
+        |changes| {
+            (
+                kind,
+                format!(
+                    "{kind}: {rel_from} -> {rel_to}{}",
+                    links_suffix(changes.len())
+                ),
+            )
+        },
+    )
 }
 
 #[cfg(test)]
