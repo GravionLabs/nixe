@@ -21,6 +21,8 @@ import { isPdfPath, isRemoteEpubUrl, toSlashes } from "../markdown/paths";
 import type { CompareInput } from "../compare/compare";
 import type { EpubBook, EpubReaderHandle } from "../epub/epub";
 import { EpubService } from "../epub/epub.service";
+import { highlightIdOf } from "../highlights/highlight-link";
+import type { HighlightTarget } from "../highlights/highlights.service";
 import { HighlightsService } from "../highlights/highlights.service";
 import type { PdfFile } from "../pdf/pdf-file";
 import { PdfService } from "../pdf/pdf.service";
@@ -33,6 +35,8 @@ export interface ViewerHandle {
   topLine(): number | null;
   openFind(): void;
   fold(action: "fold" | "unfold" | "fold-all" | "unfold-all"): void;
+  /** The highlights of the shown note when it is a link note (#827); null for any other note. */
+  linkHighlights?(): HighlightTarget | null;
 }
 
 export interface BaseChoice {
@@ -470,6 +474,26 @@ export class TabsService {
       this.closeTab(paneId, tab.id);
       throw err;
     }
+    await this.readPassage(path, options.anchor);
+  }
+
+  /**
+   * A passage link into a note (`#highlight=<id>`, #827) shows it in the reading view, where the
+   * highlights of a link note are drawn; the viewer scrolls to the passage. The shown tab leaves
+   * the editor (saving first) and keeps the reading view as its mode.
+   */
+  private async readPassage(path: string, anchor: string | null | undefined): Promise<void> {
+    if (!anchor || !highlightIdOf(anchor)) return;
+    const tab = this.activeTab();
+    if (tab.doc.path() !== toSlashes(path)) return;
+    if (!tab.editor.editing()) {
+      tab.editor.applyMode("reading");
+      return;
+    }
+    await tab.editor.setMode("reading");
+    // Leaving the editor asks for its top line; the passage wins.
+    tab.doc.pendingLine.set(null);
+    tab.doc.pendingAnchor.set(anchor);
   }
 
   /** True for a tab that the next preview open replaces (a note, not a view, not pinned). */
@@ -485,7 +509,7 @@ export class TabsService {
   openPreview(path: string, options: Parameters<DocumentService["open"]>[1] = {}): Promise<void> {
     if (isPdfPath(path)) return this.openPdf(path).then(() => undefined);
     path = toSlashes(path);
-    const run = this.previewOpen(path, options);
+    const run = this.previewOpen(path, options).then(() => this.readPassage(path, options.anchor));
     const entry = { path, run };
     this.opening = entry;
     const clear = () => {

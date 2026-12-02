@@ -646,6 +646,39 @@ describe("TabsService", () => {
     });
   });
 
+  describe("passage link into a note (#827)", () => {
+    const ID = "20261202T101500Z-0a1b2c";
+
+    it("opens the note in the reading view with the passage as its anchor", async () => {
+      await tabs.openPreview("/v/a.md", { anchor: `highlight=${ID}` });
+      const tab = tabs.activeTab();
+      expect(tab.editor.reading()).toBe(true);
+      expect(tab.doc.pendingAnchor()).toBe(`highlight=${ID}`);
+
+      await tabs.openInNewTab("/v/b.md", { anchor: `highlight=${ID}` });
+      expect(tabs.activeTab().editor.reading()).toBe(true);
+    });
+
+    it("leaves the editor of a tab that shows the note", async () => {
+      await tabs.openInNewTab("/v/a.md");
+      const tab = tabs.activeTab();
+      await tab.editor.setMode("live");
+      expect(tab.editor.editing()).toBe(true);
+
+      await tabs.openPreview("/v/a.md", { anchor: `highlight=${ID}` });
+      expect(tabs.activeTab()).toBe(tab);
+      expect(tab.editor.editing()).toBe(false);
+      expect(tab.editor.reading()).toBe(true);
+      expect(tab.doc.pendingAnchor()).toBe(`highlight=${ID}`);
+      expect(tab.doc.pendingLine()).toBeNull();
+    });
+
+    it("keeps the mode of the tab for any other anchor", async () => {
+      await tabs.openPreview("/v/a.md", { anchor: "heading" });
+      expect(tabs.activeTab().editor.reading()).toBe(false);
+    });
+  });
+
   describe("preview tab", () => {
     const paths = () => tabs.focusedPane().tabs.map((t) => t.doc.path());
 

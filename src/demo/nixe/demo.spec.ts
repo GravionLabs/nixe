@@ -158,7 +158,8 @@ describe("DemoVault", () => {
     v.write(`${v.root}/Links/Full.md`, "---\ntype: link\n---\n\n## Archive\n\ntext\n");
     v.write(`${v.root}/Links/Empty.md`, "---\ntype: link\n---\n\n## Archive\n");
     v.write(`${v.root}/Other.md`, "## Archive\n\ntext\n");
-    expect(v.linkReaderNotes()).toEqual(["Links/Full.md"]);
+    // The demo note Plain text lasts has reader text to highlight (#827).
+    expect(v.linkReaderNotes()).toEqual(["Links/Full.md", "Links/Reading/Plain text lasts.md"]);
   });
 
   it("searches the text and marks the match", () => {

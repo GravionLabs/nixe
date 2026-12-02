@@ -18,8 +18,8 @@ export interface CommentRequest {
 }
 
 /**
- * What the highlight commands act on: the reader of a book (#823) or the viewer of a PDF tab
- * (#829).
+ * What the highlight commands act on: the reader of a book (#823), the reading view of a link
+ * note (#827) or the viewer of a PDF tab (#829).
  */
 export interface HighlightTarget {
   /** Highlights the selected passage; with `withComment` the comment dialog opens first. */

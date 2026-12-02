@@ -162,6 +162,45 @@ Specs: `core/pdf/pdf-highlights.spec.ts`, `core/highlights/text-quote.spec.ts`,
 `e2e/pdf.e2e.ts` (shortcut, every zoom step, reopen, removal through the palette, the menus, no write
 of the PDF).
 
+## In a saved link
+
+The reader text of a link note ([links.md](links.md)) is highlighted in the reading view (#827): the
+text under `## Archive` of a note with `type: link`, found by the rule of
+`links::cards::has_reader_text` (the first line that is `## Archive` after trimming its end). The
+HTML, screenshot and PDF copies in `.archive/` open in the system app and get no highlights; the
+editor shows none. The note file is never changed: the passages are drawn into the rendered view.
+
+- **Commands:** the five commands of the book (*Highlight selection*, `Mod+Shift+H`, *with
+  comment*, *Edit highlight comment*, *Remove highlight*, *Create note from highlights*) are in the
+  palette while the active tab shows a link note in the reading view
+  (`core/highlights/epub-highlight.commands.ts`, `ViewerHandle.linkHighlights`). They act on the
+  selection of the view. A selection that starts above `## Archive`, no selection and a link note
+  outside every root write nothing and say why; *Edit* and *Remove* take the oldest drawn highlight
+  that shares text with the selection.
+- **Context menu:** a right click on a selection of the reader text offers *Highlight* and
+  *Highlight with comment*; on a highlight (or a selection that overlaps one) its comment, *Edit
+  comment* and *Remove highlight*, as in a book. Elsewhere the menu of the engine shows.
+- **Anchor:** `url` (the `url` of the note), `quote`, `prefix` and `suffix` (32 characters of the
+  text before and after it). The text is the rendered reader text as a reader sees it: each run of
+  white space is one space and two blocks are apart by a line break, so a quote crosses bold text,
+  links and paragraphs (`core/highlights/text-quote.ts`, pure). Embedded notes, diagrams, bases,
+  code block buttons and fold markers are not part of it.
+- **Finding it again:** of all places of the quote (white space compared as one space) the one
+  whose text before and after matches the prefix and the suffix best; the first on a tie. A quote
+  that is no longer in the text is not drawn; its file and its entry in the highlights note stay.
+- **Loading:** with the note, by its root, path and `url`, so the highlights of a renamed or moved
+  note are found (`highlight_list` with `url`). A change of the path, of `type` or of `url` loads
+  again; any other change of the text only draws again.
+- **Drawing:** the found passages are wrapped in `<mark class="nixe-highlight">` (one per text node,
+  `data-highlight-id`) after every render (open, live reload, theme change, embeds and diagrams
+  done); the marks of the render before are removed first, so none is drawn twice. A link inside a
+  mark still opens; task boxes and embeds are not touched. The color is `--nixe-highlight-color` at
+  50 % ([theming.md](theming.md)). `features/viewer/link-highlights.ts` (`LinkHighlights`) does the
+  work for `ViewerComponent`.
+
+Specs: `core/highlights/text-quote.spec.ts`, `features/viewer/viewer-link-highlights.spec.ts`,
+`core/highlights/epub-highlight.commands.spec.ts`. Screenshot: `link-highlight-menu`.
+
 ## Passage link
 
 A note links to a highlight by the link to its source with the fragment `#highlight=<id>`:
@@ -182,19 +221,25 @@ kind of its source (`epub`, `link`, `pdf`), so saved links, PDFs and search reus
   reader when it mounts); a book that is open already is focused and the reader calls
   `view.goTo(cfi)` (`EpubReaderHandle.showTarget`). The jump is saved as the new position.
 - An unknown or removed id, or one of another book or kind, opens the book as without the fragment
-  and shows a message; a wikilink to a book creates no note. Saved links do not jump yet (their
-  PBI).
+  and shows a message; a wikilink to a book creates no note.
 - **PDF (#829):** the PDF opens at the page of the highlight over the saved reading position
   (`PdfFile.target`, taken when the viewer has its pages); an open PDF is focused and goes there
   (`PdfViewerHandle.showTarget`). Once PDF.js has drawn the text of that page, the passage is
   scrolled to a third of the view. An id of another source or kind opens the PDF as without it and
   says so, as for a book.
 
+- **Link notes (#827):** a link to a note with `#highlight=<id>` (the Markdown link of the
+  highlights note, or a wikilink `[[Links/Title#highlight=<id>]]`) opens the note in the reading
+  view (`TabsService.openPreview` and `openInNewTab` leave the editor of that tab) and scrolls to
+  the first mark of the highlight; the fragment is never read as a heading. A highlight that is not
+  drawn (its quote is no longer in the text, or no highlight has the id) says so once the note and
+  its highlights are loaded.
+
 ## Note of the highlights
 
 *Create note from highlights* (#826) writes a note with every highlight of a source and opens it.
-Sources: books and PDFs (#829). It is a command of the group *Edit* (`create-note-from-highlights`, in the
-palette while a book or PDF tab is active, no default shortcut) and the last entry of the header menu *Highlights* of the reader and of the PDF tab.
+Sources: books, link notes (#827) and PDFs (#829). It is a command of the group *Edit* (`create-note-from-highlights`, in the
+palette while a book or PDF tab or the reading view of a link note is active, no default shortcut) and the last entry of the header menu *Highlights* of the reader and of the PDF tab.
 `core/highlights/highlights-note.service.ts` (`HighlightsNoteService`) does the work, the pure
 parts are in `core/highlights/highlights-note.ts`; neither knows a reader, so saved links and PDFs
 pass their own source.
@@ -225,6 +270,8 @@ several lines.
   moved note is still the one; the note written in the running session is also known before the
   index has seen it. A candidate is read and used only when its frontmatter has both properties
   with exactly that key.
+- **A link note** is named after its `title`; its highlights are listed with its `url`, so those
+  stored under an older path count, and their passage links point to the path the note has now.
 - **Block:** each highlight once, in reading order (`inReadingOrder`: the CFI compare of
   foliate-js for books; for PDFs the page, then the place of the quote in the page text, which the
   PDF tab reads with `getTextContent()` and passes as `HighlightsSource.positions`; then the id,

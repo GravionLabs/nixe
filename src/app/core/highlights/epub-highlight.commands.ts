@@ -5,18 +5,21 @@ import type { HighlightTarget } from "./highlights.service";
 /**
  * Highlight the selection, edit its comment and remove it (#823), and write the note of the
  * highlights (#826). Available while a book tab is active, where its reader (`Tab.epubReader`) does
- * the work, and while a PDF tab shows its pages, where its viewer does (#829).
+ * the work, in the reading view of a link note (#827), where the viewer does it for the reader
+ * text under `## Archive`, and while a PDF tab shows its pages, where its viewer does (#829).
  */
 export function epubHighlightCommands(tabs: TabsService): Command[] {
   const target = (): HighlightTarget | null => {
     const tab = tabs.activeTab();
     if (tab.view() === "epub") return tab.epubReader;
     if (tab.view() === "pdf") return tab.pdf()?.viewer()?.highlights ?? null;
-    return null;
+    if (tab.view() !== null || tab.editor.editing()) return null;
+    return tab.viewer?.linkHighlights?.() ?? null;
   };
   const available = () => {
-    const view = tabs.activeTab().view();
-    return view === "epub" || (view === "pdf" && target() !== null);
+    const tab = tabs.activeTab();
+    const view = tab.view();
+    return view === "epub" || ((view === "pdf" || view === null) && target() !== null);
   };
   return [
     {

@@ -57,7 +57,8 @@ An optional key that is empty is left out, not written empty.
 1. **Description quote:** the description as a block quote, when there is one.
 2. `## Notes`: the user's own notes; always present, may be empty. A tool never overwrites it.
 3. `## Archive`: the reader text of the page as Markdown. Present on every link note; empty when
-   the page was not archived.
+   the page was not archived. Its passages can be highlighted in the reading view; the highlights
+   live in `.nixe/highlights/`, never in the note ([highlights.md](highlights.md#in-a-saved-link)).
 
 The order is fixed so that tools can find the sections by heading.
 
