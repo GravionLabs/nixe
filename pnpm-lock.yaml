@@ -163,7 +163,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  foliate-js@1.0.1: 2900e7f4d799b94f5fe9ed9f89d010595af151725612e1e12c3162d76c4efd61
+  foliate-js@1.0.1: fd8527445c57972eff9e190294e1e7c3ccdc1abb33c8443e9ab7e32296c85f02
 
 importers:
 
@@ -252,7 +252,7 @@ importers:
         version: 3.4.17
       foliate-js:
         specifier: ^1.0.1
-        version: 1.0.1(patch_hash=2900e7f4d799b94f5fe9ed9f89d010595af151725612e1e12c3162d76c4efd61)
+        version: 1.0.1(patch_hash=fd8527445c57972eff9e190294e1e7c3ccdc1abb33c8443e9ab7e32296c85f02)
       github-markdown-css:
         specifier: ^5.9.0
         version: 5.9.0
@@ -6697,7 +6697,7 @@ snapshots:
 
   flru@1.0.2: {}
 
-  foliate-js@1.0.1(patch_hash=2900e7f4d799b94f5fe9ed9f89d010595af151725612e1e12c3162d76c4efd61):
+  foliate-js@1.0.1(patch_hash=fd8527445c57972eff9e190294e1e7c3ccdc1abb33c8443e9ab7e32296c85f02):
     dependencies:
       construct-style-sheets-polyfill: 3.1.0
 
