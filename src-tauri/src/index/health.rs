@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use rusqlite::Connection;
 use serde::Serialize;
 
+use super::NOT_HIGHLIGHT;
 use crate::links::dead::LinkNote;
 use crate::vault::resolve::is_markdown_path;
 
@@ -91,7 +92,8 @@ pub fn report(conn: &Connection, exclude: &[String]) -> rusqlite::Result<HealthR
     let mut stmt = conn.prepare(
         "SELECT n.path, l.line, l.target, l.kind, l.context
          FROM links l JOIN notes n ON n.id = l.source_id
-         WHERE l.resolved IS NULL ORDER BY n.path, l.line, l.id",
+         WHERE l.resolved IS NULL AND n.path NOT LIKE '.nixe/highlights/%'
+         ORDER BY n.path, l.line, l.id",
     )?;
     for row in stmt.query_map([], |r| {
         Ok(BrokenLink {
@@ -110,10 +112,10 @@ pub fn report(conn: &Connection, exclude: &[String]) -> rusqlite::Result<HealthR
 
     // No link out (self links do not count) and none in from another note.
     let mut stmt = conn.prepare(
-        "SELECT n.path, n.title FROM notes n
-         WHERE NOT EXISTS (SELECT 1 FROM links l WHERE l.source_id = n.id AND l.resolved IS NOT n.path)
+        &format!("SELECT n.path, n.title FROM notes n
+         WHERE {NOT_HIGHLIGHT} AND NOT EXISTS (SELECT 1 FROM links l WHERE l.source_id = n.id AND l.resolved IS NOT n.path)
            AND NOT EXISTS (SELECT 1 FROM links l WHERE l.resolved = n.path AND l.source_id <> n.id)
-         ORDER BY n.path",
+         ORDER BY n.path"),
     )?;
     for row in stmt.query_map([], |r| {
         Ok(NoteRef {
@@ -128,7 +130,9 @@ pub fn report(conn: &Connection, exclude: &[String]) -> rusqlite::Result<HealthR
     }
 
     let mut by_name: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let mut stmt = conn.prepare("SELECT path, title FROM notes ORDER BY path")?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT n.path, n.title FROM notes n WHERE {NOT_HIGHLIGHT} ORDER BY n.path"
+    ))?;
     for row in stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
         let (path, title) = row?;
         if !excluded(&path) {

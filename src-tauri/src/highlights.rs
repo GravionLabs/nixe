@@ -225,6 +225,11 @@ fn parse(id: &str, text: &str) -> Option<Highlight> {
     anchored(&h).then_some(h)
 }
 
+/// The highlight `id` from the text of its file, for the index (#828); `None` for a damaged file.
+pub fn parse_file(id: &str, text: &str) -> Option<Highlight> {
+    parse(id, text)
+}
+
 /// Whether `h` carries the anchor of its kind.
 fn anchored(h: &Highlight) -> bool {
     let set = |v: &Option<String>| v.as_deref().is_some_and(|s| !s.trim().is_empty());

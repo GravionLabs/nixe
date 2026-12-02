@@ -57,7 +57,7 @@ All tools are read-only (`readOnlyHint`), except `clip_link`, which exists only 
 
 | Tool | Arguments | Returns |
 |---|---|---|
-| `search` | `query` | Notes matching, best first, with matching lines (as `nixe search`). |
+| `search` | `query` | Notes matching, best first, with matching lines (as `nixe search`). Also finds highlights by quote or comment: the hit has `highlight` (`id`, `kind`, `root`, `path` of the source) and the highlight file as `path`; `read_note` of that path returns quote, comment and source ([highlights.md](highlights.md#index-and-search-828)). |
 | `backlinks` | `note` | Links pointing to the note. |
 | `outgoing_links` | `note` | Links, embeds and Markdown links in the note with resolved targets. |
 | `tags` | none | Every tag with its note count. |

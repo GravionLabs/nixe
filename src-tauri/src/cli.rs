@@ -871,8 +871,13 @@ fn emit<T: Serialize>(
 /// The indexed path for `name`: a vault-relative path, with or without `.md`, or a unique
 /// note name (the same rules as a wikilink).
 pub(crate) fn note_path(conn: &rusqlite::Connection, name: &str) -> Result<String, CliError> {
+    let name = name.trim_start_matches("./");
+    // A highlight file is no note, but the path of a search hit names it (#828).
+    if index::is_highlight(name) && read::note_meta(conn, name)?.is_some() {
+        return Ok(name.to_string());
+    }
     let paths: Vec<String> = read::notes(conn)?.into_iter().map(|n| n.path).collect();
-    resolve_link(name.trim_start_matches("./"), &paths)
+    resolve_link(name, &paths)
         .ok_or_else(|| CliError::Failed(format!("{name}: no such note, or the name is ambiguous")))
 }
 

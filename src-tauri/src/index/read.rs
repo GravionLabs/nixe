@@ -6,6 +6,8 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use serde_json::Value;
 
+use super::NOT_HIGHLIGHT;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct NoteSummary {
     pub path: String,
@@ -95,7 +97,9 @@ impl IndexStatus {
 }
 
 pub fn notes(conn: &Connection) -> rusqlite::Result<Vec<NoteSummary>> {
-    let mut stmt = conn.prepare("SELECT path, title, aliases FROM notes ORDER BY path")?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT n.path, n.title, n.aliases FROM notes n WHERE {NOT_HIGHLIGHT} ORDER BY n.path"
+    ))?;
     let rows = stmt.query_map([], |r| {
         let aliases: String = r.get(2)?;
         Ok(NoteSummary {
@@ -108,8 +112,12 @@ pub fn notes(conn: &Connection) -> rusqlite::Result<Vec<NoteSummary>> {
 }
 
 pub fn note_count(conn: &Connection) -> rusqlite::Result<usize> {
-    conn.query_row("SELECT COUNT(*) FROM notes", [], |r| r.get::<_, i64>(0))
-        .map(|n| n as usize)
+    conn.query_row(
+        &format!("SELECT COUNT(*) FROM notes n WHERE {NOT_HIGHLIGHT}"),
+        [],
+        |r| r.get::<_, i64>(0),
+    )
+    .map(|n| n as usize)
 }
 
 pub fn note_meta(conn: &Connection, path: &str) -> rusqlite::Result<Option<NoteRecord>> {
@@ -361,7 +369,7 @@ pub fn backlinks(conn: &Connection, path: &str) -> rusqlite::Result<Vec<Backlink
     let mut stmt = conn.prepare(
         "SELECT n.path, l.heading, l.block, l.alias, l.kind, l.line, l.context
          FROM links l JOIN notes n ON n.id = l.source_id
-         WHERE l.resolved = ?1 AND n.path <> ?1
+         WHERE l.resolved = ?1 AND n.path <> ?1 AND n.path NOT LIKE '.nixe/highlights/%'
          ORDER BY n.path, l.id",
     )?;
     let rows = stmt.query_map(params![path], |r| {
@@ -543,10 +551,10 @@ pub fn unlinked_mentions(conn: &Connection, path: &str) -> rusqlite::Result<Vec<
     };
     let mut terms = vec![title];
     terms.extend(serde_json::from_str::<Vec<String>>(&aliases).unwrap_or_default());
-    let mut stmt = conn.prepare(
+    let mut stmt = conn.prepare(&format!(
         "SELECT n.path, f.body FROM notes n JOIN notes_fts f ON f.rowid = n.id
-         WHERE n.path <> ?1 ORDER BY n.path",
-    )?;
+             WHERE n.path <> ?1 AND {NOT_HIGHLIGHT} ORDER BY n.path"
+    ))?;
     let mut rows = stmt.query([path])?;
     let mut out = Vec::new();
     while let Some(row) = rows.next()? {
@@ -609,7 +617,8 @@ pub fn notes_by_property(
 ) -> rusqlite::Result<Vec<PropertyMatch>> {
     let mut stmt = conn.prepare(
         "SELECT n.path, n.title, p.value FROM properties p JOIN notes n ON n.id = p.note_id
-         WHERE lower(p.key) = lower(?1) ORDER BY n.path, p.rowid",
+         WHERE lower(p.key) = lower(?1) AND n.path NOT LIKE '.nixe/highlights/%'
+         ORDER BY n.path, p.rowid",
     )?;
     let rows = stmt.query_map([key], |r| {
         let raw: String = r.get(2)?;
@@ -651,7 +660,8 @@ pub fn link_notes_by_url(
 /// Every tag with the number of notes using it, most used first.
 pub fn tags(conn: &Connection) -> rusqlite::Result<Vec<TagCount>> {
     let mut stmt = conn.prepare(
-        "SELECT tag, COUNT(DISTINCT note_id) AS c FROM tags GROUP BY tag ORDER BY c DESC, tag",
+        "SELECT t.tag, COUNT(DISTINCT t.note_id) AS c FROM tags t JOIN notes n ON n.id = t.note_id
+         WHERE n.path NOT LIKE '.nixe/highlights/%' GROUP BY t.tag ORDER BY c DESC, t.tag",
     )?;
     let rows = stmt.query_map([], |r| {
         Ok(TagCount {
@@ -674,7 +684,7 @@ pub fn notes_filtered(
             .replace('%', "\\%")
             .replace('_', "\\_")
     }
-    let mut sql = String::from("SELECT n.path, n.title, n.aliases FROM notes n WHERE 1 = 1");
+    let mut sql = format!("SELECT n.path, n.title, n.aliases FROM notes n WHERE {NOT_HIGHLIGHT}");
     let mut args: Vec<String> = Vec::new();
     for tag in tags {
         let tag = tag
