@@ -17,8 +17,21 @@ pub use read::{Backlink, NoteRecord, NoteSummary, RelatedNote, TagCount};
 pub use scan::scan;
 pub use search::SearchHit;
 
+/// The folder of the highlight files (#822). They are indexed as Markdown files so that the search
+/// finds them (#828), but they are no notes: the note lists, links, tags and properties leave them out.
+pub const HIGHLIGHTS_DIR: &str = ".nixe/highlights/";
+
+/// Whether the vault-relative `path` is a highlight file.
+pub fn is_highlight(path: &str) -> bool {
+    path.starts_with(HIGHLIGHTS_DIR)
+}
+
+/// SQL condition (on the alias `n`) that keeps the highlight files out of a note list.
+pub(crate) const NOT_HIGHLIGHT: &str = "n.path NOT LIKE '.nixe/highlights/%'";
+
 /// Bump on every schema change; a different version on disk means "drop and rebuild".
-pub const SCHEMA_VERSION: i32 = 3;
+/// 4: highlight files carry no links, tags or properties; an older index still holds them.
+pub const SCHEMA_VERSION: i32 = 4;
 
 const SCHEMA: &str = "
 CREATE TABLE files (

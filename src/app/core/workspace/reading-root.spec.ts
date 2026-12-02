@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { locateInRoots, positionKey } from "./reading-root";
+import { locateInRoots, positionKey, rootDirOf } from "./reading-root";
 
 describe("locateInRoots", () => {
   const extras = [
@@ -35,5 +35,24 @@ describe("locateInRoots", () => {
 
   it("keys a position by root and path", () => {
     expect(positionKey("Books", "a/b.pdf")).toBe("Books:a/b.pdf");
+  });
+});
+
+describe("rootDirOf", () => {
+  const extra = [
+    { name: "Books", dirPath: "/data/books/" },
+    { name: "Lost", dirPath: null },
+  ];
+
+  it("names the folder of the vault or of a further root", () => {
+    expect(rootDirOf("vault", "/home/u/vault", extra)).toBe("/home/u/vault");
+    expect(rootDirOf("Books", "/home/u/vault", extra)).toBe("/data/books");
+    expect(rootDirOf("vault", "C:\\Users\\u\\vault", extra)).toBe("C:/Users/u/vault");
+  });
+
+  it("is null for an unknown root and for one without a folder", () => {
+    expect(rootDirOf("Other", "/home/u/vault", extra)).toBeNull();
+    expect(rootDirOf("Lost", "/home/u/vault", extra)).toBeNull();
+    expect(rootDirOf("vault", null, extra)).toBeNull();
   });
 });

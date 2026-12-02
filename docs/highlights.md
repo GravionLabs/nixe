@@ -254,7 +254,27 @@ several lines.
 Specs: `core/highlights/highlights-note.spec.ts`, `core/highlights/highlights-note.service.spec.ts`,
 `features/epub/epub.component.spec.ts`.
 
-## Index
+## Index and search (#828)
 
-`type: highlight` files under `.nixe/` are walked by the vault index (`vault::walk_vault`); hiding
-them from the note lists is a separate PBI of #753.
+Highlight files are indexed as Markdown files (`vault::walk_vault` and `index::watch` walk
+`.nixe/`; no new kind and no schema change) and found by their quote and comment:
+
+- The **app search**, `nixe search` and the MCP `search` find a new, changed and removed highlight
+  without a restart: the watcher applies the file change like any other. A hit of a highlight
+  carries `highlight` (`id`, `kind`, `root`, `path` of the source); its `title` is the name of the
+  source and the search view shows the source path instead of the file path.
+- **Opening a hit** in the app opens the source at the passage: a book through
+  `TabsService.openEpub(path, { highlight })`, a PDF and a saved link note without the jump until
+  their readers take it. A source that is gone, or outside every root of the window, opens the
+  highlight file itself.
+- **Agents:** the `path` of a hit is the highlight file; `read_note` of it returns
+  the quote, the comment and the source from the file.
+- **Not notes:** a highlight file is only in the full text. It is absent from the quick switcher,
+  link completion, backlinks, unlinked mentions, tag counts, properties (so Bases), the notes lists
+  of the CLI and MCP, and the vault health (orphans, duplicates, broken links). The index stores no
+  links, tags, properties or headings for it, and `Resolver` never resolves a link to it
+  (`index::is_highlight`, `NOT_HIGHLIGHT`).
+- **`.gitignore`:** the walk honors it, so a vault whose `.gitignore` ignores `.nixe/` has no
+  highlights in the index: no search finds them. The files stay on disk.
+
+Specs: `index/tests.rs` (`highlight_files`), `features/search/search.component.spec.ts`.
