@@ -92,8 +92,11 @@ a book tab is active (`core/highlights/epub-highlight.commands.ts`):
 | *Remove highlight* | none | deletes the highlight that the selection overlaps; the toast offers Undo, which stores it again with a new id |
 
 - **Selection:** read from the frames of the book when the command runs (`renderer.getContents()`,
-  `doc.getSelection()`), so no event of the sandboxed frame is needed (WebKit bug 218086). The
-  anchor is `view.getCFI(index, range)`, the quote the text of the range. *Edit* and *Remove* take
+  `doc.getSelection()`), so no event of the sandboxed frame is needed (WebKit bug 218086). Its ends
+  are moved into the first and last text node (`textBounds`, `core/epub/epub.ts`): foliate-js gives
+  a range that ends at an element (Select all, a triple click) a CFI without character offsets,
+  which resolves to nothing. The anchor is `view.getCFI(index, range)`, the quote the text of the
+  range. *Edit* and *Remove* take
   the oldest stored highlight whose range shares text with the selection; a range that only touches
   it does not count.
 - **Nothing is written** without a selection (a caret is none), in a fixed-layout book (foliate-js
@@ -102,8 +105,8 @@ a book tab is active (`core/highlights/epub-highlight.commands.ts`):
 - **Drawing:** foliate-js annotations (`addAnnotation`, `deleteAnnotation`). Each section that is
   laid out fires `create-overlay`; the reader adds the highlights of that section again, so they
   show after reopening, paging, a chapter change and a restyle, in paged and scrolled mode.
-  `draw-annotation` paints them with `Overlayer.highlight` in `--nixe-highlight-color`
-  ([theming.md](theming.md)).
+  `draw-annotation` paints them with `Overlayer.highlight` in `--nixe-highlight-color` at 50 %
+  opacity ([theming.md](theming.md)).
 - **Invariants:** only stored highlights are drawn: a failed write shows a message and draws
   nothing; a removal undraws only after the file is gone. The highlights load with the reading
   position when the book opens; a load that ends after the tab switched to another book is dropped.

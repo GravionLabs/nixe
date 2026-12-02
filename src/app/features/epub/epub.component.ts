@@ -25,6 +25,7 @@ import {
   bookLayout,
   keepBackgroundImages,
   rangesOverlap,
+  textBounds,
   tocPath,
   tocTree,
   visibleToc,
@@ -373,7 +374,7 @@ export class EpubComponent implements OnDestroy, EpubReaderHandle {
     for (const { index, doc } of view.renderer.getContents?.() ?? []) {
       const selection = doc?.getSelection();
       if (!doc || !selection || selection.rangeCount === 0 || selection.isCollapsed) continue;
-      const range = selection.getRangeAt(0);
+      const range = textBounds(selection.getRangeAt(0));
       if (range.toString().trim()) return { index, doc, range };
     }
     return null;

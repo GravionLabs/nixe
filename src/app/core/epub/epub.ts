@@ -242,3 +242,27 @@ export function rangesOverlap(a: Range, b: Range): boolean {
     a.compareBoundaryPoints(Range.END_TO_START, b) < 0
   );
 }
+
+/**
+ * The range with both ends in its first and last text node (#823). A selection that starts or ends
+ * at an element (Select all, a triple click) gets a CFI without character offsets from foliate-js,
+ * which resolves to an empty range; text ends keep the passage. A range without text stays as it is.
+ */
+export function textBounds(range: Range): Range {
+  const root = range.commonAncestorContainer;
+  const doc = root.ownerDocument ?? (root as Document);
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const texts: Text[] = [];
+  // The walker starts at the root, which is the text node itself when the range lies in one.
+  for (let node: Node | null = walker.currentNode; node; node = walker.nextNode()) {
+    if (node.nodeType === Node.TEXT_NODE && range.intersectsNode(node)) texts.push(node as Text);
+  }
+  // A text node that the range only touches at its edge is no part of it.
+  const first = texts.find((t) => t !== range.startContainer || range.startOffset < t.length);
+  const last = [...texts].reverse().find((t) => t !== range.endContainer || range.endOffset > 0);
+  if (!first || !last) return range;
+  const result = doc.createRange();
+  result.setStart(first, first === range.startContainer ? range.startOffset : 0);
+  result.setEnd(last, last === range.endContainer ? range.endOffset : last.length);
+  return result;
+}

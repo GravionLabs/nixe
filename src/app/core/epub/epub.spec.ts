@@ -8,6 +8,7 @@ import {
   bookTitle,
   keepBackgroundImages,
   rangesOverlap,
+  textBounds,
   tocPath,
   tocTree,
   visibleToc,
@@ -258,5 +259,52 @@ describe("rangesOverlap", () => {
     expect(rangesOverlap(at(0, 5), at(5, 10))).toBe(false);
     expect(rangesOverlap(at(5, 10), at(0, 5))).toBe(false);
     expect(rangesOverlap(at(0, 4), at(10, 20))).toBe(false);
+  });
+});
+
+describe("textBounds", () => {
+  function setup() {
+    document.body.innerHTML = "<section><h1>Title</h1><p>One <em>two</em> three</p></section>";
+    const p = document.querySelector("p")!;
+    const h1 = document.querySelector("h1")!;
+    const describe = (r: Range) => [
+      r.startContainer.textContent,
+      r.startOffset,
+      r.endContainer.textContent,
+      r.endOffset,
+      r.toString(),
+    ];
+    return { p, h1, describe };
+  }
+
+  it("moves element ends into the first and last text node, as Select all gives them", () => {
+    const { p, describe } = setup();
+    const range = document.createRange();
+    range.selectNodeContents(p);
+    expect(describe(textBounds(range))).toEqual(["One ", 0, " three", 6, "One two three"]);
+  });
+
+  it("drops a text node the range only touches at its edge", () => {
+    const { p, h1, describe } = setup();
+    const range = document.createRange();
+    // From the end of the title to the start of the paragraph's first text: a triple click.
+    range.setStart(h1.firstChild!, 5);
+    range.setEnd(p.firstChild!, 4);
+    expect(describe(textBounds(range))).toEqual(["One ", 0, "One ", 4, "One "]);
+  });
+
+  it("keeps a range that has its ends in text already", () => {
+    const { p, describe } = setup();
+    const range = document.createRange();
+    range.setStart(p.firstChild!, 1);
+    range.setEnd(p.lastChild!, 3);
+    expect(describe(textBounds(range))).toEqual(["One ", 1, " three", 3, "ne two th"]);
+  });
+
+  it("keeps a range without text", () => {
+    document.body.innerHTML = "<div><img></div>";
+    const range = document.createRange();
+    range.selectNodeContents(document.querySelector("div")!);
+    expect(textBounds(range)).toBe(range);
   });
 });
