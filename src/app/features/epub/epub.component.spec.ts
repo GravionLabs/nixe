@@ -1382,6 +1382,7 @@ describe("EpubComponent", () => {
           [{ left: 0, right: 100, top: 0, bottom: 20 }] as unknown as DOMRectList;
         const showAt = vi.spyOn(HxMenu.prototype, "showAt").mockImplementation(() => undefined);
         const toggle = vi.spyOn(HxMenu.prototype, "toggle").mockImplementation(() => undefined);
+        const hide = vi.spyOn(HxMenu.prototype, "hide").mockImplementation(() => undefined);
         const opened = await open();
         opened.foliate().dispatchEvent(new CustomEvent("load", { detail: { doc: frame.doc } }));
         const items = () =>
@@ -1400,7 +1401,7 @@ describe("EpubComponent", () => {
           frame.doc.querySelector("p")!.dispatchEvent(event);
           return event;
         };
-        return { ...opened, ...frame, showAt, toggle, items, labels, fire };
+        return { ...opened, ...frame, showAt, toggle, hide, items, labels, fire };
       }
 
       it("offers Highlight and Highlight with comment on a right click on a selection", async () => {
@@ -1435,6 +1436,24 @@ describe("EpubComponent", () => {
         store.remove.mockResolvedValue(true);
         m.items()[2]!.command!({} as never);
         await vi.waitFor(() => expect(store.remove).toHaveBeenCalled());
+      });
+
+      it("closes the menu on a pointer down in the frame and before it opens at another point", async () => {
+        const m = await menus([stored()]);
+
+        m.fire("pointerdown");
+        expect(m.hide).toHaveBeenCalledWith(false);
+
+        m.hide.mockClear();
+        m.showAt.mockClear();
+        m.fire("contextmenu");
+        m.fire("contextmenu", { clientX: 20, clientY: 20 });
+
+        expect(m.showAt).toHaveBeenCalledTimes(2);
+        expect(m.hide).toHaveBeenCalledTimes(2);
+        expect(m.hide.mock.invocationCallOrder[1]).toBeLessThan(
+          m.showAt.mock.invocationCallOrder[1]!,
+        );
       });
 
       it("opens the menu of a highlight with a click, but not with a click at another place", async () => {

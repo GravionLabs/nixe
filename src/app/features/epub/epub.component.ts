@@ -547,6 +547,8 @@ export class EpubComponent implements OnDestroy, EpubReaderHandle {
     this.menuItems.set(items);
     // The menu reads its model when it opens.
     this.changes.detectChanges();
+    // showAt returns early while the menu is open: close it first, so it moves to the new point.
+    this.highlightMenu?.hide(false);
     this.highlightMenu?.showAt(
       { x: (frame?.left ?? 0) + event.clientX, y: (frame?.top ?? 0) + event.clientY },
       this.host.nativeElement.querySelector<HTMLElement>(".reader"),
@@ -638,6 +640,8 @@ export class EpubComponent implements OnDestroy, EpubReaderHandle {
         // Engines that deliver frame events (Chromium, WebView2); WebKit uses the header menu.
         doc.addEventListener("contextmenu", (e) => this.onFrameContextMenu(doc, e));
         doc.addEventListener("click", (e) => this.onFrameClick(doc, e));
+        // The outside click of the menu listens on the app's document: it never sees the frame.
+        doc.addEventListener("pointerdown", () => this.highlightMenu?.hide(false));
       });
       // A section that is laid out gets an overlay: its highlights are drawn in it again, after a
       // page turn into another chapter and a restyle as well.
