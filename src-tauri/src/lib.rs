@@ -61,6 +61,7 @@ mod git;
 mod gitclone;
 mod gitprovider;
 mod gitsync;
+mod highlights;
 mod index;
 mod links;
 mod logging;
@@ -421,6 +422,55 @@ fn write_pdf_position(
     content: String,
 ) -> Result<(), String> {
     reading::write_position(&vault_root_of(&state)?, reading::Kind::Pdf, &key, &content)
+}
+
+/// Adds a highlight of a book, a saved link or a PDF to `.nixe/highlights/` of the open vault (#822)
+/// and returns it with its id.
+#[tauri::command]
+fn highlight_add(
+    state: State<'_, AppState>,
+    highlight: highlights::NewHighlight,
+) -> Result<highlights::Highlight, String> {
+    highlights::add(&vault_root_of(&state)?, highlight)
+}
+
+/// The highlights of the source `root`/`path`, oldest first; with `url` also the link highlights
+/// stored under another path with that URL. Empty when no vault is open.
+#[tauri::command]
+fn highlight_list(
+    state: State<'_, AppState>,
+    root: String,
+    path: String,
+    url: Option<String>,
+) -> Vec<highlights::Highlight> {
+    vault_root_of(&state)
+        .map(|v| highlights::list(&v, &root, &path, url.as_deref()))
+        .unwrap_or_default()
+}
+
+/// The highlight `id`; `None` when there is none or its file is damaged.
+#[tauri::command]
+fn highlight_get(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Option<highlights::Highlight>, String> {
+    highlights::get(&vault_root_of(&state)?, &id)
+}
+
+/// Replaces the comment of the highlight `id` and returns the highlight.
+#[tauri::command]
+fn highlight_set_comment(
+    state: State<'_, AppState>,
+    id: String,
+    comment: String,
+) -> Result<highlights::Highlight, String> {
+    highlights::set_comment(&vault_root_of(&state)?, &id, &comment)
+}
+
+/// Deletes the file of the highlight `id`.
+#[tauri::command]
+fn highlight_remove(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    highlights::remove(&vault_root_of(&state)?, &id)
 }
 
 #[tauri::command]
@@ -1755,6 +1805,11 @@ pub fn run() {
         write_epub_position,
         read_pdf_position,
         write_pdf_position,
+        highlight_add,
+        highlight_list,
+        highlight_get,
+        highlight_set_comment,
+        highlight_remove,
         write_text_file,
         replace_text_file,
         create_file,
@@ -1951,6 +2006,11 @@ pub fn run() {
         write_epub_position,
         read_pdf_position,
         write_pdf_position,
+        highlight_add,
+        highlight_list,
+        highlight_get,
+        highlight_set_comment,
+        highlight_remove,
         write_text_file,
         replace_text_file,
         create_file,

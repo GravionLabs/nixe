@@ -4,10 +4,11 @@ import type { BaseSort } from "../../app/core/file/backend";
 // (`kit/backend.ts`), so a new feature shows up as a red e2e test, not as a silent empty panel.
 import { DemoBackend } from "../kit/backend";
 import { openPath } from "../tauri/opener";
-import type { OwnLocations, Workspace } from "../../app/core/file/backend";
+import type { NewHighlight, OwnLocations, Workspace } from "../../app/core/file/backend";
 import { DEMO_BOOK } from "./book";
 import { NOTES, TIME, VAULT } from "./data";
 import { DemoGit } from "./git";
+import { DemoHighlights } from "./highlights";
 import { DEMO_PDF } from "./pdf";
 import { DemoScripts, SCRIPT_FILES } from "./scripts";
 import { DemoVault } from "./vault";
@@ -63,6 +64,7 @@ export function createNixeDemo(): NixeDemo {
   let folds: string | null = null;
   const positions = new Map<string, string>();
   const pdfPositions = new Map<string, string>();
+  const highlights = new DemoHighlights(Date.parse(TIME));
   // The folder roles of `.nixe/config.json`, in memory (#446).
   const roles = new Map<string, { path: string; description: string | null }>();
   const layout = () => ({
@@ -134,6 +136,11 @@ export function createNixeDemo(): NixeDemo {
     write_epub_position: (a) => void positions.set(str(a, "key"), str(a, "content")),
     read_pdf_position: (a) => pdfPositions.get(str(a, "key")) ?? null,
     write_pdf_position: (a) => void pdfPositions.set(str(a, "key"), str(a, "content")),
+    highlight_add: (a) => highlights.add(a?.["highlight"] as NewHighlight),
+    highlight_list: (a) => highlights.list(str(a, "root"), str(a, "path"), strOrNull(a, "url")),
+    highlight_get: (a) => highlights.get(str(a, "id")),
+    highlight_set_comment: (a) => highlights.setComment(str(a, "id"), str(a, "comment")),
+    highlight_remove: (a) => highlights.remove(str(a, "id")),
     read_folds: () => folds,
     write_folds: (a) => void (folds = str(a, "content")),
     vault_layout: () => layout(),

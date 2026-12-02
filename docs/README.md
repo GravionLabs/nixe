@@ -33,6 +33,7 @@ links and Mermaid rendering all at once.
 - [Angular naming](adr/0012-keep-the-role-suffixes-of-angular-classes.md) — role suffixes of components, services and directives
 - [PDF tab](adr/0013-pdf-tab-pdfjs-sandbox-and-storage.md) — PDF.js, what a PDF may do, files through the Rust core, the reading position
 - [No web tab](adr/0014-web-pages-open-in-the-system-browser-no-web-tab.md) — web links open in the system browser; why a child webview was dropped
+- [highlights.md](highlights.md) — highlights of books, links and PDFs: one Markdown file each in `.nixe/highlights/`, anchors, the passage link ([ADR 0015](adr/0015-highlights-one-markdown-file-each-in-the-vault.md))
 - [adr/](adr/) — architecture decisions
 - [backend/README.md](backend/README.md) — the Rust core (`src-tauri/`)
   - [backend/tauri-commands.md](backend/tauri-commands.md) — the command surface
