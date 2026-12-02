@@ -5,6 +5,27 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.22.0] — 2026-12-02
+
+### Documentation
+- **epub**: Context menu for highlighting and for a highlight in a book (#824) (#876)
+- **links**: Highlight passages in the reader text of a saved link (#827) (#879)
+
+
+### Features
+- **epub**: Highlight the selected passage of a book, show it again and remove it (#823) (#873)
+- **highlights**: A passage link opens the book at the highlight (#825) (#875)
+- **epub**: Context menu for highlighting and for a highlight in a book (#824) (#876)
+- **highlights**: Create or update a note with the highlights of a source (#826) (#877)
+- **highlights**: The search and nixe mcp find highlights and lead to the passage (#828) (#878)
+- **links**: Highlight passages in the reader text of a saved link (#827) (#879)
+- **pdf**: Highlights in a PDF tab (#829) (#880)
+
+
+### Reverts
+- **links**: Highlight passages in the reader text of a saved link (#827) (#879)
+
+
 ## [1.21.0] — 2026-12-02
 
 ### Bug Fixes
@@ -17,6 +38,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - List .nixe/epub in what a vault commits (#767) (#859)
 - **adr**: Web pages open in the system browser, no web tab (#561) (#861)
 - Zoom, fit to width and themed chrome for the PDF tab (#837) (#868)
+- Update CHANGELOG.md for v1.21.0 [skip ci]
 
 
 ### Features
