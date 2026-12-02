@@ -19,6 +19,8 @@ export interface EpubReaderHandle {
   editHighlightComment(): Promise<void>;
   /** Removes the highlight that the selection overlaps. */
   removeHighlight(): Promise<void>;
+  /** Jumps to the passage that `Tab.epubTarget` holds, when the book is open; it clears it. */
+  showTarget(): Promise<void>;
 }
 
 /** The widest a column of the book gets, in px: the line width. */

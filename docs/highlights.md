@@ -128,6 +128,20 @@ A note links to a highlight by the link to its source with the fragment `#highli
 
 The link carries the id, not the anchor: the reader looks the id up and goes to its anchor.
 
+**Opening (#825).** A click on such a link in the viewer or the editor (a Markdown link with a path with
+spaces, a wikilink into the vault or into another root) calls `TabsService.openEpub(path, { highlight })`.
+`highlightIdOf` (`core/highlights/highlight-link.ts`) takes the fragment only when it has the shape
+`highlight=<id>`, so any other fragment of a book link is ignored and `highlight=` is never read as a
+heading. `HighlightsService.resolve(id)` is the one lookup by id: it gives the highlight with the
+kind of its source (`epub`, `link`, `pdf`), so saved links, PDFs and search reuse it.
+
+- The book opens at the passage over the saved reading position (`Tab.epubTarget`, taken by the
+  reader when it mounts); a book that is open already is focused and the reader calls
+  `view.goTo(cfi)` (`EpubReaderHandle.showTarget`). The jump is saved as the new position.
+- An unknown or removed id, or one of another book or kind, opens the book as without the fragment
+  and shows a message; a wikilink to a book creates no note. PDFs and saved links do not jump yet
+  (their PBIs).
+
 ## Index
 
 `type: highlight` files under `.nixe/` are walked by the vault index (`vault::walk_vault`); hiding

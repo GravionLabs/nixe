@@ -44,6 +44,7 @@ import {
   isRemoteEpubUrl,
   joinPath,
 } from "../../core/markdown/paths";
+import { highlightIdOf } from "../../core/highlights/highlight-link";
 import { parseWikilinkTarget, resolveWikilink } from "../../core/markdown/wikilink-resolver";
 import { setTaskState, taskShape } from "../../core/markdown/task-toggle";
 import { LinkPreviewService } from "../../core/preview/link-preview.service";
@@ -689,7 +690,7 @@ export class ViewerComponent {
         } else if (isMarkdownPath(resolved)) {
           await this.openNote(resolved, { anchor: href.anchor }, event.metaKey || event.ctrlKey);
         } else if (isReaderPath(resolved)) {
-          await this.openReader(resolved);
+          await this.openReader(resolved, href.anchor);
         } else {
           await openPath(resolved);
         }
@@ -763,11 +764,14 @@ export class ViewerComponent {
    * Opens a PDF in the PDF tab and an EPUB book (also one on the web) in the reader tab; a file
    * that cannot be read shows its error.
    */
-  private async openReader(path: string): Promise<void> {
+  private async openReader(path: string, fragment: string | null = null): Promise<void> {
     try {
       // The URL of a web book may end in `.pdf` (in its query): it stays a book.
       if (isPdfPath(path) && !isRemoteEpubUrl(path)) await this.tabs.openPdf(path);
-      else await this.tabs.openEpub(path);
+      else {
+        const highlight = highlightIdOf(fragment);
+        await (highlight ? this.tabs.openEpub(path, { highlight }) : this.tabs.openEpub(path));
+      }
     } catch (err) {
       this.notify.emit(String(err));
     }
@@ -781,7 +785,7 @@ export class ViewerComponent {
     }
     const other = await this.workspaces.resolveLink(target, this.doc.path());
     if (other) {
-      if (isReaderPath(other)) await this.openReader(other);
+      if (isReaderPath(other)) await this.openReader(other, heading);
       else await this.openNote(other, { anchor: heading }, newTab);
       return;
     }
@@ -801,7 +805,7 @@ export class ViewerComponent {
     }
     const path = joinPath(root, resolved);
     if (isReaderPath(path)) {
-      await this.openReader(path);
+      await this.openReader(path, heading);
       return;
     }
     if (!isMarkdownPath(path)) {

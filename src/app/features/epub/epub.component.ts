@@ -128,6 +128,8 @@ export class EpubComponent implements OnDestroy, EpubReaderHandle {
   /** The stored highlights of the open book; only these are drawn. */
   private highlights: Highlight[] = [];
   private generation = 0;
+  /** True once the open book has shown its first position; a jump to a passage waits for it. */
+  private ready = false;
   /** The position of the visible text, to stay on it when the styles change. */
   private cfi: string | null = null;
   private css = "";
@@ -532,24 +534,43 @@ export class EpubComponent implements OnDestroy, EpubReaderHandle {
       this.resizes?.observe(stage);
       this.css = this.buildCss();
       view.renderer.setStyles?.(this.css);
-      const [last, highlights] = await Promise.all([
+      const [position, highlights] = await Promise.all([
         this.epub.position(path),
         this.loadHighlights(view),
       ]);
       // A load that ends after the tab switched to another book draws nothing there.
       if (run !== this.generation) return;
       this.highlights = highlights;
-      saved = last;
+      // A passage link wins over the saved position; its relocation is saved like a page turn.
+      const target = this.tab.epubTarget;
+      this.tab.epubTarget = null;
+      const last = target ?? position;
+      saved = target ? null : position;
       await view.init({ lastLocation: last, showTextStart: last === null });
+      this.ready = true;
       if (run === this.generation && this.active()) this.focusReader();
     } catch (err) {
       if (run === this.generation) this.error.set(String(err instanceof Error ? err.message : err));
     }
   }
 
+  /** Jumps to the passage a link asked for; before the book is shown, `mount` does it. */
+  async showTarget(): Promise<void> {
+    const view = this.view;
+    const cfi = this.tab.epubTarget;
+    if (!view || !this.ready || !cfi) return;
+    this.tab.epubTarget = null;
+    try {
+      await view.goTo(cfi);
+    } catch {
+      this.store.inform("The passage of the highlight is not in the book");
+    }
+  }
+
   private unmount(): void {
     const view = this.view;
     this.view = null;
+    this.ready = false;
     if (this.bookPath !== null) this.epub.flushPosition(this.bookPath);
     this.bookPath = null;
     this.source = null;
