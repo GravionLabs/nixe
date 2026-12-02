@@ -88,6 +88,16 @@ export interface SearchHit {
   root?: string;
   /** Absolute path of that root; `path` is relative to it. */
   rootPath?: string;
+  /** Set when the hit is a highlight file (#828): the source it marks; `title` is its name. */
+  highlight?: SearchHitHighlight;
+}
+
+/** The highlight a search hit is, with its source (`root` name and `path` below that root). */
+export interface SearchHitHighlight {
+  id: string;
+  kind: HighlightKind;
+  root: string;
+  path: string;
 }
 
 /** A folder of the workspace a search or the quick switcher covers. */

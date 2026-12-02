@@ -6,6 +6,8 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use serde_json::Value;
 
+use super::NOT_HIGHLIGHT;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct NoteSummary {
     pub path: String,
@@ -95,7 +97,9 @@ impl IndexStatus {
 }
 
 pub fn notes(conn: &Connection) -> rusqlite::Result<Vec<NoteSummary>> {
-    let mut stmt = conn.prepare("SELECT path, title, aliases FROM notes ORDER BY path")?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT n.path, n.title, n.aliases FROM notes n WHERE {NOT_HIGHLIGHT} ORDER BY n.path"
+    ))?;
     let rows = stmt.query_map([], |r| {
         let aliases: String = r.get(2)?;
         Ok(NoteSummary {
@@ -108,8 +112,12 @@ pub fn notes(conn: &Connection) -> rusqlite::Result<Vec<NoteSummary>> {
 }
 
 pub fn note_count(conn: &Connection) -> rusqlite::Result<usize> {
-    conn.query_row("SELECT COUNT(*) FROM notes", [], |r| r.get::<_, i64>(0))
-        .map(|n| n as usize)
+    conn.query_row(
+        &format!("SELECT COUNT(*) FROM notes n WHERE {NOT_HIGHLIGHT}"),
+        [],
+        |r| r.get::<_, i64>(0),
+    )
+    .map(|n| n as usize)
 }
 
 pub fn note_meta(conn: &Connection, path: &str) -> rusqlite::Result<Option<NoteRecord>> {
@@ -543,10 +551,10 @@ pub fn unlinked_mentions(conn: &Connection, path: &str) -> rusqlite::Result<Vec<
     };
     let mut terms = vec![title];
     terms.extend(serde_json::from_str::<Vec<String>>(&aliases).unwrap_or_default());
-    let mut stmt = conn.prepare(
+    let mut stmt = conn.prepare(&format!(
         "SELECT n.path, f.body FROM notes n JOIN notes_fts f ON f.rowid = n.id
-         WHERE n.path <> ?1 ORDER BY n.path",
-    )?;
+             WHERE n.path <> ?1 AND {NOT_HIGHLIGHT} ORDER BY n.path"
+    ))?;
     let mut rows = stmt.query([path])?;
     let mut out = Vec::new();
     while let Some(row) = rows.next()? {
@@ -674,7 +682,7 @@ pub fn notes_filtered(
             .replace('%', "\\%")
             .replace('_', "\\_")
     }
-    let mut sql = String::from("SELECT n.path, n.title, n.aliases FROM notes n WHERE 1 = 1");
+    let mut sql = format!("SELECT n.path, n.title, n.aliases FROM notes n WHERE {NOT_HIGHLIGHT}");
     let mut args: Vec<String> = Vec::new();
     for tag in tags {
         let tag = tag

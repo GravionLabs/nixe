@@ -32,6 +32,20 @@ export function locateInRoots(
   return hit ? { root: hit.name, rel: file.slice(hit.dir.length + 1) } : null;
 }
 
+/**
+ * The absolute folder of the root named `name`: the vault of the window or a further root; `null`
+ * for a name that is neither (the inverse of `locateInRoots`).
+ */
+export function rootDirOf(
+  name: string,
+  vault: string | null,
+  extraRoots: readonly { readonly name: string; readonly dirPath: string | null }[],
+): string | null {
+  if (vault && basename(vault) === name) return toSlashes(vault).replace(/\/$/, "");
+  const node = extraRoots.find((r) => r.name === name && r.dirPath);
+  return node?.dirPath ? toSlashes(node.dirPath).replace(/\/$/, "") : null;
+}
+
 /** The key of the position file of a document: the root name and the relative path. */
 export function positionKey(root: string, relPath: string): string {
   return `${root}:${relPath}`;

@@ -14,6 +14,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import { BookmarksService } from "../../core/bookmarks/bookmarks.service";
 import type { SearchHit } from "../../core/file/backend";
+import { backend } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { ReplaceService } from "../../core/index/replace.service";
@@ -69,6 +70,8 @@ function render(
 ) {
   const open = vi.fn().mockResolvedValue(undefined);
   const openPinned = vi.fn().mockResolvedValue(undefined);
+  const openEpub = vi.fn().mockResolvedValue(undefined);
+  const openPdf = vi.fn().mockResolvedValue(undefined);
   const setQuery = vi.fn();
   const close = vi.fn();
   const bookmarkSearch = vi.fn();
@@ -90,9 +93,15 @@ function render(
       },
       { provide: ReplaceService, useValue: replace },
       { provide: DocumentService, useValue: { path: signal(openPath) } },
-      { provide: TabsService, useValue: { openPreview: open, openPinned } },
+      { provide: TabsService, useValue: { openPreview: open, openPinned, openEpub, openPdf } },
       { provide: BookmarksService, useValue: { bookmarkSearch } },
-      { provide: WorkspaceService, useValue: { vaultRoot: signal("/vault") } },
+      {
+        provide: WorkspaceService,
+        useValue: {
+          vaultRoot: signal("/vault"),
+          extraRoots: signal([{ name: "Books", dirPath: "/books" }]),
+        },
+      },
       { provide: WorkspacesService, useValue: { searchRoots: signal(roots) } },
     ],
   });
@@ -110,6 +119,8 @@ function render(
     el: fixture.nativeElement as HTMLElement,
     open,
     openPinned,
+    openEpub,
+    openPdf,
     setQuery,
     close,
     bookmarkSearch,
@@ -136,6 +147,69 @@ describe("SearchComponent", () => {
     expect(open).toHaveBeenLastCalledWith("/vault/work/b.md", { line: 9 });
     el.querySelector<HTMLButtonElement>("button.note")!.click();
     expect(open).toHaveBeenLastCalledWith("/vault/work/b.md", { line: null });
+  });
+
+  describe("a highlight hit", () => {
+    const highlightHit = (
+      kind: "epub" | "pdf" | "link",
+      root: string,
+      path: string,
+    ): SearchHit => ({
+      path: ".nixe/highlights/Emma.epub-1/20261202T101500Z-0a1b2c.md",
+      title: path.split("/").pop()!,
+      modified: 1,
+      matches: 1,
+      snippets: [{ line: 8, text: "a \u0001quote\u0002" }],
+      highlight: { id: "20261202T101500Z-0a1b2c", kind, root, path },
+    });
+    const click = async (el: HTMLElement, selector = "button.note") => {
+      el.querySelector<HTMLButtonElement>(selector)!.click();
+      await vi.waitFor(() => undefined);
+      await Promise.resolve();
+      await Promise.resolve();
+    };
+
+    it("names the source and opens the book at the passage", async () => {
+      vi.spyOn(backend, "pathExists").mockResolvedValue(true);
+      const { el, openEpub, open } = render("ready", [
+        highlightHit("epub", "Books", "Novels/Emma.epub"),
+      ]);
+      expect(el.querySelector("button.note .name")?.textContent).toBe("Emma.epub");
+      expect(el.querySelector("button.note .path")?.textContent).toBe("Novels/Emma.epub");
+      await click(el);
+      expect(openEpub).toHaveBeenCalledWith("/books/Novels/Emma.epub", {
+        highlight: "20261202T101500Z-0a1b2c",
+      });
+      await click(el, "button.snippet");
+      expect(openEpub).toHaveBeenCalledTimes(2);
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it("opens a PDF and a saved link note of the vault", async () => {
+      vi.spyOn(backend, "pathExists").mockResolvedValue(true);
+      const pdf = render("ready", [highlightHit("pdf", "vault", "Docs/a.pdf")]);
+      await click(pdf.el);
+      expect(pdf.openPdf).toHaveBeenCalledWith("/vault/Docs/a.pdf");
+      const link = render("ready", [highlightHit("link", "vault", "Links/a.md")]);
+      await click(link.el);
+      expect(link.open).toHaveBeenCalledWith("/vault/Links/a.md", { line: null });
+    });
+
+    it("opens the highlight file when the source is gone or outside the roots", async () => {
+      const exists = vi.spyOn(backend, "pathExists").mockResolvedValue(false);
+      const gone = render("ready", [highlightHit("epub", "Books", "Novels/Emma.epub")]);
+      await click(gone.el);
+      expect(gone.openEpub).not.toHaveBeenCalled();
+      expect(gone.open).toHaveBeenCalledWith(
+        "/vault/.nixe/highlights/Emma.epub-1/20261202T101500Z-0a1b2c.md",
+        { line: null },
+      );
+      exists.mockResolvedValue(true);
+      const unknown = render("ready", [highlightHit("epub", "Nowhere", "x.epub")]);
+      await click(unknown.el);
+      expect(unknown.openEpub).not.toHaveBeenCalled();
+      expect(unknown.open).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("a double click on a result keeps the note in a tab of its own", () => {

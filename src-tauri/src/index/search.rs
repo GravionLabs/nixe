@@ -55,6 +55,20 @@ pub struct SearchHit {
     /// Absolute path of that root; set by a workspace search only.
     #[serde(rename = "rootPath", skip_serializing_if = "Option::is_none")]
     pub root_path: Option<String>,
+    /// Set for a highlight file (#828): the source it marks; `title` is then the name of the source.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub highlight: Option<HighlightRef>,
+}
+
+/// The source and the id of the highlight a search hit is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct HighlightRef {
+    pub id: String,
+    pub kind: String,
+    /// Name of the workspace root of the source.
+    pub root: String,
+    /// Path of the source relative to that root.
+    pub path: String,
 }
 
 /// Translates `input`: bare words match as prefixes (so results appear while typing), `"quoted
@@ -271,14 +285,41 @@ fn hit(conn: &Connection, q: &Query, c: Candidate) -> rusqlite::Result<SearchHit
             })?;
         snippets(&body, &q.terms)
     };
+    let (mut title, mut highlight) = (c.title, None);
+    if super::is_highlight(&c.path) {
+        // The hit names the source; a damaged file keeps its own name.
+        let body: String =
+            conn.query_row("SELECT body FROM notes_fts WHERE rowid = ?1", [c.id], |r| {
+                r.get(0)
+            })?;
+        let id = c
+            .path
+            .rsplit('/')
+            .next()
+            .unwrap_or("")
+            .trim_end_matches(".md");
+        if let Some(h) = crate::highlights::parse_file(id, &body) {
+            title = h.path.rsplit('/').next().unwrap_or(&h.path).to_string();
+            highlight = Some(HighlightRef {
+                id: h.id,
+                kind: serde_json::to_value(h.kind)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_string))
+                    .unwrap_or_default(),
+                root: h.root,
+                path: h.path,
+            });
+        }
+    }
     Ok(SearchHit {
         path: c.path,
-        title: c.title,
+        title,
         modified: c.modified,
         matches,
         snippets,
         root: None,
         root_path: None,
+        highlight,
     })
 }
 

@@ -1017,3 +1017,156 @@ fn link_notes_lists_the_urls_of_link_notes_only() {
     let left = health::link_notes(&conn, &["archive".to_string()]).unwrap();
     assert_eq!(left.len(), 1);
 }
+
+mod highlight_files {
+    use super::*;
+    use crate::highlights::{self, Kind, NewHighlight};
+    use crate::index::watch::{apply_changes, known_files, map_events};
+
+    fn add(root: &Path, quote: &str, comment: &str) -> highlights::Highlight {
+        highlights::add(
+            root,
+            NewHighlight {
+                kind: Some(Kind::Epub),
+                root: "Books".into(),
+                path: "Novels/Emma.epub".into(),
+                cfi: Some("epubcfi(/6/4)".into()),
+                quote: quote.into(),
+                comment: comment.into(),
+                ..NewHighlight::default()
+            },
+        )
+        .unwrap()
+    }
+
+    fn file_of(root: &Path, id: &str) -> String {
+        let dir = fs::read_dir(root.join(".nixe/highlights"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap();
+        let name = dir.file_name().to_string_lossy().into_owned();
+        format!(".nixe/highlights/{name}/{id}.md")
+    }
+
+    fn search(conn: &Connection, q: &str) -> Vec<SearchHit> {
+        crate::index::search::search(conn, q).unwrap()
+    }
+
+    #[test]
+    fn a_highlight_is_found_by_its_quote_and_comment_and_names_its_source() {
+        let (root, mut conn) = setup("hl-search");
+        write(&root, "Note.md", "# Note\nplain");
+        let h = add(&root, "Handsome, clever and rich", "remember the zeppelin");
+        run(&mut conn, &root);
+        let path = file_of(&root, &h.id);
+
+        for q in ["clever", "zeppelin"] {
+            let hits = search(&conn, q);
+            assert_eq!(hits.len(), 1, "{q}");
+            assert_eq!(hits[0].path, path);
+            assert_eq!(hits[0].title, "Emma.epub");
+            let r = hits[0].highlight.as_ref().unwrap();
+            assert_eq!(
+                (
+                    r.id.as_str(),
+                    r.kind.as_str(),
+                    r.root.as_str(),
+                    r.path.as_str()
+                ),
+                (h.id.as_str(), "epub", "Books", "Novels/Emma.epub")
+            );
+        }
+        // an ordinary note has no highlight
+        assert!(search(&conn, "plain")[0].highlight.is_none());
+    }
+
+    #[test]
+    fn a_highlight_is_in_no_note_list_link_tag_or_report() {
+        let (root, mut conn) = setup("hl-hidden");
+        write(&root, "Note.md", "# Note\nplain");
+        let h = add(&root, "A quote with #quotetag", "see [[Note]] and Note");
+        run(&mut conn, &root);
+        let path = file_of(&root, &h.id);
+        assert!(read::note_meta(&conn, &path).unwrap().is_some());
+
+        assert_eq!(read::note_count(&conn).unwrap(), 1);
+        let notes: Vec<String> = read::notes(&conn)
+            .unwrap()
+            .into_iter()
+            .map(|n| n.path)
+            .collect();
+        assert_eq!(notes, ["Note.md"]);
+        assert!(read::notes_filtered(&conn, &[], "")
+            .unwrap()
+            .iter()
+            .all(|n| n.path == "Note.md"));
+        assert!(read::backlinks(&conn, "Note.md").unwrap().is_empty());
+        assert!(read::unlinked_mentions(&conn, "Note.md")
+            .unwrap()
+            .is_empty());
+        assert!(read::tags(&conn).unwrap().is_empty());
+        assert!(read::notes_by_property(&conn, "type", Some("highlight"))
+            .unwrap()
+            .is_empty());
+        let report = health::report(&conn, &[]).unwrap();
+        assert!(report.broken_links.is_empty());
+        assert!(report.orphans.iter().all(|n| n.path == "Note.md"));
+        assert!(report.duplicates.is_empty());
+        let base = read::base_notes(&conn).unwrap();
+        assert!(base.notes.iter().all(|n| !n.path.starts_with(".nixe")));
+    }
+
+    #[test]
+    fn the_path_of_a_hit_names_the_highlight_for_read_note() {
+        let (root, mut conn) = setup("hl-path");
+        write(&root, "Note.md", "# Note");
+        let h = add(&root, "a quote about zeppelins", "my comment");
+        run(&mut conn, &root);
+        let hit = &search(&conn, "zeppelins")[0];
+        assert_eq!(crate::cli::note_path(&conn, &hit.path).unwrap(), hit.path);
+        // a highlight file that is not indexed is no note
+        let other = hit.path.replace(&h.id, "20200101T000000Z-aaaaaa");
+        assert!(crate::cli::note_path(&conn, &other).is_err());
+        let text = fs::read_to_string(root.join(&hit.path)).unwrap();
+        assert!(text.contains("a quote about zeppelins") && text.contains("my comment"));
+        assert!(text.contains("Novels/Emma.epub"));
+    }
+
+    #[test]
+    fn the_watcher_follows_a_new_changed_and_removed_highlight() {
+        let (root, mut conn) = setup("hl-watch");
+        write(&root, "Note.md", "# Note");
+        run(&mut conn, &root);
+        let apply = |conn: &mut Connection, rels: &[&str]| {
+            let raw: Vec<PathBuf> = rels.iter().map(|r| root.join(r)).collect();
+            let changes = map_events(&root, &raw, &known_files(conn).unwrap());
+            apply_changes(conn, &root, &changes).unwrap();
+        };
+
+        let h = add(&root, "a quote about zeppelins", "");
+        let path = file_of(&root, &h.id);
+        apply(&mut conn, &[&path]);
+        assert_eq!(search(&conn, "zeppelins").len(), 1);
+
+        highlights::set_comment(&root, &h.id, "now about dirigibles").unwrap();
+        apply(&mut conn, &[&path]);
+        assert_eq!(search(&conn, "dirigibles").len(), 1);
+
+        highlights::remove(&root, &h.id).unwrap();
+        apply(&mut conn, &[&path]);
+        assert!(search(&conn, "zeppelins").is_empty());
+        assert!(search(&conn, "dirigibles").is_empty());
+        assert_eq!(run(&mut conn, &root), ScanSummary::default());
+    }
+
+    #[test]
+    fn a_gitignored_nixe_folder_has_no_highlights_in_the_index() {
+        let (root, mut conn) = setup("hl-ignored");
+        write(&root, ".gitignore", ".nixe/\n");
+        write(&root, "Note.md", "# Note");
+        add(&root, "ignored zeppelin", "");
+        run(&mut conn, &root);
+        assert!(search(&conn, "zeppelin").is_empty());
+    }
+}

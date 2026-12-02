@@ -11,6 +11,7 @@ import {
   viewChild,
 } from "@angular/core";
 
+import { backend } from "../../core/file/backend";
 import { BookmarksService } from "../../core/bookmarks/bookmarks.service";
 import type { SearchHit, SearchSnippet } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
@@ -26,6 +27,7 @@ import {
   withOperator,
 } from "../../core/index/search.service";
 import { joinPath } from "../../core/markdown/paths";
+import { rootDirOf } from "../../core/workspace/reading-root";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
 
@@ -178,7 +180,42 @@ export class SearchComponent {
   }
 
   protected openHit(hit: SearchHit, snippet?: SearchSnippet, pin = false): Promise<void> {
+    if (hit.highlight) return this.openHighlight(hit, hit.highlight, pin);
     return this.open(hit.rootPath ?? null, hit.path, snippet?.line ?? null, pin);
+  }
+
+  /**
+   * Opens the source of a highlight at the passage (#828): a book jumps to it through the id; a PDF
+   * and a saved link open without the jump until their readers take it. A source that is gone or
+   * outside the roots opens the highlight file itself.
+   */
+  private async openHighlight(
+    hit: SearchHit,
+    highlight: NonNullable<SearchHit["highlight"]>,
+    pin: boolean,
+  ): Promise<void> {
+    try {
+      const dir = rootDirOf(
+        highlight.root,
+        this.workspace.vaultRoot(),
+        this.workspace.extraRoots(),
+      );
+      const source = dir ? joinPath(dir, highlight.path) : null;
+      if (source && (await backend.pathExists(source))) {
+        if (highlight.kind === "epub") {
+          await this.tabs.openEpub(source, { highlight: highlight.id });
+        } else if (highlight.kind === "pdf") {
+          await this.tabs.openPdf(source);
+        } else {
+          await this.open(null, highlight.path, null, pin, dir);
+        }
+        return;
+      }
+    } catch (err) {
+      this.failed.emit(String(err));
+      return;
+    }
+    await this.open(hit.rootPath ?? null, hit.path, null, pin);
   }
 
   private async open(
@@ -186,8 +223,9 @@ export class SearchComponent {
     rel: string,
     line: number | null,
     pin = false,
+    dir: string | null = null,
   ): Promise<void> {
-    const root = rootPath ?? this.workspace.vaultRoot();
+    const root = dir ?? rootPath ?? this.workspace.vaultRoot();
     if (!root) return;
     try {
       if (pin) await this.tabs.openPinned(joinPath(root, rel), { line });
