@@ -19,7 +19,7 @@ import { OutlineService } from "../outline/outline.service";
 import { SettingsService } from "../settings/settings.service";
 import { isPdfPath, isRemoteEpubUrl, toSlashes } from "../markdown/paths";
 import type { CompareInput } from "../compare/compare";
-import type { EpubBook } from "../epub/epub";
+import type { EpubBook, EpubReaderHandle } from "../epub/epub";
 import { EpubService } from "../epub/epub.service";
 import type { PdfFile } from "../pdf/pdf-file";
 import { PdfService } from "../pdf/pdf.service";
@@ -79,6 +79,8 @@ export interface Tab {
   readonly baseChoice: WritableSignal<BaseChoice>;
   /** Set by the pane while the viewer of the tab is shown. */
   viewer: ViewerHandle | null;
+  /** Set by the EPUB reader while it shows the book of the tab; the highlight commands use it. */
+  epubReader: EpubReaderHandle | null;
   /** 1-based first visible line, kept while the tab is not shown. */
   scrollLine: number | null;
 }
@@ -912,6 +914,7 @@ export class TabsService {
       base: signal<string | null>(null),
       baseChoice: signal<BaseChoice>({ view: null, sort: null }),
       viewer: null,
+      epubReader: null,
       scrollLine: null,
     };
     holder.tab = tab;

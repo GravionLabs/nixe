@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import type { Frame, Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { FAKE_VAULT } from "./fake-vault";
-import { openPalette, ready } from "./steps";
+import { openPalette, ready, takeCalls } from "./steps";
 
 const BOOK = "/demo/Notes/Books/sample.epub";
 
@@ -545,3 +545,68 @@ for (const mode of ["Paged", "Scrolled"]) {
     await expect.poll(inView).toBe(true);
   });
 }
+
+/** The pixels of the stage in the test color of highlights (pure green over the page). */
+async function highlightPixels(page: Page): Promise<number> {
+  const png = await page.locator("app-epub .stage").screenshot();
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const context = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, image.width, image.height).data;
+    let count = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const [r, g, b] = [pixels[i], pixels[i + 1], pixels[i + 2]];
+      if (g - r > 40 && g - b > 40) count++;
+    }
+    return count;
+  }, png.toString("base64"));
+}
+
+test("a passage is highlighted with the shortcut, drawn again after reopening and removed", async ({
+  page,
+}) => {
+  await openSample(page);
+  await page.evaluate(() => {
+    const style = document.head.appendChild(document.createElement("style"));
+    style.textContent = ":root, :root.app-dark { --nixe-highlight-color: #00ff00; }";
+  });
+  const shortcut = `${process.platform === "darwin" ? "Meta" : "Control"}+Shift+H`;
+
+  // Without a selection nothing is written.
+  await page.keyboard.press(shortcut);
+  await expect(page.getByText("Select a passage of the book first")).toBeVisible();
+  expect(await takeCalls(page, "highlight_add")).toEqual([]);
+
+  let frame = await bookFrame(page, "This is chapter 1");
+  await frame.locator("h1").dblclick({ position: { x: 20, y: 10 } });
+  expect(await highlightPixels(page)).toBe(0);
+  await page.keyboard.press(shortcut);
+
+  await expect.poll(() => highlightPixels(page)).toBeGreaterThan(0);
+  const [added] = await takeCalls(page, "highlight_add");
+  const highlight = added.args!["highlight"] as Record<string, string>;
+  expect(highlight).toMatchObject({ kind: "epub", root: "Notes", path: "Books/sample.epub" });
+  expect(highlight["cfi"]).toMatch(/^epubcfi\(/);
+  expect(highlight["quote"]).toContain("Chapter");
+
+  // Reopened, the book draws the stored highlight again.
+  await openPalette(page);
+  await page.getByRole("combobox").fill(">Close tab");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("tab", { name: "Nixe Sample Book" })).toHaveCount(0);
+  await openBook(page, BOOK);
+  frame = await bookFrame(page, "This is chapter 1");
+  await expect.poll(() => highlightPixels(page)).toBeGreaterThan(0);
+
+  // Removed through the palette with the passage selected.
+  await frame.locator("h1").dblclick({ position: { x: 20, y: 10 } });
+  await openPalette(page);
+  await page.getByRole("combobox").fill(">Remove highlight");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Highlight removed")).toBeVisible();
+  await expect.poll(() => highlightPixels(page)).toBe(0);
+  expect(await takeCalls(page, "highlight_remove")).toHaveLength(1);
+});

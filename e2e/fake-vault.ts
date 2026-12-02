@@ -19,6 +19,8 @@ export const FAKE_VAULT: Record<string, unknown> = {
   read_app_bookmarks: null,
   read_folds: null,
   read_epub_position: null,
+  // The EPUB reader lists the highlights of a book when it opens it (#823).
+  highlight_list: [],
   // The sample PDF of the fixtures for any path (#831), like the demo build.
   read_pdf: DEMO_PDF,
   write_epub_position: null,

@@ -10,18 +10,30 @@ import {
   signal,
   untracked,
 } from "@angular/core";
-import type { FoliateBook, FoliateRelocate, FoliateView } from "foliate-js/view.js";
+import type {
+  FoliateBook,
+  FoliateCreateOverlay,
+  FoliateDrawAnnotation,
+  FoliateRelocate,
+  FoliateView,
+} from "foliate-js/view.js";
 
-import type { EpubFlow, TocNode } from "../../core/epub/epub";
+import { CommandRegistry } from "../../core/commands/command-registry";
+import type { EpubFlow, EpubReaderHandle, TocNode } from "../../core/epub/epub";
 import {
   bookCss,
   bookLayout,
   keepBackgroundImages,
+  rangesOverlap,
+  textBounds,
   tocPath,
   tocTree,
   visibleToc,
 } from "../../core/epub/epub";
 import { EpubService } from "../../core/epub/epub.service";
+import type { Highlight } from "../../core/file/backend";
+import { HighlightsService } from "../../core/highlights/highlights.service";
+import type { RootedPath } from "../../core/workspace/reading-root";
 import { clampTocWidth } from "../../core/panel/panel-width";
 import { SettingsService } from "../../core/settings/settings.service";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
@@ -31,6 +43,21 @@ import { PanelResizerComponent } from "../panel-resizer/panel-resizer.component"
 /** The keys that turn the page forward and back; Shift+Space goes back. */
 const NEXT_KEYS = new Set(["ArrowRight", "ArrowDown", "PageDown", " "]);
 const PREV_KEYS = new Set(["ArrowLeft", "ArrowUp", "PageUp"]);
+
+/** The messages of the highlight commands when they write nothing (#823). */
+export const HIGHLIGHT_MESSAGES = {
+  noSelection: "Select a passage of the book first",
+  fixedLayout: "A book with a fixed layout cannot be highlighted",
+  outsideRoots: "Only a book in the vault or a folder of the workspace can be highlighted",
+  noHighlight: "The selection is in no highlight",
+} as const;
+
+/** The selected passage of a book: the section, its document and the range. */
+interface BookSelection {
+  index: number;
+  doc: Document;
+  range: Range;
+}
 
 /**
  * One book in the main area (ADR 0009): the table of contents at the side and the book, laid out
@@ -54,11 +81,13 @@ const PREV_KEYS = new Set(["ArrowLeft", "ArrowUp", "PageUp"]);
     "(window:blur)": "reclaimFocus()",
   },
 })
-export class EpubComponent implements OnDestroy {
+export class EpubComponent implements OnDestroy, EpubReaderHandle {
   private readonly tab = inject(CURRENT_TAB);
   protected readonly epub = inject(EpubService);
   protected readonly settings = inject(SettingsService);
   private readonly tabs = inject(TabsService);
+  private readonly commands = inject(CommandRegistry);
+  private readonly store = inject(HighlightsService);
   /** True while this is the shown tab of the focused pane. */
   private readonly active = computed(() => this.tabs.activeTab() === this.tab);
 
@@ -94,6 +123,10 @@ export class EpubComponent implements OnDestroy {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private view: FoliateView | null = null;
   private bookPath: string | null = null;
+  /** The root and the relative path of the open book; null outside every root. */
+  private source: RootedPath | null = null;
+  /** The stored highlights of the open book; only these are drawn. */
+  private highlights: Highlight[] = [];
   private generation = 0;
   /** The position of the visible text, to stay on it when the styles change. */
   private cfi: string | null = null;
@@ -107,6 +140,7 @@ export class EpubComponent implements OnDestroy {
   private readonly styles = new MutationObserver(() => void this.restyle());
 
   constructor() {
+    this.tab.epubReader = this;
     // After the render: the stage is part of the template.
     afterRenderEffect(() => {
       const book = this.book();
@@ -152,6 +186,7 @@ export class EpubComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    if (this.tab.epubReader === this) this.tab.epubReader = null;
     this.styles.disconnect();
     this.generation++;
     this.unmount();
@@ -270,6 +305,20 @@ export class EpubComponent implements OnDestroy {
     this.host.nativeElement.querySelector<HTMLElement>(".reader")?.focus({ preventScroll: true });
   }
 
+  /**
+   * A key pressed in a book frame (Chromium tells them; WebKit keeps the focus on the reader, whose
+   * keys reach the page): the frame's keys do not reach the shortcuts of the page, so a bound
+   * command runs here; the other keys turn the page.
+   */
+  private onFrameKey(event: KeyboardEvent): void {
+    const command = this.commands.findByKey(event);
+    if (command && this.commands.execute(command.id)) {
+      event.preventDefault();
+      return;
+    }
+    this.onKey(event);
+  }
+
   /** Space, Page up/down and the arrow keys turn the page; keys typed into a control are left alone. */
   protected onKey(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -287,12 +336,156 @@ export class EpubComponent implements OnDestroy {
     else this.prev();
   }
 
+  /** The highlights of the book that the view opened; none for a fixed layout or outside the roots. */
+  private async loadHighlights(view: FoliateView): Promise<Highlight[]> {
+    const at = this.source;
+    if (!at || view.isFixedLayout) return [];
+    const list = await this.store.list(at.root, at.rel);
+    return list.filter((h) => h.kind === "epub" && h.cfi);
+  }
+
+  /** The color of a highlight: a theme token, read when it is drawn. */
+  private highlightColor(): string | undefined {
+    const color = getComputedStyle(this.host.nativeElement)
+      .getPropertyValue("--nixe-highlight-color")
+      .trim();
+    return color || undefined;
+  }
+
+  /** The section of a CFI; null for one this book does not have. */
+  private sectionOf(view: FoliateView, cfi: string): number | null {
+    try {
+      return view.resolveCFI(cfi).index;
+    } catch {
+      return null;
+    }
+  }
+
+  private async draw(view: FoliateView, cfi: string): Promise<void> {
+    try {
+      await view.addAnnotation({ value: cfi });
+    } catch {
+      // A CFI that does not resolve in this book stays stored and is not drawn.
+    }
+  }
+
+  /** The selected passage, read from the frames when a command runs (no frame events: ADR 0009). */
+  private selection(view: FoliateView): BookSelection | null {
+    for (const { index, doc } of view.renderer.getContents?.() ?? []) {
+      const selection = doc?.getSelection();
+      if (!doc || !selection || selection.rangeCount === 0 || selection.isCollapsed) continue;
+      const range = textBounds(selection.getRangeAt(0));
+      if (range.toString().trim()) return { index, doc, range };
+    }
+    return null;
+  }
+
+  /**
+   * The view, the source and the selection a highlight command acts on; null after a message that
+   * says why nothing is written.
+   */
+  private target(): { view: FoliateView; source: RootedPath; selected: BookSelection } | null {
+    const view = this.view;
+    if (!view) return null;
+    if (view.isFixedLayout) return this.refuse(HIGHLIGHT_MESSAGES.fixedLayout);
+    const source = this.source;
+    if (!source) return this.refuse(HIGHLIGHT_MESSAGES.outsideRoots);
+    const selected = this.selection(view);
+    if (!selected) return this.refuse(HIGHLIGHT_MESSAGES.noSelection);
+    return { view, source, selected };
+  }
+
+  private refuse(message: string): null {
+    this.store.inform(message);
+    return null;
+  }
+
+  /** The stored highlight that the selection overlaps, the oldest first; null after a message. */
+  private overlapped(view: FoliateView, selected: BookSelection): Highlight | null {
+    const found = this.highlights.find((h) => {
+      try {
+        const { index, anchor } = view.resolveCFI(h.cfi!);
+        return index === selected.index && rangesOverlap(selected.range, anchor(selected.doc));
+      } catch {
+        return false;
+      }
+    });
+    return found ?? this.refuse(HIGHLIGHT_MESSAGES.noHighlight);
+  }
+
+  async highlightSelection(withComment: boolean): Promise<void> {
+    const target = this.target();
+    if (!target) return;
+    const { view, source, selected } = target;
+    const run = this.generation;
+    const cfi = view.getCFI(selected.index, selected.range);
+    const quote = selected.range.toString();
+    let comment = "";
+    if (withComment) {
+      const answer = await this.store.askComment("Highlight with comment");
+      if (answer === null) return;
+      comment = answer;
+    }
+    const added = await this.store.add({
+      kind: "epub",
+      root: source.root,
+      path: source.rel,
+      cfi,
+      quote,
+      comment,
+    });
+    // A failed write draws nothing; a book that closed meanwhile has no overlay for it.
+    if (!added || run !== this.generation) return;
+    this.highlights = [...this.highlights, added];
+    selected.doc.getSelection()?.removeAllRanges();
+    await this.draw(view, cfi);
+  }
+
+  async editHighlightComment(): Promise<void> {
+    const target = this.target();
+    if (!target) return;
+    const highlight = this.overlapped(target.view, target.selected);
+    if (!highlight) return;
+    const run = this.generation;
+    const comment = await this.store.askComment("Edit highlight comment", highlight.comment);
+    if (comment === null) return;
+    const updated = await this.store.setComment(highlight.id, comment);
+    if (!updated || run !== this.generation) return;
+    this.highlights = this.highlights.map((h) => (h.id === updated.id ? updated : h));
+  }
+
+  async removeHighlight(): Promise<void> {
+    const target = this.target();
+    if (!target) return;
+    const { view } = target;
+    const highlight = this.overlapped(view, target.selected);
+    if (!highlight) return;
+    const run = this.generation;
+    const removed = await this.store.remove(highlight, (back) => {
+      if (run !== this.generation) return;
+      this.highlights = [...this.highlights, back];
+      void this.draw(view, back.cfi!);
+    });
+    if (!removed || run !== this.generation) return;
+    this.highlights = this.highlights.filter((h) => h.id !== highlight.id);
+    // Another highlight of the same passage keeps the drawing.
+    if (this.highlights.some((h) => h.cfi === highlight.cfi)) return;
+    try {
+      await view.deleteAnnotation({ value: highlight.cfi! });
+    } catch {
+      // The section is not on screen: nothing is drawn.
+    }
+  }
+
   private async mount(book: FoliateBook, path: string, stage: HTMLElement): Promise<void> {
     const run = ++this.generation;
     this.unmount();
     this.error.set(null);
     try {
-      await import("foliate-js/view.js");
+      const [, { Overlayer }] = await Promise.all([
+        import("foliate-js/view.js"),
+        import("foliate-js/overlayer.js"),
+      ]);
       if (run !== this.generation) return;
       let saved: string | null = null;
       const view = document.createElement("foliate-view") as FoliateView;
@@ -313,11 +506,25 @@ export class EpubComponent implements OnDestroy {
       view.addEventListener("load", (event) => {
         const doc = (event as CustomEvent<{ doc: Document }>).detail.doc;
         keepBackgroundImages(doc);
-        doc.addEventListener("keydown", (key) => this.onKey(key));
+        doc.addEventListener("keydown", (key) => this.onFrameKey(key));
+      });
+      // A section that is laid out gets an overlay: its highlights are drawn in it again, after a
+      // page turn into another chapter and a restyle as well.
+      view.addEventListener("create-overlay", (event) => {
+        const index = (event as CustomEvent<FoliateCreateOverlay>).detail.index;
+        if (run !== this.generation) return;
+        for (const cfi of new Set(this.highlights.map((h) => h.cfi!))) {
+          if (this.sectionOf(view, cfi) === index) void this.draw(view, cfi);
+        }
+      });
+      view.addEventListener("draw-annotation", (event) => {
+        const detail = (event as CustomEvent<FoliateDrawAnnotation>).detail;
+        detail.draw(Overlayer.highlight, { color: this.highlightColor() });
       });
       stage.append(view);
       this.view = view;
       this.bookPath = path;
+      this.source = this.epub.locate(path);
       this.stage = stage;
       await view.open(book);
       if (run !== this.generation) return;
@@ -325,8 +532,13 @@ export class EpubComponent implements OnDestroy {
       this.resizes?.observe(stage);
       this.css = this.buildCss();
       view.renderer.setStyles?.(this.css);
-      const last = await this.epub.position(path);
+      const [last, highlights] = await Promise.all([
+        this.epub.position(path),
+        this.loadHighlights(view),
+      ]);
+      // A load that ends after the tab switched to another book draws nothing there.
       if (run !== this.generation) return;
+      this.highlights = highlights;
       saved = last;
       await view.init({ lastLocation: last, showTextStart: last === null });
       if (run === this.generation && this.active()) this.focusReader();
@@ -340,6 +552,8 @@ export class EpubComponent implements OnDestroy {
     this.view = null;
     if (this.bookPath !== null) this.epub.flushPosition(this.bookPath);
     this.bookPath = null;
+    this.source = null;
+    this.highlights = [];
     this.cfi = null;
     this.stage = null;
     this.attributes = {};
