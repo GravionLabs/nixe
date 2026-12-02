@@ -104,6 +104,7 @@ export class PaneComponent implements OnDestroy {
             topLine: () => viewer.topLine(),
             openFind: () => viewer.openFind(),
             fold: (a) => viewer.fold(a),
+            linkHighlights: () => (viewer.linkHighlights.active() ? viewer.linkHighlights : null),
           }
         : null;
     });

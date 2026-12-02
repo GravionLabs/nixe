@@ -78,7 +78,10 @@ export class HighlightsNoteService {
     const key = positionKey(source.root, source.path);
     // A failed list throws: an empty block must never replace the highlights of the note.
     const listed = await backend.listHighlights(source.root, source.path, source.url ?? null);
-    const ordered = inReadingOrder(listed.filter((h) => h.kind === source.kind));
+    // A link note found by its URL under an older path is linked at the path it has now (#827).
+    const ordered = inReadingOrder(listed.filter((h) => h.kind === source.kind)).map((h) =>
+      source.kind === "link" ? { ...h, root: source.root, path: source.path } : h,
+    );
     const existing = await this.find(vault, key);
     if (!existing && ordered.length === 0) return this.inform(HIGHLIGHTS_NOTE_MESSAGES.none);
     const path = existing ?? (await this.newPath(source.title));
