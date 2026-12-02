@@ -814,10 +814,11 @@ export class EditorComponent implements OnDestroy {
   /** A PDF opens in the PDF tab, an EPUB book (also one on the web) in the reader tab. */
   private async openReader(path: string, fragment: string | null = null): Promise<void> {
     await this.settle();
+    const highlight = highlightIdOf(fragment);
     // The URL of a web book may end in `.pdf` (in its query): it stays a book.
-    if (isPdfPath(path) && !isRemoteEpubUrl(path)) await this.tabs.openPdf(path);
-    else {
-      const highlight = highlightIdOf(fragment);
+    if (isPdfPath(path) && !isRemoteEpubUrl(path)) {
+      await (highlight ? this.tabs.openPdf(path, { highlight }) : this.tabs.openPdf(path));
+    } else {
       await (highlight ? this.tabs.openEpub(path, { highlight }) : this.tabs.openEpub(path));
     }
   }

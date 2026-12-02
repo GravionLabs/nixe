@@ -17,6 +17,21 @@ export interface CommentRequest {
   resolve: (comment: string | null) => void;
 }
 
+/**
+ * What the highlight commands act on: the reader of a book (#823) or the viewer of a PDF tab
+ * (#829).
+ */
+export interface HighlightTarget {
+  /** Highlights the selected passage; with `withComment` the comment dialog opens first. */
+  highlightSelection(withComment: boolean): Promise<void>;
+  /** Edits the comment of the highlight that the selection overlaps. */
+  editHighlightComment(): Promise<void>;
+  /** Removes the highlight that the selection overlaps. */
+  removeHighlight(): Promise<void>;
+  /** Writes or updates the note with the highlights of the source and opens it (#826). */
+  createNoteFromHighlights(): Promise<void>;
+}
+
 /** The fields of a stored highlight that add it again (the Undo of a removal). */
 export function toNewHighlight(h: Highlight): NewHighlight {
   return {

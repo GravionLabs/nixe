@@ -2,6 +2,8 @@ import type { Signal } from "@angular/core";
 import { signal } from "@angular/core";
 import type { PDFDocumentProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 
+import type { Highlight } from "../file/backend";
+import type { HighlightTarget } from "../highlights/highlights.service";
 import { basename } from "../markdown/paths";
 import { nextPdfZoom } from "./pdf-zoom";
 import type { PdfPosition } from "./pdf-position";
@@ -16,6 +18,10 @@ export interface PdfViewerHandle {
   openFind(): void;
   /** Jumps to a destination of the document (a named or an explicit one) through the link service. */
   goToDestination(dest: string | unknown[]): void;
+  /** The highlight commands on the selection of the pages (#829). */
+  readonly highlights: HighlightTarget;
+  /** Scrolls to the passage of the highlight that `PdfFile.target` holds, and clears it (#829). */
+  showTarget(): void;
 }
 
 /**
@@ -39,6 +45,11 @@ export class PdfFile {
    * shown again opens there.
    */
   position: PdfPosition | null | undefined = undefined;
+  /**
+   * The highlight the viewer shows next, over the reading position (#829): set by a passage link
+   * or a search hit, taken by the viewer when it has its pages.
+   */
+  target: Highlight | null = null;
   private readonly isDestroyed = signal(false);
   readonly destroyed = this.isDestroyed.asReadonly();
 

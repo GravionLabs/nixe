@@ -119,6 +119,24 @@ describe.each(surfaces)("a link to a PDF in the $name", (surface) => {
     noSystemApp(self);
   });
 
+  it("opens the PDF at the passage of a passage link (#829)", async () => {
+    const id = "20261202T101500Z-0a1b2c";
+    files.add("/v/Papers/Study.pdf");
+    const markdown = make();
+    await surface.markdown(markdown, `Papers/Study.pdf#highlight=${id}`);
+    expect(markdown.tabs.openPdf).toHaveBeenCalledWith("/v/Papers/Study.pdf", { highlight: id });
+    const wikilink = make();
+    await surface.wikilink(wikilink, `Study.PDF#highlight=${id}`);
+    expect(wikilink.tabs.openPdf).toHaveBeenCalledWith("/v/Papers/Study.PDF", { highlight: id });
+    noSystemApp(wikilink);
+  });
+
+  it("ignores any other fragment of a PDF link", async () => {
+    const self = make();
+    await surface.wikilink(self, "Study.PDF#Introduction");
+    expect(self.tabs.openPdf).toHaveBeenCalledWith("/v/Papers/Study.PDF");
+  });
+
   it("opens the tab for a wikilink into the vault", async () => {
     const self = make();
     await surface.wikilink(self, "Study.PDF");

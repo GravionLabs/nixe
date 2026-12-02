@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { FAKE_VAULT } from "./fake-vault";
-import { HOME_TITLE, openNote, openPalette, ready } from "./steps";
+import { HOME_TITLE, openNote, openPalette, ready, takeCalls } from "./steps";
 
 const PDF = "/demo/Notes/assets/doc.pdf";
 
@@ -385,4 +385,149 @@ test("Mod+F finds text on every page, steps with wrap-around, counts zero withou
   await input.press("Escape");
   await expect(page.getByRole("search")).toHaveCount(0);
   await expect(viewer.locator(".textLayer .highlight")).toHaveCount(0);
+});
+
+/** Selects the first occurrence of `text` in the text layer of a page of the PDF tab. */
+async function selectInPage(page: Page, pageNumber: number, text: string): Promise<void> {
+  await page
+    .locator(`app-pdf .page[data-page-number="${pageNumber}"] .textLayer`)
+    .evaluate((layer, wanted) => {
+      const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const at = (node as Text).data.indexOf(wanted);
+        if (at < 0) continue;
+        const range = document.createRange();
+        range.setStart(node, at);
+        range.setEnd(node, at + wanted.length);
+        document.getSelection()!.removeAllRanges();
+        document.getSelection()!.addRange(range);
+        return;
+      }
+      throw new Error(`not found: ${wanted}`);
+    }, text);
+}
+
+/**
+ * How far the drawn highlights of a page are from the text of `quote` in its text layer, in px
+ * (the largest gap of the left, top, right and bottom edges); null without a drawn highlight.
+ */
+async function highlightOffset(
+  page: Page,
+  pageNumber: number,
+  quote: string,
+): Promise<number | null> {
+  return page.locator(`app-pdf .page[data-page-number="${pageNumber}"]`).evaluate((div, wanted) => {
+    const marks = [...div.querySelectorAll(".nixe-highlights > div")];
+    if (marks.length === 0) return null;
+    const layer = div.querySelector(".textLayer")!;
+    const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const at = (node as Text).data.indexOf(wanted);
+      if (at < 0) continue;
+      const range = document.createRange();
+      range.setStart(node, at);
+      range.setEnd(node, at + wanted.length);
+      const text = range.getBoundingClientRect();
+      const mark = marks[0].getBoundingClientRect();
+      return Math.max(
+        Math.abs(text.left - mark.left),
+        Math.abs(text.top - mark.top),
+        Math.abs(text.right - mark.right),
+        Math.abs(text.bottom - mark.bottom),
+      );
+    }
+    return null;
+  }, quote);
+}
+
+test("a passage of a PDF is highlighted, shows at every zoom and after reopening, and is removed", async ({
+  page,
+}) => {
+  await ready(page);
+  await openPdf(page, PDF);
+  const first = page.locator('app-pdf .page[data-page-number="1"]');
+  await expect(first.locator(".textLayer")).toContainText("The first page of the sample PDF.");
+  const shortcut = `${process.platform === "darwin" ? "Meta" : "Control"}+Shift+H`;
+  /** Every call of the backend, to check that the PDF itself is never written. */
+  const seen: { command: string; args?: Record<string, unknown> }[] = [];
+  const take = async (command: string) => {
+    const all = await takeCalls(page);
+    seen.push(...all);
+    return all.filter((c) => c.command === command);
+  };
+
+  // Without a selection nothing is written.
+  await page.keyboard.press(shortcut);
+  await expect(page.getByText("Select a passage of the PDF first")).toBeVisible();
+  expect(await take("highlight_add")).toEqual([]);
+
+  await selectInPage(page, 1, "first page");
+  await page.keyboard.press(shortcut);
+  await expect(first.locator(".nixe-highlights > div")).toHaveCount(1);
+  const [added] = await take("highlight_add");
+  expect(added.args!["highlight"]).toMatchObject({
+    kind: "pdf",
+    root: "Notes",
+    path: "assets/doc.pdf",
+    page: 1,
+    quote: "first page",
+    prefix: "Chapter 1\nThe ",
+    suffix: " of the sample PDF.",
+  });
+  expect(await highlightOffset(page, 1, "first page")).toBeLessThan(2);
+
+  // Zoomed in and out, the highlight stays on its text and is drawn once.
+  for (const step of ["Zoom in", "Zoom in", "Zoom out", "Zoom out", "Zoom out"]) {
+    await page.locator("app-pdf").getByRole("button", { name: step, exact: true }).click();
+    await expect(first).toHaveAttribute("data-loaded", "true");
+    await expect(first.locator(".nixe-highlights")).toHaveCount(1);
+    await expect(first.locator(".nixe-highlights > div")).toHaveCount(1);
+    await expect.poll(() => highlightOffset(page, 1, "first page")).toBeLessThan(2);
+  }
+
+  // Reopened, the PDF draws the stored highlight again.
+  await runCommand(page, "Close tab");
+  await expect(page.getByRole("tab", { name: "doc.pdf" })).toHaveCount(0);
+  await openPdf(page, PDF);
+  await expect(first.locator(".nixe-highlights > div")).toHaveCount(1);
+
+  // Removed through the palette, which takes the focus from the selected passage.
+  await selectInPage(page, 1, "page");
+  await runCommand(page, "Remove highlight");
+  await expect(page.getByText("Highlight removed")).toBeVisible();
+  await expect(first.locator(".nixe-highlights")).toHaveCount(0);
+  expect(await take("highlight_remove")).toHaveLength(1);
+
+  // Marking never writes the PDF: only reads name its file.
+  const touching = seen.filter((c) => JSON.stringify(c.args ?? {}).includes(PDF));
+  expect(new Set(touching.map((c) => c.command))).toEqual(new Set(["read_pdf"]));
+});
+
+test("a right click on a selection of a PDF and on its highlight shows the highlight menu", async ({
+  page,
+}) => {
+  await ready(page);
+  await openPdf(page, PDF);
+  const first = page.locator('app-pdf .page[data-page-number="1"]');
+  await expect(first.locator(".textLayer")).toContainText("The first page of the sample PDF.");
+
+  await selectInPage(page, 1, "sample PDF");
+  const box = await page.evaluate(() => {
+    const r = document.getSelection()!.getRangeAt(0).getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  });
+  await page.mouse.click(box.x, box.y, { button: "right" });
+  await page.getByRole("menuitem", { name: "Highlight with comment" }).click();
+  await page.getByRole("textbox").fill("A comment");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(first.locator(".nixe-highlights > div")).toHaveCount(1);
+  const [added] = await takeCalls(page, "highlight_add");
+  expect(added.args!["highlight"]).toMatchObject({ quote: "sample PDF", comment: "A comment" });
+
+  // On the highlight: its comment, Edit comment, Remove highlight.
+  const mark = (await first.locator(".nixe-highlights > div").boundingBox())!;
+  await page.mouse.click(mark.x + mark.width / 2, mark.y + mark.height / 2, { button: "right" });
+  await expect(page.getByRole("menuitem", { name: "A comment" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Remove highlight" }).click();
+  await expect(first.locator(".nixe-highlights")).toHaveCount(0);
 });

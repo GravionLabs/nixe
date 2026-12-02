@@ -122,6 +122,46 @@ Specs: `features/epub/epub.component.spec.ts`, `core/highlights/*.spec.ts`,
 `features/highlights/highlight-comment-dialog.component.spec.ts` and `e2e/epub.e2e.ts` (highlight
 with the shortcut, reopen, remove).
 
+## In the PDF tab
+
+A PDF tab highlights a passage too (#829), with the same five commands, the shortcut `Mod+Shift+H`
+and the same entries (`core/highlights/epub-highlight.commands.ts` hands them to
+`PdfViewerHandle.highlights` while a PDF tab shows its pages). The PDF file is never written: the
+highlights live in `.nixe/highlights/` like those of a book.
+
+![The highlight menu of a PDF](../site/public/screenshots/pdf-highlight-menu-light.png)
+
+- **Anchor:** `page` (from 1) and a text quote of the text of that page: the quote with up to 32
+  characters before (`prefix`) and after (`suffix`) it (`core/highlights/text-quote.ts`), never
+  screen rectangles. The page text is built the same way from the text layer that PDF.js draws (a
+  span per text item, a `<br>` at the end of a line, `layerText`) and from `getTextContent()` of the
+  page (`contentText`, `core/pdf/pdf-highlights.ts`); white space counts as one space. Of several
+  places of the quote on the page, the one whose text before and after matches best is drawn.
+- **Selection:** the selection of the document inside the pages. The palette, the header button
+  and a menu entry take it away before a command runs, so the tab keeps the last selection of its
+  pages (`selectionchange`); a click into the pages that selects nothing forgets it.
+- **Nothing is written** without a selection, for a selection across pages (*A selection across
+  pages cannot be highlighted*), on a page without text, a scan (*This page has no text layer (a
+  scan): it cannot be highlighted*; checked on the page of the selection, else the page at the top
+  of the view, with `getTextContent()`), and for a PDF outside every root. *Edit* and *Remove* take
+  the oldest highlight of the page whose quote shares text with the selection.
+- **Drawing:** a layer `.nixe-highlights` in each page div of PDF.js, under the text layer (the text
+  stays selectable), with a rectangle per line in `--nixe-highlight-color` at 50 % opacity
+  (`src/pdf-viewer.css`). The rectangles are shares of the text layer, so they stay on the text
+  while PDF.js scales a page. The layer is drawn again whenever PDF.js draws the page or its text
+  (`pagerendered`, `textlayerrendered`: a zoom, a page scrolled back into view) and is replaced as a
+  whole, so a highlight never shows twice. The highlights load when the viewer mounts; only stored
+  highlights are drawn, a removal undraws only after the file is gone.
+- **Menus:** a right click on a selection offers *Highlight* and *Highlight with comment*; a right
+  click or a click on a highlight shows its comment, *Edit comment* and *Remove highlight*. The
+  header button *Highlights* has every entry, *Create note from highlights* last. Elsewhere the
+  right click is the one of the WebView.
+
+Specs: `core/pdf/pdf-highlights.spec.ts`, `core/highlights/text-quote.spec.ts`,
+`features/pdf/pdf-highlight-layer.spec.ts`, `features/pdf/pdf.component.spec.ts` (*highlights*) and
+`e2e/pdf.e2e.ts` (shortcut, every zoom step, reopen, removal through the palette, the menus, no write
+of the PDF).
+
 ## Passage link
 
 A note links to a highlight by the link to its source with the fragment `#highlight=<id>`:
@@ -132,7 +172,7 @@ A note links to a highlight by the link to its source with the fragment `#highli
 The link carries the id, not the anchor: the reader looks the id up and goes to its anchor.
 
 **Opening (#825).** A click on such a link in the viewer or the editor (a Markdown link with a path with
-spaces, a wikilink into the vault or into another root) calls `TabsService.openEpub(path, { highlight })`.
+spaces, a wikilink into the vault or into another root) calls `TabsService.openEpub(path, { highlight })`, for a PDF `TabsService.openPdf(path, { highlight })` (#829).
 `highlightIdOf` (`core/highlights/highlight-link.ts`) takes the fragment only when it has the shape
 `highlight=<id>`, so any other fragment of a book link is ignored and `highlight=` is never read as a
 heading. `HighlightsService.resolve(id)` is the one lookup by id: it gives the highlight with the
@@ -142,14 +182,19 @@ kind of its source (`epub`, `link`, `pdf`), so saved links, PDFs and search reus
   reader when it mounts); a book that is open already is focused and the reader calls
   `view.goTo(cfi)` (`EpubReaderHandle.showTarget`). The jump is saved as the new position.
 - An unknown or removed id, or one of another book or kind, opens the book as without the fragment
-  and shows a message; a wikilink to a book creates no note. PDFs and saved links do not jump yet
-  (their PBIs).
+  and shows a message; a wikilink to a book creates no note. Saved links do not jump yet (their
+  PBI).
+- **PDF (#829):** the PDF opens at the page of the highlight over the saved reading position
+  (`PdfFile.target`, taken when the viewer has its pages); an open PDF is focused and goes there
+  (`PdfViewerHandle.showTarget`). Once PDF.js has drawn the text of that page, the passage is
+  scrolled to a third of the view. An id of another source or kind opens the PDF as without it and
+  says so, as for a book.
 
 ## Note of the highlights
 
 *Create note from highlights* (#826) writes a note with every highlight of a source and opens it.
-First source: books. It is a command of the group *Edit* (`create-note-from-highlights`, in the
-palette while a book tab is active, no default shortcut) and the last entry of the header menu *Highlights* of the reader.
+Sources: books and PDFs (#829). It is a command of the group *Edit* (`create-note-from-highlights`, in the
+palette while a book or PDF tab is active, no default shortcut) and the last entry of the header menu *Highlights* of the reader and of the PDF tab.
 `core/highlights/highlights-note.service.ts` (`HighlightsNoteService`) does the work, the pure
 parts are in `core/highlights/highlights-note.ts`; neither knows a reader, so saved links and PDFs
 pass their own source.
@@ -181,7 +226,9 @@ several lines.
   index has seen it. A candidate is read and used only when its frontmatter has both properties
   with exactly that key.
 - **Block:** each highlight once, in reading order (`inReadingOrder`: the CFI compare of
-  foliate-js for books, the page for PDFs, then the id, which starts with the time), as its quote
+  foliate-js for books; for PDFs the page, then the place of the quote in the page text, which the
+  PDF tab reads with `getTextContent()` and passes as `HighlightsSource.positions`; then the id,
+  which starts with the time), as its quote
   (a block quote), its [passage link](#passage-link) (relative inside the vault, a wikilink into
   another root) and its comment. Without highlights the block is the two markers only. A marker
   inside a quote or a comment is written as `<!-- nixe: highlights:… -->`, so it never ends the
@@ -216,8 +263,8 @@ Highlight files are indexed as Markdown files (`vault::walk_vault` and `index::w
   carries `highlight` (`id`, `kind`, `root`, `path` of the source); its `title` is the name of the
   source and the search view shows the source path instead of the file path.
 - **Opening a hit** in the app opens the source at the passage: a book through
-  `TabsService.openEpub(path, { highlight })`, a PDF and a saved link note without the jump until
-  their readers take it. A source that is gone, or outside every root of the window, opens the
+  `TabsService.openEpub(path, { highlight })`, a PDF through `TabsService.openPdf(path, { highlight })`
+  (#829), a saved link note without the jump until its reader takes it. A source that is gone, or outside every root of the window, opens the
   highlight file itself.
 - **Agents:** the `path` of a hit is the highlight file; `read_note` of it returns
   the quote, the comment and the source from the file.

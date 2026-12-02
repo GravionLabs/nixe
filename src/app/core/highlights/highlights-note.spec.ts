@@ -69,6 +69,25 @@ describe("highlights note composer (#826)", () => {
     expect(inReadingOrder([a, b, c]).map((h) => h.id)).toEqual([b.id, c.id, a.id]);
   });
 
+  it("orders the PDF highlights of a page by their place on it (#829)", () => {
+    const a = hl("20261202T000000Z-00000a", { kind: "pdf", page: 1 });
+    const b = hl("20261201T000000Z-00000b", { kind: "pdf", page: 1 });
+    const c = hl("20261130T000000Z-00000c", { kind: "pdf", page: 1 });
+    const d = hl("20261129T000000Z-00000d", { kind: "pdf", page: 2 });
+    // `c` was not found on its page: after the others of the page, before the next page.
+    const positions = new Map([
+      [a.id, 5],
+      [b.id, 40],
+      [d.id, 0],
+    ]);
+    expect(inReadingOrder([d, c, b, a], positions).map((h) => h.id)).toEqual([
+      a.id,
+      b.id,
+      c.id,
+      d.id,
+    ]);
+  });
+
   it("links a passage relatively inside the vault and by wikilink into another root", () => {
     expect(passageLink(first, place)).toBe(`[Open passage](Books/Emma.epub#highlight=${first.id})`);
     expect(passageLink(first, { vaultRoot: "Notes", folder: "Reading/Highlights" })).toBe(
