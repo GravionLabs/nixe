@@ -33,7 +33,7 @@ fn folder(vault: &Path, kind: Kind) -> PathBuf {
 }
 
 /// 64-bit FNV-1a: stable across platforms and releases, so the same book always finds its file.
-fn fnv1a(text: &str) -> u64 {
+pub(crate) fn fnv1a(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, b| {
         (hash ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
     })
@@ -42,6 +42,12 @@ fn fnv1a(text: &str) -> u64 {
 /// `<readable part>-<hash>.json`: the readable part is only for a person who looks into the folder,
 /// the hash makes the name unique. Never contains a path separator.
 fn file_name(key: &str) -> String {
+    format!("{}.json", stem(key))
+}
+
+/// `<readable part>-<hash>` of `key`, the file name without its extension; also the folder name of
+/// the highlights of a source (`highlights.rs`). Never contains a path separator.
+pub(crate) fn stem(key: &str) -> String {
     let readable: String = key
         .rsplit(['/', '\\', ':'])
         .next()
@@ -58,7 +64,7 @@ fn file_name(key: &str) -> String {
         .collect::<String>()
         .trim_start_matches('.')
         .to_string();
-    format!("{readable}-{:016x}.json", fnv1a(key))
+    format!("{readable}-{:016x}", fnv1a(key))
 }
 
 fn file_of(vault: &Path, kind: Kind, key: &str) -> Result<PathBuf, String> {

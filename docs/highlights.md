@@ -1,0 +1,94 @@
+# Highlights
+
+A highlight marks a passage of a book (EPUB), a saved link or a PDF, with an optional comment.
+Every highlight is one Markdown file in the vault, so it travels with Git and two devices that each
+add one never conflict. The source itself is never changed. The decision is
+[ADR 0015](adr/0015-highlights-one-markdown-file-each-in-the-vault.md); the store is
+`src-tauri/src/highlights.rs` (#822), the commands are in
+[backend/tauri-commands.md](backend/tauri-commands.md) and wrapped in `core/file/backend.ts`.
+
+## Folder
+
+```text
+<vault>/.nixe/highlights/<readable name>-<FNV-1a of key>/<id>.md
+```
+
+- The **key** of a source is `<root name>:<path relative to root>`, e.g. `Books:Novels/Emma.epub`.
+  The vault is the vault of the window, as for the reading position (`.nixe/epub/`, `.nixe/pdf/`).
+- The **folder name** is the last part of the key (letters, digits and dots; at most 40 characters)
+  and the 64-bit FNV-1a hash of the whole key in 16 hex digits: `Emma.epub-1f0c9a7d3b2e4c55`. It
+  never contains a path separator or `..`.
+- The **id** is `<UTC time YYYYMMDDTHHMMSSZ>-<6 random hex>`, e.g. `20261202T101500Z-0a1b2c`. A
+  command refuses any other shape, so an id cannot point outside the folder.
+- `.nixe/highlights/` is committed ([vault-git.md](vault-git.md)).
+
+## File format
+
+```markdown
+---
+type: highlight
+kind: epub
+root: Books
+path: Novels/Emma.epub
+created: 2026-12-02T11:15:00+01:00
+cfi: epubcfi(/6/14[chap05]!/4/2/16,/1:0,/1:58)
+---
+
+> Emma Woodhouse, handsome, clever, and rich,
+> with a comfortable home and happy disposition
+
+My comment, over
+several lines.
+```
+
+- Frontmatter: `type: highlight`, `kind` (`epub`, `link`, `pdf`), `root`, `path`, `created` (ISO
+  8601 with offset) and the anchor keys of the kind. Values are written as YAML, so quotes, colons,
+  brackets and line breaks are quoted where needed.
+- Body: the quote is the leading block quote (`> ` per line, `>` for an empty line); everything after
+  it is the comment, which may be empty. Line breaks are `\n`; leading and trailing empty lines of
+  the quote and the comment are dropped.
+
+### Anchors per kind
+
+| Kind | Keys | Meaning |
+|---|---|---|
+| `epub` | `cfi` | the EPUB CFI of the range |
+| `link` | `url`, `prefix`, `suffix` | text quote anchor on the saved page: the quote with the text just before and after it. `url` is the URL of the link note; `list` with that URL also finds the highlights stored under an older path of the note |
+| `pdf` | `page`, `prefix`, `suffix` | text quote anchor on the page (from 1) |
+
+`add` keeps only the anchor keys of the kind and refuses a highlight without its anchor (`cfi`,
+`url`, a `page` of at least 1), without a quote, without a source or over 256 KB.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `highlight_add` | writes a new file with a fresh id and the current time; never overwrites an existing file |
+| `highlight_list` | the highlights of a source by id; with `url` also the `link` highlights of that URL under another path |
+| `highlight_get` | the highlight of an id, from any source folder |
+| `highlight_set_comment` | replaces the comment; the rest of the file stays |
+| `highlight_remove` | deletes the file (Git history keeps it); an empty source folder goes with it |
+
+Writes are atomic: the text goes to `.<id>.md.nixe-tmp` and is then moved into place, so a reader sees
+the old or the new file, never a part. A file is only changed or removed by a command that names its
+id.
+
+A **damaged file** (no frontmatter, YAML that does not parse, a missing key or anchor, no quote, a
+Git conflict marker `<<<<<<<`, an unreadable or oversized file, a name that is no id) stays on disk,
+is skipped by `list` and read as none by `get`; it never fails `list`. Fix or delete it by hand.
+
+The demo build answers the commands from memory (`src/demo/nixe/highlights.ts`).
+
+## Passage link
+
+A note links to a highlight by the link to its source with the fragment `#highlight=<id>`:
+
+- inside the same root, a relative Markdown link: `[Open passage](../Books/Emma.epub#highlight=20261202T101500Z-0a1b2c)`
+- into another root: `[[Books:Novels/Emma.epub#highlight=20261202T101500Z-0a1b2c]]`
+
+The link carries the id, not the anchor: the reader looks the id up and goes to its anchor.
+
+## Index
+
+`type: highlight` files under `.nixe/` are walked by the vault index (`vault::walk_vault`); hiding
+them from the note lists is a separate PBI of #753.

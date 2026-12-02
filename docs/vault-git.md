@@ -14,6 +14,7 @@ vault and what does not, and gives the `.gitignore` block that keeps the rest ou
 | `.nixe/workspace.json` | the folders added to the vault ([workspaces.md](workspaces.md)) |
 | `.nixe/epub/` | the reading positions of EPUB books, so they travel to the other machines ([frontend/epub.md](frontend/epub.md#reading-position)) |
 | `.nixe/pdf/` | the reading positions of PDFs, likewise ([frontend/pdf.md](frontend/pdf.md#reading-position)) |
+| `.nixe/highlights/` | the highlights of books, saved links and PDFs, one file each, so two devices that add one never conflict ([highlights.md](highlights.md)) |
 | `.poimen/config.json` | the configuration of the agent panel for the vault |
 | `.order` | the manual order of notes and folders |
 | `.attachments/` | the attachment folder of the vault |
