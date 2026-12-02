@@ -645,16 +645,25 @@ export class PdfComponent implements OnDestroy {
     return this.menuFor(here !== null, highlight);
   }
 
+  /** The menu closed: the focus goes back to the viewer, unless a dialog or the user has taken it. */
+  protected restoreFocus(): void {
+    setTimeout(() => {
+      const active = document.activeElement;
+      if (active === null || active === document.body)
+        this.host.nativeElement.querySelector<HTMLElement>(".viewport")?.focus();
+    });
+  }
+
   private showMenuAt(event: MouseEvent, items: HxMenuItem[]): void {
     this.menuItems.set(items);
     // The menu reads its model when it opens.
     this.changes.detectChanges();
     // showAt returns early while the menu is open: close it first, so it moves to the new point.
     this.highlightMenu?.hide(false);
-    this.highlightMenu?.showAt(
-      { x: event.clientX, y: event.clientY },
-      this.host.nativeElement.querySelector<HTMLElement>(".viewport"),
-    );
+    // The returned-to element is `body`, not `.viewport`: in WebKit the menu is under the pointer when
+    // the button comes up, so `auxclick` of that right click targets `body` (the common ancestor of
+    // the text and the menu) and HxMenu would take it for a click outside that closes the menu.
+    this.highlightMenu?.showAt({ x: event.clientX, y: event.clientY }, document.body);
   }
 
   /** A right click on a selection or a highlight opens the highlight entries. */
