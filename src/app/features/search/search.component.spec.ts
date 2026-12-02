@@ -185,11 +185,13 @@ describe("SearchComponent", () => {
       expect(open).not.toHaveBeenCalled();
     });
 
-    it("opens a PDF and a saved link note of the vault", async () => {
+    it("opens a PDF at the passage (#829) and a saved link note of the vault", async () => {
       vi.spyOn(backend, "pathExists").mockResolvedValue(true);
       const pdf = render("ready", [highlightHit("pdf", "vault", "Docs/a.pdf")]);
       await click(pdf.el);
-      expect(pdf.openPdf).toHaveBeenCalledWith("/vault/Docs/a.pdf");
+      expect(pdf.openPdf).toHaveBeenCalledWith("/vault/Docs/a.pdf", {
+        highlight: "20261202T101500Z-0a1b2c",
+      });
       const link = render("ready", [highlightHit("link", "vault", "Links/a.md")]);
       await click(link.el);
       expect(link.open).toHaveBeenCalledWith("/vault/Links/a.md", { line: null });

@@ -1,6 +1,23 @@
 @if (file(); as f) {
   <header class="head">
     <h1 class="title" [hx-tooltip]="f.path" hxTooltipWhenTruncated>{{ f.title }}</h1>
+    <button
+      hx-button
+      type="button"
+      class="highlight-menu"
+      variant="text"
+      severity="secondary"
+      size="small"
+      iconOnly
+      hx-tooltip="Highlights"
+      aria-label="Highlights"
+      aria-haspopup="menu"
+      (click)="openHighlightMenu($event)"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 11l6 6M4 20l4-1 11-11-3-3L5 16zM14 6l3 3" />
+      </svg>
+    </button>
     <div class="pages" role="group" aria-label="Pages">
       <button
         hx-button
@@ -191,3 +208,4 @@
     <div class="pdfViewer"></div>
   </div>
 </div>
+<hx-menu popup ariaLabel="Highlights" [model]="menuItems()" />

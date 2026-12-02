@@ -4,6 +4,7 @@ import { signal } from "@angular/core";
 import type { ComponentFixture } from "@angular/core/testing";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import type { HxMenuItem } from "@gravionlabs/helix-ui";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Listener = (event: Record<string, unknown>) => void;
@@ -75,10 +76,24 @@ const pdfjs = vi.hoisted(() => {
         },
       });
     }
-    /** Pages of 1000 px with a gap of 10 px, as PDF.js lays out the column. */
-    getPageView(index: number): { div: { offsetTop: number; offsetHeight: number } } | undefined {
+    private readonly divs = new Map<number, HTMLDivElement>();
+    /**
+     * Pages of 1000 px with a gap of 10 px, as PDF.js lays out the column: a `.page` div each in
+     * the page column, as PDF.js has them, which a spec fills with a text layer.
+     */
+    getPageView(index: number): { div: HTMLDivElement } | undefined {
       if (index < 0 || index >= this.pagesCount) return undefined;
-      return { div: { offsetTop: index * 1010 + 10, offsetHeight: 1000 } };
+      let div = this.divs.get(index);
+      if (!div) {
+        div = document.createElement("div");
+        div.className = "page";
+        div.dataset["pageNumber"] = String(index + 1);
+        Object.defineProperty(div, "offsetTop", { value: index * 1010 + 10 });
+        Object.defineProperty(div, "offsetHeight", { value: 1000 });
+        (this.options["viewer"] as HTMLElement).append(div);
+        this.divs.set(index, div);
+      }
+      return { div };
     }
     get linkService(): PDFLinkService {
       return this.options.linkService;
@@ -113,13 +128,18 @@ vi.mock("../../core/pdf/pdfjs", async (actual) => ({
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: pdfjs.openUrl }));
 
 import { ShortcutService } from "../../core/commands/shortcut.service";
+import type { Highlight, NewHighlight } from "../../core/file/backend";
+import type { HighlightsSource } from "../../core/highlights/highlights-note.service";
+import { HighlightsNoteService } from "../../core/highlights/highlights-note.service";
+import { HighlightsService } from "../../core/highlights/highlights.service";
+import type { HighlightTarget } from "../../core/highlights/highlights.service";
 import { PdfFile } from "../../core/pdf/pdf-file";
 import type { PdfPosition } from "../../core/pdf/pdf-position";
 import { PdfService } from "../../core/pdf/pdf.service";
 import type * as PdfjsModule from "../../core/pdf/pdfjs";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import type { Tab } from "../../core/tabs/tabs.service";
-import { PdfComponent } from "./pdf.component";
+import { PDF_HIGHLIGHT_MESSAGES, PdfComponent } from "./pdf.component";
 
 const viewer = () => pdfjs.PDFViewer.last!;
 
@@ -183,11 +203,30 @@ describe("PdfComponent", () => {
     position: vi.fn<(path: string) => Promise<PdfPosition | null>>(),
     savePosition: vi.fn<(path: string, position: PdfPosition) => void>(),
     flushPosition: vi.fn<(path: string) => void>(),
+    locate: vi.fn<(path: string) => { root: string; rel: string } | null>(),
   };
+  /** The highlights store, as `HighlightsService` offers it (#829). */
+  const store = {
+    list: vi.fn<(root: string, path: string) => Promise<Highlight[]>>(),
+    add: vi.fn<(h: NewHighlight) => Promise<Highlight | null>>(),
+    setComment: vi.fn<(id: string, comment: string) => Promise<Highlight | null>>(),
+    remove: vi.fn<(h: Highlight, restored: (back: Highlight) => void) => Promise<boolean>>(),
+    askComment: vi.fn<(header: string, comment?: string) => Promise<string | null>>(),
+    inform: vi.fn<(text: string) => void>(),
+  };
+  const notes = { createNote: vi.fn(async (_source: HighlightsSource) => null) };
   beforeEach(() => {
     positions.position.mockReset().mockResolvedValue(null);
     positions.savePosition.mockReset();
     positions.flushPosition.mockReset();
+    positions.locate.mockReset().mockReturnValue({ root: "v", rel: "Papers/doc.pdf" });
+    store.list.mockReset().mockResolvedValue([]);
+    store.add.mockReset();
+    store.setComment.mockReset();
+    store.remove.mockReset();
+    store.askComment.mockReset();
+    store.inform.mockReset();
+    notes.createNote.mockClear();
   });
 
   async function render(file: PdfFile | null, { active = true } = {}) {
@@ -206,6 +245,8 @@ describe("PdfComponent", () => {
           },
         },
         { provide: PdfService, useValue: positions },
+        { provide: HighlightsService, useValue: store },
+        { provide: HighlightsNoteService, useValue: notes },
       ],
     });
     // Specs load no style files (`vitest.config.mts`).
@@ -988,6 +1029,466 @@ describe("PdfComponent", () => {
 
       expect(bar(el)).toBeNull();
     });
+  });
+
+  describe("highlights (#829)", () => {
+    const original = Range.prototype.getClientRects;
+    const bus = () => viewer().options.eventBus;
+    const highlights = () => (tabFile!.viewer()!.highlights as HighlightTarget)!;
+    let tabFile: PdfFile | null = null;
+
+    afterEach(() => {
+      Range.prototype.getClientRects = original;
+      vi.restoreAllMocks();
+      document.getSelection()?.removeAllRanges();
+      tabFile = null;
+    });
+
+    /** A stored highlight of the PDF. */
+    function stored(id: string, quote: string, extra: Partial<Highlight> = {}): Highlight {
+      return {
+        id,
+        kind: "pdf",
+        root: "v",
+        path: "Papers/doc.pdf",
+        created: "2026-12-02T11:15:00+01:00",
+        cfi: null,
+        url: null,
+        page: 1,
+        prefix: "",
+        suffix: "",
+        quote,
+        comment: "",
+        ...extra,
+      };
+    }
+
+    /** The text of each page as `getTextContent()` gives it; a page without one is a scan. */
+    function file(texts: Record<number, string[]> = {}): PdfFile {
+      const destroy = vi.fn(async () => undefined);
+      const getPage = vi.fn(async (n: number) => ({
+        getTextContent: async () => ({
+          items: (texts[n] ?? []).map((str) => ({ str, hasEOL: true })),
+        }),
+      }));
+      tabFile = new PdfFile("/v/Papers/doc.pdf", {
+        numPages: 4,
+        loadingTask: { destroy },
+        getPage,
+      } as never);
+      return tabFile;
+    }
+
+    /**
+     * jsdom lays nothing out: a text layer is 400 × 800 px, the pages 600 px high in view, a
+     * range of a text node one line 10 px high and 5 px per character, a drawn highlight 900 px
+     * below the top of the view.
+     */
+    function layout(): void {
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        if (this.classList.contains("textLayer")) return new DOMRect(100, 50, 400, 800);
+        if (this.classList.contains("viewport")) return new DOMRect(0, 0, 800, 600);
+        if (this.dataset["highlight"]) return new DOMRect(125, 900, 45, 10);
+        return new DOMRect(0, 0, 0, 0);
+      });
+      Range.prototype.getClientRects = function (this: Range) {
+        const rect = new DOMRect(
+          100 + this.startOffset * 5,
+          50,
+          (this.endOffset - this.startOffset) * 5,
+          10,
+        );
+        return [rect] as unknown as DOMRectList;
+      };
+    }
+
+    /** PDF.js draws the text layer of a page: a span per line. */
+    function drawText(page: number, lines: string[]): HTMLElement {
+      const div = viewer().getPageView(page - 1)!.div;
+      const layer = document.createElement("div");
+      layer.className = "textLayer";
+      for (const line of lines) {
+        const span = document.createElement("span");
+        span.textContent = line;
+        layer.append(span, document.createElement("br"));
+      }
+      div.replaceChildren(layer);
+      bus().dispatch("textlayerrendered", { pageNumber: page });
+      return layer;
+    }
+
+    /** Selects characters `from` to `to` of the text of the span `line` of a page. */
+    function selectText(page: number, line: number, from: number, to: number, toPage = page): void {
+      const span = (p: number) =>
+        viewer()
+          .getPageView(p - 1)!
+          .div.querySelectorAll(".textLayer span")[line]!.firstChild!;
+      const range = document.createRange();
+      range.setStart(span(page), from);
+      range.setEnd(span(toPage), to);
+      document.getSelection()!.removeAllRanges();
+      document.getSelection()!.addRange(range);
+    }
+
+    const marks = (page: number) =>
+      [
+        ...viewer()
+          .getPageView(page - 1)!
+          .div.querySelectorAll<HTMLElement>(".nixe-highlights > [data-highlight]"),
+      ].map((m) => m.dataset["highlight"]);
+
+    const TEXT = ["Emma Woodhouse, handsome, clever, and rich"];
+
+    it("loads the highlights by root and path and draws each page once, also when it is drawn again", async () => {
+      layout();
+      store.list.mockResolvedValue([
+        stored("a", "Woodhouse"),
+        stored("b", "rich", { page: 2 }),
+        { ...stored("c", "Emma"), kind: "epub" },
+      ]);
+      const { fixture } = await render(file());
+      bus().dispatch("pagesinit");
+      await settle(fixture);
+
+      expect(store.list).toHaveBeenCalledWith("v", "Papers/doc.pdf");
+      drawText(1, TEXT);
+      drawText(2, TEXT);
+      expect(marks(1)).toEqual(["a"]);
+      expect(marks(2)).toEqual(["b"]);
+      // A zoom or a scroll back draws the page again: still one layer, one mark.
+      bus().dispatch("pagerendered", { pageNumber: 1 });
+      bus().dispatch("textlayerrendered", { pageNumber: 1 });
+      const div = viewer().getPageView(0)!.div;
+      expect(div.querySelectorAll(".nixe-highlights")).toHaveLength(1);
+      expect(marks(1)).toEqual(["a"]);
+    });
+
+    it("draws the highlights of pages that PDF.js drew before they were loaded", async () => {
+      layout();
+      let loaded!: (list: Highlight[]) => void;
+      store.list.mockReturnValue(new Promise((resolve) => (loaded = resolve)));
+      const { fixture } = await render(file());
+      drawText(1, TEXT);
+      expect(marks(1)).toEqual([]);
+      loaded([stored("a", "Woodhouse")]);
+      await settle(fixture);
+      expect(marks(1)).toEqual(["a"]);
+    });
+
+    it("loads no highlights for a PDF outside every root", async () => {
+      positions.locate.mockReturnValue(null);
+      await render(file());
+      expect(store.list).not.toHaveBeenCalled();
+    });
+
+    it("highlights the selection of a page with its page and text quote, and draws it", async () => {
+      layout();
+      const { fixture } = await render(file());
+      drawText(1, TEXT);
+      selectText(1, 0, 5, 14);
+      store.add.mockImplementation(async (h) => stored("new", h.quote, { ...h, comment: "" }));
+
+      await highlights().highlightSelection(false);
+      await settle(fixture);
+
+      expect(store.add).toHaveBeenCalledExactlyOnceWith({
+        kind: "pdf",
+        root: "v",
+        path: "Papers/doc.pdf",
+        page: 1,
+        prefix: "Emma ",
+        suffix: ", handsome, clever, and rich",
+        quote: "Woodhouse",
+        comment: "",
+      });
+      expect(document.getSelection()!.isCollapsed).toBe(true);
+      expect(marks(1)).toEqual(["new"]);
+    });
+
+    it("asks for the comment first; Cancel writes nothing", async () => {
+      layout();
+      await render(file());
+      drawText(1, TEXT);
+      selectText(1, 0, 5, 14);
+      store.askComment.mockResolvedValueOnce(null).mockResolvedValueOnce("Note");
+      store.add.mockImplementation(async (h) => stored("new", h.quote));
+
+      await highlights().highlightSelection(true);
+      expect(store.add).not.toHaveBeenCalled();
+      await highlights().highlightSelection(true);
+      expect(store.askComment).toHaveBeenCalledWith("Highlight with comment");
+      expect(store.add).toHaveBeenCalledWith(expect.objectContaining({ comment: "Note" }));
+    });
+
+    it("keeps the selection of the pages when the palette or a menu takes the focus", async () => {
+      layout();
+      const { el } = await render(file());
+      drawText(1, TEXT);
+      selectText(1, 0, 5, 14);
+      document.dispatchEvent(new Event("selectionchange"));
+      // The palette takes the selection away from the pages.
+      document.getSelection()!.selectAllChildren(el.querySelector("h1")!);
+      document.dispatchEvent(new Event("selectionchange"));
+      store.add.mockImplementation(async (h) => stored("new", h.quote));
+
+      await highlights().highlightSelection(false);
+      expect(store.add).toHaveBeenCalledWith(expect.objectContaining({ quote: "Woodhouse" }));
+
+      // Used once; a caret in the pages forgets a selection.
+      store.add.mockClear();
+      await highlights().highlightSelection(false);
+      expect(store.add).not.toHaveBeenCalled();
+      selectText(1, 0, 5, 14);
+      document.dispatchEvent(new Event("selectionchange"));
+      selectText(1, 0, 3, 3);
+      document.dispatchEvent(new Event("selectionchange"));
+      await highlights().highlightSelection(false);
+      expect(store.add).not.toHaveBeenCalled();
+    });
+
+    it("draws nothing when the write fails", async () => {
+      layout();
+      await render(file());
+      drawText(1, TEXT);
+      selectText(1, 0, 5, 14);
+      store.add.mockResolvedValue(null);
+      await highlights().highlightSelection(false);
+      expect(marks(1)).toEqual([]);
+    });
+
+    it("refuses a selection across pages", async () => {
+      layout();
+      await render(file());
+      drawText(1, TEXT);
+      drawText(2, TEXT);
+      selectText(1, 0, 5, 4, 2);
+      await highlights().highlightSelection(false);
+      expect(store.inform).toHaveBeenCalledWith(PDF_HIGHLIGHT_MESSAGES.acrossPages);
+      expect(store.add).not.toHaveBeenCalled();
+    });
+
+    it("says why without a selection: a page without text is a scan", async () => {
+      layout();
+      const tab = file({ 2: ["Some text"] });
+      await render(tab);
+      // Page 1, at the top of the view, has no text layer: a scanned page.
+      drawText(1, []);
+      await highlights().highlightSelection(false);
+      expect(store.inform).toHaveBeenLastCalledWith(PDF_HIGHLIGHT_MESSAGES.noText);
+      tab.page.set(2);
+      await highlights().highlightSelection(false);
+      expect(store.inform).toHaveBeenLastCalledWith(PDF_HIGHLIGHT_MESSAGES.noSelection);
+      expect(store.add).not.toHaveBeenCalled();
+    });
+
+    it("refuses a PDF outside every root", async () => {
+      layout();
+      await render(file());
+      positions.locate.mockReturnValue(null);
+      drawText(1, TEXT);
+      selectText(1, 0, 5, 14);
+      await highlights().highlightSelection(false);
+      await highlights().createNoteFromHighlights();
+      expect(store.inform).toHaveBeenCalledWith(PDF_HIGHLIGHT_MESSAGES.outsideRoots);
+      expect(store.add).not.toHaveBeenCalled();
+      expect(notes.createNote).not.toHaveBeenCalled();
+    });
+
+    it("edits the comment of the highlight that the selection overlaps", async () => {
+      layout();
+      store.list.mockResolvedValue([stored("a", "Woodhouse", { comment: "Old" })]);
+      const { fixture } = await render(file());
+      await settle(fixture);
+      drawText(1, TEXT);
+      store.askComment.mockResolvedValue("New");
+      store.setComment.mockResolvedValue(stored("a", "Woodhouse", { comment: "New" }));
+
+      selectText(1, 0, 0, 4);
+      await highlights().editHighlightComment();
+      expect(store.inform).toHaveBeenCalledWith(PDF_HIGHLIGHT_MESSAGES.noHighlight);
+
+      selectText(1, 0, 10, 20);
+      await highlights().editHighlightComment();
+      expect(store.askComment).toHaveBeenCalledWith("Edit highlight comment", "Old");
+      expect(store.setComment).toHaveBeenCalledWith("a", "New");
+    });
+
+    it("removes the highlight that the selection overlaps; Undo draws it again", async () => {
+      layout();
+      store.list.mockResolvedValue([stored("a", "Woodhouse")]);
+      const { fixture } = await render(file());
+      await settle(fixture);
+      drawText(1, TEXT);
+      let undo!: (back: Highlight) => void;
+      store.remove.mockImplementation(async (_h, restored) => {
+        undo = restored;
+        return true;
+      });
+
+      selectText(1, 0, 6, 8);
+      await highlights().removeHighlight();
+      expect(store.remove).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }), undo);
+      expect(marks(1)).toEqual([]);
+      undo(stored("b", "Woodhouse"));
+      expect(marks(1)).toEqual(["b"]);
+    });
+
+    it("keeps the drawing when the removal fails", async () => {
+      layout();
+      store.list.mockResolvedValue([stored("a", "Woodhouse")]);
+      const { fixture } = await render(file());
+      await settle(fixture);
+      drawText(1, TEXT);
+      store.remove.mockResolvedValue(false);
+      selectText(1, 0, 6, 8);
+      await highlights().removeHighlight();
+      expect(marks(1)).toEqual(["a"]);
+    });
+
+    it("opens the highlight entries on a right click on a selection and on a highlight", async () => {
+      layout();
+      store.list.mockResolvedValue([stored("a", "Woodhouse", { comment: "Mine" })]);
+      const { fixture, el } = await render(file());
+      await settle(fixture);
+      const layer = drawText(1, TEXT);
+      const labels = () =>
+        (fixture.componentInstance as unknown as { menuItems: () => HxMenuItem[] })
+          .menuItems()
+          .map((i) => (i.separator ? "-" : i.label));
+
+      // On the highlight, without a selection: its comment comes first.
+      const onMark = new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: 130,
+        clientY: 905,
+      });
+      layer.firstElementChild!.dispatchEvent(onMark);
+      expect(onMark.defaultPrevented).toBe(true);
+      expect(labels()).toEqual(["Mine", "Edit comment", "Remove highlight"]);
+
+      // On a selection that is in no highlight.
+      selectText(1, 0, 30, 36);
+      const onText = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+      layer.firstElementChild!.dispatchEvent(onText);
+      expect(labels()).toEqual(["Highlight", "Highlight with comment"]);
+
+      // Outside the pages the WebView keeps its menu.
+      document.getSelection()!.removeAllRanges();
+      const outside = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+      el.querySelector("h1")!.dispatchEvent(outside);
+      expect(outside.defaultPrevented).toBe(false);
+    });
+
+    it("opens the entries of a highlight on a click, not on a click that ends a selection", async () => {
+      layout();
+      store.list.mockResolvedValue([stored("a", "Woodhouse")]);
+      const { fixture } = await render(file());
+      await settle(fixture);
+      const layer = drawText(1, TEXT);
+      const items = (fixture.componentInstance as unknown as { menuItems: () => HxMenuItem[] })
+        .menuItems;
+      const click = () =>
+        layer.firstElementChild!.dispatchEvent(
+          new MouseEvent("click", { bubbles: true, clientX: 130, clientY: 905 }),
+        );
+      selectText(1, 0, 0, 4);
+      click();
+      expect(items()).toEqual([]);
+      document.getSelection()!.removeAllRanges();
+      click();
+      expect(items().map((i) => i.label)).toEqual([
+        "No comment",
+        "Edit comment",
+        "Remove highlight",
+      ]);
+    });
+
+    it("offers every entry in the header menu", async () => {
+      const { fixture, el } = await render(file());
+      el.querySelector<HTMLButtonElement>("button.highlight-menu")!.click();
+      const items = (fixture.componentInstance as unknown as { menuItems: () => HxMenuItem[] })
+        .menuItems()
+        .filter((i) => !i.separator);
+      expect(el.querySelector("button.highlight-menu")?.getAttribute("aria-label")).toBe(
+        "Highlights",
+      );
+      expect(items.map((i) => i.label)).toEqual([
+        "Highlight",
+        "Highlight with comment",
+        "Edit comment",
+        "Remove highlight",
+        "Create note from highlights",
+      ]);
+    });
+
+    it("goes to the passage of a passage link over the saved position", async () => {
+      layout();
+      positions.position.mockResolvedValue({ page: 4, offset: 0.5 });
+      const target = stored("a", "Woodhouse", { page: 3 });
+      store.list.mockResolvedValue([target]);
+      const tab = file();
+      tab.target = target;
+      const { fixture } = await render(tab);
+      await settle(fixture);
+      bus().dispatch("pagesinit");
+
+      expect(viewer().currentPageNumber).toBe(3);
+      expect(tab.target).toBeNull();
+      const top = container().scrollTop;
+      drawText(3, TEXT);
+      expect(marks(3)).toEqual(["a"]);
+      // The passage is brought to a third of the view.
+      expect(container().scrollTop).toBe(top + 900 - 200);
+    });
+
+    it("goes to the passage when the PDF is shown already", async () => {
+      layout();
+      const target = stored("a", "rich", { page: 2 });
+      store.list.mockResolvedValue([target]);
+      const tab = file();
+      const { fixture } = await render(tab);
+      await settle(fixture);
+      bus().dispatch("pagesinit");
+      drawText(2, TEXT);
+      const top = container().scrollTop;
+
+      tab.target = target;
+      tab.viewer()!.showTarget();
+      expect(viewer().currentPageNumber).toBe(2);
+      expect(container().scrollTop).toBe(top + 700);
+    });
+
+    it("writes the note of the highlights with the place of each on its page", async () => {
+      const tab = file({ 1: ["first second third"], 2: ["other"] });
+      await render(tab);
+      await highlights().createNoteFromHighlights();
+
+      const source = notes.createNote.mock.calls[0]![0];
+      expect(source).toMatchObject({
+        kind: "pdf",
+        root: "v",
+        path: "Papers/doc.pdf",
+        title: "doc.pdf",
+      });
+      const positionsOf = await source.positions!([
+        stored("a", "third"),
+        stored("b", "first"),
+        stored("c", "gone"),
+        stored("d", "other", { page: 2 }),
+      ]);
+      expect([...positionsOf]).toEqual([
+        ["a", 13],
+        ["b", 0],
+        ["d", 0],
+      ]);
+    });
+
+    function container(): HTMLElement {
+      return viewer().options["container"] as HTMLElement;
+    }
   });
 });
 

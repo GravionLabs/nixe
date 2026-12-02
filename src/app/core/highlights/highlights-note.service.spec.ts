@@ -295,6 +295,43 @@ describe("HighlightsNoteService (#826)", () => {
     expect(store.notice()).toEqual({ text: HIGHLIGHTS_NOTE_MESSAGES.blocked, error: false });
   });
 
+  it("lists the highlights of a PDF by page and by the place the reader gives (#829)", async () => {
+    const pdf = (id: string, page: number, quote: string): Highlight => ({
+      ...early,
+      id,
+      kind: "pdf",
+      cfi: null,
+      path: "Papers/doc.pdf",
+      page,
+      quote,
+      comment: "",
+    });
+    const first = pdf("20261203T000000Z-00000a", 1, "First");
+    const second = pdf("20261201T000000Z-00000b", 1, "Second");
+    const next = pdf("20261202T000000Z-00000c", 2, "Next");
+    highlights = [next, second, first, early];
+    const positions = vi.fn(
+      async () =>
+        new Map([
+          [first.id, 0],
+          [second.id, 10],
+        ]),
+    );
+    const path = await notes.createNote({
+      kind: "pdf",
+      root: "v",
+      path: "Papers/doc.pdf",
+      title: "doc.pdf",
+      positions,
+    });
+
+    expect(positions).toHaveBeenCalledWith([next, second, first]);
+    const text = files.get(path!)!;
+    const quotes = [...text.matchAll(/^> (.*)$/gmu)].map((m) => m[1]);
+    expect(quotes).toEqual(["First", "Second", "Next"]);
+    expect(text).toContain(`[Open passage](../Papers/doc.pdf#highlight=${first.id})`);
+  });
+
   it("links a book of another root with a wikilink", async () => {
     highlights = [{ ...early, root: "Library" }];
     await notes.createNote({ ...source, root: "Library" });

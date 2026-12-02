@@ -185,8 +185,8 @@ export class SearchComponent {
   }
 
   /**
-   * Opens the source of a highlight at the passage (#828): a book jumps to it through the id; a PDF
-   * and a saved link open without the jump until their readers take it. A source that is gone or
+   * Opens the source of a highlight at the passage (#828): a book and a PDF (#829) jump to it
+   * through the id; a saved link opens without the jump until its reader takes it. A source that is gone or
    * outside the roots opens the highlight file itself.
    */
   private async openHighlight(
@@ -205,7 +205,7 @@ export class SearchComponent {
         if (highlight.kind === "epub") {
           await this.tabs.openEpub(source, { highlight: highlight.id });
         } else if (highlight.kind === "pdf") {
-          await this.tabs.openPdf(source);
+          await this.tabs.openPdf(source, { highlight: highlight.id });
         } else {
           await this.open(null, highlight.path, null, pin, dir);
         }

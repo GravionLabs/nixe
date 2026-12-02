@@ -9,3 +9,20 @@
 .pdfViewer .page .canvasWrapper .selection {
   background: var(--nixe-selection-background);
 }
+
+/*
+ * The highlights of a page (#829): a layer under the text layer, so the text stays selectable, in
+ * the color of the theme at half opacity, as in a book (docs/highlights.md).
+ */
+.pdfViewer .page .nixe-highlights {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.pdfViewer .page .nixe-highlights > div {
+  position: absolute;
+  background: var(--nixe-highlight-color);
+  opacity: 0.5;
+  mix-blend-mode: multiply;
+}

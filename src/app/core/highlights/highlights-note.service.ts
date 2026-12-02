@@ -1,6 +1,6 @@
 import { Injectable, inject } from "@angular/core";
 
-import type { HighlightKind } from "../file/backend";
+import type { Highlight, HighlightKind } from "../file/backend";
 import { backend } from "../file/backend";
 import { basename, dirname, joinPath, toSlashes } from "../markdown/paths";
 import type { Tab } from "../tabs/tabs.service";
@@ -10,6 +10,7 @@ import { positionKey } from "../workspace/reading-root";
 import { VaultOpsService } from "../workspace/vault-ops.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { HighlightsService } from "./highlights.service";
+import type { PagePositions } from "./highlights-note";
 import {
   HIGHLIGHTS_OF,
   highlightsBlock,
@@ -30,6 +31,11 @@ export interface HighlightsSource {
   title: string;
   /** The URL of a saved link, to find its highlights after a move of the note. */
   url?: string | null;
+  /**
+   * The place of each highlight on its page, for a PDF (#829): the reader reads the page texts, so
+   * the note lists the highlights of a page in the order of the text.
+   */
+  positions?(highlights: readonly Highlight[]): Promise<PagePositions>;
 }
 
 /** The messages of *Create note from highlights* (#826). */
@@ -79,9 +85,10 @@ export class HighlightsNoteService {
     // A failed list throws: an empty block must never replace the highlights of the note.
     const listed = await backend.listHighlights(source.root, source.path, source.url ?? null);
     // A link note found by its URL under an older path is linked at the path it has now (#827).
-    const ordered = inReadingOrder(listed.filter((h) => h.kind === source.kind)).map((h) =>
-      source.kind === "link" ? { ...h, root: source.root, path: source.path } : h,
-    );
+    const own = listed
+      .filter((h) => h.kind === source.kind)
+      .map((h) => (source.kind === "link" ? { ...h, root: source.root, path: source.path } : h));
+    const ordered = inReadingOrder(own, await source.positions?.(own));
     const existing = await this.find(vault, key);
     if (!existing && ordered.length === 0) return this.inform(HIGHLIGHTS_NOTE_MESSAGES.none);
     const path = existing ?? (await this.newPath(source.title));

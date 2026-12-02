@@ -839,10 +839,11 @@ export class ViewerComponent {
    */
   private async openReader(path: string, fragment: string | null = null): Promise<void> {
     try {
+      const highlight = highlightIdOf(fragment);
       // The URL of a web book may end in `.pdf` (in its query): it stays a book.
-      if (isPdfPath(path) && !isRemoteEpubUrl(path)) await this.tabs.openPdf(path);
-      else {
-        const highlight = highlightIdOf(fragment);
+      if (isPdfPath(path) && !isRemoteEpubUrl(path)) {
+        await (highlight ? this.tabs.openPdf(path, { highlight }) : this.tabs.openPdf(path));
+      } else {
         await (highlight ? this.tabs.openEpub(path, { highlight }) : this.tabs.openEpub(path));
       }
     } catch (err) {

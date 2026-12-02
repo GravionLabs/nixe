@@ -30,8 +30,19 @@ export function highlightsNoteStem(title: string): string {
   return `${name || "Untitled"} highlights`;
 }
 
+/** Where a highlight is on its page (#829): the index of its quote in the page text. */
+export type PagePositions = ReadonlyMap<string, number>;
+
+/** The place of a highlight on its page; one whose quote was not found comes after the others. */
+function placeOnPage(h: Highlight, positions: PagePositions): number {
+  return positions.get(h.id) ?? Number.MAX_SAFE_INTEGER;
+}
+
 /** The order in which a reader meets two highlights of the same source, per kind. */
-const READING_ORDER: Record<HighlightKind, (a: Highlight, b: Highlight) => number> = {
+const READING_ORDER: Record<
+  HighlightKind,
+  (a: Highlight, b: Highlight, positions: PagePositions) => number
+> = {
   epub: (a, b) => {
     try {
       return compareCfi(a.cfi ?? "", b.cfi ?? "");
@@ -39,19 +50,23 @@ const READING_ORDER: Record<HighlightKind, (a: Highlight, b: Highlight) => numbe
       return 0;
     }
   },
-  pdf: (a, b) => (a.page ?? 0) - (b.page ?? 0),
+  pdf: (a, b, positions) =>
+    (a.page ?? 0) - (b.page ?? 0) || placeOnPage(a, positions) - placeOnPage(b, positions),
   link: () => 0,
 };
 
 /**
- * The highlights in reading order, each once: by the anchor of their kind (a CFI for a book), then
- * by creation (the id starts with the time).
+ * The highlights in reading order, each once: by the anchor of their kind (a CFI for a book, the
+ * page and the place on it for a PDF), then by creation (the id starts with the time).
  */
-export function inReadingOrder(highlights: readonly Highlight[]): Highlight[] {
+export function inReadingOrder(
+  highlights: readonly Highlight[],
+  positions: PagePositions = new Map(),
+): Highlight[] {
   const once = [...new Map(highlights.map((h) => [h.id, h])).values()];
   return once.sort(
     (a, b) =>
-      (a.kind === b.kind ? READING_ORDER[a.kind](a, b) : 0) ||
+      (a.kind === b.kind ? READING_ORDER[a.kind](a, b, positions) : 0) ||
       (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
 }

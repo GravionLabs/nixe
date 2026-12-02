@@ -208,6 +208,23 @@ export const VIEWS = [
       // The first page is drawn and has its text layer.
       await page.locator('app-pdf .page[data-page-number="1"][data-loaded="true"]').waitFor();
       await page.locator("app-pdf .textLayer").first().waitFor();
+      // A highlighted passage (#829).
+      await selectInPdf(page, "sample PDF");
+      await page.keyboard.press("ControlOrMeta+Shift+H");
+      await page.locator("app-pdf .nixe-highlights > div").first().waitFor();
+    },
+  },
+  {
+    name: "pdf-highlight-menu",
+    run: async (page) => {
+      await ready(page);
+      await page.evaluate(() => window.__nixeDev.openPdf("/demo/Notes/assets/doc.pdf"));
+      await page.locator('app-pdf .page[data-page-number="1"][data-loaded="true"]').waitFor();
+      await page.locator("app-pdf .textLayer").first().waitFor();
+      // The right click on a selected passage offers the highlight entries.
+      const at = await selectInPdf(page, "first page");
+      await page.mouse.click(at.x, at.y, { button: "right" });
+      await page.getByRole("menuitem", { name: "Highlight with comment" }).waitFor();
     },
   },
   {
@@ -277,3 +294,25 @@ export const VIEWS = [
     },
   },
 ];
+
+/** Selects the first `text` in the text layer of the PDF tab; the middle of the selection. */
+async function selectInPdf(page, text) {
+  return page
+    .locator("app-pdf .textLayer")
+    .first()
+    .evaluate((layer, wanted) => {
+      const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const at = node.data.indexOf(wanted);
+        if (at < 0) continue;
+        const range = document.createRange();
+        range.setStart(node, at);
+        range.setEnd(node, at + wanted.length);
+        document.getSelection().removeAllRanges();
+        document.getSelection().addRange(range);
+        const r = range.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      }
+      throw new Error(`not in the PDF: ${wanted}`);
+    }, text);
+}

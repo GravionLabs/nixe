@@ -999,6 +999,7 @@ describe("TabsService", () => {
       tabSupported: boolean;
       load: Mock<(path: string) => Promise<PdfFile>>;
       openWithSystem: Mock<(path: string) => Promise<void>>;
+      locate: Mock<(path: string) => { root: string; rel: string } | null>;
     };
     /** True when the tab let go of the document and the document was destroyed exactly once. */
     const destroyed = (tab: { pdf(): PdfFile | null }, doc: FakeDocument) =>
@@ -1012,6 +1013,9 @@ describe("TabsService", () => {
           return new PdfFile(path, fakeDocument() as never);
         }),
         openWithSystem: vi.fn(async (_path: string) => undefined),
+        locate: vi.fn((path: string) =>
+          path.startsWith("/v/") ? { root: "v", rel: path.slice(3) } : null,
+        ),
       };
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
@@ -1182,6 +1186,73 @@ describe("TabsService", () => {
       expect(pdfs.openWithSystem).toHaveBeenCalledWith("/v/doc.pdf");
       expect(pdfs.load).not.toHaveBeenCalled();
       expect(tabs.panes()[0].tabs.length).toBe(1);
+    });
+
+    describe("at a highlight (#829)", () => {
+      const id = "20261202T101500Z-0a1b2c";
+      const stored = (over: Record<string, unknown> = {}) => ({
+        id,
+        kind: "pdf",
+        root: "v",
+        path: "Papers/doc.pdf",
+        page: 2,
+        prefix: "",
+        suffix: "",
+        quote: "passage",
+        comment: "",
+        ...over,
+      });
+      const answer = (highlight: unknown) => {
+        const before = invoke.getMockImplementation()!;
+        invoke.mockImplementation(async (cmd: string, args: { path: string }) =>
+          cmd === "highlight_get" ? highlight : before(cmd, args),
+        );
+      };
+      const notice = () => TestBed.inject(HighlightsService).notice()?.text;
+
+      it("hands the highlight to a new tab", async () => {
+        answer(stored());
+        const tab = (await tabs.openPdf("/v/Papers/doc.pdf", { highlight: id }))!;
+        expect(invoke).toHaveBeenCalledWith("highlight_get", { id });
+        expect(tab.pdf()?.target).toMatchObject({ id, page: 2 });
+        expect(notice()).toBeUndefined();
+      });
+
+      it("focuses the open PDF and goes to the passage", async () => {
+        answer(stored());
+        const first = (await tabs.openPdf("/v/Papers/doc.pdf"))!;
+        await tabs.openInNewTab("/v/a.md");
+        const showTarget = vi.fn();
+        first.pdf()!.viewer.set({ showTarget } as never);
+        const again = await tabs.openPdf("/v/Papers/doc.pdf", { highlight: id });
+        expect(again).toBe(first);
+        expect(tabs.activeTab()).toBe(first);
+        expect(first.pdf()!.target).toMatchObject({ id });
+        expect(showTarget).toHaveBeenCalled();
+      });
+
+      it("opens the PDF as before and says so for an unknown id, another source or kind", async () => {
+        answer(null);
+        const tab = (await tabs.openPdf("/v/Papers/doc.pdf", { highlight: id }))!;
+        expect(tab.pdf()!.target).toBeNull();
+        expect(notice()).toBe("The highlight no longer exists");
+        for (const other of [
+          stored({ path: "Papers/other.pdf" }),
+          stored({ kind: "epub", page: null }),
+          stored({ root: "Books" }),
+        ]) {
+          TestBed.inject(HighlightsService).notice.set(null);
+          answer(other);
+          await tabs.openPdf("/v/Papers/doc.pdf", { highlight: id });
+          expect(tab.pdf()!.target).toBeNull();
+          expect(notice()).toBe("The highlight belongs to another source");
+        }
+      });
+
+      it("asks nothing without a highlight", async () => {
+        await tabs.openPdf("/v/Papers/doc.pdf");
+        expect(invoke).not.toHaveBeenCalledWith("highlight_get", expect.anything());
+      });
     });
   });
 });

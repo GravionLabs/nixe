@@ -16,13 +16,22 @@ function target(): HighlightTarget {
   };
 }
 
-/** `linkNote`: the viewer of the tab shows a link note (#827); `editing`: the editor shows instead. */
-function setup(view: TabView | null, options: { linkNote?: boolean; editing?: boolean } = {}) {
-  const reader = target() as EpubReaderHandle;
+/**
+ * `pdfShown`: the PDF tab shows its pages (#829); `linkNote`: the viewer of the tab shows a link
+ * note (#827); `editing`: the editor shows instead.
+ */
+function setup(
+  view: TabView | null,
+  options: { pdfShown?: boolean; linkNote?: boolean; editing?: boolean } = {},
+) {
+  const reader = { ...target(), showTarget: vi.fn(async () => undefined) } as EpubReaderHandle;
+  const pdfHighlights = target();
   const link = target();
+  const pdf = { viewer: signal((options.pdfShown ?? true) ? { highlights: pdfHighlights } : null) };
   const tab = {
     view: signal(view),
     epubReader: reader,
+    pdf: signal(pdf),
     editor: { editing: signal(options.editing ?? false) },
     viewer:
       options.editing || view !== null
@@ -31,7 +40,7 @@ function setup(view: TabView | null, options: { linkNote?: boolean; editing?: bo
   } as unknown as Tab;
   const commands = epubHighlightCommands({ activeTab: () => tab } as unknown as TabsService);
   const get = (id: string) => commands.find((c) => c.id === id)!;
-  return { reader, link, commands, get };
+  return { reader, pdfHighlights, link, commands, get };
 }
 
 describe("EPUB highlight commands", () => {
@@ -59,16 +68,32 @@ describe("EPUB highlight commands", () => {
     );
   });
 
-  it("are available while a book tab or the reading view of a link note is active", () => {
-    for (const view of ["epub", "pdf", null] as const) {
+  it("are available while a book tab, a PDF tab with its pages or the reading view of a link note is active", () => {
+    for (const view of ["epub", "pdf", "base", null] as const) {
       const available = setup(view).commands.map((c) => c.when!());
-      expect(available).toEqual(Array<boolean>(5).fill(view === "epub"));
+      expect(available).toEqual(Array<boolean>(5).fill(view === "epub" || view === "pdf"));
     }
+    expect(setup("pdf", { pdfShown: false }).commands.some((c) => c.when!())).toBe(false);
     expect(setup(null, { linkNote: true }).commands.every((c) => c.when!())).toBe(true);
     // The editor of a link note: the reading view only.
     expect(setup(null, { linkNote: true, editing: true }).commands.some((c) => c.when!())).toBe(
       false,
     );
+  });
+
+  it("run on the viewer of the active PDF tab", () => {
+    const { pdfHighlights, reader, get } = setup("pdf");
+    get("highlight-selection").run();
+    expect(pdfHighlights.highlightSelection).toHaveBeenLastCalledWith(false);
+    get("highlight-selection-with-comment").run();
+    expect(pdfHighlights.highlightSelection).toHaveBeenLastCalledWith(true);
+    get("edit-highlight-comment").run();
+    expect(pdfHighlights.editHighlightComment).toHaveBeenCalled();
+    get("remove-highlight").run();
+    expect(pdfHighlights.removeHighlight).toHaveBeenCalled();
+    get("create-note-from-highlights").run();
+    expect(pdfHighlights.createNoteFromHighlights).toHaveBeenCalled();
+    expect(reader.highlightSelection).not.toHaveBeenCalled();
   });
 
   it("run on the viewer of a link note in the reading view", () => {

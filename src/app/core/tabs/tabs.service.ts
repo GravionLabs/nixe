@@ -13,7 +13,7 @@ import {
 
 import { BaseSourceService } from "../editor/base-source.service";
 import { EditorService } from "../editor/editor.service";
-import { backend, type BaseSort } from "../file/backend";
+import { backend, type BaseSort, type Highlight } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { OutlineService } from "../outline/outline.service";
 import { SettingsService } from "../settings/settings.service";
@@ -306,21 +306,47 @@ export class TabsService {
    * first, so a PDF that cannot be read opens no tab and the error reaches the caller. On a mobile
    * system the file goes to the system opener instead, and there is no tab (null).
    */
-  async openPdf(path: string): Promise<Tab | null> {
+  async openPdf(path: string, options?: { highlight?: string | null }): Promise<Tab | null> {
     const pdfs = this.injector.get(PdfService);
     if (!pdfs.tabSupported) {
       await pdfs.openWithSystem(path);
       return null;
     }
     path = toSlashes(path);
+    const target = options?.highlight ? await this.pdfTarget(pdfs, path, options.highlight) : null;
     const known = this.allTabs().find((t) => t.view() === "pdf" && t.pdf()?.path === path);
-    if (known) return this.show(known);
+    if (known) return this.aim(this.show(known), target);
     // At most one tab per path: an open while the same PDF is read shows the tab of that read.
     const pending = this.pdfLoads.get(path);
-    if (pending) return this.show(await pending);
+    if (pending) return this.aim(this.show(await pending), target);
     const load = this.loadPdf(pdfs, path).finally(() => this.pdfLoads.delete(path));
     this.pdfLoads.set(path, load);
-    return load;
+    return this.aim(await load, target);
+  }
+
+  /** The PDF of `tab` goes to the passage of `target` (#829): at once when it is shown, else when it mounts. */
+  private aim(tab: Tab, target: Highlight | null): Tab {
+    const file = tab.pdf();
+    if (target && file) {
+      file.target = target;
+      file.viewer()?.showTarget();
+    }
+    return tab;
+  }
+
+  /** The highlight `id` of the PDF at `path`; null and a message when it is of another source. */
+  private async pdfTarget(pdfs: PdfService, path: string, id: string): Promise<Highlight | null> {
+    const store = this.injector.get(HighlightsService);
+    const at = pdfs.locate(path);
+    const found = await store.resolve(id);
+    const h = found?.highlight;
+    if (found?.kind === "pdf" && h?.page && at && h.root === at.root && h.path === at.rel) {
+      return h;
+    }
+    store.inform(
+      found ? "The highlight belongs to another source" : "The highlight no longer exists",
+    );
+    return null;
   }
 
   private async loadPdf(pdfs: PdfService, path: string): Promise<Tab> {

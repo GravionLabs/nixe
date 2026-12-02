@@ -1,20 +1,41 @@
 import type { OnDestroy } from "@angular/core";
-import { HxButton, HxInput, HxToggleButton, HxTooltip } from "@gravionlabs/helix-ui";
+import type { HxMenuItem } from "@gravionlabs/helix-ui";
+import { HxButton, HxInput, HxMenu, HxToggleButton, HxTooltip } from "@gravionlabs/helix-ui";
 import {
+  ChangeDetectorRef,
   Component,
   ElementRef,
   afterRenderEffect,
   computed,
   effect,
   inject,
+  Injector,
   signal,
   untracked,
+  ViewChild,
 } from "@angular/core";
 import type { Signal } from "@angular/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 import { ShortcutService } from "../../core/commands/shortcut.service";
+import type { Highlight } from "../../core/file/backend";
+import { HighlightsNoteService } from "../../core/highlights/highlights-note.service";
+import type { HighlightTarget } from "../../core/highlights/highlights.service";
+import { HighlightsService } from "../../core/highlights/highlights.service";
+import type { PagePositions } from "../../core/highlights/highlights-note";
+import { findQuote } from "../../core/highlights/text-quote";
+import type { TextSpan } from "../../core/highlights/text-quote";
 import type { PdfFile, PdfViewerHandle } from "../../core/pdf/pdf-file";
+import type { PageText } from "../../core/pdf/pdf-highlights";
+import {
+  contentText,
+  hasText,
+  layerText,
+  positionOnPage,
+  rangeQuote,
+  rangeSpan,
+  spansOverlap,
+} from "../../core/pdf/pdf-highlights";
 import { createPdfLinkService } from "../../core/pdf/pdf-links";
 import type { PdfPosition } from "../../core/pdf/pdf-position";
 import { clampPdfPosition, pdfPosition, samePdfPosition } from "../../core/pdf/pdf-position";
@@ -28,6 +49,7 @@ import {
 } from "../../core/pdf/pdfjs";
 import { nextPdfZoom } from "../../core/pdf/pdf-zoom";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
+import { anchorOf, drawPageHighlights, highlightIdAt } from "./pdf-highlight-layer";
 
 type PdfViewer = InstanceType<PdfViewerModule["PDFViewer"]>;
 /** `abortSignal` (it ends the observers of the viewer) is an option of PDF.js 6.5 its types lack. */
@@ -50,6 +72,22 @@ interface Mounted {
   /** Ends the listeners of the event bus and the observers of the viewer. */
   readonly abort: AbortController;
   readonly eventBus: InstanceType<PdfViewerModule["EventBus"]>;
+}
+
+/** The messages of the highlight commands in a PDF tab when they write nothing (#829). */
+export const PDF_HIGHLIGHT_MESSAGES = {
+  noSelection: "Select a passage of the PDF first",
+  noText: "This page has no text layer (a scan): it cannot be highlighted",
+  acrossPages: "A selection across pages cannot be highlighted: select a passage of one page",
+  outsideRoots: "Only a PDF in the vault or a folder of the workspace can be highlighted",
+  noHighlight: "The selection is in no highlight",
+} as const;
+
+/** The selected passage of one page: the page, its text layer and the range. */
+interface PageSelection {
+  page: number;
+  text: PageText;
+  range: Range;
 }
 
 /** The scale that fits a page to the width of the tab; it is set again when the tab is resized. */
@@ -81,10 +119,15 @@ const PAGE_KEYS: Readonly<Record<string, (page: number, count: number) => number
  */
 @Component({
   selector: "app-pdf",
-  imports: [HxButton, HxInput, HxToggleButton, HxTooltip],
+  imports: [HxButton, HxInput, HxMenu, HxToggleButton, HxTooltip],
   templateUrl: "./pdf.component.html",
   styleUrl: "./pdf.component.css",
-  host: { "(keydown)": "onKey($event)", "(wheel)": "onWheel($event)" },
+  host: {
+    "(keydown)": "onKey($event)",
+    "(wheel)": "onWheel($event)",
+    "(contextmenu)": "onContextMenu($event)",
+    "(click)": "onClick($event)",
+  },
 })
 export class PdfComponent implements OnDestroy {
   private readonly tab = inject(CURRENT_TAB);
@@ -92,6 +135,22 @@ export class PdfComponent implements OnDestroy {
   protected readonly shortcuts = inject(ShortcutService);
   private readonly pdfs = inject(PdfService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly store = inject(HighlightsService);
+  /** Taken when a note is written: it needs the workspace, which a viewer alone does not. */
+  private readonly injector = inject(Injector);
+  private readonly changes = inject(ChangeDetectorRef);
+  /** The popup menu of the highlight entries: opened by a right click, a click and the header. */
+  // A decorator: the specs run without the compiler transform of signal queries.
+  @ViewChild(HxMenu) private highlightMenu?: HxMenu;
+  protected readonly menuItems = signal<HxMenuItem[]>([]);
+  /** The stored highlights of the shown PDF (#829); only these are drawn. */
+  private highlights: Highlight[] = [];
+  /** The highlight a passage link or a search hit goes to, until its page has drawn it. */
+  private reveal: Highlight | null = null;
+  /** The last selection of the pages (`rememberSelection`). */
+  private lastRange: Range | null = null;
+  /** True once the highlights of the mounted viewer are loaded. */
+  private highlightsLoaded = false;
   /** True while this is the shown tab of the focused pane. */
   private readonly active = computed(() => this.tabs.activeTab() === this.tab);
 
@@ -259,6 +318,379 @@ export class PdfComponent implements OnDestroy {
     this.host.nativeElement.querySelector<HTMLElement>(".viewport")?.focus({ preventScroll: true });
   }
 
+  /** The highlight commands of this tab (#829); the palette reaches them through the viewer handle. */
+  private readonly highlightTarget: HighlightTarget = {
+    highlightSelection: (withComment) => this.highlightSelection(withComment),
+    editHighlightComment: () => this.editHighlightComment(),
+    removeHighlight: () => this.removeHighlight(),
+    createNoteFromHighlights: () => this.createNoteFromHighlights(),
+  };
+
+  /** The stored highlights of the PDF; none outside the roots. They are drawn once loaded. */
+  private async loadHighlights(file: PdfFile): Promise<void> {
+    const generation = this.generation;
+    const at = this.pdfs.locate(file.path);
+    const list = at ? await this.store.list(at.root, at.rel) : [];
+    // A load that ends after the tab was hidden or given another PDF is dropped.
+    if (generation !== this.generation || this.mounted?.file !== file) return;
+    // Highlights stored meanwhile (a command while the list loaded) stay.
+    const known = new Set(this.highlights.map((h) => h.id));
+    this.highlights = [
+      ...this.highlights,
+      ...list.filter((h) => h.kind === "pdf" && h.page !== null && !known.has(h.id)),
+    ];
+    this.highlightsLoaded = true;
+    this.drawAll();
+  }
+
+  /** Draws the highlights of every page whose text PDF.js has drawn. */
+  private drawAll(): void {
+    const mounted = this.mounted;
+    if (!mounted) return;
+    for (let page = 1; page <= mounted.viewer.pagesCount; page++) this.drawPage(page);
+  }
+
+  /** The div of a page while the viewer has it. */
+  private pageDiv(page: number): HTMLElement | null {
+    const view = this.mounted?.viewer.getPageView(page - 1) as { div?: HTMLElement } | undefined;
+    return view?.div ?? null;
+  }
+
+  /** Draws the highlights of one page again; brings a passage that waits for it into view. */
+  private drawPage(page: number): void {
+    const div = this.pageDiv(page);
+    if (!div) return;
+    const layer = drawPageHighlights(
+      div,
+      this.highlights.filter((h) => h.page === page),
+    );
+    const reveal = this.reveal;
+    if (!reveal || reveal.page !== page || !this.highlightsLoaded) return;
+    const mark = layer?.querySelector<HTMLElement>(`[data-highlight="${reveal.id}"]`);
+    // The text of the page is drawn but the quote is not in it: the page is as far as it goes.
+    if (!mark && !div.querySelector(".textLayer")) return;
+    this.reveal = null;
+    const container = this.mounted?.container;
+    if (!mark || !container) return;
+    const box = container.getBoundingClientRect();
+    container.scrollTop += mark.getBoundingClientRect().top - box.top - box.height / 3;
+  }
+
+  /** Goes to the passage that `PdfFile.target` holds and clears it (a passage link, #829). */
+  private showTarget(): void {
+    const mounted = this.mounted;
+    const target = mounted?.file.target;
+    if (!mounted || !target || mounted.viewer.pagesCount === 0) return;
+    mounted.file.target = null;
+    this.reveal = target;
+    mounted.handle.goToPage(target.page ?? 1);
+    this.drawPage(target.page ?? 1);
+  }
+
+  /** The selection of the document when it is in the pages and holds text; else null. */
+  private pagesRange(): Range | null {
+    const selection = document.getSelection();
+    if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
+    const range = selection.getRangeAt(0);
+    return this.mounted?.container.contains(range.startContainer) ? range : null;
+  }
+
+  /**
+   * Keeps the last selection of the pages: the selection is one of the document, so the palette,
+   * the header button or a menu entry takes it away before the command runs. A click into the
+   * pages that selects nothing forgets it.
+   */
+  private rememberSelection(): void {
+    const selection = document.getSelection();
+    const container = this.mounted?.container;
+    if (!selection || selection.rangeCount === 0 || !container) return;
+    const range = selection.getRangeAt(0);
+    if (!container.contains(range.startContainer)) return;
+    this.lastRange = selection.isCollapsed ? null : range.cloneRange();
+  }
+
+  /** The selection of the pages a command acts on: the live one, else the one kept last. */
+  private selectedRange(): Range | null {
+    const live = this.pagesRange();
+    if (live) return live;
+    const kept = this.lastRange;
+    return kept && kept.startContainer.isConnected && kept.endContainer.isConnected ? kept : null;
+  }
+
+  /** Clears the selection of the pages after it was highlighted. */
+  private clearSelection(): void {
+    this.lastRange = null;
+    if (this.pagesRange()) document.getSelection()?.removeAllRanges();
+  }
+
+  /** The page of a node inside the pages; null outside them. */
+  private pageOf(node: Node | null): number | null {
+    const element = node instanceof Element ? node : (node?.parentElement ?? null);
+    const div = element?.closest<HTMLElement>(".page[data-page-number]");
+    if (!div || !this.mounted?.container.contains(div)) return null;
+    const page = Number(div.dataset["pageNumber"]);
+    return Number.isInteger(page) && page >= 1 ? page : null;
+  }
+
+  /** True when the page has text: read from its text layer, else from the document. */
+  private async pageHasText(page: number): Promise<boolean> {
+    const layer = this.pageDiv(page)?.querySelector(".textLayer");
+    if (layer && hasText(layerText(layer).model)) return true;
+    const text = await this.pageText(page);
+    return text !== null && hasText(text);
+  }
+
+  /** The text of a page from the document, without drawing it; null when it cannot be read. */
+  private async pageText(page: number): Promise<ReturnType<typeof contentText> | null> {
+    const file = this.mounted?.file;
+    if (!file) return null;
+    try {
+      const content = await (await file.document.getPage(page)).getTextContent();
+      return contentText(content.items);
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * The selection of the pages when a command runs: one page and the text it covers. Null after a
+   * message that says why nothing is written: no selection, a scanned page, two pages.
+   */
+  private async selection(): Promise<PageSelection | null> {
+    const range = this.selectedRange();
+    const page = range ? this.pageOf(range.startContainer) : null;
+    if (range && page !== null) {
+      if (this.pageOf(range.endContainer) !== page)
+        return this.refuse(PDF_HIGHLIGHT_MESSAGES.acrossPages);
+      const layer = this.pageDiv(page)?.querySelector(".textLayer");
+      const text = layer ? layerText(layer) : null;
+      if (text && rangeSpan(text, range)) return { page, text, range };
+    }
+    // Nothing of a page is selected: a page without text says why.
+    const at = page ?? this.mounted?.file.page() ?? 1;
+    if (!(await this.pageHasText(at))) return this.refuse(PDF_HIGHLIGHT_MESSAGES.noText);
+    return this.refuse(PDF_HIGHLIGHT_MESSAGES.noSelection);
+  }
+
+  /** The root and the relative path of the PDF; null after a message outside every root. */
+  private source(): { root: string; rel: string } | null {
+    const file = this.mounted?.file;
+    if (!file) return null;
+    return this.pdfs.locate(file.path) ?? this.refuse(PDF_HIGHLIGHT_MESSAGES.outsideRoots);
+  }
+
+  private refuse(message: string): null {
+    this.store.inform(message);
+    return null;
+  }
+
+  /** The span of a stored highlight in the text of its page; null when the quote is not there. */
+  private spanOf(highlight: Highlight, text: PageText): TextSpan | null {
+    return findQuote(text.model.text, anchorOf(highlight));
+  }
+
+  /** The stored highlights of the selected page that share text with the selection, oldest first. */
+  private covering(selected: PageSelection): Highlight[] {
+    const span = rangeSpan(selected.text, selected.range);
+    if (!span) return [];
+    return this.highlights.filter((h) => {
+      if (h.page !== selected.page) return false;
+      const at = this.spanOf(h, selected.text);
+      return at !== null && spansOverlap(at, span);
+    });
+  }
+
+  /** The stored highlight that the selection overlaps; null after a message. */
+  private async overlapped(): Promise<Highlight | null> {
+    if (!this.source()) return null;
+    const selected = await this.selection();
+    if (!selected) return null;
+    return this.covering(selected)[0] ?? this.refuse(PDF_HIGHLIGHT_MESSAGES.noHighlight);
+  }
+
+  async highlightSelection(withComment: boolean): Promise<void> {
+    const mounted = this.mounted;
+    const source = this.source();
+    if (!mounted || !source) return;
+    const selected = await this.selection();
+    if (!selected) return;
+    const anchor = rangeQuote(selected.text, selected.range);
+    if (!anchor) return void this.refuse(PDF_HIGHLIGHT_MESSAGES.noSelection);
+    const run = this.generation;
+    let comment = "";
+    if (withComment) {
+      const answer = await this.store.askComment("Highlight with comment");
+      if (answer === null) return;
+      comment = answer;
+    }
+    const added = await this.store.add({
+      kind: "pdf",
+      root: source.root,
+      path: source.rel,
+      page: selected.page,
+      prefix: anchor.prefix,
+      suffix: anchor.suffix,
+      quote: anchor.quote,
+      comment,
+    });
+    // A failed write draws nothing; a viewer that went meanwhile has nothing to draw on.
+    if (!added || run !== this.generation) return;
+    this.highlights = [...this.highlights, added];
+    this.clearSelection();
+    this.drawPage(selected.page);
+  }
+
+  async editHighlightComment(): Promise<void> {
+    const highlight = await this.overlapped();
+    if (highlight) await this.editComment(highlight);
+  }
+
+  private async editComment(highlight: Highlight): Promise<void> {
+    const run = this.generation;
+    const comment = await this.store.askComment("Edit highlight comment", highlight.comment);
+    if (comment === null) return;
+    const updated = await this.store.setComment(highlight.id, comment);
+    if (!updated || run !== this.generation) return;
+    this.highlights = this.highlights.map((h) => (h.id === updated.id ? updated : h));
+  }
+
+  async removeHighlight(): Promise<void> {
+    const highlight = await this.overlapped();
+    if (highlight) await this.removeOne(highlight);
+  }
+
+  private async removeOne(highlight: Highlight): Promise<void> {
+    const run = this.generation;
+    const removed = await this.store.remove(highlight, (back) => {
+      if (run !== this.generation) return;
+      this.highlights = [...this.highlights, back];
+      this.drawPage(back.page ?? 1);
+    });
+    // Only a highlight whose file is gone is undrawn.
+    if (!removed || run !== this.generation) return;
+    this.highlights = this.highlights.filter((h) => h.id !== highlight.id);
+    this.drawPage(highlight.page ?? 1);
+  }
+
+  async createNoteFromHighlights(): Promise<void> {
+    const file = this.mounted?.file;
+    const source = this.source();
+    if (!file || !source) return;
+    await this.injector.get(HighlightsNoteService).createNote({
+      kind: "pdf",
+      root: source.root,
+      path: source.rel,
+      title: file.title,
+      positions: (highlights) => this.positions(highlights),
+    });
+  }
+
+  /** The place of each highlight in the text of its page, for the order of the note. */
+  private async positions(highlights: readonly Highlight[]): Promise<PagePositions> {
+    const positions = new Map<string, number>();
+    const pages = [...new Set(highlights.map((h) => h.page ?? 0))].filter((p) => p >= 1);
+    for (const page of pages) {
+      const text = await this.pageText(page);
+      if (!text) continue;
+      for (const h of highlights) {
+        if (h.page !== page) continue;
+        const at = positionOnPage(text, anchorOf(h));
+        if (at !== null) positions.set(h.id, at);
+      }
+    }
+    return positions;
+  }
+
+  /** The entries for a selection and a highlight; the comment of the highlight comes first. */
+  private menuFor(selected: boolean, highlight: Highlight | null): HxMenuItem[] {
+    const items: HxMenuItem[] = [];
+    if (selected) {
+      items.push(
+        { label: "Highlight", command: () => void this.highlightSelection(false) },
+        { label: "Highlight with comment", command: () => void this.highlightSelection(true) },
+      );
+    }
+    if (highlight) {
+      if (items.length > 0) items.push({ separator: true });
+      items.push(
+        { label: highlight.comment.trim().slice(0, 200) || "No comment", disabled: true },
+        { label: "Edit comment", command: () => void this.editComment(highlight) },
+        { label: "Remove highlight", command: () => void this.removeOne(highlight) },
+      );
+    }
+    return items;
+  }
+
+  /** The entries for a pointer event on the pages; null (and the menu of the WebView) for none. */
+  private pagesMenu(event: MouseEvent, click: boolean): HxMenuItem[] | null {
+    const mounted = this.mounted;
+    const target = event.target instanceof Node ? event.target : null;
+    if (!mounted || !target || this.pageOf(target) === null) return null;
+    if (!this.pdfs.locate(mounted.file.path)) return null;
+    // The live selection: a right click keeps it, a click into the pages ends it.
+    const range = this.pagesRange();
+    const page = range ? this.pageOf(range.startContainer) : null;
+    const layer = page !== null ? this.pageDiv(page)?.querySelector(".textLayer") : null;
+    const selected =
+      range && page !== null && layer && this.pageOf(range.endContainer) === page
+        ? { page, text: layerText(layer), range }
+        : null;
+    const here = selected && rangeSpan(selected.text, selected.range) ? selected : null;
+    // A click that ends a selection or follows a link is no click on a highlight.
+    if (click && (here || (target instanceof Element && target.closest("a")))) return null;
+    const id = highlightIdAt(mounted.container, event.clientX, event.clientY);
+    const highlight =
+      this.highlights.find((h) => h.id === id) ?? (here ? this.covering(here)[0] : null) ?? null;
+    if (!here && !highlight) return null;
+    return this.menuFor(here !== null, highlight);
+  }
+
+  private showMenuAt(event: MouseEvent, items: HxMenuItem[]): void {
+    this.menuItems.set(items);
+    // The menu reads its model when it opens.
+    this.changes.detectChanges();
+    // showAt returns early while the menu is open: close it first, so it moves to the new point.
+    this.highlightMenu?.hide(false);
+    this.highlightMenu?.showAt(
+      { x: event.clientX, y: event.clientY },
+      this.host.nativeElement.querySelector<HTMLElement>(".viewport"),
+    );
+  }
+
+  /** A right click on a selection or a highlight opens the highlight entries. */
+  protected onContextMenu(event: MouseEvent): void {
+    const items = this.pagesMenu(event, false);
+    if (!items) return;
+    event.preventDefault();
+    this.showMenuAt(event, items);
+  }
+
+  /** A click on a highlight (not one that ends a selection) opens its entries. */
+  protected onClick(event: MouseEvent): void {
+    if (event.button !== 0 || event.defaultPrevented) return;
+    const items = this.pagesMenu(event, true);
+    if (items) this.showMenuAt(event, items);
+  }
+
+  /** The header button: the entries for the current selection. */
+  protected openHighlightMenu(event: Event): void {
+    // The commands say why nothing happens without a selection or a highlight.
+    this.menuItems.set([
+      { label: "Highlight", command: () => void this.highlightSelection(false) },
+      { label: "Highlight with comment", command: () => void this.highlightSelection(true) },
+      { separator: true },
+      { label: "Edit comment", command: () => void this.editHighlightComment() },
+      { label: "Remove highlight", command: () => void this.removeHighlight() },
+      { separator: true },
+      {
+        label: "Create note from highlights",
+        command: () => void this.createNoteFromHighlights(),
+      },
+    ]);
+    this.changes.detectChanges();
+    this.highlightMenu?.toggle(event);
+  }
+
   private async mount(file: PdfFile, container: HTMLDivElement): Promise<void> {
     if (this.mounted?.file === file) return;
     this.unmount();
@@ -309,6 +741,9 @@ export class PdfComponent implements OnDestroy {
         event.preventDefault();
     };
     container.addEventListener("click", stay, { signal: aborted });
+    document.addEventListener("selectionchange", () => this.rememberSelection(), {
+      signal: aborted,
+    });
     container.addEventListener("auxclick", stay, { signal: aborted });
     /** The position shown last: null until the restore has been applied, so nothing is written before. */
     let shown: PdfPosition | null = null;
@@ -316,9 +751,13 @@ export class PdfComponent implements OnDestroy {
       "pagesinit",
       () => {
         this.applyZoom();
-        // The saved position, or the one a tab shown again showed last.
-        const target = file.position ? clampPdfPosition(file.position, viewer.pagesCount) : null;
+        // A passage link wins over the saved position, or the one a tab shown again showed last.
+        const target =
+          file.target === null && file.position
+            ? clampPdfPosition(file.position, viewer.pagesCount)
+            : null;
         if (target) this.show(viewer, container, target);
+        if (file.target) this.showTarget();
         // What the view shows now, which the restore does not write.
         shown =
           this.positionInView(viewer, container, viewer.currentPageNumber) ??
@@ -350,6 +789,10 @@ export class PdfComponent implements OnDestroy {
       ({ scale }: { scale: number }) => file.scale.set(Math.round(scale * 100)),
       { signal: aborted },
     );
+    // A page whose text PDF.js drew (again: a zoom, a scroll back into view) gets its highlights.
+    const drawn = ({ pageNumber }: { pageNumber: number }) => this.drawPage(pageNumber);
+    eventBus.on("textlayerrendered", drawn, { signal: aborted });
+    eventBus.on("pagerendered", drawn, { signal: aborted });
     const counts = ({ matchesCount }: { matchesCount?: FindCounts }) => {
       if (matchesCount) this.findCounts.set({ ...matchesCount });
     };
@@ -373,8 +816,11 @@ export class PdfComponent implements OnDestroy {
       goToDestination: (dest) => {
         linkService.goToDestination(dest).catch(() => undefined);
       },
+      highlights: this.highlightTarget,
+      showTarget: () => this.showTarget(),
     };
     this.mounted = { file, viewer, handle, container, abort, eventBus };
+    void this.loadHighlights(file);
     viewer.setDocument(file.document);
     file.viewer.set(handle);
     this.resizes?.observe(container);
@@ -385,6 +831,10 @@ export class PdfComponent implements OnDestroy {
     const mounted = this.mounted;
     if (!mounted) return;
     this.mounted = null;
+    this.highlights = [];
+    this.highlightsLoaded = false;
+    this.reveal = null;
+    this.lastRange = null;
     this.resizes?.disconnect();
     mounted.abort.abort();
     // The hits go with the viewer; a tab shown again opens with the bar closed.
