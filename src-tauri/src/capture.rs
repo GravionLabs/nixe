@@ -179,6 +179,7 @@ pub fn save(
 pub fn note_names(root: &Path) -> Vec<String> {
     let mut names: Vec<String> = vault::list_vault_files(root)
         .iter()
+        .filter(|p| !crate::index::is_highlight(p))
         .filter_map(|p| p.strip_suffix(".md"))
         .filter_map(|p| p.rsplit('/').next())
         .map(str::to_string)
@@ -412,6 +413,8 @@ mod tests {
         std::fs::write(root.join("a/Zebra.md"), "").unwrap();
         std::fs::write(root.join("apple.md"), "").unwrap();
         std::fs::write(root.join("pic.png"), "").unwrap();
+        std::fs::create_dir_all(root.join(".nixe/highlights/book-1")).unwrap();
+        std::fs::write(root.join(".nixe/highlights/book-1/h1.md"), "").unwrap();
         assert_eq!(note_names(&root), vec!["apple", "Zebra"]);
     }
 
