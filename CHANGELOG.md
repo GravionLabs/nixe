@@ -5,11 +5,44 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.21.0] — 2026-12-02
+
+### Bug Fixes
+- The file watcher loops on its own reads and the tree misses changes (#853) (#854)
+- Folders added to a vault are gone after reopening it (#855) (#857)
+- **links**: Keep a moved collection archive ignored through undo (#847) (#858)
+
+
+### Documentation
+- List .nixe/epub in what a vault commits (#767) (#859)
+- **adr**: Web pages open in the system browser, no web tab (#561) (#861)
+- Zoom, fit to width and themed chrome for the PDF tab (#837) (#868)
+
+
+### Features
+- ADR for the PDF tab: PDF.js, sandbox and storage (#830) (#860)
+- Read a PDF of the vault through the Rust core (#831) (#862)
+- Bundle PDF.js and load it on demand under the app's CSP (#832) (#863)
+- A PDF opens as a tab and scrolls through its pages (#833) (#864)
+- Open a PDF as a tab from the file tree, links and bookmarks (#834) (#865)
+- Find a PDF in the quick switcher (#835) (#866)
+- Page navigation and links in the PDF tab (#836) (#867)
+- Keep the reading position of a PDF in the vault (#838) (#869)
+- Show the outline of a PDF in the outline panel (#840) (#871)
+- Find in a PDF (#839) (#870)
+- Zoom, fit to width and themed chrome for the PDF tab (#837) (#868)
+- **highlights**: Store highlights as one Markdown file each in the vault (#822) (#872)
+
+
 ## [1.20.0] — 2026-12-01
 
 ### Bug Fixes
 - **bases**: YAML conflict stays after a tab switch and the toggle name changes (#848) (#849)
 - **tree**: New folder shows no folder (#844) (#846)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.20.0 [skip ci]
 
 
 ### Features
