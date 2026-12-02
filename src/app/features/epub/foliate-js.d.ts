@@ -91,3 +91,8 @@ declare module "foliate-js/overlayer.js" {
     ) => SVGElement;
   }
 }
+
+declare module "foliate-js/epubcfi.js" {
+  /** Negative when the CFI `a` comes before `b` in the book, positive after it, 0 for the same place. */
+  export function compare(a: string, b: string): number;
+}

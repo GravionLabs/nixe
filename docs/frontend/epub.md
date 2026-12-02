@@ -137,7 +137,9 @@ The same actions are in menus (`HxMenu`, popup; `EpubComponent`):
 - **Header button** *Highlights* (icon button, tooltip and accessible name, `aria-haspopup`, reached
   with Tab and Enter): *Highlight*, *Highlight with comment*, *Edit comment* and *Remove
   highlight* for the current selection, through the commands above, which say why nothing happens
-  without a selection or highlight.
+  without a selection or highlight. After a separator, *Create note from highlights* writes or
+  updates the note of the highlights of the book and opens it
+  ([highlights.md](../highlights.md#note-of-the-highlights), #826).
 - **Otherwise** a right click is the one of the engine. A fixed-layout book and a book outside every
   root have no frame menu (as no highlights).
 

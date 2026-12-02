@@ -828,6 +828,27 @@ fn notes_by_property_matches_scalars_and_list_members() {
     assert!(paths("missing", None).is_empty());
 }
 
+#[test]
+fn notes_by_property_finds_a_highlights_note_by_its_source_key() {
+    let (root, mut conn) = setup("by-property-highlights");
+    write(
+        &root,
+        "Emma highlights.md",
+        "---\ntype: highlights\nhighlights_of: \"Books:Novels/Emma.epub\"\n---\n",
+    );
+    write(
+        &root,
+        "Other.md",
+        "---\nhighlights_of: \"Books:Novels/Persuasion.epub\"\n---\n",
+    );
+    run(&mut conn, &root);
+    let found =
+        read::notes_by_property(&conn, "highlights_of", Some("Books:Novels/Emma.epub")).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].path, "Emma highlights.md");
+    assert_eq!(found[0].value, serde_json::json!("Books:Novels/Emma.epub"));
+}
+
 mod workspace_search {
     use super::*;
     use crate::index::search::{parse_query, search_roots, SearchRoot};

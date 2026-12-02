@@ -11,6 +11,7 @@ function setup(view: TabView | null) {
     highlightSelection: vi.fn(async () => undefined),
     editHighlightComment: vi.fn(async () => undefined),
     removeHighlight: vi.fn(async () => undefined),
+    createNoteFromHighlights: vi.fn(async () => undefined),
   };
   const tab = { view: signal(view), epubReader: reader } as unknown as Tab;
   const commands = epubHighlightCommands({ activeTab: () => tab } as unknown as TabsService);
@@ -19,7 +20,7 @@ function setup(view: TabView | null) {
 }
 
 describe("EPUB highlight commands", () => {
-  it("are the four commands of the issue; only Highlight selection has a shortcut", () => {
+  it("are the commands of #823 and #826; only Highlight selection has a shortcut", () => {
     expect(setup("epub").commands.map((c) => [c.id, c.title, c.shortcut, c.keys, c.group])).toEqual(
       [
         ["highlight-selection", "Highlight selection", "Mod+Shift+H", ["Mod+Shift+H"], "Edit"],
@@ -32,6 +33,13 @@ describe("EPUB highlight commands", () => {
         ],
         ["edit-highlight-comment", "Edit highlight comment", undefined, undefined, "Edit"],
         ["remove-highlight", "Remove highlight", undefined, undefined, "Edit"],
+        [
+          "create-note-from-highlights",
+          "Create note from highlights",
+          undefined,
+          undefined,
+          "Edit",
+        ],
       ],
     );
   });
@@ -39,12 +47,7 @@ describe("EPUB highlight commands", () => {
   it("are available only while a book tab is active", () => {
     for (const view of ["epub", "pdf", null] as const) {
       const available = setup(view).commands.map((c) => c.when!());
-      expect(available).toEqual([
-        view === "epub",
-        view === "epub",
-        view === "epub",
-        view === "epub",
-      ]);
+      expect(available).toEqual(Array<boolean>(5).fill(view === "epub"));
     }
   });
 
@@ -58,5 +61,7 @@ describe("EPUB highlight commands", () => {
     expect(reader.editHighlightComment).toHaveBeenCalled();
     get("remove-highlight").run();
     expect(reader.removeHighlight).toHaveBeenCalled();
+    get("create-note-from-highlights").run();
+    expect(reader.createNoteFromHighlights).toHaveBeenCalled();
   });
 });

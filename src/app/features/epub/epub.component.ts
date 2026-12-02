@@ -42,6 +42,7 @@ import {
 } from "../../core/epub/epub";
 import { EpubService } from "../../core/epub/epub.service";
 import type { Highlight } from "../../core/file/backend";
+import { HighlightsNoteService } from "../../core/highlights/highlights-note.service";
 import { HighlightsService } from "../../core/highlights/highlights.service";
 import type { RootedPath } from "../../core/workspace/reading-root";
 import { clampTocWidth } from "../../core/panel/panel-width";
@@ -99,6 +100,7 @@ export class EpubComponent implements OnDestroy, EpubReaderHandle {
   private readonly tabs = inject(TabsService);
   private readonly commands = inject(CommandRegistry);
   private readonly store = inject(HighlightsService);
+  private readonly notes = inject(HighlightsNoteService);
   private readonly changes = inject(ChangeDetectorRef);
   /** The popup menu of the highlight entries: opened by a right click, a click and the header. */
   // A decorator: the specs run without the compiler transform of signal queries.
@@ -604,6 +606,11 @@ export class EpubComponent implements OnDestroy, EpubReaderHandle {
       { separator: true },
       { label: "Edit comment", command: () => void this.editHighlightComment() },
       { label: "Remove highlight", command: () => void this.removeHighlight() },
+      { separator: true },
+      {
+        label: "Create note from highlights",
+        command: () => void this.createNoteFromHighlights(),
+      },
     ]);
     this.changes.detectChanges();
     this.highlightMenu?.toggle(event);
@@ -687,6 +694,26 @@ export class EpubComponent implements OnDestroy, EpubReaderHandle {
     } catch (err) {
       if (run === this.generation) this.error.set(String(err instanceof Error ? err.message : err));
     }
+  }
+
+  /**
+   * Writes or updates the note with the highlights of the book and opens it (#826). A book outside
+   * every root has no highlights and no note.
+   */
+  async createNoteFromHighlights(): Promise<void> {
+    const book = this.book();
+    const source = this.source;
+    if (!book) return;
+    if (!source) {
+      this.refuse(HIGHLIGHT_MESSAGES.outsideRoots);
+      return;
+    }
+    await this.notes.createNote({
+      kind: "epub",
+      root: source.root,
+      path: source.rel,
+      title: book.title,
+    });
   }
 
   /** Jumps to the passage a link asked for; before the book is shown, `mount` does it. */

@@ -74,6 +74,7 @@ import { bookCss } from "../../core/epub/epub";
 import { EpubService } from "../../core/epub/epub.service";
 import type { Highlight } from "../../core/file/backend";
 import { CommandRegistry } from "../../core/commands/command-registry";
+import { HighlightsNoteService } from "../../core/highlights/highlights-note.service";
 import { HighlightsService } from "../../core/highlights/highlights.service";
 import type { RootedPath } from "../../core/workspace/reading-root";
 import { SettingsService } from "../../core/settings/settings.service";
@@ -126,6 +127,7 @@ describe("EpubComponent", () => {
     askComment: vi.fn<HighlightsService["askComment"]>(),
     inform: vi.fn<HighlightsService["inform"]>(),
   };
+  const highlightsNote = { createNote: vi.fn<HighlightsNoteService["createNote"]>() };
   const flow = signal<EpubFlow>("paginated");
   const dark = signal(false);
   const zoom = signal(100);
@@ -191,6 +193,7 @@ describe("EpubComponent", () => {
     view.resolveCFI.mockReset();
     locate.mockReset().mockReturnValue({ root: "Books", rel: "sample.epub" });
     for (const fn of Object.values(store)) fn.mockReset();
+    highlightsNote.createNote.mockReset().mockResolvedValue(null);
     store.list.mockResolvedValue([]);
   });
 
@@ -214,6 +217,7 @@ describe("EpubComponent", () => {
           useValue: { flow, setFlow, position, savePosition, flushPosition, locate },
         },
         { provide: HighlightsService, useValue: store },
+        { provide: HighlightsNoteService, useValue: highlightsNote },
       ],
     });
     TestBed.overrideComponent(EpubComponent, { set: { styleUrls: [] } });
@@ -1295,6 +1299,35 @@ describe("EpubComponent", () => {
       expect(drawn()).toEqual([]);
     });
 
+    it("writes the note of the highlights from the entry of the header (#826)", async () => {
+      vi.spyOn(HxMenu.prototype, "toggle").mockImplementation(() => undefined);
+      const { el, fixture } = await open();
+      el.querySelector<HTMLButtonElement>(".head button.highlight-menu")!.click();
+      const entry = (fixture.componentInstance as unknown as { menuItems(): HxMenuItem[] })
+        .menuItems()
+        .find((item) => item.label === "Create note from highlights")!;
+
+      entry.command!({} as never);
+      await settle(fixture);
+
+      expect(highlightsNote.createNote).toHaveBeenCalledWith({
+        kind: "epub",
+        root: "Books",
+        path: "sample.epub",
+        title: "Nixe Sample Book",
+      });
+    });
+
+    it("writes no note of the highlights of a book outside every root (#826)", async () => {
+      locate.mockReturnValue(null);
+      const { reader } = await open();
+
+      await reader.createNoteFromHighlights();
+
+      expect(highlightsNote.createNote).not.toHaveBeenCalled();
+      expect(store.inform).toHaveBeenLastCalledWith(HIGHLIGHT_MESSAGES.outsideRoots);
+    });
+
     it("draws nothing when the write fails", async () => {
       const { select } = chapter(1);
       view.getCFI.mockReturnValue(CFI_A);
@@ -1527,6 +1560,8 @@ describe("EpubComponent", () => {
           "-",
           "Edit comment",
           "Remove highlight",
+          "-",
+          "Create note from highlights",
         ]);
         expect(m.toggle).toHaveBeenCalled();
         // Without a selection a command says why nothing happens.
