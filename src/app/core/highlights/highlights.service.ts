@@ -1,6 +1,6 @@
 import { Injectable, signal } from "@angular/core";
 
-import type { Highlight, NewHighlight } from "../file/backend";
+import type { Highlight, HighlightKind, NewHighlight } from "../file/backend";
 import { backend } from "../file/backend";
 
 /** A message for the toast; `undo` is set when the toast offers Undo. */
@@ -69,6 +69,21 @@ export class HighlightsService {
       };
       this.commentRequest.set(request);
     });
+  }
+
+  /**
+   * The highlight of an id with the kind of its source (`epub`, `link` or `pdf`), so every reader
+   * of a passage link (books, saved links, PDFs, search) resolves it here; null when no highlight
+   * has the id. A failure is shown and gives null as well.
+   */
+  async resolve(id: string): Promise<{ kind: HighlightKind; highlight: Highlight } | null> {
+    try {
+      const highlight = await backend.getHighlight(id);
+      return highlight ? { kind: highlight.kind, highlight } : null;
+    } catch (err) {
+      this.fail("Highlight not loaded", err);
+      return null;
+    }
   }
 
   /** The highlights of a source, oldest first; a failure is shown and gives none. */

@@ -35,6 +35,24 @@ describe("HighlightsService", () => {
     expect(service.notice()).toEqual({ text: "Highlights not loaded: disk gone", error: true });
   });
 
+  it("resolves an id to the highlight and the kind of its source (#825)", async () => {
+    const service = new HighlightsService();
+    const get = vi.spyOn(backend, "getHighlight").mockResolvedValue(stored);
+    expect(await service.resolve(stored.id)).toEqual({ kind: "epub", highlight: stored });
+    expect(get).toHaveBeenCalledWith(stored.id);
+
+    get.mockResolvedValue({ ...stored, kind: "pdf" });
+    expect((await service.resolve(stored.id))?.kind).toBe("pdf");
+
+    get.mockResolvedValue(null);
+    expect(await service.resolve(stored.id)).toBeNull();
+    expect(service.notice()).toBeNull();
+
+    get.mockRejectedValue("disk gone");
+    expect(await service.resolve(stored.id)).toBeNull();
+    expect(service.notice()).toEqual({ text: "Highlight not loaded: disk gone", error: true });
+  });
+
   it("adds a highlight; a failed write gives null and a message", async () => {
     const service = new HighlightsService();
     const add = vi.spyOn(backend, "addHighlight").mockResolvedValue(stored);

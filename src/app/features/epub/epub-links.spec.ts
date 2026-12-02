@@ -202,3 +202,72 @@ describe("a link to an .epub in the editor", () => {
     expect(self.failed.emit).toHaveBeenCalledWith("File not found: Books/Gone.epub");
   });
 });
+
+describe("a passage link to an .epub (#825)", () => {
+  const id = "20261202T101500Z-0a1b2c";
+  const proto = EditorComponent.prototype as any;
+  const viewerProto = ViewerComponent.prototype as any;
+
+  it("carries the highlight of a Markdown link, also for a path with spaces (viewer)", async () => {
+    files.add("/v/My Books/Title.epub");
+    const self = stand();
+    await click(self, `My%20Books/Title.epub#highlight=${id}`);
+    expect(self.tabs.openEpub).toHaveBeenCalledWith("/v/My Books/Title.epub", { highlight: id });
+  });
+
+  it("carries the highlight of a wikilink into another root (viewer)", async () => {
+    const self = stand();
+    self.workspaces.resolveLink = vi.fn(async () => "/books/My Title.epub");
+    await viewerProto.openWikilink.call(self, `Books:My Title.epub#highlight=${id}`, false);
+    expect(self.tabs.openEpub).toHaveBeenCalledWith("/books/My Title.epub", { highlight: id });
+  });
+
+  it("carries the highlight of a wikilink into the vault (viewer)", async () => {
+    const self = stand();
+    await viewerProto.openWikilink.call(self, `Title.epub#highlight=${id}`, false);
+    expect(self.tabs.openEpub).toHaveBeenCalledWith("/v/Books/Title.epub", { highlight: id });
+  });
+
+  it("treats other fragments as no highlight (viewer)", async () => {
+    files.add("/v/Books/Title.epub");
+    const self = stand();
+    await click(self, "Books/Title.epub#chapter-1");
+    expect(self.tabs.openEpub).toHaveBeenCalledWith("/v/Books/Title.epub");
+  });
+
+  it("creates no note for a wikilink to a missing book with a highlight (viewer)", async () => {
+    const self = stand();
+    await viewerProto.openWikilink.call(self, `Gone.epub#highlight=${id}`, false);
+    expect(self.ops.createNoteForLink).not.toHaveBeenCalled();
+    expect(self.tabs.openEpub).not.toHaveBeenCalled();
+  });
+
+  it("carries the highlight of a Markdown link and of both wikilinks (editor)", async () => {
+    files.add("/v/My Books/Title.epub");
+    const md = stand({}, EditorComponent);
+    await proto.openLink.call(
+      md,
+      { kind: "link", target: `My%20Books/Title.epub#highlight=${id}` },
+      false,
+    );
+    expect(md.tabs.openEpub).toHaveBeenCalledWith("/v/My Books/Title.epub", { highlight: id });
+
+    const other = stand({}, EditorComponent);
+    other.workspaces.resolveLink = vi.fn(async () => "/books/Title.epub");
+    await proto.openLink.call(
+      other,
+      { kind: "wikilink", target: `Books:Title.epub#highlight=${id}` },
+      false,
+    );
+    expect(other.tabs.openEpub).toHaveBeenCalledWith("/books/Title.epub", { highlight: id });
+
+    const vault = stand({}, EditorComponent);
+    await proto.openLink.call(
+      vault,
+      { kind: "wikilink", target: `Title.epub#highlight=${id}` },
+      false,
+    );
+    expect(vault.tabs.openEpub).toHaveBeenCalledWith("/v/Books/Title.epub", { highlight: id });
+    expect(vault.ops.createNoteForLink).not.toHaveBeenCalled();
+  });
+});

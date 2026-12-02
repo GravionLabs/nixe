@@ -193,8 +193,11 @@ describe("EpubComponent", () => {
     store.list.mockResolvedValue([]);
   });
 
-  async function render(book: EpubBook | null, { active = true } = {}) {
-    const tab = { id: 3, epub: signal(book) } as unknown as Tab;
+  async function render(
+    book: EpubBook | null,
+    { active = true, target = null as string | null } = {},
+  ) {
+    const tab = { id: 3, epub: signal(book), epubTarget: target } as unknown as Tab;
     activeTab.set(active ? tab : otherTab);
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -247,6 +250,30 @@ describe("EpubComponent", () => {
       lastLocation: "epubcfi(/6/4!/4/2)",
       showTextStart: false,
     });
+  });
+
+  it("opens at the passage of a link over the saved position, and saves where it lands (#825)", async () => {
+    position.mockResolvedValue("epubcfi(/6/2)");
+
+    const { el, tab } = await render(await sample(), { target: "epubcfi(/6/8)" });
+
+    expect(view.init).toHaveBeenCalledWith({ lastLocation: "epubcfi(/6/8)", showTextStart: false });
+    expect(tab.epubTarget).toBeNull();
+    el.querySelector("foliate-view")!.dispatchEvent(
+      new CustomEvent("relocate", { detail: { cfi: "epubcfi(/6/8)" } }),
+    );
+    expect(savePosition).toHaveBeenCalledWith("/v/sample.epub", "epubcfi(/6/8)");
+  });
+
+  it("jumps to the passage of a link when the book is open already (#825)", async () => {
+    const { tab } = await render(await sample());
+    expect(view.goTo).not.toHaveBeenCalled();
+
+    tab.epubTarget = "epubcfi(/6/8)";
+    await tab.epubReader!.showTarget();
+
+    expect(view.goTo).toHaveBeenCalledWith("epubcfi(/6/8)");
+    expect(tab.epubTarget).toBeNull();
   });
 
   it("saves the position when the page changes, but not the one it restored", async () => {

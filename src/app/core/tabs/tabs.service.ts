@@ -21,6 +21,7 @@ import { isPdfPath, isRemoteEpubUrl, toSlashes } from "../markdown/paths";
 import type { CompareInput } from "../compare/compare";
 import type { EpubBook, EpubReaderHandle } from "../epub/epub";
 import { EpubService } from "../epub/epub.service";
+import { HighlightsService } from "../highlights/highlights.service";
 import type { PdfFile } from "../pdf/pdf-file";
 import { PdfService } from "../pdf/pdf.service";
 import type { LayoutState, TabState, TabView } from "./layout";
@@ -81,6 +82,11 @@ export interface Tab {
   viewer: ViewerHandle | null;
   /** Set by the EPUB reader while it shows the book of the tab; the highlight commands use it. */
   epubReader: EpubReaderHandle | null;
+  /**
+   * The CFI the reader of this tab opens at, instead of the saved position (#825): set by a
+   * passage link, taken by the reader when it has shown it.
+   */
+  epubTarget: string | null;
   /** 1-based first visible line, kept while the tab is not shown. */
   scrollLine: number | null;
 }
@@ -243,16 +249,24 @@ export class TabsService {
   /**
    * Opens the EPUB book at `path` in a reader tab; the tab that reads it already is focused. The
    * book is read first, so a book that cannot be read opens no tab and the error reaches the caller.
+   * With `highlight` (the id of a passage link, #825) the book opens at that passage, over the saved
+   * position, also when it is open already; an id that no highlight of this book has says so and
+   * opens the book as without it.
    */
-  async openEpub(path: string): Promise<Tab> {
+  async openEpub(path: string, options?: { highlight?: string | null }): Promise<Tab> {
     // A link to a book on the web: the core downloads it once and the tab shows the local file.
     if (isRemoteEpubUrl(path)) path = await backend.downloadEpub(path);
     path = toSlashes(path);
     const find = () =>
       this.allTabs().find((t) => t.view() === "epub" && t.epub()?.path === path) ?? null;
+    const target = options?.highlight ? await this.epubTarget(path, options.highlight) : null;
     const open = (tab: Tab) => {
       const pane = this.panes().find((p) => p.tabs.includes(tab));
       if (pane) this.activate(pane.id, tab.id);
+      if (target) {
+        tab.epubTarget = target;
+        void tab.epubReader?.showTarget();
+      }
       return tab;
     };
     const known = find();
@@ -262,9 +276,25 @@ export class TabsService {
     const again = find();
     if (again) return open(again);
     const tab = this.newTab();
+    tab.epubTarget = target;
     tab.epub.set(book);
     tab.view.set("epub");
     return tab;
+  }
+
+  /** The CFI of the highlight `id` of the book at `path`; null and a message when it has none. */
+  private async epubTarget(path: string, id: string): Promise<string | null> {
+    const store = this.injector.get(HighlightsService);
+    const at = this.injector.get(EpubService).locate(path);
+    const found = await store.resolve(id);
+    const h = found?.highlight;
+    if (found?.kind === "epub" && h?.cfi && at && h.root === at.root && h.path === at.rel) {
+      return h.cfi;
+    }
+    store.inform(
+      found ? "The highlight belongs to another source" : "The highlight no longer exists",
+    );
+    return null;
   }
 
   /**
@@ -915,6 +945,7 @@ export class TabsService {
       baseChoice: signal<BaseChoice>({ view: null, sort: null }),
       viewer: null,
       epubReader: null,
+      epubTarget: null,
       scrollLine: null,
     };
     holder.tab = tab;

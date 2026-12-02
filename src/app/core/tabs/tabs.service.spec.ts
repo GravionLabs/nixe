@@ -12,6 +12,8 @@ const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
+import { HighlightsService } from "../highlights/highlights.service";
+import { WorkspaceService } from "../workspace/workspace.service";
 import { EditorService } from "../editor/editor.service";
 import { PdfFile } from "../pdf/pdf-file";
 import { PdfService } from "../pdf/pdf.service";
@@ -871,6 +873,73 @@ describe("TabsService", () => {
       expect(again).toBe(first);
       expect(tabs.activeTab()).toBe(first);
       expect(tabs.panes()[0].tabs.length).toBe(3);
+    });
+
+    describe("at a highlight (#825)", () => {
+      const id = "20261202T101500Z-0a1b2c";
+      const stored = (over: Record<string, unknown> = {}) => ({
+        id,
+        kind: "epub",
+        root: "v",
+        path: "Books/sample.epub",
+        cfi: "epubcfi(/6/4!/4/2,/1:0,/1:5)",
+        ...over,
+      });
+      const answer = (highlight: unknown) => {
+        const before = invoke.getMockImplementation()!;
+        invoke.mockImplementation(async (cmd: string, args: { path: string }) =>
+          cmd === "highlight_get" ? highlight : before(cmd, args),
+        );
+      };
+      const notice = () => TestBed.inject(HighlightsService).notice()?.text;
+
+      beforeEach(() => TestBed.inject(WorkspaceService).vaultRoot.set("/v"));
+
+      it("hands the anchor of the highlight to a new tab", async () => {
+        answer(stored());
+        const tab = await tabs.openEpub("/v/Books/sample.epub", { highlight: id });
+        expect(invoke).toHaveBeenCalledWith("highlight_get", { id });
+        expect(tab.epubTarget).toBe("epubcfi(/6/4!/4/2,/1:0,/1:5)");
+        expect(notice()).toBeUndefined();
+      });
+
+      it("focuses the open book and jumps to the passage", async () => {
+        answer(stored());
+        const first = await tabs.openEpub("/v/Books/sample.epub");
+        await tabs.openInNewTab("/v/a.md");
+        const showTarget = vi.fn(async () => undefined);
+        first.epubReader = { showTarget } as never;
+        const again = await tabs.openEpub("/v/Books/sample.epub", { highlight: id });
+        expect(again).toBe(first);
+        expect(tabs.activeTab()).toBe(first);
+        expect(first.epubTarget).toBe("epubcfi(/6/4!/4/2,/1:0,/1:5)");
+        expect(showTarget).toHaveBeenCalled();
+      });
+
+      it("opens the book as before and says so for an unknown or removed id", async () => {
+        answer(null);
+        const tab = await tabs.openEpub("/v/Books/sample.epub", { highlight: id });
+        expect(tab.view()).toBe("epub");
+        expect(tab.epubTarget).toBeNull();
+        expect(notice()).toBe("The highlight no longer exists");
+      });
+
+      it("does not jump to a highlight of another book or another kind", async () => {
+        answer(stored({ path: "Books/other.epub" }));
+        expect(
+          (await tabs.openEpub("/v/Books/sample.epub", { highlight: id })).epubTarget,
+        ).toBeNull();
+        expect(notice()).toBe("The highlight belongs to another source");
+        TestBed.inject(HighlightsService).notice.set(null);
+        answer(stored({ kind: "pdf", cfi: null }));
+        await tabs.openEpub("/v/Books/sample.epub", { highlight: id });
+        expect(notice()).toBe("The highlight belongs to another source");
+      });
+
+      it("asks nothing without a highlight", async () => {
+        await tabs.openEpub("/v/Books/sample.epub");
+        expect(invoke).not.toHaveBeenCalledWith("highlight_get", expect.anything());
+      });
     });
 
     it("opens no tab for a book that cannot be read", async () => {
