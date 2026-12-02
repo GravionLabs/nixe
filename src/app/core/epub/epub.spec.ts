@@ -7,6 +7,7 @@ import {
   bookLayout,
   bookTitle,
   keepBackgroundImages,
+  rangesOverlap,
   tocPath,
   tocTree,
   visibleToc,
@@ -229,5 +230,33 @@ describe("keepBackgroundImages", () => {
     const doc = new DOMParser().parseFromString("<p>a</p>", "text/html");
 
     expect(() => keepBackgroundImages(doc)).not.toThrow();
+  });
+});
+
+describe("rangesOverlap", () => {
+  function ranges(): (start: number, end: number) => Range {
+    document.body.innerHTML = "<p>Emma Woodhouse, handsome, clever, and rich</p>";
+    const text = document.body.querySelector("p")!.firstChild!;
+    return (start, end) => {
+      const range = document.createRange();
+      range.setStart(text, start);
+      range.setEnd(text, end);
+      return range;
+    };
+  }
+
+  it("is true for ranges that share text, in either order and nested", () => {
+    const at = ranges();
+    expect(rangesOverlap(at(0, 10), at(5, 20))).toBe(true);
+    expect(rangesOverlap(at(5, 20), at(0, 10))).toBe(true);
+    expect(rangesOverlap(at(6, 8), at(0, 20))).toBe(true);
+    expect(rangesOverlap(at(0, 20), at(6, 8))).toBe(true);
+  });
+
+  it("is false for ranges that only touch or lie apart", () => {
+    const at = ranges();
+    expect(rangesOverlap(at(0, 5), at(5, 10))).toBe(false);
+    expect(rangesOverlap(at(5, 10), at(0, 5))).toBe(false);
+    expect(rangesOverlap(at(0, 4), at(10, 20))).toBe(false);
   });
 });

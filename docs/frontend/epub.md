@@ -9,7 +9,7 @@ A book opens as a tab with the view `epub` (ADR [0009](../adr/0009-epub-reader-f
 | `core/epub/epub.service.ts` | `load(path)` reads the bytes with the Rust command `read_epub` (vault or open roots only) and parses them with foliate-js `makeBook`. It also keeps the reading mode (`paginated` or `scrolled`) in `localStorage` and the reading position (see below). |
 | `core/epub/epub.ts` | The book type, the title of a book and the table of contents as a tree (`tocTree`, `visibleToc`, `tocPath`). |
 | `TabsService.openEpub(path)` | Reads the book first (a book that cannot be read opens no tab), then opens a tab with the view `epub`; the tab that shows the book already is focused. The tab title is the book title. The tab is not stored with the layout. |
-| `features/epub/` | `EpubComponent`: the header (see below), the table of contents, the `<foliate-view>`, the turn zones and the progress line. |
+| `features/epub/` | `EpubComponent`: the header (see below), the table of contents, the `<foliate-view>`, the turn zones, the progress line and the highlights (see below). |
 
 ## Header
 
@@ -116,6 +116,16 @@ Specs: `core/epub/epub.spec.ts`, `features/epub/epub.component.spec.ts` and `e2e
 - A seek bar to jump to a position does not exist.
 - Specs: `features/epub/epub.component.spec.ts`, `e2e/epub.e2e.ts`.
 
+## Highlights
+
+A selected passage is highlighted with *Highlight selection* (`Mod+Shift+H`) or *Highlight
+selection with comment*, and *Edit highlight comment* and *Remove highlight* act on the highlight
+that the selection overlaps (#823). The commands are in the palette only while a book tab is active;
+they run on the reader of that tab (`Tab.epubReader`, set by `EpubComponent`). Highlights are stored
+in `.nixe/highlights/` of the vault and drawn over the text in `--nixe-highlight-color`; a
+fixed-layout book and a book outside every root get none. The behavior, the messages and the
+invariants are in [highlights.md](../highlights.md#in-the-epub-reader).
+
 ## Keys
 
 Page down, Arrow right, Arrow down and Space turn to the next page; Page up, Arrow left, Arrow up and Shift+Space turn back. In scrolled mode foliate-js scrolls and moves on to the next chapter at the end. The keys work with the focus anywhere in the reader tab (the book, the table of contents, the header). Space on a button or a link activates it, and keys with Ctrl, Alt or Meta or typed into a field are left alone.
@@ -125,7 +135,7 @@ Page down, Arrow right, Arrow down and Space turn to the next page; Page up, Arr
 - when the book has opened, when its tab becomes the active one and after a jump from the table of contents;
 - when a chapter frame takes it (a click into the text). WebKit delivers no events to a frame without `allow-scripts` (see below), so the focus must not stay there. The component sees this as a `blur` of the app window with the focus on the `<foliate-view>`, or, at a further click in WebKit, as a `blur` of `.reader` with no focused element. A text selection in the book stays.
 
-The listener on the document of each chapter frame stays for engines that deliver its events (Chromium, WebView2).
+The listener on the document of each chapter frame stays for engines that deliver its events (Chromium, WebView2). The keys of a frame do not reach the shortcuts of the page, so a key bound to a command (`CommandRegistry.findByKey`, e.g. `Mod+Shift+H`) runs that command there; the other keys turn the page as above. In WebKit the focus is on the reader, whose keys reach the shortcuts of the page.
 
 `e2e/epub.e2e.ts` presses the keys without focusing anything first, in Chromium and in the `webkit` project. Playwright's WebKit is not the WebKitGTK of the app: after a change to the focus handling, check by hand in `pnpm tauri dev` on Linux: open a book and press Arrow right; click into the text and press Arrow left; double click a word (it stays selected) and press Arrow right.
 

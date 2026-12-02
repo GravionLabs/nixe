@@ -79,6 +79,43 @@ is skipped by `list` and read as none by `get`; it never fails `list`. Fix or de
 
 The demo build answers the commands from memory (`src/demo/nixe/highlights.ts`).
 
+## In the EPUB reader
+
+A book tab highlights a passage (#823). Four commands of the group *Edit*, in the palette only while
+a book tab is active (`core/highlights/epub-highlight.commands.ts`):
+
+| Command | Shortcut | What it does |
+|---|---|---|
+| *Highlight selection* | `Mod+Shift+H` | stores the selected passage without a comment and draws it |
+| *Highlight selection with comment* | none | asks for the comment first; Cancel writes nothing |
+| *Edit highlight comment* | none | opens the comment of the highlight that the selection overlaps |
+| *Remove highlight* | none | deletes the highlight that the selection overlaps; the toast offers Undo, which stores it again with a new id |
+
+- **Selection:** read from the frames of the book when the command runs (`renderer.getContents()`,
+  `doc.getSelection()`), so no event of the sandboxed frame is needed (WebKit bug 218086). The
+  anchor is `view.getCFI(index, range)`, the quote the text of the range. *Edit* and *Remove* take
+  the oldest stored highlight whose range shares text with the selection; a range that only touches
+  it does not count.
+- **Nothing is written** without a selection (a caret is none), in a fixed-layout book (foliate-js
+  has no overlay there) and in a book outside every root (a downloaded book has no root-relative
+  key); a message says why. *Edit* and *Remove* without an overlapped highlight say so.
+- **Drawing:** foliate-js annotations (`addAnnotation`, `deleteAnnotation`). Each section that is
+  laid out fires `create-overlay`; the reader adds the highlights of that section again, so they
+  show after reopening, paging, a chapter change and a restyle, in paged and scrolled mode.
+  `draw-annotation` paints them with `Overlayer.highlight` in `--nixe-highlight-color`
+  ([theming.md](theming.md)).
+- **Invariants:** only stored highlights are drawn: a failed write shows a message and draws
+  nothing; a removal undraws only after the file is gone. The highlights load with the reading
+  position when the book opens; a load that ends after the tab switched to another book is dropped.
+- **Shared parts:** `core/highlights/highlights.service.ts` (`HighlightsService`) wraps the store
+  with its failures as messages and opens the comment dialog
+  (`features/highlights/highlight-comment-dialog.component.ts`, `askComment`); it knows no source
+  kind, so saved links and PDFs reuse both.
+
+Specs: `features/epub/epub.component.spec.ts`, `core/highlights/*.spec.ts`,
+`features/highlights/highlight-comment-dialog.component.spec.ts` and `e2e/epub.e2e.ts` (highlight
+with the shortcut, reopen, remove).
+
 ## Passage link
 
 A note links to a highlight by the link to its source with the fragment `#highlight=<id>`:

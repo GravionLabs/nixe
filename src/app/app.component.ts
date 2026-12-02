@@ -41,6 +41,8 @@ import { ExportService } from "./core/export/export.service";
 import type { ExportFormat } from "./core/export/export-core";
 import { DocumentService } from "./core/file/document.service";
 import { BookmarksService } from "./core/bookmarks/bookmarks.service";
+import { epubHighlightCommands } from "./core/highlights/epub-highlight.commands";
+import { HighlightsService } from "./core/highlights/highlights.service";
 import { IndexService } from "./core/index/index.service";
 import { AutoSyncService } from "./core/git/auto-sync.service";
 import { CloneService } from "./core/git/clone.service";
@@ -103,6 +105,7 @@ import { ScriptTriggersService } from "./core/scripts/script-triggers.service";
 import { ScriptOfferedDialogComponent } from "./features/scripts/script-offered-dialog.component";
 import { ScriptInputsDialogComponent } from "./features/scripts/script-inputs-dialog.component";
 import { ScriptNameDialogComponent } from "./features/scripts/script-name-dialog.component";
+import { HighlightCommentDialogComponent } from "./features/highlights/highlight-comment-dialog.component";
 import { ScriptsListComponent } from "./features/scripts/scripts-list.component";
 import { ScriptResultComponent } from "./features/scripts/script-result.component";
 import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dialog.component";
@@ -144,6 +147,7 @@ import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dial
     RootChoiceComponent,
     ScriptInputsDialogComponent,
     ScriptNameDialogComponent,
+    HighlightCommentDialogComponent,
     ScriptResultComponent,
     ScriptsListComponent,
     ScriptTrustDialogComponent,
@@ -183,6 +187,7 @@ export class AppComponent {
   protected readonly composer = inject(ComposerService);
   private readonly daily = inject(DailyService);
   private readonly bookmarks = inject(BookmarksService);
+  protected readonly highlights = inject(HighlightsService);
   private readonly vaultUndo = inject(VaultUndoService);
   private readonly commands = inject(CommandRegistry);
   protected readonly palette = inject(PaletteService);
@@ -310,6 +315,24 @@ export class AppComponent {
       untracked(() => {
         this.showToast(notice);
         this.bookmarks.notice.set(null);
+      });
+    });
+
+    effect(() => {
+      const notice = this.highlights.notice();
+      if (notice === null) return;
+      untracked(() => {
+        if (notice.error) this.showError(notice.text);
+        else if (notice.undo) {
+          const undo = notice.undo;
+          this.messages.add({
+            severity: "info",
+            summary: notice.text,
+            life: 8000,
+            action: { label: "Undo", run: undo },
+          });
+        } else this.showToast(notice.text);
+        this.highlights.notice.set(null);
       });
     });
 
@@ -1086,6 +1109,7 @@ export class AppComponent {
         run: () => this.settings.cycleTheme(),
       },
       ...zoomCommands(this.settings, this.tabs),
+      ...epubHighlightCommands(this.tabs),
     ];
     for (const command of commands) this.commands.register(command);
   }

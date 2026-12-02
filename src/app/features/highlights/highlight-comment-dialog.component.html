@@ -1,0 +1,35 @@
+<hx-dialog
+  [visible]="true"
+  (hidden)="cancel()"
+  [header]="request()?.header ?? ''"
+  position="top"
+  size="md"
+>
+  <form id="highlight-comment-form" (submit)="submit($event)">
+    <hx-field label="Comment">
+      <textarea
+        hx-input
+        class="comment"
+        rows="5"
+        name="comment"
+        [value]="comment()"
+        (input)="comment.set($any($event.target).value)"
+        (keydown.control.enter)="submit($event)"
+        (keydown.meta.enter)="submit($event)"
+      ></textarea>
+    </hx-field>
+  </form>
+
+  <button
+    hxDialogFooter
+    hx-button
+    type="button"
+    class="cancel"
+    variant="text"
+    severity="secondary"
+    (click)="cancel()"
+  >
+    Cancel
+  </button>
+  <button hxDialogFooter hx-button type="submit" form="highlight-comment-form">Save</button>
+</hx-dialog>

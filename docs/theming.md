@@ -46,6 +46,7 @@ Set them on `:root`:
 | `--nixe-accent` | `var(--h-primary-500)` | Accent color. The setting *Accent color* sets it and the `--h-primary-400` to `--h-primary-700` shades. |
 | `--nixe-link-color` | `var(--nixe-accent)` | Links in the note. |
 | `--nixe-selection-background` | accent at 30% | Selected text. |
+| `--nixe-highlight-color` | amber 400 (`--h-amber-400`) | A highlight in a book, drawn at 30 % opacity over the text ([highlights.md](highlights.md)). |
 | `--nixe-callout-radius` | `var(--nixe-radius)` | Corners of callouts. |
 | `--nixe-added-color` | `#2da44e` | Added lines and files in history. |
 | `--nixe-removed-color` | `#cf222e` | Removed lines and files in history. |
