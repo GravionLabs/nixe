@@ -19,7 +19,13 @@ import { ChangesService } from "../../core/git/changes.service";
 import { NewLinkService } from "../../core/links/new-link.service";
 import { GitService } from "../../core/git/git.service";
 import { SettingsService } from "../../core/settings/settings.service";
-import { basename, isBasePath, isEpubPath } from "../../core/markdown/paths";
+import {
+  basename,
+  isBasePath,
+  isEpubPath,
+  isPdfPath,
+  isReaderPath,
+} from "../../core/markdown/paths";
 import { TabsService } from "../../core/tabs/tabs.service";
 import type { FocusKey } from "../../core/workspace/tree-nav";
 import {
@@ -130,7 +136,22 @@ export class SidebarComponent {
         : []),
       ...(node?.dirPath ? this.roleItems(node) : []),
       ...(node && this.isExtraRoot(node)
-        ? [{ label: "Rename root", command: () => this.beginRenameRoot(node.dirPath) }]
+        ? [
+            { label: "Rename root", command: () => this.beginRenameRoot(node.dirPath) },
+            {
+              label: "Remove folder from workspace",
+              command: () =>
+                void this.attempt(() => this.workspaces.removeFolder(node.dirPath ?? "")),
+            },
+          ]
+        : []),
+      ...(!node || this.isExtraRoot(node)
+        ? [
+            {
+              label: "Add folder to workspace…",
+              command: () => void this.attempt(() => this.workspaces.addFolderWithDialog()),
+            },
+          ]
         : []),
       ...(node
         ? [
@@ -299,6 +320,8 @@ export class SidebarComponent {
     try {
       if (node.filePath && isEpubPath(node.filePath)) {
         await this.tabs.openEpub(node.filePath);
+      } else if (node.filePath && isPdfPath(node.filePath)) {
+        await this.tabs.openPdf(node.filePath);
       } else if (node.filePath && isBasePath(node.filePath)) {
         this.tabs.openBase(node.filePath);
       } else if (node.filePath) {
@@ -316,8 +339,8 @@ export class SidebarComponent {
   /** A double click on a note keeps it in a tab of its own. */
   protected async pin(node: TreeNode, event: MouseEvent): Promise<void> {
     if (!node.filePath || event.altKey || event.shiftKey || event.metaKey || event.ctrlKey) return;
-    // A book or a base has no preview tab: the click that opened it has done it already.
-    if (isEpubPath(node.filePath) || isBasePath(node.filePath)) return;
+    // A book, a PDF or a base has no preview tab: the click that opened it has done it already.
+    if (isReaderPath(node.filePath) || isBasePath(node.filePath)) return;
     try {
       await this.tabs.openPinned(node.filePath);
     } catch (err) {
@@ -511,6 +534,10 @@ export class SidebarComponent {
     } catch (err) {
       this.failed.emit(String(err));
     }
+  }
+
+  protected reload(): Promise<void> {
+    return this.attempt(() => this.workspace.reloadTree());
   }
 
   protected newNote(node: TreeNode | null = null): Promise<void> {

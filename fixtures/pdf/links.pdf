@@ -1,0 +1,162 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /Dests 6 0 R /OpenAction 7 0 R
+   /Names << /JavaScript << /Names [(init) 7 0 R] >> /EmbeddedFiles << /Names [(note.txt) 41 0 R] >> >>
+   /AcroForm << /Fields [30 0 R] /DA (/F1 12 Tf 0 g) /DR << /Font << /F1 5 0 R >> >> >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >>
+   /Contents 8 0 R /Annots [10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 16 0 R 17 0 R 18 0 R 19 0 R 20 0 R 30 0 R 40 0 R] >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >>
+   /Contents 9 0 R >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /chapter2 [4 0 R /XYZ 0 792 null] >>
+endobj
+7 0 obj
+<< /S /JavaScript /JS (this.pageNum = 1;) >>
+endobj
+8 0 obj
+<<  /Length 688 >>
+stream
+BT /F1 24 Tf 72 730 Td (Links) Tj ET
+BT /F1 12 Tf 72 690 Td (Internal link to page 2) Tj ET
+BT /F1 12 Tf 72 662 Td (Named destination chapter2) Tj ET
+BT /F1 12 Tf 72 634 Td (Web link https) Tj ET
+BT /F1 12 Tf 72 606 Td (Web link http) Tj ET
+BT /F1 12 Tf 72 578 Td (Mail link) Tj ET
+BT /F1 12 Tf 72 550 Td (FTP link) Tj ET
+BT /F1 12 Tf 72 522 Td (Telephone link) Tj ET
+BT /F1 12 Tf 72 494 Td (File link) Tj ET
+BT /F1 12 Tf 72 466 Td (JavaScript URI) Tj ET
+BT /F1 12 Tf 72 438 Td (Launch action) Tj ET
+BT /F1 12 Tf 72 410 Td (JavaScript action) Tj ET
+BT /F1 12 Tf 72 382 Td (Form field) Tj ET
+BT /F1 12 Tf 72 354 Td (Attachment) Tj ET
+BT /F1 12 Tf 72 326 Td (https://example.net/text) Tj ET
+endstream
+endobj
+9 0 obj
+<<  /Length 105 >>
+stream
+BT /F1 24 Tf 72 720 Td (Chapter 2) Tj ET
+BT /F1 12 Tf 72 690 Td (The second page of the links PDF.) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Annot /Subtype /Link /Rect [68 686 300 704] /Border [0 0 0] /Dest [4 0 R /XYZ 0 792 null] >>
+endobj
+11 0 obj
+<< /Type /Annot /Subtype /Link /Rect [68 658 300 676] /Border [0 0 0] /Dest /chapter2 >>
+endobj
+12 0 obj
+<< /Type /Annot /Subtype /Link /Rect [68 630 300 648] /Border [0 0 0] /A << /S /URI /URI (https://example.com/paper) >> >>
+endobj
+13 0 obj
+<< /Type /Annot /Subtype /Link /Rect [68 602 300 620] /Border [0 0 0] /A << /S /URI /URI (http://example.org/) >> >>
+endobj
+14 0 obj
+<< /Type /Annot /Subtype /Link /Rect [68 574 300 592] /Border [0 0 0] /A << /S /URI /URI (mailto:author@example.com) >> >>
+endobj
+15 0 obj
+<< /Type /Annot /Subtype /Link /Rect [68 546 300 564] /Border [0 0 0] /A << /S /URI /URI (ftp://example.com/file.txt) >> >>
+endobj
+16 0 obj
+<< /Type /Annot /Subtype /Link /Rect [68 518 300 536] /Border [0 0 0] /A << /S /URI /URI (tel:+41000000000) >> >>
+endobj
+17 0 obj
+<< /Type /Annot /Subtype /Link /Rect [68 490 300 508] /Border [0 0 0] /A << /S /URI /URI (file:///etc/hosts) >> >>
+endobj
+18 0 obj
+<< /Type /Annot /Subtype /Link /Rect [68 462 300 480] /Border [0 0 0] /A << /S /URI /URI (javascript:alert(1)) >> >>
+endobj
+19 0 obj
+<< /Type /Annot /Subtype /Link /Rect [68 434 300 452] /Border [0 0 0] /A << /S /Launch /F (calc.exe) >> >>
+endobj
+20 0 obj
+<< /Type /Annot /Subtype /Link /Rect [68 406 300 424] /Border [0 0 0] /A << /S /JavaScript /JS (this.pageNum = 1;) >> >>
+endobj
+30 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Fill me) /F 4 /P 3 0 R
+   /Rect [160 376 360 396] /DA (/F1 12 Tf 0 g) /AP << /N 31 0 R >>
+   /AA << /K << /S /JavaScript /JS (this.pageNum = 1;) >> /Fo << /S /JavaScript /JS (this.pageNum = 1;) >> >> >>
+endobj
+31 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 200 20] /Resources << /Font << /F1 5 0 R >> >> /Length 61 >>
+stream
+0.9 g 0 0 200 20 re f BT /F1 12 Tf 0 g 4 6 Td (Fill me) Tj ET
+endstream
+endobj
+40 0 obj
+<< /Type /Annot /Subtype /FileAttachment /Rect [160 350 178 368]
+   /Name /Paperclip /Contents (note.txt) /FS 41 0 R /F 4 >>
+endobj
+41 0 obj
+<< /Type /Filespec /F (note.txt) /UF (note.txt) /EF << /F 42 0 R >> >>
+endobj
+42 0 obj
+<< /Type /EmbeddedFile /Length 34 >>
+stream
+A file attached to the links PDF.
+
+endstream
+endobj
+xref
+0 43
+0000000000 65535 f 
+0000000015 00000 n 
+0000000287 00000 n 
+0000000350 00000 n 
+0000000580 00000 n 
+0000000709 00000 n 
+0000000806 00000 n 
+0000000861 00000 n 
+0000000921 00000 n 
+0000001661 00000 n 
+0000001818 00000 n 
+0000001937 00000 n 
+0000002042 00000 n 
+0000002181 00000 n 
+0000002314 00000 n 
+0000002453 00000 n 
+0000002593 00000 n 
+0000002723 00000 n 
+0000002854 00000 n 
+0000002987 00000 n 
+0000003110 00000 n 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000003247 00000 n 
+0000003521 00000 n 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000003721 00000 n 
+0000003862 00000 n 
+0000003949 00000 n 
+trailer
+<< /Size 43 /Root 1 0 R /Info << /Title (Nixe Links PDF) >> >>
+startxref
+4054
+%%EOF

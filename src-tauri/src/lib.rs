@@ -4,8 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
-use notify_debouncer_mini::{new_debouncer, DebounceEventResult, Debouncer};
+use notify::RecursiveMode;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 mod appearance;
@@ -62,6 +61,7 @@ mod git;
 mod gitclone;
 mod gitprovider;
 mod gitsync;
+mod highlights;
 mod index;
 mod links;
 mod logging;
@@ -75,11 +75,13 @@ mod menu;
 mod native_host;
 #[cfg(any(debug_assertions, mobile))]
 mod notes;
+mod pdf;
 #[cfg(desktop)]
 mod pdf_print;
 mod piped;
 mod reading;
 mod review;
+mod rooted;
 #[cfg(desktop)]
 mod scripts;
 mod settings;
@@ -90,6 +92,7 @@ mod terminal;
 mod test_dir;
 mod tree;
 mod vault;
+mod watcher;
 pub mod workspace;
 mod write;
 
@@ -113,9 +116,9 @@ struct AppState {
     pending_export: Mutex<Option<cli_export::ExportRequest>>,
     /// The process runs only for a `nixe export` into a file: `finish_export` ends it.
     headless_export: std::sync::atomic::AtomicBool,
-    watcher: Mutex<Option<Debouncer<RecommendedWatcher>>>,
+    watcher: Mutex<Option<watcher::Watch>>,
     /// Watches the further roots of the workspace so the file tree follows the disk (#568).
-    roots_watcher: Mutex<Option<Debouncer<RecommendedWatcher>>>,
+    roots_watcher: Mutex<Option<watcher::Watch>>,
     /// Vault root last returned by `find_vault_root`; notes below it may be written.
     vault_root: Mutex<Option<PathBuf>>,
     /// Note last passed to `watch_file` (the open one); it and its siblings may be written.
@@ -350,6 +353,23 @@ fn read_epub(
     epub::read_epub(&allowed, Path::new(&path)).map(tauri::ipc::Response::new)
 }
 
+/// The bytes of a `.pdf` document for the PDF tab (#831). Only a PDF in the vault or in one of
+/// the `roots` of the open workspace is returned, up to `pdf::MAX_BYTES`. Read off the main
+/// thread: a PDF can be large.
+#[tauri::command]
+async fn read_pdf(
+    state: State<'_, AppState>,
+    path: String,
+    roots: Vec<String>,
+) -> Result<tauri::ipc::Response, String> {
+    let mut allowed: Vec<PathBuf> = roots.into_iter().map(PathBuf::from).collect();
+    allowed.extend(state.vault_root.lock().unwrap().clone());
+    tauri::async_runtime::spawn_blocking(move || pdf::read_pdf(&allowed, Path::new(&path)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(tauri::ipc::Response::new)
+}
+
 /// `books/` of the app data directory: the downloaded EPUB books, never inside a vault (#491).
 fn books_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
@@ -374,7 +394,7 @@ async fn download_epub(app: AppHandle, url: String) -> Result<String, String> {
 /// there is none, the file is damaged or no vault is open.
 #[tauri::command]
 fn read_epub_position(state: State<'_, AppState>, key: String) -> Option<String> {
-    reading::read_position(&vault_root_of(&state).ok()?, &key)
+    reading::read_position(&vault_root_of(&state).ok()?, reading::Kind::Epub, &key)
 }
 
 /// Saves the reading position of an EPUB book in `.nixe/epub/` of the open vault.
@@ -384,7 +404,73 @@ fn write_epub_position(
     key: String,
     content: String,
 ) -> Result<(), String> {
-    reading::write_position(&vault_root_of(&state)?, &key, &content)
+    reading::write_position(&vault_root_of(&state)?, reading::Kind::Epub, &key, &content)
+}
+
+/// The saved reading position (JSON text) of a PDF in the open vault (#838); `None` when there is
+/// none, the file is damaged or no vault is open.
+#[tauri::command]
+fn read_pdf_position(state: State<'_, AppState>, key: String) -> Option<String> {
+    reading::read_position(&vault_root_of(&state).ok()?, reading::Kind::Pdf, &key)
+}
+
+/// Saves the reading position of a PDF in `.nixe/pdf/` of the open vault.
+#[tauri::command]
+fn write_pdf_position(
+    state: State<'_, AppState>,
+    key: String,
+    content: String,
+) -> Result<(), String> {
+    reading::write_position(&vault_root_of(&state)?, reading::Kind::Pdf, &key, &content)
+}
+
+/// Adds a highlight of a book, a saved link or a PDF to `.nixe/highlights/` of the open vault (#822)
+/// and returns it with its id.
+#[tauri::command]
+fn highlight_add(
+    state: State<'_, AppState>,
+    highlight: highlights::NewHighlight,
+) -> Result<highlights::Highlight, String> {
+    highlights::add(&vault_root_of(&state)?, highlight)
+}
+
+/// The highlights of the source `root`/`path`, oldest first; with `url` also the link highlights
+/// stored under another path with that URL. Empty when no vault is open.
+#[tauri::command]
+fn highlight_list(
+    state: State<'_, AppState>,
+    root: String,
+    path: String,
+    url: Option<String>,
+) -> Vec<highlights::Highlight> {
+    vault_root_of(&state)
+        .map(|v| highlights::list(&v, &root, &path, url.as_deref()))
+        .unwrap_or_default()
+}
+
+/// The highlight `id`; `None` when there is none or its file is damaged.
+#[tauri::command]
+fn highlight_get(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Option<highlights::Highlight>, String> {
+    highlights::get(&vault_root_of(&state)?, &id)
+}
+
+/// Replaces the comment of the highlight `id` and returns the highlight.
+#[tauri::command]
+fn highlight_set_comment(
+    state: State<'_, AppState>,
+    id: String,
+    comment: String,
+) -> Result<highlights::Highlight, String> {
+    highlights::set_comment(&vault_root_of(&state)?, &id, &comment)
+}
+
+/// Deletes the file of the highlight `id`.
+#[tauri::command]
+fn highlight_remove(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    highlights::remove(&vault_root_of(&state)?, &id)
 }
 
 #[tauri::command]
@@ -768,40 +854,12 @@ fn rename_path(
 ) -> Result<Vec<vault::relink::Change>, String> {
     let root = vault_root_of(&state)?;
     let fallback = identity_of(name, email);
-    let (rel_from, rel_to) = (
-        vault::ops::display(&root, Path::new(&from)),
-        vault::ops::display(&root, Path::new(&to)),
-    );
-    let kind = vault::ops::rename_kind(&rel_from, &rel_to);
-    vault::ops::commit_around(
+    vault::ops::rename(
         &root,
-        kind,
+        Path::new(&from),
+        Path::new(&to),
         fallback.as_ref(),
-        || {
-            // The roles of `.nixe/config.json` follow in the same operation, so the commit (and
-            // its undo) holds both.
-            let changes = vault::relink::rename_with_links(
-                &root,
-                Path::new(&from),
-                Path::new(&to),
-                |targets| index.referrers(targets),
-            )?;
-            if let Err(e) = vault::config::rename_roles(&root, &rel_from, &rel_to) {
-                return Err(format!(
-                    "renamed, but the folder roles could not follow: {e}"
-                ));
-            }
-            Ok(changes)
-        },
-        |changes| {
-            (
-                kind,
-                format!(
-                    "{kind}: {rel_from} -> {rel_to}{}",
-                    vault::ops::links_suffix(changes.len())
-                ),
-            )
-        },
+        |targets| index.referrers(targets),
     )
 }
 
@@ -1196,6 +1254,25 @@ fn write_vault_bookmarks(state: State<'_, AppState>, content: String) -> Result<
     bookmarks::write_vault(&vault_root_of(&state)?, &content)
 }
 
+/// The folders added to the open vault (`.nixe/workspace.json`); `None` when it stores none.
+#[tauri::command]
+fn read_vault_workspace(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<workspace::Workspace>, String> {
+    let locations = workspace::Locations::from_app(&app);
+    workspace::load_vault(&vault_root_of(&state)?, &locations)
+}
+
+/// Stores the folders of `workspace` in `.nixe/workspace.json` of the open vault.
+#[tauri::command]
+fn write_vault_workspace(
+    state: State<'_, AppState>,
+    workspace: workspace::Workspace,
+) -> Result<(), String> {
+    workspace::save_vault(&vault_root_of(&state)?, &workspace)
+}
+
 /// The bookmarks file of the app data directory; `None` when there is none yet.
 #[tauri::command]
 fn read_app_bookmarks(app: AppHandle) -> Result<Option<String>, String> {
@@ -1464,22 +1541,20 @@ fn watch_roots(
     }
     let roots: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
     let watched = roots.clone();
-    let mut debouncer = new_debouncer(
+    // A root that is gone is skipped; the others still watch.
+    let existing: Vec<PathBuf> = roots.iter().filter(|r| r.exists()).cloned().collect();
+    let watch = watcher::watch(
+        &existing,
+        RecursiveMode::Recursive,
         Duration::from_millis(250),
-        move |res: DebounceEventResult| {
-            if let Ok(events) = res {
-                if events.iter().any(|e| shows_in_tree(&watched, &e.path)) {
-                    let _ = app.emit(ROOTS_CHANGED_EVENT, ());
-                }
+        move |changed| {
+            if changed.iter().any(|p| shows_in_tree(&watched, p)) {
+                let _ = app.emit(ROOTS_CHANGED_EVENT, ());
             }
         },
     )
     .map_err(|e| e.to_string())?;
-    for root in &roots {
-        // A root that is gone is skipped; the others still watch.
-        let _ = debouncer.watcher().watch(root, RecursiveMode::Recursive);
-    }
-    *state.roots_watcher.lock().unwrap() = Some(debouncer);
+    *state.roots_watcher.lock().unwrap() = Some(watch);
     Ok(())
 }
 
@@ -1494,30 +1569,25 @@ fn watch_file(app: AppHandle, state: State<'_, AppState>, path: String) -> Resul
         .to_path_buf();
     let file_name = target.file_name().map(|n| n.to_os_string());
 
-    let mut debouncer = new_debouncer(
+    let watch = watcher::watch(
+        &[dir],
+        RecursiveMode::NonRecursive,
         Duration::from_millis(250),
-        move |res: DebounceEventResult| {
-            if let Ok(events) = res {
-                if events
-                    .iter()
-                    .any(|e| e.path.file_name().map(|n| n.to_os_string()) == file_name)
-                {
-                    let _ = app.emit(FILE_CHANGED_EVENT, &path);
-                }
+        move |paths| {
+            if paths
+                .iter()
+                .any(|p| p.file_name().map(|n| n.to_os_string()) == file_name)
+            {
+                let _ = app.emit(FILE_CHANGED_EVENT, &path);
             }
         },
     )
     .map_err(|e| e.to_string())?;
 
-    debouncer
-        .watcher()
-        .watch(&dir, RecursiveMode::NonRecursive)
-        .map_err(|e| e.to_string())?;
-
     *state.open_file.lock().unwrap() = dunce::canonicalize(&target).ok();
 
-    // Replacing the old debouncer drops (and stops) the previous watch.
-    *state.watcher.lock().unwrap() = Some(debouncer);
+    // Replacing the old watch drops (and stops) it.
+    *state.watcher.lock().unwrap() = Some(watch);
     Ok(())
 }
 
@@ -1729,9 +1799,17 @@ pub fn run() {
         read_bundled_data_uri,
         read_text_file,
         read_epub,
+        read_pdf,
         download_epub,
         read_epub_position,
         write_epub_position,
+        read_pdf_position,
+        write_pdf_position,
+        highlight_add,
+        highlight_list,
+        highlight_get,
+        highlight_set_comment,
+        highlight_remove,
         write_text_file,
         replace_text_file,
         create_file,
@@ -1771,6 +1849,8 @@ pub fn run() {
         workspace_resolve_links,
         read_folds,
         write_folds,
+        read_vault_workspace,
+        write_vault_workspace,
         read_vault_bookmarks,
         write_vault_bookmarks,
         read_app_bookmarks,
@@ -1920,9 +2000,17 @@ pub fn run() {
         read_bundled_data_uri,
         read_text_file,
         read_epub,
+        read_pdf,
         download_epub,
         read_epub_position,
         write_epub_position,
+        read_pdf_position,
+        write_pdf_position,
+        highlight_add,
+        highlight_list,
+        highlight_get,
+        highlight_set_comment,
+        highlight_remove,
         write_text_file,
         replace_text_file,
         create_file,
@@ -1958,6 +2046,8 @@ pub fn run() {
         workspace_resolve_links,
         read_folds,
         write_folds,
+        read_vault_workspace,
+        write_vault_workspace,
         read_vault_bookmarks,
         write_vault_bookmarks,
         read_app_bookmarks,

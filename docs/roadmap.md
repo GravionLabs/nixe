@@ -68,6 +68,8 @@ editor did not wait for it.
 | M008 | Forms and controls on the helix-ui primitives, before their texts are marked for translation | #665 |
 | M009 | German UI through i18n, error codes from the Rust core, the native menu | #315 |
 | M010 | iOS MVP: mobile layout, native Swift plugins, sync on open and close; the inbox for photos and scans | #54, #591 |
+| M010.1 | PDF files open as a tab with a reading position (PDF.js) | #752 |
+| M010.2 | Highlights in books, PDFs and saved pages become quotes in a note | #753 |
 | M011 | Agent scripts on the open note and on new files ([ADR 0011](adr/0011-agent-scripts-in-nixe.md)) | #295 |
 | M012 | Bases editor, further views and the rest of Obsidian's Bases | #640 |
 | M013 | Plugin system, shaped like Obsidian's with partial compatibility | #57 |
@@ -77,7 +79,8 @@ blockers are done; the PBIs of a Feature are created with the planner when its m
 
 ## Later or never
 
-- **Without a milestone:** web pages as a tab (#461), sign-in to GitHub without a hand-made token (#352, its device flow #354 is in M010).
+- **Without a milestone:** sign-in to GitHub without a hand-made token (#352, its device flow #354 is in M010).
+- **Not planned:** web pages as a tab (#461): links open in the system browser ([ADR 0014](adr/0014-web-pages-open-in-the-system-browser-no-web-tab.md)).
 - **Later or never:** graph view, canvas, a Claude API client in the app (AI changes come
   through Git branches, #90).
 

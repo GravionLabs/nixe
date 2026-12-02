@@ -705,6 +705,12 @@ export const backend = {
   readEpub: async (path: string, roots: string[]) =>
     new Uint8Array(await invoke<ArrayBuffer | number[]>("read_epub", { path, roots })),
   /**
+   * The bytes of a `.pdf` document (#831). The Rust side returns it only from the vault or from
+   * one of `roots`, the roots of the open workspace, and refuses a PDF over 200 MB.
+   */
+  readPdf: async (path: string, roots: string[]) =>
+    new Uint8Array(await invoke<ArrayBuffer | number[]>("read_pdf", { path, roots })),
+  /**
    * Downloads the EPUB book at an `https` URL into `books/` of the app data directory (outside
    * every vault) and returns its path; a book downloaded before is reused (#491).
    */
@@ -714,6 +720,26 @@ export const backend = {
   /** Saves the reading position of a book in `.nixe/epub/` of the vault. */
   writeEpubPosition: (key: string, content: string) =>
     invoke<void>("write_epub_position", { key, content }),
+  /** The saved reading position (JSON text) of a PDF in `.nixe/pdf/` of the vault; null when there is none (#838). */
+  readPdfPosition: (key: string) => invoke<string | null>("read_pdf_position", { key }),
+  /** Saves the reading position of a PDF in `.nixe/pdf/` of the vault. */
+  writePdfPosition: (key: string, content: string) =>
+    invoke<void>("write_pdf_position", { key, content }),
+  /** Adds a highlight to `.nixe/highlights/` of the vault and returns it with its id (#822). */
+  addHighlight: (highlight: NewHighlight) => invoke<Highlight>("highlight_add", { highlight }),
+  /**
+   * The highlights of a source (root name and path relative to it), oldest first; with `url` also
+   * the highlights of a link note that was moved. Damaged files are skipped.
+   */
+  listHighlights: (root: string, path: string, url: string | null = null) =>
+    invoke<Highlight[]>("highlight_list", { root, path, url }),
+  /** The highlight `id`; null when there is none or its file is damaged. */
+  getHighlight: (id: string) => invoke<Highlight | null>("highlight_get", { id }),
+  /** Replaces the comment of a highlight and returns the highlight. */
+  setHighlightComment: (id: string, comment: string) =>
+    invoke<Highlight>("highlight_set_comment", { id, comment }),
+  /** Deletes the file of a highlight. */
+  removeHighlight: (id: string) => invoke<void>("highlight_remove", { id }),
   /** Atomic write; the Rust side only accepts the open note or a note inside the vault. */
   writeTextFile: (path: string, content: string) =>
     invoke<void>("write_text_file", { path, content }),
@@ -891,6 +917,10 @@ export const backend = {
   /** The sub folders of `path`, relative to it, without the hidden ones; empty without the folder. */
   listFolders: (path: string) => invoke<string[]>("list_folders", { path }),
   listVaultFiles: (root: string) => invoke<string[]>("list_vault_files", { root }),
+  /** The folders stored in `.nixe/workspace.json` of the open vault; null when it stores none. */
+  readVaultWorkspace: () => invoke<Workspace | null>("read_vault_workspace"),
+  writeVaultWorkspace: (workspace: Workspace) =>
+    invoke<void>("write_vault_workspace", { workspace }),
   /** The names of the saved workspaces (app data directory, never the folders). */
   workspaceList: () => invoke<string[]>("workspace_list"),
   workspaceLoad: (name: string) => invoke<Workspace>("workspace_load", { name }),
@@ -1141,6 +1171,43 @@ export interface ExportNoteReport {
   /** The written PDF; null when the note failed. */
   written: string | null;
   error: string | null;
+}
+
+/** The source kinds a highlight marks (`highlights.rs`, docs/highlights.md). */
+export type HighlightKind = "epub" | "link" | "pdf";
+/**
+ * A highlight to add: the source, the anchor of its kind (`cfi` for `epub`; `url`, `prefix`,
+ * `suffix` for `link`; `page`, `prefix`, `suffix` for `pdf`), the quote and the comment.
+ */
+export interface NewHighlight {
+  kind: HighlightKind;
+  /** The root name of the source. */
+  root: string;
+  /** The path of the source relative to its root. */
+  path: string;
+  cfi?: string | null;
+  url?: string | null;
+  /** 1-based. */
+  page?: number | null;
+  prefix?: string | null;
+  suffix?: string | null;
+  quote: string;
+  comment?: string;
+}
+/** A stored highlight; `id` is `<UTC YYYYMMDDTHHMMSSZ>-<6 hex>`, `created` ISO 8601 with offset. */
+export interface Highlight {
+  id: string;
+  kind: HighlightKind;
+  root: string;
+  path: string;
+  created: string;
+  cfi: string | null;
+  url: string | null;
+  page: number | null;
+  prefix: string | null;
+  suffix: string | null;
+  quote: string;
+  comment: string;
 }
 
 export const OPEN_FILE_EVENT = "open-file-requested";

@@ -71,6 +71,7 @@ describe("SidebarComponent tree", () => {
     sort: signal(TREE_SORTS[0]),
     setSort: vi.fn(),
     toggleShowAll: vi.fn(async () => {}),
+    reloadTree: vi.fn(async () => {}),
   };
   const gitStatus = signal<{
     changes: { path: string; kind: string; untracked?: boolean }[];
@@ -94,12 +95,15 @@ describe("SidebarComponent tree", () => {
     current: signal<object | null>(null),
     rootName: vi.fn((path: string) => (path === "/v" ? "Own" : path.split("/").pop())),
     renameRoot: vi.fn(async () => {}),
+    addFolderWithDialog: vi.fn(async () => {}),
+    removeFolder: vi.fn(async () => {}),
   };
   const tabs = {
     openInNewTab: vi.fn(),
     openPreview: vi.fn(),
     openPinned: vi.fn(),
     openEpub: vi.fn(),
+    openPdf: vi.fn(),
     openBase: vi.fn(),
   };
   const doc = { path: signal<string | null>(null), open: vi.fn() };
@@ -231,6 +235,24 @@ describe("SidebarComponent tree", () => {
     sidebar.failed.subscribe(failed);
     tabs.openEpub.mockRejectedValueOnce(new Error("gone"));
     await sidebar.select(book, new MouseEvent("click"));
+    expect(failed).toHaveBeenCalledWith("Error: gone");
+  });
+
+  it("opens a .pdf in the PDF tab, also with Alt, and a double click adds nothing", async () => {
+    const pdf = node("Paper.PDF", "file");
+    await sidebar.select(pdf, new MouseEvent("click"));
+    await sidebar.select(pdf, new MouseEvent("click", { altKey: true }));
+    await sidebar.pin(pdf, new MouseEvent("dblclick"));
+    expect(tabs.openPdf).toHaveBeenCalledTimes(2);
+    expect(tabs.openPdf).toHaveBeenCalledWith("/v/Paper.PDF");
+    expect(tabs.openPreview).not.toHaveBeenCalled();
+    expect(tabs.openInNewTab).not.toHaveBeenCalled();
+    expect(tabs.openPinned).not.toHaveBeenCalled();
+
+    const failed = vi.fn();
+    sidebar.failed.subscribe(failed);
+    tabs.openPdf.mockRejectedValueOnce(new Error("gone"));
+    await sidebar.select(pdf, new MouseEvent("click"));
     expect(failed).toHaveBeenCalledWith("Error: gone");
   });
 
@@ -426,6 +448,21 @@ describe("SidebarComponent tree", () => {
       vi.useRealTimers();
     }
   });
+  describe("reload button", () => {
+    it("reads the tree again", async () => {
+      await sidebar["reload"]();
+      expect(workspace.reloadTree).toHaveBeenCalledOnce();
+    });
+
+    it("reports a failure", async () => {
+      workspace.reloadTree.mockRejectedValueOnce(new Error("gone"));
+      const failed = vi.fn();
+      sidebar.failed.subscribe(failed);
+      await sidebar["reload"]();
+      expect(failed).toHaveBeenCalledWith("Error: gone");
+    });
+  });
+
   describe("root names (#497)", () => {
     const input = (value: string) => ({ value }) as HTMLInputElement;
 
@@ -477,6 +514,23 @@ describe("SidebarComponent tree", () => {
       const items = sidebar.menuItems() as { label?: string; badge?: string }[];
       expect(items.find((i) => i.label === "New note")?.badge).toBe("Ctrl+N");
       expect(items.find((i) => i.label === "New folder")?.badge).toBe("Ctrl+Shift+N");
+    });
+
+    it("adds a folder from the empty area and removes a further root (#855)", () => {
+      const run = (label: string) =>
+        sidebar
+          .menuItems()
+          .find((i: { label?: string }) => i.label === label)
+          .command();
+      sidebar.menu.set({ node: null });
+      run("Add folder to workspace…");
+      expect(workspaces.addFolderWithDialog).toHaveBeenCalledOnce();
+      const further = node("books", "dir", 0);
+      workspace.extraRoots.set([further]);
+      sidebar.menu.set({ node: further });
+      expect(labels(sidebar.menuItems())).toContain("Add folder to workspace…");
+      run("Remove folder from workspace");
+      expect(workspaces.removeFolder).toHaveBeenCalledWith(further.dirPath);
     });
 
     it("offers the folder and file entries of the node the menu opened on", () => {
@@ -539,6 +593,7 @@ describe("SidebarComponent tree", () => {
         "New note",
         "New folder",
         "New base",
+        "Add folder to workspace…",
         sidebar.revealLabel,
         "Show all files",
       ]);

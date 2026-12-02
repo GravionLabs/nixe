@@ -5,6 +5,7 @@ import { Component, inject } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { NgComponentOutlet } from "@angular/common";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import type { Mock } from "vitest";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -12,8 +13,11 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import { EditorService } from "../editor/editor.service";
+import { PdfFile } from "../pdf/pdf-file";
+import { PdfService } from "../pdf/pdf.service";
 import { DocumentService } from "../file/document.service";
 import { SettingsService } from "../settings/settings.service";
+import { MAX_TABS } from "./layout";
 import { ACTIVE_TAB_PROVIDERS, TabsService } from "./tabs.service";
 
 const FILES: Record<string, string> = { "/v/a.md": "# A", "/v/b.md": "# B", "/v/c.md": "# C" };
@@ -880,6 +884,202 @@ describe("TabsService", () => {
       await tabs.openEpub("/v/Books/sample.epub");
 
       expect(tabs.snapshot().panes[0].tabs[0].view).toBeNull();
+    });
+  });
+  describe("openPdf", () => {
+    /** A stand-in for PDF.js: a document that counts how often it is destroyed. */
+    const fakeDocument = () => {
+      const destroy = vi.fn(async () => undefined);
+      return { numPages: 3, destroy, loadingTask: { destroy } };
+    };
+    type FakeDocument = ReturnType<typeof fakeDocument>;
+    let pdfs: {
+      tabSupported: boolean;
+      load: Mock<(path: string) => Promise<PdfFile>>;
+      openWithSystem: Mock<(path: string) => Promise<void>>;
+    };
+    /** True when the tab let go of the document and the document was destroyed exactly once. */
+    const destroyed = (tab: { pdf(): PdfFile | null }, doc: FakeDocument) =>
+      tab.pdf() === null && doc.destroy.mock.calls.length === 1;
+
+    beforeEach(() => {
+      pdfs = {
+        tabSupported: true,
+        load: vi.fn(async (path: string): Promise<PdfFile> => {
+          if (!/\.pdf$/i.test(path)) throw new Error("This file is not a valid PDF: bad");
+          return new PdfFile(path, fakeDocument() as never);
+        }),
+        openWithSystem: vi.fn(async (_path: string) => undefined),
+      };
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [...ACTIVE_TAB_PROVIDERS, { provide: PdfService, useValue: pdfs }],
+      });
+      tabs = TestBed.inject(TabsService);
+    });
+
+    const documentOf = (tab: { pdf(): PdfFile | null }) =>
+      tab.pdf()!.document as unknown as FakeDocument;
+
+    it("opens a tab with the view pdf; the title is the file name", async () => {
+      const tab = (await tabs.openPdf("C:\\v\\Papers\\doc.pdf"))!;
+
+      expect(tab.view()).toBe("pdf");
+      expect(tab.pdf()?.path).toBe("C:/v/Papers/doc.pdf");
+      expect(tab.pdf()?.title).toBe("doc.pdf");
+      expect(tabs.activeTab()).toBe(tab);
+      expect(tabs.showWorkspace()).toBe(true);
+    });
+
+    it("loads the document before the tab is created", async () => {
+      let release!: () => void;
+      pdfs.load.mockImplementationOnce(
+        (path: string) =>
+          new Promise<PdfFile>((resolve) => {
+            release = () => resolve(new PdfFile(path, fakeDocument() as never));
+          }),
+      );
+      const opening = tabs.openPdf("/v/doc.pdf");
+      await Promise.resolve();
+      expect(tabs.panes()[0].tabs.length).toBe(1);
+
+      release();
+      await opening;
+      expect(tabs.panes()[0].tabs.length).toBe(2);
+    });
+
+    it("opens no tab for a PDF that cannot be read and gives the error", async () => {
+      await expect(tabs.openPdf("/v/broken.txt")).rejects.toThrow("not a valid PDF");
+
+      expect(tabs.panes()[0].tabs.length).toBe(1);
+      expect(tabs.activeTab().view()).toBeNull();
+    });
+
+    it("focuses the tab that shows the PDF already", async () => {
+      const first = (await tabs.openPdf("/v/doc.pdf"))!;
+      await tabs.openInNewTab("/v/a.md");
+
+      const again = await tabs.openPdf("/v/doc.pdf");
+
+      expect(again).toBe(first);
+      expect(tabs.activeTab()).toBe(first);
+      expect(tabs.panes()[0].tabs.length).toBe(3);
+      expect(pdfs.load).toHaveBeenCalledTimes(1);
+    });
+
+    it("opens one tab when the same PDF is opened twice before the first load ends", async () => {
+      const [a, b] = await Promise.all([tabs.openPdf("/v/doc.pdf"), tabs.openPdf("/v/doc.pdf")]);
+
+      expect(a).toBe(b);
+      expect(pdfs.load).toHaveBeenCalledTimes(1);
+      expect(tabs.panes()[0].tabs.filter((t) => t.view() === "pdf").length).toBe(1);
+    });
+
+    it.each([
+      ["openPreview", true],
+      ["openPreview", false],
+      ["openInNewTab", true],
+      ["openPinned", true],
+      ["openPinned", false],
+    ] as const)("%s opens a PDF in the PDF tab (previews: %s)", async (method, previews) => {
+      TestBed.inject(SettingsService).previewTabs.set(previews);
+
+      await tabs[method]("C:\\v\\Doc.PDF", { line: 3 });
+      await tabs[method]("C:/v/Doc.PDF");
+
+      expect(tabs.activeTab().view()).toBe("pdf");
+      expect(tabs.activeTab().pdf()?.path).toBe("C:/v/Doc.PDF");
+      expect(tabs.activeTab().doc.path()).toBeNull();
+      expect(tabs.panes()[0].tabs.length).toBe(2);
+      expect(pdfs.load).toHaveBeenCalledTimes(1);
+    });
+
+    it("openPreview hands a PDF to the system app on a mobile system, without a tab", async () => {
+      pdfs.tabSupported = false;
+
+      await tabs.openPreview("/v/doc.pdf");
+
+      expect(pdfs.openWithSystem).toHaveBeenCalledWith("/v/doc.pdf");
+      expect(tabs.panes()[0].tabs.length).toBe(1);
+    });
+
+    it("destroys the document once when the tab closes", async () => {
+      const tab = (await tabs.openPdf("/v/doc.pdf"))!;
+      const doc = documentOf(tab);
+
+      tabs.closeTab(tabs.panes()[0].id, tab.id);
+      TestBed.tick();
+      TestBed.tick();
+
+      expect(destroyed(tab, doc)).toBe(true);
+    });
+
+    it("destroys the document when the tab goes with close others, close all or a reset", async () => {
+      const a = (await tabs.openPdf("/v/a.pdf"))!;
+      const docA = documentOf(a);
+      const b = (await tabs.openPdf("/v/b.pdf"))!;
+      const docB = documentOf(b);
+      await tabs.openInNewTab("/v/a.md");
+
+      tabs.closeOthers();
+      TestBed.tick();
+      expect(destroyed(a, docA)).toBe(true);
+      expect(destroyed(b, docB)).toBe(true);
+
+      const c = (await tabs.openPdf("/v/c.pdf"))!;
+      const docC = documentOf(c);
+      tabs.reset();
+      TestBed.tick();
+      expect(destroyed(c, docC)).toBe(true);
+    });
+
+    it("destroys the document when a note opens in the tab", async () => {
+      const tab = (await tabs.openPdf("/v/doc.pdf"))!;
+      const doc = documentOf(tab);
+
+      tab.view.set(null);
+      TestBed.tick();
+
+      expect(destroyed(tab, doc)).toBe(true);
+      expect(tabs.panes()[0].tabs).toContain(tab);
+    });
+
+    it("keeps the document while the tab is only hidden", async () => {
+      const tab = (await tabs.openPdf("/v/doc.pdf"))!;
+      await tabs.openInNewTab("/v/a.md");
+      TestBed.tick();
+
+      expect(tab.pdf()).not.toBeNull();
+      expect(documentOf(tab).destroy).not.toHaveBeenCalled();
+    });
+
+    it("destroys a loaded document that finds no room for a tab", async () => {
+      for (let i = tabs.panes()[0].tabs.length; i < MAX_TABS; i++) tabs.newTab();
+      const doc = fakeDocument();
+      pdfs.load.mockResolvedValueOnce(new PdfFile("/v/doc.pdf", doc as never));
+
+      await expect(tabs.openPdf("/v/doc.pdf")).rejects.toThrow(/At most/);
+
+      expect(doc.destroy).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not store the PDF tab with the layout", async () => {
+      await tabs.openPdf("/v/doc.pdf");
+
+      // The empty first tab and the PDF tab: neither has a view or a path that is stored.
+      const stored = tabs.snapshot().panes[0].tabs;
+      expect(stored.map((t) => t.view)).toEqual([null, null]);
+      expect(stored.map((t) => t.path)).toEqual([null, null]);
+    });
+
+    it("hands the file to the system opener where there is no PDF tab", async () => {
+      pdfs.tabSupported = false;
+
+      expect(await tabs.openPdf("/v/doc.pdf")).toBeNull();
+
+      expect(pdfs.openWithSystem).toHaveBeenCalledWith("/v/doc.pdf");
+      expect(pdfs.load).not.toHaveBeenCalled();
+      expect(tabs.panes()[0].tabs.length).toBe(1);
     });
   });
 });

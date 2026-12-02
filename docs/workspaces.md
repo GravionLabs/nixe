@@ -1,16 +1,24 @@
 # Workspaces
 
-A workspace shows several folders ("roots") in one window. **Add folder to workspace…** (palette)
-adds a root below the open folder; **Save workspace** stores the list under a name, and each saved
-workspace is a palette command **Open workspace: _name_**.
+A workspace shows several folders ("roots") in one window. **Add folder to workspace…** (palette, or
+the context menu of the file tree on its empty area and on a further root) adds a root below the open
+folder; **Remove folder from workspace** in the context menu of a further root takes it out, the
+folder stays. **Save workspace** stores the list under a name, and each saved workspace is a palette
+command **Open workspace: _name_**.
 
 - **Kind per root.** The backend detects it: `obsidian` (has `.obsidian/`; a subfolder of a vault is
   added as the vault), `wiki` (an Azure DevOps wiki: `.order` or `.attachments/`), else `folder`.
 - **Own links and index per root.** A root's wikilinks resolve against that root's own files, so two
   roots can both have a `Todo.md`. The vault index is one SQLite file per root path.
-- **Saved in the app data directory** as `workspaces/<name>.json`; nothing is written into the
-  folders, and forgetting a workspace leaves them. A saved root whose folder is gone is skipped on
-  opening.
+- **Stored in the vault.** Adding, removing and renaming a root writes `.nixe/workspace.json` of the
+  open folder, and opening that folder shows the roots again. The open folder is stored as `.`, a
+  root with a location variable as its template, any other root as its absolute path (which only
+  this device resolves). Without further roots and without an own name for the first root there is
+  no file. A file that cannot be read (a merge conflict) is reported and left as it is. A change of
+  the file while the vault is open shows on the next opening.
+- **Saved under a name in the app data directory** as `workspaces/<name>.json`; forgetting a
+  workspace leaves its folders. Nothing is written into the added folders. A stored root whose
+  folder is gone is skipped on opening.
 
 ## Location variables
 
@@ -95,7 +103,8 @@ the operator `root:name` (`root:"two words"`; case-insensitive) keeps the notes 
 the panel and in the switcher alike. Opening the workspace scans the further roots into their
 own indexes in the background (`workspace_index`); the search reads all indexes
 (`search_workspace`, `workspace_notes`) and ranks the hits of all roots together by FTS rank, at
-most 50. Ten roots with 5000 notes in total answer in well under 150 ms
+most 50. The quick switcher also lists the PDFs of every root, from its file list
+([PDF tab](frontend/pdf.md#quick-switcher)). Ten roots with 5000 notes in total answer in well under 150 ms
 (`ten_roots_with_5000_notes_answer_within_150_ms`). A further root is scanned once when the
 workspace opens; its later changes are picked up on the next opening (no file watcher on further
 roots).

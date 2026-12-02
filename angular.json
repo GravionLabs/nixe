@@ -45,13 +45,41 @@
             "browser": "src/main.ts",
             "tsConfig": "tsconfig.app.json",
             "inlineStyleLanguage": "css",
+            "assets": [
+              {
+                "glob": "pdf.worker.min.mjs",
+                "input": "node_modules/pdfjs-dist/legacy/build",
+                "output": "pdfjs"
+              },
+              {
+                "glob": "**/*",
+                "input": "node_modules/pdfjs-dist/cmaps",
+                "output": "pdfjs/cmaps"
+              },
+              {
+                "glob": "**/*",
+                "input": "node_modules/pdfjs-dist/standard_fonts",
+                "output": "pdfjs/standard_fonts"
+              },
+              {
+                "glob": "{*_nowasm_fallback.js,LICENSE_*JBIG2,LICENSE_*OPENJPEG}",
+                "input": "node_modules/pdfjs-dist/wasm",
+                "output": "pdfjs/wasm"
+              },
+              {
+                "glob": "annotation-*.svg",
+                "input": "node_modules/pdfjs-dist/legacy/web/images",
+                "output": "pdfjs/images"
+              }
+            ],
             "styles": [
               "node_modules/@gravionlabs/helix-ui/tokens.css",
               "node_modules/@gravionlabs/helix-ui/styles.css",
               "node_modules/@gravionlabs/helix-desktop/styles.css",
               "node_modules/katex/dist/katex.min.css",
               "node_modules/@xterm/xterm/css/xterm.css",
-              "src/styles.scss"
+              "src/styles.scss",
+              { "input": "src/pdf-viewer.css", "bundleName": "pdf-viewer", "inject": false }
             ],
             "stylePreprocessorOptions": {
               "includePaths": ["node_modules"]

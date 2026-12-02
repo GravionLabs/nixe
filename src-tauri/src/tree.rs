@@ -6,8 +6,9 @@ use globset::{Glob, GlobSet, GlobSetBuilder};
 use serde::Serialize;
 
 const MARKDOWN_EXTENSIONS: &[&str] = &["md", "markdown", "mdown", "mkd", "mdx"];
-/// Books the reader opens (ADR 0009); they are listed next to the notes.
-const BOOK_EXTENSIONS: &[&str] = &["epub"];
+/// Books the reader opens (ADR 0009) and PDFs the PDF tab opens (ADR 0013); they are listed next
+/// to the notes.
+const BOOK_EXTENSIONS: &[&str] = &["epub", "pdf"];
 /// Bases (tables of the notes), listed next to the notes.
 const BASE_EXTENSIONS: &[&str] = &["base"];
 const SKIPPED_DIRS: &[&str] = &["node_modules", "target"];
@@ -53,7 +54,7 @@ fn is_base(path: &Path) -> bool {
         .is_some_and(|e| BASE_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
 }
 
-/// A file the tree shows: a note, a book or a base.
+/// A file the tree shows: a note, a book, a PDF or a base.
 fn is_listed(path: &Path) -> bool {
     is_markdown(path) || is_book(path) || is_base(path)
 }
@@ -109,7 +110,7 @@ fn shows_dir(dir: &Path, hidden: &GlobSet, budget: &mut usize) -> bool {
     !left_out
 }
 
-/// Folders, markdown files, `.epub` books and `.base` files of `dir`.
+/// Folders, markdown files, `.epub` books, `.pdf` files and `.base` files of `dir`.
 ///
 /// Unless `show_all` is set, files whose name matches a glob of `hidden` are left out, and so are
 /// folders whose files are all left out (unlisted types or hidden names). A folder without any file
@@ -313,6 +314,21 @@ mod tests {
             .map(|e| e.name)
             .collect();
         assert_eq!(inner, ["Novel.EPUB"]);
+    }
+
+    #[test]
+    fn lists_pdfs_in_any_case_and_folders_that_hold_only_pdfs() {
+        let root = TestDir::new("nixe-tree-pdf-");
+        fs::create_dir_all(root.join("Papers/Sub")).unwrap();
+        fs::write(root.join("Papers/Sub/Study.PDF"), "").unwrap();
+        fs::write(root.join("Manual.pdf"), "").unwrap();
+        fs::write(root.join(".hidden.pdf"), "").unwrap();
+        assert_eq!(filtered(&root, &[], false), ["Papers", "Manual.pdf"]);
+        assert_eq!(filtered(&root.join("Papers"), &[], false), ["Sub"]);
+        assert_eq!(
+            filtered(&root.join("Papers/Sub"), &[], false),
+            ["Study.PDF"]
+        );
     }
 
     #[test]

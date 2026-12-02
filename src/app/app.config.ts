@@ -32,12 +32,13 @@ export const appConfig: ApplicationConfig = {
     // The open note is saved before an update is installed; the app version is provided in `main.ts`.
     { provide: HX_UPDATE_BEFORE_INSTALL, useFactory: saveBeforeInstall },
     // The demo build and `ng serve` (never the release build) offer the e2e tests and the
-    // screenshots a way to open a book without a link.
+    // screenshots a way to open a book or a PDF without a link.
     provideAppInitializer(() => {
       if (!isDevMode()) return;
       const tabs = inject(TabsService);
       (window as unknown as { __nixeDev?: object }).__nixeDev = {
         openEpub: (path: string) => tabs.openEpub(path).then(() => undefined),
+        openPdf: (path: string) => tabs.openPdf(path).then(() => undefined),
       };
     }),
     ...ACTIVE_TAB_PROVIDERS,

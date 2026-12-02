@@ -1,6 +1,8 @@
 // The answers of the scripted fake backend (#405) for a vault with one note: the commands the app
 // calls while it starts, opens the vault and the note, and saves it. Every other command fails the
 // test by name (`window.__demoFailures`), so a test lists what it needs and nothing more.
+import { DEMO_PDF } from "../src/demo/nixe/pdf";
+
 const VAULT = "/fake/Notes";
 export const FAKE_NOTE = `${VAULT}/Home.md`;
 export const FAKE_TEXT = "# Home\n\nA note of the fake vault.\n";
@@ -17,7 +19,13 @@ export const FAKE_VAULT: Record<string, unknown> = {
   read_app_bookmarks: null,
   read_folds: null,
   read_epub_position: null,
+  // The sample PDF of the fixtures for any path (#831), like the demo build.
+  read_pdf: DEMO_PDF,
   write_epub_position: null,
+  read_pdf_position: null,
+  write_pdf_position: null,
+  read_vault_workspace: null,
+  write_vault_workspace: null,
   read_vault_bookmarks: null,
   write_vault_bookmarks: null,
   appearance_dir: "/fake/config",

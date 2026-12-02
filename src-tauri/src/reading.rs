@@ -1,7 +1,8 @@
-//! The reading position of an EPUB book (#489): one small JSON file per book in `.nixe/epub/` of
-//! the vault, so it travels with git; nothing is written next to the book. The frontend names the
-//! book by `key` (the root name and the relative path) and sends the JSON text; this module maps
-//! the key to a file name and keeps a damaged file from ever reaching the reader.
+//! The reading position of an EPUB book (#489) or a PDF (#838): one small JSON file per document in
+//! `.nixe/epub/` or `.nixe/pdf/` of the vault ([`Kind`]), so it travels with git; nothing is written
+//! next to the document. The frontend names the document by `key` (the root name and the relative
+//! path) and sends the JSON text; this module maps the key to a file name and keeps a damaged file
+//! from ever reaching the reader.
 
 use std::fs;
 use std::io::Write;
@@ -10,13 +11,29 @@ use std::path::{Path, PathBuf};
 /// Upper bound of one file; a position is a few hundred bytes.
 const MAX_BYTES: usize = 64 * 1024;
 
-/// The folder of the files inside the vault.
-fn folder(vault: &Path) -> PathBuf {
-    vault.join(".nixe").join("epub")
+/// The kind of document, which names the folder of its positions in `.nixe/`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Epub,
+    Pdf,
+}
+
+impl Kind {
+    fn dir(self) -> &'static str {
+        match self {
+            Kind::Epub => "epub",
+            Kind::Pdf => "pdf",
+        }
+    }
+}
+
+/// The folder of the files of `kind` inside the vault.
+fn folder(vault: &Path, kind: Kind) -> PathBuf {
+    vault.join(".nixe").join(kind.dir())
 }
 
 /// 64-bit FNV-1a: stable across platforms and releases, so the same book always finds its file.
-fn fnv1a(text: &str) -> u64 {
+pub(crate) fn fnv1a(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, b| {
         (hash ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
     })
@@ -25,6 +42,12 @@ fn fnv1a(text: &str) -> u64 {
 /// `<readable part>-<hash>.json`: the readable part is only for a person who looks into the folder,
 /// the hash makes the name unique. Never contains a path separator.
 fn file_name(key: &str) -> String {
+    format!("{}.json", stem(key))
+}
+
+/// `<readable part>-<hash>` of `key`, the file name without its extension; also the folder name of
+/// the highlights of a source (`highlights.rs`). Never contains a path separator.
+pub(crate) fn stem(key: &str) -> String {
     let readable: String = key
         .rsplit(['/', '\\', ':'])
         .next()
@@ -41,29 +64,29 @@ fn file_name(key: &str) -> String {
         .collect::<String>()
         .trim_start_matches('.')
         .to_string();
-    format!("{readable}-{:016x}.json", fnv1a(key))
+    format!("{readable}-{:016x}", fnv1a(key))
 }
 
-fn file_of(vault: &Path, key: &str) -> Result<PathBuf, String> {
+fn file_of(vault: &Path, kind: Kind, key: &str) -> Result<PathBuf, String> {
     if key.trim().is_empty() {
         return Err("no book".into());
     }
-    Ok(folder(vault).join(file_name(key)))
+    Ok(folder(vault, kind).join(file_name(key)))
 }
 
-/// The saved position of the book `key`. A missing, unreadable or damaged file (no JSON object) is
-/// no position: `None`, no error.
-pub fn read_position(vault: &Path, key: &str) -> Option<String> {
-    let text = fs::read_to_string(file_of(vault, key).ok()?).ok()?;
+/// The saved position of the document `key` of `kind`. A missing, unreadable or damaged file (no
+/// JSON object) is no position: `None`, no error.
+pub fn read_position(vault: &Path, kind: Kind, key: &str) -> Option<String> {
+    let text = fs::read_to_string(file_of(vault, kind, key).ok()?).ok()?;
     match serde_json::from_str::<serde_json::Value>(&text) {
         Ok(v) if v.is_object() => Some(text),
         _ => None,
     }
 }
 
-/// Atomically replaces the file of the book `key` (the folder is created when missing); refuses
-/// text that is no JSON object.
-pub fn write_position(vault: &Path, key: &str, content: &str) -> Result<(), String> {
+/// Atomically replaces the file of the document `key` of `kind` (the folder is created when
+/// missing); refuses text that is no JSON object.
+pub fn write_position(vault: &Path, kind: Kind, key: &str, content: &str) -> Result<(), String> {
     if content.len() > MAX_BYTES {
         return Err("reading position too large".into());
     }
@@ -71,7 +94,7 @@ pub fn write_position(vault: &Path, key: &str, content: &str) -> Result<(), Stri
         Ok(v) if v.is_object() => {}
         _ => return Err("reading position must be a JSON object".into()),
     }
-    let target = file_of(vault, key)?;
+    let target = file_of(vault, kind, key)?;
     let dir = target.parent().ok_or("no folder")?;
     fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let tmp = dir.join(format!(".{}.nixe-tmp", file_name(key)));
@@ -100,10 +123,10 @@ mod tests {
     fn a_position_round_trips_in_the_dot_folder() {
         let vault = tmp("round");
         let json = r#"{"root":"Books","path":"a/b.epub","cfi":"epubcfi(/6/4!/4/2)"}"#;
-        assert_eq!(read_position(&vault, "Books:a/b.epub"), None);
-        write_position(&vault, "Books:a/b.epub", json).unwrap();
+        assert_eq!(read_position(&vault, Kind::Epub, "Books:a/b.epub"), None);
+        write_position(&vault, Kind::Epub, "Books:a/b.epub", json).unwrap();
         assert_eq!(
-            read_position(&vault, "Books:a/b.epub").as_deref(),
+            read_position(&vault, Kind::Epub, "Books:a/b.epub").as_deref(),
             Some(json)
         );
         let files: Vec<_> = fs::read_dir(vault.join(".nixe/epub"))
@@ -121,15 +144,15 @@ mod tests {
     #[test]
     fn a_rewrite_replaces_and_other_books_do_not_collide() {
         let vault = tmp("two");
-        write_position(&vault, "V:a.epub", r#"{"cfi":"1"}"#).unwrap();
-        write_position(&vault, "V:a.epub", r#"{"cfi":"2"}"#).unwrap();
-        write_position(&vault, "V:dir/a.epub", r#"{"cfi":"3"}"#).unwrap();
+        write_position(&vault, Kind::Epub, "V:a.epub", r#"{"cfi":"1"}"#).unwrap();
+        write_position(&vault, Kind::Epub, "V:a.epub", r#"{"cfi":"2"}"#).unwrap();
+        write_position(&vault, Kind::Epub, "V:dir/a.epub", r#"{"cfi":"3"}"#).unwrap();
         assert_eq!(
-            read_position(&vault, "V:a.epub").as_deref(),
+            read_position(&vault, Kind::Epub, "V:a.epub").as_deref(),
             Some(r#"{"cfi":"2"}"#)
         );
         assert_eq!(
-            read_position(&vault, "V:dir/a.epub").as_deref(),
+            read_position(&vault, Kind::Epub, "V:dir/a.epub").as_deref(),
             Some(r#"{"cfi":"3"}"#)
         );
         assert_eq!(fs::read_dir(vault.join(".nixe/epub")).unwrap().count(), 2);
@@ -138,27 +161,31 @@ mod tests {
     #[test]
     fn a_damaged_file_is_ignored() {
         let vault = tmp("damaged");
-        write_position(&vault, "V:a.epub", r#"{"cfi":"1"}"#).unwrap();
-        let file = folder(&vault).join(file_name("V:a.epub"));
+        write_position(&vault, Kind::Epub, "V:a.epub", r#"{"cfi":"1"}"#).unwrap();
+        let file = folder(&vault, Kind::Epub).join(file_name("V:a.epub"));
         for bad in ["{\"cfi\":", "[1]", "", "\u{0}\u{1}"] {
             fs::write(&file, bad).unwrap();
-            assert_eq!(read_position(&vault, "V:a.epub"), None, "{bad:?}");
+            assert_eq!(
+                read_position(&vault, Kind::Epub, "V:a.epub"),
+                None,
+                "{bad:?}"
+            );
         }
         fs::write(&file, [0xff, 0xfe, 0x00]).unwrap();
-        assert_eq!(read_position(&vault, "V:a.epub"), None);
+        assert_eq!(read_position(&vault, Kind::Epub, "V:a.epub"), None);
         // A damaged file does not block the next write.
-        write_position(&vault, "V:a.epub", r#"{"cfi":"2"}"#).unwrap();
-        assert!(read_position(&vault, "V:a.epub").is_some());
+        write_position(&vault, Kind::Epub, "V:a.epub", r#"{"cfi":"2"}"#).unwrap();
+        assert!(read_position(&vault, Kind::Epub, "V:a.epub").is_some());
     }
 
     #[test]
     fn refuses_text_that_is_no_object_and_oversized_text() {
         let vault = tmp("refuse");
-        assert!(write_position(&vault, "V:a.epub", "not json").is_err());
-        assert!(write_position(&vault, "V:a.epub", "[]").is_err());
+        assert!(write_position(&vault, Kind::Epub, "V:a.epub", "not json").is_err());
+        assert!(write_position(&vault, Kind::Epub, "V:a.epub", "[]").is_err());
         let big = format!(r#"{{"cfi":"{}"}}"#, "x".repeat(MAX_BYTES));
-        assert!(write_position(&vault, "V:a.epub", &big).is_err());
-        assert!(write_position(&vault, " ", "{}").is_err());
+        assert!(write_position(&vault, Kind::Epub, "V:a.epub", &big).is_err());
+        assert!(write_position(&vault, Kind::Epub, " ", "{}").is_err());
         assert!(!vault.join(".nixe").exists());
     }
 
@@ -177,10 +204,55 @@ mod tests {
 
     #[test]
     fn a_vault_without_the_folder_reads_none() {
-        assert_eq!(read_position(&tmp("none"), "V:a.epub"), None);
+        assert_eq!(read_position(&tmp("none"), Kind::Epub, "V:a.epub"), None);
         assert_eq!(
-            read_position(Path::new("/nonexistent-nixe"), "V:a.epub"),
+            read_position(Path::new("/nonexistent-nixe"), Kind::Epub, "V:a.epub"),
             None
         );
+    }
+
+    #[test]
+    fn a_pdf_position_lives_in_its_own_folder() {
+        let vault = tmp("pdf");
+        let pdf = r#"{"root":"Papers","path":"a/doc.pdf","page":3,"offset":0.25}"#;
+        let epub = r#"{"root":"Papers","path":"a/doc.pdf","cfi":"c"}"#;
+        write_position(&vault, Kind::Pdf, "Papers:a/doc.pdf", pdf).unwrap();
+        assert_eq!(read_position(&vault, Kind::Epub, "Papers:a/doc.pdf"), None);
+        write_position(&vault, Kind::Epub, "Papers:a/doc.pdf", epub).unwrap();
+        assert_eq!(
+            read_position(&vault, Kind::Pdf, "Papers:a/doc.pdf").as_deref(),
+            Some(pdf)
+        );
+        assert_eq!(
+            read_position(&vault, Kind::Epub, "Papers:a/doc.pdf").as_deref(),
+            Some(epub)
+        );
+        let files: Vec<_> = fs::read_dir(vault.join(".nixe/pdf"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        // The same file name as for an EPUB: the key and the hash are unchanged.
+        assert_eq!(files, vec![file_name("Papers:a/doc.pdf")]);
+        assert!(files[0].starts_with("doc.pdf-") && files[0].ends_with(".json"));
+    }
+
+    #[test]
+    fn a_pdf_position_follows_the_rules_of_an_epub_position() {
+        let vault = tmp("pdf-rules");
+        let big = format!(r#"{{"page":"{}"}}"#, "x".repeat(MAX_BYTES));
+        assert!(write_position(&vault, Kind::Pdf, "V:a.pdf", &big).is_err());
+        assert!(write_position(&vault, Kind::Pdf, "V:a.pdf", "[1]").is_err());
+        assert!(!vault.join(".nixe").exists());
+        write_position(&vault, Kind::Pdf, "V:a.pdf", r#"{"page":1}"#).unwrap();
+        let file = folder(&vault, Kind::Pdf).join(file_name("V:a.pdf"));
+        fs::write(&file, "{\"page\":").unwrap();
+        assert_eq!(read_position(&vault, Kind::Pdf, "V:a.pdf"), None);
+        write_position(&vault, Kind::Pdf, "V:a.pdf", r#"{"page":2}"#).unwrap();
+        assert_eq!(
+            read_position(&vault, Kind::Pdf, "V:a.pdf").as_deref(),
+            Some(r#"{"page":2}"#)
+        );
+        // No temporary file stays behind.
+        assert_eq!(fs::read_dir(folder(&vault, Kind::Pdf)).unwrap().count(), 1);
     }
 }

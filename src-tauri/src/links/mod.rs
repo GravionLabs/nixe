@@ -20,11 +20,49 @@ pub mod note;
 pub mod render;
 pub mod url;
 
+use std::path::Path;
+
 /// The folder next to the link notes that holds the archive files.
 pub const ARCHIVE_DIR: &str = ".archive";
 
 /// The folder of the link notes until the role `links` of `.nixe/config.json` names one (#504).
 pub const DEFAULT_FOLDER: &str = "Links";
+
+/// Ignores the `.archive/` folders below the folder `from` at the places they get when its
+/// content moves to `to` (both relative to the vault). Call it before the checkpoint of the
+/// operation: a line in the operation commit would go again with its Undo, and Git would then
+/// commit the archive files, which stay on disk.
+pub fn ignore_moved_archives(root: &Path, from: &str, to: &str) -> Result<(), String> {
+    let mut folders = vec![String::new()];
+    while let Some(below) = folders.pop() {
+        let dir = root.join(from).join(&below);
+        // No folder (a file moves, or nothing is there): no archive moves.
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries {
+            let entry = entry.map_err(|e| format!("{}: {e}", dir.display()))?;
+            // Links are not followed.
+            if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let inner = if below.is_empty() {
+                name.clone()
+            } else {
+                format!("{below}/{name}")
+            };
+            if name != ARCHIVE_DIR {
+                folders.push(inner);
+            } else if std::fs::read_dir(entry.path()).is_ok_and(|mut files| files.next().is_some())
+            {
+                let moved = Path::new(to).join(&inner);
+                crate::git::gitignore_ensure(root, &moved.to_string_lossy().replace('\\', "/"))?;
+            }
+        }
+    }
+    Ok(())
+}
 
 /// The clip code lives in one module so that a single `cfg` keeps it off mobile.
 #[cfg(desktop)]

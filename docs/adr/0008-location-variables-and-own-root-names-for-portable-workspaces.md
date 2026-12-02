@@ -31,8 +31,13 @@ A root path may start with `$Name/…`. The name is resolved on the device that 
 
 ### Saved workspaces stay per device
 
-`workspaces/<name>.json` stays in the app data directory. Syncing or exporting workspaces is a later
-feature; this ADR only makes the stored paths portable so that feature can build on it.
+`workspaces/<name>.json` stays in the app data directory.
+
+### The folders of a vault travel with it
+
+Added 2026-12-01 (#855): the roots added to a folder are stored in its `.nixe/workspace.json`, with
+the templates as written, so they come back on every opening and travel with the vault. The file is
+not trusted more than the vault: it can name any folder, which Nixe then lists, indexes and watches.
 
 ### Own root names
 

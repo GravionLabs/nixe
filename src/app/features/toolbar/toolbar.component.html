@@ -149,7 +149,7 @@
     size="small"
     iconOnly
     [attr.aria-pressed]="settings.outlineVisible()"
-    [disabled]="doc.path() === null"
+    [disabled]="doc.path() === null && tabs.activePdf() === null"
     (click)="run('toggle-outline')"
     hx-tooltip="Toggle outline"
     [hxTooltipShortcut]="shortcuts.keys('toggle-outline')"

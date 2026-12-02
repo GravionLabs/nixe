@@ -26,6 +26,8 @@ import { ScriptTriggersService } from "../../core/scripts/script-triggers.servic
 import { ScriptsService } from "../../core/scripts/scripts.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { ShellService } from "../../core/shell/shell.service";
+import { PdfFile } from "../../core/pdf/pdf-file";
+import { TabsService } from "../../core/tabs/tabs.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
 import { StatusBarComponent } from "./status-bar.component";
 
@@ -46,6 +48,7 @@ interface Options {
   scripts?: string[];
   triggered?: string[];
   failed?: string[];
+  pdf?: PdfFile;
 }
 
 function render(o: Options = {}) {
@@ -104,6 +107,7 @@ function render(o: Options = {}) {
       { provide: ReviewService, useValue: { count: signal(o.waiting ?? 0) } },
       { provide: ShellService, useValue: { show } },
       { provide: SettingsService, useValue: { zoom, showPanelTab } },
+      { provide: TabsService, useValue: { activePdf: signal(o.pdf ?? null) } },
       {
         provide: ShortcutService,
         useValue: {
@@ -344,6 +348,65 @@ describe("StatusBarComponent", () => {
     } finally {
       delete document.documentElement.dataset["platform"];
     }
+  });
+
+  describe("zoom of the active PDF", () => {
+    const buttons = (el: HTMLElement) =>
+      Array.from(el.querySelectorAll<HTMLButtonElement>("hx-status-zoom button"));
+    function renderPdf(scale: number) {
+      const file = new PdfFile("/v/doc.pdf", {} as never);
+      file.scale.set(scale);
+      return { file, ...render({ pdf: file, zoom: 120 }) };
+    }
+
+    it("shows the zoom of the PDF in place of the zoom of the notes", () => {
+      const r = renderPdf(137);
+
+      expect(r.el.querySelectorAll("hx-status-zoom")).toHaveLength(1);
+      expect(r.text()).toContain("137%");
+      expect(r.text()).not.toContain("120%");
+    });
+
+    it("steps through the zoom steps of the PDF and leaves the note zoom", () => {
+      const r = renderPdf(100);
+      const [out, , zoomIn] = buttons(r.el);
+
+      zoomIn.click();
+      expect(r.file.zoom()).toBe(110);
+      r.file.scale.set(110);
+      r.fixture.detectChanges();
+      out.click();
+      expect(r.file.zoom()).toBe(100);
+      expect(r.zoom()).toBe(120);
+    });
+
+    it("returns to Fit width with a click on the percentage, which stays on screen", async () => {
+      const r = renderPdf(100);
+
+      buttons(r.el)[1].click();
+      r.fixture.detectChanges();
+      await r.fixture.whenStable();
+      r.fixture.detectChanges();
+
+      expect(r.file.zoom()).toBeNull();
+      expect(buttons(r.el)[1].textContent?.trim()).toBe("100%");
+    });
+
+    it("keeps the percentage at a limit", async () => {
+      const r = renderPdf(25);
+
+      buttons(r.el)[0].click();
+      r.fixture.detectChanges();
+      await r.fixture.whenStable();
+      r.fixture.detectChanges();
+
+      expect(r.file.zoom()).toBeNull();
+      expect(buttons(r.el)[1].textContent?.trim()).toBe("25%");
+    });
+
+    it("disables zoom in above the limit", () => {
+      expect(buttons(renderPdf(640).el)[2].disabled).toBe(true);
+    });
   });
 
   describe("zoom", () => {

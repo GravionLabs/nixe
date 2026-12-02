@@ -11,6 +11,7 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { BaseComponent } from "../bases/base.component";
 import { CompareComponent } from "../compare/compare.component";
 import { EpubComponent } from "../epub/epub.component";
+import { PdfComponent } from "../pdf/pdf.component";
 import { ReviewTabComponent } from "../review/review-tab.component";
 import { EditorComponent } from "../editor/editor.component";
 import { LogComponent } from "../log/log.component";
@@ -33,6 +34,7 @@ import { ViewerComponent } from "../viewer/viewer.component";
     ReviewTabComponent,
     EditorComponent,
     EpubComponent,
+    PdfComponent,
     HealthComponent,
     HxButton,
     LinksComponent,

@@ -37,7 +37,13 @@ import {
   imageNaturalSize,
   revealLabel,
 } from "../../core/markdown/image-zoom";
-import { isEpubPath, isMarkdownPath, isRemoteEpubUrl, joinPath } from "../../core/markdown/paths";
+import {
+  isMarkdownPath,
+  isPdfPath,
+  isReaderPath,
+  isRemoteEpubUrl,
+  joinPath,
+} from "../../core/markdown/paths";
 import { parseWikilinkTarget, resolveWikilink } from "../../core/markdown/wikilink-resolver";
 import { setTaskState, taskShape } from "../../core/markdown/task-toggle";
 import { LinkPreviewService } from "../../core/preview/link-preview.service";
@@ -416,12 +422,16 @@ export class ViewerComponent {
     this.preview.hover(target, link.getBoundingClientRect(), event.metaKey || event.ctrlKey);
   }
 
-  /** Ctrl/Cmd + wheel always zooms the whole document. */
+  /**
+   * Ctrl/Cmd + wheel always zooms the whole document. While a PDF tab is active (beside this note in
+   * a split) it zooms that PDF, and the notes keep their zoom.
+   */
   onWheel(event: WheelEvent): void {
     if (!(event.ctrlKey || event.metaKey)) return;
     event.preventDefault();
-    if (event.deltaY < 0) this.settings.zoomIn();
-    else this.settings.zoomOut();
+    const target = this.tabs.activePdf() ?? this.settings;
+    if (event.deltaY < 0) target.zoomIn();
+    else target.zoomOut();
   }
 
   /** Plain wheel zooms the diagram dialog — it has nothing else to scroll. */
@@ -660,7 +670,7 @@ export class ViewerComponent {
         this.jumpToAnchor(href.anchor);
         break;
       case "external":
-        if (isRemoteEpubUrl(href.url)) await this.openBook(href.url);
+        if (isRemoteEpubUrl(href.url)) await this.openReader(href.url);
         else await openUrl(href.url);
         break;
       case "local": {
@@ -678,8 +688,8 @@ export class ViewerComponent {
           this.notify.emit(`File not found: ${href.path}`);
         } else if (isMarkdownPath(resolved)) {
           await this.openNote(resolved, { anchor: href.anchor }, event.metaKey || event.ctrlKey);
-        } else if (isEpubPath(resolved)) {
-          await this.openBook(resolved);
+        } else if (isReaderPath(resolved)) {
+          await this.openReader(resolved);
         } else {
           await openPath(resolved);
         }
@@ -749,10 +759,15 @@ export class ViewerComponent {
     }
   }
 
-  /** Opens an EPUB book in the reader tab; a book that cannot be read shows its error. */
-  private async openBook(path: string): Promise<void> {
+  /**
+   * Opens a PDF in the PDF tab and an EPUB book (also one on the web) in the reader tab; a file
+   * that cannot be read shows its error.
+   */
+  private async openReader(path: string): Promise<void> {
     try {
-      await this.tabs.openEpub(path);
+      // The URL of a web book may end in `.pdf` (in its query): it stays a book.
+      if (isPdfPath(path) && !isRemoteEpubUrl(path)) await this.tabs.openPdf(path);
+      else await this.tabs.openEpub(path);
     } catch (err) {
       this.notify.emit(String(err));
     }
@@ -766,12 +781,12 @@ export class ViewerComponent {
     }
     const other = await this.workspaces.resolveLink(target, this.doc.path());
     if (other) {
-      if (isEpubPath(other)) await this.openBook(other);
+      if (isReaderPath(other)) await this.openReader(other);
       else await this.openNote(other, { anchor: heading }, newTab);
       return;
     }
-    // A book that is not there is no note to create.
-    if (isEpubPath(note) && other === null) {
+    // A book or a PDF that is not there is no note to create.
+    if (isReaderPath(note) && other === null) {
       this.notify.emit(`File not found: ${note}`);
       return;
     }
@@ -780,13 +795,13 @@ export class ViewerComponent {
     const resolved = root && files && other === undefined ? resolveWikilink(target, files) : null;
     if (!root || !files) return;
     if (!resolved) {
-      if (isEpubPath(note)) this.notify.emit(`File not found: ${note}`);
+      if (isReaderPath(note)) this.notify.emit(`File not found: ${note}`);
       else await this.ops.createNoteForLink(target).catch((err) => this.notify.emit(String(err)));
       return;
     }
     const path = joinPath(root, resolved);
-    if (isEpubPath(path)) {
-      await this.openBook(path);
+    if (isReaderPath(path)) {
+      await this.openReader(path);
       return;
     }
     if (!isMarkdownPath(path)) {

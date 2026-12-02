@@ -17,6 +17,7 @@ import { EditorService } from "../../core/editor/editor.service";
 import { DocumentService } from "../../core/file/document.service";
 import { ScriptsService } from "../../core/scripts/scripts.service";
 import { script } from "../../core/scripts/scripts.testing";
+import { TabsService } from "../../core/tabs/tabs.service";
 import { ShellService } from "../../core/shell/shell.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
 import { ShortcutService } from "../../core/commands/shortcut.service";
@@ -32,6 +33,7 @@ function render(opts: {
   vault?: boolean;
   mode?: "live" | "source" | "reading";
   terminal?: boolean;
+  pdf?: boolean;
   pinned?: ReturnType<typeof script>[];
 }) {
   const start = vi.fn();
@@ -52,6 +54,7 @@ function render(opts: {
     providers: [
       { provide: ScriptsService, useValue: { pinned: signal(opts.pinned ?? []), start } },
       { provide: CommandRegistry, useValue: { execute } },
+      { provide: TabsService, useValue: { activePdf: signal(opts.pdf ? {} : null) } },
       {
         provide: TerminalService,
         useValue: { available: terminalAvailable, open: terminalOpen },
@@ -264,6 +267,16 @@ describe("ToolbarComponent content", () => {
     backlinks.click();
     expect(execute).toHaveBeenCalledWith("toggle-outline");
     expect(execute).toHaveBeenCalledWith("toggle-backlinks");
+  });
+
+  it("enables the outline toggle on a PDF tab, which has no note path", () => {
+    const { el } = render({ path: null, editing: false, pdf: true });
+    expect(el.querySelector<HTMLButtonElement>("[aria-label='Toggle outline']")!.disabled).toBe(
+      false,
+    );
+    expect(el.querySelector<HTMLButtonElement>("[aria-label='Toggle backlinks']")!.disabled).toBe(
+      true,
+    );
   });
 
   it("disables outline and backlinks without a note, backlinks also without a vault", () => {

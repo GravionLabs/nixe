@@ -114,7 +114,11 @@ function render(
     status: signal({ state: "ready" } as IndexStatus),
     revision: signal(0),
   };
-  const tabs = { notice: signal<string | null>(null), openPreview: vi.fn() };
+  const tabs = {
+    notice: signal<string | null>(null),
+    openPreview: vi.fn(),
+    activePdf: signal<{ zoomIn(): void; zoomOut(): void } | null>(null),
+  };
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -220,6 +224,29 @@ describe("ViewerComponent base blocks", () => {
     view.show(`${NOTE}more\n`);
     await view.settle();
     expect(queries().at(-1)!.view).toBe(1);
+  });
+
+  it("zooms the notes with Ctrl+wheel, and an active PDF instead of them", async () => {
+    fakeBackend();
+    const view = render();
+    const notes = TestBed.inject(SettingsService) as unknown as Record<string, () => void>;
+    notes["zoomIn"] = vi.fn();
+    notes["zoomOut"] = vi.fn();
+    const pdf = { zoomIn: vi.fn(), zoomOut: vi.fn() };
+    const wheel = (deltaY: number) =>
+      view.fixture.componentInstance.onWheel(new WheelEvent("wheel", { ctrlKey: true, deltaY }));
+
+    wheel(-100);
+    expect(notes["zoomIn"]).toHaveBeenCalledTimes(1);
+
+    view.tabs.activePdf.set(pdf);
+    wheel(-100);
+    wheel(100);
+
+    expect(pdf.zoomIn).toHaveBeenCalledTimes(1);
+    expect(pdf.zoomOut).toHaveBeenCalledTimes(1);
+    expect(notes["zoomIn"]).toHaveBeenCalledTimes(1);
+    expect(notes["zoomOut"]).not.toHaveBeenCalled();
   });
 
   it("shows the values without editing them", async () => {

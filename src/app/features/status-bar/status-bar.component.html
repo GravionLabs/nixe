@@ -145,15 +145,28 @@
         </svg>
       </hx-status-item>
     }
-    <hx-status-zoom
-      slot="end"
-      [value]="settings.zoom()"
-      (valueChange)="settings.zoom.set($event)"
-      [min]="zoomMin"
-      [max]="zoomMax"
-      [step]="10"
-      [reset]="100"
-    />
+    @if (pdf(); as file) {
+      <hx-status-zoom
+        slot="end"
+        class="pdf-zoom"
+        [value]="reported() ?? file.scale()"
+        (valueChange)="zoomPdf(file, $event)"
+        [min]="0"
+        [max]="file.scale() > pdfZoomMax ? file.scale() : pdfZoomMax"
+        [step]="1"
+        [reset]="0"
+      />
+    } @else {
+      <hx-status-zoom
+        slot="end"
+        [value]="settings.zoom()"
+        (valueChange)="settings.zoom.set($event)"
+        [min]="zoomMin"
+        [max]="zoomMax"
+        [step]="10"
+        [reset]="100"
+      />
+    }
     <hx-status-app-version slot="end" />
     <hx-status-update slot="end" [alwaysVisible]="true" />
     <hx-status-item

@@ -4,9 +4,11 @@ import {
   InjectionToken,
   Injector,
   computed,
+  effect,
   inject,
   isSignal,
   signal,
+  untracked,
 } from "@angular/core";
 
 import { BaseSourceService } from "../editor/base-source.service";
@@ -15,10 +17,12 @@ import { backend, type BaseSort } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { OutlineService } from "../outline/outline.service";
 import { SettingsService } from "../settings/settings.service";
-import { isRemoteEpubUrl, toSlashes } from "../markdown/paths";
+import { isPdfPath, isRemoteEpubUrl, toSlashes } from "../markdown/paths";
 import type { CompareInput } from "../compare/compare";
 import type { EpubBook } from "../epub/epub";
 import { EpubService } from "../epub/epub.service";
+import type { PdfFile } from "../pdf/pdf-file";
+import { PdfService } from "../pdf/pdf.service";
 import type { LayoutState, TabState, TabView } from "./layout";
 import { TAB_VIEWS } from "./layout";
 import { MAX_TABS, clampRatio } from "./layout";
@@ -63,6 +67,12 @@ export interface Tab {
   readonly compare: WritableSignal<CompareInput | null>;
   /** The book the epub view of this tab shows; set together with the view `epub` (#487). */
   readonly epub: WritableSignal<EpubBook | null>;
+  /**
+   * The PDF the pdf view of this tab shows, with its viewer while the tab is shown; set together
+   * with the view `pdf` (#833). The tab owns the document: it is destroyed when the tab closes or
+   * a note opens in it.
+   */
+  readonly pdf: WritableSignal<PdfFile | null>;
   /** The path of the `.base` file the base view of this tab shows; set with the view `base`. */
   readonly base: WritableSignal<string | null>;
   /** What was chosen in the base view of this tab; it is never written to the file. */
@@ -148,6 +158,11 @@ export class TabsService {
     const pane = this.focusedPane();
     return pane.tabs.find((t) => t.id === pane.activeId) ?? pane.tabs[0];
   });
+  /** The PDF of the active tab, or null: the zoom commands and the status bar act on it. */
+  readonly activePdf = computed(() => {
+    const tab = this.activeTab();
+    return tab.view() === "pdf" ? tab.pdf() : null;
+  });
   readonly split = computed(() => this.panes().length > 1);
   /** False while there is only one empty tab: the welcome page is shown then. */
   readonly showWorkspace = computed(() => {
@@ -171,8 +186,19 @@ export class TabsService {
     },
   };
 
+  /** The tabs that were given a PDF; their documents are destroyed when the tabs let go of them. */
+  private readonly pdfTabs = new Set<Tab>();
+  /** The PDFs being read, by path: a second open of the same path waits for the first one. */
+  private readonly pdfLoads = new Map<string, Promise<Tab>>();
+
   constructor() {
     this.reset();
+    // A tab that closes (in any way: close, close others, a new layout, …) or shows something else
+    // than its PDF destroys the document and its worker task.
+    effect(() => {
+      const open = new Set(this.allTabs().filter((t) => t.view() === "pdf"));
+      untracked(() => this.releasePdfs(open));
+    });
   }
 
   /** Closes everything and starts with one empty tab. */
@@ -237,6 +263,61 @@ export class TabsService {
     tab.epub.set(book);
     tab.view.set("epub");
     return tab;
+  }
+
+  /**
+   * Opens the PDF at `path` in a tab; the tab that shows it already is focused. The document is read
+   * first, so a PDF that cannot be read opens no tab and the error reaches the caller. On a mobile
+   * system the file goes to the system opener instead, and there is no tab (null).
+   */
+  async openPdf(path: string): Promise<Tab | null> {
+    const pdfs = this.injector.get(PdfService);
+    if (!pdfs.tabSupported) {
+      await pdfs.openWithSystem(path);
+      return null;
+    }
+    path = toSlashes(path);
+    const known = this.allTabs().find((t) => t.view() === "pdf" && t.pdf()?.path === path);
+    if (known) return this.show(known);
+    // At most one tab per path: an open while the same PDF is read shows the tab of that read.
+    const pending = this.pdfLoads.get(path);
+    if (pending) return this.show(await pending);
+    const load = this.loadPdf(pdfs, path).finally(() => this.pdfLoads.delete(path));
+    this.pdfLoads.set(path, load);
+    return load;
+  }
+
+  private async loadPdf(pdfs: PdfService, path: string): Promise<Tab> {
+    const file = await pdfs.load(path);
+    let tab: Tab;
+    try {
+      tab = this.newTab();
+    } catch (error) {
+      // No room for a tab (MAX_TABS): the document has no owner, so it goes now.
+      file.destroy();
+      throw error;
+    }
+    this.pdfTabs.add(tab);
+    tab.pdf.set(file);
+    tab.view.set("pdf");
+    return tab;
+  }
+
+  /** Shows `tab` in its pane, when it is still open. */
+  private show(tab: Tab): Tab {
+    const pane = this.panes().find((p) => p.tabs.includes(tab));
+    if (pane) this.activate(pane.id, tab.id);
+    return tab;
+  }
+
+  /** Destroys the PDF of every tab that has one and is not among `open` (open with the view `pdf`). */
+  private releasePdfs(open: ReadonlySet<Tab>): void {
+    for (const tab of this.pdfTabs) {
+      if (open.has(tab)) continue;
+      this.pdfTabs.delete(tab);
+      tab.pdf()?.destroy();
+      tab.pdf.set(null);
+    }
   }
 
   /** Opens the `.base` file at `path` in a table tab; the tab that shows it already is focused. */
@@ -311,11 +392,18 @@ export class TabsService {
     this.watch();
   }
 
-  /** Opens a note in a new tab of the focused pane; the tab is dropped again when it fails. */
+  /**
+   * Opens a note in a new tab of the focused pane; the tab is dropped again when it fails. A PDF is
+   * never read as a note: it goes to `openPdf`.
+   */
   async openInNewTab(
     path: string,
     options: Parameters<DocumentService["open"]>[1] = {},
   ): Promise<void> {
+    if (isPdfPath(path)) {
+      await this.openPdf(path);
+      return;
+    }
     const paneId = this.focusedPane().id;
     const tab = this.newTab();
     try {
@@ -334,9 +422,10 @@ export class TabsService {
   /**
    * A single click on a note (#416): it shows in the preview tab of the focused pane, which it
    * replaces or which is added; a pinned tab that shows the note is focused instead. With the
-   * setting off, the note opens in the shown tab as before.
+   * setting off, the note opens in the shown tab as before. A PDF opens in its PDF tab.
    */
   openPreview(path: string, options: Parameters<DocumentService["open"]>[1] = {}): Promise<void> {
+    if (isPdfPath(path)) return this.openPdf(path).then(() => undefined);
     path = toSlashes(path);
     const run = this.previewOpen(path, options);
     const entry = { path, run };
@@ -389,12 +478,17 @@ export class TabsService {
 
   /**
    * A double click on a note (#416): the note stays in a tab of its own. The preview tab that shows
-   * it turns pinned; a pinned tab that shows it is focused; else a new pinned tab opens.
+   * it turns pinned; a pinned tab that shows it is focused; else a new pinned tab opens. A PDF
+   * opens in its PDF tab.
    */
   async openPinned(
     path: string,
     options: Parameters<DocumentService["open"]>[1] = {},
   ): Promise<void> {
+    if (isPdfPath(path)) {
+      await this.openPdf(path);
+      return;
+    }
     path = toSlashes(path);
     if (this.opening?.path === path) await this.opening.run.catch(() => undefined);
     if (!this.settings.previewTabs()) {
@@ -814,12 +908,14 @@ export class TabsService {
       pinned: signal(pinned),
       compare: signal<CompareInput | null>(null),
       epub: signal<EpubBook | null>(null),
+      pdf: signal<PdfFile | null>(null),
       base: signal<string | null>(null),
       baseChoice: signal<BaseChoice>({ view: null, sort: null }),
       viewer: null,
       scrollLine: null,
     };
     holder.tab = tab;
+    tab.outline.pdfSource = () => (tab.view() === "pdf" ? tab.pdf() : null);
     doc.positionHook = () => tab.viewer?.topLine() ?? tab.editor.handle?.topLine() ?? null;
     doc.revealHook = (line) => {
       const handle = tab.editor.editing() ? tab.editor.handle : null;

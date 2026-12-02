@@ -1,0 +1,125 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* As high as the toolbar and the panel headers, like the header of the EPUB reader. */
+.head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--h-space-3);
+  min-height: 34px;
+  padding: 0 var(--h-space-3);
+  border-bottom: 1px solid var(--h-content-border-color);
+  background: var(--h-content-background);
+  color: var(--h-text-color);
+}
+
+.title {
+  flex: 1;
+  overflow: hidden;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--h-font-size-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pages,
+.zoom {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--h-space-1);
+}
+
+.zoom {
+  margin-left: var(--h-space-3);
+}
+
+.pages {
+  margin-left: auto;
+  font-size: var(--h-font-size-sm);
+}
+
+/* Room for four digits; the field fills it. */
+.page-field {
+  width: 4.5em;
+}
+
+.count {
+  color: var(--h-text-muted-color);
+  white-space: nowrap;
+}
+
+/* As wide as the longest value, so the buttons stay in place while zooming. */
+.level {
+  min-width: 5ch;
+  font-size: var(--h-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.pages svg,
+.zoom svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.error {
+  margin: var(--h-space-3);
+  font-size: var(--h-font-size-sm);
+  color: var(--h-text-muted-color);
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+/* The scrolled column of pages; the pages keep their own colors. */
+.viewport {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: var(--h-surface-frame);
+  scrollbar-color: var(--h-text-muted-color) var(--h-surface-frame);
+}
+
+/* The page area takes the focus by itself: its ring is drawn inside, where the pane cuts nothing. */
+.viewport:focus-visible {
+  outline-offset: calc(-1 * var(--h-focus-ring-width));
+}
+
+.find-bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--h-space-2);
+  padding: var(--h-space-2) var(--h-space-3);
+  background: var(--h-surface-frame);
+  color: var(--h-text-color);
+  border-bottom: 1px solid var(--h-border-divider);
+}
+
+.find-bar .find-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.find-bar .find-count {
+  min-width: 5em;
+  color: var(--h-text-muted-color);
+  font-size: var(--h-font-size-sm);
+  text-align: right;
+}
