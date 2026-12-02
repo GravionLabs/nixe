@@ -68,6 +68,7 @@ describe("helix overlays", () => {
     "app/features/conflict-bar/conflict-merge.component.html": "lg",
     "app/features/editor/external-compare.component.html": "lg",
     "app/features/folder-role/folder-role.component.html": "md",
+    "app/features/highlights/highlight-comment-dialog.component.html": "md",
     "app/features/links/collection-dialog.component.html": "md",
     "app/features/links/link-dialog.component.html": "md",
     "app/features/links/new-link.component.html": "md",

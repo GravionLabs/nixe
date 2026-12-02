@@ -180,7 +180,12 @@ pub fn apply_changes(
     }
     let files = walk_vault(root);
     let present: HashMap<&str, &VaultFile> = files.iter().map(|f| (f.path.as_str(), f)).collect();
-    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    // A highlight file is no link target.
+    let paths: Vec<&str> = files
+        .iter()
+        .map(|f| f.path.as_str())
+        .filter(|p| !super::is_highlight(p))
+        .collect();
     let resolver = Resolver::new(&paths);
 
     let tx = conn.transaction()?;

@@ -222,7 +222,7 @@
                   @if (hit.root) {
                     <span class="root">{{ hit.root }}</span>
                   }
-                  <span class="path">{{ hit.path }}</span>
+                  <span class="path">{{ hit.highlight ? hit.highlight.path : hit.path }}</span>
                 </span>
               </button>
               @if (hit.snippets.length > 0) {

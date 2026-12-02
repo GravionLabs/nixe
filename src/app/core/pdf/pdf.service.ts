@@ -41,7 +41,7 @@ export class PdfService {
   }
 
   /** The root and the relative path of the PDF (`locateInRoots`); `null` outside every root. */
-  private locate(path: string): RootedPath | null {
+  locate(path: string): RootedPath | null {
     return locateInRoots(path, this.workspace.vaultRoot(), this.workspace.extraRoots());
   }
 

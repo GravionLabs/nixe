@@ -51,6 +51,7 @@ import {
   isRemoteEpubUrl,
   joinPath,
 } from "../../core/markdown/paths";
+import { highlightIdOf } from "../../core/highlights/highlight-link";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
 import { parseWikilinkTarget, resolveWikilink } from "../../core/markdown/wikilink-resolver";
 import { fileLabel } from "../../core/switcher/fuzzy";
@@ -792,7 +793,7 @@ export class EditorComponent implements OnDestroy {
           });
           if (!resolved) this.failed.emit(`File not found: ${href.path}`);
           else if (isMarkdownPath(resolved)) await this.openAt(resolved, href.anchor, newTab);
-          else if (isReaderPath(resolved)) await this.openReader(resolved);
+          else if (isReaderPath(resolved)) await this.openReader(resolved, href.anchor);
           else await openPath(resolved);
           break;
         }
@@ -811,11 +812,15 @@ export class EditorComponent implements OnDestroy {
   }
 
   /** A PDF opens in the PDF tab, an EPUB book (also one on the web) in the reader tab. */
-  private async openReader(path: string): Promise<void> {
+  private async openReader(path: string, fragment: string | null = null): Promise<void> {
     await this.settle();
+    const highlight = highlightIdOf(fragment);
     // The URL of a web book may end in `.pdf` (in its query): it stays a book.
-    if (isPdfPath(path) && !isRemoteEpubUrl(path)) await this.tabs.openPdf(path);
-    else await this.tabs.openEpub(path);
+    if (isPdfPath(path) && !isRemoteEpubUrl(path)) {
+      await (highlight ? this.tabs.openPdf(path, { highlight }) : this.tabs.openPdf(path));
+    } else {
+      await (highlight ? this.tabs.openEpub(path, { highlight }) : this.tabs.openEpub(path));
+    }
   }
 
   private async openWikilink(value: string, newTab: boolean): Promise<void> {
@@ -827,7 +832,7 @@ export class EditorComponent implements OnDestroy {
       ? await this.workspaces.resolveLink(value, this.session?.path ?? null)
       : undefined;
     if (other) {
-      if (isReaderPath(other)) await this.openReader(other);
+      if (isReaderPath(other)) await this.openReader(other, heading);
       else await this.openAt(other, heading, newTab);
       return;
     }
@@ -850,7 +855,7 @@ export class EditorComponent implements OnDestroy {
     }
     const path = joinPath(root, resolved);
     if (isReaderPath(path)) {
-      await this.openReader(path);
+      await this.openReader(path, heading);
       return;
     }
     if (!isMarkdownPath(path)) return;

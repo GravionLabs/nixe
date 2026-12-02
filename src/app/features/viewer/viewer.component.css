@@ -90,9 +90,16 @@
 .markdown-body mark.find-hit {
   color: inherit;
   background: color-mix(in srgb, var(--h-yellow-400) 40%, transparent);
-  border-radius: 2px;
+  border-radius: var(--h-border-radius-xs);
 }
 
 .markdown-body mark.find-hit.find-active {
   background: color-mix(in srgb, var(--h-orange-500) 70%, transparent);
+}
+
+/* A highlight of the reader text of a link note (docs/highlights.md): the theme amber at 50 %, as in a book. */
+.markdown-body mark.nixe-highlight {
+  color: inherit;
+  background: color-mix(in srgb, var(--nixe-highlight-color) 50%, transparent);
+  border-radius: var(--h-border-radius-xs);
 }

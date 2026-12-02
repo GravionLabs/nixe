@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import type { Frame, Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { FAKE_VAULT } from "./fake-vault";
-import { openPalette, ready } from "./steps";
+import { openPalette, ready, takeCalls } from "./steps";
 
 const BOOK = "/demo/Notes/Books/sample.epub";
 
@@ -545,3 +545,166 @@ for (const mode of ["Paged", "Scrolled"]) {
     await expect.poll(inView).toBe(true);
   });
 }
+
+/** The pixels of the stage in the test color of highlights (pure green over the page). */
+async function highlightPixels(page: Page): Promise<number> {
+  const png = await page.locator("app-epub .stage").screenshot();
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const context = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, image.width, image.height).data;
+    let count = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const [r, g, b] = [pixels[i], pixels[i + 1], pixels[i + 2]];
+      if (g - r > 40 && g - b > 40) count++;
+    }
+    return count;
+  }, png.toString("base64"));
+}
+
+test("a passage is highlighted with the shortcut, drawn again after reopening and removed", async ({
+  page,
+}) => {
+  await openSample(page);
+  await page.evaluate(() => {
+    const style = document.head.appendChild(document.createElement("style"));
+    style.textContent = ":root, :root.app-dark { --nixe-highlight-color: #00ff00; }";
+  });
+  const shortcut = `${process.platform === "darwin" ? "Meta" : "Control"}+Shift+H`;
+
+  // Without a selection nothing is written.
+  await page.keyboard.press(shortcut);
+  await expect(page.getByText("Select a passage of the book first")).toBeVisible();
+  expect(await takeCalls(page, "highlight_add")).toEqual([]);
+
+  let frame = await bookFrame(page, "This is chapter 1");
+  await frame.locator("h1").dblclick({ position: { x: 20, y: 10 } });
+  expect(await highlightPixels(page)).toBe(0);
+  await page.keyboard.press(shortcut);
+
+  await expect.poll(() => highlightPixels(page)).toBeGreaterThan(0);
+  const [added] = await takeCalls(page, "highlight_add");
+  const highlight = added.args!["highlight"] as Record<string, string>;
+  expect(highlight).toMatchObject({ kind: "epub", root: "Notes", path: "Books/sample.epub" });
+  expect(highlight["cfi"]).toMatch(/^epubcfi\(/);
+  expect(highlight["quote"]).toContain("Chapter");
+
+  // Reopened, the book draws the stored highlight again.
+  await openPalette(page);
+  await page.getByRole("combobox").fill(">Close tab");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("tab", { name: "Nixe Sample Book" })).toHaveCount(0);
+  await openBook(page, BOOK);
+  frame = await bookFrame(page, "This is chapter 1");
+  await expect.poll(() => highlightPixels(page)).toBeGreaterThan(0);
+
+  // Removed through the palette with the passage selected.
+  await frame.locator("h1").dblclick({ position: { x: 20, y: 10 } });
+  await openPalette(page);
+  await page.getByRole("combobox").fill(">Remove highlight");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Highlight removed")).toBeVisible();
+  await expect.poll(() => highlightPixels(page)).toBe(0);
+  expect(await takeCalls(page, "highlight_remove")).toHaveLength(1);
+});
+
+test("a right click on a selection and on a highlight shows the highlight menu", async ({
+  page,
+}, testInfo) => {
+  // WebKit delivers no events from the sandboxed frame: the header menu is its way (below).
+  test.skip(testInfo.project.name === "webkit", "no frame events in WebKit");
+  await openSample(page);
+  const frame = await bookFrame(page, "This is chapter 1");
+
+  // Without a selection or a highlight the right click is the one of the engine.
+  const plain = await frame.locator("h1").evaluate((el) => {
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    el.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(plain).toBe(false);
+  await expect(page.getByRole("menuitem")).toHaveCount(0);
+
+  await frame.locator("h1").dblclick({ position: { x: 20, y: 10 } });
+  await frame.locator("h1").click({ button: "right", position: { x: 20, y: 10 } });
+  await expect(page.getByRole("menuitem", { name: "Highlight", exact: true })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Highlight with comment" }).waitFor();
+  await page.getByRole("menuitem", { name: "Highlight", exact: true }).click();
+  expect(await takeCalls(page, "highlight_add")).toHaveLength(1);
+
+  // A right click on the highlight offers its comment, Edit comment and Remove highlight.
+  await frame.locator("h1").click({ button: "right", position: { x: 20, y: 10 } });
+  await expect(page.getByRole("menuitem", { name: "Edit comment" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Remove highlight" }).click();
+  await expect(page.getByText("Highlight removed")).toBeVisible();
+  expect(await takeCalls(page, "highlight_remove")).toHaveLength(1);
+});
+
+test("the header menu highlights the selection and has an accessible name", async ({ page }) => {
+  await openSample(page);
+  const frame = await bookFrame(page, "This is chapter 1");
+  const button = page.getByRole("button", { name: "Highlights" });
+
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Highlight", exact: true }).click();
+  await expect(page.getByText("Select a passage of the book first")).toBeVisible();
+
+  await frame.locator("h1").dblclick({ position: { x: 20, y: 10 } });
+  await button.click();
+  await page.getByRole("menuitem", { name: "Highlight", exact: true }).click();
+  await expect.poll(async () => (await takeCalls(page, "highlight_add")).length).toBe(1);
+});
+
+test("the header writes the note of the highlights and opens it; a second run updates it", async ({
+  page,
+}) => {
+  await openSample(page);
+  const create = {
+    click: async () => {
+      await page.getByRole("button", { name: "Highlights" }).click();
+      await page.getByRole("menuitem", { name: "Create note from highlights" }).click();
+    },
+  };
+
+  // Without highlights no note is created.
+  await create.click();
+  await expect(page.getByText("This source has no highlights: no note was created")).toBeVisible();
+  expect(await takeCalls(page, "create_file")).toEqual([]);
+
+  const frame = await bookFrame(page, "This is chapter 1");
+  await frame.locator("h1").dblclick({ position: { x: 20, y: 10 } });
+  await page.keyboard.press(`${process.platform === "darwin" ? "Meta" : "Control"}+Shift+H`);
+  await expect.poll(async () => (await takeCalls(page, "highlight_add")).length).toBe(1);
+
+  await create.click();
+  const tabs = page.getByRole("tablist", { name: "Open tabs" });
+  const note = tabs.getByRole("tab", { name: /Nixe Sample Book highlights/, selected: true });
+  await expect(note).toBeVisible();
+  // `takeCalls` empties the whole list: the calls are taken once.
+  const calls = await takeCalls(page);
+  const created = calls.filter((c) => c.command === "create_file");
+  expect(created.map((c) => c.args!["path"])).toEqual([
+    "/demo/Notes/Nixe Sample Book highlights.md",
+  ]);
+  const written = calls.filter((c) => c.command === "replace_text_file");
+  const text = written.at(-1)!.args!["content"] as string;
+  expect(text).toContain('highlights_of: "Notes:Books/sample.epub"');
+  expect(text).toMatch(/> .*Chapter/);
+  expect(text).toMatch(
+    /\[Open passage\]\(Books\/sample\.epub#highlight=\d{8}T\d{6}Z-[0-9a-f]{6}\)/,
+  );
+
+  // A second run from the book finds the same note and writes nothing new.
+  await tabs.getByRole("tab", { name: "Nixe Sample Book", exact: true }).click();
+  await expect(note).toHaveCount(0);
+  await create.click();
+  await expect(note).toBeVisible();
+  await expect(tabs.getByRole("tab", { name: /Nixe Sample Book highlights/ })).toHaveCount(1);
+  const again = await takeCalls(page);
+  expect(again.filter((c) => c.command === "create_file")).toEqual([]);
+  expect(again.filter((c) => c.command === "replace_text_file")).toEqual([]);
+});

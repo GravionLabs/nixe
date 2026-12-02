@@ -1,5 +1,6 @@
 import {
   ApplicationRef,
+  ChangeDetectorRef,
   Component,
   DestroyRef,
   ElementRef,
@@ -27,6 +28,7 @@ import { findInParts, stepIndex } from "../../core/find/find-core";
 import { STDIN_FILE_SUFFIX, backend } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
 import { classifyHref, resolveLocalLink } from "../../core/markdown/link-resolver";
+import { splitFrontmatter } from "../../core/markdown/frontmatter";
 import { slugify } from "../../core/markdown/markdown-renderer";
 import { MarkdownService } from "../../core/markdown/markdown.service";
 import { decorateCodeBlocks, handleCopyClick } from "../../core/markdown/code-blocks";
@@ -44,6 +46,10 @@ import {
   isRemoteEpubUrl,
   joinPath,
 } from "../../core/markdown/paths";
+import { highlightIdOf } from "../../core/highlights/highlight-link";
+import { HighlightsNoteService } from "../../core/highlights/highlights-note.service";
+import { HighlightsService } from "../../core/highlights/highlights.service";
+import { locateInRoots } from "../../core/workspace/reading-root";
 import { parseWikilinkTarget, resolveWikilink } from "../../core/markdown/wikilink-resolver";
 import { setTaskState, taskShape } from "../../core/markdown/task-toggle";
 import { LinkPreviewService } from "../../core/preview/link-preview.service";
@@ -57,6 +63,7 @@ import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { SettingsService } from "../../core/settings/settings.service";
+import { LINK_HIGHLIGHT_MESSAGES, LinkHighlights } from "./link-highlights";
 
 const DIALOG_ZOOM_MIN = 0.25;
 const DIALOG_ZOOM_MAX = 6;
@@ -99,6 +106,34 @@ export class ViewerComponent {
     inject(Injector),
   );
   private renderedPath: string | null = null;
+  /** True once the render of the shown note is final (embeds and diagrams done). */
+  private settled = false;
+  private readonly changes = inject(ChangeDetectorRef);
+  private readonly highlightsStore = inject(HighlightsService);
+  /** The highlights of the reader text of a link note (#827); none for any other note. */
+  readonly linkHighlights = new LinkHighlights({
+    content: () => this.content().nativeElement,
+    path: () => this.doc.path(),
+    text: () => this.doc.content(),
+    locate: (path) => locateInRoots(path, this.workspace.vaultRoot(), this.workspace.extraRoots()),
+    store: this.highlightsStore,
+    notes: inject(HighlightsNoteService),
+  });
+  /** The context menu of a selection or a highlight of the reader text. */
+  private readonly highlightMenu = viewChild<HxMenu>("highlightMenu");
+  protected readonly highlightMenuItems = signal<HxMenuItem[]>([]);
+  /**
+   * What the highlights of a note depend on: its path, whether it is a link note and its URL. A
+   * change of anything else (an edit of the text) draws the loaded highlights again, no load.
+   */
+  private readonly highlightSource = computed(() => {
+    const path = this.doc.path();
+    const text = this.doc.content();
+    if (!path) return "";
+    const { data } = splitFrontmatter(text);
+    const url = typeof data["url"] === "string" ? data["url"] : "";
+    return data["type"] === "link" ? `${path}\nlink\n${url}` : path;
+  });
   /** Text this viewer just saved from a checkbox: its DOM is already right, so that render is skipped. */
   private toggledText: string | null = null;
   /** Toggles run one after the other, so a quick second click builds on the saved first one. */
@@ -153,6 +188,7 @@ export class ViewerComponent {
         this.toggledText = null;
         if (skip) return;
         this.bases.clear();
+        this.settled = false;
         el.innerHTML = html; // already sanitized with DOMPurify
         // A newly opened document starts at the top (external reloads keep the position).
         if (path !== this.renderedPath) {
@@ -165,6 +201,8 @@ export class ViewerComponent {
         // After the images: those of a base are its own.
         this.bases.mount(el, path);
         this.enableTasks();
+        // A new render has no marks: the highlights of a link note are drawn again (#827).
+        this.linkHighlights.draw();
         void this.syncFolds();
         this.applyPendingAnchor(false);
         this.applyPendingLine(false);
@@ -192,6 +230,8 @@ export class ViewerComponent {
           .then(() => this.syncFolds())
           .then(() => {
             this.enableTasks();
+            this.linkHighlights.draw();
+            this.settled = true;
             this.applyPendingAnchor(true);
             this.applyPendingLine(true);
             this.trackScroll();
@@ -200,13 +240,27 @@ export class ViewerComponent {
       });
     });
 
+    // The highlights of a link note load with the note; then they are drawn and a passage link scrolls.
+    effect(() => {
+      this.highlightSource();
+      untracked(() => {
+        void this.linkHighlights.load().then((current) => {
+          if (!current) return;
+          this.linkHighlights.draw();
+          this.applyPendingAnchor(this.settled);
+        });
+      });
+    });
+
     // Back to a heading of the note that is already shown renders nothing new, so scroll here.
     effect(() => {
       const anchor = this.doc.pendingAnchor();
       if (anchor === null) return;
       untracked(() => {
-        if (this.renderedPath === this.doc.path() && this.scrollToAnchor(anchor))
-          this.doc.pendingAnchor.set(null);
+        if (this.renderedPath !== this.doc.path()) return;
+        if (this.scrollToAnchor(anchor)) this.doc.pendingAnchor.set(null);
+        // A passage link whose highlight is not drawn says so (#827).
+        else if (this.settled) this.applyPendingAnchor(true);
       });
     });
 
@@ -314,7 +368,8 @@ export class ViewerComponent {
     const el = this.content().nativeElement;
     for (const mark of Array.from(el.querySelectorAll("mark.find-hit"))) {
       const parent = mark.parentNode;
-      mark.replaceWith(document.createTextNode(mark.textContent ?? ""));
+      // Its children, not its text: a highlight mark inside it stays.
+      mark.replaceWith(...Array.from(mark.childNodes));
       parent?.normalize();
     }
     this.findMarks = [];
@@ -568,10 +623,29 @@ export class ViewerComponent {
   /** An image inside a link follows the link on click; its dialog is in the context menu. */
   protected onContextMenu(event: MouseEvent): void {
     const target = event.target;
-    if (!(target instanceof HTMLImageElement) || !target.closest("a")) return;
+    if (!(target instanceof HTMLImageElement) || !target.closest("a")) {
+      this.highlightContextMenu(event);
+      return;
+    }
     event.preventDefault();
     this.menuImage = target;
     this.imageMenu()?.showAt({ x: event.clientX, y: event.clientY }, this.content().nativeElement);
+  }
+
+  /** A selection or a highlight of the reader text of a link note gets the highlight entries. */
+  private highlightContextMenu(event: MouseEvent): void {
+    const items = this.linkHighlights.contextMenu(event.target as Element | null);
+    if (!items) return;
+    event.preventDefault();
+    this.highlightMenuItems.set(items);
+    // The menu reads its model when it opens.
+    this.changes.detectChanges();
+    // showAt returns early while the menu is open: close it first, so it moves to the new point.
+    this.highlightMenu()?.hide(false);
+    this.highlightMenu()?.showAt(
+      { x: event.clientX, y: event.clientY },
+      this.content().nativeElement,
+    );
   }
 
   private openMenuImage(): void {
@@ -689,7 +763,7 @@ export class ViewerComponent {
         } else if (isMarkdownPath(resolved)) {
           await this.openNote(resolved, { anchor: href.anchor }, event.metaKey || event.ctrlKey);
         } else if (isReaderPath(resolved)) {
-          await this.openReader(resolved);
+          await this.openReader(resolved, href.anchor);
         } else {
           await openPath(resolved);
         }
@@ -763,11 +837,15 @@ export class ViewerComponent {
    * Opens a PDF in the PDF tab and an EPUB book (also one on the web) in the reader tab; a file
    * that cannot be read shows its error.
    */
-  private async openReader(path: string): Promise<void> {
+  private async openReader(path: string, fragment: string | null = null): Promise<void> {
     try {
+      const highlight = highlightIdOf(fragment);
       // The URL of a web book may end in `.pdf` (in its query): it stays a book.
-      if (isPdfPath(path) && !isRemoteEpubUrl(path)) await this.tabs.openPdf(path);
-      else await this.tabs.openEpub(path);
+      if (isPdfPath(path) && !isRemoteEpubUrl(path)) {
+        await (highlight ? this.tabs.openPdf(path, { highlight }) : this.tabs.openPdf(path));
+      } else {
+        await (highlight ? this.tabs.openEpub(path, { highlight }) : this.tabs.openEpub(path));
+      }
     } catch (err) {
       this.notify.emit(String(err));
     }
@@ -781,7 +859,7 @@ export class ViewerComponent {
     }
     const other = await this.workspaces.resolveLink(target, this.doc.path());
     if (other) {
-      if (isReaderPath(other)) await this.openReader(other);
+      if (isReaderPath(other)) await this.openReader(other, heading);
       else await this.openNote(other, { anchor: heading }, newTab);
       return;
     }
@@ -801,7 +879,7 @@ export class ViewerComponent {
     }
     const path = joinPath(root, resolved);
     if (isReaderPath(path)) {
-      await this.openReader(path);
+      await this.openReader(path, heading);
       return;
     }
     if (!isMarkdownPath(path)) {
@@ -815,7 +893,20 @@ export class ViewerComponent {
   private applyPendingAnchor(done: boolean): void {
     const anchor = this.doc.pendingAnchor();
     if (anchor === null) return;
-    if (this.scrollToAnchor(anchor) && done) this.doc.pendingAnchor.set(null);
+    if (this.scrollToAnchor(anchor)) {
+      if (done) this.doc.pendingAnchor.set(null);
+      return;
+    }
+    // A passage link whose highlight is not drawn once the note and its highlights are there.
+    const id = highlightIdOf(anchor);
+    if (id && done && this.linkHighlights.loaded(this.doc.path())) {
+      this.doc.pendingAnchor.set(null);
+      this.highlightsStore.inform(
+        this.linkHighlights.has(id)
+          ? LINK_HIGHLIGHT_MESSAGES.notFound
+          : LINK_HIGHLIGHT_MESSAGES.gone,
+      );
+    }
   }
 
   /** `done`: the layout is final, so the line is consumed. */
@@ -847,6 +938,9 @@ export class ViewerComponent {
 
   /** Accepts exact ids as well as un-slugified heading text (ADO: "#My-Heading"). */
   private scrollToAnchor(anchor: string): boolean {
+    // A passage link (`#highlight=<id>`, #827) goes to the marks of the highlight, never a heading.
+    const id = highlightIdOf(anchor);
+    if (id) return this.linkHighlights.scrollTo(id);
     const root = this.content().nativeElement;
     const candidates = [anchor, anchor.toLowerCase(), slugify(anchor)];
     for (const id of candidates) {

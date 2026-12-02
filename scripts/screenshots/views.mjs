@@ -35,6 +35,27 @@ export async function searchFor(page, query) {
   await page.getByRole("group", { name: "Results" }).waitFor();
 }
 
+/** Selects `text` in the reading view (one text node holds it); the middle of the selection. */
+export async function selectText(page, text) {
+  return page.evaluate((wanted) => {
+    const root = document.querySelector("article.markdown-body");
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const at = n.data.indexOf(wanted);
+      if (at < 0) continue;
+      const range = document.createRange();
+      range.setStart(n, at);
+      range.setEnd(n, at + wanted.length);
+      const selection = document.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      const rect = range.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    }
+    throw new Error(`text not found: ${wanted}`);
+  }, text);
+}
+
 /** Shows the backlinks panel of the open note. */
 export async function showBacklinks(page) {
   await page.getByRole("button", { name: "Toggle backlinks" }).click();
@@ -138,6 +159,48 @@ export const VIEWS = [
     },
   },
   {
+    name: "epub-highlight-menu",
+    run: async (page) => {
+      await ready(page);
+      await page.evaluate(() => window.__nixeDev.openEpub("/demo/Notes/Books/sample.epub"));
+      await page.getByRole("navigation", { name: "Table of contents" }).waitFor();
+      // The right click on a selected word offers the highlight entries.
+      let handle;
+      await page.waitForFunction(() => document.querySelector("foliate-view"));
+      for (let i = 0; i < 50 && !handle; i++) {
+        handle = page.frames().find((f) => f.url().startsWith("blob:"));
+        if (!handle) await page.waitForTimeout(100);
+      }
+      await handle.locator("h1").dblclick({ position: { x: 20, y: 10 } });
+      await handle.locator("h1").click({ button: "right", position: { x: 20, y: 10 } });
+      await page.getByRole("menuitem", { name: "Highlight with comment" }).waitFor();
+    },
+  },
+  {
+    name: "link-highlight-menu",
+    run: async (page) => {
+      await ready(page);
+      await openFolder(page, "Links");
+      await openFolder(page, "Reading");
+      await openNote(page, "Plain text lasts");
+      await page.locator(".cm-content").waitFor();
+      // The reader text of a link note is highlighted in the reading view (#827).
+      await page
+        .getByRole("group", { name: "View mode" })
+        .getByRole("button", { name: "Reading" })
+        .click();
+      const article = page.locator("article.markdown-body");
+      await article.getByRole("heading", { name: "Plain text lasts" }).waitFor();
+      await selectText(page, "outlives the app that wrote it");
+      await page.keyboard.press("ControlOrMeta+Shift+KeyH");
+      await article.locator("mark.nixe-highlight").first().waitFor();
+      // The right click on a selected passage offers the highlight entries.
+      const at = await selectText(page, "the words stay yours");
+      await page.mouse.click(at.x, at.y, { button: "right" });
+      await page.getByRole("menuitem", { name: "Highlight with comment" }).waitFor();
+    },
+  },
+  {
     name: "pdf-reader",
     run: async (page) => {
       await ready(page);
@@ -145,6 +208,23 @@ export const VIEWS = [
       // The first page is drawn and has its text layer.
       await page.locator('app-pdf .page[data-page-number="1"][data-loaded="true"]').waitFor();
       await page.locator("app-pdf .textLayer").first().waitFor();
+      // A highlighted passage (#829).
+      await selectInPdf(page, "sample PDF");
+      await page.keyboard.press("ControlOrMeta+Shift+H");
+      await page.locator("app-pdf .nixe-highlights > div").first().waitFor();
+    },
+  },
+  {
+    name: "pdf-highlight-menu",
+    run: async (page) => {
+      await ready(page);
+      await page.evaluate(() => window.__nixeDev.openPdf("/demo/Notes/assets/doc.pdf"));
+      await page.locator('app-pdf .page[data-page-number="1"][data-loaded="true"]').waitFor();
+      await page.locator("app-pdf .textLayer").first().waitFor();
+      // The right click on a selected passage offers the highlight entries.
+      const at = await selectInPdf(page, "first page");
+      await page.mouse.click(at.x, at.y, { button: "right" });
+      await page.getByRole("menuitem", { name: "Highlight with comment" }).waitFor();
     },
   },
   {
@@ -214,3 +294,25 @@ export const VIEWS = [
     },
   },
 ];
+
+/** Selects the first `text` in the text layer of the PDF tab; the middle of the selection. */
+async function selectInPdf(page, text) {
+  return page
+    .locator("app-pdf .textLayer")
+    .first()
+    .evaluate((layer, wanted) => {
+      const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const at = node.data.indexOf(wanted);
+        if (at < 0) continue;
+        const range = document.createRange();
+        range.setStart(node, at);
+        range.setEnd(node, at + wanted.length);
+        document.getSelection().removeAllRanges();
+        document.getSelection().addRange(range);
+        const r = range.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      }
+      throw new Error(`not in the PDF: ${wanted}`);
+    }, text);
+}

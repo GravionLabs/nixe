@@ -276,6 +276,17 @@ pub async fn link_reader_notes(state: State<'_, IndexState>) -> Result<Vec<Strin
     .map_err(|e| e.to_string())?
 }
 
+/// The notes with the frontmatter property `key`; with `value` only those whose value equals it
+/// (case-insensitive) or, for a list, contains it (#826: the note of the highlights of a source).
+#[tauri::command]
+pub fn notes_by_property(
+    state: State<'_, IndexState>,
+    key: String,
+    value: Option<String>,
+) -> Result<Vec<read::PropertyMatch>, String> {
+    read::notes_by_property(&state.conn()?, &key, value.as_deref()).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn tags(state: State<'_, IndexState>) -> Result<Vec<TagCount>, String> {
     read::tags(&state.conn()?).map_err(|e| e.to_string())

@@ -55,6 +55,11 @@
   flex-shrink: 0;
 }
 
+.highlight-menu {
+  flex-shrink: 0;
+}
+
+.highlight-menu svg,
 .modes svg {
   width: 15px;
   height: 15px;
@@ -122,6 +127,8 @@ ul.tree {
   display: block;
   width: 100%;
   height: 100%;
+  /* foliate-js draws a highlight at 30 %, too faint for the muted amber of the theme (#823). */
+  --overlayer-highlight-opacity: 0.5;
 }
 
 /*

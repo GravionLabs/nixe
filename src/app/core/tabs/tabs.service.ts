@@ -13,14 +13,17 @@ import {
 
 import { BaseSourceService } from "../editor/base-source.service";
 import { EditorService } from "../editor/editor.service";
-import { backend, type BaseSort } from "../file/backend";
+import { backend, type BaseSort, type Highlight } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { OutlineService } from "../outline/outline.service";
 import { SettingsService } from "../settings/settings.service";
 import { isPdfPath, isRemoteEpubUrl, toSlashes } from "../markdown/paths";
 import type { CompareInput } from "../compare/compare";
-import type { EpubBook } from "../epub/epub";
+import type { EpubBook, EpubReaderHandle } from "../epub/epub";
 import { EpubService } from "../epub/epub.service";
+import { highlightIdOf } from "../highlights/highlight-link";
+import type { HighlightTarget } from "../highlights/highlights.service";
+import { HighlightsService } from "../highlights/highlights.service";
 import type { PdfFile } from "../pdf/pdf-file";
 import { PdfService } from "../pdf/pdf.service";
 import type { LayoutState, TabState, TabView } from "./layout";
@@ -32,6 +35,8 @@ export interface ViewerHandle {
   topLine(): number | null;
   openFind(): void;
   fold(action: "fold" | "unfold" | "fold-all" | "unfold-all"): void;
+  /** The highlights of the shown note when it is a link note (#827); null for any other note. */
+  linkHighlights?(): HighlightTarget | null;
 }
 
 export interface BaseChoice {
@@ -79,6 +84,13 @@ export interface Tab {
   readonly baseChoice: WritableSignal<BaseChoice>;
   /** Set by the pane while the viewer of the tab is shown. */
   viewer: ViewerHandle | null;
+  /** Set by the EPUB reader while it shows the book of the tab; the highlight commands use it. */
+  epubReader: EpubReaderHandle | null;
+  /**
+   * The CFI the reader of this tab opens at, instead of the saved position (#825): set by a
+   * passage link, taken by the reader when it has shown it.
+   */
+  epubTarget: string | null;
   /** 1-based first visible line, kept while the tab is not shown. */
   scrollLine: number | null;
 }
@@ -241,16 +253,24 @@ export class TabsService {
   /**
    * Opens the EPUB book at `path` in a reader tab; the tab that reads it already is focused. The
    * book is read first, so a book that cannot be read opens no tab and the error reaches the caller.
+   * With `highlight` (the id of a passage link, #825) the book opens at that passage, over the saved
+   * position, also when it is open already; an id that no highlight of this book has says so and
+   * opens the book as without it.
    */
-  async openEpub(path: string): Promise<Tab> {
+  async openEpub(path: string, options?: { highlight?: string | null }): Promise<Tab> {
     // A link to a book on the web: the core downloads it once and the tab shows the local file.
     if (isRemoteEpubUrl(path)) path = await backend.downloadEpub(path);
     path = toSlashes(path);
     const find = () =>
       this.allTabs().find((t) => t.view() === "epub" && t.epub()?.path === path) ?? null;
+    const target = options?.highlight ? await this.epubTarget(path, options.highlight) : null;
     const open = (tab: Tab) => {
       const pane = this.panes().find((p) => p.tabs.includes(tab));
       if (pane) this.activate(pane.id, tab.id);
+      if (target) {
+        tab.epubTarget = target;
+        void tab.epubReader?.showTarget();
+      }
       return tab;
     };
     const known = find();
@@ -260,9 +280,25 @@ export class TabsService {
     const again = find();
     if (again) return open(again);
     const tab = this.newTab();
+    tab.epubTarget = target;
     tab.epub.set(book);
     tab.view.set("epub");
     return tab;
+  }
+
+  /** The CFI of the highlight `id` of the book at `path`; null and a message when it has none. */
+  private async epubTarget(path: string, id: string): Promise<string | null> {
+    const store = this.injector.get(HighlightsService);
+    const at = this.injector.get(EpubService).locate(path);
+    const found = await store.resolve(id);
+    const h = found?.highlight;
+    if (found?.kind === "epub" && h?.cfi && at && h.root === at.root && h.path === at.rel) {
+      return h.cfi;
+    }
+    store.inform(
+      found ? "The highlight belongs to another source" : "The highlight no longer exists",
+    );
+    return null;
   }
 
   /**
@@ -270,21 +306,47 @@ export class TabsService {
    * first, so a PDF that cannot be read opens no tab and the error reaches the caller. On a mobile
    * system the file goes to the system opener instead, and there is no tab (null).
    */
-  async openPdf(path: string): Promise<Tab | null> {
+  async openPdf(path: string, options?: { highlight?: string | null }): Promise<Tab | null> {
     const pdfs = this.injector.get(PdfService);
     if (!pdfs.tabSupported) {
       await pdfs.openWithSystem(path);
       return null;
     }
     path = toSlashes(path);
+    const target = options?.highlight ? await this.pdfTarget(pdfs, path, options.highlight) : null;
     const known = this.allTabs().find((t) => t.view() === "pdf" && t.pdf()?.path === path);
-    if (known) return this.show(known);
+    if (known) return this.aim(this.show(known), target);
     // At most one tab per path: an open while the same PDF is read shows the tab of that read.
     const pending = this.pdfLoads.get(path);
-    if (pending) return this.show(await pending);
+    if (pending) return this.aim(this.show(await pending), target);
     const load = this.loadPdf(pdfs, path).finally(() => this.pdfLoads.delete(path));
     this.pdfLoads.set(path, load);
-    return load;
+    return this.aim(await load, target);
+  }
+
+  /** The PDF of `tab` goes to the passage of `target` (#829): at once when it is shown, else when it mounts. */
+  private aim(tab: Tab, target: Highlight | null): Tab {
+    const file = tab.pdf();
+    if (target && file) {
+      file.target = target;
+      file.viewer()?.showTarget();
+    }
+    return tab;
+  }
+
+  /** The highlight `id` of the PDF at `path`; null and a message when it is of another source. */
+  private async pdfTarget(pdfs: PdfService, path: string, id: string): Promise<Highlight | null> {
+    const store = this.injector.get(HighlightsService);
+    const at = pdfs.locate(path);
+    const found = await store.resolve(id);
+    const h = found?.highlight;
+    if (found?.kind === "pdf" && h?.page && at && h.root === at.root && h.path === at.rel) {
+      return h;
+    }
+    store.inform(
+      found ? "The highlight belongs to another source" : "The highlight no longer exists",
+    );
+    return null;
   }
 
   private async loadPdf(pdfs: PdfService, path: string): Promise<Tab> {
@@ -412,6 +474,26 @@ export class TabsService {
       this.closeTab(paneId, tab.id);
       throw err;
     }
+    await this.readPassage(path, options.anchor);
+  }
+
+  /**
+   * A passage link into a note (`#highlight=<id>`, #827) shows it in the reading view, where the
+   * highlights of a link note are drawn; the viewer scrolls to the passage. The shown tab leaves
+   * the editor (saving first) and keeps the reading view as its mode.
+   */
+  private async readPassage(path: string, anchor: string | null | undefined): Promise<void> {
+    if (!anchor || !highlightIdOf(anchor)) return;
+    const tab = this.activeTab();
+    if (tab.doc.path() !== toSlashes(path)) return;
+    if (!tab.editor.editing()) {
+      tab.editor.applyMode("reading");
+      return;
+    }
+    await tab.editor.setMode("reading");
+    // Leaving the editor asks for its top line; the passage wins.
+    tab.doc.pendingLine.set(null);
+    tab.doc.pendingAnchor.set(anchor);
   }
 
   /** True for a tab that the next preview open replaces (a note, not a view, not pinned). */
@@ -427,7 +509,7 @@ export class TabsService {
   openPreview(path: string, options: Parameters<DocumentService["open"]>[1] = {}): Promise<void> {
     if (isPdfPath(path)) return this.openPdf(path).then(() => undefined);
     path = toSlashes(path);
-    const run = this.previewOpen(path, options);
+    const run = this.previewOpen(path, options).then(() => this.readPassage(path, options.anchor));
     const entry = { path, run };
     this.opening = entry;
     const clear = () => {
@@ -912,6 +994,8 @@ export class TabsService {
       base: signal<string | null>(null),
       baseChoice: signal<BaseChoice>({ view: null, sort: null }),
       viewer: null,
+      epubReader: null,
+      epubTarget: null,
       scrollLine: null,
     };
     holder.tab = tab;

@@ -61,7 +61,12 @@ pub fn scan(
         return Ok(ScanSummary::default());
     }
 
-    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    // A highlight file is no link target.
+    let paths: Vec<&str> = files
+        .iter()
+        .map(|f| f.path.as_str())
+        .filter(|p| !super::is_highlight(p))
+        .collect();
     let resolver = Resolver::new(&paths);
     let total = to_extract.len();
     let mut progress = ScanProgress { done: 0, total };
@@ -140,6 +145,10 @@ pub(super) fn insert_note(
         "INSERT INTO notes_fts (rowid, body) VALUES (?1, ?2)",
         params![id, body],
     )?;
+    // A highlight file is searchable, nothing more: no links, tags, properties or headings.
+    if super::is_highlight(path) {
+        return Ok(());
+    }
 
     let mut link = tx.prepare_cached(
         "INSERT INTO links (source_id, target, heading, block, alias, kind, resolved, line, context)

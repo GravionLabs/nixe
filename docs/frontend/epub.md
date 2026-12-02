@@ -9,7 +9,7 @@ A book opens as a tab with the view `epub` (ADR [0009](../adr/0009-epub-reader-f
 | `core/epub/epub.service.ts` | `load(path)` reads the bytes with the Rust command `read_epub` (vault or open roots only) and parses them with foliate-js `makeBook`. It also keeps the reading mode (`paginated` or `scrolled`) in `localStorage` and the reading position (see below). |
 | `core/epub/epub.ts` | The book type, the title of a book and the table of contents as a tree (`tocTree`, `visibleToc`, `tocPath`). |
 | `TabsService.openEpub(path)` | Reads the book first (a book that cannot be read opens no tab), then opens a tab with the view `epub`; the tab that shows the book already is focused. The tab title is the book title. The tab is not stored with the layout. |
-| `features/epub/` | `EpubComponent`: the header (see below), the table of contents, the `<foliate-view>`, the turn zones and the progress line. |
+| `features/epub/` | `EpubComponent`: the header (see below), the table of contents, the `<foliate-view>`, the turn zones, the progress line and the highlights (see below). |
 
 ## Header
 
@@ -116,6 +116,46 @@ Specs: `core/epub/epub.spec.ts`, `features/epub/epub.component.spec.ts` and `e2e
 - A seek bar to jump to a position does not exist.
 - Specs: `features/epub/epub.component.spec.ts`, `e2e/epub.e2e.ts`.
 
+## Highlights
+
+A selected passage is highlighted with *Highlight selection* (`Mod+Shift+H`) or *Highlight
+selection with comment*, and *Edit highlight comment* and *Remove highlight* act on the highlight
+that the selection overlaps (#823). The commands are in the palette only while a book tab is active;
+they run on the reader of that tab (`Tab.epubReader`, set by `EpubComponent`). Highlights are stored
+in `.nixe/highlights/` of the vault and drawn over the text in `--nixe-highlight-color`; a
+fixed-layout book and a book outside every root get none. The behavior, the messages and the
+invariants are in [highlights.md](../highlights.md#in-the-epub-reader).
+
+### Menus (#824)
+
+The same actions are in menus (`HxMenu`, popup; `EpubComponent`):
+
+- **Right click on a selection:** *Highlight* and *Highlight with comment*.
+- **Right click or click on a highlight:** its comment (*No comment* when it has none, not an entry
+  to choose), *Edit comment* and *Remove highlight*. A right click on a selection that overlaps a
+  highlight shows both groups. A click that ends a selection or follows a link opens nothing.
+- **Header button** *Highlights* (icon button, tooltip and accessible name, `aria-haspopup`, reached
+  with Tab and Enter): *Highlight*, *Highlight with comment*, *Edit comment* and *Remove
+  highlight* for the current selection, through the commands above, which say why nothing happens
+  without a selection or highlight. After a separator, *Create note from highlights* writes or
+  updates the note of the highlights of the book and opens it
+  ([highlights.md](../highlights.md#note-of-the-highlights), #826).
+- **Otherwise** a right click is the one of the engine. A fixed-layout book and a book outside every
+  root have no frame menu (as no highlights).
+
+The `contextmenu` and `click` listeners sit on the document of each chapter frame (the `load` event
+of the view); the point is moved by the position of the frame to the coordinates of the app, and a
+click hits a highlight when it lies in a client rect of its range.
+
+| Engine | Right click, click | Header button |
+|---|---|---|
+| Chromium, WebView2 | works (`e2e/epub.e2e.ts`, project `light`/`dark`) | works |
+| WebKit (WebKitGTK, macOS) | none: the frame without `allow-scripts` delivers no events (bug 218086), and `allow-scripts` is never added | works |
+
+A parent-side listener was not tried on WebKit; the header menu is the way there. The WebKit
+behavior is not checked on a real WebKitGTK by hand yet. The picture is `epub-highlight-menu` of
+`pnpm screenshots`.
+
 ## Keys
 
 Page down, Arrow right, Arrow down and Space turn to the next page; Page up, Arrow left, Arrow up and Shift+Space turn back. In scrolled mode foliate-js scrolls and moves on to the next chapter at the end. The keys work with the focus anywhere in the reader tab (the book, the table of contents, the header). Space on a button or a link activates it, and keys with Ctrl, Alt or Meta or typed into a field are left alone.
@@ -125,7 +165,7 @@ Page down, Arrow right, Arrow down and Space turn to the next page; Page up, Arr
 - when the book has opened, when its tab becomes the active one and after a jump from the table of contents;
 - when a chapter frame takes it (a click into the text). WebKit delivers no events to a frame without `allow-scripts` (see below), so the focus must not stay there. The component sees this as a `blur` of the app window with the focus on the `<foliate-view>`, or, at a further click in WebKit, as a `blur` of `.reader` with no focused element. A text selection in the book stays.
 
-The listener on the document of each chapter frame stays for engines that deliver its events (Chromium, WebView2).
+The listener on the document of each chapter frame stays for engines that deliver its events (Chromium, WebView2). The keys of a frame do not reach the shortcuts of the page, so a key bound to a command (`CommandRegistry.findByKey`, e.g. `Mod+Shift+H`) runs that command there; the other keys turn the page as above. In WebKit the focus is on the reader, whose keys reach the shortcuts of the page.
 
 `e2e/epub.e2e.ts` presses the keys without focusing anything first, in Chromium and in the `webkit` project. Playwright's WebKit is not the WebKitGTK of the app: after a change to the focus handling, check by hand in `pnpm tauri dev` on Linux: open a book and press Arrow right; click into the text and press Arrow left; double click a word (it stays selected) and press Arrow right.
 

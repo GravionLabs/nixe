@@ -24,4 +24,10 @@ describe("note layout", () => {
       /"\.cm-content": \{[^}]*maxWidth: "var\(--nixe-content-width, 980px\)",\s*margin: "0 auto"/,
     );
   });
+
+  it("draws a link highlight with theme tokens only, no literal radius", () => {
+    const rule = viewer.match(/\.markdown-body mark\.nixe-highlight\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(rule).toContain("border-radius: var(--h-border-radius-xs)");
+    expect(rule).not.toMatch(/\d+px/);
+  });
 });

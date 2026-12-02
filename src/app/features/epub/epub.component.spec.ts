@@ -6,7 +6,8 @@ import type { ComponentFixture } from "@angular/core/testing";
 import { TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { HxTooltip } from "@gravionlabs/helix-ui";
+import type { HxMenuItem } from "@gravionlabs/helix-ui";
+import { HxMenu, HxTooltip } from "@gravionlabs/helix-ui";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const view = vi.hoisted(() => ({
@@ -18,14 +19,32 @@ const view = vi.hoisted(() => ({
   close: vi.fn(),
   setAttribute: vi.fn(),
   setStyles: vi.fn(),
+  getContents: vi.fn(),
+  getCFI: vi.fn(),
+  resolveCFI: vi.fn(),
+  addAnnotation: vi.fn(),
+  deleteAnnotation: vi.fn(),
 }));
+/** True while the mocked view shows a fixed-layout book. */
+const layout = vi.hoisted(() => ({ fixed: false }));
 
 // The real view renders in a browser (`e2e/epub.e2e.ts`); jsdom has no layout and loads no frames.
 vi.mock("foliate-js/view.js", async () => {
   customElements.define(
     "foliate-view",
     class extends HTMLElement {
-      renderer = { setAttribute: view.setAttribute, setStyles: view.setStyles };
+      renderer = {
+        setAttribute: view.setAttribute,
+        setStyles: view.setStyles,
+        getContents: view.getContents,
+      };
+      get isFixedLayout() {
+        return layout.fixed;
+      }
+      getCFI = view.getCFI;
+      resolveCFI = view.resolveCFI;
+      addAnnotation = view.addAnnotation;
+      deleteAnnotation = view.deleteAnnotation;
       open = view.open;
       init = view.init;
       goTo = view.goTo;
@@ -53,10 +72,15 @@ import type * as ViewModule from "foliate-js/view.js";
 import type { EpubBook, EpubFlow } from "../../core/epub/epub";
 import { bookCss } from "../../core/epub/epub";
 import { EpubService } from "../../core/epub/epub.service";
+import type { Highlight } from "../../core/file/backend";
+import { CommandRegistry } from "../../core/commands/command-registry";
+import { HighlightsNoteService } from "../../core/highlights/highlights-note.service";
+import { HighlightsService } from "../../core/highlights/highlights.service";
+import type { RootedPath } from "../../core/workspace/reading-root";
 import { SettingsService } from "../../core/settings/settings.service";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import type { Tab } from "../../core/tabs/tabs.service";
-import { EpubComponent } from "./epub.component";
+import { EpubComponent, HIGHLIGHT_MESSAGES } from "./epub.component";
 
 async function sample(): Promise<EpubBook> {
   const { makeBook } = await import("foliate-js/view.js");
@@ -94,6 +118,16 @@ describe("EpubComponent", () => {
   const position = vi.fn();
   const savePosition = vi.fn();
   const flushPosition = vi.fn();
+  const locate = vi.fn<(path: string) => RootedPath | null>();
+  const store = {
+    list: vi.fn<HighlightsService["list"]>(),
+    add: vi.fn<HighlightsService["add"]>(),
+    setComment: vi.fn<HighlightsService["setComment"]>(),
+    remove: vi.fn<HighlightsService["remove"]>(),
+    askComment: vi.fn<HighlightsService["askComment"]>(),
+    inform: vi.fn<HighlightsService["inform"]>(),
+  };
+  const highlightsNote = { createNote: vi.fn<HighlightsNoteService["createNote"]>() };
   const flow = signal<EpubFlow>("paginated");
   const dark = signal(false);
   const zoom = signal(100);
@@ -153,10 +187,21 @@ describe("EpubComponent", () => {
     position.mockReset().mockResolvedValue(null);
     savePosition.mockReset();
     flushPosition.mockReset();
+    layout.fixed = false;
+    view.getContents.mockReset().mockReturnValue([]);
+    view.getCFI.mockReset();
+    view.resolveCFI.mockReset();
+    locate.mockReset().mockReturnValue({ root: "Books", rel: "sample.epub" });
+    for (const fn of Object.values(store)) fn.mockReset();
+    highlightsNote.createNote.mockReset().mockResolvedValue(null);
+    store.list.mockResolvedValue([]);
   });
 
-  async function render(book: EpubBook | null, { active = true } = {}) {
-    const tab = { id: 3, epub: signal(book) } as unknown as Tab;
+  async function render(
+    book: EpubBook | null,
+    { active = true, target = null as string | null } = {},
+  ) {
+    const tab = { id: 3, epub: signal(book), epubTarget: target } as unknown as Tab;
     activeTab.set(active ? tab : otherTab);
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -169,8 +214,10 @@ describe("EpubComponent", () => {
         },
         {
           provide: EpubService,
-          useValue: { flow, setFlow, position, savePosition, flushPosition },
+          useValue: { flow, setFlow, position, savePosition, flushPosition, locate },
         },
+        { provide: HighlightsService, useValue: store },
+        { provide: HighlightsNoteService, useValue: highlightsNote },
       ],
     });
     TestBed.overrideComponent(EpubComponent, { set: { styleUrls: [] } });
@@ -208,6 +255,30 @@ describe("EpubComponent", () => {
       lastLocation: "epubcfi(/6/4!/4/2)",
       showTextStart: false,
     });
+  });
+
+  it("opens at the passage of a link over the saved position, and saves where it lands (#825)", async () => {
+    position.mockResolvedValue("epubcfi(/6/2)");
+
+    const { el, tab } = await render(await sample(), { target: "epubcfi(/6/8)" });
+
+    expect(view.init).toHaveBeenCalledWith({ lastLocation: "epubcfi(/6/8)", showTextStart: false });
+    expect(tab.epubTarget).toBeNull();
+    el.querySelector("foliate-view")!.dispatchEvent(
+      new CustomEvent("relocate", { detail: { cfi: "epubcfi(/6/8)" } }),
+    );
+    expect(savePosition).toHaveBeenCalledWith("/v/sample.epub", "epubcfi(/6/8)");
+  });
+
+  it("jumps to the passage of a link when the book is open already (#825)", async () => {
+    const { tab } = await render(await sample());
+    expect(view.goTo).not.toHaveBeenCalled();
+
+    tab.epubTarget = "epubcfi(/6/8)";
+    await tab.epubReader!.showTarget();
+
+    expect(view.goTo).toHaveBeenCalledWith("epubcfi(/6/8)");
+    expect(tab.epubTarget).toBeNull();
   });
 
   it("saves the position when the page changes, but not the one it restored", async () => {
@@ -1007,6 +1078,503 @@ describe("EpubComponent", () => {
 
       expect(toc(el)).toBeNull();
       expect(el.querySelector("foliate-view")).not.toBeNull();
+    });
+  });
+
+  describe("highlights", () => {
+    const CFI_A = "epubcfi(/6/4!/4/2,/1:0,/1:4)";
+    const CFI_B = "epubcfi(/6/6!/4/2,/1:0,/1:4)";
+    const stored = (over: Partial<Highlight> = {}): Highlight => ({
+      id: "20261202T101500Z-000000",
+      kind: "epub",
+      root: "Books",
+      path: "sample.epub",
+      created: "2026-12-02T10:15:00+00:00",
+      cfi: CFI_A,
+      url: null,
+      page: null,
+      prefix: null,
+      suffix: null,
+      quote: "This",
+      comment: "",
+      ...over,
+    });
+    const frames: HTMLIFrameElement[] = [];
+    afterEach(() => {
+      for (const frame of frames.splice(0)) frame.remove();
+    });
+
+    /**
+     * A chapter on screen in section `index`, as `getContents` reports it: a frame document with
+     * text, and CFIs that resolve to the characters `[start, end)` of that text.
+     */
+    function chapter(index = 1) {
+      const frame = document.body.appendChild(document.createElement("iframe"));
+      frames.push(frame);
+      const doc = frame.contentDocument!;
+      doc.body.innerHTML = "<p>This is chapter 1 of the book.</p>";
+      const text = doc.querySelector("p")!.firstChild!;
+      const range = (start: number, end: number) => {
+        const r = doc.createRange();
+        r.setStart(text, start);
+        r.setEnd(text, end);
+        return r;
+      };
+      const anchors = new Map<string, [number, number, number]>([
+        [CFI_A, [index, 0, 4]],
+        [CFI_B, [index + 1, 0, 4]],
+      ]);
+      view.getContents.mockReturnValue([{ index, doc, overlayer: {} }]);
+      view.resolveCFI.mockImplementation((cfi: string) => {
+        const at = anchors.get(cfi);
+        if (!at) throw new Error(`no CFI ${cfi}`);
+        return { index: at[0], anchor: (d: Document) => (d === doc ? range(at[1], at[2]) : null) };
+      });
+      const select = (start: number, end: number) => {
+        const selection = doc.getSelection()!;
+        selection.removeAllRanges();
+        selection.addRange(range(start, end));
+      };
+      return { doc, select, anchors };
+    }
+
+    async function open() {
+      const result = await render(await sample());
+      const reader = result.tab.epubReader!;
+      const foliate = () => result.el.querySelector("foliate-view")!;
+      const overlay = (index: number) =>
+        foliate().dispatchEvent(new CustomEvent("create-overlay", { detail: { index } }));
+      return { ...result, reader, foliate, overlay };
+    }
+
+    const drawn = () => view.addAnnotation.mock.calls.map(([a]) => (a as { value: string }).value);
+
+    it("loads the highlights of the book by its root and path and draws those of a laid-out section", async () => {
+      store.list.mockResolvedValue([
+        stored(),
+        stored({ id: "20261202T101500Z-000001", cfi: CFI_B }),
+      ]);
+      chapter(1);
+
+      const { overlay } = await open();
+      expect(locate).toHaveBeenCalledWith("/v/sample.epub");
+      expect(store.list).toHaveBeenCalledWith("Books", "sample.epub");
+
+      overlay(1);
+      expect(drawn()).toEqual([CFI_A]);
+      // Another chapter, and the same one again after a restyle or a page turn back into it.
+      overlay(2);
+      overlay(1);
+      expect(drawn()).toEqual([CFI_A, CFI_B, CFI_A]);
+    });
+
+    it("loads the highlights before the first section is laid out", async () => {
+      let listed = false;
+      store.list.mockImplementation(async () => {
+        await Promise.resolve();
+        listed = true;
+        return [];
+      });
+      view.init.mockImplementation(async () => {
+        expect(listed).toBe(true);
+      });
+      await open();
+      expect(view.init).toHaveBeenCalled();
+    });
+
+    it("draws a highlight with the color of the theme token", async () => {
+      appStyle(":root { --nixe-highlight-color: #ffcc00; }");
+      const { foliate } = await open();
+      const draw = vi.fn();
+      const { Overlayer } = await import("foliate-js/overlayer.js");
+
+      foliate().dispatchEvent(
+        new CustomEvent("draw-annotation", { detail: { draw, annotation: { value: CFI_A } } }),
+      );
+
+      expect(draw).toHaveBeenCalledWith(Overlayer.highlight, { color: "#ffcc00" });
+    });
+
+    it("draws nothing of a load that ends after the tab switched to another book", async () => {
+      let resolveFirst: (list: Highlight[]) => void = () => undefined;
+      store.list.mockImplementationOnce(
+        () => new Promise<Highlight[]>((resolve) => (resolveFirst = resolve)),
+      );
+      chapter(1);
+      const book = await sample();
+      const first = await render(book);
+      first.tab.epub.set({ ...book, path: "/v/other.epub" });
+      await settle(first.fixture);
+      await vi.waitFor(() => expect(view.open).toHaveBeenCalledTimes(2));
+      await settle(first.fixture);
+
+      resolveFirst([stored()]);
+      await settle(first.fixture);
+      first.el
+        .querySelector("foliate-view")!
+        .dispatchEvent(new CustomEvent("create-overlay", { detail: { index: 1 } }));
+
+      expect(drawn()).toEqual([]);
+    });
+
+    it("loads no highlights for a fixed-layout book or a book outside every root", async () => {
+      layout.fixed = true;
+      await open();
+      layout.fixed = false;
+      locate.mockReturnValue(null);
+      await open();
+      expect(store.list).not.toHaveBeenCalled();
+    });
+
+    it("highlights the selection: stores the CFI, the text and no comment, and draws it", async () => {
+      const { select, doc } = chapter(1);
+      view.getCFI.mockReturnValue(CFI_A);
+      store.add.mockImplementation(async (h) => stored({ quote: h.quote }));
+      const { reader } = await open();
+      select(0, 4);
+
+      await reader.highlightSelection(false);
+
+      expect(view.getCFI).toHaveBeenCalledWith(1, expect.any(Object));
+      expect(store.add).toHaveBeenCalledWith({
+        kind: "epub",
+        root: "Books",
+        path: "sample.epub",
+        cfi: CFI_A,
+        quote: "This",
+        comment: "",
+      });
+      expect(store.askComment).not.toHaveBeenCalled();
+      expect(drawn()).toEqual([CFI_A]);
+      expect(doc.getSelection()!.rangeCount).toBe(0);
+    });
+
+    it("asks for the comment first; Cancel writes nothing", async () => {
+      const { select } = chapter(1);
+      view.getCFI.mockReturnValue(CFI_A);
+      store.add.mockImplementation(async (h) => stored({ comment: h.comment ?? "" }));
+      const { reader } = await open();
+      select(0, 4);
+
+      store.askComment.mockResolvedValue(null);
+      await reader.highlightSelection(true);
+      expect(store.askComment).toHaveBeenCalledWith("Highlight with comment");
+      expect(store.add).not.toHaveBeenCalled();
+
+      store.askComment.mockResolvedValue("My note");
+      await reader.highlightSelection(true);
+      expect(store.add).toHaveBeenCalledWith(expect.objectContaining({ comment: "My note" }));
+      expect(drawn()).toEqual([CFI_A]);
+    });
+
+    it("writes nothing and says why without a selection, in a fixed layout and outside every root", async () => {
+      const { select } = chapter(1);
+      const { reader } = await open();
+
+      await reader.highlightSelection(false);
+      expect(store.inform).toHaveBeenLastCalledWith(HIGHLIGHT_MESSAGES.noSelection);
+      // A caret is no selection either.
+      select(3, 3);
+      await reader.highlightSelection(false);
+      expect(store.inform).toHaveBeenLastCalledWith(HIGHLIGHT_MESSAGES.noSelection);
+
+      select(0, 4);
+      layout.fixed = true;
+      await reader.highlightSelection(false);
+      expect(store.inform).toHaveBeenLastCalledWith(HIGHLIGHT_MESSAGES.fixedLayout);
+      await reader.editHighlightComment();
+      expect(store.inform).toHaveBeenLastCalledWith(HIGHLIGHT_MESSAGES.fixedLayout);
+      layout.fixed = false;
+
+      locate.mockReturnValue(null);
+      const outside = await open();
+      await outside.reader.highlightSelection(true);
+      expect(store.inform).toHaveBeenLastCalledWith(HIGHLIGHT_MESSAGES.outsideRoots);
+      await outside.reader.removeHighlight();
+      expect(store.inform).toHaveBeenLastCalledWith(HIGHLIGHT_MESSAGES.outsideRoots);
+
+      expect(store.add).not.toHaveBeenCalled();
+      expect(store.askComment).not.toHaveBeenCalled();
+      expect(store.remove).not.toHaveBeenCalled();
+      expect(drawn()).toEqual([]);
+    });
+
+    it("writes the note of the highlights from the entry of the header (#826)", async () => {
+      vi.spyOn(HxMenu.prototype, "toggle").mockImplementation(() => undefined);
+      const { el, fixture } = await open();
+      el.querySelector<HTMLButtonElement>(".head button.highlight-menu")!.click();
+      const entry = (fixture.componentInstance as unknown as { menuItems(): HxMenuItem[] })
+        .menuItems()
+        .find((item) => item.label === "Create note from highlights")!;
+
+      entry.command!({} as never);
+      await settle(fixture);
+
+      expect(highlightsNote.createNote).toHaveBeenCalledWith({
+        kind: "epub",
+        root: "Books",
+        path: "sample.epub",
+        title: "Nixe Sample Book",
+      });
+    });
+
+    it("writes no note of the highlights of a book outside every root (#826)", async () => {
+      locate.mockReturnValue(null);
+      const { reader } = await open();
+
+      await reader.createNoteFromHighlights();
+
+      expect(highlightsNote.createNote).not.toHaveBeenCalled();
+      expect(store.inform).toHaveBeenLastCalledWith(HIGHLIGHT_MESSAGES.outsideRoots);
+    });
+
+    it("draws nothing when the write fails", async () => {
+      const { select } = chapter(1);
+      view.getCFI.mockReturnValue(CFI_A);
+      store.add.mockResolvedValue(null);
+      const { reader, overlay } = await open();
+      select(0, 4);
+
+      await reader.highlightSelection(false);
+      overlay(1);
+
+      expect(drawn()).toEqual([]);
+    });
+
+    it("edits the comment of the highlight the selection overlaps", async () => {
+      store.list.mockResolvedValue([stored({ comment: "old" })]);
+      const { select } = chapter(1);
+      store.setComment.mockImplementation(async (id, comment) => stored({ id, comment }));
+      store.askComment.mockResolvedValue("new");
+      const { reader } = await open();
+
+      select(2, 10);
+      await reader.editHighlightComment();
+
+      expect(store.askComment).toHaveBeenCalledWith("Edit highlight comment", "old");
+      expect(store.setComment).toHaveBeenCalledWith("20261202T101500Z-000000", "new");
+      // The next edit starts from the new comment.
+      await reader.editHighlightComment();
+      expect(store.askComment).toHaveBeenLastCalledWith("Edit highlight comment", "new");
+    });
+
+    it("says so when the selection overlaps no highlight", async () => {
+      store.list.mockResolvedValue([stored()]);
+      const { select } = chapter(1);
+      const { reader } = await open();
+
+      select(4, 10);
+      await reader.editHighlightComment();
+      expect(store.inform).toHaveBeenLastCalledWith(HIGHLIGHT_MESSAGES.noHighlight);
+      await reader.removeHighlight();
+      expect(store.inform).toHaveBeenLastCalledWith(HIGHLIGHT_MESSAGES.noHighlight);
+      expect(store.askComment).not.toHaveBeenCalled();
+      expect(store.remove).not.toHaveBeenCalled();
+    });
+
+    it("removes the overlapped highlight and its drawing; Undo draws it again", async () => {
+      store.list.mockResolvedValue([stored()]);
+      const { select } = chapter(1);
+      let restore: (back: Highlight) => void = () => undefined;
+      store.remove.mockImplementation(async (_h, restored) => {
+        restore = restored;
+        return true;
+      });
+      const { reader, overlay } = await open();
+
+      select(0, 2);
+      await reader.removeHighlight();
+
+      expect(store.remove).toHaveBeenCalledWith(stored(), expect.any(Function));
+      expect(view.deleteAnnotation).toHaveBeenCalledWith({ value: CFI_A });
+      overlay(1);
+      expect(drawn()).toEqual([]);
+
+      restore(stored({ id: "20261202T101500Z-000009" }));
+      expect(drawn()).toEqual([CFI_A]);
+      overlay(1);
+      expect(drawn()).toEqual([CFI_A, CFI_A]);
+    });
+
+    it("keeps the drawing when the file cannot be removed", async () => {
+      store.list.mockResolvedValue([stored()]);
+      const { select } = chapter(1);
+      store.remove.mockResolvedValue(false);
+      const { reader, overlay } = await open();
+
+      select(0, 4);
+      await reader.removeHighlight();
+      overlay(1);
+
+      expect(view.deleteAnnotation).not.toHaveBeenCalled();
+      expect(drawn()).toEqual([CFI_A]);
+    });
+
+    it("runs a bound command for a key pressed in the book frame", async () => {
+      const run = vi.fn();
+      const { foliate, fixture } = await open();
+      fixture.debugElement.injector
+        .get(CommandRegistry)
+        .register({ id: "test-highlight", group: "Edit", title: "T", keys: ["Mod+Shift+H"], run });
+      const { doc } = chapter(1);
+      foliate().dispatchEvent(new CustomEvent("load", { detail: { doc } }));
+
+      const key = new KeyboardEvent("keydown", {
+        key: "H",
+        code: "KeyH",
+        ctrlKey: true,
+        shiftKey: true,
+        cancelable: true,
+      });
+      doc.dispatchEvent(key);
+
+      expect(run).toHaveBeenCalled();
+      expect(key.defaultPrevented).toBe(true);
+    });
+
+    describe("menus", () => {
+      /** Opens the book, loads the chapter frame and spies on the popup menu. */
+      async function menus(highlights: Highlight[] = []) {
+        store.list.mockResolvedValue(highlights);
+        const frame = chapter(1);
+        // jsdom has no layout: every range covers the box (0, 0)-(100, 20).
+        (frame.doc.defaultView!.Range.prototype as Partial<Range>).getClientRects = () =>
+          [{ left: 0, right: 100, top: 0, bottom: 20 }] as unknown as DOMRectList;
+        const showAt = vi.spyOn(HxMenu.prototype, "showAt").mockImplementation(() => undefined);
+        const toggle = vi.spyOn(HxMenu.prototype, "toggle").mockImplementation(() => undefined);
+        const hide = vi.spyOn(HxMenu.prototype, "hide").mockImplementation(() => undefined);
+        const opened = await open();
+        opened.foliate().dispatchEvent(new CustomEvent("load", { detail: { doc: frame.doc } }));
+        const items = () =>
+          (
+            opened.fixture.componentInstance as unknown as { menuItems(): HxMenuItem[] }
+          ).menuItems();
+        const labels = () => items().map((i) => (i.separator ? "-" : i.label));
+        const fire = (type: string, init: MouseEventInit = {}) => {
+          const event = new MouseEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            clientX: 10,
+            clientY: 10,
+            ...init,
+          });
+          frame.doc.querySelector("p")!.dispatchEvent(event);
+          return event;
+        };
+        return { ...opened, ...frame, showAt, toggle, hide, items, labels, fire };
+      }
+
+      it("offers Highlight and Highlight with comment on a right click on a selection", async () => {
+        const m = await menus();
+        m.select(0, 4);
+
+        const event = m.fire("contextmenu");
+
+        expect(event.defaultPrevented).toBe(true);
+        expect(m.labels()).toEqual(["Highlight", "Highlight with comment"]);
+        expect(m.showAt).toHaveBeenCalledWith({ x: 10, y: 10 }, expect.any(HTMLElement));
+        view.getCFI.mockReturnValue(CFI_A);
+        store.add.mockImplementation(async () => stored());
+        m.items()[0]!.command!({} as never);
+        await vi.waitFor(() => expect(store.add).toHaveBeenCalled());
+      });
+
+      it("shows the comment, Edit comment and Remove highlight on a right click on a highlight", async () => {
+        const m = await menus([stored({ comment: "a remark" })]);
+
+        const event = m.fire("contextmenu");
+
+        expect(event.defaultPrevented).toBe(true);
+        expect(m.labels()).toEqual(["a remark", "Edit comment", "Remove highlight"]);
+        expect(m.items()[0]!.disabled).toBe(true);
+        store.setComment.mockImplementation(async (id, comment) => stored({ id, comment }));
+        store.askComment.mockResolvedValue("new");
+        m.items()[1]!.command!({} as never);
+        await vi.waitFor(() =>
+          expect(store.setComment).toHaveBeenCalledWith(expect.any(String), "new"),
+        );
+        store.remove.mockResolvedValue(true);
+        m.items()[2]!.command!({} as never);
+        await vi.waitFor(() => expect(store.remove).toHaveBeenCalled());
+      });
+
+      it("closes the menu on a pointer down in the frame and before it opens at another point", async () => {
+        const m = await menus([stored()]);
+
+        m.fire("pointerdown");
+        expect(m.hide).toHaveBeenCalledWith(false);
+
+        m.hide.mockClear();
+        m.showAt.mockClear();
+        m.fire("contextmenu");
+        m.fire("contextmenu", { clientX: 20, clientY: 20 });
+
+        expect(m.showAt).toHaveBeenCalledTimes(2);
+        expect(m.hide).toHaveBeenCalledTimes(2);
+        expect(m.hide.mock.invocationCallOrder[1]).toBeLessThan(
+          m.showAt.mock.invocationCallOrder[1]!,
+        );
+      });
+
+      it("opens the menu of a highlight with a click, but not with a click at another place", async () => {
+        const m = await menus([stored()]);
+
+        m.fire("click", { clientX: 500 });
+        expect(m.showAt).not.toHaveBeenCalled();
+        m.fire("click");
+
+        expect(m.labels()).toEqual(["No comment", "Edit comment", "Remove highlight"]);
+        expect(m.showAt).toHaveBeenCalledTimes(1);
+      });
+
+      it("leaves a right click without a selection or highlight, and a click into a selection, alone", async () => {
+        const m = await menus();
+
+        expect(m.fire("contextmenu").defaultPrevented).toBe(false);
+        m.select(0, 4);
+        m.fire("click");
+
+        expect(m.showAt).not.toHaveBeenCalled();
+      });
+
+      it("offers no frame menu for a fixed layout or a book outside every root", async () => {
+        layout.fixed = true;
+        const fixed = await menus([stored()]);
+        expect(fixed.fire("contextmenu").defaultPrevented).toBe(false);
+        layout.fixed = false;
+        locate.mockReturnValue(null);
+        const outside = await menus([stored()]);
+        expect(outside.fire("contextmenu").defaultPrevented).toBe(false);
+      });
+
+      it("has a header button with a name that offers the same entries for the selection", async () => {
+        const m = await menus([stored()]);
+        const button = m.el.querySelector<HTMLButtonElement>("button.highlight-menu")!;
+        expect(button.getAttribute("aria-label")).toBe("Highlights");
+
+        button.click();
+
+        expect(m.labels()).toEqual([
+          "Highlight",
+          "Highlight with comment",
+          "-",
+          "Edit comment",
+          "Remove highlight",
+          "-",
+          "Create note from highlights",
+        ]);
+        expect(m.toggle).toHaveBeenCalled();
+        // Without a selection a command says why nothing happens.
+        m.items()[0]!.command!({} as never);
+        expect(store.inform).toHaveBeenCalledWith(HIGHLIGHT_MESSAGES.noSelection);
+      });
+    });
+
+    it("is the reader of its tab while it lives", async () => {
+      const { fixture, tab, reader } = await open();
+      expect(reader).toBe(fixture.componentInstance);
+      fixture.destroy();
+      expect(tab.epubReader).toBeNull();
     });
   });
 

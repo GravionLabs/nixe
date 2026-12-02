@@ -14,6 +14,7 @@ import type {
   IndexedLink,
   NoteRecord,
   NoteSummary,
+  PropertyMatch,
   SearchHit,
   TagCount,
 } from "../../app/core/file/backend";
@@ -185,6 +186,28 @@ export class DemoVault {
       this.notePaths().find((p) => stem(p) === basename(wanted)) ??
       null
     );
+  }
+
+  /**
+   * The notes with the frontmatter property `key`, as `notes_by_property` answers: with `value`
+   * those whose value equals it (case-insensitive) or, for a list, contains it.
+   */
+  notesByProperty(key: string, value: string | null): PropertyMatch[] {
+    const wanted = value?.toLowerCase() ?? null;
+    const matches = (v: unknown): boolean =>
+      Array.isArray(v)
+        ? v.some(matches)
+        : (typeof v === "string" || typeof v === "number" || typeof v === "boolean") &&
+          String(v).toLowerCase() === wanted;
+    const out: PropertyMatch[] = [];
+    for (const path of this.notePaths()) {
+      const frontmatter = /^---\n([\s\S]*?)\n---\n/.exec(this.read(`${this.root}/${path}`));
+      const data = (frontmatter ? parse(frontmatter[1]!) : null) as Record<string, unknown> | null;
+      const found = Object.entries(data ?? {}).find(([k]) => k.toLowerCase() === key.toLowerCase());
+      if (!found || (wanted !== null && !matches(found[1]))) continue;
+      out.push({ path, title: this.title(path), value: found[1] });
+    }
+    return out;
   }
 
   notes(): NoteSummary[] {

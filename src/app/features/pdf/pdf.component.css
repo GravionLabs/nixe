@@ -41,6 +41,10 @@
   margin-left: var(--h-space-3);
 }
 
+.highlight-menu {
+  flex-shrink: 0;
+}
+
 .pages {
   margin-left: auto;
   font-size: var(--h-font-size-sm);
@@ -64,6 +68,7 @@
   text-align: center;
 }
 
+.highlight-menu svg,
 .pages svg,
 .zoom svg {
   width: 15px;

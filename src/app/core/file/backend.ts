@@ -19,6 +19,14 @@ export interface IndexStatus {
   error: string | null;
 }
 
+/** A note with a frontmatter property and its value (`notes_by_property`). */
+export interface PropertyMatch {
+  /** Vault-relative path of the note. */
+  path: string;
+  title: string;
+  value: unknown;
+}
+
 export interface Backlink {
   /** Vault-relative path of the note containing the link. */
   source: string;
@@ -88,6 +96,16 @@ export interface SearchHit {
   root?: string;
   /** Absolute path of that root; `path` is relative to it. */
   rootPath?: string;
+  /** Set when the hit is a highlight file (#828): the source it marks; `title` is its name. */
+  highlight?: SearchHitHighlight;
+}
+
+/** The highlight a search hit is, with its source (`root` name and `path` below that root). */
+export interface SearchHitHighlight {
+  id: string;
+  kind: HighlightKind;
+  root: string;
+  path: string;
 }
 
 /** A folder of the workspace a search or the quick switcher covers. */
@@ -952,6 +970,12 @@ export const backend = {
   indexStatus: () => invoke<IndexStatus>("index_status"),
   notes: () => invoke<NoteSummary[]>("notes"),
   backlinks: (path: string) => invoke<Backlink[]>("backlinks", { path }),
+  /**
+   * The notes of the vault index with the frontmatter property `key`, sorted by path; with `value`
+   * only those whose value equals it (case-insensitive) or, for a list, contains it.
+   */
+  notesByProperty: (key: string, value: string | null = null) =>
+    invoke<PropertyMatch[]>("notes_by_property", { key, value }),
   /** Notes close to the note, nearest first, each with the reasons. */
   relatedNotes: (path: string) => invoke<RelatedNote[]>("related_notes", { path }),
   /** Plain-text mentions of the title or an alias of the note, computed on demand. */

@@ -2,7 +2,7 @@
 
 The PDF tab (Feature #752) renders with PDF.js (`pdfjs-dist`, legacy build) under the rules of ADR
 [0013](../adr/0013-pdf-tab-pdfjs-sandbox-and-storage.md). This page describes the tab (#833), its
-page navigation and links (#836), its reading position (#838), find (#839), its outline (#840), its zoom (#837) and how the library gets into the app.
+page navigation and links (#836), its reading position (#838), find (#839), its outline (#840), its zoom (#837) and how the library gets into the app. Highlights in a PDF (#829) are in [highlights.md](../highlights.md#in-the-pdf-tab).
 
 ## The tab
 
@@ -64,7 +64,7 @@ viewer application) in an absolutely positioned container:
   ([Zoom](#zoom));
 - on destroy it sets no document on the viewer (rendering stops) and aborts its listeners.
 
-The header is a single line with the title, the page navigation and the zoom group, in the colors
+The header is a single line with the title, the button *Highlights* (its menu: [highlights.md](../highlights.md#in-the-pdf-tab)), the page navigation and the zoom group, in the colors
 and type of the theme tokens, light and dark; the area around the pages is `--h-surface-frame`. The
 pages keep the colors of the PDF, also in the dark theme (no inversion).
 
@@ -212,7 +212,10 @@ outline extend it:
 - `viewer()`: while the tab is shown, a `PdfViewerHandle` with `page` and `goToPage(n)` (clamped to
   the document); `null` while it is hidden. The navigation of the header and the keys use it;
 - `zoom`, `scale`, `zoomIn()`, `zoomOut()` and `fitWidth()`: the [zoom](#zoom), kept while the tab
-  is hidden.
+  is hidden;
+- `target`: the highlight a passage link goes to, over the reading position; the viewer takes it
+  when it has its pages, `viewer().showTarget()` when it is shown already (#829);
+- `viewer().highlights`: the highlight commands on the selection of the pages (#829).
 
 ### Styles of the viewer
 
@@ -380,5 +383,6 @@ PDF) with the system font of the same name (`useSystemFonts`), so such a page lo
 - `core/switcher/switcher.service.spec.ts` and `core/commands/palette.service.spec.ts`: the PDFs in
   the quick switcher.
 - `src-tauri/tests/csp.rs`: the policy.
+- Highlights (#829): the specs listed in [highlights.md](../highlights.md#in-the-pdf-tab).
 - The tests of `reading.rs` (the `.nixe/pdf/` folder next to `.nixe/epub/`) and of `git.rs` (the
   `.gitignore` entries keep both folders in Git).
