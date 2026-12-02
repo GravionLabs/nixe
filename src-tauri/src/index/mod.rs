@@ -30,7 +30,8 @@ pub fn is_highlight(path: &str) -> bool {
 pub(crate) const NOT_HIGHLIGHT: &str = "n.path NOT LIKE '.nixe/highlights/%'";
 
 /// Bump on every schema change; a different version on disk means "drop and rebuild".
-pub const SCHEMA_VERSION: i32 = 3;
+/// 4: highlight files carry no links, tags or properties; an older index still holds them.
+pub const SCHEMA_VERSION: i32 = 4;
 
 const SCHEMA: &str = "
 CREATE TABLE files (

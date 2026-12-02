@@ -369,7 +369,7 @@ pub fn backlinks(conn: &Connection, path: &str) -> rusqlite::Result<Vec<Backlink
     let mut stmt = conn.prepare(
         "SELECT n.path, l.heading, l.block, l.alias, l.kind, l.line, l.context
          FROM links l JOIN notes n ON n.id = l.source_id
-         WHERE l.resolved = ?1 AND n.path <> ?1
+         WHERE l.resolved = ?1 AND n.path <> ?1 AND n.path NOT LIKE '.nixe/highlights/%'
          ORDER BY n.path, l.id",
     )?;
     let rows = stmt.query_map(params![path], |r| {
@@ -617,7 +617,8 @@ pub fn notes_by_property(
 ) -> rusqlite::Result<Vec<PropertyMatch>> {
     let mut stmt = conn.prepare(
         "SELECT n.path, n.title, p.value FROM properties p JOIN notes n ON n.id = p.note_id
-         WHERE lower(p.key) = lower(?1) ORDER BY n.path, p.rowid",
+         WHERE lower(p.key) = lower(?1) AND n.path NOT LIKE '.nixe/highlights/%'
+         ORDER BY n.path, p.rowid",
     )?;
     let rows = stmt.query_map([key], |r| {
         let raw: String = r.get(2)?;
@@ -659,7 +660,8 @@ pub fn link_notes_by_url(
 /// Every tag with the number of notes using it, most used first.
 pub fn tags(conn: &Connection) -> rusqlite::Result<Vec<TagCount>> {
     let mut stmt = conn.prepare(
-        "SELECT tag, COUNT(DISTINCT note_id) AS c FROM tags GROUP BY tag ORDER BY c DESC, tag",
+        "SELECT t.tag, COUNT(DISTINCT t.note_id) AS c FROM tags t JOIN notes n ON n.id = t.note_id
+         WHERE n.path NOT LIKE '.nixe/highlights/%' GROUP BY t.tag ORDER BY c DESC, t.tag",
     )?;
     let rows = stmt.query_map([], |r| {
         Ok(TagCount {

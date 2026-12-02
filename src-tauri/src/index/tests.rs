@@ -1118,6 +1118,44 @@ mod highlight_files {
     }
 
     #[test]
+    fn links_tags_and_properties_of_a_highlight_left_by_an_older_index_stay_hidden() {
+        let (root, mut conn) = setup("hl-stale");
+        write(&root, "Note.md", "# Note\nplain");
+        let h = add(&root, "A quote", "c");
+        run(&mut conn, &root);
+        let path = file_of(&root, &h.id);
+        let id: i64 = conn
+            .query_row("SELECT id FROM notes WHERE path = ?1", [&path], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        conn.execute(
+            "INSERT INTO links (source_id, target, kind, line, context, resolved) VALUES (?1, 'Note', 'link', 1, 'c', 'Note.md')",
+            [id],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO links (source_id, target, kind, line, context, resolved) VALUES (?1, 'Gone', 'link', 1, 'c', NULL)",
+            [id],
+        )
+        .unwrap();
+        conn.execute("INSERT INTO tags (note_id, tag) VALUES (?1, 'old')", [id])
+            .unwrap();
+        conn.execute(
+            "INSERT INTO properties (note_id, key, type, value) VALUES (?1, 'type', 'text', '\"highlight\"')",
+            [id],
+        )
+        .unwrap();
+
+        assert!(read::backlinks(&conn, "Note.md").unwrap().is_empty());
+        assert!(read::tags(&conn).unwrap().is_empty());
+        assert!(read::notes_by_property(&conn, "type", None)
+            .unwrap()
+            .is_empty());
+        assert!(health::report(&conn, &[]).unwrap().broken_links.is_empty());
+    }
+
+    #[test]
     fn the_path_of_a_hit_names_the_highlight_for_read_note() {
         let (root, mut conn) = setup("hl-path");
         write(&root, "Note.md", "# Note");

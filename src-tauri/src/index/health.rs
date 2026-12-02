@@ -92,7 +92,8 @@ pub fn report(conn: &Connection, exclude: &[String]) -> rusqlite::Result<HealthR
     let mut stmt = conn.prepare(
         "SELECT n.path, l.line, l.target, l.kind, l.context
          FROM links l JOIN notes n ON n.id = l.source_id
-         WHERE l.resolved IS NULL ORDER BY n.path, l.line, l.id",
+         WHERE l.resolved IS NULL AND n.path NOT LIKE '.nixe/highlights/%'
+         ORDER BY n.path, l.line, l.id",
     )?;
     for row in stmt.query_map([], |r| {
         Ok(BrokenLink {
