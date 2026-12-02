@@ -85,6 +85,13 @@ description: Why files outlive the apps that made them.
 ## Notes
 
 ## Archive
+
+# Plain text lasts
+
+A file of plain text outlives the app that wrote it. Formats come and go, but **plain text** opens in
+any [editor](https://essays.example/editors) on any machine.
+
+Write in plain text, and the words stay yours.
 `,
   "Links/Reading/Quiet software.md": `---
 type: link

@@ -303,6 +303,27 @@ describe("HighlightsNoteService (#826)", () => {
     );
   });
 
+  it("links the highlights of a moved link note at the path the note has now (#827)", async () => {
+    highlights = [
+      { ...early, kind: "link", cfi: null, url: "https://example.com/a", path: "Old/Article.md" },
+    ];
+    await notes.createNote({
+      kind: "link",
+      root: "v",
+      path: "Links/Article.md",
+      title: "Article",
+      url: "https://example.com/a",
+    });
+    expect(backend.listHighlights).toHaveBeenCalledWith(
+      "v",
+      "Links/Article.md",
+      "https://example.com/a",
+    );
+    expect(files.get("/v/Inbox/Article highlights.md")).toContain(
+      `[Open passage](../Links/Article.md#highlight=${early.id})`,
+    );
+  });
+
   it("needs a vault", async () => {
     workspace.vaultRoot.set(null);
     expect(await run()).toBeNull();
