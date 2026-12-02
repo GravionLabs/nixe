@@ -51,10 +51,12 @@
   gap: var(--h-space-1);
 }
 
-.toc-toggle {
+.toc-toggle,
+.highlights-note {
   flex-shrink: 0;
 }
 
+.highlights-note svg,
 .modes svg {
   width: 15px;
   height: 15px;

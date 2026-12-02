@@ -19,6 +19,14 @@ export interface IndexStatus {
   error: string | null;
 }
 
+/** A note with a frontmatter property and its value (`notes_by_property`). */
+export interface PropertyMatch {
+  /** Vault-relative path of the note. */
+  path: string;
+  title: string;
+  value: unknown;
+}
+
 export interface Backlink {
   /** Vault-relative path of the note containing the link. */
   source: string;
@@ -952,6 +960,12 @@ export const backend = {
   indexStatus: () => invoke<IndexStatus>("index_status"),
   notes: () => invoke<NoteSummary[]>("notes"),
   backlinks: (path: string) => invoke<Backlink[]>("backlinks", { path }),
+  /**
+   * The notes of the vault index with the frontmatter property `key`, sorted by path; with `value`
+   * only those whose value equals it (case-insensitive) or, for a list, contains it.
+   */
+  notesByProperty: (key: string, value: string | null = null) =>
+    invoke<PropertyMatch[]>("notes_by_property", { key, value }),
   /** Notes close to the note, nearest first, each with the reasons. */
   relatedNotes: (path: string) => invoke<RelatedNote[]>("related_notes", { path }),
   /** Plain-text mentions of the title or an alias of the note, computed on demand. */

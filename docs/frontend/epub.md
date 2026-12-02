@@ -15,6 +15,8 @@ A book opens as a tab with the view `epub` (ADR [0009](../adr/0009-epub-reader-f
 
 At the left, a button hides and shows the table of contents (see below). Next to it the header shows the title of the book, then the label of the table of contents entry that holds the reading position, muted. The label comes from the `relocate` event of the view, so it follows page turns; a position outside the table of contents, or an entry without a label, shows none. A title or label that is cut off with an ellipsis has the full text as a tooltip.
 
+Before the mode switch, the icon button *Create note from highlights* (tooltip and accessible name with the same text) writes or updates the note of the highlights of the book and opens it ([highlights.md](../highlights.md#note-of-the-highlights), #826).
+
 The mode switch at the right is a pair of icon buttons, *Paged* and *Scrolled*, each with a tooltip, an accessible name and `aria-pressed`; the active one is outlined in the accent color. Height, font size, colors and borders match the toolbar and the panel headers. Specs: `features/epub/epub.component.spec.ts`; the picture is `epub-reader` of `pnpm screenshots`.
 
 ## Table of contents

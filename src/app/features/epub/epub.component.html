@@ -18,6 +18,22 @@
         <span class="chapter" [hx-tooltip]="label" hxTooltipWhenTruncated>{{ label }}</span>
       }
     </div>
+    <button
+      hx-button
+      type="button"
+      class="highlights-note"
+      variant="text"
+      severity="secondary"
+      size="small"
+      iconOnly
+      hx-tooltip="Create note from highlights"
+      aria-label="Create note from highlights"
+      (click)="createNoteFromHighlights()"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5" />
+      </svg>
+    </button>
     <div class="modes" role="group" aria-label="Reading mode">
       <button
         hx-button

@@ -19,6 +19,8 @@ export interface EpubReaderHandle {
   editHighlightComment(): Promise<void>;
   /** Removes the highlight that the selection overlaps. */
   removeHighlight(): Promise<void>;
+  /** Writes or updates the note with the highlights of the book and opens it (#826). */
+  createNoteFromHighlights(): Promise<void>;
   /** Jumps to the passage that `Tab.epubTarget` holds, when the book is open; it clears it. */
   showTarget(): Promise<void>;
 }

@@ -610,3 +610,48 @@ test("a passage is highlighted with the shortcut, drawn again after reopening an
   await expect.poll(() => highlightPixels(page)).toBe(0);
   expect(await takeCalls(page, "highlight_remove")).toHaveLength(1);
 });
+
+test("the header writes the note of the highlights and opens it; a second run updates it", async ({
+  page,
+}) => {
+  await openSample(page);
+  const create = page.getByRole("button", { name: "Create note from highlights" });
+
+  // Without highlights no note is created.
+  await create.click();
+  await expect(page.getByText("This source has no highlights: no note was created")).toBeVisible();
+  expect(await takeCalls(page, "create_file")).toEqual([]);
+
+  const frame = await bookFrame(page, "This is chapter 1");
+  await frame.locator("h1").dblclick({ position: { x: 20, y: 10 } });
+  await page.keyboard.press(`${process.platform === "darwin" ? "Meta" : "Control"}+Shift+H`);
+  await expect.poll(async () => (await takeCalls(page, "highlight_add")).length).toBe(1);
+
+  await create.click();
+  const tabs = page.getByRole("tablist", { name: "Open tabs" });
+  const note = tabs.getByRole("tab", { name: /Nixe Sample Book highlights/, selected: true });
+  await expect(note).toBeVisible();
+  // `takeCalls` empties the whole list: the calls are taken once.
+  const calls = await takeCalls(page);
+  const created = calls.filter((c) => c.command === "create_file");
+  expect(created.map((c) => c.args!["path"])).toEqual([
+    "/demo/Notes/Nixe Sample Book highlights.md",
+  ]);
+  const written = calls.filter((c) => c.command === "replace_text_file");
+  const text = written.at(-1)!.args!["content"] as string;
+  expect(text).toContain('highlights_of: "Notes:Books/sample.epub"');
+  expect(text).toMatch(/> .*Chapter/);
+  expect(text).toMatch(
+    /\[Open passage\]\(Books\/sample\.epub#highlight=\d{8}T\d{6}Z-[0-9a-f]{6}\)/,
+  );
+
+  // A second run from the book finds the same note and writes nothing new.
+  await tabs.getByRole("tab", { name: "Nixe Sample Book", exact: true }).click();
+  await expect(note).toHaveCount(0);
+  await create.click();
+  await expect(note).toBeVisible();
+  await expect(tabs.getByRole("tab", { name: /Nixe Sample Book highlights/ })).toHaveCount(1);
+  const again = await takeCalls(page);
+  expect(again.filter((c) => c.command === "create_file")).toEqual([]);
+  expect(again.filter((c) => c.command === "replace_text_file")).toEqual([]);
+});
