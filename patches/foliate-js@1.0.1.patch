@@ -15,7 +15,7 @@ index b648a0da4c07a85d04c53b9be5dbdc0c60b7d47a..05b03e6a1b7ffed8f3232981aef4e936
          iframe.setAttribute('part', 'filter')
          this.#root.append(element)
 diff --git a/paginator.js b/paginator.js
-index 95c4d0dae16bd96c3ace91bbd87fd1bea1c9f571..a8d7b99c5a42360f83c42221fae59ed1a040a1d3 100644
+index 95c4d0dae16bd96c3ace91bbd87fd1bea1c9f571..b98996c2361a36853d7ac5c17958a94468512275 100644
 --- a/paginator.js
 +++ b/paginator.js
 @@ -229,9 +229,9 @@ class View {
@@ -30,3 +30,12 @@ index 95c4d0dae16bd96c3ace91bbd87fd1bea1c9f571..a8d7b99c5a42360f83c42221fae59ed1
          this.#iframe.setAttribute('scrolling', 'no')
      }
      get element() {
+@@ -352,6 +352,8 @@ class View {
+         }
+     }
+     expand() {
++        // Nixe: the fonts promise can settle after the frame is gone (WebKit), `document` is null then
++        if (!this.document) return
+         const { documentElement } = this.document
+         if (this.#column) {
+             const side = this.#vertical ? 'height' : 'width'

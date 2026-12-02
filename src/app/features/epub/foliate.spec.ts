@@ -44,4 +44,19 @@ describe("foliate-js", () => {
 
     expect(sandboxes).toEqual(["allow-same-origin", "allow-same-origin"]);
   });
+
+  /**
+   * `View.expand()` runs from `document.fonts.ready`, which WebKit can settle after the frame of a
+   * section is gone; `iframe.contentDocument` is null then (#885). The patch ends it there. The frames
+   * only exist in a browser, where `e2e/epub.e2e.ts` (WebKit) reports a page error without the guard.
+   */
+  it("does not expand a section whose frame is gone", () => {
+    const source = readFileSync("node_modules/foliate-js/paginator.js", "utf8");
+    const expand =
+      /^ {4}expand\(\) \{\n([\s\S]*?)\n {8}const \{ documentElement \} = this\.document$/m.exec(
+        source,
+      );
+
+    expect(expand?.[1]).toContain("if (!this.document) return");
+  });
 });
