@@ -6,7 +6,8 @@ import type { ComponentFixture } from "@angular/core/testing";
 import { TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { HxTooltip } from "@gravionlabs/helix-ui";
+import type { HxMenuItem } from "@gravionlabs/helix-ui";
+import { HxMenu, HxTooltip } from "@gravionlabs/helix-ui";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const view = vi.hoisted(() => ({
@@ -1396,6 +1397,142 @@ describe("EpubComponent", () => {
 
       expect(run).toHaveBeenCalled();
       expect(key.defaultPrevented).toBe(true);
+    });
+
+    describe("menus", () => {
+      /** Opens the book, loads the chapter frame and spies on the popup menu. */
+      async function menus(highlights: Highlight[] = []) {
+        store.list.mockResolvedValue(highlights);
+        const frame = chapter(1);
+        // jsdom has no layout: every range covers the box (0, 0)-(100, 20).
+        (frame.doc.defaultView!.Range.prototype as Partial<Range>).getClientRects = () =>
+          [{ left: 0, right: 100, top: 0, bottom: 20 }] as unknown as DOMRectList;
+        const showAt = vi.spyOn(HxMenu.prototype, "showAt").mockImplementation(() => undefined);
+        const toggle = vi.spyOn(HxMenu.prototype, "toggle").mockImplementation(() => undefined);
+        const hide = vi.spyOn(HxMenu.prototype, "hide").mockImplementation(() => undefined);
+        const opened = await open();
+        opened.foliate().dispatchEvent(new CustomEvent("load", { detail: { doc: frame.doc } }));
+        const items = () =>
+          (
+            opened.fixture.componentInstance as unknown as { menuItems(): HxMenuItem[] }
+          ).menuItems();
+        const labels = () => items().map((i) => (i.separator ? "-" : i.label));
+        const fire = (type: string, init: MouseEventInit = {}) => {
+          const event = new MouseEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            clientX: 10,
+            clientY: 10,
+            ...init,
+          });
+          frame.doc.querySelector("p")!.dispatchEvent(event);
+          return event;
+        };
+        return { ...opened, ...frame, showAt, toggle, hide, items, labels, fire };
+      }
+
+      it("offers Highlight and Highlight with comment on a right click on a selection", async () => {
+        const m = await menus();
+        m.select(0, 4);
+
+        const event = m.fire("contextmenu");
+
+        expect(event.defaultPrevented).toBe(true);
+        expect(m.labels()).toEqual(["Highlight", "Highlight with comment"]);
+        expect(m.showAt).toHaveBeenCalledWith({ x: 10, y: 10 }, expect.any(HTMLElement));
+        view.getCFI.mockReturnValue(CFI_A);
+        store.add.mockImplementation(async () => stored());
+        m.items()[0]!.command!({} as never);
+        await vi.waitFor(() => expect(store.add).toHaveBeenCalled());
+      });
+
+      it("shows the comment, Edit comment and Remove highlight on a right click on a highlight", async () => {
+        const m = await menus([stored({ comment: "a remark" })]);
+
+        const event = m.fire("contextmenu");
+
+        expect(event.defaultPrevented).toBe(true);
+        expect(m.labels()).toEqual(["a remark", "Edit comment", "Remove highlight"]);
+        expect(m.items()[0]!.disabled).toBe(true);
+        store.setComment.mockImplementation(async (id, comment) => stored({ id, comment }));
+        store.askComment.mockResolvedValue("new");
+        m.items()[1]!.command!({} as never);
+        await vi.waitFor(() =>
+          expect(store.setComment).toHaveBeenCalledWith(expect.any(String), "new"),
+        );
+        store.remove.mockResolvedValue(true);
+        m.items()[2]!.command!({} as never);
+        await vi.waitFor(() => expect(store.remove).toHaveBeenCalled());
+      });
+
+      it("closes the menu on a pointer down in the frame and before it opens at another point", async () => {
+        const m = await menus([stored()]);
+
+        m.fire("pointerdown");
+        expect(m.hide).toHaveBeenCalledWith(false);
+
+        m.hide.mockClear();
+        m.showAt.mockClear();
+        m.fire("contextmenu");
+        m.fire("contextmenu", { clientX: 20, clientY: 20 });
+
+        expect(m.showAt).toHaveBeenCalledTimes(2);
+        expect(m.hide).toHaveBeenCalledTimes(2);
+        expect(m.hide.mock.invocationCallOrder[1]).toBeLessThan(
+          m.showAt.mock.invocationCallOrder[1]!,
+        );
+      });
+
+      it("opens the menu of a highlight with a click, but not with a click at another place", async () => {
+        const m = await menus([stored()]);
+
+        m.fire("click", { clientX: 500 });
+        expect(m.showAt).not.toHaveBeenCalled();
+        m.fire("click");
+
+        expect(m.labels()).toEqual(["No comment", "Edit comment", "Remove highlight"]);
+        expect(m.showAt).toHaveBeenCalledTimes(1);
+      });
+
+      it("leaves a right click without a selection or highlight, and a click into a selection, alone", async () => {
+        const m = await menus();
+
+        expect(m.fire("contextmenu").defaultPrevented).toBe(false);
+        m.select(0, 4);
+        m.fire("click");
+
+        expect(m.showAt).not.toHaveBeenCalled();
+      });
+
+      it("offers no frame menu for a fixed layout or a book outside every root", async () => {
+        layout.fixed = true;
+        const fixed = await menus([stored()]);
+        expect(fixed.fire("contextmenu").defaultPrevented).toBe(false);
+        layout.fixed = false;
+        locate.mockReturnValue(null);
+        const outside = await menus([stored()]);
+        expect(outside.fire("contextmenu").defaultPrevented).toBe(false);
+      });
+
+      it("has a header button with a name that offers the same entries for the selection", async () => {
+        const m = await menus([stored()]);
+        const button = m.el.querySelector<HTMLButtonElement>("button.highlight-menu")!;
+        expect(button.getAttribute("aria-label")).toBe("Highlights");
+
+        button.click();
+
+        expect(m.labels()).toEqual([
+          "Highlight",
+          "Highlight with comment",
+          "-",
+          "Edit comment",
+          "Remove highlight",
+        ]);
+        expect(m.toggle).toHaveBeenCalled();
+        // Without a selection a command says why nothing happens.
+        m.items()[0]!.command!({} as never);
+        expect(store.inform).toHaveBeenCalledWith(HIGHLIGHT_MESSAGES.noSelection);
+      });
     });
 
     it("is the reader of its tab while it lives", async () => {

@@ -126,6 +126,34 @@ in `.nixe/highlights/` of the vault and drawn over the text in `--nixe-highlight
 fixed-layout book and a book outside every root get none. The behavior, the messages and the
 invariants are in [highlights.md](../highlights.md#in-the-epub-reader).
 
+### Menus (#824)
+
+The same actions are in menus (`HxMenu`, popup; `EpubComponent`):
+
+- **Right click on a selection:** *Highlight* and *Highlight with comment*.
+- **Right click or click on a highlight:** its comment (*No comment* when it has none, not an entry
+  to choose), *Edit comment* and *Remove highlight*. A right click on a selection that overlaps a
+  highlight shows both groups. A click that ends a selection or follows a link opens nothing.
+- **Header button** *Highlights* (icon button, tooltip and accessible name, `aria-haspopup`, reached
+  with Tab and Enter): *Highlight*, *Highlight with comment*, *Edit comment* and *Remove
+  highlight* for the current selection, through the commands above, which say why nothing happens
+  without a selection or highlight.
+- **Otherwise** a right click is the one of the engine. A fixed-layout book and a book outside every
+  root have no frame menu (as no highlights).
+
+The `contextmenu` and `click` listeners sit on the document of each chapter frame (the `load` event
+of the view); the point is moved by the position of the frame to the coordinates of the app, and a
+click hits a highlight when it lies in a client rect of its range.
+
+| Engine | Right click, click | Header button |
+|---|---|---|
+| Chromium, WebView2 | works (`e2e/epub.e2e.ts`, project `light`/`dark`) | works |
+| WebKit (WebKitGTK, macOS) | none: the frame without `allow-scripts` delivers no events (bug 218086), and `allow-scripts` is never added | works |
+
+A parent-side listener was not tried on WebKit; the header menu is the way there. The WebKit
+behavior is not checked on a real WebKitGTK by hand yet. The picture is `epub-highlight-menu` of
+`pnpm screenshots`.
+
 ## Keys
 
 Page down, Arrow right, Arrow down and Space turn to the next page; Page up, Arrow left, Arrow up and Shift+Space turn back. In scrolled mode foliate-js scrolls and moves on to the next chapter at the end. The keys work with the focus anywhere in the reader tab (the book, the table of contents, the header). Space on a button or a link activates it, and keys with Ctrl, Alt or Meta or typed into a field are left alone.
