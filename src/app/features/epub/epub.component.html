@@ -18,6 +18,23 @@
         <span class="chapter" [hx-tooltip]="label" hxTooltipWhenTruncated>{{ label }}</span>
       }
     </div>
+    <button
+      hx-button
+      type="button"
+      class="highlight-menu"
+      variant="text"
+      severity="secondary"
+      size="small"
+      iconOnly
+      hx-tooltip="Highlights"
+      aria-label="Highlights"
+      aria-haspopup="menu"
+      (click)="openHighlightMenu($event)"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 11l6 6M4 20l4-1 11-11-3-3L5 16zM14 6l3 3" />
+      </svg>
+    </button>
     <div class="modes" role="group" aria-label="Reading mode">
       <button
         hx-button
@@ -163,3 +180,4 @@
 } @else {
   <app-empty-state text="No book" />
 }
+<hx-menu popup ariaLabel="Highlights" [model]="menuItems()" />

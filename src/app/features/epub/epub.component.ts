@@ -1,6 +1,15 @@
 import type { OnDestroy } from "@angular/core";
-import { HxButton, HxList, HxListRow, HxToggleButton, HxTooltip } from "@gravionlabs/helix-ui";
+import type { HxMenuItem } from "@gravionlabs/helix-ui";
 import {
+  HxButton,
+  HxList,
+  HxListRow,
+  HxMenu,
+  HxToggleButton,
+  HxTooltip,
+} from "@gravionlabs/helix-ui";
+import {
+  ChangeDetectorRef,
   Component,
   ElementRef,
   afterRenderEffect,
@@ -9,6 +18,7 @@ import {
   inject,
   signal,
   untracked,
+  ViewChild,
 } from "@angular/core";
 import type {
   FoliateBook,
@@ -70,6 +80,7 @@ interface BookSelection {
     HxButton,
     HxList,
     HxListRow,
+    HxMenu,
     HxToggleButton,
     HxTooltip,
     PanelResizerComponent,
@@ -88,6 +99,11 @@ export class EpubComponent implements OnDestroy, EpubReaderHandle {
   private readonly tabs = inject(TabsService);
   private readonly commands = inject(CommandRegistry);
   private readonly store = inject(HighlightsService);
+  private readonly changes = inject(ChangeDetectorRef);
+  /** The popup menu of the highlight entries: opened by a right click, a click and the header. */
+  // A decorator: the specs run without the compiler transform of signal queries.
+  @ViewChild(HxMenu) private highlightMenu?: HxMenu;
+  protected readonly menuItems = signal<HxMenuItem[]>([]);
   /** True while this is the shown tab of the focused pane. */
   private readonly active = computed(() => this.tabs.activeTab() === this.tab);
 
@@ -445,7 +461,10 @@ export class EpubComponent implements OnDestroy, EpubReaderHandle {
     const target = this.target();
     if (!target) return;
     const highlight = this.overlapped(target.view, target.selected);
-    if (!highlight) return;
+    if (highlight) await this.editComment(highlight);
+  }
+
+  private async editComment(highlight: Highlight): Promise<void> {
     const run = this.generation;
     const comment = await this.store.askComment("Edit highlight comment", highlight.comment);
     if (comment === null) return;
@@ -457,9 +476,11 @@ export class EpubComponent implements OnDestroy, EpubReaderHandle {
   async removeHighlight(): Promise<void> {
     const target = this.target();
     if (!target) return;
-    const { view } = target;
-    const highlight = this.overlapped(view, target.selected);
-    if (!highlight) return;
+    const highlight = this.overlapped(target.view, target.selected);
+    if (highlight) await this.removeOne(target.view, highlight);
+  }
+
+  private async removeOne(view: FoliateView, highlight: Highlight): Promise<void> {
     const run = this.generation;
     const removed = await this.store.remove(highlight, (back) => {
       if (run !== this.generation) return;
@@ -475,6 +496,113 @@ export class EpubComponent implements OnDestroy, EpubReaderHandle {
     } catch {
       // The section is not on screen: nothing is drawn.
     }
+  }
+
+  /** The entries for a selection and a highlight; the comment of the highlight comes first. */
+  private menuFor(selected: boolean, highlight: Highlight | null): HxMenuItem[] {
+    const items: HxMenuItem[] = [];
+    if (selected) {
+      items.push(
+        { label: "Highlight", command: () => void this.highlightSelection(false) },
+        { label: "Highlight with comment", command: () => void this.highlightSelection(true) },
+      );
+    }
+    if (highlight) {
+      const view = this.view;
+      if (items.length > 0) items.push({ separator: true });
+      items.push(
+        { label: highlight.comment.trim().slice(0, 200) || "No comment", disabled: true },
+        { label: "Edit comment", command: () => void this.editComment(highlight) },
+        {
+          label: "Remove highlight",
+          command: () => view && void this.removeOne(view, highlight),
+        },
+      );
+    }
+    return items;
+  }
+
+  /** The stored highlight that covers a point of a section document (a click, a right click). */
+  private highlightAt(view: FoliateView, doc: Document, x: number, y: number): Highlight | null {
+    const index = view.renderer.getContents?.().find((c) => c.doc === doc)?.index;
+    if (index === undefined) return null;
+    return (
+      this.highlights.find((h) => {
+        try {
+          const found = view.resolveCFI(h.cfi!);
+          if (found.index !== index) return false;
+          return [...found.anchor(doc).getClientRects()].some(
+            (r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom,
+          );
+        } catch {
+          return false;
+        }
+      }) ?? null
+    );
+  }
+
+  /** Opens the menu at a point of a frame, in the coordinates of the app. */
+  private showMenuAt(doc: Document, event: MouseEvent, items: HxMenuItem[]): void {
+    const frame = doc.defaultView?.frameElement?.getBoundingClientRect();
+    this.menuItems.set(items);
+    // The menu reads its model when it opens.
+    this.changes.detectChanges();
+    this.highlightMenu?.showAt(
+      { x: (frame?.left ?? 0) + event.clientX, y: (frame?.top ?? 0) + event.clientY },
+      this.host.nativeElement.querySelector<HTMLElement>(".reader"),
+    );
+  }
+
+  /** The entries for a frame event: null (and the menu of the engine) when there is none. */
+  private frameMenu(doc: Document, event: MouseEvent, click: boolean): HxMenuItem[] | null {
+    const view = this.view;
+    if (!view || view.isFixedLayout || !this.source) return null;
+    const selected = this.selection(view);
+    const here = selected?.doc === doc ? selected : null;
+    // A click that ends a selection or follows a link is no click on a highlight.
+    if (click && (here || (event.target as Element | null)?.closest?.("a"))) return null;
+    const highlight =
+      this.highlightAt(view, doc, event.clientX, event.clientY) ??
+      (here ? this.highlights.find((h) => this.covers(view, h, here)) : undefined) ??
+      null;
+    if (!here && !highlight) return null;
+    return this.menuFor(here !== null, highlight);
+  }
+
+  private covers(view: FoliateView, highlight: Highlight, selected: BookSelection): boolean {
+    try {
+      const { index, anchor } = view.resolveCFI(highlight.cfi!);
+      return index === selected.index && rangesOverlap(selected.range, anchor(selected.doc));
+    } catch {
+      return false;
+    }
+  }
+
+  private onFrameContextMenu(doc: Document, event: MouseEvent): void {
+    const items = this.frameMenu(doc, event, false);
+    if (!items) return;
+    event.preventDefault();
+    this.showMenuAt(doc, event, items);
+  }
+
+  private onFrameClick(doc: Document, event: MouseEvent): void {
+    if (event.button !== 0) return;
+    const items = this.frameMenu(doc, event, true);
+    if (items) this.showMenuAt(doc, event, items);
+  }
+
+  /** The header button: the entries for the current selection, on every engine. */
+  protected openHighlightMenu(event: Event): void {
+    // The commands say why nothing happens without a selection or a highlight.
+    this.menuItems.set([
+      { label: "Highlight", command: () => void this.highlightSelection(false) },
+      { label: "Highlight with comment", command: () => void this.highlightSelection(true) },
+      { separator: true },
+      { label: "Edit comment", command: () => void this.editHighlightComment() },
+      { label: "Remove highlight", command: () => void this.removeHighlight() },
+    ]);
+    this.changes.detectChanges();
+    this.highlightMenu?.toggle(event);
   }
 
   private async mount(book: FoliateBook, path: string, stage: HTMLElement): Promise<void> {
@@ -507,6 +635,9 @@ export class EpubComponent implements OnDestroy, EpubReaderHandle {
         const doc = (event as CustomEvent<{ doc: Document }>).detail.doc;
         keepBackgroundImages(doc);
         doc.addEventListener("keydown", (key) => this.onFrameKey(key));
+        // Engines that deliver frame events (Chromium, WebView2); WebKit uses the header menu.
+        doc.addEventListener("contextmenu", (e) => this.onFrameContextMenu(doc, e));
+        doc.addEventListener("click", (e) => this.onFrameClick(doc, e));
       });
       // A section that is laid out gets an overlay: its highlights are drawn in it again, after a
       // page turn into another chapter and a restyle as well.

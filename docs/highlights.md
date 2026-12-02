@@ -115,6 +115,8 @@ a book tab is active (`core/highlights/epub-highlight.commands.ts`):
   (`features/highlights/highlight-comment-dialog.component.ts`, `askComment`); it knows no source
   kind, so saved links and PDFs reuse both.
 
+The context menu and the header menu of the reader are in [frontend/epub.md](frontend/epub.md#menus-824).
+
 Specs: `features/epub/epub.component.spec.ts`, `core/highlights/*.spec.ts`,
 `features/highlights/highlight-comment-dialog.component.spec.ts` and `e2e/epub.e2e.ts` (highlight
 with the shortcut, reopen, remove).
