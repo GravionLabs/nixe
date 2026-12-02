@@ -116,6 +116,8 @@ a book tab is active (`core/highlights/epub-highlight.commands.ts`):
   (`features/highlights/highlight-comment-dialog.component.ts`, `askComment`); it knows no source
   kind, so saved links and PDFs reuse both.
 
+The context menu and the header menu of the reader are in [frontend/epub.md](frontend/epub.md#menus-824).
+
 Specs: `features/epub/epub.component.spec.ts`, `core/highlights/*.spec.ts`,
 `features/highlights/highlight-comment-dialog.component.spec.ts` and `e2e/epub.e2e.ts` (highlight
 with the shortcut, reopen, remove).
@@ -147,7 +149,7 @@ kind of its source (`epub`, `link`, `pdf`), so saved links, PDFs and search reus
 
 *Create note from highlights* (#826) writes a note with every highlight of a source and opens it.
 First source: books. It is a command of the group *Edit* (`create-note-from-highlights`, in the
-palette while a book tab is active, no default shortcut) and an icon button of the reader header.
+palette while a book tab is active, no default shortcut) and the last entry of the header menu *Highlights* of the reader.
 `core/highlights/highlights-note.service.ts` (`HighlightsNoteService`) does the work, the pure
 parts are in `core/highlights/highlights-note.ts`; neither knows a reader, so saved links and PDFs
 pass their own source.

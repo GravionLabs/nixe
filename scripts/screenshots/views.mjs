@@ -138,6 +138,24 @@ export const VIEWS = [
     },
   },
   {
+    name: "epub-highlight-menu",
+    run: async (page) => {
+      await ready(page);
+      await page.evaluate(() => window.__nixeDev.openEpub("/demo/Notes/Books/sample.epub"));
+      await page.getByRole("navigation", { name: "Table of contents" }).waitFor();
+      // The right click on a selected word offers the highlight entries.
+      let handle;
+      await page.waitForFunction(() => document.querySelector("foliate-view"));
+      for (let i = 0; i < 50 && !handle; i++) {
+        handle = page.frames().find((f) => f.url().startsWith("blob:"));
+        if (!handle) await page.waitForTimeout(100);
+      }
+      await handle.locator("h1").dblclick({ position: { x: 20, y: 10 } });
+      await handle.locator("h1").click({ button: "right", position: { x: 20, y: 10 } });
+      await page.getByRole("menuitem", { name: "Highlight with comment" }).waitFor();
+    },
+  },
+  {
     name: "pdf-reader",
     run: async (page) => {
       await ready(page);

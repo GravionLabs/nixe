@@ -611,11 +611,64 @@ test("a passage is highlighted with the shortcut, drawn again after reopening an
   expect(await takeCalls(page, "highlight_remove")).toHaveLength(1);
 });
 
+test("a right click on a selection and on a highlight shows the highlight menu", async ({
+  page,
+}, testInfo) => {
+  // WebKit delivers no events from the sandboxed frame: the header menu is its way (below).
+  test.skip(testInfo.project.name === "webkit", "no frame events in WebKit");
+  await openSample(page);
+  const frame = await bookFrame(page, "This is chapter 1");
+
+  // Without a selection or a highlight the right click is the one of the engine.
+  const plain = await frame.locator("h1").evaluate((el) => {
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    el.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(plain).toBe(false);
+  await expect(page.getByRole("menuitem")).toHaveCount(0);
+
+  await frame.locator("h1").dblclick({ position: { x: 20, y: 10 } });
+  await frame.locator("h1").click({ button: "right", position: { x: 20, y: 10 } });
+  await expect(page.getByRole("menuitem", { name: "Highlight", exact: true })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Highlight with comment" }).waitFor();
+  await page.getByRole("menuitem", { name: "Highlight", exact: true }).click();
+  expect(await takeCalls(page, "highlight_add")).toHaveLength(1);
+
+  // A right click on the highlight offers its comment, Edit comment and Remove highlight.
+  await frame.locator("h1").click({ button: "right", position: { x: 20, y: 10 } });
+  await expect(page.getByRole("menuitem", { name: "Edit comment" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Remove highlight" }).click();
+  await expect(page.getByText("Highlight removed")).toBeVisible();
+  expect(await takeCalls(page, "highlight_remove")).toHaveLength(1);
+});
+
+test("the header menu highlights the selection and has an accessible name", async ({ page }) => {
+  await openSample(page);
+  const frame = await bookFrame(page, "This is chapter 1");
+  const button = page.getByRole("button", { name: "Highlights" });
+
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Highlight", exact: true }).click();
+  await expect(page.getByText("Select a passage of the book first")).toBeVisible();
+
+  await frame.locator("h1").dblclick({ position: { x: 20, y: 10 } });
+  await button.click();
+  await page.getByRole("menuitem", { name: "Highlight", exact: true }).click();
+  await expect.poll(async () => (await takeCalls(page, "highlight_add")).length).toBe(1);
+});
+
 test("the header writes the note of the highlights and opens it; a second run updates it", async ({
   page,
 }) => {
   await openSample(page);
-  const create = page.getByRole("button", { name: "Create note from highlights" });
+  const create = {
+    click: async () => {
+      await page.getByRole("button", { name: "Highlights" }).click();
+      await page.getByRole("menuitem", { name: "Create note from highlights" }).click();
+    },
+  };
 
   // Without highlights no note is created.
   await create.click();

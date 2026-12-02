@@ -15,8 +15,6 @@ A book opens as a tab with the view `epub` (ADR [0009](../adr/0009-epub-reader-f
 
 At the left, a button hides and shows the table of contents (see below). Next to it the header shows the title of the book, then the label of the table of contents entry that holds the reading position, muted. The label comes from the `relocate` event of the view, so it follows page turns; a position outside the table of contents, or an entry without a label, shows none. A title or label that is cut off with an ellipsis has the full text as a tooltip.
 
-Before the mode switch, the icon button *Create note from highlights* (tooltip and accessible name with the same text) writes or updates the note of the highlights of the book and opens it ([highlights.md](../highlights.md#note-of-the-highlights), #826).
-
 The mode switch at the right is a pair of icon buttons, *Paged* and *Scrolled*, each with a tooltip, an accessible name and `aria-pressed`; the active one is outlined in the accent color. Height, font size, colors and borders match the toolbar and the panel headers. Specs: `features/epub/epub.component.spec.ts`; the picture is `epub-reader` of `pnpm screenshots`.
 
 ## Table of contents
@@ -127,6 +125,36 @@ they run on the reader of that tab (`Tab.epubReader`, set by `EpubComponent`). H
 in `.nixe/highlights/` of the vault and drawn over the text in `--nixe-highlight-color`; a
 fixed-layout book and a book outside every root get none. The behavior, the messages and the
 invariants are in [highlights.md](../highlights.md#in-the-epub-reader).
+
+### Menus (#824)
+
+The same actions are in menus (`HxMenu`, popup; `EpubComponent`):
+
+- **Right click on a selection:** *Highlight* and *Highlight with comment*.
+- **Right click or click on a highlight:** its comment (*No comment* when it has none, not an entry
+  to choose), *Edit comment* and *Remove highlight*. A right click on a selection that overlaps a
+  highlight shows both groups. A click that ends a selection or follows a link opens nothing.
+- **Header button** *Highlights* (icon button, tooltip and accessible name, `aria-haspopup`, reached
+  with Tab and Enter): *Highlight*, *Highlight with comment*, *Edit comment* and *Remove
+  highlight* for the current selection, through the commands above, which say why nothing happens
+  without a selection or highlight. After a separator, *Create note from highlights* writes or
+  updates the note of the highlights of the book and opens it
+  ([highlights.md](../highlights.md#note-of-the-highlights), #826).
+- **Otherwise** a right click is the one of the engine. A fixed-layout book and a book outside every
+  root have no frame menu (as no highlights).
+
+The `contextmenu` and `click` listeners sit on the document of each chapter frame (the `load` event
+of the view); the point is moved by the position of the frame to the coordinates of the app, and a
+click hits a highlight when it lies in a client rect of its range.
+
+| Engine | Right click, click | Header button |
+|---|---|---|
+| Chromium, WebView2 | works (`e2e/epub.e2e.ts`, project `light`/`dark`) | works |
+| WebKit (WebKitGTK, macOS) | none: the frame without `allow-scripts` delivers no events (bug 218086), and `allow-scripts` is never added | works |
+
+A parent-side listener was not tried on WebKit; the header menu is the way there. The WebKit
+behavior is not checked on a real WebKitGTK by hand yet. The picture is `epub-highlight-menu` of
+`pnpm screenshots`.
 
 ## Keys
 

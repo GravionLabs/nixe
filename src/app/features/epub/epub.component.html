@@ -21,17 +21,18 @@
     <button
       hx-button
       type="button"
-      class="highlights-note"
+      class="highlight-menu"
       variant="text"
       severity="secondary"
       size="small"
       iconOnly
-      hx-tooltip="Create note from highlights"
-      aria-label="Create note from highlights"
-      (click)="createNoteFromHighlights()"
+      hx-tooltip="Highlights"
+      aria-label="Highlights"
+      aria-haspopup="menu"
+      (click)="openHighlightMenu($event)"
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5" />
+        <path d="M9 11l6 6M4 20l4-1 11-11-3-3L5 16zM14 6l3 3" />
       </svg>
     </button>
     <div class="modes" role="group" aria-label="Reading mode">
@@ -179,3 +180,4 @@
 } @else {
   <app-empty-state text="No book" />
 }
+<hx-menu popup ariaLabel="Highlights" [model]="menuItems()" />
