@@ -4,6 +4,7 @@ import type { PDFDocumentProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 import { basename } from "../markdown/paths";
 import { nextPdfZoom } from "./pdf-zoom";
+import type { PdfPosition } from "./pdf-position";
 
 /** What the viewer of a PDF tab offers while it is shown; later PBIs extend it (find, …). */
 export interface PdfViewerHandle {
@@ -11,6 +12,10 @@ export interface PdfViewerHandle {
   readonly page: Signal<number>;
   /** Scrolls to the 1-based page `page` (clamped to the document). */
   goToPage(page: number): void;
+  /** Opens the find bar (or focuses it when it is open). */
+  openFind(): void;
+  /** Jumps to a destination of the document (a named or an explicit one) through the link service. */
+  goToDestination(dest: string | unknown[]): void;
 }
 
 /**
@@ -28,6 +33,12 @@ export class PdfFile {
   readonly zoom = signal<number | null>(null);
   /** The zoom in percent the viewer shows, also when it fits the width. */
   readonly scale = signal(100);
+  /**
+   * The position to show when the viewer mounts (#838): `undefined` until the saved one has been
+   * read, then the saved one (`null`: the start) and from then on the last one in view, so a tab
+   * shown again opens there.
+   */
+  position: PdfPosition | null | undefined = undefined;
   private readonly isDestroyed = signal(false);
   readonly destroyed = this.isDestroyed.asReadonly();
 

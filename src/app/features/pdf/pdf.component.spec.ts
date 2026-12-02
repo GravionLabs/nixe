@@ -28,6 +28,7 @@ const pdfjs = vi.hoisted(() => {
   class PDFLinkService {
     viewer: unknown = null;
     readonly documents: unknown[] = [];
+    readonly destinations: unknown[] = [];
     constructor(readonly options: { eventBus: EventBus }) {}
     setViewer(viewer: unknown): void {
       this.viewer = viewer;
@@ -36,6 +37,17 @@ const pdfjs = vi.hoisted(() => {
       this.documents.push(document);
     }
     addLinkAttributes(): void {}
+    goToDestination(dest: unknown): Promise<void> {
+      this.destinations.push(dest);
+      return dest === "broken" ? Promise.reject(new Error("no destination")) : Promise.resolve();
+    }
+  }
+  /** Records what the component sends to the find controller of PDF.js. */
+  class PDFFindController {
+    static last: PDFFindController | null = null;
+    constructor(readonly options: { eventBus: EventBus }) {
+      PDFFindController.last = this;
+    }
   }
   class PDFViewer {
     static last: PDFViewer | null = null;
@@ -53,6 +65,20 @@ const pdfjs = vi.hoisted(() => {
       },
     ) {
       PDFViewer.last = this;
+      // jsdom does not scroll: the container keeps what is set.
+      let top = 0;
+      Object.defineProperty(options["container"], "scrollTop", {
+        configurable: true,
+        get: () => top,
+        set: (value: number) => {
+          top = value;
+        },
+      });
+    }
+    /** Pages of 1000 px with a gap of 10 px, as PDF.js lays out the column. */
+    getPageView(index: number): { div: { offsetTop: number; offsetHeight: number } } | undefined {
+      if (index < 0 || index >= this.pagesCount) return undefined;
+      return { div: { offsetTop: index * 1010 + 10, offsetHeight: 1000 } };
     }
     get linkService(): PDFLinkService {
       return this.options.linkService;
@@ -67,9 +93,17 @@ const pdfjs = vi.hoisted(() => {
     }
     setDocument(document: unknown): void {
       this.documents.push(document);
+      this.pagesCount = (document as { numPages?: number } | null)?.numPages ?? 0;
     }
   }
-  return { EventBus, PDFLinkService, PDFViewer, load: vi.fn(), openUrl: vi.fn() };
+  return {
+    EventBus,
+    PDFFindController,
+    PDFLinkService,
+    PDFViewer,
+    load: vi.fn(),
+    openUrl: vi.fn(),
+  };
 });
 
 vi.mock("../../core/pdf/pdfjs", async (actual) => ({
@@ -80,6 +114,8 @@ vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: pdfjs.openUrl }));
 
 import { ShortcutService } from "../../core/commands/shortcut.service";
 import { PdfFile } from "../../core/pdf/pdf-file";
+import type { PdfPosition } from "../../core/pdf/pdf-position";
+import { PdfService } from "../../core/pdf/pdf.service";
 import type * as PdfjsModule from "../../core/pdf/pdfjs";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import type { Tab } from "../../core/tabs/tabs.service";
@@ -119,6 +155,7 @@ describe("PdfComponent", () => {
 
   beforeEach(() => {
     pdfjs.PDFViewer.last = null;
+    pdfjs.PDFFindController.last = null;
     pdfjs.load.mockReset().mockResolvedValue(pdfjs);
     pdfjs.openUrl.mockReset().mockResolvedValue(undefined);
     observed.mockClear();
@@ -141,6 +178,17 @@ describe("PdfComponent", () => {
   });
 
   const activeTab = signal<Tab | null>(null);
+  /** The reading position of the PDF in the vault, as `PdfService` reads and writes it. */
+  const positions = {
+    position: vi.fn<(path: string) => Promise<PdfPosition | null>>(),
+    savePosition: vi.fn<(path: string, position: PdfPosition) => void>(),
+    flushPosition: vi.fn<(path: string) => void>(),
+  };
+  beforeEach(() => {
+    positions.position.mockReset().mockResolvedValue(null);
+    positions.savePosition.mockReset();
+    positions.flushPosition.mockReset();
+  });
 
   async function render(file: PdfFile | null, { active = true } = {}) {
     const tab = { id: 7, pdf: signal(file) } as unknown as Tab;
@@ -157,6 +205,7 @@ describe("PdfComponent", () => {
             aria: (id: string) => SHORTCUTS[id] ?? null,
           },
         },
+        { provide: PdfService, useValue: positions },
       ],
     });
     // Specs load no style files (`vitest.config.mts`).
@@ -365,14 +414,135 @@ describe("PdfComponent", () => {
     expect(v.currentPageNumber).toBe(1);
   });
 
-  it("opens a tab shown again at the page it showed last", async () => {
+  it("exposes goToDestination on the tab, through the link service", async () => {
     const file = pdfFile();
-    file.page.set(3);
     await render(file);
+    const links = viewer().linkService as unknown as { destinations: unknown[] };
+    const dest = [{ num: 1, gen: 0 }, { name: "Fit" }];
+    file.viewer()!.goToDestination(dest);
+    file.viewer()!.goToDestination("chapter");
+    // A destination that fails to resolve is ignored.
+    expect(() => file.viewer()!.goToDestination("broken")).not.toThrow();
+    expect(links.destinations).toEqual([dest, "chapter", "broken"]);
+  });
 
-    viewer().options.eventBus.dispatch("pagesinit");
+  describe("reading position", () => {
+    const container = () => viewer().options["container"] as HTMLElement;
+    const scrollTo = (top: number, pageNumber: number) => {
+      container().scrollTop = top;
+      viewer().options.eventBus.dispatch("updateviewarea", { location: { pageNumber } });
+    };
 
-    expect(viewer().currentPageNumber).toBe(3);
+    it("opens the saved page and place, read by the path of the tab", async () => {
+      positions.position.mockResolvedValue({ page: 3, offset: 0.25 });
+      const file = pdfFile();
+      await render(file);
+
+      viewer().options.eventBus.dispatch("pagesinit");
+
+      expect(positions.position).toHaveBeenCalledWith("/v/Papers/doc.pdf");
+      expect(viewer().currentPageNumber).toBe(3);
+      expect(file.page()).toBe(3);
+      expect(container().scrollTop).toBe(2 * 1010 + 10 + 250);
+    });
+
+    it("opens at the start without a saved position", async () => {
+      await render(pdfFile());
+
+      viewer().options.eventBus.dispatch("pagesinit");
+
+      expect(viewer().currentPageNumber).toBe(1);
+      expect(container().scrollTop).toBe(0);
+    });
+
+    it("opens a page beyond the page count at the last page", async () => {
+      positions.position.mockResolvedValue({ page: 9, offset: 0.5 });
+      await render(pdfFile());
+
+      viewer().options.eventBus.dispatch("pagesinit");
+
+      expect(viewer().currentPageNumber).toBe(4);
+      expect(container().scrollTop).toBe(3 * 1010 + 10);
+    });
+
+    it("writes nothing for the restore, only for a new position in view", async () => {
+      positions.position.mockResolvedValue({ page: 2, offset: 0.5 });
+      const file = pdfFile();
+      await render(file);
+      const bus = viewer().options.eventBus;
+
+      // Before the restore, a view update writes nothing.
+      scrollTo(0, 1);
+      bus.dispatch("pagesinit");
+      bus.dispatch("updateviewarea", { location: { pageNumber: 2 } });
+      expect(positions.savePosition).not.toHaveBeenCalled();
+
+      scrollTo(2 * 1010 + 10 + 100, 3);
+      expect(positions.savePosition).toHaveBeenCalledExactlyOnceWith("/v/Papers/doc.pdf", {
+        page: 3,
+        offset: 0.1,
+      });
+      expect(file.position).toEqual({ page: 3, offset: 0.1 });
+      scrollTo(2 * 1010 + 10 + 100, 3);
+      expect(positions.savePosition).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the share of the page, not pixels, when the zoom or the width changes", async () => {
+      await render(pdfFile());
+      const v = viewer();
+      v.options.eventBus.dispatch("pagesinit");
+      scrollTo(1010 + 10 + 400, 2);
+
+      // The pages are twice as tall; PDF.js keeps the place in view.
+      v.getPageView = (index: number) =>
+        index < 4 ? { div: { offsetTop: index * 2020 + 20, offsetHeight: 2000 } } : undefined;
+      scrollTo(2020 + 20 + 800, 2);
+
+      expect(positions.savePosition).toHaveBeenCalledTimes(1);
+      expect(positions.savePosition).toHaveBeenLastCalledWith("/v/Papers/doc.pdf", {
+        page: 2,
+        offset: 0.4,
+      });
+    });
+
+    it("flushes the position when the tab closes or is hidden", async () => {
+      const { fixture } = await render(pdfFile());
+
+      fixture.destroy();
+
+      expect(positions.flushPosition).toHaveBeenCalledWith("/v/Papers/doc.pdf");
+    });
+
+    it("opens a tab shown again at the last position in view without reading the file again", async () => {
+      positions.position.mockResolvedValue({ page: 2, offset: 0 });
+      const file = pdfFile();
+      const first = await render(file);
+      viewer().options.eventBus.dispatch("pagesinit");
+      scrollTo(2 * 1010 + 10 + 500, 3);
+      first.fixture.destroy();
+
+      await render(file);
+      viewer().options.eventBus.dispatch("pagesinit");
+
+      expect(positions.position).toHaveBeenCalledTimes(1);
+      expect(viewer().currentPageNumber).toBe(3);
+      expect(container().scrollTop).toBe(2 * 1010 + 10 + 500);
+      expect(positions.savePosition).toHaveBeenCalledTimes(1);
+    });
+
+    it("builds no viewer when the tab closes while the position is read", async () => {
+      let read!: (position: PdfPosition | null) => void;
+      positions.position.mockReturnValue(new Promise((resolve) => (read = resolve)));
+      const file = pdfFile();
+      const { fixture } = await render(file);
+
+      fixture.destroy();
+      read({ page: 2, offset: 0 });
+      await new Promise((resolve) => setTimeout(resolve));
+
+      expect(pdfjs.PDFViewer.last).toBeNull();
+      expect(file.position).toBeUndefined();
+    });
   });
 
   it("lets go of the viewer when the tab is hidden; the document stays with the tab", async () => {
@@ -653,6 +823,170 @@ describe("PdfComponent", () => {
       fixture.destroy();
 
       expect(links.documents).toEqual([file.document, null]);
+    });
+  });
+  describe("find", () => {
+    /** The events the controller of PDF.js would get on the bus. */
+    function listen() {
+      const found: Record<string, unknown>[] = [];
+      let closed = 0;
+      const bus = viewer().options.eventBus;
+      bus.on("find", (e) => found.push(e));
+      bus.on("findbarclose", () => closed++);
+      return { found, closed: () => closed, bus };
+    }
+    const bar = (el: HTMLElement) => el.querySelector<HTMLElement>(".find-bar");
+    const type = (el: HTMLElement, text: string) => {
+      const input = el.querySelector<HTMLInputElement>(".find-input")!;
+      input.value = text;
+      input.dispatchEvent(new Event("input"));
+    };
+    const key = (el: HTMLElement, init: KeyboardEventInit) =>
+      bar(el)!.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, ...init }));
+
+    it("gives the viewer a find controller and has no bar until it is opened", async () => {
+      const { el } = await render(pdfFile());
+
+      expect(viewer().options["findController"]).toBe(pdfjs.PDFFindController.last);
+      expect(bar(el)).toBeNull();
+    });
+
+    it("opens the bar through the handle, labelled like the one of the viewer", async () => {
+      const file = pdfFile();
+      const { fixture, el } = await render(file);
+
+      file.viewer()!.openFind();
+      await settle(fixture);
+
+      expect(bar(el)?.getAttribute("role")).toBe("search");
+      expect(el.querySelector(".find-input")?.getAttribute("aria-label")).toBe("Find in PDF");
+      expect(el.querySelector('[aria-label="Previous match"]')).not.toBeNull();
+      expect(el.querySelector('[aria-label="Next match"]')).not.toBeNull();
+      expect(el.querySelector('[aria-label="Close find bar"]')).not.toBeNull();
+      expect(document.activeElement).toBe(el.querySelector(".find-input"));
+    });
+
+    it("searches case-insensitively with highlights and steps with Enter, Shift+Enter and the buttons", async () => {
+      const file = pdfFile();
+      const { fixture, el } = await render(file);
+      const { found } = listen();
+      file.viewer()!.openFind();
+      await settle(fixture);
+
+      type(el, "Hello");
+      key(el, { key: "Enter" });
+      key(el, { key: "Enter", shiftKey: true });
+      el.querySelector<HTMLElement>('[aria-label="Next match"]')!.click();
+      el.querySelector<HTMLElement>('[aria-label="Previous match"]')!.click();
+
+      expect(found.slice(-5).map((e) => [e["type"], e["findPrevious"]])).toEqual([
+        ["", false],
+        ["again", false],
+        ["again", true],
+        ["again", false],
+        ["again", true],
+      ]);
+      expect(found.at(-1)).toMatchObject({
+        query: "Hello",
+        caseSensitive: false,
+        highlightAll: true,
+        entireWord: false,
+      });
+    });
+
+    it("toggles the case", async () => {
+      const file = pdfFile();
+      const { fixture, el } = await render(file);
+      const { found } = listen();
+      file.viewer()!.openFind();
+      await settle(fixture);
+      type(el, "a");
+
+      el.querySelector<HTMLElement>('[aria-label="Match case"]')!.click();
+      await settle(fixture);
+
+      expect(found.at(-1)).toMatchObject({ type: "casesensitivitychange", caseSensitive: true });
+      expect(el.querySelector('[aria-label="Match case"]')?.getAttribute("aria-pressed")).toBe(
+        "true",
+      );
+    });
+
+    it("shows the current and the total count, and a count of zero without error", async () => {
+      const file = pdfFile();
+      const { fixture, el } = await render(file);
+      const { bus } = listen();
+      file.viewer()!.openFind();
+      await settle(fixture);
+      const status = () => el.querySelector(".find-count")?.textContent?.trim();
+
+      type(el, "x");
+      bus.dispatch("updatefindmatchescount", { matchesCount: { current: 2, total: 7 } });
+      await settle(fixture);
+      expect(status()).toBe("2 / 7");
+
+      bus.dispatch("updatefindcontrolstate", { state: 1, matchesCount: { current: 0, total: 0 } });
+      await settle(fixture);
+      expect(status()).toBe("No matches");
+      expect(el.querySelector(".error")).toBeNull();
+    });
+
+    it("shows nothing while the search runs and for an empty query", async () => {
+      const file = pdfFile();
+      const { fixture, el } = await render(file);
+      const { bus } = listen();
+      file.viewer()!.openFind();
+      await settle(fixture);
+      const status = () => el.querySelector(".find-count")?.textContent?.trim();
+
+      expect(status()).toBe("");
+      type(el, "x");
+      bus.dispatch("updatefindcontrolstate", { state: 3, matchesCount: { current: 0, total: 0 } });
+      await settle(fixture);
+      expect(status()).toBe("");
+    });
+
+    it("closes with Escape and the button, and tells the controller to remove the highlights", async () => {
+      const file = pdfFile();
+      const { fixture, el } = await render(file);
+      const events = listen();
+      file.viewer()!.openFind();
+      await settle(fixture);
+
+      key(el, { key: "Escape" });
+      await settle(fixture);
+      expect(bar(el)).toBeNull();
+      expect(events.closed()).toBe(1);
+
+      file.viewer()!.openFind();
+      await settle(fixture);
+      el.querySelector<HTMLElement>('[aria-label="Close find bar"]')!.click();
+      await settle(fixture);
+      expect(bar(el)).toBeNull();
+      expect(events.closed()).toBe(2);
+    });
+
+    it("keeps the page keys out of the field", async () => {
+      const file = pdfFile();
+      const { fixture, el } = await render(file);
+      file.viewer()!.openFind();
+      await settle(fixture);
+      const input = el.querySelector<HTMLInputElement>(".find-input")!;
+
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+
+      expect(viewer().currentPageNumber).toBe(1);
+    });
+
+    it("opens with the bar closed when the tab is shown again", async () => {
+      const file = pdfFile();
+      const first = await render(file);
+      file.viewer()!.openFind();
+      await settle(first.fixture);
+      first.fixture.destroy();
+
+      const { el } = await render(file);
+
+      expect(bar(el)).toBeNull();
     });
   });
 });

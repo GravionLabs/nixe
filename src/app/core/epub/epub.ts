@@ -129,9 +129,7 @@ export interface EpubPosition {
 }
 
 /** The name of a book for the store: the root name and the path relative to that root. */
-export function positionKey(root: string, relPath: string): string {
-  return `${root}:${relPath}`;
-}
+export { positionKey } from "../workspace/reading-root";
 
 /** The CFI of a stored position; a damaged text, another shape or another book gives `null`. */
 export function parsePosition(text: string | null, root: string, relPath: string): string | null {

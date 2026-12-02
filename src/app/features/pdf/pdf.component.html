@@ -112,6 +112,76 @@
     </div>
   </header>
 }
+@if (findOpen()) {
+  <div class="find-bar" role="search" (keydown)="onFindKeydown($event)">
+    <input
+      #findInput
+      hx-input
+      type="text"
+      size="small"
+      class="find-input"
+      placeholder="Find"
+      aria-label="Find in PDF"
+      [value]="findQuery()"
+      (input)="setFindQuery($any($event.target).value)"
+    />
+    <span class="find-count" aria-live="polite">{{ findStatus() }}</span>
+    <button
+      hx-button
+      type="button"
+      variant="text"
+      severity="secondary"
+      size="small"
+      iconOnly
+      hx-tooltip="Previous match"
+      aria-label="Previous match"
+      (click)="findStep(-1)"
+    >
+      <span aria-hidden="true">↑</span>
+    </button>
+    <button
+      hx-button
+      type="button"
+      variant="text"
+      severity="secondary"
+      size="small"
+      iconOnly
+      hx-tooltip="Next match"
+      aria-label="Next match"
+      (click)="findStep(1)"
+    >
+      <span aria-hidden="true">↓</span>
+    </button>
+    <button
+      hx-button
+      type="button"
+      class="find-case"
+      [variant]="findCase() ? 'outlined' : 'text'"
+      severity="secondary"
+      size="small"
+      iconOnly
+      hx-tooltip="Match case"
+      aria-label="Match case"
+      [attr.aria-pressed]="findCase()"
+      (click)="toggleFindCase()"
+    >
+      <span aria-hidden="true">Aa</span>
+    </button>
+    <button
+      hx-button
+      type="button"
+      variant="text"
+      severity="secondary"
+      size="small"
+      iconOnly
+      hx-tooltip="Close"
+      aria-label="Close find bar"
+      (click)="closeFind()"
+    >
+      <span aria-hidden="true">✕</span>
+    </button>
+  </div>
+}
 @if (error(); as message) {
   <p class="error" role="alert">{{ message }}</p>
 }

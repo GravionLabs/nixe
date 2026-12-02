@@ -915,6 +915,7 @@ export class TabsService {
       scrollLine: null,
     };
     holder.tab = tab;
+    tab.outline.pdfSource = () => (tab.view() === "pdf" ? tab.pdf() : null);
     doc.positionHook = () => tab.viewer?.topLine() ?? tab.editor.handle?.topLine() ?? null;
     doc.revealHook = (line) => {
       const handle = tab.editor.editing() ? tab.editor.handle : null;

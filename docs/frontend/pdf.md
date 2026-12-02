@@ -2,7 +2,7 @@
 
 The PDF tab (Feature #752) renders with PDF.js (`pdfjs-dist`, legacy build) under the rules of ADR
 [0013](../adr/0013-pdf-tab-pdfjs-sandbox-and-storage.md). This page describes the tab (#833), its
-page navigation and links (#836), its zoom (#837) and how the library gets into the app.
+page navigation and links (#836), its reading position (#838), find (#839), its outline (#840), its zoom (#837) and how the library gets into the app.
 
 ## The tab
 
@@ -34,8 +34,8 @@ openPdf(path) ── mobile? ──> PdfService.openWithSystem (system opener, n
 
 | Part | File | Lives |
 | --- | --- | --- |
-| `PdfFile`: path, title, the `PDFDocumentProxy`, the last page, the viewer handle | `core/pdf/pdf-file.ts` | as long as the tab shows the PDF |
-| `PdfService`: reads through the core, parses, the platform check | `core/pdf/pdf.service.ts` | the app |
+| `PdfFile`: path, title, the `PDFDocumentProxy`, the last page and position, the viewer handle | `core/pdf/pdf-file.ts` | as long as the tab shows the PDF |
+| `PdfService`: reads through the core, parses, the platform check, the reading position | `core/pdf/pdf.service.ts` | the app |
 | `PdfComponent`: header, keys and `PDFViewer` | `features/pdf/` | while the tab is shown |
 | `createPdfLinkService`: what a link of the PDF may do | `core/pdf/pdf-links.ts` | with the viewer |
 
@@ -44,7 +44,7 @@ task and its worker exactly once) when the tab closes in any way (close, close o
 new layout, a reset) or when a note opens in it; an effect compares the tabs that were given a PDF
 with the open tabs of view `pdf`. A document that is loaded but finds no room for a tab
 (`MAX_TABS`) is destroyed at once. Switching to another tab only takes the component away: the
-viewer goes, the document stays, and the tab opens again at the page it showed.
+viewer goes, the document stays, and the tab opens again at the position it showed.
 
 ### The viewer
 
@@ -86,6 +86,58 @@ The right of the header shows *Previous page*, the page field, `/ <page count>` 
 - a page typed into the field opens with Enter or when the field is left (`change`); anything else
   than a whole number from 1 to the page count, and Escape, put the current page back.
 
+### Reading position
+
+Where a PDF was read is saved per PDF and restored when it opens again, also after a restart and on
+another machine after a Git sync (`position`, `savePosition`, `flushPosition` of `PdfService`,
+#838).
+
+- **Where:** one small JSON file per PDF in `.nixe/pdf/` of the vault (`src-tauri/src/reading.rs`
+  with `Kind::Pdf`, commands `read_pdf_position` and `write_pdf_position`), so it travels with Git;
+  the PDF itself is never written. A PDF of a further root uses the vault of the window. The file
+  name is the one of an EPUB position (`<name>-<hash>.json` of the key `<root>:<path>`,
+  `positionKey` and `locateInRoots` in `core/workspace/reading-root.ts`). Nothing in the
+  [`.gitignore` block](../vault-git.md#gitignore-block) ignores the folder.
+- **Format:** plain JSON `{"root": "<root name>", "path": "<path relative to the root>", "page": 3,
+  "offset": 0.25}`. `page` is the 1-based first page in view; `offset`, 0 to 1, is the share of that
+  page above the top of the view. There are no pixels and no zoom in it, so the place stays the same
+  after a change of the zoom or the width of the window.
+- **Write:** atomic (a temporary file, then a rename) and at most 64 KB. Debounced: 1 s after the
+  view last moved (`updateviewarea` of PDF.js), and at once when the tab closes or is hidden. It
+  never blocks reading; a failed write shows no dialog and the next change writes again. Nothing is
+  written before the saved position has been applied, and applying it writes nothing.
+- **Read:** once per tab, before the viewer gets the document; a tab shown again opens at the last
+  position in view (`PdfFile.position`). A missing, damaged or foreign file (another root or path,
+  a page that is no whole number from 1, an offset outside 0 to 1) opens the PDF at its start; a
+  page beyond the page count opens the top of the last page (`clampPdfPosition`).
+- **Moved or renamed:** the position is not carried along; the PDF opens at its start. Two positions
+  after a sync conflict are not merged.
+
+### Outline
+
+The outline panel (right side) lists the bookmarks of the PDF (#840). `OutlineService` has a second
+source next to the headings of a note: with a PDF tab active (`TabsService.activePdf`,
+`OutlineService.pdf`) `entries` is `readPdfOutline(document)` (`core/pdf/pdf-outline.ts`,
+`getOutline()` of PDF.js), read once per document.
+
+- **Show and hide:** the command *Toggle outline panel* (`toggle-outline`, Mod+Shift+L) and the
+  outline button of the toolbar work on a PDF tab as on a note. The panel then offers the outline
+  only: no Properties, Links or Related (the stored tab is left alone and comes back with a note);
+  the script *Result* tab stays where a result exists.
+- **List:** the nested entries as a tree, depth as level (at most 5000 entries), with the fold
+  buttons and the level buttons of the note outline; folds last while the tab is open (not stored).
+  An entry without a title reads *Untitled*. A PDF without an outline shows *No outline*.
+- **Click:** an entry with a destination (named or explicit) goes there through the link service
+  (`PdfViewerHandle.goToDestination`, `PDFLinkService.goToDestination`). An entry with a web URL
+  follows the rule of [Links](#links): `http`, `https` and `mailto` open through the system opener
+  (`openablePdfUrl`), every other scheme does nothing; no entry runs a script, a launch action or
+  a named action, or navigates the WebView.
+- **Current entry:** the entry whose destination page is the greatest one at or before the page at
+  the top of the view (`currentPdfEntry`, the later of equals); it follows the scrolling
+  (`PdfFile.page`) and is marked as for a note, also through a folded parent. An entry whose
+  destination does not resolve to a page is listed but never marked.
+- **No bookmark:** unlike a note heading, an entry cannot be bookmarked (no context menu).
+
 ### Keys
 
 As in the EPUB tab, the page area (`.viewport`) takes the focus when the tab opens or becomes the
@@ -100,6 +152,31 @@ active tab, unless the focus is inside the tab already. The keys act on the whol
 
 A key with Ctrl, Alt or Meta and a key typed into a field (the page field, any `input`,
 `textarea`, `select` or `contenteditable`) are left alone. Back after a jump is not offered.
+
+### Find
+
+The command `find` (Mod+F) is enabled on a PDF tab whose viewer is shown, and opens a find bar under
+the header (`openFind` of `PdfViewerHandle`; for a note it still calls `Tab.viewer.openFind()`, the
+PDF does not go through `Tab.viewer`, whose `topLine` feeds the history). The engine is the
+`PDFFindController` of PDF.js, which the component gives the viewer as `findController`; the bar is
+Nixe's own and looks and is labelled like the one of the note viewer (`role="search"`, *Previous
+match*, *Next match*, *Close find bar*, light and dark).
+
+- **Search:** every keystroke sends a `find` event on the event bus of the viewer; the controller
+  highlights every hit (`highlightAll`) and scrolls to the current one. It reads the text of every
+  page, so hits on pages that are not rendered yet are counted and reached.
+- **Options:** only what the controller supports. The query is matched case-insensitively; *Match
+  case* (`Aa`) toggles it. There is no regular expression, no whole-word match, no replace and no
+  search across PDFs.
+- **Count:** `current / total` from the controller (`updatefindmatchescount`,
+  `updatefindcontrolstate`); *No matches* for a query with no hit and for a scan without a text
+  layer (zero, no error); nothing while the search runs or the query is empty.
+- **Keys:** Enter and Shift+Enter, and *Next match* and *Previous match*, step forward and back and
+  wrap around at the ends. Escape and *Close find bar* close the bar, send `findbarclose` (the
+  highlights go) and give the focus back to the pages. The page keys do not act while the field has
+  the focus.
+- **Lifetime:** the bar and the highlights belong to the shown viewer; a tab that is hidden and
+  shown again opens with the bar closed.
 
 ### Links
 
@@ -131,6 +208,7 @@ outline extend it:
 
 - `document`: the `PDFDocumentProxy` (page count, outline, pages);
 - `page`: the 1-based page at the top of the view, kept while the tab is hidden;
+- `position`: the [reading position](#reading-position) to show when the viewer mounts;
 - `viewer()`: while the tab is shown, a `PdfViewerHandle` with `page` and `goToPage(n)` (clamped to
   the document); `null` while it is hidden. The navigation of the header and the keys use it;
 - `zoom`, `scale`, `zoomIn()`, `zoomOut()` and `fitWidth()`: the [zoom](#zoom), kept while the tab
@@ -267,26 +345,40 @@ PDF) with the system font of the same name (`useSystemFonts`), so such a page lo
 - `core/pdf/pdfjs.spec.ts` (with `fixtures/vault/assets/doc.pdf` and `fixtures/pdf/protected.pdf`,
   see `fixtures/pdf/README.md`): the loader, the options against the constants of PDF.js, the lazy
   style bundle.
-- `core/pdf/pdf.service.spec.ts`: reading through the core, the platform check.
+- `core/pdf/pdf.service.spec.ts`: reading through the core, the platform check, reading and
+  writing the position (key, debounce, flush, silent failure, damaged and foreign files).
+- `core/pdf/pdf-position.spec.ts` and `core/workspace/reading-root.spec.ts`: the format, the
+  clamping, the key.
 - `core/tabs/tabs.service.spec.ts` (`openPdf`): loaded before the tab, errors, one tab per path,
   destroyed once on every way a tab closes, not stored.
 - `core/pdf/pdf-links.spec.ts`: the link service on the `PDFLinkService` of PDF.js: the schemes
   that open, the ones that do nothing, no navigation, no attachment, named destinations.
+- `core/pdf/pdf-outline.spec.ts`, `core/outline/outline.service.spec.ts` and
+  `features/outline/outline.component.spec.ts`: reading, nesting and the current entry of the
+  outline, the click, the URL rule, the empty state, folds; `features/toolbar/toolbar.component.spec.ts`
+  the toolbar button.
 - `core/pdf/pdf-zoom.spec.ts` (the steps), `core/commands/zoom.commands.spec.ts` (the commands with
   and without an active PDF) and `features/status-bar/status-bar.component.spec.ts` (the zoom item).
 - `features/pdf/pdf.component.spec.ts`: the viewer options, fit to the width, the handle, unmount,
-  the page navigation, the keys, the focus, the link service, the zoom buttons, the wheel and a
-  resize with a chosen zoom.
+  the page navigation, the keys, the focus, the link service, the zoom buttons, the wheel, a resize
+  with a chosen zoom and the reading position (restore, no write before or for it, the last page,
+  zoom, flush on close, a tab shown again).
 - `e2e/pdf.e2e.ts` (Chromium and WebKit, demo build): the sample PDF renders both pages with
   selectable text under the policy of `tauri.conf.json` (set as a `<meta>` policy), with no CSP
   violation and no console error; the pages fit the width after a resize; a second open focuses
-  the tab; previous, next, the page field and the keys. With `fixtures/pdf/links.pdf` (see
+  the tab; previous, next, the page field and the keys; Mod+F finds text of both pages, steps with
+  wrap-around, shows zero for no hit and closes without highlights. With `fixtures/pdf/links.pdf` (see
   `fixtures/pdf/README.md`, served by the fake backend): internal links and named destinations
   jump, `http`, `https`, `mailto` and a URL in the text reach the opener, every other scheme, a
   launch action and the JavaScript actions do nothing, no form control, the attachment does not
   open, and the page never navigates, opens a window or downloads.
   Zoom by command and wheel keeps the place and the zoom of the notes; the picture of the tab is
   the view `pdf-reader` of `pnpm screenshots`.
+- `features/pdf/pdf.component.spec.ts` (`find`): the controller on the viewer, the bar and its
+  labels, the events for typing, Enter, Shift+Enter, the buttons, the case, the counts and zero,
+  closing.
 - `core/switcher/switcher.service.spec.ts` and `core/commands/palette.service.spec.ts`: the PDFs in
   the quick switcher.
 - `src-tauri/tests/csp.rs`: the policy.
+- The tests of `reading.rs` (the `.nixe/pdf/` folder next to `.nixe/epub/`) and of `git.rs` (the
+  `.gitignore` entries keep both folders in Git).

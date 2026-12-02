@@ -1,7 +1,9 @@
 import { Injectable, inject, signal } from "@angular/core";
 
 import { backend } from "../file/backend";
-import { basename, toSlashes } from "../markdown/paths";
+import { basename } from "../markdown/paths";
+import type { RootedPath } from "../workspace/reading-root";
+import { locateInRoots } from "../workspace/reading-root";
 import { WorkspaceService } from "../workspace/workspace.service";
 import type { EpubBook, EpubFlow } from "./epub";
 import { bookTitle, parsePosition, positionKey } from "./epub";
@@ -40,23 +42,9 @@ export class EpubService {
     return { path, title: bookTitle(book, name.replace(/\.epub$/i, "")), book };
   }
 
-  /**
-   * The root name and the path relative to it of the book: the vault of the window or a further
-   * root (the core reads no book from anywhere else). The file is always kept in the vault of the
-   * window, so a book of a further root is named by that root. `null` for any other path.
-   */
-  private locate(path: string): { root: string; rel: string } | null {
-    const file = toSlashes(path);
-    const roots: { name: string; dir: string }[] = [];
-    const vault = this.workspace.vaultRoot();
-    if (vault) roots.push({ name: basename(vault), dir: toSlashes(vault) });
-    for (const node of this.workspace.extraRoots()) {
-      if (node.dirPath) roots.push({ name: node.name, dir: toSlashes(node.dirPath) });
-    }
-    const hit = roots
-      .filter((r) => file.startsWith(`${r.dir.replace(/\/$/, "")}/`))
-      .sort((a, b) => b.dir.length - a.dir.length)[0];
-    return hit ? { root: hit.name, rel: file.slice(hit.dir.replace(/\/$/, "").length + 1) } : null;
+  /** The root and the relative path of the book (`locateInRoots`); `null` outside every root. */
+  private locate(path: string): RootedPath | null {
+    return locateInRoots(path, this.workspace.vaultRoot(), this.workspace.extraRoots());
   }
 
   /** The saved CFI of the book at `path`; nothing saved, a damaged file or a failure gives `null`. */

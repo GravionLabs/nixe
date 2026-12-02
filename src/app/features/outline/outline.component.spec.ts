@@ -3,16 +3,20 @@ import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import type { PDFDocumentProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+const openUrl = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
 
 import { BookmarksService } from "../../core/bookmarks/bookmarks.service";
 import { EditorService } from "../../core/editor/editor.service";
 import { DocumentService } from "../../core/file/document.service";
 import { OutlineService } from "../../core/outline/outline.service";
+import type { PdfFile } from "../../core/pdf/pdf-file";
 import { OutlineComponent } from "./outline.component";
 import { pressArrow } from "../../../testing/list-keys";
 
@@ -182,5 +186,107 @@ describe("OutlineComponent", () => {
       fixture.detectChanges();
       expect(el.querySelector("button.hx-list-row-current")!.textContent!.trim()).toBe("C");
     });
+  });
+});
+
+describe("OutlineComponent for a PDF", () => {
+  const items = [
+    {
+      title: "Intro",
+      dest: [{ num: 1, gen: 0 }],
+      items: [{ title: "Scope", dest: [{ num: 3, gen: 0 }] }],
+    },
+    { title: "Site", url: "https://example.com/", dest: null },
+    { title: "Script", url: "javascript:alert(1)", dest: null },
+    { title: "File", url: "ftp://example.com/x", dest: null },
+  ];
+
+  async function renderPdf(outlineItems: unknown = items) {
+    const goToDestination = vi.fn();
+    const page = signal(1);
+    const file = {
+      path: "/v/a.pdf",
+      page,
+      destroyed: signal(false),
+      viewer: signal({ goToDestination }),
+      document: {
+        getOutline: () => Promise.resolve(outlineItems),
+        getDestination: () => Promise.resolve(null),
+        getPageIndex: (ref: { num: number }) => Promise.resolve(ref.num - 1),
+      } as unknown as PDFDocumentProxy,
+    } as unknown as PdfFile;
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: DocumentService, useValue: { content: signal(""), path: signal(null) } },
+        { provide: BookmarksService, useValue: { relative: vi.fn(), bookmarkHeading: vi.fn() } },
+        { provide: EditorService, useValue: { editing: signal(false) } },
+      ],
+    });
+    TestBed.overrideComponent(OutlineComponent, { set: { styleUrls: [], styles: [] } });
+    TestBed.inject(OutlineService).pdfSource = () => file;
+    const fixture = TestBed.createComponent(OutlineComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    return { fixture, el: fixture.nativeElement as HTMLElement, goToDestination, page };
+  }
+
+  const rows = (el: HTMLElement) => [...el.querySelectorAll<HTMLButtonElement>("button.heading")];
+
+  it("lists the nested outline with fold buttons", async () => {
+    const { fixture, el } = await renderPdf();
+    expect(rows(el).map((b) => b.textContent!.trim())).toEqual([
+      "Intro",
+      "Scope",
+      "Site",
+      "Script",
+      "File",
+    ]);
+    el.querySelector<HTMLButtonElement>("button.fold")!.click();
+    fixture.detectChanges();
+    expect(rows(el).map((b) => b.textContent!.trim())).toEqual(["Intro", "Site", "Script", "File"]);
+  });
+
+  it("goes to the destination on a click", async () => {
+    const { el, goToDestination } = await renderPdf();
+    rows(el)[1]!.click();
+    expect(goToDestination).toHaveBeenCalledWith([{ num: 3, gen: 0 }]);
+  });
+
+  it("marks the entry of the current page and follows scrolling", async () => {
+    const { fixture, el, page } = await renderPdf();
+    const marked = () => el.querySelector("button.hx-list-row-current")!.textContent!.trim();
+    expect(marked()).toBe("Intro");
+    page.set(3);
+    fixture.detectChanges();
+    expect(marked()).toBe("Scope");
+    expect(el.querySelectorAll("button.hx-list-row-current").length).toBe(1);
+  });
+
+  it("opens an http entry with the system opener and no other scheme", async () => {
+    openUrl.mockClear();
+    const { el, goToDestination } = await renderPdf();
+    rows(el)[2]!.click();
+    expect(openUrl).toHaveBeenCalledWith("https://example.com/");
+    rows(el)[3]!.click();
+    rows(el)[4]!.click();
+    expect(openUrl).toHaveBeenCalledTimes(1);
+    expect(goToDestination).not.toHaveBeenCalled();
+  });
+
+  it("shows the empty state for a PDF without an outline", async () => {
+    const { el } = await renderPdf(null);
+    expect(el.textContent).toContain("No outline");
+    expect(rows(el).length).toBe(0);
+  });
+
+  it("does not bookmark an entry and keeps the browser menu", async () => {
+    const { el } = await renderPdf();
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    rows(el)[0]!.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(rows(el)[0]!.hasAttribute("title")).toBe(false);
   });
 });

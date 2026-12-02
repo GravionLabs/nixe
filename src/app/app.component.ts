@@ -236,11 +236,17 @@ export class AppComponent {
   protected readonly showPanel = computed(() => {
     if (!this.settings.panelOpen()) return false;
     if (this.panelTab() === "result") return true;
-    return this.tabs.showWorkspace() && this.doc.path() !== null;
+    return this.tabs.showWorkspace() && (this.doc.path() !== null || this.pdfActive());
   });
+
+  /** A PDF tab is active: the panel offers its outline only (#840). */
+  protected readonly pdfActive = computed(() => this.tabs.activePdf() !== null);
 
   protected readonly panelTab = computed<PanelTab>(() => {
     let tab = this.settings.panelTab();
+    // The other tabs are about a note.
+    if (this.pdfActive())
+      return tab === "result" && this.scripts.outcome() !== null ? tab : "outline";
     // The result tab is there only while there is a result.
     if (tab === "result" && this.scripts.outcome() === null) tab = "links";
     return tab === "properties" || (tab !== "outline" && this.linksAvailable()) ? tab : "outline";
@@ -506,6 +512,11 @@ export class AppComponent {
   private registerCommands(): void {
     const inVault = () => this.workspace.vaultRoot() !== null;
     const noteOpen = () => this.doc.path() !== null;
+    const pdfOpen = () => {
+      const tab = this.tabs.activeTab();
+      return tab.view() === "pdf" && tab.pdf()?.viewer() != null;
+    };
+    const outlineAvailable = () => noteOpen() || this.pdfActive();
     const commands: Command[] = [
       {
         id: "command-palette",
@@ -771,11 +782,15 @@ export class AppComponent {
       {
         id: "find",
         group: "Edit",
-        title: "Find in note",
+        title: "Find in note or PDF",
         shortcut: "Mod+F",
         keys: ["Mod+F"],
-        when: () => noteOpen() && !this.editor.editing(),
-        run: () => this.tabs.activeTab().viewer?.openFind(),
+        when: () => pdfOpen() || (noteOpen() && !this.editor.editing()),
+        run: () => {
+          const tab = this.tabs.activeTab();
+          if (tab.view() === "pdf") tab.pdf()?.viewer()?.openFind();
+          else tab.viewer?.openFind();
+        },
       },
       {
         id: "new-tab",
@@ -1027,8 +1042,14 @@ export class AppComponent {
         group: "View",
         title: "Toggle outline panel",
         shortcut: "Mod+Shift+L",
-        when: noteOpen,
-        run: () => this.settings.togglePanelTab("outline"),
+        when: outlineAvailable,
+        run: () => {
+          // On a PDF tab the panel shows the outline whatever tab is stored: hide it then.
+          if (this.pdfActive() && this.showPanel() && this.panelTab() === "outline") {
+            this.settings.outlineVisible.set(false);
+            this.settings.backlinksVisible.set(false);
+          } else this.settings.togglePanelTab("outline");
+        },
       },
       {
         id: "show-properties-panel",
