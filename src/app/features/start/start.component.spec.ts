@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -67,6 +67,8 @@ describe("StartComponent", () => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
 
+  afterEach(() => vi.useRealTimers());
+
   it("without a vault offers open folder, clone vault, open file and the recent vaults", () => {
     const { buttons, el } = render({ vaults: ["/home/me/notes", "/home/me/work"] });
     expect(buttons().map((b) => b.textContent!.trim())).toEqual([
@@ -92,9 +94,11 @@ describe("StartComponent", () => {
   });
 
   it("in a vault offers the daily note, new note and quick switcher with their shortcuts, and the recent notes", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 2, 18, 30));
     const { buttons, el } = render({ vault: "/v", notes: ["Inbox/Alpha.md", "Beta.md"] });
     expect(buttons().map((b) => b.textContent!.replace(/\s+/g, " ").trim())).toEqual([
-      "Open the daily note",
+      "Open the daily note Wednesday 2 December",
       "New note Ctrl+N",
       "Quick switcher Ctrl+O",
       "Alpha",
@@ -102,6 +106,31 @@ describe("StartComponent", () => {
     ]);
     expect(el.textContent).toContain("Recent notes");
     expect(el.textContent).not.toContain("Clone vault");
+  });
+
+  it("shows the app icon with the title and the vault name in a vault", () => {
+    const { el } = render({ vault: "/home/me/notes" });
+    const icon = el.querySelector("img.icon")!;
+    expect(icon.getAttribute("src")).toBe("brand/icon.png");
+    expect(icon.getAttribute("alt")).toBe("");
+    expect(el.querySelector("h1")!.textContent).toBe("Nixe");
+    expect(el.querySelector(".vault")!.textContent!.trim()).toBe("notes");
+  });
+
+  it("has no vault name and no day without a vault", () => {
+    const { el } = render({ vaults: ["/home/me/notes"] });
+    expect(el.querySelector(".vault")).toBeNull();
+    expect(el.querySelector(".detail")).toBeNull();
+    expect(el.querySelector("img.icon")).not.toBeNull();
+  });
+
+  it("gives every action card an icon and lists the recent notes with one", () => {
+    const { el } = render({ vault: "/v", notes: ["Alpha.md", "Beta.md"] });
+    expect(el.querySelectorAll(".card svg.glyph path[d]")).toHaveLength(3);
+    expect(
+      [...el.querySelectorAll(".recent.notes li .hx-list-row-label")].map((n) => n.textContent),
+    ).toEqual(["Alpha", "Beta"]);
+    expect(el.querySelectorAll(".recent.notes li svg.glyph")).toHaveLength(2);
   });
 
   it("draws the shortcut of an action with hx-kbd", () => {

@@ -1,5 +1,5 @@
 import { Component, computed, inject, output } from "@angular/core";
-import { HxButton, HxKbd } from "@gravionlabs/helix-ui";
+import { HxButton, HxKbd, HxList, HxListRow } from "@gravionlabs/helix-ui";
 
 import { CommandRegistry } from "../../core/commands/command-registry";
 import { ShortcutService } from "../../core/commands/shortcut.service";
@@ -17,25 +17,49 @@ const MAX_VAULTS = 8;
 interface StartAction {
   readonly id: string;
   readonly label: string;
+  /** The path data of its 24 px line icon. */
+  readonly icon: string;
   readonly primary?: boolean;
+  /** The second line of the card: the day, for the daily note. */
+  readonly detail?: "today";
 }
 
+const FILE_ICON = "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5";
+
 const NO_VAULT_ACTIONS: readonly StartAction[] = [
-  { id: "open-folder", label: "Open folder", primary: true },
-  { id: "clone-vault", label: "Clone vault" },
-  { id: "open-file", label: "Open file" },
+  {
+    id: "open-folder",
+    label: "Open folder",
+    primary: true,
+    icon: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+  },
+  { id: "clone-vault", label: "Clone vault", icon: "M12 3v12m0 0-4-4m4 4 4-4M4 21h16" },
+  { id: "open-file", label: "Open file", icon: FILE_ICON },
 ];
 
 const VAULT_ACTIONS: readonly StartAction[] = [
-  { id: "daily-note", label: "Open the daily note", primary: true },
-  { id: "new-note", label: "New note" },
-  { id: "quick-switcher", label: "Quick switcher" },
+  {
+    id: "daily-note",
+    label: "Open the daily note",
+    primary: true,
+    detail: "today",
+    icon: "M8 2v4M16 2v4M3 9h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z",
+  },
+  { id: "new-note", label: "New note", icon: `${FILE_ICON}M12 12v6M9 15h6` },
+  {
+    id: "quick-switcher",
+    label: "Quick switcher",
+    icon: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-4.3-4.3",
+  },
 ];
+
+/** The day in words, for example "Wednesday, 2 December". */
+const DAY = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" });
 
 /** The page of the empty tab: the ways to start, the recent vaults or the recent notes. */
 @Component({
   selector: "app-start",
-  imports: [HxButton, HxKbd],
+  imports: [HxButton, HxKbd, HxList, HxListRow],
   templateUrl: "./start.component.html",
   styleUrl: "./start.component.css",
 })
@@ -52,9 +76,18 @@ export class StartComponent {
 
   protected readonly inVault = computed(() => this.workspace.vaultRoot() !== null);
 
+  /** The name of the vault folder. */
+  protected readonly vaultName = computed(() => basename(this.workspace.vaultRoot() ?? ""));
+
+  /** Read once, when the page is made: the page is not open over midnight for long. */
+  protected readonly today = DAY.format(new Date());
+
+  protected readonly fileIcon = FILE_ICON;
+
   protected readonly actions = computed(() =>
     (this.inVault() ? VAULT_ACTIONS : NO_VAULT_ACTIONS).map((action) => ({
       ...action,
+      detail: action.detail === "today" ? this.today : null,
       shortcut: this.shortcuts.keys(action.id),
     })),
   );
