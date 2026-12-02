@@ -81,7 +81,7 @@ The demo build answers the commands from memory (`src/demo/nixe/highlights.ts`).
 
 ## In the EPUB reader
 
-A book tab highlights a passage (#823). Four commands of the group *Edit*, in the palette only while
+A book tab highlights a passage (#823). Five commands of the group *Edit*, in the palette only while
 a book tab is active (`core/highlights/epub-highlight.commands.ts`):
 
 | Command | Shortcut | What it does |
@@ -90,6 +90,7 @@ a book tab is active (`core/highlights/epub-highlight.commands.ts`):
 | *Highlight selection with comment* | none | asks for the comment first; Cancel writes nothing |
 | *Edit highlight comment* | none | opens the comment of the highlight that the selection overlaps |
 | *Remove highlight* | none | deletes the highlight that the selection overlaps; the toast offers Undo, which stores it again with a new id |
+| *Create note from highlights* | none | writes or updates the note with all highlights of the book and opens it (#826, [below](#note-of-the-highlights)) |
 
 - **Selection:** read from the frames of the book when the command runs (`renderer.getContents()`,
   `doc.getSelection()`), so no event of the sandboxed frame is needed (WebKit bug 218086). Its ends
@@ -143,6 +144,67 @@ kind of its source (`epub`, `link`, `pdf`), so saved links, PDFs and search reus
 - An unknown or removed id, or one of another book or kind, opens the book as without the fragment
   and shows a message; a wikilink to a book creates no note. PDFs and saved links do not jump yet
   (their PBIs).
+
+## Note of the highlights
+
+*Create note from highlights* (#826) writes a note with every highlight of a source and opens it.
+First source: books. It is a command of the group *Edit* (`create-note-from-highlights`, in the
+palette while a book tab is active, no default shortcut) and the last entry of the header menu *Highlights* of the reader.
+`core/highlights/highlights-note.service.ts` (`HighlightsNoteService`) does the work, the pure
+parts are in `core/highlights/highlights-note.ts`; neither knows a reader, so saved links and PDFs
+pass their own source.
+
+```markdown
+---
+type: highlights
+highlights_of: "Books:Novels/Emma.epub"
+---
+
+<!-- nixe:highlights:start -->
+
+> Emma Woodhouse, handsome, clever, and rich,
+> with a comfortable home and happy disposition
+
+[Open passage](../Books/Novels/Emma.epub#highlight=20261202T101500Z-0a1b2c)
+
+My comment, over
+several lines.
+
+<!-- nixe:highlights:end -->
+```
+
+- **Which note:** `<source title> highlights.md` (characters a file name cannot hold dropped; a
+  number is appended when the name is taken) in the folder for new notes (`new_note_location`),
+  with `type: highlights` and `highlights_of: <root>:<path>` (the key of the source). A later run
+  finds it by `highlights_of` through the vault index (`notes_by_property`), so a renamed or
+  moved note is still the one; the note written in the running session is also known before the
+  index has seen it. A candidate is read and used only when its frontmatter has both properties
+  with exactly that key.
+- **Block:** each highlight once, in reading order (`inReadingOrder`: the CFI compare of
+  foliate-js for books, the page for PDFs, then the id, which starts with the time), as its quote
+  (a block quote), its [passage link](#passage-link) (relative inside the vault, a wikilink into
+  another root) and its comment. Without highlights the block is the two markers only. A marker
+  inside a quote or a comment is written as `<!-- nixe: highlights:… -->`, so it never ends the
+  block.
+- **Update:** only the text between the start and end marker of the last block is replaced; the
+  text outside it stays byte for byte, the block takes the line ending of the note (`\r\n` or
+  `\n`). Added, changed and removed highlights show; a run without changes writes nothing.
+- **A deleted marker:** when the last start marker is not followed by the last end marker (one of
+  them was deleted), nothing is cut: a new block is appended at the end of the note and a message
+  says so. The next run replaces that block.
+- **No highlights:** no note is created and a message says so; an existing note gets an empty
+  block.
+- **Safe writes:** a new note is created with `create_file` (never overwrites) and filled with
+  `replace_text_file`. An existing note is changed with `replace_text_file` against the text that
+  was read, so a change on disk in between is not overwritten (a message asks to run again). When
+  an editor holds the note, the change goes through its `editText`: its unsaved changes stay, and
+  an editor that waits for a choice about a change on disk gets nothing. A failure to read the
+  highlights writes nothing, so an empty block never replaces them.
+- **Outside the vault:** a book outside every root has no highlights and gets no note; without a
+  vault the command says so.
+
+Specs: `core/highlights/highlights-note.spec.ts`, `core/highlights/highlights-note.service.spec.ts`,
+`features/epub/epub.component.spec.ts`.
 
 ## Index
 

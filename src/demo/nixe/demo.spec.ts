@@ -100,6 +100,27 @@ describe("DemoVault", () => {
     expect(() => vault().baseQuery(source, 0, null)).toThrow("no table view");
   });
 
+  it("finds the notes by a property and its value, as the index (#826)", () => {
+    const v = emptyVault();
+    v.write(
+      `${VAULT}/Emma highlights.md`,
+      '---\ntype: highlights\nhighlights_of: "Books:Emma.epub"\n---\n',
+    );
+    v.write(`${VAULT}/Other.md`, "---\nhighlights_of: [Books:Other.epub]\n---\n");
+    v.write(`${VAULT}/Plain.md`, "No frontmatter\n");
+    expect(v.notesByProperty("highlights_of", "books:emma.epub")).toEqual([
+      { path: "Emma highlights.md", title: "Emma highlights", value: "Books:Emma.epub" },
+    ]);
+    expect(v.notesByProperty("HIGHLIGHTS_OF", "Books:Other.epub").map((m) => m.path)).toEqual([
+      "Other.md",
+    ]);
+    expect(v.notesByProperty("highlights_of", null).map((m) => m.path)).toEqual([
+      "Emma highlights.md",
+      "Other.md",
+    ]);
+    expect(v.notesByProperty("missing", null)).toEqual([]);
+  });
+
   it("lists the folders below a folder, without the hidden ones", () => {
     const v = vault();
     v.makeDir(`${v.root}/Links/Recipes`);

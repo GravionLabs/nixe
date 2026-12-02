@@ -208,6 +208,7 @@ export function createNixeDemo(): NixeDemo {
     notes: () => vault.notes(),
     note_meta: (a) => vault.meta(str(a, "path")),
     backlinks: (a) => vault.backlinks(str(a, "path")),
+    notes_by_property: (a) => vault.notesByProperty(str(a, "key"), strOrNull(a, "value")),
     tags: () => vault.tags(),
     base_views: (a) => vault.baseViews(str(a, "source")),
     base_query: (a) =>
