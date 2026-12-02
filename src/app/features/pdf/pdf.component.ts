@@ -1,10 +1,11 @@
 import type { OnDestroy } from "@angular/core";
-import { HxButton, HxInput, HxTooltip } from "@gravionlabs/helix-ui";
+import { HxButton, HxInput, HxToggleButton, HxTooltip } from "@gravionlabs/helix-ui";
 import {
   Component,
   ElementRef,
   afterRenderEffect,
   computed,
+  effect,
   inject,
   signal,
   untracked,
@@ -12,6 +13,7 @@ import {
 import type { Signal } from "@angular/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
+import { ShortcutService } from "../../core/commands/shortcut.service";
 import type { PdfFile, PdfViewerHandle } from "../../core/pdf/pdf-file";
 import { createPdfLinkService } from "../../core/pdf/pdf-links";
 import type { PdfPosition } from "../../core/pdf/pdf-position";
@@ -24,6 +26,7 @@ import {
   loadPdfViewer,
   pdfjsImagesUrl,
 } from "../../core/pdf/pdfjs";
+import { nextPdfZoom } from "../../core/pdf/pdf-zoom";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 
 type PdfViewer = InstanceType<PdfViewerModule["PDFViewer"]>;
@@ -43,6 +46,7 @@ interface Mounted {
   readonly file: PdfFile;
   readonly viewer: PdfViewer;
   readonly handle: PdfViewerHandle;
+  readonly container: HTMLDivElement;
   /** Ends the listeners of the event bus and the observers of the viewer. */
   readonly abort: AbortController;
   readonly eventBus: InstanceType<PdfViewerModule["EventBus"]>;
@@ -50,6 +54,11 @@ interface Mounted {
 
 /** The scale that fits a page to the width of the tab; it is set again when the tab is resized. */
 const FIT = "page-width";
+
+/** The wheel travel in pixels that is one zoom step: a notch of a mouse wheel, several pinch events. */
+const WHEEL_STEP = 40;
+/** The pixels of one line, for a wheel that reports lines. */
+const WHEEL_LINE = 40;
 
 /**
  * The keys that move by a page, as in a document reader. Arrow up and down and Space are left to
@@ -66,19 +75,21 @@ const PAGE_KEYS: Readonly<Record<string, (page: number, count: number) => number
 
 /**
  * One PDF in the main area (ADR 0013): every page in a continuously scrolled column, fitted to the
- * width, with the viewer components of PDF.js (virtualised pages, selectable text, links). The tab
- * owns the document (`Tab.pdf`); this component owns the viewer while the tab is shown.
+ * width or zoomed (`PdfFile.zoom`), with the viewer components of PDF.js (virtualised pages,
+ * selectable text, links). The tab owns the document (`Tab.pdf`); this component owns the viewer
+ * while the tab is shown.
  */
 @Component({
   selector: "app-pdf",
-  imports: [HxButton, HxInput, HxTooltip],
+  imports: [HxButton, HxInput, HxToggleButton, HxTooltip],
   templateUrl: "./pdf.component.html",
   styleUrl: "./pdf.component.css",
-  host: { "(keydown)": "onKey($event)" },
+  host: { "(keydown)": "onKey($event)", "(wheel)": "onWheel($event)" },
 })
 export class PdfComponent implements OnDestroy {
   private readonly tab = inject(CURRENT_TAB);
   private readonly tabs = inject(TabsService);
+  protected readonly shortcuts = inject(ShortcutService);
   private readonly pdfs = inject(PdfService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** True while this is the shown tab of the focused pane. */
@@ -86,6 +97,10 @@ export class PdfComponent implements OnDestroy {
 
   protected readonly file = this.tab.pdf;
   protected readonly error = signal<string | null>(null);
+  protected readonly canZoomIn = computed(() => this.canZoom(1));
+  protected readonly canZoomOut = computed(() => this.canZoom(-1));
+  /** The wheel travel since the last zoom step. */
+  private wheelTravel = 0;
   /** The 1-based page at the top of the view. */
   protected readonly page = computed(() => this.file()?.page() ?? 1);
   protected readonly pageCount = computed(() => this.file()?.document.numPages ?? 0);
@@ -108,7 +123,7 @@ export class PdfComponent implements OnDestroy {
   private generation = 0;
   /** The pane is resized (the window, the split, a side panel): the pages fit again. */
   private readonly resizes =
-    typeof ResizeObserver === "function" ? new ResizeObserver(() => this.fit()) : null;
+    typeof ResizeObserver === "function" ? new ResizeObserver(() => this.resized()) : null;
 
   constructor() {
     // After the render: the container is part of the template.
@@ -120,6 +135,11 @@ export class PdfComponent implements OnDestroy {
         if (live && container) void this.mount(file, container);
         else this.unmount();
       });
+    });
+    // The buttons, the commands and the status bar set the zoom on the file.
+    effect(() => {
+      this.file()?.zoom();
+      untracked(() => this.applyZoom());
     });
     // A tab that opens or becomes active takes the keys, unless the focus is inside it already.
     afterRenderEffect(() => {
@@ -295,7 +315,7 @@ export class PdfComponent implements OnDestroy {
     eventBus.on(
       "pagesinit",
       () => {
-        viewer.currentScaleValue = FIT;
+        this.applyZoom();
         // The saved position, or the one a tab shown again showed last.
         const target = file.position ? clampPdfPosition(file.position, viewer.pagesCount) : null;
         if (target) this.show(viewer, container, target);
@@ -325,6 +345,11 @@ export class PdfComponent implements OnDestroy {
       ({ pageNumber }: { pageNumber: number }) => file.page.set(pageNumber),
       { signal: aborted },
     );
+    eventBus.on(
+      "scalechanging",
+      ({ scale }: { scale: number }) => file.scale.set(Math.round(scale * 100)),
+      { signal: aborted },
+    );
     const counts = ({ matchesCount }: { matchesCount?: FindCounts }) => {
       if (matchesCount) this.findCounts.set({ ...matchesCount });
     };
@@ -349,7 +374,7 @@ export class PdfComponent implements OnDestroy {
         linkService.goToDestination(dest).catch(() => undefined);
       },
     };
-    this.mounted = { file, viewer, handle, abort, eventBus };
+    this.mounted = { file, viewer, handle, container, abort, eventBus };
     viewer.setDocument(file.document);
     file.viewer.set(handle);
     this.resizes?.observe(container);
@@ -374,6 +399,57 @@ export class PdfComponent implements OnDestroy {
     mounted.viewer.linkService.setDocument(null);
   }
 
+  /**
+   * Ctrl/Cmd + wheel (also a pinch on a trackpad) zooms the PDF around the pointer, and neither the
+   * notes nor the page of the WebView.
+   */
+  protected onWheel(event: WheelEvent): void {
+    if (!(event.ctrlKey || event.metaKey)) return;
+    event.preventDefault();
+    this.wheelTravel +=
+      event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * WHEEL_LINE : event.deltaY;
+    if (Math.abs(this.wheelTravel) < WHEEL_STEP) return;
+    const direction = this.wheelTravel < 0 ? 1 : -1;
+    this.wheelTravel = 0;
+    const mounted = this.mounted;
+    if (!mounted || mounted.viewer.pagesCount === 0) return;
+    const { file, viewer, container } = mounted;
+    const next = nextPdfZoom(file.zoom() ?? file.scale(), direction);
+    if (next === null) return;
+    const box = container.getBoundingClientRect();
+    // The origin counts from the offset parent of the container, which the container fills.
+    viewer.updateScale({
+      scaleFactor: next / 100 / viewer.currentScale,
+      origin: [event.clientX - box.left, event.clientY - box.top],
+    });
+    file.zoom.set(next);
+  }
+
+  /** The toggle of *Fit width*: on fits again, off keeps the zoom that the fit shows now. */
+  protected setFit(file: PdfFile, fit: boolean): void {
+    if (fit) file.fitWidth();
+    else file.zoom.set(file.scale());
+  }
+
+  private canZoom(direction: 1 | -1): boolean {
+    const file = this.file();
+    return file !== null && nextPdfZoom(file.zoom() ?? file.scale(), direction) !== null;
+  }
+
+  /** Shows the zoom of the file; PDF.js keeps the place at the top of the view. */
+  private applyZoom(): void {
+    const mounted = this.mounted;
+    if (!mounted || mounted.viewer.pagesCount === 0) return;
+    const zoom = mounted.file.zoom();
+    mounted.viewer.currentScaleValue = zoom === null ? FIT : String(zoom / 100);
+  }
+
+  private resized(): void {
+    if (this.mounted?.file.zoom() === null) this.applyZoom();
+    // A zoom the user chose stays; the pages that came into view are drawn.
+    else if (this.mounted && this.mounted.viewer.pagesCount > 0) this.mounted.viewer.update();
+  }
+
   /** Scrolls the share `offset` of the page `page` above the top of the view. */
   private show(viewer: PdfViewer, container: HTMLElement, { page, offset }: PdfPosition): void {
     viewer.currentPageNumber = page;
@@ -390,10 +466,5 @@ export class PdfComponent implements OnDestroy {
     const div = (viewer.getPageView(page - 1) as { div?: HTMLElement } | undefined)?.div;
     if (!div || div.offsetHeight <= 0) return null;
     return pdfPosition(page, (container.scrollTop - div.offsetTop) / div.offsetHeight);
-  }
-
-  private fit(): void {
-    const viewer = this.mounted?.viewer;
-    if (viewer && viewer.pagesCount > 0) viewer.currentScaleValue = FIT;
   }
 }

@@ -1,4 +1,14 @@
-import { Component, ElementRef, afterEveryRender, effect, inject, untracked } from "@angular/core";
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterEveryRender,
+  afterNextRender,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from "@angular/core";
 import {
   HxStatusBar,
   HxStatusItem,
@@ -12,6 +22,7 @@ import { HxTooltip } from "@gravionlabs/helix-ui";
 import { DocumentService } from "../../core/file/document.service";
 import { EditorService } from "../../core/editor/editor.service";
 import { readingTime } from "../../core/editor/text-stats";
+import type { PdfFile } from "../../core/pdf/pdf-file";
 import { CommandRegistry } from "../../core/commands/command-registry";
 import { ShortcutService } from "../../core/commands/shortcut.service";
 import { BacklinksService } from "../../core/index/backlinks.service";
@@ -22,11 +33,13 @@ import { ScriptTriggersService } from "../../core/scripts/script-triggers.servic
 import { ScriptsService } from "../../core/scripts/scripts.service";
 import { SettingsService, ZOOM_MAX, ZOOM_MIN } from "../../core/settings/settings.service";
 import { ShellService } from "../../core/shell/shell.service";
+import { PDF_ZOOM_MAX } from "../../core/pdf/pdf-zoom";
+import { TabsService } from "../../core/tabs/tabs.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
 
 /**
  * Bottom bar, always visible on desktop: Git at the start (only in a repository), the button of a hidden
- * terminal, zoom, version, update state and the shortcuts at the end. Another item is one more
+ * terminal, zoom (of the notes, or of the active PDF), version, update state and the shortcuts at the end. Another item is one more
  * `hx-status-item` in a slot; nothing else changes. On iOS the bar is not rendered; the version is on the settings page.
  */
 @Component({
@@ -57,6 +70,12 @@ export class StatusBarComponent {
 
   protected readonly zoomMin = ZOOM_MIN;
   protected readonly zoomMax = ZOOM_MAX;
+  protected readonly pdfZoomMax = PDF_ZOOM_MAX;
+  /** The PDF of the active tab: the zoom item shows and changes its zoom instead of the notes'. */
+  protected readonly pdf = inject(TabsService).activePdf;
+  /** The value `hx-status-zoom` reported and holds until it is given the zoom of the PDF again. */
+  protected readonly reported = signal<number | null>(null);
+  private readonly injector = inject(Injector);
   /** The bar is for the desktop shell; iOS has none. */
   protected readonly shown = getHxPlatformKind(getHxPlatform()) !== "mobile";
 
@@ -75,6 +94,20 @@ export class StatusBarComponent {
       this.links.key();
       untracked(() => void this.links.refresh());
     });
+  }
+
+  /**
+   * `hx-status-zoom` reports a value, not a button: with a step of 1 and a reset of 0, which no PDF
+   * zoom has, 0 is *Fit width* and every other value says which way to step.
+   */
+  protected zoomPdf(pdf: PdfFile, value: number): void {
+    // The item keeps the value it reports; a press that leaves the zoom as it was (*Fit width* while
+    // fitted, a limit) changes no binding, so bind that value first and the real zoom after it.
+    this.reported.set(value);
+    afterNextRender(() => this.reported.set(null), { injector: this.injector });
+    if (value === 0) pdf.fitWidth();
+    else if (value > pdf.scale()) pdf.zoomIn();
+    else pdf.zoomOut();
   }
 
   /** Opens the list of the notes the last pull changed. */

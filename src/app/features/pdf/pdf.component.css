@@ -29,11 +29,20 @@
   white-space: nowrap;
 }
 
-.pages {
+.pages,
+.zoom {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
   gap: var(--h-space-1);
+}
+
+.zoom {
+  margin-left: var(--h-space-3);
+}
+
+.pages {
+  margin-left: auto;
   font-size: var(--h-font-size-sm);
 }
 
@@ -47,7 +56,16 @@
   white-space: nowrap;
 }
 
-.pages svg {
+/* As wide as the longest value, so the buttons stay in place while zooming. */
+.level {
+  min-width: 5ch;
+  font-size: var(--h-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.pages svg,
+.zoom svg {
   width: 15px;
   height: 15px;
   fill: none;
@@ -75,6 +93,7 @@
   inset: 0;
   overflow: auto;
   background: var(--h-surface-frame);
+  scrollbar-color: var(--h-text-muted-color) var(--h-surface-frame);
 }
 
 /* The page area takes the focus by itself: its ring is drawn inside, where the pane cuts nothing. */

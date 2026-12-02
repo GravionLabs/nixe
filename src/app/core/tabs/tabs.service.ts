@@ -158,7 +158,7 @@ export class TabsService {
     const pane = this.focusedPane();
     return pane.tabs.find((t) => t.id === pane.activeId) ?? pane.tabs[0];
   });
-  /** The PDF the active tab shows, or null (a note, another view). */
+  /** The PDF of the active tab, or null: the zoom commands and the status bar act on it. */
   readonly activePdf = computed(() => {
     const tab = this.activeTab();
     return tab.view() === "pdf" ? tab.pdf() : null;

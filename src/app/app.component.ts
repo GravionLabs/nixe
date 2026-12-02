@@ -36,6 +36,7 @@ import type { Command } from "./core/commands/command-registry";
 import { CommandRegistry } from "./core/commands/command-registry";
 import { PaletteService } from "./core/commands/palette.service";
 import { ShortcutService } from "./core/commands/shortcut.service";
+import { zoomCommands } from "./core/commands/zoom.commands";
 import { ExportService } from "./core/export/export.service";
 import type { ExportFormat } from "./core/export/export-core";
 import { DocumentService } from "./core/file/document.service";
@@ -1084,27 +1085,7 @@ export class AppComponent {
         title: "Cycle theme (system, light, dark)",
         run: () => this.settings.cycleTheme(),
       },
-      {
-        id: "zoom-in",
-        group: "View",
-        title: "Zoom in",
-        shortcut: "Mod+=",
-        run: () => this.settings.zoomIn(),
-      },
-      {
-        id: "zoom-out",
-        group: "View",
-        title: "Zoom out",
-        shortcut: "Mod+-",
-        run: () => this.settings.zoomOut(),
-      },
-      {
-        id: "zoom-reset",
-        group: "View",
-        title: "Actual size",
-        shortcut: "Mod+0",
-        run: () => this.settings.resetZoom(),
-      },
+      ...zoomCommands(this.settings, this.tabs),
     ];
     for (const command of commands) this.commands.register(command);
   }

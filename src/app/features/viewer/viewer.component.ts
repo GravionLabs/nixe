@@ -422,12 +422,16 @@ export class ViewerComponent {
     this.preview.hover(target, link.getBoundingClientRect(), event.metaKey || event.ctrlKey);
   }
 
-  /** Ctrl/Cmd + wheel always zooms the whole document. */
+  /**
+   * Ctrl/Cmd + wheel always zooms the whole document. While a PDF tab is active (beside this note in
+   * a split) it zooms that PDF, and the notes keep their zoom.
+   */
   onWheel(event: WheelEvent): void {
     if (!(event.ctrlKey || event.metaKey)) return;
     event.preventDefault();
-    if (event.deltaY < 0) this.settings.zoomIn();
-    else this.settings.zoomOut();
+    const target = this.tabs.activePdf() ?? this.settings;
+    if (event.deltaY < 0) target.zoomIn();
+    else target.zoomOut();
   }
 
   /** Plain wheel zooms the diagram dialog — it has nothing else to scroll. */

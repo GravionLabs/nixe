@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { FAKE_VAULT } from "./fake-vault";
-import { ready } from "./steps";
+import { HOME_TITLE, openNote, openPalette, ready } from "./steps";
 
 const PDF = "/demo/Notes/assets/doc.pdf";
 
@@ -126,6 +126,60 @@ test("a second open focuses the tab of the PDF", async ({ page }) => {
 
   await expect(page.getByRole("tab", { name: "doc.pdf" })).toHaveCount(1);
   await expect(page.getByRole("tab", { name: "doc.pdf", selected: true })).toBeVisible();
+});
+
+async function runCommand(page: Page, title: string): Promise<void> {
+  await openPalette(page);
+  await page.getByRole("combobox").fill(`>${title}`);
+  await page.getByRole("option", { name: new RegExp(title) }).click();
+}
+
+test("zoom acts on the PDF, keeps the place and leaves the note zoom", async ({ page }) => {
+  await ready(page);
+  await openPdf(page, PDF);
+  const first = page.locator('app-pdf .page[data-page-number="1"]');
+  await expect(first).toHaveAttribute("data-loaded", "true");
+  const fit = page.getByRole("button", { name: "Fit width" });
+  await expect(fit).toHaveAttribute("aria-pressed", "true");
+  const level = page.locator("app-pdf .level");
+  const statusLevel = page.locator("hx-status-zoom .hx-status-zoom-level");
+  const viewport = page.locator("app-pdf .viewport");
+  /** Where the top of the view lies on the second page, as a share of its height. */
+  const place = () =>
+    viewport.evaluate((el) => {
+      const second = el.querySelector<HTMLElement>('.page[data-page-number="2"]')!;
+      return (el.scrollTop - second.offsetTop) / second.offsetHeight;
+    });
+  await viewport.evaluate((el) => {
+    const second = el.querySelector<HTMLElement>('.page[data-page-number="2"]')!;
+    el.scrollTop = second.offsetTop + second.offsetHeight / 4;
+  });
+  const before = await place();
+  const width = (await first.boundingBox())!.width;
+
+  // The demo has no native menu, which holds the zoom shortcuts: the palette runs the commands.
+  await runCommand(page, "Zoom out");
+
+  await expect(fit).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(async () => (await first.boundingBox())!.width).toBeLessThan(width);
+  expect(Math.abs((await place()) - before)).toBeLessThan(0.05);
+  const zoomed = (await level.textContent())!.trim();
+  await expect(statusLevel).toHaveText(zoomed);
+
+  const box = (await viewport.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, 100);
+  await page.keyboard.up("Control");
+  await expect(level).not.toHaveText(zoomed);
+
+  await runCommand(page, "Actual size");
+  await expect(fit).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => (await first.boundingBox())!.width).toBeCloseTo(width, -1);
+
+  // A note shows the zoom of the notes, which none of this changed.
+  await openNote(page, HOME_TITLE);
+  await expect(statusLevel).toHaveText("100%");
 });
 
 // Page navigation and links (#836).

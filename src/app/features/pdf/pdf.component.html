@@ -55,6 +55,61 @@
         </svg>
       </button>
     </div>
+    <div class="zoom" role="group" aria-label="Zoom">
+      <button
+        hx-button
+        type="button"
+        class="zoom-out"
+        variant="text"
+        severity="secondary"
+        size="small"
+        iconOnly
+        hx-tooltip="Zoom out"
+        [hxTooltipShortcut]="shortcuts.keys('zoom-out')"
+        [attr.aria-keyshortcuts]="shortcuts.aria('zoom-out')"
+        aria-label="Zoom out"
+        [disabled]="!canZoomOut()"
+        (click)="f.zoomOut()"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 12h14" />
+        </svg>
+      </button>
+      <span class="level">{{ f.scale() }}%</span>
+      <button
+        hx-button
+        type="button"
+        class="zoom-in"
+        variant="text"
+        severity="secondary"
+        size="small"
+        iconOnly
+        hx-tooltip="Zoom in"
+        [hxTooltipShortcut]="shortcuts.keys('zoom-in')"
+        [attr.aria-keyshortcuts]="shortcuts.aria('zoom-in')"
+        aria-label="Zoom in"
+        [disabled]="!canZoomIn()"
+        (click)="f.zoomIn()"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+      </button>
+      <hx-toggle-button
+        class="fit-width"
+        size="small"
+        onIcon="nixe-icon-fit-width"
+        offIcon="nixe-icon-fit-width"
+        onLabel=""
+        offLabel=""
+        hx-tooltip="Fit width"
+        [hxTooltipShortcut]="shortcuts.keys('zoom-reset')"
+        [attr.aria-keyshortcuts]="shortcuts.aria('zoom-reset')"
+        ariaLabel="Fit width"
+        [value]="f.zoom() === null"
+        (valueChange)="setFit(f, $event)"
+      />
+    </div>
   </header>
 }
 @if (findOpen()) {
