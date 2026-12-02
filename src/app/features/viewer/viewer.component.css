@@ -90,7 +90,7 @@
 .markdown-body mark.find-hit {
   color: inherit;
   background: color-mix(in srgb, var(--h-yellow-400) 40%, transparent);
-  border-radius: 2px;
+  border-radius: var(--h-border-radius-xs);
 }
 
 .markdown-body mark.find-hit.find-active {
@@ -101,5 +101,5 @@
 .markdown-body mark.nixe-highlight {
   color: inherit;
   background: color-mix(in srgb, var(--nixe-highlight-color) 50%, transparent);
-  border-radius: 2px;
+  border-radius: var(--h-border-radius-xs);
 }
