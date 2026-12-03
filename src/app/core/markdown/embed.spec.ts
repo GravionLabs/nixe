@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractBlock, extractHeadingSection, notePart, parseEmbed } from "./embed";
+import { extractBlock, extractHeadingSection, headingLineOf, notePart, parseEmbed } from "./embed";
 
 describe("parseEmbed", () => {
   it("classifies notes, images and other files", () => {
@@ -30,6 +30,25 @@ describe("extractHeadingSection", () => {
     expect(extractHeadingSection(note, "D")).toContain("- item ^li");
   });
   it("returns null when missing", () => expect(extractHeadingSection(note, "Z")).toBeNull());
+});
+
+describe("headingLineOf", () => {
+  const text =
+    "---\ntitle: x\n# yaml comment\n---\n\n# Top\n\n```\n## Fenced\n```\n\n## Einheit A: Core\n";
+  it("is the 1-based line of the note, frontmatter counted", () => {
+    expect(headingLineOf(text, "Top")).toBe(6);
+    expect(headingLineOf(text, "einheit a: core")).toBe(12);
+  });
+  it("ignores a heading in fenced code and a comment of the frontmatter", () => {
+    expect(headingLineOf(text, "Fenced")).toBeNull();
+    expect(headingLineOf(text, "yaml comment")).toBeNull();
+  });
+  it("finds a heading whose link leaves out the punctuation a link cannot hold", () => {
+    expect(headingLineOf(text, "Einheit A Core")).toBe(12);
+    expect(headingLineOf("## A: x\n\n## A x\n", "A x")).toBe(3);
+  });
+  it("counts from the first line of a note without frontmatter", () =>
+    expect(headingLineOf("# A\n\n## B\n", "B")).toBe(3));
 });
 
 describe("extractBlock", () => {

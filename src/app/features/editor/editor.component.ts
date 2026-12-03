@@ -41,6 +41,7 @@ import type { EditorLink } from "../../core/editor/editor-core";
 import { classifyHref, resolveLocalLink } from "../../core/markdown/link-resolver";
 import { DocumentService } from "../../core/file/document.service";
 import { embedFor, pastedImageName } from "../../core/editor/attachment-core";
+import { headingLineOf } from "../../core/markdown/embed";
 import { MarkdownService } from "../../core/markdown/markdown.service";
 import { MermaidRenderer } from "../../core/markdown/mermaid-renderer";
 import { insertTemplate } from "../../core/templates/template-core";
@@ -318,6 +319,7 @@ export class EditorComponent implements OnDestroy {
     const line = this.editor.startLine();
     this.editor.startLine.set(null);
     if (line !== null) this.scrollToLine(line);
+    else this.applyPendingAnchor();
     this.outline.topLine.set(this.topLine());
     this.view.focus();
   }
@@ -616,14 +618,41 @@ export class EditorComponent implements OnDestroy {
     return view.state.doc.lineAt(block.from).number;
   }
 
+  /** Scrolls to the heading a link asked for when the note opened, then forgets it. */
+  private applyPendingAnchor(): void {
+    const anchor = this.doc.pendingAnchor();
+    if (anchor === null) return;
+    if (this.scrollToHeading(anchor)) this.doc.pendingAnchor.set(null);
+  }
+
+  /** Puts the heading with this text at the top of the view; false when the note has none. */
+  private scrollToHeading(heading: string): boolean {
+    const view = this.view;
+    if (!view) return false;
+    const line = headingLineOf(view.state.doc.toString(), heading);
+    if (line === null) return false;
+    this.scrollToLine(line);
+    return true;
+  }
+
   private scrollToLine(line: number): void {
     const view = this.view;
     if (!view) return;
     const pos = view.state.doc.line(clampLine(line, view.state.doc.lines)).from;
-    view.dispatch({
-      selection: { anchor: pos },
-      effects: EditorView.scrollIntoView(pos, { y: "start" }),
-    });
+    const scroll = () => EditorView.scrollIntoView(pos, { y: "start" });
+    view.dispatch({ selection: { anchor: pos }, effects: scroll() });
+    // The height of lines far away is estimated until they are drawn, so the first scroll can land
+    // beside the line. It is repeated, for a few frames, until the line is at the top.
+    const settle = (frames: number) =>
+      requestAnimationFrame(() => {
+        if (this.view !== view || pos > view.state.doc.length) return;
+        const top = view.coordsAtPos(pos)?.top;
+        if (top !== undefined && Math.abs(top - view.scrollDOM.getBoundingClientRect().top) < 40)
+          return;
+        view.dispatch({ effects: scroll() });
+        if (frames > 1) settle(frames - 1);
+      });
+    settle(6);
     this.outline.topLine.set(this.topLine());
   }
 
@@ -828,6 +857,13 @@ export class EditorComponent implements OnDestroy {
     const bare = value.split("|")[0];
     if (isPdfPath(parseWikilinkTarget(bare).note)) value = bare;
     const { note, heading } = parseWikilinkTarget(value);
+    // `[[#Heading]]` leads to a heading of this note, and the jump is a step of the history.
+    if (!note) {
+      // The text of the editor still has the alias: `[[#Heading|Title]]`.
+      const target = parseWikilinkTarget(bare).heading;
+      if (target) this.doc.jump({ anchor: target }, () => this.scrollToHeading(target));
+      return;
+    }
     const other = note
       ? await this.workspaces.resolveLink(value, this.session?.path ?? null)
       : undefined;
@@ -843,7 +879,7 @@ export class EditorComponent implements OnDestroy {
     const root = this.workspace.vaultRoot();
     const files = this.workspace.vaultFiles();
     const resolved = note && root && files ? resolveWikilink(value, files) : null;
-    if (!root || !files || !note) return;
+    if (!root || !files) return;
     if (!resolved && isReaderPath(note)) {
       this.failed.emit(`File not found: ${note}`);
       return;

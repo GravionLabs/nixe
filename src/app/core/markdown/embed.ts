@@ -75,25 +75,51 @@ export interface NotePart {
   start: number;
 }
 
+/**
+ * The text of a heading as a link names it: case folded, and without the characters that a link
+ * cannot hold (`: # | ^ ? % [ ] \`), so `[[#Unit A Core]]` finds `## Unit A: Core`.
+ */
+function headingKey(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[:#|^?%[\]\\]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function headingSectionAt(text: string, heading: string): NotePart | null {
   const lines = splitFrontmatter(text).body.split(/\r?\n/);
   const prose = proseFlags(lines);
   const wanted = heading.trim().toLowerCase();
+  const loose = headingKey(heading);
+  // The heading with exactly this text wins over the first one that matches without punctuation.
   let start = -1;
-  let level = 0;
-  for (let i = 0; i < lines.length; i++) {
+  let near = -1;
+  for (let i = 0; i < lines.length && start < 0; i++) {
     const m = prose[i] ? HEADING_RE.exec(lines[i]) : null;
     if (!m) continue;
-    if (start < 0) {
-      if (m[2].trim().toLowerCase() === wanted) {
-        start = i;
-        level = m[1].length;
-      }
-    } else if (m[1].length <= level) {
-      return { text: lines.slice(start, i).join("\n").trimEnd(), start };
-    }
+    if (m[2].trim().toLowerCase() === wanted) start = i;
+    else if (near < 0 && headingKey(m[2]) === loose) near = i;
   }
-  return start < 0 ? null : { text: lines.slice(start).join("\n").trimEnd(), start };
+  if (start < 0) start = near;
+  if (start < 0) return null;
+  const level = HEADING_RE.exec(lines[start])![1].length;
+  for (let i = start + 1; i < lines.length; i++) {
+    const m = prose[i] ? HEADING_RE.exec(lines[i]) : null;
+    if (m && m[1].length <= level)
+      return { text: lines.slice(start, i).join("\n").trimEnd(), start };
+  }
+  return { text: lines.slice(start).join("\n").trimEnd(), start };
+}
+
+/**
+ * The 1-based line of `text` (frontmatter included) that holds the heading `heading`, compared
+ * case-insensitively like the heading sections, or null when no heading has that text.
+ */
+export function headingLineOf(text: string, heading: string): number | null {
+  // The body keeps the lines of the frontmatter (blanked), so its line numbers are the note's.
+  const part = headingSectionAt(text, heading);
+  return part ? part.start + 1 : null;
 }
 
 /** The paragraph (or list item) that ends with `^id`, without the marker. */
