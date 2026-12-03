@@ -1,0 +1,41 @@
+import { Injectable, computed, inject } from "@angular/core";
+
+import type { PanelTab } from "../settings/settings.service";
+import { SettingsService } from "../settings/settings.service";
+import { ScriptsService } from "../scripts/scripts.service";
+import { TabsService } from "../tabs/tabs.service";
+import { DocumentService } from "../file/document.service";
+import { WorkspaceService } from "../workspace/workspace.service";
+
+/** Which panel tab is shown, and whether the panel shows at all. */
+@Injectable({ providedIn: "root" })
+export class PanelStateService {
+  private readonly doc = inject(DocumentService);
+  private readonly workspace = inject(WorkspaceService);
+  private readonly settings = inject(SettingsService);
+  private readonly scripts = inject(ScriptsService);
+  private readonly tabs = inject(TabsService);
+
+  /** The Links tab needs a vault; outside one the panel only has the outline. */
+  readonly linksAvailable = computed(() => this.workspace.vaultRoot() !== null);
+
+  /** A PDF tab is active: the panel offers its outline only (#840). */
+  readonly pdfActive = computed(() => this.tabs.activePdf() !== null);
+
+  /** The panel belongs to the open note; the result of a script shows without one too. */
+  readonly showPanel = computed(() => {
+    if (!this.settings.panelOpen()) return false;
+    if (this.panelTab() === "result") return true;
+    return this.tabs.showWorkspace() && (this.doc.path() !== null || this.pdfActive());
+  });
+
+  readonly panelTab = computed<PanelTab>(() => {
+    let tab = this.settings.panelTab();
+    // The other tabs are about a note.
+    if (this.pdfActive())
+      return tab === "result" && this.scripts.outcome() !== null ? tab : "outline";
+    // The result tab is there only while there is a result.
+    if (tab === "result" && this.scripts.outcome() === null) tab = "links";
+    return tab === "properties" || (tab !== "outline" && this.linksAvailable()) ? tab : "outline";
+  });
+}

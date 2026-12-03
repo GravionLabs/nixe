@@ -26,7 +26,7 @@ Spike (#58): Nixe on an iPhone. The viewer shows the bundled `fixtures/ios.md` (
 
 ## Desktop-only code
 
-Behind `#[cfg(desktop)]` in `src-tauri/src/lib.rs`: `tauri-plugin-single-instance`, native menu (`menu.rs`), stdin capture. `cli_install` stays `macos` only. The frontend menu/drag-drop listeners are desktop integrations. On iOS they threw and blocked the bundled document from opening, so `initDesktopIntegration` in `app.component.ts` wraps them in a try/catch and opens the pending file regardless (verified on a device).
+Behind `#[cfg(desktop)]` in `src-tauri/src/lib.rs`: `tauri-plugin-single-instance`, native menu (`menu.rs`), stdin capture. `cli_install` stays `macos` only. The frontend menu/drag-drop listeners are desktop integrations. On iOS they threw and blocked the bundled document from opening, so `initDesktopIntegration` in `core/shell/app-events.service.ts` wraps them in a try/catch and opens the pending file regardless (verified on a device).
 
 ## Checks
 
