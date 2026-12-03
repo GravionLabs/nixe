@@ -1,16 +1,36 @@
 <section class="start">
-  <h1>Nixe</h1>
-  <p class="subtitle">Your notes as Markdown files in a vault, linked and synced with Git</p>
+  <header class="brand">
+    <img class="icon" src="brand/icon.png" alt="" width="56" height="56" />
+    <div class="title">
+      <h1>Nixe</h1>
+      <p class="subtitle">Your notes as Markdown files in a vault, linked and synced with Git</p>
+    </div>
+  </header>
+  @if (inVault()) {
+    <p class="vault" [title]="vaultName()">
+      <span class="dot" aria-hidden="true"></span>
+      {{ vaultName() }}
+    </p>
+  }
   <div class="actions">
     @for (action of actions(); track action.id) {
       <button
         hx-button
         type="button"
-        [variant]="action.primary ? 'filled' : 'outlined'"
+        class="card"
+        variant="outlined"
         [severity]="action.primary ? 'primary' : 'secondary'"
         (click)="run(action.id)"
       >
-        {{ action.label }}
+        <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">
+          <path [attr.d]="action.icon" />
+        </svg>
+        <span class="label">{{ action.label }}</span>
+        &ngsp;
+        @if (action.detail) {
+          <span class="detail">{{ action.detail }}</span>
+          &ngsp;
+        }
         @if (action.shortcut.length) {
           <hx-kbd [keys]="action.shortcut" size="sm" />
         }
@@ -20,22 +40,20 @@
   @if (inVault()) {
     @if (notes().length) {
       <h2>Recent notes</h2>
-      <ul class="recent notes">
-        @for (note of notes(); track note.path) {
-          <li>
-            <button
-              hx-button
-              type="button"
-              variant="link"
-              size="small"
-              [title]="note.path"
-              (click)="openNote(note.path)"
-            >
-              {{ note.label }}
-            </button>
-          </li>
-        }
-      </ul>
+      <hx-list class="recent notes">
+        <ul aria-label="Recent notes">
+          @for (note of notes(); track note.path) {
+            <li>
+              <button hx-list-row type="button" [title]="note.path" (click)="openNote(note.path)">
+                <svg class="hx-list-row-icon glyph" viewBox="0 0 24 24" aria-hidden="true">
+                  <path [attr.d]="fileIcon" />
+                </svg>
+                <span class="hx-list-row-label">{{ note.label }}</span>
+              </button>
+            </li>
+          }
+        </ul>
+      </hx-list>
     }
   } @else {
     @if (vaults().length) {

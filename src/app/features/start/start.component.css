@@ -7,21 +7,39 @@
 }
 
 .start {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(720px, 100%);
   margin: auto;
-  padding: var(--h-space-6);
-  text-align: center;
+  padding: var(--h-space-8) var(--h-space-6);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--h-space-4);
+  text-align: left;
+}
+
+.icon {
+  flex: none;
+  border-radius: var(--h-border-radius-lg);
 }
 
 h1 {
   margin: 0;
-  font-size: 44px;
+  font-size: 34px;
   font-weight: 700;
+  line-height: 1.1;
   letter-spacing: -0.02em;
   color: var(--h-primary-color);
 }
 
 h2 {
-  margin: var(--h-space-8) 0 var(--h-space-2);
+  align-self: flex-start;
+  margin: var(--h-space-8) 0 var(--h-space-2) var(--h-space-1);
   font-size: var(--h-font-size-sm);
   font-weight: 600;
   text-transform: uppercase;
@@ -31,33 +49,118 @@ h2 {
 
 .subtitle,
 .hint {
-  margin: var(--h-space-2) 0 0;
+  margin: var(--h-space-1) 0 0;
+  font-size: var(--h-font-size-sm);
   color: var(--h-text-muted-color);
 }
 
 .hint {
   margin-top: var(--h-space-3);
-  font-size: var(--h-font-size-sm);
+}
+
+/* The vault the notes belong to. */
+.vault {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--h-space-2);
+  max-width: 100%;
+  margin: var(--h-space-5) 0 0;
+  padding: var(--h-space-1) var(--h-space-3);
+  border: 1px solid var(--h-content-border-color);
+  border-radius: 999px;
+  font-size: var(--h-font-size-xs);
+  color: var(--h-text-muted-color);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--h-primary-color);
 }
 
 .actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--h-space-3);
+  width: 100%;
   margin-top: var(--h-space-7);
 }
 
-hx-kbd {
-  margin-left: 6px;
+/* An action is an `hx-button` laid out as a card: the icon, the label, the day and the shortcut stacked. */
+.card {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: var(--h-space-2);
+  height: auto;
+  padding: var(--h-space-4);
+  text-align: left;
+  white-space: normal;
+}
+
+.glyph {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.card .glyph {
+  margin-bottom: var(--h-space-2);
+  color: var(--h-primary-color);
+}
+
+.label {
+  font-weight: 600;
+}
+
+.detail {
+  margin-top: calc(-1 * var(--h-space-1));
+  font-size: var(--h-font-size-sm);
+  font-weight: 400;
+  color: var(--h-text-muted-color);
+}
+
+.card hx-kbd {
+  margin-top: auto;
 }
 
 .recent {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recent.notes {
+  width: 100%;
+}
+
+.recent.notes ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px var(--h-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recent.vaults {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+}
+
+.recent.notes .glyph {
+  width: 16px;
+  height: 16px;
 }
