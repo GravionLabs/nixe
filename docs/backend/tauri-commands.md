@@ -1,8 +1,8 @@
 # Tauri commands
 
 All commands are registered once in `commands/mod.rs` (`command_handler!`; `lib.rs` adds the debug and mobile ones to it) and given a typed
-wrapper on the frontend in `src/app/core/file/backend.ts`, so nothing outside that file
-calls `invoke()` directly.
+wrapper on the frontend in `src/app/core/file/backend-*.ts` (split by topic, re-exported by
+`backend.ts`), so nothing outside those files calls `invoke()` directly.
 
 | Command             | Rust signature                                   | Called from                    | Purpose |
 | -------------------- | ------------------------------------------------- | ------------------------------- | ------- |

@@ -263,7 +263,11 @@ function commandsOf(file: string): string[] {
 
 describe("the commands of the app", () => {
   const app = [
-    ...commandsOf("../../app/core/file/backend.ts"),
+    ...commandsOf("../../app/core/file/backend-vault.ts"),
+    ...commandsOf("../../app/core/file/backend-index.ts"),
+    ...commandsOf("../../app/core/file/backend-review.ts"),
+    ...commandsOf("../../app/core/file/backend-git.ts"),
+    ...commandsOf("../../app/core/file/backend-app.ts"),
     ...commandsOf("../../app/core/terminal/terminal-backend.ts"),
   ];
   const answered = new Set(createNixeDemo().backend.commands());

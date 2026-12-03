@@ -1,0 +1,297 @@
+/** The search index, backlinks, Bases and the vault health check. The calls are wrapped by `backend.ts`. */
+
+import { loggedInvoke as invoke } from "../log/logged-invoke";
+import type { HighlightKind } from "./backend-app";
+import type { NoteRecord, NoteSummary, RootArg, WorkspaceNote } from "./backend-vault";
+
+export interface IndexStatus {
+  state: "idle" | "scanning" | "ready" | "error";
+  done: number;
+  total: number;
+  notes: number;
+  error: string | null;
+}
+
+/** A note with a frontmatter property and its value (`notes_by_property`). */
+export interface PropertyMatch {
+  /** Vault-relative path of the note. */
+  path: string;
+  title: string;
+  value: unknown;
+}
+
+export interface Backlink {
+  /** Vault-relative path of the note containing the link. */
+  source: string;
+  heading: string | null;
+  block: string | null;
+  alias: string | null;
+  kind: "link" | "embed" | "markdown";
+  /** 1-based line of the link in the source note. */
+  line: number;
+  /** The trimmed text of that line. */
+  context: string;
+}
+
+/** A note close to another one, ranked in the Rust index. */
+export interface RelatedNote {
+  /** Vault-relative path. */
+  path: string;
+  title: string;
+  score: number;
+  /** Why it is related, strongest first: `links here`, `2 shared tags`, `both linked from X`. */
+  reasons: string[];
+}
+
+/** A plain-text mention of the title or an alias of a note in another note. */
+export interface UnlinkedMention {
+  /** Vault-relative path of the note holding the mention. */
+  source: string;
+  /** 1-based line. */
+  line: number;
+  /** Byte range of the mention in that line. */
+  start: number;
+  end: number;
+  /** The trimmed line. */
+  context: string;
+  /** The mention as written. */
+  text: string;
+}
+
+export interface IndexedLink {
+  target: string;
+  heading: string | null;
+  block: string | null;
+  alias: string | null;
+  kind: "link" | "embed" | "markdown";
+  /** Vault-relative path of the target; null when missing or ambiguous. */
+  resolved: string | null;
+  line: number;
+}
+
+export interface SearchSnippet {
+  /** 1-based line of the match. */
+  line: number;
+  /** The line around the match; matches are wrapped in \u0001 … \u0002. */
+  text: string;
+}
+
+export interface SearchHit {
+  /** Vault-relative path. */
+  path: string;
+  title: string;
+  /** Modification time of the file, milliseconds since the Unix epoch. */
+  modified: number;
+  /** Matching lines of the note; `snippets` holds only the first few. */
+  matches: number;
+  snippets: SearchSnippet[];
+  /** Name of the workspace root the note is in; set by a search over a workspace only (#117). */
+  root?: string;
+  /** Absolute path of that root; `path` is relative to it. */
+  rootPath?: string;
+  /** Set when the hit is a highlight file (#828): the source it marks; `title` is its name. */
+  highlight?: SearchHitHighlight;
+}
+
+/** The highlight a search hit is, with its source (`root` name and `path` below that root). */
+export interface SearchHitHighlight {
+  id: string;
+  kind: HighlightKind;
+  root: string;
+  path: string;
+}
+
+export interface BrokenLink {
+  /** Vault-relative path of the note containing the link. */
+  source: string;
+  /** 1-based line of the link. */
+  line: number;
+  target: string;
+  kind: "link" | "embed" | "markdown";
+  /** The trimmed text of that line. */
+  context: string;
+}
+
+export interface DuplicateGroup {
+  name: string;
+  paths: string[];
+}
+
+export interface HealthReport {
+  brokenLinks: BrokenLink[];
+  orphans: { path: string; title: string }[];
+  duplicates: DuplicateGroup[];
+  /** Vault-relative paths. */
+  unusedAttachments: string[];
+}
+
+/** A `type: link` note whose address is dead (see `docs/links.md`). */
+export interface DeadLink {
+  source: string;
+  url: string;
+  /** `404`, `410`, `dns` or `timeout`. */
+  reason: string;
+  /** The closest Wayback Machine snapshot, when there is one. */
+  snapshot: string | null;
+  /** RFC 3339 time of the check. */
+  checked: string;
+}
+
+export interface TagCount {
+  tag: string;
+  count: number;
+}
+
+export interface BaseColumn {
+  /** The property id as written in the view's `order` (`file.name`, `status`, `note.status`). */
+  id: string;
+  label: string;
+  /** The note property the column shows; null for a `file.` field and a formula. */
+  property?: string | null;
+}
+
+/** The value of a `link` cell: `path` is the vault file the link names, `url` a web address. */
+export interface BaseLink {
+  text: string;
+  path: string | null;
+  url: string | null;
+}
+
+/**
+ * A value of a row; `type` and `value` are null when there is none. The value of an `error` cell is
+ * the message, that of a `link` cell a `BaseLink`.
+ */
+export interface BaseCell {
+  type: "text" | "number" | "checkbox" | "date" | "list" | "link" | "error" | null;
+  value: unknown;
+}
+
+export interface BaseRow {
+  /** Vault-relative path of the file. */
+  path: string;
+  /** The file is an indexed note; the cells of any other file (an attachment, a base) are read-only. */
+  note: boolean;
+  /** One cell per column, in their order. */
+  cells: BaseCell[];
+  /** The cover of the card; null in a table and without an image that can be shown. */
+  cover: BaseCover | null;
+}
+
+/** A cover image: a vault-relative `path`, a web address (`url`) or a hex `color`. */
+export interface BaseCover {
+  type: "path" | "url" | "color";
+  value: string;
+}
+
+/** The settings of a `cards` view (bases/cards.rs `BaseCards`). */
+export interface BaseCards {
+  /** Whether the cards have a cover. */
+  image: boolean;
+  imageFit: "cover" | "contain";
+  /** The height of the cover as a multiple of its width. */
+  imageAspectRatio: number;
+  /** The width of a card in pixels. */
+  cardSize: number;
+}
+
+/** One group of a grouped base table. */
+export interface BaseGroup {
+  /** The value the rows of the group share. */
+  value: BaseCell;
+  /** How many of the rows belong to it; they follow those of the groups before it. */
+  rows: number;
+}
+
+export interface BaseGrouping {
+  /** The header of the property the rows are grouped by. */
+  label: string;
+  groups: BaseGroup[];
+}
+
+/** A view of a `.base` file (bases/mod.rs `BaseView`). */
+export interface BaseView {
+  name: string | null;
+  /** `table`, `cards`, … */
+  type: string;
+}
+
+/** A property and a direction rows are sorted by (bases/arrange.rs `SortKey`). */
+export interface BaseSort {
+  property: string;
+  direction: "ASC" | "DESC";
+}
+
+/** The answer to a view of a `.base` file (bases/mod.rs `BaseResult`). */
+export interface BaseResult {
+  view: string | null;
+  columns: BaseColumn[];
+  /** In the order they show: group by group when the view groups them. */
+  rows: BaseRow[];
+  grouping: BaseGrouping | null;
+  /** Set for a view of type `cards`. */
+  cards: BaseCards | null;
+  /** Parts of the file that are not supported yet and therefore not applied. */
+  unsupported: string[];
+}
+
+/** Emitted with an `IndexStatus` while the vault index is built. */
+export const INDEX_EVENT = "index-status";
+
+export const indexBackend = {
+  /** Every tag of the vault with the number of notes using it, most used first. */
+  tags: () => invoke<TagCount[]>("tags"),
+  /** Starts the background scan of the vault index; returns at once. */
+  indexStart: (root: string) => invoke<void>("index_start", { root }),
+  indexStatus: () => invoke<IndexStatus>("index_status"),
+  notes: () => invoke<NoteSummary[]>("notes"),
+  backlinks: (path: string) => invoke<Backlink[]>("backlinks", { path }),
+  /**
+   * The notes of the vault index with the frontmatter property `key`, sorted by path; with `value`
+   * only those whose value equals it (case-insensitive) or, for a list, contains it.
+   */
+  notesByProperty: (key: string, value: string | null = null) =>
+    invoke<PropertyMatch[]>("notes_by_property", { key, value }),
+  /** Notes close to the note, nearest first, each with the reasons. */
+  relatedNotes: (path: string) => invoke<RelatedNote[]>("related_notes", { path }),
+  /** Plain-text mentions of the title or an alias of the note, computed on demand. */
+  unlinkedMentions: (path: string) => invoke<UnlinkedMention[]>("unlinked_mentions", { path }),
+  /** Turns a mention into a `[[link]]` to `target` (both vault-relative paths). */
+  linkMention: (target: string, mention: UnlinkedMention) =>
+    invoke<void>("link_mention", {
+      source: mention.source,
+      target,
+      line: mention.line,
+      start: mention.start,
+      end: mention.end,
+      text: mention.text,
+    }),
+  /** Metadata of one indexed note (vault-relative path); null when it is not indexed. */
+  noteMeta: (path: string) => invoke<NoteRecord | null>("note_meta", { path }),
+  searchNotes: (query: string) => invoke<SearchHit[]>("search_notes", { query }),
+  /** Brings the index of every root up to date; resolves when all are done (#117). */
+  workspaceIndex: (roots: RootArg[]) => invoke<void>("workspace_index", { roots }),
+  /** Search over all roots; each hit names its root. `root:name` in the query narrows it. */
+  searchWorkspace: (roots: RootArg[], query: string) =>
+    invoke<SearchHit[]>("search_workspace", { roots, query }),
+  /** The notes of all roots, for the quick switcher. */
+  workspaceNotes: (roots: RootArg[]) => invoke<WorkspaceNote[]>("workspace_notes", { roots }),
+  /** The views of the text of a `.base` file. */
+  baseViews: (source: string) => invoke<BaseView[]>("base_views", { source }),
+  /**
+   * The table of a view (null: the first table view) of the `.base` file with the text `source`,
+   * answered from the index; rejects with a message for invalid YAML or another view type.
+   * `view` is an index into `baseViews`; `sort` comes before the sort of the view. `thisFile` is
+   * the vault-relative file `this` refers to in expressions.
+   */
+  baseQuery: (
+    source: string,
+    view: number | null = null,
+    sort: BaseSort | null = null,
+    thisFile: string | null = null,
+  ) => invoke<BaseResult>("base_query", { source, view, sort, thisFile }),
+  /** Health report of the indexed vault; `exclude` lists vault-relative folders to leave out. */
+  vaultHealth: (exclude: string[]) => invoke<HealthReport>("vault_health", { exclude }),
+  /** Requests the address of every link note (network); `force` ignores results of the last 7 days. */
+  checkDeadLinks: (root: string, exclude: string[], force: boolean) =>
+    invoke<DeadLink[]>("check_dead_links", { root, exclude, force }),
+};

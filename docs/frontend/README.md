@@ -15,7 +15,7 @@ flowchart TB
     subgraph core["core/"]
         subgraph file["core/file"]
             Doc["DocumentService"]
-            Backend["backend.ts (invoke wrappers)"]
+            Backend["backend-*.ts (invoke wrappers by topic; backend.ts re-exports them)"]
         end
         subgraph workspace["core/workspace"]
             WS["WorkspaceService"]

@@ -1,5 +1,5 @@
 // The commands of the app that the demo backend does not answer (#403), each with its reason.
-// `demo.spec.ts` fails when a command of `core/file/backend.ts` or `core/terminal/terminal-backend.ts`
+// `demo.spec.ts` fails when a command of `core/file/backend-*.ts` or `core/terminal/terminal-backend.ts`
 // is neither answered nor listed here, when a listed command is answered after all, and when an
 // entry names a command the app no longer has. A call of an excluded command fails the run with its name.
 
