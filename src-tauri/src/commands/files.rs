@@ -1,0 +1,252 @@
+//! Commands on files and folders: read, write, create, rename, trash, list and find the root.
+
+use std::path::{Path, PathBuf};
+
+use tauri::State;
+
+use super::vault_git::identity_of;
+use crate::*;
+
+#[tauri::command]
+pub(crate) fn read_text_file(path: String) -> Result<String, String> {
+    let bytes = std::fs::read(&path).map_err(|e| format!("{path}: {e}"))?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Atomically writes a note or a base. The backend decides what may be written: a Markdown or
+/// `.base` file below the vault root, or a Markdown file in the folder of the open note. The
+/// caller cannot name the root.
+#[tauri::command]
+pub(crate) fn write_text_file(
+    state: State<'_, AppState>,
+    path: String,
+    content: String,
+) -> Result<(), String> {
+    let vault = state.vault_root.lock().unwrap().clone();
+    let open = state.open_file.lock().unwrap().clone();
+    let root = write::editor_write_root(vault.as_deref(), open.as_deref(), Path::new(&path))?;
+    write::write_text_file(&root, Path::new(&path), &content)
+}
+
+/// `write_text_file` for an existing note, only while it still holds `expected`.
+#[tauri::command]
+pub(crate) fn replace_text_file(
+    state: State<'_, AppState>,
+    path: String,
+    expected: String,
+    content: String,
+) -> Result<(), String> {
+    let vault = state.vault_root.lock().unwrap().clone();
+    let open = state.open_file.lock().unwrap().clone();
+    let root = write::editor_write_root(vault.as_deref(), open.as_deref(), Path::new(&path))?;
+    write::replace_text_file(&root, Path::new(&path), &expected, &content)
+}
+
+/// The vault root the file operations are confined to.
+pub(crate) fn vault_root_of(state: &State<'_, AppState>) -> Result<PathBuf, String> {
+    state
+        .vault_root
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or_else(|| "no vault is open".to_string())
+}
+
+/// The conflict pair a note belongs to (as the original or the copy); `None` for other notes.
+#[tauri::command]
+pub(crate) fn conflict_pair(path: String) -> Option<conflict::Pair> {
+    conflict::find_pair(Path::new(&path))
+}
+
+/// Keeps the text of this note or of the other half of its conflict pair: the original gets the
+/// chosen text and the copy moves to `.trash/`. Returns the path of the original.
+#[tauri::command]
+pub(crate) fn resolve_conflict(
+    state: State<'_, AppState>,
+    path: String,
+    keep: conflict::Keep,
+) -> Result<String, String> {
+    conflict::resolve(&vault_root_of(&state)?, Path::new(&path), keep).map(|p| path_to_string(&p))
+}
+
+/// Creates an empty file inside the vault; refuses to overwrite and paths outside the root.
+#[tauri::command]
+pub(crate) fn create_file(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    fileops::create_file(&vault_root_of(&state)?, Path::new(&path))
+}
+
+/// Creates a folder (and its missing parents) inside the vault.
+#[tauri::command]
+pub(crate) fn create_dir(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    fileops::create_dir(&vault_root_of(&state)?, Path::new(&path))
+}
+
+/// Renames or moves a file or folder inside the vault and rewrites the links to it in the notes
+/// that contain them (one batch). Returns the notes that were rewritten. In a Git vault the
+/// operation is one commit (#241).
+#[tauri::command]
+pub(crate) fn rename_path(
+    state: State<'_, AppState>,
+    index: State<'_, index::commands::IndexState>,
+    from: String,
+    to: String,
+    name: Option<String>,
+    email: Option<String>,
+) -> Result<Vec<vault::relink::Change>, String> {
+    let root = vault_root_of(&state)?;
+    let fallback = identity_of(name, email);
+    vault::ops::rename(
+        &root,
+        Path::new(&from),
+        Path::new(&to),
+        fallback.as_ref(),
+        |targets| index.referrers(targets),
+    )
+}
+
+/// Moves a file or folder to `.trash/` in the vault; returns its new path.
+#[tauri::command]
+pub(crate) fn trash_path(
+    state: State<'_, AppState>,
+    path: String,
+    name: Option<String>,
+    email: Option<String>,
+) -> Result<String, String> {
+    let root = vault_root_of(&state)?;
+    let fallback = identity_of(name, email);
+    let rel = vault::ops::display(&root, Path::new(&path));
+    vault::ops::commit_around(
+        &root,
+        "delete",
+        fallback.as_ref(),
+        || {
+            let trashed = fileops::trash_path(&root, Path::new(&path))?;
+            // The colors of a deleted collection go (#681). The folder is in the trash already:
+            // a file that cannot be written must not look like a failed delete.
+            if let Err(e) = vault::config::forget_link_colors(&root, &rel) {
+                log::warn!("the collection colors of {rel} stayed: {e}");
+            }
+            Ok(path_to_string(&trashed))
+        },
+        |_| ("delete", format!("delete: {rel}")),
+    )
+}
+
+/// False when the file holds bytes that are not UTF-8 (`read_text_file` would replace them).
+#[tauri::command]
+pub(crate) fn is_utf8_file(path: String) -> bool {
+    std::fs::read(&path).is_ok_and(|bytes| std::str::from_utf8(&bytes).is_ok())
+}
+
+#[tauri::command]
+pub(crate) fn is_file(path: String) -> bool {
+    Path::new(&path).is_file()
+}
+
+#[tauri::command]
+pub(crate) fn is_dir(path: String) -> bool {
+    Path::new(&path).is_dir()
+}
+
+/// Whether an entry exists at `path`, also one the file tree hides.
+#[tauri::command]
+pub(crate) fn path_exists(path: String) -> bool {
+    fileops::entry_exists(Path::new(&path))
+}
+
+/// The entries of one folder of the file tree; without `hidden` no file is left out by its name.
+#[tauri::command]
+pub(crate) fn list_dir(
+    path: String,
+    hidden: Option<Vec<String>>,
+    show_all: Option<bool>,
+) -> Result<Vec<tree::DirEntry>, String> {
+    tree::list_dir(
+        Path::new(&path),
+        &hidden.unwrap_or_default(),
+        show_all.unwrap_or(false),
+    )
+}
+
+/// The sub folders of a folder, for the collections of the Links view.
+#[tauri::command]
+pub(crate) fn list_folders(path: String) -> Vec<String> {
+    tree::list_folders(Path::new(&path))
+}
+
+/// Root directory for wiki-absolute links ("/Page/Sub-Page").
+///
+/// Azure DevOps wikis keep a `.order` file in every folder, so the root is the
+/// topmost directory of the contiguous `.order` chain. A `.git` directory stops
+/// the search. Without any markers the file's own directory is used.
+#[tauri::command]
+pub(crate) fn find_wiki_root(path: String) -> String {
+    let file_dir = Path::new(&path)
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_default();
+    let mut last_order_dir: Option<PathBuf> = None;
+
+    for dir in file_dir.ancestors() {
+        let has_order = dir.join(".order").is_file();
+        if has_order {
+            last_order_dir = Some(dir.to_path_buf());
+        } else if last_order_dir.is_some() {
+            break;
+        }
+        if dir.join(".git").exists() {
+            return path_to_string(last_order_dir.as_deref().unwrap_or(dir));
+        }
+    }
+    path_to_string(last_order_dir.as_deref().unwrap_or(&file_dir))
+}
+
+/// Vault root for an opened file or folder: the topmost ancestor containing `.obsidian/`,
+/// else the opened folder. Read-only.
+#[tauri::command]
+pub(crate) fn find_vault_root(state: State<'_, AppState>, path: String) -> String {
+    let root = vault::find_vault_root(Path::new(&path));
+    *state.vault_root.lock().unwrap() = dunce::canonicalize(&root).ok();
+    path_to_string(&root)
+}
+
+/// All files below the vault root (relative, forward slashes), see `vault::list_vault_files`.
+#[tauri::command]
+pub(crate) fn list_vault_files(root: String) -> Vec<String> {
+    vault::list_vault_files(Path::new(&root))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_dir::TestDir;
+    use std::fs;
+
+    fn temp_dir(name: &str) -> TestDir {
+        TestDir::new(&format!("nixe-test-{name}-"))
+    }
+
+    #[test]
+    fn wiki_root_is_topmost_order_dir() {
+        let root = temp_dir("order");
+        let sub = root.join("wiki").join("Architektur");
+        fs::create_dir_all(&sub).unwrap();
+        fs::write(root.join("wiki/.order"), "").unwrap();
+        fs::write(sub.join(".order"), "").unwrap();
+        let file = sub.join("Overview.md");
+        assert_eq!(
+            find_wiki_root(path_to_string(&file)),
+            path_to_string(&root.join("wiki"))
+        );
+    }
+
+    #[test]
+    fn wiki_root_stops_at_git_dir() {
+        let root = temp_dir("git");
+        let sub = root.join("docs");
+        fs::create_dir_all(sub.join("deep")).unwrap();
+        fs::create_dir_all(root.join(".git")).unwrap();
+        let file = sub.join("deep/a.md");
+        assert_eq!(find_wiki_root(path_to_string(&file)), path_to_string(&root));
+    }
+}

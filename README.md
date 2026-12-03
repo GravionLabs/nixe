@@ -104,7 +104,8 @@ src/app/core/workspace/  file tree (tree-model.ts is framework-free and tested)
 src/app/core/file/       DocumentService (file, history), backend calls
 src/app/core/shell/      views registry (id, label, icon, sidebar or tab) and the activity bar state
 src/app/features/        toolbar, sidebar, viewer
-src-tauri/src/lib.rs     file I/O, watcher, wiki root, CLI/file opening, single instance
+src-tauri/src/lib.rs     app setup, CLI/file opening, single instance
+src-tauri/src/commands/  the Tauri commands by topic: file I/O, watcher, wiki root, Git, settings, export
 src-tauri/src/menu.rs    native menu → `menu` event to the frontend
 src-tauri/src/tree.rs    directory listing sorted by .order
 ```

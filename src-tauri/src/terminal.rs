@@ -376,7 +376,7 @@ pub fn terminal_open(
     preset: Option<String>,
 ) -> Result<u64, String> {
     ensure_enabled(&app)?;
-    let root: PathBuf = crate::vault_root_of(&state)?;
+    let root: PathBuf = crate::commands::files::vault_root_of(&state)?;
     let shell = match preset {
         Some(id) => preset_shell(PRESETS, &id, std::env::var_os("PATH").as_deref())?,
         None => default_shell(),

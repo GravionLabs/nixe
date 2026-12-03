@@ -95,8 +95,20 @@ fn token(t: &str, d: &DateTime<FixedOffset>) -> String {
         "W" => d.iso_week().week().to_string(),
         "HH" => format!("{hour:02}"),
         "H" => hour.to_string(),
-        "hh" => format!("{:02}", if hour % 12 == 0 { 12 } else { hour % 12 }),
-        "h" => (if hour % 12 == 0 { 12 } else { hour % 12 }).to_string(),
+        "hh" => format!(
+            "{:02}",
+            if hour.is_multiple_of(12) {
+                12
+            } else {
+                hour % 12
+            }
+        ),
+        "h" => (if hour.is_multiple_of(12) {
+            12
+        } else {
+            hour % 12
+        })
+        .to_string(),
         "kk" => format!("{:02}", if hour == 0 { 24 } else { hour }),
         "k" => (if hour == 0 { 24 } else { hour }).to_string(),
         "mm" => format!("{:02}", d.minute()),

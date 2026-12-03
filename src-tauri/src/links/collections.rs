@@ -273,7 +273,7 @@ pub fn dissolve(
 /// The colors of the collections of the open vault, by path below the links folder.
 #[tauri::command]
 pub fn link_colors(state: State<'_, crate::AppState>) -> Result<BTreeMap<String, String>, String> {
-    Ok(Config::load(&crate::vault_root_of(&state)?).link_colors())
+    Ok(Config::load(&crate::commands::files::vault_root_of(&state)?).link_colors())
 }
 
 /// [`config::set_link_color`] in the open vault; returns the colors afterwards.
@@ -283,7 +283,7 @@ pub fn set_link_color(
     collection: String,
     color: Option<String>,
 ) -> Result<BTreeMap<String, String>, String> {
-    let root = crate::vault_root_of(&state)?;
+    let root = crate::commands::files::vault_root_of(&state)?;
     config::set_link_color(&root, &collection, color.as_deref())?;
     Ok(Config::load(&root).link_colors())
 }
@@ -294,7 +294,7 @@ pub fn collection_contents(
     state: State<'_, crate::AppState>,
     collection: String,
 ) -> Result<Contents, String> {
-    contents(&crate::vault_root_of(&state)?, &collection)
+    contents(&crate::commands::files::vault_root_of(&state)?, &collection)
 }
 
 /// [`dissolve`] in the open vault; in a Git vault one commit that Undo takes back.
@@ -306,7 +306,7 @@ pub fn dissolve_collection(
     name: Option<String>,
     email: Option<String>,
 ) -> Result<Vec<Moved>, String> {
-    let root = crate::vault_root_of(&state)?;
+    let root = crate::commands::files::vault_root_of(&state)?;
     let fallback = name
         .zip(email)
         .map(|(name, email)| git::Identity { name, email });

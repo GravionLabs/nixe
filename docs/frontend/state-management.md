@@ -129,6 +129,12 @@ is watched for external changes; the watcher event goes to every tab showing tha
   pane; they never close the window), `next-tab` / `previous-tab` (⌃Tab, ⌃⇧Tab), `split-right`,
   `unsplit`, `focus-other-pane`.
   ⌘/Ctrl+click on a link, a tree entry or a backlink opens the note in a new tab.
+- Shell layout (#896): `AppComponent` only composes the shell. `AppCommandsService` (`core/commands/app-commands.service.ts`)
+  registers the commands by topic from `file.commands.ts`, `note.commands.ts`, `window.commands.ts`, `git.commands.ts` and
+  `view.commands.ts` (in that order: where two commands share a key, the first registered wins). `AppActionsService`
+  (`core/shell/app-actions.service.ts`) holds the toasts, errors, `run`, `openPath` and the export flows, `AppEventsService`
+  (`core/shell/app-events.service.ts`) the keydown, the window width and the desktop events (menu, files, drag and drop),
+  `PanelStateService` (`core/shell/panel-state.service.ts`) the shown panel tab.
 - Focus regions: `FocusService` (`core/shell/focus.service.ts`) registers `focus-file-tree` (⌘/Ctrl+Shift+E),
   `focus-note` (⌘/Ctrl+Shift+N) and `focus-panel` (⌘/Ctrl+Shift+I); the shortcuts can be changed like any other.
   A collapsed sidebar or panel opens first. Escape in the sidebar or the panel returns the focus to the note

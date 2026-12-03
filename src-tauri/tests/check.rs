@@ -49,7 +49,7 @@ fn strings(v: &Value) -> Vec<&str> {
 }
 
 #[test]
-fn brokenLinks_name_the_note_the_line_and_the_target() {
+fn broken_links_name_the_note_the_line_and_the_target() {
     let r = report("broken", &fixture(), &[]);
     let links = r["brokenLinks"].as_array().unwrap();
     let find = |source: &str, target: &str| {
@@ -168,7 +168,7 @@ fn excluded_folders_and_daily_notes_are_left_out() {
 }
 
 #[test]
-fn exit_is_1_with_brokenLinks_and_0_without() {
+fn exit_is_1_with_broken_links_and_0_without() {
     let (text, result) = check("exit-bad", &fixture(), &[]);
     assert_eq!(result, Err(CliError::Failed("4 broken link(s)".into())));
     assert!(text.contains("Broken links (4)"));

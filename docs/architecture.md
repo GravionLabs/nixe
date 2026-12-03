@@ -22,7 +22,7 @@ flowchart TB
 
     subgraph Core["Core process — Rust (src-tauri/)"]
         direction LR
-        Commands["#[tauri::command] fns\n(lib.rs)"]
+        Commands["#[tauri::command] fns\n(commands/)"]
         Menu["Native menu\n(menu.rs)"]
         Tree["Directory listing\n(tree.rs)"]
         Watcher["watcher.rs (notify)"]
@@ -48,8 +48,8 @@ WebView has no direct filesystem access:
 - finding the Azure DevOps wiki root for `/absolute` link resolution (`find_wiki_root`)
 - the native menu (`menu.rs`) and OS file-association / CLI / single-instance handling
 
-The frontend is intentionally "dumb" about the OS: `src/app/core/file/backend.ts` is a
-thin typed wrapper around `invoke()`, and everything above it works with plain strings
+The frontend is intentionally "dumb" about the OS: `src/app/core/file/backend-*.ts` (by topic; `backend.ts`
+re-exports them) are a thin typed wrapper around `invoke()`, and everything above it works with plain strings
 and signals.
 
 ## Vault app: Rust core and two parsers

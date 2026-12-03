@@ -1,0 +1,380 @@
+/** The vault, its notes, folders, workspaces and the note-level actions on them. The calls are wrapped by `backend.ts`. */
+
+import { loggedInvoke as invoke } from "../log/logged-invoke";
+import type { GitAuthor } from "./backend-git";
+import type { IndexedLink } from "./backend-index";
+
+export interface DirEntry {
+  name: string;
+  path: string;
+  isDir: boolean;
+  /** Directory contains an Azure DevOps `.order` file. */
+  hasOrder: boolean;
+  /** Last modification in milliseconds since the epoch; 0 when unknown. */
+  modified: number;
+}
+
+/** A folder of the workspace a search or the quick switcher covers. */
+export interface RootArg {
+  path: string;
+  name: string;
+}
+
+/** A note of a workspace, with its root. */
+export interface WorkspaceNote extends NoteSummary {
+  root: string;
+  rootPath: string;
+}
+
+export interface NoteSummary {
+  /** Vault-relative path. */
+  path: string;
+  title: string;
+  aliases: string[];
+}
+
+/** Where a new note goes, from `.obsidian/app.json`. */
+export interface NewNoteLocation {
+  location: "root" | "current" | "folder";
+  /** Vault-relative folder for `folder`; empty otherwise. */
+  folder: string;
+}
+
+/** A way to store a folder as `$Name/rest` in place of its absolute path. */
+export interface VariableChoice {
+  name: string;
+  /** What would be stored: `$Name/rest`. */
+  template: string;
+  /** The absolute path it resolves to on this device. */
+  resolved: string;
+}
+
+/** How a link to a note is written (`newLinkFormat` of `.obsidian/app.json`). */
+export interface LinkFormat {
+  format: "shortest" | "relative" | "absolute";
+}
+
+/** `.obsidian/daily-notes.json`; a key it does not set is null. */
+export interface DailyNotesConfig {
+  folder: string | null;
+  format: string | null;
+  template: string | null;
+}
+
+/** A `folders` or `files` entry of `.nixe/config.json`: the path, and what belongs into it. */
+export interface LayoutEntry {
+  path: string;
+  description: string | null;
+  /** The folder or file does not exist (the entry is kept and reported). */
+  missing: boolean;
+}
+
+/** `language`, `folders` and `files` of `.nixe/config.json`; empty without the file. */
+export interface VaultLayout {
+  language: string | null;
+  folders: Record<string, LayoutEntry>;
+  files: Record<string, LayoutEntry>;
+}
+
+/** What the import of `.obsidian/` into `.nixe/` did when the vault was opened (#441). */
+export interface ImportReport {
+  /** The files written into `.nixe/`. */
+  written: string[];
+  /** The `.obsidian/` files the values came from. */
+  sources: string[];
+  /** What went wrong; the app works on with the fallback. */
+  warnings: string[];
+}
+
+/** A setting that Obsidian also has, read from the vault (`.nixe/config.json` first). */
+export interface ObsidianSetting {
+  id: string;
+  label: string;
+  /** The value in effect; null when the file does not set it. */
+  value: string | null;
+  /** The file it comes from, vault-relative. */
+  source: string;
+}
+
+/** A note whose links a rename rewrites. */
+export interface RelinkChange {
+  /** Vault-relative path of the note after the rename. */
+  path: string;
+  /** Number of links changed in it. */
+  links: number;
+}
+
+/** What deleting a collection of links would meet (#681). */
+export interface CollectionContents {
+  /** Nothing is in it, apart from an empty `.archive/`. */
+  empty: boolean;
+  /** The names that the parent folder has already; with one of them nothing can move. */
+  clashes: string[];
+}
+
+/** An entry that moved; both paths relative to the vault. */
+export interface MovedEntry {
+  from: string;
+  to: string;
+}
+
+/** What the note composer does to a note (#113). */
+export type ComposeAction = "create" | "append" | "update" | "trash";
+
+export interface ReplaceOptions {
+  find: string;
+  replace: string;
+  regex: boolean;
+  caseSensitive: boolean;
+  wholeWord: boolean;
+}
+
+export interface Replacement {
+  /** 0-based number of the match in its note. */
+  index: number;
+  /** 1-based line where the match starts. */
+  line: number;
+  before: string;
+  after: string;
+}
+
+export interface NoteReplacements {
+  /** Vault-relative path. */
+  path: string;
+  /** Matches in the note, also those beyond the listed ones. */
+  count: number;
+  replacements: Replacement[];
+}
+
+export interface ReplaceExclusions {
+  notes: string[];
+  /** `[note, match index]`. */
+  matches: [string, number][];
+}
+
+export interface ReplaceApplied {
+  notes: number;
+  replacements: number;
+  paths: string[];
+}
+
+export interface ComposeChange {
+  /** Vault-relative path. */
+  path: string;
+  action: ComposeAction;
+  /** Number of links rewritten in the note. */
+  links: number;
+}
+
+/** The text an extraction moves: a selection (UTF-16 offsets and its text) or a heading's section. */
+export type ExtractWhat =
+  | { kind: "selection"; start: number; end: number; expected: string }
+  | { kind: "heading"; line: number };
+
+export interface NoteRecord {
+  path: string;
+  title: string;
+  links: IndexedLink[];
+}
+
+/** Typed wrappers around the Rust commands in src-tauri/src/lib.rs. */
+export type RootKind = "obsidian" | "wiki" | "folder";
+
+export interface WorkspaceRoot {
+  /** Resolved path on this device. */
+  path: string;
+  /** The path as written when it starts with `$` (`$Documents/Books`); saved instead of `path`. */
+  template?: string;
+  name: string;
+  kind: RootKind;
+}
+
+export interface Workspace {
+  name: string;
+  roots: WorkspaceRoot[];
+}
+
+/** The location variables of this device that the user defined (#495). */
+export interface OwnLocations {
+  /** Variable name to absolute folder. */
+  variables: Record<string, string>;
+  /** The OneDrive folder picked among several accounts. */
+  onedrive?: string;
+}
+
+export interface ResolvedLink {
+  root: string;
+  path: string;
+}
+
+export const FILE_CHANGED_EVENT = "file-changed";
+
+/** A file or folder appeared, went or moved in a further root of the workspace. */
+export const ROOTS_CHANGED_EVENT = "roots-changed";
+
+/** Emitted with a `VaultChange[]` after the index applied a batch of vault file changes. */
+export const VAULT_CHANGED_EVENT = "vault-changed";
+
+export type VaultChangeKind = "create" | "modify" | "remove" | "rename";
+
+export interface VaultChange {
+  path: string;
+  kind: VaultChangeKind;
+  /** Old path of a rename. */
+  from?: string;
+}
+
+export const vaultBackend = {
+  readTextFile: (path: string) => invoke<string>("read_text_file", { path }),
+  /** Atomic write; the Rust side only accepts the open note or a note inside the vault. */
+  writeTextFile: (path: string, content: string) =>
+    invoke<void>("write_text_file", { path, content }),
+  /**
+   * `writeTextFile` of an existing note that writes only while the file still holds `expected`:
+   * a change made in between is not overwritten, the call rejects.
+   */
+  replaceTextFile: (path: string, expected: string, content: string) =>
+    invoke<void>("replace_text_file", { path, expected, content }),
+  /** Creates an empty file inside the vault; fails when it exists. */
+  createFile: (path: string) => invoke<void>("create_file", { path }),
+  /** Creates a folder and its missing parents inside the vault. */
+  createDir: (path: string) => invoke<void>("create_dir", { path }),
+  /** Moves a file or folder inside the vault, fails rather than replace, and rewrites the links to it in one batch. */
+  renamePath: (from: string, to: string, author?: GitAuthor) =>
+    invoke<RelinkChange[]>("rename_path", { from, to, ...author }),
+  /** The notes an extraction into `target` would change; changes nothing. */
+  extractPreview: (source: string, target: string, what: ExtractWhat, embed: boolean) =>
+    invoke<ComposeChange[]>("extract_preview", { source, target, what, embed }),
+  /** Moves the text into `target` (created when missing) and leaves a link or an embed. */
+  extractText: (
+    source: string,
+    target: string,
+    what: ExtractWhat,
+    embed: boolean,
+    author?: GitAuthor,
+  ) => invoke<ComposeChange[]>("extract_text", { source, target, what, embed, ...author }),
+  /** The notes a merge of `source` into `target` would change; changes nothing. */
+  mergePreview: (source: string, target: string) =>
+    invoke<ComposeChange[]>("merge_preview", { source, target }),
+  /** Appends `source` to `target`, rewrites the links to it and moves it to `.trash/`. */
+  mergeNote: (source: string, target: string, author?: GitAuthor) =>
+    invoke<ComposeChange[]>("merge_note", { source, target, ...author }),
+  /** Every replacement a find and replace would make, per note; changes nothing. */
+  replacePreview: (options: ReplaceOptions) =>
+    invoke<NoteReplacements[]>("replace_preview", { options }),
+  /** Replaces in the vault as one batch; in a Git repository the open changes are committed first. */
+  replaceApply: (
+    options: ReplaceOptions,
+    exclusions: ReplaceExclusions,
+    name: string | null,
+    email: string | null,
+  ) => invoke<ReplaceApplied>("replace_apply", { options, exclusions, name, email }),
+  /** The notes whose links a rename would rewrite; changes nothing. */
+  relinkPreview: (from: string, to: string) =>
+    invoke<RelinkChange[]>("relink_preview", { from, to }),
+  /** Moves a file or folder to `.trash/` of the vault; returns the new path. */
+  trashPath: (path: string, author?: GitAuthor) =>
+    invoke<string>("trash_path", { path, ...author }),
+  newNoteLocation: () => invoke<NewNoteLocation>("new_note_location"),
+  /** The template folder of `.obsidian/templates.json` (vault-relative); null when it names none. */
+  templateFolder: () => invoke<string | null>("template_folder"),
+  /** The Daily notes settings of `.obsidian/daily-notes.json`. */
+  dailyNotesConfig: () => invoke<DailyNotesConfig>("daily_notes_config"),
+  /** The Obsidian settings of the open vault with the file each one comes from. */
+  obsidianSettings: () => invoke<ObsidianSetting[]>("obsidian_settings"),
+  /** `language`, `folders` and `files` of `.nixe/config.json` of the open vault. */
+  vaultLayout: () => invoke<VaultLayout>("vault_layout"),
+  /** Sets the folder role `role` on the vault-relative folder `path`; returns the new layout. */
+  setFolderRole: (path: string, role: string, description: string | null, replace = false) =>
+    invoke<VaultLayout>("set_folder_role", { path, role, description, replace }),
+  /** Removes the role of the vault-relative folder `path`; returns the new layout. */
+  removeFolderRole: (path: string) => invoke<VaultLayout>("remove_folder_role", { path }),
+  /** Imports `.obsidian/` into `.nixe/` once, when the vault has no `.nixe/config.json`. */
+  importObsidianSettings: () => invoke<ImportReport>("import_obsidian_settings"),
+  linkFormat: () => invoke<LinkFormat["format"]>("link_format"),
+  /** Saves pasted bytes into the attachment folder of `note`; returns the vault-relative path. */
+  saveAttachment: (note: string, name: string, bytes: number[]) =>
+    invoke<string>("save_attachment", { note, name, bytes }),
+  /** Brings a dropped file into the vault (copied unless it is inside); returns the vault-relative path. */
+  importAttachment: (note: string, source: string) =>
+    invoke<string>("import_attachment", { note, source }),
+  /** The link notes with reader text under `## Archive`, relative to the vault. */
+  linkReaderNotes: () => invoke<string[]>("link_reader_notes"),
+  /**
+   * The vault-relative path the link note `from` takes in `folder`: named after `title`, or as it
+   * is without one. A name that a note or another archive file has gets a number.
+   */
+  linkTarget: (
+    from: string,
+    folder: string,
+    title: string | null,
+    url: string,
+    archive: string[],
+  ) => invoke<string>("link_target", { from, folder, title, url, archive }),
+  /** Moves the archive files of a link note that moved; returns its `archive` list afterwards. */
+  moveLinkArchive: (from: string, to: string, files: string[]) =>
+    invoke<{ files: string[]; failed: string[] }>("move_link_archive", { from, to, files }),
+  /** Moves the archive files of a deleted link note to the trash; returns why others stayed. */
+  trashLinkArchive: (note: string, files: string[]) =>
+    invoke<string[]>("trash_link_archive", { note, files }),
+  /** `links.colors` of `.nixe/config.json`: the color name by collection path. */
+  linkColors: () => invoke<Record<string, string>>("link_colors"),
+  /** Stores the color of a collection (null: the default color); returns the colors afterwards. */
+  setLinkColor: (collection: string, color: string | null) =>
+    invoke<Record<string, string>>("set_link_color", { collection, color }),
+  /** Whether a collection is empty, and the names its parent folder has already. */
+  collectionContents: (collection: string) =>
+    invoke<CollectionContents>("collection_contents", { collection }),
+  /** Moves everything in a collection into its parent and removes the folder. */
+  dissolveCollection: (collection: string, author?: GitAuthor) =>
+    invoke<MovedEntry[]>("dissolve_collection", { collection, ...author }),
+  /** Opens an archive file of a link note with the application of the system. */
+  openLinkArchive: (root: string, note: string, file: string) =>
+    invoke<void>("open_link_archive", { root, note, file }),
+  isUtf8File: (path: string) => invoke<boolean>("is_utf8_file", { path }),
+  isFile: (path: string) => invoke<boolean>("is_file", { path }),
+  /** Whether anything is at `path`, also what the file tree hides. */
+  pathExists: (path: string) => invoke<boolean>("path_exists", { path }),
+  isDir: (path: string) => invoke<boolean>("is_dir", { path }),
+  /** One folder level; without `filter` no file is left out by its name. */
+  listDir: (path: string, filter?: { hidden: string[]; showAll: boolean }) =>
+    invoke<DirEntry[]>("list_dir", { path, ...filter }),
+  findWikiRoot: (path: string) => invoke<string>("find_wiki_root", { path }),
+  findVaultRoot: (path: string) => invoke<string>("find_vault_root", { path }),
+  /** The sub folders of `path`, relative to it, without the hidden ones; empty without the folder. */
+  listFolders: (path: string) => invoke<string[]>("list_folders", { path }),
+  listVaultFiles: (root: string) => invoke<string[]>("list_vault_files", { root }),
+  /** The folders stored in `.nixe/workspace.json` of the open vault; null when it stores none. */
+  readVaultWorkspace: () => invoke<Workspace | null>("read_vault_workspace"),
+  writeVaultWorkspace: (workspace: Workspace) =>
+    invoke<void>("write_vault_workspace", { workspace }),
+  /** The names of the saved workspaces (app data directory, never the folders). */
+  workspaceList: () => invoke<string[]>("workspace_list"),
+  workspaceLoad: (name: string) => invoke<Workspace>("workspace_load", { name }),
+  workspaceSave: (workspace: Workspace) => invoke<void>("workspace_save", { workspace }),
+  workspaceDelete: (name: string) => invoke<void>("workspace_delete", { name }),
+  /** `workspace` with the folder added as a root; the backend detects its kind. */
+  workspaceAddRoot: (workspace: Workspace, path: string) =>
+    invoke<Workspace>("workspace_add_root", { workspace, path }),
+  /** The variable forms for the folder at `path`, deepest first; empty for a folder elsewhere. */
+  workspaceVariableChoices: (path: string) =>
+    invoke<VariableChoice[]>("workspace_variable_choices", { path }),
+  /** `workspace` with the root at `path` renamed; refused for a clash or an invalid link prefix. */
+  workspaceRenameRoot: (workspace: Workspace, path: string, name: string) =>
+    invoke<Workspace>("workspace_rename_root", { workspace, path, name }),
+  /** The own location variables of this device (app data, never a workspace or the vault). */
+  locationsList: () => invoke<OwnLocations>("locations_list"),
+  /** Defines `name` as an existing absolute folder; `previous` is the name before a rename. */
+  locationsSet: (name: string, path: string, previous: string | null) =>
+    invoke<OwnLocations>("locations_set", { name, path, previous }),
+  locationsRemove: (name: string) => invoke<OwnLocations>("locations_remove", { name }),
+  /** Stores the OneDrive folder picked among several accounts; `null` forgets it. */
+  locationsChooseOnedrive: (path: string | null) =>
+    invoke<OwnLocations>("locations_choose_onedrive", { path }),
+  /** Resolves link targets of a note in root `from`; `Root name:Note` reaches another root. */
+  workspaceResolveLinks: (workspace: Workspace, from: string, targets: string[]) =>
+    invoke<(ResolvedLink | null)[]>("workspace_resolve_links", { workspace, from, targets }),
+  watchFile: (path: string) => invoke<void>("watch_file", { path }),
+  /** Watches the further roots of the workspace; `ROOTS_CHANGED_EVENT` follows a change. */
+  watchRoots: (paths: string[]) => invoke<void>("watch_roots", { paths }),
+};
