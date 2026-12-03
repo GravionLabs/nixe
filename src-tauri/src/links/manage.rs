@@ -174,7 +174,7 @@ pub fn link_target(
     url: String,
     archive: Vec<String>,
 ) -> Result<String, String> {
-    let root = crate::vault_root_of(&state)?;
+    let root = crate::commands::files::vault_root_of(&state)?;
     target_path(&root, &from, &folder, title.as_deref(), &url, &archive)
 }
 
@@ -186,7 +186,7 @@ pub fn move_link_archive(
     to: String,
     files: Vec<String>,
 ) -> Result<ArchiveMove, String> {
-    let root = crate::vault_root_of(&state)?;
+    let root = crate::commands::files::vault_root_of(&state)?;
     Ok(move_archive(&root, &from, &to, &files))
 }
 
@@ -197,7 +197,7 @@ pub fn trash_link_archive(
     note: String,
     files: Vec<String>,
 ) -> Result<Vec<String>, String> {
-    let root = crate::vault_root_of(&state)?;
+    let root = crate::commands::files::vault_root_of(&state)?;
     Ok(trash_archive(&root, &note, &files))
 }
 

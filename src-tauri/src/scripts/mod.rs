@@ -787,7 +787,7 @@ pub async fn scripts_list(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Vec<ScriptInfo>, String> {
-    let vault = crate::vault_root_of(&state)?;
+    let vault = crate::commands::files::vault_root_of(&state)?;
     let store = store_dir(&app)?;
     let config = trigger::Config::read(&config_dir(&app)?);
     tauri::async_runtime::spawn_blocking(move || {
@@ -815,7 +815,7 @@ pub fn script_trust(
     grants: Vec<String>,
     trigger: Option<bool>,
 ) -> Result<(), String> {
-    let vault = crate::vault_root_of(&state)?;
+    let vault = crate::commands::files::vault_root_of(&state)?;
     let store = store_dir(&app)?;
     let _lock = scripts.trust.lock().unwrap();
     trust_with(
@@ -839,7 +839,7 @@ pub async fn script_run(
     selection: Option<String>,
     inputs: Option<BTreeMap<String, String>>,
 ) -> Result<RunResult, String> {
-    let vault = crate::vault_root_of(&state)?;
+    let vault = crate::commands::files::vault_root_of(&state)?;
     let store = store_dir(&app)?;
     let slot = match scripts.start(&vault_key(&vault)?, &file) {
         Ok(slot) => slot,
@@ -872,7 +872,7 @@ pub fn script_stop(
     scripts: State<'_, Scripts>,
     file: String,
 ) -> Result<bool, String> {
-    let vault = crate::vault_root_of(&state)?;
+    let vault = crate::commands::files::vault_root_of(&state)?;
     Ok(scripts.stop(&vault_key(&vault)?, &file))
 }
 

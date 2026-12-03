@@ -22,7 +22,7 @@ flowchart TB
 
     subgraph Core["Core process — Rust (src-tauri/)"]
         direction LR
-        Commands["#[tauri::command] fns\n(lib.rs)"]
+        Commands["#[tauri::command] fns\n(commands/)"]
         Menu["Native menu\n(menu.rs)"]
         Tree["Directory listing\n(tree.rs)"]
         Watcher["watcher.rs (notify)"]

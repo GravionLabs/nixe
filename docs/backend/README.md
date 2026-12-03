@@ -11,7 +11,7 @@ flowchart TB
     subgraph lib["lib.rs"]
         Builder["tauri::Builder"]
         State["AppState\n(pending_file, watcher)"]
-        Commands["#[tauri::command] fns"]
+        Commands["commands/\n#[tauri::command] fns"]
     end
 
     lib --> menu["menu.rs\nnative Menu + event forwarding"]
@@ -46,7 +46,8 @@ any thread:
 | Module      | Responsibility                                                              |
 | ----------- | ---------------------------------------------------------------------------- |
 | `main.rs`   | Binary entry point, just calls `nixe_lib::run()`.                            |
-| `lib.rs`    | App setup, `AppState`, all `#[tauri::command]` functions, CLI/file-assoc glue. |
+| `lib.rs`    | App setup (`run()`), `AppState`, CLI/file-assoc glue and the registration of the commands. |
+| `commands/` | The `#[tauri::command]` functions by topic: `export.rs` (pending file and export, `nixe export`, site export), `reader.rs` (data URIs, EPUB and PDF, reading positions, highlights), `files.rs` (read, write, create, rename, trash, list, vault root, conflicts), `vault_git.rs` (Git status, history, review, commit, sync), `vault_ops.rs` (relink, extract, merge, replace, folder roles, attachments), `settings.rs` (settings, appearance, folds, bookmarks, menu shortcuts), `workspace.rs` (workspace roots, own locations, links across roots), `watch.rs` (open file and further roots). `mod.rs` holds `command_handler!`, the one list of the commands every build registers; `lib.rs` adds only the debug and mobile ones. The test of `mod.rs` compares the commands of each build with `handlers.debug.txt` and `handlers.release.txt` and checks that every `#[tauri::command]` function is registered. |
 | `menu.rs`   | Builds the native `Menu` (File/Edit/View, +App/Window on macOS) and forwards custom item clicks as a `"menu"` event. |
 | `piped.rs`  | Where piped content (`nixe -`) waits for the viewer: a private per-user cache file ([command line](../cli.md#piped-content)). |
 | `tree.rs`   | `list_dir()`: turns a directory into the sidebar's `DirEntry[]`, `.order`-aware. |

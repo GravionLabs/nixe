@@ -1,0 +1,201 @@
+//! Commands of the readers: images as data URIs, EPUB and PDF books, reading positions and highlights.
+
+use std::path::{Path, PathBuf};
+
+use tauri::{AppHandle, Manager, State};
+
+use super::files::vault_root_of;
+use crate::*;
+
+/// The media type of an image or font by its extension.
+pub(crate) fn media_type(path: &Path) -> Option<&'static str> {
+    let ext = path.extension()?.to_string_lossy().to_lowercase();
+    Some(match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "avif" => "image/avif",
+        "bmp" => "image/bmp",
+        "ico" => "image/x-icon",
+        "woff2" => "font/woff2",
+        _ => return None,
+    })
+}
+
+pub(crate) fn data_uri(path: &Path, bytes: &[u8]) -> Option<String> {
+    use base64::Engine;
+    let media = media_type(path)?;
+    Some(format!(
+        "data:{media};base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    ))
+}
+
+/// An image of a note as a `data:` URI, for the standalone HTML export. `None` for a file that
+/// is missing or no image.
+#[tauri::command]
+pub(crate) fn read_data_uri(path: String) -> Option<String> {
+    let path = Path::new(&path);
+    data_uri(path, &std::fs::read(path).ok()?)
+}
+
+/// A file of the frontend bundle (the KaTeX fonts) as a `data:` URI. `None` in a dev build,
+/// which serves the files from the dev server.
+#[tauri::command]
+pub(crate) fn read_bundled_data_uri(app: AppHandle, path: String) -> Option<String> {
+    let asset = app.asset_resolver().get(path.clone())?;
+    data_uri(Path::new(&path), &asset.bytes)
+}
+
+/// The bytes of an `.epub` book for the reader (#486). Only a book in the vault or in one of the
+/// `roots` of the open workspace is returned, up to `epub::MAX_BYTES`.
+#[tauri::command]
+pub(crate) fn read_epub(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+    roots: Vec<String>,
+) -> Result<tauri::ipc::Response, String> {
+    let mut allowed: Vec<PathBuf> = roots.into_iter().map(PathBuf::from).collect();
+    allowed.extend(state.vault_root.lock().unwrap().clone());
+    // The books that were downloaded (#491) live outside every vault.
+    allowed.extend(books_dir(&app).ok());
+    epub::read_epub(&allowed, Path::new(&path)).map(tauri::ipc::Response::new)
+}
+
+/// The bytes of a `.pdf` document for the PDF tab (#831). Only a PDF in the vault or in one of
+/// the `roots` of the open workspace is returned, up to `pdf::MAX_BYTES`. Read off the main
+/// thread: a PDF can be large.
+#[tauri::command]
+pub(crate) async fn read_pdf(
+    state: State<'_, AppState>,
+    path: String,
+    roots: Vec<String>,
+) -> Result<tauri::ipc::Response, String> {
+    let mut allowed: Vec<PathBuf> = roots.into_iter().map(PathBuf::from).collect();
+    allowed.extend(state.vault_root.lock().unwrap().clone());
+    tauri::async_runtime::spawn_blocking(move || pdf::read_pdf(&allowed, Path::new(&path)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(tauri::ipc::Response::new)
+}
+
+/// `books/` of the app data directory: the downloaded EPUB books, never inside a vault (#491).
+pub(crate) fn books_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|d| d.join("books"))
+        .map_err(|e| e.to_string())
+}
+
+/// Downloads the EPUB book at an `https` URL into `books/` of the app data directory and returns
+/// its path; a book downloaded before is reused (#491).
+#[tauri::command]
+pub(crate) async fn download_epub(app: AppHandle, url: String) -> Result<String, String> {
+    let dir = books_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        epub::download_epub(&dir, &url, epub::MAX_BYTES).map(|p| p.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The saved reading position (JSON text) of an EPUB book in the open vault (#489); `None` when
+/// there is none, the file is damaged or no vault is open.
+#[tauri::command]
+pub(crate) fn read_epub_position(state: State<'_, AppState>, key: String) -> Option<String> {
+    reading::read_position(&vault_root_of(&state).ok()?, reading::Kind::Epub, &key)
+}
+
+/// Saves the reading position of an EPUB book in `.nixe/epub/` of the open vault.
+#[tauri::command]
+pub(crate) fn write_epub_position(
+    state: State<'_, AppState>,
+    key: String,
+    content: String,
+) -> Result<(), String> {
+    reading::write_position(&vault_root_of(&state)?, reading::Kind::Epub, &key, &content)
+}
+
+/// The saved reading position (JSON text) of a PDF in the open vault (#838); `None` when there is
+/// none, the file is damaged or no vault is open.
+#[tauri::command]
+pub(crate) fn read_pdf_position(state: State<'_, AppState>, key: String) -> Option<String> {
+    reading::read_position(&vault_root_of(&state).ok()?, reading::Kind::Pdf, &key)
+}
+
+/// Saves the reading position of a PDF in `.nixe/pdf/` of the open vault.
+#[tauri::command]
+pub(crate) fn write_pdf_position(
+    state: State<'_, AppState>,
+    key: String,
+    content: String,
+) -> Result<(), String> {
+    reading::write_position(&vault_root_of(&state)?, reading::Kind::Pdf, &key, &content)
+}
+
+/// Adds a highlight of a book, a saved link or a PDF to `.nixe/highlights/` of the open vault (#822)
+/// and returns it with its id.
+#[tauri::command]
+pub(crate) fn highlight_add(
+    state: State<'_, AppState>,
+    highlight: highlights::NewHighlight,
+) -> Result<highlights::Highlight, String> {
+    highlights::add(&vault_root_of(&state)?, highlight)
+}
+
+/// The highlights of the source `root`/`path`, oldest first; with `url` also the link highlights
+/// stored under another path with that URL. Empty when no vault is open.
+#[tauri::command]
+pub(crate) fn highlight_list(
+    state: State<'_, AppState>,
+    root: String,
+    path: String,
+    url: Option<String>,
+) -> Vec<highlights::Highlight> {
+    vault_root_of(&state)
+        .map(|v| highlights::list(&v, &root, &path, url.as_deref()))
+        .unwrap_or_default()
+}
+
+/// The highlight `id`; `None` when there is none or its file is damaged.
+#[tauri::command]
+pub(crate) fn highlight_get(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Option<highlights::Highlight>, String> {
+    highlights::get(&vault_root_of(&state)?, &id)
+}
+
+/// Replaces the comment of the highlight `id` and returns the highlight.
+#[tauri::command]
+pub(crate) fn highlight_set_comment(
+    state: State<'_, AppState>,
+    id: String,
+    comment: String,
+) -> Result<highlights::Highlight, String> {
+    highlights::set_comment(&vault_root_of(&state)?, &id, &comment)
+}
+
+/// Deletes the file of the highlight `id`.
+#[tauri::command]
+pub(crate) fn highlight_remove(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    highlights::remove(&vault_root_of(&state)?, &id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn images_become_data_uris_and_other_files_do_not() {
+        assert_eq!(
+            data_uri(Path::new("a/B.PNG"), b"hi").as_deref(),
+            Some("data:image/png;base64,aGk=")
+        );
+        assert!(data_uri(Path::new("notes.md"), b"hi").is_none());
+        assert!(read_data_uri("/definitely/missing.png".into()).is_none());
+    }
+}
