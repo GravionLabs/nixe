@@ -1394,7 +1394,7 @@ fn engine_of(
     state: &State<'_, AppState>,
     scripts: &State<'_, Scripts>,
 ) -> Result<Arc<Engine>, String> {
-    let vault = crate::vault_root_of(state)?;
+    let vault = crate::commands::files::vault_root_of(state)?;
     let key = vault_key(&vault)?;
     scripts
         .triggers

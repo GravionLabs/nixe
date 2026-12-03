@@ -1,0 +1,313 @@
+//! Commands of the vault operations: relink, extract, merge, replace, folder roles, attachments.
+
+use std::path::Path;
+
+use tauri::State;
+
+use super::files::vault_root_of;
+use super::vault_git::identity_of;
+use crate::*;
+
+/// The last vault operation that is not undone yet (#241); `None` without Git.
+#[tauri::command]
+pub(crate) async fn last_vault_operation(
+    state: State<'_, AppState>,
+) -> Result<Option<git::Operation>, String> {
+    let root = vault_root_of(&state)?;
+    tauri::async_runtime::spawn_blocking(move || git::last_operation(&root))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Reverts the last vault operation as a new commit; refused when it conflicts (#241).
+#[tauri::command]
+pub(crate) async fn undo_vault_operation(
+    state: State<'_, AppState>,
+    name: Option<String>,
+    email: Option<String>,
+) -> Result<git::Operation, String> {
+    let root = vault_root_of(&state)?;
+    let fallback = identity_of(name, email);
+    tauri::async_runtime::spawn_blocking(move || git::undo_operation(&root, fallback.as_ref()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// The notes whose links a rename of `from` to `to` would rewrite; changes nothing.
+#[tauri::command]
+pub(crate) fn relink_preview(
+    state: State<'_, AppState>,
+    index: State<'_, index::commands::IndexState>,
+    from: String,
+    to: String,
+) -> Result<Vec<vault::relink::Change>, String> {
+    Ok(vault::relink::preview(
+        &vault_root_of(&state)?,
+        Path::new(&from),
+        Path::new(&to),
+        |targets| index.referrers(targets),
+    ))
+}
+
+/// The notes an extraction would change; changes nothing.
+#[tauri::command]
+pub(crate) fn extract_preview(
+    state: State<'_, AppState>,
+    index: State<'_, index::commands::IndexState>,
+    source: String,
+    target: String,
+    what: vault::composer::What,
+    embed: bool,
+) -> Result<Vec<vault::composer::Change>, String> {
+    vault::composer::preview_extract(
+        &vault_root_of(&state)?,
+        &source,
+        &what,
+        &target,
+        embed,
+        |t| index.referrers(t),
+    )
+}
+
+/// Moves a selection or a section of `source` into the note `target` (created when missing) and
+/// leaves a link or an embed. One batch for the watcher. Returns the notes that changed.
+#[tauri::command]
+pub(crate) fn extract_text(
+    state: State<'_, AppState>,
+    index: State<'_, index::commands::IndexState>,
+    source: String,
+    target: String,
+    what: vault::composer::What,
+    embed: bool,
+    name: Option<String>,
+    email: Option<String>,
+) -> Result<Vec<vault::composer::Change>, String> {
+    let root = vault_root_of(&state)?;
+    let fallback = identity_of(name, email);
+    let summary = format!(
+        "extract: {} -> {}",
+        vault::ops::display(&root, Path::new(&source)),
+        vault::ops::display(&root, Path::new(&target))
+    );
+    vault::ops::commit_around(
+        &root,
+        "extraction",
+        fallback.as_ref(),
+        || {
+            vault::composer::extract(&root, &source, &what, &target, embed, |t| {
+                index.referrers(t)
+            })
+        },
+        |changes| {
+            (
+                "extract",
+                format!("{summary}, {} notes changed", changes.len()),
+            )
+        },
+    )
+}
+
+/// The notes a merge of `source` into `target` would change; changes nothing.
+#[tauri::command]
+pub(crate) fn merge_preview(
+    state: State<'_, AppState>,
+    index: State<'_, index::commands::IndexState>,
+    source: String,
+    target: String,
+) -> Result<Vec<vault::composer::Change>, String> {
+    vault::composer::preview_merge(&vault_root_of(&state)?, &source, &target, |t| {
+        index.referrers(t)
+    })
+}
+
+/// Appends `source` to `target`, rewrites the links to it and moves it to `.trash/`.
+#[tauri::command]
+pub(crate) fn merge_note(
+    state: State<'_, AppState>,
+    index: State<'_, index::commands::IndexState>,
+    source: String,
+    target: String,
+    name: Option<String>,
+    email: Option<String>,
+) -> Result<Vec<vault::composer::Change>, String> {
+    let root = vault_root_of(&state)?;
+    let fallback = identity_of(name, email);
+    let (rel_source, rel_target) = (
+        vault::ops::display(&root, Path::new(&source)),
+        vault::ops::display(&root, Path::new(&target)),
+    );
+    vault::ops::commit_around(
+        &root,
+        "merge",
+        fallback.as_ref(),
+        || vault::composer::merge(&root, &source, &target, |t| index.referrers(t)),
+        |changes| {
+            (
+                "merge",
+                format!(
+                    "merge: {rel_source} -> {rel_target}{}",
+                    vault::ops::links_suffix(changes.len())
+                ),
+            )
+        },
+    )
+}
+
+/// Every replacement a find and replace would make, per note; changes nothing (#115).
+#[tauri::command]
+pub(crate) async fn replace_preview(
+    state: State<'_, AppState>,
+    options: vault::replace::Options,
+) -> Result<Vec<vault::replace::NoteReplacements>, String> {
+    let root = vault_root_of(&state)?;
+    tauri::async_runtime::spawn_blocking(move || vault::replace::preview(&root, &options))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Replaces in the vault as one batch. In a Git repository the open changes are committed first,
+/// so that `git revert` undoes the replacement as a whole; a failing commit stops the batch.
+#[tauri::command]
+pub(crate) async fn replace_apply(
+    state: State<'_, AppState>,
+    options: vault::replace::Options,
+    exclusions: vault::replace::Exclusions,
+    name: Option<String>,
+    email: Option<String>,
+) -> Result<vault::replace::Applied, String> {
+    let root = vault_root_of(&state)?;
+    let fallback = match (name, email) {
+        (Some(name), Some(email)) => Some(git::Identity { name, email }),
+        _ => None,
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        vault::replace::apply_with_checkpoint(&root, &options, &exclusions, fallback.as_ref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Turns the plain-text mention of `target` at `line`/`start..end` of the note `source` (both
+/// vault-relative) into a `[[link]]`. Refuses when the note changed since the mention was listed.
+#[tauri::command]
+pub(crate) fn link_mention(
+    state: State<'_, AppState>,
+    source: String,
+    target: String,
+    line: usize,
+    start: usize,
+    end: usize,
+    text: String,
+) -> Result<(), String> {
+    let root = vault_root_of(&state)?;
+    let path = root.join(&source);
+    let content = std::fs::read_to_string(&path).map_err(|e| format!("{source}: {e}"))?;
+    let title = target
+        .rsplit('/')
+        .next()
+        .map(|n| n.rsplit_once('.').map_or(n, |(stem, _)| stem))
+        .unwrap_or(&target);
+    let linked = vault::mentions::link(&content, line, start, end, &text, title)
+        .ok_or_else(|| format!("{source} changed, the mention is gone"))?;
+    write::write_text_file(&root, &path, &linked)
+}
+
+/// Where a new note goes, from `.nixe/config.json` or else `.obsidian/app.json` of the vault.
+#[tauri::command]
+pub(crate) fn new_note_location(
+    state: State<'_, AppState>,
+) -> Result<fileops::NewNoteLocation, String> {
+    Ok(fileops::new_note_location(&vault_root_of(&state)?))
+}
+
+/// The template folder from `.nixe/config.json` or else `.obsidian/templates.json` of the vault; `None` when it names none.
+#[tauri::command]
+pub(crate) fn template_folder(state: State<'_, AppState>) -> Result<Option<String>, String> {
+    Ok(fileops::template_folder(&vault_root_of(&state)?))
+}
+
+/// The Daily notes settings from `.nixe/config.json`, each missing key from `.obsidian/daily-notes.json`.
+#[tauri::command]
+pub(crate) fn daily_notes_config(
+    state: State<'_, AppState>,
+) -> Result<fileops::DailyNotesConfig, String> {
+    Ok(fileops::daily_notes_config(&vault_root_of(&state)?))
+}
+
+/// `language`, `folders` and `files` of `.nixe/config.json` of the vault; empty when it has none.
+#[tauri::command]
+pub(crate) fn vault_layout(state: State<'_, AppState>) -> Result<vault::config::Layout, String> {
+    Ok(vault::config::layout(&vault_root_of(&state)?))
+}
+
+/// Sets the folder role `role` on the folder `path` (vault-relative) in `.nixe/config.json` (#446).
+#[tauri::command]
+pub(crate) fn set_folder_role(
+    state: State<'_, AppState>,
+    path: String,
+    role: String,
+    description: Option<String>,
+    replace: Option<bool>,
+) -> Result<vault::config::Layout, String> {
+    let root = vault_root_of(&state)?;
+    vault::config::set_folder_role(
+        &root,
+        &path,
+        &role,
+        description.as_deref(),
+        replace.unwrap_or(false),
+    )?;
+    Ok(vault::config::layout(&root))
+}
+
+/// Removes the role of the folder `path` from `.nixe/config.json` (#446).
+#[tauri::command]
+pub(crate) fn remove_folder_role(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<vault::config::Layout, String> {
+    let root = vault_root_of(&state)?;
+    vault::config::remove_folder_role(&root, &path)?;
+    Ok(vault::config::layout(&root))
+}
+
+/// Imports the `.obsidian/` settings into `.nixe/` when the vault has no `.nixe/config.json`
+/// (#441); the report says what was written. Nothing is committed.
+#[tauri::command]
+pub(crate) fn import_obsidian_settings(
+    state: State<'_, AppState>,
+) -> Result<vault::import::ImportReport, String> {
+    Ok(vault::import::import_obsidian(&vault_root_of(&state)?))
+}
+
+/// Saves pasted bytes as `name` in the attachment folder of `note`; returns the vault-relative path.
+#[tauri::command]
+pub(crate) fn save_attachment(
+    state: State<'_, AppState>,
+    note: String,
+    name: String,
+    bytes: Vec<u8>,
+) -> Result<String, String> {
+    attachments::save_bytes(&vault_root_of(&state)?, Path::new(&note), &name, &bytes)
+}
+
+/// Brings a dropped file into the vault (copied into the attachment folder of `note` unless it
+/// already lies in the vault); returns the vault-relative path.
+#[tauri::command]
+pub(crate) fn import_attachment(
+    state: State<'_, AppState>,
+    note: String,
+    source: String,
+) -> Result<String, String> {
+    attachments::import_file(
+        &vault_root_of(&state)?,
+        Path::new(&note),
+        Path::new(&source),
+    )
+}
+
+/// How links to notes are written, from `.obsidian/app.json` of the vault.
+#[tauri::command]
+pub(crate) fn link_format(state: State<'_, AppState>) -> Result<vault::relink::LinkFormat, String> {
+    Ok(vault::relink::link_format(&vault_root_of(&state)?))
+}

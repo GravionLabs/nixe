@@ -1,0 +1,178 @@
+appearance_dir
+capture_app::capture_apply
+capture_app::capture_hide
+capture_app::capture_link_title
+capture_app::capture_note_names
+capture_app::capture_save
+capture_app::capture_save_link
+conflict_pair
+create_dir
+create_file
+credentials::git_token_delete
+credentials::git_token_set
+credentials::git_token_status
+daily_notes_config
+desktop links::collections::collection_contents
+desktop links::collections::dissolve_collection
+desktop links::collections::link_colors
+desktop links::collections::set_link_color
+desktop links::manage::link_target
+desktop links::manage::move_link_archive
+desktop links::manage::trash_link_archive
+desktop links::render::clip_link
+desktop print_export_pdf
+desktop scripts::script_run
+desktop scripts::script_stop
+desktop scripts::script_trust
+desktop scripts::scripts_list
+desktop scripts::trigger::script_trigger_offered
+desktop scripts::trigger::script_trigger_run_offered
+desktop terminal::terminal_attach
+desktop terminal::terminal_close
+desktop terminal::terminal_open
+desktop terminal::terminal_preset_check
+desktop terminal::terminal_resize
+desktop terminal::terminal_write
+download_epub
+export_site
+extract_preview
+extract_text
+find_vault_root
+find_wiki_root
+finish_export
+git_changes_between
+git_deleted_notes
+git_discard_note
+git_gitignore_add
+git_gitignore_dismiss
+git_gitignore_missing
+git_note_history
+git_note_version
+git_recent_notes
+git_restore_note
+git_rev_at
+git_review_branches
+git_review_changes
+git_review_finish
+git_review_hunks
+git_review_state_load
+git_review_state_save
+git_vault_commit
+git_vault_log
+git_vault_status
+git_vault_sync
+gitclone::git_clone_cancel
+gitclone::git_clone_vault
+gitprovider::git_provider_available
+gitprovider::git_provider_cancel
+gitprovider::git_provider_login
+gitprovider::git_set_hosts
+gitsync::git_clone
+gitsync::git_commit
+gitsync::git_pull_rebase
+gitsync::git_push
+gitsync::git_spike_edit
+highlight_add
+highlight_get
+highlight_list
+highlight_remove
+highlight_set_comment
+import_attachment
+import_obsidian_settings
+index::commands::backlinks
+index::commands::base_query
+index::commands::base_views
+index::commands::check_dead_links
+index::commands::index_start
+index::commands::index_status
+index::commands::link_reader_notes
+index::commands::note_meta
+index::commands::notes
+index::commands::notes_by_property
+index::commands::related_notes
+index::commands::search_notes
+index::commands::search_workspace
+index::commands::tags
+index::commands::unlinked_mentions
+index::commands::vault_health
+index::commands::workspace_index
+index::commands::workspace_notes
+is_dir
+is_file
+is_utf8_file
+last_vault_operation
+link_format
+link_mention
+links::cards::open_link_archive
+list_dir
+list_folders
+list_vault_files
+locations_choose_onedrive
+locations_list
+locations_remove
+locations_set
+logging::log_command_error
+logging::log_path
+logging::log_read
+logging::log_set_level
+logging::log_write
+merge_note
+merge_preview
+new_note_location
+notes::notes_list
+notes::notes_read
+notes::notes_write
+notes::spike_external_path
+notes::spike_external_read
+notes::spike_external_write
+obsidian_settings
+path_exists
+read_app_bookmarks
+read_app_settings
+read_appearance
+read_bundled_data_uri
+read_data_uri
+read_epub
+read_epub_position
+read_folds
+read_pdf
+read_pdf_position
+read_text_file
+read_vault_bookmarks
+read_vault_workspace
+relink_preview
+remove_folder_role
+rename_path
+replace_apply
+replace_preview
+replace_text_file
+report_export_note
+resolve_conflict
+save_attachment
+set_folder_role
+set_menu_shortcuts
+take_pending_export
+take_pending_file
+template_folder
+trash_path
+undo_vault_operation
+vault_layout
+watch_file
+watch_roots
+workspace_add_root
+workspace_delete
+workspace_list
+workspace_load
+workspace_rename_root
+workspace_resolve_links
+workspace_save
+workspace_variable_choices
+write_app_bookmarks
+write_app_settings
+write_epub_position
+write_export_file
+write_folds
+write_pdf_position
+write_text_file
+write_vault_bookmarks
+write_vault_workspace
