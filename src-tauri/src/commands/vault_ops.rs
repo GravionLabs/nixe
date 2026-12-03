@@ -71,6 +71,8 @@ pub(crate) fn extract_preview(
 
 /// Moves a selection or a section of `source` into the note `target` (created when missing) and
 /// leaves a link or an embed. One batch for the watcher. Returns the notes that changed.
+// One argument per field of the frontend call: the names are the IPC contract.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub(crate) fn extract_text(
     state: State<'_, AppState>,

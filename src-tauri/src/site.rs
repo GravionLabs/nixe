@@ -706,8 +706,8 @@ fn markdown_dest(
     if dest.starts_with("//") {
         return Some(dest.to_string());
     }
-    if dest.starts_with('#') {
-        return Some(format!("#{}", slug(&decode(&dest[1..]))));
+    if let Some(fragment) = dest.strip_prefix('#') {
+        return Some(format!("#{}", slug(&decode(fragment))));
     }
     let (path, fragment) = match dest.split_once('#') {
         Some((p, f)) => (p, Some(f)),
@@ -715,7 +715,7 @@ fn markdown_dest(
     };
     let path = decode(path.split('?').next().unwrap_or(path));
     let target = join_vault(vault, &path)?;
-    if !ctx.all.iter().any(|f| *f == target) {
+    if !ctx.all.contains(&target) {
         return None;
     }
     match ctx.dest(Some(target.clone())) {

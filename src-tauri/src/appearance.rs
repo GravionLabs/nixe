@@ -85,7 +85,7 @@ pub fn read_css(dir: &Path, kind: &str) -> Result<Vec<CssFile>, String> {
             css,
         });
     }
-    files.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    files.sort_by_key(|f| f.name.to_lowercase());
     Ok(files)
 }
 

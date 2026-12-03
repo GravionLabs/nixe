@@ -66,15 +66,13 @@ impl Git2Backend {
 
         let (mut ahead, mut behind) = (0, 0);
         if let (Some(head), Some(name)) = (&head, &branch) {
-            if let (Some(local), Ok(upstream)) = (
+            if let (Some(local), Ok(Some(upstream))) = (
                 head.target(),
                 repo.find_branch(name, git2::BranchType::Local)
                     .and_then(|b| b.upstream())
                     .map(|u| u.get().target()),
             ) {
-                if let Some(upstream) = upstream {
-                    (ahead, behind) = repo.graph_ahead_behind(local, upstream).map_err(e)?;
-                }
+                (ahead, behind) = repo.graph_ahead_behind(local, upstream).map_err(e)?;
             }
         }
         let has_remote = repo.remotes().map(|r| !r.is_empty()).unwrap_or(false);

@@ -278,13 +278,13 @@ pub fn run(app_data: &Path) -> Result<(), CliError> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Os {
     Linux,
-    MacOs,
+    Mac,
     Windows,
 }
 
 impl Os {
     pub const CURRENT: Os = if cfg!(target_os = "macos") {
-        Os::MacOs
+        Os::Mac
     } else if cfg!(windows) {
         Os::Windows
     } else {
@@ -381,21 +381,21 @@ pub fn targets(os: Os, home: &Path, data: &Path) -> Vec<Target> {
                     )),
                 }
             }
-            Os::Linux | Os::MacOs => {
+            Os::Linux | Os::Mac => {
                 let (profile, hosts) = match (os, browser) {
-                    (Os::MacOs, Browser::Chrome) => (
+                    (Os::Mac, Browser::Chrome) => (
                         "Library/Application Support/Google/Chrome",
                         "NativeMessagingHosts",
                     ),
-                    (Os::MacOs, Browser::Edge) => (
+                    (Os::Mac, Browser::Edge) => (
                         "Library/Application Support/Microsoft Edge",
                         "NativeMessagingHosts",
                     ),
-                    (Os::MacOs, Browser::Brave) => (
+                    (Os::Mac, Browser::Brave) => (
                         "Library/Application Support/BraveSoftware/Brave-Browser",
                         "NativeMessagingHosts",
                     ),
-                    (Os::MacOs, Browser::Firefox) => (
+                    (Os::Mac, Browser::Firefox) => (
                         "Library/Application Support/Mozilla",
                         "NativeMessagingHosts",
                     ),
@@ -779,11 +779,11 @@ mod tests {
             Path::new("/home/u/.mozilla/native-messaging-hosts/app.gravionlabs.nixe.json")
         );
         assert_eq!(
-            file(Os::MacOs, Browser::Edge).file,
+            file(Os::Mac, Browser::Edge).file,
             Path::new("/home/u/Library/Application Support/Microsoft Edge/NativeMessagingHosts/app.gravionlabs.nixe.json")
         );
         assert_eq!(
-            file(Os::MacOs, Browser::Brave).file,
+            file(Os::Mac, Browser::Brave).file,
             Path::new("/home/u/Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/app.gravionlabs.nixe.json")
         );
         let w = file(Os::Windows, Browser::Brave);
