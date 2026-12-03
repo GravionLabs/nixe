@@ -39,10 +39,18 @@ export class VaultOpsService {
     return vault;
   }
 
+  /**
+   * Makes sure `folder` exists before a file goes into it. The vault root exists, and the backend
+   * refuses it ("outside the vault"), so it is left alone (#899).
+   */
+  private async ensureFolder(folder: string): Promise<void> {
+    if (folder !== this.workspace.vaultRoot()) await backend.createDir(folder);
+  }
+
   /** `Untitled.md` (numbered if taken) in `dir`; opens it when `open` is set. Returns its path. */
   async createNote(dir?: string, options: { open?: boolean } = {}): Promise<string> {
     const folder = dir ?? (await this.newNoteFolder());
-    await backend.createDir(folder);
+    await this.ensureFolder(folder);
     const name = uniqueName(await this.names(folder), "Untitled", ".md");
     const path = joinPath(folder, name);
     await backend.createFile(path);
@@ -57,7 +65,7 @@ export class VaultOpsService {
    */
   async createBase(dir?: string): Promise<string> {
     const folder = dir ?? (await this.newNoteFolder());
-    await backend.createDir(folder);
+    await this.ensureFolder(folder);
     const path = joinPath(folder, uniqueName(await this.names(folder), "Untitled", ".base"));
     await backend.createFile(path);
     await backend.replaceTextFile(path, "", NEW_BASE);
@@ -71,7 +79,7 @@ export class VaultOpsService {
     const note = noteFromLinkTarget(target);
     if (!vault || !note) return null;
     const folder = note.folder ? joinPath(vault, note.folder) : await this.newNoteFolder();
-    await backend.createDir(folder);
+    await this.ensureFolder(folder);
     const path = joinPath(folder, note.name);
     await backend.createFile(path);
     await this.changed();
