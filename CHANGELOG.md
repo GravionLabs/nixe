@@ -13,6 +13,10 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - A click on a link to a heading of the same note does nothing in live preview (#881) (#883)
 
 
+### Documentation
+- Update CHANGELOG.md for v1.23.0 [skip ci]
+
+
 ### Features
 - **start**: Start page with the app icon, action cards and the date of today (#882) (#884)
 
