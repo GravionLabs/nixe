@@ -5,6 +5,31 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.23.2] — 2026-12-03
+
+### Bug Fixes
+- Windows build fails to bundle MSI with a pre-release version (#124) (#893)
+- **vault**: New base in the vault root fails with "outside the vault" (#899) (#900)
+- **ci**: Issues runs on pull_request instead of pull_request_target (#906)
+
+
+### Refactoring
+- Split git.rs into a module directory by topic (#748) (#901)
+- Move the Tauri commands of lib.rs into modules by topic (#895) (#902)
+- Hand the commands, shortcuts and window state of app.component.ts to services (#896) (#903)
+- Split core/file/backend.ts by topic behind the same exports (#897) (#904)
+
+
+### Reverts
+- Move the Tauri commands of lib.rs into modules by topic (#895) (#902)
+
+
+## [1.23.1] — 2026-12-03
+
+### Documentation
+- Update CHANGELOG.md for v1.23.1 [skip ci]
+
+
 ## [1.23.0] — 2026-12-03
 
 ### Bug Fixes
