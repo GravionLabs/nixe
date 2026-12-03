@@ -1,0 +1,191 @@
+// @vitest-environment jsdom
+import "@angular/compiler";
+import { TestBed } from "@angular/core/testing";
+import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { HxUpdateService } from "@gravionlabs/helix-desktop/tauri";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { LinkActionsService } from "../../features/links/link-actions.service";
+import { LinksViewService } from "../../features/links/links-view.service";
+import { BookmarksService } from "../bookmarks/bookmarks.service";
+import { ComposerService } from "../composer/composer.service";
+import { DailyService } from "../daily/daily.service";
+import { EditorService } from "../editor/editor.service";
+import { DocumentService } from "../file/document.service";
+import { CloneService } from "../git/clone.service";
+import { GitService } from "../git/git.service";
+import { NewLinkService } from "../links/new-link.service";
+import { LogActionsService } from "../log/log-actions.service";
+import { AppActionsService } from "../shell/app-actions.service";
+import { PanelStateService } from "../shell/panel-state.service";
+import { ShellService } from "../shell/shell.service";
+import { SettingsPageService } from "../settings/settings-page.service";
+import { SettingsService } from "../settings/settings.service";
+import { TabsService } from "../tabs/tabs.service";
+import { VaultOpsService } from "../workspace/vault-ops.service";
+import { VaultUndoService } from "../workspace/vault-undo.service";
+import { WorkspaceService } from "../workspace/workspace.service";
+import { WorkspacesService } from "../workspace/workspaces.service";
+import { AppCommandsService } from "./app-commands.service";
+import { CommandRegistry, type Command } from "./command-registry";
+import { fileCommands } from "./file.commands";
+import { gitCommands } from "./git.commands";
+import { noteCommands } from "./note.commands";
+import { PaletteService } from "./palette.service";
+import { viewCommands } from "./view.commands";
+import { windowCommands } from "./window.commands";
+
+const STUBBED = [
+  LinkActionsService,
+  LinksViewService,
+  BookmarksService,
+  ComposerService,
+  DailyService,
+  EditorService,
+  DocumentService,
+  CloneService,
+  GitService,
+  NewLinkService,
+  LogActionsService,
+  AppActionsService,
+  PanelStateService,
+  ShellService,
+  SettingsPageService,
+  SettingsService,
+  TabsService,
+  VaultOpsService,
+  VaultUndoService,
+  WorkspaceService,
+  WorkspacesService,
+  HxUpdateService,
+  PaletteService,
+];
+
+describe("the commands of the app by topic", () => {
+  beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
+
+  beforeEach(() => {
+    TestBed.resetTestingModule();
+    // The commands only capture the services; none of them runs here.
+    TestBed.configureTestingModule({
+      providers: STUBBED.map((token) => ({ provide: token, useValue: {} })),
+    });
+  });
+
+  const ids = (topic: () => Command[]): string[] =>
+    TestBed.runInInjectionContext(topic).map((c) => c.id);
+
+  it("registers the file commands", () => {
+    const found = ids(fileCommands);
+    expect(found).toEqual(
+      expect.arrayContaining([
+        "new-note",
+        "new-folder",
+        "new-base",
+        "reveal-active-note",
+        "collapse-all-folders",
+        "toggle-show-all-files",
+        "reload-file-tree",
+        "daily-note",
+        "daily-previous",
+        "daily-next",
+        "insert-template",
+        "undo-vault-operation",
+        "open-settings",
+        "open-file",
+        "open-folder",
+        "check-updates",
+        "add-folder-to-workspace",
+        "save-workspace",
+        "open-recent",
+        "clone-vault",
+        "reload",
+        "vault-health",
+        "export-html",
+        "export-site",
+        "export-pdf",
+        "print",
+      ]),
+    );
+    expect(found.filter((id) => id.startsWith("sort-file-tree-")).length).toBeGreaterThan(0);
+  });
+
+  it("registers the note commands", () => {
+    expect(ids(noteCommands)).toEqual([
+      "quick-switcher",
+      "bookmark-note",
+      "bookmark-heading",
+      "bookmark-search",
+      "show-bookmarks",
+      "show-bases",
+      "show-links",
+      "extract-selection",
+      "extract-heading",
+      "merge-into",
+      "fold",
+      "unfold",
+      "fold-all",
+      "unfold-all",
+      "find",
+      "back",
+      "forward",
+    ]);
+  });
+
+  it("registers the window commands", () => {
+    expect(ids(windowCommands)).toEqual([
+      "command-palette",
+      "new-tab",
+      "keep-tab-open",
+      "close-tab",
+      "close-other-tabs",
+      "close-tabs-right",
+      "close-all-tabs",
+      "next-tab",
+      "previous-tab",
+      "split-right",
+      "unsplit",
+      "focus-other-pane",
+      "show-log",
+      "copy-log",
+      "reveal-log-folder",
+    ]);
+  });
+
+  it("registers the Git commands", () => {
+    expect(ids(gitCommands)).toEqual(["git-sync"]);
+  });
+
+  it("registers the view commands", () => {
+    expect(ids(viewCommands)).toEqual(
+      expect.arrayContaining([
+        "toggle-editor",
+        "toggle-reading",
+        "toggle-base-source",
+        "view-live",
+        "view-source",
+        "view-reading",
+        "toggle-backlinks",
+        "toggle-related",
+        "toggle-outline",
+        "show-properties-panel",
+        "toggle-properties",
+        "toggle-link-preview",
+        "toggle-math",
+        "cycle-theme",
+        "zoom-in",
+        "zoom-out",
+        "zoom-reset",
+      ]),
+    );
+  });
+
+  it("registers every command once, and Print before the properties toggle that shares its key", () => {
+    const registry = TestBed.inject(CommandRegistry);
+    TestBed.runInInjectionContext(() => TestBed.inject(AppCommandsService).register());
+    const all = registry.all().map((c) => c.id);
+    expect(new Set(all).size).toBe(all.length);
+    expect(all.length).toBeGreaterThanOrEqual(73);
+    expect(all.indexOf("print")).toBeLessThan(all.indexOf("toggle-properties"));
+  });
+});
