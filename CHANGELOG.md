@@ -5,11 +5,24 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.23.0] — 2026-12-03
+
+### Bug Fixes
+- **pdf**: The highlight menu closes at once after a right click in WebKit (#886) (#888)
+- **epub**: The highlight tests report a TypeError of foliate in WebKit (#885) (#887)
+- A click on a link to a heading of the same note does nothing in live preview (#881) (#883)
+
+
+### Features
+- **start**: Start page with the app icon, action cards and the date of today (#882) (#884)
+
+
 ## [1.22.0] — 2026-12-02
 
 ### Documentation
 - **epub**: Context menu for highlighting and for a highlight in a book (#824) (#876)
 - **links**: Highlight passages in the reader text of a saved link (#827) (#879)
+- Update CHANGELOG.md for v1.22.0 [skip ci]
 
 
 ### Features
