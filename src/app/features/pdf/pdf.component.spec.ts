@@ -1382,6 +1382,27 @@ describe("PdfComponent", () => {
       expect(outside.defaultPrevented).toBe(false);
     });
 
+    it("returns the focus to the viewer when the menu closes, unless it is elsewhere", async () => {
+      layout();
+      const { fixture, el } = await render(file());
+      await settle(fixture);
+      const component = fixture.componentInstance as unknown as { restoreFocus(): void };
+      const tick = () => new Promise((done) => setTimeout(done));
+      (document.activeElement as HTMLElement | null)?.blur();
+      component.restoreFocus();
+      await tick();
+      expect(document.activeElement).toBe(el.querySelector(".viewport"));
+
+      // A dialog or a field that has the focus keeps it.
+      const other = document.createElement("button");
+      document.body.append(other);
+      other.focus();
+      component.restoreFocus();
+      await tick();
+      expect(document.activeElement).toBe(other);
+      other.remove();
+    });
+
     it("opens the entries of a highlight on a click, not on a click that ends a selection", async () => {
       layout();
       store.list.mockResolvedValue([stored("a", "Woodhouse")]);
