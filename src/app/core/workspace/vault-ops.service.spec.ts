@@ -121,6 +121,18 @@ describe("VaultOpsService", () => {
     await expect(ops.createNoteForLink("  ")).resolves.toBeNull();
   });
 
+  it("creates a note, a base and a link target in the vault root, which the backend does not create (#899)", async () => {
+    // The backend refuses its own root: `create_dir` of the vault root is "outside the vault".
+    vi.spyOn(backend, "createDir").mockImplementation((dir) =>
+      dir === "/v" ? Promise.reject("outside the vault: /v") : Promise.resolve(),
+    );
+    vi.spyOn(backend, "replaceTextFile").mockResolvedValue(undefined);
+    await expect(ops.createBase()).resolves.toBe("/v/Untitled.base");
+    await expect(ops.createNote()).resolves.toBe("/v/Untitled.md");
+    await expect(ops.createNoteForLink("Idea")).resolves.toBe("/v/Idea.md");
+    expect(backend.createDir).not.toHaveBeenCalled();
+  });
+
   it("creates Untitled.base with one table view in the new-note folder (#669)", async () => {
     vi.spyOn(backend, "newNoteLocation").mockResolvedValue({ location: "folder", folder: "Inbox" });
     const replace = vi.spyOn(backend, "replaceTextFile").mockResolvedValue(undefined);
