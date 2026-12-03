@@ -162,7 +162,8 @@ test("zoom acts on the PDF, keeps the place and leaves the note zoom", async ({ 
 
   await expect(fit).toHaveAttribute("aria-pressed", "false");
   await expect.poll(async () => (await first.boundingBox())!.width).toBeLessThan(width);
-  expect(Math.abs((await place()) - before)).toBeLessThan(0.05);
+  // The place is restored after the new size is laid out, not in the same frame.
+  await expect.poll(async () => Math.abs((await place()) - before)).toBeLessThan(0.05);
   const zoomed = (await level.textContent())!.trim();
   await expect(statusLevel).toHaveText(zoomed);
 
@@ -518,7 +519,12 @@ test("a right click on a selection of a PDF and on its highlight shows the highl
   });
   await page.mouse.click(box.x, box.y, { button: "right" });
   await page.getByRole("menuitem", { name: "Highlight with comment" }).click();
-  await page.getByRole("textbox").fill("A comment");
+  // The dialog opens with an animation and a focus move: the text must be in the field when Save is pressed.
+  const comment = page.getByRole("textbox");
+  await expect(async () => {
+    await comment.fill("A comment");
+    await expect(comment).toHaveValue("A comment");
+  }).toPass();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(first.locator(".nixe-highlights > div")).toHaveCount(1);
   const [added] = await takeCalls(page, "highlight_add");
