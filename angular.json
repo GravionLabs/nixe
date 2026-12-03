@@ -47,6 +47,11 @@
             "inlineStyleLanguage": "css",
             "assets": [
               {
+                "glob": "icon.png",
+                "input": "src-tauri/icons",
+                "output": "brand"
+              },
+              {
                 "glob": "pdf.worker.min.mjs",
                 "input": "node_modules/pdfjs-dist/legacy/build",
                 "output": "pdfjs"
