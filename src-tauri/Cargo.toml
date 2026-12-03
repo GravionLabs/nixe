@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Nixe – Markdown viewer with Mermaid, Azure DevOps wiki and LaTeX support"
 authors = ["Jerome Kaufmann"]
 edition = "2021"
+rust-version = "1.100"
 
 [lib]
 # The `_lib` suffix may seem redundant but it is necessary

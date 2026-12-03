@@ -330,7 +330,7 @@ mod tests {
         let mut cfg = git2::Config::new().unwrap();
         cfg.add_file(&empty.join("config"), git2::ConfigLevel::App, true)
             .unwrap_or(());
-        repo.set_config(&mut cfg).unwrap();
+        repo.set_config(&cfg).unwrap();
         fs::write(dir.join("a.md"), "a").unwrap();
         let backend = Git2Backend { repo };
         let err = backend.commit(Some("m"), None).unwrap_err();
