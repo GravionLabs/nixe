@@ -51,6 +51,7 @@ any thread:
 | `piped.rs`  | Where piped content (`nixe -`) waits for the viewer: a private per-user cache file ([command line](../cli.md#piped-content)). |
 | `tree.rs`   | `list_dir()`: turns a directory into the sidebar's `DirEntry[]`, `.order`-aware. |
 | `bases/`    | Parses `.base` files and answers a table view from the vault index ([bases](../bases.md)). |
+| `git/`      | Git of the vault with libgit2 behind the `GitBackend` trait, one file per topic: `status.rs` (status, `.gitignore` entries), `commit.rs` (commits, author), `operation.rs` (operations, Undo, discard and restore of a note), `history.rs` (note history, deleted and recent notes, vault log), `review.rs` (review branches and their changes). `mod.rs` holds the shared types and re-exports every item, so callers write `crate::git::…`; each file keeps the tests of its code. |
 
 Continue with [tauri-commands.md](tauri-commands.md) for the full IPC surface, or
 [file-watching.md](file-watching.md) for how disk changes reach the UI.

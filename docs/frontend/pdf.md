@@ -384,5 +384,5 @@ PDF) with the system font of the same name (`useSystemFonts`), so such a page lo
   the quick switcher.
 - `src-tauri/tests/csp.rs`: the policy.
 - Highlights (#829): the specs listed in [highlights.md](../highlights.md#in-the-pdf-tab).
-- The tests of `reading.rs` (the `.nixe/pdf/` folder next to `.nixe/epub/`) and of `git.rs` (the
+- The tests of `reading.rs` (the `.nixe/pdf/` folder next to `.nixe/epub/`) and of `git/status.rs` (the
   `.gitignore` entries keep both folders in Git).
