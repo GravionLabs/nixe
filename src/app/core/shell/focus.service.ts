@@ -114,10 +114,12 @@ export class FocusService {
     return this.focusWhenReady(() => this.noteElement());
   }
 
-  /** Opens the panel when it is collapsed (on its last tab) and focuses its active tab. */
+  /** Opens the panel when it is collapsed (on its last view) and focuses the active item of its rail. */
   focusPanel(): Promise<boolean> {
     if (!this.settings.panelOpen()) this.settings.showPanelTab(this.settings.panelTab());
-    return this.focusWhenReady(() => firstOf(".panel-tabs button.active", ".panel-tabs button"));
+    return this.focusWhenReady(() =>
+      firstOf(".panel-rail .hx-activity-bar-active", ".panel-rail button"),
+    );
   }
 
   /** Escape in the sidebar or the panel: the focus goes back to the note. True when it was handled. */

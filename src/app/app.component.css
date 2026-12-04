@@ -43,26 +43,21 @@ main {
   box-shadow: var(--h-overlay-popover-shadow);
 }
 
-.panel-tabs {
+.panel-content {
   display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* The right rail: one view of the panel at a time. */
+.panel-rail {
   flex: none;
-  height: 34px;
-  --h-button-sm-padding-x: var(--h-space-1);
-  border-bottom: 1px solid var(--h-content-border-color);
-}
-
-/* The tabs share the width of the panel; a longer name gets more of it. */
-.panel-tabs > * {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.panel-tabs > .active {
-  font-weight: 600;
+  border-inline-start: 1px solid var(--h-content-border-color);
 }
 
 .panel-body {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   overflow-y: auto;
 }

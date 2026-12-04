@@ -66,9 +66,12 @@ test.describe("properties toggle", () => {
     await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
     await expect(folded(page)).toHaveCount(0);
     await expect(page.locator(".cm-content .properties-panel")).toHaveCount(0);
+    // The right rail (#959) shows with the panel: one button per view.
     await page.getByRole("button", { name: "Toggle backlinks" }).click();
-    await page.getByRole("tab", { name: "Properties" }).click();
-    const panel = page.getByRole("tabpanel").getByRole("region", { name: "Properties" });
+    await page.locator(".panel-rail").getByRole("button", { name: "Properties" }).click();
+    const panel = page.getByRole("region", { name: "Note panel" }).getByRole("region", {
+      name: "Properties",
+    });
     await expect(panel).toBeVisible();
     await expect(panel.getByRole("textbox", { name: "Name of property title" })).toBeVisible();
   });

@@ -33,7 +33,7 @@ describe("FocusService", () => {
     document.body.innerHTML = `
       <app-sidebar><input class="filter" id="filter"><div class="row" tabindex="-1" id="first"></div><div class="row" tabindex="0" id="stop"></div></app-sidebar>
       <app-workspace><section class="pane"><div class="markdown-body" tabindex="-1" id="viewer"></div></section></app-workspace>
-      <div class="panel"><div class="panel-tabs"><button id="outline">Outline</button><button class="active" id="links">Links</button></div></div>`;
+      <div class="panel"><div class="panel-rail"><button id="outline">Outline</button><button class="hx-activity-bar-active" id="links">Links</button></div></div>`;
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
