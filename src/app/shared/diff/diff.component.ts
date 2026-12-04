@@ -82,8 +82,8 @@ export class DiffComponent {
   // The inputs are setters that feed signals, so the computed values below follow them.
   protected readonly before = signal<string | null>(null);
   protected readonly after = signal<string | null>(null);
-  protected readonly beforeLabel = signal("Before");
-  protected readonly afterLabel = signal("After");
+  protected readonly beforeLabel = signal($localize`:@@diff.before:Before`);
+  protected readonly afterLabel = signal($localize`:@@diff.after:After`);
   protected readonly view = signal<"source" | "rendered">("rendered");
 
   @Input({ required: true }) set oldText(value: string | null) {

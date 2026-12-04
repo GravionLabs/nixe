@@ -12,11 +12,12 @@ import { NoteTitleComponent } from "../../shared/panel/note-title.component";
 import { PanelSectionComponent } from "../../shared/panel/panel-section.component";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 
-const RANGES: readonly { value: RangeKind; label: string }[] = [
-  { value: "sync", label: "Last sync" },
-  { value: "yesterday", label: "Yesterday" },
-  { value: "week", label: "Last week" },
-  { value: "commit", label: "Choose a version…" },
+/** A function, not a constant: the translation is loaded after the modules are evaluated. */
+const ranges = (): readonly { value: RangeKind; label: string }[] => [
+  { value: "sync", label: $localize`:@@changes.range.sync:Last sync` },
+  { value: "yesterday", label: $localize`:@@changes.range.yesterday:Yesterday` },
+  { value: "week", label: $localize`:@@changes.range.week:Last week` },
+  { value: "commit", label: $localize`:@@changes.range.commit:Choose a version…` },
 ];
 
 /** The notes that changed between two points of the history, each with its diff (#107). */
@@ -41,7 +42,7 @@ export class ChangesComponent {
   private readonly doc = inject(DocumentService);
   private readonly workspace = inject(WorkspaceService);
 
-  protected readonly ranges = RANGES;
+  protected readonly ranges = ranges();
   protected readonly versionOptions = computed(() =>
     this.changes.versions().map((v) => ({ value: v.id, label: this.versionLabel(v) })),
   );
@@ -58,13 +59,20 @@ export class ChangesComponent {
     if (commit) void this.changes.showVersion(commit);
   }
 
+  protected openLabel(path: string): string {
+    return $localize`:@@changes.row.openLabel:Open ${this.titleOf(path)}:title:`;
+  }
+
   protected titleOf(path: string): string {
     return noteLabel(path).title;
   }
 
   private versionLabel(v: VaultCommit): string {
-    const by = v.author ? ` · ${v.author}` : "";
-    return `${versionDate(v.time)} · ${v.message || "(no message)"}${by}`;
+    const date = versionDate(v.time);
+    const message = v.message || $localize`:@@changes.version.noMessage:(no message)`;
+    return v.author
+      ? $localize`:@@changes.version.entryBy:${date}:date: · ${message}:message: · ${v.author}:author:`
+      : $localize`:@@changes.version.entry:${date}:date: · ${message}:message:`;
   }
 
   /** The row of the open note. */

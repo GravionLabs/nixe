@@ -31,6 +31,7 @@ import { rootDirOf } from "../../core/workspace/reading-root";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
 import { commandErrorMessage } from "../../core/i18n/command-error";
+import { pluralForm } from "../../core/i18n/ui-locale";
 
 const SORT_KEY = "nixe.search.sort";
 
@@ -168,11 +169,11 @@ export class SearchComponent {
     const count = hits.reduce((n, h) => n + Math.max(h.matches, 1), 0);
     // $localize does not evaluate ICU at runtime: the plural is chosen here, one message per form.
     const results =
-      count === 1
+      pluralForm(count) === "one"
         ? $localize`:@@search.summary.result.one:${count}:count: result`
         : $localize`:@@search.summary.result.other:${count}:count: results`;
     const notes =
-      hits.length === 1
+      pluralForm(hits.length) === "one"
         ? $localize`:@@search.summary.note.one:${hits.length}:count: note`
         : $localize`:@@search.summary.note.other:${hits.length}:count: notes`;
     return $localize`:@@search.summary:${results}:results: in ${notes}:notes:`;

@@ -61,8 +61,23 @@ export class GitComponent {
   private readonly compareView = inject(CompareService);
   private readonly commands = inject(CommandRegistry);
 
+  protected readonly noBranch = $localize`:@@git.branch.noBranch:no branch`;
+
   readonly failed = output<string>();
   readonly committed = output<void>();
+
+  protected readonly syncing = $localize`:@@git.syncing:Syncing…`;
+  protected readonly syncNowLabel = $localize`:@@git.syncNow:Sync now`;
+
+  protected includeLabel(path: string): string {
+    return $localize`:@@git.row.includeLabel:Include ${this.titleOf(path)}:title: in the save`;
+  }
+  protected openLabel(path: string): string {
+    return $localize`:@@git.row.openLabel:Open ${this.titleOf(path)}:title:`;
+  }
+  protected discardLabel(path: string): string {
+    return $localize`:@@git.row.discardLabel:Discard changes of ${this.titleOf(path)}:title:`;
+  }
 
   protected titleOf(path: string): string {
     return noteLabel(path).title;
@@ -72,9 +87,11 @@ export class GitComponent {
   protected saveLabel(): string {
     const status = this.git.status();
     if (this.git.selection() === "some" && status) {
-      return `Save ${this.git.selected().length} of ${status.changes.length}`;
+      return $localize`:@@git.save.some:Save ${this.git.selected().length}:selected: of ${status.changes.length}:total:`;
     }
-    return status?.hasRemote ? "Save and sync" : "Save";
+    return status?.hasRemote
+      ? $localize`:@@git.save.andSync:Save and sync`
+      : $localize`:@@git.save.button:Save`;
   }
 
   protected summary(): string {
@@ -85,9 +102,15 @@ export class GitComponent {
   protected branchTip(): string {
     const status = this.git.status();
     if (!status) return "";
-    const parts = [`Branch ${status.branch ?? "none"}`];
-    if (status.ahead) parts.push(`${status.ahead} to send`);
-    if (status.behind) parts.push(`${status.behind} to receive`);
+    const branch =
+      status.branch ??
+      $localize`:Name shown in "Branch none" when no branch is checked out@@git.branch.none:none`;
+    const parts = [$localize`:@@git.branch.tip:Branch ${branch}:branch:`];
+    if (status.ahead) parts.push($localize`:@@git.branch.toSend:${status.ahead}:count: to send`);
+    if (status.behind)
+      parts.push(
+        $localize`:Part of the branch line - number of versions of others waiting on the server@@git.branch.toReceive:${status.behind}:count: to receive`,
+      );
     return parts.join(" · ");
   }
 
@@ -96,11 +119,11 @@ export class GitComponent {
     const prompt = this.git.tokenPrompt();
     if (prompt) {
       return prompt.reason === "failed"
-        ? "GitHub rejected the access token."
-        : "GitHub needs an access token.";
+        ? $localize`:@@git.token.rejected:GitHub rejected the access token.`
+        : $localize`:@@git.token.needed:GitHub needs an access token.`;
     }
     return this.git.status()?.hasRemote && !this.git.tokenStored()
-      ? "No access token stored yet."
+      ? $localize`:@@git.token.missing:No access token stored yet.`
       : "";
   }
 
@@ -172,8 +195,8 @@ export class GitComponent {
       this.compareView.open({
         path: change.path,
         title: basename(change.path).replace(/\.(md|markdown|mdown|mkd)$/i, ""),
-        oldLabel: "Saved version",
-        newLabel: "Now",
+        oldLabel: $localize`:@@git.compare.saved:Saved version`,
+        newLabel: $localize`:@@compare.label.now:Now`,
         oldText,
         newText,
       });

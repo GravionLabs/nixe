@@ -1,6 +1,7 @@
 /** Pure helpers of the note composer (#113): extract text into a note, merge a note into another. */
 
 import type { ComposeChange } from "../file/backend";
+import { pluralForm } from "../i18n/ui-locale";
 
 /** 1-based line of the heading that holds `line`: the last ATX heading at or above it, outside code fences and frontmatter. */
 export function headingLineAt(text: string, line: number): number | null {
@@ -73,7 +74,7 @@ const VERB: Record<ComposeChange["action"], () => string> = {
 
 /** "1 link" or "n links"; two messages, as `$localize` does not evaluate ICU plurals. */
 function linkCount(n: number): string {
-  return n === 1
+  return pluralForm(n) === "one"
     ? $localize`:@@composer.change.links.one:1 link`
     : $localize`:@@composer.change.links.other:${n}:n: links`;
 }

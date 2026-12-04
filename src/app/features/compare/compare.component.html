@@ -1,13 +1,14 @@
 @if (input(); as c) {
   <header class="head">
     <h1 class="title">{{ c.title }}</h1>
-    <span class="stat" aria-label="Changed lines">
+    <span class="stat" i18n-aria-label="@@compare.changedLines" aria-label="Changed lines">
       <span class="add">+{{ stat().added }}</span>
       <span class="del">−{{ stat().removed }}</span>
     </span>
     <span class="range">{{ c.oldLabel }} → {{ c.newLabel }}</span>
     <hx-select-button
       class="modes"
+      i18n-ariaLabel="@@compare.view"
       ariaLabel="Compare view"
       size="small"
       [options]="modes"
@@ -33,5 +34,5 @@
     [mode]="compare.mode()"
   />
 } @else {
-  <app-empty-state text="Nothing to compare" />
+  <app-empty-state i18n-text="@@compare.empty" text="Nothing to compare" />
 }

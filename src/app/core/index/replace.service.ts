@@ -13,19 +13,20 @@ import { DocumentService } from "../file/document.service";
 import { SettingsService } from "../settings/settings.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { commandErrorMessage } from "../i18n/command-error";
+import { pluralForm } from "../i18n/ui-locale";
 
 /** Key of one match in the exclusion set. */
 export const matchKey = (path: string, index: number): string => `${path}\u0000${index}`;
 
 /** What the confirmation says: the number of notes and replacements. */
 export function describeReplace(notes: number, replacements: number): string {
-  // $localize does not evaluate ICU at runtime: the plural is chosen here, one message per form.
+  // $localize does not evaluate ICU at runtime: the plural form comes from pluralForm, one message per form.
   const n =
-    notes === 1
+    pluralForm(notes) === "one"
       ? $localize`:@@replace.confirm.note.one:${notes}:count: note`
       : $localize`:@@replace.confirm.note.other:${notes}:count: notes`;
   const r =
-    replacements === 1
+    pluralForm(replacements) === "one"
       ? $localize`:@@replace.confirm.replacement.one:${replacements}:count: replacement`
       : $localize`:@@replace.confirm.replacement.other:${replacements}:count: replacements`;
   return $localize`:@@replace.confirm:Replace ${r}:replacements: in ${n}:notes:?\n\nThe notes are rewritten; with Git, the open changes are committed first, so the replacement can be undone as a whole. Nothing in .obsidian/, .git/ or .trash/ is touched.`;

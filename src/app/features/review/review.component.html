@@ -1,11 +1,20 @@
-<app-panel-section title="Suggestions" [count]="review.count()" storageKey="review">
+<app-panel-section
+  i18n-title="@@review.title"
+  title="Suggestions"
+  [count]="review.count()"
+  storageKey="review"
+>
   @if (review.error(); as error) {
     <p class="status" role="alert">{{ error }}</p>
   }
   @if (review.result(); as result) {
     <p class="status" role="status">{{ result }}</p>
   }
-  <hx-list class="cards" aria-label="Suggestions waiting for review">
+  <hx-list
+    class="cards"
+    i18n-aria-label="@@review.list"
+    aria-label="Suggestions waiting for review"
+  >
     @for (branch of review.branches(); track branch.name) {
       <button
         hx-list-row
@@ -18,8 +27,11 @@
         <span class="card-body">
           <span class="who">{{ branch.author }}</span>
           <span class="meta">
-            {{ time(branch.time) }} · {{ branch.notes }}
-            {{ branch.notes === 1 ? "note" : "notes" }}
+            {{ time(branch.time) }} ·
+            <ng-container i18n="@@review.notes.count">{branch.notes, plural,
+              =1 {1 note}
+              other {{{ branch.notes }} notes}
+            }</ng-container>
           </span>
           <span class="messages">
             @for (message of branch.messages; track $index) {
@@ -29,7 +41,7 @@
         </span>
       </button>
     } @empty {
-      <app-empty-state text="No suggestions to review" />
+      <app-empty-state i18n-text="@@review.empty" text="No suggestions to review" />
     }
   </hx-list>
 </app-panel-section>

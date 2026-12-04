@@ -75,18 +75,34 @@ export class HistoryComponent implements OnDestroy {
     if (entry === null) return [];
     return [
       {
-        label: "Compare with current version",
+        label: $localize`:@@history.menu.compareCurrent:Compare with current version`,
         command: () => void this.history.compareWithCurrent(entry),
       },
-      { label: "Compare with…", command: () => this.pickFrom.set(entry) },
-      { label: "Restore this version", command: () => void this.history.reviewRestore(entry) },
-      { label: "Copy content", command: () => void this.copy(entry) },
+      {
+        label: $localize`:@@history.menu.compareWith:Compare with…`,
+        command: () => this.pickFrom.set(entry),
+      },
+      {
+        label: $localize`:@@history.restore.version:Restore this version`,
+        command: () => void this.history.reviewRestore(entry),
+      },
+      {
+        label: $localize`:@@history.copy.content:Copy content`,
+        command: () => void this.copy(entry),
+      },
     ];
   });
 
   ngOnDestroy(): void {
     clearInterval(this.tick);
   }
+
+  protected readonly pickHint = (from: TimelineEntry): string => {
+    const version = describeEntry(from).text;
+    return $localize`:@@history.pick.hint:Pick the version to compare with ${version}:version:`;
+  };
+  protected readonly trashEmpty = $localize`:@@history.trash.empty:The trash is empty`;
+  protected readonly trashNoMatch = $localize`:@@history.trash.noMatch:No deleted note matches`;
 
   protected describe = describeEntry;
   protected relative(entry: TimelineEntry): string {
@@ -108,14 +124,17 @@ export class HistoryComponent implements OnDestroy {
   }
 
   protected deletedAgo(note: DeletedNote): string {
-    return `deleted ${relativeTime(note.time, this.now())}`;
+    const ago = relativeTime(note.time, this.now());
+    return $localize`:@@history.deletedAgo:deleted ${ago}:ago:`;
   }
   protected changedAgo(note: RecentNote): string {
     return relativeTime(note.time, this.now());
   }
 
   protected time(entry: TimelineEntry): string {
-    return entry.id === null ? "now" : formatCommitTime(entry.time);
+    return entry.id === null
+      ? $localize`:Lowercase time word in a sentence, for a change that just happened@@history.day.nowLower:now`
+      : formatCommitTime(entry.time);
   }
 
   /** A click on a version opens its change, or completes a "Compare with…". */
@@ -134,7 +153,11 @@ export class HistoryComponent implements OnDestroy {
     const part = window.getSelection()?.toString() ?? "";
     const text = part !== "" ? part : await this.history.versionText(entry);
     await navigator.clipboard.writeText(text);
-    this.history.notice.set(part !== "" ? "Copied the selection" : "Copied the version");
+    this.history.notice.set(
+      part !== ""
+        ? $localize`:@@history.copied.selection:Copied the selection`
+        : $localize`:@@history.copied.version:Copied the version`,
+    );
   }
 
   /** Older entries load when the list is scrolled near its end. */

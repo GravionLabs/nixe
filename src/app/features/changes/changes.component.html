@@ -1,6 +1,6 @@
-<app-panel-section title="Changes since" storageKey="changes-since">
+<app-panel-section i18n-title="@@changes.title" title="Changes since" storageKey="changes-since">
   <div class="pickers">
-    <hx-field label="Range">
+    <hx-field i18n-label="@@changes.range.label" label="Range">
       <hx-select
         class="range"
         size="small"
@@ -11,12 +11,14 @@
       />
     </hx-field>
     @if (changes.kind() === "commit") {
-      <hx-field label="Version">
+      <hx-field i18n-label="@@changes.version.label" label="Version">
         <hx-select
           class="version"
           size="small"
           fluid
+          i18n-placeholder="@@changes.version.placeholder"
           placeholder="Pick a version"
+          i18n-emptyMessage="@@changes.version.empty"
           emptyMessage="No versions"
           [filter]="versionOptions().length >= 10"
           [options]="versionOptions()"
@@ -34,9 +36,9 @@
     <p class="status">{{ message }}</p>
   }
   @if (changes.loading()) {
-    <p class="status">Loading…</p>
+    <p class="status" i18n="@@common.loading">Loading…</p>
   }
-  <hx-list aria-label="Changed notes">
+  <hx-list i18n-aria-label="@@changes.list" aria-label="Changed notes">
     @for (change of changes.changes(); track change.path) {
       <app-note-row>
         <button
@@ -58,7 +60,8 @@
             severity="secondary"
             size="small"
             iconOnly
-            [attr.aria-label]="'Open ' + titleOf(change.path)"
+            [attr.aria-label]="openLabel(change.path)"
+            i18n-hx-tooltip="@@git.row.open"
             hx-tooltip="Open"
             (click)="open(change)"
           >

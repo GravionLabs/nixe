@@ -1,11 +1,11 @@
 <header>
-  <span>Sync</span>
+  <span i18n="@@git.header">Sync</span>
 </header>
 
 @if (git.status(); as status) {
   <div class="summary">
     <p class="state" role="status">{{ summary() }}</p>
-    <p class="branch" [title]="branchTip()">{{ status.branch ?? "no branch" }}</p>
+    <p class="branch" [title]="branchTip()">{{ status.branch ?? noBranch }}</p>
     <button
       hx-button
       type="button"
@@ -16,7 +16,7 @@
       [loading]="git.syncState().phase === 'syncing'"
       (click)="syncNow()"
     >
-      {{ git.syncState().phase === "syncing" ? "Syncing…" : "Sync now" }}
+      {{ git.syncState().phase === "syncing" ? syncing : syncNowLabel }}
     </button>
     @if (tokenNotice(); as notice) {
       <p class="status token-notice" role="alert">
@@ -29,7 +29,7 @@
           size="small"
           (click)="openSyncSettings()"
         >
-          Open sync settings
+          <ng-container i18n="@@git.openSyncSettings">Open sync settings</ng-container>
         </button>
       </p>
     }
@@ -38,7 +38,7 @@
         <p class="status" role="alert">{{ sync.message }}</p>
         @if (sync.detail) {
           <details class="detail-box">
-            <summary>Details</summary>
+            <summary i18n="@@git.syncDetails">Details</summary>
             <pre>{{ sync.detail }}</pre>
           </details>
         }
@@ -48,7 +48,7 @@
 
   @if (git.missingIgnores().length > 0) {
     <div class="ignore-hint" role="note">
-      <p>
+      <p i18n="Lists the missing .gitignore entries (file names)@@git.ignore.hint">
         The .gitignore of this vault does not cover {{ git.missingIgnores().join(", ") }}. These
         could end up in a save.
       </p>
@@ -60,7 +60,7 @@
         size="small"
         (click)="addIgnores()"
       >
-        Add to .gitignore
+        <ng-container i18n="@@git.ignore.add">Add to .gitignore</ng-container>
       </button>
       <button
         hx-button
@@ -70,17 +70,23 @@
         size="small"
         (click)="dismissIgnoreHint()"
       >
-        Dismiss
+        <ng-container i18n="@@git.ignore.dismiss">Dismiss</ng-container>
       </button>
     </div>
   }
 
-  <app-panel-section title="Changes" [count]="status.changes.length" storageKey="git-changes">
+  <app-panel-section
+    i18n-title="@@git.changes.title"
+    title="Changes"
+    [count]="status.changes.length"
+    storageKey="git-changes"
+  >
     @if (status.changes.length > 0) {
       <span panelActions class="check">
         <input
           hx-checkbox
           type="checkbox"
+          i18n-aria-label="@@git.changes.includeAll"
           aria-label="Include all changes in the save"
           [checked]="git.selection() === 'all'"
           [indeterminate]="git.selection() === 'some'"
@@ -89,14 +95,14 @@
       </span>
     }
     @if (status.changes.length > 0) {
-      <hx-list aria-label="Unsaved changes">
+      <hx-list i18n-aria-label="@@git.changes.list" aria-label="Unsaved changes">
         @for (change of status.changes; track change.path) {
           <app-note-row>
             <span rowStart class="check">
               <input
                 hx-checkbox
                 type="checkbox"
-                [attr.aria-label]="'Include ' + titleOf(change.path) + ' in the save'"
+                [attr.aria-label]="includeLabel(change.path)"
                 [checked]="git.isChecked(change.path)"
                 (change)="git.toggle(change.path)"
               />
@@ -120,7 +126,8 @@
                 severity="secondary"
                 size="small"
                 iconOnly
-                [attr.aria-label]="'Open ' + titleOf(change.path)"
+                [attr.aria-label]="openLabel(change.path)"
+                i18n-hx-tooltip="@@git.row.open"
                 hx-tooltip="Open"
                 (click)="open(change.path)"
               >
@@ -136,7 +143,8 @@
               severity="danger"
               size="small"
               iconOnly
-              [attr.aria-label]="'Discard changes of ' + titleOf(change.path)"
+              [attr.aria-label]="discardLabel(change.path)"
+              i18n-hx-tooltip="@@git.row.discard"
               hx-tooltip="Discard changes"
               (click)="discard(change)"
             >
@@ -146,13 +154,21 @@
         }
       </hx-list>
     } @else {
-      <app-empty-state text="Everything is saved" />
+      <app-empty-state i18n-text="@@git.changes.empty" text="Everything is saved" />
     }
   </app-panel-section>
 
   <form (submit)="save($event, message.value)">
-    <hx-field label="What did you change?">
-      <input #message hx-input type="text" size="small" fluid placeholder="Optional" />
+    <hx-field i18n-label="@@git.save.label" label="What did you change?">
+      <input
+        #message
+        hx-input
+        type="text"
+        size="small"
+        fluid
+        i18n-placeholder="@@git.save.placeholder"
+        placeholder="Optional"
+      />
     </hx-field>
     <button
       hx-button
@@ -177,6 +193,8 @@
   <app-changes />
 } @else {
   <app-empty-state
+    i18n-text="@@git.notConnected.text"
+    i18n-action="@@git.notConnected.action"
     text="This vault is not connected to Git yet"
     action="Set up"
     (activated)="setUp()"
