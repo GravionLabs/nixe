@@ -8,6 +8,7 @@ pub mod cards;
 #[cfg(desktop)]
 pub mod collections;
 pub mod dead;
+pub mod export;
 #[cfg(desktop)]
 pub mod fetch;
 #[cfg(desktop)]

@@ -107,6 +107,14 @@ It needs no index.
 Exit `1` for an address that is not `http(s)`, a page that cannot be fetched or a folder outside
 the vault; `2` for wrong arguments.
 
+## Export links as a bookmark file
+
+`nixe export-links [--out <file>] [--folder <collection>] [--vault <dir>]` writes the `type: link`
+notes of the links folder as Netscape bookmark HTML, which Chrome, Edge, Brave and Firefox import
+([links.md](links.md), section Export). Without `--out` it writes to stdout. `--folder` limits
+the file to one collection and its sub collections. The last line on stderr says how many links and
+folders were written and how many notes were left out because they have no `http(s)` `url`.
+
 ## Import bookmarks, Pocket, Raindrop, Linkwarden, Wallabag and Omnivore exports
 
 `nixe import-links <file> [--folder <dir>] [--fetch] [--json] [--vault <dir>]` turns an export

@@ -1025,3 +1025,52 @@ mod import_links {
         ));
     }
 }
+
+#[cfg(desktop)]
+mod export_links {
+    use super::*;
+
+    fn note(url: &str, title: &str) -> String {
+        format!("---\ntype: link\nurl: {url}\ntitle: {title}\nsaved: 2026-11-20T09:30:00Z\n---\n")
+    }
+
+    fn vault_with_links(name: &str) -> TestDir {
+        let root = scratch(name);
+        for (path, url, title) in [
+            ("Links/Recipes/Soup.md", "https://soup.test/", "Soup & Stew"),
+            ("Links/Other/Tool.md", "https://tool.test/", "Tool"),
+        ] {
+            std::fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
+            std::fs::write(root.join(path), note(url, title)).unwrap();
+        }
+        root
+    }
+
+    #[test]
+    fn writes_the_bookmark_file_to_stdout_or_to_out() {
+        let root = vault_with_links("export-links");
+        let html = write_cmd("export-links", &root, &["export-links"], "").unwrap();
+        assert!(html.starts_with("<!DOCTYPE NETSCAPE-Bookmark-file-1>"));
+        assert!(html.contains("<H3>Recipes</H3>") && html.contains("Soup &amp; Stew"));
+        assert!(html.contains("tool.test"));
+        let shown = write_cmd(
+            "export-links",
+            &root,
+            &["export-links", "--out", "out.html", "--folder", "Recipes"],
+            "",
+        )
+        .unwrap();
+        assert_eq!(shown, "");
+        let file = std::fs::read_to_string(root.join("out.html")).unwrap();
+        assert!(file.contains("soup.test") && !file.contains("tool.test"));
+    }
+
+    #[test]
+    fn refuses_arguments() {
+        let root = vault_with_links("export-links-bad");
+        assert!(matches!(
+            write_cmd("export-links-bad", &root, &["export-links", "x"], ""),
+            Err(CliError::Usage(_))
+        ));
+    }
+}

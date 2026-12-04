@@ -441,3 +441,20 @@ Article.md` (read, with an archive) and `Unread Page.md` (unread, no archive).
 `nixe import-links <file>` creates link notes from a browser bookmark export, a Pocket export, a Raindrop CSV, a Linkwarden JSON backup, a Wallabag JSON export or an Omnivore ZIP export
 (see [cli.md](cli.md)). Folders become subfolders, dates `saved`, tags tags; a Wallabag entry brings its extracted text as the reader text and its star as `pinned: true`; an Omnivore entry brings its reader text and the notes of its highlights file; the code is in
 `src-tauri/src/links/import/` and the test files in `fixtures/import/`.
+
+## Export
+
+`nixe export-links` (see [cli.md](cli.md)) writes the link notes as a Netscape bookmark HTML file
+(`<!DOCTYPE NETSCAPE-Bookmark-file-1>`, UTF-8), the reverse of the import. Chrome imports it under
+Settings → Import bookmarks and settings → Bookmarks HTML file; Firefox reads the tags too.
+
+- The links folder is one top folder named after the vault; each collection is a folder
+  (`<DT><H3>`), nested as in the vault, empty ones left out. With `--folder <collection>` only that
+  collection and its sub collections are written, in their place below the top folder.
+- A link is `<DT><A HREF ADD_DATE TAGS>title</A>`, with `<DD>description` when there is one;
+  `ADD_DATE` is `saved` in epoch seconds. Text and attributes are HTML-escaped.
+- The notes come from the index, newest `saved` first (without a date last). A note without an
+  `http(s)` `url` is left out and counted. Status, pin and reader text have no place in the format
+  and are not exported.
+- The code is `src-tauri/src/links/export.rs`; its tests parse the file again with
+  `links::import::parse`.
