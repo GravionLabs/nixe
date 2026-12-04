@@ -48,7 +48,7 @@ The reader text of the page as Markdown.
 | `image` | no | the URL of the preview image |
 | `favicon` | no | the `http` or `https` URL of the icon of the site: the page's `<link rel="icon">`, else its `apple-touch-icon`, made absolute at clip time; left out when the page declares none |
 | `site` | no | the name or host of the site |
-| `archive` | no | a list of archive files next to the note, relative to its folder (`.archive/<note stem>.html`); only when `links.archive` asked for them and the file was written |
+| `archive` | no | a list of archive files next to the note, relative to its folder (`.archive/<note stem>.html`; `.pdf` or `.file.<ext>` for a [link to a PDF or an image](#a-link-to-a-pdf-or-an-image)); only when `links.archive` asked for them (or the file is the page) and the file was written |
 
 An optional key that is empty is left out, not written empty.
 
@@ -146,6 +146,20 @@ never fails the clip: the note is saved without `archive` and the clip prints a 
 Before the first file of a folder is written, `<folder>/.archive/` is appended to the `.gitignore`
 of the vault when Git does not ignore it yet (`git::gitignore_ensure`; the file is appended to,
 never rewritten, under the `# Nixe` comment of [vault-git.md](vault-git.md)).
+
+### A link to a PDF or an image
+
+An answer with `Content-Type` `application/pdf` or `image/*` (png, jpeg, gif, webp, svg+xml) is
+the page itself, so the clip stores it unchanged, also without `links.archive`:
+`.archive/<note stem>.pdf` or `.archive/<note stem>.file.<ext>` (`jpeg` becomes `jpg`). The `.file.`
+keeps an image apart from the screenshot (`<stem>.png`). The file has its own limit
+`MAX_FILE_BYTES` (25 MiB, `links/fetch.rs`); a larger one is not stored and gives a note without
+`archive` and a warning. The note is named after the file name of the URL (without extension,
+percent-decoded), has `site` the host, an empty `## Archive` and the file in `archive`; no reader
+text is made (the PDF tab can open the PDF). The `.gitignore` gets the `.archive/` entry as for
+the other copies. The card shows an image as its cover with the badge **Image**, a PDF with the
+badge **PDF**. An older Nixe shows no badge for the `.file.<ext>` names and its `open_link_archive`
+refuses them.
 
 ### Screenshot and PDF (desktop app)
 
@@ -262,16 +276,16 @@ The cards have one width and fill the row with as many as fit. A card shows, fro
 
 | Part | Content |
 |---|---|
-| Cover | the `image`; without one, or when it cannot be loaded, the screenshot of the [archive](#screenshot-and-pdf-desktop-app); else a neutral surface |
+| Cover | the `image`; without one, or when it cannot be loaded, the screenshot of the [archive](#screenshot-and-pdf-desktop-app) or the image file of a [link to an image](#a-link-to-a-pdf-or-an-image); else a neutral surface |
 | Icon | centered on the cover: the `favicon`, for a note without that key `https://<host>/favicon.ico`; a link icon when it cannot be loaded. The webview caches it like the cover images, and an address that failed is not asked for again while the app runs |
-| Badges | lower right corner of the cover, one per format the note has: **Reader** (text under `## Archive`), **HTML**, **Screenshot**, **PDF** |
+| Badges | lower right corner of the cover, one per format the note has: **Reader** (text under `## Archive`), **HTML**, **Screenshot**, **PDF**, **Image** (a [link to an image](#a-link-to-a-pdf-or-an-image)) |
 | Title | at most two lines, in the link color; an unread link has a dot and a bold title; a pinned link has a pin before it; beside it the [**…** menu](#actions-on-a-link) |
 | Below | the host of the `url` with a link icon, and the tags |
 | Footer | the collection with its [color](#collection-colors) and the `saved` date in the date format of the app |
 
 - **Reader** opens the note at `## Archive`. The other badges open the file with the application of
-  the system (command `open_link_archive`), which accepts only `.archive/<name>.html`, `.png` or
-  `.pdf` next to the note and inside the vault; a file that is missing on this device is reported.
+  the system (command `open_link_archive`), which accepts only `.archive/<name>.html`, `.png`, `.pdf`, `.jpg`,
+  `.jpeg`, `.gif`, `.webp` or `.svg` next to the note and inside the vault; a file that is missing on this device is reported.
 - Which notes have reader text comes from the index (command `link_reader_notes`).
 
 ### Pinned page

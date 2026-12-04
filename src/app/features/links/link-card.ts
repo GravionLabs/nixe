@@ -2,7 +2,7 @@
 import { displayDate } from "../../core/date";
 import type { LinkItem } from "./link-list";
 
-export type ArchiveFormat = "reader" | "html" | "screenshot" | "pdf";
+export type ArchiveFormat = "reader" | "html" | "screenshot" | "pdf" | "image";
 
 /** An archive format a link note has, as a badge on the cover of its card. */
 export interface ArchiveBadge {
@@ -18,19 +18,36 @@ const FILES = [
   { format: "pdf", label: "PDF", extension: "pdf" },
 ] as const;
 
+/** An image that is the page itself (`.archive/<stem>.file.<ext>`). */
+const IMAGE_FILE = /^\.archive\/[^/\\]+\.file\.(png|jpe?g|gif|webp|svg)$/;
+
 /** The archive file with this extension; a name that leaves `.archive/` is not one. */
 function archiveFile(names: readonly string[], extension: string): string | null {
   const pattern = new RegExp(`^\\.archive/[^/\\\\]+\\.${extension}$`);
-  return names.find((name) => pattern.test(name)) ?? null;
+  // `<stem>.file.png` is an image that was the page, not a screenshot.
+  return names.find((name) => pattern.test(name) && !IMAGE_FILE.test(name)) ?? null;
 }
 
-/** The badges in their fixed order: reader text, HTML, screenshot, PDF. */
+/** The badges in their fixed order: reader text, HTML, screenshot, PDF, image. */
 export function archiveBadges(link: LinkItem, hasReaderText: boolean): ArchiveBadge[] {
   const files = FILES.flatMap(({ format, label, extension }): ArchiveBadge[] => {
     const file = archiveFile(link.archive, extension);
     return file === null ? [] : [{ format, label, file }];
   });
+  const image = imageFile(link);
+  if (image !== null) files.push({ format: "image", label: "Image", file: image });
   return hasReaderText ? [{ format: "reader", label: "Reader", file: null }, ...files] : files;
+}
+
+/** The image of a link to an image (`.archive/<stem>.file.<ext>`); null without one. */
+function imageFile(link: LinkItem): string | null {
+  return link.archive.find((name) => IMAGE_FILE.test(name)) ?? null;
+}
+
+/** The image file of a link to an image, relative to the vault; null without one. */
+export function imageFilePath(link: LinkItem): string | null {
+  const file = imageFile(link);
+  return file === null ? null : link.path.slice(0, link.path.lastIndexOf("/") + 1) + file;
 }
 
 /** The screenshot of the archive, relative to the vault; null without one. */

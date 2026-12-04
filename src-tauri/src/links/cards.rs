@@ -10,7 +10,7 @@ use super::ARCHIVE_DIR;
 use crate::index::read;
 
 /// The extensions of the archive files a clip writes.
-const ARCHIVE_EXTENSIONS: &[&str] = &["html", "png", "pdf"];
+const ARCHIVE_EXTENSIONS: &[&str] = &["html", "png", "pdf", "jpg", "jpeg", "gif", "webp", "svg"];
 
 /// Whether the note has text below its `## Archive` heading.
 fn has_reader_text(text: &str) -> bool {
@@ -34,7 +34,7 @@ pub fn reader_notes(conn: &Connection) -> rusqlite::Result<Vec<String>> {
 }
 
 /// The file `file` of the archive of `note` (vault-relative) below `root`. The name comes from
-/// the frontmatter, so only `.archive/<name>.<html|png|pdf>` next to the note is accepted, and
+/// the frontmatter, so only `.archive/<name>.<html|png|pdf|jpg|jpeg|gif|webp|svg>` next to the note is accepted, and
 /// it must stay in the vault after links are followed.
 pub fn archive_path(root: &Path, note: &str, file: &str) -> Result<PathBuf, String> {
     let refused = || format!("{file}: not an archive file of {note}");
@@ -81,6 +81,13 @@ mod tests {
     use super::*;
     use crate::index;
     use crate::test_dir::TestDir;
+
+    #[test]
+    fn the_names_of_clipped_files_are_accepted() {
+        let root = vault(&[("Links/.archive/A.file.webp", "x"), ("Links/A.md", "")]);
+        assert!(archive_path(&root, "Links/A.md", ".archive/A.file.webp").is_ok());
+        assert!(archive_path(&root, "Links/A.md", ".archive/A.file.exe").is_err());
+    }
 
     fn vault(files: &[(&str, &str)]) -> TestDir {
         let root = TestDir::nested("nixe-cards-", "vault");

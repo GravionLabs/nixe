@@ -7,6 +7,24 @@ pub const FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20
 /// A page is read only up to here; a larger one is cut off, not refused.
 pub const MAX_PAGE_BYTES: u64 = 5 * 1024 * 1024;
 
+/// A PDF or an image is stored unchanged up to here; a larger file is not stored.
+pub const MAX_FILE_BYTES: u64 = 25 * 1024 * 1024;
+
+/// The extension of the file a `Content-Type` stands for (`application/pdf` and the images png,
+/// jpeg, gif, webp and svg+xml); `None` for a page and every other type.
+pub fn file_extension(content_type: Option<&str>) -> Option<&'static str> {
+    let essence = content_type?.split(';').next()?.trim().to_ascii_lowercase();
+    Some(match essence.as_str() {
+        "application/pdf" => "pdf",
+        "image/png" => "png",
+        "image/jpeg" => "jpg",
+        "image/gif" => "gif",
+        "image/webp" => "webp",
+        "image/svg+xml" => "svg",
+        _ => return None,
+    })
+}
+
 /// The bytes of a page and the `Content-Type` header that came with them.
 #[derive(Debug, Clone, Default)]
 pub struct Page {
@@ -32,11 +50,17 @@ pub fn fetch(url: &str) -> Result<Page, String> {
         .get("content-type")
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
+    // A file is read one byte past its limit, so that [`super::clip_with`] sees it is too large.
+    let limit = if file_extension(content_type.as_deref()).is_some() {
+        MAX_FILE_BYTES + 1
+    } else {
+        MAX_PAGE_BYTES
+    };
     let mut bytes = Vec::new();
     response
         .body_mut()
         .as_reader()
-        .take(MAX_PAGE_BYTES)
+        .take(limit)
         .read_to_end(&mut bytes)
         .map_err(|e| format!("{url}: {e}"))?;
     Ok(Page {
@@ -144,6 +168,17 @@ mod tests {
             declared_charset(b"<meta charset=latin1>", Some("text/html; charset=utf-8")).as_deref(),
             Some("utf-8")
         );
+    }
+
+    #[test]
+    fn knows_the_types_of_a_stored_file() {
+        assert_eq!(file_extension(Some("application/pdf")), Some("pdf"));
+        assert_eq!(file_extension(Some("Image/JPEG; q=1")), Some("jpg"));
+        assert_eq!(file_extension(Some("image/svg+xml")), Some("svg"));
+        assert_eq!(file_extension(Some("image/png")), Some("png"));
+        assert_eq!(file_extension(Some("image/tiff")), None);
+        assert_eq!(file_extension(Some("text/html")), None);
+        assert_eq!(file_extension(None), None);
     }
 
     #[test]
