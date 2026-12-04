@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from "@angular/core";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 import { FormField, disabled, form, validate } from "@angular/forms/signals";
 import {
   HxButton,
@@ -75,7 +76,7 @@ export class CloneComponent {
     try {
       await this.clone.chooseFolder();
     } catch (err) {
-      this.clone.error.set(String(err));
+      this.clone.error.set(commandErrorMessage(err));
     }
   }
 
@@ -83,7 +84,7 @@ export class CloneComponent {
     try {
       await this.git.saveToken(input.value);
     } catch (err) {
-      this.clone.error.set(String(err));
+      this.clone.error.set(commandErrorMessage(err));
     }
   }
 }
