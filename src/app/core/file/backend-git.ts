@@ -93,9 +93,6 @@ export interface CloneProgress {
   total: number;
 }
 
-/** Error text of a clone the user cancelled. */
-export const CLONE_CANCELLED = "cancelled";
-
 export const gitBackend = {
   /** The last vault operation that is not undone yet; null without Git (#241). */
   lastVaultOperation: () => invoke<VaultOperation | null>("last_vault_operation"),

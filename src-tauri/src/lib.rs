@@ -51,6 +51,7 @@ pub mod cli_export;
 mod cli_install;
 #[cfg(desktop)]
 mod cli_write;
+mod command_error;
 #[macro_use]
 mod commands;
 mod conflict;

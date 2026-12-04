@@ -9,6 +9,7 @@ import { basename, joinPath } from "../markdown/paths";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { GitService } from "./git.service";
 import { relativeTo } from "./history.service";
+import { commandErrorMessage } from "../i18n/command-error";
 
 export type RangeKind = "sync" | "yesterday" | "week" | "commit";
 
@@ -106,7 +107,7 @@ export class ChangesService {
       this.versionsError.set(null);
     } catch (err) {
       this.versions.set([]);
-      this.versionsError.set(String(err instanceof Error ? err.message : err));
+      this.versionsError.set(commandErrorMessage(err));
     }
   }
 
@@ -190,7 +191,7 @@ export class ChangesService {
   }
 
   private fail(err: unknown): void {
-    this.reset(String(err instanceof Error ? err.message : err));
+    this.reset(commandErrorMessage(err));
   }
 
   private async load(from: string | null, none: string): Promise<void> {
@@ -252,7 +253,7 @@ export class ChangesService {
         newText,
       });
     } catch (err) {
-      this.message.set(String(err));
+      this.message.set(commandErrorMessage(err));
     }
   }
 }
