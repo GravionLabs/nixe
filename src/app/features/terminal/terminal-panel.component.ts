@@ -28,6 +28,7 @@ import { terminalLook } from "../../core/terminal/terminal-look";
 import { TERMINAL_PRESETS } from "../../core/terminal/terminal-presets";
 import { TerminalService } from "../../core/terminal/terminal.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** A tab at run time: its terminal and its session. `generation` makes output and exit of an old session ignored. */
 interface Run {
@@ -281,7 +282,7 @@ export class TerminalPanelComponent {
       run.unlisten.push(...off);
       await this.backend.attach(id);
     } catch (err) {
-      this.error.set(String(err));
+      this.error.set(commandErrorMessage(err));
     } finally {
       run.starting = false;
     }
@@ -292,7 +293,9 @@ export class TerminalPanelComponent {
       if (!run.starting && this.terminal.open()) void this.start(run);
       return;
     }
-    void this.backend.write(run.session, data).catch((err) => this.error.set(String(err)));
+    void this.backend
+      .write(run.session, data)
+      .catch((err) => this.error.set(commandErrorMessage(err)));
   }
 
   private releaseListeners(run: Run): void {

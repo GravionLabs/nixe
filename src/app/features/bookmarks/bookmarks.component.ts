@@ -7,6 +7,7 @@ import { BookmarksService } from "../../core/bookmarks/bookmarks.service";
 import { DocumentService } from "../../core/file/document.service";
 import { SearchService } from "../../core/index/search.service";
 import { ShellService } from "../../core/shell/shell.service";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** One line of the panel: a bookmark with its position and depth. */
 export interface BookmarkRow {
@@ -145,7 +146,7 @@ export class BookmarksComponent {
         },
         pin,
       )
-      .catch((err) => this.bookmarks.notice.set(String(err)));
+      .catch((err) => this.bookmarks.notice.set(commandErrorMessage(err)));
   }
 
   protected rename(row: BookmarkRow): void {

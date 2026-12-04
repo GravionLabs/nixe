@@ -35,6 +35,7 @@ import {
   renamePath,
   serializeBookmarks,
 } from "./bookmarks-core";
+import { commandErrorMessage } from "../i18n/command-error";
 
 /** Where the bookmarks of the open vault are kept now. */
 export type BookmarkStore = "vault" | "app";
@@ -158,7 +159,7 @@ export class BookmarksService {
       })
       .catch((err) => {
         console.warn("bookmarks not saved", err);
-        this.notice.set(`Bookmarks not saved: ${err}`);
+        this.notice.set(`Bookmarks not saved: ${commandErrorMessage(err)}`);
       });
   }
 

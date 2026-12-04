@@ -13,6 +13,7 @@ import { WorkspaceService } from "../workspace/workspace.service";
 import { scriptsSupported } from "./scripts-platform";
 import { ScriptsService } from "./scripts.service";
 import type { TriggerResult } from "./triggers-core";
+import { commandErrorMessage } from "../i18n/command-error";
 
 /** A script of a vault, and for a run its input. */
 interface ScriptOf {
@@ -246,7 +247,7 @@ export class ScriptTriggersService {
       try {
         await backend.scriptTriggerRunOffered(script, file);
       } catch (err) {
-        failed.push(String(err));
+        failed.push(commandErrorMessage(err));
       }
     }
     await this.load();

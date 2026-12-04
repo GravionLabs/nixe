@@ -64,6 +64,7 @@ import { WorkspacesService } from "../../core/workspace/workspaces.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { LINK_HIGHLIGHT_MESSAGES, LinkHighlights } from "./link-highlights";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 const DIALOG_ZOOM_MIN = 0.25;
 const DIALOG_ZOOM_MAX = 6;
@@ -595,7 +596,7 @@ export class ViewerComponent {
     try {
       await openPath(path);
     } catch (err) {
-      this.notify.emit(String(err));
+      this.notify.emit(commandErrorMessage(err));
     }
   }
 
@@ -603,7 +604,7 @@ export class ViewerComponent {
     try {
       await revealItemInDir(path);
     } catch (err) {
-      this.notify.emit(String(err));
+      this.notify.emit(commandErrorMessage(err));
     }
   }
 
@@ -814,7 +815,7 @@ export class ViewerComponent {
     } catch (err) {
       this.toggledText = null;
       box.checked = !checked;
-      this.notify.emit(String(err));
+      this.notify.emit(commandErrorMessage(err));
     }
   }
 
@@ -829,7 +830,7 @@ export class ViewerComponent {
       if (newTab) await this.tabs.openInNewTab(path, options);
       else await this.tabs.openPreview(path, options);
     } catch (err) {
-      this.notify.emit(String(err));
+      this.notify.emit(commandErrorMessage(err));
     }
   }
 
@@ -847,7 +848,7 @@ export class ViewerComponent {
         await (highlight ? this.tabs.openEpub(path, { highlight }) : this.tabs.openEpub(path));
       }
     } catch (err) {
-      this.notify.emit(String(err));
+      this.notify.emit(commandErrorMessage(err));
     }
   }
 
@@ -874,7 +875,10 @@ export class ViewerComponent {
     if (!root || !files) return;
     if (!resolved) {
       if (isReaderPath(note)) this.notify.emit(`File not found: ${note}`);
-      else await this.ops.createNoteForLink(target).catch((err) => this.notify.emit(String(err)));
+      else
+        await this.ops
+          .createNoteForLink(target)
+          .catch((err) => this.notify.emit(commandErrorMessage(err)));
       return;
     }
     const path = joinPath(root, resolved);

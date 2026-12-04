@@ -1,6 +1,7 @@
 //! What the cards of the Links view need from the core (#679): which link notes have reader text,
 //! and opening an archive file of a note with the application of the system.
 
+use crate::command_error::CommandError;
 use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
@@ -69,11 +70,12 @@ pub fn open_link_archive(
     root: String,
     note: String,
     file: String,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let path = archive_path(Path::new(&root), &note, &file)?;
-    app.opener()
+    (app.opener()
         .open_path(crate::path_to_string(&path), None::<&str>)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string()))
+    .map_err(CommandError::from)
 }
 
 #[cfg(test)]

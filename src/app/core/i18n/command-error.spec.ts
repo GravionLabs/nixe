@@ -1,0 +1,73 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+import {
+  COMMAND_ERROR_CODES,
+  commandErrorMessage,
+  commandErrorOf,
+  errorDetail,
+  type CommandError,
+  type CommandErrorCode,
+} from "./command-error";
+
+const error = (
+  code: CommandErrorCode,
+  params: Record<string, string> = {},
+  detail = "raw english",
+): CommandError => ({ code, params, detail });
+
+describe("commandErrorMessage", () => {
+  it("has a message for every code", () => {
+    for (const code of COMMAND_ERROR_CODES) {
+      const message = commandErrorMessage(error(code, { host: "h", path: "p" }));
+      expect(message.length, code).toBeGreaterThan(0);
+    }
+  });
+
+  it("covers every code of the Rust core and no other", () => {
+    const source = readFileSync("src-tauri/src/command_error.rs", "utf8");
+    const rust = [...source.matchAll(/ErrorCode::\w+ => "([a-z-]+)",/g)].map((m) => m[1]);
+    expect(new Set(COMMAND_ERROR_CODES)).toEqual(new Set(rust));
+  });
+
+  it("puts the parameters into the message", () => {
+    expect(commandErrorMessage(error("auth-failed", { host: "ghe.example.com" }))).toContain(
+      "ghe.example.com",
+    );
+    expect(commandErrorMessage(error("auth-required", { host: "github.com" }))).toContain(
+      "github.com",
+    );
+    expect(commandErrorMessage(error("already-exists", { path: "/a/notes" }))).toContain(
+      "/a/notes",
+    );
+  });
+
+  it("has its own message for the file errors", () => {
+    const codes = [
+      "not-found",
+      "no-permission",
+      "outside-vault",
+      "invalid-name",
+      "read-failed",
+      "write-failed",
+    ] as const;
+    const messages = codes.map((code) => commandErrorMessage(error(code, {}, "raw")));
+    expect(new Set(messages).size).toBe(codes.length);
+    for (const message of messages) expect(message).not.toBe("raw");
+  });
+
+  it("shows the raw text of an unknown error", () => {
+    expect(commandErrorMessage(error("unknown", {}, "fatal: oops"))).toBe("fatal: oops");
+  });
+
+  it("shows a plain string or an Error as before", () => {
+    expect(commandErrorMessage("nothing to commit")).toBe("nothing to commit");
+    expect(commandErrorMessage(new Error("Error: boom"))).toBe("boom");
+  });
+
+  it("does not take an object with an unknown code for a command error", () => {
+    const odd = { code: "brand-new", params: {}, detail: "x" };
+    expect(commandErrorOf(odd)).toBeNull();
+    expect(errorDetail(error("network", {}, "timed out"))).toBe("timed out");
+  });
+});

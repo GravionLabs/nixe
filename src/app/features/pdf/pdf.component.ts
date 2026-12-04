@@ -50,6 +50,7 @@ import {
 import { nextPdfZoom } from "../../core/pdf/pdf-zoom";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { anchorOf, drawPageHighlights, highlightIdAt } from "./pdf-highlight-layer";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 type PdfViewer = InstanceType<PdfViewerModule["PDFViewer"]>;
 /** `abortSignal` (it ends the observers of the viewer) is an option of PDF.js 6.5 its types lack. */
@@ -709,7 +710,7 @@ export class PdfComponent implements OnDestroy {
       pdfjs = await loadPdfViewer();
     } catch (error) {
       if (generation === this.generation)
-        this.error.set(`The PDF viewer could not be loaded: ${String(error)}`);
+        this.error.set(`The PDF viewer could not be loaded: ${commandErrorMessage(error)}`);
       return;
     }
     // The tab was closed, hidden or given another document while the viewer loaded.

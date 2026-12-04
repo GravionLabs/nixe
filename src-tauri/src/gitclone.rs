@@ -98,14 +98,14 @@ pub async fn git_clone_vault(
     state: State<'_, crate::AppState>,
     url: String,
     parent: String,
-) -> Result<String, String> {
+) -> Result<String, crate::command_error::CommandError> {
     let url = url.trim().to_owned();
     if !is_github_https(&url) {
         return Err("only https urls of github.com or a configured host, without credentials, are supported".into());
     }
     let cancel: Arc<AtomicBool> = state.clone_cancel.clone();
     cancel.store(false, Ordering::SeqCst);
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::command_error::blocking(move || {
         let mut last = None;
         let mut emit = |p: CloneProgress| {
             // Once per percent, not once per object.
@@ -119,7 +119,6 @@ pub async fn git_clone_vault(
         Ok(crate::path_to_string(&dest))
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 /// Stops the running clone; its folder is removed.

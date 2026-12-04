@@ -5,6 +5,7 @@ import { backend } from "../file/backend";
 import { TabsService } from "../tabs/tabs.service";
 import { COPY_LOG_LINES } from "./log-level";
 import type { LogLevel } from "./log-level";
+import { commandErrorMessage } from "../i18n/command-error";
 
 /** The log commands (#412): show the log in a tab, copy its end, open its folder, set its level. */
 @Injectable({ providedIn: "root" })
@@ -31,7 +32,7 @@ export class LogActionsService {
       const count = text.split("\n").length;
       this.tabs.notice.set(`Copied the last ${count} lines of the log.`);
     } catch (err) {
-      this.tabs.notice.set(`Copy failed: ${String(err)}`);
+      this.tabs.notice.set(`Copy failed: ${commandErrorMessage(err)}`);
     }
   }
 
@@ -40,7 +41,7 @@ export class LogActionsService {
     try {
       await revealItemInDir(await backend.logPath());
     } catch (err) {
-      this.tabs.notice.set(`Could not open the log folder: ${String(err)}`);
+      this.tabs.notice.set(`Could not open the log folder: ${commandErrorMessage(err)}`);
     }
   }
 

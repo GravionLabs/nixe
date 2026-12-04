@@ -138,20 +138,23 @@ fn remove(store: &dyn TokenStore, host: &str) -> Result<(), String> {
 
 /// Whether a token is stored for `host`. The token itself never leaves the backend.
 #[tauri::command]
-pub fn git_token_status(host: String) -> Result<bool, String> {
-    status(&KeyringStore, &host)
+pub fn git_token_status(host: String) -> Result<bool, crate::command_error::CommandError> {
+    Ok(status(&KeyringStore, &host)?)
 }
 
 /// Stores or replaces the token of `host`.
 #[tauri::command]
-pub fn git_token_set(host: String, token: String) -> Result<(), String> {
-    replace(&KeyringStore, &host, &token)
+pub fn git_token_set(
+    host: String,
+    token: String,
+) -> Result<(), crate::command_error::CommandError> {
+    Ok(replace(&KeyringStore, &host, &token)?)
 }
 
 /// Removes the token of `host`.
 #[tauri::command]
-pub fn git_token_delete(host: String) -> Result<(), String> {
-    remove(&KeyringStore, &host)
+pub fn git_token_delete(host: String) -> Result<(), crate::command_error::CommandError> {
+    Ok(remove(&KeyringStore, &host)?)
 }
 
 #[cfg(test)]

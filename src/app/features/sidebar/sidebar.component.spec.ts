@@ -235,7 +235,7 @@ describe("SidebarComponent tree", () => {
     sidebar.failed.subscribe(failed);
     tabs.openEpub.mockRejectedValueOnce(new Error("gone"));
     await sidebar.select(book, new MouseEvent("click"));
-    expect(failed).toHaveBeenCalledWith("Error: gone");
+    expect(failed).toHaveBeenCalledWith("gone");
   });
 
   it("opens a .pdf in the PDF tab, also with Alt, and a double click adds nothing", async () => {
@@ -253,7 +253,7 @@ describe("SidebarComponent tree", () => {
     sidebar.failed.subscribe(failed);
     tabs.openPdf.mockRejectedValueOnce(new Error("gone"));
     await sidebar.select(pdf, new MouseEvent("click"));
-    expect(failed).toHaveBeenCalledWith("Error: gone");
+    expect(failed).toHaveBeenCalledWith("gone");
   });
 
   it("opens a .base file in its table tab, never as a note", async () => {
@@ -459,7 +459,7 @@ describe("SidebarComponent tree", () => {
       const failed = vi.fn();
       sidebar.failed.subscribe(failed);
       await sidebar["reload"]();
-      expect(failed).toHaveBeenCalledWith("Error: gone");
+      expect(failed).toHaveBeenCalledWith("gone");
     });
   });
 

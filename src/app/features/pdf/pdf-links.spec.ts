@@ -175,7 +175,7 @@ describe.each(surfaces)("a link to a PDF in the $name", (surface) => {
       throw new Error("broken");
     });
     await surface.wikilink(self, "Study.PDF");
-    expect(self[surface.error].emit).toHaveBeenCalledWith("Error: broken");
+    expect(self[surface.error].emit).toHaveBeenCalledWith("broken");
   });
 
   it("leaves a web link to a PDF to the system browser", async () => {

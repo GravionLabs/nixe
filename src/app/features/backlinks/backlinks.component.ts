@@ -8,6 +8,7 @@ import { joinPath } from "../../core/markdown/paths";
 import { LinkPreviewService } from "../../core/preview/link-preview.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** Right-hand panel: notes linking to the open note, and the links going out of it. */
 @Component({
@@ -50,7 +51,7 @@ export class BacklinksComponent {
     try {
       await this.links.linkMention(mention);
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 
@@ -88,7 +89,7 @@ export class BacklinksComponent {
       else if (event?.type === "dblclick") await this.tabs.openPinned(joinPath(root, rel), options);
       else await this.tabs.openPreview(joinPath(root, rel), options);
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 }

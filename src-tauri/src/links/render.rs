@@ -8,6 +8,7 @@
 //! no cookies or storage with the app. Platforms: WebKitGTK (Linux) renders both; WKWebView and
 //! WebView2 are not wired yet, a format that a platform cannot render is logged and skipped.
 
+use crate::command_error::CommandError;
 use std::fmt;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -188,10 +189,10 @@ pub async fn clip_link(
     tags: Vec<String>,
     folder: Option<String>,
     description: Option<String>,
-) -> Result<super::LinkSaved, String> {
+) -> Result<super::LinkSaved, CommandError> {
     use tauri::Manager;
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::command_error::blocking(move || {
         let (mut saved, deferred) = super::save_link(
             std::path::Path::new(&root),
             &data_dir,
@@ -204,7 +205,6 @@ pub async fn clip_link(
         Ok(saved)
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 type Reply = mpsc::Sender<Result<Vec<u8>, RenderError>>;

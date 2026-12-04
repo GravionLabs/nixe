@@ -11,6 +11,7 @@ import { backend } from "../file/backend";
 import { IndexService } from "../index/index.service";
 import { SettingsService } from "../settings/settings.service";
 import { GitService } from "./git.service";
+import { commandErrorMessage } from "../i18n/command-error";
 
 /** The two texts of a note of a branch: the merge base and the branch tip. */
 export interface ReviewDiff {
@@ -101,7 +102,7 @@ export class ReviewService {
     } catch (err) {
       if (request === this.request) {
         this.branches.set([]);
-        this.error.set(String(err instanceof Error ? err.message : err));
+        this.error.set(commandErrorMessage(err));
       }
     }
   }
@@ -146,8 +147,7 @@ export class ReviewService {
       this.hunks.set(Object.fromEntries(entries));
       this.choices.set(saved);
     } catch (err) {
-      if (request === this.branchRequest)
-        this.error.set(String(err instanceof Error ? err.message : err));
+      if (request === this.branchRequest) this.error.set(commandErrorMessage(err));
     } finally {
       if (request === this.branchRequest) this.loading.set(false);
     }
@@ -169,8 +169,7 @@ export class ReviewService {
       ]);
       if (request === this.diffRequest) this.diff.set({ path: change.path, oldText, newText });
     } catch (err) {
-      if (request === this.diffRequest)
-        this.error.set(String(err instanceof Error ? err.message : err));
+      if (request === this.diffRequest) this.error.set(commandErrorMessage(err));
     }
   }
 
@@ -319,7 +318,7 @@ export class ReviewService {
       await this.git.refresh();
       await this.refresh();
     } catch (err) {
-      this.error.set(String(err instanceof Error ? err.message : err));
+      this.error.set(commandErrorMessage(err));
     } finally {
       this.finishing.set(false);
     }

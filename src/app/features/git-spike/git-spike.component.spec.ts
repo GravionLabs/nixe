@@ -60,6 +60,6 @@ describe("GitSpikeComponent", () => {
     const fixture = create();
     const c = fixture.componentInstance as any;
     await c.run("push", () => c.cmd("git_push"));
-    expect(fixture.componentInstance["log"]()).toContain("push: FAILED Error: bad credentials");
+    expect(fixture.componentInstance["log"]()).toContain("push: FAILED bad credentials");
   });
 });

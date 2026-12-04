@@ -67,6 +67,7 @@ import base from "./links-base.json";
 import { LinksDashboardComponent } from "./links-dashboard.component";
 import { LinksNavigationComponent } from "./links-navigation.component";
 import { LinksViewService } from "./links-view.service";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** The base that lists the link notes. */
 const SOURCE = JSON.stringify(base);
@@ -324,7 +325,7 @@ export class LinksComponent {
       // The command log has the failure already (`loggedInvoke`).
       if (request !== this.request) return;
       this.result.set(null);
-      this.error.set(String(err));
+      this.error.set(commandErrorMessage(err));
     }
   }
 
@@ -346,7 +347,7 @@ export class LinksComponent {
       const now = this.marked().get(link.path);
       if (now && now.pending > 1) this.mark(link.path, { ...now, pending: now.pending - 1 });
       else this.mark(link.path, before && !before.pending ? before : null);
-      const reason = err instanceof Error ? err.message : String(err);
+      const reason = commandErrorMessage(err);
       const message = `${link.title} was not marked ${status}: ${reason}`;
       console.error(message);
       this.tabs.notice.set(message);
@@ -381,7 +382,7 @@ export class LinksComponent {
       }
     } catch (err) {
       // Opening switches the tab, so this component may be gone: the notice goes to the app.
-      this.tabs.notice.set(String(err));
+      this.tabs.notice.set(commandErrorMessage(err));
     }
   }
 
@@ -420,7 +421,7 @@ export class LinksComponent {
       await backend.openLinkArchive(root, link.path, badge.file);
     } catch (err) {
       this.tabs.notice.set(
-        `The ${badge.label} archive of ${link.title} was not opened: ${String(err)}`,
+        `The ${badge.label} archive of ${link.title} was not opened: ${commandErrorMessage(err)}`,
       );
     }
   }

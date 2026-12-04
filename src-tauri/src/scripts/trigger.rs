@@ -11,6 +11,7 @@
 //! The handled files and the starts of the last 24 hours are kept in `scripts-handled.json` in
 //! the app data directory, per vault and script.
 
+use crate::command_error::CommandError;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -1410,7 +1411,7 @@ fn engine_of(
 pub fn script_trigger_offered(
     state: State<'_, AppState>,
     scripts: State<'_, Scripts>,
-) -> Result<Vec<Offered>, String> {
+) -> Result<Vec<Offered>, CommandError> {
     Ok(engine_of(&state, &scripts)?.offered())
 }
 
@@ -1421,8 +1422,8 @@ pub fn script_trigger_run_offered(
     scripts: State<'_, Scripts>,
     script: String,
     file: String,
-) -> Result<(), String> {
-    engine_of(&state, &scripts)?.run_offered(&script, &file)
+) -> Result<(), CommandError> {
+    (engine_of(&state, &scripts)?.run_offered(&script, &file)).map_err(CommandError::from)
 }
 
 // The fake harness is a shell script.

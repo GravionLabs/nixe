@@ -4,6 +4,7 @@ import { HxButton, HxDialog, HxField, HxInput } from "@gravionlabs/helix-ui";
 
 import type { TargetOption } from "../../core/composer/composer.service";
 import { ComposerService } from "../../core/composer/composer.service";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** Overlay that asks for the target note of `Extract selection`, `Extract heading` and `Merge into…`. */
 @Component({
@@ -59,7 +60,7 @@ export class ComposerComponent {
     try {
       await this.composer.choose(option);
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 }

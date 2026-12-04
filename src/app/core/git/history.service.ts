@@ -12,6 +12,7 @@ import { VaultUndoService } from "../workspace/vault-undo.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { noteLabel } from "../../shared/panel/note-label";
 import { GitService } from "./git.service";
+import { commandErrorMessage } from "../i18n/command-error";
 
 export const PAGE_SIZE = 50;
 /** How many of the latest commits are searched for deleted notes. */
@@ -167,7 +168,7 @@ export class HistoryService {
         },
       });
     } catch (err) {
-      this.error.set(String(err));
+      this.error.set(commandErrorMessage(err));
     }
   }
 
@@ -190,7 +191,7 @@ export class HistoryService {
       this.undo.notice.set({ text: op.message, undo: true, error: false });
       return true;
     } catch (err) {
-      this.notice.set(`Restore failed: ${String(err)}`);
+      this.notice.set(`Restore failed: ${commandErrorMessage(err)}`);
       return false;
     }
   }
@@ -217,7 +218,7 @@ export class HistoryService {
       this.notice.set(`Restored ${note.path}`);
       return true;
     } catch (err) {
-      this.notice.set(`Restore failed: ${String(err)}`);
+      this.notice.set(`Restore failed: ${commandErrorMessage(err)}`);
       return false;
     }
   }
@@ -269,7 +270,7 @@ export class HistoryService {
       if (page.length < PAGE_SIZE) this.exhausted.set(true);
     } catch (err) {
       if (request !== this.request) return;
-      this.error.set(String(err));
+      this.error.set(commandErrorMessage(err));
       this.exhausted.set(true);
     } finally {
       if (request === this.request) this.loading.set(false);
@@ -345,7 +346,7 @@ export class HistoryService {
       const input = await texts();
       this.compareView.open({ path, title: noteLabel(path).title, ...input });
     } catch (err) {
-      this.error.set(String(err));
+      this.error.set(commandErrorMessage(err));
     }
   }
 

@@ -19,6 +19,7 @@ import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { LinksViewService } from "./links-view.service";
 import { TagInput } from "./tag-input";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** A note that was saved without its page, and why. */
 interface Unfetched {
@@ -26,7 +27,7 @@ interface Unfetched {
   reason: string;
 }
 
-const message = (err: unknown): string => String(err).replace(/^Error: /, "");
+const message = (err: unknown): string => commandErrorMessage(err).replace(/^Error: /, "");
 
 /**
  * Dialog "New link": a URL becomes a link note like with `nixe clip`. A URL that is saved already

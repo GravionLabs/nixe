@@ -1,6 +1,7 @@
 //! What editing, moving and deleting a link note needs from the core (#682): the path the note
 //! takes for a new title or collection, and keeping its archive files with it.
 
+use crate::command_error::CommandError;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -196,9 +197,10 @@ pub fn link_target(
     title: Option<String>,
     url: String,
     archive: Vec<String>,
-) -> Result<String, String> {
+) -> Result<String, CommandError> {
     let root = crate::commands::files::vault_root_of(&state)?;
-    target_path(&root, &from, &folder, title.as_deref(), &url, &archive)
+    (target_path(&root, &from, &folder, title.as_deref(), &url, &archive))
+        .map_err(CommandError::from)
 }
 
 /// [`move_archive`] in the open vault.
@@ -208,7 +210,7 @@ pub fn move_link_archive(
     from: String,
     to: String,
     files: Vec<String>,
-) -> Result<ArchiveMove, String> {
+) -> Result<ArchiveMove, CommandError> {
     let root = crate::commands::files::vault_root_of(&state)?;
     Ok(move_archive(&root, &from, &to, &files))
 }
@@ -219,7 +221,7 @@ pub fn trash_link_archive(
     state: State<'_, crate::AppState>,
     note: String,
     files: Vec<String>,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, CommandError> {
     let root = crate::commands::files::vault_root_of(&state)?;
     Ok(trash_archive(&root, &note, &files))
 }
