@@ -473,8 +473,8 @@ fn import_links(
     };
     let bytes =
         std::fs::read(cwd.join(file)).map_err(|e| CliError::Failed(format!("{file}: {e}")))?;
-    let entries = import::parse(&fetch::decode(&bytes, None))
-        .map_err(|e| CliError::Failed(format!("{file}: {e}")))?;
+    let entries =
+        import::parse_file(&bytes).map_err(|e| CliError::Failed(format!("{file}: {e}")))?;
     let summary = import::import(
         root,
         app_data,

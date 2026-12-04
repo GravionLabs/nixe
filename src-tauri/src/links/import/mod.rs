@@ -1,9 +1,11 @@
 //! `nixe import-links <file>`: link notes from a browser bookmark export (Netscape HTML), a
 //! Pocket export (CSV or the older HTML), a Raindrop CSV, a Linkwarden JSON backup or a Wallabag
-//! JSON export (with its reader text). See `docs/links.md`.
+//! JSON export (with its reader text) or an Omnivore ZIP export (reader text and notes). See
+//! `docs/links.md`.
 
 pub mod linkwarden;
 pub mod netscape;
+pub mod omnivore;
 pub mod pocket;
 pub mod raindrop;
 pub mod wallabag;
@@ -50,6 +52,16 @@ pub struct Summary {
     pub warnings: Vec<String>,
 }
 
+/// The entries of an export file: a ZIP is an Omnivore export, anything else is decoded as text
+/// and goes to [`parse`].
+pub fn parse_file(bytes: &[u8]) -> Result<Vec<Entry>, String> {
+    if omnivore::is_zip(bytes) {
+        omnivore::parse_zip(bytes)
+    } else {
+        parse(&super::fetch::decode(bytes, None))
+    }
+}
+
 /// The entries of an export; the format comes from the content: JSON (a Linkwarden backup or a
 /// Wallabag array),
 /// a CSV with a header line (Raindrop or Pocket), or HTML in the Netscape form (folders) or the
@@ -65,7 +77,9 @@ pub fn parse(text: &str) -> Result<Vec<Entry>, String> {
     if head.starts_with('{') {
         return match serde_json::from_str::<serde_json::Value>(head) {
             Ok(v) if linkwarden::is_backup(&v) => linkwarden::parse(&v),
-            _ => Err("not a bookmark, Pocket, Raindrop, Linkwarden or Wallabag export".into()),
+            _ => Err(
+                "not a bookmark, Pocket, Raindrop, Linkwarden, Wallabag or Omnivore export".into(),
+            ),
         };
     }
     if !head.starts_with('<') {
@@ -290,13 +304,14 @@ mod tests {
     use crate::test_dir::TestDir;
     use chrono::TimeZone;
 
+    fn fixture_path(name: &str) -> std::path::PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../fixtures/import")
+            .join(name)
+    }
+
     fn fixture(name: &str) -> String {
-        std::fs::read_to_string(
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../fixtures/import")
-                .join(name),
-        )
-        .unwrap()
+        std::fs::read_to_string(fixture_path(name)).unwrap()
     }
 
     fn tmp(name: &str) -> TestDir {
@@ -322,6 +337,12 @@ mod tests {
         assert_eq!(parse(&fixture("raindrop.csv")).unwrap().len(), 3);
         assert_eq!(parse(&fixture("linkwarden.json")).unwrap().len(), 4);
         assert_eq!(parse(&fixture("wallabag.json")).unwrap().len(), 3);
+        assert_eq!(
+            parse_file(&std::fs::read(fixture_path("omnivore.zip")).unwrap())
+                .unwrap()
+                .len(),
+            2
+        );
         assert!(parse("[]").is_err());
         assert!(parse("[{\"name\": \"x\"}]").is_err());
         assert!(parse("<html><body>nothing</body></html>").is_err());
@@ -421,6 +442,41 @@ mod tests {
         );
         let again = import(&root, &data, &entries, None, true, &now(), &no_network);
         assert_eq!((again.created, again.skipped), (0, 3), "{again:?}");
+    }
+
+    #[test]
+    fn omnivore_zip_gives_reader_text_and_notes_without_a_fetch() {
+        let root = tmp("omnivore");
+        let data = root.with_extension("data");
+        let entries = parse_file(&std::fs::read(fixture_path("omnivore.zip")).unwrap()).unwrap();
+        let s = import(&root, &data, &entries, None, true, &now(), &no_network);
+        assert_eq!((s.created, s.skipped), (2, 0), "{s:?}");
+        assert!(s.failed.is_empty() && s.warnings.is_empty(), "{s:?}");
+        let first = std::fs::read_to_string(root.join("Links/Omnivore says farewell.md")).unwrap();
+        assert!(
+            first.starts_with(
+                "---\ntype: link\nurl: https://blog.example.com/omnivore-farewell\n\
+                 title: Omnivore says farewell\ntags:\n  - reading\n  - apps\n\
+                 saved: 2023-11-14T22:13:20+00:00\nstatus: read\n"
+            ),
+            "{first}"
+        );
+        assert!(first.contains("## Archive"), "{first}");
+        assert!(
+            first.contains("Thank you for reading with Omnivore."),
+            "{first}"
+        );
+        assert!(first.contains("## Notes"), "{first}");
+        assert!(
+            first.contains("Keep the export, it is the only copy."),
+            "{first}"
+        );
+        let second = std::fs::read_to_string(root.join("Links/A second page.md")).unwrap();
+        assert!(second.contains("status: unread\n"), "{second}");
+        assert!(second.contains("Second page text."), "{second}");
+        assert!(second.contains("## Notes\n\n## Archive"), "{second}");
+        let again = import(&root, &data, &entries, None, true, &now(), &no_network);
+        assert_eq!((again.created, again.skipped), (0, 2), "{again:?}");
     }
 
     #[test]
