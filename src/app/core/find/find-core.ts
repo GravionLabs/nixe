@@ -40,7 +40,9 @@ export function buildPattern(query: string, options: FindOptions): RegExp | stri
       options.caseSensitive ? "g" : "gi",
     );
   } catch (error) {
-    return error instanceof Error ? error.message : "Invalid regular expression";
+    return error instanceof Error
+      ? error.message
+      : $localize`:@@find.invalidRegex:Invalid regular expression`;
   }
 }
 

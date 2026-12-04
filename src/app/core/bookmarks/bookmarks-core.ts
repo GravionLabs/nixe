@@ -152,7 +152,11 @@ export function labelOf(b: Bookmark): string {
     return b.subpath ? `${name} ${b.subpath}` : name;
   }
   if (isSearch(b)) return b.title || b.query;
-  if (isGroup(b)) return b.title || "Group";
+  if (isGroup(b))
+    return (
+      b.title ||
+      $localize`:Name of a bookmark group without a title@@bookmarks.group.untitled:Group`
+    );
   const title = (b as OtherBookmark)["title"];
   return typeof title === "string" ? title : b.type;
 }

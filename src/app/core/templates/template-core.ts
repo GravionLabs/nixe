@@ -236,7 +236,7 @@ export function insertTemplate(
     }
     if (!valid)
       throw new Error(
-        "The frontmatter of this note is not valid YAML; fix it before inserting a template.",
+        $localize`:@@templates.error.invalidFrontmatter:The frontmatter of this note is not valid YAML; fix it before inserting a template.`,
       );
   }
   const merged = mergeFrontmatter(note.yaml, data);

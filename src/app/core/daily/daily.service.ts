@@ -54,13 +54,18 @@ export class DailyService {
     const rel = current?.startsWith(`${root}/`) ? current.slice(root.length + 1) : null;
     const from = (rel && parseDailyPath(rel, config)) || now;
     const found = neighborDaily(this.workspace.vaultFiles() ?? [], from, direction, config);
-    if (!found) throw new Error(`No ${direction < 0 ? "previous" : "next"} daily note.`);
+    if (!found)
+      throw new Error(
+        direction < 0
+          ? $localize`:@@daily.error.noPrevious:No previous daily note.`
+          : $localize`:@@daily.error.noNext:No next daily note.`,
+      );
     await this.open(joinPath(root, found));
   }
 
   private vaultRoot(): string {
     const root = this.workspace.vaultRoot();
-    if (!root) throw new Error("Open a vault to use daily notes.");
+    if (!root) throw new Error($localize`:@@daily.error.noVault:Open a vault to use daily notes.`);
     return root;
   }
 
@@ -69,7 +74,9 @@ export class DailyService {
     if (config.template) {
       const file = /\.md$/iu.test(config.template) ? config.template : `${config.template}.md`;
       text = await backend.readTextFile(joinPath(root, file)).catch(() => {
-        throw new Error(`Daily note template not found: ${file}`);
+        throw new Error(
+          $localize`:@@daily.error.templateMissing:Daily note template not found: ${file}:file:`,
+        );
       });
     }
     const title = path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/iu, "");

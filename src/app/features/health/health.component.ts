@@ -30,6 +30,10 @@ export class HealthComponent {
     });
   }
 
+  protected pathsLabel(name: string): string {
+    return $localize`:Label of the list of paths of a file name used twice@@health.duplicates.paths.aria:Paths of ${name}:name:`;
+  }
+
   protected onExclude(event: Event): void {
     this.health.setExcluded((event.target as HTMLInputElement).value);
   }

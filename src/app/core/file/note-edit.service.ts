@@ -50,12 +50,17 @@ export class NoteEditService {
       // An older text that another editor still has to save must not come after the edit.
       for (const tab of editors) if (tab !== target) await tab.editor.handle?.flush();
       const handle = target.editor.handle;
-      if (!handle?.editText) throw new Error("The note was closed while it was changed.");
+      if (!handle?.editText)
+        throw new Error(
+          $localize`:@@file.error.note-closed:The note was closed while it was changed.`,
+        );
       await handle.editText(apply);
       return;
     }
     if (tabs.some((t) => t.editor.unsaved()))
-      throw new Error("The note has changes that are not saved: open its tab first.");
+      throw new Error(
+        $localize`:@@file.error.note-unsaved:The note has changes that are not saved: open its tab first.`,
+      );
     const before = await backend.readTextFile(path);
     const next = apply(before);
     if (next !== before) {

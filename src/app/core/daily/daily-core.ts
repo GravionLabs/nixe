@@ -34,7 +34,9 @@ export function dailyPath(date: Date, config: Pick<DailyConfig, "folder" | "form
   const folder = trimSlashes(config.folder);
   const path = folder ? `${folder}/${name}` : name;
   if (!name || path.split("/").some((part) => part === "" || part === "." || part === "..")) {
-    throw new Error(`${path || config.format}: not a path in the vault.`);
+    throw new Error(
+      $localize`:@@daily.error.notInVault:${path || config.format}:path:: not a path in the vault.`,
+    );
   }
   return `${path}.md`;
 }

@@ -7,7 +7,9 @@
       size="small"
       class="find-input"
       placeholder="Find"
+      i18n-placeholder="@@viewer.find.placeholder|Placeholder of the find field in the note"
       aria-label="Find in note"
+      i18n-aria-label="@@viewer.find.aria|Label of the find field in the note"
       [value]="findQuery()"
       (input)="setFindQuery($any($event.target).value)"
     />
@@ -20,7 +22,9 @@
       size="small"
       iconOnly
       hx-tooltip="Previous match"
+      i18n-hx-tooltip="@@viewer.find.previous|Tooltip of the button to the previous match"
       aria-label="Previous match"
+      i18n-aria-label="@@viewer.find.previous.aria|Label of the button to the previous match"
       (click)="findStep(-1)"
     >
       <span aria-hidden="true">↑</span>
@@ -33,7 +37,9 @@
       size="small"
       iconOnly
       hx-tooltip="Next match"
+      i18n-hx-tooltip="@@viewer.find.next|Tooltip of the button to the next match"
       aria-label="Next match"
+      i18n-aria-label="@@viewer.find.next.aria|Label of the button to the next match"
       (click)="findStep(1)"
     >
       <span aria-hidden="true">↓</span>
@@ -47,7 +53,9 @@
       size="small"
       iconOnly
       hx-tooltip="Match case"
+      i18n-hx-tooltip="@@viewer.find.case|Tooltip of the match case toggle"
       aria-label="Match case"
+      i18n-aria-label="@@viewer.find.case.aria|Label of the match case toggle"
       [attr.aria-pressed]="findCase()"
       (click)="toggleFindOption('case')"
     >
@@ -62,7 +70,9 @@
       size="small"
       iconOnly
       hx-tooltip="Regular expression"
+      i18n-hx-tooltip="@@viewer.find.regex|Tooltip of the regular expression toggle"
       aria-label="Regular expression"
+      i18n-aria-label="@@viewer.find.regex.aria|Label of the regular expression toggle"
       [attr.aria-pressed]="findRegex()"
       (click)="toggleFindOption('regex')"
     >
@@ -76,7 +86,9 @@
       size="small"
       iconOnly
       hx-tooltip="Close"
+      i18n-hx-tooltip="@@viewer.find.close|Tooltip of the button that closes the find bar"
       aria-label="Close find bar"
+      i18n-aria-label="@@viewer.find.close.aria|Label of the button that closes the find bar"
       (click)="closeFind()"
     >
       <span aria-hidden="true">✕</span>
@@ -120,7 +132,10 @@
         size="small"
         iconOnly
         hx-tooltip="Zoom out"
+        i18n-hx-tooltip="@@viewer.dialog.zoomOut|Tooltip of the zoom out button of the image dialog"
         aria-label="Zoom out"
+        i18n-aria-label="
+          @@viewer.dialog.zoomOut.aria|Label of the zoom out button of the image dialog"
         (click)="dialogZoomOut()"
       >
         <svg viewBox="0 0 24 24">
@@ -136,6 +151,8 @@
         severity="secondary"
         size="small"
         hx-tooltip="Reset zoom"
+        i18n-hx-tooltip="
+          @@viewer.dialog.zoomReset|Tooltip of the button that resets the zoom of the image dialog"
         (click)="resetDialogZoom()"
       >
         {{ dialogZoomPercent() }}%
@@ -148,7 +165,10 @@
         size="small"
         iconOnly
         hx-tooltip="Zoom in"
+        i18n-hx-tooltip="@@viewer.dialog.zoomIn|Tooltip of the zoom in button of the image dialog"
         aria-label="Zoom in"
+        i18n-aria-label="
+          @@viewer.dialog.zoomIn.aria|Label of the zoom in button of the image dialog"
         (click)="dialogZoomIn()"
       >
         <svg viewBox="0 0 24 24">
@@ -164,6 +184,7 @@
           severity="secondary"
           size="small"
           (click)="openDialogFile(file)"
+          i18n="@@viewer.dialog.openDefault|Button that opens the image in the default app"
         >
           Open with default app
         </button>
@@ -188,7 +209,9 @@
       size="small"
       iconOnly
       hx-tooltip="Close"
+      i18n-hx-tooltip="@@viewer.dialog.close|Tooltip of the button that closes the image dialog"
       aria-label="Close"
+      i18n-aria-label="@@viewer.dialog.close.aria|Label of the button that closes the image dialog"
       (click)="closeDiagram()"
     >
       <span aria-hidden="true">✕</span>
@@ -206,5 +229,17 @@
   </div>
 </div>
 
-<hx-menu #imageMenu popup ariaLabel="Image" [model]="imageMenuItems" />
-<hx-menu #highlightMenu popup ariaLabel="Highlights" [model]="highlightMenuItems()" />
+<hx-menu
+  #imageMenu
+  popup
+  ariaLabel="Image"
+  i18n-ariaLabel="@@viewer.image.menu.aria|Label of the context menu of an image"
+  [model]="imageMenuItems"
+/>
+<hx-menu
+  #highlightMenu
+  popup
+  ariaLabel="Highlights"
+  i18n-ariaLabel="@@viewer.highlight.menu.aria|Label of the context menu of highlights"
+  [model]="highlightMenuItems()"
+/>

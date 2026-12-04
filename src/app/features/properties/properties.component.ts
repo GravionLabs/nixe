@@ -123,6 +123,24 @@ export class PropertiesComponent {
   private readonly tagIndex = signal<string[]>([]);
   private readonly aliasIndex = signal<string[]>([]);
 
+  protected nameLabel(key: string): string {
+    return $localize`:Label of the name field of a property@@properties.name.aria:Name of property ${key}:key:`;
+  }
+  protected moveLabel(key: string, direction: -1 | 1): string {
+    return direction < 0
+      ? $localize`:@@properties.moveUp.aria:Move property ${key}:key: up`
+      : $localize`:@@properties.moveDown.aria:Move property ${key}:key: down`;
+  }
+  protected removeLabel(key: string): string {
+    return $localize`:@@properties.remove.aria:Remove property ${key}:key:`;
+  }
+  protected removeChipLabel(text: string): string {
+    return $localize`:Label of the button that removes a value of a list property@@properties.chip.remove.aria:Remove ${text}:text:`;
+  }
+  protected addToLabel(key: string): string {
+    return $localize`:Label of the field that adds a value to a list property@@properties.chip.add.aria:Add to ${key}:key:`;
+  }
+
   protected readonly isDateOnly = isDateOnly;
   protected readonly chipList = chipsOf;
   protected readonly chipsEditable = chipsEditable;
@@ -226,7 +244,9 @@ export class PropertiesComponent {
     if (!key) return;
     if (this.props().some((p) => p.key === key)) {
       this.nameTaken.set(true);
-      this.failed.emit(`The property "${key}" already exists.`);
+      this.failed.emit(
+        $localize`:@@properties.add.exists:The property "${key}:key:" already exists.`,
+      );
       return;
     }
     const value = initialValue(this.newType(), today());
