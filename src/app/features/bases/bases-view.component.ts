@@ -2,6 +2,7 @@ import { Component, computed, inject, output } from "@angular/core";
 import { HxButton, HxList, HxListRow, HxTooltip } from "@gravionlabs/helix-ui";
 
 import { CommandRegistry } from "../../core/commands/command-registry";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 import { isBasePath, joinPath } from "../../core/markdown/paths";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
@@ -59,6 +60,15 @@ export class BasesViewComponent {
 
   protected open(row: BaseRow): void {
     this.tabs.openBase(this.absolute(row));
+  }
+
+  /** The hover action: the base opens in its tab in the YAML mode. */
+  protected async edit(row: BaseRow): Promise<void> {
+    try {
+      await this.tabs.editBase(this.absolute(row));
+    } catch (err) {
+      this.failed.emit(commandErrorMessage(err));
+    }
   }
 
   /** Runs the command "New base", so both create the base in the same place. */
