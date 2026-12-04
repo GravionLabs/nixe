@@ -1,5 +1,5 @@
 <form class="capture" (submit)="$event.preventDefault()">
-  <hx-field label="Capture" class="field">
+  <hx-field label="Capture" i18n-label="@@capture.label" class="field">
     <textarea
       #input
       hx-input
@@ -7,6 +7,7 @@
       class="text"
       rows="5"
       placeholder="Capture… Enter saves, Shift+Enter adds a line, Escape discards"
+      i18n-placeholder="@@capture.placeholder"
       [value]="capture.text()"
       (input)="onInput($event)"
       (keydown)="onKeydown($event)"
@@ -15,7 +16,7 @@
     ></textarea>
   </hx-field>
   @if (capture.suggestions().length > 0) {
-    <ul role="listbox" aria-label="Notes">
+    <ul role="listbox" aria-label="Notes" i18n-aria-label="@@capture.notes">
       @for (name of capture.suggestions(); track name; let i = $index) {
         <li
           role="option"
@@ -46,9 +47,9 @@
     <p class="notice" role="status">{{ notice }}</p>
   }
   @if (capture.isLink()) {
-    <p class="hint link-hint">Alt+Enter: save as link</p>
+    <p class="hint link-hint" i18n="@@capture.linkHint">Alt+Enter: save as link</p>
   }
-  <p class="hint">
+  <p class="hint" i18n="@@capture.hint">
     Ctrl/Cmd+Shift+V inserts the clipboard · a URL becomes a link · [[ completes a note
   </p>
 </form>

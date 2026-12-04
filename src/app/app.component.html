@@ -82,6 +82,7 @@
   <hx-activity-bar
     slot="activity"
     label="Views"
+    i18n-label="@@app.activity.label"
     [items]="barItems()"
     [activeId]="shell.activeView()"
     [expanded]="shell.shownView() !== null"
@@ -108,7 +109,7 @@
       <app-history slot="sidebar" />
     }
     @case ("git") {
-      <app-git slot="sidebar" (failed)="showError($event)" (committed)="showToast('Saved')" />
+      <app-git slot="sidebar" (failed)="showError($event)" (committed)="showToast(savedText)" />
     }
   }
 
@@ -151,7 +152,7 @@
         (widthChange)="settings.panelWidth.set($event)"
       />
       <div class="panel-content">
-        <div class="panel-body" id="panel-body" role="region" [attr.aria-label]="'Note panel'">
+        <div class="panel-body" id="panel-body" role="region" [attr.aria-label]="panelLabel">
           @if (panelTab() === "result") {
             <app-script-result (failed)="showError($event)" (copied)="showToast($event)" />
           } @else if (panelTab() === "outline") {
@@ -166,7 +167,7 @@
         </div>
         <hx-activity-bar
           class="panel-rail"
-          label="Note panel"
+          [label]="panelLabel"
           [items]="panelItems()"
           [activeId]="panelTab()"
           [expanded]="true"

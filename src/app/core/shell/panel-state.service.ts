@@ -41,18 +41,28 @@ export class PanelStateService {
 
   /** The views of the right rail: what the panel offers for the active tab and vault. */
   readonly views = computed<PanelView[]>(() => {
-    const views: PanelView[] = [{ id: "outline", label: "Outline", icon: "outline" }];
+    const views: PanelView[] = [
+      { id: "outline", label: $localize`:@@app.panel.tab.outline:Outline`, icon: "outline" },
+    ];
     if (!this.pdfActive()) {
-      views.push({ id: "properties", label: "Properties", icon: "properties" });
+      views.push({
+        id: "properties",
+        label: $localize`:@@app.panel.tab.properties:Properties`,
+        icon: "properties",
+      });
       if (this.linksAvailable()) {
         views.push(
-          { id: "links", label: "Links", icon: "link" },
-          { id: "related", label: "Related", icon: "related" },
+          { id: "links", label: $localize`:@@app.panel.tab.links:Links`, icon: "link" },
+          { id: "related", label: $localize`:@@app.panel.tab.related:Related`, icon: "related" },
         );
       }
     }
     if (this.scripts.outcome() !== null)
-      views.push({ id: "result", label: "Result", icon: "result" });
+      views.push({
+        id: "result",
+        label: $localize`:@@app.panel.tab.result:Result`,
+        icon: "result",
+      });
     return views;
   });
 }

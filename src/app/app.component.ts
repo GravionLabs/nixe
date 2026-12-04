@@ -237,7 +237,12 @@ export class AppComponent {
 
     effect(() => {
       const error = this.captureShortcut.error();
-      if (error !== null) untracked(() => this.showToast(`Capture shortcut: ${error}`));
+      if (error !== null)
+        untracked(() =>
+          this.showToast(
+            $localize`:@@app.capture-shortcut.error:Capture shortcut: ${error}:error:`,
+          ),
+        );
     });
 
     effect(() => {
@@ -287,7 +292,7 @@ export class AppComponent {
             severity: "info",
             summary: notice.text,
             life: 8000,
-            action: { label: "Undo", run: undo },
+            action: { label: $localize`:@@app.undo:Undo`, run: undo },
           });
         } else this.showToast(notice.text);
         this.highlights.notice.set(null);
@@ -330,7 +335,7 @@ export class AppComponent {
           summary: skippedMessage(skipped),
           sticky: true,
           action: {
-            label: "Set variable",
+            label: $localize`:@@app.set-variable:Set variable`,
             run: () =>
               void this.run(async () => {
                 this.tabs.openView("settings");
@@ -353,7 +358,7 @@ export class AppComponent {
             severity: "info",
             summary: notice.text,
             life: 8000,
-            action: { label: "Undo", run: () => void this.vaultUndo.undo() },
+            action: { label: $localize`:@@app.undo:Undo`, run: () => void this.vaultUndo.undo() },
           });
         } else this.showToast(notice.text);
         this.vaultUndo.notice.set(null);
@@ -370,6 +375,9 @@ export class AppComponent {
     this.appCommands.register();
     void this.events.initDesktopIntegration();
   }
+
+  protected readonly savedText = $localize`:@@app.saved:Saved`;
+  protected readonly panelLabel = $localize`:@@app.panel.label:Note panel`;
 
   /** A short notice; messages stack and go away by themselves. */
   protected showToast(message: string): void {

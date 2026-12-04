@@ -27,27 +27,27 @@ export class ShellService {
     this.commands.register({
       id: "toggle-sidebar",
       group: "View",
-      title: "Toggle sidebar",
+      title: $localize`:@@command.toggle-sidebar:Toggle sidebar`,
       shortcut: "Mod+B",
       run: () => this.toggleSidebar(),
     });
     this.commands.register({
       id: "toggle-epub-toc",
       group: "View",
-      title: "Toggle table of contents of the book",
+      title: $localize`:@@command.toggle-table-of-contents-of-the-book:Toggle table of contents of the book`,
       when: () => this.tabs.activeTab().view() === "epub",
       run: () => this.settings.epubTocVisible.update((visible) => !visible),
     });
     this.commands.register({
       id: "show-files",
       group: "View",
-      title: "Show files",
+      title: $localize`:@@command.show-files:Show files`,
       run: () => this.show("files"),
     });
     this.commands.register({
       id: "search",
       group: "Navigate",
-      title: "Search vault",
+      title: $localize`:@@command.search-vault:Search vault`,
       shortcut: "Mod+Shift+F",
       keys: ["Mod+Shift+F"],
       when: inVault,
@@ -57,7 +57,7 @@ export class ShellService {
       this.commands.register({
         id: "show-scripts",
         group: "Scripts",
-        title: "Show scripts",
+        title: $localize`:@@command.show-scripts:Show scripts`,
         when: inVault,
         run: () => this.show("scripts"),
       });
@@ -65,14 +65,14 @@ export class ShellService {
     this.commands.register({
       id: "note-history",
       group: "Git",
-      title: "Note history",
+      title: $localize`:@@command.note-history:Note history`,
       when: () => this.git.available(),
       run: () => this.show("history"),
     });
     this.commands.register({
       id: "git-changes",
       group: "Git",
-      title: "Git changes",
+      title: $localize`:@@command.git-changes:Git changes`,
       when: () => this.git.available(),
       run: () => this.show("git"),
     });
