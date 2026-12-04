@@ -255,7 +255,7 @@ export function createNixeDemo(): NixeDemo {
         strOrNull(a, "description"),
       );
       if (saved.created) backend.emit("vault-changed", [{ path: saved.path, kind: "create" }]);
-      return { ...saved, warning: null, fetchError: null };
+      return { ...saved, warning: null, fetchError: null, archiving: false };
     },
     capture_hide: () => null,
     capture_apply: () => null,

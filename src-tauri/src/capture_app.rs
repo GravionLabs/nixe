@@ -160,24 +160,24 @@ pub fn capture_save(app: AppHandle, text: String) -> Result<String, String> {
     capture::save(&root, &config, &text, &now).map(|p| path_to_string(&p))
 }
 
-/// Saves `url` as a link note ([`crate::links::save_link`]).
+/// Saves `url` as a link note ([`crate::links::save_link`]); the archive copies come back for
+/// the queue of the app.
 pub fn save_link(
     root: &Path,
     app_data: &Path,
     url: &str,
     now: &chrono::DateTime<chrono::FixedOffset>,
     fetcher: crate::links::fetch::Fetcher,
-    renderer: Option<&dyn crate::links::render::Renderer>,
-) -> Result<LinkSaved, String> {
+) -> Result<(LinkSaved, Option<crate::links::Deferred>), String> {
     let request = crate::links::ClipRequest {
         url: url.trim().to_string(),
         ..Default::default()
     };
-    crate::links::save_link(root, app_data, request, now, fetcher, renderer)
-        .map_err(|e| e.to_string())
+    crate::links::save_link(root, app_data, request, now, fetcher).map_err(|e| e.to_string())
 }
 
-/// Saves the capture text, one URL, as a link note (`nixe clip`, with the archive of the app).
+/// Saves the capture text, one URL, as a link note (`nixe clip`) and returns as soon as the note
+/// is written; the archive copies are made by the queue of the app (`links::queue`).
 #[tauri::command]
 pub async fn capture_save_link(app: AppHandle, url: String) -> Result<LinkSaved, String> {
     let root = config(&app)?
@@ -189,15 +189,15 @@ pub async fn capture_save_link(app: AppHandle, url: String) -> Result<LinkSaved,
     }
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
-        let renderer = crate::links::render::AppRenderer::new(app);
-        save_link(
+        let (mut saved, deferred) = save_link(
             &root,
             &data_dir,
             &url,
             &chrono::Local::now().fixed_offset(),
             &crate::links::fetch::fetch,
-            Some(&renderer),
-        )
+        )?;
+        crate::links::queue::hand_over(&app, &mut saved, deferred);
+        Ok(saved)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -270,12 +270,16 @@ mod tests {
     fn saves_a_link_note_and_finds_it_again() {
         let root = tmp("save");
         let data = root.with_extension("data");
-        let first = save_link(&root, &data, " https://example.com/a ", &at(), &page, None).unwrap();
+        let (first, deferred) =
+            save_link(&root, &data, " https://example.com/a ", &at(), &page).unwrap();
+        // Without `links.archive` there is nothing to queue.
+        assert_eq!(deferred, None);
+        assert!(!first.archiving);
         assert!(first.created);
         assert!(first.path.contains("Links"));
         let text = std::fs::read_to_string(&first.path).unwrap();
         assert!(text.contains("Example Domain"));
-        let again = save_link(&root, &data, "https://example.com/a", &at(), &page, None).unwrap();
+        let (again, _) = save_link(&root, &data, "https://example.com/a", &at(), &page).unwrap();
         assert!(!again.created);
         assert_eq!(again.path, first.path);
     }
@@ -284,8 +288,9 @@ mod tests {
     fn a_failed_fetch_still_saves_the_url_as_title() {
         let root = tmp("down");
         let data = root.with_extension("data");
-        let saved =
-            save_link(&root, &data, "https://example.com/gone", &at(), &down, None).unwrap();
+        let (saved, deferred) =
+            save_link(&root, &data, "https://example.com/gone", &at(), &down).unwrap();
+        assert_eq!(deferred, None);
         assert!(saved.created);
         assert_eq!(saved.warning.as_deref(), Some("connection refused"));
         let text = std::fs::read_to_string(&saved.path).unwrap();
@@ -297,6 +302,6 @@ mod tests {
     fn rejects_text_that_is_no_url() {
         let root = tmp("bad");
         let data = root.with_extension("data");
-        assert!(save_link(&root, &data, "see https://x.y", &at(), &page, None).is_err());
+        assert!(save_link(&root, &data, "see https://x.y", &at(), &page).is_err());
     }
 }

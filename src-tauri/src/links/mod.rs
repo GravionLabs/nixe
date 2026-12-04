@@ -17,6 +17,8 @@ pub mod manage;
 #[cfg(desktop)]
 pub mod note;
 #[cfg(desktop)]
+pub mod queue;
+#[cfg(desktop)]
 pub mod render;
 pub mod url;
 
@@ -616,26 +618,99 @@ mod clip_impl {
         pub warning: Option<String>,
         /// Why the page could not be fetched; the note then holds the URL and no reader text.
         pub fetch_error: Option<String>,
+        /// The copies of `links.archive` are made in the background (`links::queue`).
+        pub archiving: bool,
     }
 
-    /// [`clip_with`] for the app: a page that cannot be fetched still becomes a note, titled
-    /// with the URL (or the title of the request), and the failure comes back with the result.
+    /// The archive copies of a note that [`save_link`] wrote without them: the queue of the app
+    /// makes them later (`links::queue`).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Deferred {
+        /// Canonical.
+        pub root: PathBuf,
+        /// Below `root`, with `/`.
+        pub note: String,
+        /// Normalized, as the note stores it.
+        pub url: String,
+        /// The formats of `links.archive` (`html`, `screenshot`, `pdf`).
+        pub formats: Vec<String>,
+        /// The page as the clip fetched it, so the HTML copy does not fetch it again.
+        pub html: Option<String>,
+    }
+
+    /// The clip of the app: the stages resolve, source and note, and the note is written at once
+    /// without archive files. The copies that `links.archive` asks for come back as [`Deferred`]
+    /// for the queue of the app. A page that cannot be fetched still becomes a note, titled with
+    /// the URL (or the title of the request), and the failure comes back with the result; it has
+    /// no copies.
     pub fn save_link(
         root: &Path,
         app_data: &Path,
         request: ClipRequest,
         now: &DateTime<FixedOffset>,
         fetcher: Fetcher,
-        renderer: Option<&dyn Renderer>,
-    ) -> Result<LinkSaved, ClipError> {
-        let mut known = KnownUrls::load(root, app_data);
-        let result = clip_with(root, &mut known, request, now, fetcher, renderer)?;
+    ) -> Result<(LinkSaved, Option<Deferred>), ClipError> {
+        let known = KnownUrls::load(root, app_data);
+        let mut warnings = Vec::new();
+        let (result, deferred) = match start(root, &known, &request, fetcher, &mut warnings)? {
+            Started::Existing(path) => (
+                ClipResult {
+                    path,
+                    created: false,
+                    warnings,
+                    fetch_error: None,
+                },
+                None,
+            ),
+            Started::New(page) => {
+                let page = *page;
+                let draft = compose(
+                    &page.root,
+                    &request,
+                    &page.given,
+                    &page.url,
+                    &page.meta,
+                    &page.sourced,
+                    now,
+                    &mut warnings,
+                )?;
+                write_note(&page.root, &draft, &[])?;
+                let formats = Config::load(&page.root).links_archive();
+                // Only a page has copies (not a failed fetch, nor an empty page).
+                let html = page.sourced.html.filter(|h| !h.is_empty());
+                let deferred = match (html, formats.is_empty()) {
+                    (Some(html), false) => Some(Deferred {
+                        note: draft
+                            .path
+                            .strip_prefix(&page.root)
+                            .map(|rel| rel.to_string_lossy().replace('\\', "/"))
+                            .map_err(|_| {
+                                ClipError::Write("the note is outside the vault".into())
+                            })?,
+                        root: page.root,
+                        url: draft.url.clone(),
+                        formats,
+                        html: Some(html),
+                    }),
+                    _ => None,
+                };
+                (
+                    ClipResult {
+                        path: draft.path,
+                        created: true,
+                        warnings,
+                        fetch_error: page.sourced.fetch_error,
+                    },
+                    deferred,
+                )
+            }
+        };
         // The note is found below the canonical root; the app knows the vault by its own path.
         let path = dunce::canonicalize(root)
             .ok()
             .and_then(|c| result.path.strip_prefix(c).ok().map(|rel| root.join(rel)))
             .unwrap_or(result.path);
-        Ok(LinkSaved {
+        let saved = LinkSaved {
             path: crate::path_to_string(&path),
             created: result.created,
             warning: result
@@ -643,7 +718,9 @@ mod clip_impl {
                 .clone()
                 .or_else(|| result.warnings.into_iter().next()),
             fetch_error: result.fetch_error,
-        })
+            archiving: deferred.is_some(),
+        };
+        Ok((saved, deferred))
     }
 
     /// Writes the HTML copy of the page next to the note when `links.archive` asks for it and
@@ -759,7 +836,7 @@ mod clip_impl {
         Ok(archive_dir)
     }
 
-    fn write_archive_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    pub(super) fn write_archive_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
         let tmp = path.with_extension("nixe-tmp");
         std::fs::write(&tmp, bytes)
             .and_then(|()| std::fs::rename(&tmp, path))
