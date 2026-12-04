@@ -113,7 +113,11 @@ describe("CloneService", () => {
   });
 
   it("keeps the dialog open and shows a failure", async () => {
-    vi.spyOn(backend, "gitCloneVault").mockRejectedValue("repository not found");
+    vi.spyOn(backend, "gitCloneVault").mockRejectedValue({
+      code: "unknown",
+      params: {},
+      detail: "repository not found",
+    });
     await clone.start();
     expect(clone.error()).toBe(
       "Clone failed: repository not found. Check the URL and your access, then clone again",
@@ -124,12 +128,20 @@ describe("CloneService", () => {
   });
 
   it("explains a refused token and a cancel", async () => {
-    vi.spyOn(backend, "gitCloneVault").mockRejectedValue("auth-failed:github.com");
+    vi.spyOn(backend, "gitCloneVault").mockRejectedValue({
+      code: "auth-failed",
+      params: { host: "github.com" },
+      detail: "auth-failed:github.com",
+    });
     await clone.start();
     expect(clone.error()).toBe(
       "GitHub needs a valid access token. Check your access, then clone again",
     );
-    vi.spyOn(backend, "gitCloneVault").mockRejectedValue("cancelled");
+    vi.spyOn(backend, "gitCloneVault").mockRejectedValue({
+      code: "cancelled",
+      params: {},
+      detail: "cancelled",
+    });
     await clone.start();
     expect(clone.error()).toBe("Clone cancelled. Clone again when you are ready");
     expect(openFolder).not.toHaveBeenCalled();
@@ -137,7 +149,7 @@ describe("CloneService", () => {
 
   it("cancels the running clone and a waiting token prompt", async () => {
     const cancel = vi.spyOn(backend, "gitCloneCancel").mockResolvedValue(undefined);
-    let reject!: (e: string) => void;
+    let reject!: (e: unknown) => void;
     vi.spyOn(backend, "gitCloneVault").mockReturnValue(new Promise((_, r) => (reject = r)));
     const running = clone.start();
     await vi.waitFor(() => expect(clone.cloning()).toBe(true));
@@ -145,7 +157,7 @@ describe("CloneService", () => {
     expect(cancel).toHaveBeenCalled();
     expect(cancelTokenPrompt).toHaveBeenCalled();
     expect(clone.visible()).toBe(false);
-    reject("cancelled");
+    reject({ code: "cancelled", params: {}, detail: "cancelled" });
     await running;
     expect(clone.error()).toBe("Clone cancelled. Clone again when you are ready");
   });

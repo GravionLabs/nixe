@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 
 import type { GitStatus, SyncReport } from "../file/backend";
 import { GIT_PROVIDER_CODE_EVENT, backend } from "../file/backend";
+import { commandErrorOf, errorDetail, type CommandError } from "../i18n/command-error";
 import { IndexService } from "../index/index.service";
 import { SettingsService } from "../settings/settings.service";
 import { WorkspaceService } from "../workspace/workspace.service";
@@ -12,7 +13,6 @@ export const GIT_HOST = "github.com";
 
 /** How long the result of a `gh` sign-in stays visible. */
 const GH_NOTICE_MS = 6000;
-const AUTH_ERROR = /^auth-(required|failed):(\S*)/;
 
 /** The backend wants a token: none is stored (`required`) or the server refused it (`failed`). */
 export interface TokenPrompt {
@@ -29,18 +29,32 @@ export interface SyncState {
 }
 
 /** What a failed sync means and what to do, in plain words. The raw text goes to `detail`. */
-export function explainSyncError(raw: string): string {
-  if (AUTH_ERROR.test(raw))
-    return "GitHub needs a valid access token. Add one in the sync settings.";
-  if (/conflict/i.test(raw))
-    return "Some notes were changed in two places and could not be joined. Nothing is lost; try again.";
-  if (/no author|user\.name|user\.email/i.test(raw))
-    return "Your name and email are missing. Add them under Author in the sync settings.";
-  if (/network|resolve|connect|timed? ?out|unreachable|offline|dns/i.test(raw))
-    return "The server could not be reached. Check your connection and try again.";
-  if (/no remote|remote.*not|upstream/i.test(raw))
-    return "This vault has no place to send versions to yet. Connect it first.";
-  return "Syncing did not work. Your notes are safe on this computer; try again later.";
+export function explainSyncError(error: unknown): string {
+  switch (commandErrorOf(error)?.code) {
+    case "auth-required":
+    case "auth-failed":
+      return $localize`:@@sync.explain.auth:GitHub needs a valid access token. Add one in the sync settings.`;
+    case "conflict":
+      return $localize`:@@sync.explain.conflict:Some notes were changed in two places and could not be joined. Nothing is lost; try again.`;
+    case "no-author":
+      return $localize`:@@sync.explain.noAuthor:Your name and email are missing. Add them under Author in the sync settings.`;
+    case "network":
+      return $localize`:@@sync.explain.network:The server could not be reached. Check your connection and try again.`;
+    case "no-remote":
+      return $localize`:@@sync.explain.noRemote:This vault has no place to send versions to yet. Connect it first.`;
+    default:
+      return $localize`:@@sync.explain.generic:Syncing did not work. Your notes are safe on this computer; try again later.`;
+  }
+}
+
+/** The token prompt a failed remote operation asks for, or null for any other error. */
+function tokenPromptOf(error: unknown): TokenPrompt | null {
+  const e: CommandError | null = commandErrorOf(error);
+  if (e?.code !== "auth-required" && e?.code !== "auth-failed") return null;
+  return {
+    reason: e.code === "auth-failed" ? "failed" : "required",
+    host: e.params["host"] ?? "",
+  };
 }
 
 /** A readable line for what a sync did. */
@@ -239,14 +253,10 @@ export class GitService {
       try {
         return await operation();
       } catch (err) {
-        const message = String(err instanceof Error ? err.message : err);
-        const match = AUTH_ERROR.exec(message.replace(/^Error: /, ""));
-        if (!match) throw err;
+        const prompt = tokenPromptOf(err);
+        if (!prompt) throw err;
         this.cancelTokenPrompt();
-        this.tokenPrompt.set({
-          reason: match[1] === "failed" ? "failed" : "required",
-          host: match[2],
-        });
+        this.tokenPrompt.set(prompt);
         const token = await new Promise<string | null>((resolve) => (this.promptResult = resolve));
         if (token === null) throw err;
       }
@@ -398,8 +408,8 @@ export class GitService {
       this.lastSynced.set(Date.now());
       this.syncState.set({ phase: "done", message: describeSync(report) });
     } catch (err) {
-      const text = String(err instanceof Error ? err.message : err).replace(/^Error: /, "");
-      const message = `Sync failed: ${explainSyncError(text)}`;
+      const text = errorDetail(err);
+      const message = $localize`:@@sync.failed:Sync failed: ${explainSyncError(err)}:reason:`;
       if (auto && text === this.lastError) this.syncState.set(before);
       else this.syncState.set({ phase: "error", message, detail: text });
       this.lastError = text;
