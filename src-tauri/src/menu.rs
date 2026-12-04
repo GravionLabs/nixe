@@ -6,6 +6,8 @@ use std::collections::HashMap;
 use tauri::menu::{Menu, MenuBuilder, MenuItemBuilder, MenuItemKind, SubmenuBuilder};
 use tauri::{AppHandle, Emitter, Runtime};
 
+use crate::settings::Language;
+
 pub const MENU_EVENT: &str = "menu";
 /// Handled natively (macOS only), never forwarded to the frontend.
 pub const INSTALL_CLI_ID: &str = "install-cli";
@@ -14,99 +16,170 @@ pub const INSTALL_BROWSER_ID: &str = "install-browser-support";
 /// Forwarded to the frontend, which runs the update check and shows the result.
 pub const CHECK_UPDATES_ID: &str = "check-updates";
 
-pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
-    let item = |id: &str, label: &str, accelerator: Option<&str>| {
-        let builder = MenuItemBuilder::with_id(id, label);
+/// The custom labels of the menu and of the tray of the capture window (#332): the id, the English
+/// and the German text. Predefined items (copy, select all, quit, …) keep the labels of the
+/// operating system, and the app name "Nixe" stays as it is.
+const LABELS: &[(&str, &str, &str)] = &[
+    ("file", "File", "Datei"),
+    ("edit", "Edit", "Bearbeiten"),
+    ("view", "View", "Ansicht"),
+    ("help", "Help", "Hilfe"),
+    ("window", "Window", "Fenster"),
+    ("new-note", "New Note", "Neue Notiz"),
+    ("quick-switcher", "Quick Switcher…", "Schnellwechsler…"),
+    ("command-palette", "Command Palette…", "Befehlspalette…"),
+    ("open-file", "Open File…", "Datei öffnen…"),
+    ("open-folder", "Open Folder…", "Ordner öffnen…"),
+    ("open-recent", "Open Recent…", "Zuletzt geöffnet…"),
+    ("clone-vault", "Clone Vault…", "Vault klonen…"),
+    ("reload", "Reload", "Neu laden"),
+    ("new-tab", "New Tab", "Neuer Tab"),
+    ("close-tab", "Close Tab", "Tab schließen"),
+    (
+        "split-right",
+        "Split Tab to the Right",
+        "Tab nach rechts teilen",
+    ),
+    ("open-settings", "Settings…", "Einstellungen…"),
+    ("back", "Back", "Zurück"),
+    ("forward", "Forward", "Vor"),
+    (
+        "toggle-sidebar",
+        "Toggle Sidebar",
+        "Seitenleiste ein-/ausblenden",
+    ),
+    (
+        "toggle-backlinks",
+        "Toggle Backlinks Panel",
+        "Backlinks-Panel ein-/ausblenden",
+    ),
+    (
+        "toggle-outline",
+        "Toggle Outline Panel",
+        "Gliederungs-Panel ein-/ausblenden",
+    ),
+    (
+        "toggle-editor",
+        "Toggle Source Mode",
+        "Quellmodus ein-/ausschalten",
+    ),
+    ("view-live", "Live Preview", "Live-Vorschau"),
+    ("view-source", "Source", "Quelle"),
+    ("view-reading", "Reading", "Lesemodus"),
+    (
+        "toggle-reading",
+        "Toggle Reading View",
+        "Lesemodus ein-/ausschalten",
+    ),
+    ("search", "Search Vault", "Vault durchsuchen"),
+    (
+        "toggle-math",
+        "Toggle LaTeX Math",
+        "LaTeX-Mathematik ein-/ausschalten",
+    ),
+    (
+        "cycle-theme",
+        "Cycle Theme (System/Light/Dark)",
+        "Design wechseln (System/Hell/Dunkel)",
+    ),
+    ("zoom-in", "Zoom In", "Vergrößern"),
+    ("zoom-out", "Zoom Out", "Verkleinern"),
+    ("zoom-reset", "Actual Size", "Originalgröße"),
+    (
+        INSTALL_CLI_ID,
+        "Install Command Line Tool…",
+        "Kommandozeilenwerkzeug installieren…",
+    ),
+    (
+        INSTALL_BROWSER_ID,
+        "Install browser extension support…",
+        "Browser-Erweiterung installieren…",
+    ),
+    (
+        CHECK_UPDATES_ID,
+        "Check for Updates…",
+        "Nach Updates suchen…",
+    ),
+    ("show-log", "Show Log", "Protokoll anzeigen"),
+    ("copy-log", "Copy Log", "Protokoll kopieren"),
+    (
+        "reveal-log-folder",
+        "Reveal Log Folder",
+        "Protokollordner anzeigen",
+    ),
+    ("tray-capture", "New capture", "Neue Erfassung"),
+    ("tray-open", "Open Nixe", "Nixe öffnen"),
+    ("tray-quit", "Quit", "Beenden"),
+];
+
+/// The label of a custom item or submenu in `lang`; an id without a label shows its id.
+pub fn label(id: &str, lang: Language) -> String {
+    LABELS.iter().find(|(key, _, _)| *key == id).map_or_else(
+        || id.to_string(),
+        |(_, en, de)| match lang {
+            Language::En => (*en).to_string(),
+            Language::De => (*de).to_string(),
+        },
+    )
+}
+
+pub fn build<R: Runtime>(app: &AppHandle<R>, lang: Language) -> tauri::Result<Menu<R>> {
+    let item = |id: &str, accelerator: Option<&str>| {
+        let builder = MenuItemBuilder::with_id(id, label(id, lang));
         match accelerator {
             Some(acc) => builder.accelerator(acc).build(app),
             None => builder.build(app),
         }
     };
 
-    let mut file = SubmenuBuilder::new(app, "File")
-        .item(&item("new-note", "New Note", Some("CmdOrCtrl+N"))?)
-        .item(&item(
-            "quick-switcher",
-            "Quick Switcher…",
-            Some("CmdOrCtrl+O"),
-        )?)
-        .item(&item(
-            "command-palette",
-            "Command Palette…",
-            Some("CmdOrCtrl+P"),
-        )?)
-        .item(&item("open-file", "Open File…", Some("CmdOrCtrl+Shift+P"))?)
-        .item(&item(
-            "open-folder",
-            "Open Folder…",
-            Some("CmdOrCtrl+Shift+O"),
-        )?)
-        .item(&item("open-recent", "Open Recent…", None)?)
-        .item(&item("clone-vault", "Clone Vault…", None)?)
+    let mut file = SubmenuBuilder::new(app, label("file", lang))
+        .item(&item("new-note", Some("CmdOrCtrl+N"))?)
+        .item(&item("quick-switcher", Some("CmdOrCtrl+O"))?)
+        .item(&item("command-palette", Some("CmdOrCtrl+P"))?)
+        .item(&item("open-file", Some("CmdOrCtrl+Shift+P"))?)
+        .item(&item("open-folder", Some("CmdOrCtrl+Shift+O"))?)
+        .item(&item("open-recent", None)?)
+        .item(&item("clone-vault", None)?)
         .separator()
-        .item(&item("reload", "Reload", Some("CmdOrCtrl+R"))?)
+        .item(&item("reload", Some("CmdOrCtrl+R"))?)
         .separator()
-        .item(&item("new-tab", "New Tab", Some("CmdOrCtrl+T"))?)
+        .item(&item("new-tab", Some("CmdOrCtrl+T"))?)
         // Closes the tab; the frontend closes the window when only an empty tab is left.
-        .item(&item("close-tab", "Close Tab", Some("CmdOrCtrl+W"))?)
-        .item(&item("split-right", "Split Tab to the Right", None)?);
+        .item(&item("close-tab", Some("CmdOrCtrl+W"))?)
+        .item(&item("split-right", None)?);
     if !cfg!(target_os = "macos") {
         file = file
             .separator()
-            .item(&item("open-settings", "Settings…", Some("CmdOrCtrl+,"))?)
+            .item(&item("open-settings", Some("CmdOrCtrl+,"))?)
             .quit();
     }
 
-    let edit = SubmenuBuilder::new(app, "Edit")
+    let edit = SubmenuBuilder::new(app, label("edit", lang))
         .copy()
         .select_all()
         .build()?;
 
-    let view = SubmenuBuilder::new(app, "View")
-        .item(&item("back", "Back", Some("CmdOrCtrl+["))?)
-        .item(&item("forward", "Forward", Some("CmdOrCtrl+]"))?)
+    let view = SubmenuBuilder::new(app, label("view", lang))
+        .item(&item("back", Some("CmdOrCtrl+["))?)
+        .item(&item("forward", Some("CmdOrCtrl+]"))?)
         .separator()
-        .item(&item(
-            "toggle-sidebar",
-            "Toggle Sidebar",
-            Some("CmdOrCtrl+B"),
-        )?)
-        .item(&item(
-            "toggle-backlinks",
-            "Toggle Backlinks Panel",
-            Some("CmdOrCtrl+Shift+B"),
-        )?)
-        .item(&item(
-            "toggle-outline",
-            "Toggle Outline Panel",
-            Some("CmdOrCtrl+Shift+L"),
-        )?)
-        .item(&item(
-            "toggle-editor",
-            "Toggle Source Mode",
-            Some("CmdOrCtrl+E"),
-        )?)
+        .item(&item("toggle-sidebar", Some("CmdOrCtrl+B"))?)
+        .item(&item("toggle-backlinks", Some("CmdOrCtrl+Shift+B"))?)
+        .item(&item("toggle-outline", Some("CmdOrCtrl+Shift+L"))?)
+        .item(&item("toggle-editor", Some("CmdOrCtrl+E"))?)
         .separator()
-        .item(&item("view-live", "Live Preview", None)?)
-        .item(&item("view-source", "Source", None)?)
-        .item(&item("view-reading", "Reading", None)?)
-        .item(&item(
-            "toggle-reading",
-            "Toggle Reading View",
-            Some("CmdOrCtrl+Alt+E"),
-        )?)
+        .item(&item("view-live", None)?)
+        .item(&item("view-source", None)?)
+        .item(&item("view-reading", None)?)
+        .item(&item("toggle-reading", Some("CmdOrCtrl+Alt+E"))?)
         .separator()
-        .item(&item("search", "Search Vault", Some("CmdOrCtrl+Shift+F"))?)
-        .item(&item("toggle-math", "Toggle LaTeX Math", None)?)
-        .item(&item(
-            "cycle-theme",
-            "Cycle Theme (System/Light/Dark)",
-            None,
-        )?)
+        .item(&item("search", Some("CmdOrCtrl+Shift+F"))?)
+        .item(&item("toggle-math", None)?)
+        .item(&item("cycle-theme", None)?)
         .separator()
-        .item(&item("zoom-in", "Zoom In", Some("CmdOrCtrl+="))?)
-        .item(&item("zoom-out", "Zoom Out", Some("CmdOrCtrl+-"))?)
-        .item(&item("zoom-reset", "Actual Size", Some("CmdOrCtrl+0"))?)
+        .item(&item("zoom-in", Some("CmdOrCtrl+="))?)
+        .item(&item("zoom-out", Some("CmdOrCtrl+-"))?)
+        .item(&item("zoom-reset", Some("CmdOrCtrl+0"))?)
         .separator()
         .fullscreen()
         .build()?;
@@ -116,15 +189,11 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         let app_menu = SubmenuBuilder::new(app, "Nixe")
             .about(None)
             .separator()
-            .item(&item("open-settings", "Settings…", Some("CmdOrCtrl+,"))?)
+            .item(&item("open-settings", Some("CmdOrCtrl+,"))?)
             .separator()
-            .item(&item(INSTALL_CLI_ID, "Install Command Line Tool…", None)?)
-            .item(&item(
-                INSTALL_BROWSER_ID,
-                "Install browser extension support…",
-                None,
-            )?)
-            .item(&item(CHECK_UPDATES_ID, "Check for Updates…", None)?)
+            .item(&item(INSTALL_CLI_ID, None)?)
+            .item(&item(INSTALL_BROWSER_ID, None)?)
+            .item(&item(CHECK_UPDATES_ID, None)?)
             .separator()
             .services()
             .separator()
@@ -137,25 +206,21 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         menu = menu.item(&app_menu);
     }
     menu = menu.item(&file.build()?).item(&edit).item(&view);
-    let mut help = SubmenuBuilder::new(app, "Help");
+    let mut help = SubmenuBuilder::new(app, label("help", lang));
     if !cfg!(target_os = "macos") {
         help = help
-            .item(&item(CHECK_UPDATES_ID, "Check for Updates…", None)?)
-            .item(&item(
-                INSTALL_BROWSER_ID,
-                "Install browser extension support…",
-                None,
-            )?);
+            .item(&item(CHECK_UPDATES_ID, None)?)
+            .item(&item(INSTALL_BROWSER_ID, None)?);
     }
     // The log is for a bug report: show it, copy its end, or open its folder.
     let help = help
-        .item(&item("show-log", "Show Log", None)?)
-        .item(&item("copy-log", "Copy Log", None)?)
-        .item(&item("reveal-log-folder", "Reveal Log Folder", None)?)
+        .item(&item("show-log", None)?)
+        .item(&item("copy-log", None)?)
+        .item(&item("reveal-log-folder", None)?)
         .build()?;
     menu = menu.item(&help);
     if cfg!(target_os = "macos") {
-        let window = SubmenuBuilder::new(app, "Window")
+        let window = SubmenuBuilder::new(app, label("window", lang))
             .minimize()
             .maximize()
             .build()?;
@@ -235,5 +300,26 @@ mod tests {
         assert_eq!(clean["b"], None);
         assert_eq!(clean["c"], None);
         assert_eq!(clean["d"], None);
+    }
+
+    #[test]
+    fn every_id_has_a_label_in_both_languages() {
+        let mut ids = std::collections::HashSet::new();
+        for (id, en, de) in LABELS {
+            assert!(ids.insert(*id), "duplicate menu id {id}");
+            assert!(!en.trim().is_empty(), "no English label for {id}");
+            assert!(!de.trim().is_empty(), "no German label for {id}");
+            assert_eq!(label(id, Language::En), *en);
+            assert_eq!(label(id, Language::De), *de);
+        }
+    }
+
+    #[test]
+    fn labels_keep_their_english_text_and_translate_german() {
+        assert_eq!(label("quick-switcher", Language::En), "Quick Switcher…");
+        assert_eq!(label("file", Language::De), "Datei");
+        assert_eq!(label("tray-quit", Language::De), "Beenden");
+        // Accelerators and ids are not labels: an unknown id shows itself.
+        assert_eq!(label("no-such-item", Language::De), "no-such-item");
     }
 }
