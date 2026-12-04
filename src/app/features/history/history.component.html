@@ -5,7 +5,7 @@
       <span class="folder">{{ l.folder }}</span>
     }
   } @else {
-    <span>History</span>
+    <span i18n="@@history.header">History</span>
   }
 </header>
 
@@ -15,7 +15,7 @@
   }
   @if (pickFrom(); as from) {
     <div class="pick" role="status">
-      <span>Pick the version to compare with {{ describe(from)?.text }}</span>
+      <span>{{ pickHint(from) }}</span>
       <button
         hx-button
         variant="text"
@@ -25,12 +25,12 @@
         class="cancel-pick"
         (click)="pickFrom.set(null)"
       >
-        Cancel
+        <ng-container i18n="@@common.cancel">Cancel</ng-container>
       </button>
     </div>
   }
-  <app-panel-section title="Versions" storageKey="history-versions">
-    <hx-list aria-label="Versions">
+  <app-panel-section i18n-title="@@history.versions" title="Versions" storageKey="history-versions">
+    <hx-list i18n-aria-label="@@history.versions" aria-label="Versions">
       <ul class="timeline" #list (scroll)="onScroll(list)">
         @for (group of groups(); track group.label) {
           <li class="day" role="presentation">{{ group.label }}</li>
@@ -73,7 +73,9 @@
                     class="restore"
                     (click)="history.reviewRestore(entry)"
                   >
-                    Restore this version
+                    <ng-container i18n="@@history.restore.version"
+                      >Restore this version</ng-container
+                    >
                   </button>
                   <button
                     hx-button
@@ -85,7 +87,7 @@
                     (mousedown)="$event.preventDefault()"
                     (click)="copy(entry)"
                   >
-                    Copy content
+                    <ng-container i18n="@@history.copy.content">Copy content</ng-container>
                   </button>
                 </span>
               }
@@ -93,23 +95,36 @@
           }
         } @empty {
           @if (!history.loading()) {
-            <li><app-empty-state text="No commits touched this note" /></li>
+            <li>
+              <app-empty-state i18n-text="@@history.empty" text="No commits touched this note" />
+            </li>
           }
         }
         @if (history.loading()) {
-          <li class="status">Loading…</li>
+          <li class="status" i18n="@@common.loading">Loading…</li>
         }
       </ul>
     </hx-list>
-    <hx-menu #contextMenu popup ariaLabel="Version actions" [model]="menuItems()" />
+    <hx-menu
+      #contextMenu
+      popup
+      i18n-ariaLabel="@@history.menu.label"
+      ariaLabel="Version actions"
+      [model]="menuItems()"
+    />
   </app-panel-section>
 } @else if (history.available()) {
   <app-panel-section
+    i18n-title="@@history.recent.title"
     title="Recently changed"
     [count]="history.recent().length"
     storageKey="history-recent"
   >
-    <hx-list class="recent" aria-label="Recently changed notes">
+    <hx-list
+      class="recent"
+      i18n-aria-label="@@history.recent.list"
+      aria-label="Recently changed notes"
+    >
       @for (note of history.recent(); track note.path) {
         <app-note-row>
           <button hx-list-row type="button" [title]="note.path" (click)="history.openRecent(note)">
@@ -118,12 +133,12 @@
           </button>
         </app-note-row>
       } @empty {
-        <app-empty-state text="No versions yet" />
+        <app-empty-state i18n-text="@@history.recent.empty" text="No versions yet" />
       }
     </hx-list>
   </app-panel-section>
 } @else {
-  <app-empty-state text="Open a note to see its history." />
+  <app-empty-state i18n-text="@@history.noNote" text="Open a note to see its history." />
 }
 
 @if (history.notice(); as notice) {
@@ -131,20 +146,27 @@
 }
 
 @if (history.available()) {
-  <app-panel-section title="Trash" [count]="history.deleted().length" storageKey="history-deleted">
+  <app-panel-section
+    i18n-title="@@history.trash.title"
+    title="Trash"
+    [count]="history.deleted().length"
+    storageKey="history-deleted"
+  >
     @if (history.deleted().length > 0) {
       <input
         hx-input
         size="small"
         type="search"
         class="filter"
+        i18n-placeholder="@@history.trash.filter"
         placeholder="Filter by title or folder"
+        i18n-aria-label="@@history.trash.filterLabel"
         aria-label="Filter the trash"
         [value]="filter()"
         (input)="filter.set($any($event.target).value)"
       />
     }
-    <hx-list class="deleted" aria-label="Deleted notes">
+    <hx-list class="deleted" i18n-aria-label="@@history.trash.list" aria-label="Deleted notes">
       @for (note of trash(); track note.path) {
         <app-note-row>
           <button
@@ -165,13 +187,11 @@
             type="button"
             (click)="history.restoreDeleted(note)"
           >
-            Restore
+            <ng-container i18n="@@history.restore.button">Restore</ng-container>
           </button>
         </app-note-row>
       } @empty {
-        <app-empty-state
-          [text]="history.deleted().length === 0 ? 'The trash is empty' : 'No deleted note matches'"
-        />
+        <app-empty-state [text]="history.deleted().length === 0 ? trashEmpty : trashNoMatch" />
       }
     </hx-list>
   </app-panel-section>

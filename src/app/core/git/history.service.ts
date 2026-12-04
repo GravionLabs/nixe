@@ -86,7 +86,13 @@ export class HistoryService {
     const path = this.notePath();
     const rows: TimelineEntry[] = this.commits().map((c) => ({ ...c }));
     if (path !== null && this.uncommitted()) {
-      rows.unshift({ id: null, author: "", time: 0, message: "Uncommitted changes", path });
+      rows.unshift({
+        id: null,
+        author: "",
+        time: 0,
+        message: $localize`:@@history.uncommitted:Uncommitted changes`,
+        path,
+      });
     }
     return rows;
   });
@@ -159,11 +165,11 @@ export class HistoryService {
         title: noteLabel(note.path).title,
         oldText: null,
         newText,
-        oldLabel: "deleted",
+        oldLabel: $localize`:Label of the old side of a compare when the note was deleted@@history.label.deleted:deleted`,
         newLabel: note.parent.slice(0, 7),
         action: {
-          label: "Restore",
-          note: "The note comes back with this content",
+          label: $localize`:@@history.restore.button:Restore`,
+          note: $localize`:@@history.restoreDeleted.note:The note comes back with this content`,
           run: () => this.restoreDeleted(note),
         },
       });
@@ -191,7 +197,9 @@ export class HistoryService {
       this.undo.notice.set({ text: op.message, undo: true, error: false });
       return true;
     } catch (err) {
-      this.notice.set(`Restore failed: ${commandErrorMessage(err)}`);
+      this.notice.set(
+        $localize`:@@history.restore.failed:Restore failed: ${commandErrorMessage(err)}:reason:`,
+      );
       return false;
     }
   }
@@ -215,10 +223,12 @@ export class HistoryService {
       await this.workspace.reloadTree();
       await this.git.refresh();
       await this.doc.open(file);
-      this.notice.set(`Restored ${note.path}`);
+      this.notice.set($localize`:@@history.restored:Restored ${note.path}:path:`);
       return true;
     } catch (err) {
-      this.notice.set(`Restore failed: ${commandErrorMessage(err)}`);
+      this.notice.set(
+        $localize`:@@history.restore.failed:Restore failed: ${commandErrorMessage(err)}:reason:`,
+      );
       return false;
     }
   }
@@ -285,7 +295,12 @@ export class HistoryService {
         revision === undefined ? Promise.resolve("") : backend.gitNoteVersion(path, revision),
         backend.gitNoteVersion(entry.path, entry.id),
       ]);
-      return { oldText, newText, oldLabel: "before", newLabel: this.label(entry) };
+      return {
+        oldText,
+        newText,
+        oldLabel: $localize`:Label of the old side of a compare - the state before the change@@history.label.before:before`,
+        newLabel: this.label(entry),
+      };
     });
   }
 
@@ -296,7 +311,12 @@ export class HistoryService {
         backend.gitNoteVersion(entry.path, entry.id),
         backend.gitNoteVersion(this.notePath() ?? entry.path, null),
       ]);
-      return { oldText, newText, oldLabel: this.label(entry), newLabel: "current" };
+      return {
+        oldText,
+        newText,
+        oldLabel: this.label(entry),
+        newLabel: $localize`:Label of a side of a compare - the current state of the note@@history.label.current:current`,
+      };
     });
   }
 
@@ -324,11 +344,11 @@ export class HistoryService {
       return {
         oldText,
         newText,
-        oldLabel: "current",
+        oldLabel: $localize`:Label of a side of a compare - the current state of the note@@history.label.current:current`,
         newLabel: this.label(entry),
         action: {
-          label: "Restore",
-          note: "The current version stays in the history",
+          label: $localize`:@@history.restore.button:Restore`,
+          note: $localize`:@@history.restore.note:The current version stays in the history`,
           run: () => this.restore(entry),
         },
       };
@@ -361,6 +381,8 @@ export class HistoryService {
   }
 
   private label(entry: TimelineEntry): string {
-    return entry.id === null ? "uncommitted" : entry.id.slice(0, 7);
+    return entry.id === null
+      ? $localize`:Label of a side of a compare - changes not saved as a version yet@@history.label.uncommitted:uncommitted`
+      : entry.id.slice(0, 7);
   }
 }

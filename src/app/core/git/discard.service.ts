@@ -15,11 +15,11 @@ export function discardQuestion(change: GitChange): string {
   const name = basename(change.path).replace(/\.(md|markdown|mdown|mkd)$/i, "");
   switch (change.kind) {
     case "added":
-      return `Discard "${name}"? The note is deleted.`;
+      return $localize`:@@discard.question.added:Discard "${name}:name:"? The note is deleted.`;
     case "deleted":
-      return `Discard the deletion of "${name}"? The note is restored.`;
+      return $localize`:@@discard.question.deleted:Discard the deletion of "${name}:name:"? The note is restored.`;
     default:
-      return `Discard the changes of "${name}"? The note goes back to the last saved version.`;
+      return $localize`:@@discard.question.modified:Discard the changes of "${name}:name:"? The note goes back to the last saved version.`;
   }
 }
 
@@ -41,8 +41,8 @@ export class DiscardService {
     const root = this.workspace.vaultRoot();
     if (!root) return false;
     const ok = await ask(discardQuestion(change), {
-      title: "Discard changes",
-      okLabel: "Discard",
+      title: $localize`:@@discard.title:Discard changes`,
+      okLabel: $localize`:@@discard.ok:Discard`,
       kind: "warning",
     });
     if (!ok) return false;

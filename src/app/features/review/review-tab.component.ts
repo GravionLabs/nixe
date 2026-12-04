@@ -12,6 +12,7 @@ import {
 import type { ReviewHunk } from "../../core/file/backend";
 import { diffLines, diffStat } from "../../core/git/line-diff";
 import { ReviewService } from "../../core/git/review.service";
+import { pluralForm } from "../../core/i18n/ui-locale";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { DiffComponent } from "../../shared/diff/diff.component";
 import { EmptyStateComponent } from "../../shared/panel/empty-state.component";
@@ -46,19 +47,20 @@ export class ReviewTabComponent {
 
   private readonly confirmation = inject(HxConfirmationService);
 
+  protected readonly deleted = $localize`:@@review.deleted:(deleted)`;
   protected readonly mode = signal<"sections" | "source" | "rendered">("sections");
   protected readonly modes = [
-    { label: "Sections", value: "sections" },
-    { label: "Source", value: "source" },
-    { label: "Rendered", value: "rendered" },
+    { label: $localize`:@@review.mode.sections:Sections`, value: "sections" },
+    { label: $localize`:@@compare.mode.source:Source`, value: "source" },
+    { label: $localize`:@@compare.mode.rendered:Rendered`, value: "rendered" },
   ];
   protected readonly resolutions = [
-    { label: "Keep mine", value: "mine" },
-    { label: "Use suggestion", value: "branch" },
+    { label: $localize`:@@review.resolve.mine:Keep mine`, value: "mine" },
+    { label: $localize`:@@review.resolve.branch:Use suggestion`, value: "branch" },
   ];
   protected readonly verdicts = [
-    { label: "Accept section", value: true },
-    { label: "Reject section", value: false },
+    { label: $localize`:@@review.verdict.accept:Accept section`, value: true },
+    { label: $localize`:@@review.verdict.reject:Reject section`, value: false },
   ];
   /** The section whose text is being edited, as `path#index`. */
   protected readonly editing = signal<string | null>(null);
@@ -82,6 +84,30 @@ export class ReviewTabComponent {
     });
   }
 
+  protected stateLabel(state: ReturnType<ReviewService["stateOf"]>): string {
+    switch (state) {
+      case "accepted":
+        return $localize`:State of a suggestion - all of it was accepted@@review.state.accepted:accepted`;
+      case "rejected":
+        return $localize`:State of a suggestion - all of it was rejected@@review.state.rejected:rejected`;
+      default:
+        return $localize`:State of a suggestion - some sections were accepted, some rejected@@review.state.partial:partial`;
+    }
+  }
+
+  protected conflictLabel(path: string): string {
+    return $localize`:@@review.conflict.versionOf:Version of ${path}:path:`;
+  }
+  protected acceptLabel(path: string): string {
+    return $localize`:@@review.note.acceptLabel:Accept ${path}:path:`;
+  }
+  protected rejectLabel(path: string): string {
+    return $localize`:@@review.note.rejectLabel:Reject ${path}:path:`;
+  }
+  protected sectionLabel(oldStart: number): string {
+    return $localize`:@@review.section.label:Section at line ${oldStart + 1}:line:`;
+  }
+
   protected edit(path: string, section: ReviewHunk): void {
     this.editing.set(`${path}#${section.index}`);
   }
@@ -97,11 +123,14 @@ export class ReviewTabComponent {
     if (!asked) return;
     const notes = this.review.accepted();
     const confirmed = await this.confirmation.confirmAsync({
-      header: "Finish review",
-      message: `Take over ${notes} ${notes === 1 ? "note" : "notes"} and remove the suggestion?`,
-      acceptLabel: "Confirm",
+      header: $localize`:@@review.finish.header:Finish review`,
+      message:
+        pluralForm(notes) === "one"
+          ? $localize`:@@review.finish.confirm.one:Take over ${notes}:count: note and remove the suggestion?`
+          : $localize`:@@review.finish.confirm.other:Take over ${notes}:count: notes and remove the suggestion?`,
+      acceptLabel: $localize`:@@common.confirm:Confirm`,
       acceptSeverity: "danger",
-      rejectLabel: "Cancel",
+      rejectLabel: $localize`:@@common.cancel:Cancel`,
     });
     // The suggestion can change while the question is open: the answer is for the one asked about.
     const open = this.review.open();

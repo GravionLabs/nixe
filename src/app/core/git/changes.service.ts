@@ -125,17 +125,30 @@ export class ChangesService {
   async showSync(): Promise<void> {
     const pull = this.git.lastPull();
     this.kind.set("sync");
-    await this.load(pull ? pull.from : null, "No sync brought changes yet");
+    await this.load(
+      pull ? pull.from : null,
+      $localize`:@@changes.none.sync:No sync brought changes yet`,
+    );
   }
 
   /** Lists the notes changed since 24 hours ago. */
   async showYesterday(now = Date.now()): Promise<void> {
-    await this.showAgo("yesterday", DAY_SECONDS, "The history starts less than a day ago", now);
+    await this.showAgo(
+      "yesterday",
+      DAY_SECONDS,
+      $localize`:@@changes.none.day:The history starts less than a day ago`,
+      now,
+    );
   }
 
   /** Lists the notes changed since 7 days ago. */
   async showWeek(now = Date.now()): Promise<void> {
-    await this.showAgo("week", WEEK_SECONDS, "The history starts less than a week ago", now);
+    await this.showAgo(
+      "week",
+      WEEK_SECONDS,
+      $localize`:@@changes.none.week:The history starts less than a week ago`,
+      now,
+    );
   }
 
   private async showAgo(
@@ -170,7 +183,7 @@ export class ChangesService {
     const value = rev.trim();
     if (!value) {
       this.chosen.set(null);
-      this.reset("Choose a version");
+      this.reset($localize`:@@changes.chooseVersion:Choose a version`);
       return;
     }
     this.chosen.set({ id: value, label: label ?? value.slice(0, 7) });
@@ -207,7 +220,11 @@ export class ChangesService {
       if (request !== this.request) return;
       this.from.set(from);
       this.changes.set(list);
-      this.message.set(list.length === 0 ? `Nothing changed since ${this.sinceText()}` : null);
+      this.message.set(
+        list.length === 0
+          ? $localize`:@@changes.nothingSince:Nothing changed since ${this.sinceText()}:since:`
+          : null,
+      );
     } catch (err) {
       if (request === this.request) this.fail(err);
     } finally {
@@ -218,18 +235,18 @@ export class ChangesService {
   /** The label of the range start in the compare view. */
   private fromLabel(): string {
     const kind = this.kind();
-    if (kind === "sync") return "Last sync";
-    if (kind === "yesterday") return "Yesterday";
-    if (kind === "week") return "Last week";
+    if (kind === "sync") return $localize`:@@changes.range.sync:Last sync`;
+    if (kind === "yesterday") return $localize`:@@changes.range.yesterday:Yesterday`;
+    if (kind === "week") return $localize`:@@changes.range.week:Last week`;
     return this.chosen()?.label ?? (this.from() ?? "").slice(0, 7);
   }
 
   /** The range start as the empty-range message names it. */
   private sinceText(): string {
     const kind = this.kind();
-    if (kind === "sync") return "the last sync";
-    if (kind === "yesterday") return "yesterday";
-    if (kind === "week") return "last week";
+    if (kind === "sync") return $localize`:@@changes.since.sync:the last sync`;
+    if (kind === "yesterday") return $localize`:@@changes.since.yesterday:yesterday`;
+    if (kind === "week") return $localize`:@@changes.since.week:last week`;
     return this.chosen()?.label ?? (this.from() ?? "").slice(0, 7);
   }
 
@@ -248,7 +265,7 @@ export class ChangesService {
         path: change.path,
         title: basename(change.path).replace(/\.(md|markdown|mdown|mkd)$/i, ""),
         oldLabel: this.fromLabel(),
-        newLabel: "Now",
+        newLabel: $localize`:@@compare.label.now:Now`,
         oldText,
         newText,
       });

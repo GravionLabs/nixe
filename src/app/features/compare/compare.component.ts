@@ -18,8 +18,8 @@ export class CompareComponent {
   private readonly tab = inject(CURRENT_TAB);
   private readonly tabs = inject(TabsService);
   protected readonly modes = [
-    { label: "Rendered", value: "rendered" },
-    { label: "Source", value: "source" },
+    { label: $localize`:@@compare.mode.rendered:Rendered`, value: "rendered" },
+    { label: $localize`:@@compare.mode.source:Source`, value: "source" },
   ];
   /** The action (Restore) runs. */
   protected readonly busy = signal(false);
