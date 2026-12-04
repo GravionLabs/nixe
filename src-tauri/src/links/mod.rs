@@ -260,6 +260,18 @@ mod clip_impl {
         pub fetch_error: Option<String>,
         /// The bookmark of an import.
         pub export: Option<Export>,
+        /// The answer was a PDF or an image: it is the page and is stored as it is.
+        pub file: Option<SourcedFile>,
+        /// The answer was a PDF or an image over [`fetch::MAX_FILE_BYTES`]: not kept.
+        pub file_too_large: bool,
+    }
+
+    /// A PDF or an image that a link points to directly.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct SourcedFile {
+        pub bytes: Vec<u8>,
+        /// `pdf`, `png`, `jpg`, `gif`, `webp` or `svg`.
+        pub extension: &'static str,
     }
 
     /// Stage source: the page of `url` as `source` says. A failed fetch is a result: the reason
@@ -275,15 +287,30 @@ mod clip_impl {
                 ..Sourced::default()
             },
             Source::Fetch(export) => match fetcher(url) {
+                Ok(page) if fetch::file_extension(page.content_type.as_deref()).is_some() => {
+                    let extension = fetch::file_extension(page.content_type.as_deref());
+                    let too_large = page.bytes.len() as u64 > fetch::MAX_FILE_BYTES;
+                    Sourced {
+                        file: extension
+                            .filter(|_| !too_large)
+                            .map(|extension| SourcedFile {
+                                bytes: page.bytes,
+                                extension,
+                            }),
+                        file_too_large: too_large,
+                        export,
+                        ..Sourced::default()
+                    }
+                }
                 Ok(page) => Sourced {
                     html: Some(fetch::decode(&page.bytes, page.content_type.as_deref())),
-                    fetch_error: None,
                     export,
+                    ..Sourced::default()
                 },
                 Err(why) => Sourced {
-                    html: None,
                     fetch_error: Some(why),
                     export,
+                    ..Sourced::default()
                 },
             },
         }
@@ -330,11 +357,22 @@ mod clip_impl {
             None if sourced.fetch_error.is_some() => Some(given),
             _ => None,
         };
+        // A PDF or an image has no title of its own: its file name in the URL is the title.
+        let file_name = (sourced.file.is_some() || sourced.file_too_large)
+            .then(|| file_title(given))
+            .flatten();
+        if sourced.file_too_large {
+            warnings.push(format!(
+                "{url}: the file is larger than {} MiB; saved without it",
+                fetch::MAX_FILE_BYTES / (1024 * 1024)
+            ));
+        }
         let title = [
             req.title.as_deref(),
             meta.og_title.as_deref(),
             meta.title.as_deref(),
             stand_in,
+            file_name.as_deref(),
         ]
         .into_iter()
         .flatten()
@@ -342,6 +380,8 @@ mod clip_impl {
         .find(|t| !t.is_empty())
         .unwrap_or_else(|| host.clone());
         let reader = match sourced.html.as_deref() {
+            // A file is the page and has no reader text: an empty `## Archive`.
+            None if sourced.file.is_some() => Some(String::new()),
             // An export or a failed fetch: no page, no reader text, nothing to warn about.
             None => None,
             Some(html) => match note::reader_markdown(html, url) {
@@ -418,6 +458,10 @@ mod clip_impl {
         renderer: Option<&dyn Renderer>,
         warnings: &mut Vec<String>,
     ) -> Vec<String> {
+        if let Some(file) = &sourced.file {
+            // The file is the page: it is stored without `links.archive`.
+            return archive_file(root, &draft.path, &draft.url, file, warnings);
+        }
         let Some(html) = sourced.html.as_deref().filter(|h| !h.is_empty()) else {
             return Vec::new();
         };
@@ -644,6 +688,83 @@ mod clip_impl {
                 .or_else(|| result.warnings.into_iter().next()),
             fetch_error: result.fetch_error,
         })
+    }
+
+    /// Stores a PDF or an image next to the note: `<stem>.pdf` or `<stem>.file.<extension>`.
+    /// A file that cannot be written is a warning, never a failed clip.
+    fn archive_file(
+        root: &Path,
+        note_path: &Path,
+        url: &str,
+        file: &SourcedFile,
+        warnings: &mut Vec<String>,
+    ) -> Vec<String> {
+        let result = (|| -> Result<String, String> {
+            let stem = note_path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .ok_or("the note has no name")?;
+            let name = if file.extension == "pdf" {
+                format!("{stem}.pdf")
+            } else {
+                format!("{stem}.file.{}", file.extension)
+            };
+            let dir = archive_dir(root, note_path)?;
+            write_archive_bytes(&dir.join(&name), &file.bytes)?;
+            Ok(format!("{}/{name}", archive::ARCHIVE_DIR))
+        })();
+        match result {
+            Ok(file) => vec![file],
+            Err(why) => {
+                warnings.push(format!("{url}: {why}; saved without the file"));
+                Vec::new()
+            }
+        }
+    }
+
+    /// The last segment of the path of `url` without its extension and percent-decoded; `None`
+    /// when nothing is left.
+    fn file_title(url: &str) -> Option<String> {
+        let rest = url.split_once("://").map_or(url, |(_, r)| r);
+        let rest = rest.split(['?', '#']).next().unwrap_or_default();
+        let segment = rest.rsplit('/').next().filter(|_| rest.contains('/'))?;
+        let decoded = percent_decode(segment);
+        let stem = match decoded.rsplit_once('.') {
+            Some((stem, extension))
+                if !stem.is_empty()
+                    && !extension.is_empty()
+                    && extension.len() <= 5
+                    && extension.chars().all(|c| c.is_ascii_alphanumeric()) =>
+            {
+                stem
+            }
+            _ => decoded.as_str(),
+        };
+        let stem = stem.trim();
+        (!stem.is_empty()).then(|| stem.to_string())
+    }
+
+    fn percent_decode(text: &str) -> String {
+        let bytes = text.as_bytes();
+        let mut out = Vec::with_capacity(bytes.len());
+        let mut i = 0;
+        while i < bytes.len() {
+            let hex = (bytes[i] == b'%')
+                .then(|| text.get(i + 1..i + 3))
+                .flatten()
+                .and_then(|h| u8::from_str_radix(h, 16).ok());
+            match hex {
+                Some(byte) => {
+                    out.push(byte);
+                    i += 3;
+                }
+                None => {
+                    out.push(bytes[i]);
+                    i += 1;
+                }
+            }
+        }
+        String::from_utf8_lossy(&out).into_owned()
     }
 
     /// Writes the HTML copy of the page next to the note when `links.archive` asks for it and
@@ -1165,6 +1286,110 @@ mod clip_impl {
             assert_eq!(yaml["archive"][0], ".archive/Archive Page.html");
         }
 
+        fn served(
+            content_type: &'static str,
+            bytes: Vec<u8>,
+        ) -> impl Fn(&str) -> Result<Page, String> {
+            move |_| {
+                Ok(Page {
+                    bytes: bytes.clone(),
+                    content_type: Some(content_type.into()),
+                })
+            }
+        }
+
+        #[test]
+        fn a_pdf_link_keeps_the_file_without_the_archive_setting() {
+            let root = tmp("file-pdf");
+            git2::Repository::init(&root).unwrap();
+            let bytes = b"%PDF-1.4 test".to_vec();
+            let fetcher = served("application/pdf", bytes.clone());
+            let r = clip_now(
+                &root,
+                request("https://example.com/files/Annual%20Report.pdf?dl=1"),
+                &at(),
+                &fetcher,
+            )
+            .unwrap();
+            assert!(r.warnings.is_empty(), "{:?}", r.warnings);
+            assert_eq!(r.path, root.join("Links/Annual Report.md"));
+            assert_eq!(
+                std::fs::read(root.join("Links/.archive/Annual Report.pdf")).unwrap(),
+                bytes
+            );
+            let text = std::fs::read_to_string(&r.path).unwrap();
+            assert!(
+                text.contains("\narchive:\n  - .archive/Annual Report.pdf\n"),
+                "{text}"
+            );
+            assert!(text.contains("site: example.com"), "{text}");
+            assert!(text.contains("## Archive"), "{text}");
+            // No reader text: nothing but the empty heading follows it.
+            assert!(text.trim_end().ends_with("## Archive"), "{text}");
+            assert_eq!(
+                std::fs::read_to_string(root.join(".gitignore")).unwrap(),
+                "# Nixe\nLinks/.archive/\n"
+            );
+        }
+
+        #[test]
+        fn a_png_link_keeps_the_file_as_file_png() {
+            let root = tmp("file-png");
+            let fetcher = served("image/png; charset=binary", fixture("archive-pixel.png"));
+            let r = clip_now(
+                &root,
+                request("https://example.com/img/sunset.png"),
+                &at(),
+                &fetcher,
+            )
+            .unwrap();
+            assert!(r.warnings.is_empty(), "{:?}", r.warnings);
+            assert_eq!(r.path, root.join("Links/sunset.md"));
+            assert_eq!(
+                std::fs::read(root.join("Links/.archive/sunset.file.png")).unwrap(),
+                fixture("archive-pixel.png")
+            );
+            let text = std::fs::read_to_string(&r.path).unwrap();
+            assert!(
+                text.contains("\narchive:\n  - .archive/sunset.file.png\n"),
+                "{text}"
+            );
+        }
+
+        #[test]
+        fn a_file_over_the_limit_gives_a_note_without_archive_and_a_warning() {
+            let root = tmp("file-large");
+            let big = vec![0u8; usize::try_from(fetch::MAX_FILE_BYTES).unwrap() + 1];
+            let fetcher = served("application/pdf", big);
+            let r = clip_now(
+                &root,
+                request("https://example.com/big.pdf"),
+                &at(),
+                &fetcher,
+            )
+            .unwrap();
+            assert_eq!(r.warnings.len(), 1, "{:?}", r.warnings);
+            assert!(r.warnings[0].contains("25 MiB"), "{:?}", r.warnings);
+            assert!(!root.join("Links/.archive").exists());
+            let text = std::fs::read_to_string(&r.path).unwrap();
+            assert!(!text.contains("archive:"), "{text}");
+            assert!(text.contains("title: big"), "{text}");
+        }
+
+        #[test]
+        fn the_title_of_a_file_comes_from_its_url() {
+            assert_eq!(
+                file_title("https://a.com/x/My%20Doc.v2.pdf#p").as_deref(),
+                Some("My Doc.v2")
+            );
+            assert_eq!(
+                file_title("https://a.com/x/readme").as_deref(),
+                Some("readme")
+            );
+            assert_eq!(file_title("https://a.com/").as_deref(), None);
+            assert_eq!(file_title("https://a.com").as_deref(), None);
+        }
+
         #[test]
         fn the_gitignore_is_appended_to_and_not_rewritten() {
             let root = tmp("archive-gitignore");
@@ -1568,6 +1793,7 @@ mod clip_impl {
                     html: None,
                     fetch_error: None,
                     export: Some(export.clone()),
+                    ..Sourced::default()
                 }
             );
             let fetched = source(
@@ -1587,6 +1813,7 @@ mod clip_impl {
                     html: None,
                     fetch_error: Some("https://a.test/: 404".into()),
                     export: Some(export),
+                    ..Sourced::default()
                 }
             );
         }
