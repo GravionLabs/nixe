@@ -665,7 +665,7 @@ test("the header writes the note of the highlights and opens it; a second run up
   await openSample(page);
   const create = {
     click: async () => {
-      await page.getByRole("button", { name: "Highlights" }).click();
+      await page.getByRole("button", { name: "Highlights", exact: true }).click();
       await page.getByRole("menuitem", { name: "Create note from highlights" }).click();
     },
   };

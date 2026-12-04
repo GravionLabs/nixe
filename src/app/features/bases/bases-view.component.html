@@ -40,6 +40,22 @@
               <span class="folder">{{ row.folder }}</span>
             }
           </button>
+          <button
+            hx-button
+            type="button"
+            class="edit"
+            variant="text"
+            severity="secondary"
+            size="small"
+            iconOnly
+            aria-label="Edit base"
+            hx-tooltip="Edit base"
+            i18n-aria-label="@@base.edit"
+            i18n-hx-tooltip="@@base.edit"
+            (click)="edit(row)"
+          >
+            <span class="hx-button-icon" aria-hidden="true">✎</span>
+          </button>
         </li>
       }
     </ul>

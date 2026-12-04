@@ -398,6 +398,16 @@ export class TabsService {
     return tab;
   }
 
+  /**
+   * Opens the `.base` file at `path` in its tab already in the YAML mode (#961). The mode is
+   * transient: it is not stored, so the tab is not restored in it. Rejects when the file cannot be
+   * read; the tab then shows the view.
+   */
+  editBase(path: string): Promise<void> {
+    const tab = this.openBase(path);
+    return tab.injector.get(BaseSourceService).showSource(path);
+  }
+
   /** Moves a tab of a pane to position `to` (the position it has after the move). */
   moveTab(paneId: number, from: number, to: number): void {
     const pane = this.panes().find((p) => p.id === paneId);

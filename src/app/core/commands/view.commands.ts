@@ -59,6 +59,17 @@ export function viewCommands(): Command[] {
       },
     },
     {
+      id: "edit-base",
+      group: "View",
+      title: $localize`:@@command.edit-base:Edit base`,
+      when: () => tabs.activeTab().view() === "base",
+      run: () => {
+        const tab = tabs.activeTab();
+        const path = tab.base();
+        if (path) void run(() => tab.injector.get(BaseSourceService).showSource(path));
+      },
+    },
+    {
       id: "view-live",
       group: "View",
       title: $localize`:@@command.live-preview:Live preview`,

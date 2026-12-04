@@ -2,7 +2,7 @@
 
 A `.base` file shows the files of the vault, notes and attachments, as a table or as [cards](#cards). The format is the one of
 [Obsidian Bases](https://obsidian.md/help/bases/syntax); Nixe supports a first part of it. The tab of
-a base [edits its YAML](#editing-the-yaml), and the table [edits](#editing-cells) the properties of
+a base [edits its YAML](#editing-the-yaml), where a base is [extended](#extending-a-base), and the table [edits](#editing-cells) the properties of
 the notes. A note can [show a base](#bases-in-notes) of its own or [embed](#embedding-a-base-file) a
 `.base` file.
 
@@ -10,7 +10,8 @@ the notes. A note can [show a base](#bases-in-notes) of its own or [embed](#embe
 
 The file tree lists `.base` files, also in folders that contain nothing else that is listed. A click
 (in the tree, in the [Bases view](#the-bases-view) or on a bookmark) opens the base in a tab of its own; a second click focuses that tab. The tab is not restored with the
-layout. [Vault health](cli.md) does not count a base as an unused attachment.
+layout. [Vault health](cli.md) does not count a base as an unused attachment. A base that shows only its
+file name says how to extend it, see [Extending a base](#extending-a-base).
 
 ## The Bases view
 
@@ -27,14 +28,18 @@ The command *New base* (command palette) creates `Untitled.base` in the folder n
 entry **New base** of the context menu of a folder in the file tree (or of its empty area, for the
 vault root) creates it in that folder. A taken name gets a number (`Untitled 1.base`); nothing is
 overwritten. The new base holds one table view that shows the file name, as Obsidian's *Create new
-base*, and opens in its tab, where the button **YAML** [edits it](#editing-the-yaml).
+base*, and opens in its tab, where the button **Edit base** [edits it](#editing-the-yaml).
 
 ## Editing the YAML
 
-The button **YAML** in the header of the tab (and the command *Toggle YAML of the base*) switches
-between the view and the YAML of the file in a plain editor; a second press shows the view again,
-which then reads the YAML as it was typed. The button keeps its name *Edit the YAML of the base* in
-both states; it is shown as pressed while the YAML is open. There is no completion and no validation
+The button **Edit base** in the header of the tab (and the command *Toggle YAML of the base*)
+switches between the view and the YAML of the file in a plain editor; a second press shows the view
+again, which then reads the YAML as it was typed. The button keeps its name in both states; it is
+shown as pressed while the YAML is open. The editor can also be reached from elsewhere, each opening
+the base in its tab already in the YAML mode (the mode is not stored: the tab is not restored in it):
+the command *Edit base* of the palette (only in a base tab), the action **Edit base** of an embedded
+`.base` file in a note (reading view and live preview) and the hover action **Edit base** of a row of
+the [Bases view](#the-bases-view); the click on the row still opens the view. There is no completion and no validation
 while typing.
 
 Saving works as for a note:
@@ -57,7 +62,74 @@ Saving works as for a note:
   loses nothing.
 
 Only a `.base` file inside the open vault is written; a file that is not valid UTF-8 is not opened in
-the editor. A base in a note (a block or an embed) has no YAML editor: a block is edited in the note.
+the editor. A base in a note has no YAML editor of its own: an embed offers *Edit base*, which opens its file in
+its tab; a `base` block has no file and is edited in the note.
+
+## Extending a base
+
+A new base shows only the column `file.name`: its view has no `order`. The tab then shows a hint
+below the header, with the button **Edit base** that [opens the YAML](#editing-the-yaml). Nothing
+else in the tab edits the base; the YAML sets its columns, filters, sorting and views, and the tab
+shows the result once the file is saved. The hint is not shown in a [`base` block](#bases-in-notes),
+an embed, or while the YAML is edited.
+
+### Adding a column
+
+The columns are the entries of the view's `order`, shown from left to right. A property is written by
+its name, a [`file.` field](#file-fields) with its prefix:
+
+```yaml
+views:
+  - type: table
+    order: [file.name, rating, status]
+```
+
+### Adding a filter
+
+A `filters` of the view keeps only the rows that match it; a `filters` at the top of the file applies
+to every view. Both have to match (see [Filters](#filters)):
+
+```yaml
+filters: file.inFolder("Books")
+views:
+  - type: table
+    order: [file.name, rating, status]
+    filters: status == "reading"
+```
+
+### Adding a sort
+
+`sort` lists the properties the rows are sorted by, the first entry counts most, each with a
+`direction` of `ASC` or `DESC` (see [Sorting](#sorting)):
+
+```yaml
+views:
+  - type: table
+    order: [file.name, rating, status]
+    sort:
+      - property: rating
+        direction: DESC
+      - property: file.name
+        direction: ASC
+```
+
+### Adding a view
+
+Each entry of `views` is a view with its own `order`, `filters` and `sort`. The
+[view switcher](#views) of the tab lists them by `name`:
+
+```yaml
+views:
+  - type: table
+    name: All
+    order: [file.name, rating, status]
+  - type: table
+    name: Reading
+    order: [file.name, rating]
+    filters: status == "reading"
+  - type: cards
+    name: Cards
+```
 
 ## Bases in notes
 

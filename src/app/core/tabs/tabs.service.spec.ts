@@ -20,6 +20,7 @@ import { PdfService } from "../pdf/pdf.service";
 import { DocumentService } from "../file/document.service";
 import { SettingsService } from "../settings/settings.service";
 import { MAX_TABS } from "./layout";
+import { BaseSourceService } from "../editor/base-source.service";
 import { ACTIVE_TAB_PROVIDERS, TabsService } from "./tabs.service";
 
 const FILES: Record<string, string> = { "/v/a.md": "# A", "/v/b.md": "# B", "/v/c.md": "# C" };
@@ -863,6 +864,23 @@ describe("TabsService", () => {
       tabs.openBase("/v/Library.base");
 
       expect(tabs.snapshot().panes[0].tabs.at(-1)?.view).toBeNull();
+    });
+  });
+
+  describe("editBase", () => {
+    it("opens the base tab already in the YAML mode and switches an open one", async () => {
+      const source = vi.spyOn(BaseSourceService.prototype, "showSource").mockResolvedValue();
+      const tab = tabs.openBase("/v/Library.base");
+      await tabs.editBase("/v/Library.base");
+      expect(source).toHaveBeenCalledWith("/v/Library.base");
+      expect(tabs.panes()[0].tabs.filter((t) => t.base() === "/v/Library.base")).toEqual([tab]);
+
+      await tabs.editBase("/v/Other.base");
+      expect(tabs.activeTab().base()).toBe("/v/Other.base");
+      expect(source).toHaveBeenCalledWith("/v/Other.base");
+      // The mode is not stored with the layout.
+      expect(tabs.snapshot().panes[0].tabs.at(-1)?.view).toBeNull();
+      source.mockRestore();
     });
   });
 
