@@ -2,6 +2,7 @@
 import "@angular/compiler";
 import type { TemplateRef } from "@angular/core";
 import { signal } from "@angular/core";
+import { clearTranslations, loadTranslations } from "@angular/localize";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -111,8 +112,57 @@ describe("settings page", () => {
       ["Editor", ["editor", "export"]],
       ["Vault", ["files", "vault", "capture", "locations"]],
       ["Sync & Tools", ["sync", "terminal", "agent-scripts"]],
-      ["General", ["about"]],
+      ["General", ["language", "about"]],
     ]);
+  });
+
+  it("offers the language with System, English and Deutsch, default System (#328)", () => {
+    const language = item("language") as unknown as {
+      kind: string;
+      options: { value: string; label: string }[];
+      get(): string;
+    };
+    expect(language.kind).toBe("select");
+    expect(language.options).toEqual([
+      { value: "system", label: "System" },
+      { value: "en", label: "English" },
+      { value: "de", label: "Deutsch" },
+    ]);
+    expect(language.get()).toBe("system");
+    set("language", "de");
+    expect(settings.language()).toBe("de");
+    set("language", "xx");
+    expect(settings.language()).toBe("system");
+  });
+
+  it("shows Applies after a restart with Restart now once the language differs from the started one (#328)", () => {
+    expect(items("language").map((i) => i.id)).toEqual(["language"]);
+    set("language", "de");
+    const restart = items("language").find((i) => i.id === "language-restart") as unknown as {
+      label: string;
+      buttonLabel: string;
+    };
+    expect(restart.label).toBe("Applies after a restart");
+    expect(restart.buttonLabel).toBe("Restart now");
+    set("language", "system");
+    expect(items("language").map((i) => i.id)).toEqual(["language"]);
+  });
+
+  it("marked texts show their translation once it is loaded: the path end to end (#328)", () => {
+    expect(item("language").label).toBe("Language");
+    loadTranslations({ "settings.language.label": "Sprache" });
+    try {
+      const translated = builtinSettings(
+        { settings, obsidian: () => null, commands: () => [], version: () => "" },
+        () => ROWS,
+      );
+      const labels = translated.pages
+        .flatMap((p) => p.sections())
+        .flatMap((sec) => sec.items.map((i) => i.label));
+      expect(labels).toContain("Sprache");
+    } finally {
+      clearTranslations();
+    }
   });
 
   it("adds Notes and Themes and snippets to the helix Appearance page, without an own color mode (#730)", () => {

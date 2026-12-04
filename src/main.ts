@@ -1,19 +1,64 @@
-import { mergeApplicationConfig } from "@angular/core";
+import { registerLocaleData } from "@angular/common";
+import localeDe from "@angular/common/locales/de";
+import { LOCALE_ID, mergeApplicationConfig, provideAppInitializer } from "@angular/core";
+import { loadTranslations } from "@angular/localize";
 import { bootstrapApplication } from "@angular/platform-browser";
 import { provideHxAppInfo, readTauriVersion } from "@gravionlabs/helix-desktop/tauri";
 import { AppComponent } from "./app/app.component";
 import { appConfig } from "./app/app.config";
+import { backend } from "./app/core/file/backend";
+import {
+  languageSettingOf,
+  loadTranslation,
+  localeFor,
+  resolveLanguage,
+} from "./app/core/i18n/language";
 import { CaptureComponent } from "./app/features/capture/capture.component";
 
 // The capture window (#118) is the same frontend, started with `#capture`.
 const root = location.hash === "#capture" ? CaptureComponent : AppComponent;
 
+/**
+ * The translation of the language in the settings is loaded before the app starts (#328), also in the
+ * capture window. Whatever goes wrong gives English; the app always starts.
+ */
+async function startLanguage(): Promise<{ locale: string; problems: string[] }> {
+  const problems: string[] = [];
+  let file: string | null = null;
+  try {
+    file = await backend.readAppSettings();
+  } catch (err) {
+    problems.push(`language setting not read, using the system language: ${String(err)}`);
+  }
+  const wanted = resolveLanguage(languageSettingOf(file), navigator.language ?? "");
+  const language = await loadTranslation(wanted, {
+    fetchText: async (url) => {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`${url}: ${response.status}`);
+      return response.text();
+    },
+    load: (translations) => loadTranslations(translations),
+    log: (message, err) => problems.push(`${message}: ${String(err)}`),
+  });
+  if (language === "de") registerLocaleData(localeDe);
+  return { locale: localeFor(language), problems };
+}
+
 // The version comes from Tauri; the channel (`rc`) follows from it.
-readTauriVersion("")
-  .then((version) =>
+Promise.all([readTauriVersion(""), startLanguage()])
+  .then(([version, { locale, problems }]) =>
     bootstrapApplication(
       root,
-      mergeApplicationConfig(appConfig, { providers: [provideHxAppInfo({ version })] }),
+      mergeApplicationConfig(appConfig, {
+        providers: [
+          provideHxAppInfo({ version }),
+          { provide: LOCALE_ID, useValue: locale },
+          // The log file starts with the app; what went wrong before that goes into it now.
+          provideAppInitializer(() => {
+            for (const problem of problems) console.warn(problem);
+          }),
+        ],
+      }),
     ),
   )
   .catch((err) => console.error(err));

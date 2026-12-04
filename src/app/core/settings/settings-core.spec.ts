@@ -62,6 +62,10 @@ describe("sanitizeSettings", () => {
     expect(sanitizeSettings({ exportDark: true }).exportDark).toBe(true);
     expect(sanitizeSettings({ exportPageSize: "legal" }).exportPageSize).toBe("Legal");
     expect(sanitizeSettings({ exportPageSize: "B7" }).exportPageSize).toBe("A4");
+    expect(s.language).toBe("system");
+    expect(sanitizeSettings({ language: "de" }).language).toBe("de");
+    expect(sanitizeSettings({ language: "en" }).language).toBe("en");
+    expect(sanitizeSettings({ language: "fr" }).language).toBe("system");
     expect(s.treeGitStatus).toBe(true);
     expect(sanitizeSettings({ treeGitStatus: false }).treeGitStatus).toBe(false);
     expect(sanitizeSettings({ treeGitStatus: "no" }).treeGitStatus).toBe(true);
