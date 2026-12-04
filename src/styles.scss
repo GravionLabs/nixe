@@ -641,7 +641,7 @@ html .cm-editor.cm-focused {
 
 [data-keyboard-focus] .cm-editor.cm-focused,
 [data-keyboard-focus] .markdown-body:focus,
-[data-keyboard-focus] .panel-tabs button:focus {
+[data-keyboard-focus] .panel-rail button:focus {
   outline: var(--h-focus-ring-width) var(--h-focus-ring-style) var(--h-focus-ring-color);
   outline-offset: calc(-1 * var(--h-focus-ring-width));
 }

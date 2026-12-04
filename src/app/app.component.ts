@@ -8,7 +8,7 @@ import {
   untracked,
   viewChildren,
 } from "@angular/core";
-import { HxActivityBar, HxAppShell } from "@gravionlabs/helix-desktop";
+import { HxActivityBar, HxAppShell, type HxActivityBarItem } from "@gravionlabs/helix-desktop";
 import { HxUpdateService } from "@gravionlabs/helix-desktop/tauri";
 import { HxButton, HxConfirmDialog, HxMessageService, HxToast } from "@gravionlabs/helix-ui";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -178,6 +178,16 @@ export class AppComponent {
     }));
   });
 
+  /** The right rail: the views of the note panel; the icons come from the same templates. */
+  protected readonly panelItems = computed<HxActivityBarItem[]>(() => {
+    const templates = new Map(this.icons().map((i) => [i.name(), i.template]));
+    return this.panelState.views().map((view) => ({
+      ...view,
+      position: "top",
+      icon: templates.get(view.icon) ?? view.icon,
+    }));
+  });
+
   protected readonly windowWidth = this.events.windowWidth;
 
   /** Width the sidebar takes right now. */
@@ -197,6 +207,11 @@ export class AppComponent {
   protected readonly pdfActive = this.panelState.pdfActive;
   protected readonly showPanel = this.panelState.showPanel;
   protected readonly panelTab = this.panelState.panelTab;
+
+  protected selectPanelTab(id: string): void {
+    const view = this.panelState.views().find((v) => v.id === id);
+    if (view) this.settings.showPanelTab(view.id);
+  }
 
   constructor() {
     // Registers the command "Update vault skills".
@@ -362,6 +377,7 @@ export class AppComponent {
   }
 
   protected readonly savedText = $localize`:@@app.saved:Saved`;
+  protected readonly panelLabel = $localize`:@@app.panel.label:Note panel`;
 
   /** A short notice; messages stack and go away by themselves. */
   protected showToast(message: string): void {
