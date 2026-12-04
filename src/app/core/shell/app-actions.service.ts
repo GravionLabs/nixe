@@ -57,7 +57,7 @@ export class AppActionsService {
   async exportNote(format: ExportFormat | "print"): Promise<void> {
     await this.run(async () => {
       const file = await this.exporter.exportCurrent(format);
-      if (file) this.showToast(`Exported ${file}`);
+      if (file) this.showToast($localize`:@@shell.export.done:Exported ${file}:file:`);
     });
   }
 
@@ -65,7 +65,10 @@ export class AppActionsService {
   async exportSite(): Promise<void> {
     await this.run(async () => {
       const site = await this.exporter.exportSite();
-      if (site) this.showToast(`Exported ${site.pages} pages to ${site.out}`);
+      if (site)
+        this.showToast(
+          $localize`:@@shell.export.site-done:Exported ${site.pages}:pages: pages to ${site.out}:out:`,
+        );
     });
   }
 
@@ -83,7 +86,7 @@ export class AppActionsService {
     try {
       const file = await this.exporter.runRequest(request);
       if (request.headless) await backend.finishExport(0, file ?? "");
-      else if (file) this.showToast(`Exported ${file}`);
+      else if (file) this.showToast($localize`:@@shell.export.done:Exported ${file}:file:`);
     } catch (err) {
       if (request.headless) await backend.finishExport(1, errorDetail(err));
       else this.showError(commandErrorMessage(err));

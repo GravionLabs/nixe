@@ -63,6 +63,7 @@
   <hx-activity-bar
     slot="activity"
     label="Views"
+    i18n-label="@@app.activity.label"
     [items]="barItems()"
     [activeId]="shell.activeView()"
     [expanded]="shell.shownView() !== null"
@@ -89,7 +90,7 @@
       <app-history slot="sidebar" />
     }
     @case ("git") {
-      <app-git slot="sidebar" (failed)="showError($event)" (committed)="showToast('Saved')" />
+      <app-git slot="sidebar" (failed)="showError($event)" (committed)="showToast(savedText)" />
     }
   }
 
@@ -131,7 +132,12 @@
         [sidebarWidth]="sidebarShown()"
         (widthChange)="settings.panelWidth.set($event)"
       />
-      <div class="panel-tabs" role="tablist" aria-label="Note panel">
+      <div
+        class="panel-tabs"
+        role="tablist"
+        aria-label="Note panel"
+        i18n-aria-label="@@app.panel.label"
+      >
         <button
           hx-button
           variant="text"
@@ -144,6 +150,7 @@
           [attr.aria-selected]="panelTab() === 'outline'"
           [class.active]="panelTab() === 'outline'"
           (click)="settings.showPanelTab('outline')"
+          i18n="@@app.panel.tab.outline"
         >
           Outline
         </button>
@@ -160,6 +167,7 @@
             [attr.aria-selected]="panelTab() === 'properties'"
             [class.active]="panelTab() === 'properties'"
             (click)="settings.showPanelTab('properties')"
+            i18n="@@app.panel.tab.properties"
           >
             Properties
           </button>
@@ -176,6 +184,7 @@
               [attr.aria-selected]="panelTab() === 'links'"
               [class.active]="panelTab() === 'links'"
               (click)="settings.showPanelTab('links')"
+              i18n="@@app.panel.tab.links"
             >
               Links
             </button>
@@ -191,6 +200,7 @@
               [attr.aria-selected]="panelTab() === 'related'"
               [class.active]="panelTab() === 'related'"
               (click)="settings.showPanelTab('related')"
+              i18n="@@app.panel.tab.related"
             >
               Related
             </button>
@@ -209,6 +219,7 @@
             [attr.aria-selected]="panelTab() === 'result'"
             [class.active]="panelTab() === 'result'"
             (click)="settings.showPanelTab('result')"
+            i18n="@@app.panel.tab.result"
           >
             Result
           </button>

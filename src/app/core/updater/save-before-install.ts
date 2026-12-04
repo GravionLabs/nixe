@@ -12,6 +12,7 @@ export function saveBeforeInstall(): HxUpdateBeforeInstall {
   return async () => {
     await editor.handle?.flush();
     // `flush` swallows a failed write and writes nothing while a conflict is open.
-    if (editor.handle?.dirty()) throw new Error("the open note could not be saved");
+    if (editor.handle?.dirty())
+      throw new Error($localize`:@@updater.error.unsaved:the open note could not be saved`);
   };
 }

@@ -93,8 +93,8 @@ export class FolderRolesService {
   /** The text for the tooltip of a folder with a role. */
   tooltip(role: FolderRole): string {
     return role.description
-      ? `Folder role: ${role.role}: ${role.description}`
-      : `Folder role: ${role.role}`;
+      ? $localize`:@@workspace.role.tooltip-description:Folder role: ${role.role}:role:: ${role.description}:description:`
+      : $localize`:@@workspace.role.tooltip:Folder role: ${role.role}:role:`;
   }
 
   /** Opens the dialog for the folder at `path`. */
@@ -116,13 +116,18 @@ export class FolderRolesService {
     const name = role.trim();
     const text = description.trim();
     const current = this.roles().find((r) => r.path === rel);
-    if (!name) throw new Error("A role needs a name.");
+    if (!name) throw new Error($localize`:@@workspace.role.error-name:A role needs a name.`);
     if (!STANDARD_FOLDER_ROLES.includes(name as never) && !text) {
-      throw new Error("An own role needs a description.");
+      throw new Error(
+        $localize`:@@workspace.role.error-description:An own role needs a description.`,
+      );
     }
     if (current && current.role !== name) {
       const taken = this.roles().find((r) => r.role === name);
-      if (taken) throw new Error(`The role ${name} is already set on ${taken.path}.`);
+      if (taken)
+        throw new Error(
+          $localize`:@@workspace.role.error-taken:The role ${name}:role: is already set on ${taken.path}:path:.`,
+        );
     }
     // One write: the backend drops the old role only once the new one is valid.
     this.layout.set(await backend.setFolderRole(rel, name, text || null, current !== undefined));
@@ -137,6 +142,6 @@ export class FolderRolesService {
     const held = this.rolesIn(path);
     if (held.length === 0) return null;
     const names = held.map((r) => `${r.role} (${r.path})`).join(", ");
-    return `Deleted a folder with a role. The role stays in .nixe/config.json and its folder is missing: ${names}.`;
+    return $localize`:@@workspace.role.delete-warning:Deleted a folder with a role. The role stays in .nixe/config.json and its folder is missing: ${names}:names:.`;
   }
 }

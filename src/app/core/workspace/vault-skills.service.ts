@@ -10,8 +10,8 @@ import { WorkspaceService } from "./workspace.service";
 
 export const SKILLS_LOCK = "skills-lock.json";
 
-export const VAULT_SETUP_OFFER =
-  "The skills are updated. The core rules of CLAUDE.md are updated by “/vault-setup update”. Start it now with Claude in a new terminal tab?";
+export const vaultSetupOffer = (): string =>
+  $localize`:@@workspace.skills.offer:The skills are updated. The core rules of CLAUDE.md are updated by “/vault-setup update”. Start it now with Claude in a new terminal tab?`;
 
 /**
  * Updates the skills of a vault that takes them from GravionLabs/skills (it has `skills-lock.json`)
@@ -60,10 +60,10 @@ export class VaultSkillsService {
   }
 
   private async offerSetup(): Promise<void> {
-    const yes = await ask(VAULT_SETUP_OFFER, {
-      title: "Update vault skills",
-      okLabel: "Start Claude",
-      cancelLabel: "Not now",
+    const yes = await ask(vaultSetupOffer(), {
+      title: $localize`:@@workspace.skills.title:Update vault skills`,
+      okLabel: $localize`:@@workspace.skills.ok:Start Claude`,
+      cancelLabel: $localize`:@@workspace.skills.cancel:Not now`,
     });
     if (yes) await this.terminal.openPreset(VAULT_SETUP_PRESET);
   }

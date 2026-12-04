@@ -28,6 +28,11 @@ export class ShortcutSettingComponent implements OnDestroy {
     effect(() => this.recorder()?.nativeElement.focus());
   }
 
+  /** The accessible name of the key button: the command and its shortcut. */
+  protected keyLabel(label: string, key: string): string {
+    return $localize`:@@settings.shortcut.keyLabel:${label}:label:: ${key || $localize`:@@settings.shortcut.notSet:Not set`}:key:`;
+  }
+
   /** A recording or unsaved shortcut of this row ends with it; those of other rows stay. */
   ngOnDestroy(): void {
     const id = this.item().commandId;

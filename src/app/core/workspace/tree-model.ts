@@ -17,11 +17,20 @@ export interface TreeItem {
 export const TREE_SORTS = ["name-asc", "name-desc", "modified-desc", "modified-asc"] as const;
 export type TreeSort = (typeof TREE_SORTS)[number];
 
+/** Getters, so the text is translated when read, not when the module loads. */
 export const TREE_SORT_LABELS: Record<TreeSort, string> = {
-  "name-asc": "File name (A to Z)",
-  "name-desc": "File name (Z to A)",
-  "modified-desc": "Modified time (new to old)",
-  "modified-asc": "Modified time (old to new)",
+  get "name-asc"() {
+    return $localize`:@@workspace.sort.name-asc:File name (A to Z)`;
+  },
+  get "name-desc"() {
+    return $localize`:@@workspace.sort.name-desc:File name (Z to A)`;
+  },
+  get "modified-desc"() {
+    return $localize`:@@workspace.sort.modified-desc:Modified time (new to old)`;
+  },
+  get "modified-asc"() {
+    return $localize`:@@workspace.sort.modified-asc:Modified time (old to new)`;
+  },
 };
 
 export function sanitizeTreeSort(value: unknown): TreeSort {
