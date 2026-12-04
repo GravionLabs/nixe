@@ -78,6 +78,7 @@ pub fn parse(value: &Value) -> Result<Vec<Entry>, String> {
                 folders: folders.clone(),
                 description: text(link, "description"),
                 note: None,
+                ..Entry::default()
             });
         }
     }

@@ -45,6 +45,7 @@ pub fn parse_html(html: &str) -> Vec<Entry> {
                 folders: Vec::new(),
                 description: None,
                 note: None,
+                ..Entry::default()
             });
         }
     }
@@ -119,6 +120,7 @@ pub fn parse_csv(text: &str) -> Result<Vec<Entry>, String> {
                 folders: Vec::new(),
                 description: None,
                 note: None,
+                ..Entry::default()
             })
         })
         .collect())
