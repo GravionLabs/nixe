@@ -7,6 +7,7 @@ import { SettingsService } from "../settings/settings.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { TerminalBackend } from "./terminal-backend";
 import { TERMINAL_PRESETS, type TerminalPreset } from "./terminal-presets";
+import { commandErrorMessage } from "../i18n/command-error";
 
 export const TERMINAL_CONFIRM =
   "The terminal runs commands with your rights, like any program you start. A vault from someone else, or a note that tells you to paste a command, can harm your computer. Enable the terminal?";
@@ -132,7 +133,7 @@ export class TerminalService {
     try {
       await this.backend.checkPreset(preset.id);
     } catch (err) {
-      this.notice.set(String(err));
+      this.notice.set(commandErrorMessage(err));
       if (TERMINAL_PRESETS.includes(preset)) this.showTab();
       return false;
     }

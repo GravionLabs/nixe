@@ -141,7 +141,7 @@ describe("a link to an .epub in the viewer", () => {
       throw new Error("broken");
     });
     await (ViewerComponent.prototype as any).openReader.call(self, "/v/Books/Title.epub");
-    expect(self.notify.emit).toHaveBeenCalledWith("Error: broken");
+    expect(self.notify.emit).toHaveBeenCalledWith("broken");
   });
 });
 

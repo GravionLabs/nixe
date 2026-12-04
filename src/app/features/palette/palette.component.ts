@@ -10,6 +10,7 @@ import { PaletteService } from "../../core/commands/palette.service";
 import { ShortcutService } from "../../core/commands/shortcut.service";
 import { basename } from "../../core/markdown/paths";
 import { highlightParts } from "../../core/switcher/fuzzy";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 const PLACEHOLDERS: Record<PaletteMode, string> = {
   notes: "Open note…",
@@ -149,7 +150,7 @@ export class PaletteComponent {
     try {
       await this.palette.run(item, newTab);
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 
@@ -157,7 +158,7 @@ export class PaletteComponent {
     try {
       await this.palette.createNote();
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 }

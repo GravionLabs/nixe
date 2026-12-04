@@ -4,6 +4,7 @@ import { backend } from "../file/backend";
 import { toSlashes } from "../markdown/paths";
 import { AutoSaver, ExternalChangeTracker, toCrlf } from "./editor-core";
 import { EditorService } from "./editor.service";
+import { commandErrorMessage } from "../i18n/command-error";
 
 /** The `.base` file whose YAML is open in the source mode of a base tab. */
 interface Session {
@@ -230,7 +231,7 @@ export class BaseSourceService {
 
   /** A failed write is shown in the tab and logged; the text stays in the editor. */
   private report(session: Session, error: unknown, what = "Saving failed"): string {
-    const reason = error instanceof Error ? error.message : String(error);
+    const reason = commandErrorMessage(error);
     const message = `${what}: ${reason}`;
     console.error(`${session.path}: ${message}`);
     if (this.session === session) this.failure.set(message);

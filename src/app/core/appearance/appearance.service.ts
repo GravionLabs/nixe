@@ -4,6 +4,7 @@ import { backend } from "../file/backend";
 import { SettingsService } from "../settings/settings.service";
 import type { CssFile } from "./appearance-core";
 import { RELOAD_MS, changed, enabledSnippets, overridesCss } from "./appearance-core";
+import { commandErrorMessage } from "../i18n/command-error";
 
 const IDS = {
   theme: "nixe-theme",
@@ -85,7 +86,7 @@ export class AppearanceService {
       if (changed(this.snippets(), snippets)) this.snippets.set(snippets);
       this.error.set(null);
     } catch (err) {
-      this.error.set(String(err));
+      this.error.set(commandErrorMessage(err));
     }
   }
 

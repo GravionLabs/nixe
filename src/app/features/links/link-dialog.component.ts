@@ -17,11 +17,12 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { LinkActionsService } from "./link-actions.service";
 import type { LinkChanges, LinkNote } from "./link-note";
 import { TagInput } from "./tag-input";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** The vault root as an entry of the collection list. */
 const ROOT = "/";
 
-const message = (err: unknown): string => String(err).replace(/^Error: /, "");
+const message = (err: unknown): string => commandErrorMessage(err).replace(/^Error: /, "");
 
 /**
  * Dialog "Edit link" (title, URL, description, tags, collection) and, in the mode `move`, "Move to

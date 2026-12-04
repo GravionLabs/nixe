@@ -5,6 +5,7 @@
 //! This module also holds the list of hosts that may receive a token: `github.com` plus the
 //! GitHub Enterprise Server host the user configured.
 
+use crate::command_error::CommandError;
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -348,10 +349,13 @@ pub async fn git_provider_available() -> bool {
 /// Signs in to `host` through `gh` and stores the token in the keychain. The one-time code of a
 /// web login comes as `CODE_EVENT`. Returns `taken-over` (the token of a signed-in `gh` was copied) or `logged-in`. Errors: `cancelled`, or a plain message.
 #[tauri::command]
-pub async fn git_provider_login(app: AppHandle, host: String) -> Result<SignInOutcome, String> {
+pub async fn git_provider_login(
+    app: AppHandle,
+    host: String,
+) -> Result<SignInOutcome, CommandError> {
     let host = clean_host(&host).ok_or("invalid host")?;
     CANCEL.store(false, Ordering::SeqCst);
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::command_error::blocking(move || {
         let provider = GitHubCli::new(&host, GhCommand);
         let mut emit = |code: &str| {
             let _ = app.emit(CODE_EVENT, code.to_owned());
@@ -359,7 +363,6 @@ pub async fn git_provider_login(app: AppHandle, host: String) -> Result<SignInOu
         sign_in(&provider, &KeyringStore, &mut emit, &CANCEL)
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 /// Gives up the running web login.

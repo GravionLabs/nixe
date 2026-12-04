@@ -11,6 +11,7 @@ import { MAX_RATIO, MIN_RATIO } from "../../core/tabs/layout";
 import type { CloseScope, Pane, Tab } from "../../core/tabs/tabs.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { PaneComponent } from "./pane.component";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 const KEY_STEP = 0.02;
 /** The menu entries that close several tabs; `command` is the palette command of each. */
@@ -152,7 +153,7 @@ export class WorkspaceComponent {
     try {
       this.tabs.newTab();
     } catch (err) {
-      this.tabs.notice.set(String(err));
+      this.tabs.notice.set(commandErrorMessage(err));
     }
   }
 

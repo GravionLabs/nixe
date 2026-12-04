@@ -2,6 +2,7 @@
 //! `nixe.log` in the app log directory and rotates it by size. The headless `nixe export`
 //! and the CLI keep writing to stderr. A token, a password or note text is never logged.
 
+use crate::command_error::CommandError;
 use log::LevelFilter;
 
 /// Name of the log file without its extension (the plugin adds `.log`).
@@ -71,7 +72,7 @@ pub fn read_log(dir: &std::path::Path, max_lines: Option<usize>) -> Result<Strin
 
 /// The path of `nixe.log`; the frontend reveals it and names its folder.
 #[tauri::command]
-pub fn log_path(app: tauri::AppHandle) -> Result<String, String> {
+pub fn log_path(app: tauri::AppHandle) -> Result<String, CommandError> {
     use tauri::Manager;
     let dir = app.path().app_log_dir().map_err(|e| e.to_string())?;
     Ok(crate::path_to_string(&log_file(&dir)))
@@ -79,15 +80,15 @@ pub fn log_path(app: tauri::AppHandle) -> Result<String, String> {
 
 /// The text of `nixe.log`, newest lines last; `lines` keeps only the last ones.
 #[tauri::command]
-pub fn log_read(app: tauri::AppHandle, lines: Option<usize>) -> Result<String, String> {
+pub fn log_read(app: tauri::AppHandle, lines: Option<usize>) -> Result<String, CommandError> {
     use tauri::Manager;
     let dir = app.path().app_log_dir().map_err(|e| e.to_string())?;
-    read_log(&dir, lines)
+    (read_log(&dir, lines)).map_err(CommandError::from)
 }
 
 /// Applies the level of the setting at once, without a restart; returns the level in effect.
 #[tauri::command]
-pub fn log_set_level(level: String) -> Result<String, String> {
+pub fn log_set_level(level: String) -> Result<String, CommandError> {
     let env = std::env::var(LEVEL_ENV).ok();
     let effective = effective_level(env.as_deref(), &level)?;
     // The page sets the level again at every start; only a change is worth a line.

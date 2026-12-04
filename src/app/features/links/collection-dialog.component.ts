@@ -4,6 +4,7 @@ import { HxButton, HxDialog, HxField, HxInput, HxMessage } from "@gravionlabs/he
 import { basename } from "../../core/markdown/paths";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { CollectionActionsService } from "./collection-actions.service";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** The dialog that asks for the name of a new collection, or the new name of one. */
 @Component({
@@ -51,7 +52,7 @@ export class CollectionDialogComponent {
         this.actions.close();
       }
     } catch (err) {
-      this.error.set(String(err).replace(/^Error: /, ""));
+      this.error.set(commandErrorMessage(err).replace(/^Error: /, ""));
     } finally {
       this.busy.set(false);
     }

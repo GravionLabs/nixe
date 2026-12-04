@@ -21,6 +21,12 @@ export const COMMAND_ERROR_CODES = [
   "target-missing",
   "already-exists",
   "token-empty",
+  "not-found",
+  "no-permission",
+  "outside-vault",
+  "invalid-name",
+  "read-failed",
+  "write-failed",
   "unknown",
 ] as const;
 
@@ -56,6 +62,13 @@ const MESSAGES: Record<CommandErrorCode, (params: Params, detail: string) => str
   "already-exists": (p) =>
     $localize`:@@error.alreadyExists:${p["path"] ?? ""}:path: already exists`,
   "token-empty": () => $localize`:@@error.tokenEmpty:The access token is empty`,
+  "not-found": () => $localize`:@@error.notFound:The file or folder was not found`,
+  "no-permission": () =>
+    $localize`:@@error.noPermission:Nixe is not allowed to change this file or folder`,
+  "outside-vault": () => $localize`:@@error.outsideVault:The path is outside the vault`,
+  "invalid-name": () => $localize`:@@error.invalidName:The name is not valid`,
+  "read-failed": () => $localize`:@@error.readFailed:The file could not be read`,
+  "write-failed": () => $localize`:@@error.writeFailed:The file could not be written`,
   unknown: (_, detail) => detail,
 };
 

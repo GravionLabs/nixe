@@ -18,6 +18,7 @@ import {
   type LinkChanges,
   type LinkNote,
 } from "./link-note";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** The dialog of a link: all its fields, or only the collection. */
 export interface LinkDialog {
@@ -26,7 +27,7 @@ export interface LinkDialog {
   path: string;
 }
 
-const reasonOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+const reasonOf = (err: unknown): string => commandErrorMessage(err);
 
 /**
  * The actions on a saved link (#682), for the menu of a card or row and for the commands of the

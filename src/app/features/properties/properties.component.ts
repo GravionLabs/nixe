@@ -33,6 +33,7 @@ import {
 import type { ScriptIssue } from "../../core/file/backend";
 import { SCRIPT_KEYS, isScriptKey, placeIssues } from "../../core/scripts/script-fields";
 import { ScriptPropertiesComponent } from "./script-properties.component";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 const today = (): string => {
   const d = new Date();
@@ -248,7 +249,7 @@ export class PropertiesComponent {
       if (next !== text) await this.doc.write(path, next);
       return true;
     } catch (err) {
-      this.failed.emit(err instanceof Error ? err.message : String(err));
+      this.failed.emit(commandErrorMessage(err));
       return false;
     }
   }

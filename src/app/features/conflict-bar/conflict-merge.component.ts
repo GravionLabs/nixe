@@ -3,6 +3,7 @@ import { HxButton, HxDialog, HxField, HxInput, HxSelectButton } from "@gravionla
 
 import { ConflictService } from "../../core/git/conflict.service";
 import { mergeParts, mergeText, type MergeChoice } from "../../core/git/line-diff";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /**
  * Both versions of a sync conflict side by side (#242): the changed hunks are marked and each is
@@ -72,7 +73,7 @@ export class ConflictMergeComponent {
       await this.conflict.saveMerge(this.result());
       this.reset();
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     } finally {
       this.saving.set(false);
     }

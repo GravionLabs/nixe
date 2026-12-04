@@ -2,6 +2,7 @@ import { Component, input, signal } from "@angular/core";
 import { HxButton, HxInput } from "@gravionlabs/helix-ui";
 
 import type { LocationsSetting } from "../../core/settings/setting-rows";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** The location variables in their settings row: list, add, edit and remove. */
 @Component({
@@ -38,7 +39,7 @@ export class LocationsSettingComponent {
       await this.item().save(this.locName(), this.locPath(), this.locPrevious());
       this.cancelLocation();
     } catch (err) {
-      this.locError.set(String(err));
+      this.locError.set(commandErrorMessage(err));
     }
   }
 
@@ -48,7 +49,7 @@ export class LocationsSettingComponent {
       if (this.locPrevious() === name) this.cancelLocation();
       else this.locError.set("");
     } catch (err) {
-      this.locError.set(String(err));
+      this.locError.set(commandErrorMessage(err));
     }
   }
 

@@ -21,6 +21,7 @@ import {
   touchesScripts,
 } from "./scripts-core";
 import { scriptsSupported } from "./scripts-platform";
+import { commandErrorMessage } from "../i18n/command-error";
 
 /** The result panel: what a run ended with, or why it did not start. */
 export interface ScriptOutcome {
@@ -226,7 +227,7 @@ export class ScriptsService {
       await backend.createFile(path);
       await backend.replaceTextFile(path, "", scriptTemplate(name));
     } catch (err) {
-      return `The script was not created: ${String(err)}`;
+      return `The script was not created: ${commandErrorMessage(err)}`;
     } finally {
       this.creating = false;
     }
@@ -245,7 +246,7 @@ export class ScriptsService {
       const editor = this.tabs.activeTab().editor;
       if (!editor.editing()) await editor.toggle(null);
     } catch (err) {
-      this.notice.set(`The script could not be opened: ${String(err)}`);
+      this.notice.set(`The script could not be opened: ${commandErrorMessage(err)}`);
     }
   }
 
@@ -278,7 +279,7 @@ export class ScriptsService {
     try {
       prepared = await this.prepare(vault, file, options.review ?? false);
     } catch (err) {
-      this.notice.set(`The script did not start: ${String(err)}`);
+      this.notice.set(`The script did not start: ${commandErrorMessage(err)}`);
     } finally {
       this.starting = false;
     }
@@ -324,7 +325,7 @@ export class ScriptsService {
       try {
         await backend.scriptTrust(shown.file, shown.sha256, grants, trigger);
       } catch (err) {
-        this.refuse(shown, String(err));
+        this.refuse(shown, commandErrorMessage(err));
         await this.refresh();
         return null;
       }
@@ -397,7 +398,7 @@ export class ScriptsService {
     } catch (err) {
       result = {
         status: "failed",
-        reason: String(err),
+        reason: commandErrorMessage(err),
         text: "",
         changedFiles: null,
         outputError: null,
@@ -464,7 +465,7 @@ export class ScriptsService {
         return next;
       });
     } catch (err) {
-      const reason = err instanceof Error ? err.message : String(err);
+      const reason = commandErrorMessage(err);
       return `${reason} The selection was not replaced.`;
     }
     return null;
@@ -499,7 +500,7 @@ export class ScriptsService {
     try {
       await backend.scriptStop(file);
     } catch (err) {
-      this.notice.set(`The script could not be stopped: ${String(err)}`);
+      this.notice.set(`The script could not be stopped: ${commandErrorMessage(err)}`);
     }
   }
 

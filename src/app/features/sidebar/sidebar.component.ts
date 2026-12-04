@@ -44,6 +44,7 @@ import type { TreeNode } from "../../core/workspace/workspace.service";
 import { ShortcutService } from "../../core/commands/shortcut.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** How long the row of a revealed note flashes. */
 export const FLASH_MS = 2000;
@@ -332,7 +333,7 @@ export class SidebarComponent {
         await this.workspace.toggle(node);
       }
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 
@@ -344,7 +345,7 @@ export class SidebarComponent {
     try {
       await this.tabs.openPinned(node.filePath);
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 
@@ -532,7 +533,7 @@ export class SidebarComponent {
     try {
       await action();
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 

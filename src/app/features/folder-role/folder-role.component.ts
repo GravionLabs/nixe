@@ -6,6 +6,7 @@ import {
   FolderRolesService,
   STANDARD_FOLDER_ROLES,
 } from "../../core/workspace/folder-roles.service";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** Dialog "Set folder role…": a standard role from a list or an own name, and a description. */
 @Component({
@@ -42,7 +43,7 @@ export class FolderRoleComponent {
       await this.roles.set(dialog.rel, this.name(), this.description());
       this.roles.closeDialog();
     } catch (err) {
-      this.error.set(String(err).replace(/^Error: /, ""));
+      this.error.set(commandErrorMessage(err).replace(/^Error: /, ""));
     }
   }
 
@@ -53,7 +54,7 @@ export class FolderRoleComponent {
       await this.roles.remove(dialog.rel);
       this.roles.closeDialog();
     } catch (err) {
-      this.error.set(String(err).replace(/^Error: /, ""));
+      this.error.set(commandErrorMessage(err).replace(/^Error: /, ""));
     }
   }
 }

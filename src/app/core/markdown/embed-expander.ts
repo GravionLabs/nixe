@@ -3,6 +3,7 @@ import { splitFrontmatter } from "./frontmatter";
 import { joinPath } from "./paths";
 import { taskShape } from "./task-toggle";
 import { resolveWikilink } from "./wikilink-resolver";
+import { commandErrorMessage } from "../i18n/command-error";
 
 export interface EmbedDeps {
   vaultRoot: string;
@@ -53,7 +54,7 @@ export async function expandEmbeds(
     try {
       text = await deps.read(abs);
     } catch (err) {
-      placeholder(el, `Cannot read ${resolved}: ${String(err)}`);
+      placeholder(el, `Cannot read ${resolved}: ${commandErrorMessage(err)}`);
       continue;
     }
     const found = notePart(text, target);

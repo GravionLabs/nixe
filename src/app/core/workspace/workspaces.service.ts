@@ -6,6 +6,7 @@ import { backend } from "../file/backend";
 import { CommandRegistry } from "../commands/command-registry";
 import { basename } from "../markdown/paths";
 import { WorkspaceService } from "./workspace.service";
+import { commandErrorMessage } from "../i18n/command-error";
 
 /** Command id of "open the saved workspace `name`". */
 export const OPEN_WORKSPACE_PREFIX = "open-workspace:";
@@ -103,7 +104,7 @@ export class WorkspacesService {
       this.report(ws);
       this.apply(ws, present);
     } catch (err) {
-      this.loadFailed.set(String(err));
+      this.loadFailed.set(commandErrorMessage(err));
     }
   }
 

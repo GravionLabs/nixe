@@ -1,5 +1,6 @@
 //! Commands on files and folders: read, write, create, rename, trash, list and find the root.
 
+use crate::command_error::CommandError;
 use std::path::{Path, PathBuf};
 
 use tauri::State;
@@ -8,8 +9,8 @@ use super::vault_git::identity_of;
 use crate::*;
 
 #[tauri::command]
-pub(crate) fn read_text_file(path: String) -> Result<String, String> {
-    let bytes = std::fs::read(&path).map_err(|e| format!("{path}: {e}"))?;
+pub(crate) fn read_text_file(path: String) -> Result<String, CommandError> {
+    let bytes = std::fs::read(&path).map_err(|e| CommandError::read(format!("{path}: {e}")))?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
@@ -21,11 +22,11 @@ pub(crate) fn write_text_file(
     state: State<'_, AppState>,
     path: String,
     content: String,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let vault = state.vault_root.lock().unwrap().clone();
     let open = state.open_file.lock().unwrap().clone();
     let root = write::editor_write_root(vault.as_deref(), open.as_deref(), Path::new(&path))?;
-    write::write_text_file(&root, Path::new(&path), &content)
+    (write::write_text_file(&root, Path::new(&path), &content)).map_err(CommandError::from)
 }
 
 /// `write_text_file` for an existing note, only while it still holds `expected`.
@@ -35,11 +36,12 @@ pub(crate) fn replace_text_file(
     path: String,
     expected: String,
     content: String,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let vault = state.vault_root.lock().unwrap().clone();
     let open = state.open_file.lock().unwrap().clone();
     let root = write::editor_write_root(vault.as_deref(), open.as_deref(), Path::new(&path))?;
-    write::replace_text_file(&root, Path::new(&path), &expected, &content)
+    (write::replace_text_file(&root, Path::new(&path), &expected, &content))
+        .map_err(CommandError::from)
 }
 
 /// The vault root the file operations are confined to.
@@ -65,20 +67,21 @@ pub(crate) fn resolve_conflict(
     state: State<'_, AppState>,
     path: String,
     keep: conflict::Keep,
-) -> Result<String, String> {
-    conflict::resolve(&vault_root_of(&state)?, Path::new(&path), keep).map(|p| path_to_string(&p))
+) -> Result<String, CommandError> {
+    (conflict::resolve(&vault_root_of(&state)?, Path::new(&path), keep).map(|p| path_to_string(&p)))
+        .map_err(CommandError::from)
 }
 
 /// Creates an empty file inside the vault; refuses to overwrite and paths outside the root.
 #[tauri::command]
-pub(crate) fn create_file(state: State<'_, AppState>, path: String) -> Result<(), String> {
-    fileops::create_file(&vault_root_of(&state)?, Path::new(&path))
+pub(crate) fn create_file(state: State<'_, AppState>, path: String) -> Result<(), CommandError> {
+    (fileops::create_file(&vault_root_of(&state)?, Path::new(&path))).map_err(CommandError::from)
 }
 
 /// Creates a folder (and its missing parents) inside the vault.
 #[tauri::command]
-pub(crate) fn create_dir(state: State<'_, AppState>, path: String) -> Result<(), String> {
-    fileops::create_dir(&vault_root_of(&state)?, Path::new(&path))
+pub(crate) fn create_dir(state: State<'_, AppState>, path: String) -> Result<(), CommandError> {
+    (fileops::create_dir(&vault_root_of(&state)?, Path::new(&path))).map_err(CommandError::from)
 }
 
 /// Renames or moves a file or folder inside the vault and rewrites the links to it in the notes
@@ -92,16 +95,17 @@ pub(crate) fn rename_path(
     to: String,
     name: Option<String>,
     email: Option<String>,
-) -> Result<Vec<vault::relink::Change>, String> {
+) -> Result<Vec<vault::relink::Change>, CommandError> {
     let root = vault_root_of(&state)?;
     let fallback = identity_of(name, email);
-    vault::ops::rename(
+    (vault::ops::rename(
         &root,
         Path::new(&from),
         Path::new(&to),
         fallback.as_ref(),
         |targets| index.referrers(targets),
-    )
+    ))
+    .map_err(CommandError::from)
 }
 
 /// Moves a file or folder to `.trash/` in the vault; returns its new path.
@@ -111,11 +115,11 @@ pub(crate) fn trash_path(
     path: String,
     name: Option<String>,
     email: Option<String>,
-) -> Result<String, String> {
+) -> Result<String, CommandError> {
     let root = vault_root_of(&state)?;
     let fallback = identity_of(name, email);
     let rel = vault::ops::display(&root, Path::new(&path));
-    vault::ops::commit_around(
+    (vault::ops::commit_around(
         &root,
         "delete",
         fallback.as_ref(),
@@ -129,7 +133,8 @@ pub(crate) fn trash_path(
             Ok(path_to_string(&trashed))
         },
         |_| ("delete", format!("delete: {rel}")),
-    )
+    ))
+    .map_err(CommandError::from)
 }
 
 /// False when the file holds bytes that are not UTF-8 (`read_text_file` would replace them).
@@ -160,12 +165,13 @@ pub(crate) fn list_dir(
     path: String,
     hidden: Option<Vec<String>>,
     show_all: Option<bool>,
-) -> Result<Vec<tree::DirEntry>, String> {
-    tree::list_dir(
+) -> Result<Vec<tree::DirEntry>, CommandError> {
+    (tree::list_dir(
         Path::new(&path),
         &hidden.unwrap_or_default(),
         show_all.unwrap_or(false),
-    )
+    ))
+    .map_err(CommandError::read)
 }
 
 /// The sub folders of a folder, for the collections of the Links view.

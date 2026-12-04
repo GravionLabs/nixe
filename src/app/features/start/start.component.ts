@@ -10,6 +10,7 @@ import { fileLabel } from "../../core/switcher/fuzzy";
 import { SwitcherService } from "../../core/switcher/switcher.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { missingMessage } from "../../core/workspace/recent-picker.service";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 const MAX_NOTES = 8;
 const MAX_VAULTS = 8;
@@ -116,7 +117,7 @@ export class StartComponent {
     try {
       await this.doc.open(joinPath(root, relative));
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 
@@ -124,7 +125,7 @@ export class StartComponent {
     try {
       if (!(await this.workspace.openRecent(path))) this.failed.emit(missingMessage([path]));
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 }

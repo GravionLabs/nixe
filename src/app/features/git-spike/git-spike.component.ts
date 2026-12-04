@@ -1,3 +1,4 @@
+import { commandErrorMessage } from "../../core/i18n/command-error";
 import { Component, inject, signal } from "@angular/core";
 import { invoke } from "@tauri-apps/api/core";
 
@@ -60,7 +61,7 @@ export class GitSpikeComponent {
         (l) => `${l}${name}: ok ${Math.round(performance.now() - start)} ms ${text}\n`,
       );
     } catch (error) {
-      this.log.update((l) => `${l}${name}: FAILED ${String(error)}\n`);
+      this.log.update((l) => `${l}${name}: FAILED ${commandErrorMessage(error)}\n`);
     }
   }
 

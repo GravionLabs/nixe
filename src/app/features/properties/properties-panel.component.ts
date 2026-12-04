@@ -7,6 +7,7 @@ import { scriptOfPath } from "../../core/scripts/scripts-core";
 import { ScriptsService } from "../../core/scripts/scripts.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { PropertiesComponent } from "./properties.component";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /**
  * Right-hand panel: the properties of the note in the active tab, edited with the inputs of the
@@ -50,7 +51,7 @@ export class PropertiesPanelComponent {
     try {
       await this.doc.write(path, next);
     } catch (err) {
-      this.failed.emit(err instanceof Error ? err.message : String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 }
