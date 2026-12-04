@@ -8,6 +8,8 @@ import {
 } from "../appearance/appearance-core";
 import type { HxDensity } from "@gravionlabs/helix-ui";
 
+import type { LanguageSetting } from "../i18n/language";
+import { DEFAULT_LANGUAGE_SETTING, sanitizeLanguageSetting } from "../i18n/language";
 import type { LogLevel } from "../log/log-level";
 import { DEFAULT_LOG_LEVEL, sanitizeLogLevel } from "../log/log-level";
 import { sanitizePageSize } from "../export/export-core";
@@ -74,6 +76,8 @@ export const ZOOM_MAX = 300;
 /** Everything the app persists, as it is written to `settings.json` in the app config directory. */
 export interface StoredSettings {
   theme: ThemeMode;
+  /** Language of the UI: the system one, English or Deutsch; applies after a restart (#328). */
+  language: LanguageSetting;
   math: boolean;
   sidebar: boolean;
   sidebarWidth: number;
@@ -184,6 +188,7 @@ export type CaptureTarget = "daily" | "inbox";
 
 export const DEFAULT_SETTINGS: StoredSettings = {
   theme: "system",
+  language: DEFAULT_LANGUAGE_SETTING,
   math: true,
   sidebar: true,
   sidebarWidth: 260,
@@ -277,6 +282,7 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
   const d = DEFAULT_SETTINGS;
   return {
     theme: sanitizeThemeMode(o["theme"]),
+    language: sanitizeLanguageSetting(o["language"]),
     math: bool(o["math"], d.math),
     sidebar: bool(o["sidebar"], d.sidebar),
     sidebarWidth: finite(o["sidebarWidth"], d.sidebarWidth),

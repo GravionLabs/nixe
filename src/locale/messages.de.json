@@ -1,0 +1,12 @@
+{
+  "locale": "de",
+  "translations": {
+    "settings.language.system": "System",
+    "settings.language.page": "Sprache",
+    "settings.language.label": "Sprache",
+    "settings.language.description": "Die Sprache der App. System folgt der Sprache des Computers.",
+    "settings.language.restart.label": "Gilt nach einem Neustart",
+    "settings.language.restart.description": "Die Sprache wechselt, wenn nixe neu startet.",
+    "settings.language.restart.button": "Jetzt neu starten"
+  }
+}

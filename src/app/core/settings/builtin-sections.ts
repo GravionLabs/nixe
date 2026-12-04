@@ -6,6 +6,7 @@ import {
   sanitizeFont,
   sanitizeTextSize,
 } from "../appearance/appearance-core";
+import { LANGUAGE_SETTINGS, sanitizeLanguageSetting } from "../i18n/language";
 import { LOG_LEVELS, sanitizeLogLevel } from "../log/log-level";
 import type { ObsidianSetting } from "../file/backend";
 import type { Command } from "../commands/command-registry";
@@ -37,6 +38,8 @@ export interface SectionSources {
   /** The Obsidian settings of the open vault; null when no vault is open. */
   obsidian: () => readonly ObsidianSetting[] | null;
   commands: () => readonly Command[];
+  /** Restarts the app, so a changed language applies (#328). */
+  restart?: () => void;
   /** The running app version; empty until known. */
   version: () => string;
   /** The folder of `nixe.log`; absent or empty where there is no log file. */
@@ -819,6 +822,44 @@ export function builtinSettings(
       ]
     : [];
 
+  const languageLabels: Record<(typeof LANGUAGE_SETTINGS)[number], string> = {
+    system: $localize`:@@settings.language.system:System`,
+    en: "English",
+    de: "Deutsch",
+  };
+  const language = page(
+    "language",
+    HX_SETTINGS_GROUP_GENERAL,
+    $localize`:@@settings.language.page:Language`,
+    5,
+    () => [
+      {
+        kind: "select",
+        id: "language",
+        label: $localize`:@@settings.language.label:Language`,
+        description: $localize`:@@settings.language.description:The language of the app. System follows the language of the computer.`,
+        keywords: ["language", "sprache", "locale", "deutsch", "english", "translation"],
+        options: LANGUAGE_SETTINGS.map((v) => ({ value: v, label: languageLabels[v] })),
+        get: () => s.language(),
+        set: (v: string) => s.language.set(sanitizeLanguageSetting(v)),
+      },
+      ...(s.language() !== s.startLanguage()
+        ? [
+            {
+              kind: "action" as const,
+              id: "language-restart",
+              label: $localize`:@@settings.language.restart.label:Applies after a restart`,
+              description: $localize`:@@settings.language.restart.description:The language changes when nixe starts again.`,
+              keywords: ["language", "restart", "relaunch"],
+              buttonLabel: $localize`:@@settings.language.restart.button:Restart now`,
+              severity: "primary" as const,
+              run: () => src.restart?.(),
+            },
+          ]
+        : []),
+    ],
+  );
+
   const about = page("about", HX_SETTINGS_GROUP_GENERAL, "About", 10, () => [
     {
       kind: "readonly",
@@ -867,6 +908,7 @@ export function builtinSettings(
       sync,
       ...terminalPage,
       ...scriptsPage,
+      language,
       about,
     ],
     appearanceSections,
