@@ -193,6 +193,8 @@ pub struct Note<'a> {
     pub saved: &'a str,
     /// `unread` or `read`.
     pub status: &'a str,
+    /// Writes `pinned: true`.
+    pub pinned: bool,
     pub description: Option<&'a str>,
     pub image: Option<&'a str>,
     /// The `http` or `https` address of the icon of the site.
@@ -224,6 +226,9 @@ pub fn render(note: &Note) -> String {
         yaml(note.saved),
         note.status
     ));
+    if note.pinned {
+        out.push_str("pinned: true\n");
+    }
     for (key, value) in [
         ("description", note.description),
         ("image", note.image),
@@ -330,6 +335,7 @@ mod tests {
             tags: &tags,
             saved: "2026-11-20T09:30:00+01:00",
             status: "unread",
+            pinned: false,
             description: Some("About it"),
             image: None,
             favicon: Some("https://x.test/favicon.png"),
@@ -350,6 +356,7 @@ mod tests {
             tags: &[],
             saved: "s",
             status: "unread",
+            pinned: true,
             description: None,
             image: None,
             favicon: None,
@@ -359,6 +366,7 @@ mod tests {
             notes: Some("Read this \u{2192} later\n"),
         });
         assert!(bare.contains("tags: []\n"));
+        assert!(bare.contains("status: unread\npinned: true\n"), "{bare}");
         assert!(bare.ends_with("## Notes\n\nRead this \u{2192} later\n"));
     }
 

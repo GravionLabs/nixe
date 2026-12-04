@@ -134,6 +134,8 @@ mod clip_impl {
         pub saved: Option<String>,
         /// `unread` (default) or `read`.
         pub status: Option<String>,
+        /// `pinned: true` in the frontmatter (a starred entry of an export).
+        pub pinned: bool,
         /// The description the user typed. The note takes it, else the one of the page, else the
         /// one of the export.
         pub description: Option<String>,
@@ -300,6 +302,7 @@ mod clip_impl {
         pub tags: Vec<String>,
         pub saved: String,
         pub status: &'static str,
+        pub pinned: bool,
         pub description: Option<String>,
         pub image: Option<String>,
         pub favicon: Option<String>,
@@ -392,6 +395,7 @@ mod clip_impl {
             } else {
                 "unread"
             },
+            pinned: req.pinned,
             description,
             image: meta.image.clone(),
             // Seen from the address as given: the normal form drops the slash of a folder.
@@ -444,6 +448,7 @@ mod clip_impl {
             tags: &draft.tags,
             saved: &draft.saved,
             status: draft.status,
+            pinned: draft.pinned,
             description: draft.description.as_deref(),
             image: draft.image.as_deref(),
             favicon: draft.favicon.as_deref(),
