@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { GitStatus, SyncReport } from "../file/backend";
 import { GIT_PROVIDER_CODE_EVENT, backend } from "../file/backend";
 import { commandErrorOf, errorDetail, type CommandError } from "../i18n/command-error";
+import { pluralForm } from "../i18n/ui-locale";
 import { IndexService } from "../index/index.service";
 import { SettingsService } from "../settings/settings.service";
 import { WorkspaceService } from "../workspace/workspace.service";
@@ -60,15 +61,18 @@ function tokenPromptOf(error: unknown): TokenPrompt | null {
 /** A readable line for what a sync did. */
 export function describeSync(report: SyncReport): string {
   const parts = [
-    report.committed ? "saved" : "",
-    report.pulled ? "received" : "",
-    report.pushed ? "sent" : "",
+    report.committed ? $localize`:@@sync.did.saved:saved` : "",
+    report.pulled ? $localize`:@@sync.did.received:received` : "",
+    report.pushed ? $localize`:@@sync.did.sent:sent` : "",
   ].filter(Boolean);
   const n = report.conflicts?.length ?? 0;
-  const text = parts.length ? `Synced (${parts.join(", ")})` : "Everything is synced";
-  return n > 0
-    ? `${text}; ${n} ${n === 1 ? "note" : "notes"} changed on both sides, both versions kept`
-    : text;
+  const text = parts.length
+    ? $localize`:@@sync.done.parts:Synced (${parts.join(", ")}:parts:)`
+    : $localize`:@@sync.done.nothing:Everything is synced`;
+  if (n === 0) return text;
+  return pluralForm(n) === "one"
+    ? $localize`:@@sync.done.conflicts.one:${text}:done:; ${n}:count: note changed on both sides, both versions kept`
+    : $localize`:@@sync.done.conflicts.other:${text}:done:; ${n}:count: notes changed on both sides, both versions kept`;
 }
 
 /** Git state of the vault. `status` stays null for a vault without a repository: no Git UI then. */
@@ -395,7 +399,7 @@ export class GitService {
     if (!this.available() || this.syncState().phase === "syncing") return;
     const auto = options.auto === true;
     const before = this.syncState();
-    this.syncState.set({ phase: "syncing", message: "Syncing…" });
+    this.syncState.set({ phase: "syncing", message: $localize`:@@sync.syncing:Syncing…` });
     const call = () =>
       backend.gitVaultSync(
         this.settings.gitAuthorName().trim() || null,

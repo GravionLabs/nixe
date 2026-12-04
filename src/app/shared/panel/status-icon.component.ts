@@ -2,12 +2,13 @@ import { Component, Input } from "@angular/core";
 
 export type ChangeKind = "added" | "modified" | "deleted" | "renamed";
 
-const LABELS: Record<ChangeKind, string> = {
-  added: "New",
-  modified: "Changed",
-  deleted: "Deleted",
-  renamed: "Renamed",
-};
+/** A function, not a constant: the translation is loaded after the modules are evaluated. */
+const labels = (): Record<ChangeKind, string> => ({
+  added: $localize`:@@status.added:New`,
+  modified: $localize`:@@status.modified:Changed`,
+  deleted: $localize`:@@status.deleted:Deleted`,
+  renamed: $localize`:@@status.renamed:Renamed`,
+});
 const GLYPHS: Record<ChangeKind, string> = {
   added: "＋",
   modified: "●",
@@ -47,7 +48,7 @@ export class StatusIconComponent {
   @Input({ required: true }) kind!: ChangeKind;
 
   protected get label(): string {
-    return LABELS[this.kind];
+    return labels()[this.kind];
   }
 
   protected get glyph(): string {

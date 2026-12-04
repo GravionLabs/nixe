@@ -1,8 +1,11 @@
 @if (review.open(); as suggestion) {
   <header class="head">
-    <h1 class="title">Suggestion from {{ suggestion.author }}</h1>
+    <h1 class="title" i18n="@@review.tab.title">Suggestion from {{ suggestion.author }}</h1>
     <span class="range">
-      {{ suggestion.notes }} {{ suggestion.notes === 1 ? "note" : "notes" }}
+      <ng-container i18n="@@review.notes.count">{suggestion.notes, plural,
+        =1 {1 note}
+        other {{{ suggestion.notes }} notes}
+      }</ng-container>
     </span>
     <button
       hx-button
@@ -12,15 +15,15 @@
       [loading]="review.finishing()"
       (click)="finish()"
     >
-      Finish review
+      <ng-container i18n="@@review.finish.button">Finish review</ng-container>
     </button>
   </header>
   @if (review.error(); as error) {
     <p class="status" role="alert">{{ error }}</p>
   }
   @if (review.conflicts().length > 0) {
-    <div class="conflicts" role="alert" aria-label="Conflicts">
-      <p>
+    <div class="conflicts" role="alert" i18n-aria-label="@@review.conflicts" aria-label="Conflicts">
+      <p i18n="@@review.conflicts.hint">
         These notes changed in your vault since the suggestion was made. Decide for each, then
         finish again.
       </p>
@@ -29,16 +32,16 @@
           <h3>{{ conflict.path }}</h3>
           <div class="versions">
             <section>
-              <h3>Your version</h3>
-              <pre class="mine">{{ conflict.mine ?? "(deleted)" }}</pre>
+              <h3 i18n="@@review.conflict.mine">Your version</h3>
+              <pre class="mine">{{ conflict.mine ?? deleted }}</pre>
             </section>
             <section>
-              <h3>Suggested version</h3>
-              <pre class="theirs">{{ conflict.branch ?? "(deleted)" }}</pre>
+              <h3 i18n="@@review.conflict.theirs">Suggested version</h3>
+              <pre class="theirs">{{ conflict.branch ?? deleted }}</pre>
             </section>
           </div>
           <hx-select-button
-            [ariaLabel]="'Version of ' + conflict.path"
+            [ariaLabel]="conflictLabel(conflict.path)"
             [options]="resolutions"
             [value]="review.choices()[conflict.path]?.resolve ?? null"
             [allowEmpty]="false"
@@ -49,7 +52,7 @@
     </div>
   }
   <div class="body">
-    <hx-list class="notes" aria-label="Changed notes">
+    <hx-list class="notes" i18n-aria-label="@@changes.list" aria-label="Changed notes">
       @for (change of review.changes(); track change.path) {
         <app-note-row>
           <button
@@ -61,7 +64,7 @@
           >
             <app-note-title [path]="change.path" [kind]="change.kind" />
             <span class="hx-list-row-meta state" [class]="review.stateOf(change.path)">{{
-              review.stateOf(change.path)
+              stateLabel(review.stateOf(change.path))
             }}</span>
           </button>
           <span rowActions class="decide">
@@ -72,8 +75,9 @@
               size="small"
               iconOnly
               [severity]="review.stateOf(change.path) === 'accepted' ? 'primary' : 'secondary'"
-              [attr.aria-label]="'Accept ' + change.path"
+              [attr.aria-label]="acceptLabel(change.path)"
               [attr.aria-pressed]="review.stateOf(change.path) === 'accepted'"
+              i18n-hx-tooltip="@@review.note.accept"
               hx-tooltip="Accept"
               (click)="review.setNote(change.path, true)"
             >
@@ -86,8 +90,9 @@
               size="small"
               iconOnly
               [severity]="review.stateOf(change.path) === 'rejected' ? 'primary' : 'secondary'"
-              [attr.aria-label]="'Reject ' + change.path"
+              [attr.aria-label]="rejectLabel(change.path)"
               [attr.aria-pressed]="review.stateOf(change.path) === 'rejected'"
+              i18n-hx-tooltip="@@review.note.reject"
               hx-tooltip="Reject"
               (click)="review.setNote(change.path, false)"
             >
@@ -97,13 +102,13 @@
         </app-note-row>
       } @empty {
         @if (review.loading()) {
-          <p class="status">Loading…</p>
+          <p class="status" i18n="@@common.loading">Loading…</p>
         } @else {
-          <app-empty-state text="No notes changed" />
+          <app-empty-state i18n-text="@@review.notes.empty" text="No notes changed" />
         }
       }
     </hx-list>
-    <section class="compare" aria-label="Selected note">
+    <section class="compare" i18n-aria-label="@@review.selected" aria-label="Selected note">
       @if (review.selected(); as path) {
         @if (review.diff(); as diff) {
           <div class="toolbar">
@@ -112,6 +117,7 @@
               <span class="del">−{{ stat().removed }}</span></span
             >
             <hx-select-button
+              i18n-ariaLabel="@@compare.view"
               ariaLabel="Compare view"
               size="small"
               [options]="modes"
@@ -121,13 +127,13 @@
             />
           </div>
           @if (mode() === "sections") {
-            <div class="sections" aria-label="Sections">
+            <div class="sections" i18n-aria-label="@@review.mode.sections" aria-label="Sections">
               @for (section of sections(); track section.index) {
                 <div class="section" [class.accepted]="review.isAccepted(path, section.index)">
                   <div class="section-head">
-                    <span>Line {{ section.oldStart + 1 }}</span>
+                    <span i18n="@@review.section.line">Line {{ section.oldStart + 1 }}</span>
                     <hx-select-button
-                      [ariaLabel]="'Section at line ' + (section.oldStart + 1)"
+                      [ariaLabel]="sectionLabel(section.oldStart)"
                       size="small"
                       [options]="verdicts"
                       [value]="review.isAccepted(path, section.index)"
@@ -142,11 +148,11 @@
                         size="small"
                         (click)="edit(path, section)"
                       >
-                        Edit
+                        <ng-container i18n="@@review.section.edit">Edit</ng-container>
                       </button>
                     }
                     @if (review.editedText(path, section.index) !== undefined) {
-                      <span class="tag">edited</span>
+                      <span class="tag" i18n="@@review.section.edited">edited</span>
                       <button
                         hx-button
                         type="button"
@@ -154,7 +160,7 @@
                         size="small"
                         (click)="review.resetHunk(path, section.index)"
                       >
-                        Undo edit
+                        <ng-container i18n="@@review.section.undo">Undo edit</ng-container>
                       </button>
                     }
                   </div>
@@ -166,6 +172,7 @@
                       #area
                       hx-input
                       fluid
+                      i18n-aria-label="@@review.section.editLabel"
                       aria-label="Edit section"
                       rows="4"
                       [value]="review.editedText(path, section.index) ?? section.new"
@@ -179,7 +186,7 @@
                         size="small"
                         (click)="editing.set(null)"
                       >
-                        Cancel
+                        <ng-container i18n="@@common.cancel">Cancel</ng-container>
                       </button>
                       <button
                         hx-button
@@ -188,7 +195,7 @@
                         size="small"
                         (click)="saveEdit(path, section.index, area.value)"
                       >
-                        Apply edit
+                        <ng-container i18n="@@review.section.apply">Apply edit</ng-container>
                       </button>
                     </div>
                   } @else if (review.editedText(path, section.index) ?? section.new; as text) {
@@ -196,7 +203,9 @@
                   }
                 </div>
               } @empty {
-                <p class="status">No line changes; the note is changed as a whole</p>
+                <p class="status" i18n="@@review.section.noLines">
+                  No line changes; the note is changed as a whole
+                </p>
               }
             </div>
           } @else {
@@ -208,13 +217,13 @@
             />
           }
         } @else {
-          <p class="status">Loading…</p>
+          <p class="status" i18n="@@common.loading">Loading…</p>
         }
       } @else {
-        <app-empty-state text="Select a note to compare" />
+        <app-empty-state i18n-text="@@review.select" text="Select a note to compare" />
       }
     </section>
   </div>
 } @else {
-  <app-empty-state text="No suggestion open" />
+  <app-empty-state i18n-text="@@review.none" text="No suggestion open" />
 }
