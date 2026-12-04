@@ -129,9 +129,9 @@ export class CaptureService {
     try {
       const saved = await backend.captureSaveLink(text.trim());
       const notice = !saved.created
-        ? `already saved: ${saved.path}`
+        ? $localize`:@@capture.notice.duplicate:already saved: ${saved.path}:path:`
         : saved.warning
-          ? `saved with the URL as title: ${saved.warning}`
+          ? $localize`:@@capture.notice.urlTitle:saved with the URL as title: ${saved.warning}:warning:`
           : null;
       if (notice) {
         this.notice.set(notice);

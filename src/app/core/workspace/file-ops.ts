@@ -61,12 +61,16 @@ export function planMove(sources: readonly string[], dir: string): PlannedMove[]
   const names = new Set<string>();
   for (const from of topLevelPaths(sources)) {
     if (dir === from || dir.startsWith(`${from}/`))
-      throw new Error("A folder cannot be moved into itself.");
+      throw new Error(
+        $localize`:@@workspace.error.moveIntoItself:A folder cannot be moved into itself.`,
+      );
     const slash = from.lastIndexOf("/");
     if (from.slice(0, slash) === dir) continue;
     const name = from.slice(slash + 1);
     if (names.has(name.toLowerCase()))
-      throw new Error(`Not moved: more than one entry is named ${name}.`);
+      throw new Error(
+        $localize`:@@workspace.error.moveAmbiguous:Not moved: more than one entry is named ${name}:name:.`,
+      );
     names.add(name.toLowerCase());
     moves.push({ from, to: `${dir}/${name}` });
   }

@@ -1,6 +1,8 @@
 @if (doc.missing() && doc.path()) {
   <div class="bar" role="alert">
-    <span>This file was not found. It may have been deleted or moved.</span>
+    <span i18n="@@workspacepanel.missing"
+      >This file was not found. It may have been deleted or moved.</span
+    >
     @if (editor.editing()) {
       <button
         hx-button
@@ -10,7 +12,7 @@
         size="small"
         (click)="saveCopy()"
       >
-        Save as copy
+        <ng-container i18n="@@workspacepanel.saveCopy">Save as copy</ng-container>
       </button>
     }
     <button
@@ -21,7 +23,7 @@
       size="small"
       (click)="close()"
     >
-      Close
+      <ng-container i18n="@@workspacepanel.close">Close</ng-container>
     </button>
   </div>
 }

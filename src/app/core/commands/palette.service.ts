@@ -19,7 +19,12 @@ import { RecentPickerService } from "../workspace/recent-picker.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import type { Command } from "./command-registry";
-import { COMMAND_GROUPS, CommandRegistry } from "./command-registry";
+import {
+  COMMAND_GROUPS,
+  type CommandGroup,
+  CommandRegistry,
+  commandGroupLabel,
+} from "./command-registry";
 
 /** What the input searches: notes without a prefix, the others after their prefix character. */
 export type PaletteMode = "notes" | "commands" | "headings" | "tags" | "templates" | "vaults";
@@ -35,10 +40,30 @@ export const MODE_PREFIX: Readonly<Record<Exclude<PaletteMode, "notes">, string>
 
 /** The prefixes shown as hints in the empty input. */
 export const PREFIX_HINTS: readonly { prefix: string; label: string }[] = [
-  { prefix: ">", label: "commands" },
-  { prefix: "@", label: "headings" },
-  { prefix: "#", label: "tags" },
-  { prefix: "/", label: "templates" },
+  {
+    prefix: ">",
+    get label() {
+      return $localize`:@@command.palette.hintCommands:commands`;
+    },
+  },
+  {
+    prefix: "@",
+    get label() {
+      return $localize`:@@command.palette.hintHeadings:headings`;
+    },
+  },
+  {
+    prefix: "#",
+    get label() {
+      return $localize`:@@command.palette.hintTags:tags`;
+    },
+  },
+  {
+    prefix: "/",
+    get label() {
+      return $localize`:@@command.palette.hintTemplates:templates`;
+    },
+  },
 ];
 
 /** The mode and the search text of what is typed: the first character picks the mode. */
@@ -135,7 +160,7 @@ export class PaletteService {
           return filterBy(all, text, (c) => c.title).map((command) => ({
             kind: "command",
             command,
-            label: command.group,
+            label: commandGroupLabel(command.group),
           }));
         }
         // Recently run commands lead under "Recent", the rest follows by group.
@@ -150,7 +175,12 @@ export class PaletteService {
           ...recent.map((command) => ({ command, group: "Recent" })),
           ...rest.map((command) => ({ command, group: command.group as string })),
         ].map(({ command, group }) => {
-          const heading = group === last ? undefined : group;
+          const heading =
+            group === last
+              ? undefined
+              : group === "Recent"
+                ? $localize`:@@command.group.recent:Recent`
+                : commandGroupLabel(group as CommandGroup);
           last = group;
           return { kind: "command", command, heading };
         });

@@ -2,6 +2,7 @@
   [visible]="true"
   (hidden)="palette.close()"
   ariaLabel="Palette"
+  i18n-ariaLabel="@@palette.label"
   [closable]="false"
   dismissableMask
   position="top"
@@ -15,6 +16,7 @@
       type="text"
       [placeholder]="placeholder()"
       aria-label="Find a note, or type a prefix: > commands, @ headings, # tags, / templates"
+      i18n-aria-label="@@palette.input.label"
       role="combobox"
       aria-expanded="true"
       aria-controls="palette-list"
@@ -61,7 +63,9 @@
                 }
               </span>
               @if (item.match.isAlias) {
-                <span class="alias">alias of {{ item.match.entry.title }}</span>
+                <span class="alias" i18n="@@palette.alias"
+                  >alias of {{ item.match.entry.title }}</span
+                >
               }
               <span class="path" [title]="item.match.entry.path">
                 @if (item.match.entry.root) {
@@ -176,7 +180,9 @@
             class="row"
             (click)="create()"
           >
-            Create “{{ palette.text().trim() }}” (Enter)
+            <ng-container i18n="@@palette.create"
+              >Create “{{ palette.text().trim() }}” (Enter)</ng-container
+            >
           </button>
         } @else {
           {{ palette.notice() ?? emptyText() }}
@@ -184,9 +190,18 @@
       </li>
     }
   </ul>
-  <div class="status" role="status" aria-live="polite">{{ announcement() }}</div>
+  <div class="status" role="status" aria-live="polite">
+    @if (palette.items().length; as n) {
+      <ng-container i18n="@@palette.results">{n, plural,
+        =1 {1 result}
+        other {{{ n }} results}
+      }</ng-container>
+    } @else {
+      {{ emptyAnnouncement() }}
+    }
+  </div>
   @if (palette.truncated()) {
-    <div class="more">More notes match; type more to narrow the list.</div>
+    <div class="more" i18n="@@palette.more">More notes match; type more to narrow the list.</div>
   }
   <app-key-hints [hints]="hints()" />
 </hx-dialog>

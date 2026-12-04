@@ -96,8 +96,8 @@ export function parseGlobList(value: string): string[] {
     .filter(Boolean);
 }
 
-/** The shown form of an Obsidian setting that the file does not set. */
-export const NOT_SET = "Not set";
+/** The shown form of an Obsidian setting that the file does not set; read at the call, after the translation is loaded. */
+export const notSet = (): string => $localize`:@@settings.common.notSet:Not set`;
 
 /** The templates of the rows with a component of their own, declared by the host of the settings view. */
 export interface SettingRowTemplates {
@@ -112,10 +112,10 @@ export interface CustomSettingRow<T> extends HxCustomSettingItem {
 }
 
 /** The groups of nixe in the helix settings tree; helix adds "Appearance & Behavior" (0) and "General" (1000). */
-export const SETTINGS_GROUPS: readonly HxSettingsGroup[] = [
-  { id: "editor", title: "Editor", order: 100 },
-  { id: "vault", title: "Vault", order: 200 },
-  { id: "sync-tools", title: "Sync & Tools", order: 300 },
+export const settingsGroups = (): readonly HxSettingsGroup[] => [
+  { id: "editor", title: $localize`:@@settings.groups.editor:Editor`, order: 100 },
+  { id: "vault", title: $localize`:@@settings.groups.vault:Vault`, order: 200 },
+  { id: "sync-tools", title: $localize`:@@settings.groups.sync:Sync & Tools`, order: 300 },
 ];
 
 /** Page ids of the old flat sections that are gone, mapped to the page that has their settings now. */
@@ -125,7 +125,7 @@ export const RETIRED_PAGES: readonly (readonly [string, string])[] = [["general"
 export interface BuiltinSettings {
   groups: readonly HxSettingsGroup[];
   pages: readonly HxSettingsPage[];
-  /** "Notes" and "Themes and snippets", after helix's Theme and Fonts (`appearance.extraSections`). */
+  /** Notes and Themes and snippets, after helix's Theme and Fonts (`appearance.extraSections`). */
   appearanceSections: () => readonly HxSettingsSection[];
 }
 
@@ -202,13 +202,13 @@ export function builtinSettings(
   const appearanceSections = (): HxSettingsSection[] => {
     const notes: HxSettingsSection = {
       id: "notes",
-      title: "Notes",
+      title: $localize`:@@settings.appearance.notes.title:Notes`,
       items: [
         {
           kind: "number",
           id: "zoom",
-          label: "Zoom",
-          description: "In percent; 100 is the actual size.",
+          label: $localize`:@@settings.appearance.zoom.label:Zoom`,
+          description: $localize`:@@settings.appearance.zoom.description:In percent; 100 is the actual size.`,
           keywords: ["size", "scale"],
           min: ZOOM_MIN,
           max: ZOOM_MAX,
@@ -218,8 +218,8 @@ export function builtinSettings(
         {
           kind: "text",
           id: "font-text",
-          label: "Text font",
-          description: "A CSS font-family list. Empty keeps the default.",
+          label: $localize`:@@settings.appearance.fontText.label:Text font`,
+          description: $localize`:@@settings.appearance.fontText.description:A CSS font-family list. Empty keeps the default.`,
           placeholder: "Inter, sans-serif",
           keywords: ["font", "typeface"],
           get: () => s.fontText(),
@@ -228,8 +228,8 @@ export function builtinSettings(
         {
           kind: "number",
           id: "text-size",
-          label: "Text size",
-          description: "Size of the note text in px; the zoom multiplies it.",
+          label: $localize`:@@settings.appearance.textSize.label:Text size`,
+          description: $localize`:@@settings.appearance.textSize.description:Size of the note text in px; the zoom multiplies it.`,
           keywords: ["font", "size", "scale"],
           min: TEXT_SIZE_MIN,
           max: TEXT_SIZE_MAX,
@@ -239,8 +239,8 @@ export function builtinSettings(
         {
           kind: "text",
           id: "font-mono",
-          label: "Code font",
-          description: "A CSS font-family list for code. Empty keeps the default.",
+          label: $localize`:@@settings.appearance.fontMono.label:Code font`,
+          description: $localize`:@@settings.appearance.fontMono.description:A CSS font-family list for code. Empty keeps the default.`,
           placeholder: "JetBrains Mono, monospace",
           keywords: ["font", "monospace", "typeface"],
           get: () => s.fontMono(),
@@ -254,7 +254,7 @@ export function builtinSettings(
       kind: "toggle" as const,
       id: `snippet-${f.name}`,
       label: f.name,
-      description: "CSS snippet; reloads when the file changes.",
+      description: $localize`:@@settings.appearance.snippet.description:CSS snippet; reloads when the file changes.`,
       keywords: ["css", "snippet"],
       get: () => s.snippets().includes(f.name),
       set: (on: boolean) =>
@@ -266,16 +266,16 @@ export function builtinSettings(
       notes,
       {
         id: "themes",
-        title: "Themes and snippets",
+        title: $localize`:@@settings.appearance.themes.title:Themes and snippets`,
         items: [
           {
             kind: "select",
             id: "theme-file",
-            label: "Custom theme",
-            description: "A CSS file in the themes folder. It changes the look at once.",
+            label: $localize`:@@settings.appearance.themeFile.label:Custom theme`,
+            description: $localize`:@@settings.appearance.themeFile.description:A CSS file in the themes folder. It changes the look at once.`,
             keywords: ["css", "look", "skin"],
             options: [
-              { value: "", label: "None" },
+              { value: "", label: $localize`:@@settings.appearance.themeFile.none:None` },
               ...a.themes().map((t) => ({ value: t.name, label: t.name })),
             ],
             get: () => s.appearanceTheme(),
@@ -284,8 +284,8 @@ export function builtinSettings(
           {
             kind: "text",
             id: "accent-color",
-            label: "Accent color",
-            description: "A color like #4f46e5. Empty keeps the default.",
+            label: $localize`:@@settings.appearance.accent.label:Accent color`,
+            description: $localize`:@@settings.appearance.accent.description:A color like #4f46e5. Empty keeps the default.`,
             placeholder: "#4f46e5",
             keywords: ["colour", "primary", "highlight"],
             get: () => s.accentColor(),
@@ -294,11 +294,10 @@ export function builtinSettings(
           {
             kind: "readonly",
             id: "appearance-folder",
-            label: "Themes and snippets folder",
-            description:
-              "Put theme files into `themes/` and snippets into `snippets/` of this folder. Obsidian themes and snippets are not loaded.",
+            label: $localize`:@@settings.appearance.folder.label:Themes and snippets folder`,
+            description: $localize`:@@settings.appearance.folder.description:Put theme files into \`themes/\` and snippets into \`snippets/\` of this folder. Obsidian themes and snippets are not loaded.`,
             keywords: ["css", "folder", "directory", "obsidian"],
-            value: () => a.folder() || "Unknown",
+            value: () => a.folder() || $localize`:@@settings.common.unknown:Unknown`,
           },
           ...snippets,
         ],
@@ -306,92 +305,114 @@ export function builtinSettings(
     ];
   };
 
-  const panels = page("panels", HX_SETTINGS_GROUP_APPEARANCE, "Panels", 10, () => [
-    toggle("sidebar", "Show the sidebar", s.sidebarVisible, "The file tree of the vault.", [
-      "files",
-      "tree",
-    ]),
-    toggle(
-      "tree-git-status",
-      "Git status in the file tree",
-      s.treeGitStatus,
-      "Mark changed, added and untracked notes with a letter and a color, and their folders with a dot.",
-      ["git", "decoration", "files", "modified"],
-    ),
-    {
-      kind: "text",
-      id: "tree-hidden",
-      label: "Files hidden in the file tree",
-      description:
-        "File name patterns (globs), separated by commas. Quick open, search and links still find these files.",
-      placeholder: "CLAUDE.md, AGENTS.md, GEMINI.md",
-      keywords: ["hide", "glob", "agent", "files", "tree"],
-      get: () => s.treeHidden().join(", "),
-      set: (v: string) => s.treeHidden.set(parseGlobList(v)),
-    },
-    toggle(
-      "tree-show-all",
-      "Show all files",
-      s.treeShowAll,
-      "Show the hidden files in the file tree too.",
-      ["hidden", "agent", "files", "tree"],
-    ),
-    toggle(
-      "backlinks",
-      "Show the backlinks panel",
-      s.backlinksVisible,
-      "Notes that link to the open note.",
-      ["links"],
-    ),
-    toggle(
-      "outline",
-      "Show the outline panel",
-      s.outlineVisible,
-      "The headings of the open note.",
-      ["headings", "toc"],
-    ),
-  ]);
-
-  const shortcuts = page("shortcuts", HX_SETTINGS_GROUP_APPEARANCE, "Shortcuts", 20, () =>
-    src
-      .commands()
-      .slice()
-      .sort((a, b) => a.title.localeCompare(b.title))
-      .flatMap((c) =>
-        custom<ShortcutSetting>((t) => t.shortcut, {
-          id: `shortcut-${c.id}`,
-          label: c.title,
-          keywords: ["keyboard", "key", "binding", "shortcut", c.title, c.id],
-          row: { id: `shortcut-${c.id}`, label: c.title, commandId: c.id },
-        }),
+  const panels = page(
+    "panels",
+    HX_SETTINGS_GROUP_APPEARANCE,
+    $localize`:@@settings.panels.page:Panels`,
+    10,
+    () => [
+      toggle(
+        "sidebar",
+        $localize`:@@settings.panels.sidebar.label:Show the sidebar`,
+        s.sidebarVisible,
+        $localize`:@@settings.panels.sidebar.description:The file tree of the vault.`,
+        ["files", "tree"],
       ),
+      toggle(
+        "tree-git-status",
+        $localize`:@@settings.panels.gitStatus.label:Git status in the file tree`,
+        s.treeGitStatus,
+        $localize`:@@settings.panels.gitStatus.description:Mark changed, added and untracked notes with a letter and a color, and their folders with a dot.`,
+        ["git", "decoration", "files", "modified"],
+      ),
+      {
+        kind: "text",
+        id: "tree-hidden",
+        label: $localize`:@@settings.panels.hidden.label:Files hidden in the file tree`,
+        description: $localize`:@@settings.panels.hidden.description:File name patterns (globs), separated by commas. Quick open, search and links still find these files.`,
+        placeholder: "CLAUDE.md, AGENTS.md, GEMINI.md",
+        keywords: ["hide", "glob", "agent", "files", "tree"],
+        get: () => s.treeHidden().join(", "),
+        set: (v: string) => s.treeHidden.set(parseGlobList(v)),
+      },
+      toggle(
+        "tree-show-all",
+        $localize`:@@settings.panels.showAll.label:Show all files`,
+        s.treeShowAll,
+        $localize`:@@settings.panels.showAll.description:Show the hidden files in the file tree too.`,
+        ["hidden", "agent", "files", "tree"],
+      ),
+      toggle(
+        "backlinks",
+        $localize`:@@settings.panels.backlinks.label:Show the backlinks panel`,
+        s.backlinksVisible,
+        $localize`:@@settings.panels.backlinks.description:Notes that link to the open note.`,
+        ["links"],
+      ),
+      toggle(
+        "outline",
+        $localize`:@@settings.panels.outline.label:Show the outline panel`,
+        s.outlineVisible,
+        $localize`:@@settings.panels.outline.description:The headings of the open note.`,
+        ["headings", "toc"],
+      ),
+    ],
   );
 
-  const editor = page("editor", "editor", "Editor", 10, () => [
-    toggle("math", "LaTeX math", s.math, "Render $…$ and $$…$$ with KaTeX.", ["formula", "katex"]),
+  const shortcuts = page(
+    "shortcuts",
+    HX_SETTINGS_GROUP_APPEARANCE,
+    $localize`:@@settings.shortcuts.page:Shortcuts`,
+    20,
+    () =>
+      src
+        .commands()
+        .slice()
+        .sort((a, b) => a.title.localeCompare(b.title))
+        .flatMap((c) =>
+          custom<ShortcutSetting>((t) => t.shortcut, {
+            id: `shortcut-${c.id}`,
+            label: c.title,
+            keywords: ["keyboard", "key", "binding", "shortcut", c.title, c.id],
+            row: { id: `shortcut-${c.id}`, label: c.title, commandId: c.id },
+          }),
+        ),
+  );
+
+  const editor = page("editor", "editor", $localize`:@@settings.groups.editor:Editor`, 10, () => [
+    toggle(
+      "math",
+      $localize`:@@settings.editor.math.label:LaTeX math`,
+      s.math,
+      $localize`:@@settings.editor.math.description:Render $…$ and $$…$$ with KaTeX.`,
+      ["formula", "katex"],
+    ),
     toggle(
       "wrap-code",
-      "Wrap lines in code blocks",
+      $localize`:@@settings.editor.wrapCode.label:Wrap lines in code blocks`,
       s.wrapCode,
-      "Wrap long lines instead of scrolling sideways.",
+      $localize`:@@settings.editor.wrapCode.description:Wrap long lines instead of scrolling sideways.`,
       ["code", "scroll", "horizontal"],
     ),
     toggle(
       "preview-tabs",
-      "Open notes in a preview tab",
+      $localize`:@@settings.editor.previewTabs.label:Open notes in a preview tab`,
       s.previewTabs,
-      "A click opens a note in the italic preview tab, the next click replaces it; a double click, an edit or a save keeps the tab. Off: every click opens a note in a tab that stays.",
+      $localize`:@@settings.editor.previewTabs.description:A click opens a note in the italic preview tab, the next click replaces it; a double click, an edit or a save keeps the tab. Off: every click opens a note in a tab that stays.`,
       ["tab", "single click", "double click", "pin", "italic"],
     ),
     {
       kind: "select",
       id: "link-preview",
-      label: "Link preview",
-      description: "Preview a note when hovering a link to it.",
+      label: $localize`:@@settings.editor.linkPreview.label:Link preview`,
+      description: $localize`:@@settings.editor.linkPreview.description:Preview a note when hovering a link to it.`,
       keywords: ["hover", "popover"],
       options: [
-        { value: "modifier", label: "Only with ⌘/Ctrl held" },
-        { value: "always", label: "Always" },
+        {
+          value: "modifier",
+          label: $localize`:@@settings.editor.linkPreview.modifier:Only with ⌘/Ctrl held`,
+        },
+        { value: "always", label: $localize`:@@settings.editor.linkPreview.always:Always` },
       ],
       get: () => s.linkPreview(),
       set: (v) => s.linkPreview.set(sanitizeMode(v)),
@@ -399,13 +420,13 @@ export function builtinSettings(
     {
       kind: "select",
       id: "default-view",
-      label: "Default view for notes",
-      description: "The mode a new tab opens its note in. Each tab keeps its own mode.",
+      label: $localize`:@@settings.editor.defaultView.label:Default view for notes`,
+      description: $localize`:@@settings.editor.defaultView.description:The mode a new tab opens its note in. Each tab keeps its own mode.`,
       keywords: ["reading", "source", "live preview", "read only", "mode"],
       options: [
-        { value: "live", label: "Live preview" },
-        { value: "source", label: "Source" },
-        { value: "reading", label: "Reading" },
+        { value: "live", label: $localize`:@@settings.editor.defaultView.live:Live preview` },
+        { value: "source", label: $localize`:@@settings.editor.defaultView.source:Source` },
+        { value: "reading", label: $localize`:@@settings.editor.defaultView.reading:Reading` },
       ],
       get: () => s.defaultView(),
       set: (v) => s.defaultView.set(sanitizeViewMode(v)),
@@ -413,137 +434,147 @@ export function builtinSettings(
     {
       kind: "select",
       id: "properties-display",
-      label: "Properties in document",
-      description: "How the properties of a note show above its text.",
+      label: $localize`:@@settings.editor.properties.label:Properties in document`,
+      description: $localize`:@@settings.editor.properties.description:How the properties of a note show above its text.`,
       keywords: ["frontmatter", "fold", "hide", "yaml"],
       options: [
-        { value: "visible", label: "Visible" },
-        { value: "folded", label: "Folded" },
-        { value: "hidden", label: "Hidden" },
+        { value: "visible", label: $localize`:@@settings.editor.properties.visible:Visible` },
+        { value: "folded", label: $localize`:@@settings.editor.properties.folded:Folded` },
+        { value: "hidden", label: $localize`:@@settings.editor.properties.hidden:Hidden` },
       ],
       get: () => s.propertiesDisplay(),
       set: (v) => s.propertiesDisplay.set(sanitizePropertiesDisplay(v)),
     },
   ]);
 
-  const exportPage = page("export", "editor", "Export and print", 20, () => [
-    toggle(
-      "export-page-breaks",
-      "Page break before top-level headings",
-      s.exportPageBreaks,
-      "Each `# Heading` starts a new page in a PDF or a print.",
-      ["pdf", "print", "page"],
-    ),
-    toggle(
-      "export-dark",
-      "Dark look",
-      s.exportDark,
-      "Export and print with the dark colors instead of the light ones.",
-      ["pdf", "print", "html", "theme"],
-    ),
-    {
-      kind: "select",
-      id: "export-page-size",
-      label: "Page size",
-      keywords: ["pdf", "print", "paper", "a4", "letter"],
-      options: PAGE_SIZES.map((v) => ({ value: v, label: v })),
-      get: () => s.exportPageSize(),
-      set: (v) => s.exportPageSize.set(sanitizePageSize(v)),
-    },
-  ]);
-
-  const files = page("files", "vault", "Files and links", 10, () => {
-    const obsidian = src.obsidian();
-    const fromVault: HxSettingItem[] = obsidian
-      ? obsidian.map((o) => ({
-          kind: "readonly" as const,
-          id: `obsidian-${o.id}`,
-          label: o.label,
-          description: o.source.startsWith(".nixe/")
-            ? "Set in `.nixe/config.json`; change it there."
-            : "Read from `.obsidian/` until Nixe imports it into `.nixe/config.json`; set it in `.nixe/config.json`, which wins.",
-          keywords: ["nixe", "obsidian", o.source],
-          value: () => o.value ?? NOT_SET,
-          source: () => o.source,
-        }))
-      : [
-          {
-            kind: "readonly" as const,
-            id: "obsidian-none",
-            label: "Vault settings",
-            description:
-              "Open a vault to see its new-note folder, attachment folder, link format, templates and daily notes (`.nixe/config.json`, else `.obsidian/`).",
-            keywords: ["nixe", "obsidian", "attachment", "link format", "new note", "daily"],
-            value: () => "No vault open",
-          },
-        ];
-    return [
-      ...fromVault,
-      text(
-        "template-folder",
-        "Template folder",
-        s.templateFolder,
-        "Used when neither `.nixe/config.json` nor `.obsidian/templates.json` names one.",
-        "Templates",
+  const exportPage = page(
+    "export",
+    "editor",
+    $localize`:@@settings.export.page:Export and print`,
+    20,
+    () => [
+      toggle(
+        "export-page-breaks",
+        $localize`:@@settings.export.pageBreaks.label:Page break before top-level headings`,
+        s.exportPageBreaks,
+        $localize`:@@settings.export.pageBreaks.description:Each \`# Heading\` starts a new page in a PDF or a print.`,
+        ["pdf", "print", "page"],
       ),
-      text(
-        "daily-folder",
-        "Daily notes folder",
-        s.dailyFolder,
-        "Used when neither `.nixe/config.json` nor `.obsidian/daily-notes.json` sets it.",
-      ),
-      text(
-        "daily-format",
-        "Daily notes date format",
-        s.dailyFormat,
-        "Used when neither `.nixe/config.json` nor `.obsidian/daily-notes.json` sets it.",
-        "YYYY-MM-DD",
-      ),
-      text(
-        "daily-template",
-        "Daily notes template",
-        s.dailyTemplate,
-        "Used when neither `.nixe/config.json` nor `.obsidian/daily-notes.json` sets it.",
+      toggle(
+        "export-dark",
+        $localize`:@@settings.export.dark.label:Dark look`,
+        s.exportDark,
+        $localize`:@@settings.export.dark.description:Export and print with the dark colors instead of the light ones.`,
+        ["pdf", "print", "html", "theme"],
       ),
       {
-        kind: "text",
-        id: "health-exclude",
-        label: "Leave out of the vault health report",
-        description: "Folders, separated by commas.",
-        placeholder: "Templates, Archive",
-        keywords: ["health", "exclude"],
-        get: () => s.healthExclude().join(", "),
-        set: (v) => s.healthExclude.set(parseList(v)),
+        kind: "select",
+        id: "export-page-size",
+        label: $localize`:@@settings.export.pageSize.label:Page size`,
+        keywords: ["pdf", "print", "paper", "a4", "letter"],
+        options: PAGE_SIZES.map((v) => ({ value: v, label: v })),
+        get: () => s.exportPageSize(),
+        set: (v) => s.exportPageSize.set(sanitizePageSize(v)),
       },
-      toggle(
-        "bookmarks-in-vault",
-        "Write bookmarks into the vault",
-        s.bookmarksInVault,
-        "Keep them in `.nixe/bookmarks.json` of the vault instead of the app data. An `.obsidian/bookmarks.json` is still read until it is replaced.",
-        ["bookmarks", "nixe", "obsidian"],
-      ),
-      toggle(
-        "extract-embed",
-        "Leave an embed when extracting",
-        s.extractEmbed,
-        "Extract selection and Extract heading leave `![[note]]` instead of `[[note]]`.",
-        ["extract", "composer", "embed"],
-      ),
-    ];
-  });
+    ],
+  );
 
-  const vault = page("vault", "vault", "Vault", 20, () => {
+  const files = page(
+    "files",
+    "vault",
+    $localize`:@@settings.files.page:Files and links`,
+    10,
+    () => {
+      const obsidian = src.obsidian();
+      const fromVault: HxSettingItem[] = obsidian
+        ? obsidian.map((o) => ({
+            kind: "readonly" as const,
+            id: `obsidian-${o.id}`,
+            label: o.label,
+            description: o.source.startsWith(".nixe/")
+              ? $localize`:@@settings.files.obsidian.nixe:Set in \`.nixe/config.json\`; change it there.`
+              : $localize`:@@settings.files.obsidian.obsidian:Read from \`.obsidian/\` until Nixe imports it into \`.nixe/config.json\`; set it in \`.nixe/config.json\`, which wins.`,
+            keywords: ["nixe", "obsidian", o.source],
+            value: () => o.value ?? notSet(),
+            source: () => o.source,
+          }))
+        : [
+            {
+              kind: "readonly" as const,
+              id: "obsidian-none",
+              label: $localize`:@@settings.files.none.label:Vault settings`,
+              description: $localize`:@@settings.files.none.description:Open a vault to see its new-note folder, attachment folder, link format, templates and daily notes (\`.nixe/config.json\`, else \`.obsidian/\`).`,
+              keywords: ["nixe", "obsidian", "attachment", "link format", "new note", "daily"],
+              value: () => $localize`:@@settings.files.none.value:No vault open`,
+            },
+          ];
+      return [
+        ...fromVault,
+        text(
+          "template-folder",
+          $localize`:@@settings.files.templateFolder.label:Template folder`,
+          s.templateFolder,
+          $localize`:@@settings.files.templateFolder.description:Used when neither \`.nixe/config.json\` nor \`.obsidian/templates.json\` names one.`,
+          "Templates",
+        ),
+        text(
+          "daily-folder",
+          $localize`:@@settings.files.dailyFolder.label:Daily notes folder`,
+          s.dailyFolder,
+          $localize`:@@settings.files.daily.description:Used when neither \`.nixe/config.json\` nor \`.obsidian/daily-notes.json\` sets it.`,
+        ),
+        text(
+          "daily-format",
+          $localize`:@@settings.files.dailyFormat.label:Daily notes date format`,
+          s.dailyFormat,
+          $localize`:@@settings.files.daily.description:Used when neither \`.nixe/config.json\` nor \`.obsidian/daily-notes.json\` sets it.`,
+          "YYYY-MM-DD",
+        ),
+        text(
+          "daily-template",
+          $localize`:@@settings.files.dailyTemplate.label:Daily notes template`,
+          s.dailyTemplate,
+          $localize`:@@settings.files.daily.description:Used when neither \`.nixe/config.json\` nor \`.obsidian/daily-notes.json\` sets it.`,
+        ),
+        {
+          kind: "text",
+          id: "health-exclude",
+          label: $localize`:@@settings.files.healthExclude.label:Leave out of the vault health report`,
+          description: $localize`:@@settings.files.healthExclude.description:Folders, separated by commas.`,
+          placeholder: "Templates, Archive",
+          keywords: ["health", "exclude"],
+          get: () => s.healthExclude().join(", "),
+          set: (v) => s.healthExclude.set(parseList(v)),
+        },
+        toggle(
+          "bookmarks-in-vault",
+          $localize`:@@settings.files.bookmarks.label:Write bookmarks into the vault`,
+          s.bookmarksInVault,
+          $localize`:@@settings.files.bookmarks.description:Keep them in \`.nixe/bookmarks.json\` of the vault instead of the app data. An \`.obsidian/bookmarks.json\` is still read until it is replaced.`,
+          ["bookmarks", "nixe", "obsidian"],
+        ),
+        toggle(
+          "extract-embed",
+          $localize`:@@settings.files.extractEmbed.label:Leave an embed when extracting`,
+          s.extractEmbed,
+          $localize`:@@settings.files.extractEmbed.description:Extract selection and Extract heading leave \`![[note]]\` instead of \`[[note]]\`.`,
+          ["extract", "composer", "embed"],
+        ),
+      ];
+    },
+  );
+
+  const vault = page("vault", "vault", $localize`:@@settings.groups.vault:Vault`, 20, () => {
     const roles = src.roles?.() ?? [];
     const update: HxSettingItem[] = src.skills?.available()
       ? [
           {
             kind: "action",
             id: "vault-skills-update",
-            label: "Skills",
-            description:
-              "Updates the skills of the vault from GravionLabs/skills with `npx skills update -y` in a terminal tab. The changed files are ordinary changes in the Git view; nothing is committed. Needs the terminal and Node.js.",
+            label: $localize`:@@settings.vault.skills.label:Skills`,
+            description: $localize`:@@settings.vault.skills.description:Updates the skills of the vault from GravionLabs/skills with \`npx skills update -y\` in a terminal tab. The changed files are ordinary changes in the Git view; nothing is committed. Needs the terminal and Node.js.`,
             keywords: ["nixe", "skills", "update", "npx", "vault-setup"],
-            buttonLabel: "Update vault skills",
+            buttonLabel: $localize`:@@settings.vault.skills.button:Update vault skills`,
             severity: "secondary",
             run: () => src.skills?.update(),
           },
@@ -554,11 +585,10 @@ export function builtinSettings(
         {
           kind: "readonly" as const,
           id: "folder-roles-none",
-          label: "Folder roles",
-          description:
-            "A folder role tells skills and agents where to file notes. Set one with “Set folder role…” in the context menu of a folder; it is stored in `.nixe/config.json`.",
+          label: $localize`:@@settings.vault.roles.label:Folder roles`,
+          description: $localize`:@@settings.vault.roles.description:A folder role tells skills and agents where to file notes. Set one with “Set folder role…” in the context menu of a folder; it is stored in \`.nixe/config.json\`.`,
           keywords: ["nixe", "folder", "role", "inbox", "journal"],
-          value: () => "No folder roles",
+          value: () => $localize`:@@settings.vault.roles.none:No folder roles`,
         },
         ...update,
       ];
@@ -571,50 +601,56 @@ export function builtinSettings(
         description: [
           r.description,
           r.missing
-            ? "The folder is missing. The role is kept; set it again or restore the folder."
+            ? $localize`:@@settings.vault.roles.missing:The folder is missing. The role is kept; set it again or restore the folder.`
             : null,
         ]
           .filter(Boolean)
           .join(" "),
         keywords: ["nixe", "folder", "role", r.path],
-        value: () => (r.missing ? `${r.path} (missing)` : r.path),
+        value: () =>
+          r.missing
+            ? $localize`:@@settings.vault.roles.pathMissing:${r.path}:path: (missing)`
+            : r.path,
         source: () => ".nixe/config.json",
       })),
       ...update,
     ];
   });
 
-  const capture = page("capture", "vault", "Capture", 30, () => [
+  const capture = page("capture", "vault", $localize`:@@settings.capture.page:Capture`, 30, () => [
     text(
       "capture-shortcut",
-      "Global shortcut",
+      $localize`:@@settings.capture.shortcut.label:Global shortcut`,
       s.captureShortcut,
-      "Opens the capture window from anywhere on the desktop, also without a Nixe window. Leave empty to turn capture off. With a shortcut set, Nixe keeps running in the tray when its window closes; quit it there.",
+      $localize`:@@settings.capture.shortcut.description:Opens the capture window from anywhere on the desktop, also without a Nixe window. Leave empty to turn capture off. With a shortcut set, Nixe keeps running in the tray when its window closes; quit it there.`,
       "CommandOrControl+Shift+Space",
     ),
     {
       kind: "select",
       id: "capture-target",
-      label: "Save captures to",
+      label: $localize`:@@settings.capture.target.label:Save captures to`,
       options: [
-        { value: "daily", label: "Today's daily note" },
-        { value: "inbox", label: "A new note in the inbox folder" },
+        { value: "daily", label: $localize`:@@settings.capture.target.daily:Today's daily note` },
+        {
+          value: "inbox",
+          label: $localize`:@@settings.capture.target.inbox:A new note in the inbox folder`,
+        },
       ],
       get: () => s.captureTarget(),
       set: (v) => s.captureTarget.set(v === "inbox" ? "inbox" : "daily"),
     },
     text(
       "capture-inbox",
-      "Inbox folder",
+      $localize`:@@settings.capture.inbox.label:Inbox folder`,
       s.captureInbox,
-      "Vault-relative. Empty uses the new-note folder of the vault, else `Inbox`.",
+      $localize`:@@settings.capture.inbox.description:Vault-relative. Empty uses the new-note folder of the vault, else \`Inbox\`.`,
       "Inbox",
     ),
     text(
       "capture-template",
-      "Inbox note template",
+      $localize`:@@settings.capture.template.label:Inbox note template`,
       s.captureTemplate,
-      "A note of the vault; `{{content}}` marks where the text goes, `{{title}}`, `{{date}}` and `{{time}}` work too. The daily note keeps its own template.",
+      $localize`:@@settings.capture.template.description:A note of the vault; \`{{content}}\` marks where the text goes, \`{{title}}\`, \`{{date}}\` and \`{{time}}\` work too. The daily note keeps its own template.`,
       "Templates/Capture",
     ),
   ]);
@@ -622,13 +658,12 @@ export function builtinSettings(
   const l = src.locations;
   const locations = l
     ? [
-        page("locations", "vault", "Locations", 40, () => {
+        page("locations", "vault", $localize`:@@settings.locations.page:Locations`, 40, () => {
           const variables = l.variables();
           return custom<LocationsSetting>((t) => t.locations, {
             id: "location-variables",
-            label: "Location variables of this device",
-            description:
-              "A name for a folder on this device, like Books = D:\\Cloud\\Books. A workspace root written as $Books/notes finds its folder here on every device. They stay on this device, not in a workspace or the vault. Home, Documents, OneDrive and iCloud are built in.",
+            label: $localize`:@@settings.locations.label:Location variables of this device`,
+            description: $localize`:@@settings.locations.description:A name for a folder on this device, like Books = D:\\Cloud\\Books. A workspace root written as $Books/notes finds its folder here on every device. They stay on this device, not in a workspace or the vault. Home, Documents, OneDrive and iCloud are built in.`,
             keywords: [
               "location",
               "variable",
@@ -658,7 +693,7 @@ export function builtinSettings(
   const sync: HxSettingsPage = {
     id: "sync",
     group: "sync-tools",
-    title: "Sync",
+    title: $localize`:@@settings.sync.page:Sync`,
     order: 10,
     sections: () => [
       {
@@ -668,9 +703,8 @@ export function builtinSettings(
           ...(git
             ? custom<GitTokenSetting>((t) => t.token, {
                 id: "git-token",
-                label: "Access token",
-                description:
-                  "A personal access token to reach GitHub. It is kept in the system keychain.",
+                label: $localize`:@@settings.sync.token.label:Access token`,
+                description: $localize`:@@settings.sync.token.description:A personal access token to reach GitHub. It is kept in the system keychain.`,
                 keywords: [
                   "git",
                   "github",
@@ -694,25 +728,25 @@ export function builtinSettings(
             : []),
           text(
             "git-enterprise-host",
-            "GitHub Enterprise host",
+            $localize`:@@settings.sync.enterprise.label:GitHub Enterprise host`,
             s.gitEnterpriseHost,
-            "Host of a GitHub Enterprise Server that may receive the token, for example ghe.example.com. Leave empty for github.com only.",
+            $localize`:@@settings.sync.enterprise.description:Host of a GitHub Enterprise Server that may receive the token, for example ghe.example.com. Leave empty for github.com only.`,
             "ghe.example.com",
             ["git", "github", "enterprise", "ghe", "host", "server", "sync"],
           ),
           text(
             "git-author-name",
-            "Commit author name",
+            $localize`:@@settings.sync.authorName.label:Commit author name`,
             s.gitAuthorName,
-            "Used when the Git config of the vault has none.",
+            $localize`:@@settings.sync.author.description:Used when the Git config of the vault has none.`,
             undefined,
             ["git", "author", "name", "sync"],
           ),
           text(
             "git-author-email",
-            "Commit author email",
+            $localize`:@@settings.sync.authorEmail.label:Commit author email`,
             s.gitAuthorEmail,
-            "Used when the Git config of the vault has none.",
+            $localize`:@@settings.sync.author.description:Used when the Git config of the vault has none.`,
             undefined,
             ["git", "author", "email", "sync"],
           ),
@@ -720,19 +754,19 @@ export function builtinSettings(
       },
       {
         id: "auto-sync",
-        title: "Automatic sync",
+        title: $localize`:@@settings.sync.auto.title:Automatic sync`,
         items: [
           toggle(
             "auto-sync",
-            "Sync automatically",
+            $localize`:@@settings.sync.auto.label:Sync automatically`,
             s.autoSync,
-            "Commit and sync the vault on a timer.",
+            $localize`:@@settings.sync.auto.description:Commit and sync the vault on a timer.`,
             ["git", "pull", "push"],
           ),
           {
             kind: "number",
             id: "auto-sync-minutes",
-            label: "Sync every (minutes)",
+            label: $localize`:@@settings.sync.minutes.label:Sync every (minutes)`,
             keywords: ["interval", "timer", "git", "sync"],
             min: 1,
             max: 1440,
@@ -742,23 +776,29 @@ export function builtinSettings(
           },
           toggle(
             "auto-sync-focus",
-            "Sync when the window gets focus",
+            $localize`:@@settings.sync.focus.label:Sync when the window gets focus`,
             s.autoSyncOnFocus,
             undefined,
             ["git"],
           ),
-          toggle("auto-sync-quit", "Sync when quitting", s.autoSyncOnQuit, undefined, ["git"]),
+          toggle(
+            "auto-sync-quit",
+            $localize`:@@settings.sync.quit.label:Sync when quitting`,
+            s.autoSyncOnQuit,
+            undefined,
+            ["git"],
+          ),
         ],
       },
       {
         id: "review",
-        title: "Review",
+        title: $localize`:@@settings.sync.review.title:Review`,
         items: [
           text(
             "review-branch-prefix",
-            "Review branch prefix",
+            $localize`:@@settings.sync.review.prefix.label:Review branch prefix`,
             s.reviewBranchPrefix,
-            "Branches with this prefix that are ahead of the working branch wait for review. Empty turns the review off.",
+            $localize`:@@settings.sync.review.prefix.description:Branches with this prefix that are ahead of the working branch wait for review. Empty turns the review off.`,
             "claude/",
           ),
         ],
@@ -768,13 +808,12 @@ export function builtinSettings(
 
   const terminalPage = terminal
     ? [
-        page("terminal", "sync-tools", "Terminal", 20, () => [
+        page("terminal", "sync-tools", $localize`:@@settings.terminal.page:Terminal`, 20, () => [
           {
             kind: "toggle",
             id: "terminal-enabled",
-            label: "Enable terminal",
-            description:
-              "A shell in the vault under the note (command “Toggle terminal”). It runs commands with your rights, so it is off until you confirm.",
+            label: $localize`:@@settings.terminal.enabled.label:Enable terminal`,
+            description: $localize`:@@settings.terminal.enabled.description:A shell in the vault under the note (command “Toggle terminal”). It runs commands with your rights, so it is off until you confirm.`,
             keywords: ["shell", "console", "command line", "pty", "agent", "claude"],
             get: () => s.terminalEnabled(),
             set: (v: boolean) => void terminal.setEnabled(v),
@@ -788,26 +827,25 @@ export function builtinSettings(
         {
           id: "agent-scripts",
           group: "sync-tools",
-          title: "Agent scripts",
+          title: $localize`:@@settings.scripts.page:Agent scripts`,
           order: 30,
           sections: () => [
             {
               id: "folder-triggers",
-              title: "Folder triggers",
+              title: $localize`:@@settings.scripts.triggers.label:Folder triggers`,
               items: [
                 toggle(
                   "script-triggers-enabled",
-                  "Folder triggers",
+                  $localize`:@@settings.scripts.triggers.label:Folder triggers`,
                   s.scriptTriggersEnabled,
-                  "Trusted scripts with a `watch` trigger run when files arrive in their folder. Off: no script runs without your action.",
+                  $localize`:@@settings.scripts.triggers.description:Trusted scripts with a \`watch\` trigger run when files arrive in their folder. Off: no script runs without your action.`,
                   ["agent", "script", "watch", "trigger", "automatic"],
                 ),
                 {
                   kind: "number",
                   id: "script-trigger-runs-per-day",
-                  label: "Triggered runs per script per day",
-                  description:
-                    "1 to 96 runs in 24 hours. Files over the limit are listed and wait.",
+                  label: $localize`:@@settings.scripts.runs.label:Triggered runs per script per day`,
+                  description: $localize`:@@settings.scripts.runs.description:1 to 96 runs in 24 hours. Files over the limit are listed and wait.`,
                   keywords: ["agent", "script", "watch", "trigger", "limit"],
                   min: RUNS_PER_DAY_MIN,
                   max: RUNS_PER_DAY_MAX,
@@ -860,42 +898,47 @@ export function builtinSettings(
     ],
   );
 
-  const about = page("about", HX_SETTINGS_GROUP_GENERAL, "About", 10, () => [
-    {
-      kind: "readonly",
-      id: "version",
-      label: "Version",
-      description: "The running version of Nixe.",
-      keywords: ["about", "release", "build"],
-      value: () => src.version() || "Unknown",
-    },
-    ...(src.logFolder?.()
-      ? [
-          {
-            kind: "readonly" as const,
-            id: "log-folder",
-            label: "Log folder",
-            description: "Where nixe.log is. Help → Reveal Log Folder opens it.",
-            keywords: ["log", "about", "bug report", "debug"],
-            value: () => src.logFolder?.() ?? "",
-          },
-        ]
-      : []),
-    {
-      kind: "select",
-      id: "log-level",
-      label: "Log level",
-      description:
-        "How much nixe.log records. It applies at once. The environment variable NIXE_LOG, when set, wins.",
-      keywords: ["log", "debug", "verbose", "errors", "warn", "info"],
-      options: LOG_LEVELS.map((v) => ({ value: v, label: v })),
-      get: () => s.logLevel(),
-      set: (v: string) => s.logLevel.set(sanitizeLogLevel(v)),
-    },
-  ]);
+  const about = page(
+    "about",
+    HX_SETTINGS_GROUP_GENERAL,
+    $localize`:@@settings.about.page:About`,
+    10,
+    () => [
+      {
+        kind: "readonly",
+        id: "version",
+        label: $localize`:@@settings.about.version.label:Version`,
+        description: $localize`:@@settings.about.version.description:The running version of Nixe.`,
+        keywords: ["about", "release", "build"],
+        value: () => src.version() || $localize`:@@settings.common.unknown:Unknown`,
+      },
+      ...(src.logFolder?.()
+        ? [
+            {
+              kind: "readonly" as const,
+              id: "log-folder",
+              label: $localize`:@@settings.about.logFolder.label:Log folder`,
+              description: $localize`:@@settings.about.logFolder.description:Where nixe.log is. Help → Reveal Log Folder opens it.`,
+              keywords: ["log", "about", "bug report", "debug"],
+              value: () => src.logFolder?.() ?? "",
+            },
+          ]
+        : []),
+      {
+        kind: "select",
+        id: "log-level",
+        label: $localize`:@@settings.about.logLevel.label:Log level`,
+        description: $localize`:@@settings.about.logLevel.description:How much nixe.log records. It applies at once. The environment variable NIXE_LOG, when set, wins.`,
+        keywords: ["log", "debug", "verbose", "errors", "warn", "info"],
+        options: LOG_LEVELS.map((v) => ({ value: v, label: v })),
+        get: () => s.logLevel(),
+        set: (v: string) => s.logLevel.set(sanitizeLogLevel(v)),
+      },
+    ],
+  );
 
   return {
-    groups: SETTINGS_GROUPS,
+    groups: settingsGroups(),
     pages: [
       panels,
       shortcuts,

@@ -6,8 +6,8 @@ import { WorkspaceService } from "./workspace.service";
 /** The message shown when a vault of the recent list no longer exists. */
 export function missingMessage(paths: readonly string[]): string {
   return paths.length === 1
-    ? `The vault ${paths[0]} no longer exists and was removed from the recent vaults.`
-    : `${paths.length} vaults no longer exist and were removed from the recent vaults: ${paths.join(", ")}`;
+    ? $localize`:@@workspace.recent.missingOne:The vault ${paths[0]}:path: no longer exists and was removed from the recent vaults.`
+    : $localize`:@@workspace.recent.missingMany:${paths.length}:count: vaults no longer exist and were removed from the recent vaults: ${paths.join(", ")}:paths:`;
 }
 
 /** `File → Open recent`: the last vaults, listed by the palette. */

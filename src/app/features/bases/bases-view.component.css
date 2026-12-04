@@ -41,6 +41,23 @@ li {
   min-width: 0;
 }
 
+/* The action shows on hover and keyboard focus; a touch screen has no hover, so it stays there. */
+.edit {
+  flex-shrink: 0;
+  opacity: 0;
+}
+
+li:hover .edit,
+.edit:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .edit {
+    opacity: 1;
+  }
+}
+
 .folder {
   margin-left: auto;
   padding-left: var(--h-space-2);

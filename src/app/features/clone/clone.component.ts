@@ -39,24 +39,32 @@ export class CloneComponent {
   /** The hosts a URL may name: github.com and the configured GitHub Enterprise host. */
   private readonly hosts = computed(() => {
     const extra = this.settings.gitEnterpriseHost().trim();
-    return extra && extra.toLowerCase() !== "github.com" ? `github.com or ${extra}` : "github.com";
+    return extra && extra.toLowerCase() !== "github.com"
+      ? $localize`:@@clone.hosts.two:github.com or ${extra}:host:`
+      : "github.com";
   });
-  protected readonly urlHint = computed(
-    () => `HTTPS only: https://<host>/<owner>/<repository>, with ${this.hosts()} as host`,
-  );
+  protected readonly urlHint = computed(() => {
+    const hosts = this.hosts();
+    return $localize`:@@clone.url.hint:HTTPS only: https://<host>/<owner>/<repository>, with ${hosts}:hosts: as host`;
+  });
   protected readonly urlField = form(this.clone.url, (url) => {
     disabled(url, () => this.clone.cloning());
     validate(url, ({ value }) =>
       isCloneUrl(value(), this.settings.gitEnterpriseHost())
         ? undefined
-        : { kind: "cloneUrl", message: `Enter an HTTPS URL of ${this.hosts()}` },
+        : {
+            kind: "cloneUrl",
+            message: $localize`:@@clone.url.error:Enter an HTTPS URL of ${this.hosts()}:hosts:`,
+          },
     );
   });
 
   /** The path picker is not a form field: it shows its error itself, once a submit found it empty. */
   private readonly submitted = signal(false);
   protected readonly folderError = computed(() =>
-    this.submitted() && !this.clone.parent() ? "Choose a target folder" : null,
+    this.submitted() && !this.clone.parent()
+      ? $localize`:@@clone.folder.error:Choose a target folder`
+      : null,
   );
 
   /** Escape or the close button (both off while cloning); also fires when the dialog is destroyed after the service closed it. */

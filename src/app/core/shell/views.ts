@@ -27,7 +27,9 @@ export const VIEWS: readonly NixeView[] = [
   {
     id: "files",
     shortcutCommand: "toggle-sidebar",
-    label: "Files",
+    get label() {
+      return $localize`:@@shell.view.files:Files`;
+    },
     icon: "files",
     placement: "sidebar",
     position: "top",
@@ -36,7 +38,9 @@ export const VIEWS: readonly NixeView[] = [
   {
     id: "search",
     shortcutCommand: "search",
-    label: "Search",
+    get label() {
+      return $localize`:@@shell.view.search:Search`;
+    },
     icon: "search",
     placement: "sidebar",
     position: "top",
@@ -46,7 +50,9 @@ export const VIEWS: readonly NixeView[] = [
   {
     id: "bookmarks",
     shortcutCommand: "show-bookmarks",
-    label: "Bookmarks",
+    get label() {
+      return $localize`:@@shell.view.bookmarks:Bookmarks`;
+    },
     icon: "bookmark",
     placement: "sidebar",
     position: "top",
@@ -55,7 +61,9 @@ export const VIEWS: readonly NixeView[] = [
   },
   {
     id: "links",
-    label: "Links",
+    get label() {
+      return $localize`:@@shell.view.links:Links`;
+    },
     icon: "link",
     placement: "tab",
     position: "top",
@@ -66,7 +74,9 @@ export const VIEWS: readonly NixeView[] = [
   {
     id: "bases",
     shortcutCommand: "show-bases",
-    label: "Bases",
+    get label() {
+      return $localize`:@@shell.view.bases:Bases`;
+    },
     icon: "base",
     placement: "sidebar",
     position: "top",
@@ -76,7 +86,9 @@ export const VIEWS: readonly NixeView[] = [
   {
     id: "git",
     shortcutCommand: "git-changes",
-    label: "Git",
+    get label() {
+      return $localize`:@@shell.view.git:Git`;
+    },
     icon: "git",
     placement: "sidebar",
     position: "top",
@@ -87,7 +99,9 @@ export const VIEWS: readonly NixeView[] = [
   {
     id: "history",
     shortcutCommand: "note-history",
-    label: "Note history",
+    get label() {
+      return $localize`:@@shell.view.noteHistory:Note history`;
+    },
     icon: "history",
     placement: "sidebar",
     position: "top",
@@ -98,7 +112,9 @@ export const VIEWS: readonly NixeView[] = [
   {
     id: "scripts",
     shortcutCommand: "show-scripts",
-    label: "Scripts",
+    get label() {
+      return $localize`:@@shell.view.scripts:Scripts`;
+    },
     icon: "script",
     placement: "sidebar",
     position: "top",
@@ -108,7 +124,9 @@ export const VIEWS: readonly NixeView[] = [
   },
   {
     id: "daily-note",
-    label: "Daily note",
+    get label() {
+      return $localize`:@@shell.view.dailyNote:Daily note`;
+    },
     icon: "calendar",
     placement: "tab",
     position: "bottom",
@@ -118,7 +136,9 @@ export const VIEWS: readonly NixeView[] = [
   },
   {
     id: "health",
-    label: "Vault health",
+    get label() {
+      return $localize`:@@shell.view.vaultHealth:Vault health`;
+    },
     icon: "health",
     placement: "tab",
     position: "bottom",
@@ -128,7 +148,9 @@ export const VIEWS: readonly NixeView[] = [
   },
   {
     id: "settings",
-    label: "Settings",
+    get label() {
+      return $localize`:@@shell.view.settings:Settings`;
+    },
     icon: "settings",
     placement: "tab",
     position: "bottom",

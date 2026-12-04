@@ -6,12 +6,15 @@
           slot="start"
           kind="button"
           class="git"
-          [ariaLabel]="'Git: ' + (status.branch ?? 'detached HEAD')"
+          [ariaLabel]="gitLabel(status.branch)"
           hx-tooltip="Show the Git changes"
+          i18n-hx-tooltip="@@statusbar.git.tooltip"
           (click)="shell.show('git')"
         >
-          <span class="branch">⎇ {{ status.branch ?? "detached HEAD" }}</span>
-          <span class="changes">{{ status.changes.length }} changed</span>
+          <span class="branch">⎇ {{ status.branch ?? detachedHead }}</span>
+          <span class="changes" i18n="@@statusbar.git.changes"
+            >{{ status.changes.length }} changed</span
+          >
           <span class="sync">↑{{ status.ahead }} ↓{{ status.behind }}</span>
         </hx-status-item>
         <hx-status-item
@@ -19,12 +22,14 @@
           kind="button"
           class="sync-button"
           ariaLabel="Sync with the remote"
+          i18n-ariaLabel="@@statusbar.sync.label"
           hx-tooltip="Commit, pull with rebase and push"
+          i18n-hx-tooltip="@@statusbar.sync.tooltip"
           [hxTooltipShortcut]="shortcuts.keys('git-sync')"
           [disabled]="git.syncState().phase === 'syncing'"
           (click)="git.sync()"
         >
-          ⟳ Sync
+          <ng-container i18n="@@statusbar.sync.button">⟳ Sync</ng-container>
         </hx-status-item>
         @if (changes.pulled().length; as n) {
           <hx-status-item
@@ -32,9 +37,13 @@
             kind="button"
             class="pulled"
             hx-tooltip="Show what the last sync brought"
+            i18n-hx-tooltip="@@statusbar.pulled.tooltip"
             (click)="showPulled()"
           >
-            {{ n }} {{ n === 1 ? "note" : "notes" }} changed
+            <ng-container i18n="@@statusbar.pulled.text">{n, plural,
+              =1 {1 note changed}
+              other {{{ n }} notes changed}
+            }</ng-container>
           </hx-status-item>
         }
         @if (review.count(); as n) {
@@ -43,9 +52,13 @@
             kind="button"
             class="review"
             hx-tooltip="Suggestions waiting for review"
+            i18n-hx-tooltip="@@statusbar.review.tooltip"
             (click)="showReview()"
           >
-            {{ n }} {{ n === 1 ? "suggestion" : "suggestions" }} to review
+            <ng-container i18n="@@statusbar.review.text">{n, plural,
+              =1 {1 suggestion to review}
+              other {{{ n }} suggestions to review}
+            }</ng-container>
           </hx-status-item>
         }
         @if (git.syncState().message; as message) {
@@ -65,11 +78,11 @@
         slot="end"
         kind="button"
         class="script-run"
-        [ariaLabel]="'Stop the script ' + run.name"
+        [ariaLabel]="stopScriptLabel(run.name)"
         (click)="scripts.stop(run.file)"
       >
-        <span class="script-name">Running {{ run.name }}</span>
-        <span class="script-stop">■ Stop</span>
+        <span class="script-name" i18n="@@statusbar.script.running">Running {{ run.name }}</span>
+        <span class="script-stop" i18n="@@statusbar.script.stop">■ Stop</span>
       </hx-status-item>
     }
 
@@ -78,12 +91,13 @@
         slot="end"
         kind="button"
         class="trigger-run"
-        [ariaLabel]="'Stop the triggered run of the script ' + run.name"
+        [ariaLabel]="stopTriggerLabel(run.name)"
         hx-tooltip="Started by its folder trigger"
+        i18n-hx-tooltip="@@statusbar.trigger.tooltip"
         (click)="scripts.stop(run.script)"
       >
-        <span class="script-name">Running {{ run.name }}</span>
-        <span class="script-stop">■ Stop</span>
+        <span class="script-name" i18n="@@statusbar.script.running">Running {{ run.name }}</span>
+        <span class="script-stop" i18n="@@statusbar.script.stop">■ Stop</span>
       </hx-status-item>
     }
     @for (failure of triggers.failures(); track failure.script) {
@@ -92,11 +106,14 @@
         kind="button"
         class="trigger-failed"
         tone="error"
-        [ariaLabel]="'Show the failed triggered run of the script ' + failure.name"
+        [ariaLabel]="failedTriggerLabel(failure.name)"
         hx-tooltip="Show the Scripts list"
+        i18n-hx-tooltip="@@statusbar.trigger.failed.tooltip"
         (click)="triggers.openFailure(failure.script)"
       >
-        Triggered run failed: {{ failure.name }}
+        <ng-container i18n="@@statusbar.trigger.failed.text"
+          >Triggered run failed: {{ failure.name }}</ng-container
+        >
       </hx-status-item>
     }
 
@@ -106,20 +123,24 @@
         kind="button"
         class="backlinks"
         hx-tooltip="Show the links panel"
+        i18n-hx-tooltip="@@statusbar.backlinks.tooltip"
         (click)="settings.showPanelTab('links')"
       >
-        {{ links.backlinks().length }}
-        {{ links.backlinks().length === 1 ? "backlink" : "backlinks" }}
+        <ng-container i18n="@@statusbar.backlinks.text">{links.backlinks().length, plural,
+          =1 {1 backlink}
+          other {{{ links.backlinks().length }} backlinks}
+        }</ng-container>
       </hx-status-item>
     }
     @if (editor.mode() === "reading" && doc.path() !== null) {
-      <hx-status-item slot="end" class="read-only">Read only</hx-status-item>
+      <hx-status-item slot="end" class="read-only" i18n="@@statusbar.readOnly"
+        >Read only</hx-status-item
+      >
     }
     @if (editor.stats(); as stats) {
       <hx-status-item slot="end" class="words" [hx-tooltip]="readingTime(stats)">
-        {{ stats.words }} {{ stats.words === 1 ? "word" : "words" }}, {{ stats.characters }}
-        {{ stats.characters === 1 ? "character" : "characters"
-        }}{{ stats.selection ? " selected" : "" }}
+        <!-- prettier-ignore -->
+        <ng-container i18n="@@statusbar.stats.text">{stats.selection, select, true {{stats.words, plural, =1 {1 word} other {{{ stats.words }} words}}, {stats.characters, plural, =1 {1 character} other {{{ stats.characters }} characters}} selected} other {{stats.words, plural, =1 {1 word} other {{{ stats.words }} words}}, {stats.characters, plural, =1 {1 character} other {{{ stats.characters }} characters}}}}</ng-container>
       </hx-status-item>
     }
     @if (terminal.available() && !terminal.open()) {
@@ -128,7 +149,9 @@
         kind="button"
         class="terminal-show"
         ariaLabel="Show the terminal"
+        i18n-ariaLabel="@@statusbar.terminal.show"
         hx-tooltip="Show the terminal"
+        i18n-hx-tooltip="@@statusbar.terminal.show"
         [hxTooltipShortcut]="shortcuts.keys('toggle-terminal')"
         (click)="commands.execute('toggle-terminal')"
       >
@@ -174,7 +197,9 @@
       kind="button"
       class="shortcuts"
       ariaLabel="Shortcuts"
+      i18n-ariaLabel="@@statusbar.shortcuts.label"
       hx-tooltip="Shortcuts and commands"
+      i18n-hx-tooltip="@@statusbar.shortcuts.tooltip"
       [hxTooltipShortcut]="shortcuts.keys('command-palette')"
       (click)="commands.execute('command-palette')"
       >?</hx-status-item

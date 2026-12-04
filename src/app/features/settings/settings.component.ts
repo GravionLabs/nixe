@@ -21,7 +21,7 @@ import { ShortcutSettingComponent } from "./shortcut-setting.component";
   selector: "app-settings",
   templateUrl: "./settings.component.html",
   styleUrl: "./settings.component.css",
-  host: { role: "region", "aria-label": "Settings" },
+  host: { role: "region", "[attr.aria-label]": "label" },
   imports: [
     GitTokenSettingComponent,
     HxSettingsView,
@@ -30,6 +30,7 @@ import { ShortcutSettingComponent } from "./shortcut-setting.component";
   ],
 })
 export class SettingsComponent {
+  protected readonly label = $localize`:@@settings.region:Settings`;
   protected readonly page = inject(SettingsPageService);
   private readonly shortcutRow = viewChild<TemplateRef<unknown>>("shortcutRow");
   private readonly tokenRow = viewChild<TemplateRef<unknown>>("tokenRow");
