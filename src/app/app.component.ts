@@ -361,9 +361,9 @@ export class AppComponent {
     void this.events.initDesktopIntegration();
   }
 
-  /** A short notice; messages stack and go away by themselves. */
   protected readonly savedText = $localize`:@@app.saved:Saved`;
 
+  /** A short notice; messages stack and go away by themselves. */
   protected showToast(message: string): void {
     this.actions.showToast(message);
   }

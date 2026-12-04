@@ -82,9 +82,8 @@
         <p class="notice">
           @if (gh.code(); as code) {
             <ng-container i18n="@@settings.token.code"
-              >Enter this code in the browser:</ng-container
+              >Enter this code in the browser: <strong>{{ code }}</strong></ng-container
             >
-            <strong>{{ code }}</strong>
           } @else {
             <ng-container i18n="@@settings.token.waiting">Waiting for the GitHub CLI…</ng-container>
           }

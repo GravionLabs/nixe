@@ -125,7 +125,7 @@ export const RETIRED_PAGES: readonly (readonly [string, string])[] = [["general"
 export interface BuiltinSettings {
   groups: readonly HxSettingsGroup[];
   pages: readonly HxSettingsPage[];
-  /** $localize`:@@settings.appearance.notes.title:Notes` and $localize`:@@settings.appearance.themes.title:Themes and snippets`, after helix's Theme and Fonts (`appearance.extraSections`). */
+  /** Notes and Themes and snippets, after helix's Theme and Fonts (`appearance.extraSections`). */
   appearanceSections: () => readonly HxSettingsSection[];
 }
 

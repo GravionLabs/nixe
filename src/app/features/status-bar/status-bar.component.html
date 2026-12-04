@@ -139,11 +139,18 @@
     }
     @if (editor.stats(); as stats) {
       <hx-status-item slot="end" class="words" [hx-tooltip]="readingTime(stats)">
-        <ng-container i18n="@@statusbar.stats"
-          >{stats.words, plural, =1 {1 word} other {{{ stats.words }} words}},
-          {stats.characters, plural, =1 {1 character} other {{{ stats.characters }} characters}
-          }{stats.selection, select, true {&ngsp;selected} other {}
+        <ng-container i18n="@@statusbar.stats.words">{stats.words, plural,
+          =1 {1 word}
+          other {{{ stats.words }} words}
+        }</ng-container
+        >,
+        <ng-container i18n="@@statusbar.stats.characters">{stats.characters, plural,
+          =1 {1 character}
+          other {{{ stats.characters }} characters}
         }</ng-container>
+        @if (stats.selection) {
+          &ngsp;<ng-container i18n="@@statusbar.stats.selected">selected</ng-container>
+        }
       </hx-status-item>
     }
     @if (terminal.available() && !terminal.open()) {
