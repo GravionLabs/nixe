@@ -29,7 +29,7 @@ export class VaultOpsService {
   /** The folder a new note goes to: `.obsidian/app.json`, else the vault root. */
   async newNoteFolder(): Promise<string> {
     const vault = this.workspace.vaultRoot();
-    if (!vault) throw new Error("No vault is open.");
+    if (!vault) throw new Error($localize`:@@workspace.error.no-vault:No vault is open.`);
     const setting: NewNoteLocation = await backend
       .newNoteLocation()
       .catch(() => ({ location: "root", folder: "" }) as NewNoteLocation);
@@ -102,7 +102,8 @@ export class VaultOpsService {
    */
   async rename(path: string, typed: string): Promise<string> {
     const name = renamedName(basename(path), typed);
-    if (!name) throw new Error("That is not a valid name.");
+    if (!name)
+      throw new Error($localize`:@@workspace.error.invalid-name:That is not a valid name.`);
     const to = joinPath(dirname(path), name);
     if (to === path) return path;
     await this.editor.handle?.flush();
@@ -147,7 +148,9 @@ export class VaultOpsService {
     }
     if (clashes.length > 0) {
       throw new Error(
-        `Not moved: ${clashes.join(", ")} already exist${clashes.length === 1 ? "s" : ""} in ${basename(dir)}.`,
+        clashes.length === 1
+          ? $localize`:@@workspace.move.clash-one:Not moved: ${clashes.join(", ")}:names: already exists in ${basename(dir)}:folder:.`
+          : $localize`:@@workspace.move.clash-many:Not moved: ${clashes.join(", ")}:names: already exist in ${basename(dir)}:folder:.`,
       );
     }
     await this.editor.handle?.flush();
@@ -173,7 +176,7 @@ export class VaultOpsService {
    */
   async dissolveCollection(collection: string): Promise<void> {
     const vault = this.workspace.vaultRoot();
-    if (!vault) throw new Error("No vault is open.");
+    if (!vault) throw new Error($localize`:@@workspace.error.no-vault:No vault is open.`);
     await this.editor.handle?.flush();
     try {
       const moved = await backend.dissolveCollection(collection, this.undo.author());
@@ -223,11 +226,25 @@ export class VaultOpsService {
 
   private confirmRelink(changes: RelinkChange[], verb = "Rename", folder = true): Promise<boolean> {
     const shown = changes.slice(0, 10).map((c) => `• ${c.path} (${c.links})`);
-    if (changes.length > shown.length) shown.push(`… and ${changes.length - shown.length} more`);
-    return ask(`Links in ${changes.length} note(s) will be updated:\n\n${shown.join("\n")}`, {
-      title: verb === "Move" ? "Move" : folder ? "Rename folder" : "Rename note",
-      okLabel: verb,
-    });
+    if (changes.length > shown.length)
+      shown.push(
+        $localize`:@@workspace.relink.more:… and ${changes.length - shown.length}:count: more`,
+      );
+    return ask(
+      $localize`:@@workspace.relink.message:Links in ${changes.length}:count: note(s) will be updated:\n\n${shown.join("\n")}:list:`,
+      {
+        title:
+          verb === "Move"
+            ? $localize`:@@workspace.relink.title-move:Move`
+            : folder
+              ? $localize`:@@workspace.relink.title-rename-folder:Rename folder`
+              : $localize`:@@workspace.relink.title-rename-note:Rename note`,
+        okLabel:
+          verb === "Move"
+            ? $localize`:@@workspace.relink.ok-move:Move`
+            : $localize`:@@workspace.relink.ok-rename:Rename`,
+      },
+    );
   }
 
   reveal(path: string): Promise<void> {

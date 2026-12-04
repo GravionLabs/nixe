@@ -3,7 +3,9 @@
     <img class="icon" src="brand/icon.png" alt="" width="56" height="56" />
     <div class="title">
       <h1>Nixe</h1>
-      <p class="subtitle">Your notes as Markdown files in a vault, linked and synced with Git</p>
+      <p class="subtitle" i18n="@@start.subtitle">
+        Your notes as Markdown files in a vault, linked and synced with Git
+      </p>
     </div>
   </header>
   @if (inVault()) {
@@ -39,9 +41,9 @@
   </div>
   @if (inVault()) {
     @if (notes().length) {
-      <h2>Recent notes</h2>
+      <h2 i18n="@@start.recentNotes">Recent notes</h2>
       <hx-list class="recent notes">
-        <ul aria-label="Recent notes">
+        <ul aria-label="Recent notes" i18n-aria-label="@@start.recentNotes">
           @for (note of notes(); track note.path) {
             <li>
               <button hx-list-row type="button" [title]="note.path" (click)="openNote(note.path)">
@@ -57,7 +59,7 @@
     }
   } @else {
     @if (vaults().length) {
-      <h2>Recent vaults</h2>
+      <h2 i18n="@@start.recentVaults">Recent vaults</h2>
       <ul class="recent vaults">
         @for (vault of vaults(); track vault.path) {
           <li>
@@ -75,6 +77,6 @@
         }
       </ul>
     }
-    <p class="hint">or drop a file or folder onto the window</p>
+    <p class="hint" i18n="@@start.drop">or drop a file or folder onto the window</p>
   }
 </section>

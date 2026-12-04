@@ -2,11 +2,15 @@
 <div class="token">
   @if (setting.prompt(); as reason) {
     <p class="notice" role="alert">
-      {{
-        reason === "failed"
-          ? "GitHub rejected the token. Enter a new one."
-          : "Enter a personal access token to reach GitHub."
-      }}
+      @if (reason === "failed") {
+        <ng-container i18n="@@settings.token.rejected"
+          >GitHub rejected the token. Enter a new one.</ng-container
+        >
+      } @else {
+        <ng-container i18n="@@settings.token.required"
+          >Enter a personal access token to reach GitHub.</ng-container
+        >
+      }
       <button
         hx-button
         type="button"
@@ -14,15 +18,22 @@
         severity="secondary"
         size="small"
         (click)="setting.cancelPrompt()"
+        i18n="@@settings.token.cancel"
       >
         Cancel
       </button>
     </p>
   }
   <div class="token-state">
-    <span class="readonly">{{
-      setting.stored() ? "Token stored in the system keychain" : "No token stored"
-    }}</span>
+    <span class="readonly">
+      @if (setting.stored()) {
+        <ng-container i18n="@@settings.token.stored"
+          >Token stored in the system keychain</ng-container
+        >
+      } @else {
+        <ng-container i18n="@@settings.token.none">No token stored</ng-container>
+      }
+    </span>
     @if (setting.stored()) {
       <span class="actions">
         <button
@@ -32,6 +43,7 @@
           severity="secondary"
           size="small"
           (click)="tokenEditing.set(true)"
+          i18n="@@settings.token.replace"
         >
           Replace
         </button>
@@ -42,6 +54,7 @@
           severity="secondary"
           size="small"
           (click)="deleteToken()"
+          i18n="@@settings.token.delete"
         >
           Delete token
         </button>
@@ -53,18 +66,27 @@
       <div class="token-signin">
         @for (host of gh.hosts(); track host) {
           <button hx-button type="button" [disabled]="gh.busy()" (click)="gh.signIn(host)">
-            {{
-              host === "github.com" ? "Sign in with GitHub (gh)" : "Sign in to " + host + " (gh)"
-            }}
+            @if (host === "github.com") {
+              <ng-container i18n="@@settings.token.signInGithub"
+                >Sign in with GitHub (gh)</ng-container
+              >
+            } @else {
+              <ng-container i18n="@@settings.token.signInHost"
+                >Sign in to {{ host }} (gh)</ng-container
+              >
+            }
           </button>
         }
       </div>
       @if (gh.busy()) {
         <p class="notice">
           @if (gh.code(); as code) {
-            Enter this code in the browser: <strong>{{ code }}</strong>
+            <ng-container i18n="@@settings.token.code"
+              >Enter this code in the browser:</ng-container
+            >
+            <strong>{{ code }}</strong>
           } @else {
-            Waiting for the GitHub CLI…
+            <ng-container i18n="@@settings.token.waiting">Waiting for the GitHub CLI…</ng-container>
           }
           <button
             hx-button
@@ -73,6 +95,7 @@
             severity="secondary"
             size="small"
             (click)="gh.cancel()"
+            i18n="@@settings.token.cancel"
           >
             Cancel
           </button>
@@ -95,6 +118,7 @@
         type="password"
         autocomplete="off"
         placeholder="Personal access token"
+        i18n-placeholder="@@settings.token.placeholder"
         [id]="'setting-' + setting.id"
       />
       <button
@@ -104,7 +128,11 @@
         severity="secondary"
         (click)="saveToken(token)"
       >
-        {{ setting.stored() ? "Replace token" : "Save token" }}
+        @if (setting.stored()) {
+          <ng-container i18n="@@settings.token.replaceToken">Replace token</ng-container>
+        } @else {
+          <ng-container i18n="@@settings.token.save">Save token</ng-container>
+        }
       </button>
     </div>
   } @else if (!setting.stored()) {
@@ -116,6 +144,7 @@
         severity="secondary"
         size="small"
         (click)="tokenEditing.set(true)"
+        i18n="@@settings.token.useToken"
       >
         Use a personal access token instead
       </button>

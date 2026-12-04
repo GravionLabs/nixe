@@ -3,13 +3,16 @@
     [visible]="true"
     (hidden)="workspaces.cancelRootChoice()"
     header="Add folder to workspace"
+    i18n-header="@@workspaces.rootChoice.title"
     dismissableMask
     position="top"
     size="md"
   >
     <form id="root-choice-form" class="choice" (submit)="submit($event)">
-      <hx-fieldset legend="Store this folder as">
-        <p>A path on this device, or a path relative to a location variable.</p>
+      <hx-fieldset legend="Store this folder as" i18n-legend="@@workspaces.rootChoice.legend">
+        <p i18n="@@workspaces.rootChoice.hint">
+          A path on this device, or a path relative to a location variable.
+        </p>
         <label>
           <input
             type="radio"
@@ -18,7 +21,7 @@
             [checked]="selected() === null"
             (change)="selected.set(null)"
           />
-          <span class="form">Absolute path</span>
+          <span class="form" i18n="@@workspaces.rootChoice.absolute">Absolute path</span>
           <span class="path">{{ pending.path }}</span>
         </label>
         @for (choice of pending.choices; track choice.name) {
@@ -39,9 +42,11 @@
 
     <div hxDialogFooter>
       <button hx-button type="button" variant="text" (click)="workspaces.cancelRootChoice()">
-        Cancel
+        <ng-container i18n="@@workspaces.rootChoice.cancel">Cancel</ng-container>
       </button>
-      <button hx-button type="submit" form="root-choice-form">Add folder</button>
+      <button hx-button type="submit" form="root-choice-form" i18n="@@workspaces.rootChoice.add">
+        Add folder
+      </button>
     </div>
   </hx-dialog>
 }

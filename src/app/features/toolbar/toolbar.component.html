@@ -10,8 +10,10 @@
     (click)="doc.back()"
     [disabled]="!doc.canGoBack()"
     hx-tooltip="Back"
+    i18n-hx-tooltip="@@toolbar.back"
     [hxTooltipShortcut]="shortcuts.keys('back')"
     aria-label="Back"
+    i18n-aria-label="@@toolbar.back"
   >
     <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" /></svg>
   </button>
@@ -26,13 +28,21 @@
     (click)="doc.forward()"
     [disabled]="!doc.canGoForward()"
     hx-tooltip="Forward"
+    i18n-hx-tooltip="@@toolbar.forward"
     [hxTooltipShortcut]="shortcuts.keys('forward')"
     aria-label="Forward"
+    i18n-aria-label="@@toolbar.forward"
   >
     <svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6" /></svg>
   </button>
 
-  <nav slot="centre" class="crumbs" aria-label="Path of the note" [hx-tooltip]="doc.path() ?? ''">
+  <nav
+    slot="centre"
+    class="crumbs"
+    aria-label="Path of the note"
+    i18n-aria-label="@@toolbar.path"
+    [hx-tooltip]="doc.path() ?? ''"
+  >
     @for (crumb of crumbs(); track $index) {
       @if ($index > 0) {
         <span class="sep" aria-hidden="true">/</span>
@@ -62,6 +72,7 @@
               size="small"
               class="rename"
               aria-label="Rename note"
+              i18n-aria-label="@@toolbar.rename.label"
               [value]="crumb.label"
               (keydown.enter)="commitRename(renameInput)"
               (keydown.escape)="cancelRename()"
@@ -76,6 +87,7 @@
               severity="secondary"
               size="small"
               hx-tooltip="Rename"
+              i18n-hx-tooltip="@@toolbar.rename.tooltip"
               (click)="startRename()"
             >
               <span class="label">{{ crumb.label }}</span>
@@ -95,13 +107,19 @@
       variant="text"
       severity="secondary"
       size="small"
-      [attr.aria-label]="'Script: ' + script.name"
+      [attr.aria-label]="scriptLabel(script.name)"
       (click)="scripts.start(script.file)"
     >
       <span class="label" [hx-tooltip]="script.name" hxTooltipWhenTruncated>{{ script.name }}</span>
     </button>
   }
-  <div slot="end" class="modes" role="group" aria-label="View mode">
+  <div
+    slot="end"
+    class="modes"
+    role="group"
+    aria-label="View mode"
+    i18n-aria-label="@@toolbar.viewMode"
+  >
     @for (m of modes; track m.id) {
       <button
         hx-button
@@ -135,8 +153,10 @@
     [disabled]="doc.path() === null"
     (click)="run('toggle-properties')"
     hx-tooltip="Toggle properties in document"
+    i18n-hx-tooltip="@@toolbar.toggle.properties"
     [hxTooltipShortcut]="shortcuts.keys('toggle-properties')"
     aria-label="Toggle properties in document"
+    i18n-aria-label="@@toolbar.toggle.properties"
   >
     <svg viewBox="0 0 24 24"><path d="M4 7h3M11 7h9M4 12h9M17 12h3M4 17h5M13 17h7" /></svg>
   </button>
@@ -152,8 +172,10 @@
     [disabled]="doc.path() === null && tabs.activePdf() === null"
     (click)="run('toggle-outline')"
     hx-tooltip="Toggle outline"
+    i18n-hx-tooltip="@@toolbar.toggle.outline"
     [hxTooltipShortcut]="shortcuts.keys('toggle-outline')"
     aria-label="Toggle outline"
+    i18n-aria-label="@@toolbar.toggle.outline"
   >
     <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h13" /></svg>
   </button>
@@ -169,8 +191,10 @@
     [disabled]="workspace.vaultRoot() === null || doc.path() === null"
     (click)="run('toggle-backlinks')"
     hx-tooltip="Toggle backlinks"
+    i18n-hx-tooltip="@@toolbar.toggle.backlinks"
     [hxTooltipShortcut]="shortcuts.keys('toggle-backlinks')"
     aria-label="Toggle backlinks"
+    i18n-aria-label="@@toolbar.toggle.backlinks"
   >
     <svg viewBox="0 0 24 24">
       <path
@@ -191,9 +215,11 @@
       [attr.aria-pressed]="terminal.open()"
       (click)="run('toggle-terminal')"
       hx-tooltip="Toggle terminal"
+      i18n-hx-tooltip="@@toolbar.toggle.terminal"
       [hxTooltipShortcut]="shortcuts.keys('toggle-terminal')"
       [attr.aria-keyshortcuts]="shortcuts.aria('toggle-terminal')"
       aria-label="Toggle terminal"
+      i18n-aria-label="@@toolbar.toggle.terminal"
     >
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l5 5-5 5M12 18h8" /></svg>
     </button>

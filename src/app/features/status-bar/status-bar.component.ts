@@ -67,6 +67,24 @@ export class StatusBarComponent {
   protected readonly scripts = inject(ScriptsService);
   protected readonly triggers = inject(ScriptTriggersService);
   protected readonly readingTime = readingTime;
+  protected readonly detachedHead = $localize`:@@statusbar.git.detached:detached HEAD`;
+
+  protected gitLabel(branch: string | null): string {
+    const name = branch ?? this.detachedHead;
+    return $localize`:Accessible name of the Git item in the status bar@@statusbar.git.label:Git: ${name}:branch:`;
+  }
+
+  protected stopScriptLabel(name: string): string {
+    return $localize`:@@statusbar.script.stopLabel:Stop the script ${name}:name:`;
+  }
+
+  protected stopTriggerLabel(name: string): string {
+    return $localize`:@@statusbar.trigger.stopLabel:Stop the triggered run of the script ${name}:name:`;
+  }
+
+  protected failedTriggerLabel(name: string): string {
+    return $localize`:@@statusbar.trigger.failedLabel:Show the failed triggered run of the script ${name}:name:`;
+  }
 
   protected readonly zoomMin = ZOOM_MIN;
   protected readonly zoomMax = ZOOM_MAX;

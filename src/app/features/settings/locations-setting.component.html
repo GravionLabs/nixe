@@ -1,6 +1,6 @@
 @let setting = item();
 <div class="locations">
-  <ul aria-label="Location variables">
+  <ul aria-label="Location variables" i18n-aria-label="@@settings.locations.list">
     @for (v of setting.variables(); track v.name) {
       <li>
         <span class="loc-name">${{ v.name }}</span>
@@ -13,6 +13,7 @@
             severity="secondary"
             size="small"
             (click)="editLocation(v)"
+            i18n="@@settings.locations.edit"
           >
             Edit
           </button>
@@ -23,13 +24,14 @@
             severity="secondary"
             size="small"
             (click)="removeLocation(v.name)"
+            i18n="@@settings.locations.remove"
           >
             Remove
           </button>
         </span>
       </li>
     } @empty {
-      <li class="empty">No variable defined</li>
+      <li class="empty" i18n="@@settings.locations.empty">No variable defined</li>
     }
   </ul>
   <div class="loc-form">
@@ -39,6 +41,7 @@
       type="text"
       [id]="'setting-' + setting.id"
       aria-label="Variable name"
+      i18n-aria-label="@@settings.locations.nameLabel"
       placeholder="Books"
       [value]="locName()"
       (input)="locName.set(value($event))"
@@ -48,13 +51,19 @@
       hx-input
       type="text"
       aria-label="Folder"
+      i18n-aria-label="@@settings.locations.folderLabel"
       placeholder="Absolute folder, like D:\Cloud\Books"
+      i18n-placeholder="@@settings.locations.folderPlaceholder"
       [value]="locPath()"
       (input)="locPath.set(value($event))"
       (keydown.enter)="saveLocation()"
     />
     <button hx-button type="button" (click)="saveLocation()">
-      {{ locPrevious() === null ? "Add" : "Save" }}
+      @if (locPrevious() === null) {
+        <ng-container i18n="@@settings.locations.add">Add</ng-container>
+      } @else {
+        <ng-container i18n="@@settings.locations.save">Save</ng-container>
+      }
     </button>
     @if (locPrevious() !== null) {
       <button
@@ -64,6 +73,7 @@
         severity="secondary"
         size="small"
         (click)="cancelLocation()"
+        i18n="@@settings.locations.cancel"
       >
         Cancel
       </button>

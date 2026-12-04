@@ -5,6 +5,7 @@
       role="separator"
       aria-orientation="vertical"
       aria-label="Resize panes"
+      i18n-aria-label="@@workspaces.divider"
       tabindex="0"
       [attr.aria-valuemin]="minPercent"
       [attr.aria-valuemax]="maxPercent"
@@ -24,13 +25,16 @@
     <hx-tab-bar
       class="tabbar"
       ariaLabel="Open tabs"
+      i18n-ariaLabel="@@workspaces.tabs"
       modifiedLabel="Unsaved changes"
+      i18n-modifiedLabel="@@workspaces.tab.modified"
       [groupId]="'pane-' + pane.id"
       [tabs]="items(pane)"
       [value]="'' + pane.activeId"
       [menu]="menu()"
       allTabsButton
       missingTitle="File not found"
+      i18n-missingTitle="@@workspaces.tab.missing"
       (valueChange)="activate(pane, $event)"
       (closed)="closeTab(pane, $event)"
       (pinned)="keep(pane, $event)"
@@ -47,7 +51,9 @@
         iconOnly
         class="new"
         aria-label="New tab"
+        i18n-aria-label="@@workspaces.tab.new"
         hx-tooltip="New tab"
+        i18n-hx-tooltip="@@workspaces.tab.new"
         [hxTooltipShortcut]="shortcuts.keys('new-tab')"
         (click)="addTab(pane)"
       >
