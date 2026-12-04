@@ -74,13 +74,45 @@ a note of that name exists in the folder, ` 2`, ` 3`, … is appended to the nam
 ### One note per URL
 
 Before a note is written, the URL (the one given, then the canonical one of the page) is
-normalized by `links::url::normalize` and looked up among the `type: link` notes through the
-index (`url` property). The normal form lowercases scheme and host, drops the default port, the
+normalized by `links::url::normalize` and looked up among the `type: link` notes (`url`
+property). They come from the index, read once per run (`KnownUrls`, see [clip stages](#clip-stages)). The normal form lowercases scheme and host, drops the default port, the
 fragment and the trailing slash of the path, sorts the query parameters and removes the tracking
 parameters (`utm_*`, `fbclid`, `gclid`, `mc_cid`, `mc_eid`, `ref`, `igshid`; the constant
 `TRACKING_PARAMS`). The note stores the normalized URL in `url`. On a match nothing is fetched or
 written: `clip` returns `created: false` with the path of the existing note, and `nixe clip`
 prints `exists: <path>` (exit code 0; `--open` opens that note).
+
+### Clip stages
+
+Every entry point (`nixe clip`, `nixe import-links`, the New Link dialog `clip_link`, the capture
+window `capture_save_link`, the browser host `clip` and the MCP tool `clip_link`) saves a link
+through `links::clip_with` (`src-tauri/src/links/mod.rs`), which runs four stages, each a function
+with its own tests:
+
+1. **resolve** (`resolve`): the URL must be `http` or `https`; normalized, it is looked up in
+   `KnownUrls`, the link notes of the vault read from the index once (one open, one scan). A match
+   ends the clip with `created: false`. An import loads `KnownUrls` once per run and each new note
+   joins it, so a second entry with the same URL is skipped. An index that cannot be read costs a
+   warning, not the clip.
+2. **source** (`source`): the page comes from `Source::Given(html)` (a browser, `--html`),
+   `Source::Export(entry)` (an import without `--fetch`: nothing is fetched, the title and the
+   description come from the export) or `Source::Fetch` (the network; with an import the entry of
+   the export goes along). A failed fetch is a result, not an error: the clip goes on without a
+   page and the result carries `fetch_error`. When the page names a canonical address, it is
+   looked up too.
+3. **note** (`compose`): the metadata and the reader text of the page, the [file name](#file-name)
+   in the folder. The title is the one given, else the page's, else (no page) the export's, else
+   the URL of a failed fetch, else the host. The description is the one typed by the user, else
+   the page's, else the export's.
+4. **archive** (`archive_page`): the copies of [`links.archive`](#the-archive-setting), only of a
+   page (not of an export or a failed fetch). The note is written last, with their names
+   (`write_note`).
+
+A page that cannot be fetched gives a note titled with the URL, without reader text or archive
+files, in the app (`fetchError`, see [New link](#new-link-app)) and in an import (a warning
+`saved from the export`, the title of the export). `nixe clip`, the browser host and the MCP tool
+(`links::clip`) stop after the source stage instead: they answer with the reason and write
+nothing.
 
 ## Folders
 

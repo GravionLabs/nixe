@@ -18,7 +18,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 use crate::cli::CliError;
-use crate::links::{self, fetch, ClipRequest, DEFAULT_FOLDER};
+use crate::links::{self, fetch, ClipRequest, Source, DEFAULT_FOLDER};
 use crate::vault::config::Config;
 use crate::workspace::{self, Locations};
 
@@ -201,14 +201,14 @@ fn clip(msg: &Value, vaults: &[KnownVault], app_data: &Path) -> Result<Value, St
         app_data,
         ClipRequest {
             url,
-            html,
+            source: html.map_or_else(Source::default, Source::Given),
             title: title.map(str::to_string),
             tags,
             folder,
             ..ClipRequest::default()
         },
-    )
-    .map_err(|e| e.to_string())?;
+        &fetch::fetch,
+    )?;
     let path = result
         .path
         .strip_prefix(&root)

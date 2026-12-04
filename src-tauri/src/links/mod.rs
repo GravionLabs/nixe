@@ -65,8 +65,15 @@ pub fn ignore_moved_archives(root: &Path, from: &str, to: &str) -> Result<(), St
 }
 
 /// The clip code lives in one module so that a single `cfg` keeps it off mobile.
+///
+/// A clip runs in stages (`docs/links.md`, "Clip stages"): [`resolve`] checks the URL and finds
+/// the note that holds it already in [`KnownUrls`], [`source`] gets the page (given, from an
+/// export or fetched; a failed fetch is data, not an error), [`compose`] makes the note from the
+/// metadata and the reader text, [`archive_page`] stores the copies of `links.archive`, and
+/// [`write_note`] writes the note with their names. [`clip_with`] runs them in that order.
 #[cfg(desktop)]
 mod clip_impl {
+    use std::collections::HashMap;
     use std::fmt;
     use std::path::{Path, PathBuf};
 
@@ -75,7 +82,7 @@ mod clip_impl {
 
     use super::archive;
     use super::fetch::{self, Fetcher};
-    use super::note::{self, Note};
+    use super::note::{self, Metadata, Note};
     use super::render::{Format, Renderer};
     use super::url;
     use crate::capture::is_url;
@@ -85,11 +92,39 @@ mod clip_impl {
 
     use super::DEFAULT_FOLDER;
 
+    /// Where the page of a clip comes from (stage [`source`]).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Source {
+        /// The page as the caller has it (a browser rendered it, `--html`): nothing is fetched.
+        Given(String),
+        /// A bookmark of an export, saved without a fetch: the title and the description come
+        /// from the export, the note has no `## Archive` and no archive files.
+        Export(Export),
+        /// The page is fetched. A page that cannot be fetched still gives a note, titled with
+        /// the URL, and the reason comes back as [`ClipResult::fetch_error`]. `Some` is the
+        /// bookmark an import with `--fetch` falls back to: its description fills in for one the
+        /// page lacks, and its title stands in for the URL when the fetch fails.
+        Fetch(Option<Export>),
+    }
+
+    impl Default for Source {
+        fn default() -> Self {
+            Source::Fetch(None)
+        }
+    }
+
+    /// What an export says about a bookmark besides its URL.
+    #[derive(Debug, Clone, Default, PartialEq, Eq)]
+    pub struct Export {
+        pub title: Option<String>,
+        pub description: Option<String>,
+    }
+
     #[derive(Debug, Clone, Default)]
     pub struct ClipRequest {
         pub url: String,
-        /// The page as the caller has it (a browser rendered it); without it the page is fetched.
-        pub html: Option<String>,
+        /// Default: the page is fetched.
+        pub source: Source,
         /// Wins over every title of the page.
         pub title: Option<String>,
         pub tags: Vec<String>,
@@ -99,13 +134,9 @@ mod clip_impl {
         pub saved: Option<String>,
         /// `unread` (default) or `read`.
         pub status: Option<String>,
-        /// Fetches nothing and writes no archive: the note holds the URL and the given title.
-        /// Imports use it; the new note has no `## Archive`.
-        pub offline: bool,
-        /// Used when the page names no description (an export carries its own).
+        /// The description the user typed. The note takes it, else the one of the page, else the
+        /// one of the export.
         pub description: Option<String>,
-        /// The description the user typed: wins over the one of the page.
-        pub own_description: Option<String>,
         /// The text under `## Notes` (an import keeps the note of the export).
         pub note: Option<String>,
     }
@@ -117,14 +148,15 @@ mod clip_impl {
         /// Things that went less well than asked, for example a page without readable content.
         #[serde(skip)]
         pub warnings: Vec<String>,
+        /// Why the page could not be fetched; the note then holds the URL and no reader text.
+        #[serde(skip)]
+        pub fetch_error: Option<String>,
     }
 
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub enum ClipError {
         /// Not an `http(s)` address.
         Url(String),
-        /// The page could not be fetched.
-        Fetch(String),
         /// The folder leaves the vault or the note cannot be written.
         Write(String),
     }
@@ -132,108 +164,193 @@ mod clip_impl {
     impl fmt::Display for ClipError {
         fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
             match self {
-                ClipError::Url(m) | ClipError::Fetch(m) | ClipError::Write(m) => f.write_str(m),
+                ClipError::Url(m) | ClipError::Write(m) => f.write_str(m),
             }
         }
     }
 
     impl std::error::Error for ClipError {}
 
-    /// Saves the page of `req.url` as a link note below `root`.
-    /// A URL that a link note of the vault holds already (after [`url::normalize`]) opens that
-    /// note instead of a second one. `app_data` holds the index the lookup goes through.
-    pub fn clip(root: &Path, app_data: &Path, req: ClipRequest) -> Result<ClipResult, ClipError> {
-        clip_with(
-            root,
-            app_data,
-            req,
-            &chrono::Local::now().fixed_offset(),
-            &fetch::fetch,
-        )
+    /// The URLs of the link notes of a vault, normalized ([`url::normalize`]), with their notes.
+    /// Read from the index once (one open and one scan) and handed to every clip of a run; a
+    /// clip adds the note it creates, so a second entry of an import with the same URL finds it.
+    #[derive(Debug, Clone, Default)]
+    pub struct KnownUrls {
+        notes: HashMap<String, PathBuf>,
+        /// Why the index could not be read: every clip then says that it did not check.
+        unreadable: Option<String>,
     }
 
-    /// [`clip`] with the clock and the fetch given; the tests pass saved pages. Without a
-    /// renderer (the CLI) a `screenshot` or `pdf` archive is skipped with a warning.
-    pub fn clip_with(
-        root: &Path,
-        app_data: &Path,
-        req: ClipRequest,
-        now: &DateTime<FixedOffset>,
-        fetcher: Fetcher,
-    ) -> Result<ClipResult, ClipError> {
-        clip_rendered(root, app_data, req, now, fetcher, None)
+    impl KnownUrls {
+        /// Scans the index of `root` (in `app_data`) and reads its link notes. An index that
+        /// cannot be read is no reason to refuse a clip: it only costs a warning per clip.
+        pub fn load(root: &Path, app_data: &Path) -> KnownUrls {
+            let root = dunce::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+            let read = (|| {
+                let mut conn = index::open(&index::index_path(app_data, &root))?;
+                index::scan(&mut conn, &root, |_| {})?;
+                read::link_note_urls(&conn)
+            })();
+            match read {
+                Ok(urls) => {
+                    let mut known = KnownUrls::default();
+                    // Sorted by path: of two notes with one URL the first one is found.
+                    for (path, u) in urls {
+                        known.add(&u, root.join(path));
+                    }
+                    known
+                }
+                Err(e) => KnownUrls {
+                    notes: HashMap::new(),
+                    unreadable: Some(e.to_string()),
+                },
+            }
+        }
+
+        /// The note (absolute path) that holds `url` in any spelling of the normal form.
+        pub fn find(&self, url: &str) -> Option<&Path> {
+            self.notes.get(&url::normalize(url)).map(PathBuf::as_path)
+        }
+
+        /// Records the note of `url`; a URL known already keeps its note.
+        pub fn add(&mut self, url: &str, path: PathBuf) {
+            self.notes.entry(url::normalize(url)).or_insert(path);
+        }
     }
 
-    /// [`clip_with`] with the renderer of the desktop app (#506) that makes the screenshot and
-    /// the PDF.
-    pub fn clip_rendered(
-        root: &Path,
-        app_data: &Path,
-        req: ClipRequest,
-        now: &DateTime<FixedOffset>,
-        fetcher: Fetcher,
-        renderer: Option<&dyn Renderer>,
-    ) -> Result<ClipResult, ClipError> {
-        let url = req.url.trim();
+    /// What stage [`resolve`] found.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Resolved {
+        /// A link note holds the URL already.
+        Existing(PathBuf),
+        /// No note holds it: the URL, trimmed, goes on to the stage [`source`].
+        New(String),
+    }
+
+    /// Stage resolve: checks that `url` is an `http(s)` address and looks it up, normalized, in
+    /// `known`.
+    pub fn resolve(
+        url: &str,
+        known: &KnownUrls,
+        warnings: &mut Vec<String>,
+    ) -> Result<Resolved, ClipError> {
+        let url = url.trim();
         if !is_url(url) {
             return Err(ClipError::Url(format!(
                 "{url}: not an http or https address"
             )));
         }
-        let root = dunce::canonicalize(root)
-            .map_err(|e| ClipError::Write(format!("{}: {e}", root.display())))?;
-        let mut warnings = Vec::new();
-        if let Some(path) = existing(&root, app_data, url, &mut warnings) {
-            return Ok(ClipResult {
-                path,
-                created: false,
-                warnings,
-            });
+        if let Some(e) = &known.unreadable {
+            warnings.push(format!(
+                "{url}: index not readable ({e}); not checked for a saved copy"
+            ));
         }
-        let html = match req.html {
-            Some(html) => html,
-            None if req.offline => String::new(),
-            None => {
-                let page = fetcher(url)?;
-                fetch::decode(&page.bytes, page.content_type.as_deref())
-            }
-        };
-        let meta = note::extract_metadata(&html);
+        Ok(match known.find(url) {
+            Some(path) => Resolved::Existing(path.to_path_buf()),
+            None => Resolved::New(url.to_string()),
+        })
+    }
 
-        // The canonical address replaces the given one only when it is an absolute http(s) URL.
-        let url = meta
-            .canonical
-            .as_deref()
-            .filter(|c| is_url(c))
-            .unwrap_or(url);
-        // The page may name another address than the one given: look again under that one.
-        if let Some(path) = existing(&root, app_data, url, &mut warnings) {
-            return Ok(ClipResult {
-                path,
-                created: false,
-                warnings,
-            });
+    /// What stage [`source`] got.
+    #[derive(Debug, Clone, Default, PartialEq, Eq)]
+    pub struct Sourced {
+        /// The text of the page; `None` without one (an export, a failed fetch).
+        pub html: Option<String>,
+        /// Why the fetch failed.
+        pub fetch_error: Option<String>,
+        /// The bookmark of an import.
+        pub export: Option<Export>,
+    }
+
+    /// Stage source: the page of `url` as `source` says. A failed fetch is a result: the reason
+    /// is in `fetch_error` and the clip goes on without a page.
+    pub fn source(source: Source, url: &str, fetcher: Fetcher) -> Sourced {
+        match source {
+            Source::Given(html) => Sourced {
+                html: Some(html),
+                ..Sourced::default()
+            },
+            Source::Export(export) => Sourced {
+                export: Some(export),
+                ..Sourced::default()
+            },
+            Source::Fetch(export) => match fetcher(url) {
+                Ok(page) => Sourced {
+                    html: Some(fetch::decode(&page.bytes, page.content_type.as_deref())),
+                    fetch_error: None,
+                    export,
+                },
+                Err(why) => Sourced {
+                    html: None,
+                    fetch_error: Some(why),
+                    export,
+                },
+            },
         }
-        let url = url::normalize(url);
-        let url = url.as_str();
+    }
+
+    /// The note before it is written: every value of its frontmatter and body except the
+    /// archive files, and the path it gets.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Draft {
+        pub path: PathBuf,
+        /// Normalized.
+        pub url: String,
+        pub title: String,
+        pub tags: Vec<String>,
+        pub saved: String,
+        pub status: &'static str,
+        pub description: Option<String>,
+        pub image: Option<String>,
+        pub favicon: Option<String>,
+        pub site: String,
+        /// The reader text under `## Archive`.
+        pub reader: Option<String>,
+        pub notes: Option<String>,
+    }
+
+    /// Stage note: the note of the page from its metadata and reader text and the request, in
+    /// the folder it asks for (below the canonical `root`) under a free name. `given` is the URL
+    /// as the stage [`resolve`] passed it, `url` the normalized one the note stores.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compose(
+        root: &Path,
+        req: &ClipRequest,
+        given: &str,
+        url: &str,
+        meta: &Metadata,
+        sourced: &Sourced,
+        now: &DateTime<FixedOffset>,
+        warnings: &mut Vec<String>,
+    ) -> Result<Draft, ClipError> {
         let host = host_of(url);
+        // Without a page: the title of the export, else (a failed fetch) the URL.
+        let stand_in = match &sourced.export {
+            Some(export) if sourced.html.is_none() => export.title.as_deref(),
+            None if sourced.fetch_error.is_some() => Some(given),
+            _ => None,
+        };
         let title = [
             req.title.as_deref(),
             meta.og_title.as_deref(),
             meta.title.as_deref(),
+            stand_in,
         ]
         .into_iter()
         .flatten()
         .map(|t| t.split_whitespace().collect::<Vec<_>>().join(" "))
         .find(|t| !t.is_empty())
         .unwrap_or_else(|| host.clone());
-        let archive = match note::reader_markdown(&html, url) {
-            _ if req.offline => None,
-            Ok(text) => Some(text),
-            Err(why) => {
-                warnings.push(format!("{url}: {why}; saved without ## Archive"));
-                None
-            }
+        let reader = match sourced.html.as_deref() {
+            // An export or a failed fetch: no page, no reader text, nothing to warn about.
+            None => None,
+            Some(html) => match note::reader_markdown(html, url) {
+                Ok(text) => Some(text),
+                Err(why) => {
+                    warnings.push(format!("{url}: {why}; saved without ## Archive"));
+                    None
+                }
+            },
         };
         let tags: Vec<String> = req
             .tags
@@ -246,17 +363,27 @@ mod clip_impl {
                 }
                 all
             });
-        let site = meta.site_name.clone().unwrap_or_else(|| host.clone());
-        // Seen from the address as given: the normal form drops the slash of a folder.
-        let favicon = meta
-            .favicon
+        // Typed by the user, else the page, else the export.
+        let description = req
+            .description
+            .clone()
+            .or_else(|| meta.description.clone())
+            .or_else(|| sourced.export.as_ref().and_then(|e| e.description.clone()));
+        // A role outside the vault is ignored with the warning of `Config` (#439).
+        let role = Config::load(root).links_folder();
+        let folder = req
+            .folder
             .as_deref()
-            .and_then(|href| url::resolve(req.url.trim(), href));
-        let note = Note {
-            url,
-            title: &title,
-            tags: &tags,
-            saved: &req
+            .or(role.as_deref())
+            .unwrap_or(DEFAULT_FOLDER);
+        let dir = cli_write::folder_path(root, folder).map_err(|e| match e {
+            crate::cli::CliError::Usage(m) | crate::cli::CliError::Failed(m) => ClipError::Write(m),
+        })?;
+        Ok(Draft {
+            path: free_path(&dir, &note::file_name(&title, &host)),
+            url: url.to_string(),
+            tags,
+            saved: req
                 .saved
                 .clone()
                 .unwrap_or_else(|| now.format("%Y-%m-%dT%H:%M:%S%:z").to_string()),
@@ -265,47 +392,216 @@ mod clip_impl {
             } else {
                 "unread"
             },
-            description: req
-                .own_description
+            description,
+            image: meta.image.clone(),
+            // Seen from the address as given: the normal form drops the slash of a folder.
+            favicon: meta
+                .favicon
                 .as_deref()
-                .or(meta.description.as_deref())
-                .or(req.description.as_deref()),
-            image: meta.image.as_deref(),
-            favicon: favicon.as_deref(),
-            site: Some(&site),
-            archive_files: &[],
-            archive: archive.as_deref(),
-            notes: req.note.as_deref(),
-        };
+                .and_then(|href| url::resolve(given, href)),
+            site: meta.site_name.clone().unwrap_or_else(|| host.clone()),
+            title,
+            reader,
+            notes: req.note.clone(),
+        })
+    }
 
-        // A role outside the vault is ignored with the warning of `Config` (#439).
-        let role = Config::load(&root).links_folder();
-        let folder = req
-            .folder
-            .as_deref()
-            .or(role.as_deref())
-            .unwrap_or(DEFAULT_FOLDER);
-        let dir = cli_write::folder_path(&root, folder).map_err(|e| match e {
-            crate::cli::CliError::Usage(m) | crate::cli::CliError::Failed(m) => ClipError::Write(m),
-        })?;
-        let path = free_path(&dir, &note::file_name(&title, &host));
-        let mut archive_files = Vec::new();
-        // An empty page (a failed fetch) has nothing to archive.
-        if !req.offline && !html.is_empty() {
-            archive_files = archive_html(&root, &path, url, &html, fetcher, &mut warnings);
-            archive_files.extend(archive_rendered(&root, &path, url, renderer, &mut warnings));
-        }
+    /// Stage archive: the copies of the page that `links.archive` asks for, next to the note of
+    /// `draft`; the names are relative to the folder of the note. Only a page has copies (not an
+    /// export or a failed fetch, nor an empty page). A copy that cannot be made is a warning,
+    /// never a failed clip.
+    pub fn archive_page(
+        root: &Path,
+        draft: &Draft,
+        sourced: &Sourced,
+        fetcher: Fetcher,
+        renderer: Option<&dyn Renderer>,
+        warnings: &mut Vec<String>,
+    ) -> Vec<String> {
+        let Some(html) = sourced.html.as_deref().filter(|h| !h.is_empty()) else {
+            return Vec::new();
+        };
+        let mut files = archive_html(root, &draft.path, &draft.url, html, fetcher, warnings);
+        files.extend(archive_rendered(
+            root,
+            &draft.path,
+            &draft.url,
+            renderer,
+            warnings,
+        ));
+        files
+    }
+
+    /// Writes the note of `draft` that names `archive_files`.
+    pub fn write_note(
+        root: &Path,
+        draft: &Draft,
+        archive_files: &[String],
+    ) -> Result<(), ClipError> {
         let text = note::render(&Note {
-            archive_files: &archive_files,
-            ..note
+            url: &draft.url,
+            title: &draft.title,
+            tags: &draft.tags,
+            saved: &draft.saved,
+            status: draft.status,
+            description: draft.description.as_deref(),
+            image: draft.image.as_deref(),
+            favicon: draft.favicon.as_deref(),
+            site: Some(&draft.site),
+            archive_files,
+            archive: draft.reader.as_deref(),
+            notes: draft.notes.as_deref(),
         });
-        let write_root = write::write_root(Some(&root), None, &path).map_err(ClipError::Write)?;
-        write::write_text_file(&write_root, &path, &text).map_err(ClipError::Write)?;
+        let write_root =
+            write::write_root(Some(root), None, &draft.path).map_err(ClipError::Write)?;
+        write::write_text_file(&write_root, &draft.path, &text).map_err(ClipError::Write)
+    }
+
+    /// A clip after the stages resolve and source.
+    enum Started {
+        Existing(PathBuf),
+        New(Box<NewPage>),
+    }
+
+    /// The page of a new note and what the note stage needs besides it.
+    struct NewPage {
+        /// Canonical.
+        root: PathBuf,
+        given: String,
+        /// Normalized: the canonical address of the page, else the given one.
+        url: String,
+        meta: Metadata,
+        sourced: Sourced,
+    }
+
+    /// The stages resolve and source, and the lookup of the canonical address of the page.
+    fn start(
+        root: &Path,
+        known: &KnownUrls,
+        req: &ClipRequest,
+        fetcher: Fetcher,
+        warnings: &mut Vec<String>,
+    ) -> Result<Started, ClipError> {
+        let given = match resolve(&req.url, known, warnings)? {
+            Resolved::Existing(path) => return Ok(Started::Existing(path)),
+            Resolved::New(given) => given,
+        };
+        let root = dunce::canonicalize(root)
+            .map_err(|e| ClipError::Write(format!("{}: {e}", root.display())))?;
+        let sourced = source(req.source.clone(), &given, fetcher);
+        let meta = note::extract_metadata(sourced.html.as_deref().unwrap_or_default());
+        // The canonical address replaces the given one only when it is an absolute http(s) URL.
+        let url = meta
+            .canonical
+            .as_deref()
+            .filter(|c| is_url(c))
+            .unwrap_or(&given);
+        // The page may name another address than the one given: look again under that one.
+        if url != given {
+            if let Some(path) = known.find(url) {
+                return Ok(Started::Existing(path.to_path_buf()));
+            }
+        }
+        Ok(Started::New(Box::new(NewPage {
+            url: url::normalize(url),
+            root,
+            given,
+            meta,
+            sourced,
+        })))
+    }
+
+    /// The stages note and archive, then the note is written and added to `known`.
+    #[allow(clippy::too_many_arguments)]
+    fn finish(
+        page: NewPage,
+        req: &ClipRequest,
+        known: &mut KnownUrls,
+        now: &DateTime<FixedOffset>,
+        fetcher: Fetcher,
+        renderer: Option<&dyn Renderer>,
+        mut warnings: Vec<String>,
+    ) -> Result<ClipResult, ClipError> {
+        let draft = compose(
+            &page.root,
+            req,
+            &page.given,
+            &page.url,
+            &page.meta,
+            &page.sourced,
+            now,
+            &mut warnings,
+        )?;
+        let files = archive_page(
+            &page.root,
+            &draft,
+            &page.sourced,
+            fetcher,
+            renderer,
+            &mut warnings,
+        );
+        write_note(&page.root, &draft, &files)?;
+        known.add(&draft.url, draft.path.clone());
         Ok(ClipResult {
-            path,
+            path: draft.path,
             created: true,
             warnings,
+            fetch_error: page.sourced.fetch_error,
         })
+    }
+
+    /// Saves the page of `req.url` as a link note below `root`: the stages resolve, source,
+    /// note and archive. A URL that a note of `known` holds already (after [`url::normalize`],
+    /// also the canonical address of the page) gives that note instead of a second one. A page
+    /// that cannot be fetched still gives a note; the result carries `fetch_error`. Without a
+    /// renderer (the CLI) a `screenshot` or `pdf` archive is skipped with a warning.
+    pub fn clip_with(
+        root: &Path,
+        known: &mut KnownUrls,
+        req: ClipRequest,
+        now: &DateTime<FixedOffset>,
+        fetcher: Fetcher,
+        renderer: Option<&dyn Renderer>,
+    ) -> Result<ClipResult, ClipError> {
+        let mut warnings = Vec::new();
+        match start(root, known, &req, fetcher, &mut warnings)? {
+            Started::Existing(path) => Ok(ClipResult {
+                path,
+                created: false,
+                warnings,
+                fetch_error: None,
+            }),
+            Started::New(page) => finish(*page, &req, known, now, fetcher, renderer, warnings),
+        }
+    }
+
+    /// The clip of `nixe clip`, the MCP tool `clip_link` and the browser host, now and without a
+    /// renderer: a page that cannot be fetched is refused with its reason and nothing is
+    /// written. `app_data` holds the index the lookup goes through.
+    pub fn clip(
+        root: &Path,
+        app_data: &Path,
+        req: ClipRequest,
+        fetcher: Fetcher,
+    ) -> Result<ClipResult, String> {
+        let mut known = KnownUrls::load(root, app_data);
+        let mut warnings = Vec::new();
+        match start(root, &known, &req, fetcher, &mut warnings).map_err(|e| e.to_string())? {
+            Started::Existing(path) => Ok(ClipResult {
+                path,
+                created: false,
+                warnings,
+                fetch_error: None,
+            }),
+            Started::New(page) => {
+                if let Some(why) = page.sourced.fetch_error {
+                    return Err(why);
+                }
+                let now = chrono::Local::now().fixed_offset();
+                finish(*page, &req, &mut known, &now, fetcher, None, warnings)
+                    .map_err(|e| e.to_string())
+            }
+        }
     }
 
     /// What saving a link in the app did (the capture window and the New Link dialog).
@@ -322,7 +618,7 @@ mod clip_impl {
         pub fetch_error: Option<String>,
     }
 
-    /// [`clip_rendered`] for the app: a page that cannot be fetched still becomes a note, titled
+    /// [`clip_with`] for the app: a page that cannot be fetched still becomes a note, titled
     /// with the URL (or the title of the request), and the failure comes back with the result.
     pub fn save_link(
         root: &Path,
@@ -332,21 +628,8 @@ mod clip_impl {
         fetcher: Fetcher,
         renderer: Option<&dyn Renderer>,
     ) -> Result<LinkSaved, ClipError> {
-        let (result, fetch_error) =
-            match clip_rendered(root, app_data, request.clone(), now, fetcher, renderer) {
-                Ok(result) => (result, None),
-                Err(ClipError::Fetch(why)) => {
-                    let url = request.url.trim().to_string();
-                    let fallback = ClipRequest {
-                        html: Some(String::new()),
-                        title: request.title.clone().or(Some(url)),
-                        ..request
-                    };
-                    let result = clip_rendered(root, app_data, fallback, now, fetcher, None)?;
-                    (result, Some(why))
-                }
-                Err(e) => return Err(e),
-            };
+        let mut known = KnownUrls::load(root, app_data);
+        let result = clip_with(root, &mut known, request, now, fetcher, renderer)?;
         // The note is found below the canonical root; the app knows the vault by its own path.
         let path = dunce::canonicalize(root)
             .ok()
@@ -355,10 +638,11 @@ mod clip_impl {
         Ok(LinkSaved {
             path: crate::path_to_string(&path),
             created: result.created,
-            warning: fetch_error
+            warning: result
+                .fetch_error
                 .clone()
                 .or_else(|| result.warnings.into_iter().next()),
-            fetch_error,
+            fetch_error: result.fetch_error,
         })
     }
 
@@ -496,31 +780,6 @@ mod clip_impl {
             })
     }
 
-    /// The note (absolute path) that holds `url` already, found through the index of the vault.
-    /// An index that cannot be read is no reason to refuse the clip: it only costs a warning.
-    fn existing(
-        root: &Path,
-        app_data: &Path,
-        url: &str,
-        warnings: &mut Vec<String>,
-    ) -> Option<PathBuf> {
-        let wanted = url::normalize(url);
-        let found = (|| {
-            let mut conn = index::open(&index::index_path(app_data, root))?;
-            index::scan(&mut conn, root, |_| {})?;
-            read::link_notes_by_url(&conn, &wanted, url::normalize)
-        })();
-        match found {
-            Ok(paths) => paths.first().map(|p| root.join(p)),
-            Err(e) => {
-                warnings.push(format!(
-                    "{url}: index not readable ({e}); not checked for a saved copy"
-                ));
-                None
-            }
-        }
-    }
-
     /// `name` in `dir`, or with ` 2`, ` 3`, … before `.md` when a note of that name exists.
     fn free_path(dir: &Path, name: &str) -> PathBuf {
         let path = dir.join(name);
@@ -575,7 +834,7 @@ mod clip_impl {
         }
 
         /// A fetch that answers with a saved page and counts nothing: the network stays out.
-        fn serve(name: &'static str) -> impl Fn(&str) -> Result<Page, ClipError> {
+        fn serve(name: &'static str) -> impl Fn(&str) -> Result<Page, String> {
             move |_| {
                 Ok(Page {
                     bytes: fixture(name),
@@ -584,7 +843,24 @@ mod clip_impl {
             }
         }
 
-        fn no_network(url: &str) -> Result<Page, ClipError> {
+        /// [`clip_with`] with the link notes of the index read now, as a single clip does.
+        fn clip_now(
+            root: &Path,
+            req: ClipRequest,
+            now: &DateTime<FixedOffset>,
+            fetcher: Fetcher,
+        ) -> Result<ClipResult, ClipError> {
+            clip_with(
+                root,
+                &mut KnownUrls::load(root, &data(root)),
+                req,
+                now,
+                fetcher,
+                None,
+            )
+        }
+
+        fn no_network(url: &str) -> Result<Page, String> {
             panic!("fetched {url}")
         }
 
@@ -605,7 +881,7 @@ mod clip_impl {
                 " ".into(),
                 "web".into(),
             ];
-            let r = clip_with(&root, &data(&root), req, &at(), &serve("article.html")).unwrap();
+            let r = clip_now(&root, req, &at(), &serve("article.html")).unwrap();
             assert!(r.created);
             assert!(r.warnings.is_empty(), "{:?}", r.warnings);
             assert_eq!(r.path, root.join("Links/Keeping notes as plain files.md"));
@@ -632,8 +908,8 @@ mod clip_impl {
             let root = tmp("favicon");
             let favicon = |url: &str, head: &str| {
                 let mut req = request(url);
-                req.html = Some(format!("<head><title>T</title>{head}</head>"));
-                let r = clip_with(&root, &data(&root), req, &at(), &no_network).unwrap();
+                req.source = Source::Given(format!("<head><title>T</title>{head}</head>"));
+                let r = clip_now(&root, req, &at(), &no_network).unwrap();
                 std::fs::read_to_string(&r.path)
                     .unwrap()
                     .lines()
@@ -670,10 +946,10 @@ mod clip_impl {
         fn given_html_skips_the_fetch_and_the_title_wins() {
             let root = tmp("given");
             let mut req = request("https://example.com/a");
-            req.html = Some(String::from_utf8(fixture("article.html")).unwrap());
+            req.source = Source::Given(String::from_utf8(fixture("article.html")).unwrap());
             req.title = Some("My title".into());
             req.folder = Some("Links/Reading".into());
-            let r = clip_with(&root, &data(&root), req, &at(), &no_network).unwrap();
+            let r = clip_now(&root, req, &at(), &no_network).unwrap();
             assert_eq!(r.path, root.join("Links/Reading/My title.md"));
             assert!(std::fs::read_to_string(&r.path)
                 .unwrap()
@@ -683,9 +959,8 @@ mod clip_impl {
         #[test]
         fn a_page_without_an_article_is_saved_with_a_warning() {
             let root = tmp("none");
-            let r = clip_with(
+            let r = clip_now(
                 &root,
-                &data(&root),
                 request("https://example.net/app"),
                 &at(),
                 &serve("no-article.html"),
@@ -703,9 +978,8 @@ mod clip_impl {
         #[test]
         fn a_page_in_latin1_is_decoded() {
             let root = tmp("latin1");
-            let r = clip_with(
+            let r = clip_now(
                 &root,
-                &data(&root),
                 request("https://example.de/"),
                 &at(),
                 &serve("latin1.html"),
@@ -721,22 +995,14 @@ mod clip_impl {
         fn a_page_without_a_title_is_named_after_its_host() {
             let root = tmp("notitle");
             let url = "https://www.example.org:8080/x";
-            let r = clip_with(
-                &root,
-                &data(&root),
-                request(url),
-                &at(),
-                &serve("no-title.html"),
-            )
-            .unwrap();
+            let r = clip_now(&root, request(url), &at(), &serve("no-title.html")).unwrap();
             assert_eq!(r.path, root.join("Links/example.org.md"));
             let text = std::fs::read_to_string(&r.path).unwrap();
             assert!(text.contains("title: example.org\n"));
             assert!(text.contains("url: https://www.example.org:8080/x\n"));
             // Another page of the same name does not replace the note.
-            let again = clip_with(
+            let again = clip_now(
                 &root,
-                &data(&root),
                 request("https://www.example.org:8080/y"),
                 &at(),
                 &serve("no-title.html"),
@@ -749,9 +1015,8 @@ mod clip_impl {
         #[test]
         fn the_same_url_opens_the_existing_note() {
             let root = tmp("twice");
-            let first = clip_with(
+            let first = clip_now(
                 &root,
-                &data(&root),
                 request("https://Example.com/articles/vault-first?utm_source=a#top"),
                 &at(),
                 &serve("article.html"),
@@ -764,9 +1029,8 @@ mod clip_impl {
                 "{text}"
             );
             // Another spelling of the address: no fetch, no second note.
-            let again = clip_with(
+            let again = clip_now(
                 &root,
-                &data(&root),
                 request("https://example.com/articles/vault-first/?fbclid=x"),
                 &at(),
                 &no_network,
@@ -776,9 +1040,8 @@ mod clip_impl {
             assert_eq!(again.path, first.path);
             assert_eq!(std::fs::read_dir(root.join("Links")).unwrap().count(), 1);
             // Another page is a new note.
-            let other = clip_with(
+            let other = clip_now(
                 &root,
-                &data(&root),
                 request("https://example.com/articles/other"),
                 &at(),
                 &serve("no-title.html"),
@@ -791,17 +1054,15 @@ mod clip_impl {
         #[test]
         fn the_canonical_address_of_the_page_is_looked_up_too() {
             let root = tmp("canonical");
-            let first = clip_with(
+            let first = clip_now(
                 &root,
-                &data(&root),
                 request("https://example.com/articles/vault-first"),
                 &at(),
                 &serve("article.html"),
             )
             .unwrap();
-            let again = clip_with(
+            let again = clip_now(
                 &root,
-                &data(&root),
                 request("https://example.com/share/123"),
                 &at(),
                 &serve("article.html"),
@@ -821,33 +1082,22 @@ mod clip_impl {
             )
             .unwrap();
             std::fs::write(root.join("Plain.md"), "---\nurl: https://y.test/p\n---\n").unwrap();
-            let old = clip_with(
-                &root,
-                &data(&root),
-                request("https://x.test/p"),
-                &at(),
-                &no_network,
-            )
-            .unwrap();
+            let old = clip_now(&root, request("https://x.test/p"), &at(), &no_network).unwrap();
             assert!(!old.created);
             assert_eq!(old.path, root.join("Links/Old.md"));
             let mut req = request("https://y.test/p");
-            req.html = Some("<title>Y</title>".into());
-            assert!(
-                clip_with(&root, &data(&root), req, &at(), &no_network)
-                    .unwrap()
-                    .created
-            );
+            req.source = Source::Given("<title>Y</title>".into());
+            assert!(clip_now(&root, req, &at(), &no_network).unwrap().created);
         }
 
         /// The assets of `fixtures/web/archive.html`.
-        fn assets(url: &str) -> Result<Page, ClipError> {
+        fn assets(url: &str) -> Result<Page, String> {
             let (name, mime) = match url {
                 "https://example.com/img/pic.png" | "https://example.com/img/bg.png" => {
                     ("archive-pixel.png", "image/png")
                 }
                 "https://example.com/static/site.css" => ("archive.css", "text/css"),
-                _ => return Err(ClipError::Fetch(format!("{url}: 404"))),
+                _ => return Err(format!("{url}: 404")),
             };
             Ok(Page {
                 bytes: fixture(name),
@@ -865,8 +1115,8 @@ mod clip_impl {
                 std::fs::write(root.join(".nixe/config.json"), config).unwrap();
             }
             let mut req = request("https://example.com/a");
-            req.html = Some(String::from_utf8(fixture("archive.html")).unwrap());
-            let r = clip_with(&root, &data(&root), req, &at(), &assets).unwrap();
+            req.source = Source::Given(String::from_utf8(fixture("archive.html")).unwrap());
+            let r = clip_now(&root, req, &at(), &assets).unwrap();
             (root, r)
         }
 
@@ -927,8 +1177,8 @@ mod clip_impl {
             .unwrap();
             for url in ["https://example.com/a", "https://example.com/b"] {
                 let mut req = request(url);
-                req.html = Some(String::from_utf8(fixture("archive.html")).unwrap());
-                clip_with(&root, &data(&root), req, &at(), &assets).unwrap();
+                req.source = Source::Given(String::from_utf8(fixture("archive.html")).unwrap());
+                clip_now(&root, req, &at(), &assets).unwrap();
             }
             assert_eq!(
                 std::fs::read_to_string(root.join(".gitignore")).unwrap(),
@@ -967,8 +1217,16 @@ mod clip_impl {
             std::fs::create_dir_all(root.join(".nixe")).unwrap();
             std::fs::write(root.join(".nixe/config.json"), config).unwrap();
             let mut req = request("https://example.com/a");
-            req.html = Some(String::from_utf8(fixture("archive.html")).unwrap());
-            let r = clip_rendered(&root, &data(&root), req, &at(), &assets, renderer).unwrap();
+            req.source = Source::Given(String::from_utf8(fixture("archive.html")).unwrap());
+            let r = clip_with(
+                &root,
+                &mut KnownUrls::load(&root, &data(&root)),
+                req,
+                &at(),
+                &assets,
+                renderer,
+            )
+            .unwrap();
             (root, r)
         }
 
@@ -1103,8 +1361,8 @@ mod clip_impl {
             std::fs::create_dir_all(root.join("Links")).unwrap();
             std::fs::write(root.join("Links/.archive"), "").unwrap();
             let mut req = request("https://example.com/a");
-            req.html = Some("<title>Blocked</title>".into());
-            let r = clip_with(&root, &data(&root), req, &at(), &no_network).unwrap();
+            req.source = Source::Given("<title>Blocked</title>".into());
+            let r = clip_now(&root, req, &at(), &no_network).unwrap();
             assert!(r.created);
             assert!(
                 r.warnings
@@ -1125,8 +1383,8 @@ mod clip_impl {
                 std::fs::write(root.join(".nixe/config.json"), config).unwrap();
             }
             let mut req = request("https://example.com/a");
-            req.html = Some("<title>T</title>".into());
-            let r = clip_with(&root, &data(&root), req, &at(), &no_network).unwrap();
+            req.source = Source::Given("<title>T</title>".into());
+            let r = clip_now(&root, req, &at(), &no_network).unwrap();
             (root, r)
         }
 
@@ -1171,10 +1429,304 @@ mod clip_impl {
             )
             .unwrap();
             let mut req = request("https://example.com/a");
-            req.html = Some("<title>T</title>".into());
+            req.source = Source::Given("<title>T</title>".into());
             req.folder = Some("Mine".into());
-            let r = clip_with(&root, &data(&root), req, &at(), &no_network).unwrap();
+            let r = clip_now(&root, req, &at(), &no_network).unwrap();
             assert_eq!(r.path, root.join("Mine/T.md"));
+        }
+
+        #[test]
+        fn a_page_that_cannot_be_fetched_gives_a_note_titled_with_the_url_in_one_call() {
+            let root = tmp("unfetched");
+            std::fs::create_dir_all(root.join(".nixe")).unwrap();
+            std::fs::write(
+                root.join(".nixe/config.json"),
+                r#"{"links":{"archive":["html"]}}"#,
+            )
+            .unwrap();
+            let calls = std::cell::Cell::new(0);
+            let down = |url: &str| {
+                calls.set(calls.get() + 1);
+                Err(format!("{url}: connection refused"))
+            };
+            let mut req = request(" https://example.com/gone ");
+            req.tags = vec!["later".into()];
+            let r = clip_now(&root, req, &at(), &down).unwrap();
+            assert_eq!(calls.get(), 1);
+            assert!(r.created);
+            assert_eq!(
+                r.fetch_error.as_deref(),
+                Some("https://example.com/gone: connection refused")
+            );
+            assert!(r.warnings.is_empty(), "{:?}", r.warnings);
+            assert_eq!(r.path, root.join("Links/https---example.com-gone.md"));
+            let text = std::fs::read_to_string(&r.path).unwrap();
+            assert!(
+                text.starts_with(
+                    "---\ntype: link\nurl: https://example.com/gone\n\
+                     title: https://example.com/gone\ntags:\n  - later\n"
+                ),
+                "{text}"
+            );
+            assert!(!text.contains("## Archive"), "{text}");
+            assert!(!text.contains("archive:"), "{text}");
+            assert!(!root.join("Links/.archive").exists());
+        }
+
+        fn known(pairs: &[(&str, &str)]) -> KnownUrls {
+            let mut known = KnownUrls::default();
+            for (url, path) in pairs {
+                known.add(url, PathBuf::from(path));
+            }
+            known
+        }
+
+        #[test]
+        fn resolve_checks_the_url_and_finds_the_note_in_any_spelling() {
+            let known = known(&[("https://example.com/a?utm_source=x", "/v/Links/A.md")]);
+            let mut warnings = Vec::new();
+            assert_eq!(
+                resolve(" https://EXAMPLE.com/a/#top ", &known, &mut warnings),
+                Ok(Resolved::Existing(PathBuf::from("/v/Links/A.md")))
+            );
+            assert_eq!(
+                resolve(" https://example.com/b ", &known, &mut warnings),
+                Ok(Resolved::New("https://example.com/b".into()))
+            );
+            assert!(matches!(
+                resolve("ftp://example.com/a", &known, &mut warnings),
+                Err(ClipError::Url(_))
+            ));
+            assert!(warnings.is_empty(), "{warnings:?}");
+        }
+
+        #[test]
+        fn resolve_warns_once_when_the_index_is_not_readable() {
+            let known = KnownUrls {
+                unreadable: Some("locked".into()),
+                ..KnownUrls::default()
+            };
+            let mut warnings = Vec::new();
+            assert_eq!(
+                resolve("https://example.com/a", &known, &mut warnings),
+                Ok(Resolved::New("https://example.com/a".into()))
+            );
+            assert_eq!(
+                warnings,
+                ["https://example.com/a: index not readable (locked); not checked for a saved copy"]
+            );
+        }
+
+        #[test]
+        fn known_urls_are_read_once_from_the_index_and_keep_the_first_note() {
+            let root = tmp("known");
+            std::fs::create_dir_all(root.join("Links")).unwrap();
+            for name in ["B", "A"] {
+                std::fs::write(
+                    root.join(format!("Links/{name}.md")),
+                    "---\ntype: link\nurl: https://X.test/p/?utm_medium=m\n---\n",
+                )
+                .unwrap();
+            }
+            std::fs::write(root.join("Plain.md"), "---\nurl: https://y.test/p\n---\n").unwrap();
+            crate::index::OPENS.with(|n| n.set(0));
+            let mut known = KnownUrls::load(&root, &data(&root));
+            assert_eq!(crate::index::OPENS.with(|n| n.get()), 1);
+            let root = dunce::canonicalize(&root).unwrap();
+            assert_eq!(
+                known.find("https://x.test/p"),
+                Some(&*root.join("Links/A.md"))
+            );
+            assert_eq!(known.find("https://y.test/p"), None);
+            known.add("https://y.test/p/", root.join("Links/Y.md"));
+            assert_eq!(
+                known.find("https://Y.test/p"),
+                Some(&*root.join("Links/Y.md"))
+            );
+        }
+
+        #[test]
+        fn source_fetches_only_for_fetch_and_a_failure_is_data() {
+            let given = source(
+                Source::Given("<p>x</p>".into()),
+                "https://a.test/",
+                &no_network,
+            );
+            assert_eq!(given.html.as_deref(), Some("<p>x</p>"));
+            let export = Export {
+                title: Some("Saved".into()),
+                description: None,
+            };
+            let exported = source(
+                Source::Export(export.clone()),
+                "https://a.test/",
+                &no_network,
+            );
+            assert_eq!(
+                exported,
+                Sourced {
+                    html: None,
+                    fetch_error: None,
+                    export: Some(export.clone()),
+                }
+            );
+            let fetched = source(
+                Source::Fetch(None),
+                "https://a.test/",
+                &serve("latin1.html"),
+            );
+            assert!(fetched.html.unwrap().contains("Käse"));
+            let down = |url: &str| Err(format!("{url}: 404"));
+            assert_eq!(
+                source(
+                    Source::Fetch(Some(export.clone())),
+                    "https://a.test/",
+                    &down
+                ),
+                Sourced {
+                    html: None,
+                    fetch_error: Some("https://a.test/: 404".into()),
+                    export: Some(export),
+                }
+            );
+        }
+
+        fn draft(req: &ClipRequest, html: Option<&str>, sourced: Sourced) -> Draft {
+            let root = tmp("compose");
+            let root = dunce::canonicalize(&root).unwrap();
+            let meta = note::extract_metadata(html.unwrap_or_default());
+            let sourced = Sourced {
+                html: html.map(str::to_string),
+                ..sourced
+            };
+            let given = req.url.trim();
+            compose(
+                &root,
+                req,
+                given,
+                &url::normalize(given),
+                &meta,
+                &sourced,
+                &at(),
+                &mut Vec::new(),
+            )
+            .unwrap()
+        }
+
+        #[test]
+        fn compose_takes_the_typed_description_else_the_page_else_the_export() {
+            let page = Some(
+                "<head><title>Page</title><meta name=description content='Of the page'></head>",
+            );
+            let export = Sourced {
+                export: Some(Export {
+                    title: Some("Bookmark".into()),
+                    description: Some("Of the export".into()),
+                }),
+                ..Sourced::default()
+            };
+            let mut req = request("https://example.com/a");
+            req.description = Some("Typed".into());
+            assert_eq!(
+                draft(&req, page, export.clone()).description.as_deref(),
+                Some("Typed")
+            );
+            req.description = None;
+            assert_eq!(
+                draft(&req, page, export.clone()).description.as_deref(),
+                Some("Of the page")
+            );
+            assert_eq!(
+                draft(&req, Some("<title>Page</title>"), export.clone())
+                    .description
+                    .as_deref(),
+                Some("Of the export")
+            );
+            assert_eq!(
+                draft(&req, page, Sourced::default()).description.as_deref(),
+                Some("Of the page")
+            );
+        }
+
+        #[test]
+        fn compose_titles_a_note_without_a_page_after_the_export_or_the_url() {
+            let req = request("https://www.example.com/a");
+            let bookmark = Export {
+                title: Some("Bookmark".into()),
+                description: None,
+            };
+            // A page: its title, never the one of the export; without one the host.
+            let with_page = Sourced {
+                export: Some(bookmark.clone()),
+                ..Sourced::default()
+            };
+            assert_eq!(
+                draft(&req, Some("<title>Page</title>"), with_page.clone()).title,
+                "Page"
+            );
+            assert_eq!(
+                draft(&req, Some(""), with_page.clone()).title,
+                "example.com"
+            );
+            // No page: the export, else the URL of a failed fetch, else the host.
+            assert_eq!(draft(&req, None, with_page).title, "Bookmark");
+            let failed = Sourced {
+                fetch_error: Some("down".into()),
+                ..Sourced::default()
+            };
+            assert_eq!(
+                draft(&req, None, failed.clone()).title,
+                "https://www.example.com/a"
+            );
+            let mut titled = request("https://www.example.com/a");
+            titled.title = Some("Mine".into());
+            assert_eq!(draft(&titled, None, failed).title, "Mine");
+            let untitled = Sourced {
+                export: Some(Export::default()),
+                ..Sourced::default()
+            };
+            assert_eq!(draft(&req, None, untitled).title, "example.com");
+        }
+
+        #[test]
+        fn archive_page_makes_copies_only_of_a_page() {
+            let root = tmp("archive-stage");
+            std::fs::create_dir_all(root.join(".nixe")).unwrap();
+            std::fs::write(
+                root.join(".nixe/config.json"),
+                r#"{"links":{"archive":["html"]}}"#,
+            )
+            .unwrap();
+            let root = dunce::canonicalize(&root).unwrap();
+            let req = request("https://example.com/a");
+            let mut d = draft(&req, None, Sourced::default());
+            d.path = root.join("Links/A.md");
+            let mut warnings = Vec::new();
+            for sourced in [
+                Sourced::default(),
+                Sourced {
+                    html: Some(String::new()),
+                    ..Sourced::default()
+                },
+                Sourced {
+                    fetch_error: Some("down".into()),
+                    ..Sourced::default()
+                },
+            ] {
+                assert!(
+                    archive_page(&root, &d, &sourced, &no_network, None, &mut warnings).is_empty()
+                );
+            }
+            assert!(!root.join("Links/.archive").exists());
+            let page = Sourced {
+                html: Some(String::from_utf8(fixture("archive.html")).unwrap()),
+                ..Sourced::default()
+            };
+            assert_eq!(
+                archive_page(&root, &d, &page, &assets, None, &mut warnings),
+                [".archive/A.html"]
+            );
+            assert!(warnings.is_empty(), "{warnings:?}");
         }
 
         #[test]
@@ -1182,32 +1734,27 @@ mod clip_impl {
             let root = tmp("refuse");
             for url in ["ftp://x.test/", "example.com", "https://a b"] {
                 assert!(matches!(
-                    clip_with(&root, &data(&root), request(url), &at(), &no_network),
+                    clip_now(&root, request(url), &at(), &no_network),
                     Err(ClipError::Url(_))
                 ));
             }
             let mut req = request("https://x.test/");
-            req.html = Some("<title>T</title>".into());
+            req.source = Source::Given("<title>T</title>".into());
             for folder in ["../out", "/abs", "C:/x", "a/../../b"] {
                 req.folder = Some(folder.into());
                 assert!(
                     matches!(
-                        clip_with(&root, &data(&root), req.clone(), &at(), &no_network),
+                        clip_now(&root, req.clone(), &at(), &no_network),
                         Err(ClipError::Write(_))
                     ),
                     "{folder}"
                 );
             }
-            let fail = |_: &str| Err(ClipError::Fetch("boom".into()));
+            let fail = |_: &str| Err("boom".into());
+            // `nixe clip`, the MCP tool and the browser host refuse a page they cannot fetch.
             assert_eq!(
-                clip_with(
-                    &root,
-                    &data(&root),
-                    request("https://x.test/"),
-                    &at(),
-                    &fail
-                ),
-                Err(ClipError::Fetch("boom".into()))
+                clip(&root, &data(&root), request("https://x.test/"), &fail),
+                Err("boom".into())
             );
             assert!(!root.join("Links").exists());
         }

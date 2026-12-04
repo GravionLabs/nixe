@@ -1,8 +1,6 @@
 //! Fetching a page for `nixe clip` and turning its bytes into text. The network sits behind
 //! [`fetch`]; [`super::clip_with`] takes any function of that shape, so the tests use none.
 
-use super::clip_impl::ClipError;
-
 /// A page that does not answer within this time is not saved.
 #[cfg(desktop)]
 pub const FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
@@ -16,21 +14,19 @@ pub struct Page {
     pub content_type: Option<String>,
 }
 
-/// What [`super::clip_with`] calls to get a page.
-pub type Fetcher<'a> = &'a dyn Fn(&str) -> Result<Page, ClipError>;
+/// What [`super::clip_with`] calls to get a page; the error is why it failed, as the note's
+/// `fetch_error` and the answer of `nixe clip` show it.
+pub type Fetcher<'a> = &'a dyn Fn(&str) -> Result<Page, String>;
 
 #[cfg(desktop)]
-pub fn fetch(url: &str) -> Result<Page, ClipError> {
+pub fn fetch(url: &str) -> Result<Page, String> {
     use std::io::Read;
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(FETCH_TIMEOUT))
         .http_status_as_error(true)
         .build()
         .into();
-    let mut response = agent
-        .get(url)
-        .call()
-        .map_err(|e| ClipError::Fetch(format!("{url}: {e}")))?;
+    let mut response = agent.get(url).call().map_err(|e| format!("{url}: {e}"))?;
     let content_type = response
         .headers()
         .get("content-type")
@@ -42,7 +38,7 @@ pub fn fetch(url: &str) -> Result<Page, ClipError> {
         .as_reader()
         .take(MAX_PAGE_BYTES)
         .read_to_end(&mut bytes)
-        .map_err(|e| ClipError::Fetch(format!("{url}: {e}")))?;
+        .map_err(|e| format!("{url}: {e}"))?;
     Ok(Page {
         bytes,
         content_type,
@@ -50,10 +46,8 @@ pub fn fetch(url: &str) -> Result<Page, ClipError> {
 }
 
 #[cfg(not(desktop))]
-pub fn fetch(_url: &str) -> Result<Page, ClipError> {
-    Err(ClipError::Fetch(
-        "fetching a page is not available on this platform; pass the HTML".into(),
-    ))
+pub fn fetch(_url: &str) -> Result<Page, String> {
+    Err("fetching a page is not available on this platform; pass the HTML".into())
 }
 
 /// The value of `charset=` in a `Content-Type` header or a `<meta>` tag text.

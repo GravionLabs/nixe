@@ -313,7 +313,6 @@ fn with_utf8_charset(html: String) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::links::clip_impl::ClipError;
     use std::cell::RefCell;
     use std::path::Path;
 
@@ -327,12 +326,12 @@ mod tests {
     }
 
     /// The assets of `archive.html`; everything else is a 404.
-    fn site(url: &str) -> Result<Page, ClipError> {
+    fn site(url: &str) -> Result<Page, String> {
         let (name, mime) = match url {
             "https://example.com/articles/img/pic.png" => ("archive-pixel.png", "image/png"),
             "https://example.com/static/site.css" => ("archive.css", "text/css; charset=utf-8"),
             "https://example.com/img/bg.png" => ("archive-pixel.png", "image/png"),
-            _ => return Err(ClipError::Fetch(format!("{url}: 404"))),
+            _ => return Err(format!("{url}: 404")),
         };
         Ok(Page {
             bytes: fixture(name),
