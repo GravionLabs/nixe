@@ -18,7 +18,7 @@ import { editFrontmatter, type PropertyEdit } from "../../core/markdown/frontmat
 import { splitFrontmatter } from "../../core/markdown/frontmatter";
 import { toProperties, type Property, type PropertyType } from "../../core/markdown/properties";
 import {
-  NEW_PROPERTY_TYPES,
+  newPropertyTypes,
   chipSuggestions,
   chipText,
   chipsEditable,
@@ -101,7 +101,7 @@ export class PropertiesComponent {
   protected readonly summary = computed(() => propertiesSummary(this.props()));
   protected readonly toggle = (): void => this.settings.foldProperties();
 
-  protected readonly types = NEW_PROPERTY_TYPES;
+  protected readonly types = newPropertyTypes();
   protected readonly adding = signal(false);
   protected readonly newType = signal<PropertyType>("text");
   /** The name typed for the new property belongs to a property already. */

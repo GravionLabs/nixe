@@ -5,15 +5,18 @@
         <ng-container i18n="Notice of the bar above a conflict copy of a note@@conflict.bar.isCopy"
           >This is your version from the sync conflict.</ng-container
         >
+        <a href="#" class="link" (click)="open($event)">{{ basename(conflict.other() ?? "") }}</a>
       } @else {
         <ng-container
           i18n="
-            Notice of the bar above a note with a sync conflict; a link to the saved copy
-            follows@@conflict.bar.twoDevices"
-          >This note changed on two devices. Your version is saved as</ng-container
+            Notice of the bar above a note with a sync conflict; the link is the saved copy of your
+            version@@conflict.bar.twoDevices"
+          >This note changed on two devices. Your version is saved as
+          <a href="#" class="link" (click)="open($event)">{{
+            basename(conflict.other() ?? "")
+          }}</a></ng-container
         >
       }
-      <a href="#" class="link" (click)="open($event)">{{ basename(conflict.other() ?? "") }}</a>
     </span>
     <button
       hx-button
