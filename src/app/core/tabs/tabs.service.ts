@@ -229,7 +229,7 @@ export class TabsService {
 
   private addTab(pane: Pane, pinned: boolean): Tab {
     if (pane.tabs.length >= MAX_TABS)
-      throw new Error($localize`:@@tabs.error.max-tabs:At most ${MAX_TABS}:max: tabs can be open.`);
+      throw new Error($localize`:@@tabs.error.maxTabs:At most ${MAX_TABS}:max: tabs can be open.`);
     const tab = this.createTab(pinned);
     this.leave(this.shownTab(pane));
     this.updatePane(pane.id, (p) => ({ ...p, tabs: [...p.tabs, tab], activeId: tab.id }));
@@ -298,7 +298,7 @@ export class TabsService {
     }
     store.inform(
       found
-        ? $localize`:@@tabs.highlight.other-source:The highlight belongs to another source`
+        ? $localize`:@@tabs.highlight.otherSource:The highlight belongs to another source`
         : $localize`:@@tabs.highlight.missing:The highlight no longer exists`,
     );
     return null;
@@ -348,7 +348,7 @@ export class TabsService {
     }
     store.inform(
       found
-        ? $localize`:@@tabs.highlight.other-source:The highlight belongs to another source`
+        ? $localize`:@@tabs.highlight.otherSource:The highlight belongs to another source`
         : $localize`:@@tabs.highlight.missing:The highlight no longer exists`,
     );
     return null;

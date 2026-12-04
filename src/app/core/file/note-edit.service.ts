@@ -52,14 +52,14 @@ export class NoteEditService {
       const handle = target.editor.handle;
       if (!handle?.editText)
         throw new Error(
-          $localize`:@@file.error.note-closed:The note was closed while it was changed.`,
+          $localize`:@@file.error.noteClosed:The note was closed while it was changed.`,
         );
       await handle.editText(apply);
       return;
     }
     if (tabs.some((t) => t.editor.unsaved()))
       throw new Error(
-        $localize`:@@file.error.note-unsaved:The note has changes that are not saved: open its tab first.`,
+        $localize`:@@file.error.noteUnsaved:The note has changes that are not saved: open its tab first.`,
       );
     const before = await backend.readTextFile(path);
     const next = apply(before);
