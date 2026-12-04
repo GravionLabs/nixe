@@ -14,6 +14,7 @@ import {
   localeFor,
   resolveLanguage,
 } from "./app/core/i18n/language";
+import { setUiLocale } from "./app/core/i18n/ui-locale";
 import { CaptureComponent } from "./app/features/capture/capture.component";
 
 // The capture window (#118) is the same frontend, started with `#capture`.
@@ -42,7 +43,9 @@ async function startLanguage(): Promise<{ locale: string; problems: string[] }> 
     log: (message, err) => problems.push(`${message}: ${errorDetail(err)}`),
   });
   if (language === "de") registerLocaleData(localeDe);
-  return { locale: localeFor(language), problems };
+  const locale = localeFor(language);
+  setUiLocale(locale);
+  return { locale, problems };
 }
 
 // The version comes from Tauri; the channel (`rc`) follows from it.
