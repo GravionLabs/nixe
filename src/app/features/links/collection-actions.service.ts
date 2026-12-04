@@ -10,13 +10,14 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { nextColor, type CollectionColor, type CollectionColors } from "./collection-colors";
 import { LinkActionsService } from "./link-actions.service";
 import { LinksViewService } from "./links-view.service";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** The dialog that asks for the name of a collection. */
 export type CollectionDialog =
   /** `parent` is the collection the new one goes into; null for the links folder. */
   { mode: "new"; parent: string | null } | { mode: "rename"; collection: string };
 
-const reasonOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+const reasonOf = (err: unknown): string => commandErrorMessage(err);
 
 /** Characters a file system or a link to a note cannot take. */
 const INVALID = /[\\/:*?"<>|#^[\]\p{Cc}]/u;

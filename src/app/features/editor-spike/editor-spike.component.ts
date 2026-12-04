@@ -1,3 +1,4 @@
+import { commandErrorMessage } from "../../core/i18n/command-error";
 import type { ElementRef, OnDestroy } from "@angular/core";
 import { Component, signal, ViewChild } from "@angular/core";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
@@ -116,7 +117,7 @@ export class EditorSpikeComponent implements OnDestroy {
     try {
       this.names.set(await invoke<string[]>("notes_list"));
     } catch (error) {
-      this.status.set(`list FAILED ${String(error)}`);
+      this.status.set(`list FAILED ${commandErrorMessage(error)}`);
     }
   }
 
@@ -138,7 +139,7 @@ export class EditorSpikeComponent implements OnDestroy {
         `opened ${name} (${text.split("\n").length} lines) in ${Math.round(performance.now() - start)} ms`,
       );
     } catch (error) {
-      this.status.set(`open FAILED ${String(error)}`);
+      this.status.set(`open FAILED ${commandErrorMessage(error)}`);
     }
   }
 
@@ -151,7 +152,7 @@ export class EditorSpikeComponent implements OnDestroy {
       });
       this.status.set(`saved ${this.current()}`);
     } catch (error) {
-      this.status.set(`save FAILED ${String(error)}`);
+      this.status.set(`save FAILED ${commandErrorMessage(error)}`);
     }
   }
 
@@ -185,14 +186,14 @@ export class EditorSpikeComponent implements OnDestroy {
           `decoded path: ${await invoke<string>("spike_external_path", { path: picked })}`,
         );
       } catch (error) {
-        lines.push(`decode FAILED: ${String(error)}`);
+        lines.push(`decode FAILED: ${commandErrorMessage(error)}`);
       }
       let content = "";
       try {
         content = await invoke<string>("spike_external_read", { path: picked });
         lines.push(`read OK, ${content.length} chars`);
       } catch (error) {
-        lines.push(`read FAILED: ${String(error)}`);
+        lines.push(`read FAILED: ${commandErrorMessage(error)}`);
         report();
         return;
       }
@@ -200,10 +201,10 @@ export class EditorSpikeComponent implements OnDestroy {
         await invoke("spike_external_write", { path: picked, content });
         lines.push("write OK (same content written back)");
       } catch (error) {
-        lines.push(`write FAILED: ${String(error)}`);
+        lines.push(`write FAILED: ${commandErrorMessage(error)}`);
       }
     } catch (error) {
-      lines.push(`pick FAILED: ${String(error)}`);
+      lines.push(`pick FAILED: ${commandErrorMessage(error)}`);
     }
     report();
   }
@@ -222,7 +223,7 @@ export class EditorSpikeComponent implements OnDestroy {
       await navigator.clipboard.writeText(md);
       this.status.set("checklist copied");
     } catch (error) {
-      this.status.set(`copy FAILED ${String(error)}\n${md}`);
+      this.status.set(`copy FAILED ${commandErrorMessage(error)}\n${md}`);
     }
   }
 }

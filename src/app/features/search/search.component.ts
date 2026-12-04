@@ -30,6 +30,7 @@ import { joinPath } from "../../core/markdown/paths";
 import { rootDirOf } from "../../core/workspace/reading-root";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 const SORT_KEY = "nixe.search.sort";
 
@@ -165,7 +166,7 @@ export class SearchComponent {
     try {
       await this.replace.apply(this.search.query().trim());
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 
@@ -212,7 +213,7 @@ export class SearchComponent {
         return;
       }
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
       return;
     }
     await this.open(hit.rootPath ?? null, hit.path, null, pin);
@@ -231,7 +232,7 @@ export class SearchComponent {
       if (pin) await this.tabs.openPinned(joinPath(root, rel), { line });
       else await this.tabs.openPreview(joinPath(root, rel), { line });
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 }

@@ -6,6 +6,7 @@ import { bootstrapApplication } from "@angular/platform-browser";
 import { provideHxAppInfo, readTauriVersion } from "@gravionlabs/helix-desktop/tauri";
 import { AppComponent } from "./app/app.component";
 import { appConfig } from "./app/app.config";
+import { errorDetail } from "./app/core/i18n/command-error";
 import { backend } from "./app/core/file/backend";
 import {
   languageSettingOf,
@@ -28,7 +29,7 @@ async function startLanguage(): Promise<{ locale: string; problems: string[] }> 
   try {
     file = await backend.readAppSettings();
   } catch (err) {
-    problems.push(`language setting not read, using the system language: ${String(err)}`);
+    problems.push(`language setting not read, using the system language: ${errorDetail(err)}`);
   }
   const wanted = resolveLanguage(languageSettingOf(file), navigator.language ?? "");
   const language = await loadTranslation(wanted, {
@@ -38,7 +39,7 @@ async function startLanguage(): Promise<{ locale: string; problems: string[] }> 
       return response.text();
     },
     load: (translations) => loadTranslations(translations),
-    log: (message, err) => problems.push(`${message}: ${String(err)}`),
+    log: (message, err) => problems.push(`${message}: ${errorDetail(err)}`),
   });
   if (language === "de") registerLocaleData(localeDe);
   return { locale: localeFor(language), problems };

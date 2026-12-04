@@ -1,6 +1,7 @@
 //! Note files of the editor prototype (#59). The webview only ever names a file
 //! inside `<documents dir>/vault`; it never supplies a path.
 
+use crate::command_error::CommandError;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -144,27 +145,27 @@ pub fn picked_path(raw: &str) -> Result<PathBuf, String> {
 
 /// Spike only (#59): the decoded path, shown in the status text.
 #[tauri::command]
-pub fn spike_external_path(path: String) -> Result<String, String> {
-    picked_path(&path).map(|p| p.to_string_lossy().into_owned())
+pub fn spike_external_path(path: String) -> Result<String, CommandError> {
+    (picked_path(&path).map(|p| p.to_string_lossy().into_owned())).map_err(CommandError::from)
 }
 
 /// Spike only (#59): read a file the document picker returned, to test iCloud access.
 /// Disabled in release builds because the path comes from the webview.
 #[tauri::command]
-pub fn spike_external_read(path: String) -> Result<String, String> {
+pub fn spike_external_read(path: String) -> Result<String, CommandError> {
     if !cfg!(debug_assertions) {
         return Err("only available in debug builds".into());
     }
-    fs::read_to_string(picked_path(&path)?).map_err(|e| e.to_string())
+    (fs::read_to_string(picked_path(&path)?).map_err(|e| e.to_string())).map_err(CommandError::from)
 }
 
 /// Spike only (#59): write back to a picked file; debug builds only.
 #[tauri::command]
-pub fn spike_external_write(path: String, content: String) -> Result<(), String> {
+pub fn spike_external_write(path: String, content: String) -> Result<(), CommandError> {
     if !cfg!(debug_assertions) {
         return Err("only available in debug builds".into());
     }
-    fs::write(picked_path(&path)?, content).map_err(|e| e.to_string())
+    (fs::write(picked_path(&path)?, content).map_err(|e| e.to_string())).map_err(CommandError::from)
 }
 
 fn dir_of(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -175,18 +176,22 @@ fn dir_of(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 }
 
 #[tauri::command]
-pub fn notes_list(app: tauri::AppHandle) -> Result<Vec<String>, String> {
-    list(&dir_of(&app)?).map_err(|e| e.to_string())
+pub fn notes_list(app: tauri::AppHandle) -> Result<Vec<String>, CommandError> {
+    (list(&dir_of(&app)?).map_err(|e| e.to_string())).map_err(CommandError::from)
 }
 
 #[tauri::command]
-pub fn notes_read(app: tauri::AppHandle, name: String) -> Result<String, String> {
-    read(&dir_of(&app)?, &name)
+pub fn notes_read(app: tauri::AppHandle, name: String) -> Result<String, CommandError> {
+    (read(&dir_of(&app)?, &name)).map_err(CommandError::from)
 }
 
 #[tauri::command]
-pub fn notes_write(app: tauri::AppHandle, name: String, content: String) -> Result<(), String> {
-    write(&dir_of(&app)?, &name, &content)
+pub fn notes_write(
+    app: tauri::AppHandle,
+    name: String,
+    content: String,
+) -> Result<(), CommandError> {
+    (write(&dir_of(&app)?, &name, &content)).map_err(CommandError::from)
 }
 
 #[cfg(test)]

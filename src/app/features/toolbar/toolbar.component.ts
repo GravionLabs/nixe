@@ -17,6 +17,7 @@ import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import type { Crumb } from "./breadcrumb";
 import { breadcrumb } from "./breadcrumb";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /**
  * The slim bar of the open note: back and forward, the title, the view mode and properties controls, outline, backlinks and
@@ -106,7 +107,7 @@ export class ToolbarComponent {
       // The folder itself is expanded too: the path below it leads through it.
       await this.workspace.reveal(`${dir}/.`);
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 
@@ -125,7 +126,7 @@ export class ToolbarComponent {
     try {
       await this.ops.rename(path, input.value);
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 

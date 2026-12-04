@@ -10,6 +10,7 @@
 pub mod trigger;
 pub mod trust;
 
+use crate::command_error::CommandError;
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -786,11 +787,11 @@ fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
 pub async fn scripts_list(
     app: AppHandle,
     state: State<'_, AppState>,
-) -> Result<Vec<ScriptInfo>, String> {
+) -> Result<Vec<ScriptInfo>, CommandError> {
     let vault = crate::commands::files::vault_root_of(&state)?;
     let store = store_dir(&app)?;
     let config = trigger::Config::read(&config_dir(&app)?);
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::command_error::blocking(move || {
         list_with(
             &vault,
             &store,
@@ -800,7 +801,6 @@ pub async fn scripts_list(
         )
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 /// Trusts the script `file` of the open vault as the dialog showed it (`sha256`) with `grants`;
@@ -814,18 +814,19 @@ pub fn script_trust(
     sha256: String,
     grants: Vec<String>,
     trigger: Option<bool>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let vault = crate::commands::files::vault_root_of(&state)?;
     let store = store_dir(&app)?;
     let _lock = scripts.trust.lock().unwrap();
-    trust_with(
+    (trust_with(
         &vault,
         &store,
         &file,
         &sha256,
         grants,
         trigger.unwrap_or(false),
-    )
+    ))
+    .map_err(CommandError::from)
 }
 
 /// Runs the trusted script `file` of the open vault off the UI thread; `script_stop` ends it.
@@ -838,7 +839,7 @@ pub async fn script_run(
     file_arg: Option<String>,
     selection: Option<String>,
     inputs: Option<BTreeMap<String, String>>,
-) -> Result<RunResult, String> {
+) -> Result<RunResult, CommandError> {
     let vault = crate::commands::files::vault_root_of(&state)?;
     let store = store_dir(&app)?;
     let slot = match scripts.start(&vault_key(&vault)?, &file) {
@@ -850,7 +851,7 @@ pub async fn script_run(
         selection,
         inputs: inputs.unwrap_or_default(),
     };
-    tauri::async_runtime::spawn_blocking(move || {
+    (tauri::async_runtime::spawn_blocking(move || {
         run(
             &vault,
             &store,
@@ -862,7 +863,8 @@ pub async fn script_run(
         )
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string()))
+    .map_err(CommandError::from)
 }
 
 /// Stops the running run of the script `file` of the open vault; false when none runs.
@@ -871,7 +873,7 @@ pub fn script_stop(
     state: State<'_, AppState>,
     scripts: State<'_, Scripts>,
     file: String,
-) -> Result<bool, String> {
+) -> Result<bool, CommandError> {
     let vault = crate::commands::files::vault_root_of(&state)?;
     Ok(scripts.stop(&vault_key(&vault)?, &file))
 }

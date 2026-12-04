@@ -73,6 +73,7 @@ import { mountLiveBase } from "./live-bases";
 import type { FoldAction } from "./folding";
 import { foldAction, folding, restoreFolds } from "./folding";
 import { headingLineAt } from "../../core/composer/composer-core";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** The note being edited: its saver, its view of the disk and the folder a write may reach. */
 interface Session {
@@ -262,7 +263,7 @@ export class EditorComponent implements OnDestroy {
       failure: null,
       saver: new AutoSaver({
         write: (t, expected) => this.write(session, t, expected),
-        onError: (e) => this.failed.emit(`Saving failed: ${String(e)}`),
+        onError: (e) => this.failed.emit(`Saving failed: ${commandErrorMessage(e)}`),
         onDirtyChange: (dirty) => this.editor.unsaved.set(dirty),
       }),
     };
@@ -499,7 +500,7 @@ export class EditorComponent implements OnDestroy {
       session.failure = null;
     } catch (error) {
       session.tracker.failed(out);
-      session.failure = String(error);
+      session.failure = commandErrorMessage(error);
       throw error;
     }
   }
@@ -520,7 +521,7 @@ export class EditorComponent implements OnDestroy {
       session.saver.discard();
       this.failed.emit(`The note changed on disk; your edits were saved to ${copy}`);
     } catch (error) {
-      this.failed.emit(`Your edits could not be saved: ${String(error)}`);
+      this.failed.emit(`Your edits could not be saved: ${commandErrorMessage(error)}`);
     }
   }
 
@@ -536,7 +537,7 @@ export class EditorComponent implements OnDestroy {
       session.saver.discard();
       this.failed.emit(`Saved a copy to ${copy}`);
     } catch (error) {
-      this.failed.emit(`The copy could not be saved: ${String(error)}`);
+      this.failed.emit(`The copy could not be saved: ${commandErrorMessage(error)}`);
     }
   }
 
@@ -563,7 +564,7 @@ export class EditorComponent implements OnDestroy {
     if (files.length === 0 || !this.session) return false;
     event.preventDefault();
     void this.attachFiles(files).catch((err) =>
-      this.failed.emit(`Attaching failed: ${String(err)}`),
+      this.failed.emit(`Attaching failed: ${commandErrorMessage(err)}`),
     );
     return true;
   }
@@ -830,7 +831,7 @@ export class EditorComponent implements OnDestroy {
           break;
       }
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 
@@ -886,7 +887,9 @@ export class EditorComponent implements OnDestroy {
     }
     if (!resolved) {
       await this.settle();
-      await this.ops.createNoteForLink(value).catch((err) => this.failed.emit(String(err)));
+      await this.ops
+        .createNoteForLink(value)
+        .catch((err) => this.failed.emit(commandErrorMessage(err)));
       return;
     }
     const path = joinPath(root, resolved);

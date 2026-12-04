@@ -54,6 +54,7 @@ import { BaseSourceComponent } from "./base-source.component";
 import { cellEditor, cellOfValue, type CellEditor } from "./cell-edit";
 import { cellText } from "./cell-text";
 import { coverImage } from "./cover-image";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** The column whose cells open the file of the row. */
 const FILE_NAME = "file.name";
@@ -348,7 +349,7 @@ export class BaseComponent {
     try {
       await this.source.toggle(path);
     } catch (err) {
-      this.tabs.notice.set(err instanceof Error ? err.message : String(err));
+      this.tabs.notice.set(commandErrorMessage(err));
     }
   }
 
@@ -441,7 +442,7 @@ export class BaseComponent {
       // The command log has the failure already (`loggedInvoke`).
       if (request !== this.request) return;
       this.result.set(null);
-      this.error.set(String(err));
+      this.error.set(commandErrorMessage(err));
       this.keep(key);
     }
   }
@@ -504,7 +505,7 @@ export class BaseComponent {
       const now = this.edited().get(key);
       if (now && now.pending > 1) this.setEdited(key, { ...now, pending: now.pending - 1 });
       else this.setEdited(key, before && !before.pending ? before : null);
-      const reason = err instanceof Error ? err.message : String(err);
+      const reason = commandErrorMessage(err);
       const message = `${cell.label} was not changed: ${reason}`;
       console.error(message);
       // The tab may be another one by now: the notice goes to the app.
@@ -562,7 +563,7 @@ export class BaseComponent {
     try {
       await openUrl(url);
     } catch (err) {
-      this.tabs.notice.set(String(err));
+      this.tabs.notice.set(commandErrorMessage(err));
     }
   }
 
@@ -584,7 +585,7 @@ export class BaseComponent {
       else await this.tabs.openInNewTab(path);
     } catch (err) {
       // Opening switches the tab, so this component may be gone: the notice goes to the app.
-      this.tabs.notice.set(String(err));
+      this.tabs.notice.set(commandErrorMessage(err));
     }
   }
 }

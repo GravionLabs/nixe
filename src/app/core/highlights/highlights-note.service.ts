@@ -20,6 +20,7 @@ import {
   newHighlightsNote,
   updateHighlightsNote,
 } from "./highlights-note";
+import { commandErrorMessage } from "../i18n/command-error";
 
 /** A source whose highlights go into a note: a book, later a saved link or a PDF. */
 export interface HighlightsSource {
@@ -71,7 +72,7 @@ export class HighlightsNoteService {
       return await this.write(source);
     } catch (err) {
       this.highlights.notice.set({
-        text: `Highlights note not written: ${String(err)}`,
+        text: `Highlights note not written: ${commandErrorMessage(err)}`,
         error: true,
       });
       return null;
@@ -176,7 +177,7 @@ export class HighlightsNoteService {
       }
     } catch (err) {
       this.highlights.notice.set({
-        text: `${HIGHLIGHTS_NOTE_MESSAGES.changed} (${String(err)})`,
+        text: `${HIGHLIGHTS_NOTE_MESSAGES.changed} (${commandErrorMessage(err)})`,
         error: true,
       });
       return false;

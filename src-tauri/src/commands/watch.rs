@@ -1,5 +1,6 @@
 //! Commands that watch the open file and the further roots of the workspace.
 
+use crate::command_error::CommandError;
 use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Emitter, State};
@@ -26,7 +27,7 @@ pub(crate) fn watch_roots(
     app: AppHandle,
     state: State<'_, AppState>,
     paths: Vec<String>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     if paths.is_empty() {
         *state.roots_watcher.lock().unwrap() = None;
         return Ok(());
@@ -57,7 +58,7 @@ pub(crate) fn watch_file(
     app: AppHandle,
     state: State<'_, AppState>,
     path: String,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let target = PathBuf::from(&path);
     let dir = target
         .parent()

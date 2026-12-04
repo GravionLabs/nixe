@@ -2,6 +2,7 @@
 //! The output of a session goes to the frontend as events; every session has one reader thread
 //! that ends when the child exits or the session is closed.
 
+use crate::command_error::CommandError;
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -359,9 +360,10 @@ fn check_enabled(dir: &Path) -> Result<(), String> {
 
 /// Checks that the CLI of preset `id` is installed; the error is the install hint.
 #[tauri::command]
-pub fn terminal_preset_check(app: AppHandle, id: String) -> Result<(), String> {
+pub fn terminal_preset_check(app: AppHandle, id: String) -> Result<(), CommandError> {
     ensure_enabled(&app)?;
-    preset_shell(PRESETS, &id, std::env::var_os("PATH").as_deref()).map(|_| ())
+    (preset_shell(PRESETS, &id, std::env::var_os("PATH").as_deref()).map(|_| ()))
+        .map_err(CommandError::from)
 }
 
 /// Starts the shell (or the CLI of `preset`) in the vault root; output arrives as `terminal-output-<id>` events and the
@@ -374,7 +376,7 @@ pub fn terminal_open(
     rows: u16,
     cols: u16,
     preset: Option<String>,
-) -> Result<u64, String> {
+) -> Result<u64, CommandError> {
     ensure_enabled(&app)?;
     let root: PathBuf = crate::commands::files::vault_root_of(&state)?;
     let shell = match preset {
@@ -382,7 +384,7 @@ pub fn terminal_open(
         None => default_shell(),
     };
     let handle = app.clone();
-    sessions.open(&shell, &root, rows, cols, move |id, event| {
+    (sessions.open(&shell, &root, rows, cols, move |id, event| {
         let _ = match event {
             Event::Output(bytes) => handle.emit(
                 &format!("terminal-output-{id}"),
@@ -392,7 +394,8 @@ pub fn terminal_open(
             ),
             Event::Exit => handle.emit(&format!("terminal-exit-{id}"), ()),
         };
-    })
+    }))
+    .map_err(CommandError::from)
 }
 
 /// Starts the output of session `id`; call it once the listeners for its events are registered.
@@ -401,9 +404,9 @@ pub fn terminal_attach(
     app: AppHandle,
     sessions: State<'_, Sessions>,
     id: u64,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     ensure_enabled(&app)?;
-    sessions.attach(id)
+    (sessions.attach(id)).map_err(CommandError::from)
 }
 
 /// Sends input to the shell of session `id`.
@@ -413,9 +416,9 @@ pub fn terminal_write(
     sessions: State<'_, Sessions>,
     id: u64,
     data: String,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     ensure_enabled(&app)?;
-    sessions.write(id, data.as_bytes())
+    (sessions.write(id, data.as_bytes())).map_err(CommandError::from)
 }
 
 #[tauri::command]
@@ -425,9 +428,9 @@ pub fn terminal_resize(
     id: u64,
     rows: u16,
     cols: u16,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     ensure_enabled(&app)?;
-    sessions.resize(id, rows, cols)
+    (sessions.resize(id, rows, cols)).map_err(CommandError::from)
 }
 
 #[tauri::command]
@@ -435,9 +438,9 @@ pub fn terminal_close(
     app: AppHandle,
     sessions: State<'_, Sessions>,
     id: u64,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     ensure_enabled(&app)?;
-    sessions.close(id)
+    (sessions.close(id)).map_err(CommandError::from)
 }
 
 #[cfg(test)]

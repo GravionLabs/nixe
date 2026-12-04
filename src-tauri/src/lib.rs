@@ -21,11 +21,11 @@ mod capture_app {
     const UNSUPPORTED: &str = "capture is not available on mobile";
 
     #[tauri::command]
-    pub fn capture_save(_text: String) -> Result<String, String> {
+    pub fn capture_save(_text: String) -> Result<String, crate::command_error::CommandError> {
         Err(UNSUPPORTED.into())
     }
     #[tauri::command]
-    pub fn capture_save_link(_url: String) -> Result<(), String> {
+    pub fn capture_save_link(_url: String) -> Result<(), crate::command_error::CommandError> {
         Err(UNSUPPORTED.into())
     }
     #[tauri::command]
@@ -39,7 +39,7 @@ mod capture_app {
     #[tauri::command]
     pub fn capture_hide() {}
     #[tauri::command]
-    pub fn capture_apply() -> Result<(), String> {
+    pub fn capture_apply() -> Result<(), crate::command_error::CommandError> {
         Ok(())
     }
 }

@@ -2,6 +2,7 @@
 //! window, a tray icon that keeps the app reachable without a main window, and the commands the
 //! window calls.
 
+use crate::command_error::CommandError;
 use std::path::Path;
 
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
@@ -150,14 +151,15 @@ pub fn apply(app: &AppHandle) -> Result<(), String> {
 
 /// Writes the captured text to the daily note or the inbox, as the settings say.
 #[tauri::command]
-pub fn capture_save(app: AppHandle, text: String) -> Result<String, String> {
+pub fn capture_save(app: AppHandle, text: String) -> Result<String, CommandError> {
     let config = config(&app)?;
     let root = config
         .vault
         .clone()
         .ok_or("no vault: open a folder in Nixe first")?;
     let now = chrono::Local::now().fixed_offset();
-    capture::save(&root, &config, &text, &now).map(|p| path_to_string(&p))
+    (capture::save(&root, &config, &text, &now).map(|p| path_to_string(&p)))
+        .map_err(CommandError::from)
 }
 
 /// Saves `url` as a link note ([`crate::links::save_link`]); the archive copies come back for
@@ -179,7 +181,7 @@ pub fn save_link(
 /// Saves the capture text, one URL, as a link note (`nixe clip`) and returns as soon as the note
 /// is written; the archive copies are made by the queue of the app (`links::queue`).
 #[tauri::command]
-pub async fn capture_save_link(app: AppHandle, url: String) -> Result<LinkSaved, String> {
+pub async fn capture_save_link(app: AppHandle, url: String) -> Result<LinkSaved, CommandError> {
     let root = config(&app)?
         .vault
         .clone()
@@ -188,7 +190,7 @@ pub async fn capture_save_link(app: AppHandle, url: String) -> Result<LinkSaved,
         return Err("not an http or https address".into());
     }
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::command_error::blocking(move || {
         let (mut saved, deferred) = save_link(
             &root,
             &data_dir,
@@ -200,12 +202,11 @@ pub async fn capture_save_link(app: AppHandle, url: String) -> Result<LinkSaved,
         Ok(saved)
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 /// Note names of the vault for the `[[` completion; empty without a vault.
 #[tauri::command]
-pub fn capture_note_names(app: AppHandle) -> Result<Vec<String>, String> {
+pub fn capture_note_names(app: AppHandle) -> Result<Vec<String>, CommandError> {
     Ok(config(&app)?
         .vault
         .as_deref()
@@ -233,8 +234,8 @@ pub fn capture_hide(app: AppHandle) {
 
 /// Re-reads the settings: registers the shortcut, creates or removes the window and the tray.
 #[tauri::command]
-pub fn capture_apply(app: AppHandle) -> Result<(), String> {
-    apply(&app)
+pub fn capture_apply(app: AppHandle) -> Result<(), CommandError> {
+    (apply(&app)).map_err(CommandError::from)
 }
 
 #[cfg(test)]

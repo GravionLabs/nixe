@@ -1,6 +1,7 @@
 //! Spike (#60): the whole sync cycle (clone, commit, pull --rebase, push) with libgit2,
 //! because iOS has no Git CLI. The token lives in the Keychain, never on disk.
 
+use crate::command_error::CommandError;
 use std::cell::Cell;
 use std::path::Path;
 
@@ -351,7 +352,7 @@ pub fn sync_vault(
 }
 
 #[tauri::command]
-pub async fn git_clone(app: tauri::AppHandle, url: String) -> Result<u128, String> {
+pub async fn git_clone(app: tauri::AppHandle, url: String) -> Result<u128, CommandError> {
     if !is_github_https(&url) {
         return Err(
             "only https urls of github.com or a configured host, without credentials, are allowed"
@@ -359,7 +360,7 @@ pub async fn git_clone(app: tauri::AppHandle, url: String) -> Result<u128, Strin
         );
     }
     let dest = vault_dir(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::command_error::blocking(move || {
         // Spike: a failed or earlier clone leaves the directory behind; start clean
         // so the clone can be repeated and timed.
         let dest_path = dest.as_path();
@@ -371,48 +372,45 @@ pub async fn git_clone(app: tauri::AppHandle, url: String) -> Result<u128, Strin
         Ok(start.elapsed().as_millis())
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 /// Changes a file in the vault so that `git_commit` has something to commit.
 #[tauri::command]
-pub fn git_spike_edit(app: tauri::AppHandle) -> Result<(), String> {
+pub fn git_spike_edit(app: tauri::AppHandle) -> Result<(), CommandError> {
     let dir = vault_dir(&app)?;
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|e| e.to_string())?
         .as_secs();
-    std::fs::write(dir.join("nixe-spike.md"), format!("spike {stamp}\n")).map_err(|e| e.to_string())
+    (std::fs::write(dir.join("nixe-spike.md"), format!("spike {stamp}\n"))
+        .map_err(|e| e.to_string()))
+    .map_err(CommandError::from)
 }
 
 #[tauri::command]
-pub async fn git_commit(app: tauri::AppHandle, message: String) -> Result<bool, String> {
+pub async fn git_commit(app: tauri::AppHandle, message: String) -> Result<bool, CommandError> {
     let dir = vault_dir(&app)?;
-    tauri::async_runtime::spawn_blocking(move || commit_all(&dir, &message).map_err(err))
-        .await
-        .map_err(|e| e.to_string())?
+    crate::command_error::blocking(move || commit_all(&dir, &message).map_err(err)).await
 }
 
 #[tauri::command]
-pub async fn git_pull_rebase(app: tauri::AppHandle) -> Result<(), String> {
+pub async fn git_pull_rebase(app: tauri::AppHandle) -> Result<(), CommandError> {
     let dir = vault_dir(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::command_error::blocking(move || {
         with_auth(&origin_url(&dir)?, &KeyringStore, |auth| {
             pull_rebase(&dir, auth).map(|_| ())
         })
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub async fn git_push(app: tauri::AppHandle) -> Result<(), String> {
+pub async fn git_push(app: tauri::AppHandle) -> Result<(), CommandError> {
     let dir = vault_dir(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::command_error::blocking(move || {
         with_auth(&origin_url(&dir)?, &KeyringStore, |auth| push(&dir, auth))
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

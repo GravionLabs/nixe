@@ -1,5 +1,6 @@
 //! Commands of the export: `nixe export` and the export of a note, a folder or a site.
 
+use crate::command_error::CommandError;
 use std::path::{Path, PathBuf};
 
 use tauri::{Manager, State};
@@ -76,24 +77,24 @@ pub(crate) async fn print_export_pdf(
     window: tauri::WebviewWindow,
     path: String,
     page_size: String,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let headless = &window.state::<AppState>().headless_export;
     if !headless.load(std::sync::atomic::Ordering::SeqCst) {
         return Err("only `nixe export` prints into a file".into());
     }
     // The print needs the main thread, so the wait for it does not run there.
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::command_error::blocking(move || {
         pdf_print::print_window(&window, Path::new(&path), &page_size)
             .map_err(|e| format!("{path}: {e}"))
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 /// Writes an exported file where the user chose (save dialog or `--out`).
 #[tauri::command]
-pub(crate) fn write_export_file(path: String, content: String) -> Result<(), String> {
-    write_export(Path::new(&path), content.as_bytes()).map_err(|e| format!("{path}: {e}"))
+pub(crate) fn write_export_file(path: String, content: String) -> Result<(), CommandError> {
+    (write_export(Path::new(&path), content.as_bytes()).map_err(|e| format!("{path}: {e}")))
+        .map_err(CommandError::from)
 }
 
 /// Exports `folder` of a vault as a static website into `out`; the answer is the page count.
@@ -102,7 +103,7 @@ pub(crate) fn export_site(
     folder: String,
     out: String,
     exclude: Vec<String>,
-) -> Result<usize, String> {
+) -> Result<usize, CommandError> {
     let folder = dunce::canonicalize(&folder).map_err(|e| format!("{folder}: {e}"))?;
     let summary = site::export_site(&site::SiteOptions {
         root: vault::find_vault_root(&folder),

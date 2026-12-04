@@ -6,6 +6,7 @@ import { joinPath } from "../../core/markdown/paths";
 import { SettingsService } from "../../core/settings/settings.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** The vault health tab: the problems of the vault, each entry opens the note. */
 @Component({
@@ -45,7 +46,7 @@ export class HealthComponent {
       // The health tab stays: the note opens in a tab of its own.
       await this.tabs.openInNewTab(joinPath(root, rel), { line });
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 }

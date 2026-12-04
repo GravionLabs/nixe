@@ -42,6 +42,20 @@ describe("commandErrorMessage", () => {
     );
   });
 
+  it("has its own message for the file errors", () => {
+    const codes = [
+      "not-found",
+      "no-permission",
+      "outside-vault",
+      "invalid-name",
+      "read-failed",
+      "write-failed",
+    ] as const;
+    const messages = codes.map((code) => commandErrorMessage(error(code, {}, "raw")));
+    expect(new Set(messages).size).toBe(codes.length);
+    for (const message of messages) expect(message).not.toBe("raw");
+  });
+
   it("shows the raw text of an unknown error", () => {
     expect(commandErrorMessage(error("unknown", {}, "fatal: oops"))).toBe("fatal: oops");
   });

@@ -12,6 +12,7 @@ import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { SettingsService } from "../settings/settings.service";
 import { WorkspaceService } from "../workspace/workspace.service";
+import { commandErrorMessage } from "../i18n/command-error";
 
 /** Key of one match in the exclusion set. */
 export const matchKey = (path: string, index: number): string => `${path}\u0000${index}`;
@@ -122,7 +123,7 @@ export class ReplaceService {
     } catch (err) {
       if (request !== this.request) return;
       this.notes.set([]);
-      this.error.set(String(err));
+      this.error.set(commandErrorMessage(err));
     }
   }
 

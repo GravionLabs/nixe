@@ -28,12 +28,19 @@ pub enum ErrorCode {
     TargetMissing,
     AlreadyExists,
     TokenEmpty,
+    NotFound,
+    NoPermission,
+    OutsideVault,
+    InvalidName,
+    ReadFailed,
+    WriteFailed,
     Unknown,
 }
 
 impl ErrorCode {
     /// Every code, for the tests.
-    pub const ALL: [ErrorCode; 15] = [
+    #[cfg(test)]
+    pub const ALL: [ErrorCode; 21] = [
         ErrorCode::NoVault,
         ErrorCode::NotARepository,
         ErrorCode::NoRemote,
@@ -48,6 +55,12 @@ impl ErrorCode {
         ErrorCode::TargetMissing,
         ErrorCode::AlreadyExists,
         ErrorCode::TokenEmpty,
+        ErrorCode::NotFound,
+        ErrorCode::NoPermission,
+        ErrorCode::OutsideVault,
+        ErrorCode::InvalidName,
+        ErrorCode::ReadFailed,
+        ErrorCode::WriteFailed,
         ErrorCode::Unknown,
     ];
 
@@ -68,6 +81,12 @@ impl ErrorCode {
             ErrorCode::TargetMissing => "target-missing",
             ErrorCode::AlreadyExists => "already-exists",
             ErrorCode::TokenEmpty => "token-empty",
+            ErrorCode::NotFound => "not-found",
+            ErrorCode::NoPermission => "no-permission",
+            ErrorCode::OutsideVault => "outside-vault",
+            ErrorCode::InvalidName => "invalid-name",
+            ErrorCode::ReadFailed => "read-failed",
+            ErrorCode::WriteFailed => "write-failed",
             ErrorCode::Unknown => "unknown",
         }
     }
@@ -101,6 +120,50 @@ impl CommandError {
         self
     }
 
+    /// The errors of the file, vault and export commands (#334), by the sentences of `fileops`,
+    /// `write`, `attachments` and the `std::io` messages.
+    fn classify_file(lower: &str) -> Option<ErrorCode> {
+        let has = |words: &[&str]| words.iter().any(|w| lower.contains(w));
+        Some(if has(&["outside the vault", "not a path of the vault"]) {
+            ErrorCode::OutsideVault
+        } else if has(&["permission denied", "os error 13", "not allowed to write"]) {
+            ErrorCode::NoPermission
+        } else if has(&[
+            "no such file",
+            "os error 2)",
+            "cannot find the file",
+            "cannot find the path",
+        ]) {
+            ErrorCode::NotFound
+        } else if has(&[
+            "not a file name",
+            "not a file path",
+            "not a note file",
+            "invalid note name",
+            "not a path in the vault",
+        ]) {
+            ErrorCode::InvalidName
+        } else if has(&[
+            "(os error",
+            "not a regular file",
+            "note too large",
+            "too large",
+        ]) {
+            ErrorCode::WriteFailed
+        } else {
+            return None;
+        })
+    }
+
+    /// `classify` for a command that reads: an I/O error that is no other code is `read-failed`.
+    pub fn read(raw: impl Into<String>) -> Self {
+        let mut e = Self::classify(&raw.into());
+        if e.code == ErrorCode::WriteFailed {
+            e.code = ErrorCode::ReadFailed;
+        }
+        e
+    }
+
     /// Recognises the English text of the core; `unknown` keeps it as `detail`.
     pub fn classify(raw: &str) -> Self {
         let text = raw.trim();
@@ -127,6 +190,12 @@ impl CommandError {
         }
         if let Some(path) = text.strip_suffix(" already exists") {
             return Self::new(ErrorCode::AlreadyExists, raw).with("path", path);
+        }
+        if let Some(path) = text.strip_prefix("already exists:") {
+            return Self::new(ErrorCode::AlreadyExists, raw).with("path", path.trim());
+        }
+        if let Some(code) = Self::classify_file(&lower) {
+            return Self::new(code, raw);
         }
         if lower.starts_with("only https urls") {
             return Self::new(ErrorCode::InvalidUrl, raw);
@@ -224,6 +293,40 @@ mod tests {
         let e = CommandError::classify("auth-failed:github.com");
         assert_eq!(e.code, ErrorCode::AuthFailed);
         assert_eq!(e.params["host"], "github.com");
+    }
+
+    #[test]
+    fn file_errors() {
+        let c = code_of;
+        assert_eq!(c("outside the vault: /x/a.md"), ErrorCode::OutsideVault);
+        assert_eq!(
+            c("a.md: Permission denied (os error 13)"),
+            ErrorCode::NoPermission
+        );
+        assert_eq!(c("not allowed to write: /x/a.txt"), ErrorCode::NoPermission);
+        assert_eq!(c("/x/a.md: no such file or folder"), ErrorCode::NotFound);
+        assert_eq!(
+            c("a.md: No such file or directory (os error 2)"),
+            ErrorCode::NotFound
+        );
+        assert_eq!(c("already exists: /x/a.md"), ErrorCode::AlreadyExists);
+        assert_eq!(c("not a file name: a/b"), ErrorCode::InvalidName);
+        assert_eq!(c("invalid note name: a/b"), ErrorCode::InvalidName);
+        assert_eq!(
+            c("a.md: Is a directory (os error 21)"),
+            ErrorCode::WriteFailed
+        );
+        assert_eq!(
+            CommandError::read("a.md: Is a directory (os error 21)").code,
+            ErrorCode::ReadFailed
+        );
+        assert_eq!(c("something odd"), ErrorCode::Unknown);
+    }
+
+    #[test]
+    fn already_exists_prefix_carries_the_path() {
+        let e = CommandError::classify("already exists: /x/a.md");
+        assert_eq!(e.params["path"], "/x/a.md");
     }
 
     #[test]

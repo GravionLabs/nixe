@@ -20,6 +20,7 @@ import {
   type ExportOptions,
 } from "./export-core";
 import { fitTimelines } from "./timeline-core";
+import { commandErrorMessage } from "../i18n/command-error";
 
 /** A note to export with what its rendering needs. */
 export interface ExportSource {
@@ -165,7 +166,7 @@ export class ExportService {
           restore();
         }
       } catch (err) {
-        error = String(err);
+        error = commandErrorMessage(err);
         failed++;
       }
       await backend.reportExportNote({

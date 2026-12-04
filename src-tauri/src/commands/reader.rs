@@ -1,5 +1,6 @@
 //! Commands of the readers: images as data URIs, EPUB and PDF books, reading positions and highlights.
 
+use crate::command_error::CommandError;
 use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Manager, State};
@@ -57,12 +58,13 @@ pub(crate) fn read_epub(
     state: State<'_, AppState>,
     path: String,
     roots: Vec<String>,
-) -> Result<tauri::ipc::Response, String> {
+) -> Result<tauri::ipc::Response, CommandError> {
     let mut allowed: Vec<PathBuf> = roots.into_iter().map(PathBuf::from).collect();
     allowed.extend(state.vault_root.lock().unwrap().clone());
     // The books that were downloaded (#491) live outside every vault.
     allowed.extend(books_dir(&app).ok());
-    epub::read_epub(&allowed, Path::new(&path)).map(tauri::ipc::Response::new)
+    (epub::read_epub(&allowed, Path::new(&path)).map(tauri::ipc::Response::new))
+        .map_err(CommandError::from)
 }
 
 /// The bytes of a `.pdf` document for the PDF tab (#831). Only a PDF in the vault or in one of
@@ -73,13 +75,14 @@ pub(crate) async fn read_pdf(
     state: State<'_, AppState>,
     path: String,
     roots: Vec<String>,
-) -> Result<tauri::ipc::Response, String> {
+) -> Result<tauri::ipc::Response, CommandError> {
     let mut allowed: Vec<PathBuf> = roots.into_iter().map(PathBuf::from).collect();
     allowed.extend(state.vault_root.lock().unwrap().clone());
-    tauri::async_runtime::spawn_blocking(move || pdf::read_pdf(&allowed, Path::new(&path)))
+    (tauri::async_runtime::spawn_blocking(move || pdf::read_pdf(&allowed, Path::new(&path)))
         .await
         .map_err(|e| e.to_string())?
-        .map(tauri::ipc::Response::new)
+        .map(tauri::ipc::Response::new))
+    .map_err(CommandError::from)
 }
 
 /// `books/` of the app data directory: the downloaded EPUB books, never inside a vault (#491).
@@ -93,13 +96,12 @@ pub(crate) fn books_dir(app: &AppHandle) -> Result<PathBuf, String> {
 /// Downloads the EPUB book at an `https` URL into `books/` of the app data directory and returns
 /// its path; a book downloaded before is reused (#491).
 #[tauri::command]
-pub(crate) async fn download_epub(app: AppHandle, url: String) -> Result<String, String> {
+pub(crate) async fn download_epub(app: AppHandle, url: String) -> Result<String, CommandError> {
     let dir = books_dir(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::command_error::blocking(move || {
         epub::download_epub(&dir, &url, epub::MAX_BYTES).map(|p| p.to_string_lossy().into_owned())
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 /// The saved reading position (JSON text) of an EPUB book in the open vault (#489); `None` when
@@ -115,8 +117,9 @@ pub(crate) fn write_epub_position(
     state: State<'_, AppState>,
     key: String,
     content: String,
-) -> Result<(), String> {
-    reading::write_position(&vault_root_of(&state)?, reading::Kind::Epub, &key, &content)
+) -> Result<(), CommandError> {
+    (reading::write_position(&vault_root_of(&state)?, reading::Kind::Epub, &key, &content))
+        .map_err(CommandError::from)
 }
 
 /// The saved reading position (JSON text) of a PDF in the open vault (#838); `None` when there is
@@ -132,8 +135,9 @@ pub(crate) fn write_pdf_position(
     state: State<'_, AppState>,
     key: String,
     content: String,
-) -> Result<(), String> {
-    reading::write_position(&vault_root_of(&state)?, reading::Kind::Pdf, &key, &content)
+) -> Result<(), CommandError> {
+    (reading::write_position(&vault_root_of(&state)?, reading::Kind::Pdf, &key, &content))
+        .map_err(CommandError::from)
 }
 
 /// Adds a highlight of a book, a saved link or a PDF to `.nixe/highlights/` of the open vault (#822)
@@ -142,8 +146,8 @@ pub(crate) fn write_pdf_position(
 pub(crate) fn highlight_add(
     state: State<'_, AppState>,
     highlight: highlights::NewHighlight,
-) -> Result<highlights::Highlight, String> {
-    highlights::add(&vault_root_of(&state)?, highlight)
+) -> Result<highlights::Highlight, CommandError> {
+    (highlights::add(&vault_root_of(&state)?, highlight)).map_err(CommandError::from)
 }
 
 /// The highlights of the source `root`/`path`, oldest first; with `url` also the link highlights
@@ -165,8 +169,8 @@ pub(crate) fn highlight_list(
 pub(crate) fn highlight_get(
     state: State<'_, AppState>,
     id: String,
-) -> Result<Option<highlights::Highlight>, String> {
-    highlights::get(&vault_root_of(&state)?, &id)
+) -> Result<Option<highlights::Highlight>, CommandError> {
+    (highlights::get(&vault_root_of(&state)?, &id)).map_err(CommandError::from)
 }
 
 /// Replaces the comment of the highlight `id` and returns the highlight.
@@ -175,14 +179,14 @@ pub(crate) fn highlight_set_comment(
     state: State<'_, AppState>,
     id: String,
     comment: String,
-) -> Result<highlights::Highlight, String> {
-    highlights::set_comment(&vault_root_of(&state)?, &id, &comment)
+) -> Result<highlights::Highlight, CommandError> {
+    (highlights::set_comment(&vault_root_of(&state)?, &id, &comment)).map_err(CommandError::from)
 }
 
 /// Deletes the file of the highlight `id`.
 #[tauri::command]
-pub(crate) fn highlight_remove(state: State<'_, AppState>, id: String) -> Result<(), String> {
-    highlights::remove(&vault_root_of(&state)?, &id)
+pub(crate) fn highlight_remove(state: State<'_, AppState>, id: String) -> Result<(), CommandError> {
+    (highlights::remove(&vault_root_of(&state)?, &id)).map_err(CommandError::from)
 }
 
 #[cfg(test)]

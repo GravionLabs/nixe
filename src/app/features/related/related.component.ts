@@ -7,6 +7,7 @@ import { joinPath } from "../../core/markdown/paths";
 import { LinkPreviewService } from "../../core/preview/link-preview.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** Right-hand panel, tab Related: the notes closest to the open note and why. */
 @Component({
@@ -39,7 +40,7 @@ export class RelatedComponent {
       else if (event?.type === "dblclick") await this.tabs.openPinned(joinPath(root, note.path));
       else await this.tabs.openPreview(joinPath(root, note.path));
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 

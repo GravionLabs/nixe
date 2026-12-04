@@ -2,6 +2,7 @@ import { Component, inject, linkedSignal, output } from "@angular/core";
 import { HxButton, HxDialog, HxFieldset, HxRadio } from "@gravionlabs/helix-ui";
 
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** Offers the `$Variable` form of a folder added to the workspace, shown with its resolved path. */
 @Component({
@@ -28,7 +29,7 @@ export class RootChoiceComponent {
     try {
       await this.workspaces.chooseRootForm(template);
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 }
