@@ -4,11 +4,15 @@ import { describe, expect, it } from "vitest";
 
 const locale = resolve(__dirname, "../../../locale");
 
-function ids(file: string): string[] {
+function messages(file: string): Record<string, string> {
   const json = JSON.parse(readFileSync(resolve(locale, file), "utf8")) as {
     translations: Record<string, string>;
   };
-  return Object.keys(json.translations);
+  return json.translations;
+}
+
+function ids(file: string): string[] {
+  return Object.keys(messages(file));
 }
 
 /** `area.name`, `area.sub.name`: dot-separated segments in camelCase, no `-`, `_`, `|` or space. */
@@ -24,5 +28,10 @@ describe("message ids", () => {
   it("of the German translation exist in the source messages", () => {
     const source = new Set(ids("messages.json"));
     expect(ids("messages.de.json").filter((id) => !source.has(id))).toEqual([]);
+  });
+
+  it("of the source messages have no whitespace at the start or the end (pnpm i18n:extract trims it)", () => {
+    const padded = Object.entries(messages("messages.json")).filter(([, t]) => t !== t.trim());
+    expect(padded.map(([id]) => id)).toEqual([]);
   });
 });

@@ -15,7 +15,7 @@
     "lint:fix": "oxlint --fix --ignore-pattern \"src/testing/lint-probe/**\" --ignore-pattern \"e2e/lint/*.probe.ts\" && eslint --fix \"src/**/*.html\" && stylelint --fix \"src/**/*.css\" --ignore-pattern \"src/testing/lint-probe/**\"",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "i18n:extract": "ng extract-i18n",
+    "i18n:extract": "ng extract-i18n && node scripts/i18n-trim.mjs && oxfmt src/locale/messages.json",
     "start:demo": "ng serve --configuration demo",
     "e2e": "playwright test",
     "screenshots": "node scripts/screenshots.mjs",
