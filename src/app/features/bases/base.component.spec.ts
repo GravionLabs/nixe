@@ -623,6 +623,20 @@ describe("BaseComponent in a note", () => {
   }
   const choice = () => signal<BaseChoice>({ view: null, sort: null });
 
+  it("shows no hint for a base in a note, though its view lists only the file name", async () => {
+    fakeBackend(async () => onlyFileName());
+    const { fixture, el } = renderBlock(
+      { source: "views:\n  - type: table\n", note: "/vault/Home.md", choice: choice() },
+      ["Home.md"],
+    );
+    for (let i = 0; i < 3; i++) {
+      fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+    expect(invokeMock).toHaveBeenCalledWith("base_query", expect.anything());
+    expect(el.querySelector(".hint")).toBeNull();
+  });
+
   it("offers Edit base on an embed, which opens its file in the YAML mode", async () => {
     fakeBackend(async () => table("Dune"));
     const { fixture, tabs, el } = renderBlock(
@@ -1241,5 +1255,61 @@ Body
     // The result is the stored state again.
     expect(view.cell(1).textContent!.trim()).toBe("Old");
     vi.restoreAllMocks();
+  });
+});
+
+/** A view that lists only the file name: it has no `order` of its own. */
+const onlyFileName = (): BaseResult => ({
+  view: "All",
+  columns: [{ id: "file.name", label: "file.name" }],
+  rows: [
+    {
+      path: "Dune.md",
+      note: true,
+      cover: null,
+      cells: [{ type: "text", value: "Dune" }],
+    },
+  ],
+  grouping: null,
+  cards: null,
+  unsupported: [],
+});
+
+describe("BaseComponent hint", () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+  });
+  afterEach(() => {
+    TestBed.resetTestingModule();
+  });
+
+  it("hints how to extend a base whose view lists only the file name, with Edit base", async () => {
+    fakeBackend(async () => onlyFileName());
+    const serve = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (command, args) =>
+      command === "is_utf8_file" ? true : serve(command, args),
+    );
+    const view = render();
+    await view.settle();
+
+    const hint = view.el.querySelector<HTMLElement>(".hint");
+    expect(hint?.textContent).toContain("YAML");
+    const button = hint!.querySelector<HTMLButtonElement>("button")!;
+    expect(button.textContent!.trim()).toBe("Edit base");
+
+    // The button opens the YAML editor of the tab; the hint is not shown while it is edited.
+    button.click();
+    await view.settle();
+    expect(view.el.querySelector("app-base-source")).not.toBeNull();
+    expect(view.el.querySelector(".hint")).toBeNull();
+  });
+
+  it("hides the hint once the view has columns of its own", async () => {
+    fakeBackend(async () => table("Dune"));
+    const view = render();
+    await view.settle();
+
+    expect(view.cells()[0]![0]).toBe("Dune");
+    expect(view.el.querySelector(".hint")).toBeNull();
   });
 });
