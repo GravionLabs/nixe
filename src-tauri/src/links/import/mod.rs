@@ -12,7 +12,7 @@ use chrono::{DateTime, FixedOffset};
 
 use super::fetch::Fetcher;
 use super::note;
-use super::{clip_with, ClipError, ClipRequest, DEFAULT_FOLDER};
+use super::{clip_with, ClipError, ClipRequest, Export, KnownUrls, Source, DEFAULT_FOLDER};
 use crate::capture::decode_entities;
 use crate::vault::config::Config;
 
@@ -75,7 +75,8 @@ pub fn parse(text: &str) -> Result<Vec<Entry>, String> {
 /// Saves every entry as a link note. Without `fetch` nothing is downloaded: the title comes from
 /// the export. With it each page goes through `clip`; a page that cannot be fetched is saved
 /// from the export and reported in `warnings`. `folder` (vault-relative) replaces the links
-/// folder; bookmark folders become subfolders of it.
+/// folder; bookmark folders become subfolders of it. The link notes of the vault are read from
+/// the index once per run ([`KnownUrls`]); each new note joins them.
 pub fn import(
     root: &Path,
     app_data: &Path,
@@ -89,40 +90,39 @@ pub fn import(
         .map(str::to_string)
         .or_else(|| Config::load(root).links_folder())
         .unwrap_or_else(|| DEFAULT_FOLDER.to_string());
+    let mut known = KnownUrls::load(root, app_data);
     let mut summary = Summary::default();
     for entry in entries {
         let dir = std::iter::once(base.trim_matches('/').to_string())
             .chain(entry.folders.iter().filter_map(|f| segment(f)))
             .collect::<Vec<_>>()
             .join("/");
-        let request = |offline: bool| ClipRequest {
+        let export = Export {
+            title: entry.title.clone(),
+            description: entry.description.clone(),
+        };
+        let request = ClipRequest {
             url: entry.url.clone(),
-            html: None,
-            title: if offline || !fetch {
-                entry.title.clone()
+            source: if fetch {
+                Source::Fetch(Some(export))
             } else {
-                None
+                Source::Export(export)
             },
+            title: None,
             tags: entry.tags.clone(),
-            folder: Some(dir.clone()),
+            folder: Some(dir),
             saved: entry.saved.clone(),
             status: entry.read.then(|| "read".to_string()),
-            offline,
-            description: entry.description.clone(),
-            own_description: None,
+            description: None,
             note: entry.note.clone(),
         };
-        let mut result = clip_with(root, app_data, request(!fetch), now, fetcher);
-        if fetch {
-            if let Err(ClipError::Fetch(why)) = &result {
-                summary
-                    .warnings
-                    .push(format!("{}: {why}; saved from the export", entry.url));
-                result = clip_with(root, app_data, request(true), now, fetcher);
-            }
-        }
-        match result {
+        match clip_with(root, &mut known, request, now, fetcher, None) {
             Ok(r) => {
+                if let Some(why) = &r.fetch_error {
+                    summary
+                        .warnings
+                        .push(format!("{}: {why}; saved from the export", entry.url));
+                }
                 if r.created {
                     summary.created += 1;
                 } else {
@@ -289,7 +289,7 @@ mod tests {
             .unwrap()
     }
 
-    fn no_network(url: &str) -> Result<Page, ClipError> {
+    fn no_network(url: &str) -> Result<Page, String> {
         panic!("fetched {url}")
     }
 
@@ -413,7 +413,7 @@ mod tests {
                     content_type: Some("text/html".into()),
                 })
             } else {
-                Err(ClipError::Fetch(format!("{url}: 404")))
+                Err(format!("{url}: 404"))
             }
         };
         let s = import(&root, &data, &entries, None, true, &now(), &fetcher);
@@ -426,6 +426,18 @@ mod tests {
         let fallback = std::fs::read_to_string(root.join("Links/Old two.md")).unwrap();
         assert!(fallback.contains("status: read\n"));
         assert!(!fallback.contains("## Archive"));
+    }
+
+    #[test]
+    fn an_import_of_three_entries_opens_the_index_once() {
+        let root = tmp("once");
+        let data = root.with_extension("data");
+        let entries = parse(&fixture("pocket.csv")).unwrap();
+        assert_eq!(entries.len(), 3);
+        crate::index::OPENS.with(|n| n.set(0));
+        let s = import(&root, &data, &entries, None, false, &now(), &no_network);
+        assert_eq!(s.created, 3, "{s:?}");
+        assert_eq!(crate::index::OPENS.with(|n| n.get()), 1);
     }
 
     #[test]

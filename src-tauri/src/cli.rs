@@ -414,14 +414,15 @@ fn clip(
         app_data,
         links::ClipRequest {
             url: url.clone(),
-            html,
+            source: html.map_or_else(links::Source::default, links::Source::Given),
             title: p.title.clone(),
             tags: p.tags.clone(),
             folder: p.folder.clone(),
             ..links::ClipRequest::default()
         },
+        &fetch::fetch,
     )
-    .map_err(|e| CliError::Failed(e.to_string()))?;
+    .map_err(CliError::Failed)?;
     for warning in &result.warnings {
         eprintln!("nixe: warning: {warning}");
     }

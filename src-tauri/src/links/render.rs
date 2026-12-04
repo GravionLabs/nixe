@@ -1,6 +1,6 @@
 //! The optional screenshot and PDF of a link note (#506): with `screenshot` or `pdf` in
 //! `links.archive` the desktop app loads the page in a hidden webview and stores a PNG and/or a
-//! PDF next to the HTML archive. The CLI has no webview and skips both (see `clip_rendered`).
+//! PDF next to the HTML archive. The CLI has no webview and skips both (see `links::archive_page`).
 //!
 //! The webview follows the security rule of the web tab (#461): its label matches no capability
 //! file, so the page has no IPC, and it has its own data store (a private session), so it shares
@@ -168,7 +168,7 @@ fn link_request(
         url: url.trim().to_string(),
         tags,
         folder,
-        own_description: description
+        description: description
             .map(|d| d.split_whitespace().collect::<Vec<_>>().join(" "))
             .filter(|d| !d.is_empty()),
         ..super::ClipRequest::default()
@@ -294,15 +294,15 @@ mod tests {
     use crate::links::{ClipError, ClipRequest, LinkSaved};
     use crate::test_dir::TestDir;
 
-    fn page(_: &str) -> Result<Page, ClipError> {
+    fn page(_: &str) -> Result<Page, String> {
         Ok(Page {
             bytes: br#"<html><head><title>Page title</title><meta name="description" content="Of the page"></head><body><p>Hello there, this is a page with some text.</p></body></html>"#.to_vec(),
             content_type: Some("text/html".into()),
         })
     }
 
-    fn down(_: &str) -> Result<Page, ClipError> {
-        Err(ClipError::Fetch("network unreachable".into()))
+    fn down(_: &str) -> Result<Page, String> {
+        Err("network unreachable".into())
     }
 
     fn save(

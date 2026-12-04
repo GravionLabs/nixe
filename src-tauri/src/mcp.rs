@@ -500,14 +500,13 @@ impl VaultServer {
             &self.app_data,
             ClipRequest {
                 url: a.url,
-                html: None,
                 title: a.title,
                 tags: a.tags.unwrap_or_default(),
                 folder,
                 ..ClipRequest::default()
             },
-        )
-        .map_err(|e| e.to_string())?;
+            &links::fetch::fetch,
+        )?;
         let path = result
             .path
             .strip_prefix(&canonical)

@@ -241,7 +241,6 @@ pub fn capture_apply(app: AppHandle) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::links::fetch::Page;
-    use crate::links::ClipError;
     use crate::test_dir::TestDir;
     use chrono::TimeZone;
 
@@ -256,15 +255,15 @@ mod tests {
         TestDir::nested(&format!("nixe-capl-{name}-"), "vault")
     }
 
-    fn page(_: &str) -> Result<Page, ClipError> {
+    fn page(_: &str) -> Result<Page, String> {
         Ok(Page {
             bytes: b"<html><head><title>Example Domain</title></head><body><p>Hello there, this is a page.</p></body></html>".to_vec(),
             content_type: Some("text/html".into()),
         })
     }
 
-    fn down(_: &str) -> Result<Page, ClipError> {
-        Err(ClipError::Fetch("connection refused".into()))
+    fn down(_: &str) -> Result<Page, String> {
+        Err("connection refused".into())
     }
 
     #[test]
