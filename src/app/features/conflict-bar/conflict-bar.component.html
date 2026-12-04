@@ -2,14 +2,14 @@
   <div class="bar" role="alert">
     <span class="text">
       @if (conflict.isCopy()) {
-        <ng-container i18n="@@conflict.bar.isCopy|Notice of the bar above a conflict copy of a note"
+        <ng-container i18n="Notice of the bar above a conflict copy of a note@@conflict.bar.isCopy"
           >This is your version from the sync conflict.</ng-container
         >
       } @else {
         <ng-container
           i18n="
-            @@conflict.bar.twoDevices|Notice of the bar above a note with a sync conflict; a link to
-            the saved copy follows"
+            Notice of the bar above a note with a sync conflict; a link to the saved copy
+            follows@@conflict.bar.twoDevices"
           >This note changed on two devices. Your version is saved as</ng-container
         >
       }
@@ -21,7 +21,7 @@
       severity="secondary"
       size="small"
       type="button"
-      i18n="@@conflict.bar.merge|Button: open the dialog that merges the two versions"
+      i18n="Button: open the dialog that merges the two versions@@conflict.bar.merge"
       (click)="merge()"
     >
       Merge
@@ -32,7 +32,7 @@
       severity="secondary"
       size="small"
       type="button"
-      i18n="@@conflict.bar.keepThis|Button: keep this note and drop the other version"
+      i18n="Button: keep this note and drop the other version@@conflict.bar.keepThis"
       (click)="keep('this')"
     >
       Keep this one
@@ -43,7 +43,7 @@
       severity="secondary"
       size="small"
       type="button"
-      i18n="@@conflict.bar.keepOther|Button: keep the other version and drop this note"
+      i18n="Button: keep the other version and drop this note@@conflict.bar.keepOther"
       (click)="keep('other')"
     >
       Keep the other

@@ -7,9 +7,9 @@
       size="small"
       class="find-input"
       placeholder="Find"
-      i18n-placeholder="@@viewer.find.placeholder|Placeholder of the find field in the note"
+      i18n-placeholder="Placeholder of the find field in the note@@viewer.find.placeholder"
       aria-label="Find in note"
-      i18n-aria-label="@@viewer.find.aria|Label of the find field in the note"
+      i18n-aria-label="Label of the find field in the note@@viewer.find.aria"
       [value]="findQuery()"
       (input)="setFindQuery($any($event.target).value)"
     />
@@ -22,9 +22,9 @@
       size="small"
       iconOnly
       hx-tooltip="Previous match"
-      i18n-hx-tooltip="@@viewer.find.previous|Tooltip of the button to the previous match"
+      i18n-hx-tooltip="Tooltip of the button to the previous match@@viewer.find.previous"
       aria-label="Previous match"
-      i18n-aria-label="@@viewer.find.previous.aria|Label of the button to the previous match"
+      i18n-aria-label="Label of the button to the previous match@@viewer.find.previous.aria"
       (click)="findStep(-1)"
     >
       <span aria-hidden="true">↑</span>
@@ -37,9 +37,9 @@
       size="small"
       iconOnly
       hx-tooltip="Next match"
-      i18n-hx-tooltip="@@viewer.find.next|Tooltip of the button to the next match"
+      i18n-hx-tooltip="Tooltip of the button to the next match@@viewer.find.next"
       aria-label="Next match"
-      i18n-aria-label="@@viewer.find.next.aria|Label of the button to the next match"
+      i18n-aria-label="Label of the button to the next match@@viewer.find.next.aria"
       (click)="findStep(1)"
     >
       <span aria-hidden="true">↓</span>
@@ -53,9 +53,9 @@
       size="small"
       iconOnly
       hx-tooltip="Match case"
-      i18n-hx-tooltip="@@viewer.find.case|Tooltip of the match case toggle"
+      i18n-hx-tooltip="Tooltip of the match case toggle@@viewer.find.case"
       aria-label="Match case"
-      i18n-aria-label="@@viewer.find.case.aria|Label of the match case toggle"
+      i18n-aria-label="Label of the match case toggle@@viewer.find.case.aria"
       [attr.aria-pressed]="findCase()"
       (click)="toggleFindOption('case')"
     >
@@ -70,9 +70,9 @@
       size="small"
       iconOnly
       hx-tooltip="Regular expression"
-      i18n-hx-tooltip="@@viewer.find.regex|Tooltip of the regular expression toggle"
+      i18n-hx-tooltip="Tooltip of the regular expression toggle@@viewer.find.regex"
       aria-label="Regular expression"
-      i18n-aria-label="@@viewer.find.regex.aria|Label of the regular expression toggle"
+      i18n-aria-label="Label of the regular expression toggle@@viewer.find.regex.aria"
       [attr.aria-pressed]="findRegex()"
       (click)="toggleFindOption('regex')"
     >
@@ -86,9 +86,9 @@
       size="small"
       iconOnly
       hx-tooltip="Close"
-      i18n-hx-tooltip="@@viewer.find.close|Tooltip of the button that closes the find bar"
+      i18n-hx-tooltip="Tooltip of the button that closes the find bar@@viewer.find.close"
       aria-label="Close find bar"
-      i18n-aria-label="@@viewer.find.close.aria|Label of the button that closes the find bar"
+      i18n-aria-label="Label of the button that closes the find bar@@viewer.find.close.aria"
       (click)="closeFind()"
     >
       <span aria-hidden="true">✕</span>
@@ -132,10 +132,10 @@
         size="small"
         iconOnly
         hx-tooltip="Zoom out"
-        i18n-hx-tooltip="@@viewer.dialog.zoomOut|Tooltip of the zoom out button of the image dialog"
+        i18n-hx-tooltip="Tooltip of the zoom out button of the image dialog@@viewer.dialog.zoomOut"
         aria-label="Zoom out"
         i18n-aria-label="
-          @@viewer.dialog.zoomOut.aria|Label of the zoom out button of the image dialog"
+          Label of the zoom out button of the image dialog@@viewer.dialog.zoomOut.aria"
         (click)="dialogZoomOut()"
       >
         <svg viewBox="0 0 24 24">
@@ -152,7 +152,7 @@
         size="small"
         hx-tooltip="Reset zoom"
         i18n-hx-tooltip="
-          @@viewer.dialog.zoomReset|Tooltip of the button that resets the zoom of the image dialog"
+          Tooltip of the button that resets the zoom of the image dialog@@viewer.dialog.zoomReset"
         (click)="resetDialogZoom()"
       >
         {{ dialogZoomPercent() }}%
@@ -165,10 +165,9 @@
         size="small"
         iconOnly
         hx-tooltip="Zoom in"
-        i18n-hx-tooltip="@@viewer.dialog.zoomIn|Tooltip of the zoom in button of the image dialog"
+        i18n-hx-tooltip="Tooltip of the zoom in button of the image dialog@@viewer.dialog.zoomIn"
         aria-label="Zoom in"
-        i18n-aria-label="
-          @@viewer.dialog.zoomIn.aria|Label of the zoom in button of the image dialog"
+        i18n-aria-label="Label of the zoom in button of the image dialog@@viewer.dialog.zoomIn.aria"
         (click)="dialogZoomIn()"
       >
         <svg viewBox="0 0 24 24">
@@ -184,7 +183,7 @@
           severity="secondary"
           size="small"
           (click)="openDialogFile(file)"
-          i18n="@@viewer.dialog.openDefault|Button that opens the image in the default app"
+          i18n="Button that opens the image in the default app@@viewer.dialog.openDefault"
         >
           Open with default app
         </button>
@@ -209,9 +208,9 @@
       size="small"
       iconOnly
       hx-tooltip="Close"
-      i18n-hx-tooltip="@@viewer.dialog.close|Tooltip of the button that closes the image dialog"
+      i18n-hx-tooltip="Tooltip of the button that closes the image dialog@@viewer.dialog.close"
       aria-label="Close"
-      i18n-aria-label="@@viewer.dialog.close.aria|Label of the button that closes the image dialog"
+      i18n-aria-label="Label of the button that closes the image dialog@@viewer.dialog.close.aria"
       (click)="closeDiagram()"
     >
       <span aria-hidden="true">✕</span>
@@ -233,13 +232,13 @@
   #imageMenu
   popup
   ariaLabel="Image"
-  i18n-ariaLabel="@@viewer.image.menu.aria|Label of the context menu of an image"
+  i18n-ariaLabel="Label of the context menu of an image@@viewer.image.menu.aria"
   [model]="imageMenuItems"
 />
 <hx-menu
   #highlightMenu
   popup
   ariaLabel="Highlights"
-  i18n-ariaLabel="@@viewer.highlight.menu.aria|Label of the context menu of highlights"
+  i18n-ariaLabel="Label of the context menu of highlights@@viewer.highlight.menu.aria"
   [model]="highlightMenuItems()"
 />

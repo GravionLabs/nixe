@@ -1,5 +1,5 @@
 <header>
-  <span i18n="@@search.title|Heading of the search panel">Search</span>
+  <span i18n="Heading of the search panel@@search.title">Search</span>
   <span class="actions">
     <button
       hx-button
@@ -13,9 +13,9 @@
       [attr.aria-pressed]="replace.enabled()"
       (click)="replace.toggle()"
       title="Replace in the vault"
-      i18n-title="@@search.replace.toggle|Tooltip of the button that shows the replace form"
+      i18n-title="Tooltip of the button that shows the replace form@@search.replace.toggle"
       aria-label="Replace in the vault"
-      i18n-aria-label="@@search.replace.toggle.aria|Label of the button that shows the replace form"
+      i18n-aria-label="Label of the button that shows the replace form@@search.replace.toggle.aria"
     >
       ⇄
     </button>
@@ -31,10 +31,10 @@
       [attr.aria-pressed]="helpOpen()"
       (click)="helpOpen.set(!helpOpen())"
       title="Search operators"
-      i18n-title="@@search.operators.toggle|Tooltip of the button that shows the search operators"
+      i18n-title="Tooltip of the button that shows the search operators@@search.operators.toggle"
       aria-label="Search operators"
       i18n-aria-label="
-        @@search.operators.toggle.aria|Label of the button that shows the search operators"
+        Label of the button that shows the search operators@@search.operators.toggle.aria"
     >
       ?
     </button>
@@ -49,9 +49,9 @@
       [disabled]="!search.query().trim()"
       (click)="bookmarkSearch()"
       title="Bookmark this search"
-      i18n-title="@@search.bookmark|Tooltip of the button that bookmarks the search"
+      i18n-title="Tooltip of the button that bookmarks the search@@search.bookmark"
       aria-label="Bookmark this search"
-      i18n-aria-label="@@search.bookmark.aria|Label of the button that bookmarks the search"
+      i18n-aria-label="Label of the button that bookmarks the search@@search.bookmark.aria"
     >
       ☆
     </button>
@@ -66,9 +66,9 @@
   type="search"
   placeholder='Search… tag:#name path:folder/ "phrase"'
   i18n-placeholder="
-    @@search.input.placeholder|Placeholder of the search field; keep the operators tag: and path:"
+    Placeholder of the search field; keep the operators tag: and path:@@search.input.placeholder"
   aria-label="Search the vault"
-  i18n-aria-label="@@search.input.aria|Label of the search field"
+  i18n-aria-label="Label of the search field@@search.input.aria"
   [value]="search.query()"
   (input)="onInput($event)"
 />
@@ -77,7 +77,7 @@
   <hx-list
     class="operators"
     aria-label="Operators"
-    i18n-aria-label="@@search.operators.list.aria|Label of the list of search operators"
+    i18n-aria-label="Label of the list of search operators@@search.operators.list.aria"
   >
     @for (op of operators(); track op.insert) {
       <button hx-list-row type="button" class="operator" (click)="insertOperator(op.insert)">
@@ -95,9 +95,9 @@
       class="replacement"
       type="text"
       placeholder="Replace with…"
-      i18n-placeholder="@@search.replace.placeholder|Placeholder of the replacement field"
+      i18n-placeholder="Placeholder of the replacement field@@search.replace.placeholder"
       aria-label="Replace with"
-      i18n-aria-label="@@search.replace.input.aria|Label of the replacement field"
+      i18n-aria-label="Label of the replacement field@@search.replace.input.aria"
       [value]="replace.replacement()"
       (input)="onReplacement($event)"
     />
@@ -108,7 +108,7 @@
           type="checkbox"
           [checked]="replace.regex()"
           (change)="replace.regex.set(!replace.regex())"
-        /><ng-container i18n="@@search.replace.regex|Option: the find text is a regular expression">
+        /><ng-container i18n="Option: the find text is a regular expression@@search.replace.regex">
           Regex</ng-container
         ></label
       >
@@ -118,7 +118,7 @@
           type="checkbox"
           [checked]="replace.caseSensitive()"
           (change)="replace.caseSensitive.set(!replace.caseSensitive())"
-        /><ng-container i18n="@@search.replace.matchCase|Option: match upper and lower case">
+        /><ng-container i18n="Option: match upper and lower case@@search.replace.matchCase">
           Match case</ng-container
         ></label
       >
@@ -128,7 +128,7 @@
           type="checkbox"
           [checked]="replace.wholeWord()"
           (change)="replace.wholeWord.set(!replace.wholeWord())"
-        /><ng-container i18n="@@search.replace.wholeWord|Option: match whole words only">
+        /><ng-container i18n="Option: match whole words only@@search.replace.wholeWord">
           Whole word</ng-container
         ></label
       >
@@ -143,8 +143,8 @@
     >
       <ng-container
         i18n="
-          @@search.replace.apply|Button that replaces in the vault; first number is the matches,
-          then the notes"
+          Button that replaces in the vault; first number is the matches, then the
+          notes@@search.replace.apply"
         >Replace {{ replace.totals().replacements }} in
         {replace.totals().notes, plural,
           =1 {{{ replace.totals().notes }} note}
@@ -156,11 +156,11 @@
   @if (replace.error(); as message) {
     <p class="status" role="alert">{{ message }}</p>
   } @else if (search.query().trim() && replace.notes().length === 0) {
-    <p class="status" i18n="@@search.replace.noMatches|Nothing to replace">No matches</p>
+    <p class="status" i18n="Nothing to replace@@search.replace.noMatches">No matches</p>
   }
   <ul
     aria-label="Replacements"
-    i18n-aria-label="@@search.replace.list.aria|Label of the list of replacements"
+    i18n-aria-label="Label of the list of replacements@@search.replace.list.aria"
   >
     @for (note of replace.notes(); track note.path) {
       <li class="diff-note" [class.excluded]="replace.isNoteExcluded(note.path)">
@@ -172,7 +172,7 @@
             (change)="replace.toggleNote(note.path)"
             aria-label="Replace in {{ note.path }}"
             i18n-aria-label="
-              @@search.replace.note.aria|Label of the checkbox of one note in the replace list"
+              Label of the checkbox of one note in the replace list@@search.replace.note.aria"
           />
           <span class="name">{{ note.path }}</span>
           <span class="path">{{ note.count }}</span>
@@ -187,7 +187,7 @@
               (change)="replace.toggleMatch(note.path, r.index)"
               aria-label="Replace line {{ r.line }}"
               i18n-aria-label="
-                @@search.replace.line.aria|Label of the checkbox of one match in the replace list"
+                Label of the checkbox of one match in the replace list@@search.replace.line.aria"
             />
             <span class="lines">
               <span class="line">{{ r.line }}</span>
@@ -199,7 +199,7 @@
         @if (note.count > note.replacements.length) {
           <p
             class="status"
-            i18n="@@search.replace.more|Shows how many more matches the note has than are listed"
+            i18n="Shows how many more matches the note has than are listed@@search.replace.more"
           >
             … and {{ note.count - note.replacements.length }} more in this note
           </p>
@@ -210,18 +210,18 @@
 } @else {
   @switch (search.state()) {
     @case ("loading") {
-      <p class="status" role="status" i18n="@@search.state.loading|Shown while the index is built">
+      <p class="status" role="status" i18n="Shown while the index is built@@search.state.loading">
         Indexing the vault…
       </p>
     }
     @case ("error") {
-      <p class="status" role="alert" i18n="@@search.state.error|Shown when the index failed">
+      <p class="status" role="alert" i18n="Shown when the index failed@@search.state.error">
         The vault index is not available.
       </p>
     }
     @case ("ready") {
       @if (search.hits().length === 0) {
-        <p class="status" i18n="@@search.noResults|Shown when the search finds nothing">
+        <p class="status" i18n="Shown when the search finds nothing@@search.noResults">
           No results
         </p>
       } @else {
@@ -231,7 +231,7 @@
             class="sort"
             size="small"
             ariaLabel="Sort results"
-            i18n-ariaLabel="@@search.sort.aria|Label of the sort select"
+            i18n-ariaLabel="Label of the sort select@@search.sort.aria"
             [options]="sortOptions"
             [value]="sort()"
             (valueChange)="setSort($any($event))"
@@ -253,7 +253,7 @@
         </div>
         <hx-list
           aria-label="Results"
-          i18n-aria-label="@@search.results.aria|Label of the list of results"
+          i18n-aria-label="Label of the list of results@@search.results.aria"
         >
           @for (hit of sorted(); track hitKey(hit)) {
             <div class="hit">

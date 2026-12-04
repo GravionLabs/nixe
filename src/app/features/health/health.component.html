@@ -1,11 +1,11 @@
 <header>
-  <span i18n="@@health.title|Title of the vault health tab">Vault health</span>
+  <span i18n="Title of the vault health tab@@health.title">Vault health</span>
 </header>
 
 <hx-field
   class="exclude"
   label="Excluded folders"
-  i18n-label="@@health.exclude.label|Field: folders left out of the health check"
+  i18n-label="Field: folders left out of the health check@@health.exclude.label"
 >
   <input
     hx-input
@@ -13,7 +13,7 @@
     size="small"
     fluid
     placeholder="templates, archive"
-    i18n-placeholder="@@health.exclude.placeholder|Example folder names, separated by commas"
+    i18n-placeholder="Example folder names, separated by commas@@health.exclude.placeholder"
     [value]="settings.healthExclude().join(', ')"
     (change)="onExclude($event)"
   />
@@ -21,12 +21,12 @@
 
 @switch (health.state()) {
   @case ("loading") {
-    <p class="status" role="status" i18n="@@health.loading|Shown while the vault is indexed">
+    <p class="status" role="status" i18n="Shown while the vault is indexed@@health.loading">
       Indexing the vault…
     </p>
   }
   @case ("error") {
-    <p class="status" role="alert" i18n="@@health.error|Shown when the index failed">
+    <p class="status" role="alert" i18n="Shown when the index failed@@health.error">
       The vault index is not available.
     </p>
   }
@@ -34,15 +34,15 @@
     @if (health.report(); as report) {
       <section
         aria-label="Broken links"
-        i18n-aria-label="@@health.broken.aria|Label of the section of broken links"
+        i18n-aria-label="Label of the section of broken links@@health.broken.aria"
       >
-        <h2 i18n="@@health.broken.title|Heading of the broken links; the count follows">
+        <h2 i18n="Heading of the broken links; the count follows@@health.broken.title">
           Broken links <span class="count">{{ report.brokenLinks.length }}</span>
         </h2>
         @if (report.brokenLinks.length) {
           <hx-list
             aria-label="Broken links"
-            i18n-aria-label="@@health.broken.aria|Label of the section of broken links"
+            i18n-aria-label="Label of the section of broken links@@health.broken.aria"
           >
             @for (link of report.brokenLinks; track $index) {
               <button
@@ -61,7 +61,7 @@
         } @else {
           <p
             class="status"
-            i18n="@@health.none|Shown when a section of the health check has no entries"
+            i18n="Shown when a section of the health check has no entries@@health.none"
           >
             None
           </p>
@@ -70,18 +70,17 @@
 
       <section
         aria-label="Orphan notes"
-        i18n-aria-label="@@health.orphans.aria|Label of the section of notes without links"
+        i18n-aria-label="Label of the section of notes without links@@health.orphans.aria"
       >
         <h2
-          i18n="
-            @@health.orphans.title|Heading of the notes that no note links to; the count follows"
+          i18n="Heading of the notes that no note links to; the count follows@@health.orphans.title"
         >
           Orphan notes <span class="count">{{ report.orphans.length }}</span>
         </h2>
         @if (report.orphans.length) {
           <hx-list
             aria-label="Orphan notes"
-            i18n-aria-label="@@health.orphans.aria|Label of the section of notes without links"
+            i18n-aria-label="Label of the section of notes without links@@health.orphans.aria"
           >
             @for (note of report.orphans; track note.path) {
               <button hx-list-row type="button" (click)="open(note.path)" [title]="note.path">
@@ -95,7 +94,7 @@
         } @else {
           <p
             class="status"
-            i18n="@@health.none|Shown when a section of the health check has no entries"
+            i18n="Shown when a section of the health check has no entries@@health.none"
           >
             None
           </p>
@@ -104,12 +103,12 @@
 
       <section
         aria-label="Duplicate basenames"
-        i18n-aria-label="@@health.duplicates.aria|Label of the section of file names used twice"
+        i18n-aria-label="Label of the section of file names used twice@@health.duplicates.aria"
       >
         <h2
           i18n="
-            @@health.duplicates.title|Heading of the notes with the same file name in different
-            folders; the count follows"
+            Heading of the notes with the same file name in different folders; the count
+            follows@@health.duplicates.title"
         >
           Duplicate basenames <span class="count">{{ report.duplicates.length }}</span>
         </h2>
@@ -129,7 +128,7 @@
         } @empty {
           <p
             class="status"
-            i18n="@@health.none|Shown when a section of the health check has no entries"
+            i18n="Shown when a section of the health check has no entries@@health.none"
           >
             None
           </p>
@@ -138,15 +137,15 @@
 
       <section
         aria-label="Unused attachments"
-        i18n-aria-label="@@health.unused.aria|Label of the section of attachments no note uses"
+        i18n-aria-label="Label of the section of attachments no note uses@@health.unused.aria"
       >
-        <h2 i18n="@@health.unused.title|Heading of the attachments no note uses; the count follows">
+        <h2 i18n="Heading of the attachments no note uses; the count follows@@health.unused.title">
           Unused attachments <span class="count">{{ report.unusedAttachments.length }}</span>
         </h2>
         @if (report.unusedAttachments.length) {
           <hx-list
             aria-label="Unused attachments"
-            i18n-aria-label="@@health.unused.aria|Label of the section of attachments no note uses"
+            i18n-aria-label="Label of the section of attachments no note uses@@health.unused.aria"
           >
             @for (path of report.unusedAttachments; track path) {
               <button hx-list-row type="button" (click)="open(path)" [title]="path">
@@ -159,7 +158,7 @@
         } @else {
           <p
             class="status"
-            i18n="@@health.none|Shown when a section of the health check has no entries"
+            i18n="Shown when a section of the health check has no entries@@health.none"
           >
             None
           </p>
@@ -168,10 +167,10 @@
 
       <section
         aria-label="Dead links"
-        i18n-aria-label="@@health.dead.aria|Label of the section of web links that no longer work"
+        i18n-aria-label="Label of the section of web links that no longer work@@health.dead.aria"
       >
         <h2
-          i18n="@@health.dead.title|Heading of the web links that no longer work; the count follows"
+          i18n="Heading of the web links that no longer work; the count follows@@health.dead.title"
         >
           Dead links
           @if (health.deadLinks(); as dead) {
@@ -189,11 +188,11 @@
             (click)="checkLinks()"
           >
             @if (health.checkingLinks()) {
-              <ng-container i18n="@@health.dead.checking|Button label while the links are checked"
+              <ng-container i18n="Button label while the links are checked@@health.dead.checking"
                 >Checking links…</ng-container
               >
             } @else {
-              <ng-container i18n="@@health.dead.check|Button that checks the web links"
+              <ng-container i18n="Button that checks the web links@@health.dead.check"
                 >Check links</ng-container
               >
             }
@@ -209,7 +208,7 @@
               [disabled]="health.checkingLinks()"
               (click)="checkLinks(true)"
             >
-              <ng-container i18n="@@health.dead.recheck|Button that checks every web link again"
+              <ng-container i18n="Button that checks every web link again@@health.dead.recheck"
                 >Check all again</ng-container
               >
             </button>
@@ -219,7 +218,7 @@
           <p
             class="status"
             role="alert"
-            i18n="@@health.dead.failed|Shown when the link check failed"
+            i18n="Shown when the link check failed@@health.dead.failed"
           >
             The links could not be checked.
           </p>
@@ -228,7 +227,7 @@
           <hx-list
             aria-label="Dead links"
             i18n-aria-label="
-              @@health.dead.aria|Label of the section of web links that no longer work"
+              Label of the section of web links that no longer work@@health.dead.aria"
           >
             @for (link of health.deadLinks(); track link.source) {
               <div class="dead">
@@ -246,7 +245,7 @@
                     rel="noopener noreferrer"
                   >
                     <ng-container
-                      i18n="@@health.dead.snapshot|Link to an archived copy of a dead web page"
+                      i18n="Link to an archived copy of a dead web page@@health.dead.snapshot"
                       >Wayback Machine snapshot</ng-container
                     >
                   </a>
@@ -257,12 +256,12 @@
         } @else if (health.deadLinks()) {
           <p
             class="status"
-            i18n="@@health.none|Shown when a section of the health check has no entries"
+            i18n="Shown when a section of the health check has no entries@@health.none"
           >
             None
           </p>
         } @else {
-          <p class="status" i18n="@@health.dead.hint|Explains the link check">
+          <p class="status" i18n="Explains the link check@@health.dead.hint">
             Requests every link note's address; not part of the normal check.
           </p>
         }

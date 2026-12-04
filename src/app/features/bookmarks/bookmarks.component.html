@@ -1,5 +1,5 @@
 <header>
-  <span i18n="@@bookmarks.title|Title of the bookmarks sidebar">Bookmarks</span>
+  <span i18n="Title of the bookmarks sidebar@@bookmarks.title">Bookmarks</span>
   <button
     hx-button
     type="button"
@@ -9,16 +9,16 @@
     size="small"
     iconOnly
     aria-label="New group"
-    i18n-aria-label="@@bookmarks.newGroup.aria|Label of the button that adds a bookmark group"
+    i18n-aria-label="Label of the button that adds a bookmark group@@bookmarks.newGroup.aria"
     hx-tooltip="New group"
-    i18n-hx-tooltip="@@bookmarks.newGroup.tooltip|Tooltip of the button that adds a bookmark group"
+    i18n-hx-tooltip="Tooltip of the button that adds a bookmark group@@bookmarks.newGroup.tooltip"
     (click)="bookmarks.addGroup()"
   >
     <span class="hx-button-icon" aria-hidden="true">+</span>
   </button>
 </header>
 @if (rows().length === 0) {
-  <p class="status" i18n="@@bookmarks.empty|Empty state of the bookmarks sidebar">
+  <p class="status" i18n="Empty state of the bookmarks sidebar@@bookmarks.empty">
     No bookmarks yet. Bookmark a note, a heading or a search from the command palette.
   </p>
 }
@@ -26,7 +26,7 @@
   <ul
     role="tree"
     aria-label="Bookmarks"
-    i18n-aria-label="@@bookmarks.tree.aria|Label of the tree of bookmarks"
+    i18n-aria-label="Label of the tree of bookmarks@@bookmarks.tree.aria"
     (dragover)="$event.preventDefault()"
     (drop)="dropAtEnd($event)"
   >
@@ -53,7 +53,7 @@
             size="small"
             aria-label="Group name"
             i18n-aria-label="
-              @@bookmarks.groupName.aria|Label of the field that renames a bookmark group"
+              Label of the field that renames a bookmark group@@bookmarks.groupName.aria"
             [value]="label(row)"
             (click)="$event.stopPropagation()"
             (keydown.enter)="commit(row, name.value)"
@@ -84,10 +84,10 @@
             size="small"
             iconOnly
             aria-label="Remove bookmark"
-            i18n-aria-label="@@bookmarks.remove.aria|Label of the button that removes a bookmark"
+            i18n-aria-label="Label of the button that removes a bookmark@@bookmarks.remove.aria"
             hx-tooltip="Remove bookmark"
             i18n-hx-tooltip="
-              @@bookmarks.remove.tooltip|Tooltip of the button that removes a bookmark"
+              Tooltip of the button that removes a bookmark@@bookmarks.remove.tooltip"
             (click)="bookmarks.remove(row.path)"
           >
             <span class="hx-button-icon" aria-hidden="true">×</span>

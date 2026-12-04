@@ -3,15 +3,15 @@
     <span class="message">
       <ng-container
         i18n="
-          @@editor.conflict.message|Notice of the bar above the editor: the note changed on disk
-          while it was open in the editor"
+          Notice of the bar above the editor: the note changed on disk while it was open in the
+          editor@@editor.conflict.message"
         >This note changed on disk while you were editing.</ng-container
       >
       <span
         class="hints"
         i18n="
-          @@editor.conflict.hints|Explains the buttons Reload and Keep mine; the bold words are
-          their labels"
+          Explains the buttons Reload and Keep mine; the bold words are their
+          labels@@editor.conflict.hints"
       >
         <b>Reload</b> discards your unsaved edits. <b>Keep mine</b> replaces the version on disk
         with your next save.
@@ -23,7 +23,7 @@
       variant="outlined"
       severity="secondary"
       size="small"
-      i18n="@@editor.conflict.reload|Button: discard the unsaved edits and load the note from disk"
+      i18n="Button: discard the unsaved edits and load the note from disk@@editor.conflict.reload"
       (click)="reloadFromDisk()"
     >
       Reload
@@ -35,8 +35,8 @@
       severity="secondary"
       size="small"
       i18n="
-        @@editor.conflict.keepMine|Button: keep the text of the editor and overwrite the disk with
-        the next save"
+        Button: keep the text of the editor and overwrite the disk with the next
+        save@@editor.conflict.keepMine"
       (click)="keepMine()"
     >
       Keep mine
@@ -48,8 +48,8 @@
       severity="secondary"
       size="small"
       i18n="
-        @@editor.conflict.compare|Button: open the comparison of the version on disk and the text of
-        the editor"
+        Button: open the comparison of the version on disk and the text of the
+        editor@@editor.conflict.compare"
       (click)="compare()"
     >
       Compare

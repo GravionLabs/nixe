@@ -16,7 +16,7 @@
         type="text"
         autocomplete="off"
         placeholder="Find a note or type the name of a new one"
-        i18n-placeholder="@@composer.query.placeholder|Placeholder of the search for a target note"
+        i18n-placeholder="Placeholder of the search for a target note@@composer.query.placeholder"
         role="combobox"
         aria-expanded="true"
         aria-controls="composer-list"
@@ -49,8 +49,8 @@
             @if (option.create) {
               <ng-container
                 i18n="
-                  @@composer.option.new|A note that does not exist yet and would be created; path is
-                  its path"
+                  A note that does not exist yet and would be created; path is its
+                  path@@composer.option.new"
                 >New: {{ option.path }}</ng-container
               >
             } @else {
@@ -60,7 +60,7 @@
         </button>
       </li>
     } @empty {
-      <li class="empty" i18n="@@composer.empty|Shown when no note matches the search">
+      <li class="empty" i18n="Shown when no note matches the search@@composer.empty">
         No matching note
       </li>
     }
@@ -72,12 +72,12 @@
       type="button"
       variant="text"
       (click)="composer.close()"
-      i18n="@@composer.cancel|Button that closes the dialog"
+      i18n="Button that closes the dialog@@composer.cancel"
     >
       Cancel
     </button>
     <button hx-button type="submit" form="composer-form" [disabled]="!composer.options().length">
-      <ng-container i18n="@@composer.choose|Button that takes the selected note"
+      <ng-container i18n="Button that takes the selected note@@composer.choose"
         >Choose</ng-container
       >
     </button>

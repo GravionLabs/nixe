@@ -1,15 +1,15 @@
 @if (outline.tree().length === 0) {
   @if (outline.pdf()) {
-    <p class="status" i18n="@@outline.none.pdf|Shown when the PDF has no outline">No outline</p>
+    <p class="status" i18n="Shown when the PDF has no outline@@outline.none.pdf">No outline</p>
   } @else {
-    <p class="status" i18n="@@outline.none.note|Shown when the note has no headings">No headings</p>
+    <p class="status" i18n="Shown when the note has no headings@@outline.none.note">No headings</p>
   }
 } @else {
   <div
     class="levels"
     role="group"
     aria-label="Fold the outline"
-    i18n-aria-label="@@outline.levels.aria|Label of the buttons that fold the outline to a level"
+    i18n-aria-label="Label of the buttons that fold the outline to a level@@outline.levels.aria"
   >
     <button
       hx-button
@@ -20,7 +20,7 @@
       class="level"
       (click)="outline.collapseTo(1)"
       title="Show only H1"
-      i18n-title="@@outline.levels.h1|Tooltip of the button that shows only the H1 headings"
+      i18n-title="Tooltip of the button that shows only the H1 headings@@outline.levels.h1"
     >
       H1
     </button>
@@ -33,7 +33,7 @@
       class="level"
       (click)="outline.collapseTo(2)"
       title="Show down to H2"
-      i18n-title="@@outline.levels.h2|Tooltip of the button that shows the headings down to H2"
+      i18n-title="Tooltip of the button that shows the headings down to H2@@outline.levels.h2"
     >
       H2
     </button>
@@ -46,7 +46,7 @@
       class="level"
       (click)="outline.collapseTo(3)"
       title="Show down to H3"
-      i18n-title="@@outline.levels.h3|Tooltip of the button that shows the headings down to H3"
+      i18n-title="Tooltip of the button that shows the headings down to H3@@outline.levels.h3"
     >
       H3
     </button>
@@ -59,8 +59,8 @@
       class="level"
       (click)="outline.expandAll()"
       title="Expand all"
-      i18n-title="@@outline.levels.all.title|Tooltip of the button that expands the whole outline"
-      i18n="@@outline.levels.all|Button that expands the whole outline"
+      i18n-title="Tooltip of the button that expands the whole outline@@outline.levels.all.title"
+      i18n="Button that expands the whole outline@@outline.levels.all"
     >
       All
     </button>

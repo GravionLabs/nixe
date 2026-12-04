@@ -3,27 +3,27 @@
     [visible]="true"
     (hidden)="onHidden()"
     header="Merge the two versions"
-    i18n-header="@@conflict.merge.header|Title of the dialog that merges the two versions of a note"
+    i18n-header="Title of the dialog that merges the two versions of a note@@conflict.merge.header"
     position="top"
     size="lg"
   >
     <form id="merge-form" class="merge" (submit)="submit($event)">
       <span
         class="count"
-        i18n="@@conflict.merge.count|Number of differing places between the two versions"
+        i18n="Number of differing places between the two versions@@conflict.merge.count"
         >{hunkCount(), plural, =1 {1 change} other {{{ hunkCount() }} changes}}</span
       >
       <div class="columns">
         <div class="titles">
-          <span i18n="@@conflict.merge.thisNote|Column title: the note that is open">This note</span
-          ><span i18n="@@conflict.merge.otherNote|Column title: the other version of the note"
+          <span i18n="Column title: the note that is open@@conflict.merge.thisNote">This note</span
+          ><span i18n="Column title: the other version of the note@@conflict.merge.otherNote"
             >The other note</span
           >
         </div>
         <div
           class="hunks"
           aria-label="Hunks"
-          i18n-aria-label="@@conflict.merge.hunksAria|Accessible name of the list of changes"
+          i18n-aria-label="Accessible name of the list of changes@@conflict.merge.hunksAria"
         >
           @for (part of parts(); track $index) {
             @if (part.kind === "same") {
@@ -35,7 +35,7 @@
                 <div class="hunk-head">
                   <span
                     i18n="
-                      @@conflict.merge.change|Heading of one change of the merge, with its number"
+                      Heading of one change of the merge, with its number@@conflict.merge.change"
                     >Change {{ part.index + 1 }}</span
                   >
                   <hx-select-button
@@ -64,7 +64,7 @@
       </div>
       <hx-field
         label="Result"
-        i18n-label="@@conflict.merge.result|Label of the text field with the merged text"
+        i18n-label="Label of the text field with the merged text@@conflict.merge.result"
       >
         <textarea
           hx-input
@@ -82,7 +82,7 @@
         hx-button
         type="button"
         variant="text"
-        i18n="@@conflict.merge.cancel|Button: close the merge dialog without saving"
+        i18n="Button: close the merge dialog without saving@@conflict.merge.cancel"
         (click)="cancel()"
       >
         Cancel
@@ -91,7 +91,7 @@
         hx-button
         type="submit"
         form="merge-form"
-        i18n="@@conflict.merge.save|Button: save the merged text"
+        i18n="Button: save the merged text@@conflict.merge.save"
         [loading]="saving()"
       >
         Save
