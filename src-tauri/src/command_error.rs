@@ -143,16 +143,17 @@ impl CommandError {
             "not a path in the vault",
         ]) {
             ErrorCode::InvalidName
-        } else if has(&[
-            "(os error",
-            "not a regular file",
-            "note too large",
-            "too large",
-        ]) {
-            ErrorCode::WriteFailed
         } else {
             return None;
         })
+    }
+
+    /// The last resort for the file errors: an I/O error or a size limit that no other code
+    /// claimed (a network error with an OS error text is `network`, so this runs after it).
+    fn is_file_io(lower: &str) -> bool {
+        ["(os error", "not a regular file", "too large"]
+            .iter()
+            .any(|w| lower.contains(w))
     }
 
     /// `classify` for a command that reads: an I/O error that is no other code is `read-failed`.
@@ -222,6 +223,8 @@ impl CommandError {
             "dns",
         ]) {
             ErrorCode::Network
+        } else if Self::is_file_io(&lower) {
+            ErrorCode::WriteFailed
         } else {
             ErrorCode::Unknown
         };
@@ -279,6 +282,23 @@ mod tests {
                 "detail": "auth-failed:github.com"
             })
         );
+    }
+
+    #[test]
+    fn a_network_error_with_an_os_error_is_network() {
+        for raw in [
+            "https://x: io: Connection refused (os error 111)",
+            "operation timed out (os error 110)",
+        ] {
+            assert_eq!(code_of(raw), ErrorCode::Network, "{raw}");
+        }
+    }
+
+    #[test]
+    fn an_io_error_is_write_failed_or_read_failed_for_a_read() {
+        let raw = "a.pdf: Is a directory (os error 21)";
+        assert_eq!(CommandError::classify(raw).code, ErrorCode::WriteFailed);
+        assert_eq!(CommandError::read(raw).code, ErrorCode::ReadFailed);
     }
 
     #[test]

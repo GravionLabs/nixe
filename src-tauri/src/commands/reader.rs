@@ -64,7 +64,7 @@ pub(crate) fn read_epub(
     // The books that were downloaded (#491) live outside every vault.
     allowed.extend(books_dir(&app).ok());
     (epub::read_epub(&allowed, Path::new(&path)).map(tauri::ipc::Response::new))
-        .map_err(CommandError::from)
+        .map_err(CommandError::read)
 }
 
 /// The bytes of a `.pdf` document for the PDF tab (#831). Only a PDF in the vault or in one of
@@ -82,7 +82,7 @@ pub(crate) async fn read_pdf(
         .await
         .map_err(|e| e.to_string())?
         .map(tauri::ipc::Response::new))
-    .map_err(CommandError::from)
+    .map_err(CommandError::read)
 }
 
 /// `books/` of the app data directory: the downloaded EPUB books, never inside a vault (#491).
@@ -170,7 +170,7 @@ pub(crate) fn highlight_get(
     state: State<'_, AppState>,
     id: String,
 ) -> Result<Option<highlights::Highlight>, CommandError> {
-    (highlights::get(&vault_root_of(&state)?, &id)).map_err(CommandError::from)
+    (highlights::get(&vault_root_of(&state)?, &id)).map_err(CommandError::read)
 }
 
 /// Replaces the comment of the highlight `id` and returns the highlight.

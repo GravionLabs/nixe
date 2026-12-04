@@ -76,7 +76,7 @@ pub(crate) fn read_vault_workspace(
     state: State<'_, AppState>,
 ) -> Result<Option<workspace::Workspace>, CommandError> {
     let locations = workspace::Locations::from_app(&app);
-    (workspace::load_vault(&vault_root_of(&state)?, &locations)).map_err(CommandError::from)
+    (workspace::load_vault(&vault_root_of(&state)?, &locations)).map_err(CommandError::read)
 }
 
 /// Stores the folders of `workspace` in `.nixe/workspace.json` of the open vault.

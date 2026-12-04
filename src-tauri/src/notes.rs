@@ -156,7 +156,7 @@ pub fn spike_external_read(path: String) -> Result<String, CommandError> {
     if !cfg!(debug_assertions) {
         return Err("only available in debug builds".into());
     }
-    (fs::read_to_string(picked_path(&path)?).map_err(|e| e.to_string())).map_err(CommandError::from)
+    (fs::read_to_string(picked_path(&path)?).map_err(|e| e.to_string())).map_err(CommandError::read)
 }
 
 /// Spike only (#59): write back to a picked file; debug builds only.
@@ -177,12 +177,12 @@ fn dir_of(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 
 #[tauri::command]
 pub fn notes_list(app: tauri::AppHandle) -> Result<Vec<String>, CommandError> {
-    (list(&dir_of(&app)?).map_err(|e| e.to_string())).map_err(CommandError::from)
+    (list(&dir_of(&app)?).map_err(|e| e.to_string())).map_err(CommandError::read)
 }
 
 #[tauri::command]
 pub fn notes_read(app: tauri::AppHandle, name: String) -> Result<String, CommandError> {
-    (read(&dir_of(&app)?, &name)).map_err(CommandError::from)
+    (read(&dir_of(&app)?, &name)).map_err(CommandError::read)
 }
 
 #[tauri::command]

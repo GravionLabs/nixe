@@ -201,7 +201,8 @@ pub(crate) fn link_mention(
 ) -> Result<(), CommandError> {
     let root = vault_root_of(&state)?;
     let path = root.join(&source);
-    let content = std::fs::read_to_string(&path).map_err(|e| format!("{source}: {e}"))?;
+    let content =
+        std::fs::read_to_string(&path).map_err(|e| CommandError::read(format!("{source}: {e}")))?;
     let title = target
         .rsplit('/')
         .next()
