@@ -355,6 +355,13 @@ pub fn run() {
         if let Some(path) = path_from_args(&args, &cwd, piped.as_deref()) {
             *app.state::<AppState>().pending_file.lock().unwrap() = Some(path);
         }
+        // The archive copies of the links saved in the app; what the last run left is taken up.
+        #[cfg(desktop)]
+        if !alone {
+            if let Err(e) = links::queue::start(app.handle()) {
+                log::warn!("link archive queue not started: {e}");
+            }
+        }
         // A shortcut that cannot be registered leaves capture off; the settings page shows why.
         #[cfg(desktop)]
         if !alone {

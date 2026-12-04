@@ -48,7 +48,7 @@ The reader text of the page as Markdown.
 | `image` | no | the URL of the preview image |
 | `favicon` | no | the `http` or `https` URL of the icon of the site: the page's `<link rel="icon">`, else its `apple-touch-icon`, made absolute at clip time; left out when the page declares none |
 | `site` | no | the name or host of the site |
-| `archive` | no | a list of archive files next to the note, relative to its folder (`.archive/<note stem>.html`; `.pdf` or `.file.<ext>` for a [link to a PDF or an image](#a-link-to-a-pdf-or-an-image)); only when `links.archive` asked for them (or the file is the page) and the file was written |
+| `archive` | no | a list of archive files next to the note, relative to its folder (`.archive/<note stem>.html`; `.pdf` or `.file.<ext>` for a [link to a PDF or an image](#a-link-to-a-pdf-or-an-image)); only when `links.archive` asked for them (or the file is the page) and the file was written (in the app by the [archive queue](#archive-queue-app), after the note) |
 
 An optional key that is empty is left out, not written empty.
 
@@ -106,7 +106,9 @@ with its own tests:
    the page's, else the export's.
 4. **archive** (`archive_page`): the copies of [`links.archive`](#the-archive-setting), only of a
    page (not of an export or a failed fetch). The note is written last, with their names
-   (`write_note`).
+   (`write_note`). The app (`save_link`: the New Link dialog and the capture window) skips this
+   stage: it writes the note at once without `archive` and hands the copies to the
+   [archive queue](#archive-queue-app).
 
 A page that cannot be fetched gives a note titled with the URL, without reader text or archive
 files, in the app (`fetchError`, see [New link](#new-link-app)) and in an import (a warning
@@ -163,14 +165,14 @@ refuses them.
 
 ### Screenshot and PDF (desktop app)
 
-With `screenshot` or `pdf`, the app (commands `clip_link` and `capture_save_link`, `src-tauri/src/links/render.rs`) loads the
+With `screenshot` or `pdf`, the [archive queue](#archive-queue-app) of the app (`src-tauri/src/links/render.rs`) loads the
 page in a hidden webview, waits for the load event plus 1.5 s, and stores
 `<folder>/.archive/<note stem>.png` (viewport width 1280, the full page) and/or `.pdf` next to the
 HTML copy; the files are named in `archive`. The webview follows the rule of the web tab (#461): no
 capability file names its label (`link-render-*`), so the page has no IPC, and it runs in a private
 session without the cookies or storage of the app. A format that the platform cannot make, a page
-that does not load within 30 s or a file that cannot be written is logged and skipped; the clip
-still succeeds with a warning.
+that does not load within 30 s or a file that cannot be written is logged and becomes
+`unavailable` with its reason; the note stays.
 
 `nixe clip` has no webview: it saves the note (and the `html` copy) and prints
 `the screenshot and pdf archive is made by the desktop app only; skipped` as a warning.
@@ -180,6 +182,54 @@ still succeeds with a warning.
 | Linux | WebKitGTK | `webkit_web_view_get_snapshot`, full document | GTK print operation to a file |
 | macOS | WKWebView | not wired yet (`takeSnapshot`) | not wired yet (`createPDF`) |
 | Windows | WebView2 | not wired yet (`CapturePreview`) | not wired yet (`PrintToPdf`) |
+
+### Archive queue (app)
+
+The New Link dialog (`clip_link`) and the capture window (`capture_save_link`) return as soon as
+the note is written (the stages resolve, source and note of [clip stages](#clip-stages)). The
+formats of `links.archive` of a page go into the archive queue of the app
+(`src-tauri/src/links/queue.rs`): one worker, one link at a time, started with the app.
+
+- The worker writes each file to `.archive/` (a temp file and a rename) and only then adds its name
+  to `archive` of the note. Only that key changes, as with Pin; `## Notes` and every other byte of
+  the note stay, and a note that was edited between the read and the write is read again. A crash
+  between both leaves a file without an entry, never an entry without a file.
+- Before every fetch, render and file the worker checks that the note is still where it was saved
+  and holds its URL. A note that was renamed, moved or deleted meanwhile gets no copy under the old
+  name, and no dialog: its formats are `unavailable`.
+- The HTML copy uses the page of the clip; after a restart the page is fetched again. The webview
+  of screenshot and PDF waits at most 30 s for the page.
+
+The state of every note and format is kept per device and vault in the app data directory
+(`vault/<vault hash>/link-archive.json`), not in the note:
+
+| State | Meaning |
+|---|---|
+| `queued` | waits for the worker |
+| `done` | the file is written and named in `archive` |
+| `unavailable` | not made, with the `reason`: a platform without the format, a page that does not load, a file or a frontmatter write that failed, a note that moved. It is not tried again on its own |
+
+```json
+{
+  "root": "/home/me/Vault",
+  "notes": {
+    "Links/Example Article.md": {
+      "url": "https://example.com/articles/vault-first",
+      "queued": "2026-12-04T09:30:00+01:00",
+      "formats": {
+        "html": { "state": "done" },
+        "pdf": { "state": "unavailable", "reason": "pdf is not available on this platform yet" }
+      }
+    }
+  }
+}
+```
+
+Every change is sent to the frontend as the event `link-archive-changed` with
+`{root, note, formats}` (the canonical vault root, the note below it, the states of all its
+formats). Work that is still `queued` when the app quits is taken up again at the next start, the
+oldest note first. Every error of the worker is logged and ends as `unavailable`. Links saved while
+the app was closed (`nixe clip`, the browser extension, MCP) are not archived by the queue.
 
 ## New link (app)
 
@@ -197,11 +247,14 @@ The dialog **New link** saves a URL as a link note in the open vault. It opens w
 | Tags | Enter or a comma adds one; the tags of the vault are offered for completion |
 | Description | optional; empty takes the description of the page |
 
-**Save** (command `clip_link`) clips the page like `nixe clip`, with the
-[archive](#the-archive-setting) formats of `links.archive`, and shows progress meanwhile. The
-dialog cannot be closed while it runs. Then:
+**Save** (command `clip_link`) clips the page like `nixe clip` and shows progress while the page is
+fetched; the dialog cannot be closed meanwhile. It does not wait for the
+[archive](#the-archive-setting) formats of `links.archive`: the note is written without them and
+the [archive queue](#archive-queue-app) makes them afterwards. Then:
 
-- The new card shows on the Links page of the chosen collection.
+- The dialog closes and the new card shows on the Links page of the chosen collection. With
+  formats in `links.archive` the app says "Saved, archiving…"; the files appear in `archive` when
+  the queue has made them.
 - A URL that a link note holds already ([one note per URL](#one-note-per-url)) opens that note,
   with the message "Already saved".
 - A page that cannot be fetched (no network, an HTTP error) is saved with the URL as title and

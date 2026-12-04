@@ -1,6 +1,7 @@
 //! The optional screenshot and PDF of a link note (#506): with `screenshot` or `pdf` in
-//! `links.archive` the desktop app loads the page in a hidden webview and stores a PNG and/or a
-//! PDF next to the HTML archive. The CLI has no webview and skips both (see `links::archive_page`).
+//! `links.archive` the archive queue of the desktop app (`links::queue`) loads the page in a hidden
+//! webview and stores a PNG and/or a PDF next to the HTML archive. The CLI has no webview and
+//! skips both (see `links::archive_page`).
 //!
 //! The webview follows the security rule of the web tab (#461): its label matches no capability
 //! file, so the page has no IPC, and it has its own data store (a private session), so it shares
@@ -175,9 +176,10 @@ fn link_request(
     }
 }
 
-/// Saves the page of `url` as a link note (the New Link dialog) like `nixe clip`, with the
-/// screenshot and the PDF that `links.archive` asks for. A URL that is saved already gives that
-/// note (`created: false`); a page that cannot be fetched is saved with the URL (`fetchError`).
+/// Saves the page of `url` as a link note (the New Link dialog) like `nixe clip` and returns as
+/// soon as the note is written; the copies of `links.archive` are made by the queue of the app
+/// (`links::queue`). A URL that is saved already gives that note (`created: false`); a page that
+/// cannot be fetched is saved with the URL (`fetchError`).
 #[tauri::command]
 pub async fn clip_link(
     app: AppHandle,
@@ -190,16 +192,16 @@ pub async fn clip_link(
     use tauri::Manager;
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
-        let renderer = AppRenderer::new(app);
-        super::save_link(
+        let (mut saved, deferred) = super::save_link(
             std::path::Path::new(&root),
             &data_dir,
             link_request(url, tags, folder, description),
             &chrono::Local::now().fixed_offset(),
             &super::fetch::fetch,
-            Some(&renderer),
         )
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+        super::queue::hand_over(&app, &mut saved, deferred);
+        Ok(saved)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -278,7 +280,7 @@ mod platform {
     use super::{Format, RenderError, Reply};
 
     /// WKWebView (`takeSnapshot`, `createPDF`) and WebView2 (`CapturePreview`, `PrintToPdf`) are
-    /// not wired yet: the format is skipped with a log line and the clip succeeds.
+    /// not wired yet: the format is `unavailable` with this reason (`links::queue`).
     pub fn capture(_: tauri::webview::PlatformWebview, format: Format, reply: Reply) {
         let _ = reply.send(Err(RenderError::Unsupported(format!(
             "{} is not available on this platform yet",
@@ -312,7 +314,7 @@ mod tests {
     ) -> Result<LinkSaved, ClipError> {
         let now = chrono::DateTime::parse_from_rfc3339("2026-11-29T09:30:00+01:00").unwrap();
         let data = root.with_extension("data");
-        crate::links::save_link(root, &data, request, &now, fetcher, None)
+        crate::links::save_link(root, &data, request, &now, fetcher).map(|(saved, _)| saved)
     }
 
     #[test]

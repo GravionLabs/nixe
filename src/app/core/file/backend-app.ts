@@ -203,6 +203,8 @@ export interface LinkSaved {
   created: boolean;
   warning: string | null;
   fetchError: string | null;
+  /** The copies of `links.archive` are made in the background (`links::queue`). */
+  archiving: boolean;
 }
 
 export const MENU_EVENT = "menu";

@@ -30,7 +30,8 @@ const message = (err: unknown): string => String(err).replace(/^Error: /, "");
 
 /**
  * Dialog "New link": a URL becomes a link note like with `nixe clip`. A URL that is saved already
- * opens its note; a page that cannot be fetched is saved with the URL and the dialog says why.
+ * opens its note; a page that cannot be fetched is saved with the URL and the dialog says why. The
+ * dialog closes once the note is written; the archive copies follow in the background.
  */
 @Component({
   selector: "app-new-link",
@@ -126,7 +127,9 @@ export class NewLinkComponent {
         this.unfetched.set({ path: saved.path, reason: saved.fetchError });
         return;
       }
-      if (saved.warning) this.tabs.notice.set(`Link saved. ${saved.warning}`);
+      // The archive copies are made in the background (`links::queue`).
+      const notice = saved.archiving ? "Saved, archiving…" : saved.warning ? "Link saved." : null;
+      if (notice) this.tabs.notice.set(saved.warning ? `${notice} ${saved.warning}` : notice);
       this.newLink.close();
     } catch (err) {
       this.error.set(message(err));
