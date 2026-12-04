@@ -133,7 +133,7 @@ export class HistoryComponent implements OnDestroy {
 
   protected time(entry: TimelineEntry): string {
     return entry.id === null
-      ? $localize`:@@history.day.nowLower:now`
+      ? $localize`:Lowercase time word in a sentence, for a change that just happened@@history.day.nowLower:now`
       : formatCommitTime(entry.time);
   }
 

@@ -40,7 +40,7 @@ export function syncSummary(status: GitStatus, lastSynced: number | null, now: n
         : $localize`:@@sync.summary.toSend.other:${status.ahead}:count: versions to send`
       : "",
     status.behind > 0
-      ? $localize`:@@sync.summary.toReceive:${status.behind}:count: to receive`
+      ? $localize`:Part of the sync summary - number of versions of others waiting on the server@@sync.summary.toReceive:${status.behind}:count: to receive`
       : "",
   ].filter(Boolean);
   if (parts.length > 0) return parts.join(", ");

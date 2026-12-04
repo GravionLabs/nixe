@@ -61,9 +61,15 @@ function tokenPromptOf(error: unknown): TokenPrompt | null {
 /** A readable line for what a sync did. */
 export function describeSync(report: SyncReport): string {
   const parts = [
-    report.committed ? $localize`:@@sync.did.saved:saved` : "",
-    report.pulled ? $localize`:@@sync.did.received:received` : "",
-    report.pushed ? $localize`:@@sync.did.sent:sent` : "",
+    report.committed
+      ? $localize`:Part of the sync result "Synced (saved, received, sent)" - own changes were saved as a version@@sync.did.saved:saved`
+      : "",
+    report.pulled
+      ? $localize`:Part of the sync result "Synced (saved, received, sent)" - versions of others were received@@sync.did.received:received`
+      : "",
+    report.pushed
+      ? $localize`:Part of the sync result "Synced (saved, received, sent)" - own versions were sent@@sync.did.sent:sent`
+      : "",
   ].filter(Boolean);
   const n = report.conflicts?.length ?? 0;
   const text = parts.length
@@ -187,8 +193,8 @@ export class GitService {
       await this.refreshToken();
       this.showGhNotice(
         outcome === "taken-over"
-          ? `Signed in with the GitHub CLI: the token of gh was taken over for ${host}.`
-          : `Signed in to ${host} with the GitHub CLI.`,
+          ? $localize`:Notice after the sign-in with the GitHub CLI reused its token; the host is a name like github.com@@git.gh.takenOver:Signed in with the GitHub CLI: the token of gh was taken over for ${host}:host:.`
+          : $localize`:Notice after a sign-in with the GitHub CLI; the host is a name like github.com@@git.gh.signedIn:Signed in to ${host}:host: with the GitHub CLI.`,
       );
       this.answerPrompt("");
     } catch (err) {
@@ -223,7 +229,10 @@ export class GitService {
   /** Stores or replaces the token. Answers a waiting prompt. */
   async saveToken(token: string): Promise<void> {
     const value = token.trim();
-    if (!value) throw new Error("the token is empty");
+    if (!value)
+      throw new Error(
+        $localize`:Error when the user saves an empty access token@@git.token.empty:the token is empty`,
+      );
     // A prompt of the Enterprise host stores the token under that host.
     const host = this.tokenPrompt()?.host ?? GIT_HOST;
     await backend.gitTokenSet(host, value);
@@ -358,7 +367,9 @@ export class GitService {
   async commit(message: string): Promise<void> {
     const partial = this.selection() === "some";
     if (this.selection() === "none" && (this.status()?.changes.length ?? 0) > 0) {
-      throw new Error("no notes are chosen");
+      throw new Error(
+        $localize`:Error when saving a version while every change is unchecked@@git.commit.noneChosen:no notes are chosen`,
+      );
     }
     this.committing.set(true);
     try {

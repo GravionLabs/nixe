@@ -87,11 +87,11 @@ export class ReviewTabComponent {
   protected stateLabel(state: ReturnType<ReviewService["stateOf"]>): string {
     switch (state) {
       case "accepted":
-        return $localize`:@@review.state.accepted:accepted`;
+        return $localize`:State of a suggestion - all of it was accepted@@review.state.accepted:accepted`;
       case "rejected":
-        return $localize`:@@review.state.rejected:rejected`;
+        return $localize`:State of a suggestion - all of it was rejected@@review.state.rejected:rejected`;
       default:
-        return $localize`:@@review.state.partial:partial`;
+        return $localize`:State of a suggestion - some sections were accepted, some rejected@@review.state.partial:partial`;
     }
   }
 

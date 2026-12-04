@@ -152,7 +152,13 @@
                       </button>
                     }
                     @if (review.editedText(path, section.index) !== undefined) {
-                      <span class="tag" i18n="@@review.section.edited">edited</span>
+                      <span
+                        class="tag"
+                        i18n="
+                          Tag on a section of a note that the user changed by
+                          hand@@review.section.edited"
+                        >edited</span
+                      >
                       <button
                         hx-button
                         type="button"

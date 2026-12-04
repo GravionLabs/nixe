@@ -165,7 +165,7 @@ export class HistoryService {
         title: noteLabel(note.path).title,
         oldText: null,
         newText,
-        oldLabel: $localize`:@@history.label.deleted:deleted`,
+        oldLabel: $localize`:Label of the old side of a compare when the note was deleted@@history.label.deleted:deleted`,
         newLabel: note.parent.slice(0, 7),
         action: {
           label: $localize`:@@history.restore.button:Restore`,
@@ -298,7 +298,7 @@ export class HistoryService {
       return {
         oldText,
         newText,
-        oldLabel: $localize`:@@history.label.before:before`,
+        oldLabel: $localize`:Label of the old side of a compare - the state before the change@@history.label.before:before`,
         newLabel: this.label(entry),
       };
     });
@@ -315,7 +315,7 @@ export class HistoryService {
         oldText,
         newText,
         oldLabel: this.label(entry),
-        newLabel: $localize`:@@history.label.current:current`,
+        newLabel: $localize`:Label of a side of a compare - the current state of the note@@history.label.current:current`,
       };
     });
   }
@@ -344,7 +344,7 @@ export class HistoryService {
       return {
         oldText,
         newText,
-        oldLabel: $localize`:@@history.label.current:current`,
+        oldLabel: $localize`:Label of a side of a compare - the current state of the note@@history.label.current:current`,
         newLabel: this.label(entry),
         action: {
           label: $localize`:@@history.restore.button:Restore`,
@@ -382,7 +382,7 @@ export class HistoryService {
 
   private label(entry: TimelineEntry): string {
     return entry.id === null
-      ? $localize`:@@history.label.uncommitted:uncommitted`
+      ? $localize`:Label of a side of a compare - changes not saved as a version yet@@history.label.uncommitted:uncommitted`
       : entry.id.slice(0, 7);
   }
 }

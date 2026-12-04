@@ -102,11 +102,15 @@ export class GitComponent {
   protected branchTip(): string {
     const status = this.git.status();
     if (!status) return "";
-    const branch = status.branch ?? $localize`:@@git.branch.none:none`;
+    const branch =
+      status.branch ??
+      $localize`:Name shown in "Branch none" when no branch is checked out@@git.branch.none:none`;
     const parts = [$localize`:@@git.branch.tip:Branch ${branch}:branch:`];
     if (status.ahead) parts.push($localize`:@@git.branch.toSend:${status.ahead}:count: to send`);
     if (status.behind)
-      parts.push($localize`:@@git.branch.toReceive:${status.behind}:count: to receive`);
+      parts.push(
+        $localize`:Part of the branch line - number of versions of others waiting on the server@@git.branch.toReceive:${status.behind}:count: to receive`,
+      );
     return parts.join(" · ");
   }
 
