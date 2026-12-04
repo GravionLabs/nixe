@@ -145,10 +145,9 @@
         i18n="
           Button that replaces in the vault; first number is the matches, then the
           notes@@search.replace.apply"
-        >Replace {{ replace.totals().replacements }} in
-        {replace.totals().notes, plural,
-          =1 {{{ replace.totals().notes }} note}
-          other {{{ replace.totals().notes }} notes}
+        >{replace.totals().notes, plural,
+          =1 {Replace {{ replace.totals().replacements }} in {{ replace.totals().notes }} note}
+          other {Replace {{ replace.totals().replacements }} in {{ replace.totals().notes }} notes}
         }</ng-container
       >
     </button>
