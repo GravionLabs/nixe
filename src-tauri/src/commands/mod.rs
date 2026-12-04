@@ -124,6 +124,8 @@ macro_rules! command_handler {
             links::collections::collection_contents,
             #[cfg(desktop)]
             links::collections::dissolve_collection,
+            #[cfg(desktop)]
+            links::collections::export_links,
             index::commands::search_notes,
             index::commands::workspace_index,
             index::commands::search_workspace,

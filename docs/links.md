@@ -444,6 +444,12 @@ Article.md` (read, with an archive) and `Unread Page.md` (unread, no archive).
 
 ## Export
 
+In the app: the palette command **Export links as bookmarks…** (group File) writes the whole links
+folder, and **Export as bookmarks…** in the menu of a collection only that collection and its sub
+collections. Both ask for the file with the save dialog (default name `<vault> links.html`); a
+cancelled dialog writes nothing. A toast says how many links were written, or why it failed. The
+command `export_links` runs the same code as the CLI.
+
 `nixe export-links` (see [cli.md](cli.md)) writes the link notes as a Netscape bookmark HTML file
 (`<!DOCTYPE NETSCAPE-Bookmark-file-1>`, UTF-8), the reverse of the import. Chrome imports it under
 Settings → Import bookmarks and settings → Bookmarks HTML file; Firefox reads the tags too.

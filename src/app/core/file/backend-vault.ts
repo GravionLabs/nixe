@@ -328,6 +328,12 @@ export const vaultBackend = {
   /** Moves everything in a collection into its parent and removes the folder. */
   dissolveCollection: (collection: string, author?: GitAuthor) =>
     invoke<MovedEntry[]>("dissolve_collection", { collection, ...author }),
+  /**
+   * Writes the link notes of the vault, or of one collection, as a bookmark file (Netscape HTML)
+   * to `file`; the same code as `nixe export-links`.
+   */
+  exportLinks: (file: string, collection: string | null) =>
+    invoke<{ links: number; skipped: number }>("export_links", { file, collection }),
   /** Opens an archive file of a link note with the application of the system. */
   openLinkArchive: (root: string, note: string, file: string) =>
     invoke<void>("open_link_archive", { root, note, file }),

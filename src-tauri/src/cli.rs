@@ -543,9 +543,7 @@ fn export_links(
         .map_err(|e| CliError::Failed(format!("{}: {e}", root.display())))?;
     let mut conn = index::open(&index::index_path(app_data, &root))?;
     scan(&mut conn, &root, |_| {})?;
-    let name = root
-        .file_name()
-        .map_or_else(|| "Links".to_string(), |n| n.to_string_lossy().into_owned());
+    let name = crate::links::export::vault_name(&root);
     let exported = crate::links::export::netscape(&conn, &root, &name, p.folder.as_deref())
         .map_err(CliError::Failed)?;
     match &p.out {

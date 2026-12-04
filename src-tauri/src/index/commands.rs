@@ -43,7 +43,7 @@ struct Tracked {
 }
 
 impl IndexState {
-    fn conn(&self) -> Result<rusqlite::Connection, String> {
+    pub(crate) fn conn(&self) -> Result<rusqlite::Connection, String> {
         let db = self.db.lock().unwrap().clone();
         let db = db.ok_or("no vault is indexed yet")?;
         open(&db).map_err(|e| e.to_string())

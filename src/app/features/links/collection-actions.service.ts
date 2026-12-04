@@ -174,6 +174,11 @@ export class CollectionActionsService {
     await this.attempt(`${basename(path)} was not moved`, () => this.links.save(path, {}, folder));
   }
 
+  /** Writes the links of a collection as a bookmark file the user chooses. */
+  exportCollection(collection: string): Promise<void> {
+    return this.links.exportLinks(collection);
+  }
+
   /** The folder of a collection; the links folder itself for `""`. */
   private absolute(collection: string): string {
     const root = this.workspace.vaultRoot();
