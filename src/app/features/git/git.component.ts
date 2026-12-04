@@ -28,6 +28,7 @@ import { NoteTitleComponent } from "../../shared/panel/note-title.component";
 import { PanelSectionComponent } from "../../shared/panel/panel-section.component";
 import { ChangesComponent } from "../changes/changes.component";
 import { ReviewComponent } from "../review/review.component";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** Left-hand panel: is the vault in sync, what changed, and a box to save it. */
 @Component({
@@ -116,7 +117,7 @@ export class GitComponent {
     try {
       await this.git.addMissingIgnores();
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 
@@ -124,7 +125,7 @@ export class GitComponent {
     try {
       await this.git.dismissIgnoreHint();
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 
@@ -144,7 +145,7 @@ export class GitComponent {
     try {
       await this.doc.open(joinPath(root, rel));
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 
@@ -153,7 +154,7 @@ export class GitComponent {
     try {
       await this.discarding.discard(change);
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 
@@ -177,7 +178,7 @@ export class GitComponent {
         newText,
       });
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 
@@ -189,7 +190,7 @@ export class GitComponent {
       form?.reset();
       this.committed.emit();
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 }

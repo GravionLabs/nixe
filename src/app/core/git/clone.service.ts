@@ -3,7 +3,8 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 
 import type { CloneProgress } from "../file/backend";
-import { CLONE_CANCELLED, CLONE_PROGRESS_EVENT, backend } from "../file/backend";
+import { CLONE_PROGRESS_EVENT, backend } from "../file/backend";
+import { commandErrorMessage, commandErrorOf } from "../i18n/command-error";
 import { SettingsService } from "../settings/settings.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { GitService } from "./git.service";
@@ -91,13 +92,14 @@ export class CloneService {
       await this.workspace.openFolder(dest);
       this.visible.set(false);
     } catch (err) {
-      const text = String(err instanceof Error ? err.message : err).replace(/^Error: /, "");
+      const code = commandErrorOf(err)?.code;
+      const reason = commandErrorMessage(err).replace(/\.$/, "");
       this.error.set(
-        text === CLONE_CANCELLED
-          ? "Clone cancelled. Clone again when you are ready"
-          : /^auth-(required|failed):/.test(text)
-            ? "GitHub needs a valid access token. Check your access, then clone again"
-            : `Clone failed: ${text.replace(/\.$/, "")}. Check the URL and your access, then clone again`,
+        code === "cancelled"
+          ? $localize`:@@clone.cancelled:Clone cancelled. Clone again when you are ready`
+          : code === "auth-required" || code === "auth-failed"
+            ? $localize`:@@clone.auth:GitHub needs a valid access token. Check your access, then clone again`
+            : $localize`:@@clone.failed:Clone failed: ${reason}:reason:. Check the URL and your access, then clone again`,
       );
     } finally {
       unlisten?.();

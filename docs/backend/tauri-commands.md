@@ -4,6 +4,10 @@ All commands are registered once in `commands/mod.rs` (`command_handler!`; `lib.
 wrapper on the frontend in `src/app/core/file/backend-*.ts` (split by topic, re-exported by
 `backend.ts`), so nothing outside those files calls `invoke()` directly.
 
+## Errors with a code (#333)
+
+The Git commands (`git_vault_*`, `git_note_*`, `git_changes_between`, `git_rev_at`, `git_deleted_notes`, `git_review_*`, `git_clone_vault`, `git_token_*` and the rest of `commands/vault_git.rs`) return `Result<_, CommandError>` (`command_error.rs`) instead of `Result<_, String>`. It is serialised as `{ code, params, detail }`: `code` is one of `ErrorCode` (`no-vault`, `not-a-repository`, `no-remote`, `auth-required`, `auth-failed`, `network`, `conflict`, `nothing-to-save`, `no-author`, `cancelled`, `invalid-url`, `target-missing`, `already-exists`, `token-empty`, `unknown`), `params` holds the values of the message (`host`, `path`) and `detail` the raw English text for the log. The core keeps wording its errors in English (CLI and MCP print them as before); `CommandError::from(String)` recognises them at the edge of the command, and an error without its own code is `unknown` with the text as `detail`. Commands of other areas still return a plain string, which the UI shows as before. A new code is added in `ErrorCode`, in `COMMAND_ERROR_CODES` and in the message table of `src/app/core/i18n/command-error.ts`; its spec fails when a code has no message. The table below lists the signatures of the other commands as `Result<_, String>`; the Git commands above are the exception.
+
 | Command             | Rust signature                                   | Called from                    | Purpose |
 | -------------------- | ------------------------------------------------- | ------------------------------- | ------- |
 | `take_pending_file`  | `() -> Option<String>`                            | `AppComponent` (startup)        | Drains a path queued by CLI args / file association / second instance. |

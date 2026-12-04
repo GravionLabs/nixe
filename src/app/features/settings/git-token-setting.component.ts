@@ -1,6 +1,7 @@
 import { Component, input, signal } from "@angular/core";
 import { HxButton, HxInput } from "@gravionlabs/helix-ui";
 
+import { commandErrorMessage } from "../../core/i18n/command-error";
 import type { GitTokenSetting } from "../../core/settings/setting-rows";
 
 /** The GitHub access token in its settings row: save, replace, delete and GitHub CLI sign-in. */
@@ -31,7 +32,7 @@ export class GitTokenSettingComponent {
       this.tokenError.set("");
       this.tokenEditing.set(false);
     } catch (err) {
-      this.tokenError.set(String(err));
+      this.tokenError.set(commandErrorMessage(err));
     }
   }
 
@@ -40,7 +41,7 @@ export class GitTokenSettingComponent {
       await this.item().remove();
       this.tokenError.set("");
     } catch (err) {
-      this.tokenError.set(String(err));
+      this.tokenError.set(commandErrorMessage(err));
     }
   }
 }
