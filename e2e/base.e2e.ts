@@ -46,7 +46,8 @@ test("the YAML of a base is edited in its tab and saved", async ({ page }) => {
   await page.getByRole("treeitem", { name: "Library.base" }).click();
   await expect(page.getByRole("table", { name: "Library.base" })).toBeVisible();
 
-  const toggle = page.getByRole("button", { name: "Edit base" });
+  // The hint of a base without columns has a button of the same name (#960).
+  const toggle = page.locator("hx-toggle-button").getByRole("button", { name: "Edit base" });
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   const editor = page.getByRole("textbox", { name: "YAML of the base" });
