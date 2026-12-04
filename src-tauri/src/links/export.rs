@@ -23,6 +23,24 @@ pub struct Exported {
     pub skipped: usize,
 }
 
+/// The name of the top folder of an export: the folder of the vault.
+pub fn vault_name(root: &Path) -> String {
+    root.file_name()
+        .map_or_else(|| "Links".to_string(), |n| n.to_string_lossy().into_owned())
+}
+
+/// [`netscape`] written to `file`, which is replaced. Returns what was written, the text included.
+pub fn write_file(
+    conn: &Connection,
+    root: &Path,
+    file: &Path,
+    only: Option<&str>,
+) -> Result<Exported, String> {
+    let exported = netscape(conn, root, &vault_name(root), only)?;
+    std::fs::write(file, &exported.html).map_err(|e| format!("{}: {e}", file.display()))?;
+    Ok(exported)
+}
+
 struct Link {
     url: String,
     title: String,
@@ -224,6 +242,31 @@ mod tests {
 
     fn note(url: &str, title: &str, extra: &str) -> String {
         format!("---\ntype: link\nurl: {url}\ntitle: {title}\n{extra}---\n\nBody\n")
+    }
+
+    #[test]
+    fn writes_the_file_of_a_collection_only() {
+        let (root, conn) = scanned(&[
+            ("Links/A.md", &note("https://a.test/", "Alpha", "")),
+            ("Links/Dev/B.md", &note("https://b.test/", "Beta", "")),
+        ]);
+        let all = root.join("all.html");
+        let written = write_file(&conn, &root, &all, None).unwrap();
+        assert_eq!(written.links, 2);
+        let text = std::fs::read_to_string(&all).unwrap();
+        assert!(text.contains("Alpha") && text.contains("Beta"));
+        let dev = root.join("dev.html");
+        let written = write_file(&conn, &root, &dev, Some("Dev")).unwrap();
+        assert_eq!(written.links, 1);
+        let text = std::fs::read_to_string(&dev).unwrap();
+        assert!(text.contains("Beta") && !text.contains("Alpha"));
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_written_is_an_error() {
+        let (root, conn) = scanned(&[("Links/A.md", &note("https://a.test/", "Alpha", ""))]);
+        let err = write_file(&conn, &root, &root.join("missing/out.html"), None).unwrap_err();
+        assert!(err.contains("out.html"), "{err}");
     }
 
     #[test]

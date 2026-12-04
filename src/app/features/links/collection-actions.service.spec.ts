@@ -7,7 +7,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(), open: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(), open: vi.fn(), save: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(), revealItemInDir: vi.fn() }));
 
 import { invoke } from "@tauri-apps/api/core";
@@ -18,6 +18,7 @@ import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { CollectionActionsService, collectionName } from "./collection-actions.service";
 import { LinkActionsService } from "./link-actions.service";
+import { collectionMenu } from "./collection-menu";
 import { LinksViewService } from "./links-view.service";
 
 describe("CollectionActionsService", () => {
@@ -33,7 +34,7 @@ describe("CollectionActionsService", () => {
     trash: vi.fn(),
     dissolveCollection: vi.fn(),
   };
-  const links = { save: vi.fn() };
+  const links = { save: vi.fn(), exportLinks: vi.fn() };
   const calls = (command: string) =>
     vi
       .mocked(invoke)
@@ -261,5 +262,13 @@ describe("CollectionActionsService", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     await service().drop("Links/One.md", "Work");
     expect(tabs.notice()).toBe("One.md was not moved: read-only");
+  });
+
+  it("exports one collection from its menu entry", async () => {
+    links.exportLinks.mockResolvedValue(undefined);
+    const group = collectionMenu("Work/Dev", service())[0]!;
+    const entry = group.items!.find((item) => item.label === "Export as bookmarks…")!;
+    entry.command!({} as never);
+    expect(links.exportLinks).toHaveBeenCalledExactlyOnceWith("Work/Dev");
   });
 });
