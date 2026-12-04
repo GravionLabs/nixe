@@ -46,6 +46,7 @@ pub fn parse(text: &str) -> Result<Vec<Entry>, String> {
                 folders: get(row, folder).into_iter().collect(),
                 description: get(row, excerpt),
                 note: get(row, note),
+                ..Entry::default()
             })
         })
         .collect())

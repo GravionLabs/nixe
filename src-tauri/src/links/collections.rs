@@ -288,6 +288,32 @@ pub fn set_link_color(
     Ok(Config::load(&root).link_colors())
 }
 
+/// What `export_links` wrote.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ExportedLinks {
+    pub links: usize,
+    pub skipped: usize,
+}
+
+/// `nixe export-links` for the app: the link notes of the open vault, or of one collection, as a
+/// bookmark file at `file`.
+#[tauri::command]
+pub fn export_links(
+    state: State<'_, crate::AppState>,
+    index: State<'_, index::commands::IndexState>,
+    file: String,
+    collection: Option<String>,
+) -> Result<ExportedLinks, String> {
+    let root = crate::commands::files::vault_root_of(&state)?;
+    let conn = index.conn()?;
+    let exported =
+        super::export::write_file(&conn, &root, Path::new(&file), collection.as_deref())?;
+    Ok(ExportedLinks {
+        links: exported.links,
+        skipped: exported.skipped,
+    })
+}
+
 /// [`contents`] in the open vault.
 #[tauri::command]
 pub fn collection_contents(

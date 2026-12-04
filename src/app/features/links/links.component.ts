@@ -43,6 +43,7 @@ import { LinkActionsService } from "./link-actions.service";
 import {
   archiveBadges,
   coverSource,
+  imageFilePath,
   faviconAddress,
   linkHost,
   savedDate,
@@ -384,10 +385,10 @@ export class LinksComponent {
     }
   }
 
-  /** The `image` of the note, else the screenshot of its archive; null for neither. */
+  /** The `image` of the note, else the screenshot or the image file of its archive; null for neither. */
   protected cover(link: LinkItem): string | null {
     const root = this.workspace.vaultRoot();
-    const path = screenshotPath(link);
+    const path = screenshotPath(link) ?? imageFilePath(link);
     const screenshot = path === null ? null : coverImage({ type: "path", value: path }, root);
     return coverSource(coverImage(link.cover, root), screenshot, this.failed());
   }

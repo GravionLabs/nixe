@@ -5,6 +5,7 @@ import {
   archiveBadges,
   coverSource,
   faviconAddress,
+  imageFilePath,
   linkHost,
   savedDate,
   screenshotPath,
@@ -66,6 +67,26 @@ describe("archiveBadges", () => {
       { format: "html", label: "HTML", file: ".archive/Soup.html" },
       { format: "screenshot", label: "Screenshot", file: ".archive/Soup.png" },
       { format: "pdf", label: "PDF", file: ".archive/Soup.pdf" },
+    ]);
+  });
+
+  it("shows an image that was the page as Image, not as Screenshot", () => {
+    const archive = [".archive/Photo.file.png"];
+    expect(archiveBadges(link({ archive }), false)).toEqual([
+      { format: "image", label: "Image", file: ".archive/Photo.file.png" },
+    ]);
+    expect(screenshotPath(link({ archive }))).toBeNull();
+    expect(imageFilePath(link({ archive }))).toBe("Links/Recipes/.archive/Photo.file.png");
+    expect(imageFilePath(link({ path: "Photo.md", archive: [".archive/Photo.file.webp"] }))).toBe(
+      ".archive/Photo.file.webp",
+    );
+    expect(imageFilePath(link({ archive: [".archive/a/x.file.png"] }))).toBeNull();
+    expect(imageFilePath(link())).toBeNull();
+  });
+
+  it("shows a PDF that was the page as PDF", () => {
+    expect(archiveBadges(link({ archive: [".archive/Doc.pdf"] }), false)).toEqual([
+      { format: "pdf", label: "PDF", file: ".archive/Doc.pdf" },
     ]);
   });
 

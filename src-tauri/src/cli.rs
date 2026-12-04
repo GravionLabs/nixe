@@ -24,6 +24,7 @@ const SUBCOMMANDS: &[&str] = &[
     "append",
     "clip",
     "import-links",
+    "export-links",
     "daily",
     "mcp",
     "native-host",
@@ -41,6 +42,7 @@ usage: nixe <path>|-                       open the viewer
        nixe new <title> [--folder <dir>] [--open] [--vault <dir>]
        nixe clip <url> [--tag <t>]... [--folder <dir>] [--title <t>] [--html <file>|-] [--json] [--open] [--vault <dir>]
        nixe import-links <file> [--folder <dir>] [--fetch] [--json] [--vault <dir>]   bookmarks (Netscape HTML), Pocket, Raindrop CSV or Linkwarden JSON
+       nixe export-links [--out <file>] [--folder <collection>] [--vault <dir>]   the link notes as a bookmark file (Netscape HTML)
        nixe append <note> [text] [--vault <dir>]   text from stdin when omitted
        nixe append --inbox [text] [--vault <dir>]
        nixe daily [--append <text>] [--vault <dir>]   open today's daily note, or append to it
@@ -473,8 +475,8 @@ fn import_links(
     };
     let bytes =
         std::fs::read(cwd.join(file)).map_err(|e| CliError::Failed(format!("{file}: {e}")))?;
-    let entries = import::parse(&fetch::decode(&bytes, None))
-        .map_err(|e| CliError::Failed(format!("{file}: {e}")))?;
+    let entries =
+        import::parse_file(&bytes).map_err(|e| CliError::Failed(format!("{file}: {e}")))?;
     let summary = import::import(
         root,
         app_data,
@@ -526,6 +528,36 @@ fn import_links(
     Err(CliError::Failed(
         "`import-links` is not available on this platform".into(),
     ))
+}
+
+/// `nixe export-links`: the link notes as Netscape bookmark HTML, to `--out` or to stdout. The
+/// last line on stderr counts what was written.
+fn export_links(
+    p: &Parsed,
+    root: &Path,
+    app_data: &Path,
+    cwd: &Path,
+    out: &mut dyn Write,
+) -> Result<(), CliError> {
+    let root = dunce::canonicalize(root)
+        .map_err(|e| CliError::Failed(format!("{}: {e}", root.display())))?;
+    let mut conn = index::open(&index::index_path(app_data, &root))?;
+    scan(&mut conn, &root, |_| {})?;
+    let name = crate::links::export::vault_name(&root);
+    let exported = crate::links::export::netscape(&conn, &root, &name, p.folder.as_deref())
+        .map_err(CliError::Failed)?;
+    match &p.out {
+        Some(file) => std::fs::write(cwd.join(file), &exported.html)
+            .map_err(|e| CliError::Failed(format!("{file}: {e}")))?,
+        None => out
+            .write_all(exported.html.as_bytes())
+            .map_err(|e| CliError::Failed(e.to_string()))?,
+    }
+    eprintln!(
+        "nixe: exported {} links in {} folders ({} skipped without an http(s) url)",
+        exported.links, exported.folders, exported.skipped
+    );
+    Ok(())
 }
 
 /// The one vault of a command that cannot cover several.
@@ -585,6 +617,13 @@ pub fn execute_with(
     if command == "import-links" {
         let root = one_root(command, &p, cwd, app_data)?;
         return import_links(&p, &root, app_data, cwd, out);
+    }
+    if command == "export-links" {
+        if !p.positional.is_empty() {
+            return Err(CliError::Usage("`export-links` takes no arguments".into()));
+        }
+        let root = one_root(command, &p, cwd, app_data)?;
+        return export_links(&p, &root, app_data, cwd, out);
     }
     if command == "daily" {
         if !p.positional.is_empty() {

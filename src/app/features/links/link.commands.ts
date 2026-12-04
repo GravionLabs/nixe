@@ -23,6 +23,13 @@ export function linkCommands(actions: LinkActionsService): Command[] {
     },
   });
   return [
+    {
+      id: "export-links",
+      group: "File",
+      title: "Export links as bookmarks…",
+      when: () => actions.canExport(),
+      run: () => actions.exportLinks(),
+    },
     command("edit-link", "Edit link", (link) => actions.open("edit", link.path)),
     command(
       "pin-link",
