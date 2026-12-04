@@ -10,7 +10,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindo
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::links::LinkSaved;
-use crate::{capture, path_to_string, settings};
+use crate::{capture, menu, path_to_string, settings};
 
 /// Label of the capture window.
 pub const WINDOW: &str = "capture";
@@ -92,20 +92,21 @@ fn build_tray(app: &AppHandle) -> Result<(), String> {
         return Ok(());
     }
     let err = |e: tauri::Error| e.to_string();
+    let lang = settings::app_language(app);
     let menu = MenuBuilder::new(app)
         .item(
-            &MenuItemBuilder::with_id("capture", "New capture")
+            &MenuItemBuilder::with_id("capture", menu::label("tray-capture", lang))
                 .build(app)
                 .map_err(err)?,
         )
         .item(
-            &MenuItemBuilder::with_id("open", "Open Nixe")
+            &MenuItemBuilder::with_id("open", menu::label("tray-open", lang))
                 .build(app)
                 .map_err(err)?,
         )
         .separator()
         .item(
-            &MenuItemBuilder::with_id("quit", "Quit")
+            &MenuItemBuilder::with_id("quit", menu::label("tray-quit", lang))
                 .build(app)
                 .map_err(err)?,
         )

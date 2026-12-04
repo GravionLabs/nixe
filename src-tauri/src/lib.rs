@@ -308,16 +308,18 @@ pub fn run() {
 
     #[cfg(desktop)]
     {
-        builder = builder.menu(menu::build).on_menu_event(|app, event| {
-            #[cfg(target_os = "macos")]
-            if event.id().as_ref() == menu::INSTALL_CLI_ID {
-                return cli_install::run(app);
-            }
-            if event.id().as_ref() == menu::INSTALL_BROWSER_ID {
-                return cli_install::run_browser_support(app);
-            }
-            menu::forward_event(app, event.id().as_ref())
-        });
+        builder = builder
+            .menu(|app| menu::build(app, settings::app_language(app)))
+            .on_menu_event(|app, event| {
+                #[cfg(target_os = "macos")]
+                if event.id().as_ref() == menu::INSTALL_CLI_ID {
+                    return cli_install::run(app);
+                }
+                if event.id().as_ref() == menu::INSTALL_BROWSER_ID {
+                    return cli_install::run_browser_support(app);
+                }
+                menu::forward_event(app, event.id().as_ref())
+            });
     }
 
     #[cfg(desktop)]
