@@ -19,6 +19,7 @@ import {
   HxSelectButton,
   HxTableBody,
   HxToggleButton,
+  HxTooltip,
 } from "@gravionlabs/helix-ui";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
@@ -161,6 +162,7 @@ export const BASE_BLOCK = new InjectionToken<BaseBlock>("BASE_BLOCK");
     HxCheckbox,
     HxMessage,
     HxToggleButton,
+    HxTooltip,
   ],
   templateUrl: "./base.component.html",
   styleUrl: "./base.component.css",
@@ -341,6 +343,26 @@ export class BaseComponent {
     const message = await source.settle();
     if (message !== null) this.tabs.notice.set(message);
   }
+
+  /** The `.base` file an embed shows, absolute; null for a tab, a ```base block and a missing file. */
+  protected readonly embeddedPath = computed(() => {
+    const rel = this.embedded();
+    const root = this.workspace.vaultRoot();
+    return rel && root ? joinPath(root, rel) : null;
+  });
+
+  /** The action of an embed: its file opens in its tab in the YAML mode. */
+  protected async editEmbedded(path: string): Promise<void> {
+    try {
+      await this.tabs.editBase(path);
+    } catch (err) {
+      // Opening switches the tab, so this component may be gone: the notice goes to the app.
+      this.tabs.notice.set(commandErrorMessage(err));
+    }
+  }
+
+  /** The name of the toggle (label and `aria-label`); inputs cannot be marked in the template. */
+  protected readonly editLabel = $localize`:@@base.edit:Edit base`;
 
   /** The toggle of the tab: between the view and the YAML. A failure is shown in the tab. */
   protected async toggleSource(): Promise<void> {

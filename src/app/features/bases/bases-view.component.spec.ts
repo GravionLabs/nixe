@@ -30,7 +30,11 @@ describe("baseRows", () => {
 describe("BasesViewComponent", () => {
   const vaultFiles = signal<readonly string[] | null>([]);
   const activeBase = signal<string | null>(null);
-  const tabs = { openBase: vi.fn(), activeTab: () => ({ base: activeBase }) };
+  const tabs = {
+    openBase: vi.fn(),
+    editBase: vi.fn().mockResolvedValue(undefined),
+    activeTab: () => ({ base: activeBase }),
+  };
   const commands = { execute: vi.fn(() => true) };
 
   beforeAll(() => {
@@ -94,6 +98,26 @@ describe("BasesViewComponent", () => {
     el.querySelector<HTMLButtonElement>("li button")?.click();
     expect(tabs.openBase).toHaveBeenCalledWith("/v/Areas.base");
     expect(el.querySelector(".status")).toBeNull();
+  });
+
+  it("has a hover action Edit base that opens the YAML, while the row opens the view", async () => {
+    vaultFiles.set(["z/Books.base"]);
+    const fixture = TestBed.createComponent(BasesViewComponent);
+    const failed = vi.fn();
+    fixture.componentInstance.failed.subscribe(failed);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const edit = el.querySelector<HTMLButtonElement>("li button.edit")!;
+    expect(edit.getAttribute("aria-label")).toBe("Edit base");
+    expect(edit.getAttribute("hx-tooltip")).toBe("Edit base");
+    edit.click();
+    expect(tabs.editBase).toHaveBeenCalledWith("/v/z/Books.base");
+    expect(tabs.openBase).not.toHaveBeenCalled();
+
+    tabs.editBase.mockRejectedValue("not readable");
+    edit.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(failed).toHaveBeenCalledWith("not readable");
   });
 
   it("runs the New base command from the header button", () => {

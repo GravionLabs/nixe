@@ -27,14 +27,18 @@ The command *New base* (command palette) creates `Untitled.base` in the folder n
 entry **New base** of the context menu of a folder in the file tree (or of its empty area, for the
 vault root) creates it in that folder. A taken name gets a number (`Untitled 1.base`); nothing is
 overwritten. The new base holds one table view that shows the file name, as Obsidian's *Create new
-base*, and opens in its tab, where the button **YAML** [edits it](#editing-the-yaml).
+base*, and opens in its tab, where the button **Edit base** [edits it](#editing-the-yaml).
 
 ## Editing the YAML
 
-The button **YAML** in the header of the tab (and the command *Toggle YAML of the base*) switches
-between the view and the YAML of the file in a plain editor; a second press shows the view again,
-which then reads the YAML as it was typed. The button keeps its name *Edit the YAML of the base* in
-both states; it is shown as pressed while the YAML is open. There is no completion and no validation
+The button **Edit base** in the header of the tab (and the command *Toggle YAML of the base*)
+switches between the view and the YAML of the file in a plain editor; a second press shows the view
+again, which then reads the YAML as it was typed. The button keeps its name in both states; it is
+shown as pressed while the YAML is open. The editor can also be reached from elsewhere, each opening
+the base in its tab already in the YAML mode (the mode is not stored: the tab is not restored in it):
+the command *Edit base* of the palette (only in a base tab), the action **Edit base** of an embedded
+`.base` file in a note (reading view and live preview) and the hover action **Edit base** of a row of
+the [Bases view](#the-bases-view); the click on the row still opens the view. There is no completion and no validation
 while typing.
 
 Saving works as for a note:
@@ -57,7 +61,8 @@ Saving works as for a note:
   loses nothing.
 
 Only a `.base` file inside the open vault is written; a file that is not valid UTF-8 is not opened in
-the editor. A base in a note (a block or an embed) has no YAML editor: a block is edited in the note.
+the editor. A base in a note has no YAML editor of its own: an embed offers *Edit base*, which opens its file in
+its tab; a `base` block has no file and is edited in the note.
 
 ## Bases in notes
 
