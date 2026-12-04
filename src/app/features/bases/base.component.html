@@ -49,6 +49,27 @@
   </div>
 </header>
 
+@if (showHint()) {
+  <p class="hint" role="note">
+    <span i18n="@@base.hint"
+      >Only the file name is shown. To add columns, filters, sorting or views, edit the base in its
+      YAML.</span
+    >
+    <button
+      hx-button
+      type="button"
+      variant="text"
+      severity="secondary"
+      size="small"
+      aria-label="Edit base"
+      i18n-aria-label="@@base.edit"
+      (click)="toggleSource()"
+    >
+      <ng-container i18n="@@base.edit">Edit base</ng-container>
+    </button>
+  </p>
+}
+
 @if (source) {
   @if (source.conflict() !== null) {
     <hx-message severity="error" class="source-message">

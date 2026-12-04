@@ -225,6 +225,16 @@ export class BaseComponent {
       sortable: true,
     })),
   );
+  /**
+   * The shown view lists only the file name, so it has no `order` of its own: the hint says how to
+   * extend the base. Not in a note, and not while the YAML is edited.
+   */
+  protected readonly showHint = computed(() => {
+    const columns = this.result()?.columns ?? [];
+    return (
+      !this.block && !this.editingSource() && columns.length === 1 && columns[0]!.id === FILE_NAME
+    );
+  });
   /** The column the tab is sorted by after a click on its header. */
   protected readonly sortField = computed(() => {
     const sort = this.choice().sort;
