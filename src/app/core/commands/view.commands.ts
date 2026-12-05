@@ -134,7 +134,6 @@ export function viewCommands(): Command[] {
       id: "toggle-properties",
       group: "View",
       title: $localize`:@@command.toggleProperties:Toggle properties`,
-      shortcut: "Mod+Alt+P",
       when: noteOpen,
       run: () => settings.toggleProperties(),
     },

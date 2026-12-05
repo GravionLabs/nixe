@@ -17,6 +17,7 @@ import { GitService } from "../git/git.service";
 import { NewLinkService } from "../links/new-link.service";
 import { LogActionsService } from "../log/log-actions.service";
 import { AppActionsService } from "../shell/app-actions.service";
+import { FocusService } from "../shell/focus.service";
 import { PanelStateService } from "../shell/panel-state.service";
 import { ShellService } from "../shell/shell.service";
 import { SettingsPageService } from "../settings/settings-page.service";
@@ -130,6 +131,44 @@ describe("the commands of the app by topic", () => {
       "back",
       "forward",
     ]);
+  });
+
+  it("binds the daily views to default keys, the webview handles them", () => {
+    const commands = TestBed.runInInjectionContext(noteCommands);
+    const bound = Object.fromEntries(
+      commands
+        .filter((c) => ["show-links", "show-bases", "show-bookmarks"].includes(c.id))
+        .map((c) => [c.id, [c.shortcut, c.keys]]),
+    );
+    expect(bound).toEqual({
+      "show-links": ["Mod+Alt+L", ["Mod+Alt+L"]],
+      "show-bases": ["Mod+Alt+B", ["Mod+Alt+B"]],
+      "show-bookmarks": ["Mod+Alt+M", ["Mod+Alt+M"]],
+    });
+    const base = TestBed.runInInjectionContext(fileCommands).find((c) => c.id === "new-base");
+    expect(base?.shortcut).toBeUndefined();
+  });
+
+  it("uses no default shortcut twice", () => {
+    // The focus commands register themselves in the constructor of FocusService.
+    const registry = TestBed.inject(CommandRegistry);
+    const before = new Set(registry.all());
+    TestBed.inject(FocusService);
+    const focus = registry.all().filter((c) => !before.has(c));
+    expect(focus.map((c) => c.id)).toContain("filter-file-tree");
+    const all = [
+      ...[fileCommands, noteCommands, viewCommands, windowCommands, gitCommands].flatMap((set) =>
+        TestBed.runInInjectionContext(set),
+      ),
+      ...focus,
+    ];
+    const used = all.flatMap((c) => [c.shortcut, ...(c.keys ?? [])].filter(Boolean) as string[]);
+    const perCommand = all.flatMap((c) =>
+      [...new Set([c.shortcut, ...(c.keys ?? [])].filter(Boolean) as string[])].map((k) => k),
+    );
+    expect(used.length).toBeGreaterThan(0);
+    const dupes = perCommand.filter((k, i) => perCommand.indexOf(k) !== i);
+    expect(dupes).toEqual([]);
   });
 
   it("registers the window commands", () => {

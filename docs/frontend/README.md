@@ -93,6 +93,8 @@ runs the commands that declare `keys`, and the palette (⌘/Ctrl+P, the `>` mode
 `when` holds, ranked by fuzzy match on the title, with their shortcuts; the ones run last come first. Plugins will register
 into the same registry.
 
+Default shortcuts of the daily views (`shortcut` and `keys`, handled by the webview, no item of the native menu): New link `Mod+Alt+N`, Show links `Mod+Alt+L`, Show bases `Mod+Alt+B`, Show bookmarks `Mod+Alt+M`; New base has none. The palette, the tooltips of the activity bar and Settings → Shortcuts show them. With `Mod+Alt` an AltGr letter (AltGr+M on a German keyboard) runs the command and types nothing.
+
 Every command can get a shortcut of the user's choice (Settings → Shortcuts). `ShortcutService`
 (`core/commands/shortcut.service.ts`) records a key press (`bindingFromEvent` in `shortcuts-core.ts`
 normalizes it: `Mod` is ⌘ on macOS and Ctrl elsewhere, ⌥ letters are read from the physical key),

@@ -12,6 +12,8 @@ export function newLinkCommand(
     id: "new-link",
     group: "File",
     title: "New link",
+    shortcut: "Mod+Alt+N",
+    keys: ["Mod+Alt+N"],
     when: inVault,
     run: () => newLink.openCollection(view.collection()),
   };

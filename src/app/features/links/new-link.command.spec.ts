@@ -21,6 +21,11 @@ describe("the command New link", () => {
     expect(command.when!()).toBe(false);
   });
 
+  it("has the default shortcut Mod+Alt+N, also handled by the webview", () => {
+    expect(command.shortcut).toBe("Mod+Alt+N");
+    expect(command.keys).toEqual(["Mod+Alt+N"]);
+  });
+
   it("opens the dialog with the collection chosen in the Links view", () => {
     void command.run();
     expect(openCollection).toHaveBeenLastCalledWith(null);
