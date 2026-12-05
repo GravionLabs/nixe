@@ -232,19 +232,21 @@ fn has_text(doc: &lopdf::Document, page: lopdf::ObjectId) -> Result<bool, PhotoE
     Ok(false)
 }
 
-/// The image of a scanned page: its largest image, scaled down to [`SCAN_DPI`] of the page size.
+/// The image of a scanned page, scaled down to [`SCAN_DPI`] of the page size. A page must hold
+/// exactly one image: a scan in strips or in layers (a background and a mask that carries the
+/// writing) would lose content if one image stood for the page, so it is an error.
 fn page_image(doc: &lopdf::Document, page: lopdf::ObjectId) -> Result<DynamicImage, PhotoError> {
     let images = doc.get_page_images(page).map_err(pdf_err)?;
-    let best = images
-        .iter()
-        .max_by_key(|i| i.width.saturating_mul(i.height))
-        .ok_or_else(|| pdf_err("page without an image"))?;
+    let best = match images.as_slice() {
+        [one] => one,
+        [] => return Err(pdf_err("page without an image")),
+        _ => return Err(pdf_err("page with more than one image")),
+    };
     let stream = doc
         .get_object(best.id)
         .and_then(|o| o.as_stream())
         .map_err(pdf_err)?;
-    let filters = best.filters.clone().unwrap_or_default();
-    let mut image = if filters.last().is_some_and(|f| f == "DCTDecode") && filters.len() == 1 {
+    let mut image = if matches!(best.filters.as_deref(), Some([f]) if f == "DCTDecode") {
         image::load_from_memory_with_format(&stream.content, image::ImageFormat::Jpeg)
             .map_err(pdf_err)?
     } else {
@@ -691,6 +693,43 @@ mod tests {
         assert!(matches!(
             convert_scanned_pdf(&out, "doc", Some("de")).unwrap(),
             ScanConverted::Unchanged
+        ));
+    }
+
+    #[test]
+    fn page_with_two_images_is_an_error() {
+        let bytes = pdf(&[pattern(300, 200)], (595, 842), false, false);
+        let mut doc = Document::load_mem(&bytes).unwrap();
+        let strip = doc.add_object(Stream::new(
+            dictionary! {"Type"=>"XObject","Subtype"=>"Image","Width"=>300,"Height"=>200,
+            "ColorSpace"=>"DeviceRGB","BitsPerComponent"=>8,"Filter"=>"DCTDecode"},
+            jpeg(&pattern(300, 200), 90),
+        ));
+        let page = *doc.get_pages().values().next().unwrap();
+        let content = doc.get_page_contents(page)[0];
+        doc.get_object_mut(content)
+            .unwrap()
+            .as_stream_mut()
+            .unwrap()
+            .set_plain_content(
+                b"q 595 0 0 421 0 421 cm /Im0 Do Q q 595 0 0 421 0 0 cm /Im1 Do Q".to_vec(),
+            );
+        doc.get_dictionary_mut(page)
+            .unwrap()
+            .get_mut(b"Resources")
+            .unwrap()
+            .as_dict_mut()
+            .unwrap()
+            .get_mut(b"XObject")
+            .unwrap()
+            .as_dict_mut()
+            .unwrap()
+            .set("Im1", strip);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        assert!(matches!(
+            convert_scanned_pdf(&out, "doc", None),
+            Err(PhotoError::Unsupported(_))
         ));
     }
 

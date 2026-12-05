@@ -96,12 +96,12 @@ the core bundles no HEIC codec: the decoder of the operating system sits behind 
 ### Scanned PDFs
 
 `photo::convert_scanned_pdf(bytes, stem, language)` (#948) turns a PDF that holds only images
-into one JPEG per page: the largest image of each page, scaled down to about 150 dpi of the page
+into one JPEG per page: the one image of each page, scaled down to about 150 dpi of the page
 size (never up), named `<stem> – Seite 01.jpg`. The page word is `Seite` for a `de` vault and
 `Page` for every other or unset `language` of `.nixe/config.json` (`page_word`). A PDF whose page
 content shows text, or whose resources hold a Form XObject (its content may show text), comes back
-as `ScanConverted::Unchanged`; every page is checked before any is converted. Only the largest
-image of a page is kept, so a scan split into strips becomes a partial page; an encrypted or unreadable PDF, or an
-image the core cannot read (JPEG, 8-bit gray or RGB only), is a `PhotoError` and the file stays as
-it is. The PDF is read with `lopdf`; nothing is rendered and there is no OCR. No write path calls
+as `ScanConverted::Unchanged`; every page is checked before any is converted. An encrypted or
+unreadable PDF, a page with no image or with more than one (a scan in strips or in layers would
+lose content), or an image the core cannot read (JPEG, 8-bit gray or RGB only), is a `PhotoError`
+and the file stays as it is. The PDF is read with `lopdf`; nothing is rendered and there is no OCR. No write path calls
 it yet.
