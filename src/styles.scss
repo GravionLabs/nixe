@@ -36,6 +36,46 @@
   --nixe-note-text: var(--nixe-font-text);
 }
 
+// The phone (#153): `AppearanceService` sets `.nixe-mobile` on <html> on iOS and on a narrow viewport. This is
+// the one override; no component has its own media query. Helix sizes are rem-based and the root font
+// size is 17px here, so the controls grow with it. Labels are at least 15px, controls and list rows at least
+// 44px, text inputs 16px or more (iOS zooms the page into a smaller one).
+:root.nixe-mobile {
+  --nixe-font-size: 17px;
+  --nixe-note-font-size: 17px;
+  --h-font-size-xs: 15px;
+  --h-font-size-sm: 15px;
+  --h-font-size-md: 17px;
+  --h-form-field-font-size: 17px;
+  --h-form-field-sm-font-size: 16px;
+  --h-form-field-padding-y: 0.65rem;
+  --h-form-field-sm-padding-y: 0.55rem;
+  --h-button-icon-only-width: 2.75rem;
+  --h-button-sm-icon-only-width: 2.75rem;
+  --h-list-row-padding-y: 0.75rem;
+  --h-menu-item-padding: 0.75rem 1rem;
+  --h-tabbar-min-height: 2.75rem;
+  --h-menubar-mobile-button-size: 2.75rem;
+  --nixe-content-padding-x: 16px;
+}
+
+// Wide content scrolls inside its block; the page never scrolls sideways.
+:root.nixe-mobile {
+  body {
+    overflow-x: hidden;
+  }
+
+  .markdown-body table,
+  .markdown-body pre,
+  .cm-live-block pre,
+  .cm-live-block table,
+  .mermaid {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}
+
 // The active entry of a list is marked as in the activity bar: the tinted background and the accent bar at
 // the leading edge. The Helix list row (Bases, Links, Bookmarks, Git, History, ...) takes it through its
 // tokens; `.nixe-active-row` is the same for a row that is not a Helix list row (the file tree). Keyboard
