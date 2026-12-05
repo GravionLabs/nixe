@@ -99,6 +99,7 @@ function status(state: string): IndexStatus {
 function render(previewTabs = true) {
   const base = signal<string | null>("/vault/Library.base");
   const baseChoice = signal<BaseChoice>({ view: null, sort: null });
+  const baseNaming = signal(false);
   const index = { status: signal(status("ready")), revision: signal(0) };
   const tabs = {
     notice: signal<string | null>(null),
@@ -111,7 +112,7 @@ function render(previewTabs = true) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
-      { provide: CURRENT_TAB, useValue: { base, baseChoice } },
+      { provide: CURRENT_TAB, useValue: { base, baseChoice, baseNaming } },
       BaseSourceService,
       EditorService,
       { provide: IndexService, useValue: index },
@@ -151,7 +152,7 @@ function render(previewTabs = true) {
       [...tr.querySelectorAll("td")].map((td) => td.textContent!.trim()),
     );
   const alert = () => el.querySelector('[role="alert"]')?.textContent?.trim() ?? null;
-  return { base, baseChoice, index, tabs, el, fixture, settle, cells, alert, renamer };
+  return { base, baseChoice, baseNaming, index, tabs, el, fixture, settle, cells, alert, renamer };
 }
 
 /** The rename of the file tree, as far as the base tab uses it. */
@@ -1345,6 +1346,32 @@ describe("BaseComponent rename", () => {
     await settle();
     expect(renamer.rename).toHaveBeenCalledWith("/vault/Library.base", "Reads.base");
     expect(nameInput(el)).toBeNull();
+  });
+
+  it("opens a new base with its name selected and renames on Enter (#1014)", async () => {
+    renamer.rename.mockResolvedValue("/vault/Reads.base");
+    const { el, fixture, baseNaming, settle } = await start();
+    baseNaming.set(true);
+    fixture.detectChanges();
+    await settle();
+    const input = nameInput(el)!;
+    expect(input.value).toBe("Library");
+    expect(baseNaming()).toBe(false);
+    input.value = "Reads";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    await settle();
+    expect(renamer.rename).toHaveBeenCalledWith("/vault/Library.base", "Reads.base");
+  });
+
+  it("keeps the new base unnamed on Escape (#1014)", async () => {
+    const { el, fixture, baseNaming, settle } = await start();
+    baseNaming.set(true);
+    fixture.detectChanges();
+    await settle();
+    nameInput(el)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    fixture.detectChanges();
+    expect(nameInput(el)).toBeNull();
+    expect(renamer.rename).not.toHaveBeenCalled();
   });
 
   it("starts on F2 and cancels on Escape without renaming", async () => {
