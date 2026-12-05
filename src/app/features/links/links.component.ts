@@ -651,7 +651,8 @@ export class LinksComponent {
 
   /**
    * The arrow keys select a card or row (with Shift a range), Ctrl/Cmd+A all of them and Escape
-   * goes back to one; Enter opens the link selected last, Delete deletes a single one and F2 edits
+   * goes back to one; R, P, M, E, C and O act like the entries of the menu, / focuses the search and
+   * N opens New link; Enter opens the link selected last, Delete deletes a single one and F2 edits
    * its title.
    */
   protected onKey(event: KeyboardEvent): void {
@@ -698,9 +699,25 @@ export class LinksComponent {
       else this.only(path);
       return;
     }
+    if (event.key === "/" && !modified) {
+      const search = this.hostElement.querySelector<HTMLInputElement>("input.search");
+      if (!search) return;
+      event.preventDefault();
+      search.focus();
+      return;
+    }
     if (event.shiftKey || (modified && event.key !== "Enter")) return;
+    if (event.key.toLowerCase() === "n") {
+      event.preventDefault();
+      this.newLink.openCollection(this.collection());
+      return;
+    }
     const link = this.selected();
     if (!link || this.editing() !== null) return;
+    if (this.singleKey(event.key.toLowerCase(), link)) {
+      event.preventDefault();
+      return;
+    }
     if (event.key === "Enter") void this.open(link, event);
     else if (event.key === "Delete") {
       // Deleting several links comes with their actions.
@@ -709,6 +726,44 @@ export class LinksComponent {
     } else if (event.key === "F2") this.beginEdit(link);
     else return;
     event.preventDefault();
+  }
+
+  /** R, P, M, E, C and O run the menu entry of the selected link; false for another key. */
+  private singleKey(key: string, link: LinkItem): boolean {
+    // Several selected links come with their own actions.
+    if (!"rpmeco".includes(key) || key.length !== 1) return false;
+    if (this.chosen().length > 1) return true;
+    switch (key) {
+      case "r":
+        // On the Unread page the link leaves the list: the selection moves on, so an inbox is
+        // worked through with R and the arrows.
+        if (this.view.status() === "unread" && link.status !== "read") this.selectNeighbor(link);
+        void this.toggle(link);
+        break;
+      case "p":
+        void this.actions.setPinned(link, !link.pinned);
+        break;
+      case "m":
+        this.actions.open("move", link.path);
+        break;
+      case "e":
+        this.actions.open("edit", link.path);
+        break;
+      case "c":
+        if (link.url) void this.actions.copyUrl(link);
+        break;
+      default:
+        if (link.url) void this.actions.openOriginal(link);
+    }
+    return true;
+  }
+
+  /** Selects the link after `link` in the shown list, else the one before it. */
+  private selectNeighbor(link: LinkItem): void {
+    const list = this.shown();
+    const at = list.findIndex((l) => l.path === link.path);
+    const next = list[at + 1] ?? list[at - 1];
+    if (next) this.only(next.path);
   }
 
   /** The cards in a row of the grid; 1 in the table. */

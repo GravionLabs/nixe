@@ -105,6 +105,9 @@ describe("LinksComponent", () => {
     unsupported: [],
   });
 
+  /** The text of a menu entry without its key. */
+  const labelOf = (e: Element) => (e.querySelector(".hx-menu-label") ?? e).textContent!.trim();
+
   beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
   beforeEach(() => {
@@ -198,7 +201,7 @@ describe("LinksComponent", () => {
       button(`Actions for ${title}`).click();
       await settle();
       [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
-        .find((e) => e.textContent!.trim() === item)!
+        .find((e) => labelOf(e) === item)!
         .click();
       await settle();
     };
@@ -782,9 +785,7 @@ describe("LinksComponent", () => {
   const pinnedNote = (title: string, status = "read") =>
     note(title, status).replace("status:", "pinned: true\nstatus:");
   const menuLabels = () =>
-    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((e) =>
-      e.textContent!.trim(),
-    );
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map(labelOf);
 
   it.each(["cards", "table"] as const)("offers every action in the menu of the %s", async (as) => {
     const { button, view, settle } = await shown();
@@ -1310,6 +1311,89 @@ describe("LinksComponent", () => {
       press("F2");
       await settle();
       expect(el.querySelector<HTMLInputElement>("input.title-input")).not.toBeNull();
+    });
+
+    describe("single keys", () => {
+      const pin = vi.spyOn(LinkActionsService.prototype, "setPinned");
+      const dialog = vi.spyOn(LinkActionsService.prototype, "open");
+      const copy = vi.spyOn(LinkActionsService.prototype, "copyUrl");
+      const original = vi.spyOn(LinkActionsService.prototype, "openOriginal");
+      beforeEach(() => {
+        pin.mockResolvedValue(undefined);
+        dialog.mockReturnValue(undefined);
+        copy.mockResolvedValue(undefined);
+        original.mockResolvedValue(undefined);
+      });
+      const select = async (settle: () => Promise<void>) => {
+        press("ArrowRight");
+        await settle();
+      };
+
+      it("runs the action of the menu entry", async () => {
+        const { settle } = await all("cards");
+        await select(settle);
+        press("p");
+        press("m");
+        press("e");
+        press("c");
+        press("O");
+        const path = expect.stringContaining(".md");
+        expect(pin).toHaveBeenCalledWith(expect.objectContaining({ path }), true);
+        expect(dialog).toHaveBeenCalledWith("move", path);
+        expect(dialog).toHaveBeenCalledWith("edit", path);
+        expect(copy).toHaveBeenCalledTimes(1);
+        expect(original).toHaveBeenCalledTimes(1);
+      });
+
+      it("toggles read with R", async () => {
+        const { settle, titles } = await all("cards");
+        await select(settle);
+        const first = titles()[0]!;
+        press("r");
+        await settle();
+        const file = [...files].find(([path]) => path.endsWith(`/${first}.md`))![1];
+        expect(file).toContain(`status: ${first === "One" ? "read" : "unread"}`);
+      });
+
+      it("moves the selection on after R on the Unread page", async () => {
+        files.set("/vault/Links/Three.md", note("Three", "unread"));
+        const { el, settle, titles } = await shown();
+        await select(settle);
+        const [first, second] = titles();
+        expect(selected(el, "cards")).toEqual([first]);
+        press("r");
+        await settle();
+        expect(titles()).toEqual([second]);
+        expect(selected(el, "cards")).toEqual([second]);
+      });
+
+      it("focuses the search with / and opens New link with N", async () => {
+        const { el, searchField, settle } = await all("cards");
+        const slash = press("/");
+        expect(slash.defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(el.querySelector("input.search"));
+        press("n", searchField);
+        expect(TestBed.inject(NewLinkService).dialog()).toBeNull();
+        (document.activeElement as HTMLElement).blur();
+        press("n");
+        await settle();
+        expect(TestBed.inject(NewLinkService).dialog()).not.toBeNull();
+        TestBed.inject(NewLinkService).close();
+      });
+
+      it("ignores the keys in an input, a menu, with a modifier or without a selection", async () => {
+        const { el, searchField, settle } = await all("cards");
+        press("p");
+        await select(settle);
+        press("p", searchField);
+        press("p", el.querySelector(".card-title")!);
+        press("p", document.body, { ctrlKey: true });
+        press("p", document.body, { metaKey: true });
+        press("p", document.body, { altKey: true });
+        press("P", document.body, { shiftKey: true });
+        expect(pin).not.toHaveBeenCalled();
+        expect(dialog).not.toHaveBeenCalled();
+      });
     });
 
     it("does nothing without a selection", async () => {
