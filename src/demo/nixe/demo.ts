@@ -261,10 +261,17 @@ export function createNixeDemo(): NixeDemo {
     capture_apply: () => null,
     capture_link_title: () => null,
     check_dead_links: () => [],
-    vault_health: () => ({ brokenLinks: [], orphans: [], duplicates: [], unusedAttachments: [] }),
+    vault_health: () => ({
+      brokenLinks: [],
+      orphans: [],
+      duplicates: [],
+      unusedAttachments: [],
+      largeAttachments: [],
+    }),
 
     // Git: a seeded history (`git.ts`), the open changes and a branch to review.
     git_vault_status: () => git.status(),
+    git_repo_size: () => ({ gitBytes: 1024, largest: [] }),
     git_gitignore_missing: () => [],
     git_gitignore_add: () => [],
     git_gitignore_dismiss: () => null,

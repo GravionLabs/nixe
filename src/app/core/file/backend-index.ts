@@ -123,6 +123,8 @@ export interface HealthReport {
   duplicates: DuplicateGroup[];
   /** Vault-relative paths. */
   unusedAttachments: string[];
+  /** Non-Markdown files above 5 MB, biggest first; size in bytes (#760). */
+  largeAttachments: { path: string; size: number }[];
 }
 
 /** A `type: link` note whose address is dead (see `docs/links.md`). */

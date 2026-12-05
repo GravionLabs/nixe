@@ -127,6 +127,12 @@ export class GitComponent {
       : "";
   }
 
+  /** "1.2 GB" or "340 MB". */
+  protected sizeLabel(bytes: number): string {
+    const mb = bytes / (1024 * 1024);
+    return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`;
+  }
+
   protected openSyncSettings(): void {
     this.settingsPage.select("sync");
     this.commands.execute("open-settings");

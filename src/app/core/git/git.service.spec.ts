@@ -65,6 +65,7 @@ describe("GitService", () => {
             gitAuthorName: name,
             gitAuthorEmail: email,
             gitEnterpriseHost: enterprise,
+            gitSizeLimitMb: signal(500),
           },
         },
       ],
@@ -90,6 +91,22 @@ describe("GitService", () => {
     vi.spyOn(backend, "gitVaultStatus").mockResolvedValue(status);
     await git.refresh();
     expect(git.missingIgnores()).toEqual([]);
+  });
+
+  it("sets the large-repository hint only above the size limit and asks again after 5 minutes (#760)", async () => {
+    const size = vi
+      .spyOn(backend, "gitRepoSize")
+      .mockResolvedValue({ gitBytes: 600 * 1024 * 1024, largest: [{ path: "a.pdf", size: 9 }] });
+    await git.refresh();
+    expect(size).toHaveBeenCalledWith(500);
+    expect(git.largeRepo()?.largest).toEqual([{ path: "a.pdf", size: 9 }]);
+    size.mockResolvedValue({ gitBytes: 1, largest: [] });
+    await git.refresh();
+    expect(size).toHaveBeenCalledOnce();
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 6 * 60_000);
+    await git.refresh();
+    expect(git.largeRepo()).toBeNull();
+    vi.restoreAllMocks();
   });
 
   it("adds the entries and reads again; dismissing hides the hint (#443)", async () => {

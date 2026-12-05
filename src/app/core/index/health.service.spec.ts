@@ -14,7 +14,13 @@ import { SettingsService } from "../settings/settings.service";
 import { HealthService } from "./health.service";
 import { IndexService } from "./index.service";
 
-const empty: HealthReport = { brokenLinks: [], orphans: [], duplicates: [], unusedAttachments: [] };
+const empty: HealthReport = {
+  brokenLinks: [],
+  orphans: [],
+  duplicates: [],
+  unusedAttachments: [],
+  largeAttachments: [],
+};
 
 describe("HealthService", () => {
   const status = signal<{ state: string }>({ state: "ready" });

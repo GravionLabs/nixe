@@ -1,7 +1,7 @@
 import { Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
 import { listen } from "@tauri-apps/api/event";
 
-import type { GitStatus, SyncReport } from "../file/backend";
+import type { GitStatus, RepoSize, SyncReport } from "../file/backend";
 import { GIT_PROVIDER_CODE_EVENT, backend } from "../file/backend";
 import { commandErrorOf, errorDetail, type CommandError } from "../i18n/command-error";
 import { pluralForm } from "../i18n/ui-locale";
@@ -92,6 +92,8 @@ export class GitService {
   readonly committing = signal(false);
   /** The standard `.gitignore` entries the vault lacks; empty when covered or dismissed (#443). */
   readonly missingIgnores = signal<string[]>([]);
+  /** `.git` above the size limit of the settings, with the largest attachments; null when within it (#760). */
+  readonly largeRepo = signal<RepoSize | null>(null);
   /** Whether a token is stored for `GIT_HOST`. The token itself is never read into the frontend. */
   readonly tokenStored = signal(false);
   /** Whether the GitHub CLI (`gh`) is installed; the sign-in button shows only then. */
@@ -295,6 +297,29 @@ export class GitService {
     if (JSON.stringify(status) !== JSON.stringify(this.status())) this.status.set(status);
     this.forgetGone();
     await this.refreshIgnores(request, status !== null);
+    await this.refreshSize(request, status !== null);
+  }
+
+  private lastSizeCheck = 0;
+
+  /** Reads the size of `.git` at most once in five minutes; read only, nothing is changed. */
+  private async refreshSize(request: number, isRepo: boolean): Promise<void> {
+    if (!isRepo) {
+      this.largeRepo.set(null);
+      return;
+    }
+    const now = Date.now();
+    if (now - this.lastSizeCheck < 5 * 60_000) return;
+    this.lastSizeCheck = now;
+    const limitMb = this.settings.gitSizeLimitMb();
+    let size: RepoSize | null = null;
+    try {
+      size = await backend.gitRepoSize(limitMb);
+    } catch {
+      size = null;
+    }
+    if (request !== this.request) return;
+    this.largeRepo.set(size && size.gitBytes > limitMb * 1024 * 1024 ? size : null);
   }
 
   private async refreshIgnores(request: number, isRepo: boolean): Promise<void> {
