@@ -25,6 +25,7 @@ import { EpubService } from "../epub/epub.service";
 import { highlightIdOf } from "../highlights/highlight-link";
 import type { HighlightTarget } from "../highlights/highlights.service";
 import { HighlightsService } from "../highlights/highlights.service";
+import { MobileDrawerService } from "../shell/mobile-drawer.service";
 import type { PdfFile } from "../pdf/pdf-file";
 import { PdfService } from "../pdf/pdf.service";
 import type { LayoutState, TabState, TabView } from "./layout";
@@ -155,6 +156,10 @@ export class TabsService {
   private get settings(): SettingsService {
     return this.injector.get(SettingsService);
   }
+  /** Looked up when a note opens: a note the user chose closes the drawer of the phone layout (#152). */
+  private get drawer(): MobileDrawerService {
+    return this.injector.get(MobileDrawerService);
+  }
   private nextId = 1;
 
   readonly panes = signal<readonly Pane[]>([]);
@@ -262,6 +267,12 @@ export class TabsService {
    * opens the book as without it.
    */
   async openEpub(path: string, options?: { highlight?: string | null }): Promise<Tab> {
+    const tab = await this.showEpub(path, options);
+    this.drawer.close();
+    return tab;
+  }
+
+  private async showEpub(path: string, options?: { highlight?: string | null }): Promise<Tab> {
     // A link to a book on the web: the core downloads it once and the tab shows the local file.
     if (isRemoteEpubUrl(path)) path = await backend.downloadEpub(path);
     path = toSlashes(path);
@@ -392,6 +403,12 @@ export class TabsService {
 
   /** Opens the `.base` file at `path` in a table tab; the tab that shows it already is focused. */
   openBase(path: string): Tab {
+    const tab = this.showBase(path);
+    this.drawer.close();
+    return tab;
+  }
+
+  private showBase(path: string): Tab {
     path = toSlashes(path);
     for (const pane of this.panes()) {
       const found = pane.tabs.find((t) => t.view() === "base" && t.base() === path);
@@ -554,6 +571,13 @@ export class TabsService {
    * setting off, the note opens in the shown tab as before. A PDF opens in its PDF tab.
    */
   openPreview(path: string, options: Parameters<DocumentService["open"]>[1] = {}): Promise<void> {
+    return this.openPreviewTracked(path, options).then(() => this.drawer.close());
+  }
+
+  private openPreviewTracked(
+    path: string,
+    options: NonNullable<Parameters<DocumentService["open"]>[1]>,
+  ): Promise<void> {
     if (isPdfPath(path)) return this.openPdf(path).then(() => undefined);
     path = toSlashes(path);
     const run = this.previewOpen(path, options).then(() => this.readPassage(path, options.anchor));
@@ -613,6 +637,14 @@ export class TabsService {
   async openPinned(
     path: string,
     options: Parameters<DocumentService["open"]>[1] = {},
+  ): Promise<void> {
+    await this.pinAndOpen(path, options);
+    this.drawer.close();
+  }
+
+  private async pinAndOpen(
+    path: string,
+    options: Parameters<DocumentService["open"]>[1],
   ): Promise<void> {
     if (isPdfPath(path)) {
       await this.openPdf(path);

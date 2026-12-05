@@ -1,0 +1,50 @@
+/* The content of the drawer; the sheet itself (position, mask, slide-in) is helix's hx-drawer. */
+.drawer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  padding: var(--h-space-1);
+  border-bottom: 1px solid var(--h-content-border-color);
+}
+
+.action {
+  justify-content: flex-start;
+  gap: var(--h-space-2);
+}
+
+.tree {
+  flex: 1;
+  min-height: 12rem;
+}
+
+.search {
+  flex: 1;
+  min-height: 0;
+}
+
+.backlinks {
+  flex: none;
+  max-height: 35%;
+  overflow-y: auto;
+  border-top: 1px solid var(--h-content-border-color);
+}
+
+svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

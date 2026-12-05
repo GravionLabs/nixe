@@ -11,6 +11,8 @@ import { ShortcutService } from "../../core/commands/shortcut.service";
 import { basename } from "../../core/markdown/paths";
 import { highlightParts } from "../../core/switcher/fuzzy";
 import { commandErrorMessage } from "../../core/i18n/command-error";
+import { detectPlatform } from "../../core/appearance/appearance-core";
+import { isMobileLayout } from "../../core/shell/mobile-layout";
 
 /** Built per call, not at import: the translation is loaded before the app starts, but a constant would be fixed earlier. */
 const placeholders = (): Record<PaletteMode, string> => ({
@@ -59,6 +61,11 @@ export class PaletteComponent {
 
   protected readonly parts = highlightParts;
   protected readonly vaultName = basename;
+  /** The phone layout (#152), also an iPhone in landscape: the palette opens anew each time, so the width at opening counts. */
+  protected readonly mobile = isMobileLayout(
+    window.innerWidth,
+    detectPlatform(navigator.userAgent),
+  );
 
   constructor() {
     effect(() => this.input()?.nativeElement.focus());

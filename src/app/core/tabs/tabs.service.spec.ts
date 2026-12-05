@@ -21,6 +21,7 @@ import { DocumentService } from "../file/document.service";
 import { SettingsService } from "../settings/settings.service";
 import { MAX_TABS } from "./layout";
 import { BaseSourceService } from "../editor/base-source.service";
+import { MobileDrawerService } from "../shell/mobile-drawer.service";
 import { ACTIVE_TAB_PROVIDERS, TabsService } from "./tabs.service";
 
 const FILES: Record<string, string> = { "/v/a.md": "# A", "/v/b.md": "# B", "/v/c.md": "# C" };
@@ -72,6 +73,30 @@ describe("TabsService", () => {
     await tabs.openInNewTab("/v/b.md");
     expect(tabs.panes()[0].tabs.map((t) => t.doc.path())).toEqual(["/v/a.md", "/v/b.md"]);
     expect(shown()).toBe("/v/b.md");
+  });
+
+  it("closes the drawer when a note is chosen, also the one that is already open", async () => {
+    const drawer = TestBed.inject(MobileDrawerService);
+    await tabs.openPreview("/v/a.md");
+    drawer.open();
+    await tabs.openPreview("/v/a.md", { line: 3 });
+    expect(drawer.visible()).toBe(false);
+    drawer.open();
+    await tabs.openPinned("/v/a.md");
+    expect(drawer.visible()).toBe(false);
+    drawer.open();
+    await expect(tabs.openPreview("/v/missing.md")).rejects.toThrow("missing");
+    expect(drawer.visible()).toBe(true);
+  });
+
+  it("closes the drawer when a book or a base file is chosen", async () => {
+    const drawer = TestBed.inject(MobileDrawerService);
+    drawer.open();
+    await tabs.openEpub("/v/Books/sample.epub");
+    expect(drawer.visible()).toBe(false);
+    drawer.open();
+    tabs.openBase("/v/Library.base");
+    expect(drawer.visible()).toBe(false);
   });
 
   it("drops the new tab again when the note cannot be opened", async () => {

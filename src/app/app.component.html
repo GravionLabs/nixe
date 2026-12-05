@@ -73,7 +73,7 @@
 <hx-app-shell
   [sidebarWidth]="settings.sidebarWidth()"
   (sidebarWidthChange)="settings.sidebarWidth.set($event)"
-  [collapsed]="shell.shownView() === null"
+  [collapsed]="mobile() || shell.shownView() === null"
   (collapsedChange)="settings.sidebarVisible.set(!$event)"
   [activeId]="shell.activeView()"
 >
@@ -85,17 +85,20 @@
     <app-toolbar slot="toolbar" (failed)="showError($event)" />
   }
 
-  <hx-activity-bar
-    slot="activity"
-    label="Views"
-    i18n-label="@@app.activity.label"
-    [items]="barItems()"
-    [activeId]="shell.activeView()"
-    [expanded]="shell.shownView() !== null"
-    (selected)="shell.select($event)"
-  />
+  <!-- On a phone the drawer (#152) replaces the activity bar, the sidebar and the panel. -->
+  @if (!mobile()) {
+    <hx-activity-bar
+      slot="activity"
+      label="Views"
+      i18n-label="@@app.activity.label"
+      [items]="barItems()"
+      [activeId]="shell.activeView()"
+      [expanded]="shell.shownView() !== null"
+      (selected)="shell.select($event)"
+    />
+  }
 
-  @switch (shell.shownView()) {
+  @switch (mobile() ? null : shell.shownView()) {
     @case ("files") {
       <app-sidebar slot="sidebar" (failed)="showError($event)" (warned)="showToast($event)" />
     }
@@ -144,7 +147,7 @@
     }
   </div>
 
-  @if (showPanel()) {
+  @if (showPanel() && !mobile()) {
     <div
       slot="panel"
       class="panel"
@@ -187,7 +190,8 @@
 </hx-app-shell>
 
 @if (mobile()) {
-  <app-mobile-bar (failed)="showError($event)" />
+  <app-mobile-bar />
+  <app-mobile-drawer (failed)="showError($event)" (warned)="showToast($event)" />
 }
 
 @if (composer.visible()) {
