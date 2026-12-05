@@ -28,6 +28,8 @@ const JOIN_TIMEOUT: Duration = Duration::from_secs(2);
 pub struct Shell {
     pub program: String,
     pub args: Vec<String>,
+    /// The `PATH` the program starts with; none keeps the one of the process.
+    pub path: Option<std::ffi::OsString>,
 }
 
 impl Shell {
@@ -35,6 +37,7 @@ impl Shell {
         Shell {
             program: program.into(),
             args: Vec::new(),
+            path: None,
         }
     }
 }
@@ -82,6 +85,16 @@ fn is_executable(p: &Path) -> bool {
 /// True when `name` exists in a `PATH` directory.
 fn on_path(name: &str) -> bool {
     find_program(name, std::env::var_os("PATH").as_deref()).is_some()
+}
+
+/// The `PATH` to look presets up in and to start them with: the login shell's on macOS and Linux
+/// (#970), the process `PATH` on Windows.
+fn lookup_path() -> Option<std::ffi::OsString> {
+    if cfg!(windows) {
+        std::env::var_os("PATH")
+    } else {
+        crate::login_path::login_path()
+    }
 }
 
 /// An agent CLI that a tab can start in the vault root instead of the shell. The list is data:
@@ -138,6 +151,7 @@ pub fn preset_shell(
     Ok(Shell {
         program: found.to_string_lossy().into_owned(),
         args: preset.args.iter().map(|a| a.to_string()).collect(),
+        path: path.map(|p| p.to_owned()),
     })
 }
 
@@ -202,6 +216,9 @@ impl Sessions {
         cmd.args(&shell.args);
         cmd.cwd(cwd);
         cmd.env("TERM", "xterm-256color");
+        if let Some(path) = &shell.path {
+            cmd.env("PATH", path);
+        }
         let child = pair
             .slave
             .spawn_command(cmd)
@@ -362,8 +379,7 @@ fn check_enabled(dir: &Path) -> Result<(), String> {
 #[tauri::command]
 pub fn terminal_preset_check(app: AppHandle, id: String) -> Result<(), CommandError> {
     ensure_enabled(&app)?;
-    (preset_shell(PRESETS, &id, std::env::var_os("PATH").as_deref()).map(|_| ()))
-        .map_err(CommandError::from)
+    (preset_shell(PRESETS, &id, lookup_path().as_deref()).map(|_| ())).map_err(CommandError::from)
 }
 
 /// Starts the shell (or the CLI of `preset`) in the vault root; output arrives as `terminal-output-<id>` events and the
@@ -380,7 +396,7 @@ pub fn terminal_open(
     ensure_enabled(&app)?;
     let root: PathBuf = crate::commands::files::vault_root_of(&state)?;
     let shell = match preset {
-        Some(id) => preset_shell(PRESETS, &id, std::env::var_os("PATH").as_deref())?,
+        Some(id) => preset_shell(PRESETS, &id, lookup_path().as_deref())?,
         None => default_shell(),
     };
     let handle = app.clone();
@@ -514,6 +530,8 @@ mod tests {
         let shell = preset_shell(PRESETS, "claude", Some(&path)).unwrap();
         assert_eq!(PathBuf::from(&shell.program), dir.join("claude"));
         assert!(shell.args.is_empty());
+        // The started CLI gets the same PATH it was found on.
+        assert_eq!(shell.path.as_deref(), Some(&*path));
     }
 
     #[cfg(unix)]
@@ -583,6 +601,7 @@ mod tests {
         let shell = Shell {
             program: "/bin/sh".into(),
             args: vec!["-c".into(), script.into()],
+            path: None,
         };
         let id = sessions
             .open(&shell, cwd, 24, 80, move |id, e| {
@@ -591,6 +610,27 @@ mod tests {
             .unwrap();
         sessions.attach(id).unwrap();
         (id, rx)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn started_cli_runs_with_the_given_path() {
+        let sessions = Sessions::default();
+        let (tx, rx) = mpsc::channel();
+        let tx = Mutex::new(tx);
+        let shell = Shell {
+            program: "/bin/sh".into(),
+            args: vec!["-c".into(), "echo p=$PATH".into()],
+            path: Some("/only/here".into()),
+        };
+        let id = sessions
+            .open(&shell, &std::env::temp_dir(), 24, 80, move |id, e| {
+                let _ = tx.lock().unwrap().send((id, e));
+            })
+            .unwrap();
+        sessions.attach(id).unwrap();
+        let (out, _) = collect(&rx);
+        assert!(out.contains("p=/only/here"), "{out}");
     }
 
     #[cfg(unix)]

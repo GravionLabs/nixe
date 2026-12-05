@@ -7,7 +7,7 @@
 
 use crate::command_error::CommandError;
 use std::io::{BufRead, BufReader, Write};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, RwLock};
 use std::time::{Duration, Instant};
@@ -128,7 +128,7 @@ fn find_code(line: &str) -> Option<String> {
 
 impl GhRunner for GhCommand {
     fn available(&self) -> bool {
-        Command::new("gh")
+        crate::login_path::command("gh")
             .arg("--version")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -139,7 +139,7 @@ impl GhRunner for GhCommand {
     }
 
     fn auth_token(&self, host: &str) -> Option<String> {
-        let out = Command::new("gh")
+        let out = crate::login_path::command("gh")
             .args(["auth", "token", "--hostname", host])
             .stdin(Stdio::null())
             .stderr(Stdio::null())
@@ -158,7 +158,7 @@ impl GhRunner for GhCommand {
         on_code: &mut dyn FnMut(&str),
         cancel: &AtomicBool,
     ) -> Result<(), String> {
-        let mut child = Command::new("gh")
+        let mut child = crate::login_path::command("gh")
             .args([
                 "auth",
                 "login",
