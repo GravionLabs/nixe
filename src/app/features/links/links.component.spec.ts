@@ -30,6 +30,7 @@ import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { CollectionActionsService } from "./collection-actions.service";
 import { LinkActionsService } from "./link-actions.service";
+import { LinkPasteService } from "./link-paste.service";
 import { LinksDashboardComponent } from "./links-dashboard.component";
 import { LinksNavigationComponent } from "./links-navigation.component";
 import { LinksViewService } from "./links-view.service";
@@ -1121,5 +1122,191 @@ describe("LinksComponent", () => {
     await drag(el.querySelector(".more")!, entry("collection", "Empty"), settle);
     expect(save).not.toHaveBeenCalled();
     el.remove();
+  });
+
+  describe("pasting a URL", () => {
+    const paste = vi.spyOn(LinkPasteService.prototype, "paste");
+    beforeEach(() => paste.mockResolvedValue(true));
+
+    /** A paste event with `text` on the clipboard, dispatched on `target`. */
+    const pasteOn = (target: EventTarget, text: string) => {
+      const event = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "clipboardData", { value: { getData: () => text } });
+      target.dispatchEvent(event);
+      return event;
+    };
+
+    it("saves a URL in the Links view and stops the paste", async () => {
+      const { el } = await shown();
+      const event = pasteOn(el.querySelector(".content")!, " https://example.com/new ");
+      expect(paste).toHaveBeenCalledWith(" https://example.com/new ", null);
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    it("saves into the chosen collection", async () => {
+      const { view, settle } = await shown();
+      view.openCollection("Recipes");
+      await settle();
+      pasteOn(document.body, "https://example.com/new");
+      expect(paste).toHaveBeenCalledWith("https://example.com/new", "Recipes");
+    });
+
+    it.each(["just some text", "ftp://example.com/file", "https://a.example/ and more", ""])(
+      "does nothing for %j",
+      async (text) => {
+        await shown();
+        const event = pasteOn(document.body, text);
+        expect(paste).not.toHaveBeenCalled();
+        expect(event.defaultPrevented).toBe(false);
+      },
+    );
+
+    it("does nothing in an input", async () => {
+      const { searchField } = await shown();
+      pasteOn(searchField, "https://example.com/new");
+      expect(paste).not.toHaveBeenCalled();
+    });
+
+    it("does nothing on the Dashboard", async () => {
+      await shown("dashboard");
+      pasteOn(document.body, "https://example.com/new");
+      expect(paste).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("keys on the list", () => {
+    const remove = vi.spyOn(LinkActionsService.prototype, "delete");
+    const rename = vi.spyOn(LinkActionsService.prototype, "rename");
+    beforeEach(() => {
+      remove.mockResolvedValue(undefined);
+      rename.mockResolvedValue(undefined);
+    });
+
+    const press = (key: string, target: EventTarget = document.body, init: object = {}) => {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+      target.dispatchEvent(event);
+      return event;
+    };
+    const selected = (el: HTMLElement, layout: "cards" | "table") =>
+      [
+        ...el.querySelectorAll(
+          layout === "cards" ? ".card.selected .card-title" : "td.selected .note-link",
+        ),
+      ].map((e) => e.textContent!.trim());
+
+    async function all(layout: "cards" | "table") {
+      const found = await shown();
+      found.view.status.set("all");
+      found.view.layout.set(layout);
+      await found.settle();
+      return found;
+    }
+
+    it.each(["cards", "table"] as const)(
+      "selects with the arrow keys in the %s",
+      async (layout) => {
+        const { el, settle, titles } = await all(layout);
+        const [first, second] = titles();
+        expect(selected(el, layout)).toEqual([]);
+        press("ArrowRight");
+        await settle();
+        expect(selected(el, layout)).toEqual([first]);
+        press("ArrowDown");
+        await settle();
+        expect(selected(el, layout).length).toBe(1);
+        press("ArrowRight");
+        press("ArrowRight");
+        await settle();
+        expect(selected(el, layout)).toEqual([second]);
+        press("ArrowLeft");
+        press("ArrowUp");
+        press("ArrowUp");
+        await settle();
+        expect(selected(el, layout)).toEqual([first]);
+      },
+    );
+
+    it("selects a card with a click", async () => {
+      const { el, settle, titles } = await all("cards");
+      el.querySelectorAll<HTMLElement>(".card")[1]!.dispatchEvent(
+        new MouseEvent("pointerdown", { bubbles: true, button: 0 }),
+      );
+      await settle();
+      expect(selected(el, "cards")).toEqual([titles()[1]]);
+    });
+
+    it("opens the selected link on Enter", async () => {
+      const { el, settle, titles } = await all("cards");
+      press("ArrowRight");
+      await settle();
+      press("Enter");
+      await settle();
+      expect(tabs.openInNewTab).toHaveBeenCalledWith(
+        expect.stringContaining(`${titles()[0]}.md`),
+        {},
+      );
+      expect(el).toBeTruthy();
+    });
+
+    it("opens the page with Ctrl+Enter", async () => {
+      const { settle } = await all("cards");
+      press("ArrowRight");
+      await settle();
+      press("Enter", document.body, { ctrlKey: true });
+      expect(openUrl).toHaveBeenCalledWith(expect.stringContaining("https://example.com/"));
+    });
+
+    it.each(["cards", "table"] as const)(
+      "deletes the selected link on Delete in the %s",
+      async (layout) => {
+        const { settle } = await all(layout);
+        press("ArrowRight");
+        await settle();
+        press("Delete");
+        expect(remove).toHaveBeenCalledTimes(1);
+        expect(remove).toHaveBeenCalledWith(
+          expect.objectContaining({ path: expect.stringContaining(".md") }),
+        );
+      },
+    );
+
+    it("edits the title of the selected link on F2", async () => {
+      const { el, settle } = await all("cards");
+      press("ArrowRight");
+      await settle();
+      press("F2");
+      await settle();
+      expect(el.querySelector<HTMLInputElement>("input.title-input")).not.toBeNull();
+    });
+
+    it("does nothing without a selection", async () => {
+      await all("cards");
+      press("Delete");
+      press("Enter");
+      press("F2");
+      expect(remove).not.toHaveBeenCalled();
+      expect(tabs.openInNewTab).not.toHaveBeenCalled();
+    });
+
+    it("leaves the keys of an input, a button and a modified key alone", async () => {
+      const { el, searchField, settle } = await all("cards");
+      press("ArrowRight");
+      await settle();
+      press("Delete", searchField);
+      press("Delete", el.querySelector(".card-title")!);
+      press("Delete", document.body, { shiftKey: true });
+      expect(remove).not.toHaveBeenCalled();
+    });
+
+    it("forgets a selection that is no longer shown", async () => {
+      const { el, view, settle } = await all("cards");
+      press("ArrowRight");
+      await settle();
+      const title = selected(el, "cards")[0];
+      view.status.set(title === "One" ? "read" : "unread");
+      await settle();
+      press("Delete");
+      expect(remove).not.toHaveBeenCalled();
+    });
   });
 });
