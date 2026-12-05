@@ -6,23 +6,22 @@ import { basename } from "../../core/markdown/paths";
 import type { CollectionRow, LinkItem } from "./link-list";
 
 /**
- * The submenu "Move to collection": the links folder and every collection, nested as in the
- * navigation. The collection the link is in is marked and off. `collections` is sorted by path,
- * a collection after its parent.
+ * The links folder and every collection as menu entries, nested as in the navigation; `here`
+ * marks a collection as the current one, which is off. `collections` is sorted by path, a
+ * collection after its parent. `move` gets the folder relative to the vault.
  */
-export function moveMenu(
-  link: LinkItem,
-  actions: LinkActionsService,
+function placesMenu(
+  here: (collection: string) => boolean,
+  move: (folder: string) => unknown,
   linksFolder: string,
   collections: readonly CollectionRow[],
 ): HxMenuItem[] {
   const entry = (collection: string, name: string): HxMenuItem => {
-    const here = link.collection === collection;
+    const current = here(collection);
     return {
-      label: `${here ? "✓ " : ""}${name}`,
-      disabled: here,
-      command: () =>
-        void actions.move(link, collection ? `${linksFolder}/${collection}` : linksFolder),
+      label: `${current ? "✓ " : ""}${name}`,
+      disabled: current,
+      command: () => void move(collection ? `${linksFolder}/${collection}` : linksFolder),
     };
   };
   const below = (parent: string): HxMenuItem[] =>
@@ -39,14 +38,49 @@ export function moveMenu(
           ? { label: row.name, items: [entry(row.path, row.name), ...children] }
           : entry(row.path, row.name);
       });
+  return [entry("", basename(linksFolder) || linksFolder), ...below("")];
+}
+
+/**
+ * The submenu "Move to collection": the links folder and every collection, nested as in the
+ * navigation. The collection the link is in is marked and off.
+ */
+export function moveMenu(
+  link: LinkItem,
+  actions: LinkActionsService,
+  linksFolder: string,
+  collections: readonly CollectionRow[],
+): HxMenuItem[] {
   return [
-    entry("", basename(linksFolder) || linksFolder),
-    ...below(""),
+    ...placesMenu(
+      (collection) => link.collection === collection,
+      (folder) => actions.move(link, folder),
+      linksFolder,
+      collections,
+    ),
     {
       label: "New collection…",
       command: () => actions.open("move", link.path, true),
     },
   ];
+}
+
+/**
+ * "Move to collection" of the bar above several selected links (#1028): the places of
+ * `moveMenu`; the collection all of them are in is off. `move` moves the whole selection.
+ */
+export function moveAllMenu(
+  links: readonly LinkItem[],
+  move: (folder: string) => unknown,
+  linksFolder: string,
+  collections: readonly CollectionRow[],
+): HxMenuItem[] {
+  return placesMenu(
+    (collection) => links.length > 0 && links.every((link) => link.collection === collection),
+    move,
+    linksFolder,
+    collections,
+  );
 }
 
 /**

@@ -427,7 +427,7 @@ export function builtinSettings(
           ),
           fixedKey(
             "key-links-delete",
-            $localize`:@@settings.shortcuts.links.delete:Delete the selected link`,
+            $localize`:@@settings.shortcuts.links.delete:Delete the selected links`,
             "Delete",
           ),
           fixedKey(

@@ -389,25 +389,44 @@ The two entries for the `url` are off for a note without an `http` or `https` ad
 - **Select several links.** Ctrl/Cmd+click on a card or table row outside its title adds the link to
   the selection or removes it (on the title it still opens the page). Shift+click and Shift+arrow
   select the range from the last link selected without Shift, Ctrl/Cmd+A selects all shown links, and
-  Escape or a plain click go back to one link. Every selected card or row has `aria-selected` and the
+  Escape or a plain click go back to one link (a press on a card that is selected with others keeps
+  the selection, so that it can be dragged; its release without a drag leaves that card alone). Every selected card or row has `aria-selected` and the
   header says "n selected" while more than one is. The selection holds only shown links: a filter, a
   search or another page drops the others. With several selected, Enter, F2 and the arrows act on the
-  link selected last; Delete does nothing (move and delete of several links are #1028).
+  link selected last; **Delete** deletes all of them (see below).
 - **Actions on several links.** While more than one link is selected a bar above the list
   (`role="toolbar"`, reachable with Tab) shows the number and **Mark read**, **Mark unread**,
-  **Pin**, **Unpin** and **Add tag** (a field with the tag completion of the dialogs). Each action
-  writes the note of every selected link one after the other with the guarded write of a single
+  **Pin**, **Unpin**, **Add tag** (a field with the tag completion of the dialogs), **Move to
+  collection** and **Delete**. Mark, pin and tag
+  write the note of every selected link one after the other with the guarded write of a single
   link; the other tags of a note stay and a tag the note has is not added twice. A note that cannot
   be written (a change on disk, invalid frontmatter) is named with its reason in one message, the
   others are done, and the selection stays on the links that failed. Each write is undone as
   today; there is no Undo of the whole batch, and no removing of a tag from several links.
+- **Move and delete several links (#1028).** **Move to collection** of the bar opens the places of
+  the submenu of a single link (the links folder and every collection, nested; the collection all
+  of them are in is off; there is no **New collection…** here), and a drag that starts on a
+  selected card or row moves the whole selection (the drag label says "n links"). **Delete** of the
+  bar and the **Delete** key delete the selection; more than one link is deleted only after a
+  confirmation that names the number. The batch is one vault operation
+  (`LinkActionsService.moveAll` / `deleteAll`, `VaultOpsService.moveLinks` / `trashLinks`, the
+  commands `move_links_batch` / `trash_links_batch`, `links/batch.rs`): the notes whose links
+  change are listed once for all links and rewritten, each note takes its archive files along as a
+  single link does (a taken name gets ` 2`, also between two links of the batch), and in a Git vault
+  it is one commit (`move: 5 links -> Links/Read`, `delete: 5 links`). The toast offers one
+  **Undo**: it moves exactly the links that moved back to their places with their archive files,
+  or puts every deleted note and its archive files back from the trash (`restore_links_batch`),
+  also in a vault without Git; this is again one commit. A link that cannot be moved or deleted (a
+  missing or locked file, a taken place on Undo) is named with its reason in one message, the
+  others are done, Undo covers only those, and the selection stays on the links that failed. A
+  link in the chosen collection already stays where it is.
 - **Single keys.** With a link selected: **R** marks it read or unread, **P** pins or unpins it,
   **M** opens Move to collection, **E** the edit dialog, **C** copies the URL and **O** opens the
   original page; each does what its entry of the "…" menu does, and the menu shows the key beside
   the entry. **/** focuses Search for Links and **N** opens New link. After **R** on the Unread
   page the selection moves to the next link (the previous one at the end), so an inbox is worked
   through with R and the arrows. No key acts with Ctrl, Cmd or Alt, or while an input, button, menu
-  or dialog has the focus; with several links selected the letters do nothing (#1028).
+  or dialog has the focus; with several links selected the letters do nothing.
 - The fixed keys are listed in *Settings → Shortcuts* under "Links view (fixed keys)"; they cannot
   be changed.
 
@@ -490,7 +509,9 @@ of the old path stays.
 
 A card or table row dragged onto a collection moves the note there with its archive files, like
 **Move to collection**: the links to the note are rewritten, and a name that is taken there gets
-` 2`. Dropped on the **Links** page entry it moves into the links folder itself. A drop on its own
+` 2`. Dropped on the **Links** page entry it moves into the links folder itself. A drag that starts
+on one of several selected links moves all of them as one operation with one Undo (see *Move and
+delete several links*). A drop on its own
 collection, or anywhere else, does nothing; Escape ends the drag. The drag works with a mouse or
 pen, not by touch, and is built on pointer events, because HTML5 drag and drop does not work on
 Windows while the window takes dropped files (`dragDropEnabled`).

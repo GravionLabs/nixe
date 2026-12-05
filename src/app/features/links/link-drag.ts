@@ -12,6 +12,8 @@ export interface DraggedLink {
   /** The note, relative to the vault. */
   path: string;
   title: string;
+  /** The links the drag takes: more than one when it started on one of several selected links. */
+  count: number;
   /** The pointer, for the label that follows it. */
   x: number;
   y: number;
@@ -40,7 +42,14 @@ export class LinkDrag {
   readonly over = signal<string | null>(null);
   private stop: (() => void) | null = null;
 
-  constructor(private readonly drop: (path: string, collection: string) => void) {}
+  /**
+   * `drop` gets the link the drag started on; `count` says how many links a drag from it takes,
+   * for the label.
+   */
+  constructor(
+    private readonly drop: (path: string, collection: string) => void,
+    private readonly count: (path: string) => number = () => 1,
+  ) {}
 
   /** A press on a card or row; it becomes a drag once the pointer moves. */
   press(event: PointerEvent): void {
@@ -49,6 +58,7 @@ export class LinkDrag {
     const link = linkAt(event.target);
     if (!link) return;
     this.cancel();
+    const count = this.count(link.path);
     const listeners = new AbortController();
     const { signal: until } = listeners;
     const move = (e: PointerEvent): void => {
@@ -57,7 +67,7 @@ export class LinkDrag {
       // The pointer would select text on its way.
       e.preventDefault();
       window.getSelection()?.removeAllRanges();
-      this.dragged.set({ ...link, x: e.clientX, y: e.clientY });
+      this.dragged.set({ ...link, count, x: e.clientX, y: e.clientY });
       this.over.set(targetAt(e.clientX, e.clientY));
     };
     const up = (e: PointerEvent): void => {

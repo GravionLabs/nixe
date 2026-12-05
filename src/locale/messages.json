@@ -309,7 +309,7 @@
     "settings.shortcuts.links.selectAll": "Select all shown links",
     "settings.shortcuts.links.selectOne": "Go back to one selected link",
     "settings.shortcuts.links.open": "Open the selected link",
-    "settings.shortcuts.links.delete": "Delete the selected link",
+    "settings.shortcuts.links.delete": "Delete the selected links",
     "settings.shortcuts.links.rename": "Edit the title of the selected link",
     "settings.shortcuts.links.read": "Mark the selected link read or unread",
     "settings.shortcuts.links.pin": "Pin or unpin the selected link",

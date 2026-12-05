@@ -281,7 +281,9 @@ export class VaultOpsService {
    * Moves several link notes and their archive files to the trash as one operation (#1028). Raises
    * no Undo of its own: the caller offers one that runs `restoreLinks`.
    */
-  async trashLinks(notes: { path: string; archive: string[] }[]): ReturnType<typeof backend.trashLinks> {
+  async trashLinks(
+    notes: { path: string; archive: string[] }[],
+  ): ReturnType<typeof backend.trashLinks> {
     const vault = this.workspace.vaultRoot();
     if (!vault) throw new Error($localize`:@@workspace.error.noVault:No vault is open.`);
     const open = this.doc.path();
