@@ -174,6 +174,20 @@ views:
     order: [file.name, rating, status]
 ```
 
+### Hiding and moving columns
+
+The menu of a column header (the **⋮** button, a right click or the menu key on the header) has
+**Hide column**, **Move left** and **Move right**; each changes the `order` of the shown view through
+the writer above: the entry is taken out or moved, every other entry keeps its text (quoting), and
+the lines around `order` stay. A header can also be dragged to another header with the pointer
+(pointer events, as the drag of a link, because HTML5 drag and drop does not work on Windows while the
+window takes dropped files); the release moves the column there, Escape ends the drag. The menu is
+the way with the keyboard only. The last column cannot be hidden (the entry is disabled, the writer
+refuses it); a hidden column is added again with the **+**. A view without `order` shows only
+`file.name`, so there is nothing to hide or move until a column is added. A list with a comment
+inside is refused as a whole, with the message and **Edit base** of the other writes. None of this is
+offered in a cards view, a `base` block or an embed.
+
 ### Adding a filter
 
 The header of a base tab has **Filter** with the number of conditions of the shown view (also the

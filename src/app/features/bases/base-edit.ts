@@ -26,6 +26,24 @@ export interface AddColumn {
   column: string;
 }
 
+/**
+ * Takes the entry `column` of `order` of a view away (#1029); the last column stays. The column is
+ * named by its id, not by its place: the table leaves out entries of `order` it cannot show.
+ */
+export interface HideColumn {
+  kind: "hideColumn";
+  view: number;
+  column: string;
+}
+
+/** Moves the entry `column` of `order` of a view to the place of the entry `to` (#1029). */
+export interface MoveColumn {
+  kind: "moveColumn";
+  view: number;
+  column: string;
+  to: string;
+}
+
 /** A sort entry of a view: the property and its direction. */
 export interface SortEntry {
   property: string;
@@ -89,6 +107,8 @@ export interface DeleteView {
 
 export type BaseEdit =
   | AddColumn
+  | HideColumn
+  | MoveColumn
   | SetSort
   | SetFilters
   | AddView
@@ -136,6 +156,9 @@ function insertionOf(
   switch (edit.kind) {
     case "addColumn":
       return addColumn(doc, text, eol, edit);
+    case "hideColumn":
+    case "moveColumn":
+      return reorderColumns(doc, text, eol, edit);
     case "setSort":
       return setSort(doc, text, eol, edit);
     case "setFilters":
@@ -331,6 +354,75 @@ function addColumn(doc: Document, text: string, eol: string, edit: AddColumn): I
     if (!order.items.every((item) => isScalar(item) && !item.anchor)) return null;
     return order.flow ? intoFlowList(text, order, entry) : intoBlockList(text, order, entry, eol);
   });
+}
+
+/** `order` with the change of `edit`; null when it cannot be made (an index out of range, the last column). */
+function reordered(
+  order: unknown[],
+  ids: unknown[],
+  edit: HideColumn | MoveColumn,
+): unknown[] | null {
+  const copy = [...order];
+  const index = ids.indexOf(edit.column);
+  if (index < 0) return null;
+  if (edit.kind === "hideColumn") {
+    if (copy.length < 2) return null;
+    copy.splice(index, 1);
+    return copy;
+  }
+  const to = ids.indexOf(edit.to);
+  if (to < 0) return null;
+  const [moved] = copy.splice(index, 1);
+  copy.splice(to, 0, moved);
+  return copy;
+}
+
+/**
+ * Hides or moves a column (#1029): the entries of `order` are written again in the new sequence,
+ * each as the text it had (quoting stays); a flow list stays `[a, b]`, a block list `- a` lines.
+ * A comment inside the list is refused, as it would be lost.
+ */
+function reorderColumns(
+  doc: Document,
+  text: string,
+  eol: string,
+  edit: HideColumn | MoveColumn,
+): Insertion | null {
+  return editView(
+    doc,
+    text,
+    eol,
+    edit.view,
+    () => "",
+    (view) => {
+      const order = pairOf(view, "order")?.value as YamlNode | null | undefined;
+      if (!isSeq(order) || order.anchor || order.items.length === 0) return null;
+      if (!order.items.every((item) => isScalar(item) && !item.anchor && item.range)) return null;
+      const items = order.items as Scalar[];
+      const raws = items.map((item) => text.slice(item.range![0], item.range![1]));
+      const next = reordered(
+        raws,
+        items.map((item) => item.value),
+        edit,
+      ) as string[] | null;
+      if (!next) return null;
+      if (order.flow) {
+        const [start, end] = order.range!;
+        if (text[start] !== "[" || text[end - 1] !== "]") return null;
+        if (text.slice(start, end).includes("#")) return null;
+        return { at: start, end, text: `[${next.join(", ")}]` };
+      }
+      const dash = text.lastIndexOf("-", items[0]!.range![0]);
+      const first = dash < 0 ? -1 : text.lastIndexOf("\n", dash) + 1;
+      if (first < 0 || !/^ *$/.test(text.slice(first, dash))) return null;
+      const indent = text.slice(first, dash);
+      const end = afterLine(text, items.at(-1)!.range![1]);
+      if (text.slice(first, end).includes("#")) return null;
+      const body = next.map((raw) => `${indent}- ${raw}`).join(eol);
+      const last = end === text.length && !text.endsWith("\n");
+      return { at: first, end, text: last ? body : body + eol };
+    },
+  );
 }
 
 /** The lines of a `sort` key with its entries, at `indent`, without a final line end. */
@@ -585,6 +677,7 @@ function verified(doc: Document, next: string, edit: Exclude<BaseEdit, Duplicate
 /** The base `before` (as parsed) with the requested change. */
 function expectedBase(before: unknown, edit: Exclude<BaseEdit, DuplicateView>): unknown {
   if (edit.kind === "addColumn") return withColumn(before, edit);
+  if (edit.kind === "hideColumn" || edit.kind === "moveColumn") return withOrder(before, edit);
   if (edit.kind === "addView" || edit.kind === "renameView" || edit.kind === "setViewType")
     return withView(before, edit);
   if (edit.kind === "deleteView") return withoutView(before, edit.view);
@@ -642,6 +735,15 @@ function withoutView(before: unknown, index: number): unknown {
   if (!isRecord(before) || !Array.isArray(before["views"]) || before["views"].length < 2)
     return null;
   return { ...before, views: before["views"].filter((_, i) => i !== index) };
+}
+
+function withOrder(before: unknown, edit: HideColumn | MoveColumn): unknown {
+  const views = isRecord(before) ? before["views"] : null;
+  const view: unknown = Array.isArray(views) ? views[edit.view] : null;
+  const order = isRecord(view) ? view["order"] : null;
+  if (!Array.isArray(order)) return null;
+  const next = reordered(order, order, edit);
+  return next && withKey(before, edit.view, "order", next);
 }
 
 function withColumn(before: unknown, edit: AddColumn): unknown {
