@@ -148,6 +148,29 @@
       >
         Add tag
       </button>
+      <button
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        type="button"
+        aria-haspopup="menu"
+        (click)="bulkMoveMenu.toggle($event)"
+      >
+        Move to collection
+      </button>
+      <hx-menu #bulkMoveMenu popup ariaLabel="Move the selected links" [model]="bulkMoveItems()" />
+      <button
+        hx-button
+        variant="outlined"
+        severity="danger"
+        size="small"
+        type="button"
+        class="bulk-delete"
+        (click)="bulkDelete()"
+      >
+        Delete
+      </button>
     </div>
   }
 
@@ -270,7 +293,11 @@
     [style.left.px]="link.x + 12"
     [style.top.px]="link.y + 12"
   >
-    {{ link.title }}
+    @if (link.count > 1) {
+      {{ link.count }} links
+    } @else {
+      {{ link.title }}
+    }
   </div>
 }
 
@@ -285,6 +312,7 @@
     [attr.data-link-path]="link.path"
     [attr.data-link-title]="link.title"
     (pointerdown)="select(link, $event)"
+    (pointerup)="release(link)"
   >
     <div class="cover">
       @if (cover(link); as source) {

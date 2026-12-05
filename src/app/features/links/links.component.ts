@@ -69,7 +69,7 @@ import {
 } from "./link-list";
 import { TagInput } from "./tag-input";
 import { LinkDrag } from "./link-drag";
-import { linkMenu } from "./link-menu";
+import { linkMenu, moveAllMenu } from "./link-menu";
 import base from "./links-base.json";
 import { LinksDashboardComponent } from "./links-dashboard.component";
 import { LinksNavigationComponent } from "./links-navigation.component";
@@ -143,7 +143,8 @@ export class LinksComponent {
   protected readonly collectionActions = inject(CollectionActionsService);
   /** A card or row on its way to a collection. */
   protected readonly drag = new LinkDrag(
-    (path, collection) => void this.collectionActions.drop(path, collection),
+    (path, collection) => void this.dropOn(path, collection),
+    (path) => this.dragCount(path),
   );
   private readonly index = inject(IndexService);
   private readonly notes = inject(NoteEditService);
@@ -214,6 +215,9 @@ export class LinksComponent {
   /** A click on a title opens the note after this, unless a double click edits the title. */
   private openTimer: ReturnType<typeof setTimeout> | null = null;
 
+  /** The selected card a plain press kept the selection on, until its click. */
+  private pressed: string | null = null;
+
   /** The link the menu of a card or row was opened on. */
   private readonly menuPath = signal<string | null>(null);
   protected readonly menuItems = computed<HxMenuItem[]>(() => {
@@ -228,6 +232,16 @@ export class LinksComponent {
         )
       : [];
   });
+
+  /** "Move to collection" of the bar above several selected links. */
+  protected readonly bulkMoveItems = computed<HxMenuItem[]>(() =>
+    moveAllMenu(
+      this.chosen(),
+      (folder) => this.bulkMove(folder),
+      this.linksFolder(),
+      this.collections(),
+    ),
+  );
 
   private readonly linksFolder = this.newLink.linksFolder;
   /** The sub folders of the links folder. */
@@ -601,9 +615,25 @@ export class LinksComponent {
     menu.toggle(event);
   }
 
-  /** A pointer press on a card selects it; Ctrl/Cmd toggles it and Shift selects the range from the anchor. */
+  /**
+   * A pointer press on a card selects it; Ctrl/Cmd toggles it and Shift selects the range from the
+   * anchor. A plain press on one of several selected cards keeps the selection, so that a drag
+   * takes all of them; its release without a drag selects that card alone.
+   */
   protected select(link: LinkItem, event?: MouseEvent): void {
+    const plain = !event?.ctrlKey && !event?.metaKey && !event?.shiftKey;
+    if (plain && this.chosen().length > 1 && this.isChosen(link)) {
+      this.pressed = link.path;
+      return;
+    }
+    this.pressed = null;
     this.pick(link.path, event);
+  }
+
+  /** The release after a press that kept several cards selected: without a drag, one card is left. */
+  protected release(link: LinkItem): void {
+    if (this.pressed === link.path && this.drag.dragged() === null) this.only(link.path);
+    this.pressed = null;
   }
 
   /** The row of a click in the table. */
@@ -670,8 +700,8 @@ export class LinksComponent {
   /**
    * The arrow keys select a card or row (with Shift a range), Ctrl/Cmd+A all of them and Escape
    * goes back to one; R, P, M, E, C and O act like the entries of the menu, / focuses the search and
-   * N opens New link; Enter opens the link selected last, Delete deletes a single one and F2 edits
-   * its title.
+   * N opens New link; Enter opens the link selected last, Delete deletes the selected links (several
+   * after one confirmation) and F2 edits its title.
    */
   protected onKey(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.altKey) return;
@@ -738,9 +768,8 @@ export class LinksComponent {
     }
     if (event.key === "Enter") void this.open(link, event);
     else if (event.key === "Delete") {
-      // Deleting several links comes with their actions.
-      if (this.chosen().length > 1) return;
-      void this.actions.delete(link);
+      if (this.chosen().length > 1) void this.bulkDelete();
+      else void this.actions.delete(link);
     } else if (event.key === "F2") this.beginEdit(link);
     else return;
     event.preventDefault();
@@ -799,6 +828,32 @@ export class LinksComponent {
       for (const path of await this.actions.addTagTo(this.chosen(), tag)) failed.add(path);
     }
     this.keepFailed([...failed]);
+  }
+
+  /** Moves every selected link into `folder` (relative to the vault) as one operation. */
+  protected async bulkMove(folder: string): Promise<void> {
+    this.keepFailed(await this.actions.moveAll(this.chosen(), folder));
+  }
+
+  /** Deletes every selected link as one operation, after one confirmation. */
+  protected async bulkDelete(): Promise<void> {
+    this.keepFailed(await this.actions.deleteAll(this.chosen()));
+  }
+
+  /** The number of links a drag that starts on `path` takes: the selection when it is one of them. */
+  private dragCount(path: string): number {
+    const chosen = this.chosen();
+    return chosen.length > 1 && chosen.some((link) => link.path === path) ? chosen.length : 1;
+  }
+
+  /**
+   * A link dropped on a collection (`""`: the links folder). A drag that started on one of several
+   * selected links moves all of them.
+   */
+  private async dropOn(path: string, collection: string): Promise<void> {
+    if (this.dragCount(path) === 1) return this.collectionActions.drop(path, collection);
+    const links = this.linksFolder();
+    await this.bulkMove(collection ? `${links}/${collection}` : links);
   }
 
   /** Selects the link after `link` in the shown list, else the one before it. */

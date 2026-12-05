@@ -375,6 +375,85 @@ describe("VaultOpsService", () => {
     });
   });
 
+  describe("link batches (#1028)", () => {
+    const moved = {
+      moved: [
+        { from: "Links/A.md", to: "Links/R/A.md", archive: [] },
+        { from: "Links/B.md", to: "Links/R/B.md", archive: [] },
+      ],
+      failed: [],
+      relinked: [],
+      warnings: [],
+    };
+    const moves = [
+      { from: "Links/A.md", folder: "Links/R", archive: [] },
+      { from: "Links/B.md", folder: "Links/R", archive: [] },
+    ];
+
+    it("lists the notes whose links change once for all links and moves them in one call", async () => {
+      vi.spyOn(backend, "relinkPreview").mockImplementation(async (from) =>
+        from === "/v/Links/A.md"
+          ? [{ path: "Index.md", links: 1 }]
+          : [
+              { path: "Index.md", links: 1 },
+              { path: "Other.md", links: 2 },
+            ],
+      );
+      const batch = vi.spyOn(backend, "moveLinks").mockResolvedValue(moved);
+      path.set("/v/Links/B.md");
+      await expect(ops.moveLinks(moves)).resolves.toEqual(moved);
+      expect(ask).toHaveBeenCalledTimes(1);
+      const [text] = vi.mocked(ask).mock.calls[0]!;
+      expect(text).toContain("Index.md (2)");
+      expect(text).toContain("Other.md (2)");
+      expect(backend.relinkPreview).toHaveBeenCalledWith("/v/Links/A.md", "/v/Links/R/A.md");
+      expect(batch).toHaveBeenCalledTimes(1);
+      expect(batch).toHaveBeenCalledWith(moves, undo.author());
+      expect(bookmarks.renamed).toHaveBeenCalledWith("Links/A.md", "Links/R/A.md");
+      expect(doc.open).toHaveBeenCalledWith("/v/Links/R/B.md", { addToHistory: false });
+      expect(workspace.reloadTree).toHaveBeenCalled();
+    });
+
+    it("moves nothing when the user declines, and asks nothing for Undo", async () => {
+      vi.spyOn(backend, "relinkPreview").mockResolvedValue([{ path: "Index.md", links: 1 }]);
+      const batch = vi.spyOn(backend, "moveLinks").mockResolvedValue(moved);
+      vi.mocked(ask).mockResolvedValue(false);
+      await expect(ops.moveLinks(moves)).resolves.toBeNull();
+      expect(batch).not.toHaveBeenCalled();
+      vi.mocked(ask).mockClear();
+      await ops.moveLinks([{ from: "Links/R/A.md", to: "Links/A.md", archive: [] }], false);
+      expect(ask).not.toHaveBeenCalled();
+      expect(batch).toHaveBeenCalledTimes(1);
+    });
+
+    it("closes the open note when it is deleted with the others", async () => {
+      path.set("/v/Links/A.md");
+      vi.spyOn(backend, "trashLinks").mockResolvedValue({
+        trashed: [{ path: "Links/A.md", trashed: ".trash/A.md", files: [] }],
+        failed: [],
+        warnings: [],
+      });
+      await ops.trashLinks([
+        { path: "Links/A.md", archive: [] },
+        { path: "Links/B.md", archive: [] },
+      ]);
+      expect(backend.trashLinks).toHaveBeenCalledTimes(1);
+      expect(doc.close).toHaveBeenCalled();
+      expect(undo.offer).not.toHaveBeenCalled();
+      expect(workspace.reloadTree).toHaveBeenCalled();
+    });
+
+    it("restores in one call", async () => {
+      const notes = [{ path: "Links/A.md", trashed: ".trash/A.md", files: [] }];
+      const restore = vi
+        .spyOn(backend, "restoreLinks")
+        .mockResolvedValue({ restored: ["Links/A.md"], failed: [], warnings: [] });
+      await ops.restoreLinks(notes);
+      expect(restore).toHaveBeenCalledWith(notes, undo.author());
+      expect(workspace.reloadTree).toHaveBeenCalled();
+    });
+  });
+
   describe("move", () => {
     it("moves the entries into the folder", async () => {
       await expect(ops.move(["/v/a.md", "/v/b"], "/v/d")).resolves.toEqual(["/v/d/a.md", "/v/d/b"]);

@@ -1526,9 +1526,12 @@ describe("LinksComponent", () => {
 
     describe("several links", () => {
       beforeEach(() => files.set("/vault/Links/Three.md", note("Three", "unread")));
+      /** A press and its release: a card selects on them, a row of the table on the click. */
       const click = (target: Element, init: object = {}, layout = "cards") => {
-        const type = layout === "cards" ? "pointerdown" : "click";
-        target.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, ...init }));
+        const types = layout === "cards" ? ["pointerdown", "pointerup"] : ["click"];
+        for (const type of types) {
+          target.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, ...init }));
+        }
       };
       const targets = (el: HTMLElement, layout: "cards" | "table") =>
         layout === "cards"
@@ -1606,7 +1609,8 @@ describe("LinksComponent", () => {
         expect(marked(el, "cards")).toEqual([0]);
       });
 
-      it("acts on the link selected last and does not delete several", async () => {
+      it("acts on the link selected last and deletes all selected with Delete", async () => {
+        const deleteAll = vi.spyOn(LinkActionsService.prototype, "deleteAll").mockResolvedValue([]);
         const { el, settle } = await all("cards");
         const items = targets(el, "cards");
         click(items[0]!);
@@ -1614,6 +1618,8 @@ describe("LinksComponent", () => {
         await settle();
         press("Delete");
         expect(remove).not.toHaveBeenCalled();
+        expect(deleteAll).toHaveBeenCalledTimes(1);
+        expect(deleteAll.mock.calls[0]![0]).toHaveLength(2);
         const last = items[1]!.querySelector(".card-title-text")!.textContent!.trim();
         press("F2");
         await settle();
@@ -1643,7 +1649,73 @@ describe("LinksComponent", () => {
             "Pin",
             "Unpin",
             "Add tag",
+            "Move to collection",
+            "Delete",
           ]);
+        });
+
+        it("moves the selected links with the places of the submenu of one link", async () => {
+          const moveAll = vi.spyOn(LinkActionsService.prototype, "moveAll").mockResolvedValue([]);
+          const { el, settle } = await all("cards");
+          press("a", document.body, { ctrlKey: true });
+          await settle();
+          await press_(el, "Move to collection");
+          await settle();
+          expect(menuLabels()).toEqual(expect.arrayContaining(["Links", "Empty", "Recipes"]));
+          [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+            .find((e) => labelOf(e) === "Empty")!
+            .click();
+          await settle();
+          expect(moveAll).toHaveBeenCalledTimes(1);
+          const [links, folder] = moveAll.mock.calls[0]!;
+          expect(links.map((l) => l.path).sort()).toEqual(
+            ["Links/One.md", "Links/Recipes/Two.md", "Links/Three.md"].sort(),
+          );
+          expect(folder).toBe("Links/Empty");
+        });
+
+        it("deletes the selected links and keeps those that failed selected", async () => {
+          const deleteAll = vi
+            .spyOn(LinkActionsService.prototype, "deleteAll")
+            .mockResolvedValue(["Links/One.md"]);
+          const { el, settle } = await all("cards");
+          press("a", document.body, { ctrlKey: true });
+          await settle();
+          await press_(el, "Delete");
+          await settle();
+          expect(deleteAll.mock.calls[0]![0]).toHaveLength(3);
+          expect(marked(el, "cards")).toHaveLength(1);
+        });
+
+        it("moves the whole selection when a drag starts on a selected card", async () => {
+          const moveAll = vi.spyOn(LinkActionsService.prototype, "moveAll").mockResolvedValue([]);
+          const { el, entry, settle } = await all("cards");
+          document.body.append(el);
+          press("a", document.body, { ctrlKey: true });
+          await settle();
+          const card = el.querySelectorAll(".card")[0]!;
+          const { label } = await drag(card, entry("collection", "Empty"), settle);
+          expect(label?.textContent?.trim()).toBe("3 links");
+          expect(moveAll).toHaveBeenCalledTimes(1);
+          expect(moveAll.mock.calls[0]![0]).toHaveLength(3);
+          expect(moveAll.mock.calls[0]![1]).toBe("Links/Empty");
+          expect(save).not.toHaveBeenCalled();
+          // The selection stays.
+          expect(marked(el, "cards")).toHaveLength(3);
+          el.remove();
+        });
+
+        it("selects one card alone when a press on it ends without a drag", async () => {
+          const { el, settle } = await all("cards");
+          press("a", document.body, { ctrlKey: true });
+          await settle();
+          const card = el.querySelectorAll<HTMLElement>(".card")[1]!;
+          card.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+          await settle();
+          expect(marked(el, "cards")).toHaveLength(3);
+          card.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 }));
+          await settle();
+          expect(marked(el, "cards")).toEqual([1]);
         });
 
         it("marks all selected links read and pins them", async () => {
