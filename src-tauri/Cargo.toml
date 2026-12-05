@@ -48,6 +48,8 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 sys-locale = "0.3"
 # Photo conversion (#947): decode, orient, scale and encode JPEG; no HEIC codec (the platform decodes it).
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+# Scanned-PDF conversion (#948): reads the pages and their images; no rendering, no text extraction.
+lopdf = { version = "0.48", default-features = false }
 
 [dev-dependencies]
 tempfile = "3"
