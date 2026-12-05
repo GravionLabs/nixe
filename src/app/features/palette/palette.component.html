@@ -44,6 +44,23 @@
         [class.selected]="i === palette.selected()"
       >
         @switch (item.kind) {
+          @case ("saveLink") {
+            <button
+              hx-button
+              type="button"
+              variant="text"
+              severity="secondary"
+              size="small"
+              fluid
+              class="row"
+              tabindex="-1"
+              (click)="run(item)"
+              [title]="item.url"
+            >
+              <span class="name" i18n="@@palette.saveLink">Save as link</span>
+              <span class="path">{{ item.url }}</span>
+            </button>
+          }
           @case ("note") {
             <button
               hx-button
