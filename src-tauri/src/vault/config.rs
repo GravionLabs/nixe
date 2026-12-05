@@ -75,11 +75,25 @@ impl Entry {
 }
 
 /// What the frontend gets of the configuration.
-#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Layout {
     pub language: Option<String>,
     pub folders: BTreeMap<String, Entry>,
     pub files: BTreeMap<String, Entry>,
+    /// `inbox.convert` (#949): photos and scans written into the inbox are shrunk.
+    #[serde(rename = "inboxConvert")]
+    pub inbox_convert: bool,
+}
+
+impl Default for Layout {
+    fn default() -> Self {
+        Layout {
+            language: None,
+            folders: BTreeMap::new(),
+            files: BTreeMap::new(),
+            inbox_convert: true,
+        }
+    }
 }
 
 /// `.nixe/config.json` of a vault; empty when the file is missing or invalid.
@@ -254,6 +268,20 @@ impl Config {
         out
     }
 
+    /// `inbox.convert` (#949): whether photos and scans written into the folder of the role
+    /// `inbox` are converted. Default `true`; a value that is not a boolean is a warning and
+    /// counts as `true`.
+    pub fn inbox_convert(&self) -> bool {
+        match self.section("inbox", "convert") {
+            None => true,
+            Some(Value::Bool(on)) => *on,
+            Some(other) => {
+                log::warn!("{SOURCE}: inbox.convert {other} is not true or false; read as true");
+                true
+            }
+        }
+    }
+
     /// The folder of new notes: `newNotes.folder`, else the role `inbox`; `None` leaves the
     /// decision to `.obsidian/` and then to the vault root.
     pub fn new_note_folder(&self) -> Option<String> {
@@ -266,6 +294,7 @@ impl Config {
             language: self.language(),
             folders: self.folders(),
             files: self.files(),
+            inbox_convert: self.inbox_convert(),
         }
     }
 }
@@ -511,6 +540,23 @@ impl Config {
             })
             .collect()
     }
+}
+
+/// Writes `inbox.convert` (#949). Every other key stays, in its order; the same value again
+/// writes nothing.
+pub fn set_inbox_convert(root: &Path, on: bool) -> Result<(), String> {
+    let mut json = load_for_write(root)?;
+    if json.get("inbox").and_then(|inbox| inbox.get("convert")) == Some(&Value::Bool(on)) {
+        return Ok(());
+    }
+    let inbox = json
+        .entry("inbox")
+        .or_insert_with(|| Value::Object(Map::new()))
+        .as_object_mut()
+        .ok_or_else(|| format!("{SOURCE}: inbox is not an object; not changed"))?;
+    inbox.insert("convert".into(), Value::Bool(on));
+    ensure_schema_version(&mut json);
+    save(root, json)
 }
 
 /// Stores the color of the collection `collection` (below the links folder) in `links.colors`;
@@ -827,6 +873,69 @@ mod tests {
             serde_json::json!({"path":"Wissen","description":"loose notes"})
         );
         assert_eq!(json["zeta"], 1);
+    }
+
+    #[test]
+    fn inbox_convert_defaults_to_true_and_reads_false() {
+        let read = |config: Option<&str>| Config::load(&vault("convert", config)).inbox_convert();
+        assert!(read(None));
+        assert!(read(Some(r#"{"inbox":{}}"#)));
+        assert!(read(Some(r#"{"inbox":{"convert":true}}"#)));
+        assert!(!read(Some(r#"{"inbox":{"convert":false}}"#)));
+        assert!(
+            !layout(&vault(
+                "convert-layout",
+                Some(r#"{"inbox":{"convert":false}}"#)
+            ))
+            .inbox_convert
+        );
+        assert!(Layout::default().inbox_convert);
+    }
+
+    #[test]
+    fn an_invalid_inbox_convert_counts_as_true() {
+        for text in [
+            r#"{"inbox":{"convert":"no"}}"#,
+            r#"{"inbox":{"convert":0}}"#,
+            r#"{"inbox":{"convert":null}}"#,
+            r#"{"inbox":"off"}"#,
+        ] {
+            assert!(
+                Config::load(&vault("convert-bad", Some(text))).inbox_convert(),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn setting_inbox_convert_keeps_the_other_keys_and_their_order() {
+        let root = vault(
+            "convert-set",
+            Some(r#"{"language":"de","inbox":{"zeta":1},"folders":{"inbox":"In"}}"#),
+        );
+        set_inbox_convert(&root, false).unwrap();
+        let json = read_json(&root);
+        assert_eq!(
+            keys(&json),
+            ["language", "inbox", "folders", "schemaVersion"]
+        );
+        assert_eq!(json["inbox"], serde_json::json!({"zeta":1,"convert":false}));
+        assert!(!Config::load(&root).inbox_convert());
+        set_inbox_convert(&root, true).unwrap();
+        assert_eq!(read_json(&root)["inbox"]["convert"], true);
+    }
+
+    #[test]
+    fn setting_inbox_convert_creates_the_file_and_refuses_a_bad_section() {
+        let root = vault("convert-new", None);
+        set_inbox_convert(&root, false).unwrap();
+        assert_eq!(
+            read_json(&root),
+            serde_json::json!({"inbox":{"convert":false},"schemaVersion":1})
+        );
+        let bad = vault("convert-bad-section", Some(r#"{"inbox":"off"}"#));
+        assert!(set_inbox_convert(&bad, false).is_err());
+        assert_eq!(read_json(&bad), serde_json::json!({"inbox":"off"}));
     }
 
     #[test]

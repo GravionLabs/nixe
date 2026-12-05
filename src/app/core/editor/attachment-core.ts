@@ -1,3 +1,4 @@
+import type { Attached } from "../file/backend";
 import { basename } from "../markdown/paths";
 
 const IMAGE_EXTENSIONS: Record<string, string> = {
@@ -27,4 +28,23 @@ export function embedFor(relativePath: string, vaultFiles: readonly string[]): s
   const name = basename(relativePath);
   const clash = vaultFiles.some((f) => f !== relativePath && basename(f) === name);
   return `![[${clash ? relativePath : name}]]`;
+}
+
+/**
+ * The paths the pastes or drops wrote, in order (a scan gives one per page), and a message for each
+ * file whose conversion failed in the inbox (#949): its original was written instead.
+ */
+export function collectAttached(results: readonly Attached[]): {
+  paths: string[];
+  warnings: string[];
+} {
+  return {
+    paths: results.flatMap((r) => r.paths),
+    warnings: results
+      .filter((r) => r.warning !== null)
+      .map(
+        (r) =>
+          $localize`:@@editor.attach.notConverted:${basename(r.paths[0] ?? "")}:name: was not shrunk and is kept as it is: ${r.warning}:reason:`,
+      ),
+  };
 }

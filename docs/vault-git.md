@@ -72,6 +72,13 @@ Attachments go through the inbox, where photos and scans are converted to a smal
 are committed. Large originals stay outside the vault; Git keeps every version of a file forever, so
 a big file in the history cannot be taken back out by deleting it.
 
+On the desktop a photo or a scanned PDF that is pasted or dropped into the folder of the role
+`inbox` is written as a small JPEG (longest side 2000 px; a scan as one JPEG per page at about
+150 dpi); a PDF with a text layer and a photo that is already small stay as they are. A dropped
+file is a copy, so its full-size original stays where it was; a pasted image has no source, so only
+its small copy remains. The setting **Shrink photos and scans in the inbox** on the Vault page
+(`inbox.convert` in `.nixe/config.json`, default on) switches it off for the vault.
+
 The Git view shows a hint when the `.git` directory passes the size limit (setting **Warn when the
 repository exceeds (MB)** in the sync settings, default 500 MB) and lists the five largest
 attachments of the working tree. The hint is read only, the size is checked at most every five

@@ -17,6 +17,7 @@ const layout = (folders: VaultLayout["folders"]): VaultLayout => ({
   language: null,
   folders,
   files: {},
+  inboxConvert: true,
 });
 const entry = (path: string, description: string | null = null, missing = false) => ({
   path,
@@ -59,6 +60,19 @@ describe("FolderRolesService", () => {
     vi.spyOn(backend, "vaultLayout").mockRejectedValue("boom");
     await roles.reload();
     expect(roles.roles()).toEqual([]);
+  });
+
+  it("reads and writes inbox.convert; without a vault it is null (#949)", async () => {
+    expect(roles.inboxConvert()).toBe(true);
+    const write = vi
+      .spyOn(backend, "setInboxConvert")
+      .mockResolvedValue({ ...layout({}), inboxConvert: false });
+    await roles.setInboxConvert(false);
+    expect(write).toHaveBeenCalledWith(false);
+    expect(roles.inboxConvert()).toBe(false);
+    vaultRoot.set(null);
+    await roles.reload();
+    expect(roles.inboxConvert()).toBeNull();
   });
 
   it("puts the description into the tooltip", () => {

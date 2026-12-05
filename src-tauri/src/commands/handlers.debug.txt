@@ -153,6 +153,7 @@ report_export_note
 resolve_conflict
 save_attachment
 set_folder_role
+set_inbox_convert
 set_menu_shortcuts
 take_pending_export
 take_pending_file

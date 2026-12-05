@@ -67,8 +67,11 @@ export function createNixeDemo(): NixeDemo {
   const highlights = new DemoHighlights(Date.parse(TIME));
   // The folder roles of `.nixe/config.json`, in memory (#446).
   const roles = new Map<string, { path: string; description: string | null }>();
+  // `inbox.convert` of `.nixe/config.json`, in memory (#949).
+  let inboxConvert = true;
   const layout = () => ({
     language: null,
+    inboxConvert,
     folders: Object.fromEntries(
       [...roles].map(([role, e]) => [role, { ...e, missing: !vault.exists(`${VAULT}/${e.path}`) }]),
     ),
@@ -149,6 +152,10 @@ export function createNixeDemo(): NixeDemo {
       const taken = [...roles].find(([name, e]) => name === role && e.path !== path);
       if (taken) throw `The role ${role} is already set on ${taken[1].path}.`;
       roles.set(role, { path, description: strOrNull(a, "description") });
+      return layout();
+    },
+    set_inbox_convert: (a) => {
+      inboxConvert = a?.["on"] === true;
       return layout();
     },
     remove_folder_role: (a) => {

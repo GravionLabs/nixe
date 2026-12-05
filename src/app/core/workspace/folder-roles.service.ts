@@ -46,6 +46,8 @@ export class FolderRolesService {
   readonly roles = computed<FolderRole[]>(() =>
     Object.entries(this.layout()?.folders ?? {}).map(([role, entry]) => ({ role, ...entry })),
   );
+  /** `inbox.convert` of the open vault (#949); null without a vault. */
+  readonly inboxConvert = computed<boolean | null>(() => this.layout()?.inboxConvert ?? null);
   /** The dialog, or null while it is closed. */
   readonly dialog = signal<RoleDialog | null>(null);
 
@@ -131,6 +133,11 @@ export class FolderRolesService {
     }
     // One write: the backend drops the old role only once the new one is valid.
     this.layout.set(await backend.setFolderRole(rel, name, text || null, current !== undefined));
+  }
+
+  /** Writes `inbox.convert`; rejects with the message of the backend (an invalid `.nixe/config.json`). */
+  async setInboxConvert(on: boolean): Promise<void> {
+    this.layout.set(await backend.setInboxConvert(on));
   }
 
   async remove(rel: string): Promise<void> {

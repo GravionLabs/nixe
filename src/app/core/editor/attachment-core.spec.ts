@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { embedFor, pastedImageName } from "./attachment-core";
+import { collectAttached, embedFor, pastedImageName } from "./attachment-core";
 
 describe("pastedImageName", () => {
   it("uses the local time as YYYYMMDDHHmmss", () => {
@@ -21,5 +21,28 @@ describe("embedFor", () => {
 
   it("embeds by path when another file has the same name", () => {
     expect(embedFor("Assets/a.png", ["Assets/a.png", "Old/a.png"])).toBe("![[Assets/a.png]]");
+  });
+});
+
+describe("collectAttached", () => {
+  it("embeds every page of a converted scan in order (#949)", () => {
+    const result = collectAttached([
+      { paths: ["In/Scan – Page 01.jpg", "In/Scan – Page 02.jpg"], warning: null },
+      { paths: ["In/photo.jpg"], warning: null },
+    ]);
+    expect(result).toEqual({
+      paths: ["In/Scan – Page 01.jpg", "In/Scan – Page 02.jpg", "In/photo.jpg"],
+      warnings: [],
+    });
+  });
+
+  it("embeds the original of a failed conversion and says why (#949)", () => {
+    const result = collectAttached([
+      { paths: ["In/IMG_1.heic"], warning: "no HEIC decoder on this platform" },
+    ]);
+    expect(result.paths).toEqual(["In/IMG_1.heic"]);
+    expect(result.warnings).toEqual([
+      "IMG_1.heic was not shrunk and is kept as it is: no HEIC decoder on this platform",
+    ]);
   });
 });

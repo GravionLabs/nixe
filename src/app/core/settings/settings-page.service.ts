@@ -84,6 +84,10 @@ export class SettingsPageService {
         settings,
         obsidian: () => this.obsidian(),
         roles: () => folderRoles.roles(),
+        inboxConvert: {
+          get: () => folderRoles.inboxConvert(),
+          set: (on) => folderRoles.setInboxConvert(on),
+        },
         skills: terminal.supported
           ? { available: () => vaultSkills.available(), update: () => void vaultSkills.update() }
           : undefined,

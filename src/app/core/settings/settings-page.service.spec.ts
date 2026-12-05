@@ -308,6 +308,34 @@ describe("settings page", () => {
     expect(rows[1].description).toContain("missing");
   });
 
+  it('offers "Shrink photos and scans in the inbox" for the open vault and writes inbox.convert (#949)', async () => {
+    expect(item("inbox-convert")).toBeUndefined();
+    const roles = TestBed.inject(FolderRolesService);
+    // The file of the vault: the reload after the vault opens reads what the switch wrote.
+    let stored = true;
+    const layout = () => ({ language: null, folders: {}, files: {}, inboxConvert: stored });
+    vi.spyOn(backend, "vaultLayout").mockImplementation(async () => layout());
+    vaultRoot.set("/v");
+    TestBed.tick();
+    await roles.reload();
+    const toggle = item("inbox-convert");
+    expect(toggle).toMatchObject({ kind: "toggle", label: "Shrink photos and scans in the inbox" });
+    expect(toggle.kind === "toggle" && toggle.get()).toBe(true);
+    const write = vi.spyOn(backend, "setInboxConvert").mockImplementation(async (on) => {
+      stored = on;
+      return layout();
+    });
+    set("inbox-convert", false);
+    await vi.waitFor(() => expect(roles.inboxConvert()).toBe(false));
+    expect(write).toHaveBeenCalledWith(false);
+    expect(toggle.kind === "toggle" && toggle.get()).toBe(false);
+    write.mockRejectedValue("not a valid JSON object");
+    set("inbox-convert", true);
+    await Promise.resolve();
+    expect(roles.inboxConvert()).toBe(false);
+    expect(found("shrink")).toEqual(["inbox-convert"]);
+  });
+
   it('shows the button "Update vault skills" in the Vault section only with a skills-lock.json (#445)', () => {
     expect(items("vault").some((i) => i.kind === "action")).toBe(false);
     const skills = TestBed.inject(VaultSkillsService);
