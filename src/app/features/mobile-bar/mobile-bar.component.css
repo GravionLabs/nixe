@@ -1,0 +1,31 @@
+:host {
+  position: relative;
+  display: block;
+  flex: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Above the home indicator; the bar is a flex row of the window, so the note ends above it. */
+.bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px));
+  padding-left: calc(8px + env(safe-area-inset-left, 0px));
+  padding-right: calc(8px + env(safe-area-inset-right, 0px));
+  border-top: 1px solid var(--h-content-border-color);
+  background: var(--h-surface-frame);
+}
+
+svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
