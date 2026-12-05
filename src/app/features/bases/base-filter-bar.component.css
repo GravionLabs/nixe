@@ -41,3 +41,7 @@
 .value {
   min-width: 12rem;
 }
+
+.field {
+  min-width: 10rem;
+}

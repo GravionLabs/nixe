@@ -40,6 +40,7 @@ import type { BaseEdit, BaseEditRefusal, SortEntry } from "./base-edit";
 import { filtersText, readFilters } from "./base-filter";
 import type { FilterCondition } from "./base-filter";
 import { BaseFilterBarComponent } from "./base-filter-bar.component";
+import type { FilterProperty } from "./base-filter-bar.component";
 import { newNotePlan, newNoteText } from "./base-new-note";
 import {
   BaseRename,
@@ -504,18 +505,28 @@ export class BaseComponent {
   /** The folders and tags of the vault the rows of the bar offer; loaded when it opens. */
   protected readonly vaultFolders = signal<string[]>([]);
   protected readonly vaultTags = signal<string[]>([]);
+  /** The properties of the notes the property rows of the bar offer; loaded when it opens. */
+  protected readonly filterProperties = signal<FilterProperty[]>([]);
+  /** The values of a property the value field of a property row offers (#1030). */
+  protected readonly propertyValues = (name: string): Promise<string[]> =>
+    backend
+      .propertyValues(name)
+      .then((values) => values.map((v) => v.value))
+      .catch(() => []);
 
-  /** **Filter**: shows or hides the bar, and lists the folders and tags of the vault. */
+  /** **Filter**: shows or hides the bar, and lists the folders, tags and properties of the vault. */
   protected async toggleFilters(): Promise<void> {
     const open = !this.filtersOpen();
     this.filtersOpen.set(open);
     if (!open) return;
     const root = this.workspace.vaultRoot();
     // The command log has a failure already; the bar then offers what the rows name.
-    const [folders, tags] = await Promise.all([
+    const [folders, tags, properties] = await Promise.all([
       root === null ? [] : backend.listFolders(root).catch(() => []),
       backend.tags().catch(() => []),
+      backend.properties().catch(() => []),
     ]);
+    this.filterProperties.set(properties.map((p) => ({ name: p.name, type: p.type })));
     this.vaultFolders.set(folders);
     this.vaultTags.set(tags.map((t) => t.tag.replace(/^#/u, "")));
   }

@@ -184,6 +184,8 @@
     [baseText]="baseFiltersText()"
     [folders]="vaultFolders()"
     [tags]="vaultTags()"
+    [properties]="filterProperties()"
+    [propertyValues]="propertyValues"
     (changed)="setFilters($event)"
     (editBase)="toggleSource()"
   />

@@ -2,6 +2,9 @@
 import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
+import type { Type } from "@angular/core";
+import { By } from "@angular/platform-browser";
+import { HxDatePicker, HxInputNumber } from "@gravionlabs/helix-ui";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1956,6 +1959,19 @@ describe("BaseComponent filter bar", () => {
         disk.writes.push(a["content"]!);
         return undefined;
       }
+      if (command === "properties")
+        return a["property"]
+          ? [
+              { value: "reading", count: 2 },
+              { value: "done", count: 1 },
+            ]
+          : [
+              { name: "status", count: 3, type: "text" },
+              { name: "rating", count: 3, type: "number" },
+              { name: "due", count: 2, type: "date" },
+              { name: "done", count: 2, type: "checkbox" },
+              { name: "topics", count: 2, type: "list" },
+            ];
       if (command === "list_folders") return ["Books", "Books/Old", 'Say "hi" \\ there'];
       if (command === "tags")
         return [
@@ -1978,7 +1994,7 @@ describe("BaseComponent filter bar", () => {
   const rows = (el: HTMLElement) => [
     ...el.querySelectorAll<HTMLElement>("app-base-filter-bar .row"),
   ];
-  const select = (row: HTMLElement, which: "kind" | "operator" | "value") =>
+  const select = (row: HTMLElement, which: "kind" | "field" | "operator" | "value") =>
     row.querySelector<HTMLElement>(`hx-select.${which} [role=combobox]`)!;
   const option = (label: string) =>
     [...document.querySelectorAll<HTMLElement>("[role=option]")].find(
@@ -2000,7 +2016,7 @@ describe("BaseComponent filter bar", () => {
   async function choose(
     view: { el: HTMLElement; settle: () => Promise<void> },
     index: number,
-    which: "kind" | "operator" | "value",
+    which: "kind" | "field" | "operator" | "value",
     label: string,
   ) {
     select(rows(view.el)[index]!, which).click();
@@ -2109,6 +2125,152 @@ describe("BaseComponent filter bar", () => {
     expect(view.disk.text).toBe(
       `filters: file.inFolder("Library")\n${YAML}    filters: 'file.inFolder("Books")'\n`,
     );
+  });
+
+  /** Adds a Property row for `field` and returns its index. */
+  async function addProperty(view: Awaited<ReturnType<typeof opened>>, field: string) {
+    addCondition(view.el).click();
+    await view.settle();
+    const index = rows(view.el).length - 1;
+    await choose(view, index, "kind", "Property");
+    await choose(view, index, "field", field);
+    return index;
+  }
+
+  /** Types `text` into the value field of row `index` and leaves it with Enter. */
+  async function typeValue(view: Awaited<ReturnType<typeof opened>>, index: number, text: string) {
+    const input = rows(view.el)[index]!.querySelector<HTMLInputElement>("hx-auto-complete input")!;
+    input.value = text;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await view.settle();
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await view.settle();
+  }
+
+  /** Sets the value of the `type` control of row `index` as its user would. */
+  function control<T>(view: Awaited<ReturnType<typeof opened>>, type: Type<T>, index: number): T {
+    const row = rows(view.el)[index]!;
+    return view.fixture.debugElement
+      .queryAll(By.directive(type))
+      .find((d) => row.contains(d.nativeElement as Node))!.componentInstance as T;
+  }
+
+  /** The texts a row shows: its selects and its value field. */
+  const shown = (row: HTMLElement) =>
+    [
+      ...row.querySelectorAll<HTMLElement>(
+        "hx-select [role=combobox], hx-auto-complete input, hx-input-number input, hx-date-picker input",
+      ),
+    ].map((e) => (e instanceof HTMLInputElement ? e.value : e.textContent!.trim()));
+
+  it("adds a text, a number, a date, a checkbox and a list condition; the table follows", async () => {
+    const view = await opened();
+    expect(view.cells()).toHaveLength(2);
+
+    let i = await addProperty(view, "status");
+    // Nothing is written while the value is typed.
+    const input = rows(view.el)[i]!.querySelector<HTMLInputElement>("hx-auto-complete input")!;
+    input.value = "read";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await view.settle();
+    expect(view.disk.writes).toEqual([]);
+    await typeValue(view, i, "reading");
+    expect(view.disk.text).toBe(`${YAML}    filters: 'status == "reading"'\n`);
+    expect(view.cells()).toHaveLength(1);
+
+    i = await addProperty(view, "rating");
+    await choose(view, i, "operator", "≥");
+    control(view, HxInputNumber, i).value.set(4);
+    await view.settle();
+    rows(view.el)
+      [i]!.querySelector("hx-input-number input")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await view.settle();
+
+    i = await addProperty(view, "due");
+    await choose(view, i, "operator", "<");
+    control(view, HxDatePicker, i).value.set(new Date(2026, 5, 10));
+    await view.settle();
+
+    // A checkbox has no value: its row is written once the property is chosen.
+    i = await addProperty(view, "done");
+    expect(shown(rows(view.el)[i]!)).toEqual(["Property", "done", "is checked"]);
+
+    i = await addProperty(view, "topics");
+    await choose(view, i, "operator", "contains");
+    await typeValue(view, i, "book");
+
+    i = await addProperty(view, "file.size");
+    await choose(view, i, "operator", "is not empty");
+
+    const filters = [
+      `'status == "reading"'`,
+      "'rating >= 4'",
+      `'due < date("2026-06-10")'`,
+      "done == true",
+      `'topics.contains("book")'`,
+      "'!file.size.isEmpty()'",
+    ];
+    expect(view.disk.text).toBe(
+      `${YAML}    filters:\n      and:\n${filters.map((f) => `        - ${f}\n`).join("")}`,
+    );
+    expect(view.cells()).toHaveLength(1);
+    expect(view.alert()).toBeNull();
+  });
+
+  it("reads every written condition back to the same row", async () => {
+    const filters = [
+      `'status == "reading"'`,
+      "'rating >= 4'",
+      `'due < date("2026-06-10")'`,
+      "'done != true'",
+      `'topics.contains("book")'`,
+      "'!file.size.isEmpty()'",
+    ];
+    const view = await opened(
+      `${YAML}    filters:\n      and:\n${filters.map((f) => `        - ${f}\n`).join("")}`,
+    );
+    expect(toggle(view.el).textContent!.replace(/\s+/g, " ").trim()).toBe("Filter 6");
+    const texts = rows(view.el).map(shown);
+    expect(texts[0]).toEqual(["Property", "status", "is", "reading"]);
+    expect(texts[1]).toEqual(["Property", "rating", "≥", "4"]);
+    expect(texts[2]!.slice(0, 3)).toEqual(["Property", "due", "<"]);
+    expect(control(view, HxDatePicker, 2).value()).toEqual(new Date(2026, 5, 10));
+    expect(texts[3]).toEqual(["Property", "done", "is not checked"]);
+    expect(texts[4]).toEqual(["Property", "topics", "contains", "book"]);
+    expect(texts[5]).toEqual(["Property", "file.size", "is not empty"]);
+
+    // A change of one row writes the others as they were.
+    await choose(view, 0, "operator", "is not");
+    expect(view.disk.text).toBe(
+      `${YAML}    filters:\n      and:\n${[`'status != "reading"'`, ...filters.slice(1)].map((f) => `        - ${f}\n`).join("")}`,
+    );
+  });
+
+  it("offers the values of the property, and a chosen one is written at once", async () => {
+    const view = await opened();
+    const i = await addProperty(view, "status");
+    rows(view.el)[i]!.querySelector<HTMLButtonElement>(".hx-auto-complete-dropdown")!.click();
+    await view.settle();
+    expect(invokeMock).toHaveBeenCalledWith("properties", { folder: null, property: "status" });
+    const values = [...document.querySelectorAll<HTMLElement>(".hx-auto-complete-option")];
+    expect(values.map((o) => o.textContent!.trim())).toEqual(["reading", "done"]);
+    values[1]!.click();
+    await view.settle();
+    expect(view.disk.text).toBe(`${YAML}    filters: 'status == "done"'\n`);
+  });
+
+  it("keeps a hand-written comparison with a function as text", async () => {
+    const filters =
+      '    filters:\n      and:\n        - status == "a"\n        - status.lower() == "done"\n';
+    const view = await opened(`${YAML}${filters}`);
+    expect(rows(view.el)).toHaveLength(0);
+    expect(addCondition(view.el)).toBeNull();
+    expect(bar(view.el)!.querySelector(".unreadable code")!.textContent).toBe(
+      'and:\n  - status == "a"\n  - status.lower() == "done"',
+    );
+    expect(view.disk.writes).toEqual([]);
+    expect(view.disk.text).toBe(`${YAML}${filters}`);
   });
 
   it("is used with the keyboard", async () => {
