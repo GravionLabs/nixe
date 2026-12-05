@@ -31,6 +31,16 @@ export class OutlineComponent {
     return flatten(this.outline.tree());
   });
 
+  protected foldLabel(node: OutlineNode): string {
+    return this.outline.folded().has(node.index)
+      ? $localize`:@@outline.fold.expand:Expand ${node.text}:heading:`
+      : $localize`:@@outline.fold.collapse:Collapse ${node.text}:heading:`;
+  }
+
+  protected bookmarkHint(): string {
+    return $localize`:@@outline.heading.bookmarkHint:Right-click to bookmark the heading`;
+  }
+
   protected bookmark(event: MouseEvent, node: OutlineNode): void {
     // An entry of a PDF is not bookmarked: the browser menu stays.
     if (this.outline.pdf()) return;

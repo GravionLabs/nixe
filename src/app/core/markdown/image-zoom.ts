@@ -26,9 +26,13 @@ export function assetFilePath(src: string | null | undefined): string | null {
 
 /** The label of the "show in the file manager" action on the platform of `userAgent`. */
 export function revealLabel(userAgent: string): string {
-  if (/Mac/u.test(userAgent)) return "Reveal in Finder";
-  if (/Win/u.test(userAgent)) return "Show in Explorer";
-  return "Show in file manager";
+  if (/Mac/u.test(userAgent)) {
+    return $localize`:Button of the image dialog on macOS; opens the file in Finder@@viewer.image.reveal.mac:Reveal in Finder`;
+  }
+  if (/Win/u.test(userAgent)) {
+    return $localize`:Button of the image dialog on Windows; opens the file in Explorer@@viewer.image.reveal.windows:Show in Explorer`;
+  }
+  return $localize`:Button of the image dialog on Linux; opens the file in the file manager@@viewer.image.reveal.other:Show in file manager`;
 }
 
 /** Natural size of an image at zoom 1; falls back to the size it is shown at (SVGs may have none). */

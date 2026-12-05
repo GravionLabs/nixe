@@ -16,6 +16,7 @@
         type="text"
         autocomplete="off"
         placeholder="Find a note or type the name of a new one"
+        i18n-placeholder="Placeholder of the search for a target note@@composer.query.placeholder"
         role="combobox"
         aria-expanded="true"
         aria-controls="composer-list"
@@ -44,18 +45,41 @@
           (click)="choose(option)"
           [title]="option.path"
         >
-          <span class="name">{{ option.create ? "New: " : "" }}{{ option.path }}</span>
+          <span class="name">
+            @if (option.create) {
+              <ng-container
+                i18n="
+                  A note that does not exist yet and would be created; path is its
+                  path@@composer.option.new"
+                >New: {{ option.path }}</ng-container
+              >
+            } @else {
+              {{ option.path }}
+            }
+          </span>
         </button>
       </li>
     } @empty {
-      <li class="empty">No matching note</li>
+      <li class="empty" i18n="Shown when no note matches the search@@composer.empty">
+        No matching note
+      </li>
     }
   </ul>
 
   <div hxDialogFooter>
-    <button hx-button type="button" variant="text" (click)="composer.close()">Cancel</button>
+    <button
+      hx-button
+      type="button"
+      variant="text"
+      (click)="composer.close()"
+      i18n="Button that closes the dialog@@composer.cancel"
+    >
+      Cancel
+    </button>
     <button hx-button type="submit" form="composer-form" [disabled]="!composer.options().length">
-      Choose
+      <ng-container i18n="Button that takes the selected note@@composer.choose"
+        >Choose</ng-container
+      >
     </button>
   </div>
 </hx-dialog>

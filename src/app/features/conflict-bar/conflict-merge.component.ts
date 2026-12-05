@@ -21,10 +21,14 @@ export class ConflictMergeComponent {
   readonly failed = output<string>();
 
   protected readonly choiceOptions: { label: string; value: MergeChoice }[] = [
-    { label: "Take this", value: "this" },
-    { label: "Take the other", value: "other" },
-    { label: "Take both", value: "both" },
+    { label: $localize`:@@conflict.merge.takeThis:Take this`, value: "this" },
+    { label: $localize`:@@conflict.merge.takeOther:Take the other`, value: "other" },
+    { label: $localize`:@@conflict.merge.takeBoth:Take both`, value: "both" },
   ];
+  protected changeLabel(index: number): string {
+    return $localize`:Accessible name of the choice for one change@@conflict.merge.changeAria:Change ${index + 1}:number:`;
+  }
+
   protected readonly choices = signal<Record<number, MergeChoice>>({});
   /** The text the user typed into the result; null while the result follows the choices. */
   protected readonly typed = signal<string | null>(null);

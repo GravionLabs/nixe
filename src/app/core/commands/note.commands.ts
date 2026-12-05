@@ -40,7 +40,7 @@ export function noteCommands(): Command[] {
     {
       id: "quick-switcher",
       group: "Navigate",
-      title: $localize`:@@command.quick-switcher:Quick switcher`,
+      title: $localize`:@@command.quickSwitcher:Quick switcher`,
       shortcut: "Mod+O",
       keys: ["Mod+O"],
       when: inVault,
@@ -49,106 +49,106 @@ export function noteCommands(): Command[] {
     {
       id: "bookmark-note",
       group: "Navigate",
-      title: $localize`:@@command.bookmark-the-note-or-remove-it:Bookmark the note (or remove it)`,
+      title: $localize`:@@command.bookmarkTheNoteOrRemoveIt:Bookmark the note (or remove it)`,
       when: noteOpen,
       run: () => bookmarks.toggleNote(),
     },
     {
       id: "bookmark-heading",
       group: "Navigate",
-      title: $localize`:@@command.bookmark-the-heading-at-the-top-or-remove-it:Bookmark the heading at the top (or remove it)`,
+      title: $localize`:@@command.bookmarkTheHeadingAtTheTopOrRemoveIt:Bookmark the heading at the top (or remove it)`,
       when: noteOpen,
       run: () =>
         void (
           bookmarks.bookmarkCurrentHeading() ||
-          showToast($localize`:@@command.bookmark.no-heading:The note has no heading.`)
+          showToast($localize`:@@command.bookmark.noHeading:The note has no heading.`)
         ),
     },
     {
       id: "bookmark-search",
       group: "Navigate",
-      title: $localize`:@@command.bookmark-the-search-or-remove-it:Bookmark the search (or remove it)`,
+      title: $localize`:@@command.bookmarkTheSearchOrRemoveIt:Bookmark the search (or remove it)`,
       when: inVault,
       run: () =>
         void (
           bookmarks.bookmarkSearch() ||
-          showToast($localize`:@@command.bookmark.empty-search:The search is empty.`)
+          showToast($localize`:@@command.bookmark.emptySearch:The search is empty.`)
         ),
     },
     {
       id: "show-bookmarks",
       group: "Navigate",
-      title: $localize`:@@command.show-bookmarks:Show bookmarks`,
+      title: $localize`:@@command.showBookmarks:Show bookmarks`,
       when: inVault,
       run: () => shell.show("bookmarks"),
     },
     {
       id: "show-bases",
       group: "Navigate",
-      title: $localize`:@@command.show-bases:Show bases`,
+      title: $localize`:@@command.showBases:Show bases`,
       when: inVault,
       run: () => shell.show("bases"),
     },
     {
       id: "show-links",
       group: "Navigate",
-      title: $localize`:@@command.show-links:Show links`,
+      title: $localize`:@@command.showLinks:Show links`,
       when: inVault,
       run: () => run(async () => void tabs.openView("links")),
     },
     {
       id: "extract-selection",
       group: "Edit",
-      title: $localize`:@@command.extract-selection-to-a-note:Extract selection to a note`,
+      title: $localize`:@@command.extractSelectionToANote:Extract selection to a note`,
       when: () => noteOpen() && editor.editing(),
       run: () => run(() => composer.extractSelection()),
     },
     {
       id: "extract-heading",
       group: "Edit",
-      title: $localize`:@@command.extract-heading-to-a-note:Extract heading to a note`,
+      title: $localize`:@@command.extractHeadingToANote:Extract heading to a note`,
       when: () => noteOpen() && editor.editing(),
       run: () => run(() => composer.extractHeading()),
     },
     {
       id: "merge-into",
       group: "Edit",
-      title: $localize`:@@command.merge-into:Merge into…`,
+      title: $localize`:@@command.mergeInto:Merge into…`,
       when: noteOpen,
       run: () => run(() => composer.mergeInto()),
     },
     {
       id: "fold",
       group: "Edit",
-      title: $localize`:@@command.fold-at-the-cursor:Fold at the cursor`,
+      title: $localize`:@@command.foldAtTheCursor:Fold at the cursor`,
       when: noteOpen,
       run: () => foldNote("fold"),
     },
     {
       id: "unfold",
       group: "Edit",
-      title: $localize`:@@command.unfold-at-the-cursor:Unfold at the cursor`,
+      title: $localize`:@@command.unfoldAtTheCursor:Unfold at the cursor`,
       when: noteOpen,
       run: () => foldNote("unfold"),
     },
     {
       id: "fold-all",
       group: "Edit",
-      title: $localize`:@@command.fold-all:Fold all`,
+      title: $localize`:@@command.foldAll:Fold all`,
       when: noteOpen,
       run: () => foldNote("fold-all"),
     },
     {
       id: "unfold-all",
       group: "Edit",
-      title: $localize`:@@command.unfold-all:Unfold all`,
+      title: $localize`:@@command.unfoldAll:Unfold all`,
       when: noteOpen,
       run: () => foldNote("unfold-all"),
     },
     {
       id: "find",
       group: "Edit",
-      title: $localize`:@@command.find-in-note-or-pdf:Find in note or PDF`,
+      title: $localize`:@@command.findInNoteOrPdf:Find in note or PDF`,
       shortcut: "Mod+F",
       keys: ["Mod+F"],
       when: () => pdfOpen() || (noteOpen() && !editor.editing()),

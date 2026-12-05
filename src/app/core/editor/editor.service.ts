@@ -126,7 +126,9 @@ export class EditorService {
       const path = this.doc.path();
       if (!path) return;
       if (!(await backend.isUtf8File(path))) {
-        throw new Error("This note is not valid UTF-8; editing it would damage it.");
+        throw new Error(
+          $localize`:@@editor.service.notUtf8:This note is not valid UTF-8; editing it would damage it.`,
+        );
       }
       this.startLine.set(viewerLine);
       this.reading.set(false);
@@ -135,7 +137,9 @@ export class EditorService {
     }
     const handle = this.handle;
     if (handle?.blocked())
-      throw new Error("The note changed on disk: choose Reload or Keep mine first.");
+      throw new Error(
+        $localize`:@@editor.service.changedChoose:The note changed on disk: choose Reload or Keep mine first.`,
+      );
     const line = handle?.topLine() ?? null;
     await handle?.flush();
     this.doc.pendingLine.set(line);

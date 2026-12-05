@@ -34,7 +34,7 @@ export function viewCommands(): Command[] {
     {
       id: "toggle-editor",
       group: "View",
-      title: $localize`:@@command.toggle-source-mode:Toggle source mode`,
+      title: $localize`:@@command.toggleSourceMode:Toggle source mode`,
       shortcut: "Mod+E",
       when: noteOpen,
       run: () => run(() => editor.toggleMode(tabs.activeTab().viewer?.topLine() ?? null)),
@@ -42,7 +42,7 @@ export function viewCommands(): Command[] {
     {
       id: "toggle-reading",
       group: "View",
-      title: $localize`:@@command.toggle-reading-view:Toggle reading view`,
+      title: $localize`:@@command.toggleReadingView:Toggle reading view`,
       shortcut: "Mod+Alt+E",
       when: noteOpen,
       run: () => run(() => editor.toggleReading(tabs.activeTab().viewer?.topLine() ?? null)),
@@ -50,7 +50,7 @@ export function viewCommands(): Command[] {
     {
       id: "toggle-base-source",
       group: "View",
-      title: $localize`:@@command.toggle-yaml-of-the-base:Toggle YAML of the base`,
+      title: $localize`:@@command.toggleYamlOfTheBase:Toggle YAML of the base`,
       when: () => tabs.activeTab().view() === "base",
       run: () => {
         const tab = tabs.activeTab();
@@ -61,7 +61,7 @@ export function viewCommands(): Command[] {
     {
       id: "edit-base",
       group: "View",
-      title: $localize`:@@command.edit-base:Edit base`,
+      title: $localize`:@@command.editBase:Edit base`,
       when: () => tabs.activeTab().view() === "base",
       run: () => {
         const tab = tabs.activeTab();
@@ -72,7 +72,7 @@ export function viewCommands(): Command[] {
     {
       id: "view-live",
       group: "View",
-      title: $localize`:@@command.live-preview:Live preview`,
+      title: $localize`:@@command.livePreview:Live preview`,
       when: noteOpen,
       run: () => setViewMode("live"),
     },
@@ -93,7 +93,7 @@ export function viewCommands(): Command[] {
     {
       id: "toggle-backlinks",
       group: "View",
-      title: $localize`:@@command.toggle-backlinks-panel:Toggle backlinks panel`,
+      title: $localize`:@@command.toggleBacklinksPanel:Toggle backlinks panel`,
       shortcut: "Mod+Shift+B",
       when: inVault,
       run: () => settings.togglePanelTab("links"),
@@ -101,14 +101,14 @@ export function viewCommands(): Command[] {
     {
       id: "toggle-related",
       group: "View",
-      title: $localize`:@@command.toggle-related-notes-panel:Toggle related notes panel`,
+      title: $localize`:@@command.toggleRelatedNotesPanel:Toggle related notes panel`,
       when: inVault,
       run: () => settings.togglePanelTab("related"),
     },
     {
       id: "toggle-outline",
       group: "View",
-      title: $localize`:@@command.toggle-outline-panel:Toggle outline panel`,
+      title: $localize`:@@command.toggleOutlinePanel:Toggle outline panel`,
       shortcut: "Mod+Shift+L",
       when: outlineAvailable,
       run: () => {
@@ -126,14 +126,14 @@ export function viewCommands(): Command[] {
     {
       id: "show-properties-panel",
       group: "View",
-      title: $localize`:@@command.show-properties-panel:Show properties panel`,
+      title: $localize`:@@command.showPropertiesPanel:Show properties panel`,
       when: noteOpen,
       run: () => settings.showPanelTab("properties"),
     },
     {
       id: "toggle-properties",
       group: "View",
-      title: $localize`:@@command.toggle-properties:Toggle properties`,
+      title: $localize`:@@command.toggleProperties:Toggle properties`,
       shortcut: "Mod+Alt+P",
       when: noteOpen,
       run: () => settings.toggleProperties(),
@@ -141,19 +141,19 @@ export function viewCommands(): Command[] {
     {
       id: "toggle-link-preview",
       group: "View",
-      title: $localize`:@@command.link-preview-always-on-hover-only-with-ctrl-held:Link preview: always on hover / only with ⌘/Ctrl held`,
+      title: $localize`:@@command.linkPreviewAlwaysOnHoverOnlyWithCtrlHeld:Link preview: always on hover / only with ⌘/Ctrl held`,
       run: () => settings.linkPreview.update((m) => (m === "always" ? "modifier" : "always")),
     },
     {
       id: "toggle-math",
       group: "View",
-      title: $localize`:@@command.toggle-latex-math:Toggle LaTeX math`,
+      title: $localize`:@@command.toggleLatexMath:Toggle LaTeX math`,
       run: () => settings.math.update((v) => !v),
     },
     {
       id: "cycle-theme",
       group: "View",
-      title: $localize`:@@command.cycle-theme-system-light-dark:Cycle theme (system, light, dark)`,
+      title: $localize`:@@command.cycleThemeSystemLightDark:Cycle theme (system, light, dark)`,
       run: () => settings.cycleTheme(),
     },
     ...zoomCommands(settings, tabs),

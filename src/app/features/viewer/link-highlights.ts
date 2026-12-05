@@ -12,14 +12,29 @@ import type { RootedPath } from "../../core/workspace/reading-root";
 
 /** The messages of the highlight commands in a link note when they write nothing (#827). */
 export const LINK_HIGHLIGHT_MESSAGES = {
-  notLinkNote: "Only the reader text of a saved link can be highlighted",
-  outsideRoots: "Only a link note in the vault or a folder of the workspace can be highlighted",
-  noSelection: "Select a passage of the reader text first",
-  outsideArchive: "Only the reader text under ## Archive can be highlighted",
-  noHighlight: "The selection is in no highlight",
-  notFound: "The passage of the highlight is no longer in the reader text",
-  gone: "The highlight no longer exists",
-} as const;
+  // Getters: the text is looked up when it is shown, after the translation is loaded.
+  get notLinkNote(): string {
+    return $localize`:@@viewer.highlight.notLinkNote:Only the reader text of a saved link can be highlighted`;
+  },
+  get outsideRoots(): string {
+    return $localize`:@@viewer.highlight.outsideRoots:Only a link note in the vault or a folder of the workspace can be highlighted`;
+  },
+  get noSelection(): string {
+    return $localize`:@@viewer.highlight.noSelection:Select a passage of the reader text first`;
+  },
+  get outsideArchive(): string {
+    return $localize`:The heading name stays as it is in the note@@viewer.highlight.outsideArchive:Only the reader text under ## Archive can be highlighted`;
+  },
+  get noHighlight(): string {
+    return $localize`:@@viewer.highlight.noHighlight:The selection is in no highlight`;
+  },
+  get notFound(): string {
+    return $localize`:@@viewer.highlight.notFound:The passage of the highlight is no longer in the reader text`;
+  },
+  get gone(): string {
+    return $localize`:@@viewer.highlight.gone:The highlight no longer exists`;
+  },
+};
 
 /** The class of the `<mark>` elements a highlight is drawn with. */
 export const HIGHLIGHT_MARK = "nixe-highlight";
@@ -299,7 +314,9 @@ export class LinkHighlights {
     const run = this.run;
     let comment = "";
     if (withComment) {
-      const answer = await this.host.store.askComment("Highlight with comment");
+      const answer = await this.host.store.askComment(
+        $localize`:@@viewer.highlight.withComment.title:Highlight with comment`,
+      );
       if (answer === null) return;
       comment = answer;
     }
@@ -330,7 +347,10 @@ export class LinkHighlights {
 
   private async editComment(highlight: Highlight): Promise<void> {
     const run = this.run;
-    const comment = await this.host.store.askComment("Edit highlight comment", highlight.comment);
+    const comment = await this.host.store.askComment(
+      $localize`:@@viewer.highlight.editComment.title:Edit highlight comment`,
+      highlight.comment,
+    );
     if (comment === null) return;
     const updated = await this.host.store.setComment(highlight.id, comment);
     if (!updated || run !== this.run) return;
@@ -390,16 +410,33 @@ export class LinkHighlights {
     const items: HxMenuItem[] = [];
     if (selected) {
       items.push(
-        { label: "Highlight", command: () => void this.highlightSelection(false) },
-        { label: "Highlight with comment", command: () => void this.highlightSelection(true) },
+        {
+          label: $localize`:@@viewer.highlight.menu.highlight:Highlight`,
+          command: () => void this.highlightSelection(false),
+        },
+        {
+          label: $localize`:@@viewer.highlight.menu.withComment:Highlight with comment`,
+          command: () => void this.highlightSelection(true),
+        },
       );
     }
     if (highlight) {
       if (items.length > 0) items.push({ separator: true });
       items.push(
-        { label: highlight.comment.trim().slice(0, 200) || "No comment", disabled: true },
-        { label: "Edit comment", command: () => void this.editComment(highlight) },
-        { label: "Remove highlight", command: () => void this.removeOne(highlight) },
+        {
+          label:
+            highlight.comment.trim().slice(0, 200) ||
+            $localize`:@@viewer.highlight.menu.noComment:No comment`,
+          disabled: true,
+        },
+        {
+          label: $localize`:@@viewer.highlight.menu.editComment:Edit comment`,
+          command: () => void this.editComment(highlight),
+        },
+        {
+          label: $localize`:@@viewer.highlight.menu.remove:Remove highlight`,
+          command: () => void this.removeOne(highlight),
+        },
       );
     }
     return items;

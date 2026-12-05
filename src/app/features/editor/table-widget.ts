@@ -83,24 +83,58 @@ export class TableWidget extends WidgetType {
   }
 }
 
-const MENU: readonly { label: string; run: (e: TableEditor, at: CellPos) => void }[] = [
-  { label: "Add row above", run: (e, at) => e.edit((m) => insertRow(m, at.row), at) },
-  {
-    label: "Add row below",
-    run: (e, at) => e.edit((m) => insertRow(m, at.row + 1), { row: at.row + 1, col: at.col }),
-  },
-  { label: "Add column left", run: (e, at) => e.edit((m) => insertColumn(m, at.col), at) },
-  {
-    label: "Add column right",
-    run: (e, at) => e.edit((m) => insertColumn(m, at.col + 1), { row: at.row, col: at.col + 1 }),
-  },
-  { label: "Delete row", run: (e, at) => e.edit((m) => deleteRow(m, at.row)) },
-  { label: "Delete column", run: (e, at) => e.edit((m) => deleteColumn(m, at.col)) },
-  { label: "Align left", run: (e, at) => e.edit((m) => setAlign(m, at.col, "left")) },
-  { label: "Align centre", run: (e, at) => e.edit((m) => setAlign(m, at.col, "center")) },
-  { label: "Align right", run: (e, at) => e.edit((m) => setAlign(m, at.col, "right")) },
-  { label: "Edit as source", run: (e, at) => e.showSource(at) },
-];
+/** Built per menu, so the labels follow the language the translation was loaded for. */
+function tableMenu(): readonly {
+  label: string;
+  /** The header row has no row above it and cannot be deleted. */
+  notInHeader?: boolean;
+  run: (e: TableEditor, at: CellPos) => void;
+}[] {
+  return [
+    {
+      label: $localize`:@@editor.table.addRowAbove:Add row above`,
+      notInHeader: true,
+      run: (e, at) => e.edit((m) => insertRow(m, at.row), at),
+    },
+    {
+      label: $localize`:@@editor.table.addRowBelow:Add row below`,
+      run: (e, at) => e.edit((m) => insertRow(m, at.row + 1), { row: at.row + 1, col: at.col }),
+    },
+    {
+      label: $localize`:@@editor.table.addColumnLeft:Add column left`,
+      run: (e, at) => e.edit((m) => insertColumn(m, at.col), at),
+    },
+    {
+      label: $localize`:@@editor.table.addColumnRight:Add column right`,
+      run: (e, at) => e.edit((m) => insertColumn(m, at.col + 1), { row: at.row, col: at.col + 1 }),
+    },
+    {
+      label: $localize`:@@editor.table.deleteRow:Delete row`,
+      notInHeader: true,
+      run: (e, at) => e.edit((m) => deleteRow(m, at.row)),
+    },
+    {
+      label: $localize`:@@editor.table.deleteColumn:Delete column`,
+      run: (e, at) => e.edit((m) => deleteColumn(m, at.col)),
+    },
+    {
+      label: $localize`:@@editor.table.alignLeft:Align left`,
+      run: (e, at) => e.edit((m) => setAlign(m, at.col, "left")),
+    },
+    {
+      label: $localize`:@@editor.table.alignCentre:Align centre`,
+      run: (e, at) => e.edit((m) => setAlign(m, at.col, "center")),
+    },
+    {
+      label: $localize`:@@editor.table.alignRight:Align right`,
+      run: (e, at) => e.edit((m) => setAlign(m, at.col, "right")),
+    },
+    {
+      label: $localize`:@@editor.table.editAsSource:Edit as source`,
+      run: (e, at) => e.showSource(at),
+    },
+  ];
+}
 
 class TableEditor {
   private model: TableModel;
@@ -368,14 +402,12 @@ class TableEditor {
     menu.setAttribute("role", "menu");
     menu.style.left = `${event.clientX}px`;
     menu.style.top = `${event.clientY}px`;
-    for (const item of MENU) {
+    for (const item of tableMenu()) {
       const button = document.createElement("button");
       button.type = "button";
       button.setAttribute("role", "menuitem");
       button.textContent = item.label;
-      // The header has no row above it and cannot be deleted.
-      button.disabled =
-        at.row === 0 && (item.label === "Add row above" || item.label === "Delete row");
+      button.disabled = at.row === 0 && item.notInHeader === true;
       button.addEventListener("mousedown", (e) => e.preventDefault());
       button.addEventListener("click", () => item.run(this, at));
       menu.append(button);

@@ -1,7 +1,16 @@
 @if (outline.tree().length === 0) {
-  <p class="status">{{ outline.pdf() ? "No outline" : "No headings" }}</p>
+  @if (outline.pdf()) {
+    <p class="status" i18n="Shown when the PDF has no outline@@outline.none.pdf">No outline</p>
+  } @else {
+    <p class="status" i18n="Shown when the note has no headings@@outline.none.note">No headings</p>
+  }
 } @else {
-  <div class="levels" role="group" aria-label="Fold the outline">
+  <div
+    class="levels"
+    role="group"
+    aria-label="Fold the outline"
+    i18n-aria-label="Label of the buttons that fold the outline to a level@@outline.levels.aria"
+  >
     <button
       hx-button
       variant="outlined"
@@ -11,6 +20,7 @@
       class="level"
       (click)="outline.collapseTo(1)"
       title="Show only H1"
+      i18n-title="Tooltip of the button that shows only the H1 headings@@outline.levels.h1"
     >
       H1
     </button>
@@ -23,6 +33,7 @@
       class="level"
       (click)="outline.collapseTo(2)"
       title="Show down to H2"
+      i18n-title="Tooltip of the button that shows the headings down to H2@@outline.levels.h2"
     >
       H2
     </button>
@@ -35,6 +46,7 @@
       class="level"
       (click)="outline.collapseTo(3)"
       title="Show down to H3"
+      i18n-title="Tooltip of the button that shows the headings down to H3@@outline.levels.h3"
     >
       H3
     </button>
@@ -47,6 +59,8 @@
       class="level"
       (click)="outline.expandAll()"
       title="Expand all"
+      i18n-title="Tooltip of the button that expands the whole outline@@outline.levels.all.title"
+      i18n="Button that expands the whole outline@@outline.levels.all"
     >
       All
     </button>
@@ -69,9 +83,7 @@
               type="button"
               class="fold"
               [style.left.px]="2 + (node.level - 1) * 12"
-              [attr.aria-label]="
-                (outline.folded().has(node.index) ? 'Expand ' : 'Collapse ') + node.text
-              "
+              [attr.aria-label]="foldLabel(node)"
               (click)="outline.toggle(node.index)"
             >
               {{ outline.folded().has(node.index) ? "▸" : "▾" }}
@@ -85,7 +97,7 @@
             [style.padding-left.px]="16 + (node.level - 1) * 12"
             (click)="go(node)"
             (contextmenu)="bookmark($event, node)"
-            [attr.title]="outline.pdf() ? null : 'Right-click to bookmark the heading'"
+            [attr.title]="outline.pdf() ? null : bookmarkHint()"
           >
             <span class="hx-list-row-label">{{ node.text }}</span>
           </button>

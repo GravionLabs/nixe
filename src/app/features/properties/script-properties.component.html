@@ -1,4 +1,9 @@
-<hx-field label="Harness" data-key="harness" [error]="message('harness')">
+<hx-field
+  label="Harness"
+  i18n-label="Field of an agent script: the program that runs it@@properties.script.harness.label"
+  data-key="harness"
+  [error]="message('harness')"
+>
   <hx-select
     size="small"
     [options]="harnesses()"
@@ -7,13 +12,19 @@
   />
 </hx-field>
 
-<hx-field label="Model" data-key="model" [error]="message('model')">
+<hx-field
+  label="Model"
+  i18n-label="Field of an agent script: the AI model@@properties.script.model.label"
+  data-key="model"
+  [error]="message('model')"
+>
   <input
     hx-input
     type="text"
     size="small"
     fluid
     placeholder="Default of the harness"
+    i18n-placeholder="Placeholder when no model is set@@properties.script.model.placeholder"
     [value]="model()"
     (change)="setModel($any($event.target))"
   />
@@ -21,7 +32,11 @@
 
 <div class="field" data-key="output">
   <!-- A problem of `output` shows at the path where there is one, else at the target. -->
-  <hx-field label="Output target" [error]="hasPath() ? null : message('output')">
+  <hx-field
+    label="Output target"
+    i18n-label="Field of an agent script: where the result goes@@properties.script.target.label"
+    [error]="hasPath() ? null : message('output')"
+  >
     <hx-select
       size="small"
       [options]="targets()"
@@ -30,13 +45,19 @@
     />
   </hx-field>
   @if (hasPath()) {
-    <hx-field label="Output path" [error]="message('output')">
+    <hx-field
+      label="Output path"
+      i18n-label="
+        Field of an agent script: the file the result is written to@@properties.script.path.label"
+      [error]="message('output')"
+    >
       <input
         hx-input
         type="text"
         size="small"
         fluid
         placeholder="Path in the vault"
+        i18n-placeholder="Placeholder of the output path@@properties.script.path.placeholder"
         [value]="path()"
         (change)="setPath($any($event.target))"
       />
@@ -57,8 +78,11 @@
             severity="secondary"
             size="small"
             iconOnly
-            [attr.aria-label]="'Remove ' + item + ' from ' + field.key"
+            [attr.aria-label]="removeLabel(item, field.key)"
             hx-tooltip="Remove"
+            i18n-hx-tooltip="
+              Tooltip of the button that removes an entry of a script
+              list@@properties.script.item.remove.tooltip"
             (click)="removeItem(field.key, $index)"
           >
             <span aria-hidden="true">✕</span>

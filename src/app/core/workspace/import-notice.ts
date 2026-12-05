@@ -10,13 +10,13 @@ export function importNotice(report: ImportReport): string | null {
   if (report.written.length > 0) {
     parts.push(
       $localize`:@@workspace.import.done:Imported the settings from ${report.sources.join(", ")}:sources: into ${report.written.join(", ")}:written:. ` +
-        $localize`:@@workspace.import.done-hint:The new files are changes of the next commit.`,
+        $localize`:@@workspace.import.doneHint:The new files are changes of the next commit.`,
     );
   }
   if (report.warnings.length > 0) {
     parts.push(
       $localize`:@@workspace.import.warning:Warning: import of .obsidian/ incomplete (${report.warnings.join("; ")}:warnings:). ` +
-        $localize`:@@workspace.import.warning-hint:Nixe keeps reading .obsidian/.`,
+        $localize`:@@workspace.import.warningHint:Nixe keeps reading .obsidian/.`,
     );
   }
   return parts.length > 0 ? parts.join(" ") : null;

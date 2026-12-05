@@ -1,19 +1,32 @@
 @switch (links.state()) {
   @case ("loading") {
-    <p class="status" role="status">Indexing the vault…</p>
+    <p class="status" role="status" i18n="Shown while the index is built@@backlinks.state.loading">
+      Indexing the vault…
+    </p>
   }
   @case ("error") {
-    <p class="status" role="alert">The vault index is not available.</p>
+    <p class="status" role="alert" i18n="Shown when the index failed@@backlinks.state.error">
+      The vault index is not available.
+    </p>
   }
   @case ("ready") {
-    <section aria-label="Backlinks">
+    <section
+      aria-label="Backlinks"
+      i18n-aria-label="Label of the section of backlinks@@backlinks.section.aria"
+    >
       <h2>
-        Backlinks <span class="count">{{ links.backlinks().length }}</span>
+        <ng-container i18n="Heading of the notes that link to this note@@backlinks.heading"
+          >Backlinks</ng-container
+        >
+        &ngsp;<span class="count">{{ links.backlinks().length }}</span>
       </h2>
       @if (links.backlinks().length === 0) {
-        <p class="status">No backlinks</p>
+        <p class="status" i18n="Shown when no note links here@@backlinks.none">No backlinks</p>
       } @else {
-        <hx-list aria-label="Backlinks">
+        <hx-list
+          aria-label="Backlinks"
+          i18n-aria-label="Label of the list of backlinks@@backlinks.list.aria"
+        >
           @for (link of links.backlinks(); track $index) {
             <button
               hx-list-row
@@ -34,14 +47,25 @@
       }
     </section>
 
-    <section aria-label="Outgoing links">
+    <section
+      aria-label="Outgoing links"
+      i18n-aria-label="Label of the section of outgoing links@@backlinks.outgoing.section.aria"
+    >
       <h2>
-        Outgoing links <span class="count">{{ links.outgoing().length }}</span>
+        <ng-container i18n="Heading of the links going out of this note@@backlinks.outgoing.heading"
+          >Outgoing links</ng-container
+        >
+        &ngsp;<span class="count">{{ links.outgoing().length }}</span>
       </h2>
       @if (links.outgoing().length === 0) {
-        <p class="status">No outgoing links</p>
+        <p class="status" i18n="Shown when the note has no links@@backlinks.outgoing.none">
+          No outgoing links
+        </p>
       } @else {
-        <hx-list aria-label="Outgoing links">
+        <hx-list
+          aria-label="Outgoing links"
+          i18n-aria-label="Label of the list of outgoing links@@backlinks.outgoing.list.aria"
+        >
           @for (link of links.outgoing(); track $index) {
             <button
               hx-list-row
@@ -57,7 +81,12 @@
                 <span class="name">{{ link.label }}</span>
               </span>
               @if (!link.resolved) {
-                <span class="hx-list-row-meta">unresolved</span>
+                <span
+                  class="hx-list-row-meta"
+                  i18n="
+                    Marks a link whose target note does not exist@@backlinks.outgoing.unresolved"
+                  >unresolved</span
+                >
               }
             </button>
           }
@@ -65,7 +94,10 @@
       }
     </section>
 
-    <section aria-label="Unlinked mentions">
+    <section
+      aria-label="Unlinked mentions"
+      i18n-aria-label="Label of the section of unlinked mentions@@backlinks.unlinked.section.aria"
+    >
       <h2>
         <button
           hx-button
@@ -79,22 +111,41 @@
           (click)="toggleUnlinked()"
         >
           <span class="chevron" aria-hidden="true">{{ unlinkedOpen() ? "▾" : "▸" }}</span>
-          Unlinked mentions
+          <ng-container
+            i18n="
+              Heading of the notes that mention this note without a link@@backlinks.unlinked.heading"
+            >Unlinked mentions</ng-container
+          >
           @if (unlinkedOpen() && links.unlinkedState() === "ready") {
-            <span class="count">{{ links.unlinked().length }}</span>
+            &ngsp;<span class="count">{{ links.unlinked().length }}</span>
           }
         </button>
       </h2>
       @if (unlinkedOpen()) {
         @switch (links.unlinkedState()) {
           @case ("error") {
-            <p class="status" role="alert">The mentions could not be read.</p>
+            <p
+              class="status"
+              role="alert"
+              i18n="Shown when the mentions could not be read@@backlinks.unlinked.error"
+            >
+              The mentions could not be read.
+            </p>
           }
           @case ("ready") {
             @if (links.unlinked().length === 0) {
-              <p class="status">No unlinked mentions</p>
+              <p
+                class="status"
+                i18n="Shown when no note mentions this one@@backlinks.unlinked.none"
+              >
+                No unlinked mentions
+              </p>
             } @else {
-              <hx-list aria-label="Unlinked mentions">
+              <hx-list
+                aria-label="Unlinked mentions"
+                i18n-aria-label="
+                  Label of the list of unlinked mentions@@backlinks.unlinked.list.aria"
+              >
                 @for (mention of links.unlinked(); track $index) {
                   <div class="mention">
                     <button
@@ -118,10 +169,17 @@
                       type="button"
                       class="link-it"
                       (click)="linkMention(mention)"
-                      [attr.aria-label]="'Link the mention in ' + mention.source"
+                      aria-label="Link the mention in {{ mention.source }}"
+                      i18n-aria-label="
+                        Label of the button that turns a mention into a link@@backlinks.link.aria"
                       title="Turn the mention into a link"
+                      i18n-title="
+                        Tooltip of the button that turns a mention into a link@@backlinks.link.title"
                     >
-                      Link
+                      <ng-container
+                        i18n="Button that turns a mention into a link@@backlinks.link.label"
+                        >Link</ng-container
+                      >
                     </button>
                   </div>
                 }
@@ -129,7 +187,13 @@
             }
           }
           @default {
-            <p class="status" role="status">Searching the notes…</p>
+            <p
+              class="status"
+              role="status"
+              i18n="Shown while the mentions are searched@@backlinks.unlinked.loading"
+            >
+              Searching the notes…
+            </p>
           }
         }
       }

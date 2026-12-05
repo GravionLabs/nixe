@@ -72,7 +72,7 @@ async function checkedEdit(
   assertAllowed();
   if (buffer.tracker.classify(disk, buffer.saver.dirty) !== "ignore") {
     buffer.external(disk);
-    throw new Error("The note changed on disk; the value was not written.");
+    throw changedOnDisk();
   }
   const before = buffer.text();
   const next = change(before);
@@ -86,11 +86,14 @@ async function checkedEdit(
   // Another program may have written the note between the check and the write.
   const read = await buffer.readDisk().catch(() => null);
   const changed = read !== null && buffer.tracker.classify(read, dirty) !== "ignore" ? read : null;
-  const why = changed !== null ? "it changed on disk" : reason;
+  const why =
+    changed !== null ? $localize`:@@editor.edit.reasonChanged:it changed on disk` : reason;
   // Text typed during the write cannot be told apart from the edit: both stay.
   if (buffer.text() !== next) {
     if (changed !== null) buffer.external(changed);
-    throw new Error(`The note could not be saved, the change stays in the editor: ${why}`);
+    throw new Error(
+      $localize`:@@editor.edit.notSavedStays:The note could not be saved, the change stays in the editor: ${why}:reason:`,
+    );
   }
   // The edit is taken back, so that the editor does not write it later.
   buffer.apply(before);
@@ -98,7 +101,16 @@ async function checkedEdit(
   // Right after, before the autosave of the unsaved text runs: a conflict holds it.
   if (changed !== null) {
     buffer.external(changed);
-    throw new Error("The note changed on disk; the value was not written.");
+    throw changedOnDisk();
   }
-  throw new Error(`The note could not be saved: ${reason}`);
+  throw new Error(
+    $localize`:@@editor.edit.notSaved:The note could not be saved: ${reason}:reason:`,
+  );
+}
+
+/** The refusal of an edit while the note on disk differs from the one in the editor. */
+function changedOnDisk(): Error {
+  return new Error(
+    $localize`:@@editor.edit.changedNotWritten:The note changed on disk; the value was not written.`,
+  );
 }

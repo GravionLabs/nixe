@@ -50,6 +50,12 @@ describe("ConflictBarComponent", () => {
     expect(render(true).el.querySelector("a")?.textContent).toBe("Note.md");
   });
 
+  it("separates the text from the link", () => {
+    const text = (el: HTMLElement) => el.querySelector(".text")?.textContent?.replace(/\s+/g, " ");
+    expect(text(render(true).el)).toContain("sync conflict. Note.md");
+    expect(text(render(false).el)).toContain("Your version is saved as Note (conflict");
+  });
+
   it("shows nothing for a note without a conflict", () => {
     expect(render(false, false).el.querySelector(".bar")).toBeNull();
   });

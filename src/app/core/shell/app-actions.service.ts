@@ -67,7 +67,7 @@ export class AppActionsService {
       const site = await this.exporter.exportSite();
       if (site)
         this.showToast(
-          $localize`:@@shell.export.site-done:Exported ${site.pages}:pages: pages to ${site.out}:out:`,
+          $localize`:@@shell.export.siteDone:Exported ${site.pages}:pages: pages to ${site.out}:out:`,
         );
     });
   }

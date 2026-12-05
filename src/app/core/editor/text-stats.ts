@@ -64,8 +64,8 @@ export function countText(text: string, selection = false): TextStats {
 
 /** `1 min read`, or `under a minute` for a short text. */
 export function readingTime(stats: TextStats): string {
-  if (stats.words === 0) return $localize`:@@editor.reading-time.none:Nothing to read`;
+  if (stats.words === 0) return $localize`:@@editor.stats.nothingToRead:Nothing to read`;
   const exact = stats.words / WORDS_PER_MINUTE;
-  if (exact < 1) return $localize`:@@editor.reading-time.under-minute:Reading time: under a minute`;
-  return $localize`:@@editor.reading-time.minutes:Reading time: ${stats.minutes}:minutes: min`;
+  if (exact < 1) return $localize`:@@editor.stats.readingUnderMinute:Reading time: under a minute`;
+  return $localize`:@@editor.stats.readingMinutes:Reading time: ${stats.minutes}:minutes: min`;
 }

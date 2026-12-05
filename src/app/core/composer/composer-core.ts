@@ -1,6 +1,7 @@
 /** Pure helpers of the note composer (#113): extract text into a note, merge a note into another. */
 
 import type { ComposeChange } from "../file/backend";
+import { pluralForm } from "../i18n/ui-locale";
 
 /** 1-based line of the heading that holds `line`: the last ATX heading at or above it, outside code fences and frontmatter. */
 export function headingLineAt(text: string, line: number): number | null {
@@ -60,19 +61,37 @@ export function targetNotePath(typed: string, folder: string): string | null {
   return [...folders, name].join("/");
 }
 
-const VERB: Record<ComposeChange["action"], string> = {
-  create: "new note",
-  append: "text added",
-  update: "updated",
-  trash: "moved to .trash/",
+const VERB: Record<ComposeChange["action"], () => string> = {
+  create: () =>
+    $localize`:What happens to a note in the confirmation@@composer.change.create:new note`,
+  append: () =>
+    $localize`:What happens to a note in the confirmation@@composer.change.append:text added`,
+  update: () =>
+    $localize`:What happens to a note in the confirmation@@composer.change.update:updated`,
+  trash: () =>
+    $localize`:What happens to a note in the confirmation@@composer.change.trash:moved to .trash/`,
 };
+
+/** "1 link" or "n links"; two messages, as `$localize` does not evaluate ICU plurals. */
+function linkCount(n: number): string {
+  return pluralForm(n) === "one"
+    ? $localize`:@@composer.change.links.one:1 link`
+    : $localize`:@@composer.change.links.other:${n}:n: links`;
+}
 
 /** The text of the confirmation: every note that changes, at most `limit` lines. */
 export function describeChanges(changes: readonly ComposeChange[], limit = 12): string {
   const lines = changes.slice(0, limit).map((c) => {
-    const links = c.links > 0 ? `, ${c.links} link${c.links === 1 ? "" : "s"}` : "";
-    return `• ${c.path} (${VERB[c.action]}${links})`;
+    const verb = VERB[c.action]();
+    const what =
+      c.links > 0
+        ? $localize`:@@composer.change.withLinks:${verb}:verb:, ${linkCount(c.links)}:links:`
+        : verb;
+    return $localize`:One note in the list of the confirmation@@composer.change.line:• ${c.path}:path: (${what}:what:)`;
   });
-  if (changes.length > lines.length) lines.push(`… and ${changes.length - lines.length} more`);
+  if (changes.length > lines.length)
+    lines.push(
+      $localize`:@@composer.change.more:… and ${changes.length - lines.length}:count: more`,
+    );
   return lines.join("\n");
 }

@@ -251,7 +251,9 @@ export class EditorComponent implements OnDestroy {
     }
     if (!(await backend.isUtf8File(current))) {
       this.session = null;
-      this.failed.emit("This note is not valid UTF-8; editing it would damage it.");
+      this.failed.emit(
+        $localize`:@@editor.component.notUtf8:This note is not valid UTF-8; editing it would damage it.`,
+      );
       this.editor.editing.set(false);
       return;
     }
@@ -263,7 +265,10 @@ export class EditorComponent implements OnDestroy {
       failure: null,
       saver: new AutoSaver({
         write: (t, expected) => this.write(session, t, expected),
-        onError: (e) => this.failed.emit(`Saving failed: ${commandErrorMessage(e)}`),
+        onError: (e) =>
+          this.failed.emit(
+            $localize`:@@editor.save.failed:Saving failed: ${commandErrorMessage(e)}:reason:`,
+          ),
         onDirtyChange: (dirty) => this.editor.unsaved.set(dirty),
       }),
     };
@@ -338,7 +343,7 @@ export class EditorComponent implements OnDestroy {
   private async editText(change: (text: string) => string): Promise<void> {
     const session = this.session;
     const view = this.view;
-    const closed = "The note was closed while it was changed.";
+    const closed = $localize`:@@editor.edit.closedWhileChanged:The note was closed while it was changed.`;
     if (!session || !view) throw new Error(closed);
     await editAndSave(
       {
@@ -362,8 +367,10 @@ export class EditorComponent implements OnDestroy {
         refusal: () => {
           if (this.session !== session || this.destroyed) return closed;
           if (this.conflict() !== null)
-            return "The note changed on disk: choose Reload or Keep mine first.";
-          return this.doc.missing() ? "The file of the note was not found." : null;
+            return $localize`:@@editor.component.changedChoose:The note changed on disk: choose Reload or Keep mine first.`;
+          return this.doc.missing()
+            ? $localize`:@@editor.note.fileNotFound:The file of the note was not found.`
+            : null;
         },
         failure: () => session.failure,
         clearFailure: () => (session.failure = null),
@@ -519,9 +526,13 @@ export class EditorComponent implements OnDestroy {
     try {
       await backend.writeTextFile(copy, session.crlf ? toCrlf(pending) : pending);
       session.saver.discard();
-      this.failed.emit(`The note changed on disk; your edits were saved to ${copy}`);
+      this.failed.emit(
+        $localize`:@@editor.note.changedSavedCopy:The note changed on disk; your edits were saved to ${copy}:copy:`,
+      );
     } catch (error) {
-      this.failed.emit(`Your edits could not be saved: ${commandErrorMessage(error)}`);
+      this.failed.emit(
+        $localize`:@@editor.note.editsNotSaved:Your edits could not be saved: ${commandErrorMessage(error)}:reason:`,
+      );
     }
   }
 
@@ -535,15 +546,17 @@ export class EditorComponent implements OnDestroy {
       const text = view.state.doc.toString();
       await backend.writeTextFile(copy, session.crlf ? toCrlf(text) : text);
       session.saver.discard();
-      this.failed.emit(`Saved a copy to ${copy}`);
+      this.failed.emit($localize`:@@editor.note.savedCopy:Saved a copy to ${copy}:copy:`);
     } catch (error) {
-      this.failed.emit(`The copy could not be saved: ${commandErrorMessage(error)}`);
+      this.failed.emit(
+        $localize`:@@editor.note.copyNotSaved:The copy could not be saved: ${commandErrorMessage(error)}:reason:`,
+      );
     }
   }
 
   private insertTemplate(template: string): void {
     const view = this.view;
-    if (!view) throw new Error("Open the editor first.");
+    if (!view) throw new Error($localize`:@@editor.openFirst:Open the editor first.`);
     const { changes, cursor } = insertTemplate(
       view.state.doc.toString(),
       view.state.selection.main.head,
@@ -564,7 +577,9 @@ export class EditorComponent implements OnDestroy {
     if (files.length === 0 || !this.session) return false;
     event.preventDefault();
     void this.attachFiles(files).catch((err) =>
-      this.failed.emit(`Attaching failed: ${commandErrorMessage(err)}`),
+      this.failed.emit(
+        $localize`:@@editor.attach.failed:Attaching failed: ${commandErrorMessage(err)}:reason:`,
+      ),
     );
     return true;
   }
@@ -711,7 +726,9 @@ export class EditorComponent implements OnDestroy {
       if (this.session === session) this.replaceText(session, text);
       return true;
     }
-    this.failed.emit("The note is no longer valid UTF-8; editing stopped.");
+    this.failed.emit(
+      $localize`:@@editor.note.noLongerUtf8:The note is no longer valid UTF-8; editing stopped.`,
+    );
     session.saver.discard();
     this.editor.editing.set(false);
     return false;
@@ -722,7 +739,9 @@ export class EditorComponent implements OnDestroy {
     const disk = this.conflict();
     if (!session || disk === null) return;
     if (!(await backend.isUtf8File(session.path))) {
-      this.failed.emit("The note on disk is not valid UTF-8; keep yours or fix the file first.");
+      this.failed.emit(
+        $localize`:@@editor.note.diskNotUtf8:The note on disk is not valid UTF-8; keep yours or fix the file first.`,
+      );
       return;
     }
     const discarded = this.view?.state.doc.toString() ?? "";
@@ -741,9 +760,12 @@ export class EditorComponent implements OnDestroy {
     if (discarded === null) return;
     this.undoToast = this.messages.add({
       severity: "info",
-      summary: "Reloaded from disk; your unsaved edits were discarded.",
+      summary: $localize`:@@editor.reload.discarded:Reloaded from disk; your unsaved edits were discarded.`,
       life: UNDO_RELOAD_MS,
-      action: { label: "Undo", run: () => this.undoReload(session, discarded) },
+      action: {
+        label: $localize`:@@editor.reload.undo:Undo`,
+        run: () => this.undoReload(session, discarded),
+      },
     });
   }
 
@@ -821,7 +843,7 @@ export class EditorComponent implements OnDestroy {
             wikiRoot: this.doc.wikiRoot() ?? current,
             exists: backend.isFile,
           });
-          if (!resolved) this.failed.emit(`File not found: ${href.path}`);
+          if (!resolved) this.failed.emit(fileNotFound(href.path));
           else if (isMarkdownPath(resolved)) await this.openAt(resolved, href.anchor, newTab);
           else if (isReaderPath(resolved)) await this.openReader(resolved, href.anchor);
           else await openPath(resolved);
@@ -874,7 +896,7 @@ export class EditorComponent implements OnDestroy {
       return;
     }
     if (note && isReaderPath(note) && other === null) {
-      this.failed.emit(`File not found: ${note}`);
+      this.failed.emit(fileNotFound(note));
       return;
     }
     const root = this.workspace.vaultRoot();
@@ -882,7 +904,7 @@ export class EditorComponent implements OnDestroy {
     const resolved = note && root && files ? resolveWikilink(value, files) : null;
     if (!root || !files) return;
     if (!resolved && isReaderPath(note)) {
-      this.failed.emit(`File not found: ${note}`);
+      this.failed.emit(fileNotFound(note));
       return;
     }
     if (!resolved) {
@@ -900,6 +922,11 @@ export class EditorComponent implements OnDestroy {
     if (!isMarkdownPath(path)) return;
     await this.openAt(path, heading, newTab);
   }
+}
+
+/** The notice of a link whose file does not exist. */
+function fileNotFound(path: string): string {
+  return $localize`:@@editor.link.fileNotFound:File not found: ${path}:path:`;
 }
 
 /** A sibling of `path` for text that must not overwrite the note. */

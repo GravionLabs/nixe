@@ -239,9 +239,7 @@ export class AppComponent {
       const error = this.captureShortcut.error();
       if (error !== null)
         untracked(() =>
-          this.showToast(
-            $localize`:@@app.capture-shortcut.error:Capture shortcut: ${error}:error:`,
-          ),
+          this.showToast($localize`:@@app.captureShortcut.error:Capture shortcut: ${error}:error:`),
         );
     });
 
@@ -335,7 +333,7 @@ export class AppComponent {
           summary: skippedMessage(skipped),
           sticky: true,
           action: {
-            label: $localize`:@@app.set-variable:Set variable`,
+            label: $localize`:@@app.setVariable:Set variable`,
             run: () =>
               void this.run(async () => {
                 this.tabs.openView("settings");

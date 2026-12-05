@@ -59,7 +59,7 @@ export class ExportService {
   /** The open note, as HTML (asks for the file) or on paper (the print dialog). */
   async exportCurrent(format: ExportFormat | "print"): Promise<string | null> {
     const path = this.doc.path();
-    if (!path) throw new Error("No note is open");
+    if (!path) throw new Error($localize`:@@export.error.noNote:No note is open`);
     const html = await this.build(
       {
         path,
@@ -75,7 +75,7 @@ export class ExportService {
       return null;
     }
     const target = await save({
-      title: "Export as HTML",
+      title: $localize`:@@export.dialog.html.title:Export as HTML`,
       defaultPath: `${noteTitle(path)}.html`,
       filters: [{ name: "HTML", extensions: ["html"] }],
     });
@@ -87,10 +87,18 @@ export class ExportService {
   /** A folder of the vault (ask for it, the vault by default) as a static website in a chosen folder. */
   async exportSite(): Promise<{ out: string; pages: number } | null> {
     const root = this.workspace.vaultRoot();
-    if (!root) throw new Error("No vault is open");
-    const folder = await open({ title: "Folder to publish", directory: true, defaultPath: root });
+    if (!root) throw new Error($localize`:@@export.error.noVault:No vault is open`);
+    const folder = await open({
+      title: $localize`:@@export.dialog.site.folder.title:Folder to publish`,
+      directory: true,
+      defaultPath: root,
+    });
     if (typeof folder !== "string") return null;
-    const out = await open({ title: "Write the site into", directory: true, defaultPath: root });
+    const out = await open({
+      title: $localize`:@@export.dialog.site.out.title:Write the site into`,
+      directory: true,
+      defaultPath: root,
+    });
     if (typeof out !== "string") return null;
     return { out, pages: await backend.exportSite(folder, out) };
   }
@@ -246,7 +254,7 @@ export function printHtml(html: string): Promise<void> {
     };
     frame.addEventListener("load", () => {
       const win = frame.contentWindow;
-      if (!win) return reject(new Error("cannot print"));
+      if (!win) return reject(new Error($localize`:@@export.error.cannotPrint:cannot print`));
       win.addEventListener("afterprint", done);
       try {
         win.focus();

@@ -3,14 +3,28 @@
     [visible]="true"
     (hidden)="onHidden()"
     header="Merge the two versions"
+    i18n-header="Title of the dialog that merges the two versions of a note@@conflict.merge.header"
     position="top"
     size="lg"
   >
     <form id="merge-form" class="merge" (submit)="submit($event)">
-      <span class="count">{{ hunkCount() }} {{ hunkCount() === 1 ? "change" : "changes" }}</span>
+      <span
+        class="count"
+        i18n="Number of differing places between the two versions@@conflict.merge.count"
+        >{hunkCount(), plural, =1 {1 change} other {{{ hunkCount() }} changes}}</span
+      >
       <div class="columns">
-        <div class="titles"><span>This note</span><span>The other note</span></div>
-        <div class="hunks" aria-label="Hunks">
+        <div class="titles">
+          <span i18n="Column title: the note that is open@@conflict.merge.thisNote">This note</span
+          ><span i18n="Column title: the other version of the note@@conflict.merge.otherNote"
+            >The other note</span
+          >
+        </div>
+        <div
+          class="hunks"
+          aria-label="Hunks"
+          i18n-aria-label="Accessible name of the list of changes@@conflict.merge.hunksAria"
+        >
           @for (part of parts(); track $index) {
             @if (part.kind === "same") {
               <div class="same">
@@ -19,14 +33,18 @@
             } @else {
               <div class="hunk" [attr.data-choice]="choice(part.index)">
                 <div class="hunk-head">
-                  <span>Change {{ part.index + 1 }}</span>
+                  <span
+                    i18n="
+                      Heading of one change of the merge, with its number@@conflict.merge.change"
+                    >Change {{ part.index + 1 }}</span
+                  >
                   <hx-select-button
                     size="small"
                     optionLabel="label"
                     optionValue="value"
                     [options]="choiceOptions"
                     [allowEmpty]="false"
-                    [ariaLabel]="'Change ' + (part.index + 1)"
+                    [ariaLabel]="changeLabel(part.index)"
                     [value]="choice(part.index)"
                     (valueChange)="pick(part.index, $any($event))"
                   />
@@ -44,7 +62,10 @@
           }
         </div>
       </div>
-      <hx-field label="Result">
+      <hx-field
+        label="Result"
+        i18n-label="Label of the text field with the merged text@@conflict.merge.result"
+      >
         <textarea
           hx-input
           fluid
@@ -57,8 +78,24 @@
     </form>
 
     <div hxDialogFooter>
-      <button hx-button type="button" variant="text" (click)="cancel()">Cancel</button>
-      <button hx-button type="submit" form="merge-form" [loading]="saving()">Save</button>
+      <button
+        hx-button
+        type="button"
+        variant="text"
+        i18n="Button: close the merge dialog without saving@@conflict.merge.cancel"
+        (click)="cancel()"
+      >
+        Cancel
+      </button>
+      <button
+        hx-button
+        type="submit"
+        form="merge-form"
+        i18n="Button: save the merged text@@conflict.merge.save"
+        [loading]="saving()"
+      >
+        Save
+      </button>
     </div>
   </hx-dialog>
 }

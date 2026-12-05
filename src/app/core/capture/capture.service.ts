@@ -131,7 +131,7 @@ export class CaptureService {
       const notice = !saved.created
         ? $localize`:@@capture.notice.duplicate:already saved: ${saved.path}:path:`
         : saved.warning
-          ? $localize`:@@capture.notice.url-title:saved with the URL as title: ${saved.warning}:warning:`
+          ? $localize`:@@capture.notice.urlTitle:saved with the URL as title: ${saved.warning}:warning:`
           : null;
       if (notice) {
         this.notice.set(notice);

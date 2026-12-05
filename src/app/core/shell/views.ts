@@ -100,7 +100,7 @@ export const VIEWS: readonly NixeView[] = [
     id: "history",
     shortcutCommand: "note-history",
     get label() {
-      return $localize`:@@shell.view.note-history:Note history`;
+      return $localize`:@@shell.view.noteHistory:Note history`;
     },
     icon: "history",
     placement: "sidebar",
@@ -125,7 +125,7 @@ export const VIEWS: readonly NixeView[] = [
   {
     id: "daily-note",
     get label() {
-      return $localize`:@@shell.view.daily-note:Daily note`;
+      return $localize`:@@shell.view.dailyNote:Daily note`;
     },
     icon: "calendar",
     placement: "tab",
@@ -137,7 +137,7 @@ export const VIEWS: readonly NixeView[] = [
   {
     id: "health",
     get label() {
-      return $localize`:@@shell.view.vault-health:Vault health`;
+      return $localize`:@@shell.view.vaultHealth:Vault health`;
     },
     icon: "health",
     placement: "tab",

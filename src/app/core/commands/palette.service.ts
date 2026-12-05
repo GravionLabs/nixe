@@ -43,25 +43,25 @@ export const PREFIX_HINTS: readonly { prefix: string; label: string }[] = [
   {
     prefix: ">",
     get label() {
-      return $localize`:@@command.palette.hint-commands:commands`;
+      return $localize`:@@command.palette.hintCommands:commands`;
     },
   },
   {
     prefix: "@",
     get label() {
-      return $localize`:@@command.palette.hint-headings:headings`;
+      return $localize`:@@command.palette.hintHeadings:headings`;
     },
   },
   {
     prefix: "#",
     get label() {
-      return $localize`:@@command.palette.hint-tags:tags`;
+      return $localize`:@@command.palette.hintTags:tags`;
     },
   },
   {
     prefix: "/",
     get label() {
-      return $localize`:@@command.palette.hint-templates:templates`;
+      return $localize`:@@command.palette.hintTemplates:templates`;
     },
   },
 ];

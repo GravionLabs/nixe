@@ -29,7 +29,7 @@ export class VaultOpsService {
   /** The folder a new note goes to: `.obsidian/app.json`, else the vault root. */
   async newNoteFolder(): Promise<string> {
     const vault = this.workspace.vaultRoot();
-    if (!vault) throw new Error($localize`:@@workspace.error.no-vault:No vault is open.`);
+    if (!vault) throw new Error($localize`:@@workspace.error.noVault:No vault is open.`);
     const setting: NewNoteLocation = await backend
       .newNoteLocation()
       .catch(() => ({ location: "root", folder: "" }) as NewNoteLocation);
@@ -102,8 +102,7 @@ export class VaultOpsService {
    */
   async rename(path: string, typed: string): Promise<string> {
     const name = renamedName(basename(path), typed);
-    if (!name)
-      throw new Error($localize`:@@workspace.error.invalid-name:That is not a valid name.`);
+    if (!name) throw new Error($localize`:@@workspace.error.invalidName:That is not a valid name.`);
     const to = joinPath(dirname(path), name);
     if (to === path) return path;
     await this.editor.handle?.flush();
@@ -149,8 +148,8 @@ export class VaultOpsService {
     if (clashes.length > 0) {
       throw new Error(
         clashes.length === 1
-          ? $localize`:@@workspace.move.clash-one:Not moved: ${clashes.join(", ")}:names: already exists in ${basename(dir)}:folder:.`
-          : $localize`:@@workspace.move.clash-many:Not moved: ${clashes.join(", ")}:names: already exist in ${basename(dir)}:folder:.`,
+          ? $localize`:@@workspace.move.clashOne:Not moved: ${clashes.join(", ")}:names: already exists in ${basename(dir)}:folder:.`
+          : $localize`:@@workspace.move.clashMany:Not moved: ${clashes.join(", ")}:names: already exist in ${basename(dir)}:folder:.`,
       );
     }
     await this.editor.handle?.flush();
@@ -176,7 +175,7 @@ export class VaultOpsService {
    */
   async dissolveCollection(collection: string): Promise<void> {
     const vault = this.workspace.vaultRoot();
-    if (!vault) throw new Error($localize`:@@workspace.error.no-vault:No vault is open.`);
+    if (!vault) throw new Error($localize`:@@workspace.error.noVault:No vault is open.`);
     await this.editor.handle?.flush();
     try {
       const moved = await backend.dissolveCollection(collection, this.undo.author());
@@ -235,14 +234,14 @@ export class VaultOpsService {
       {
         title:
           verb === "Move"
-            ? $localize`:@@workspace.relink.title-move:Move`
+            ? $localize`:@@workspace.relink.titleMove:Move`
             : folder
-              ? $localize`:@@workspace.relink.title-rename-folder:Rename folder`
-              : $localize`:@@workspace.relink.title-rename-note:Rename note`,
+              ? $localize`:@@workspace.relink.titleRenameFolder:Rename folder`
+              : $localize`:@@workspace.relink.titleRenameNote:Rename note`,
         okLabel:
           verb === "Move"
-            ? $localize`:@@workspace.relink.ok-move:Move`
-            : $localize`:@@workspace.relink.ok-rename:Rename`,
+            ? $localize`:@@workspace.relink.okMove:Move`
+            : $localize`:@@workspace.relink.okRename:Rename`,
       },
     );
   }

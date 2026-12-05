@@ -22,8 +22,8 @@ export interface SkippedRoots {
 export function skippedMessage(skipped: SkippedRoots): string {
   const names = skipped.variables.map((v) => `$${v}`).join(", ");
   return skipped.variables.length === 1
-    ? $localize`:@@workspace.skipped-one:${names}:names: has no value on this device. The folders that use it are skipped.`
-    : $localize`:@@workspace.skipped-many:${names}:names: have no value on this device. The folders that use it are skipped.`;
+    ? $localize`:@@workspace.skippedOne:${names}:names: has no value on this device. The folders that use it are skipped.`
+    : $localize`:@@workspace.skippedMany:${names}:names: have no value on this device. The folders that use it are skipped.`;
 }
 
 /** The variable of a root whose template did not resolve on this device; null for any other root. */
@@ -164,7 +164,7 @@ export class WorkspacesService {
     let ws = this.current();
     const first = this.workspace.vaultRoot();
     if (!ws) {
-      if (!first) throw new Error($localize`:@@workspace.error.open-folder:Open a folder first.`);
+      if (!first) throw new Error($localize`:@@workspace.error.openFolder:Open a folder first.`);
       ws = await backend.workspaceAddRoot({ name: "", roots: [] }, first);
     }
     ws = await backend.workspaceAddRoot(ws, path);
@@ -194,9 +194,7 @@ export class WorkspacesService {
   async renameRoot(path: string, name: string): Promise<void> {
     const ws = this.current();
     if (!ws)
-      throw new Error(
-        $localize`:@@workspace.error.add-folder:Add a folder to the workspace first.`,
-      );
+      throw new Error($localize`:@@workspace.error.addFolder:Add a folder to the workspace first.`);
     const renamed = await backend.workspaceRenameRoot(ws, path, name);
     this.current.set(renamed);
     this.workspace.renameExtraRoot(path, this.rootName(path));
@@ -225,9 +223,7 @@ export class WorkspacesService {
   async save(name?: string): Promise<string> {
     const ws = this.current();
     if (!ws)
-      throw new Error(
-        $localize`:@@workspace.error.add-folder:Add a folder to the workspace first.`,
-      );
+      throw new Error($localize`:@@workspace.error.addFolder:Add a folder to the workspace first.`);
     const saved = { ...ws, name: name?.trim() || ws.name || defaultWorkspaceName(ws) };
     await backend.workspaceSave(saved);
     this.current.set(saved);
@@ -242,7 +238,7 @@ export class WorkspacesService {
     this.report(ws);
     if (present.length === 0)
       throw new Error(
-        $localize`:@@workspace.error.no-folder:No folder of the workspace "${name}":name: exists.`,
+        $localize`:@@workspace.error.noFolder:No folder of the workspace "${name}":name: exists.`,
       );
     await this.workspace.openFolder(present[0].path);
     this.apply(ws, present);
@@ -263,7 +259,7 @@ export class WorkspacesService {
       this.commands.register({
         id: `${OPEN_WORKSPACE_PREFIX}${name}`,
         group: "File",
-        title: $localize`:@@command.open-workspace:Open workspace: ${name}:name:`,
+        title: $localize`:@@command.openWorkspace:Open workspace: ${name}:name:`,
         run: () => this.openSaved(name),
       }),
     );

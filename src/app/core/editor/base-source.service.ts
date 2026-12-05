@@ -78,7 +78,9 @@ export class BaseSourceService {
     const settled = await this.settle();
     if (settled !== null) this.failure.set(settled);
     if (!(await backend.isUtf8File(path)))
-      throw new Error("This base is not valid UTF-8; editing it would damage it.");
+      throw new Error(
+        $localize`:@@editor.base.notUtf8:This base is not valid UTF-8; editing it would damage it.`,
+      );
     const text = await backend.readTextFile(path);
     const session: Session = {
       path,
@@ -129,11 +131,11 @@ export class BaseSourceService {
     if (pending === null) return null;
     const disk = this.conflict();
     if (disk === null)
-      return `Your edits of ${session.path} could not be saved: ${this.failure() ?? "unknown error"}`;
+      return $localize`:@@editor.base.editsNotSavedWhy:Your edits of ${session.path}:path: could not be saved: ${this.failure() ?? $localize`:@@editor.base.unknownError:unknown error`}:reason:`;
     const copy = unsavedCopyPath(session.path);
     try {
       await backend.writeTextFile(copy, session.crlf ? toCrlf(pending) : pending);
-      const message = `${session.path} changed on disk; your edits were saved to ${copy}`;
+      const message = $localize`:@@editor.base.changedSavedCopy:${session.path}:path: changed on disk; your edits were saved to ${copy}:copy:`;
       // The copy holds the edits: the tab takes the disk as on Reload, and the message stays.
       session.saver.discard();
       session.tracker.accept(disk);
@@ -146,7 +148,12 @@ export class BaseSourceService {
       }
       return message;
     } catch (error) {
-      return this.report(session, error, `Your edits of ${session.path} could not be saved`);
+      return this.report(
+        session,
+        error,
+        (reason) =>
+          $localize`:@@editor.base.editsNotSaved:Your edits of ${session.path}:path: could not be saved: ${reason}:reason:`,
+      );
     }
   }
 
@@ -230,9 +237,13 @@ export class BaseSourceService {
   }
 
   /** A failed write is shown in the tab and logged; the text stays in the editor. */
-  private report(session: Session, error: unknown, what = "Saving failed"): string {
-    const reason = commandErrorMessage(error);
-    const message = `${what}: ${reason}`;
+  private report(
+    session: Session,
+    error: unknown,
+    wording: (reason: string) => string = (reason) =>
+      $localize`:@@editor.base.savingFailed:Saving failed: ${reason}:reason:`,
+  ): string {
+    const message = wording(commandErrorMessage(error));
     console.error(`${session.path}: ${message}`);
     if (this.session === session) this.failure.set(message);
     return message;

@@ -2,11 +2,26 @@
   <div class="bar" role="alert">
     <span class="text">
       @if (conflict.isCopy()) {
-        This is your version from the sync conflict.
+        <ng-container
+          i18n="
+            Notice of the bar above a conflict copy of a note; the link is the other version
+            @@conflict.bar.isCopy"
+          >This is your version from the sync conflict.
+          <a href="#" class="link" (click)="open($event)">{{
+            basename(conflict.other() ?? "")
+          }}</a></ng-container
+        >
       } @else {
-        This note changed on two devices. Your version is saved as
+        <ng-container
+          i18n="
+            Notice of the bar above a note with a sync conflict; the link is the saved copy of your
+            version@@conflict.bar.twoDevices"
+          >This note changed on two devices. Your version is saved as
+          <a href="#" class="link" (click)="open($event)">{{
+            basename(conflict.other() ?? "")
+          }}</a></ng-container
+        >
       }
-      <a href="#" class="link" (click)="open($event)">{{ basename(conflict.other() ?? "") }}</a>
     </span>
     <button
       hx-button
@@ -14,6 +29,7 @@
       severity="secondary"
       size="small"
       type="button"
+      i18n="Button: open the dialog that merges the two versions@@conflict.bar.merge"
       (click)="merge()"
     >
       Merge
@@ -24,6 +40,7 @@
       severity="secondary"
       size="small"
       type="button"
+      i18n="Button: keep this note and drop the other version@@conflict.bar.keepThis"
       (click)="keep('this')"
     >
       Keep this one
@@ -34,6 +51,7 @@
       severity="secondary"
       size="small"
       type="button"
+      i18n="Button: keep the other version and drop this note@@conflict.bar.keepOther"
       (click)="keep('other')"
     >
       Keep the other

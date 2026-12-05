@@ -1,3 +1,4 @@
+// Development view: its texts stay English and are not marked for translation (docs/frontend/i18n.md).
 import { commandErrorMessage } from "../../core/i18n/command-error";
 import { Component, inject, signal } from "@angular/core";
 import { invoke } from "@tauri-apps/api/core";

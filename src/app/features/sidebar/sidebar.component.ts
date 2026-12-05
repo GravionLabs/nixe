@@ -119,19 +119,19 @@ export class SidebarComponent {
     const node = this.menu()?.node ?? null;
     return [
       {
-        label: $localize`:@@sidebar.menu.new-note:New note`,
+        label: $localize`:@@sidebar.menu.newNote:New note`,
         badge: this.shortcuts.display("new-note"),
         command: () => void this.newNote(node),
       },
       {
-        label: $localize`:@@sidebar.menu.new-folder:New folder`,
+        label: $localize`:@@sidebar.menu.newFolder:New folder`,
         badge: this.shortcuts.display("new-folder"),
         command: () => void this.newFolder(node),
       },
       ...(!node || node.dirPath
         ? [
             {
-              label: $localize`:@@sidebar.menu.new-base:New base`,
+              label: $localize`:@@sidebar.menu.newBase:New base`,
               command: () => void this.newBase(node),
             },
           ]
@@ -144,11 +144,11 @@ export class SidebarComponent {
       ...(node && this.isExtraRoot(node)
         ? [
             {
-              label: $localize`:@@sidebar.menu.rename-root:Rename root`,
+              label: $localize`:@@sidebar.menu.renameRoot:Rename root`,
               command: () => this.beginRenameRoot(node.dirPath),
             },
             {
-              label: $localize`:@@sidebar.menu.remove-folder:Remove folder from workspace`,
+              label: $localize`:@@sidebar.menu.removeFolder:Remove folder from workspace`,
               command: () =>
                 void this.attempt(() => this.workspaces.removeFolder(node.dirPath ?? "")),
             },
@@ -157,7 +157,7 @@ export class SidebarComponent {
       ...(!node || this.isExtraRoot(node)
         ? [
             {
-              label: $localize`:@@sidebar.menu.add-folder:Add folder to workspace…`,
+              label: $localize`:@@sidebar.menu.addFolder:Add folder to workspace…`,
               command: () => void this.attempt(() => this.workspaces.addFolderWithDialog()),
             },
           ]
@@ -176,7 +176,7 @@ export class SidebarComponent {
         : []),
       { label: this.revealLabel, command: () => void this.reveal(node) },
       {
-        label: `${this.settings.treeShowAll() ? "✓ " : ""}${$localize`:@@sidebar.menu.show-all:Show all files`}`,
+        label: `${this.settings.treeShowAll() ? "✓ " : ""}${$localize`:@@sidebar.menu.showAll:Show all files`}`,
         command: () => void this.attempt(() => this.workspace.toggleShowAll()),
       },
     ];
@@ -211,10 +211,10 @@ export class SidebarComponent {
   });
   protected readonly basename = basename;
   protected readonly revealLabel = /Mac/u.test(navigator.userAgent)
-    ? $localize`:@@sidebar.menu.reveal-finder:Reveal in Finder`
+    ? $localize`:@@sidebar.menu.revealFinder:Reveal in Finder`
     : /Win/u.test(navigator.userAgent)
-      ? $localize`:@@sidebar.menu.reveal-explorer:Show in Explorer`
-      : $localize`:@@sidebar.menu.reveal-files:Show in file manager`;
+      ? $localize`:@@sidebar.menu.revealExplorer:Show in Explorer`
+      : $localize`:@@sidebar.menu.revealFiles:Show in file manager`;
 
   constructor() {
     // Reveal the active note: once the expanded folders are rendered, scroll its row into view.
@@ -651,7 +651,7 @@ export class SidebarComponent {
       ? []
       : [
           {
-            label: $localize`:@@sidebar.menu.new-link:New link here`,
+            label: $localize`:@@sidebar.menu.newLink:New link here`,
             command: () => this.newLink.openFolder(dir),
           },
         ];
@@ -663,13 +663,13 @@ export class SidebarComponent {
     const role = this.folderRoles.roleOf(dir);
     return [
       {
-        label: $localize`:@@sidebar.menu.set-role:Set folder role…`,
+        label: $localize`:@@sidebar.menu.setRole:Set folder role…`,
         command: () => this.folderRoles.openDialog(dir),
       },
       ...(role
         ? [
             {
-              label: $localize`:@@sidebar.menu.remove-role:Remove folder role`,
+              label: $localize`:@@sidebar.menu.removeRole:Remove folder role`,
               command: () => {
                 const rel = this.folderRoles.relative(dir);
                 if (rel !== null) void this.attempt(() => this.folderRoles.remove(rel));
@@ -698,7 +698,7 @@ export class SidebarComponent {
             (b as { path?: string }).path === rel &&
             !(b as { subpath?: string }).subpath,
         )
-      ? $localize`:@@sidebar.menu.remove-bookmark:Remove bookmark`
+      ? $localize`:@@sidebar.menu.removeBookmark:Remove bookmark`
       : $localize`:@@sidebar.menu.bookmark:Bookmark`;
   }
 
