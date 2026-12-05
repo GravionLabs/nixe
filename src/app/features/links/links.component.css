@@ -312,3 +312,16 @@ footer {
   justify-content: flex-start;
   text-align: left;
 }
+
+.title-edit {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--h-space-1, 0.25rem);
+  min-width: 0;
+}
+
+.title-error {
+  color: var(--h-message-error-color, inherit);
+  font-size: var(--h-font-size-sm);
+}

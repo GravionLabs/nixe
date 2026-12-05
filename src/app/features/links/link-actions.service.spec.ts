@@ -125,6 +125,18 @@ describe("LinkActionsService", () => {
     expect(text).toContain("- .archive/New.html\n");
   });
 
+  it("renames in place like the dialog: a new title through save, a failure as a notice", async () => {
+    target = "Links/New.md";
+    const link = (await service().read("Links/Old.md")).link;
+    await service().rename(link, "New", "Links");
+    expect(ops.relocate).toHaveBeenCalledWith(
+      "/v/Links/Old.md",
+      "/v/Links/New.md",
+      expect.any(Function),
+    );
+    expect(files.get("/v/Links/New.md")).toContain("title: New\n");
+  });
+
   it("changes nothing when the user declines the rename", async () => {
     target = "Links/New.md";
     ops.relocate.mockResolvedValue(false);

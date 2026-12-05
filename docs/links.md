@@ -362,6 +362,12 @@ Every card and table row has a **…** menu:
 
 The two entries for the `url` are off for a note without an `http` or `https` address.
 
+The title is edited in place, as a file name in the file tree: **F2** on the title of a card or table
+row, or a double click on it, turns it into a field. **Enter** (or leaving the field) saves,
+**Escape** cancels, an empty title is refused in the field. Saving does what the dialog does for a
+new title (see below). A click on a title opens the note after a short wait, so that a double click
+does not open it. The dialog stays for the URL, description, tags and collection.
+
 - **Save** of the edit dialog writes only the changed properties; an emptied description removes
   the key. The text of the note, also the description quote, stays. A title needs text, a changed
   URL must be `http` or `https` (it is stored as typed).

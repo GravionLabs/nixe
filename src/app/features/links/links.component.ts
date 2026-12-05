@@ -8,12 +8,14 @@ import {
   inject,
   signal,
   untracked,
+  viewChild,
 } from "@angular/core";
 import type { HxColumn, HxMenuItem } from "@gravionlabs/helix-ui";
 import {
   HxBadge,
   HxButton,
   HxDataTable,
+  HxInput,
   HxMenu,
   HxSelect,
   HxSelectButton,
@@ -72,6 +74,9 @@ import { commandErrorMessage } from "../../core/i18n/command-error";
 /** The base that lists the link notes. */
 const SOURCE = JSON.stringify(base);
 
+/** The time in ms a click on a title waits for a double click. */
+const OPEN_DELAY = 250;
+
 /** A status that was set here and that the shown result does not hold yet. */
 interface Marked {
   status: LinkStatus;
@@ -90,6 +95,7 @@ interface Marked {
     HxBadge,
     HxButton,
     HxDataTable,
+    HxInput,
     HxMenu,
     HxSelect,
     HxSelectButton,
@@ -153,6 +159,14 @@ export class LinksComponent {
   private readonly failed = signal<ReadonlySet<string>>(new Set());
   /** The notes with reader text. */
   private readonly readers = signal<ReadonlySet<string>>(new Set());
+
+  /** The note whose title is edited in place, or null. */
+  protected readonly editing = signal<string | null>(null);
+  protected readonly editError = signal("");
+  private readonly titleInput = viewChild<ElementRef<HTMLInputElement>>("titleInput");
+  private editDone = false;
+  /** A click on a title opens the note after this, unless a double click edits the title. */
+  private openTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** The link the menu of a card or row was opened on. */
   private readonly menuPath = signal<string | null>(null);
@@ -253,7 +267,14 @@ export class LinksComponent {
       this.request++;
       this.folderRequest++;
       resizes?.disconnect();
+      this.clearOpen();
       this.drag.cancel();
+    });
+    effect(() => {
+      const input = this.titleInput()?.nativeElement;
+      if (!input) return;
+      input.focus();
+      input.select();
     });
     effect(() => {
       this.key();
@@ -384,6 +405,60 @@ export class LinksComponent {
       // Opening switches the tab, so this component may be gone: the notice goes to the app.
       this.tabs.notice.set(commandErrorMessage(err));
     }
+  }
+
+  /**
+   * A click on a title opens the note. It waits a moment so that the second click of a double click
+   * can start the edit of the title instead; Ctrl or Cmd opens the page at once.
+   */
+  protected clickTitle(link: LinkItem, event: MouseEvent): void {
+    this.clearOpen();
+    if (event.ctrlKey || event.metaKey) return void this.open(link, event);
+    this.openTimer = setTimeout(() => {
+      this.openTimer = null;
+      void this.open(link, event);
+    }, OPEN_DELAY);
+  }
+
+  private clearOpen(): void {
+    if (this.openTimer !== null) clearTimeout(this.openTimer);
+    this.openTimer = null;
+  }
+
+  /** Edits the title of the link in place (F2 or a double click). */
+  protected beginEdit(link: LinkItem): void {
+    this.clearOpen();
+    this.editDone = false;
+    this.editError.set("");
+    this.editing.set(link.path);
+  }
+
+  protected cancelEdit(): void {
+    this.editDone = true;
+    this.editError.set("");
+    this.editing.set(null);
+  }
+
+  /** Leaving the field saves a title, like Enter; an empty one cancels. */
+  protected blurEdit(link: LinkItem, input: HTMLInputElement): void {
+    if (input.value.trim() === "") this.cancelEdit();
+    else void this.commitEdit(link, input);
+  }
+
+  /** Saves the title like the dialog Edit link does; an empty title is refused in the field. */
+  protected async commitEdit(link: LinkItem, input: HTMLInputElement): Promise<void> {
+    if (this.editDone) return;
+    const title = input.value.trim();
+    if (title === "") return this.editError.set("A link needs a title.");
+    this.editDone = true;
+    this.editing.set(null);
+    this.editError.set("");
+    if (title === link.title) return;
+    await this.actions.rename(
+      link,
+      title,
+      link.path.slice(0, Math.max(0, link.path.lastIndexOf("/"))),
+    );
   }
 
   /** The `image` of the note, else the screenshot or the image file of its archive; null for neither. */
