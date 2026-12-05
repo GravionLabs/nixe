@@ -200,7 +200,7 @@
       [attr.aria-level]="node.depth + 1"
       [class.selected]="selection().has(path(node))"
       [class.drop-target]="dropTarget() === node.dirPath && node.dirPath !== null"
-      [class.active]="node.filePath !== null && node.filePath === doc.path()"
+      [class.nixe-active-row]="node.filePath !== null && node.filePath === doc.path()"
       [class.conflict]="node.filePath !== null && conflicted().has(node.filePath)"
       [class.flash]="flashed() === path(node)"
       [class.git-m]="decoration().files.get(path(node)) === 'M'"
