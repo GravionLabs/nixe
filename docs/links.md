@@ -381,11 +381,14 @@ to collection**, **Open original page of the link**, **Copy link URL** and **Del
 
 ### Actions on a collection
 
-**New collection** (the **+** of the navigation column) asks for a name and creates the folder in
-the links folder; with a collection chosen it creates a sub collection of that one. The new
-collection gets the next free [color](#collection-colors) and is selected. A name is refused, and
-nothing is created, when it is empty, holds `\ / : * ? " < > | # ^ [ ]` or a control character,
-starts or ends with a dot, or is taken by a folder (in any case) or file there.
+**New collection** (the **+** of the navigation column) adds an input row to the list, as in VS Code;
+with a collection chosen the row sits below it and creates a sub collection of that one. **Enter**
+creates the folder in the links folder (or in the chosen collection); **Escape**, an empty name or
+leaving the field cancels. The new collection gets the next free [color](#collection-colors) and is
+selected. **F2**, a double click on the name or **Rename** in the menu edits the name of a collection
+in place, with the same keys. A name is refused, and nothing is created or renamed, when it is empty,
+holds `\ / : * ? " < > | # ^ [ ]` or a control character, starts or ends with a dot, or is taken by a
+folder (in any case) or file there; the reason shows below the input, which stays open.
 
 The menu of a collection opens with a right click, the menu key or Shift+F10:
 
