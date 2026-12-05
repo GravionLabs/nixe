@@ -172,7 +172,15 @@ export class LinksComponent {
   private readonly menuPath = signal<string | null>(null);
   protected readonly menuItems = computed<HxMenuItem[]>(() => {
     const link = this.links()?.find((l) => l.path === this.menuPath());
-    return link ? linkMenu(link, this.actions, (chosen) => this.toggle(chosen)) : [];
+    return link
+      ? linkMenu(
+          link,
+          this.actions,
+          (chosen) => this.toggle(chosen),
+          this.linksFolder(),
+          this.collections(),
+        )
+      : [];
   });
 
   private readonly linksFolder = this.newLink.linksFolder;
