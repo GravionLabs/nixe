@@ -21,6 +21,12 @@ export type Platform = "windows" | "macos" | "linux" | "ios";
 /** The text size in px that `styles.scss` sets as `--nixe-note-font-size`; a setting that equals it writes no rule. */
 export const STYLESHEET_TEXT_SIZE = 14;
 
+/** The text size in px of the phone, `.nixe-mobile` of `styles.scss` (#153). */
+export const MOBILE_TEXT_SIZE = 17;
+
+/** Viewports up to this width in px (and iOS) get the phone sizes. */
+export const MOBILE_MAX_WIDTH = 600;
+
 /** The platform of a user agent string; Linux when it is none of the others. */
 export function detectPlatform(userAgent: string): Platform {
   if (/iPhone|iPad|iPod/.test(userAgent)) return "ios";
@@ -36,6 +42,7 @@ export function detectPlatform(userAgent: string): Platform {
 export function defaultTextSize(platform: Platform): number {
   switch (platform) {
     case "ios":
+      return MOBILE_TEXT_SIZE;
     case "windows":
     case "macos":
     case "linux":
@@ -84,6 +91,7 @@ export function overridesCss(
   fontText: string,
   fontMono: string,
   textSize: number = STYLESHEET_TEXT_SIZE,
+  mobile = false,
 ): string {
   const decl: string[] = [];
   const a = sanitizeAccent(accent);
@@ -95,8 +103,11 @@ export function overridesCss(
   if (text) decl.push(`--nixe-font-text:${text}`);
   const mono = sanitizeFont(fontMono);
   if (mono) decl.push(`--nixe-font-mono:${mono}`);
-  const size = sanitizeTextSize(textSize, STYLESHEET_TEXT_SIZE);
-  if (size !== STYLESHEET_TEXT_SIZE) decl.push(`--nixe-note-font-size:${size}px`);
+  const base = mobile ? MOBILE_TEXT_SIZE : STYLESHEET_TEXT_SIZE;
+  const size = sanitizeTextSize(textSize, base);
+  // on the phone the desktop default means "not chosen", so the larger base applies
+  if (size !== base && !(mobile && size === STYLESHEET_TEXT_SIZE))
+    decl.push(`--nixe-note-font-size:${size}px`);
   return decl.length ? `:root{${decl.join(";")}}` : "";
 }
 

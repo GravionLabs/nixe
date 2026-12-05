@@ -86,10 +86,18 @@ describe("changed", () => {
 });
 
 describe("text size", () => {
-  it("defaults to 14 px on every platform", () => {
-    for (const p of ["windows", "macos", "linux", "ios"] as const) {
+  it("defaults to 14 px on the desktop and 17 px on the phone", () => {
+    for (const p of ["windows", "macos", "linux"] as const) {
       expect(defaultTextSize(p)).toBe(14);
     }
+    expect(defaultTextSize("ios")).toBe(17);
+  });
+
+  it("writes no rule for the base size of the phone, and treats the desktop default as unset", () => {
+    expect(overridesCss("", "", "", 17, true)).toBe("");
+    expect(overridesCss("", "", "", 14, true)).toBe("");
+    expect(overridesCss("", "", "", 20, true)).toBe(":root{--nixe-note-font-size:20px}");
+    expect(overridesCss("", "", "", 17, false)).toBe(":root{--nixe-note-font-size:17px}");
   });
 
   it("detects the platform from the user agent", () => {

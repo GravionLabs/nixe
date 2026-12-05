@@ -19,12 +19,12 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
 
     .status {
       color: var(--h-text-muted-color);
-      font-size: 12px;
+      font-size: var(--nixe-label-size, 12px);
     }
 
     .diff {
       font-family: var(--nixe-font-mono, monospace);
-      font-size: 12px;
+      font-size: var(--nixe-label-size, 12px);
       overflow: auto;
     }
 
@@ -70,7 +70,7 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
     }
 
     .rendered h3 {
-      font-size: 11px;
+      font-size: var(--nixe-label-size-xs, 11px);
       color: var(--h-text-muted-color);
     }
   `,
