@@ -105,6 +105,7 @@ describe("SidebarComponent tree", () => {
     openEpub: vi.fn(),
     openPdf: vi.fn(),
     openBase: vi.fn(),
+    openNewBase: vi.fn(),
   };
   const doc = { path: signal<string | null>(null), open: vi.fn() };
   let sidebar: SidebarComponent & Record<string, any>;
@@ -292,7 +293,7 @@ describe("SidebarComponent tree", () => {
       .menuItems()
       .find((i: { label?: string }) => i.label === "New base")
       .command();
-    await vi.waitFor(() => expect(tabs.openBase).toHaveBeenCalledWith("/v/box/Untitled.base"));
+    await vi.waitFor(() => expect(tabs.openNewBase).toHaveBeenCalledWith("/v/box/Untitled.base"));
     expect(ops.createBase).toHaveBeenCalledWith("/v/box");
     expect(workspace.toggle).toHaveBeenCalledWith(rows[3], true);
 

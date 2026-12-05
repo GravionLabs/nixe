@@ -84,6 +84,8 @@ export interface Tab {
   readonly base: WritableSignal<string | null>;
   /** What was chosen in the base view of this tab; it is never written to the file. */
   readonly baseChoice: WritableSignal<BaseChoice>;
+  /** A new base asks for its name: the base view starts its inline rename once, then clears it. */
+  readonly baseNaming: WritableSignal<boolean>;
   /** Set by the pane while the viewer of the tab is shown. */
   viewer: ViewerHandle | null;
   /** Set by the EPUB reader while it shows the book of the tab; the highlight commands use it. */
@@ -418,6 +420,13 @@ export class TabsService {
     const tab = this.newTab();
     tab.base.set(path);
     tab.view.set("base");
+    return tab;
+  }
+
+  /** Opens a base that was just created, its name already in the inline rename field (#1014). */
+  openNewBase(path: string): Tab {
+    const tab = this.openBase(path);
+    tab.baseNaming.set(true);
     return tab;
   }
 
@@ -1063,6 +1072,7 @@ export class TabsService {
       pdf: signal<PdfFile | null>(null),
       base: signal<string | null>(null),
       baseChoice: signal<BaseChoice>({ view: null, sort: null }),
+      baseNaming: signal(false),
       viewer: null,
       epubReader: null,
       epubTarget: null,

@@ -1136,6 +1136,8 @@
     "mobile.menu.latexOff": "LaTeX: aus",
     "mobile.zoom.out": "Verkleinern",
     "mobile.zoom.reset": "Zoom zurücksetzen ({$INTERPOLATION} %)",
-    "mobile.zoom.in": "Vergrößern"
+    "mobile.zoom.in": "Vergrößern",
+    "links.paste.hint": "oder eine URL einfügen mit",
+    "links.paste.empty": "Oder eine URL einfügen mit"
   }
 }

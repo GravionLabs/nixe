@@ -350,6 +350,15 @@ export class BaseComponent {
       if (this.source) void this.settle(this.source);
     });
     effect(() => {
+      // A new base (#1014) asks for its name once.
+      const file = this.file();
+      if (!this.tab?.baseNaming() || !file) return;
+      untracked(() => {
+        this.tab!.baseNaming.set(false);
+        this.rename.begin(file);
+      });
+    });
+    effect(() => {
       const input = this.nameInput()?.nativeElement;
       if (!input) return;
       input.focus();

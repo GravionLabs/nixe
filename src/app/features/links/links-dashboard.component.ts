@@ -1,9 +1,10 @@
 import { NgTemplateOutlet } from "@angular/common";
 import { Component, EventEmitter, Input, Output, type TemplateRef, inject } from "@angular/core";
-import { HxButton } from "@gravionlabs/helix-ui";
+import { HxButton, HxKbd } from "@gravionlabs/helix-ui";
 
 import { swatch } from "./collection-colors";
 import type { Dashboard, LinkItem } from "./link-list";
+import { pasteKeys } from "./link-paste-hint";
 import { LinksViewService } from "./links-view.service";
 
 /** A part of the navigation column that a tile leads to. */
@@ -17,11 +18,12 @@ type TileId = "links" | "collections" | "tags" | "pinned";
  */
 @Component({
   selector: "app-links-dashboard",
-  imports: [HxButton, NgTemplateOutlet],
+  imports: [HxButton, HxKbd, NgTemplateOutlet],
   templateUrl: "./links-dashboard.component.html",
   styleUrl: "./links-dashboard.component.css",
 })
 export class LinksDashboardComponent {
+  protected readonly pasteKeys = pasteKeys();
   private readonly view = inject(LinksViewService);
 
   // Decorators: signal inputs and outputs are not registered when the specs run under the JIT compiler.

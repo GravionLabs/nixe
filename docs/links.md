@@ -364,12 +364,12 @@ The two entries for the `url` are off for a note without an `http` or `https` ad
 
 ### Paste and keys
 
-- **Paste a URL.** Ctrl/Cmd+V in the Links or Pinned page, with an `http` or `https` URL on the
+- **Paste a URL.** Ctrl/Cmd+V on any page of the view (Dashboard, Links, Pinned), with an `http` or `https` URL on the
   clipboard and no input focused, saves it as a link in the chosen collection (the links folder
   without one). It is the save of **New link** without its fields: no tags, no description, and the
   clip stages (fetch, reader text, archive copies) run as for `nixe clip`. A toast says "Link saved."
   or "Saved, archiving…", or why the page was not fetched; a URL that is saved already opens its
-  note. Any other text, a paste in an input and a paste on the Dashboard do nothing.
+  note. On the Dashboard the link goes into the links folder. Any other text and a paste in an input do nothing. A muted line below **New Link** says "or paste a URL with" and shows the keys with `hx-kbd` (Ctrl and V, ⌘ and V on macOS) on every page; the empty states of the Dashboard and the Links page name the paste too. The hint is text only, takes no focus and is translated.
 - **Select and act.** A click on a card or row, or an arrow key (←/↑ before, →/↓ after; ↑/↓ move
   by a row of cards), selects it. **Enter** opens it (Ctrl/Cmd+Enter opens the page), **Delete**
   deletes it as the menu does (the toast offers Undo) and **F2** edits its title. The keys are
