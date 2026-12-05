@@ -5,12 +5,50 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.24.0] — 2026-12-05
+
+### Bug Fixes
+- **bases**: The editor of a base cannot be opened (#961) (#963)
+- A base cannot be extended in the UI (#960) (#964)
+- **e2e**: The base and epub tests find one button each (#965) (#966)
+- Right panel is missing as in Poimen (#959) (#962)
+
+
+### Documentation
+- **adr**: I18n with @angular/localize and translations loaded at startup (#327) (#950)
+
+
+### Features
+- **links**: Import a Wallabag export with its reader text (#929) (#937)
+- **links**: Import an Omnivore export with its reader text and highlights (#930) (#938)
+- **links**: Export the links as a bookmark file with nixe export-links (#931) (#939)
+- **links**: Export the links as a bookmark file from the app (#932) (#940)
+- **links**: A link to a PDF or an image keeps the file (#924) (#935)
+- **links**: The app makes the archive copies of a saved link in the background (#925) (#936)
+- **i18n**: Language setting and loading the translation at startup (#328) (#951)
+- **i18n**: Error codes for the Git and sync commands (#333) (#954)
+- **i18n**: Native menu in the chosen language (#332) (#953)
+- **i18n**: Error codes for the file, vault and export commands (#334) (#955)
+- **i18n**: Mark the texts of the Git, Review and History views (#331) (#956)
+- **i18n**: Mark the texts of the shell, commands and settings (#329) (#957)
+- **i18n**: Mark the texts of the note features (#330) (#958)
+- **i18n**: German translation, dates and numbers, check for missing texts (#335) (#967)
+
+
+### Refactoring
+- **links**: Clip in stages, a failed fetch is a result and not an error (#923) (#933)
+
+
 ## [1.23.2] — 2026-12-03
 
 ### Bug Fixes
 - Windows build fails to bundle MSI with a pre-release version (#124) (#893)
 - **vault**: New base in the vault root fails with "outside the vault" (#899) (#900)
 - **ci**: Issues runs on pull_request instead of pull_request_target (#906)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.23.2 [skip ci]
 
 
 ### Refactoring
