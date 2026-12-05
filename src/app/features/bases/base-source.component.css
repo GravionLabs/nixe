@@ -11,3 +11,19 @@
   flex: 1;
   min-height: 0;
 }
+
+.problem {
+  margin: 0;
+  padding: var(--h-space-1) var(--h-space-3);
+  border-top: 1px solid var(--h-content-border-color);
+  color: var(--h-danger-color);
+  font-size: var(--h-font-size-sm);
+}
+
+.problem.warning {
+  color: var(--h-warning-color);
+}
+
+.line {
+  font-family: var(--nixe-font-mono);
+}

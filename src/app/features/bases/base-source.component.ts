@@ -1,17 +1,31 @@
 import type { OnDestroy } from "@angular/core";
-import { Component, ElementRef, afterNextRender, effect, inject } from "@angular/core";
+import { Component, ElementRef, afterNextRender, effect, inject, signal } from "@angular/core";
+import { autocompletion } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { linter } from "@codemirror/lint";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, drawSelection, keymap } from "@codemirror/view";
 
 import { BaseSourceService } from "../../core/editor/base-source.service";
 import { changedRange } from "../../core/editor/editor-core";
+import { indexBackend } from "../../core/file/backend-index";
 import { SettingsService } from "../../core/settings/settings.service";
 import { editorTheme } from "../editor/editor-extensions";
+import { baseCompletionSource, baseDiagnostics, toLintDiagnostics } from "./base-completion";
+
+/** The pause after typing before the YAML is checked. */
+const LINT_DELAY_MS = 400;
+
+/** The problem shown in the line below the editor. */
+interface Problem {
+  line: number;
+  severity: "error" | "warning";
+  message: string;
+}
 
 /**
- * The YAML of a `.base` file in a plain editor (#668): no completion and no validation while
- * typing. The text and its saving belong to the `BaseSourceService` of the tab.
+ * The YAML of a `.base` file in an editor (#668) that completes names and marks errors while
+ * typing (#1021). The text and its saving belong to the `BaseSourceService` of the tab.
  */
 @Component({
   selector: "app-base-source",
@@ -24,6 +38,10 @@ export class BaseSourceComponent implements OnDestroy {
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly theme = new Compartment();
   private view: EditorView | undefined;
+  /** The property names of the vault, for the completion. */
+  private properties: string[] = [];
+  /** The first problem of the text (an error before a warning); null when there is none. */
+  protected readonly problem = signal<Problem | null>(null);
 
   constructor() {
     afterNextRender(() => {
@@ -45,6 +63,10 @@ export class BaseSourceComponent implements OnDestroy {
   }
 
   private create(host: HTMLElement): void {
+    indexBackend
+      .properties()
+      .then((found) => (this.properties = found.map((p) => p.name)))
+      .catch(() => undefined);
     this.view = new EditorView({
       parent: host,
       state: EditorState.create({
@@ -70,11 +92,28 @@ export class BaseSourceComponent implements OnDestroy {
           EditorView.updateListener.of((update) => {
             if (update.docChanged) this.source.change(update.state.doc.toString());
           }),
+          autocompletion({ override: [baseCompletionSource(() => this.properties)] }),
+          linter((view) => this.lint(view), { delay: LINT_DELAY_MS }),
           this.theme.of([editorTheme(this.settings.dark(), this.settings.zoom()), yamlTheme]),
         ],
       }),
     });
     this.view.focus();
+  }
+
+  private lint(view: EditorView) {
+    const found = baseDiagnostics(view.state.doc.toString());
+    const first = found.find((d) => d.severity === "error") ?? found[0];
+    this.problem.set(
+      first
+        ? {
+            line: view.state.doc.lineAt(first.from).number,
+            severity: first.severity,
+            message: first.message,
+          }
+        : null,
+    );
+    return toLintDiagnostics(found);
   }
 
   ngOnDestroy(): void {

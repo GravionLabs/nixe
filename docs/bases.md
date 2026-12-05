@@ -76,8 +76,22 @@ shown as pressed while the YAML is open. The editor can also be reached from els
 the base in its tab already in the YAML mode (the mode is not stored: the tab is not restored in it):
 the command *Edit base* of the palette (only in a base tab), the action **Edit base** of an embedded
 `.base` file in a note (reading view and live preview) and the hover action **Edit base** of a row of
-the [Bases view](#the-bases-view); the click on the row still opens the view. There is no completion and no validation
-while typing.
+the [Bases view](#the-bases-view); the click on the row still opens the view.
+
+While typing, the editor completes and checks the YAML (`features/bases/base-completion.ts`):
+
+- Completion (after a character, or Ctrl+Space) offers the keys of a base and of a view (`filters`,
+  `formulas`, `properties`, `views`, `type`, `name`, `order`, `sort`, `groupBy`, …), the values of `type`, the property
+  names of the vault and the `file.` fields in `order` and in expressions, and the functions with their signature
+  (`file.hasTag("a", "b")`, `if(condition, then, [else])`, and after a dot the functions of a value). In an
+  expression a name with spaces is inserted as `note["name"]`. Nothing is offered inside a comment or for the name of a formula.
+- A moment after typing stops, invalid YAML and an unknown function in `filters` or `formulas` are underlined as errors at
+  their place, with the message on hover. The first problem, an error before a warning, is also written with its line
+  below the editor.
+- Parts that are read but not applied ([Not supported yet](#not-supported-yet)) are underlined as a warning:
+  `summaries` and a column of an unknown `file.` field. Other [errors](#errors) of the view, such as a syntax error inside
+  an expression, show only in the view.
+- The check does not change the text: what is typed is saved as typed.
 
 Saving works as for a note:
 
@@ -758,6 +772,6 @@ The YAML of a base tab lives in the `BaseSourceService` of the tab (`core/editor
 one per tab like its document and editor services): it reads the file, saves with the `AutoSaver` and
 `ExternalChangeTracker` of the note editor (`core/editor/editor-core.ts`) and writes with
 `replace_text_file`. `BaseSourceComponent` (`features/bases/base-source.component.ts`) is the
-CodeMirror editor. A vault change makes the tab read the file again (`checkDisk`). The write
+CodeMirror editor, with the completion and the linter of `base-completion.ts` (pure functions over the text; the property names come from the command `properties`). A vault change makes the tab read the file again (`checkDisk`). The write
 commands accept a `.base` file only below the vault root (`editor_write_root` in
 `src-tauri/src/write.rs`); the other writers (CLI, capture, daily notes) still write notes only.

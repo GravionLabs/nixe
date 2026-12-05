@@ -435,6 +435,23 @@ describe("BaseComponent YAML", () => {
     );
   });
 
+  it("marks an error of the typed YAML below the editor", async () => {
+    fakeDisk();
+    const view = render();
+    await view.settle();
+    toggle(view.el).click();
+    await view.settle();
+
+    type(editorOf(view.el)!, 'filters:\n  and:\n    - file.hasTags("a")\n');
+    // The check runs a moment after typing stops.
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await view.settle();
+
+    const problem = view.el.querySelector(".problem");
+    expect(problem?.textContent).toContain("Unknown function `hasTags`");
+    expect(view.el.querySelector(".cm-lintRange-error")).not.toBeNull();
+  });
+
   it("saves invalid YAML as typed; the view shows its error", async () => {
     const disk = fakeDisk();
     const view = render();

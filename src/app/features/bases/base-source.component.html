@@ -1,1 +1,6 @@
 <div class="host"></div>
+@if (problem(); as p) {
+  <p class="problem" [class.warning]="p.severity === 'warning'" role="status">
+    <span class="line">{{ p.line }}</span> {{ p.message }}
+  </p>
+}
