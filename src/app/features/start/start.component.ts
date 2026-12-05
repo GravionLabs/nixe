@@ -11,6 +11,7 @@ import { SwitcherService } from "../../core/switcher/switcher.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { missingMessage } from "../../core/workspace/recent-picker.service";
 import { commandErrorMessage } from "../../core/i18n/command-error";
+import { uiLocale } from "../../core/i18n/ui-locale";
 
 const MAX_NOTES = 8;
 const MAX_VAULTS = 8;
@@ -63,8 +64,13 @@ const vaultActions = (): readonly StartAction[] => [
   },
 ];
 
-/** The day in words, for example "Wednesday, 2 December". */
-const DAY = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" });
+/** The day in words in the UI language, for example "Wednesday 2 December" or "Mittwoch, 2. Dezember". */
+function dayInWords(date: Date): string {
+  const locale = uiLocale() === "en-US" ? "en-GB" : uiLocale();
+  return new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" }).format(
+    date,
+  );
+}
 
 /** The page of the empty tab: the ways to start, the recent vaults or the recent notes. */
 @Component({
@@ -90,7 +96,7 @@ export class StartComponent {
   protected readonly vaultName = computed(() => basename(this.workspace.vaultRoot() ?? ""));
 
   /** Read once, when the page is made: the page is not open over midnight for long. */
-  protected readonly today = DAY.format(new Date());
+  protected readonly today = dayInWords(new Date());
 
   protected readonly fileIcon = FILE_ICON;
 
