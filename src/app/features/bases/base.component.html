@@ -276,23 +276,40 @@
         [ariaLabel]="name()"
         emptyMessage="No files"
       >
-        @if (canAddColumn()) {
-          <ng-template [hxColumnHeader]="lastField()">
+        @for (column of columns(); track column.field) {
+          <ng-template [hxColumnHeader]="column.field">
             <button
               hx-button
               type="button"
-              class="add-column"
+              class="sort-menu"
               variant="text"
               severity="secondary"
               size="small"
               iconOnly
-              aria-haspopup="dialog"
-              [attr.aria-label]="addColumnLabel"
-              [hx-tooltip]="addColumnLabel"
-              (click)="openColumns($event, columnPicker)"
+              aria-haspopup="menu"
+              [attr.aria-label]="sortMenuLabel"
+              [hx-tooltip]="sortMenuLabel"
+              (click)="openSortMenu($event, column.field, sortMenu)"
             >
-              <span class="hx-button-icon" aria-hidden="true">+</span>
+              <span class="hx-button-icon" aria-hidden="true">⋮</span>
             </button>
+            @if (canAddColumn() && column.field === lastField()) {
+              <button
+                hx-button
+                type="button"
+                class="add-column"
+                variant="text"
+                severity="secondary"
+                size="small"
+                iconOnly
+                aria-haspopup="dialog"
+                [attr.aria-label]="addColumnLabel"
+                [hx-tooltip]="addColumnLabel"
+                (click)="openColumns($event, columnPicker)"
+              >
+                <span class="hx-button-icon" aria-hidden="true">+</span>
+              </button>
+            }
           </ng-template>
         }
         <ng-template hxTableBody let-row>
@@ -338,6 +355,7 @@
           }
         </ng-template>
       </hx-data-table>
+      <hx-menu popup [ariaLabel]="sortMenuLabel" [model]="sortMenuItems()" #sortMenu />
     </div>
     <hx-popover #columnPicker [ariaLabel]="addColumnLabel">
       <hx-listbox

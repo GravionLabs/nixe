@@ -23,7 +23,20 @@ export interface AddColumn {
   column: string;
 }
 
-export type BaseEdit = AddColumn;
+/** A sort entry of a view: the property and its direction. */
+export interface SortEntry {
+  property: string;
+  direction: "ASC" | "DESC";
+}
+
+/** Sets the `sort` of a view to `sort` (#1016); an empty list removes the key. */
+export interface SetSort {
+  kind: "setSort";
+  view: number;
+  sort: SortEntry[];
+}
+
+export type BaseEdit = AddColumn | SetSort;
 
 /**
  * Why a text was refused: `invalid` YAML, or a file written in a form the writer does not change
@@ -33,10 +46,11 @@ export type BaseEditRefusal = "invalid" | "unsupported";
 
 export type BaseEditResult = { text: string } | { refused: BaseEditRefusal };
 
-/** A place in the text and what is inserted there. */
+/** A place in the text and what is inserted there; `end` replaces the text up to there. */
 interface Insertion {
   at: number;
   text: string;
+  end?: number;
 }
 
 /** Applies `edit` to `text`, the content of a `.base` file. */
@@ -44,9 +58,13 @@ export function editBase(text: string, edit: BaseEdit): BaseEditResult {
   const doc = parseDocument(text);
   if (doc.errors.length) return { refused: "invalid" };
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
-  const insertion = addColumn(doc, text, eol, edit);
+  const insertion =
+    edit.kind === "addColumn" ? addColumn(doc, text, eol, edit) : setSort(doc, text, eol, edit);
   if (!insertion) return { refused: "unsupported" };
-  const next = text.slice(0, insertion.at) + insertion.text + text.slice(insertion.at);
+  // Nothing to change (Remove sort without a sort): the file stays as it is.
+  if (insertion.text === "" && insertion.end === undefined) return { text };
+  const next =
+    text.slice(0, insertion.at) + insertion.text + text.slice(insertion.end ?? insertion.at);
   return verified(doc, next, edit) ? { text: next } : { refused: "unsupported" };
 }
 
@@ -61,6 +79,28 @@ export function baseFormulas(text: string): string[] {
   );
 }
 
+/** The `sort` of view `view` as the file holds it; empty for invalid YAML or a view without one. */
+export function baseSort(text: string, view: number): SortEntry[] {
+  const doc = parseDocument(text);
+  if (doc.errors.length) return [];
+  return sortOf(doc.toJS({ maxAliasCount: -1 }) as unknown, view);
+}
+
+function sortOf(base: unknown, view: number): SortEntry[] {
+  const views = isRecord(base) ? base["views"] : null;
+  const sort = Array.isArray(views) && isRecord(views[view]) ? views[view]["sort"] : null;
+  if (!Array.isArray(sort)) return [];
+  return sort.flatMap((entry: unknown) => {
+    if (!isRecord(entry)) return [];
+    const property = entry["property"] ?? entry["column"];
+    const direction =
+      typeof entry["direction"] === "string" ? entry["direction"].toUpperCase() : "ASC";
+    return typeof property === "string"
+      ? [{ property, direction: direction === "DESC" ? ("DESC" as const) : ("ASC" as const) }]
+      : [];
+  });
+}
+
 /**
  * The entry of `order` for a note property. A name that would read as a `file.` field, a formula
  * or another prefix gets `note.` in front.
@@ -70,53 +110,119 @@ export function propertyColumn(name: string): string {
 }
 
 function addColumn(doc: Document, text: string, eol: string, edit: AddColumn): Insertion | null {
-  const root = doc.contents;
   const entry = scalarText(edit.column);
   const newOrder = (indent: string): string =>
     `${indent}order: [${scalarText(FILE_NAME)}, ${entry}]`;
+  return editView(doc, text, eol, edit.view, newOrder, (view) => {
+    const orderPair = pairOf(view, "order");
+    if (!orderPair) {
+      // A view without `order` showed only the file name: that column stays the first.
+      const indent = columnOf(text, view.range![0]);
+      const at = afterLine(text, view.range![1]);
+      return insertLine(text, at, newOrder(" ".repeat(indent)), eol);
+    }
+    const order = orderPair.value as YamlNode | null;
+    if (isScalar(order) && order.value === null && order.source === "") {
+      // `order:` without a value.
+      const at = order.range![0];
+      const before = text[at - 1] === ":" ? " " : "";
+      const after = at < text.length && !/[\r\n]/.test(text[at]!) ? " " : "";
+      return { at, text: `${before}[${scalarText(FILE_NAME)}, ${entry}]${after}` };
+    }
+    if (!isSeq(order) || order.anchor) return null;
+    if (!order.items.every((item) => isScalar(item) && !item.anchor)) return null;
+    return order.flow ? intoFlowList(text, order, entry) : intoBlockList(text, order, entry, eol);
+  });
+}
+
+/** The lines of a `sort` key with its entries, at `indent`, without a final line end. */
+function sortLines(indent: string, sort: SortEntry[], eol: string): string {
+  return [
+    `${indent}sort:`,
+    ...sort.flatMap((entry) => [
+      `${indent}  - property: ${scalarText(entry.property)}`,
+      `${indent}    direction: ${entry.direction}`,
+    ]),
+  ].join(eol);
+}
+
+function setSort(doc: Document, text: string, eol: string, edit: SetSort): Insertion | null {
+  const root = doc.contents;
+  if (edit.sort.length === 0) {
+    // Remove sort: nothing to do for a base or view without the key.
+    if (!isMap(root) || root.flow) return isMap(root) ? null : { at: 0, text: "" };
+    const views = pairOf(root, "views")?.value;
+    if (!isSeq(views)) return views === undefined || views === null ? { at: 0, text: "" } : null;
+    const view = views.items[edit.view] as YamlNode | undefined;
+    if (!isMap(view) || view.flow || view.anchor) return null;
+    return pairOf(view, "sort") ? replaceSort(text, view, "", eol) : { at: 0, text: "" };
+  }
+  const lines = (indent: string): string => sortLines(indent, edit.sort, eol);
+  return editView(doc, text, eol, edit.view, lines, (view) => {
+    if (pairOf(view, "sort")) return replaceSort(text, view, lines, eol);
+    const indent = columnOf(text, view.range![0]);
+    return insertLine(text, afterLine(text, view.range![1]), lines(" ".repeat(indent)), eol);
+  });
+}
+
+/** Replaces the `sort` pair of `view` by the lines `lines` makes (none: the pair is removed). */
+function replaceSort(
+  text: string,
+  view: YAMLMap,
+  lines: string | ((indent: string) => string),
+  eol: string,
+): Insertion | null {
+  const pair = pairOf(view, "sort")!;
+  const key = pair.key as YamlNode;
+  const start = text.lastIndexOf("\n", key.range![0] - 1) + 1;
+  // The key must start its line: as the first key of `- type: table` it follows a dash.
+  if (!/^ *$/.test(text.slice(start, key.range![0]))) return null;
+  const value = pair.value as YamlNode | null;
+  const end = afterLine(text, Math.max(key.range![1], value?.range?.[1] ?? 0));
+  const body = typeof lines === "string" ? lines : lines(" ".repeat(key.range![0] - start));
+  const last = end === text.length && !text.endsWith("\n");
+  return { at: start, end, text: body && (last ? body : body + eol) };
+}
+
+/**
+ * Finds the view `index` of the base and calls `into` with it; a base without views (or an empty
+ * file) gets its first view, written with `fresh`.
+ */
+function editView(
+  doc: Document,
+  text: string,
+  eol: string,
+  index: number,
+  fresh: (indent: string) => string,
+  into: (view: YAMLMap) => Insertion | null,
+): Insertion | null {
+  const root = doc.contents;
   if (root === null || (isScalar(root) && root.value === null && root.source === "")) {
     // An empty file, or one with comments only: the base gets its first view.
-    if (edit.view !== 0) return null;
-    return { at: text.length, text: lineStart(text, eol) + newViews("", eol, newOrder) };
+    if (index !== 0) return null;
+    return { at: text.length, text: lineStart(text, eol) + newViews("", eol, fresh) };
   }
   if (!isMap(root) || root.flow) return null;
   const pair = pairOf(root, "views");
   if (!pair) {
-    if (edit.view !== 0) return null;
+    if (index !== 0) return null;
     const indent = columnOf(text, root.range![0]);
     if (indent !== 0) return null;
-    return { at: text.length, text: lineStart(text, eol) + newViews("", eol, newOrder) };
+    return { at: text.length, text: lineStart(text, eol) + newViews("", eol, fresh) };
   }
   const views = pair.value as YamlNode | null;
   if (isScalar(views) && views.value === null && views.source === "") {
     // `views:` without a value: the list goes below the key.
-    if (edit.view !== 0) return null;
+    if (index !== 0) return null;
     const keyIndent = " ".repeat(columnOf(text, (pair.key as YamlNode).range![0]));
     const at = beforeEol(text, lineEnd(text, (pair.key as YamlNode).range![1]));
-    const list = newViews(`${keyIndent}  `, eol, newOrder);
+    const list = newViews(`${keyIndent}  `, eol, fresh);
     return { at, text: eol + list.slice(0, -eol.length) };
   }
   if (!isSeq(views) || views.flow) return null;
-  const view = views.items[edit.view] as YamlNode | undefined;
+  const view = views.items[index] as YamlNode | undefined;
   if (!isMap(view) || view.flow || view.anchor) return null;
-  const orderPair = pairOf(view, "order");
-  if (!orderPair) {
-    // A view without `order` showed only the file name: that column stays the first.
-    const indent = columnOf(text, view.range![0]);
-    const at = afterLine(text, view.range![1]);
-    return insertLine(text, at, newOrder(" ".repeat(indent)), eol);
-  }
-  const order = orderPair.value as YamlNode | null;
-  if (isScalar(order) && order.value === null && order.source === "") {
-    // `order:` without a value.
-    const at = order.range![0];
-    const before = text[at - 1] === ":" ? " " : "";
-    const after = at < text.length && !/[\r\n]/.test(text[at]!) ? " " : "";
-    return { at, text: `${before}[${scalarText(FILE_NAME)}, ${entry}]${after}` };
-  }
-  if (!isSeq(order) || order.anchor) return null;
-  if (!order.items.every((item) => isScalar(item) && !item.anchor)) return null;
-  return order.flow ? intoFlowList(text, order, entry) : intoBlockList(text, order, entry, eol);
+  return into(view);
 }
 
 /** The text of `views` with one table view that holds `order`, each line ending with `eol`. */
@@ -221,15 +327,38 @@ function readsAs(source: string, value: string): boolean {
 }
 
 /** The new text parses to the old base with exactly the requested change. */
-function verified(doc: Document, next: string, edit: AddColumn): boolean {
+function verified(doc: Document, next: string, edit: BaseEdit): boolean {
   const after = parseDocument(next);
   if (after.errors.length) return false;
   const expected = expectedBase(doc.toJS({ maxAliasCount: -1 }) as unknown, edit);
   return expected !== null && sameValue(after.toJS({ maxAliasCount: -1 }) as unknown, expected);
 }
 
-/** The base `before` (as parsed) with the column added. */
-function expectedBase(before: unknown, edit: AddColumn): unknown {
+/** The base `before` (as parsed) with the requested change. */
+function expectedBase(before: unknown, edit: BaseEdit): unknown {
+  return edit.kind === "addColumn" ? withColumn(before, edit) : withSort(before, edit);
+}
+
+function withSort(before: unknown, edit: SetSort): unknown {
+  if (!edit.sort.length && !isRecord(before)) return before;
+  const root: Record<string, unknown> = isRecord(before) ? { ...before } : {};
+  if (before !== null && before !== undefined && !isRecord(before)) return null;
+  const views = root["views"];
+  if (views === null || views === undefined) {
+    if (edit.sort.length) root["views"] = [{ type: "table", sort: edit.sort }];
+    return root;
+  }
+  if (!Array.isArray(views)) return null;
+  const view: unknown = views[edit.view];
+  if (!isRecord(view)) return null;
+  const { sort: _old, ...rest } = view;
+  const copy = [...views];
+  copy[edit.view] = edit.sort.length ? { ...rest, sort: edit.sort } : rest;
+  root["views"] = copy;
+  return root;
+}
+
+function withColumn(before: unknown, edit: AddColumn): unknown {
   const root: Record<string, unknown> = isRecord(before) ? { ...before } : {};
   if (before !== null && before !== undefined && !isRecord(before)) return null;
   const views = root["views"];

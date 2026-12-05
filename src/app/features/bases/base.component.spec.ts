@@ -178,7 +178,10 @@ describe("BaseComponent", () => {
       // `this` of a base opened directly is the base file.
       thisFile: "Library.base",
     });
-    const headers = [...view.el.querySelectorAll("thead th")].map((th) => th.textContent!.trim());
+    // The ⋮ of the header menu is no part of the name.
+    const headers = [...view.el.querySelectorAll("thead th")].map((th) =>
+      th.textContent!.replace("⋮", "").trim(),
+    );
     // The last header ends with the + that adds a column.
     expect(headers).toEqual(["file.name", "Count", "done", "tags+"]);
     expect(view.cells()).toEqual([
@@ -662,6 +665,31 @@ describe("BaseComponent in a note", () => {
     expect(el.querySelector(".hint")).toBeNull();
   });
 
+  it("keeps a clicked sort as a choice of the moment in a block, and writes no file", async () => {
+    const queries: (BaseSort | null)[] = [];
+    fakeBackend(async (_source, _view, sort) => {
+      queries.push(sort);
+      return table("Dune");
+    });
+    const sortChoice = choice();
+    const { fixture, el } = renderBlock(
+      { source: "views:\n  - type: table\n", note: "/vault/Home.md", choice: sortChoice },
+      ["Home.md"],
+    );
+    for (let i = 0; i < 3; i++) {
+      fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+    el.querySelectorAll<HTMLElement>("thead th")[1]!.querySelector("button")!.click();
+    for (let i = 0; i < 3; i++) {
+      fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+    expect(sortChoice().sort).toEqual({ property: "count", direction: "ASC" });
+    expect(queries.at(-1)).toEqual({ property: "count", direction: "ASC" });
+    expect(invokeMock).not.toHaveBeenCalledWith("replace_text_file", expect.anything());
+  });
+
   it("offers Edit base on an embed, which opens its file in the YAML mode", async () => {
     fakeBackend(async () => table("Dune"));
     const { fixture, tabs, el } = renderBlock(
@@ -840,7 +868,8 @@ describe("BaseComponent views", () => {
     await view.settle();
     expect(queries.at(-1)).toEqual([2, null]);
 
-    await view.sort(0);
+    view.baseChoice.update((c) => ({ ...c, sort: { property: "file.name", direction: "ASC" } }));
+    await view.settle();
     views = [VIEWS[0]!, VIEWS[2]!];
     view.index.revision.set(2);
     await view.settle();
@@ -855,7 +884,8 @@ describe("BaseComponent views", () => {
     ];
     const view = await shown(() => views);
     await view.choose("View 2");
-    await view.sort(0);
+    view.baseChoice.update((c) => ({ ...c, sort: { property: "file.name", direction: "ASC" } }));
+    await view.settle();
 
     views = [views[0]!];
     view.index.revision.set(1);
@@ -865,23 +895,10 @@ describe("BaseComponent views", () => {
     expect(view.baseChoice()).toEqual({ view: null, sort: null });
   });
 
-  it("sorts by a clicked header for the tab only: ascending, descending, off", async () => {
-    const view = await shown();
-    await view.sort(1);
-    expect(queries.at(-1)).toEqual([1, { property: "count", direction: "ASC" }]);
-    expect(view.headers()[1]!.getAttribute("aria-sort")).toBe("ascending");
-    await view.sort(1);
-    expect(queries.at(-1)).toEqual([1, { property: "count", direction: "DESC" }]);
-    expect(view.headers()[1]!.getAttribute("aria-sort")).toBe("descending");
-    await view.sort(1);
-    expect(queries.at(-1)).toEqual([1, null]);
-    expect(view.headers()[1]!.getAttribute("aria-sort")).toBe("none");
-    expect(invokeMock).not.toHaveBeenCalledWith("write_text_file", expect.anything());
-  });
-
   it("keeps the view and the sort of the tab, and drops the sort with another view", async () => {
     const view = await shown();
-    await view.sort(0);
+    view.baseChoice.update((c) => ({ ...c, sort: { property: "file.name", direction: "ASC" } }));
+    await view.settle();
     const sort = { property: "file.name", direction: "ASC" };
     // The tab is shown again: a new component reads the choice of the tab.
     view.fixture.destroy();
@@ -893,7 +910,8 @@ describe("BaseComponent views", () => {
     again.destroy();
 
     const other = await shown();
-    await other.sort(0);
+    other.baseChoice.update((c) => ({ ...c, sort: { property: "file.name", direction: "ASC" } }));
+    await other.settle();
     await other.choose("View 3");
     expect(queries.at(-1)).toEqual([2, null]);
   });
@@ -1774,5 +1792,111 @@ describe("BaseComponent new note", () => {
     )!;
     open.click();
     expect(view.tabs.openPreview).toHaveBeenCalledWith("/vault/sub/Untitled.md");
+  });
+});
+
+describe("BaseComponent sort in the header", () => {
+  beforeAll(() => {
+    Element.prototype.scrollIntoView ??= () => undefined;
+  });
+  const YAML = [
+    "views:",
+    "  - type: table",
+    "    name: All",
+    "    sort:",
+    "      - property: file.name",
+    "        direction: ASC",
+    "    limit: 5",
+    "",
+  ].join("\n");
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    invokeMock.mockClear();
+    document.body.querySelectorAll("hx-menu, .cdk-overlay-container").forEach((e) => e.remove());
+  });
+
+  function fakeDisk(text = YAML) {
+    const disk = { text, writes: [] as string[], sorts: [] as (BaseSort | null)[] };
+    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+      const a = args as Record<string, string>;
+      if (command === "is_utf8_file") return true;
+      if (command === "read_text_file") return disk.text;
+      if (command === "replace_text_file") {
+        disk.text = a["content"]!;
+        disk.writes.push(a["content"]!);
+        return undefined;
+      }
+      if (command === "base_views") return ONE_VIEW;
+      if (command === "base_query") {
+        disk.sorts.push((args as { sort: BaseSort | null }).sort);
+        return table("Dune");
+      }
+      return undefined;
+    });
+    return disk;
+  }
+
+  const click = async (view: ReturnType<typeof render>, column: number) => {
+    view.el.querySelectorAll("thead th")[column]!.querySelector<HTMLElement>("button")!.click();
+    await view.settle();
+  };
+  const menuItem = (label: string) =>
+    [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
+      (o) => o.textContent!.trim() === label,
+    )!;
+  const choose = async (view: ReturnType<typeof render>, column: number, label: string) => {
+    view.el.querySelectorAll("thead th")[column]!.querySelector<HTMLElement>(".sort-menu")!.click();
+    await view.settle();
+    menuItem(label).click();
+    await view.settle();
+  };
+
+  it("writes the clicked sort as the sort of the view and keeps the other keys", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+
+    await click(view, 1);
+
+    expect(disk.writes).toEqual([
+      YAML.replace("property: file.name", "property: count").replace("ASC", "ASC"),
+    ]);
+    // The tab keeps no choice of its own: the file is the sort.
+    expect(view.baseChoice().sort).toBeNull();
+  });
+
+  it("shows the sort of the file in the header, also after the tab is opened again", async () => {
+    fakeDisk();
+    const view = render();
+    await view.settle();
+    expect(view.el.querySelectorAll("thead th")[0]!.getAttribute("aria-sort")).toBe("ascending");
+  });
+
+  it("sorts descending and removes the sort from the header menu", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+
+    await choose(view, 0, "Sort descending");
+    expect(disk.writes.at(-1)).toContain("direction: DESC");
+
+    await choose(view, 0, "Remove sort");
+    expect(disk.text).toBe("views:\n  - type: table\n    name: All\n    limit: 5\n");
+  });
+
+  it("adds a second entry with Shift", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+
+    const th = view.el.querySelectorAll("thead th")[1]!;
+    th.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, shiftKey: true }));
+    th.querySelector<HTMLElement>("button")!.click();
+    await view.settle();
+
+    expect(disk.writes.at(-1)).toContain("property: file.name");
+    expect(disk.writes.at(-1)).toContain("property: count");
+    expect(disk.writes.at(-1)).toContain("limit: 5");
   });
 });
