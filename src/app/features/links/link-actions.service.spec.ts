@@ -14,9 +14,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { ask, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
+import { PaletteService } from "../../core/commands/palette.service";
 import { DocumentService } from "../../core/file/document.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { FolderRolesService } from "../../core/workspace/folder-roles.service";
+import { VaultUndoService } from "../../core/workspace/vault-undo.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { LinkActionsService } from "./link-actions.service";
@@ -41,9 +43,14 @@ describe("LinkActionsService", () => {
   const vaultRoot = signal<string | null>("/v");
   const tabs = { notice: signal<string | null>(null), tabsOf: vi.fn().mockReturnValue([]) };
   const ops = {
-    trash: vi.fn(),
+    trashRestorable: vi.fn(),
+    restore: vi.fn(),
     relocate: vi.fn(),
   };
+  const undo = {
+    notice: signal<{ text: string; undo: boolean; run?: () => unknown } | null>(null),
+  };
+  const palette = { choose: vi.fn() };
   const calls = (command: string) =>
     vi
       .mocked(invoke)
@@ -60,6 +67,9 @@ describe("LinkActionsService", () => {
     content.set("");
     vaultRoot.set("/v");
     tabs.notice.set(null);
+    undo.notice.set(null);
+    ops.trashRestorable.mockResolvedValue("/v/.trash/Old.md");
+    ops.restore.mockResolvedValue(undefined);
     ops.relocate.mockImplementation(
       async (from: string, to: string, before: () => Promise<void>) => {
         await before();
@@ -74,7 +84,10 @@ describe("LinkActionsService", () => {
       if (command === "replace_text_file") files.set(a["path"]!, a["content"]!);
       if (command === "link_target") return target;
       if (command === "move_link_archive") return { files: [".archive/New.html"], failed: [] };
-      if (command === "trash_link_archive") return [];
+      if (command === "trash_link_archive") {
+        return { trashed: [{ file: ".archive/Old.html", name: "Old 2.html" }], failed: [] };
+      }
+      if (command === "restore_link_archive") return [];
       return undefined;
     });
     TestBed.resetTestingModule();
@@ -83,6 +96,8 @@ describe("LinkActionsService", () => {
         { provide: DocumentService, useValue: { path, content } },
         { provide: TabsService, useValue: tabs },
         { provide: VaultOpsService, useValue: ops },
+        { provide: VaultUndoService, useValue: undo },
+        { provide: PaletteService, useValue: palette },
         { provide: FolderRolesService, useValue: { roles: signal([]) } },
         { provide: WorkspaceService, useValue: { vaultRoot } },
       ],
@@ -162,30 +177,60 @@ describe("LinkActionsService", () => {
     await expect(service().save("Links/Old.md", {}, "Links")).rejects.toThrow(/not a link note/);
   });
 
-  it("asks before it deletes, then trashes the note and its archive", async () => {
-    vi.mocked(ask).mockResolvedValue(true);
+  it("deletes without asking: the note and its archive go to the trash and the toast offers Undo", async () => {
     await service().delete(await link());
-    expect(vi.mocked(ask).mock.calls[0]![0]).toContain("Old");
-    expect(ops.trash).toHaveBeenCalledWith("/v/Links/Old.md");
+    expect(ask).not.toHaveBeenCalled();
+    expect(ops.trashRestorable).toHaveBeenCalledWith("/v/Links/Old.md");
     expect(calls("trash_link_archive")).toEqual([
       { note: "Links/Old.md", files: [".archive/Old.html"] },
     ]);
+    expect(undo.notice()).toMatchObject({ text: "Deleted “Old”", undo: true });
   });
 
-  it("keeps the link when the question is declined", async () => {
-    vi.mocked(ask).mockResolvedValue(false);
+  it("Undo puts the note and its archive files back", async () => {
     await service().delete(await link());
-    expect(ops.trash).not.toHaveBeenCalled();
-    expect(calls("trash_link_archive")).toEqual([]);
+    await undo.notice()!.run!();
+    expect(ops.restore).toHaveBeenCalledWith("/v/.trash/Old.md", "/v/Links/Old.md");
+    expect(calls("restore_link_archive")).toEqual([
+      { note: "Links/Old.md", files: [{ file: ".archive/Old.html", name: "Old 2.html" }] },
+    ]);
+    expect(undo.notice()).toMatchObject({ text: "Restored “Old”", undo: false });
   });
 
-  it("keeps the archive and says why when the note cannot be trashed", async () => {
-    vi.mocked(ask).mockResolvedValue(true);
-    ops.trash.mockRejectedValueOnce(new Error("locked"));
+  it("Undo does nothing in another vault", async () => {
+    await service().delete(await link());
+    const { run } = undo.notice()!;
+    vaultRoot.set("/other");
+    await run!();
+    expect(ops.restore).not.toHaveBeenCalled();
+  });
+
+  it("says why Undo failed", async () => {
+    await service().delete(await link());
+    ops.restore.mockRejectedValueOnce(new Error("already exists"));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await undo.notice()!.run!();
+    expect(tabs.notice()).toBe(
+      "Old was not restored: Error: already exists".replace("Error: ", ""),
+    );
+  });
+
+  it("offers no Undo and keeps the archive when the note cannot be trashed", async () => {
+    ops.trashRestorable.mockRejectedValueOnce(new Error("locked"));
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     await service().delete(await link());
     expect(calls("trash_link_archive")).toEqual([]);
+    expect(undo.notice()).toBeNull();
     expect(tabs.notice()).toBe("Old was not deleted: locked");
+  });
+
+  it("moves a link into a folder without the dialog", async () => {
+    target = "Links/Dev/Old.md";
+    await service().move(await link(), "Links/Dev");
+    expect(calls("link_target")).toEqual([
+      expect.objectContaining({ from: "Links/Old.md", folder: "Links/Dev" }),
+    ]);
+    expect(service().dialog()).toBeNull();
   });
 
   it("marks and pins the note", async () => {
@@ -291,12 +336,34 @@ describe("LinkActionsService", () => {
       expect(offered()).not.toContain("pin-link");
     });
 
-    it("runs on the note of the active tab", () => {
+    it("moves in a second step of the palette that lists the collections", async () => {
       openNote(NOTE);
-      linkCommands(service())
+      vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+        const a = args as Record<string, string>;
+        if (command === "list_folders") return ["Reading", "Reading/Long", "Misc"];
+        if (command === "read_text_file") return files.get(a["path"]!);
+        if (command === "replace_text_file") files.set(a["path"]!, a["content"]!);
+        if (command === "link_target") return "Links/Misc/Old.md";
+        if (command === "move_link_archive") return { files: [], failed: [] };
+        return undefined;
+      });
+      await linkCommands(service())
         .find((c) => c.id === "move-link")!
         .run();
-      expect(service().dialog()).toEqual({ mode: "move", path: "Links/Old.md" });
+      expect(service().dialog()).toBeNull();
+      const choices = palette.choose.mock.calls[0]![0] as {
+        label: string;
+        current?: boolean;
+        run: () => unknown;
+      }[];
+      expect(choices.map((c) => [c.label, c.current])).toEqual([
+        ["Links", true],
+        ["Misc", false],
+        ["Reading", false],
+        ["Reading / Long", false],
+      ]);
+      await choices[1]!.run();
+      expect(files.get("Links/Misc/Old.md") ?? files.get("/v/Links/Misc/Old.md")).toBeDefined();
     });
   });
 });

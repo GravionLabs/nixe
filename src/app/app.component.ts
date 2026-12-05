@@ -356,7 +356,10 @@ export class AppComponent {
             severity: "info",
             summary: notice.text,
             life: 8000,
-            action: { label: $localize`:@@app.undo:Undo`, run: () => void this.vaultUndo.undo() },
+            action: {
+              label: $localize`:@@app.undo:Undo`,
+              run: notice.run ?? (() => void this.vaultUndo.undo()),
+            },
           });
         } else this.showToast(notice.text);
         this.vaultUndo.notice.set(null);

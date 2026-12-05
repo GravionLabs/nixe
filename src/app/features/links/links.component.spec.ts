@@ -25,6 +25,7 @@ import { SettingsService } from "../../core/settings/settings.service";
 import { ShellService } from "../../core/shell/shell.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { FolderRolesService } from "../../core/workspace/folder-roles.service";
+import { PaletteService } from "../../core/commands/palette.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { CollectionActionsService } from "./collection-actions.service";
@@ -144,6 +145,7 @@ describe("LinksComponent", () => {
         { provide: TabsService, useValue: tabs },
         { provide: DocumentService, useValue: { path: signal(null), content: signal("") } },
         { provide: VaultOpsService, useValue: ops },
+        { provide: PaletteService, useValue: { choose: vi.fn() } },
         { provide: FolderRolesService, useValue: { roles: signal([]) } },
         { provide: WorkspaceService, useValue: { vaultRoot: signal("/vault"), vaultFiles } },
       ],
@@ -793,7 +795,10 @@ describe("LinksComponent", () => {
       "Edit",
       "Pin",
       "Mark read",
-      "Move to collection",
+      // "Move to collection" is a submenu: the links folder (marked, it is the current one) and the collections.
+      "✓ Links",
+      "Empty",
+      "Recipes",
       "Open original",
       "Copy URL",
       "Delete",
@@ -804,7 +809,7 @@ describe("LinksComponent", () => {
     const { button, settle } = await shown("dashboard");
     button("Actions for One").click();
     await settle();
-    expect(menuLabels()).toHaveLength(7);
+    expect(menuLabels()).toHaveLength(9);
   });
 
   it("opens the dialogs from the menu", async () => {
@@ -813,8 +818,21 @@ describe("LinksComponent", () => {
     await choose("One", "Edit");
     expect(actions.dialog()).toEqual({ mode: "edit", path: "Links/One.md" });
     actions.close();
-    await choose("One", "Move to collection");
-    expect(actions.dialog()).toEqual({ mode: "move", path: "Links/One.md" });
+  });
+
+  it("moves a link from the submenu without a dialog and deletes without asking", async () => {
+    const { choose } = await shown();
+    const actions = TestBed.inject(LinkActionsService);
+    const move = vi.spyOn(actions, "move").mockResolvedValue();
+    await choose("One", "Recipes");
+    expect(move).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "Links/One.md" }),
+      "Links/Recipes",
+    );
+    expect(actions.dialog()).toBeNull();
+    const remove = vi.spyOn(actions, "delete").mockResolvedValue();
+    await choose("One", "Delete");
+    expect(remove).toHaveBeenCalled();
   });
 
   it("pins a link by writing pinned into its frontmatter", async () => {

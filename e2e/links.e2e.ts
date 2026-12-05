@@ -273,7 +273,7 @@ test("New Link saves a URL in the demo, shows its card and finds it again", asyn
   await dialog.getByLabel("Tags", { exact: true }).fill("food");
   await dialog.getByLabel("Tags", { exact: true }).press("Enter");
   await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(name).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
   const cards = page.getByRole("region", { name: "Links" });
   const saved = cards.getByRole("article").filter({ hasText: "example.com-soup" });
   await expect(saved).toContainText("food");

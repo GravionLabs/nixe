@@ -212,19 +212,41 @@ export class VaultOpsService {
    * missing); the returned text warns about it, `null` when there is nothing to warn about.
    */
   async trash(path: string): Promise<string | null> {
+    const { warning } = await this.trashEntry(path, true);
+    return warning;
+  }
+
+  /**
+   * Like `trash`, but raises no Undo of its own: the caller offers one that puts `trashed` back
+   * (`restore`). Returns the path in `.trash/`.
+   */
+  async trashRestorable(path: string): Promise<string> {
+    return (await this.trashEntry(path, false)).trashed;
+  }
+
+  /** Moves the entry `trashed` of `.trash/` back to `path`; fails rather than replace anything. */
+  async restore(trashed: string, path: string): Promise<void> {
+    await backend.renamePath(trashed, path, this.undo.author());
+    await this.changed();
+  }
+
+  private async trashEntry(
+    path: string,
+    offer: boolean,
+  ): Promise<{ warning: string | null; trashed: string }> {
     const warning = this.roles.deleteWarning(path);
     const open = this.doc.path();
     const affected = open !== null && remapPath(open, path, "") !== open;
     // Pending text is written first, so closing the editor cannot recreate the note afterwards.
     if (affected) await this.editor.handle?.flush();
-    await backend.trashPath(path, this.undo.author());
+    const trashed = await backend.trashPath(path, this.undo.author());
     if (affected) {
       this.editor.editing.set(false);
       this.doc.close();
     }
     await this.changed();
-    await this.undo.offer();
-    return warning;
+    if (offer) await this.undo.offer();
+    return { warning, trashed };
   }
 
   private confirmRelink(changes: RelinkChange[], verb = "Rename", folder = true): Promise<boolean> {

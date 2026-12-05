@@ -27,10 +27,25 @@ import {
 } from "./command-registry";
 
 /** What the input searches: notes without a prefix, the others after their prefix character. */
-export type PaletteMode = "notes" | "commands" | "headings" | "tags" | "templates" | "vaults";
+export type PaletteMode =
+  | "notes"
+  | "commands"
+  | "headings"
+  | "tags"
+  | "templates"
+  | "vaults"
+  | "choices";
 
-/** The prefix character of each mode; notes have none. */
-export const MODE_PREFIX: Readonly<Record<Exclude<PaletteMode, "notes">, string>> = {
+/** One entry of a second step of a command (`PaletteService.choose`). */
+export interface PaletteChoice {
+  label: string;
+  /** The entry that is the state now: listed, not offered. */
+  current?: boolean;
+  run: () => unknown;
+}
+
+/** The prefix character of each mode; notes and the choices of a command have none. */
+export const MODE_PREFIX: Readonly<Record<Exclude<PaletteMode, "notes" | "choices">, string>> = {
   commands: ">",
   headings: "@",
   tags: "#",
@@ -80,7 +95,8 @@ export type PaletteItem =
   | { kind: "heading"; heading: OutlineHeading }
   | { kind: "tag"; tag: TagCount }
   | { kind: "template"; entry: TemplateEntry }
-  | { kind: "vault"; path: string };
+  | { kind: "vault"; path: string }
+  | { kind: "choice"; choice: PaletteChoice };
 
 const MAX_RECENT_USED = 20;
 
@@ -138,8 +154,15 @@ export class PaletteService {
   /** Paths of the templates inserted from the palette, newest first. */
   private readonly usedTemplates = signal<string[]>([]);
 
-  readonly mode = computed(() => parseQuery(this.query()).mode);
-  readonly text = computed(() => parseQuery(this.query()).text);
+  /** The second step of a command: its entries replace the modes until the palette closes. */
+  private readonly choices = signal<readonly PaletteChoice[] | null>(null);
+
+  readonly mode = computed<PaletteMode>(() =>
+    this.choices() ? "choices" : parseQuery(this.query()).mode,
+  );
+  readonly text = computed(() =>
+    this.choices() ? this.query().trim() : parseQuery(this.query()).text,
+  );
 
   private readonly noteSearch = computed(() =>
     this.mode() === "notes" ? this.switcher.search(this.text()) : { matches: [], truncated: false },
@@ -207,11 +230,17 @@ export class PaletteService {
           kind: "vault",
           path,
         }));
+      case "choices":
+        return filterBy(this.choices() ?? [], text, (c) => c.label).map((choice) => ({
+          kind: "choice",
+          choice,
+        }));
     }
   });
 
   /** Opens the overlay with `query` in the input: "" for notes, ">" for commands. */
   open(query = ""): void {
+    this.choices.set(null);
     this.selected.set(0);
     this.opened.update((n) => n + 1);
     this.setQuery(query);
@@ -224,8 +253,18 @@ export class PaletteService {
     this.open(MODE_PREFIX.templates);
   }
 
+  /**
+   * Opens the overlay as the second step of a command: it lists `choices`, the input filters
+   * them and Enter runs one. The choice that is `current` is not offered.
+   */
+  choose(choices: readonly PaletteChoice[]): void {
+    this.open();
+    this.choices.set(choices.filter((c) => !c.current));
+  }
+
   close(): void {
     this.visible.set(false);
+    this.choices.set(null);
   }
 
   setQuery(query: string): void {
@@ -319,6 +358,10 @@ export class PaletteService {
       case "vault":
         this.close();
         await this.recentVaults.choose(item.path);
+        return;
+      case "choice":
+        this.close();
+        await item.choice.run();
         return;
     }
   }

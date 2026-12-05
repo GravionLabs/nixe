@@ -20,6 +20,7 @@ const placeholders = (): Record<PaletteMode, string> => ({
   tags: $localize`:@@palette.placeholder.tags:Search a tag…`,
   templates: $localize`:@@palette.placeholder.templates:Insert template…`,
   vaults: $localize`:@@palette.placeholder.vaults:Open recent vault…`,
+  choices: $localize`:@@palette.placeholder.choices:Choose…`,
 });
 
 const emptyTexts = (): Record<PaletteMode, string> => ({
@@ -29,6 +30,7 @@ const emptyTexts = (): Record<PaletteMode, string> => ({
   tags: $localize`:@@palette.empty.tags:No matching tag`,
   templates: $localize`:@@palette.empty.templates:No matching template`,
   vaults: $localize`:@@palette.empty.vaults:No recent vaults`,
+  choices: $localize`:@@palette.empty.choices:Nothing to choose`,
 });
 
 const noMatchTexts = (): Record<PaletteMode, string> => ({
@@ -38,6 +40,7 @@ const noMatchTexts = (): Record<PaletteMode, string> => ({
   tags: $localize`:@@palette.noMatch.tags:No tags match`,
   templates: $localize`:@@palette.noMatch.templates:No templates match`,
   vaults: $localize`:@@palette.noMatch.vaults:No vaults match`,
+  choices: $localize`:@@palette.noMatch.choices:Nothing matches`,
 });
 
 /** The one overlay: notes, `>` commands, `@` headings, `#` tags and `/` templates. */
@@ -62,7 +65,7 @@ export class PaletteComponent {
   }
 
   protected placeholder(): string {
-    return this.palette.query()
+    return this.palette.query() || this.palette.mode() === "choices"
       ? placeholders()[this.palette.mode()]
       : $localize`:@@palette.placeholder.empty:Open note… (> commands, @ headings, # tags, / templates)`;
   }
@@ -85,6 +88,8 @@ export class PaletteComponent {
         return item.entry.path;
       case "vault":
         return item.path;
+      case "choice":
+        return item.choice.label;
     }
   }
 
@@ -94,7 +99,7 @@ export class PaletteComponent {
       { keys: "↑↓", label: $localize`:@@palette.hint.move:move` },
       { keys: "Esc", label: $localize`:@@palette.hint.close:close` },
     ];
-    if (!this.palette.query()) {
+    if (!this.palette.query() && this.palette.mode() !== "choices") {
       return [...PREFIX_HINTS.map((h) => ({ keys: h.prefix, label: h.label })), ...keys];
     }
     const mode = this.palette.mode();
