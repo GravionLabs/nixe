@@ -162,7 +162,9 @@ pub fn convert_scanned_pdf(
     language: Option<&str>,
 ) -> Result<ScanConverted, PhotoError> {
     let doc = lopdf::Document::load_mem(bytes).map_err(pdf_err)?;
-    if doc.is_encrypted() {
+    // `load_mem` opens a file with an empty user password and drops `/Encrypt`, so only
+    // `was_encrypted` still tells.
+    if doc.is_encrypted() || doc.was_encrypted() {
         return Err(pdf_err("encrypted"));
     }
     let pages = doc.get_pages();
@@ -211,8 +213,8 @@ fn page_image(doc: &lopdf::Document, page: lopdf::ObjectId) -> Result<DynamicIma
     } else {
         raw_image(stream, best)?
     };
-    let page_dict = doc.get_dictionary(page).map_err(pdf_err)?;
-    if let Ok(rotate) = page_dict.get(b"Rotate").and_then(|r| r.as_i64()) {
+    let rotate = inherited(doc, page, b"Rotate").and_then(|r| r.as_i64().ok());
+    if let Some(rotate) = rotate {
         image = match rotate.rem_euclid(360) {
             90 => image.rotate90(),
             180 => image.rotate180(),
@@ -220,11 +222,8 @@ fn page_image(doc: &lopdf::Document, page: lopdf::ObjectId) -> Result<DynamicIma
             _ => image,
         };
     }
-    if let Some((w, h)) = media_box(page_dict) {
-        let (w, h) = if matches!(
-            page_dict.get(b"Rotate").and_then(|r| r.as_i64()),
-            Ok(90 | 270)
-        ) {
+    if let Some((w, h)) = media_box(doc, page) {
+        let (w, h) = if matches!(rotate.map(|r| r.rem_euclid(360)), Some(90 | 270)) {
             (h, w)
         } else {
             (w, h)
@@ -238,11 +237,28 @@ fn page_image(doc: &lopdf::Document, page: lopdf::ObjectId) -> Result<DynamicIma
     Ok(image)
 }
 
+/// A page attribute, looked up along the `/Parent` chain (PDF 32000-1, 7.7.3.4); a reference
+/// is resolved.
+fn inherited<'a>(
+    doc: &'a lopdf::Document,
+    page: lopdf::ObjectId,
+    key: &[u8],
+) -> Option<&'a lopdf::Object> {
+    let mut id = page;
+    // The depth limit guards against a cyclic `/Parent` chain.
+    for _ in 0..64 {
+        let dict = doc.get_dictionary(id).ok()?;
+        if let Ok(value) = dict.get(key) {
+            return doc.dereference(value).ok().map(|(_, o)| o);
+        }
+        id = dict.get(b"Parent").ok()?.as_reference().ok()?;
+    }
+    None
+}
+
 /// Width and height of the page in points.
-fn media_box(page: &lopdf::Dictionary) -> Option<(f64, f64)> {
-    let numbers: Vec<f64> = page
-        .get(b"MediaBox")
-        .ok()?
+fn media_box(doc: &lopdf::Document, page: lopdf::ObjectId) -> Option<(f64, f64)> {
+    let numbers: Vec<f64> = inherited(doc, page, b"MediaBox")?
         .as_array()
         .ok()?
         .iter()
@@ -477,6 +493,81 @@ mod tests {
         let mut out = Vec::new();
         doc.save_to(&mut out).unwrap();
         out
+    }
+
+    /// Moves `MediaBox` and `Rotate` of every page to the `/Pages` node.
+    fn inherit_page_attributes(bytes: &[u8], rotate: Option<i64>) -> Vec<u8> {
+        let mut doc = Document::load_mem(bytes).unwrap();
+        let ids: Vec<_> = doc.get_pages().values().copied().collect();
+        let mut media_box = None;
+        for id in ids {
+            let page = doc.get_dictionary_mut(id).unwrap();
+            media_box = page.remove(b"MediaBox");
+        }
+        let root = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+        let pages = doc
+            .get_dictionary(root)
+            .unwrap()
+            .get(b"Pages")
+            .unwrap()
+            .as_reference()
+            .unwrap();
+        let node = doc.get_dictionary_mut(pages).unwrap();
+        node.set("MediaBox", media_box.unwrap());
+        if let Some(r) = rotate {
+            node.set("Rotate", r);
+        }
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    #[test]
+    fn inherited_media_box_scales_to_150_dpi() {
+        let bytes = pdf(&[pattern(2480, 3508)], (595, 842), false, false);
+        let bytes = inherit_page_attributes(&bytes, None);
+        let out = pages(convert_scanned_pdf(&bytes, "I", None).unwrap());
+        let (w, h) = decode(&out[0].jpeg).dimensions();
+        assert!(
+            (w as i64 - 1240).abs() <= 2 && (h as i64 - 1754).abs() <= 2,
+            "{w}x{h}"
+        );
+    }
+
+    #[test]
+    fn inherited_rotate_turns_the_page() {
+        let bytes = pdf(&[pattern(200, 400)], (100, 200), false, false);
+        let bytes = inherit_page_attributes(&bytes, Some(90));
+        let out = pages(convert_scanned_pdf(&bytes, "R", None).unwrap());
+        assert_eq!(decode(&out[0].jpeg).dimensions(), (400, 200));
+    }
+
+    #[test]
+    fn pdf_with_an_empty_user_password_is_an_error() {
+        use lopdf::{EncryptionState, EncryptionVersion, Permissions};
+        let mut doc = Document::load_mem(&pdf(&[pattern(50, 50)], (50, 50), false, false)).unwrap();
+        doc.trailer.set(
+            "ID",
+            vec![
+                Object::string_literal(vec![1u8; 16]),
+                Object::string_literal(vec![1u8; 16]),
+            ],
+        );
+        let state = EncryptionState::try_from(EncryptionVersion::V2 {
+            document: &doc,
+            owner_password: "owner",
+            user_password: "",
+            key_length: 128,
+            permissions: Permissions::PRINTABLE,
+        })
+        .unwrap();
+        doc.encrypt(&state).unwrap();
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        assert!(matches!(
+            convert_scanned_pdf(&bytes, "E", None),
+            Err(PhotoError::Unsupported(_))
+        ));
     }
 
     fn pages(out: ScanConverted) -> Vec<ScanPage> {
