@@ -1,6 +1,9 @@
 import type { Document, Node as YamlNode, Pair, Scalar, YAMLMap, YAMLSeq } from "yaml";
 import { isMap, isScalar, isSeq, parse, parseDocument } from "yaml";
 
+import { conditionExpression, filtersValue, readFilters } from "./base-filter";
+import type { FilterCondition } from "./base-filter";
+
 /**
  * The writer of a `.base` file (#1015): it takes the text of the file and one change of a view and
  * returns the new text. Only the lines of the edited key change: comments, the order of the keys,
@@ -36,7 +39,17 @@ export interface SetSort {
   sort: SortEntry[];
 }
 
-export type BaseEdit = AddColumn | SetSort;
+/**
+ * Sets the `filters` of a view to the conditions of the filter bar (#1017), joined with `and`; none
+ * removes the key. A `filters` the bar cannot read is refused, never replaced.
+ */
+export interface SetFilters {
+  kind: "setFilters";
+  view: number;
+  conditions: FilterCondition[];
+}
+
+export type BaseEdit = AddColumn | SetSort | SetFilters;
 
 /**
  * Why a text was refused: `invalid` YAML, or a file written in a form the writer does not change
@@ -59,9 +72,13 @@ export function editBase(text: string, edit: BaseEdit): BaseEditResult {
   if (doc.errors.length) return { refused: "invalid" };
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const insertion =
-    edit.kind === "addColumn" ? addColumn(doc, text, eol, edit) : setSort(doc, text, eol, edit);
+    edit.kind === "addColumn"
+      ? addColumn(doc, text, eol, edit)
+      : edit.kind === "setSort"
+        ? setSort(doc, text, eol, edit)
+        : setFilters(doc, text, eol, edit);
   if (!insertion) return { refused: "unsupported" };
-  // Nothing to change (Remove sort without a sort): the file stays as it is.
+  // Nothing to change (removing a sort or filters the view has not): the file stays as it is.
   if (insertion.text === "" && insertion.end === undefined) return { text };
   const next =
     text.slice(0, insertion.at) + insertion.text + text.slice(insertion.end ?? insertion.at);
@@ -84,6 +101,17 @@ export function baseSort(text: string, view: number): SortEntry[] {
   const doc = parseDocument(text);
   if (doc.errors.length) return [];
   return sortOf(doc.toJS({ maxAliasCount: -1 }) as unknown, view);
+}
+
+/** The `filters` of the base and of view `view` as the file holds them; undefined without one. */
+export function baseFilters(text: string, view: number): { base: unknown; view: unknown } {
+  const doc = parseDocument(text);
+  if (doc.errors.length) return { base: undefined, view: undefined };
+  const root = doc.toJS({ maxAliasCount: -1 }) as unknown;
+  if (!isRecord(root)) return { base: undefined, view: undefined };
+  const views = root["views"];
+  const shown: unknown = Array.isArray(views) ? views[view] : undefined;
+  return { base: root["filters"], view: isRecord(shown) ? shown["filters"] : undefined };
 }
 
 function sortOf(base: unknown, view: number): SortEntry[] {
@@ -147,39 +175,78 @@ function sortLines(indent: string, sort: SortEntry[], eol: string): string {
 }
 
 function setSort(doc: Document, text: string, eol: string, edit: SetSort): Insertion | null {
+  const lines = edit.sort.length
+    ? (indent: string): string => sortLines(indent, edit.sort, eol)
+    : null;
+  return setKey(doc, text, eol, edit.view, "sort", lines);
+}
+
+/** The lines of a `filters` key for `conditions` (at least one), without a final line end. */
+function filtersLines(indent: string, conditions: FilterCondition[], eol: string): string {
+  const expressions = conditions.map((c) => expressionScalar(conditionExpression(c)));
+  if (expressions.length === 1) return `${indent}filters: ${expressions[0]}`;
+  return [
+    `${indent}filters:`,
+    `${indent}  and:`,
+    ...expressions.map((expression) => `${indent}    - ${expression}`),
+  ].join(eol);
+}
+
+function setFilters(doc: Document, text: string, eol: string, edit: SetFilters): Insertion | null {
+  // The bar only replaces what it can read back as its conditions.
+  const views = (doc.toJS({ maxAliasCount: -1 }) as Record<string, unknown> | null)?.["views"];
+  const view: unknown = Array.isArray(views) ? views[edit.view] : undefined;
+  if (isRecord(view) && readFilters(view["filters"]) === null) return null;
+  const lines = edit.conditions.length
+    ? (indent: string): string => filtersLines(indent, edit.conditions, eol)
+    : null;
+  return setKey(doc, text, eol, edit.view, "filters", lines);
+}
+
+/**
+ * Sets `key` of view `index` to the lines `lines` makes, replacing its pair or appending one to the
+ * view; `null` removes the pair (nothing to do for a base or view without it).
+ */
+function setKey(
+  doc: Document,
+  text: string,
+  eol: string,
+  index: number,
+  key: string,
+  lines: ((indent: string) => string) | null,
+): Insertion | null {
   const root = doc.contents;
-  if (edit.sort.length === 0) {
-    // Remove sort: nothing to do for a base or view without the key.
+  if (lines === null) {
     if (!isMap(root) || root.flow) return isMap(root) ? null : { at: 0, text: "" };
     const views = pairOf(root, "views")?.value;
     if (!isSeq(views)) return views === undefined || views === null ? { at: 0, text: "" } : null;
-    const view = views.items[edit.view] as YamlNode | undefined;
+    const view = views.items[index] as YamlNode | undefined;
     if (!isMap(view) || view.flow || view.anchor) return null;
-    return pairOf(view, "sort") ? replaceSort(text, view, "", eol) : { at: 0, text: "" };
+    return pairOf(view, key) ? replaceKey(text, view, key, "", eol) : { at: 0, text: "" };
   }
-  const lines = (indent: string): string => sortLines(indent, edit.sort, eol);
-  return editView(doc, text, eol, edit.view, lines, (view) => {
-    if (pairOf(view, "sort")) return replaceSort(text, view, lines, eol);
+  return editView(doc, text, eol, index, lines, (view) => {
+    if (pairOf(view, key)) return replaceKey(text, view, key, lines, eol);
     const indent = columnOf(text, view.range![0]);
     return insertLine(text, afterLine(text, view.range![1]), lines(" ".repeat(indent)), eol);
   });
 }
 
-/** Replaces the `sort` pair of `view` by the lines `lines` makes (none: the pair is removed). */
-function replaceSort(
+/** Replaces the `key` pair of `view` by the lines `lines` makes (none: the pair is removed). */
+function replaceKey(
   text: string,
   view: YAMLMap,
+  key: string,
   lines: string | ((indent: string) => string),
   eol: string,
 ): Insertion | null {
-  const pair = pairOf(view, "sort")!;
-  const key = pair.key as YamlNode;
-  const start = text.lastIndexOf("\n", key.range![0] - 1) + 1;
+  const pair = pairOf(view, key)!;
+  const node = pair.key as YamlNode;
+  const start = text.lastIndexOf("\n", node.range![0] - 1) + 1;
   // The key must start its line: as the first key of `- type: table` it follows a dash.
-  if (!/^ *$/.test(text.slice(start, key.range![0]))) return null;
+  if (!/^ *$/.test(text.slice(start, node.range![0]))) return null;
   const value = pair.value as YamlNode | null;
-  const end = afterLine(text, Math.max(key.range![1], value?.range?.[1] ?? 0));
-  const body = typeof lines === "string" ? lines : lines(" ".repeat(key.range![0] - start));
+  const end = afterLine(text, Math.max(node.range![1], value?.range?.[1] ?? 0));
+  const body = typeof lines === "string" ? lines : lines(" ".repeat(node.range![0] - start));
   const last = end === text.length && !text.endsWith("\n");
   return { at: start, end, text: body && (last ? body : body + eol) };
 }
@@ -317,6 +384,17 @@ export function scalarText(value: string): string {
   return plain ? value : JSON.stringify(value);
 }
 
+/**
+ * An expression as a YAML scalar: plain when it can be, else in single quotes (an expression
+ * usually holds `"`), else double-quoted for a control character.
+ */
+export function expressionScalar(expression: string): string {
+  const plain = scalarText(expression);
+  const control = [...expression].some((c) => c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f);
+  if (!plain.startsWith('"') || control) return plain;
+  return `'${expression.replaceAll("'", "''")}'`;
+}
+
 function readsAs(source: string, value: string): boolean {
   try {
     const list: unknown = parse(source);
@@ -336,24 +414,28 @@ function verified(doc: Document, next: string, edit: BaseEdit): boolean {
 
 /** The base `before` (as parsed) with the requested change. */
 function expectedBase(before: unknown, edit: BaseEdit): unknown {
-  return edit.kind === "addColumn" ? withColumn(before, edit) : withSort(before, edit);
+  if (edit.kind === "addColumn") return withColumn(before, edit);
+  if (edit.kind === "setSort")
+    return withKey(before, edit.view, "sort", edit.sort.length ? edit.sort : undefined);
+  return withKey(before, edit.view, "filters", filtersValue(edit.conditions));
 }
 
-function withSort(before: unknown, edit: SetSort): unknown {
-  if (!edit.sort.length && !isRecord(before)) return before;
+/** `before` with `key` of view `index` set to `value`; undefined removes it. */
+function withKey(before: unknown, index: number, key: string, value: unknown): unknown {
+  if (value === undefined && !isRecord(before)) return before;
   const root: Record<string, unknown> = isRecord(before) ? { ...before } : {};
   if (before !== null && before !== undefined && !isRecord(before)) return null;
   const views = root["views"];
   if (views === null || views === undefined) {
-    if (edit.sort.length) root["views"] = [{ type: "table", sort: edit.sort }];
+    if (value !== undefined) root["views"] = [{ type: "table", [key]: value }];
     return root;
   }
   if (!Array.isArray(views)) return null;
-  const view: unknown = views[edit.view];
+  const view: unknown = views[index];
   if (!isRecord(view)) return null;
-  const { sort: _old, ...rest } = view;
+  const { [key]: _old, ...rest } = view;
   const copy = [...views];
-  copy[edit.view] = edit.sort.length ? { ...rest, sort: edit.sort } : rest;
+  copy[index] = value === undefined ? rest : { ...rest, [key]: value };
   root["views"] = copy;
   return root;
 }

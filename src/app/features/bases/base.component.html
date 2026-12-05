@@ -62,6 +62,24 @@
         <ng-container i18n="@@base.edit">Edit base</ng-container>
       </button>
     }
+    @if (canFilter()) {
+      <button
+        hx-button
+        type="button"
+        class="filter-toggle"
+        variant="text"
+        severity="secondary"
+        size="small"
+        aria-controls="base-filter-bar"
+        [attr.aria-expanded]="filtersOpen()"
+        (click)="toggleFilters()"
+      >
+        <ng-container i18n="@@base.filter.button">Filter</ng-container>
+        @if (filterConditions()?.length; as count) {
+          <span class="filter-count"> {{ count }}</span>
+        }
+      </button>
+    }
     @if (source && !editingSource()) {
       <button
         hx-button
@@ -91,11 +109,27 @@
   </div>
 </header>
 
+@if (canFilter() && filtersOpen()) {
+  <app-base-filter-bar
+    id="base-filter-bar"
+    role="region"
+    aria-label="Filters"
+    i18n-aria-label="@@base.filter.region"
+    [conditions]="filterConditions()"
+    [viewText]="viewFiltersText()"
+    [baseText]="baseFiltersText()"
+    [folders]="vaultFolders()"
+    [tags]="vaultTags()"
+    (changed)="setFilters($event)"
+    (editBase)="toggleSource()"
+  />
+}
+
 @if (showHint()) {
   <p class="hint" role="note">
     <span i18n="@@base.hint"
-      >Only the file name is shown. Add a column with + at the end of the table header; for filters,
-      sorting or views, edit the base in its YAML.</span
+      >Only the file name is shown. Add a column with + at the end of the table header and filter
+      with Filter; for views, edit the base in its YAML.</span
     >
     <button
       hx-button
