@@ -40,7 +40,6 @@ import { coverImage } from "../bases/cover-image";
 import { PanelResizerComponent } from "../panel-resizer/panel-resizer.component";
 import { CollectionActionsService } from "./collection-actions.service";
 import { colorOf, swatch, type CollectionColor } from "./collection-colors";
-import { CollectionDialogComponent } from "./collection-dialog.component";
 import { LinkActionsService } from "./link-actions.service";
 import {
   archiveBadges,
@@ -91,7 +90,6 @@ interface Marked {
 @Component({
   selector: "app-links",
   imports: [
-    CollectionDialogComponent,
     HxBadge,
     HxButton,
     HxDataTable,
