@@ -190,6 +190,41 @@ fn queue_file(app: &AppHandle, path: String) {
     let _ = app.emit(OPEN_FILE_EVENT, ());
 }
 
+/// Saves the links of the share sheet (`links::share`) into the open vault in the background and
+/// opens the note of the last one, new or saved before (#945). Without an open vault the queue
+/// waits: the bundled document of the spike lies in the cache folder and is no vault.
+#[cfg(mobile)]
+fn clip_shared_links(app: &AppHandle) {
+    let Some(queue) = links::share::queue_dir() else {
+        return;
+    };
+    let Some(root) = app.state::<AppState>().vault_root.lock().unwrap().clone() else {
+        return;
+    };
+    if app
+        .path()
+        .app_cache_dir()
+        .is_ok_and(|cache| root.starts_with(dunce::canonicalize(&cache).unwrap_or(cache)))
+    {
+        return;
+    }
+    let Ok(app_data) = app.path().app_data_dir() else {
+        return;
+    };
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let now = chrono::Local::now().fixed_offset();
+        match links::share::drain(&queue, &root, &app_data, &now) {
+            Ok(report) => {
+                if let Some(note) = links::share::last_note(&report) {
+                    queue_file(&app, path_to_string(note));
+                }
+            }
+            Err(e) => log::warn!("share queue not read: {e}"),
+        }
+    });
+}
+
 /// The log plugin: `nixe.log` in the app log directory, rotated by size.
 #[cfg(desktop)]
 fn log_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
@@ -439,6 +474,11 @@ pub fn run() {
                     piped::remove(&piped);
                 }
             }
+        }
+        // Back in the foreground: the links shared meanwhile go into the open vault (#945).
+        #[cfg(mobile)]
+        if let tauri::RunEvent::Resumed = &_event {
+            clip_shared_links(_app);
         }
         // macOS delivers files opened via Finder / file association as an event.
         #[cfg(any(target_os = "macos", target_os = "ios"))]

@@ -11,6 +11,14 @@ fn is_tracking(key: &str) -> bool {
     key.starts_with(TRACKING_PREFIX) || TRACKING_PARAMS.contains(&key.as_str())
 }
 
+/// True for text that is one `http(s)` URL and nothing else.
+pub fn is_url(text: &str) -> bool {
+    let t = text.trim();
+    (t.starts_with("http://") || t.starts_with("https://"))
+        && !t.chars().any(char::is_whitespace)
+        && t.len() > "https://".len()
+}
+
 /// Normalizes an `http(s)` URL: lowercase scheme and host, no default port, no fragment, no
 /// trailing slash of the path, tracking parameters removed and the other ones sorted. Anything
 /// that is not `scheme://…` comes back trimmed and otherwise unchanged.

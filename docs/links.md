@@ -523,6 +523,35 @@ native host above.
 - **Host missing:** when the browser cannot find the native host, the popup says so and links to
   this section; install it with "Install browser extension support…" (see above).
 
+## Share from iOS
+
+On the iPhone, "Share → Nixe" in the share sheet of Safari or another app saves a link (#945).
+Two processes take part: the share extension (`src-tauri/gen/apple/ShareExtension/`, bundle id
+`dev.nixe.app.share`) and the app. Both have the app group `group.dev.nixe.app` in their
+entitlements; the queue is the folder `share-queue/` in its container.
+
+- **Extension:** it takes the shared `http(s)` URL (a URL item, or a text that is one URL) and
+  the title the sharing app gives (`attributedTitle`, else `attributedContentText`) and writes
+  one entry per URL as `<milliseconds>-<uuid>.json`, first under `.partial` and then renamed, so
+  the app never reads half an entry. It shows no view and closes at once; the page is not
+  fetched.
+- **Entry, version 1:** `{"version": 1, "url": "…", "title": "…", "shared": "<RFC 3339>"}`;
+  `title` and `shared` may be missing. The app reads only `version: 1`.
+- **App:** `main.mm` hands the container to the core as `NIXE_APP_GROUP_CONTAINER`.
+  `links::share::drain` (`src-tauri/src/links/share.rs`) reads the entries in name order when a
+  vault opens (`find_vault_root`) and when the app comes back to the foreground
+  (`RunEvent::Resumed`), into the open vault. Each URL becomes a link note in the links folder
+  ([Folders](#folders)) with the shared title (else the host), `saved` from `shared` (else now),
+  `status: unread`, `site` the host, and no description, archive or reader text. A URL saved
+  already ([One note per URL](#one-note-per-url)) gives the existing note and no second one.
+  Afterwards the note of the last entry opens. Without an open vault (the bundled document of the
+  spike is none) the entries wait.
+- **Removal:** an entry is removed only after its note is saved or found. An entry that cannot be
+  read, has another or no `version`, or has no `http(s)` URL is skipped with a warning in the log
+  and stays in the folder (an app of a later version may read it); the others are saved. A note
+  that cannot be written leaves its entry for the next run.
+- The notes go with the next sync of the vault like any other note.
+
 ## Example notes
 
 `fixtures/vault/Links/` has two link notes that the Rust and TypeScript tests use: `Example
