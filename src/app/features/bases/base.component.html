@@ -310,7 +310,7 @@
         optionLabel="label"
         optionValue="value"
         (keydown.arrowdown)="toList($event, columnList)"
-        (valueChange)="addColumn($event)"
+        (valueChange)="addColumn($event, columnPicker, columnList)"
       />
     </hx-popover>
   }

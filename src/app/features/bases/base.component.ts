@@ -331,7 +331,6 @@ export class BaseComponent {
   private readonly written = signal(0);
   /** The text of the tab's file the shown view was read from: a write replaces only this text. */
   private read: { path: string; text: string } | null = null;
-  private readonly columnPicker = viewChild<HxPopover>("columnPicker");
 
   /** The **+**: opens the list of the columns that can be added. */
   protected async openColumns(event: Event, picker: HxPopover): Promise<void> {
@@ -357,8 +356,10 @@ export class BaseComponent {
    * text, the change goes into that text and is saved with it; else the file is written only while
    * it still holds what the view was read from.
    */
-  protected async addColumn(column: unknown): Promise<void> {
-    this.columnPicker()?.hide();
+  protected async addColumn(column: unknown, picker: HxPopover, list: HxListbox): Promise<void> {
+    picker.hide();
+    // The list stays alive in the popover: it keeps no choice, so the same column can be chosen again.
+    list.value.set(null);
     const path = this.file();
     const source = this.source;
     if (typeof column !== "string" || !source || path === null) return;

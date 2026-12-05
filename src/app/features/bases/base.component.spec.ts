@@ -1586,6 +1586,26 @@ describe("BaseComponent add a column", () => {
     expect(view.el.querySelector(".column-failure")!.textContent).toContain("changed on disk");
   });
 
+  it("adds the same column again after a change on disk", async () => {
+    const view = await opened();
+    const theirs = `${YAML}# changed elsewhere\n`;
+    view.disk.text = theirs;
+    option("status").click();
+    await view.settle();
+    expect(view.disk.text).toBe(theirs);
+
+    plus(view.el)!.click();
+    await view.settle();
+    option("status").click();
+    await view.settle();
+
+    expect(view.disk.writes).toEqual([
+      theirs.replace("      - count\n", "      - count\n      - status\n"),
+    ]);
+    expect(view.el.querySelector(".column-failure")).toBeNull();
+    expect(option("status")?.getAttribute("aria-selected")).not.toBe("true");
+  });
+
   it("applies the change to the text of the YAML editor and saves it with it", async () => {
     const disk = fakeDisk();
     const view = render();
