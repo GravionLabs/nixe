@@ -38,7 +38,11 @@ function render({ vault = null, notes = [], vaults = [], openRecent = true }: Op
         provide: ShortcutService,
         useValue: {
           keys: (id: string) =>
-            ({ "quick-switcher": ["Ctrl", "O"], "new-note": ["Ctrl", "N"] })[id] ?? [],
+            ({
+              "quick-switcher": ["Ctrl", "O"],
+              "new-note": ["Ctrl", "N"],
+              "new-link": ["Ctrl", "Alt", "N"],
+            })[id] ?? [],
         },
       },
       { provide: SettingsService, useValue: { recentVaults: signal(vaults) } },
@@ -113,11 +117,17 @@ describe("StartComponent", () => {
       "Open the daily note Wednesday 2 December",
       "New note Ctrl+N",
       "Quick switcher Ctrl+O",
+      "New link Ctrl+Alt+N",
       "Alpha",
       "Beta",
     ]);
     expect(el.textContent).toContain("Recent notes");
     expect(el.textContent).not.toContain("Clone vault");
+  });
+
+  it("offers New link only in a vault", () => {
+    const { el } = render({ vaults: ["/home/me/notes"] });
+    expect(el.textContent).not.toContain("New link");
   });
 
   it("shows the app icon with the title and the vault name in a vault", () => {
@@ -139,7 +149,7 @@ describe("StartComponent", () => {
 
   it("gives every action card an icon and lists the recent notes with one", () => {
     const { el } = render({ vault: "/v", notes: ["Alpha.md", "Beta.md"] });
-    expect(el.querySelectorAll(".card svg.glyph path[d]")).toHaveLength(3);
+    expect(el.querySelectorAll(".card svg.glyph path[d]")).toHaveLength(4);
     expect(
       [...el.querySelectorAll(".recent.notes li .hx-list-row-label")].map((n) => n.textContent),
     ).toEqual(["Alpha", "Beta"]);
@@ -154,6 +164,7 @@ describe("StartComponent", () => {
     expect(caps).toEqual([
       ["Ctrl", "N"],
       ["Ctrl", "O"],
+      ["Ctrl", "Alt", "N"],
     ]);
   });
 
@@ -161,12 +172,13 @@ describe("StartComponent", () => {
     const { buttons, commands } = render({ vault: "/v" });
     buttons()[0].click();
     buttons()[2].click();
-    expect(commands.execute.mock.calls).toEqual([["daily-note"], ["quick-switcher"]]);
+    buttons()[3].click();
+    expect(commands.execute.mock.calls).toEqual([["daily-note"], ["quick-switcher"], ["new-link"]]);
   });
 
   it("opens a recent note from the vault", async () => {
     const { buttons, doc } = render({ vault: "/v", notes: ["Inbox/Alpha.md"] });
-    buttons()[3].click();
+    buttons()[4].click();
     await vi.waitFor(() => expect(doc.open).toHaveBeenCalledWith("/v/Inbox/Alpha.md"));
   });
 

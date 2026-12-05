@@ -62,6 +62,11 @@ const vaultActions = (): readonly StartAction[] => [
     label: $localize`:@@start.quickSwitcher:Quick switcher`,
     icon: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-4.3-4.3",
   },
+  {
+    id: "new-link",
+    label: $localize`:@@start.newLink:New link`,
+    icon: "M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7",
+  },
 ];
 
 /** The day in words in the UI language, for example "Wednesday 2 December" or "Mittwoch, 2. Dezember". */

@@ -1084,6 +1084,7 @@
     "start.dailyNote": "Die Tagesnotiz öffnen",
     "start.newNote": "Neue Notiz",
     "start.quickSwitcher": "Schnellwechsler",
+    "start.newLink": "Neuer Link",
     "statusbar.git.tooltip": "Die Git-Änderungen zeigen",
     "statusbar.git.changes": "{$INTERPOLATION} geändert",
     "statusbar.sync.label": "Mit dem Remote synchronisieren",
