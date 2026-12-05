@@ -1,6 +1,35 @@
 <header>
   @if (!block) {
-    <span>{{ name() }}</span>
+    @if (rename.editing(); as file) {
+      <div class="rename">
+        <input
+          hx-input
+          size="small"
+          #nameInput
+          type="text"
+          aria-label="Name of the base"
+          i18n-aria-label="@@base.rename.label"
+          [value]="stem(file)"
+          [attr.aria-invalid]="rename.error() ? true : null"
+          (input)="rename.error.set(null)"
+          (keydown.enter)="commitRename(file, nameInput)"
+          (keydown.escape)="rename.cancel()"
+          (blur)="commitRename(file, nameInput)"
+        />
+        @if (rename.error(); as reason) {
+          <span class="rename-error" role="alert">{{ reason }}</span>
+        }
+      </div>
+    } @else {
+      <span
+        class="name"
+        tabindex="0"
+        title="Double click or F2 renames the base"
+        i18n-title="@@base.rename.hint"
+        (dblclick)="beginRename()"
+        >{{ name() }}</span
+      >
+    }
   }
   <div class="actions">
     @if (viewOptions().length && !editingSource()) {

@@ -27,19 +27,44 @@
     <ul aria-label="Bases">
       @for (row of rows(); track row.path) {
         <li>
-          <button
-            hx-list-row
-            type="button"
-            class="row"
-            [current]="isCurrent(row)"
-            [title]="row.path"
-            (click)="open(row)"
-          >
-            <span class="hx-list-row-label">{{ row.name }}</span>
-            @if (row.folder) {
-              <span class="folder">{{ row.folder }}</span>
-            }
-          </button>
+          @if (isRenaming(row)) {
+            <div class="rename">
+              <input
+                hx-input
+                size="small"
+                #nameInput
+                type="text"
+                aria-label="Name of the base"
+                i18n-aria-label="@@base.rename.label"
+                [value]="row.name"
+                [attr.aria-invalid]="rename.error() ? true : null"
+                (click)="$event.stopPropagation()"
+                (input)="rename.error.set(null)"
+                (keydown.enter)="commitRename(row, nameInput)"
+                (keydown.escape)="rename.cancel()"
+                (blur)="commitRename(row, nameInput)"
+              />
+              @if (rename.error(); as reason) {
+                <span class="rename-error" role="alert">{{ reason }}</span>
+              }
+            </div>
+          } @else {
+            <button
+              hx-list-row
+              type="button"
+              class="row"
+              [current]="isCurrent(row)"
+              [title]="row.path"
+              (click)="open(row)"
+              (keydown.f2)="beginRename(row)"
+              (contextmenu)="openMenu($event, row)"
+            >
+              <span class="hx-list-row-label">{{ row.name }}</span>
+              @if (row.folder) {
+                <span class="folder">{{ row.folder }}</span>
+              }
+            </button>
+          }
           <button
             hx-button
             type="button"
@@ -61,3 +86,10 @@
     </ul>
   </hx-list>
 }
+<hx-menu
+  #contextMenu
+  popup
+  ariaLabel="Base actions"
+  i18n-ariaLabel="@@base.menu.label"
+  [model]="menuItems"
+/>

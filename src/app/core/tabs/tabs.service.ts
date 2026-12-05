@@ -18,6 +18,7 @@ import { DocumentService } from "../file/document.service";
 import { OutlineService } from "../outline/outline.service";
 import { SettingsService } from "../settings/settings.service";
 import { isPdfPath, isRemoteEpubUrl, toSlashes } from "../markdown/paths";
+import { remapPath } from "../workspace/file-ops";
 import type { CompareInput } from "../compare/compare";
 import type { EpubBook, EpubReaderHandle } from "../epub/epub";
 import { EpubService } from "../epub/epub.service";
@@ -401,6 +402,23 @@ export class TabsService {
     tab.base.set(path);
     tab.view.set("base");
     return tab;
+  }
+
+  /** Writes the typed YAML of the base tabs at `path` or below it, before the file moves (#969). */
+  async flushBases(path: string): Promise<void> {
+    for (const tab of this.allTabs()) {
+      const file = tab.base();
+      if (tab.view() === "base" && file && remapPath(file, path, "") !== file)
+        await tab.injector.get(BaseSourceService).flush();
+    }
+  }
+
+  /** The base tabs of `from` (or below it) follow it to `to` (#969). */
+  renameBases(from: string, to: string): void {
+    for (const tab of this.allTabs()) {
+      const file = tab.base();
+      if (tab.view() === "base" && file) tab.base.set(remapPath(file, from, to));
+    }
   }
 
   /**

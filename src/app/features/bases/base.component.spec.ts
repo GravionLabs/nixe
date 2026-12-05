@@ -21,6 +21,7 @@ import { IndexService } from "../../core/index/index.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import type { BaseChoice } from "../../core/tabs/tabs.service";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
+import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { EditorView } from "@codemirror/view";
 import { BaseSourceService } from "../../core/editor/base-source.service";
@@ -119,6 +120,7 @@ function render(previewTabs = true) {
         useValue: { previewTabs: signal(previewTabs), dark: signal(false), zoom: signal(100) },
       },
       { provide: TabsService, useValue: tabs },
+      { provide: VaultOpsService, useValue: renamer },
       { provide: WorkspaceService, useValue: { vaultRoot: signal("/vault") } },
     ],
   });
@@ -149,8 +151,11 @@ function render(previewTabs = true) {
       [...tr.querySelectorAll("td")].map((td) => td.textContent!.trim()),
     );
   const alert = () => el.querySelector('[role="alert"]')?.textContent?.trim() ?? null;
-  return { base, baseChoice, index, tabs, el, fixture, settle, cells, alert };
+  return { base, baseChoice, index, tabs, el, fixture, settle, cells, alert, renamer };
 }
+
+/** The rename of the file tree, as far as the base tab uses it. */
+const renamer = { rename: vi.fn() };
 
 describe("BaseComponent", () => {
   beforeAll(() => {
@@ -599,6 +604,7 @@ describe("BaseComponent in a note", () => {
         },
         { provide: SettingsService, useValue: { previewTabs: signal(true) } },
         { provide: TabsService, useValue: tabs },
+        { provide: VaultOpsService, useValue: renamer },
         {
           provide: WorkspaceService,
           useValue: { vaultRoot: signal("/vault"), vaultFiles: signal(files) },
@@ -1311,5 +1317,79 @@ describe("BaseComponent hint", () => {
 
     expect(view.cells()[0]![0]).toBe("Dune");
     expect(view.el.querySelector(".hint")).toBeNull();
+  });
+});
+
+describe("BaseComponent rename", () => {
+  beforeEach(() => {
+    renamer.rename.mockReset();
+  });
+
+  async function start() {
+    const t = render();
+    await t.settle();
+    return t;
+  }
+  const nameInput = (el: HTMLElement) => el.querySelector<HTMLInputElement>("header input");
+
+  it("edits the name on a double click and renames on Enter", async () => {
+    renamer.rename.mockResolvedValue("/vault/Reads.base");
+    const { el, fixture, settle } = await start();
+    expect(nameInput(el)).toBeNull();
+    el.querySelector<HTMLElement>("header .name")!.dispatchEvent(new MouseEvent("dblclick"));
+    fixture.detectChanges();
+    const input = nameInput(el)!;
+    expect(input.value).toBe("Library");
+    input.value = "Reads";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    await settle();
+    expect(renamer.rename).toHaveBeenCalledWith("/vault/Library.base", "Reads.base");
+    expect(nameInput(el)).toBeNull();
+  });
+
+  it("starts on F2 and cancels on Escape without renaming", async () => {
+    const { el, fixture } = await start();
+    fixture.nativeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "F2" }));
+    fixture.detectChanges();
+    const input = nameInput(el)!;
+    input.value = "Other";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    fixture.detectChanges();
+    expect(nameInput(el)).toBeNull();
+    expect(renamer.rename).not.toHaveBeenCalled();
+  });
+
+  it("refuses a taken name inline with the reason and renames nothing", async () => {
+    renamer.rename.mockImplementation(async () => {
+      throw new Error("already exists: /vault/Reads.base");
+    });
+    const { el, fixture, settle, alert } = await start();
+    fixture.nativeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "F2" }));
+    fixture.detectChanges();
+    const input = nameInput(el)!;
+    input.value = "Reads";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    await settle();
+    expect(nameInput(el)).not.toBeNull();
+    expect(alert()).toContain("already exists");
+    input.dispatchEvent(new Event("input"));
+    fixture.detectChanges();
+    expect(alert()).toBeNull();
+  });
+
+  it("refuses an empty name and does not rename an unchanged one", async () => {
+    const { el, fixture, settle, alert } = await start();
+    fixture.nativeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "F2" }));
+    fixture.detectChanges();
+    const input = nameInput(el)!;
+    input.value = "  ";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    await settle();
+    expect(alert()).toContain("empty");
+    input.value = "Library";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    await settle();
+    expect(nameInput(el)).toBeNull();
+    expect(renamer.rename).not.toHaveBeenCalled();
   });
 });

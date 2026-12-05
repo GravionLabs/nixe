@@ -860,6 +860,16 @@ describe("TabsService", () => {
       expect(tabs.openBase("/v/Other.base")).not.toBe(tab);
     });
 
+    it("follows a renamed base, also one in a renamed folder (#969)", () => {
+      const a = tabs.openBase("/v/Library.base");
+      const b = tabs.openBase("/v/d/Other.base");
+      tabs.renameBases("/v/Library.base", "/v/Reads.base");
+      expect(a.base()).toBe("/v/Reads.base");
+      expect(b.base()).toBe("/v/d/Other.base");
+      tabs.renameBases("/v/d", "/v/e");
+      expect(b.base()).toBe("/v/e/Other.base");
+    });
+
     it("does not store the table tab with the layout", () => {
       tabs.openBase("/v/Library.base");
 
