@@ -22,6 +22,7 @@ import {
 import { basename } from "../../core/markdown/paths";
 import { CollectionActionsService } from "./collection-actions.service";
 import { swatch } from "./collection-colors";
+import { pasteHint } from "./link-paste-hint";
 import { collectionMenu } from "./collection-menu";
 import type { CollectionRow, TagRow } from "./link-list";
 import type { NavigationSection } from "./links-dashboard.component";
@@ -43,6 +44,7 @@ export class LinksNavigationComponent {
   protected readonly view = inject(LinksViewService);
   protected readonly actions = inject(CollectionActionsService);
   protected readonly swatch = swatch;
+  protected readonly pasteHint = pasteHint();
   /** The entries of the context menu of the collection it was opened on. */
   protected readonly menuItems = signal<HxMenuItem[]>([]);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;

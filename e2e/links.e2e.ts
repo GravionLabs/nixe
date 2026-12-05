@@ -188,6 +188,7 @@ test("the Dashboard of the demo vault: tiles, rows and View All", async ({ page 
     "Reading",
     "Recipes",
   ]);
+  await expect(page.locator(".paste-hint")).toHaveText(/or paste a URL with (Ctrl|⌘)\+V/);
   await testInfo.attach("links-dashboard", {
     body: await page.screenshot(),
     contentType: "image/png",

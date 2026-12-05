@@ -4,6 +4,7 @@ import { HxButton } from "@gravionlabs/helix-ui";
 
 import { swatch } from "./collection-colors";
 import type { Dashboard, LinkItem } from "./link-list";
+import { pasteEmpty } from "./link-paste-hint";
 import { LinksViewService } from "./links-view.service";
 
 /** A part of the navigation column that a tile leads to. */
@@ -22,6 +23,7 @@ type TileId = "links" | "collections" | "tags" | "pinned";
   styleUrl: "./links-dashboard.component.css",
 })
 export class LinksDashboardComponent {
+  protected readonly pasteEmpty = pasteEmpty();
   private readonly view = inject(LinksViewService);
 
   // Decorators: signal inputs and outputs are not registered when the specs run under the JIT compiler.

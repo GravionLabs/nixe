@@ -1176,10 +1176,17 @@ describe("LinksComponent", () => {
       expect(paste).not.toHaveBeenCalled();
     });
 
-    it("does nothing on the Dashboard", async () => {
+    it("saves a URL on the Dashboard into the links folder", async () => {
       await shown("dashboard");
       pasteOn(document.body, "https://example.com/new");
-      expect(paste).not.toHaveBeenCalled();
+      expect(paste).toHaveBeenCalledWith("https://example.com/new", null);
+    });
+
+    it("names the paste in the navigation hint", async () => {
+      await shown("dashboard");
+      expect(document.querySelector(".paste-hint")?.textContent).toMatch(
+        /paste a URL with (Ctrl|⌘)\+V/,
+      );
     });
   });
 

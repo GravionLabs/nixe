@@ -92,7 +92,7 @@
   } @else if (!shown().length) {
     <p class="message" role="status">
       @if (!links()!.length) {
-        No links yet. A note with <code>type: link</code> shows here.
+        No links yet. A note with <code>type: link</code> shows here. {{ pasteEmpty }}
       } @else if (onlyInbox()) {
         No unread links.
       } @else {

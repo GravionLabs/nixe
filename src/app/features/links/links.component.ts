@@ -42,6 +42,7 @@ import { PanelResizerComponent } from "../panel-resizer/panel-resizer.component"
 import { CollectionActionsService } from "./collection-actions.service";
 import { colorOf, swatch, type CollectionColor } from "./collection-colors";
 import { LinkActionsService } from "./link-actions.service";
+import { pasteEmpty } from "./link-paste-hint";
 import { LinkPasteService } from "./link-paste.service";
 import {
   archiveBadges,
@@ -132,6 +133,7 @@ interface Marked {
 })
 export class LinksComponent {
   protected readonly view = inject(LinksViewService);
+  protected readonly pasteEmpty = pasteEmpty();
   private readonly actions = inject(LinkActionsService);
   private readonly paster = inject(LinkPasteService);
   protected readonly collectionActions = inject(CollectionActionsService);
@@ -569,14 +571,13 @@ export class LinksComponent {
     if (path !== undefined) this.selectedPath.set(path);
   }
 
-  /** Ctrl/Cmd+V with a URL saves it as a link in the chosen collection; other text is ignored. */
+  /** Ctrl/Cmd+V with a URL saves it as a link in the chosen collection (on the Dashboard in the links folder); other text is ignored. */
   protected onPaste(event: ClipboardEvent): void {
-    if (this.view.page() !== "links" && this.view.page() !== "pinned") return;
     if (event.defaultPrevented || !this.inView(event.target)) return;
     const text = event.clipboardData?.getData("text/plain") ?? "";
     if (!isUrl(text)) return;
     event.preventDefault();
-    void this.paster.paste(text, this.collection());
+    void this.paster.paste(text, this.view.page() === "dashboard" ? null : this.collection());
   }
 
   /** Whether a key or paste is meant for the cards: no control, field or dialog has the focus and the focus is in the view or nowhere. */
