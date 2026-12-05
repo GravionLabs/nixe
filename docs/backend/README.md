@@ -82,3 +82,13 @@ When files appear or vanish, all links are resolved again.
 The frontend calls `index_start(root)` after the first note is shown; the scan runs on a
 background thread and emits `index-status` events (`{state, done, total, notes, error}`).
 Read commands: `notes`, `note_meta(path)`, `backlinks(path)`, `tags`, `index_status`.
+
+## Photo conversion (`photo.rs`)
+
+`photo::convert_photo(bytes, &dyn HeicDecoder)` turns a photo into a small, upright JPEG
+(#947, Feature #591): longest side at most 2000 px, quality 80, EXIF orientation applied.
+A JPEG or PNG that is at most 2000 px on its longest side, at most 1 MiB and already upright
+comes back as `Converted::Unchanged`; the caller keeps the file. HEIC is always converted, but
+the core bundles no HEIC codec: the decoder of the operating system sits behind the
+`HeicDecoder` trait. Without one (`NoHeicDecoder`) a HEIC photo gives
+`PhotoError::HeicUnavailable` and the file stays as it is. No write path calls the module yet.
