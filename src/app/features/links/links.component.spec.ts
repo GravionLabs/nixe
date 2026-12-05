@@ -1167,6 +1167,15 @@ describe("LinksComponent", () => {
       expect(paste).not.toHaveBeenCalled();
     });
 
+    it("does nothing when the focus is outside the view", async () => {
+      await shown();
+      const outside = document.createElement("div");
+      document.body.append(outside);
+      pasteOn(outside, "https://example.com/new");
+      outside.remove();
+      expect(paste).not.toHaveBeenCalled();
+    });
+
     it("does nothing on the Dashboard", async () => {
       await shown("dashboard");
       pasteOn(document.body, "https://example.com/new");
@@ -1225,6 +1234,22 @@ describe("LinksComponent", () => {
         expect(selected(el, layout)).toEqual([first]);
       },
     );
+
+    it("ignores keys from outside the view", async () => {
+      const { el, settle } = await all("cards");
+      press("ArrowRight");
+      await settle();
+      const outside = document.createElement("div");
+      document.body.append(outside);
+      press("F2", outside);
+      press("Delete", outside);
+      press("ArrowRight", outside);
+      outside.remove();
+      await settle();
+      expect(remove).not.toHaveBeenCalled();
+      expect(el.querySelector("input.title-edit, input[name=title]")).toBeNull();
+      expect(selected(el, "cards").length).toBe(1);
+    });
 
     it("selects a card with a click", async () => {
       const { el, settle, titles } = await all("cards");

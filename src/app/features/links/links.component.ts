@@ -579,9 +579,16 @@ export class LinksComponent {
     void this.paster.paste(text, this.collection());
   }
 
-  /** Whether a key or paste is meant for the cards: no control, field or dialog has the focus. */
+  /** Whether a key or paste is meant for the cards: no control, field or dialog has the focus and the focus is in the view or nowhere. */
   private inView(target: EventTarget | null): boolean {
     if (!(target instanceof Element)) return true;
+    if (
+      target !== document.body &&
+      target !== document.documentElement &&
+      !this.hostElement.contains(target)
+    ) {
+      return false;
+    }
     return !target.closest(FOCUS_OWNERS);
   }
 
