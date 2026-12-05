@@ -377,8 +377,15 @@ The two entries for the `url` are off for a note without an `http` or `https` ad
 - **Select and act.** A click on a card or row, or an arrow key (←/↑ before, →/↓ after; ↑/↓ move
   by a row of cards), selects it. **Enter** opens it (Ctrl/Cmd+Enter opens the page), **Delete**
   deletes it as the menu does (the toast offers Undo) and **F2** edits its title. The keys are
-  ignored while an input, button, menu or dialog has the focus, and with Shift, Alt, Ctrl or Cmd
-  (except Ctrl/Cmd+Enter).
+  ignored while an input, button, menu or dialog has the focus, and with Alt, Ctrl or Cmd
+  (except Ctrl/Cmd+Enter, Ctrl/Cmd+A and Shift with the arrows).
+- **Select several links.** Ctrl/Cmd+click on a card or table row outside its title adds the link to
+  the selection or removes it (on the title it still opens the page). Shift+click and Shift+arrow
+  select the range from the last link selected without Shift, Ctrl/Cmd+A selects all shown links, and
+  Escape or a plain click go back to one link. Every selected card or row has `aria-selected` and the
+  header says "n selected" while more than one is. The selection holds only shown links: a filter, a
+  search or another page drops the others. With several selected, Enter, F2 and the arrows act on the
+  link selected last; Delete does nothing (the actions on several links are #1027 and #1028).
 - The fixed keys are listed in *Settings → Shortcuts* under "Links view (fixed keys)"; they cannot
   be changed.
 

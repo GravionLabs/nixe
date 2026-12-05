@@ -406,6 +406,21 @@ export function builtinSettings(
             "← → ↑ ↓",
           ),
           fixedKey(
+            "key-links-select-more",
+            $localize`:@@settings.shortcuts.links.selectMore:Add or remove a card or row, select a range`,
+            "Ctrl/Cmd+click, Shift+click, Shift+arrows",
+          ),
+          fixedKey(
+            "key-links-select-all",
+            $localize`:@@settings.shortcuts.links.selectAll:Select all shown links`,
+            "Ctrl/Cmd+A",
+          ),
+          fixedKey(
+            "key-links-select-one",
+            $localize`:@@settings.shortcuts.links.selectOne:Go back to one selected link`,
+            "Escape",
+          ),
+          fixedKey(
             "key-links-open",
             $localize`:@@settings.shortcuts.links.open:Open the selected link`,
             "Enter",
