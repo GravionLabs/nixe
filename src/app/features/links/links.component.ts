@@ -61,6 +61,7 @@ import {
   filterLinks,
   linkItems,
   openRows,
+  rangeOf,
   sortLinks,
   tagRows,
   type LinkItem,
@@ -185,12 +186,21 @@ export class LinksComponent {
   /** The notes with reader text. */
   private readonly readers = signal<ReadonlySet<string>>(new Set());
 
-  /** The path of the card or row the keys act on, or null. */
-  private readonly selectedPath = signal<string | null>(null);
-  /** The selected link, as long as it is shown. */
-  protected readonly selected = computed(
-    () => this.shown().find((link) => link.path === this.selectedPath()) ?? null,
-  );
+  /** The paths of the selected links in the order they were selected; the last one is the active link. */
+  private readonly picked = signal<readonly string[]>([]);
+  /** The link a range starts at: the last one selected without Shift. */
+  private readonly anchor = signal<string | null>(null);
+  /** The selected links that are shown, in the order of the selection. */
+  protected readonly chosen = computed(() => {
+    const shown = new Map(this.shown().map((link) => [link.path, link]));
+    return this.picked().flatMap((path) => shown.get(path) ?? []);
+  });
+  /** The link the keys and the menu act on: the one selected last, as long as it is shown. */
+  protected readonly selected = computed(() => this.chosen().at(-1) ?? null);
+  /** Whether the link is one of the selected links. */
+  protected isChosen(link: LinkItem): boolean {
+    return this.chosen().some((chosen) => chosen.path === link.path);
+  }
   private readonly hostElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   /** The note whose title is edited in place, or null. */
@@ -319,6 +329,16 @@ export class LinksComponent {
         [...items]
           .find((item) => item.dataset["linkPath"] === path)
           ?.scrollIntoView?.({ block: "nearest" });
+      });
+    });
+    // A filter, a search or another page drops the links that are no longer shown.
+    effect(() => {
+      const shown = new Set(this.shown().map((link) => link.path));
+      untracked(() => {
+        const picked = this.picked();
+        if (picked.some((path) => !shown.has(path))) {
+          this.picked.set(picked.filter((path) => shown.has(path)));
+        }
       });
     });
     effect(() => {
@@ -468,6 +488,8 @@ export class LinksComponent {
    */
   protected clickTitle(link: LinkItem, event: MouseEvent): void {
     this.clearOpen();
+    // Shift+click selects a range.
+    if (event.shiftKey) return;
     if (event.ctrlKey || event.metaKey) return void this.open(link, event);
     this.openTimer = setTimeout(() => {
       this.openTimer = null;
@@ -561,16 +583,48 @@ export class LinksComponent {
     menu.toggle(event);
   }
 
-  /** Marks the card or row the click is in, so that the keys act on it. */
-  protected select(link: LinkItem): void {
-    this.selectedPath.set(link.path);
+  /** A pointer press on a card selects it; Ctrl/Cmd toggles it and Shift selects the range from the anchor. */
+  protected select(link: LinkItem, event?: MouseEvent): void {
+    this.pick(link.path, event);
   }
 
   /** The row of a click in the table. */
-  protected selectRow(event: Event): void {
+  protected selectRow(event: MouseEvent): void {
     const row = (event.target as Element).closest("tr");
     const path = row?.querySelector<HTMLElement>("[data-link-path]")?.dataset["linkPath"];
-    if (path !== undefined) this.selectedPath.set(path);
+    if (path !== undefined) this.pick(path, event);
+  }
+
+  private pick(path: string, event?: MouseEvent): void {
+    const target = event?.target instanceof Element ? event.target : null;
+    const control = target?.closest("button, a, input") ?? null;
+    const onTitle = control?.matches(".card-title, .note-link") ?? false;
+    if (event?.ctrlKey || event?.metaKey) {
+      // On a title (or another button) Ctrl/Cmd+click keeps its own action.
+      if (control) return;
+      const was = this.picked();
+      if (was.includes(path)) this.picked.set(was.filter((p) => p !== path));
+      else {
+        this.picked.set([...was, path]);
+        this.anchor.set(path);
+      }
+    } else if (event?.shiftKey) {
+      if (control && !onTitle) return;
+      this.extendTo(path);
+    } else this.only(path);
+  }
+
+  private only(path: string): void {
+    this.picked.set([path]);
+    this.anchor.set(path);
+  }
+
+  /** Selects the range from the anchor to the link; the link is the one selected last. */
+  private extendTo(path: string): void {
+    const from = this.anchor() ?? this.selected()?.path ?? path;
+    const range = rangeOf(this.shown(), from, path);
+    this.picked.set([...range.filter((p) => p !== path), path]);
+    this.anchor.set(range.includes(from) ? from : path);
   }
 
   /** Ctrl/Cmd+V with a URL saves it as a link in the chosen collection (on the Dashboard in the links folder); other text is ignored. */
@@ -595,11 +649,35 @@ export class LinksComponent {
     return !target.closest(FOCUS_OWNERS);
   }
 
-  /** The arrow keys select a card or row; Enter opens it, Delete deletes it and F2 edits its title. */
+  /**
+   * The arrow keys select a card or row (with Shift a range), Ctrl/Cmd+A all of them and Escape
+   * goes back to one; R, P, M, E, C and O act like the entries of the menu, / focuses the search and
+   * N opens New link; Enter opens the link selected last, Delete deletes a single one and F2 edits
+   * its title.
+   */
   protected onKey(event: KeyboardEvent): void {
-    if (event.defaultPrevented || event.altKey || event.shiftKey) return;
+    if (event.defaultPrevented || event.altKey) return;
     const page = this.view.page();
     if ((page !== "links" && page !== "pinned") || !this.inView(event.target)) return;
+    const modified = event.ctrlKey || event.metaKey;
+    if (event.key.toLowerCase() === "a" && modified && !event.shiftKey) {
+      const list = this.shown();
+      if (!list.length) return;
+      event.preventDefault();
+      const last = this.selected()?.path;
+      this.picked.set([
+        ...list.map((l) => l.path).filter((p) => p !== last),
+        ...(last ? [last] : []),
+      ]);
+      return;
+    }
+    if (event.key === "Escape") {
+      const last = this.selected();
+      if (!last || this.chosen().length < 2) return;
+      event.preventDefault();
+      this.only(last.path);
+      return;
+    }
     const arrows: Record<string, number> = {
       ArrowLeft: -1,
       ArrowUp: -1,
@@ -607,24 +685,85 @@ export class LinksComponent {
       ArrowDown: 1,
     };
     if (event.key in arrows) {
-      if (event.ctrlKey || event.metaKey) return;
+      if (modified) return;
       const list = this.shown();
       if (!list.length) return;
       event.preventDefault();
       const vertical = event.key === "ArrowUp" || event.key === "ArrowDown";
       const step = (arrows[event.key] ?? 0) * (vertical ? this.gridColumns() : 1);
-      const at = list.findIndex((link) => link.path === this.selectedPath());
+      const active = this.selected()?.path;
+      const at = list.findIndex((link) => link.path === active);
       const next = at < 0 ? 0 : Math.min(list.length - 1, Math.max(0, at + step));
-      this.selectedPath.set(list[next]!.path);
+      const path = list[next]!.path;
+      if (event.shiftKey) this.extendTo(path);
+      else this.only(path);
+      return;
+    }
+    if (event.key === "/" && !modified) {
+      const search = this.hostElement.querySelector<HTMLInputElement>("input.search");
+      if (!search) return;
+      event.preventDefault();
+      search.focus();
+      return;
+    }
+    if (event.shiftKey || (modified && event.key !== "Enter")) return;
+    if (event.key.toLowerCase() === "n") {
+      event.preventDefault();
+      this.newLink.openCollection(this.collection());
       return;
     }
     const link = this.selected();
     if (!link || this.editing() !== null) return;
+    if (this.singleKey(event.key.toLowerCase(), link)) {
+      event.preventDefault();
+      return;
+    }
     if (event.key === "Enter") void this.open(link, event);
-    else if (event.key === "Delete") void this.actions.delete(link);
-    else if (event.key === "F2") this.beginEdit(link);
+    else if (event.key === "Delete") {
+      // Deleting several links comes with their actions.
+      if (this.chosen().length > 1) return;
+      void this.actions.delete(link);
+    } else if (event.key === "F2") this.beginEdit(link);
     else return;
     event.preventDefault();
+  }
+
+  /** R, P, M, E, C and O run the menu entry of the selected link; false for another key. */
+  private singleKey(key: string, link: LinkItem): boolean {
+    // Several selected links come with their own actions.
+    if (!"rpmeco".includes(key) || key.length !== 1) return false;
+    if (this.chosen().length > 1) return true;
+    switch (key) {
+      case "r":
+        // On the Unread page the link leaves the list: the selection moves on, so an inbox is
+        // worked through with R and the arrows.
+        if (this.view.status() === "unread" && link.status !== "read") this.selectNeighbor(link);
+        void this.toggle(link);
+        break;
+      case "p":
+        void this.actions.setPinned(link, !link.pinned);
+        break;
+      case "m":
+        this.actions.open("move", link.path);
+        break;
+      case "e":
+        this.actions.open("edit", link.path);
+        break;
+      case "c":
+        if (link.url) void this.actions.copyUrl(link);
+        break;
+      default:
+        if (link.url) void this.actions.openOriginal(link);
+    }
+    return true;
+  }
+
+  /** Selects the link after `link` in the shown list, else the one before it. */
+  private selectNeighbor(link: LinkItem): void {
+    const list = this.shown();
+    const at = list.findIndex((l) => l.path === link.path);
+    const next = list[at + 1] ?? list[at - 1];
+    if (next) this.only(next.path);
   }
 
   /** The cards in a row of the grid; 1 in the table. */

@@ -237,6 +237,8 @@ The field Collection of **New link** and **Edit link**, and the dialog **Move to
 
 ## New link (app)
 
+A URL typed or pasted into the palette (one `http` or `https` URL, in a vault) lists **Save as link** first: Enter saves it into the links folder like the paste in the Links view (same toasts; "Already saved" opens the note), Ctrl/Cmd+Enter opens the dialog **New link** with the URL filled in, to choose collection and tags. The key hints of the palette name both keys. Any other text searches as before.
+
 The dialog **New link** saves a URL as a link note in the open vault. It opens with
 
 - the button **New Link** at the top of the [navigation column](#navigation-column),
@@ -292,7 +294,7 @@ keys, Home and End on the separator; 140 to 480 px, default 220, kept per vault 
   **+** beside the heading is **New collection**, and each collection has a
   [menu](#actions-on-a-collection).
 - **Tags:** every tag of the link notes, without regard to case, with the number of links that have
-  it.
+  it. Each has a [menu](#actions-on-a-tag).
 - A click on a collection or a tag shows the Links page filtered by it, and the title of the page
   names the filter. The chosen entry is marked.
 - The entries are one list: Up, Down, Home and End move through it, Enter opens the entry.
@@ -377,8 +379,22 @@ The two entries for the `url` are off for a note without an `http` or `https` ad
 - **Select and act.** A click on a card or row, or an arrow key (←/↑ before, →/↓ after; ↑/↓ move
   by a row of cards), selects it. **Enter** opens it (Ctrl/Cmd+Enter opens the page), **Delete**
   deletes it as the menu does (the toast offers Undo) and **F2** edits its title. The keys are
-  ignored while an input, button, menu or dialog has the focus, and with Shift, Alt, Ctrl or Cmd
-  (except Ctrl/Cmd+Enter).
+  ignored while an input, button, menu or dialog has the focus, and with Alt, Ctrl or Cmd
+  (except Ctrl/Cmd+Enter, Ctrl/Cmd+A and Shift with the arrows).
+- **Select several links.** Ctrl/Cmd+click on a card or table row outside its title adds the link to
+  the selection or removes it (on the title it still opens the page). Shift+click and Shift+arrow
+  select the range from the last link selected without Shift, Ctrl/Cmd+A selects all shown links, and
+  Escape or a plain click go back to one link. Every selected card or row has `aria-selected` and the
+  header says "n selected" while more than one is. The selection holds only shown links: a filter, a
+  search or another page drops the others. With several selected, Enter, F2 and the arrows act on the
+  link selected last; Delete does nothing (the actions on several links are #1027 and #1028).
+- **Single keys.** With a link selected: **R** marks it read or unread, **P** pins or unpins it,
+  **M** opens Move to collection, **E** the edit dialog, **C** copies the URL and **O** opens the
+  original page; each does what its entry of the "…" menu does, and the menu shows the key beside
+  the entry. **/** focuses Search for Links and **N** opens New link. After **R** on the Unread
+  page the selection moves to the next link (the previous one at the end), so an inbox is worked
+  through with R and the arrows. No key acts with Ctrl, Cmd or Alt, or while an input, button, menu
+  or dialog has the focus; with several links selected the letters do nothing (#1027, #1028).
 - The fixed keys are listed in *Settings → Shortcuts* under "Links view (fixed keys)"; they cannot
   be changed.
 
@@ -404,6 +420,17 @@ does not open it. The dialog stays for the URL, description, tags and collection
 The same actions are commands of the palette (group File) while the active tab holds a link note:
 **Edit link**, **Pin link** / **Unpin link**, **Mark link read** / **Mark link unread**, **Move link
 to collection**, **Open original page of the link**, **Copy link URL** and **Delete link**.
+
+### Actions on a tag
+
+A tag in the navigation column has a menu: a right click, the menu key, Shift+F10 or the **…** button at the end of its row. **F2**, a double click on the name or **Rename** edits the name in place (**Enter** applies, **Escape** or leaving an unchanged name drops it); a name with a space or a comma, or an empty one, is refused with the reason below the input. A leading `#` is dropped.
+
+| Entry | Does |
+|---|---|
+| Rename | rewrites `tags` in the frontmatter of every link note that has the tag (without regard to case); the new name shows with the old count. Renaming to an existing tag merges both: each link has the tag once, at the place of its first one |
+| Remove from all links | asks first with the number of links, then removes the tag from their frontmatter |
+
+Only link notes change, never the tags of other notes of the vault. Nested tags are not treated separately. Each note goes through the write of cell editing (`NoteEditService.editProperty`): a note open in an editor takes the change in its buffer, any other is changed only while the disk still holds what was read. A note that cannot be written (unsaved changes, a conflict, invalid frontmatter) is named in a toast and skipped; the others are changed. In a Git vault the open changes are committed first (`git_checkpoint`), then the written notes are one operation commit (`git_commit_operation`, kind `tags`) and the toast offers **Undo**; without Git there is nothing to undo.
 
 ### Actions on a collection
 
@@ -526,6 +553,40 @@ native host above.
   a badge on the toolbar button.
 - **Host missing:** when the browser cannot find the native host, the popup says so and links to
   this section; install it with "Install browser extension support…" (see above).
+
+## Share from iOS
+
+On the iPhone, "Share → Nixe" in the share sheet of Safari or another app saves a link (#945).
+Two processes take part: the share extension (`src-tauri/gen/apple/ShareExtension/`, bundle id
+`dev.nixe.app.share`) and the app. Both have the app group `group.dev.nixe.app` in their
+entitlements; the queue is the folder `share-queue/` in its container.
+
+- **Extension:** it takes the shared `http(s)` URL (a URL item, or a text that is one URL) and
+  the title the sharing app gives (`attributedTitle`, else `attributedContentText`) and writes
+  one entry per URL as `<milliseconds>-<uuid>.json`, first under `.partial` and then renamed, so
+  the app never reads half an entry. It shows no view and closes at once; the page is not
+  fetched there.
+- **Entry, version 1:** `{"version": 1, "url": "…", "title": "…", "shared": "<RFC 3339>"}`;
+  `title` and `shared` may be missing. The app reads only `version: 1`.
+- **App:** `main.mm` hands the container to the core as `NIXE_APP_GROUP_CONTAINER`.
+  `links::share::drain` (`src-tauri/src/links/share.rs`) reads the entries in name order when a
+  vault opens (`find_vault_root`) and when the app comes back to the foreground
+  (`RunEvent::Resumed`), into the open vault. Each URL becomes a link note in the links folder
+  ([Folders](#folders)). The app fetches the page with the HTTP client of the clip
+  (`links::fetch`, `ureq` with rustls, built on iOS too, #946): the title of the page, its
+  description, image, icon and site name and its reader text under `## Archive` fill the note like
+  a desktop clip; the screenshot, PDF and HTML copies need the desktop. A page that cannot be
+  fetched (offline, an error status, a timeout) still gives a note with the URL and the shared
+  title (else the host), no reader text and the reason as a warning in the log. `saved` comes from
+  `shared` (else now), `status` is `unread`. A URL saved
+  already ([One note per URL](#one-note-per-url)) gives the existing note and no second one.
+  Afterwards the note of the last entry opens. Without an open vault (the bundled document of the
+  spike is none) the entries wait.
+- **Removal:** an entry is removed only after its note is saved or found. An entry that cannot be
+  read, has another or no `version`, or has no `http(s)` URL is skipped with a warning in the log
+  and stays in the folder (an app of a later version may read it); the others are saved. A note
+  that cannot be written leaves its entry for the next run.
+- The notes go with the next sync of the vault like any other note.
 
 ## Example notes
 

@@ -3,6 +3,7 @@
   [style.width.px]="navWidth()"
   [collections]="openCollections()"
   [tags]="tags()"
+  [links]="links() ?? []"
   [collection]="collection()"
   [tag]="tag()"
   [pinnedCount]="pinned().length"
@@ -21,6 +22,11 @@
 <div class="content" (pointerdown)="drag.press($event)" (dragstart)="$event.preventDefault()">
   <header>
     <h1 class="name">{{ title() }}</h1>
+    @if (chosen().length > 1) {
+      <span class="selection-count" role="status" i18n="@@links.selection.count"
+        >{{ chosen().length }} selected</span
+      >
+    }
     @if (view.page() !== "dashboard") {
       @if (view.page() === "links") {
         <hx-select-button
@@ -119,7 +125,7 @@
         (click)="selectRow($event)"
       >
         <ng-template hxTableBody let-link>
-          <td [class.selected]="selected()?.path === link.path">
+          <td [class.selected]="isChosen(link)" [attr.aria-selected]="isChosen(link)">
             @if (link.pinned) {
               <ng-container [ngTemplateOutlet]="pinIcon" />
             }
@@ -192,11 +198,12 @@
   <article
     class="card"
     [class.unread]="link.status === 'unread'"
-    [class.selected]="selected()?.path === link.path"
+    [class.selected]="isChosen(link)"
+    [attr.aria-selected]="isChosen(link)"
     [attr.aria-current]="selected()?.path === link.path ? 'true' : null"
     [attr.data-link-path]="link.path"
     [attr.data-link-title]="link.title"
-    (pointerdown)="select(link)"
+    (pointerdown)="select(link, $event)"
   >
     <div class="cover">
       @if (cover(link); as source) {

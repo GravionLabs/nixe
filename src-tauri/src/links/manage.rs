@@ -9,7 +9,8 @@ use serde::Serialize;
 use tauri::State;
 
 use super::cards::archive_path;
-use super::clip_impl::{archive_dir, host_of};
+use super::clip_impl::archive_dir;
+use super::host_of;
 use super::{note, ARCHIVE_DIR};
 
 /// The archive folder of deleted link notes, below the vault root.

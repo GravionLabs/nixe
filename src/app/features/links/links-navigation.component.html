@@ -134,18 +134,63 @@
   }
   <h2 class="section">Tags</h2>
   @for (row of tags; track row.tag) {
-    <button
-      hx-list-row
-      type="button"
-      class="tag"
-      [current]="view.page() === 'links' && tag === row.tag ? 'page' : false"
-      (click)="view.openTag(row.tag)"
-    >
-      <span class="hx-list-row-label">{{ row.tag }}</span>
-      <span class="hx-list-row-meta">{{ row.count }}</span>
-    </button>
+    @if (tagActions.editing() === row.tag) {
+      <div class="name-row">
+        <input
+          hx-input
+          size="small"
+          #editInput
+          type="text"
+          class="edit"
+          autocomplete="off"
+          spellcheck="false"
+          aria-label="Tag name"
+          [attr.aria-invalid]="tagActions.editError() ? true : null"
+          [value]="row.tag"
+          (input)="tagActions.editError.set('')"
+          (click)="$event.stopPropagation()"
+          (keydown)="tagEditKey($event)"
+          (blur)="tagEditBlur($event)"
+        />
+        @if (tagActions.editError()) {
+          <p class="edit-error" role="alert">{{ tagActions.editError() }}</p>
+        }
+      </div>
+    } @else {
+      <div class="folder">
+        <button
+          hx-list-row
+          type="button"
+          class="tag"
+          aria-haspopup="menu"
+          [current]="view.page() === 'links' && tag === row.tag ? 'page' : false"
+          (click)="view.openTag(row.tag)"
+          (dblclick)="tagActions.beginRename(row.tag)"
+          (contextmenu)="tagContext(row, $event, collectionContext)"
+          (keydown)="tagKey(row, $event, collectionContext)"
+        >
+          <span class="hx-list-row-label">{{ row.tag }}</span>
+          <span class="hx-list-row-meta">{{ row.count }}</span>
+        </button>
+        <button
+          hx-button
+          variant="text"
+          severity="secondary"
+          size="small"
+          iconOnly
+          type="button"
+          class="tag-more"
+          aria-haspopup="menu"
+          tabindex="-1"
+          [attr.aria-label]="'Actions for tag ' + row.tag"
+          (click)="tagMore(row, $event, collectionContext)"
+        >
+          <span class="hx-button-icon" aria-hidden="true">…</span>
+        </button>
+      </div>
+    }
   } @empty {
     <p class="none">No tags</p>
   }
 </hx-list>
-<hx-menu #collectionContext popup ariaLabel="Collection actions" [model]="menuItems()" />
+<hx-menu #collectionContext popup ariaLabel="Actions" [model]="menuItems()" />

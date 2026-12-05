@@ -49,6 +49,24 @@ renames it by the [rules of the rename](#renaming-a-base), Escape or leaving the
 `Untitled`, and a taken or invalid name is refused in the field with the reason. In the tab the
 button **Edit base** [edits the YAML](#editing-the-yaml).
 
+The entry **New base of this folder** of the context menu of a folder inside the vault creates
+`<Folder>.base` there (numbered if taken) with `filters: file.inFolder("<path>")` and a table view
+that orders `file.name` and the five most used properties of the notes in the folder (the command
+`properties` with the folder). A folder without notes gets `file.name` only (#1020).
+
+## Creating a note from a base
+
+The button **New note** in the header of a base tab, also the command **New note in this base** of the palette (not while the YAML is edited; not in an embed or a
+`base` block) creates a note (#1019). Its folder is the one of a `file.inFolder("…")` condition, else the
+new-note folder. Its frontmatter holds what the equality conditions (`status == "reading"`, also
+`note.status`; strings, numbers, booleans) and `file.hasTag("book")` (as `tags`) of the base and of the
+shown view ask for, when they are joined by `and`. A condition that cannot be turned into a value (`or`,
+`not`, `<`, `!=`, functions, a second value for one property) is left out. The new note shows as a row
+with its name in the inline rename (**Enter** renames it, **Escape** keeps `Untitled`; a refused name
+stays in the field with its reason); the other cells are edited as usual. When a condition was left out,
+a message says that the note may not show in the base and offers **Open it**. Templates per base,
+cards and embeds are not covered.
+
 ## Editing the YAML
 
 The button **Edit base** in the header of the tab (and the command *Toggle YAML of the base*)
@@ -370,7 +388,7 @@ invalid frontmatter, a file that is not UTF-8, a failed write), the old value co
 says why and the log has it. Only when you type in the note while its save fails does the change
 stay in the editor; the message says so.
 
-Renaming or deleting properties and creating notes from a base are not supported.
+Renaming or deleting properties is not supported. Notes are [created from a base](#creating-a-note-from-a-base).
 
 ## Cards
 

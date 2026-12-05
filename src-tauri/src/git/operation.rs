@@ -77,6 +77,23 @@ pub fn commit_operation(
     }
 }
 
+/// Like `commit_operation`, but only the notes at `paths` go into the commit; the other open
+/// changes stay open. Nothing to commit is fine.
+pub fn commit_operation_paths(
+    root: &Path,
+    kind: &str,
+    summary: &str,
+    paths: &[String],
+    fallback: Option<&Identity>,
+) -> Result<(), String> {
+    let message = format!("{summary}\n\n{OPERATION_TRAILER}: {kind}\n");
+    match super::commit::vault_commit_paths(root, paths, Some(&message), fallback) {
+        Ok(_) => Ok(()),
+        Err(m) if m == "nothing to commit" => Ok(()),
+        Err(m) => Err(m),
+    }
+}
+
 /// The newest operation commit that is not undone yet; `None` without Git or operations.
 pub fn last_operation(root: &Path) -> Result<Option<Operation>, String> {
     let Some(backend) = Git2Backend::open(root) else {
@@ -327,6 +344,26 @@ mod tests {
             .into_iter()
             .map(|c| (c.path, c.kind))
             .collect()
+    }
+
+    #[test]
+    fn an_operation_of_paths_commits_only_them_and_undo_takes_it_back() {
+        let (dir, backend) = repo_with_commit("op-paths");
+        fs::write(dir.join("b.md"), "b").unwrap();
+        backend.commit(Some("add b"), None).unwrap();
+        fs::write(dir.join("a.md"), "a2").unwrap();
+        fs::write(dir.join("b.md"), "b2").unwrap();
+        commit_operation_paths(&dir, "tags", "tags: x -> y", &["a.md".to_owned()], None).unwrap();
+        let op = last_operation(&dir).unwrap().unwrap();
+        assert_eq!(
+            (op.kind.as_str(), op.message.as_str()),
+            ("tags", "tags: x -> y")
+        );
+        // `b.md` stays open.
+        assert_eq!(changes_of(&dir).len(), 1);
+        undo_operation(&dir, None).unwrap();
+        assert_eq!(fs::read_to_string(dir.join("a.md")).unwrap(), "a");
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

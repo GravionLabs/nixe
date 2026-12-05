@@ -49,7 +49,7 @@ export class NewLinkComponent {
   private readonly view = inject(LinksViewService);
   private readonly workspace = inject(WorkspaceService);
 
-  protected readonly url = signal("");
+  protected readonly url = signal(this.newLink.dialog()?.url ?? "");
   protected readonly choice = new CollectionChoice(
     this.collections,
     () => this.newLink.linksFolder(),
@@ -64,7 +64,7 @@ export class NewLinkComponent {
   protected readonly unfetched = signal<Unfetched | null>(null);
 
   constructor() {
-    void this.prefill();
+    if (!this.url()) void this.prefill();
     void this.loadFolders();
     void this.tagInput.load();
   }

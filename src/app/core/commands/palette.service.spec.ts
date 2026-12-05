@@ -18,6 +18,8 @@ import { TabsService } from "../tabs/tabs.service";
 import { TemplateService } from "../templates/template.service";
 import { RecentPickerService } from "../workspace/recent-picker.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
+import { NewLinkService } from "../links/new-link.service";
+import { LinkPasteService } from "../../features/links/link-paste.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { CommandRegistry } from "./command-registry";
 import { PaletteService, parseQuery } from "./palette.service";
@@ -55,6 +57,9 @@ describe("PaletteService", () => {
   const search = vi.fn();
   const templateList = vi.fn();
   const vaults = signal(["/a", "/b"]);
+  const vaultRoot = signal<string | null>("/v");
+  const paste = vi.fn();
+  const openCollection = vi.fn();
 
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -63,6 +68,7 @@ describe("PaletteService", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     pendingLine.set(null);
+    vaultRoot.set("/v");
     search.mockImplementation((q: string) => ({
       matches: q
         ? []
@@ -92,7 +98,9 @@ describe("PaletteService", () => {
         { provide: OutlineService, useValue: { headings } },
         { provide: TemplateService, useValue: { list: templateList, insert } },
         { provide: RecentPickerService, useValue: { vaults, prune: vi.fn(), choose } },
-        { provide: WorkspaceService, useValue: { vaultRoot: signal("/v") } },
+        { provide: WorkspaceService, useValue: { vaultRoot } },
+        { provide: LinkPasteService, useValue: { paste } },
+        { provide: NewLinkService, useValue: { openCollection } },
         { provide: DocumentService, useValue: { open: docOpen, pendingLine } },
         { provide: EditorService, useValue: { editing: () => true, handle: { scrollToLine } } },
         { provide: TabsService, useValue: { openInNewTab: newTab, openPreview: docOpen, openPdf } },
@@ -125,6 +133,34 @@ describe("PaletteService", () => {
     palette.open();
     expect(palette.mode()).toBe("notes");
     expect(kinds()).toEqual(["note"]);
+  });
+
+  it("offers Save as link first for one http(s) URL, only in a vault", async () => {
+    palette.open("https://example.com/a");
+    expect(kinds()).toEqual(["saveLink"]);
+    palette.setQuery(" https://example.com/a ");
+    const item = palette.current()!;
+    expect(item).toEqual({ kind: "saveLink", url: "https://example.com/a" });
+    await palette.run(item);
+    expect(paste).toHaveBeenCalledWith("https://example.com/a", null);
+    expect(palette.visible()).toBe(false);
+    vaultRoot.set(null);
+    palette.open("https://example.com/a");
+    expect(kinds()).not.toContain("saveLink");
+  });
+
+  it("opens the New link dialog with the URL on Ctrl/Cmd+Enter", async () => {
+    palette.open("https://example.com/a");
+    await palette.run(palette.current()!, true);
+    expect(openCollection).toHaveBeenCalledWith(null, "https://example.com/a");
+    expect(paste).not.toHaveBeenCalled();
+  });
+
+  it("treats other text as before", () => {
+    for (const q of ["foo", "see https://example.com", "ftp://example.com/a", "https://a b"]) {
+      palette.open(q);
+      expect(kinds()).not.toContain("saveLink");
+    }
   });
 
   it("lists commands alphabetically after >, skipping unavailable ones", () => {

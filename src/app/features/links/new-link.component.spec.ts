@@ -30,7 +30,7 @@ const saved = (over: Partial<LinkSaved> = {}): LinkSaved => ({
 });
 
 describe("NewLinkComponent", () => {
-  const dialog = signal<{ folder: string } | null>(null);
+  const dialog = signal<{ folder: string; url?: string } | null>(null);
   const newLink = { dialog, linksFolder: signal("Links"), close: vi.fn() };
   const tabs = { notice: signal<string | null>(null), openPinned: vi.fn() };
   const collections = { create: vi.fn() };
@@ -113,6 +113,15 @@ describe("NewLinkComponent", () => {
     vi.mocked(readText).mockResolvedValue(" https://example.com/page \n");
     await render();
     expect(field("url").value).toBe("https://example.com/page");
+    fixture.destroy();
+  });
+
+  it("starts with the URL of the dialog and does not read the clipboard", async () => {
+    dialog.set({ folder: "Links", url: "https://example.com/given" });
+    vi.mocked(readText).mockResolvedValue("https://example.com/clip");
+    await render();
+    expect(field("url").value).toBe("https://example.com/given");
+    expect(readText).not.toHaveBeenCalled();
     fixture.destroy();
   });
 

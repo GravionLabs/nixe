@@ -73,4 +73,23 @@ describe("link menu", () => {
     menu.find((i) => i.label === "Delete")!.command!({} as never);
     expect(actions.delete).toHaveBeenCalled();
   });
+
+  it("shows the key beside each entry", () => {
+    const menu = linkMenu(
+      link(""),
+      { open: vi.fn() } as unknown as LinkActionsService,
+      vi.fn(),
+      "Links",
+      collections,
+    );
+    expect(menu.map((i) => [i.label, i.badge])).toEqual([
+      ["Edit", "E"],
+      ["Pin", "P"],
+      ["Mark read", "R"],
+      ["Move to collection", "M"],
+      ["Open original", "O"],
+      ["Copy URL", "C"],
+      ["Delete", "Del"],
+    ]);
+  });
 });

@@ -216,6 +216,7 @@ describe("the commands of the app by topic", () => {
         "toggle-reading",
         "toggle-base-source",
         "edit-base",
+        "new-note-in-base",
         "view-live",
         "view-source",
         "view-reading",

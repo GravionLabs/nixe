@@ -162,6 +162,30 @@ describe("VaultOpsService", () => {
     expect(backend.replaceTextFile).toHaveBeenCalledTimes(1);
   });
 
+  it("creates the base of a folder with its five most used properties, numbered (#1020)", async () => {
+    const props = ["a", "b", "c", "d", "e", "f"].map((name) => ({ name, count: 1, type: "text" }));
+    const spy = vi.spyOn(backend, "properties").mockResolvedValue(props as never);
+    const replace = vi.spyOn(backend, "replaceTextFile").mockResolvedValue(undefined);
+    vi.spyOn(backend, "listDir").mockResolvedValue([
+      { name: "Books.base", path: "/v/Books/Books.base", isDir: false, hasOrder: false },
+    ]);
+    await expect(ops.createFolderBase("/v/Books")).resolves.toBe("/v/Books/Books 1.base");
+    expect(spy).toHaveBeenCalledWith("Books");
+    const text = replace.mock.calls[0]![2] as string;
+    expect(text).toContain('filters: file.inFolder("Books")');
+    expect(text).toContain("- file.name\n      - a\n      - b\n      - c\n      - d\n      - e\n");
+    expect(text).not.toContain("      - f\n");
+  });
+
+  it("gives a folder without notes the name and the filter only (#1020)", async () => {
+    vi.spyOn(backend, "properties").mockResolvedValue([]);
+    const replace = vi.spyOn(backend, "replaceTextFile").mockResolvedValue(undefined);
+    await ops.createFolderBase("/v/Empty");
+    expect(replace.mock.calls[0]![2]).toBe(
+      'filters: file.inFolder("Empty")\nviews:\n  - type: table\n    name: Table\n    order:\n      - file.name\n',
+    );
+  });
+
   it("creates a numbered folder", async () => {
     vi.spyOn(backend, "listDir").mockResolvedValue([
       { name: "Untitled", path: "/v/Untitled", isDir: true, hasOrder: false },
