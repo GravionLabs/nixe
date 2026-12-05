@@ -76,3 +76,33 @@ export function planMove(sources: readonly string[], dir: string): PlannedMove[]
   }
   return moves;
 }
+
+/** A YAML scalar that a parser reads back as the same text: plain when it is safe, else double-quoted. */
+function yamlText(text: string): string {
+  return /^[A-Za-z0-9_][A-Za-z0-9_ .\-/]*$/.test(text) &&
+    !text.endsWith(" ") &&
+    !/^(true|false|null|yes|no|on|off|~)$/i.test(text) &&
+    Number.isNaN(Number(text))
+    ? text
+    : JSON.stringify(text);
+}
+
+/**
+ * The text of the base of a folder (#1020): `filters: file.inFolder("<folder>")` and one table view
+ * that orders `file.name` and then `properties`. `folder` is vault-relative.
+ */
+export function folderBase(folder: string, properties: readonly string[]): string {
+  const filter = `file.inFolder(${JSON.stringify(folder)})`;
+  const plain =
+    !/[:#'"\\[\]{}&*!|>%@`,]/.test(folder) && !folder.startsWith(" ") && !folder.endsWith(" ");
+  const order = ["file.name", ...properties].map((p) => `      - ${yamlText(p)}`);
+  return [
+    `filters: ${plain ? filter : JSON.stringify(filter)}`,
+    "views:",
+    "  - type: table",
+    "    name: Table",
+    "    order:",
+    ...order,
+    "",
+  ].join("\n");
+}

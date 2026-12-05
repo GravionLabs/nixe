@@ -1015,6 +1015,7 @@
     "sidebar.menu.newNote": "New note",
     "sidebar.menu.newFolder": "New folder",
     "sidebar.menu.newBase": "New base",
+    "sidebar.menu.newBaseOfFolder": "New base of this folder",
     "sidebar.menu.renameRoot": "Rename root",
     "sidebar.menu.removeFolder": "Remove folder from workspace",
     "sidebar.menu.addFolder": "Add folder to workspace…",

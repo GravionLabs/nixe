@@ -985,6 +985,7 @@
     "sidebar.menu.newNote": "Neue Notiz",
     "sidebar.menu.newFolder": "Neuer Ordner",
     "sidebar.menu.newBase": "Neue Base",
+    "sidebar.menu.newBaseOfFolder": "Neue Base dieses Ordners",
     "sidebar.menu.renameRoot": "Stamm umbenennen",
     "sidebar.menu.removeFolder": "Ordner aus dem Arbeitsbereich entfernen",
     "sidebar.menu.addFolder": "Ordner zum Arbeitsbereich hinzufügen…",

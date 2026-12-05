@@ -49,6 +49,11 @@ renames it by the [rules of the rename](#renaming-a-base), Escape or leaving the
 `Untitled`, and a taken or invalid name is refused in the field with the reason. In the tab the
 button **Edit base** [edits the YAML](#editing-the-yaml).
 
+The entry **New base of this folder** of the context menu of a folder inside the vault creates
+`<Folder>.base` there (numbered if taken) with `filters: file.inFolder("<path>")` and a table view
+that orders `file.name` and the five most used properties of the notes in the folder (the command
+`properties` with the folder). A folder without notes gets `file.name` only (#1020).
+
 ## Creating a note from a base
 
 The button **New note** in the header of a base tab, also the command **New note in this base** of the palette (not while the YAML is edited; not in an embed or a
