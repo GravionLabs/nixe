@@ -72,6 +72,41 @@ test("the YAML of a base is edited in its tab and saved", async ({ page }) => {
   await expect(page.getByRole("table", { name: "Library.base" })).toBeVisible();
 });
 
+// Adding a column (#1015): the + of the table header lists the properties and writes `order`.
+test("a column is added with the + of the table header", async ({ page }) => {
+  const yaml = "views:\n  - type: table\n    name: All # main\n";
+  await ready(page, {
+    fake: true,
+    script: {
+      ...FAKE_VAULT,
+      list_dir: [entry("Home.md", FAKE_NOTE), entry("Library.base", "/fake/Notes/Library.base")],
+      read_text_file: yaml,
+      properties: [{ name: "status", count: 3, type: "text" }],
+    },
+  });
+  await page.getByRole("treeitem", { name: "Library.base" }).click();
+  const table = page.getByRole("table", { name: "Library.base" });
+  await expect(table).toBeVisible();
+
+  await takeCalls(page);
+  const plus = table.getByRole("button", { name: "Add column" });
+  await plus.focus();
+  await page.keyboard.press("Enter");
+  const filter = page.getByRole("textbox", { name: "Filter" });
+  await expect(filter).toBeFocused();
+  await filter.fill("stat");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(async () => (await takeCalls(page, "replace_text_file")).at(-1)?.args)
+    .toMatchObject({
+      path: "/fake/Notes/Library.base",
+      expected: yaml,
+      content: `${yaml}    order: [file.name, status]\n`,
+    });
+});
+
 // Renaming a base where it is shown (#969): a double click on the name edits it, Enter renames.
 test("a base is renamed in its tab", async ({ page }) => {
   await ready(page, {

@@ -105,15 +105,41 @@ its tab; a `base` block has no file and is edited in the note.
 ## Extending a base
 
 A new base shows only the column `file.name`: its view has no `order`. The tab then shows a hint
-below the header, with the button **Edit base** that [opens the YAML](#editing-the-yaml). Nothing
-else in the tab edits the base; the YAML sets its columns, filters, sorting and views, and the tab
-shows the result once the file is saved. The hint is not shown in a [`base` block](#bases-in-notes),
-an embed, or while the YAML is edited.
+below the header that names the **+** of the table header and the button **Edit base** that
+[opens the YAML](#editing-the-yaml). The **+** [adds a column](#adding-a-column); everything else,
+filters, sorting and views, is set in the YAML, and the tab shows the result once the file is saved.
+The hint is not shown in a [`base` block](#bases-in-notes), an embed, or while the YAML is edited.
 
 ### Adding a column
 
-The columns are the entries of the view's `order`, shown from left to right. A property is written by
-its name, a [`file.` field](#file-fields) with its prefix:
+The table header of a base tab ends with a **+** (in its last header). It opens a list with a filter
+field: the properties of the notes of the vault, most used first, the [`file.` fields](#file-fields)
+and the [formulas](#formulas) of the base (`formula.<name>`), without the columns the view shows
+already. A click on an entry, or the arrow keys and Enter (ArrowDown moves from the filter field into
+the list), appends it to the `order` of the shown view. A view without `order` gets
+`[file.name, <chosen>]`, a base without `views` a table view with that `order`. A property whose name
+starts with `file.`, `formula.` or `note.` is written as `note.<name>`. The **+** is not offered in a
+cards view, a `base` block or an embed.
+
+The change is written into the text of the file: only the lines of `order` change (a new line in a
+list written `- a`, a new entry in `[a, b]`); comments, the order and quoting of the keys, unknown
+keys and the style of the lists stay. Every new text is parsed again and must hold the old base with
+exactly that column more (`src/app/features/bases/base-edit.ts`). Nothing is written, and a message
+with **Edit base** says why, when
+
+- the YAML is not valid,
+- the file has a form the writer does not change: a flow list with comments inside, `views` or
+  `order` that is no list, a view written as `{ … }`, an anchor or alias on the edited list,
+- the file changed on disk since the view read it (`replace_text_file` writes only while the file
+  holds what was read): the view then shows the version on disk and the column is added again from
+  there.
+
+While the [YAML editor](#editing-the-yaml) of the tab holds the text of the file, the column is
+added to that text, unsaved edits included, and saved with it, with the conflict handling of the
+editor.
+
+In the YAML the columns are the entries of the view's `order`, shown from left to right. A property is
+written by its name, a [`file.` field](#file-fields) with its prefix:
 
 ```yaml
 views:

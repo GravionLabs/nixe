@@ -94,8 +94,8 @@
 @if (showHint()) {
   <p class="hint" role="note">
     <span i18n="@@base.hint"
-      >Only the file name is shown. To add columns, filters, sorting or views, edit the base in its
-      YAML.</span
+      >Only the file name is shown. Add a column with + at the end of the table header; for filters,
+      sorting or views, edit the base in its YAML.</span
     >
     <button
       hx-button
@@ -110,6 +110,28 @@
       <ng-container i18n="@@base.edit">Edit base</ng-container>
     </button>
   </p>
+}
+
+@if (columnFailure(); as failure) {
+  <hx-message severity="error" class="source-message column-failure">
+    <span class="message-body">
+      <span role="alert">{{ failure }}</span>
+      <span class="message-actions">
+        <button
+          hx-button
+          type="button"
+          variant="outlined"
+          severity="secondary"
+          size="small"
+          aria-label="Edit base"
+          i18n-aria-label="@@base.edit"
+          (click)="toggleSource()"
+        >
+          <ng-container i18n="@@base.edit">Edit base</ng-container>
+        </button>
+      </span>
+    </span>
+  </hx-message>
 }
 
 @if (source) {
@@ -254,6 +276,25 @@
         [ariaLabel]="name()"
         emptyMessage="No files"
       >
+        @if (canAddColumn()) {
+          <ng-template [hxColumnHeader]="lastField()">
+            <button
+              hx-button
+              type="button"
+              class="add-column"
+              variant="text"
+              severity="secondary"
+              size="small"
+              iconOnly
+              aria-haspopup="dialog"
+              [attr.aria-label]="addColumnLabel"
+              [hx-tooltip]="addColumnLabel"
+              (click)="openColumns($event, columnPicker)"
+            >
+              <span class="hx-button-icon" aria-hidden="true">+</span>
+            </button>
+          </ng-template>
+        }
         <ng-template hxTableBody let-row>
           @if (row.group; as group) {
             <th class="group" scope="rowgroup" [attr.colspan]="columns().length">
@@ -298,6 +339,22 @@
         </ng-template>
       </hx-data-table>
     </div>
+    <hx-popover #columnPicker [ariaLabel]="addColumnLabel">
+      <hx-listbox
+        #columnList
+        class="column-list"
+        filter
+        scrollHeight="16rem"
+        [ariaLabel]="addColumnLabel"
+        [filterPlaceholder]="filterLabel"
+        [emptyMessage]="noColumnLabel"
+        [options]="columnOptions()"
+        optionLabel="label"
+        optionValue="value"
+        (keydown.arrowdown)="toList($event, columnList)"
+        (valueChange)="addColumn($event, columnPicker, columnList)"
+      />
+    </hx-popover>
   }
 } @else {
   <p class="message" role="status">Loading…</p>
