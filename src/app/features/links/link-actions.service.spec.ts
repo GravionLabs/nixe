@@ -14,6 +14,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { ask, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
+import { PaletteService } from "../../core/commands/palette.service";
 import { DocumentService } from "../../core/file/document.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { FolderRolesService } from "../../core/workspace/folder-roles.service";
@@ -49,6 +50,7 @@ describe("LinkActionsService", () => {
   const undo = {
     notice: signal<{ text: string; undo: boolean; run?: () => unknown } | null>(null),
   };
+  const palette = { choose: vi.fn() };
   const calls = (command: string) =>
     vi
       .mocked(invoke)
@@ -95,6 +97,7 @@ describe("LinkActionsService", () => {
         { provide: TabsService, useValue: tabs },
         { provide: VaultOpsService, useValue: ops },
         { provide: VaultUndoService, useValue: undo },
+        { provide: PaletteService, useValue: palette },
         { provide: FolderRolesService, useValue: { roles: signal([]) } },
         { provide: WorkspaceService, useValue: { vaultRoot } },
       ],
@@ -333,12 +336,34 @@ describe("LinkActionsService", () => {
       expect(offered()).not.toContain("pin-link");
     });
 
-    it("runs on the note of the active tab", () => {
+    it("moves in a second step of the palette that lists the collections", async () => {
       openNote(NOTE);
-      linkCommands(service())
+      vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+        const a = args as Record<string, string>;
+        if (command === "list_folders") return ["Reading", "Reading/Long", "Misc"];
+        if (command === "read_text_file") return files.get(a["path"]!);
+        if (command === "replace_text_file") files.set(a["path"]!, a["content"]!);
+        if (command === "link_target") return "Links/Misc/Old.md";
+        if (command === "move_link_archive") return { files: [], failed: [] };
+        return undefined;
+      });
+      await linkCommands(service())
         .find((c) => c.id === "move-link")!
         .run();
-      expect(service().dialog()).toEqual({ mode: "move", path: "Links/Old.md" });
+      expect(service().dialog()).toBeNull();
+      const choices = palette.choose.mock.calls[0]![0] as {
+        label: string;
+        current?: boolean;
+        run: () => unknown;
+      }[];
+      expect(choices.map((c) => [c.label, c.current])).toEqual([
+        ["Links", true],
+        ["Misc", false],
+        ["Reading", false],
+        ["Reading / Long", false],
+      ]);
+      await choices[1]!.run();
+      expect(files.get("Links/Misc/Old.md") ?? files.get("/v/Links/Misc/Old.md")).toBeDefined();
     });
   });
 });

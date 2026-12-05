@@ -25,6 +25,7 @@ import { SettingsService } from "../../core/settings/settings.service";
 import { ShellService } from "../../core/shell/shell.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { FolderRolesService } from "../../core/workspace/folder-roles.service";
+import { PaletteService } from "../../core/commands/palette.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { CollectionActionsService } from "./collection-actions.service";
@@ -145,6 +146,7 @@ describe("LinksComponent", () => {
         { provide: TabsService, useValue: tabs },
         { provide: DocumentService, useValue: { path: signal(null), content: signal("") } },
         { provide: VaultOpsService, useValue: ops },
+        { provide: PaletteService, useValue: { choose: vi.fn() } },
         { provide: FolderRolesService, useValue: { roles: signal([]) } },
         { provide: WorkspaceService, useValue: { vaultRoot: signal("/vault"), vaultFiles } },
       ],

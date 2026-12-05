@@ -55,7 +55,7 @@ export function linkCommands(actions: LinkActionsService): Command[] {
       (link) => actions.setStatus(link, "unread"),
       (link) => link.status === "read",
     ),
-    command("move-link", "Move link to collection", (link) => actions.open("move", link.path)),
+    command("move-link", "Move link to collection", (link) => actions.pickCollection(link)),
     command(
       "open-link-original",
       "Open original page of the link",

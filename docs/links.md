@@ -355,7 +355,7 @@ Every card and table row has a **…** menu:
 | Edit | opens the dialog **Edit link**: title, URL, description, tags (completed from the tags of the vault) and collection |
 | Pin / Unpin | writes `pinned: true` into the frontmatter, or removes the key |
 | Mark read / Mark unread | writes `status` |
-| Move to collection | a submenu: the links folder and every collection, nested as in the navigation; the collection the link is in is marked and off. A choice moves the note there at once. The palette command *Move link to collection* still asks in a dialog |
+| Move to collection | a submenu: the links folder and every collection, nested as in the navigation; the collection the link is in is marked and off. A choice moves the note there at once. The palette command *Move link to collection* does the same in a second step: it lists the links folder and every collection (a sub collection by its whole path, the current one left out), and a choice moves the note |
 | Open original | opens the `url` in the system browser |
 | Copy URL | copies the `url` |
 | Delete | moves the note and its archive files to the trash of the vault without asking; the toast offers **Undo**, which puts the note and the archive files back (also in a vault without Git; the archive files wait in `.trash/.archive/` until then). The palette command *Delete link* does the same |

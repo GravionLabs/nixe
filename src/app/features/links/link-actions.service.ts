@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from "@angular/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
+import { PaletteService } from "../../core/commands/palette.service";
 import { backend } from "../../core/file/backend";
 import type { TrashedArchiveFile } from "../../core/file/backend-vault";
 import { DocumentService } from "../../core/file/document.service";
@@ -12,7 +13,8 @@ import { TabsService } from "../../core/tabs/tabs.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { VaultUndoService } from "../../core/workspace/vault-undo.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
-import type { LinkItem, LinkStatus } from "./link-list";
+import { collectionRows, type LinkItem, type LinkStatus } from "./link-list";
+import { moveChoices } from "./link-menu";
 import {
   applyLinkChanges,
   readLinkNote,
@@ -41,6 +43,7 @@ export class LinkActionsService {
   private readonly newLink = inject(NewLinkService);
   private readonly notes = inject(NoteEditService);
   private readonly ops = inject(VaultOpsService);
+  private readonly palette = inject(PaletteService);
   private readonly tabs = inject(TabsService);
   private readonly undo = inject(VaultUndoService);
   private readonly workspace = inject(WorkspaceService);
@@ -171,6 +174,19 @@ export class LinkActionsService {
         undo: false,
         error: false,
       });
+    });
+  }
+
+  /**
+   * The palette command: a second step lists the links folder and every collection, as the
+   * submenu of the link does, and a choice moves the note there at once.
+   */
+  async pickCollection(link: LinkItem): Promise<void> {
+    await this.attempt(`${link.title} was not moved`, async () => {
+      const root = this.workspace.vaultRoot();
+      const folder = this.newLink.linksFolder();
+      const folders = root === null ? [] : await backend.listFolders(joinPath(root, folder));
+      this.palette.choose(moveChoices(link, this, folder, collectionRows(folders, [link])));
     });
   }
 

@@ -96,7 +96,6 @@ export interface ObsidianSetting {
   source: string;
 }
 
-/** A note whose links a rename rewrites. */
 /** An archive file of a deleted link in `.trash/.archive/`. */
 export interface TrashedArchiveFile {
   /** The entry of the `archive` list of the note. */
@@ -105,6 +104,7 @@ export interface TrashedArchiveFile {
   name: string;
 }
 
+/** A note whose links a rename rewrites. */
 export interface RelinkChange {
   /** Vault-relative path of the note after the rename. */
   path: string;
