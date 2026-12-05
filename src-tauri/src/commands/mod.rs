@@ -139,6 +139,7 @@ macro_rules! command_handler {
             commands::watch::watch_file,
             commands::watch::watch_roots,
             commands::vault_git::git_vault_status,
+            commands::vault_git::git_repo_size,
             commands::vault_git::git_gitignore_missing,
             commands::vault_git::git_gitignore_add,
             commands::vault_git::git_gitignore_dismiss,

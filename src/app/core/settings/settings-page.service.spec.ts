@@ -254,7 +254,16 @@ describe("settings page", () => {
     const sync = pages().find((p) => p.id === "sync")!;
     expect(sync.sections().map((s) => [s.title, s.items.map((i) => i.id)])).toEqual([
       ["GitHub", ["git-token", "git-enterprise-host", "git-author-name", "git-author-email"]],
-      ["Automatic sync", ["auto-sync", "auto-sync-minutes", "auto-sync-focus", "auto-sync-quit"]],
+      [
+        "Automatic sync",
+        [
+          "auto-sync",
+          "auto-sync-minutes",
+          "git-size-limit-mb",
+          "auto-sync-focus",
+          "auto-sync-quit",
+        ],
+      ],
       ["Review", ["review-branch-prefix"]],
     ]);
     const minutes = item("auto-sync-minutes");

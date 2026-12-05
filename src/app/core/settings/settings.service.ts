@@ -138,6 +138,7 @@ export class SettingsService {
   /** Automatic sync of the vault; everything is off by default. */
   readonly autoSync = signal<boolean>(this.stored.autoSync);
   readonly autoSyncMinutes = signal<number>(this.stored.autoSyncMinutes);
+  readonly gitSizeLimitMb = signal<number>(this.stored.gitSizeLimitMb);
   readonly autoSyncOnFocus = signal<boolean>(this.stored.autoSyncOnFocus);
   readonly autoSyncOnQuit = signal<boolean>(this.stored.autoSyncOnQuit);
 
@@ -276,6 +277,7 @@ export class SettingsService {
       gitEnterpriseHost: this.gitEnterpriseHost(),
       autoSync: this.autoSync(),
       autoSyncMinutes: this.autoSyncMinutes(),
+      gitSizeLimitMb: this.gitSizeLimitMb(),
       autoSyncOnFocus: this.autoSyncOnFocus(),
       autoSyncOnQuit: this.autoSyncOnQuit(),
       reviewBranchPrefix: this.reviewBranchPrefix(),
@@ -347,6 +349,7 @@ export class SettingsService {
     this.gitEnterpriseHost.set(s.gitEnterpriseHost);
     this.autoSync.set(s.autoSync);
     this.autoSyncMinutes.set(s.autoSyncMinutes);
+    this.gitSizeLimitMb.set(s.gitSizeLimitMb);
     this.autoSyncOnFocus.set(s.autoSyncOnFocus);
     this.autoSyncOnQuit.set(s.autoSyncOnQuit);
     this.reviewBranchPrefix.set(s.reviewBranchPrefix);

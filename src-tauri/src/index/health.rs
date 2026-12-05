@@ -37,6 +37,17 @@ pub struct DuplicateGroup {
     pub paths: Vec<String>,
 }
 
+/// An attachment above the size limit of the report.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LargeAttachment {
+    pub path: String,
+    /// Size in bytes.
+    pub size: u64,
+}
+
+/// Attachments above this size (5 MB) are listed in the report (#760).
+pub const LARGE_ATTACHMENT_BYTES: u64 = 5 * 1024 * 1024;
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HealthReport {
@@ -47,6 +58,8 @@ pub struct HealthReport {
     pub duplicates: Vec<DuplicateGroup>,
     /// Vault-relative paths of non-Markdown files no note links or embeds; `.base` files are left out.
     pub unused_attachments: Vec<String>,
+    /// Non-Markdown files above `LARGE_ATTACHMENT_BYTES`, used or not, biggest first (#760).
+    pub large_attachments: Vec<LargeAttachment>,
 }
 
 /// True when `path` is `folder` or lies below it (`folder` is vault-relative; slashes at
@@ -86,6 +99,15 @@ fn is_hidden(path: &str) -> bool {
 /// The report for the indexed vault. Paths in a folder of `exclude` (vault-relative, for
 /// example templates or an archive) are left out of every list.
 pub fn report(conn: &Connection, exclude: &[String]) -> rusqlite::Result<HealthReport> {
+    report_with(conn, exclude, LARGE_ATTACHMENT_BYTES)
+}
+
+/// `report` with the size above which an attachment counts as large.
+pub fn report_with(
+    conn: &Connection,
+    exclude: &[String],
+    large_bytes: u64,
+) -> rusqlite::Result<HealthReport> {
     let excluded = |path: &str| exclude.iter().any(|f| in_folder(path, f));
     let mut out = HealthReport::default();
 
@@ -163,6 +185,21 @@ pub fn report(conn: &Connection, exclude: &[String]) -> rusqlite::Result<HealthR
             out.unused_attachments.push(path);
         }
     }
+
+    let mut stmt = conn.prepare("SELECT path, size FROM files WHERE size > ?1")?;
+    for row in stmt.query_map([large_bytes as i64], |r| {
+        Ok(LargeAttachment {
+            path: r.get(0)?,
+            size: r.get::<_, i64>(1)? as u64,
+        })
+    })? {
+        let a = row?;
+        if !is_markdown_path(&a.path) && !is_hidden(&a.path) && !excluded(&a.path) {
+            out.large_attachments.push(a);
+        }
+    }
+    out.large_attachments
+        .sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.path.cmp(&b.path)));
     Ok(out)
 }
 
@@ -215,6 +252,25 @@ mod tests {
         assert!(!in_folder("archive2/a.md", "archive"));
         assert!(!in_folder("a.md", ""));
         assert!(!in_folder("a.md", "/"));
+    }
+
+    #[test]
+    fn large_attachments_are_listed_biggest_first() {
+        let dir = crate::test_dir::TestDir::new("nixe-health-");
+        let conn = crate::index::open(&dir.join("index.db")).unwrap();
+        conn.execute_batch(
+            "INSERT INTO files VALUES ('a.png', 100, 0, 0), ('photo.jpg', 10000, 0, 0),
+               ('scan.pdf', 20000, 0, 0), ('big.md', 99999, 0, 0), ('.x/big.bin', 99999, 0, 0),
+               ('archive/old.pdf', 30000, 0, 0);",
+        )
+        .unwrap();
+        let r = report_with(&conn, &["archive".to_string()], 1000).unwrap();
+        let got: Vec<_> = r
+            .large_attachments
+            .iter()
+            .map(|a| (a.path.as_str(), a.size))
+            .collect();
+        assert_eq!(got, [("scan.pdf", 20000), ("photo.jpg", 10000)]);
     }
 
     #[test]
