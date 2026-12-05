@@ -133,7 +133,7 @@ its tab; a `base` block has no file and is edited in the note.
 A new base shows only the column `file.name`: its view has no `order`. The tab then shows a hint
 below the header that names the **+** of the table header, **Filter** and the button **Edit base**
 that [opens the YAML](#editing-the-yaml). The **+** [adds a column](#adding-a-column), **Filter**
-[adds folder and tag conditions](#adding-a-filter) and the header [sorts](#adding-a-sort); other
+[adds folder, tag and property conditions](#adding-a-filter) and the header [sorts](#adding-a-sort); other
 filters and views are set in the YAML, and the tab shows the result once the file is saved.
 The hint is not shown in a [`base` block](#bases-in-notes), an embed, or while the YAML is edited.
 
@@ -197,7 +197,32 @@ bar below the header with one row per condition and **Add condition**:
 - **Folder** *is* / *is not* a folder of the vault (`list_folders`), written
   `file.inFolder("…")` or `!file.inFolder("…")`;
 - **Tag** *has* / *has not* a tag of the vault (`tags`), written `file.hasTag("…")` or
-  `!file.hasTag("…")`.
+  `!file.hasTag("…")`;
+- **Property**: a property of the notes or a `file.` field (the list of the [column
+  picker](#adding-a-column): the command `properties`, then `file.name` … `file.backlinks`;
+  `file.properties` is left out), an operator by its type and a value:
+
+  | Type | Operators | Value field |
+  | --- | --- | --- |
+  | Text (also a property of mixed types) | *is*, *is not*, *contains*, *is empty*, *is not empty* | Text with the values of the property |
+  | List (`tags`, `file.tags`, `file.links`, …) | *contains*, *is*, *is not*, *is empty*, *is not empty* | Text with the values of the property |
+  | Number (`file.size`) | *is*, *is not*, <, ≤, >, ≥, *is empty*, *is not empty* | Number |
+  | Date (`file.ctime`, `file.mtime`) | *is*, *is not*, <, ≤, >, ≥, *is empty*, *is not empty* | Date picker (a day) |
+  | Checkbox | *is checked*, *is not checked* (no *is empty*: `isEmpty()` is an error on a `true` or `false`) | None |
+
+  The text field lists the values of the property from the index (`propertyValues`, most used
+  first; the tags of the vault for `file.tags`, its folders for `file.folder`), filtered by what is
+  typed. The rows are written as:
+
+  | Row | Expression |
+  | --- | --- |
+  | `status` *is* / *is not* `reading` | `status == "reading"`, `status != "reading"` |
+  | `tags` *contains* `book` | `tags.contains("book")` |
+  | `author` *is empty* / *is not empty* | `author.isEmpty()`, `!author.isEmpty()` |
+  | `rating` ≥ `4` | `rating >= 4` (also `<`, `<=`, `>`, `==`, `!=`) |
+  | `due` < 10 June 2026 | `due < date("2026-06-10")` |
+  | `done` *is checked* / *is not checked* | `done == true`, `done != true` (a note without `done` is not checked) |
+  | `my status` *is* `a` | `note["my status"] == "a"`: a name that is no plain word (or is `file`, `note`, `formula`, `this`, `true`, `false`) is written in brackets |
 
 The rows are joined with **and** and written as the `filters` of the shown view, through the writer of
 [Adding a column](#adding-a-column) (`src/app/features/bases/base-filter.ts` turns the rows into
@@ -215,12 +240,19 @@ views:
 ```
 
 A new row is written once its folder or tag is chosen; a row whose kind changes from Folder to Tag
-(or back) leaves the file until its new value is chosen. The bar is used with the keyboard: Tab moves
+(or back) leaves the file until its new value is chosen. A Property row is written once its property
+and, for an operator that takes one, its value are chosen: a typed text or number when the field is
+left or with Enter, a value of the list and a day of the date picker at once. Another property keeps
+the operator when its type has it and asks for the value again; *is empty* and the checkbox
+operators drop the value. The bar is used with the keyboard: Tab moves
 through the selects, ArrowDown opens one, and its filter field, the arrows and Enter choose. The
 filters of the whole base are shown read-only above the rows; they are changed in the YAML.
 
-The bar reads a `filters` of the view that is one such condition or an `and` of them. Any other
-`filters` (an `or`, a `not`, a group in a group, another function, a comparison) is shown as its text
+The bar reads a `filters` of the view that is one such condition or an `and` of them; it also reads
+`note.status` and `note["status"]` as `status`, single quotes, spaces, `date( "…" )` and a text that
+names a date (`due > "2026-06-10"`, read as a text value), and writes them in the form above. Any other
+`filters` (an `or`, a `not`, a group in a group, another function such as `status.lower() == "a"`, a
+comparison of two properties, `x == false`, a date with a time, a number with an exponent) is shown as its text
 with **Edit base**, without rows and without **Add condition**: the bar never rewrites it, and the
 writer refuses to replace a `filters` it cannot read back. **Filter** is not offered in a
 [`base` block](#bases-in-notes), an embed, or while the YAML is edited. A write that is refused or

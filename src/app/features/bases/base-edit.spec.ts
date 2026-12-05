@@ -405,6 +405,31 @@ describe("editBase: setting the filters of a view", () => {
     });
   });
 
+  it("replaces a comparison it reads and writes property conditions (#1030)", () => {
+    const before = "views:\n  - type: table\n    filters: rating > 3\n";
+    const rating: FilterCondition = {
+      kind: "property",
+      field: "rating",
+      operator: "ge",
+      value: { type: "number", text: "4" },
+    };
+    const status: FilterCondition = {
+      kind: "property",
+      field: "my status",
+      operator: "is",
+      value: { type: "text", text: "it's" },
+    };
+    const result = filtersOf(before, [rating, status]);
+    expect(result).toEqual({
+      text:
+        "views:\n  - type: table\n    filters:\n      and:\n" +
+        "        - 'rating >= 4'\n        - 'note[\"my status\"] == \"it''s\"'\n",
+    });
+    const views = (parse((result as { text: string }).text) as { views: { filters: unknown }[] })
+      .views;
+    expect(readFilters(views[0]!.filters)).toEqual([rating, status]);
+  });
+
   it("keeps CRLF line ends", () => {
     const before = 'views:\r\n  - type: table\r\n    filters: file.hasTag("a")\r\n';
     expect(filtersOf(before, [tag("a"), tag("b")])).toEqual({
@@ -416,7 +441,8 @@ describe("editBase: setting the filters of a view", () => {
 
   it.each([
     ["an or", '    filters:\n      or:\n        - file.hasTag("a")\n'],
-    ["a comparison", "    filters: rating > 3\n"],
+    ["a comparison with a function", "    filters: rating.round() > 3\n"],
+    ["a comparison of two properties", "    filters: rating > other\n"],
     ["a not", '    filters:\n      not:\n        - file.hasTag("a")\n'],
   ])("refuses to replace %s", (_, filters) => {
     const before = `views:\n  - type: table\n${filters}`;

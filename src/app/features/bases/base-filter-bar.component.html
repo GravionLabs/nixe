@@ -42,30 +42,100 @@
         [value]="row.kind"
         (valueChange)="setKind(i, $event)"
       />
-      <hx-select
-        class="operator"
-        size="small"
-        optionLabel="label"
-        optionValue="value"
-        [ariaLabel]="operatorLabel"
-        [options]="operators(row)"
-        [value]="row.negated"
-        (valueChange)="setNegated(i, $event)"
-      />
-      <hx-select
-        class="value"
-        size="small"
-        filter
-        optionLabel="label"
-        optionValue="value"
-        [ariaLabel]="row.kind === 'folder' ? folderLabel : tagLabel"
-        [placeholder]="row.kind === 'folder' ? chooseFolder : chooseTag"
-        [filterPlaceholder]="searchLabel"
-        [emptyMessage]="row.kind === 'folder' ? noFolder : noTag"
-        [options]="values(row)"
-        [value]="row.value"
-        (valueChange)="setValue(i, $event)"
-      />
+      @if (row.kind === "property") {
+        <hx-select
+          class="field"
+          size="small"
+          filter
+          optionLabel="label"
+          optionValue="value"
+          [ariaLabel]="propertyLabel"
+          [placeholder]="chooseProperty"
+          [filterPlaceholder]="searchLabel"
+          [emptyMessage]="noProperty"
+          [options]="fields(row)"
+          [value]="row.field"
+          (valueChange)="setField(i, $event)"
+        />
+        <hx-select
+          class="operator"
+          size="small"
+          optionLabel="label"
+          optionValue="value"
+          [ariaLabel]="operatorLabel"
+          [options]="propertyOperators(row)"
+          [value]="row.operator"
+          (valueChange)="setOperator(i, $event)"
+        />
+        @if (takesValue(row.operator)) {
+          @switch (valueType(row)) {
+            @case ("number") {
+              <hx-input-number
+                class="value"
+                size="small"
+                [ariaLabel]="valueLabel"
+                [maxFractionDigits]="10"
+                [useGrouping]="false"
+                [value]="numberOf(row)"
+                (valueChange)="setNumber(i, $event)"
+                (touch)="commit()"
+                (keydown.enter)="commit()"
+              />
+            }
+            @case ("date") {
+              <hx-date-picker
+                class="value"
+                showIcon
+                [ariaLabel]="valueLabel"
+                [value]="dayOf(row)"
+                (valueChange)="setDay(i, $event)"
+              />
+            }
+            @default {
+              <hx-auto-complete
+                class="value"
+                size="small"
+                dropdown
+                [ariaLabel]="valueLabel"
+                [placeholder]="valueLabel"
+                [emptyMessage]="noValue"
+                [suggestions]="suggestions()"
+                [value]="textOf(row)"
+                (complete)="search(row, $event)"
+                (valueChange)="setText(i, $event)"
+                (input)="typed()"
+                (touch)="commit()"
+                (keydown.enter)="commit()"
+              />
+            }
+          }
+        }
+      } @else {
+        <hx-select
+          class="operator"
+          size="small"
+          optionLabel="label"
+          optionValue="value"
+          [ariaLabel]="operatorLabel"
+          [options]="operators(row)"
+          [value]="row.negated"
+          (valueChange)="setNegated(i, $event)"
+        />
+        <hx-select
+          class="value"
+          size="small"
+          filter
+          optionLabel="label"
+          optionValue="value"
+          [ariaLabel]="row.kind === 'folder' ? folderLabel : tagLabel"
+          [placeholder]="row.kind === 'folder' ? chooseFolder : chooseTag"
+          [filterPlaceholder]="searchLabel"
+          [emptyMessage]="row.kind === 'folder' ? noFolder : noTag"
+          [options]="values(row)"
+          [value]="row.value"
+          (valueChange)="setValue(i, $event)"
+        />
+      }
       <button
         hx-button
         type="button"
