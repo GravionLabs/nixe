@@ -19,6 +19,7 @@
     "start:demo": "ng serve --configuration demo",
     "e2e": "playwright test",
     "screenshots": "node scripts/screenshots.mjs",
+    "i18n:check": "node scripts/i18n-check.mts",
     "check:temp-dirs": "node --test scripts/check-test-temp-dirs.test.mjs && node scripts/check-test-temp-dirs.mjs"
   },
   "private": true,
