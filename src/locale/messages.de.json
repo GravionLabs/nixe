@@ -1121,6 +1121,18 @@
     "base.rename.label": "Name der Base",
     "base.rename.hint": "Doppelklick oder F2 benennt die Base um",
     "base.menu.label": "Base-Aktionen",
-    "base.rename.menu": "Umbenennen"
+    "base.rename.menu": "Umbenennen",
+    "mobile.theme.light": "Design: hell",
+    "mobile.theme.dark": "Design: dunkel",
+    "mobile.theme.system": "Design: System",
+    "mobile.menu.label": "Menü",
+    "mobile.bar.label": "Navigation",
+    "mobile.menu.openFile": "Datei öffnen",
+    "mobile.menu.openFolder": "Ordner öffnen",
+    "mobile.menu.latexOn": "LaTeX: an",
+    "mobile.menu.latexOff": "LaTeX: aus",
+    "mobile.zoom.out": "Verkleinern",
+    "mobile.zoom.reset": "Zoom zurücksetzen ({$INTERPOLATION} %)",
+    "mobile.zoom.in": "Vergrößern"
   }
 }

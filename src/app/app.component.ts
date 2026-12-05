@@ -10,7 +10,13 @@ import {
 } from "@angular/core";
 import { HxActivityBar, HxAppShell, type HxActivityBarItem } from "@gravionlabs/helix-desktop";
 import { HxUpdateService } from "@gravionlabs/helix-desktop/tauri";
-import { HxButton, HxConfirmDialog, HxMessageService, HxToast } from "@gravionlabs/helix-ui";
+import {
+  HxButton,
+  HxConfirmDialog,
+  HxMessageService,
+  HxToast,
+  HxTooltip,
+} from "@gravionlabs/helix-ui";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import { STDIN_FILE_SUFFIX } from "./core/file/backend";
@@ -24,6 +30,10 @@ import { HighlightsService } from "./core/highlights/highlights.service";
 import { CloneService } from "./core/git/clone.service";
 import { GitService } from "./core/git/git.service";
 import { SettingsPageService } from "./core/settings/settings-page.service";
+import { detectPlatform } from "./core/appearance/appearance-core";
+import { isMobileLayout } from "./core/shell/mobile-layout";
+import { breadcrumb } from "./features/toolbar/breadcrumb";
+import { MobileBarComponent } from "./features/mobile-bar/mobile-bar.component";
 import { overlaysNote, clampPanelWidth } from "./core/panel/panel-width";
 import { TerminalPanelComponent } from "./features/terminal/terminal-panel.component";
 import { TerminalService } from "./core/terminal/terminal.service";
@@ -84,7 +94,9 @@ import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dial
 @Component({
   selector: "app-root",
   imports: [
+    MobileBarComponent,
     HxToast,
+    HxTooltip,
     HxConfirmDialog,
     PanelResizerComponent,
     TerminalPanelComponent,
@@ -189,6 +201,15 @@ export class AppComponent {
   });
 
   protected readonly windowWidth = this.events.windowWidth;
+
+  private readonly platform = detectPlatform(navigator.userAgent);
+
+  /** The phone layout (#122): bottom bar and menu instead of the toolbar. */
+  protected readonly mobile = computed(() => isMobileLayout(this.windowWidth(), this.platform));
+  /** The name of the open note, the only thing the top shows on a phone. */
+  protected readonly title = computed(
+    () => breadcrumb(this.doc.path(), this.workspace.vaultRoot()).at(-1)?.label ?? "",
+  );
 
   /** Width the sidebar takes right now. */
   protected readonly sidebarShown = computed(() =>

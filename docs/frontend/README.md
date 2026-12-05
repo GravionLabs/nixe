@@ -126,6 +126,10 @@ While a note is edited, the status bar shows its words and characters, or those 
 
 With a vault and an open note the status bar shows `n backlinks` (`BacklinksService.backlinks`); a click opens the Links tab of the right panel. The bar reads the lists itself (the panel only while it is mounted) and again whenever the index changes.
 
+## Phone layout
+
+On iOS and in a window narrower than 600 px (`MOBILE_BREAKPOINT`, `isMobileLayout` in `core/shell/mobile-layout.ts`) `app.component` drops the desktop toolbar. The top shows only the note title; `features/mobile-bar` is a bar at the bottom of the window with menu, back, forward, zoom out, zoom level (a tap resets it) and zoom in. The hamburger menu holds open file, open folder, LaTeX and theme, and closes on a tap outside and after an action. The bar sits above the home indicator (`env(safe-area-inset-bottom)`) and, as a row of the window, keeps the note from ending under it. The desktop layout is unchanged.
+
 ## Start page
 
 `StartComponent` (`features/start`) is the page of the empty tab, in the shell while there is only one empty tab and in the pane of every other empty tab. Without a vault it shows Open folder, Clone vault, Open file and the recent vaults; in a vault it shows the daily note, New note and Quick switcher, each with its current shortcut (`ShortcutService.display`), and the recently opened notes. The actions run commands of the `CommandRegistry`; the palette lists the other shortcuts.
