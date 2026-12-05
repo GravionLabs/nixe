@@ -991,7 +991,10 @@ describe("LinksComponent", () => {
   it("opens the menu of a collection by its button without showing the collection", async () => {
     const { el, view, settle } = await shown("dashboard");
     const open = vi.spyOn(view, "openCollection");
-    el.querySelector<HTMLButtonElement>('button[aria-label="Actions of Recipes"]')!.click();
+    const button = el.querySelector<HTMLButtonElement>('button[aria-label="Actions of Recipes"]')!;
+    // Reachable with Tab; Enter and Space activate a native button as a click.
+    expect(button.tabIndex).toBeGreaterThanOrEqual(0);
+    button.click();
     await settle();
     expect(menuLabels()).toEqual(expect.arrayContaining(["Rename", "Delete"]));
     expect(open).not.toHaveBeenCalled();

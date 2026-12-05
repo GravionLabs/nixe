@@ -443,7 +443,7 @@ in place, with the same keys. A name is refused, and nothing is created or renam
 holds `\ / : * ? " < > | # ^ [ ]` or a control character, starts or ends with a dot, or is taken by a
 folder (in any case) or file there; the reason shows below the input, which stays open.
 
-The menu of a collection opens with a right click, the menu key, Shift+F10 or the **…** button at the end of its row (shown on hover and while the row has the focus; the count stays beside it; a click on it does not show the collection):
+The menu of a collection opens with a right click, the menu key, Shift+F10 or the **…** button at the end of its row (shown on hover and while the row or the button has the focus; Tab reaches it and Enter or Space opens the menu; the count stays beside it; a click on it does not show the collection):
 
 ![The menu of a collection with its colors](../site/public/screenshots/links-collection-menu-light.png)
 
