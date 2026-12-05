@@ -8,6 +8,7 @@ import {
   filterLinks,
   linkItems,
   openRows,
+  rangeOf,
   sortLinks,
   tagRows,
   statusOf,
@@ -278,5 +279,18 @@ describe("dashboardOf", () => {
 
   it("is empty without links and collections", () => {
     expect(dashboardOf([], [])).toEqual({ recent: [], sections: [] });
+  });
+});
+
+describe("rangeOf", () => {
+  it("holds the links between two, both included, in the order shown", () => {
+    expect(rangeOf(LINKS, "b", "d")).toEqual(["b", "c", "d"]);
+    expect(rangeOf(LINKS, "c", "a")).toEqual(["a", "b", "c"]);
+    expect(rangeOf(LINKS, "b", "b")).toEqual(["b"]);
+  });
+
+  it("holds just the target when the start is not shown, and nothing for a target that is not", () => {
+    expect(rangeOf(LINKS, "x", "c")).toEqual(["c"]);
+    expect(rangeOf(LINKS, "a", "x")).toEqual([]);
   });
 });

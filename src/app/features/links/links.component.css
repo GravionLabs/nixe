@@ -336,3 +336,8 @@ footer {
   color: var(--h-message-error-color, inherit);
   font-size: var(--h-font-size-sm);
 }
+
+.selection-count {
+  color: var(--h-text-muted-color);
+  font-size: var(--h-font-size-sm);
+}

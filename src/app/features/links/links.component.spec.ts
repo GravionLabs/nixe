@@ -1341,5 +1341,122 @@ describe("LinksComponent", () => {
       press("Delete");
       expect(remove).not.toHaveBeenCalled();
     });
+
+    describe("several links", () => {
+      beforeEach(() => files.set("/vault/Links/Three.md", note("Three", "unread")));
+      const click = (target: Element, init: object = {}, layout = "cards") => {
+        const type = layout === "cards" ? "pointerdown" : "click";
+        target.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, ...init }));
+      };
+      const targets = (el: HTMLElement, layout: "cards" | "table") =>
+        layout === "cards"
+          ? [...el.querySelectorAll<HTMLElement>(".card")]
+          : [...el.querySelectorAll<HTMLElement>("td .note-link")].map(
+              (title) => title.closest("tr")!.children[1] as HTMLElement,
+            );
+      const marked = (el: HTMLElement, layout: "cards" | "table") =>
+        [...el.querySelectorAll(layout === "cards" ? ".card" : "td[aria-selected]")]
+          .map((e, i) => (e.getAttribute("aria-selected") === "true" ? i : -1))
+          .filter((i) => i >= 0);
+      const count = (el: HTMLElement) => el.querySelector(".selection-count")?.textContent?.trim();
+
+      it.each(["cards", "table"] as const)(
+        "adds and removes with Ctrl+click in the %s",
+        async (layout) => {
+          const { el, settle } = await all(layout);
+          const [one, two, three] = targets(el, layout);
+          click(one!, {}, layout);
+          click(three!, { ctrlKey: true }, layout);
+          await settle();
+          expect(marked(el, layout)).toEqual([0, 2]);
+          expect(count(el)).toBe("2 selected");
+          click(two!, { metaKey: true }, layout);
+          click(one!, { ctrlKey: true }, layout);
+          await settle();
+          expect(marked(el, layout)).toEqual([1, 2]);
+          click(three!, {}, layout);
+          await settle();
+          expect(marked(el, layout)).toEqual([2]);
+          expect(count(el)).toBeUndefined();
+        },
+      );
+
+      it.each(["cards", "table"] as const)(
+        "selects a range with Shift in the %s",
+        async (layout) => {
+          const { el, settle } = await all(layout);
+          const items = targets(el, layout);
+          click(items[0]!, {}, layout);
+          click(items[2]!, { shiftKey: true }, layout);
+          await settle();
+          expect(marked(el, layout)).toEqual([0, 1, 2]);
+          press("ArrowLeft", document.body, { shiftKey: true });
+          await settle();
+          expect(marked(el, layout)).toEqual([0, 1]);
+        },
+      );
+
+      it("selects all with Ctrl+A and goes back to one with Escape", async () => {
+        const { el, settle } = await all("cards");
+        press("ArrowRight");
+        press("ArrowRight");
+        await settle();
+        const event = press("a", document.body, { ctrlKey: true });
+        await settle();
+        expect(event.defaultPrevented).toBe(true);
+        expect(marked(el, "cards").length).toBe(el.querySelectorAll(".card").length);
+        press("Escape");
+        await settle();
+        expect(marked(el, "cards")).toEqual([1]);
+      });
+
+      it("keeps a Ctrl+click on a title opening the page", async () => {
+        const { el, settle } = await all("cards");
+        click(el.querySelector(".card")!, {});
+        el.querySelectorAll<HTMLElement>(".card")[1]!
+          .querySelector(".card-title")!
+          .dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, ctrlKey: true }));
+        el.querySelectorAll<HTMLElement>(".card")[1]!
+          .querySelector<HTMLElement>(".card-title")!
+          .dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+        await settle();
+        expect(openUrl).toHaveBeenCalled();
+        expect(marked(el, "cards")).toEqual([0]);
+      });
+
+      it("acts on the link selected last and does not delete several", async () => {
+        const { el, settle } = await all("cards");
+        const items = targets(el, "cards");
+        click(items[0]!);
+        click(items[1]!, { ctrlKey: true });
+        await settle();
+        press("Delete");
+        expect(remove).not.toHaveBeenCalled();
+        const last = items[1]!.querySelector(".card-title-text")!.textContent!.trim();
+        press("F2");
+        await settle();
+        expect(el.querySelector<HTMLInputElement>("input.title-input")?.value).toBe(last);
+      });
+
+      it("drops the links a filter hides", async () => {
+        const { el, view, settle, titles } = await all("cards");
+        press("a", document.body, { ctrlKey: true });
+        await settle();
+        view.search.set(titles()[0]!);
+        await settle();
+        expect(el.querySelector(".selection-count")).toBeNull();
+        view.search.set("");
+        await settle();
+        expect(marked(el, "cards").length).toBe(1);
+      });
+
+      it("ignores the keys while an input has the focus", async () => {
+        const { el, searchField, settle } = await all("cards");
+        const event = press("a", searchField, { ctrlKey: true });
+        await settle();
+        expect(event.defaultPrevented).toBe(false);
+        expect(marked(el, "cards")).toEqual([]);
+      });
+    });
   });
 });

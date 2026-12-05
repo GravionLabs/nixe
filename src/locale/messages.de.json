@@ -301,6 +301,9 @@
     "settings.shortcuts.links.title": "Links-Ansicht (feste Tasten)",
     "settings.shortcuts.links.paste": "Kopierte URL als Link speichern",
     "settings.shortcuts.links.select": "Karte oder Zeile auswählen",
+    "settings.shortcuts.links.selectMore": "Karte oder Zeile hinzufügen oder entfernen, Bereich auswählen",
+    "settings.shortcuts.links.selectAll": "Alle angezeigten Links auswählen",
+    "settings.shortcuts.links.selectOne": "Zurück zu einem ausgewählten Link",
     "settings.shortcuts.links.open": "Ausgewählten Link öffnen",
     "settings.shortcuts.links.delete": "Ausgewählten Link löschen",
     "settings.shortcuts.links.rename": "Titel des ausgewählten Links bearbeiten",
@@ -1137,6 +1140,7 @@
     "mobile.zoom.out": "Verkleinern",
     "mobile.zoom.reset": "Zoom zurücksetzen ({$INTERPOLATION} %)",
     "mobile.zoom.in": "Vergrößern",
+    "links.selection.count": "{$INTERPOLATION} ausgewählt",
     "links.paste.hint": "oder eine URL einfügen mit",
     "links.paste.empty": "Oder eine URL einfügen mit"
   }
