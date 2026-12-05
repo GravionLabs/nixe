@@ -103,13 +103,180 @@ pub fn convert_photo(bytes: &[u8], heic: &dyn HeicDecoder) -> Result<Converted, 
     } else {
         image
     };
-    // JPEG has no alpha channel.
+    Ok(Converted::Jpeg(encode_jpeg(&image)?))
+}
+
+/// JPEG has no alpha channel, so the image is flattened to RGB first.
+fn encode_jpeg(image: &DynamicImage) -> Result<Vec<u8>, PhotoError> {
     let rgb = DynamicImage::ImageRgb8(image.to_rgb8());
     let mut out = Vec::new();
     JpegEncoder::new_with_quality(&mut out, QUALITY)
         .encode_image(&rgb)
         .map_err(|e| PhotoError::Encode(e.to_string()))?;
-    Ok(Converted::Jpeg(out))
+    Ok(out)
+}
+
+/// Resolution of a converted scan page.
+pub const SCAN_DPI: f64 = 150.0;
+
+/// What [`convert_scanned_pdf`] made of a PDF.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ScanConverted {
+    /// The PDF has a text layer; the caller keeps the file.
+    Unchanged,
+    /// One JPEG per page, in page order, with its file name.
+    Pages(Vec<ScanPage>),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct ScanPage {
+    /// `<name> – Seite 01.jpg`
+    pub file_name: String,
+    pub jpeg: Vec<u8>,
+}
+
+/// The word in a page name: `Seite` for German (`de`, `de-CH`, …), `Page` for any other language
+/// and for none.
+pub fn page_word(language: Option<&str>) -> &'static str {
+    let german = language.is_some_and(|l| {
+        let primary = l.split(['-', '_']).next().unwrap_or("");
+        primary.eq_ignore_ascii_case("de")
+    });
+    if german {
+        "Seite"
+    } else {
+        "Page"
+    }
+}
+
+fn pdf_err(why: impl std::fmt::Display) -> PhotoError {
+    PhotoError::Unsupported(format!("PDF: {why}"))
+}
+
+/// Converts a scanned PDF (pages that hold only images) to one JPEG per page at about
+/// [`SCAN_DPI`], named `<stem> – <Seite|Page> NN.jpg`. A PDF with a text layer is
+/// [`ScanConverted::Unchanged`]; an unreadable or encrypted one is an error.
+pub fn convert_scanned_pdf(
+    bytes: &[u8],
+    stem: &str,
+    language: Option<&str>,
+) -> Result<ScanConverted, PhotoError> {
+    let doc = lopdf::Document::load_mem(bytes).map_err(pdf_err)?;
+    if doc.is_encrypted() {
+        return Err(pdf_err("encrypted"));
+    }
+    let pages = doc.get_pages();
+    if pages.is_empty() {
+        return Err(pdf_err("no pages"));
+    }
+    let word = page_word(language);
+    let mut out = Vec::new();
+    for (number, id) in &pages {
+        if has_text(&doc, *id)? {
+            return Ok(ScanConverted::Unchanged);
+        }
+        let image = page_image(&doc, *id)?;
+        out.push(ScanPage {
+            file_name: format!("{stem} – {word} {number:02}.jpg"),
+            jpeg: encode_jpeg(&image)?,
+        });
+    }
+    Ok(ScanConverted::Pages(out))
+}
+
+/// Whether the page content shows text (a text-showing operator).
+fn has_text(doc: &lopdf::Document, page: lopdf::ObjectId) -> Result<bool, PhotoError> {
+    let content = doc.get_and_decode_page_content(page).map_err(pdf_err)?;
+    Ok(content
+        .operations
+        .iter()
+        .any(|op| matches!(op.operator.as_str(), "Tj" | "TJ" | "'" | "\"")))
+}
+
+/// The image of a scanned page: its largest image, scaled down to [`SCAN_DPI`] of the page size.
+fn page_image(doc: &lopdf::Document, page: lopdf::ObjectId) -> Result<DynamicImage, PhotoError> {
+    let images = doc.get_page_images(page).map_err(pdf_err)?;
+    let best = images
+        .iter()
+        .max_by_key(|i| i.width.saturating_mul(i.height))
+        .ok_or_else(|| pdf_err("page without an image"))?;
+    let stream = doc
+        .get_object(best.id)
+        .and_then(|o| o.as_stream())
+        .map_err(pdf_err)?;
+    let filters = best.filters.clone().unwrap_or_default();
+    let mut image = if filters.last().is_some_and(|f| f == "DCTDecode") && filters.len() == 1 {
+        image::load_from_memory_with_format(&stream.content, image::ImageFormat::Jpeg)
+            .map_err(pdf_err)?
+    } else {
+        raw_image(stream, best)?
+    };
+    let page_dict = doc.get_dictionary(page).map_err(pdf_err)?;
+    if let Ok(rotate) = page_dict.get(b"Rotate").and_then(|r| r.as_i64()) {
+        image = match rotate.rem_euclid(360) {
+            90 => image.rotate90(),
+            180 => image.rotate180(),
+            270 => image.rotate270(),
+            _ => image,
+        };
+    }
+    if let Some((w, h)) = media_box(page_dict) {
+        let (w, h) = if matches!(
+            page_dict.get(b"Rotate").and_then(|r| r.as_i64()),
+            Ok(90 | 270)
+        ) {
+            (h, w)
+        } else {
+            (w, h)
+        };
+        let target_w = (w / 72.0 * SCAN_DPI).round().max(1.0) as u32;
+        let target_h = (h / 72.0 * SCAN_DPI).round().max(1.0) as u32;
+        if image.width() > target_w || image.height() > target_h {
+            image = image.resize(target_w, target_h, FilterType::Lanczos3);
+        }
+    }
+    Ok(image)
+}
+
+/// Width and height of the page in points.
+fn media_box(page: &lopdf::Dictionary) -> Option<(f64, f64)> {
+    let numbers: Vec<f64> = page
+        .get(b"MediaBox")
+        .ok()?
+        .as_array()
+        .ok()?
+        .iter()
+        .filter_map(|n| n.as_float().ok().map(f64::from))
+        .collect();
+    let [x0, y0, x1, y1] = numbers[..] else {
+        return None;
+    };
+    let (w, h) = ((x1 - x0).abs(), (y1 - y0).abs());
+    (w > 0.0 && h > 0.0).then_some((w, h))
+}
+
+/// An image stream without a JPEG: 8-bit gray or RGB samples (after the Flate filter).
+fn raw_image(
+    stream: &lopdf::Stream,
+    info: &lopdf::xobject::PdfImage,
+) -> Result<DynamicImage, PhotoError> {
+    if info.bits_per_component.unwrap_or(8) != 8 {
+        return Err(pdf_err("only 8-bit images are supported"));
+    }
+    let data = stream.decompressed_content().map_err(pdf_err)?;
+    let (w, h) = (
+        u32::try_from(info.width).map_err(pdf_err)?,
+        u32::try_from(info.height).map_err(pdf_err)?,
+    );
+    match info.color_space.as_deref() {
+        Some("DeviceGray") => image::GrayImage::from_raw(w, h, data)
+            .map(DynamicImage::ImageLuma8)
+            .ok_or_else(|| pdf_err("image data too short")),
+        Some("DeviceRGB") => image::RgbImage::from_raw(w, h, data)
+            .map(DynamicImage::ImageRgb8)
+            .ok_or_else(|| pdf_err("image data too short")),
+        other => Err(pdf_err(format!("unsupported color space {other:?}"))),
+    }
 }
 
 #[cfg(test)]
@@ -260,5 +427,146 @@ mod tests {
         assert!(is_heic(&heic_bytes()));
         assert!(!is_heic(&jpeg(&pattern(8, 8), 80)));
         assert!(!is_heic(b"short"));
+    }
+
+    use lopdf::{dictionary, Document, Object, Stream};
+
+    /// A PDF with one page per image (`w`×`h` points, `Rotate` as given); `text` adds a text
+    /// layer, `flate` stores raw RGB instead of a JPEG.
+    fn pdf(images: &[RgbImage], (w, h): (i64, i64), text: bool, flate: bool) -> Vec<u8> {
+        let mut doc = Document::with_version("1.5");
+        let pages_id = doc.new_object_id();
+        let mut kids = Vec::new();
+        for img in images {
+            let (iw, ih) = (img.width() as i64, img.height() as i64);
+            let stream = if flate {
+                let mut s = Stream::new(
+                    dictionary! {"Type"=>"XObject","Subtype"=>"Image","Width"=>iw,"Height"=>ih,
+                    "ColorSpace"=>"DeviceRGB","BitsPerComponent"=>8},
+                    img.as_raw().clone(),
+                );
+                s.compress().unwrap();
+                s
+            } else {
+                Stream::new(
+                    dictionary! {"Type"=>"XObject","Subtype"=>"Image","Width"=>iw,"Height"=>ih,
+                    "ColorSpace"=>"DeviceRGB","BitsPerComponent"=>8,"Filter"=>"DCTDecode"},
+                    jpeg(img, 90),
+                )
+            };
+            let image_id = doc.add_object(stream);
+            let mut ops = format!("q {w} 0 0 {h} 0 0 cm /Im0 Do Q");
+            if text {
+                ops.push_str(" BT /F1 12 Tf (hello) Tj ET");
+            }
+            let content_id = doc.add_object(Stream::new(dictionary! {}, ops.into_bytes()));
+            let page_id = doc.add_object(dictionary! {
+                "Type"=>"Page","Parent"=>pages_id,"Contents"=>content_id,
+                "MediaBox"=>vec![0.into(),0.into(),w.into(),h.into()],
+                "Resources"=>dictionary!{"XObject"=>dictionary!{"Im0"=>image_id}},
+            });
+            kids.push(Object::Reference(page_id));
+        }
+        let count = kids.len() as i64;
+        doc.objects.insert(
+            pages_id,
+            dictionary! {"Type"=>"Pages","Kids"=>kids,"Count"=>count}.into(),
+        );
+        let catalog = doc.add_object(dictionary! {"Type"=>"Catalog","Pages"=>pages_id});
+        doc.trailer.set("Root", catalog);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    fn pages(out: ScanConverted) -> Vec<ScanPage> {
+        match out {
+            ScanConverted::Pages(p) => p,
+            ScanConverted::Unchanged => panic!("expected pages"),
+        }
+    }
+
+    #[test]
+    fn scan_becomes_one_jpeg_per_page_at_150_dpi() {
+        // A4 in points; the scan has 300 dpi (2480 × 3508).
+        let bytes = pdf(
+            &[pattern(2480, 3508), pattern(2480, 3508)],
+            (595, 842),
+            false,
+            false,
+        );
+        let out = pages(convert_scanned_pdf(&bytes, "Brief", Some("de")).unwrap());
+        let names: Vec<_> = out.iter().map(|p| p.file_name.as_str()).collect();
+        assert_eq!(names, ["Brief – Seite 01.jpg", "Brief – Seite 02.jpg"]);
+        let (w, h) = decode(&out[0].jpeg).dimensions();
+        assert!(
+            (w as i64 - 1240).abs() <= 2 && (h as i64 - 1754).abs() <= 2,
+            "{w}x{h}"
+        );
+    }
+
+    #[test]
+    fn raw_flate_image_is_converted() {
+        let bytes = pdf(&[pattern(300, 400)], (595, 842), false, true);
+        let out = pages(convert_scanned_pdf(&bytes, "Raw", None).unwrap());
+        assert_eq!(out[0].file_name, "Raw – Page 01.jpg");
+        assert_eq!(decode(&out[0].jpeg).dimensions(), (300, 400));
+    }
+
+    #[test]
+    fn page_word_follows_the_language() {
+        assert_eq!(page_word(Some("de")), "Seite");
+        assert_eq!(page_word(Some("de-CH")), "Seite");
+        assert_eq!(page_word(Some("en")), "Page");
+        assert_eq!(page_word(Some("fr")), "Page");
+        assert_eq!(page_word(None), "Page");
+    }
+
+    #[test]
+    fn unset_language_names_pages_page() {
+        let bytes = pdf(&[pattern(100, 100)], (100, 100), false, false);
+        let out = pages(convert_scanned_pdf(&bytes, "A", None).unwrap());
+        assert_eq!(out[0].file_name, "A – Page 01.jpg");
+    }
+
+    #[test]
+    fn pdf_with_a_text_layer_is_unchanged() {
+        let bytes = pdf(&[pattern(100, 100)], (100, 100), true, false);
+        assert_eq!(
+            convert_scanned_pdf(&bytes, "T", Some("en")).unwrap(),
+            ScanConverted::Unchanged
+        );
+    }
+
+    #[test]
+    fn unreadable_pdf_is_an_error() {
+        assert!(matches!(
+            convert_scanned_pdf(b"%PDF-1.4 garbage", "X", None),
+            Err(PhotoError::Unsupported(_))
+        ));
+    }
+
+    #[test]
+    fn encrypted_pdf_is_an_error() {
+        let mut doc = Document::load_mem(&pdf(&[pattern(50, 50)], (50, 50), false, false)).unwrap();
+        let encrypt = doc.add_object(dictionary! {
+            "Filter"=>"Standard","V"=>1,"R"=>2,"Length"=>40,
+            "O"=>Object::string_literal(vec![0u8; 32]),"U"=>Object::string_literal(vec![0u8; 32]),
+            "P"=>-4,
+        });
+        doc.trailer.set("Encrypt", encrypt);
+        doc.trailer.set(
+            "ID",
+            vec![
+                Object::string_literal(vec![1u8; 16]),
+                Object::string_literal(vec![1u8; 16]),
+            ],
+        );
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        assert!(matches!(
+            convert_scanned_pdf(&bytes, "E", None),
+            Err(PhotoError::Unsupported(_))
+        ));
     }
 }

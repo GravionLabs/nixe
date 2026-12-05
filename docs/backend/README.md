@@ -92,3 +92,14 @@ comes back as `Converted::Unchanged`; the caller keeps the file. HEIC is always 
 the core bundles no HEIC codec: the decoder of the operating system sits behind the
 `HeicDecoder` trait. Without one (`NoHeicDecoder`) a HEIC photo gives
 `PhotoError::HeicUnavailable` and the file stays as it is. No write path calls the module yet.
+
+### Scanned PDFs
+
+`photo::convert_scanned_pdf(bytes, stem, language)` (#948) turns a PDF that holds only images
+into one JPEG per page: the largest image of each page, scaled down to about 150 dpi of the page
+size (never up), named `<stem> – Seite 01.jpg`. The page word is `Seite` for a `de` vault and
+`Page` for every other or unset `language` of `.nixe/config.json` (`page_word`). A PDF whose page
+content shows text comes back as `ScanConverted::Unchanged`; an encrypted or unreadable PDF, or an
+image the core cannot read (JPEG, 8-bit gray or RGB only), is a `PhotoError` and the file stays as
+it is. The PDF is read with `lopdf`; nothing is rendered and there is no OCR. No write path calls
+it yet.
