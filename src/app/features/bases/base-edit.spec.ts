@@ -583,3 +583,93 @@ function baseViewNames(result: ReturnType<typeof editBase>): (string | undefined
   const views = (parse(result.text) as { views: { name?: string }[] }).views;
   return views.map((v) => v.name);
 }
+
+describe("editBase: hiding and moving columns (#1029)", () => {
+  const flow = [
+    "# books",
+    "views:",
+    "  - type: table",
+    "    name: All # first",
+    "    order: [file.name, 'rating', status]",
+    "    limit: 5",
+    "",
+  ].join("\n");
+  const block = [
+    "views:",
+    "  - type: table",
+    "    order:",
+    "      - file.name",
+    '      - "rating"',
+    "      - status",
+    "    limit: 5",
+    "",
+  ].join("\n");
+  const hide = (text: string, index: number, view = 0) =>
+    editBase(text, { kind: "hideColumn", view, index });
+  const move = (text: string, from: number, to: number, view = 0) =>
+    editBase(text, { kind: "moveColumn", view, from, to });
+
+  it("hides a column of a flow list and changes only that line", () => {
+    expect(hide(flow, 1)).toEqual({
+      text: flow.replace("[file.name, 'rating', status]", "[file.name, status]"),
+    });
+  });
+
+  it("moves a column of a flow list and keeps its quoting", () => {
+    expect(move(flow, 1, 2)).toEqual({
+      text: flow.replace("[file.name, 'rating', status]", "[file.name, status, 'rating']"),
+    });
+    expect(move(flow, 2, 0)).toEqual({
+      text: flow.replace("[file.name, 'rating', status]", "[status, file.name, 'rating']"),
+    });
+  });
+
+  it("hides and moves in a block list", () => {
+    expect(hide(block, 1)).toEqual({ text: block.replace('      - "rating"\n', "") });
+    expect(move(block, 0, 1)).toEqual({
+      text: block.replace(
+        '      - file.name\n      - "rating"\n',
+        '      - "rating"\n      - file.name\n',
+      ),
+    });
+  });
+
+  it("holds exactly that change when parsed again", () => {
+    const result = move(flow, 0, 2) as { text: string };
+    expect(parse(result.text).views[0]).toEqual({
+      type: "table",
+      name: "All",
+      order: ["rating", "status", "file.name"],
+      limit: 5,
+    });
+  });
+
+  it("keeps the line ends of a CRLF file", () => {
+    const crlf = block.replaceAll("\n", "\r\n");
+    expect(hide(crlf, 2)).toEqual({ text: crlf.replace("      - status\r\n", "") });
+  });
+
+  it("works on the view that is named", () => {
+    const two = `${flow}  - type: table\n    order: [a, b]\n`;
+    expect(move(two, 0, 1, 1)).toEqual({ text: two.replace("[a, b]", "[b, a]") });
+  });
+
+  it("does not hide the last column", () => {
+    expect(hide("views:\n  - type: table\n    order: [file.name]\n", 0)).toEqual({
+      refused: "unsupported",
+    });
+  });
+
+  it("refuses an index out of range, a view without order and a comment inside the list", () => {
+    expect(hide(flow, 3)).toEqual({ refused: "unsupported" });
+    expect(move(flow, 0, 3)).toEqual({ refused: "unsupported" });
+    expect(hide("views:\n  - type: table\n", 0)).toEqual({ refused: "unsupported" });
+    expect(hide("views:\n  - type: table\n    order: [a, # no\n      b]\n", 0)).toEqual({
+      refused: "unsupported",
+    });
+    expect(hide(block.replace("      - status", "      # no\n      - status"), 0)).toEqual({
+      refused: "unsupported",
+    });
+    expect(hide("a: [", 0)).toEqual({ refused: "invalid" });
+  });
+});

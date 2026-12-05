@@ -361,7 +361,7 @@
       </div>
     </div>
   } @else {
-    <div class="table">
+    <div class="table" (contextmenu)="headerContextMenu($event, sortMenu)">
       <hx-data-table
         [value]="rows()"
         [columns]="columns()"

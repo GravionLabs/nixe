@@ -223,9 +223,10 @@ export const BASE_BLOCK = new InjectionToken<BaseBlock>("BASE_BLOCK");
   styleUrl: "./base.component.css",
   host: {
     "[class.embedded]": "!!block",
+    "[class.column-dragging]": "dragFrom() !== null",
     "(keydown.f2)": "beginRename()",
     // Shift on the click of a header adds a sort entry.
-    "(pointerdown)": "rememberShift($event)",
+    "(pointerdown)": "rememberShift($event); columnPress($event)",
     "(keydown)": "rememberShift($event)",
   },
 })
@@ -246,6 +247,7 @@ export class BaseComponent {
   private readonly tabs = inject(TabsService);
   private readonly workspace = inject(WorkspaceService);
   private readonly ops = inject(VaultOpsService);
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>("nameInput");
   private readonly noteInput = viewChild<ElementRef<HTMLInputElement>>("noteInput");
 
@@ -407,13 +409,15 @@ export class BaseComponent {
     const source = this.source;
     if (!source || path === null) return false;
     const what: Written =
-      edit.kind === "addColumn"
-        ? "column"
-        : edit.kind === "setSort"
-          ? "sort"
-          : edit.kind === "setFilters"
-            ? "filter"
-            : "view";
+      edit.kind === "hideColumn" || edit.kind === "moveColumn"
+        ? "order"
+        : edit.kind === "addColumn"
+          ? "column"
+          : edit.kind === "setSort"
+            ? "sort"
+            : edit.kind === "setFilters"
+              ? "filter"
+              : "view";
     this.columnFailure.set(null);
     const typed = source.path() === path ? source.text() : null;
     if (typed !== null) {
@@ -454,21 +458,25 @@ export class BaseComponent {
 
   private refused(reason: BaseEditRefusal, what: Written): false {
     this.columnFailure.set(
-      what === "view"
+      what === "order"
         ? reason === "invalid"
-          ? $localize`:@@base.view.invalid:The YAML of this base is not valid, so the view was not changed. Fix it with Edit base.`
-          : $localize`:@@base.view.unsupported:This base is written in a form that cannot be changed here safely, so the view was not changed. Change it with Edit base.`
-        : what === "filter"
+          ? $localize`:@@base.order.invalid:The YAML of this base is not valid, so the columns were not changed. Fix it with Edit base.`
+          : $localize`:@@base.order.unsupported:This base is written in a form that cannot be changed here safely, so the columns were not changed. Change them with Edit base.`
+        : what === "view"
           ? reason === "invalid"
-            ? $localize`:@@base.filter.invalid:The YAML of this base is not valid, so the filter was not saved. Fix it with Edit base.`
-            : $localize`:@@base.filter.unsupported:This base is written in a form that cannot be changed here safely, so the filter was not saved. Change it with Edit base.`
-          : what === "column"
+            ? $localize`:@@base.view.invalid:The YAML of this base is not valid, so the view was not changed. Fix it with Edit base.`
+            : $localize`:@@base.view.unsupported:This base is written in a form that cannot be changed here safely, so the view was not changed. Change it with Edit base.`
+          : what === "filter"
             ? reason === "invalid"
-              ? $localize`:@@base.column.invalid:The YAML of this base is not valid, so the column was not added. Fix it with Edit base.`
-              : $localize`:@@base.column.unsupported:This base is written in a form that cannot be changed here safely, so the column was not added. Add it with Edit base.`
-            : reason === "invalid"
-              ? $localize`:@@base.sort.invalid:The YAML of this base is not valid, so the sort was not saved. Fix it with Edit base.`
-              : $localize`:@@base.sort.unsupported:This base is written in a form that cannot be changed here safely, so the sort was not saved. Change it with Edit base.`,
+              ? $localize`:@@base.filter.invalid:The YAML of this base is not valid, so the filter was not saved. Fix it with Edit base.`
+              : $localize`:@@base.filter.unsupported:This base is written in a form that cannot be changed here safely, so the filter was not saved. Change it with Edit base.`
+            : what === "column"
+              ? reason === "invalid"
+                ? $localize`:@@base.column.invalid:The YAML of this base is not valid, so the column was not added. Fix it with Edit base.`
+                : $localize`:@@base.column.unsupported:This base is written in a form that cannot be changed here safely, so the column was not added. Add it with Edit base.`
+              : reason === "invalid"
+                ? $localize`:@@base.sort.invalid:The YAML of this base is not valid, so the sort was not saved. Fix it with Edit base.`
+                : $localize`:@@base.sort.unsupported:This base is written in a form that cannot be changed here safely, so the sort was not saved. Change it with Edit base.`,
     );
     return false;
   }
@@ -533,6 +541,29 @@ export class BaseComponent {
   /** The entries of the header menu of `menuField`. */
   protected readonly sortMenuItems = computed<HxMenuItem[]>(() => {
     const field = this.menuField();
+    const index = this.columns().findIndex((c) => c.field === field);
+    const count = this.columns().length;
+    const arrange: HxMenuItem[] = this.canArrange()
+      ? [
+          { separator: true },
+          {
+            label: $localize`:@@base.column.moveLeft:Move left`,
+            disabled: index < 1,
+            command: () => this.moveColumn(index, index - 1),
+          },
+          {
+            label: $localize`:@@base.column.moveRight:Move right`,
+            disabled: index < 0 || index >= count - 1,
+            command: () => this.moveColumn(index, index + 1),
+          },
+          {
+            label: $localize`:@@base.column.hide:Hide column`,
+            // The last column cannot be hidden.
+            disabled: count < 2,
+            command: () => this.hideColumn(index),
+          },
+        ]
+      : [];
     return [
       {
         label: $localize`:@@base.sort.ascending:Sort ascending`,
@@ -546,8 +577,107 @@ export class BaseComponent {
         label: $localize`:@@base.sort.remove:Remove sort`,
         command: () => this.sortColumn(field, null),
       },
+      ...arrange,
     ];
   });
+
+  /** Columns are hidden and moved where they are added: in the tab of a `.base` file, not in cards. */
+  protected readonly canArrange = this.canAddColumn;
+
+  /** Takes the column at `index` out of the `order` of the shown view. */
+  protected hideColumn(index: number): void {
+    if (!this.canArrange() || index < 0 || this.columns().length < 2) return;
+    void this.applyEdit({ kind: "hideColumn", view: this.active() ?? 0, index });
+  }
+
+  /** Moves the column at `from` to `to` in the `order` of the shown view. */
+  protected moveColumn(from: number, to: number): void {
+    const last = this.columns().length - 1;
+    if (!this.canArrange() || from === to || [from, to].some((i) => i < 0 || i > last)) return;
+    void this.applyEdit({ kind: "moveColumn", view: this.active() ?? 0, from, to });
+  }
+
+  /** The column header the pointer is over while a header is dragged; null when none. */
+  protected readonly dragOver = signal<number | null>(null);
+  protected readonly dragFrom = signal<number | null>(null);
+  private stopColumnDrag: (() => void) | null = null;
+
+  /**
+   * A press on a column header becomes a drag once the pointer moves: pointer events, as the drag of
+   * a link (HTML5 drag and drop does not work on Windows while the window takes dropped files). The
+   * release over another header moves the column there; Escape ends the drag.
+   */
+  protected columnPress(event: PointerEvent): void {
+    const host: HTMLElement = this.element.nativeElement;
+    if (!this.canArrange() || event.button !== 0 || event.pointerType === "touch") return;
+    const target = event.target;
+    if (!(target instanceof Element) || target.closest("button, a, input")) return;
+    const headers = [...host.querySelectorAll<HTMLElement>("thead th")];
+    const from = headers.findIndex((th) => th.contains(target));
+    if (from < 0 || headers.length < 2) return;
+    this.cancelColumnDrag();
+    const listeners = new AbortController();
+    const { signal: until } = listeners;
+    const overAt = (x: number, y: number): number | null => {
+      const th = document.elementFromPoint(x, y)?.closest("th");
+      const at = th ? headers.indexOf(th) : -1;
+      return at < 0 ? null : at;
+    };
+    const move = (e: PointerEvent): void => {
+      const far = Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) >= 5;
+      if (this.dragFrom() === null && !far) return;
+      e.preventDefault();
+      window.getSelection()?.removeAllRanges();
+      this.dragFrom.set(from);
+      this.dragOver.set(overAt(e.clientX, e.clientY));
+    };
+    const up = (e: PointerEvent): void => {
+      const dragged = this.dragFrom() !== null;
+      const to = dragged ? overAt(e.clientX, e.clientY) : null;
+      this.cancelColumnDrag();
+      if (!dragged) return;
+      // The release is no click: it must not sort the column it started on.
+      const swallow = (c: Event): void => {
+        c.preventDefault();
+        c.stopPropagation();
+      };
+      window.addEventListener("click", swallow, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener("click", swallow, { capture: true }));
+      if (to !== null) this.moveColumn(from, to);
+    };
+    window.addEventListener("pointermove", move, { signal: until });
+    window.addEventListener("pointerup", up, { signal: until });
+    window.addEventListener("pointercancel", () => this.cancelColumnDrag(), { signal: until });
+    window.addEventListener(
+      "keydown",
+      (e) => {
+        if (e.key === "Escape") this.cancelColumnDrag();
+      },
+      { signal: until },
+    );
+    this.stopColumnDrag = () => listeners.abort();
+  }
+
+  protected cancelColumnDrag(): void {
+    this.stopColumnDrag?.();
+    this.stopColumnDrag = null;
+    this.dragFrom.set(null);
+    this.dragOver.set(null);
+  }
+
+  /** The right click (or the menu key) on a header opens its menu. */
+  protected headerContextMenu(event: MouseEvent, menu: HxMenu): void {
+    const host: HTMLElement = this.element.nativeElement;
+    const target = event.target;
+    if (!(target instanceof Element) || !target.closest("thead th")) return;
+    const headers = [...host.querySelectorAll<HTMLElement>("thead th")];
+    const at = headers.findIndex((th) => th.contains(target));
+    const field = this.columns()[at]?.field;
+    if (!field) return;
+    event.preventDefault();
+    this.menuField.set(field);
+    menu.showAt({ x: event.clientX, y: event.clientY }, host);
+  }
 
   protected openSortMenu(event: Event, field: string, menu: HxMenu): void {
     this.menuField.set(field);
@@ -1352,9 +1482,11 @@ function formulaBracketed(value: string): string {
 }
 
 /** What a write of the tab changes in the base. */
-type Written = "column" | "sort" | "filter" | "view";
+type Written = "column" | "order" | "sort" | "filter" | "view";
 
 function notWritten(reason: string, what: Written): string {
+  if (what === "order")
+    return $localize`:@@base.order.failed:The columns were not changed: ${reason}:reason:`;
   if (what === "view")
     return $localize`:@@base.view.failed:The view was not changed: ${reason}:reason:`;
   if (what === "filter")
@@ -1365,6 +1497,8 @@ function notWritten(reason: string, what: Written): string {
 }
 
 function changedOnDisk(what: Written): string {
+  if (what === "order")
+    return $localize`:@@base.order.changedOnDisk:This base changed on disk, so the columns were not changed. The view shows the new version; change the columns again.`;
   if (what === "view")
     return $localize`:@@base.view.changedOnDisk:This base changed on disk, so the view was not changed. The view shows the new version; change it again.`;
   if (what === "filter")

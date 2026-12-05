@@ -251,3 +251,9 @@ header {
 .filter-count {
   color: var(--h-text-muted-color);
 }
+
+/* A header is dragged to another place (#1029). */
+:host(.column-dragging) {
+  cursor: grabbing;
+  user-select: none;
+}
