@@ -5,6 +5,12 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.24.2] — 2026-12-05
+
+### Bug Fixes
+- **terminal**: Tabs and actions of the terminal panel are told apart (#988) (#990)
+
+
 ## [1.24.1] — 2026-12-05
 
 ### Bug Fixes
@@ -21,6 +27,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - A copied URL cannot be pasted into the Links view and the list has no keyboard actions (#975) (#987)
+- Update CHANGELOG.md for v1.24.1 [skip ci]
 
 
 ## [1.24.0] — 2026-12-05
