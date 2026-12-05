@@ -561,7 +561,7 @@
     "composer.empty": "No matching note",
     "composer.cancel": "Cancel",
     "composer.choose": "Choose",
-    "conflict.bar.isCopy": "This is your version from the sync conflict.",
+    "conflict.bar.isCopy": "This is your version from the sync conflict. {$START_LINK}{$INTERPOLATION}{$CLOSE_LINK}",
     "conflict.bar.twoDevices": "This note changed on two devices. Your version is saved as {$START_LINK}{$INTERPOLATION}{$CLOSE_LINK}",
     "conflict.bar.merge": "Merge",
     "conflict.bar.keepThis": "Keep this one",

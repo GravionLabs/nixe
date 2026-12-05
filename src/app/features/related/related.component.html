@@ -18,7 +18,7 @@
         <ng-container i18n="Heading of the notes related to this note@@related.heading"
           >Related notes</ng-container
         >
-        <span class="count">{{ related.notes().length }}</span>
+        &ngsp;<span class="count">{{ related.notes().length }}</span>
       </h2>
       @if (related.notes().length === 0) {
         <p class="status" i18n="Shown when no note is related@@related.none">No related notes</p>

@@ -18,7 +18,7 @@
         <ng-container i18n="Heading of the notes that link to this note@@backlinks.heading"
           >Backlinks</ng-container
         >
-        <span class="count">{{ links.backlinks().length }}</span>
+        &ngsp;<span class="count">{{ links.backlinks().length }}</span>
       </h2>
       @if (links.backlinks().length === 0) {
         <p class="status" i18n="Shown when no note links here@@backlinks.none">No backlinks</p>
@@ -55,7 +55,7 @@
         <ng-container i18n="Heading of the links going out of this note@@backlinks.outgoing.heading"
           >Outgoing links</ng-container
         >
-        <span class="count">{{ links.outgoing().length }}</span>
+        &ngsp;<span class="count">{{ links.outgoing().length }}</span>
       </h2>
       @if (links.outgoing().length === 0) {
         <p class="status" i18n="Shown when the note has no links@@backlinks.outgoing.none">
@@ -117,7 +117,7 @@
             >Unlinked mentions</ng-container
           >
           @if (unlinkedOpen() && links.unlinkedState() === "ready") {
-            <span class="count">{{ links.unlinked().length }}</span>
+            &ngsp;<span class="count">{{ links.unlinked().length }}</span>
           }
         </button>
       </h2>

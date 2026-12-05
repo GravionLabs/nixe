@@ -2,10 +2,15 @@
   <div class="bar" role="alert">
     <span class="text">
       @if (conflict.isCopy()) {
-        <ng-container i18n="Notice of the bar above a conflict copy of a note@@conflict.bar.isCopy"
-          >This is your version from the sync conflict.</ng-container
+        <ng-container
+          i18n="
+            Notice of the bar above a conflict copy of a note; the link is the other version
+            @@conflict.bar.isCopy"
+          >This is your version from the sync conflict.
+          <a href="#" class="link" (click)="open($event)">{{
+            basename(conflict.other() ?? "")
+          }}</a></ng-container
         >
-        <a href="#" class="link" (click)="open($event)">{{ basename(conflict.other() ?? "") }}</a>
       } @else {
         <ng-container
           i18n="
