@@ -16,8 +16,11 @@ import {
   HxButton,
   HxCheckbox,
   HxDataTable,
+  HxColumnHeader,
   HxInput,
+  HxListbox,
   HxMessage,
+  HxPopover,
   HxSelectButton,
   HxTableBody,
   HxToggleButton,
@@ -26,6 +29,8 @@ import {
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 
+import { baseFormulas, editBase, propertyColumn } from "./base-edit";
+import type { BaseEditRefusal } from "./base-edit";
 import { BaseRename, baseStem } from "./base-rename";
 import { BaseSourceService } from "../../core/editor/base-source.service";
 import type {
@@ -63,6 +68,29 @@ import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** The column whose cells open the file of the row. */
 const FILE_NAME = "file.name";
+
+/** The `file.` fields a column can show (bases/expr.rs `Field`). */
+const FILE_FIELDS = [
+  "name",
+  "basename",
+  "path",
+  "folder",
+  "ext",
+  "size",
+  "ctime",
+  "mtime",
+  "tags",
+  "links",
+  "embeds",
+  "backlinks",
+  "properties",
+].map((field) => `file.${field}`);
+
+/** An entry of the list of the **+** in the table header: what it shows and what `order` gets. */
+interface ColumnOption {
+  label: string;
+  value: string;
+}
 
 interface ViewCell {
   text: string;
@@ -164,8 +192,11 @@ export const BASE_BLOCK = new InjectionToken<BaseBlock>("BASE_BLOCK");
     NgTemplateOutlet,
     HxButton,
     HxCheckbox,
+    HxColumnHeader,
     HxInput,
+    HxListbox,
     HxMessage,
+    HxPopover,
     HxToggleButton,
     HxTooltip,
   ],
@@ -256,6 +287,124 @@ export class BaseComponent {
       !this.block && !this.editingSource() && columns.length === 1 && columns[0]!.id === FILE_NAME
     );
   });
+  /**
+   * The **+** at the end of the table header adds a column to the shown view (#1015): only in the
+   * tab of a `.base` file, and not in a cards view.
+   */
+  protected readonly canAddColumn = computed(() => {
+    const result = this.result();
+    return !this.block && !this.editingSource() && !!result && !result.cards;
+  });
+  /** The header the **+** is drawn in: the last one. */
+  protected readonly lastField = computed(() => this.columns().at(-1)?.field ?? "");
+  protected readonly addColumnLabel = $localize`:@@base.column.add:Add column`;
+  protected readonly filterLabel = $localize`:@@base.column.filter:Filter`;
+  protected readonly noColumnLabel = $localize`:@@base.column.none:No more columns`;
+  /** The property names of the notes, most used first; loaded when the list opens. */
+  private readonly vaultProperties = signal<string[]>([]);
+  /** The formulas of the shown base. */
+  private readonly formulas = signal<string[]>([]);
+  /** What `order` can get: properties, `file.` fields and formulas, without the shown columns. */
+  protected readonly columnOptions = computed<ColumnOption[]>(() => {
+    const columns = this.result()?.columns ?? [];
+    const ids = new Set(columns.map((c) => c.id));
+    const properties = new Set(
+      columns.flatMap((c) => (c.property ? [c.property.toLowerCase()] : [])),
+    );
+    const options: ColumnOption[] = [
+      ...this.vaultProperties()
+        .filter((name) => !properties.has(name.toLowerCase()))
+        .map((name) => ({ label: name, value: propertyColumn(name) })),
+      ...FILE_FIELDS.map((field) => ({ label: field, value: field })),
+      ...this.formulas().map((name) => ({ label: `formula.${name}`, value: `formula.${name}` })),
+    ];
+    return options.filter(
+      (option, i) =>
+        !ids.has(option.value) &&
+        !ids.has(formulaBracketed(option.value)) &&
+        options.findIndex((o) => o.value === option.value) === i,
+    );
+  });
+  /** Why the last column was not added; shown with **Edit base**. */
+  protected readonly columnFailure = signal<string | null>(null);
+  /** Counts the columns written to the file, so the view reads it again. */
+  private readonly written = signal(0);
+  /** The text of the tab's file the shown view was read from: a write replaces only this text. */
+  private read: { path: string; text: string } | null = null;
+  private readonly columnPicker = viewChild<HxPopover>("columnPicker");
+
+  /** The **+**: opens the list of the columns that can be added. */
+  protected async openColumns(event: Event, picker: HxPopover): Promise<void> {
+    picker.toggle(event);
+    try {
+      const properties = await backend.properties();
+      this.vaultProperties.set(properties.map((p) => p.name));
+    } catch {
+      // The command log has the failure already; the fields and formulas are still offered.
+      this.vaultProperties.set([]);
+    }
+  }
+
+  /** ArrowDown in the filter field moves to the list, where the arrows and Enter choose. */
+  protected toList(event: Event, list: HxListbox): void {
+    if (!(event.target instanceof HTMLInputElement)) return;
+    event.preventDefault();
+    list.focus();
+  }
+
+  /**
+   * Appends `column` to the `order` of the shown view. While the YAML editor of the tab holds the
+   * text, the change goes into that text and is saved with it; else the file is written only while
+   * it still holds what the view was read from.
+   */
+  protected async addColumn(column: unknown): Promise<void> {
+    this.columnPicker()?.hide();
+    const path = this.file();
+    const source = this.source;
+    if (typeof column !== "string" || !source || path === null) return;
+    this.columnFailure.set(null);
+    const edit = { kind: "addColumn", view: this.active() ?? 0, column } as const;
+    const typed = source.path() === path ? source.text() : null;
+    if (typed !== null) {
+      const result = editBase(typed, edit);
+      if ("refused" in result) return this.refused(result.refused);
+      source.change(result.text);
+      // A failed write or a conflict shows in the tab, as for typed YAML.
+      await source.flush();
+      this.written.update((n) => n + 1);
+      return;
+    }
+    let read: string;
+    try {
+      read = this.read?.path === path ? this.read.text : await backend.readTextFile(path);
+    } catch (err) {
+      return this.columnFailure.set(columnNotAdded(commandErrorMessage(err)));
+    }
+    const result = editBase(read, edit);
+    if ("refused" in result) return this.refused(result.refused);
+    try {
+      await backend.replaceTextFile(path, read, result.text);
+      this.read = { path, text: result.text };
+    } catch (err) {
+      const disk = await backend.readTextFile(path).catch(() => null);
+      this.columnFailure.set(
+        disk !== null && disk !== read
+          ? $localize`:@@base.column.changedOnDisk:This base changed on disk, so the column was not added. The view shows the new version; add the column again.`
+          : columnNotAdded(commandErrorMessage(err)),
+      );
+      this.read = null;
+    }
+    this.written.update((n) => n + 1);
+  }
+
+  private refused(reason: BaseEditRefusal): void {
+    this.columnFailure.set(
+      reason === "invalid"
+        ? $localize`:@@base.column.invalid:The YAML of this base is not valid, so the column was not added. Fix it with Edit base.`
+        : $localize`:@@base.column.unsupported:This base is written in a form that cannot be changed here safely, so the column was not added. Add it with Edit base.`,
+    );
+  }
+
   /** The column the tab is sorted by after a click on its header. */
   protected readonly sortField = computed(() => {
     const sort = this.choice().sort;
@@ -332,6 +481,7 @@ export class BaseComponent {
       this.index.revision(),
       this.editingSource(),
       this.source?.saved() ?? 0,
+      this.written(),
     ].join("\n"),
   );
   /** Counts the queries: only the answer of the newest one is shown. */
@@ -471,12 +621,18 @@ export class BaseComponent {
       return;
     }
     try {
-      const source =
-        this.block && "source" in this.block
-          ? this.block.source
-          : ((await this.typedYaml(path)) ??
-            (await backend.readTextFile(embedded ? joinPath(root!, embedded) : path)));
+      let source: string;
+      if (this.block && "source" in this.block) source = this.block.source;
+      else {
+        const typed = await this.typedYaml(path);
+        if (typed !== null) source = typed;
+        else {
+          source = await backend.readTextFile(embedded ? joinPath(root!, embedded) : path);
+          if (!this.block && request === this.request) this.read = { path, text: source };
+        }
+      }
       if (request !== this.request) return;
+      if (!this.block) this.formulas.set(baseFormulas(source));
       const views = await backend.baseViews(source);
       if (request !== this.request) return;
       let { view, sort } = this.choice();
@@ -680,6 +836,15 @@ function namedView(views: BaseView[], name: string): number | null {
   let index = views.findIndex((v) => v.name === name);
   if (index < 0) index = views.findIndex((v) => v.name?.toLowerCase() === name.toLowerCase());
   return index < 0 ? null : index;
+}
+
+/** `formula.x` as `formula["x"]`, the other way `order` may name it. */
+function formulaBracketed(value: string): string {
+  return value.startsWith("formula.") ? `formula[${JSON.stringify(value.slice(8))}]` : value;
+}
+
+function columnNotAdded(reason: string): string {
+  return $localize`:@@base.column.failed:The column was not added: ${reason}:reason:`;
 }
 
 function groupRow(label: string, group: BaseGroup, index: number): ViewRow {

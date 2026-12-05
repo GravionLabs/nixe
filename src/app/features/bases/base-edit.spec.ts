@@ -1,0 +1,219 @@
+import { describe, expect, it } from "vitest";
+
+import { baseFormulas, editBase, propertyColumn, scalarText } from "./base-edit";
+
+const add = (text: string, column: string, view = 0) =>
+  editBase(text, { kind: "addColumn", view, column });
+
+describe("editBase: adding a column", () => {
+  it("appends to a flow list and changes only that line", () => {
+    const before = [
+      "# My books",
+      'filters: file.inFolder("Books")',
+      "views:",
+      "  - type: table",
+      "    name: All # the first",
+      "    order: [file.name, 'rating']",
+      "    custom: { keep: me }",
+      "",
+    ].join("\n");
+    const after = before.replace("[file.name, 'rating']", "[file.name, 'rating', status]");
+    expect(add(before, "status")).toEqual({ text: after });
+  });
+
+  it("appends to an empty flow list", () => {
+    expect(add("views:\n  - type: table\n    order: []\n", "status")).toEqual({
+      text: "views:\n  - type: table\n    order: [status]\n",
+    });
+  });
+
+  it("appends to a flow list over several lines", () => {
+    const before = "views:\n  - type: table\n    order: [\n      file.name,\n      rating\n    ]\n";
+    expect(add(before, "status")).toEqual({
+      text: before.replace("rating\n", "rating, status\n"),
+    });
+  });
+
+  it("appends a line to a block list, after a trailing comment", () => {
+    const before = [
+      "views:",
+      "  - type: table",
+      "    order:",
+      "      - file.name",
+      '      - "rating" # stars',
+      "    sort:",
+      "      - property: rating",
+      "        direction: DESC",
+      "",
+    ].join("\n");
+    const after = before.replace(
+      '      - "rating" # stars\n',
+      '      - "rating" # stars\n      - status\n',
+    );
+    expect(add(before, "status")).toEqual({ text: after });
+  });
+
+  it("appends to a block list at the column of its dashes", () => {
+    const before = "views:\n- type: table\n  order:\n  - file.name\n";
+    expect(add(before, "status")).toEqual({ text: `${before}  - status\n` });
+  });
+
+  it("appends to a block list at the end of a file without a line end", () => {
+    const before = "views:\n  - type: table\n    order:\n      - file.name";
+    expect(add(before, "status")).toEqual({ text: `${before}\n      - status` });
+  });
+
+  it("gives a view without order the file name and the column", () => {
+    const before = [
+      "views:",
+      "  - type: table",
+      "    name: All",
+      "  # between the views",
+      "  - type: cards",
+      "",
+    ].join("\n");
+    const after = before.replace(
+      "    name: All\n",
+      "    name: All\n    order: [file.name, status]\n",
+    );
+    expect(add(before, "status")).toEqual({ text: after });
+  });
+
+  it("adds order below a nested key of the view", () => {
+    const before = [
+      "views:",
+      "  - type: table",
+      "    sort:",
+      "      - property: a",
+      "        direction: ASC",
+      "",
+    ].join("\n");
+    expect(add(before, "status")).toEqual({
+      text: `${before}    order: [file.name, status]\n`,
+    });
+  });
+
+  it("edits the view of the given index only", () => {
+    const before = "views:\n  - type: table\n    order: [a]\n  - type: table\n    order: [b]\n";
+    expect(add(before, "c", 1)).toEqual({
+      text: "views:\n  - type: table\n    order: [a]\n  - type: table\n    order: [b, c]\n",
+    });
+  });
+
+  it("fills an order without a value", () => {
+    expect(add("views:\n  - type: table\n    order:\n", "status")).toEqual({
+      text: "views:\n  - type: table\n    order: [file.name, status]\n",
+    });
+    expect(add("views:\n  - type: table\n    order:   # none yet\n", "status")).toEqual({
+      text: "views:\n  - type: table\n    order:   [file.name, status] # none yet\n",
+    });
+  });
+
+  it("gives a base without views a table view", () => {
+    expect(add("filters: a == 1 # all\n", "status")).toEqual({
+      text: "filters: a == 1 # all\nviews:\n  - type: table\n    order: [file.name, status]\n",
+    });
+    expect(add("filters: a == 1", "status")).toEqual({
+      text: "filters: a == 1\nviews:\n  - type: table\n    order: [file.name, status]\n",
+    });
+    expect(add("", "status")).toEqual({
+      text: "views:\n  - type: table\n    order: [file.name, status]\n",
+    });
+    expect(add("# only a comment\n", "status")).toEqual({
+      text: "# only a comment\nviews:\n  - type: table\n    order: [file.name, status]\n",
+    });
+  });
+
+  it("fills views without a value", () => {
+    expect(add("views: # later\nfilters: a\n", "status")).toEqual({
+      text: "views: # later\n  - type: table\n    order: [file.name, status]\nfilters: a\n",
+    });
+  });
+
+  it("keeps CRLF line ends", () => {
+    const block = "views:\r\n  - type: table\r\n    order:\r\n      - file.name\r\n";
+    expect(add(block, "status")).toEqual({ text: `${block}      - status\r\n` });
+    const noOrder = "views:\r\n  - type: table\r\n";
+    expect(add(noOrder, "status")).toEqual({
+      text: `${noOrder}    order: [file.name, status]\r\n`,
+    });
+    expect(add("filters: a\r\n", "status")).toEqual({
+      text: "filters: a\r\nviews:\r\n  - type: table\r\n    order: [file.name, status]\r\n",
+    });
+    expect(add("views: # later\r\nfilters: a\r\n", "status")).toEqual({
+      text: "views: # later\r\n  - type: table\r\n    order: [file.name, status]\r\nfilters: a\r\n",
+    });
+  });
+
+  it("keeps a byte order mark", () => {
+    const before = "﻿views:\n  - type: table\n    order: [a]\n";
+    expect(add(before, "b")).toEqual({ text: before.replace("[a]", "[a, b]") });
+  });
+
+  it("quotes a name that would not read back as itself", () => {
+    const before = "views:\n  - type: table\n    order: [a]\n";
+    expect(add(before, "my # note")).toEqual({ text: before.replace("[a]", '[a, "my # note"]') });
+    expect(add(before, "true")).toEqual({ text: before.replace("[a]", '[a, "true"]') });
+    expect(add(before, "a, b")).toEqual({ text: before.replace("[a]", '[a, "a, b"]') });
+    expect(add(before, "Lesezeit in Minuten")).toEqual({
+      text: before.replace("[a]", "[a, Lesezeit in Minuten]"),
+    });
+  });
+
+  it("refuses invalid YAML", () => {
+    expect(add("views: [unclosed\n", "a")).toEqual({ refused: "invalid" });
+    expect(add("views:\n  - type: table\nviews: []\n", "a")).toEqual({ refused: "invalid" });
+  });
+
+  it("refuses a flow list with comments inside", () => {
+    const before = "views:\n  - type: table\n    order: [\n      a, # first\n      b\n    ]\n";
+    expect(add(before, "c")).toEqual({ refused: "unsupported" });
+  });
+
+  it("refuses views that is no list, and forms it does not change", () => {
+    for (const text of [
+      "views: table\n",
+      "views: null\n",
+      "views: [{ type: table, order: [a] }]\n",
+      "views:\n  - { type: table, order: [a] }\n",
+      "views:\n  - type: table\n    order: a\n",
+      "views:\n  - type: table\n    order: [[a]]\n",
+      "views:\n  - type: table\n", // no second view
+      "- a list\n",
+      "{ views: [] }\n",
+      "shared: &o [a]\nviews:\n  - type: table\n    order: *o\n",
+      "views:\n  - type: table\n    order: &o [a]\nother: *o\n",
+    ]) {
+      const view = text === "views:\n  - type: table\n" ? 1 : 0;
+      expect(add(text, "c", view), text).toEqual({ refused: "unsupported" });
+    }
+  });
+});
+
+describe("baseFormulas", () => {
+  it("lists the formulas in the order of the file", () => {
+    expect(baseFormulas("formulas:\n  total: a + b\n  ratio: a / b\n")).toEqual(["total", "ratio"]);
+    expect(baseFormulas("views: [unclosed")).toEqual([]);
+    expect(baseFormulas("filters: a\n")).toEqual([]);
+  });
+});
+
+describe("propertyColumn", () => {
+  it("prefixes a name that reads as a field or a formula", () => {
+    expect(propertyColumn("status")).toBe("status");
+    expect(propertyColumn("file.name")).toBe("note.file.name");
+    expect(propertyColumn("formula.x")).toBe("note.formula.x");
+    expect(propertyColumn("note.x")).toBe("note.note.x");
+    expect(propertyColumn("filed")).toBe("filed");
+  });
+});
+
+describe("scalarText", () => {
+  it("writes plain text when it reads back, else double quotes", () => {
+    expect(scalarText("file.name")).toBe("file.name");
+    expect(scalarText("12")).toBe('"12"');
+    expect(scalarText("- a")).toBe('"- a"');
+    expect(scalarText(" a")).toBe('" a"');
+    expect(scalarText("a: b")).toBe('"a: b"');
+  });
+});
