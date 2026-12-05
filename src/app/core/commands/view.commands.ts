@@ -59,6 +59,13 @@ export function viewCommands(): Command[] {
       },
     },
     {
+      id: "new-note-in-base",
+      group: "View",
+      title: $localize`:@@command.newNoteInBase:New note in this base`,
+      when: () => tabs.activeTab().view() === "base",
+      run: () => tabs.activeTab().injector.get(BaseSourceService).requestNewNote(),
+    },
+    {
       id: "edit-base",
       group: "View",
       title: $localize`:@@command.editBase:Edit base`,
