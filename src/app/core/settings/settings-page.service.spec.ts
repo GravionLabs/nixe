@@ -523,6 +523,14 @@ describe("settings page", () => {
       ["key-links-open", "Enter"],
       ["key-links-delete", "Delete"],
       ["key-links-rename", "F2"],
+      ["key-links-read", "R"],
+      ["key-links-pin", "P"],
+      ["key-links-move", "M"],
+      ["key-links-edit", "E"],
+      ["key-links-copy", "C"],
+      ["key-links-original", "O"],
+      ["key-links-search", "/"],
+      ["key-links-new", "N"],
     ]);
   });
 

@@ -435,6 +435,42 @@ export function builtinSettings(
             $localize`:@@settings.shortcuts.links.rename:Edit the title of the selected link`,
             "F2",
           ),
+          fixedKey(
+            "key-links-read",
+            $localize`:@@settings.shortcuts.links.read:Mark the selected link read or unread`,
+            "R",
+          ),
+          fixedKey(
+            "key-links-pin",
+            $localize`:@@settings.shortcuts.links.pin:Pin or unpin the selected link`,
+            "P",
+          ),
+          fixedKey(
+            "key-links-move",
+            $localize`:@@settings.shortcuts.links.move:Move the selected link to a collection`,
+            "M",
+          ),
+          fixedKey(
+            "key-links-edit",
+            $localize`:@@settings.shortcuts.links.edit:Edit the selected link`,
+            "E",
+          ),
+          fixedKey(
+            "key-links-copy",
+            $localize`:@@settings.shortcuts.links.copy:Copy the URL of the selected link`,
+            "C",
+          ),
+          fixedKey(
+            "key-links-original",
+            $localize`:@@settings.shortcuts.links.original:Open the original page of the selected link`,
+            "O",
+          ),
+          fixedKey(
+            "key-links-search",
+            $localize`:@@settings.shortcuts.links.search:Go to Search for Links`,
+            "/",
+          ),
+          fixedKey("key-links-new", $localize`:@@settings.shortcuts.links.new:Open New link`, "N"),
         ],
       },
     ],

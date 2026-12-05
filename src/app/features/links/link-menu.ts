@@ -82,18 +82,28 @@ export function linkMenu(
   linksFolder: string,
   collections: readonly CollectionRow[],
 ): HxMenuItem[] {
-  const item = (label: string, command: () => unknown, disabled = false): HxMenuItem => ({
+  const item = (
+    label: string,
+    command: () => unknown,
+    disabled = false,
+    key?: string,
+  ): HxMenuItem => ({
     label,
     disabled,
+    ...(key ? { badge: key } : {}),
     command: () => void command(),
   });
   return [
-    item("Edit", () => actions.open("edit", link.path)),
-    item(link.pinned ? "Unpin" : "Pin", () => actions.setPinned(link, !link.pinned)),
-    item(link.status === "read" ? "Mark unread" : "Mark read", () => toggle(link)),
-    { label: "Move to collection", items: moveMenu(link, actions, linksFolder, collections) },
-    item("Open original", () => actions.openOriginal(link), !link.url),
-    item("Copy URL", () => actions.copyUrl(link), !link.url),
-    item("Delete", () => actions.delete(link)),
+    item("Edit", () => actions.open("edit", link.path), false, "E"),
+    item(link.pinned ? "Unpin" : "Pin", () => actions.setPinned(link, !link.pinned), false, "P"),
+    item(link.status === "read" ? "Mark unread" : "Mark read", () => toggle(link), false, "R"),
+    {
+      label: "Move to collection",
+      badge: "M",
+      items: moveMenu(link, actions, linksFolder, collections),
+    },
+    item("Open original", () => actions.openOriginal(link), !link.url, "O"),
+    item("Copy URL", () => actions.copyUrl(link), !link.url, "C"),
+    item("Delete", () => actions.delete(link), false, "Del"),
   ];
 }
