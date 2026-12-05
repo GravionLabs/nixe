@@ -1,5 +1,6 @@
 import {
   Component,
+  computed,
   DestroyRef,
   ElementRef,
   afterNextRender,
@@ -9,7 +10,7 @@ import {
   untracked,
   ViewChild,
 } from "@angular/core";
-import { HxButton, HxTooltip } from "@gravionlabs/helix-ui";
+import { HxButton, HxSplitButton, HxTooltip, type HxMenuItem } from "@gravionlabs/helix-ui";
 import { FitAddon } from "@xterm/addon-fit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebglAddon } from "@xterm/addon-webgl";
@@ -25,7 +26,7 @@ import {
   maxTerminalHeight,
 } from "../../core/terminal/terminal-height";
 import { terminalLook } from "../../core/terminal/terminal-look";
-import { TERMINAL_PRESETS } from "../../core/terminal/terminal-presets";
+import { TERMINAL_PRESETS, sanitizeMainAgent } from "../../core/terminal/terminal-presets";
 import { TerminalService } from "../../core/terminal/terminal.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { commandErrorMessage } from "../../core/i18n/command-error";
@@ -49,7 +50,7 @@ interface Run {
  */
 @Component({
   selector: "app-terminal-panel",
-  imports: [HxButton, HxTooltip],
+  imports: [HxButton, HxSplitButton, HxTooltip],
   templateUrl: "./terminal-panel.component.html",
   styleUrl: "./terminal-panel.component.css",
   host: {
@@ -69,7 +70,20 @@ export class TerminalPanelComponent {
   // Decorator query: signal queries are not registered when the specs run under the JIT compiler.
   @ViewChild("screens", { static: true }) private screens!: ElementRef<HTMLElement>;
   protected readonly error = signal<string | null>(null);
-  protected readonly presets = TERMINAL_PRESETS;
+  /** The agent of the one-click button: the setting, or the first preset. */
+  protected readonly mainAgent = computed(
+    () =>
+      TERMINAL_PRESETS.find((p) => p.id === sanitizeMainAgent(this.settings.terminalMainAgent())) ??
+      TERMINAL_PRESETS[0],
+  );
+  /** The other agents, in the menu of the agent button. */
+  protected readonly agentMenu = computed<HxMenuItem[]>(() =>
+    TERMINAL_PRESETS.filter((p) => p !== this.mainAgent()).map((p) => ({
+      label: p.title,
+      ariaLabel: p.commandTitle,
+      command: () => void this.terminal.openPreset(p),
+    })),
+  );
   protected readonly min = MIN_TERMINAL_HEIGHT;
 
   private readonly windowHeight = signal(window.innerHeight);

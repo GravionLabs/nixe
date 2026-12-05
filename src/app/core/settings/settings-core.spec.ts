@@ -87,6 +87,9 @@ describe("sanitizeSettings", () => {
       300,
     ]);
     expect(sanitizeSettings({ terminalEnabled: "yes" }).terminalEnabled).toBe(false);
+    expect(s.terminalMainAgent).toBe("claude");
+    expect(sanitizeSettings({ terminalMainAgent: "copilot" }).terminalMainAgent).toBe("copilot");
+    expect(sanitizeSettings({ terminalMainAgent: "bash" }).terminalMainAgent).toBe("claude");
     expect(s.logLevel).toBe("info");
     expect(sanitizeSettings({ logLevel: "debug" }).logLevel).toBe("debug");
     expect(sanitizeSettings({ logLevel: "trace" }).logLevel).toBe("info");

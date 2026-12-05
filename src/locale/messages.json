@@ -390,6 +390,8 @@
     "settings.terminal.page": "Terminal",
     "settings.terminal.enabled.label": "Enable terminal",
     "settings.terminal.enabled.description": "A shell in the vault under the note (command “Toggle terminal”). It runs commands with your rights, so it is off until you confirm.",
+    "settings.terminal.mainAgent.label": "Main agent",
+    "settings.terminal.mainAgent.description": "The agent that the agent button in the toolbar of the terminal panel opens in a new tab. The other agents are in its menu.",
     "settings.scripts.page": "Agent scripts",
     "settings.scripts.triggers.label": "Folder triggers",
     "settings.scripts.triggers.description": "Trusted scripts with a `watch` trigger run when files arrive in their folder. Off: no script runs without your action.",
