@@ -1,5 +1,5 @@
 import { Component, computed, inject, output } from "@angular/core";
-import { HxButton, HxMenu, type HxMenuItem } from "@gravionlabs/helix-ui";
+import { HxButton, HxMenu, HxTooltip, type HxMenuItem } from "@gravionlabs/helix-ui";
 
 import { commandErrorMessage } from "../../core/i18n/command-error";
 import { DocumentService } from "../../core/file/document.service";
@@ -12,7 +12,7 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
  */
 @Component({
   selector: "app-mobile-bar",
-  imports: [HxButton, HxMenu],
+  imports: [HxButton, HxMenu, HxTooltip],
   templateUrl: "./mobile-bar.component.html",
   styleUrl: "./mobile-bar.component.css",
 })

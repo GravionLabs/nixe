@@ -60,6 +60,7 @@ The width of an `hx-dialog` is its `size`, never `width`; a dialog whose content
 
 | Base rule | This project | Reason |
 | --- | --- | --- |
+| STYLEGUIDE.md, Cross-platform: a desktop app picks the shell by `getHxPlatform()`, never by window width | `app.component` swaps the desktop toolbar for the mobile bar on iOS (`detectPlatform`) and in a window narrower than 600 px (`isMobileLayout`) | The desktop window can be resized to phone width and must stay usable; #122 asks for the switch on narrow viewports |
 | STYLEGUIDE.md, Typography: `font-size` is a `--h-font-size-*` step | App base and note text use `--nixe-font-size` and `--nixe-note-font-size` | Themes, snippets and the setting *Text size* change them ([theming.md](theming.md)) |
 | STYLEGUIDE.md, Typography: UI text is `--helix-font-sans`, code `--helix-font-mono` | `--nixe-font-text`, `--nixe-note-text` and `--nixe-font-mono` | Themes and the settings *Text font* and *Code font* change them ([theming.md](theming.md)) |
 | STYLEGUIDE.md, Typography: `font-size` is a `--h-font-size-*` step | The wordmark of the start screen is 44 px | A display size above the type scale (`scripts/lint/helix-allow.json`) |

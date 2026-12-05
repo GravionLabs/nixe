@@ -112,6 +112,22 @@ describe("MobileBarComponent", () => {
     expect(r.resetZoom).toHaveBeenCalled();
   });
 
+  it("gives every icon-only button a tooltip and hides its icon from assistive technology", () => {
+    const r = render();
+    const buttons = Array.from(
+      r.fixture.nativeElement.querySelectorAll("button[iconOnly]"),
+    ) as HTMLElement[];
+    expect(buttons).toHaveLength(5);
+    for (const b of buttons) {
+      expect(b.getAttribute("hx-tooltip")).toBe(b.getAttribute("aria-label"));
+      expect(b.querySelector("svg")!.getAttribute("aria-hidden")).toBe("true");
+    }
+  });
+
+  it("asks for the safe areas with viewport-fit=cover", () => {
+    expect(readFileSync("src/index.html", "utf8")).toContain("viewport-fit=cover");
+  });
+
   it("disables forward when there is nothing to go forward to", () => {
     const r = render();
     expect((r.q(".forward") as HTMLButtonElement).disabled).toBe(true);

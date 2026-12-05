@@ -80,8 +80,8 @@ svg {
 
 /* The phone shows only the note title at the top. */
 .mobile-title {
-  padding: 6px 12px;
-  padding-top: calc(6px + env(safe-area-inset-top, 0px));
+  padding: var(--h-space-2) var(--h-space-3);
+  padding-top: calc(var(--h-space-2) + env(safe-area-inset-top, 0px));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
