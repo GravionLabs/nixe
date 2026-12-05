@@ -44,7 +44,10 @@ The command *New base* (command palette) creates `Untitled.base` in the folder n
 entry **New base** of the context menu of a folder in the file tree (or of its empty area, for the
 vault root) creates it in that folder. A taken name gets a number (`Untitled 1.base`); nothing is
 overwritten. The new base holds one table view that shows the file name, as Obsidian's *Create new
-base*, and opens in its tab, where the button **Edit base** [edits it](#editing-the-yaml).
+base*, and opens in its tab, with its name in the inline rename field, selected (#1014): typing and Enter
+renames it by the [rules of the rename](#renaming-a-base), Escape or leaving the field keeps
+`Untitled`, and a taken or invalid name is refused in the field with the reason. In the tab the
+button **Edit base** [edits the YAML](#editing-the-yaml).
 
 ## Editing the YAML
 

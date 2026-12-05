@@ -844,6 +844,13 @@ describe("TabsService", () => {
   });
 
   describe("openBase", () => {
+    it("openNewBase asks the tab for the name of the new base (#1014)", () => {
+      const tab = tabs.openNewBase("/v/Untitled.base");
+      expect(tab.base()).toBe("/v/Untitled.base");
+      expect(tab.baseNaming()).toBe(true);
+      expect(tabs.openBase("/v/Library.base").baseNaming()).toBe(false);
+    });
+
     it("opens a tab with the view base and focuses it when the file is opened again", async () => {
       const tab = tabs.openBase("/v/Library.base");
 

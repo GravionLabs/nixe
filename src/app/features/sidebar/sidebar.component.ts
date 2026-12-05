@@ -575,7 +575,7 @@ export class SidebarComponent {
       const dir = this.targetDir(node);
       if (!dir) return;
       if (node?.dirPath) await this.workspace.toggle(node, true);
-      this.tabs.openBase(await this.ops.createBase(dir));
+      this.tabs.openNewBase(await this.ops.createBase(dir));
     });
   }
 
