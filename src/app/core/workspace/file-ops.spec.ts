@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  folderBase,
   noteFromLinkTarget,
   planMove,
   remapPath,
@@ -83,5 +84,22 @@ describe("topLevelPaths and planMove", () => {
 
   it("refuses two entries with the same name", () => {
     expect(() => planMove(["/v/x/n.md", "/v/y/N.md"], "/v/d")).toThrow(/more than one/);
+  });
+});
+
+describe("folderBase (#1020)", () => {
+  it("filters to the folder and orders the name and the properties", () => {
+    expect(folderBase("Books/Fiction", ["status", "due date"])).toBe(
+      'filters: file.inFolder("Books/Fiction")\nviews:\n  - type: table\n    name: Table\n    order:\n      - file.name\n      - status\n      - due date\n',
+    );
+  });
+
+  it("shows only the name of a folder without properties", () => {
+    expect(folderBase("Empty", [])).toContain("order:\n      - file.name\n");
+  });
+
+  it("quotes what YAML would misread", () => {
+    expect(folderBase("a: b", ["x: y", "true"])).toContain('filters: "file.inFolder(\\"a: b\\")"');
+    expect(folderBase("a", ["x: y", "true"])).toContain('- "x: y"\n      - "true"');
   });
 });

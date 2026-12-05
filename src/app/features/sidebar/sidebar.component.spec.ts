@@ -78,7 +78,13 @@ describe("SidebarComponent tree", () => {
   } | null>(null);
   const treeGitStatus = signal(true);
   const treeShowAll = signal(false);
-  const ops = { trash: vi.fn(), move: vi.fn(), createFolder: vi.fn(), createBase: vi.fn() };
+  const ops = {
+    trash: vi.fn(),
+    move: vi.fn(),
+    createFolder: vi.fn(),
+    createBase: vi.fn(),
+    createFolderBase: vi.fn(),
+  };
   const roles = {
     roleOf: vi.fn((path: string) =>
       path === "/v/alpha"
@@ -304,6 +310,22 @@ describe("SidebarComponent tree", () => {
       .find((i: { label?: string }) => i.label === "New base")
       .command();
     await vi.waitFor(() => expect(ops.createBase).toHaveBeenLastCalledWith("/v"));
+  });
+
+  it("creates the base of a folder from its menu, not for the root (#1020)", async () => {
+    ops.createFolderBase.mockResolvedValueOnce("/v/box/box.base");
+    sidebar.menu.set({ node: rows[3] });
+    sidebar
+      .menuItems()
+      .find((i: { label?: string }) => i.label === "New base of this folder")
+      .command();
+    await vi.waitFor(() => expect(tabs.openNewBase).toHaveBeenCalledWith("/v/box/box.base"));
+    expect(ops.createFolderBase).toHaveBeenCalledWith("/v/box");
+
+    sidebar.menu.set({ node: null });
+    expect(
+      sidebar.menuItems().some((i: { label?: string }) => i.label === "New base of this folder"),
+    ).toBe(false);
   });
 
   it("selects several rows with Ctrl and Shift and does not open them", async () => {
@@ -550,6 +572,7 @@ describe("SidebarComponent tree", () => {
         "New note",
         "New folder",
         "New base",
+        "New base of this folder",
         "Set folder role…",
         "Remove folder role",
         "Rename",

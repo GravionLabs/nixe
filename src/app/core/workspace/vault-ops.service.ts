@@ -8,7 +8,14 @@ import { EditorService } from "../editor/editor.service";
 import { DocumentService } from "../file/document.service";
 import { BookmarksService } from "../bookmarks/bookmarks.service";
 import { basename, dirname, joinPath } from "../markdown/paths";
-import { noteFromLinkTarget, planMove, remapPath, renamedName, uniqueName } from "./file-ops";
+import {
+  folderBase,
+  noteFromLinkTarget,
+  planMove,
+  remapPath,
+  renamedName,
+  uniqueName,
+} from "./file-ops";
 import { TabsService } from "../tabs/tabs.service";
 import { FolderRolesService } from "./folder-roles.service";
 import { VaultUndoService } from "./vault-undo.service";
@@ -71,6 +78,27 @@ export class VaultOpsService {
     const path = joinPath(folder, uniqueName(await this.names(folder), "Untitled", ".base"));
     await backend.createFile(path);
     await backend.replaceTextFile(path, "", NEW_BASE);
+    await this.changed();
+    return path;
+  }
+
+  /**
+   * `<Folder>.base` (numbered if taken) in `dir`, filtered to that folder, with one table view of
+   * `file.name` and the five most used properties of its notes (#1020). Returns its path; the caller
+   * opens it. A folder outside the vault gets a plain new base.
+   */
+  async createFolderBase(dir: string): Promise<string> {
+    const vault = this.workspace.vaultRoot();
+    if (!vault || !dir.startsWith(`${vault}/`)) return this.createBase(dir);
+    const folder = dir.slice(vault.length + 1);
+    const used = await backend.properties(folder).catch(() => []);
+    const text = folderBase(
+      folder,
+      used.slice(0, 5).map((p) => p.name),
+    );
+    const path = joinPath(dir, uniqueName(await this.names(dir), basename(dir), ".base"));
+    await backend.createFile(path);
+    await backend.replaceTextFile(path, "", text);
     await this.changed();
     return path;
   }
