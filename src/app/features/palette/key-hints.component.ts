@@ -25,7 +25,7 @@ export const modKey = (): string => (isMac() ? "⌘" : "Ctrl");
       padding: 6px 14px;
       border-top: 1px solid var(--h-content-border-color);
       color: var(--h-text-muted-color);
-      font-size: 11px;
+      font-size: var(--nixe-label-size-xs, 11px);
     }
   `,
 })

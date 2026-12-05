@@ -3,7 +3,14 @@ import { Injectable, effect, inject, signal } from "@angular/core";
 import { backend } from "../file/backend";
 import { SettingsService } from "../settings/settings.service";
 import type { CssFile } from "./appearance-core";
-import { RELOAD_MS, changed, enabledSnippets, overridesCss } from "./appearance-core";
+import {
+  MOBILE_MAX_WIDTH,
+  RELOAD_MS,
+  changed,
+  detectPlatform,
+  enabledSnippets,
+  overridesCss,
+} from "./appearance-core";
 import { commandErrorMessage } from "../i18n/command-error";
 
 const IDS = {
@@ -29,9 +36,14 @@ export class AppearanceService {
   /** Set when the files cannot be read. */
   readonly error = signal<string | null>(null);
 
+  /** True on iOS and on a narrow viewport: `.nixe-mobile` on <html> switches the sizes of `styles.scss` (#153). */
+  readonly mobile = signal(false);
+
   private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
+    this.watchMobile();
+    effect(() => document.documentElement.classList.toggle("nixe-mobile", this.mobile()));
     effect(() => {
       const name = this.settings.appearanceTheme();
       const theme = this.themes().find((t) => t.name === name);
@@ -49,6 +61,7 @@ export class AppearanceService {
           this.settings.fontText(),
           this.settings.fontMono(),
           this.settings.textSize(),
+          this.mobile(),
         ),
       ),
     );
@@ -88,6 +101,17 @@ export class AppearanceService {
     } catch (err) {
       this.error.set(commandErrorMessage(err));
     }
+  }
+
+  private watchMobile(): void {
+    if (detectPlatform(navigator.userAgent) === "ios") {
+      this.mobile.set(true);
+      return;
+    }
+    const media = window.matchMedia?.(`(max-width: ${MOBILE_MAX_WIDTH}px)`);
+    if (!media) return;
+    this.mobile.set(media.matches);
+    media.addEventListener?.("change", (e) => this.mobile.set(e.matches));
   }
 
   private style(id: string, css: string): void {

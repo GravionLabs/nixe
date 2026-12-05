@@ -47,6 +47,29 @@ describe("AppearanceService", () => {
     vi.restoreAllMocks();
   });
 
+  it("sets the mobile class on a narrow viewport and drops it on a wide one", async () => {
+    let listener: (e: { matches: boolean }) => void = () => undefined;
+    window.matchMedia = (() => ({
+      matches: true,
+      addEventListener: (_: string, l: typeof listener) => (listener = l),
+    })) as unknown as typeof window.matchMedia;
+    TestBed.resetTestingModule();
+    const narrow = TestBed.inject(AppearanceService);
+    TestBed.tick();
+    expect(document.documentElement.classList.contains("nixe-mobile")).toBe(true);
+    listener({ matches: false });
+    TestBed.tick();
+    expect(document.documentElement.classList.contains("nixe-mobile")).toBe(false);
+    narrow.stop();
+  });
+
+  it("keeps the desktop sizes on a wide viewport", () => {
+    TestBed.tick();
+    expect(service.mobile()).toBe(false);
+    expect(document.documentElement.classList.contains("nixe-mobile")).toBe(false);
+    expect(document.getElementById("nixe-overrides")).toBeNull();
+  });
+
   it("lists the themes and snippets and the folder", async () => {
     await service.start();
     expect(service.themes().map((t) => t.name)).toEqual(["sepia"]);
