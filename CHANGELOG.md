@@ -5,6 +5,24 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.24.1] — 2026-12-05
+
+### Bug Fixes
+- The Claude preset says Claude Code is not installed although it is (#978)
+- A base cannot be renamed (#969) (#979)
+- The start page title is small and not aligned with the cards (#971) (#981)
+- The title of a link can only be changed in a dialog (#973) (#983)
+- New and renamed collections need a dialog instead of an inline edit (#972) (#982)
+- The active entry is marked differently in each list (#976) (#984)
+- The terminal panel is not clearly separated from the note (#977) (#986)
+- Moving a link needs a folder dialog and deleting asks first (#974) (#985)
+- A copied URL cannot be pasted into the Links view and the list has no keyboard actions (#975) (#987)
+
+
+### Documentation
+- A copied URL cannot be pasted into the Links view and the list has no keyboard actions (#975) (#987)
+
+
 ## [1.24.0] — 2026-12-05
 
 ### Bug Fixes
@@ -16,6 +34,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - **adr**: I18n with @angular/localize and translations loaded at startup (#327) (#950)
+- Update CHANGELOG.md for v1.24.0 [skip ci]
 
 
 ### Features
