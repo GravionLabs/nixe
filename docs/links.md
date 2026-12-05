@@ -538,15 +538,20 @@ entitlements; the queue is the folder `share-queue/` in its container.
   the title the sharing app gives (`attributedTitle`, else `attributedContentText`) and writes
   one entry per URL as `<milliseconds>-<uuid>.json`, first under `.partial` and then renamed, so
   the app never reads half an entry. It shows no view and closes at once; the page is not
-  fetched.
+  fetched there.
 - **Entry, version 1:** `{"version": 1, "url": "…", "title": "…", "shared": "<RFC 3339>"}`;
   `title` and `shared` may be missing. The app reads only `version: 1`.
 - **App:** `main.mm` hands the container to the core as `NIXE_APP_GROUP_CONTAINER`.
   `links::share::drain` (`src-tauri/src/links/share.rs`) reads the entries in name order when a
   vault opens (`find_vault_root`) and when the app comes back to the foreground
   (`RunEvent::Resumed`), into the open vault. Each URL becomes a link note in the links folder
-  ([Folders](#folders)) with the shared title (else the host), `saved` from `shared` (else now),
-  `status: unread`, `site` the host, and no description, archive or reader text. A URL saved
+  ([Folders](#folders)). The app fetches the page with the HTTP client of the clip
+  (`links::fetch`, `ureq` with rustls, built on iOS too, #946): the title of the page, its
+  description, image, icon and site name and its reader text under `## Archive` fill the note like
+  a desktop clip; the screenshot, PDF and HTML copies need the desktop. A page that cannot be
+  fetched (offline, an error status, a timeout) still gives a note with the URL and the shared
+  title (else the host), no reader text and the reason as a warning in the log. `saved` comes from
+  `shared` (else now), `status` is `unread`. A URL saved
   already ([One note per URL](#one-note-per-url)) gives the existing note and no second one.
   Afterwards the note of the last entry opens. Without an open vault (the bundled document of the
   spike is none) the entries wait.
