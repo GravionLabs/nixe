@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { baseFormulas, editBase, propertyColumn, scalarText } from "./base-edit";
+import { baseFormulas, baseSort, editBase, propertyColumn, scalarText } from "./base-edit";
 
 const add = (text: string, column: string, view = 0) =>
   editBase(text, { kind: "addColumn", view, column });
@@ -215,5 +215,104 @@ describe("scalarText", () => {
     expect(scalarText("- a")).toBe('"- a"');
     expect(scalarText(" a")).toBe('" a"');
     expect(scalarText("a: b")).toBe('"a: b"');
+  });
+});
+
+const sortOf = (text: string, ...sort: [string, "ASC" | "DESC"][]) =>
+  editBase(text, {
+    kind: "setSort",
+    view: 0,
+    sort: sort.map(([property, direction]) => ({ property, direction })),
+  });
+
+describe("editBase: the sort of a view", () => {
+  it("adds the key below the other keys and touches nothing else", () => {
+    const before = "# base\nviews:\n  - type: table\n    name: All # x\n    order: [file.name]\n";
+    expect(sortOf(before, ["rating", "DESC"])).toEqual({
+      text: `${before}    sort:\n      - property: rating\n        direction: DESC\n`,
+    });
+  });
+
+  it("replaces the sort of the view, with a second entry", () => {
+    const before =
+      "views:\n  - type: table\n    sort:\n      - property: a\n        direction: ASC\n    limit: 3\n";
+    expect(sortOf(before, ["a", "ASC"], ["b", "DESC"])).toEqual({
+      text:
+        "views:\n  - type: table\n    sort:\n      - property: a\n        direction: ASC\n" +
+        "      - property: b\n        direction: DESC\n    limit: 3\n",
+    });
+  });
+
+  it("replaces a sort written in a flow list", () => {
+    const before = "views:\n  - type: table\n    sort: [{ column: a }]\n    limit: 3\n";
+    const result = sortOf(before, ["b", "ASC"]);
+    expect(result).toEqual({
+      text: "views:\n  - type: table\n    sort:\n      - property: b\n        direction: ASC\n    limit: 3\n",
+    });
+  });
+
+  it("removes the key and leaves the other keys", () => {
+    const before =
+      "views:\n  - type: table\n    sort:\n      - property: a\n        direction: ASC\n    limit: 3\n";
+    expect(sortOf(before)).toEqual({ text: "views:\n  - type: table\n    limit: 3\n" });
+  });
+
+  it("removes the key at the end of a file without a final line end", () => {
+    const before = "views:\n  - type: table\n    sort: [a]";
+    expect(sortOf(before)).toEqual({ text: "views:\n  - type: table\n" });
+  });
+
+  it("changes nothing when there is no sort to remove", () => {
+    expect(sortOf("views:\n  - type: table\n")).toEqual({ text: "views:\n  - type: table\n" });
+    expect(sortOf("")).toEqual({ text: "" });
+  });
+
+  it("gives a base without views one with the sort", () => {
+    expect(sortOf("filters: x\n", ["a", "ASC"])).toEqual({
+      text: "filters: x\nviews:\n  - type: table\n    sort:\n      - property: a\n        direction: ASC\n",
+    });
+  });
+
+  it("changes only the chosen view", () => {
+    const before =
+      "views:\n  - type: table\n    sort:\n      - property: a\n        direction: ASC\n  - type: table\n";
+    const result = editBase(before, {
+      kind: "setSort",
+      view: 1,
+      sort: [{ property: "b", direction: "ASC" }],
+    });
+    expect(result).toEqual({
+      text: `${before}    sort:\n      - property: b\n        direction: ASC\n`,
+    });
+  });
+
+  it("refuses invalid YAML and a view in a flow map", () => {
+    expect(sortOf("views: [", ["a", "ASC"])).toEqual({ refused: "invalid" });
+    expect(sortOf("views:\n  - { type: table }\n", ["a", "ASC"])).toEqual({
+      refused: "unsupported",
+    });
+  });
+
+  it("refuses a sort that is the first key behind a dash", () => {
+    expect(sortOf("views:\n  - sort: [a]\n    type: table\n")).toEqual({
+      refused: "unsupported",
+    });
+  });
+});
+
+describe("baseSort", () => {
+  it("reads the entries of a view, also the older column name", () => {
+    const text =
+      "views:\n  - type: table\n    sort:\n      - column: a\n      - property: b\n        direction: DESC\n";
+    expect(baseSort(text, 0)).toEqual([
+      { property: "a", direction: "ASC" },
+      { property: "b", direction: "DESC" },
+    ]);
+  });
+
+  it("is empty without a sort, a view or valid YAML", () => {
+    expect(baseSort("views:\n  - type: table\n", 0)).toEqual([]);
+    expect(baseSort("views:\n  - type: table\n", 3)).toEqual([]);
+    expect(baseSort("views: [", 0)).toEqual([]);
   });
 });

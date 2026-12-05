@@ -383,9 +383,18 @@ automatic order (without `groupOrder`) that gets no row does not show.
 - A formula that fails for a note in the `sort` or `groupBy` of the view is an [error](#errors).
 
 A click on a column header sorts by that column: ascending, a second click descending, a third one
-returns to the sort of the view, which also decides between equal rows meanwhile. `limit` applies
-to the rows in this order. A formula that fails sorts like a missing value here. This sort belongs
-to the tab: switching the view drops it, and nothing is written to the file.
+removes it from the sort. `limit` applies to the rows in this order. A formula that fails sorts like
+a missing value here.
+
+In the tab of a `.base` file the sort chosen in a header is written as `sort` of the shown view
+(`property` and `direction`), through the same writer as [adding a column](#adding-a-column): only
+the lines of the key change, the other keys of the view stay as they are. A click replaces the
+entries; a click with Shift adds the column as a further entry (or changes its direction). The
+**⋮** menu of a header has **Sort ascending**, **Sort descending** and **Remove sort**; the last
+deletes the column's entry, and the `sort` key with its last entry. The sort survives closing and
+opening the base. A base written in a form the writer cannot change safely, or with invalid YAML,
+gets a message and stays as it is. In a [`base` block](#bases-in-notes) and an embed the sort stays
+a choice of the moment: it is not written, and switching the view drops it.
 
 ## Editing cells
 

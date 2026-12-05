@@ -12,6 +12,7 @@ import {
 } from "@angular/core";
 import type { ElementRef, WritableSignal } from "@angular/core";
 import type { HxColumn, HxLazyLoadEvent } from "@gravionlabs/helix-ui";
+import type { HxMenuItem } from "@gravionlabs/helix-ui";
 import {
   HxButton,
   HxCheckbox,
@@ -20,6 +21,7 @@ import {
   HxInput,
   HxListbox,
   HxMessage,
+  HxMenu,
   HxPopover,
   HxSelectButton,
   HxTableBody,
@@ -29,8 +31,8 @@ import {
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 
-import { baseFormulas, editBase, propertyColumn } from "./base-edit";
-import type { BaseEditRefusal } from "./base-edit";
+import { baseFormulas, baseSort, editBase, propertyColumn } from "./base-edit";
+import type { BaseEdit, BaseEditRefusal, SortEntry } from "./base-edit";
 import { newNotePlan, newNoteText } from "./base-new-note";
 import { BaseRename, baseStem } from "./base-rename";
 import { BaseSourceService } from "../../core/editor/base-source.service";
@@ -197,13 +199,20 @@ export const BASE_BLOCK = new InjectionToken<BaseBlock>("BASE_BLOCK");
     HxInput,
     HxListbox,
     HxMessage,
+    HxMenu,
     HxPopover,
     HxToggleButton,
     HxTooltip,
   ],
   templateUrl: "./base.component.html",
   styleUrl: "./base.component.css",
-  host: { "[class.embedded]": "!!block", "(keydown.f2)": "beginRename()" },
+  host: {
+    "[class.embedded]": "!!block",
+    "(keydown.f2)": "beginRename()",
+    // Shift on the click of a header adds a sort entry.
+    "(pointerdown)": "rememberShift($event)",
+    "(keydown)": "rememberShift($event)",
+  },
 })
 export class BaseComponent {
   /** Null in the tab of a `.base` file. */
@@ -370,15 +379,21 @@ export class BaseComponent {
     picker.hide();
     // The list stays alive in the popover: it keeps no choice, so the same column can be chosen again.
     list.value.set(null);
+    if (typeof column !== "string") return;
+    await this.applyEdit({ kind: "addColumn", view: this.active() ?? 0, column });
+  }
+
+  /** Writes `edit` to the file of the tab, or into the YAML editor while it holds the text. */
+  private async applyEdit(edit: BaseEdit): Promise<void> {
     const path = this.file();
     const source = this.source;
-    if (typeof column !== "string" || !source || path === null) return;
+    if (!source || path === null) return;
+    const what = edit.kind === "addColumn" ? "column" : "sort";
     this.columnFailure.set(null);
-    const edit = { kind: "addColumn", view: this.active() ?? 0, column } as const;
     const typed = source.path() === path ? source.text() : null;
     if (typed !== null) {
       const result = editBase(typed, edit);
-      if ("refused" in result) return this.refused(result.refused);
+      if ("refused" in result) return this.refused(result.refused, what);
       source.change(result.text);
       // A failed write or a conflict shows in the tab, as for typed YAML.
       await source.flush();
@@ -389,10 +404,10 @@ export class BaseComponent {
     try {
       read = this.read?.path === path ? this.read.text : await backend.readTextFile(path);
     } catch (err) {
-      return this.columnFailure.set(columnNotAdded(commandErrorMessage(err)));
+      return this.columnFailure.set(notWritten(commandErrorMessage(err), what));
     }
     const result = editBase(read, edit);
-    if ("refused" in result) return this.refused(result.refused);
+    if ("refused" in result) return this.refused(result.refused, what);
     try {
       await backend.replaceTextFile(path, read, result.text);
       this.read = { path, text: result.text };
@@ -400,30 +415,100 @@ export class BaseComponent {
       const disk = await backend.readTextFile(path).catch(() => null);
       this.columnFailure.set(
         disk !== null && disk !== read
-          ? $localize`:@@base.column.changedOnDisk:This base changed on disk, so the column was not added. The view shows the new version; add the column again.`
-          : columnNotAdded(commandErrorMessage(err)),
+          ? changedOnDisk(what)
+          : notWritten(commandErrorMessage(err), what),
       );
       this.read = null;
     }
     this.written.update((n) => n + 1);
   }
 
-  private refused(reason: BaseEditRefusal): void {
+  private refused(reason: BaseEditRefusal, what: "column" | "sort"): void {
     this.columnFailure.set(
-      reason === "invalid"
-        ? $localize`:@@base.column.invalid:The YAML of this base is not valid, so the column was not added. Fix it with Edit base.`
-        : $localize`:@@base.column.unsupported:This base is written in a form that cannot be changed here safely, so the column was not added. Add it with Edit base.`,
+      what === "column"
+        ? reason === "invalid"
+          ? $localize`:@@base.column.invalid:The YAML of this base is not valid, so the column was not added. Fix it with Edit base.`
+          : $localize`:@@base.column.unsupported:This base is written in a form that cannot be changed here safely, so the column was not added. Add it with Edit base.`
+        : reason === "invalid"
+          ? $localize`:@@base.sort.invalid:The YAML of this base is not valid, so the sort was not saved. Fix it with Edit base.`
+          : $localize`:@@base.sort.unsupported:This base is written in a form that cannot be changed here safely, so the sort was not saved. Change it with Edit base.`,
     );
+  }
+
+  /** The sort the view of the file has; read with the file, not in a note. */
+  private readonly viewSort = signal<SortEntry[]>([]);
+  /** The sort of a header is written to the file: in the tab of a `.base` file, not in a note. */
+  private readonly savesSort = computed(() => !this.block && !this.editingSource());
+  private shiftKey = false;
+
+  /** Remembers Shift for the click that follows: it adds a second sort entry. */
+  protected rememberShift(event: KeyboardEvent | PointerEvent): void {
+    this.shiftKey = event.shiftKey;
+  }
+
+  protected readonly sortMenuLabel = $localize`:@@base.sort.menu:Sort`;
+  private readonly menuField = signal<string>("");
+  /** The entries of the header menu of `menuField`. */
+  protected readonly sortMenuItems = computed<HxMenuItem[]>(() => {
+    const field = this.menuField();
+    return [
+      {
+        label: $localize`:@@base.sort.ascending:Sort ascending`,
+        command: () => this.sortColumn(field, "ASC"),
+      },
+      {
+        label: $localize`:@@base.sort.descending:Sort descending`,
+        command: () => this.sortColumn(field, "DESC"),
+      },
+      {
+        label: $localize`:@@base.sort.remove:Remove sort`,
+        command: () => this.sortColumn(field, null),
+      },
+    ];
+  });
+
+  protected openSortMenu(event: Event, field: string, menu: HxMenu): void {
+    this.menuField.set(field);
+    menu.toggle(event);
+  }
+
+  /** A choice of the header menu: sort the column ascending or descending, or remove the sort. */
+  protected sortColumn(field: string, direction: SortEntry["direction"] | null): void {
+    this.setSort(field, direction, false);
+  }
+
+  /**
+   * Sorts the shown view by `field`: written to the file in a base tab (with Shift, as a second
+   * entry), else a choice of the moment. `null` removes the sort of the view.
+   */
+  private setSort(field: string, direction: SortEntry["direction"] | null, add: boolean): void {
+    const column = this.columns().findIndex((c) => c.field === field);
+    const property = this.result()?.columns[column]?.id;
+    if (!this.savesSort()) {
+      this.choice.update((choice) => ({
+        ...choice,
+        sort: property && direction ? { property, direction } : null,
+      }));
+      return;
+    }
+    if (!property) return;
+    const others = add ? this.viewSort().filter((entry) => entry.property !== property) : [];
+    const sort = direction
+      ? [...others, { property, direction }]
+      : this.viewSort().filter((e) => e.property !== property);
+    // Without Shift a click replaces the sort; Remove sort takes the column out of it.
+    this.choice.update((choice) => ({ ...choice, sort: null }));
+    void this.applyEdit({ kind: "setSort", view: this.active() ?? 0, sort });
   }
 
   /** The column the tab is sorted by after a click on its header. */
   protected readonly sortField = computed(() => {
-    const sort = this.choice().sort;
+    const sort = this.choice().sort ?? this.viewSort()[0];
     const column = this.result()?.columns.findIndex((c) => c.id === sort?.property) ?? -1;
     return column < 0 ? null : `c${column}`;
   });
   protected readonly sortOrder = computed(() =>
-    this.choice().sort?.direction === "DESC" ? -1 : 1,
+    (this.choice().sort ?? this.viewSort()[0])?.direction === "DESC" ? -1 : 1,
   );
   /** The addresses of the cover images that could not be loaded in the shown result. */
   private readonly failed = signal<ReadonlySet<string>>(new Set());
@@ -724,6 +809,7 @@ export class BaseComponent {
       }
       this.views.set(views);
       this.active.set(index);
+      this.viewSort.set(this.block ? [] : baseSort(source, index ?? 0));
       if (named !== null && index === null) {
         this.result.set(null);
         this.error.set(`View not found: ${named} in ${embedded}`);
@@ -849,14 +935,13 @@ export class BaseComponent {
     this.choice.set({ view: { index, name: view.name }, sort: null });
   }
 
-  /** A click on a column header: ascending, descending, then the sort of the view again. */
+  /** A click on a column header: ascending, descending, then no sort of the click. */
   protected sortBy({ sortField, sortOrder }: HxLazyLoadEvent): void {
-    const column = this.columns().findIndex((c) => c.field === sortField);
-    const property = this.result()?.columns[column]?.id;
-    this.choice.update((choice) => ({
-      ...choice,
-      sort: property ? { property, direction: sortOrder === -1 ? "DESC" : "ASC" } : null,
-    }));
+    const shift = this.shiftKey;
+    this.shiftKey = false;
+    const field = sortField ?? this.sortField();
+    if (!field) return;
+    this.setSort(field, sortField ? (sortOrder === -1 ? "DESC" : "ASC") : null, shift);
   }
 
   /** Opens a web, mail or phone address of a link outside the app. */
@@ -920,8 +1005,16 @@ function formulaBracketed(value: string): string {
   return value.startsWith("formula.") ? `formula[${JSON.stringify(value.slice(8))}]` : value;
 }
 
-function columnNotAdded(reason: string): string {
-  return $localize`:@@base.column.failed:The column was not added: ${reason}:reason:`;
+function notWritten(reason: string, what: "column" | "sort"): string {
+  return what === "column"
+    ? $localize`:@@base.column.failed:The column was not added: ${reason}:reason:`
+    : $localize`:@@base.sort.failed:The sort was not saved: ${reason}:reason:`;
+}
+
+function changedOnDisk(what: "column" | "sort"): string {
+  return what === "column"
+    ? $localize`:@@base.column.changedOnDisk:This base changed on disk, so the column was not added. The view shows the new version; add the column again.`
+    : $localize`:@@base.sort.changedOnDisk:This base changed on disk, so the sort was not saved. The view shows the new version; sort again.`;
 }
 
 function groupRow(label: string, group: BaseGroup, index: number): ViewRow {
