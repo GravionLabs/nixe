@@ -362,6 +362,22 @@ Every card and table row has a **…** menu:
 
 The two entries for the `url` are off for a note without an `http` or `https` address.
 
+### Paste and keys
+
+- **Paste a URL.** Ctrl/Cmd+V in the Links or Pinned page, with an `http` or `https` URL on the
+  clipboard and no input focused, saves it as a link in the chosen collection (the links folder
+  without one). It is the save of **New link** without its fields: no tags, no description, and the
+  clip stages (fetch, reader text, archive copies) run as for `nixe clip`. A toast says "Link saved."
+  or "Saved, archiving…", or why the page was not fetched; a URL that is saved already opens its
+  note. Any other text, a paste in an input and a paste on the Dashboard do nothing.
+- **Select and act.** A click on a card or row, or an arrow key (←/↑ before, →/↓ after; ↑/↓ move
+  by a row of cards), selects it. **Enter** opens it (Ctrl/Cmd+Enter opens the page), **Delete**
+  deletes it as the menu does (the toast offers Undo) and **F2** edits its title. The keys are
+  ignored while an input, button, menu or dialog has the focus, and with Shift, Alt, Ctrl or Cmd
+  (except Ctrl/Cmd+Enter).
+- The fixed keys are listed in *Settings → Shortcuts* under "Links view (fixed keys)"; they cannot
+  be changed.
+
 The title is edited in place, as a file name in the file tree: **F2** on the title of a card or table
 row, or a double click on it, turns it into a field. **Enter** (or leaving the field) saves,
 **Escape** cancels, an empty title is refused in the field. Saving does what the dialog does for a

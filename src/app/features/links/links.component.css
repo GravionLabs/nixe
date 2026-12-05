@@ -82,6 +82,17 @@ hx-select {
   overflow-wrap: anywhere;
 }
 
+/* The card or row the keys act on: the mark of the active entry of a list (docs/theming.md). */
+.card.selected {
+  background: var(--nixe-active-background);
+  border-color: var(--nixe-active-indicator-color);
+}
+
+td.selected {
+  background: var(--nixe-active-background);
+  box-shadow: inset var(--nixe-active-indicator-width) 0 0 var(--nixe-active-indicator-color);
+}
+
 .card:hover {
   border-color: var(--h-text-muted-color);
 }

@@ -109,9 +109,15 @@
     </div>
   } @else {
     <div class="scroll">
-      <hx-data-table [value]="shown()" [columns]="columns" dataKey="path" ariaLabel="Links">
+      <hx-data-table
+        [value]="shown()"
+        [columns]="columns"
+        dataKey="path"
+        ariaLabel="Links"
+        (click)="selectRow($event)"
+      >
         <ng-template hxTableBody let-link>
-          <td>
+          <td [class.selected]="selected()?.path === link.path">
             @if (link.pinned) {
               <ng-container [ngTemplateOutlet]="pinIcon" />
             }
@@ -184,8 +190,11 @@
   <article
     class="card"
     [class.unread]="link.status === 'unread'"
+    [class.selected]="selected()?.path === link.path"
+    [attr.aria-current]="selected()?.path === link.path ? 'true' : null"
     [attr.data-link-path]="link.path"
     [attr.data-link-title]="link.title"
+    (pointerdown)="select(link)"
   >
     <div class="cover">
       @if (cover(link); as source) {
