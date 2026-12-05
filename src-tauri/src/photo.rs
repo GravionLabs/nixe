@@ -172,11 +172,15 @@ pub fn convert_scanned_pdf(
         return Err(pdf_err("no pages"));
     }
     let word = page_word(language);
-    let mut out = Vec::new();
-    for (number, id) in &pages {
+    // Every page is checked before anything is decoded: a text PDF with image-only or blank
+    // pages in front stays unchanged and costs no conversion.
+    for id in pages.values() {
         if has_text(&doc, *id)? {
             return Ok(ScanConverted::Unchanged);
         }
+    }
+    let mut out = Vec::new();
+    for (number, id) in &pages {
         let image = page_image(&doc, *id)?;
         out.push(ScanPage {
             file_name: format!("{stem} – {word} {number:02}.jpg"),
@@ -186,13 +190,46 @@ pub fn convert_scanned_pdf(
     Ok(ScanConverted::Pages(out))
 }
 
-/// Whether the page content shows text (a text-showing operator).
+/// Whether the page may carry text: its content shows text (a text-showing operator), or its
+/// resources hold a Form XObject, whose own content stream can show text. A page with a form
+/// is not a pure scan, so the PDF stays as it is.
 fn has_text(doc: &lopdf::Document, page: lopdf::ObjectId) -> Result<bool, PhotoError> {
     let content = doc.get_and_decode_page_content(page).map_err(pdf_err)?;
-    Ok(content
+    if content
         .operations
         .iter()
-        .any(|op| matches!(op.operator.as_str(), "Tj" | "TJ" | "'" | "\"")))
+        .any(|op| matches!(op.operator.as_str(), "Tj" | "TJ" | "'" | "\""))
+    {
+        return Ok(true);
+    }
+    let (resource_dict, resource_ids) = doc.get_page_resources(page).map_err(pdf_err)?;
+    let dicts = resource_dict.into_iter().chain(
+        resource_ids
+            .into_iter()
+            .filter_map(|id| doc.get_dictionary(id).ok()),
+    );
+    for resources in dicts {
+        let Ok(xobjects) = resources
+            .get(b"XObject")
+            .and_then(|o| doc.dereference(o).map(|(_, o)| o))
+            .and_then(|o| o.as_dict())
+        else {
+            continue;
+        };
+        for (_, entry) in xobjects.iter() {
+            let is_form = doc
+                .dereference(entry)
+                .ok()
+                .and_then(|(_, o)| o.as_stream().ok())
+                .and_then(|s| s.dict.get(b"Subtype").ok())
+                .and_then(|t| t.as_name().ok())
+                == Some(b"Form".as_slice());
+            if is_form {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
 }
 
 /// The image of a scanned page: its largest image, scaled down to [`SCAN_DPI`] of the page size.
@@ -618,6 +655,68 @@ mod tests {
         let bytes = pdf(&[pattern(100, 100)], (100, 100), false, false);
         let out = pages(convert_scanned_pdf(&bytes, "A", None).unwrap());
         assert_eq!(out[0].file_name, "A – Page 01.jpg");
+    }
+
+    #[test]
+    fn text_inside_a_form_next_to_an_image_is_unchanged() {
+        let bytes = pdf(&[pattern(300, 400)], (595, 842), false, false);
+        let mut doc = Document::load_mem(&bytes).unwrap();
+        let form = doc.add_object(Stream::new(
+            dictionary! {"Type"=>"XObject","Subtype"=>"Form",
+            "BBox"=>vec![0.into(),0.into(),595.into(),842.into()]},
+            b"BT /F1 12 Tf (hello) Tj ET".to_vec(),
+        ));
+        let page = *doc.get_pages().values().next().unwrap();
+        let content = doc.get_page_contents(page)[0];
+        doc.get_object_mut(content)
+            .unwrap()
+            .as_stream_mut()
+            .unwrap()
+            .set_plain_content(b"q 595 0 0 842 0 0 cm /Im0 Do Q /Fm0 Do".to_vec());
+        let resources = doc
+            .get_dictionary_mut(page)
+            .unwrap()
+            .get_mut(b"Resources")
+            .unwrap();
+        resources
+            .as_dict_mut()
+            .unwrap()
+            .get_mut(b"XObject")
+            .unwrap()
+            .as_dict_mut()
+            .unwrap()
+            .set("Fm0", form);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        assert!(matches!(
+            convert_scanned_pdf(&out, "doc", Some("de")).unwrap(),
+            ScanConverted::Unchanged
+        ));
+    }
+
+    #[test]
+    fn text_pdf_with_a_blank_first_page_is_unchanged() {
+        let bytes = pdf(
+            &[pattern(300, 400), pattern(300, 400)],
+            (595, 842),
+            true,
+            false,
+        );
+        let mut doc = Document::load_mem(&bytes).unwrap();
+        let first = *doc.get_pages().values().next().unwrap();
+        let content = doc.get_page_contents(first)[0];
+        doc.get_object_mut(content)
+            .unwrap()
+            .as_stream_mut()
+            .unwrap()
+            .set_plain_content(Vec::new());
+        doc.get_dictionary_mut(first).unwrap().remove(b"Resources");
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        assert!(matches!(
+            convert_scanned_pdf(&out, "doc", None).unwrap(),
+            ScanConverted::Unchanged
+        ));
     }
 
     #[test]
