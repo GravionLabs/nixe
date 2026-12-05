@@ -90,3 +90,15 @@ hx-list {
   color: var(--h-message-error-color);
   font-size: var(--h-font-size-xs);
 }
+
+/* The menu button of a tag lies over the end of its row, right of the count. */
+.tag-more {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  z-index: 1;
+}
+
+.tag {
+  padding-inline-end: var(--h-space-8);
+}

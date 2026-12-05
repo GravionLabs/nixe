@@ -31,8 +31,8 @@ pub use history::{
 };
 pub(crate) use operation::SCRIPT_INPUT_TRAILER;
 pub use operation::{
-    checkpoint, commit_operation, discard_note, last_operation, restore_note, undo_operation,
-    Operation,
+    checkpoint, commit_operation, commit_operation_paths, discard_note, last_operation,
+    restore_note, undo_operation, Operation,
 };
 #[cfg(test)]
 pub(crate) use review::review_base;

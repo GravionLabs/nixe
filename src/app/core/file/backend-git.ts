@@ -116,6 +116,15 @@ export const gitBackend = {
    */
   gitDiscardNote: (path: string, author?: GitAuthor) =>
     invoke<VaultOperation>("git_discard_note", { path, ...author }),
+  /** Commits the open changes before an operation; false when the vault is no Git repository. */
+  gitCheckpoint: (reason: string, author?: GitAuthor) =>
+    invoke<boolean>("git_checkpoint", { reason, ...author }),
+  /**
+   * Commits the notes at `paths` as one operation of `kind`, so `undoVaultOperation` takes it
+   * back; the other open changes stay open. Nothing happens without Git.
+   */
+  gitCommitOperation: (kind: string, summary: string, paths: string[], author?: GitAuthor) =>
+    invoke<void>("git_commit_operation", { kind, summary, paths, ...author }),
   /** Git state of the vault; null when the vault is not a Git repository. */
   gitVaultStatus: () => invoke<GitStatus | null>("git_vault_status"),
   /** Size of `.git` and, above `limitMb`, the largest attachments; null without Git (#760). */

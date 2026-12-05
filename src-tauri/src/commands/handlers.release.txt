@@ -45,6 +45,8 @@ finish_export
 git_changes_between
 git_deleted_notes
 git_discard_note
+git_checkpoint
+git_commit_operation
 git_gitignore_add
 git_gitignore_dismiss
 git_repo_size
