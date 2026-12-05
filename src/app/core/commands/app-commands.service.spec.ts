@@ -17,6 +17,7 @@ import { GitService } from "../git/git.service";
 import { NewLinkService } from "../links/new-link.service";
 import { LogActionsService } from "../log/log-actions.service";
 import { AppActionsService } from "../shell/app-actions.service";
+import { FocusService } from "../shell/focus.service";
 import { PanelStateService } from "../shell/panel-state.service";
 import { ShellService } from "../shell/shell.service";
 import { SettingsPageService } from "../settings/settings-page.service";
@@ -149,9 +150,18 @@ describe("the commands of the app by topic", () => {
   });
 
   it("uses no default shortcut twice", () => {
-    const all = [fileCommands, noteCommands, viewCommands, windowCommands, gitCommands].flatMap(
-      (set) => TestBed.runInInjectionContext(set),
-    );
+    // The focus commands register themselves in the constructor of FocusService.
+    const registry = TestBed.inject(CommandRegistry);
+    const before = new Set(registry.all());
+    TestBed.inject(FocusService);
+    const focus = registry.all().filter((c) => !before.has(c));
+    expect(focus.map((c) => c.id)).toContain("filter-file-tree");
+    const all = [
+      ...[fileCommands, noteCommands, viewCommands, windowCommands, gitCommands].flatMap((set) =>
+        TestBed.runInInjectionContext(set),
+      ),
+      ...focus,
+    ];
     const used = all.flatMap((c) => [c.shortcut, ...(c.keys ?? [])].filter(Boolean) as string[]);
     const perCommand = all.flatMap((c) =>
       [...new Set([c.shortcut, ...(c.keys ?? [])].filter(Boolean) as string[])].map((k) => k),

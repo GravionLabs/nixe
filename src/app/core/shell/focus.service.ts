@@ -77,8 +77,8 @@ export class FocusService {
       id: "filter-file-tree",
       group: "Navigate",
       title: $localize`:@@command.filterFileTree:Filter file tree`,
-      shortcut: "Mod+Alt+E",
-      keys: ["Mod+Alt+E"],
+      shortcut: "Mod+Alt+F",
+      keys: ["Mod+Alt+F"],
       when: inVault,
       run: () => this.focusFilter(),
     });
