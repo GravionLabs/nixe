@@ -102,6 +102,8 @@ export interface StoredSettings {
   epubTocWidth: number;
   /** Width of the navigation column of the Links view, in px; kept per vault. */
   linksNavWidth: number;
+  /** The status the Links page filters by; an unknown value reads as `unread`. */
+  linksStatus: "unread" | "read" | "all";
   /** The table of contents of a book is shown; kept per vault. */
   epubTocVisible: boolean;
   linkPreview: LinkPreviewMode;
@@ -213,6 +215,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   panelWidth: DEFAULT_PANEL_WIDTH,
   epubTocWidth: DEFAULT_TOC_WIDTH,
   linksNavWidth: DEFAULT_TOC_WIDTH,
+  linksStatus: "unread",
   epubTocVisible: true,
   linkPreview: "modifier",
   lastFolder: null,
@@ -309,6 +312,8 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
     panelWidth: sanitizePanelWidth(o["panelWidth"]),
     epubTocWidth: sanitizeTocWidth(o["epubTocWidth"]),
     linksNavWidth: sanitizeTocWidth(o["linksNavWidth"]),
+    linksStatus:
+      o["linksStatus"] === "read" || o["linksStatus"] === "all" ? o["linksStatus"] : "unread",
     epubTocVisible: o["epubTocVisible"] !== false,
     linkPreview: sanitizeMode(o["linkPreview"]),
     lastFolder: typeof o["lastFolder"] === "string" ? o["lastFolder"] : null,

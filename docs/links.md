@@ -319,7 +319,12 @@ keys, Home and End on the separator; 140 to 480 px, default 220, kept per vault 
 
 - The header has the status filter **Unread** (the default, the inbox: every link whose `status` is
   not `read`), **Read** and **All**; the sort by **Saved** (the default, newest first), **Title** or
-  **Site**, **Ascending** or **Descending**; and the layout.
+  **Site**, **Ascending** or **Descending**; and the layout. The status is stored in the
+  settings (`linksStatus`), so it survives closing the view and the app; an unknown value reads as
+  **Unread**. **View all** of the Dashboard sets it to **All**.
+- When the status hides links of the shown collection, tag or search, a line below the header says
+  "9 read links hidden" (or "unread") with the button **Show all**, which sets the status to
+  **All**. "No unread links." names the hidden read ones the same way.
 - The layout is [cards](#cards) or a **table** with the columns title, site, tags, saved and status.
 - **Mark read** / **Mark unread** (the [**…** menu](#actions-on-a-link), a button in the status
   column of the table) writes `status` into the frontmatter of the note, like a

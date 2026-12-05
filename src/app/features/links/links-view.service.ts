@@ -1,5 +1,6 @@
-import { Injectable, signal } from "@angular/core";
+import { Injectable, inject, signal } from "@angular/core";
 
+import { SettingsService } from "../../core/settings/settings.service";
 import type { LinkSortKey } from "./link-list";
 
 /** The entries at the top of the navigation column; each is a page of the view. */
@@ -15,7 +16,8 @@ export class LinksViewService {
   readonly collection = signal<string | null>(null);
   readonly tag = signal<string | null>(null);
   readonly search = signal("");
-  readonly status = signal<LinksStatusFilter>("unread");
+  /** Stored with the settings, so it survives a restart. */
+  readonly status = inject(SettingsService).linksStatus;
   readonly sortBy = signal<LinkSortKey>("saved");
   readonly ascending = signal(false);
   readonly layout = signal<LinksLayout>("cards");
