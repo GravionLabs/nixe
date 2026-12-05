@@ -1167,6 +1167,11 @@
     "mobile.zoom.in": "Vergrößern",
     "links.selection.count": "{$INTERPOLATION} ausgewählt",
     "links.paste.hint": "oder eine URL einfügen mit",
-    "links.paste.empty": "Oder eine URL einfügen mit"
+    "links.paste.empty": "Oder eine URL einfügen mit",
+    "base.completion.property": "Eigenschaft",
+    "base.completion.fileField": "Dateifeld",
+    "base.diagnostic.unsupportedKey": "`{$key}` wird gelesen, aber noch nicht angewendet",
+    "base.diagnostic.unknownFunction": "Unbekannte Funktion `{$name}` in `{$expression}`",
+    "base.diagnostic.unknownField": "Spalte des unbekannten Felds `{$field}` wird gelesen, aber nicht angewendet"
   }
 }

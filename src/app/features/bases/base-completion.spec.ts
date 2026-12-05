@@ -1,0 +1,119 @@
+import { describe, expect, it } from "vitest";
+
+import { baseCompletions, baseDiagnostics, unknownFunctions } from "./base-completion";
+
+const props = ["status", "my rating", "author"];
+
+/** The completions at the `|` of the text. */
+function at(text: string) {
+  const pos = text.indexOf("|");
+  return baseCompletions(text.replace("|", ""), pos, props);
+}
+const labels = (r: ReturnType<typeof at>) => r?.options.map((o) => o.label) ?? [];
+
+describe("baseCompletions", () => {
+  it("offers the keys of a base at the top level", () => {
+    expect(labels(at("fil|"))).toEqual(expect.arrayContaining(["filters", "views", "formulas"]));
+  });
+
+  it("offers the keys of a view inside views", () => {
+    const r = at("views:\n  - type: table\n    ord|");
+    expect(labels(r)).toEqual(expect.arrayContaining(["order", "sort", "groupBy", "name"]));
+    expect(r?.from).toBe("views:\n  - type: table\n    ".length);
+  });
+
+  it("completes a property name and the file fields in order", () => {
+    const r = at("views:\n  - type: table\n    order:\n      - sta|");
+    expect(labels(r)).toEqual(expect.arrayContaining(["status", "author", "file.name"]));
+    expect(r?.options.find((o) => o.label === "my rating")?.apply).toBe("my rating");
+  });
+
+  it("offers the values of type", () => {
+    expect(labels(at("views:\n  - type: |"))).toEqual(["table", "cards"]);
+  });
+
+  it("offers functions with their signature in a filter", () => {
+    const r = at("filters:\n  and:\n    - fi|");
+    const hasTag = r?.options.find((o) => o.label === "file.hasTag");
+    expect(hasTag?.detail).toBe('("a", "b")');
+    expect(labels(r)).toContain("if");
+  });
+
+  it("brackets a property name that is no identifier in an expression", () => {
+    const r = at("formulas:\n  total: my|");
+    expect(r?.options.find((o) => o.label === "my rating")?.apply).toBe('note["my rating"]');
+  });
+
+  it("offers the functions of a value after a dot", () => {
+    expect(labels(at("formulas:\n  x: status.lo|"))).toContain("lower");
+  });
+
+  it("offers the file fields after file.", () => {
+    expect(labels(at("formulas:\n  x: file.ba|"))).toContain("file.backlinks");
+  });
+
+  it("offers nothing in a comment or for a formula name", () => {
+    expect(at("# fil|")).toBeNull();
+    expect(at("formulas:\n  na|")).toBeNull();
+  });
+});
+
+describe("unknownFunctions", () => {
+  it("finds an unknown global, method and file function", () => {
+    const names = unknownFunctions('foo(1) && a.bar() && file.hasTags("x")').map((f) => f.name);
+    expect(names).toEqual(["foo", "bar", "hasTags"]);
+  });
+
+  it("accepts the supported functions and ignores texts", () => {
+    expect(unknownFunctions('if(a.lower().contains("x(y)"), now(), file.hasTag("b"))')).toEqual([]);
+  });
+});
+
+describe("baseDiagnostics", () => {
+  it("has none for a valid base", () => {
+    expect(
+      baseDiagnostics('filters:\n  and:\n    - file.hasTag("a")\nviews:\n  - type: table\n'),
+    ).toEqual([]);
+  });
+
+  it("marks a YAML error at its place", () => {
+    const text = "views:\n  - type: table\n   name: x\n";
+    const [d] = baseDiagnostics(text);
+    expect(d?.severity).toBe("error");
+    expect(d?.from).toBeGreaterThan(text.indexOf("type"));
+  });
+
+  it("marks an unknown function at its place", () => {
+    const text = 'filters:\n  and:\n    - file.hasTags("a")\n';
+    const [d] = baseDiagnostics(text);
+    expect(d?.severity).toBe("error");
+    expect(text.slice(d?.from, d?.to)).toBe("hasTags");
+    expect(d?.message).toContain("hasTags");
+  });
+
+  it("marks an unknown function in a quoted formula", () => {
+    const text = 'formulas:\n  x: "foo(1)"\n';
+    const [d] = baseDiagnostics(text);
+    expect(text.slice(d?.from, d?.to)).toBe("foo");
+  });
+
+  it("warns for summaries and an unknown file field", () => {
+    const text = "summaries:\n  a: Sum\nviews:\n  - type: table\n    order:\n      - file.nope\n";
+    const found = baseDiagnostics(text);
+    expect(found.map((d) => d.severity)).toEqual(["warning", "warning"]);
+    expect(text.slice(found[0]?.from, found[0]?.to)).toBe("summaries");
+    expect(text.slice(found[1]?.from, found[1]?.to)).toBe("file.nope");
+  });
+
+  it("stays fast for 500 lines", () => {
+    const views = Array.from(
+      { length: 125 },
+      (_, i) =>
+        `  - type: table\n    name: v${i}\n    filters: 'status == "a"'\n    order:\n      - status\n`,
+    ).join("");
+    const text = `views:\n${views}`;
+    const start = performance.now();
+    expect(baseDiagnostics(text)).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+});
