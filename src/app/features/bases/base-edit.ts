@@ -49,7 +49,53 @@ export interface SetFilters {
   conditions: FilterCondition[];
 }
 
-export type BaseEdit = AddColumn | SetSort | SetFilters;
+/**
+ * Adds a table view named `name` after the last one (#1018), with the `order` of view `from`; a base
+ * without `views` gets its implicit view first, so the new one is the second.
+ */
+export interface AddView {
+  kind: "addView";
+  /** The view whose `order` the new one gets. */
+  from: number;
+  name: string;
+}
+
+/** Sets the `name` of a view. */
+export interface RenameView {
+  kind: "renameView";
+  view: number;
+  name: string;
+}
+
+/** Puts a copy of a view after it, named `name`. */
+export interface DuplicateView {
+  kind: "duplicateView";
+  view: number;
+  name: string;
+}
+
+/** Sets the `type` of a view: a table or cards. */
+export interface SetViewType {
+  kind: "setViewType";
+  view: number;
+  type: "table" | "cards";
+}
+
+/** Removes a view; the last one stays. */
+export interface DeleteView {
+  kind: "deleteView";
+  view: number;
+}
+
+export type BaseEdit =
+  | AddColumn
+  | SetSort
+  | SetFilters
+  | AddView
+  | RenameView
+  | DuplicateView
+  | SetViewType
+  | DeleteView;
 
 /**
  * Why a text was refused: `invalid` YAML, or a file written in a form the writer does not change
@@ -71,18 +117,142 @@ export function editBase(text: string, edit: BaseEdit): BaseEditResult {
   const doc = parseDocument(text);
   if (doc.errors.length) return { refused: "invalid" };
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
-  const insertion =
-    edit.kind === "addColumn"
-      ? addColumn(doc, text, eol, edit)
-      : edit.kind === "setSort"
-        ? setSort(doc, text, eol, edit)
-        : setFilters(doc, text, eol, edit);
+  if (edit.kind === "duplicateView") return duplicated(doc, text, eol, edit);
+  const insertion = insertionOf(doc, text, eol, edit);
   if (!insertion) return { refused: "unsupported" };
   // Nothing to change (removing a sort or filters the view has not): the file stays as it is.
   if (insertion.text === "" && insertion.end === undefined) return { text };
   const next =
     text.slice(0, insertion.at) + insertion.text + text.slice(insertion.end ?? insertion.at);
   return verified(doc, next, edit) ? { text: next } : { refused: "unsupported" };
+}
+
+function insertionOf(
+  doc: Document,
+  text: string,
+  eol: string,
+  edit: Exclude<BaseEdit, DuplicateView>,
+): Insertion | null {
+  switch (edit.kind) {
+    case "addColumn":
+      return addColumn(doc, text, eol, edit);
+    case "setSort":
+      return setSort(doc, text, eol, edit);
+    case "setFilters":
+      return setFilters(doc, text, eol, edit);
+    case "addView":
+      return addView(doc, text, eol, edit);
+    case "renameView":
+      return setScalarKey(doc, text, eol, edit.view, "name", edit.name);
+    case "setViewType":
+      return setScalarKey(doc, text, eol, edit.view, "type", edit.type);
+    case "deleteView":
+      return deleteView(doc, text, edit);
+  }
+}
+
+/**
+ * A copy of the lines of a view after it, then the copy renamed: both steps are checked, the
+ * first one against a base that holds the view twice.
+ */
+function duplicated(doc: Document, text: string, eol: string, edit: DuplicateView): BaseEditResult {
+  const view = viewNode(doc, edit.view);
+  if (!view) return { refused: "unsupported" };
+  const start = text.lastIndexOf("\n", view.range![0] - 1) + 1;
+  // The first key follows the dash of the item: the lines start with it.
+  if (!/^ *- +$/.test(text.slice(start, view.range![0]))) return { refused: "unsupported" };
+  const at = afterLine(text, view.range![1]);
+  const copy = text.slice(start, at);
+  const insertion = insertLine(text, at, copy.replace(/\r?\n$/, ""), eol);
+  const next = text.slice(0, insertion.at) + insertion.text + text.slice(insertion.at);
+  const before = doc.toJS({ maxAliasCount: -1 }) as Record<string, unknown>;
+  const views = (before["views"] as unknown[]).slice();
+  views.splice(edit.view + 1, 0, structuredClone(views[edit.view]));
+  if (!sameValue(parseDocument(next).toJS({ maxAliasCount: -1 }) as unknown, { ...before, views }))
+    return { refused: "unsupported" };
+  return editBase(next, { kind: "renameView", view: edit.view + 1, name: edit.name });
+}
+
+/** The map of view `index` when it is a block mapping the writer can change. */
+function viewNode(doc: Document, index: number): YAMLMap | null {
+  const root = doc.contents;
+  if (!isMap(root) || root.flow) return null;
+  const views = pairOf(root, "views")?.value;
+  if (!isSeq(views) || views.flow || views.anchor) return null;
+  const view = views.items[index] as YamlNode | undefined;
+  return isMap(view) && !view.flow && !view.anchor ? view : null;
+}
+
+/** Sets `key` of view `index` to the string `value`; the value of an existing key is replaced in place. */
+function setScalarKey(
+  doc: Document,
+  text: string,
+  eol: string,
+  index: number,
+  key: string,
+  value: string,
+): Insertion | null {
+  const view = viewNode(doc, index);
+  if (!view) return null;
+  const pair = pairOf(view, key);
+  const node = pair?.value as YamlNode | null | undefined;
+  if (isScalar(node) && node.range && node.source !== "" && !node.anchor) {
+    return { at: node.range[0], end: node.range[1], text: scalarText(value) };
+  }
+  if (pair)
+    return setKey(doc, text, eol, index, key, (indent) => `${indent}${key}: ${scalarText(value)}`);
+  // A view without the key: a line at the end of the view.
+  const indent = " ".repeat(columnOf(text, view.range![0]));
+  return insertLine(
+    text,
+    afterLine(text, view.range![1]),
+    `${indent}${key}: ${scalarText(value)}`,
+    eol,
+  );
+}
+
+/** The lines of view `index` go; the base keeps at least one view. */
+function deleteView(doc: Document, text: string, edit: DeleteView): Insertion | null {
+  const view = viewNode(doc, edit.view);
+  const views = pairOf(doc.contents as YAMLMap, "views")!.value as YAMLSeq;
+  if (!view || views.items.length < 2) return null;
+  const start = text.lastIndexOf("\n", view.range![0] - 1) + 1;
+  if (!/^ *- +$/.test(text.slice(start, view.range![0]))) return null;
+  return { at: start, end: afterLine(text, view.range![1]), text: "" };
+}
+
+/** A new table view after the last one, written as a block item. */
+function addView(doc: Document, text: string, eol: string, edit: AddView): Insertion | null {
+  const before = doc.toJS({ maxAliasCount: -1 }) as unknown;
+  const root = doc.contents;
+  const lines = (indent: string, from: unknown): string => {
+    const order = isRecord(from) && Array.isArray(from["order"]) ? from["order"] : null;
+    return [
+      `${indent}- type: table`,
+      `${indent}  name: ${scalarText(edit.name)}`,
+      ...(order
+        ? [`${indent}  order: [${order.map((e) => scalarText(String(e))).join(", ")}]`]
+        : []),
+    ].join(eol);
+  };
+  const empty = root === null || (isScalar(root) && root.value === null && root.source === "");
+  if ((empty || (isMap(root) && !root.flow && !pairOf(root, "views"))) && edit.from === 0) {
+    if (isMap(root) && columnOf(text, root.range![0]) !== 0) return null;
+    return {
+      at: text.length,
+      text: `${lineStart(text, eol)}views:${eol}  - type: table${eol}${lines("  ", null)}${eol}`,
+    };
+  }
+  const views = viewNode(doc, 0) ? (pairOf(root as YAMLMap, "views")!.value as YAMLSeq) : null;
+  if (!views) return null;
+  const last = views.items.at(-1) as YamlNode | undefined;
+  const first = viewNode(doc, 0);
+  if (!last || !first || !isMap(last) || last.flow || last.anchor) return null;
+  const start = text.lastIndexOf("\n", last.range![0] - 1) + 1;
+  const dash = /^( *)- +$/.exec(text.slice(start, last.range![0]));
+  if (!dash) return null;
+  const list = (before as Record<string, unknown>)["views"] as unknown[];
+  return insertLine(text, afterLine(text, last.range![1]), lines(dash[1]!, list[edit.from]), eol);
 }
 
 /** The names of the formulas of the base, in the order of the file; none for invalid YAML. */
@@ -405,7 +575,7 @@ function readsAs(source: string, value: string): boolean {
 }
 
 /** The new text parses to the old base with exactly the requested change. */
-function verified(doc: Document, next: string, edit: BaseEdit): boolean {
+function verified(doc: Document, next: string, edit: Exclude<BaseEdit, DuplicateView>): boolean {
   const after = parseDocument(next);
   if (after.errors.length) return false;
   const expected = expectedBase(doc.toJS({ maxAliasCount: -1 }) as unknown, edit);
@@ -413,8 +583,11 @@ function verified(doc: Document, next: string, edit: BaseEdit): boolean {
 }
 
 /** The base `before` (as parsed) with the requested change. */
-function expectedBase(before: unknown, edit: BaseEdit): unknown {
+function expectedBase(before: unknown, edit: Exclude<BaseEdit, DuplicateView>): unknown {
   if (edit.kind === "addColumn") return withColumn(before, edit);
+  if (edit.kind === "addView" || edit.kind === "renameView" || edit.kind === "setViewType")
+    return withView(before, edit);
+  if (edit.kind === "deleteView") return withoutView(before, edit.view);
   if (edit.kind === "setSort")
     return withKey(before, edit.view, "sort", edit.sort.length ? edit.sort : undefined);
   return withKey(before, edit.view, "filters", filtersValue(edit.conditions));
@@ -438,6 +611,37 @@ function withKey(before: unknown, index: number, key: string, value: unknown): u
   copy[index] = value === undefined ? rest : { ...rest, [key]: value };
   root["views"] = copy;
   return root;
+}
+
+function withView(before: unknown, edit: AddView | RenameView | SetViewType): unknown {
+  if (before !== null && before !== undefined && !isRecord(before)) return null;
+  const root: Record<string, unknown> = isRecord(before) ? { ...before } : {};
+  const views = root["views"];
+  if (edit.kind === "addView") {
+    const list: unknown[] = views === undefined ? [{ type: "table" }] : [];
+    if (views !== undefined) {
+      if (!Array.isArray(views)) return null;
+      list.push(...views);
+    }
+    const source: unknown = list[edit.from];
+    const order = isRecord(source) ? source["order"] : undefined;
+    list.push({ type: "table", name: edit.name, ...(Array.isArray(order) ? { order } : {}) });
+    root["views"] = list;
+    return root;
+  }
+  if (!Array.isArray(views) || !isRecord(views[edit.view])) return null;
+  const copy = [...views];
+  const shown = views[edit.view] as Record<string, unknown>;
+  copy[edit.view] =
+    edit.kind === "renameView" ? { ...shown, name: edit.name } : { ...shown, type: edit.type };
+  root["views"] = copy;
+  return root;
+}
+
+function withoutView(before: unknown, index: number): unknown {
+  if (!isRecord(before) || !Array.isArray(before["views"]) || before["views"].length < 2)
+    return null;
+  return { ...before, views: before["views"].filter((_, i) => i !== index) };
 }
 
 function withColumn(before: unknown, edit: AddColumn): unknown {

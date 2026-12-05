@@ -245,6 +245,31 @@ views:
     name: Cards
 ```
 
+In the tab of a `.base` file the switcher is also the editor of the list (not in a base in a note):
+
+- **+** at its end adds a table view named `View 2` (the next free number) with the `order` of the
+  shown view, shows it and opens its name for rename. A base without `views` gets its implicit view
+  first, so the new one is the second.
+- The menu of a view (right click on it, the menu key or Shift+F10 on the switcher, or **…** after
+  it, which belongs to the shown view) has **Rename**, **Duplicate** (a copy after the view, named
+  `<name> 2`, in rename), **Show as table** / **Show as cards** (the `type` of the view) and
+  **Delete**. The last view cannot be deleted.
+- Rename takes Enter or leaving the field, Escape cancels; an empty name and the name of another
+  view are refused with the reason, the field stays open.
+
+Every change goes through the writer of the file (`src/app/features/bases/base-edit.ts`): only the
+lines of that view change, comments and unknown keys stay, and the result is read again and must be
+the old base with exactly that change. A base written in a form the writer cannot change (`views`
+as a flow list, an anchor) is refused with a message that points to **Edit base**.
+
+**Embeds follow a renamed view.** `![[Name.base#View]]` and `[[Name.base#View]]` name the view. When a
+view that notes name is renamed, the notes are listed in a confirmation as for a renamed base, and
+after it the name is rewritten in them (the index gives the notes and lines; an alias stays; a link to
+another base on the same line is not touched). Declining changes nothing. A note whose write fails
+(it changed in between) is told in a notice, the others are written. A name that cannot follow `#` in
+a link (`[`, `]`, `|`, `#`, or a leading `^`) is refused for a view that is named. Deleting a view that
+notes name lists them first and asks; the embeds then show *View not found*.
+
 ## Bases in notes
 
 A fenced `base` block holds the text of a `.base` file; the reading view and the

@@ -1,8 +1,11 @@
 import { NgTemplateOutlet } from "@angular/common";
 import {
   Component,
+  ElementRef,
   DestroyRef,
   InjectionToken,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -10,7 +13,7 @@ import {
   untracked,
   viewChild,
 } from "@angular/core";
-import type { ElementRef, WritableSignal } from "@angular/core";
+import type { WritableSignal } from "@angular/core";
 import type { HxColumn, HxLazyLoadEvent } from "@gravionlabs/helix-ui";
 import type { HxMenuItem } from "@gravionlabs/helix-ui";
 import {
@@ -29,6 +32,7 @@ import {
   HxTooltip,
 } from "@gravionlabs/helix-ui";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 
 import { baseFilters, baseFormulas, baseSort, editBase, propertyColumn } from "./base-edit";
@@ -37,7 +41,14 @@ import { filtersText, readFilters } from "./base-filter";
 import type { FilterCondition } from "./base-filter";
 import { BaseFilterBarComponent } from "./base-filter-bar.component";
 import { newNotePlan, newNoteText } from "./base-new-note";
-import { BaseRename, baseStem } from "./base-rename";
+import {
+  BaseRename,
+  baseStem,
+  isLinkableViewName,
+  notesOfView,
+  planViewRename,
+} from "./base-rename";
+import type { ViewLinkSource } from "./base-rename";
 import { BaseSourceService } from "../../core/editor/base-source.service";
 import type {
   BaseCell,
@@ -387,12 +398,22 @@ export class BaseComponent {
     await this.applyEdit({ kind: "addColumn", view: this.active() ?? 0, column });
   }
 
-  /** Writes `edit` to the file of the tab, or into the YAML editor while it holds the text. */
-  private async applyEdit(edit: BaseEdit): Promise<void> {
+  /**
+   * Writes `edit` to the file of the tab, or into the YAML editor while it holds the text. True
+   * when the file (or the editor) holds the change.
+   */
+  private async applyEdit(edit: BaseEdit): Promise<boolean> {
     const path = this.file();
     const source = this.source;
-    if (!source || path === null) return;
-    const what = edit.kind === "addColumn" ? "column" : edit.kind === "setSort" ? "sort" : "filter";
+    if (!source || path === null) return false;
+    const what: Written =
+      edit.kind === "addColumn"
+        ? "column"
+        : edit.kind === "setSort"
+          ? "sort"
+          : edit.kind === "setFilters"
+            ? "filter"
+            : "view";
     this.columnFailure.set(null);
     const typed = source.path() === path ? source.text() : null;
     if (typed !== null) {
@@ -402,20 +423,23 @@ export class BaseComponent {
       // A failed write or a conflict shows in the tab, as for typed YAML.
       await source.flush();
       this.written.update((n) => n + 1);
-      return;
+      return true;
     }
     let read: string;
     try {
       read = this.read?.path === path ? this.read.text : await backend.readTextFile(path);
     } catch (err) {
-      return this.columnFailure.set(notWritten(commandErrorMessage(err), what));
+      this.columnFailure.set(notWritten(commandErrorMessage(err), what));
+      return false;
     }
     const result = editBase(read, edit);
     if ("refused" in result) return this.refused(result.refused, what);
+    let done = true;
     try {
       await backend.replaceTextFile(path, read, result.text);
       this.read = { path, text: result.text };
     } catch (err) {
+      done = false;
       const disk = await backend.readTextFile(path).catch(() => null);
       this.columnFailure.set(
         disk !== null && disk !== read
@@ -425,22 +449,28 @@ export class BaseComponent {
       this.read = null;
     }
     this.written.update((n) => n + 1);
+    return done;
   }
 
-  private refused(reason: BaseEditRefusal, what: Written): void {
+  private refused(reason: BaseEditRefusal, what: Written): false {
     this.columnFailure.set(
-      what === "filter"
+      what === "view"
         ? reason === "invalid"
-          ? $localize`:@@base.filter.invalid:The YAML of this base is not valid, so the filter was not saved. Fix it with Edit base.`
-          : $localize`:@@base.filter.unsupported:This base is written in a form that cannot be changed here safely, so the filter was not saved. Change it with Edit base.`
-        : what === "column"
+          ? $localize`:@@base.view.invalid:The YAML of this base is not valid, so the view was not changed. Fix it with Edit base.`
+          : $localize`:@@base.view.unsupported:This base is written in a form that cannot be changed here safely, so the view was not changed. Change it with Edit base.`
+        : what === "filter"
           ? reason === "invalid"
-            ? $localize`:@@base.column.invalid:The YAML of this base is not valid, so the column was not added. Fix it with Edit base.`
-            : $localize`:@@base.column.unsupported:This base is written in a form that cannot be changed here safely, so the column was not added. Add it with Edit base.`
-          : reason === "invalid"
-            ? $localize`:@@base.sort.invalid:The YAML of this base is not valid, so the sort was not saved. Fix it with Edit base.`
-            : $localize`:@@base.sort.unsupported:This base is written in a form that cannot be changed here safely, so the sort was not saved. Change it with Edit base.`,
+            ? $localize`:@@base.filter.invalid:The YAML of this base is not valid, so the filter was not saved. Fix it with Edit base.`
+            : $localize`:@@base.filter.unsupported:This base is written in a form that cannot be changed here safely, so the filter was not saved. Change it with Edit base.`
+          : what === "column"
+            ? reason === "invalid"
+              ? $localize`:@@base.column.invalid:The YAML of this base is not valid, so the column was not added. Fix it with Edit base.`
+              : $localize`:@@base.column.unsupported:This base is written in a form that cannot be changed here safely, so the column was not added. Add it with Edit base.`
+            : reason === "invalid"
+              ? $localize`:@@base.sort.invalid:The YAML of this base is not valid, so the sort was not saved. Fix it with Edit base.`
+              : $localize`:@@base.sort.unsupported:This base is written in a form that cannot be changed here safely, so the sort was not saved. Change it with Edit base.`,
     );
+    return false;
   }
 
   /** The `filters` of the base and of the shown view as the file holds them; not in a note. */
@@ -483,8 +513,8 @@ export class BaseComponent {
   }
 
   /** The rows of the bar changed: they are written as the `filters` of the shown view. */
-  protected setFilters(conditions: FilterCondition[]): Promise<void> {
-    return this.applyEdit({ kind: "setFilters", view: this.active() ?? 0, conditions });
+  protected async setFilters(conditions: FilterCondition[]): Promise<void> {
+    await this.applyEdit({ kind: "setFilters", view: this.active() ?? 0, conditions });
   }
 
   /** The sort the view of the file has; read with the file, not in a note. */
@@ -988,6 +1018,258 @@ export class BaseComponent {
     this.failed.update((failed) => new Set(failed).add(image));
   }
 
+  /** Views are added, renamed, duplicated, switched and deleted in the tab of a `.base` file. */
+  protected readonly canEditViews = computed(
+    () => !this.block && !!this.source && !this.editingSource() && this.file() !== null,
+  );
+  /** The index of the view whose name is being edited; null when none. */
+  protected readonly viewRenaming = signal<number | null>(null);
+  protected readonly viewRenameError = signal<string | null>(null);
+  private viewBusy = false;
+  private readonly menuView = signal(0);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  protected readonly viewMenuLabel = $localize`:@@base.view.menu:View menu`;
+  protected readonly addViewLabel = $localize`:@@base.view.add:Add a view`;
+
+  /** The entries of the menu of the view `menuView`. */
+  protected readonly viewMenuItems = computed<HxMenuItem[]>(() => {
+    const index = this.menuView();
+    const cards = this.views()[index]?.type === "cards";
+    return [
+      {
+        label: $localize`:@@base.view.rename:Rename`,
+        command: () => this.beginViewRename(index),
+      },
+      {
+        label: $localize`:@@base.view.duplicate:Duplicate`,
+        command: () => void this.duplicateView(index),
+      },
+      cards
+        ? {
+            label: $localize`:@@base.view.showTable:Show as table`,
+            command: () => void this.setViewType(index, "table"),
+          }
+        : {
+            label: $localize`:@@base.view.showCards:Show as cards`,
+            command: () => void this.setViewType(index, "cards"),
+          },
+      {
+        label: $localize`:@@base.view.delete:Delete`,
+        disabled: this.views().length < 2,
+        command: () => void this.deleteView(index),
+      },
+    ];
+  });
+
+  /** The vault-relative path of the base of the tab. */
+  private baseRel(): string | null {
+    const path = this.file();
+    const root = this.workspace.vaultRoot();
+    const prefix = root ? `${root.replace(/\/$/, "")}/` : null;
+    return path !== null && prefix && path.startsWith(prefix) ? path.slice(prefix.length) : null;
+  }
+
+  private readonly linkSource: ViewLinkSource = {
+    backlinks: (rel) => backend.backlinks(rel),
+    read: (rel) => backend.readTextFile(joinPath(this.workspace.vaultRoot() ?? "", rel)),
+  };
+
+  /** The label of view `index` as the switcher shows it. */
+  private viewLabel(index: number): string {
+    return this.views()[index]?.name ?? `View ${index + 1}`;
+  }
+
+  /** `View n` for the first n that no view has, from the number after the last view. */
+  private freeName(stem: string, first: number): string {
+    const names = new Set(this.views().map((_, i) => this.viewLabel(i)));
+    let n = first;
+    while (names.has(`${stem} ${n}`)) n++;
+    return `${stem} ${n}`;
+  }
+
+  /** **+** of the switcher: a new table view with the `order` of the shown one, named in rename. */
+  protected async addView(): Promise<void> {
+    // A base without views shows one implicit view: the new one is the second.
+    const index = Math.max(this.views().length, 1);
+    const name = this.freeName("View", index + 1);
+    if (!(await this.applyEdit({ kind: "addView", from: this.active() ?? 0, name }))) return;
+    this.showNew(index, name);
+    this.beginViewRename(index);
+  }
+
+  private showNew(index: number, name: string): void {
+    this.result.set(null);
+    this.error.set(null);
+    this.active.set(index);
+    this.choice.set({ view: { index, name }, sort: null });
+  }
+
+  protected beginViewRename(index: number): void {
+    this.viewRenameError.set(null);
+    this.viewRenaming.set(index);
+    // The field is there after the next render: it takes the focus with its text selected.
+    afterNextRender(
+      () => {
+        const input = this.host.nativeElement.querySelector<HTMLInputElement>(".view-rename input");
+        input?.focus();
+        input?.select();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  protected cancelViewRename(): void {
+    this.viewRenameError.set(null);
+    this.viewRenaming.set(null);
+  }
+
+  protected viewNameOf(index: number): string {
+    return this.viewLabel(index);
+  }
+
+  /**
+   * Renames view `index` to the typed name; the embeds and links of the view in other notes are
+   * rewritten after the confirmation that lists them. True when the field can close.
+   */
+  protected async commitViewRename(index: number, input: HTMLInputElement): Promise<boolean> {
+    if (this.viewBusy || this.viewRenaming() !== index) return false;
+    const name = input.value.trim();
+    const old = this.views()[index]?.name ?? null;
+    if (name === this.viewLabel(index)) {
+      this.cancelViewRename();
+      return true;
+    }
+    this.viewBusy = true;
+    try {
+      if (!name) throw new Error($localize`:@@base.view.empty:The name cannot be empty.`);
+      if (this.views().some((_, i) => i !== index && this.viewLabel(i) === name))
+        throw new Error($localize`:@@base.view.taken:Another view has this name.`);
+      const rel = this.baseRel();
+      const changes =
+        old !== null && rel !== null
+          ? await planViewRename(this.linkSource, rel, old, name).catch(() => [])
+          : [];
+      if (changes.length > 0 && !isLinkableViewName(name))
+        throw new Error(
+          $localize`:@@base.view.unlinkable:A view that is embedded cannot have [ ] | # or a leading ^ in its name.`,
+        );
+      if (changes.length > 0 && !(await ask(this.relinkMessage(changes), this.relinkOptions())))
+        return false;
+      if (!(await this.applyEdit({ kind: "renameView", view: index, name }))) {
+        this.cancelViewRename();
+        return true;
+      }
+      const root = this.workspace.vaultRoot() ?? "";
+      for (const change of changes) {
+        try {
+          await backend.replaceTextFile(joinPath(root, change.path), change.before, change.after);
+        } catch (err) {
+          this.tabs.notice.set(
+            $localize`:@@base.view.relinkFailed:The links in ${change.path}:note: were not updated: ${commandErrorMessage(err)}:reason:`,
+          );
+        }
+      }
+      if (this.active() === index) this.choice.set({ view: { index, name }, sort: null });
+      this.cancelViewRename();
+      return true;
+    } catch (err) {
+      this.viewRenameError.set(commandErrorMessage(err));
+      return false;
+    } finally {
+      this.viewBusy = false;
+    }
+  }
+
+  private relinkMessage(changes: { path: string; links: number }[]): string {
+    const shown = changes.slice(0, 10).map((c) => `• ${c.path} (${c.links})`);
+    if (changes.length > shown.length)
+      shown.push(
+        $localize`:@@base.view.relink.more:… and ${changes.length - shown.length}:count: more`,
+      );
+    return $localize`:@@base.view.relink.message:Embeds and links of this view in ${changes.length}:count: note(s) will be updated:\n\n${shown.join("\n")}:list:`;
+  }
+
+  private relinkOptions(): { title: string; okLabel: string } {
+    return {
+      title: $localize`:@@base.view.relink.title:Rename view`,
+      okLabel: $localize`:@@base.view.relink.ok:Rename`,
+    };
+  }
+
+  /** A copy of view `index` after it, shown and named in rename. */
+  protected async duplicateView(index: number): Promise<void> {
+    const name = this.freeName(this.viewLabel(index), 2);
+    if (!(await this.applyEdit({ kind: "duplicateView", view: index, name }))) return;
+    this.showNew(index + 1, name);
+    this.beginViewRename(index + 1);
+  }
+
+  protected async setViewType(index: number, type: "table" | "cards"): Promise<void> {
+    await this.applyEdit({ kind: "setViewType", view: index, type });
+  }
+
+  /** Removes view `index`; a view that notes embed is named to the user first. */
+  protected async deleteView(index: number): Promise<void> {
+    if (this.views().length < 2) return;
+    const name = this.views()[index]?.name ?? null;
+    const rel = this.baseRel();
+    const notes =
+      name !== null && rel !== null
+        ? await notesOfView(this.linkSource, rel, name).catch(() => [])
+        : [];
+    if (notes.length > 0) {
+      const shown = notes.slice(0, 10).map((n) => `• ${n}`);
+      if (notes.length > shown.length)
+        shown.push(
+          $localize`:@@base.view.relink.more:… and ${notes.length - shown.length}:count: more`,
+        );
+      const ok = await ask(
+        $localize`:@@base.view.deleteEmbedded:The view ${name}:name: is embedded or linked in ${notes.length}:count: note(s). They will show it as missing.\n\n${shown.join("\n")}:list:`,
+        {
+          title: $localize`:@@base.view.deleteTitle:Delete view`,
+          okLabel: $localize`:@@base.view.delete:Delete`,
+        },
+      );
+      if (!ok) return;
+    }
+    if (!(await this.applyEdit({ kind: "deleteView", view: index }))) return;
+    // The first view is shown instead, as for a view that is gone.
+    this.choice.set({ view: null, sort: null });
+  }
+
+  /** A right click on a view of the switcher opens its menu there. */
+  protected viewContextMenu(event: MouseEvent, menu: HxMenu): void {
+    const host = event.currentTarget as HTMLElement;
+    if (!this.canEditViews()) return;
+    const buttons = [...host.querySelectorAll<HTMLElement>("button, [role='radio']")];
+    const hit = buttons.findIndex((b) => b.contains(event.target as Node));
+    event.preventDefault();
+    this.menuView.set(hit < 0 ? (this.active() ?? 0) : hit);
+    menu.showAt({ x: event.clientX, y: event.clientY }, host);
+  }
+
+  /** The menu key (or Shift+F10) on the switcher opens the menu of the shown view. */
+  protected viewMenuKey(event: KeyboardEvent, menu: HxMenu): void {
+    const host = event.currentTarget as HTMLElement;
+    if (
+      !this.canEditViews() ||
+      (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10"))
+    )
+      return;
+    event.preventDefault();
+    const target = (event.target as HTMLElement | null)?.closest("button, [role='radio']");
+    const rect = (target ?? host).getBoundingClientRect();
+    this.menuView.set(this.active() ?? 0);
+    menu.showAt({ x: rect.left, y: rect.bottom }, target ?? host);
+  }
+
+  /** The … button after the switcher: the menu of the shown view. */
+  protected openViewMenu(event: Event, menu: HxMenu): void {
+    this.menuView.set(this.active() ?? 0);
+    menu.toggle(event);
+  }
+
   /** Shows another view in this tab, with its own sort. */
   protected show(index: number): void {
     const view = this.views()[index];
@@ -1070,9 +1352,11 @@ function formulaBracketed(value: string): string {
 }
 
 /** What a write of the tab changes in the base. */
-type Written = "column" | "sort" | "filter";
+type Written = "column" | "sort" | "filter" | "view";
 
 function notWritten(reason: string, what: Written): string {
+  if (what === "view")
+    return $localize`:@@base.view.failed:The view was not changed: ${reason}:reason:`;
   if (what === "filter")
     return $localize`:@@base.filter.failed:The filter was not saved: ${reason}:reason:`;
   return what === "column"
@@ -1081,6 +1365,8 @@ function notWritten(reason: string, what: Written): string {
 }
 
 function changedOnDisk(what: Written): string {
+  if (what === "view")
+    return $localize`:@@base.view.changedOnDisk:This base changed on disk, so the view was not changed. The view shows the new version; change it again.`;
   if (what === "filter")
     return $localize`:@@base.filter.changedOnDisk:This base changed on disk, so the filter was not saved. The view shows the new version; change the filter again.`;
   return what === "column"

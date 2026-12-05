@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 
 import {
   baseFilters,
@@ -433,3 +434,152 @@ describe("baseFilters", () => {
     expect(baseFilters("views: [", 0)).toEqual({ base: undefined, view: undefined });
   });
 });
+
+describe("editBase: views (#1018)", () => {
+  const base = [
+    "# My books",
+    "views:",
+    "  - type: table",
+    "    name: All # the first",
+    "    order: [file.name, rating]",
+    "  - type: cards",
+    "    name: Cards",
+    "",
+  ].join("\n");
+
+  it("adds a table view with the order of another one", () => {
+    expect(editBase(base, { kind: "addView", from: 0, name: "View 3" })).toEqual({
+      text: `${base}  - type: table\n    name: View 3\n    order: [file.name, rating]\n`,
+    });
+  });
+
+  it("adds a view without order when the copied one has none", () => {
+    expect(editBase(base, { kind: "addView", from: 1, name: "View 3" })).toEqual({
+      text: `${base}  - type: table\n    name: View 3\n`,
+    });
+  });
+
+  it("gives a base without views its implicit view and the new one", () => {
+    const result = editBase("filters: a\n", { kind: "addView", from: 0, name: "View 2" });
+    expect(result).toEqual({
+      text: "filters: a\nviews:\n  - type: table\n  - type: table\n    name: View 2\n",
+    });
+    expect(baseViewNames(result)).toEqual([undefined, "View 2"]);
+    expect(editBase("", { kind: "addView", from: 0, name: "View 2" })).toHaveProperty("text");
+  });
+
+  it("quotes a name that needs it", () => {
+    expect(editBase(base, { kind: "addView", from: 0, name: "A: b" })).toHaveProperty(
+      "text",
+      expect.stringContaining('name: "A: b"'),
+    );
+  });
+
+  it("renames in place, keeping the comment", () => {
+    expect(editBase(base, { kind: "renameView", view: 0, name: "Everything" })).toEqual({
+      text: base.replace("name: All #", "name: Everything #"),
+    });
+  });
+
+  it("renames a view whose name is its first key", () => {
+    const before = "views:\n  - name: A\n    type: table\n";
+    expect(editBase(before, { kind: "renameView", view: 0, name: "B" })).toEqual({
+      text: "views:\n  - name: B\n    type: table\n",
+    });
+  });
+
+  it("names a view that has no name", () => {
+    expect(
+      editBase("views:\n  - type: table\n    order: [a]\n", {
+        kind: "renameView",
+        view: 0,
+        name: "Main",
+      }),
+    ).toEqual({ text: "views:\n  - type: table\n    order: [a]\n    name: Main\n" });
+  });
+
+  it("switches between table and cards", () => {
+    expect(editBase(base, { kind: "setViewType", view: 0, type: "cards" })).toEqual({
+      text: base.replace("type: table", "type: cards"),
+    });
+    expect(editBase(base, { kind: "setViewType", view: 1, type: "table" })).toEqual({
+      text: base.replace("type: cards", "type: table"),
+    });
+    expect(
+      editBase("views:\n  - name: A\n", { kind: "setViewType", view: 0, type: "cards" }),
+    ).toEqual({ text: "views:\n  - name: A\n    type: cards\n" });
+  });
+
+  it("duplicates a view after it with its own name", () => {
+    expect(editBase(base, { kind: "duplicateView", view: 0, name: "All 2" })).toEqual({
+      text: [
+        "# My books",
+        "views:",
+        "  - type: table",
+        "    name: All # the first",
+        "    order: [file.name, rating]",
+        "  - type: table",
+        "    name: All 2 # the first",
+        "    order: [file.name, rating]",
+        "  - type: cards",
+        "    name: Cards",
+        "",
+      ].join("\n"),
+    });
+  });
+
+  it("deletes a view and keeps the rest of the file", () => {
+    expect(editBase(base, { kind: "deleteView", view: 0 })).toEqual({
+      text: "# My books\nviews:\n  - type: cards\n    name: Cards\n",
+    });
+    expect(editBase(base, { kind: "deleteView", view: 1 })).toEqual({
+      text: base.replace("  - type: cards\n    name: Cards\n", ""),
+    });
+  });
+
+  it("keeps the last view", () => {
+    expect(editBase("views:\n  - type: table\n", { kind: "deleteView", view: 0 })).toEqual({
+      refused: "unsupported",
+    });
+  });
+
+  it("refuses what it cannot change safely", () => {
+    const flow = "views: [{type: table, name: A}]\n";
+    for (const edit of [
+      { kind: "addView", from: 0, name: "B" },
+      { kind: "renameView", view: 0, name: "B" },
+      { kind: "duplicateView", view: 0, name: "B" },
+      { kind: "setViewType", view: 0, type: "cards" },
+      { kind: "deleteView", view: 0 },
+    ] as const) {
+      expect(editBase(flow, edit)).toEqual({ refused: "unsupported" });
+      expect(editBase("views: [", edit)).toEqual({ refused: "invalid" });
+    }
+    for (const edit of [
+      { kind: "renameView", view: 5, name: "B" },
+      { kind: "duplicateView", view: 5, name: "B" },
+      { kind: "setViewType", view: 5, type: "cards" },
+      { kind: "deleteView", view: 5 },
+    ] as const) {
+      expect(editBase("views:\n  - type: table\n  - type: cards\n", edit)).toEqual({
+        refused: "unsupported",
+      });
+    }
+  });
+
+  it("works with CRLF", () => {
+    const crlf = "views:\r\n  - type: table\r\n    name: A\r\n  - type: cards\r\n";
+    expect(editBase(crlf, { kind: "deleteView", view: 1 })).toEqual({
+      text: "views:\r\n  - type: table\r\n    name: A\r\n",
+    });
+    expect(editBase(crlf, { kind: "addView", from: 0, name: "B" })).toEqual({
+      text: `${crlf}  - type: table\r\n    name: B\r\n`,
+    });
+  });
+});
+
+function baseViewNames(result: ReturnType<typeof editBase>): (string | undefined)[] {
+  if (!("text" in result)) return [];
+  const views = (parse(result.text) as { views: { name?: string }[] }).views;
+  return views.map((v) => v.name);
+}

@@ -11,11 +11,13 @@ vi.mock("@tauri-apps/api/core", () => ({
   convertFileSrc: (path: string) => `asset://${path}`,
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), ask: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(), openPath: vi.fn() }));
 
 import { invoke } from "@tauri-apps/api/core";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
+import { parse } from "yaml";
 import type { BaseResult, BaseSort, BaseView, IndexStatus } from "../../core/file/backend";
 import { IndexService } from "../../core/index/index.service";
 import { SettingsService } from "../../core/settings/settings.service";
@@ -2135,5 +2137,277 @@ describe("BaseComponent filter bar", () => {
     key("Enter", 13);
     await view.settle();
     expect(view.disk.text).toBe(`${YAML}    filters: 'file.inFolder("Books/Old")'\n`);
+  });
+});
+
+describe("BaseComponent views: add, rename, duplicate, type and delete", () => {
+  const YAML = [
+    "views:",
+    "  - type: table",
+    "    name: All",
+    "    order: [file.name, count]",
+    "  - type: table",
+    "    name: Second",
+    "",
+  ].join("\n");
+  const NOTE =
+    "Intro\n![[Library.base#All]] and [[Library.base#All|the list]] [[Other.base#All]]\n";
+  let links: { source: string; heading: string | null; line: number; kind: string }[];
+
+  beforeAll(() => {
+    Element.prototype.scrollIntoView ??= () => undefined;
+  });
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    invokeMock.mockClear();
+    vi.mocked(ask).mockReset();
+    document.body.querySelectorAll("hx-menu, .cdk-overlay-container").forEach((e) => e.remove());
+  });
+
+  function fakeDisk(text = YAML) {
+    links = [{ source: "Note.md", heading: "All", line: 2, kind: "embed" }];
+    const disk = { text, note: NOTE, writes: [] as [string, string][] };
+    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+      const a = args as Record<string, string>;
+      if (command === "is_utf8_file") return true;
+      if (command === "read_text_file")
+        return a["path"] === "/vault/Note.md" ? disk.note : disk.text;
+      if (command === "replace_text_file") {
+        disk.writes.push([a["path"]!, a["content"]!]);
+        if (a["path"] === "/vault/Note.md") disk.note = a["content"]!;
+        else disk.text = a["content"]!;
+        return undefined;
+      }
+      if (command === "backlinks") return links;
+      if (command === "base_views") {
+        const views = (parse(a["source"]!) as { views?: { name?: string; type: string }[] }).views;
+        return (views ?? []).map((v) => ({ name: v.name ?? null, type: v.type }));
+      }
+      if (command === "base_query") return table("Dune");
+      return undefined;
+    });
+    return disk;
+  }
+
+  const names = (view: ReturnType<typeof render>) =>
+    [...view.el.querySelectorAll("hx-select-button button")].map((b) => b.textContent!.trim());
+  const item = (label: string) =>
+    [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
+      (o) => o.textContent!.trim() === label,
+    )!;
+  const menu = async (view: ReturnType<typeof render>, label: string) => {
+    view.el.querySelector<HTMLElement>(".view-menu")!.click();
+    await view.settle();
+    item(label).click();
+    await view.settle();
+  };
+  const type = async (view: ReturnType<typeof render>, name: string) => {
+    const input = view.el.querySelector<HTMLInputElement>(".rename input")!;
+    input.value = name;
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    await view.settle();
+  };
+
+  it("adds a table view with the order of the shown one and opens it in rename", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+    view.el.querySelector<HTMLElement>(".add-view")!.click();
+    await view.settle();
+
+    expect(disk.text).toBe(
+      `${YAML}  - type: table\n    name: View 3\n    order: [file.name, count]\n`,
+    );
+    const input = view.el.querySelector<HTMLInputElement>(".rename input")!;
+    expect(input.value).toBe("View 3");
+    expect(document.activeElement).toBe(input);
+
+    await type(view, "Fresh");
+    expect(disk.text).toContain("    name: Fresh\n");
+    expect(names(view)).toEqual(["All", "Second", "Fresh"]);
+  });
+
+  it("renames, keeps the field open for a name that is empty or taken, and Escape cancels", async () => {
+    const disk = fakeDisk();
+    vi.mocked(ask).mockResolvedValue(true);
+    const view = render();
+    await view.settle();
+    await menu(view, "Rename");
+
+    await type(view, "  ");
+    expect(view.alert()).toBe("The name cannot be empty.");
+    await type(view, "Second");
+    expect(view.alert()).toBe("Another view has this name.");
+    expect(disk.writes).toEqual([]);
+
+    view.el
+      .querySelector(".rename input")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await view.settle();
+    expect(view.el.querySelector(".rename input")).toBeNull();
+    expect(disk.writes).toEqual([]);
+  });
+
+  it("rewrites the embeds of a renamed view after the confirmation that lists the notes", async () => {
+    const disk = fakeDisk();
+    vi.mocked(ask).mockResolvedValue(true);
+    const view = render();
+    await view.settle();
+    await menu(view, "Rename");
+    await type(view, "Everything");
+
+    expect(vi.mocked(ask).mock.calls[0]![0]).toContain("• Note.md (2)");
+    expect(disk.text).toContain("    name: Everything\n");
+    expect(disk.note).toBe(
+      "Intro\n![[Library.base#Everything]] and [[Library.base#Everything|the list]] [[Other.base#All]]\n",
+    );
+    expect(names(view)).toEqual(["Everything", "Second"]);
+  });
+
+  it("leaves the notes alone when the user declines, and the view too", async () => {
+    const disk = fakeDisk();
+    vi.mocked(ask).mockResolvedValue(false);
+    const view = render();
+    await view.settle();
+    await menu(view, "Rename");
+    await type(view, "Everything");
+
+    expect(disk.writes).toEqual([]);
+    expect(view.el.querySelector(".rename input")).not.toBeNull();
+  });
+
+  it("does not ask for a view no note names", async () => {
+    const disk = fakeDisk();
+    links = [];
+    const view = render();
+    await view.settle();
+    await menu(view, "Rename");
+    links.length = 0;
+    await type(view, "Everything");
+    expect(ask).not.toHaveBeenCalled();
+    expect(disk.text).toContain("name: Everything");
+  });
+
+  it("refuses a name an embed cannot hold", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+    await menu(view, "Rename");
+    await type(view, "a|b");
+    expect(view.alert()).toContain("cannot have");
+    expect(disk.writes).toEqual([]);
+  });
+
+  it("duplicates a view after it and opens the copy in rename", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+    await menu(view, "Duplicate");
+
+    expect(disk.text).toBe(
+      [
+        "views:",
+        "  - type: table",
+        "    name: All",
+        "    order: [file.name, count]",
+        "  - type: table",
+        "    name: All 2",
+        "    order: [file.name, count]",
+        "  - type: table",
+        "    name: Second",
+        "",
+      ].join("\n"),
+    );
+    expect(view.el.querySelector<HTMLInputElement>(".rename input")!.value).toBe("All 2");
+  });
+
+  it("shows a view as cards and back", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+    await menu(view, "Show as cards");
+    expect(disk.text).toBe(YAML.replace("type: table", "type: cards"));
+    expect(item("Show as cards")).toBeUndefined();
+  });
+
+  it("shows the opposite entry for a cards view", async () => {
+    fakeDisk(YAML.replace("type: table", "type: cards"));
+    const view = render();
+    await view.settle();
+    // The cards view is the first: the menu key opens the shown one, a right click this one.
+    view.el
+      .querySelector("hx-select-button button")!
+      .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    await view.settle();
+    expect(item("Show as table")).toBeDefined();
+  });
+
+  it("deletes a view; the embedded one is named first", async () => {
+    const disk = fakeDisk();
+    vi.mocked(ask).mockResolvedValue(true);
+    const view = render();
+    await view.settle();
+    await menu(view, "Delete");
+
+    expect(vi.mocked(ask).mock.calls[0]![0]).toContain("• Note.md");
+    expect(disk.text).toBe("views:\n  - type: table\n    name: Second\n");
+  });
+
+  it("keeps a view the user does not want deleted, and asks for none that is not embedded", async () => {
+    const disk = fakeDisk();
+    vi.mocked(ask).mockResolvedValue(false);
+    const view = render();
+    await view.settle();
+    await menu(view, "Delete");
+    expect(disk.writes).toEqual([]);
+
+    links.length = 0;
+    await menu(view, "Delete");
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(disk.text).toBe("views:\n  - type: table\n    name: Second\n");
+  });
+
+  it("cannot delete the last view", async () => {
+    const disk = fakeDisk("views:\n  - type: table\n    name: Only\n");
+    const view = render();
+    await view.settle();
+    view.el.querySelector<HTMLElement>(".view-menu")!.click();
+    await view.settle();
+    item("Delete").click();
+    await view.settle();
+    expect(disk.writes).toEqual([]);
+  });
+
+  it("opens the menu of the view that is right clicked and of the shown one with the menu key", async () => {
+    fakeDisk();
+    const view = render();
+    await view.settle();
+    const buttons = [...view.el.querySelectorAll<HTMLElement>("hx-select-button button")];
+    buttons[1]!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    await view.settle();
+    expect(item("Rename")).toBeDefined();
+    item("Rename").click();
+    await view.settle();
+    expect(view.el.querySelector<HTMLInputElement>(".rename input")!.value).toBe("Second");
+    view.el
+      .querySelector(".rename input")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await view.settle();
+
+    view.el
+      .querySelector("hx-select-button")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "ContextMenu", bubbles: true }));
+    await view.settle();
+    expect(item("Duplicate")).toBeDefined();
+  });
+
+  it("explains a base it cannot change", async () => {
+    const disk = fakeDisk("views: [{ type: table, name: All }]\n");
+    const view = render();
+    await view.settle();
+    view.el.querySelector<HTMLElement>(".add-view")!.click();
+    await view.settle();
+    expect(view.alert()).toContain("cannot be changed here safely");
+    expect(disk.writes).toEqual([]);
   });
 });
