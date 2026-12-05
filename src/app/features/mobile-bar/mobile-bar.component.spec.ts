@@ -4,7 +4,6 @@ import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import type { HxMenuItem, HxMenuItemCommandEvent } from "@gravionlabs/helix-ui";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -13,20 +12,16 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import { DocumentService } from "../../core/file/document.service";
 import { SettingsService } from "../../core/settings/settings.service";
-import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { MobileDrawerService } from "../../core/shell/mobile-drawer.service";
 import { MobileBarComponent } from "./mobile-bar.component";
 
-function render(opts: { openFile?: () => Promise<void> } = {}) {
+function render() {
   const back = vi.fn();
   const forward = vi.fn();
-  const openWithDialog = vi.fn(opts.openFile ?? (() => Promise.resolve()));
-  const openFolderWithDialog = vi.fn().mockResolvedValue(undefined);
   const zoom = signal(150);
-  const math = signal(true);
   const zoomIn = vi.fn();
   const zoomOut = vi.fn();
   const resetZoom = vi.fn();
-  const cycleTheme = vi.fn();
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -37,20 +32,15 @@ function render(opts: { openFile?: () => Promise<void> } = {}) {
           canGoForward: signal(false),
           back,
           forward,
-          openWithDialog,
         },
       },
-      { provide: WorkspaceService, useValue: { openFolderWithDialog } },
       {
         provide: SettingsService,
         useValue: {
           zoom,
-          math,
-          themeMode: signal("dark"),
           zoomIn,
           zoomOut,
           resetZoom,
-          cycleTheme,
         },
       },
     ],
@@ -63,8 +53,6 @@ function render(opts: { openFile?: () => Promise<void> } = {}) {
     },
   });
   const fixture = TestBed.createComponent(MobileBarComponent);
-  const failed = vi.fn();
-  fixture.componentInstance.failed.subscribe(failed);
   fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
   const q = (s: string) => el.querySelector<HTMLElement>(s);
@@ -72,25 +60,18 @@ function render(opts: { openFile?: () => Promise<void> } = {}) {
     q(s)!.click();
     fixture.detectChanges();
   };
-  const items = () => (fixture.componentInstance as unknown as { items(): HxMenuItem[] }).items();
-  const run = (index: number) => items()[index]!.command!({} as HxMenuItemCommandEvent);
+  const drawer = TestBed.inject(MobileDrawerService);
   return {
-    items,
-    run,
+    drawer,
     fixture,
     q,
     click,
     back,
     forward,
     zoom,
-    math,
     zoomIn,
     zoomOut,
     resetZoom,
-    cycleTheme,
-    openWithDialog,
-    openFolderWithDialog,
-    failed,
   };
 }
 
@@ -141,43 +122,14 @@ describe("MobileBarComponent", () => {
     expect((r.q(".back") as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("has a hamburger button that opens a popup menu", () => {
+  it("has a hamburger button that toggles the drawer", () => {
     const r = render();
-    expect(r.q(".menu-button")!.getAttribute("aria-haspopup")).toBe("menu");
-    expect(r.q("hx-menu")).not.toBeNull();
-  });
-
-  it("offers open file, open folder, LaTeX and theme", () => {
-    const r = render();
-    expect(r.items().map((i) => i.label)).toEqual([
-      "Open file",
-      "Open folder",
-      "LaTeX: on",
-      "Theme: dark",
-    ]);
-  });
-
-  it("opens a file and a folder", async () => {
-    const r = render();
-    r.run(0);
-    r.run(1);
-    await r.fixture.whenStable();
-    expect(r.openWithDialog).toHaveBeenCalled();
-    expect(r.openFolderWithDialog).toHaveBeenCalled();
-  });
-
-  it("toggles LaTeX and cycles the theme", () => {
-    const r = render();
-    r.run(2);
-    expect(r.math()).toBe(false);
-    r.run(3);
-    expect(r.cycleTheme).toHaveBeenCalled();
-  });
-
-  it("reports a failed action", async () => {
-    const r = render({ openFile: () => Promise.reject(new Error("no")) });
-    r.run(0);
-    await r.fixture.whenStable();
-    expect(r.failed).toHaveBeenCalled();
+    expect(r.q(".menu-button")!.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(r.q(".menu-button")!.getAttribute("aria-expanded")).toBe("false");
+    r.click(".menu-button");
+    expect(r.drawer.visible()).toBe(true);
+    expect(r.q(".menu-button")!.getAttribute("aria-expanded")).toBe("true");
+    r.click(".menu-button");
+    expect(r.drawer.visible()).toBe(false);
   });
 });

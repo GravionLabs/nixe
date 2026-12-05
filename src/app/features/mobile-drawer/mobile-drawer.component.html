@@ -1,0 +1,107 @@
+<hx-drawer
+  [visible]="drawer.visible()"
+  (visibleChange)="$event ? drawer.open() : drawer.close()"
+  position="left"
+  width="min(22rem, 85vw)"
+  panelClass="mobile-drawer"
+  modal
+  dismissable
+  ariaLabel="Navigation"
+  i18n-ariaLabel="@@mobile.drawer.label"
+>
+  <div class="drawer">
+    @if (drawer.section() === "search") {
+      <div class="search-head">
+        <button
+          hx-button
+          type="button"
+          variant="text"
+          severity="secondary"
+          iconOnly
+          class="search-back"
+          aria-label="Back"
+          i18n-aria-label="@@toolbar.back"
+          hx-tooltip="Back"
+          i18n-hx-tooltip="@@toolbar.back"
+          (click)="drawer.showNavigation()"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" /></svg>
+        </button>
+      </div>
+      <app-search class="search" (failed)="failed.emit($event)" />
+    } @else {
+      <div class="actions">
+        @if (inVault()) {
+          <button
+            hx-button
+            type="button"
+            variant="text"
+            severity="secondary"
+            class="action search-entry"
+            (click)="drawer.showSearch()"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <circle cx="11" cy="11" r="7" />
+              <path d="M21 21l-4.35-4.35" />
+            </svg>
+            <ng-container i18n="@@mobile.drawer.search">Search</ng-container>
+          </button>
+        }
+        <button
+          hx-button
+          type="button"
+          variant="text"
+          severity="secondary"
+          class="action open-file"
+          i18n="@@mobile.menu.openFile"
+          (click)="openFile()"
+        >
+          Open file
+        </button>
+        <button
+          hx-button
+          type="button"
+          variant="text"
+          severity="secondary"
+          class="action open-folder"
+          i18n="@@mobile.menu.openFolder"
+          (click)="openFolder()"
+        >
+          Open folder
+        </button>
+        <button
+          hx-button
+          type="button"
+          variant="text"
+          severity="secondary"
+          class="action latex"
+          (click)="settings.math.update((v) => !v)"
+        >
+          {{ mathLabel() }}
+        </button>
+        <button
+          hx-button
+          type="button"
+          variant="text"
+          severity="secondary"
+          class="action theme"
+          (click)="settings.cycleTheme()"
+        >
+          {{ themeLabel() }}
+        </button>
+      </div>
+      @if (workspace.root() !== null) {
+        <app-sidebar class="tree" (failed)="failed.emit($event)" (warned)="warned.emit($event)" />
+      }
+      @if (inVault() && doc.path()) {
+        <section
+          class="backlinks"
+          aria-label="Backlinks"
+          i18n-aria-label="@@mobile.drawer.backlinks"
+        >
+          <app-backlinks (failed)="failed.emit($event)" />
+        </section>
+      }
+    }
+  </div>
+</hx-drawer>
