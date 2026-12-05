@@ -29,6 +29,7 @@ import { PaletteService } from "../../core/commands/palette.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { CollectionActionsService } from "./collection-actions.service";
+import { TagActionsService } from "./tag-actions.service";
 import { LinkActionsService } from "./link-actions.service";
 import { LinkPasteService } from "./link-paste.service";
 import { LinksDashboardComponent } from "./links-dashboard.component";
@@ -561,6 +562,63 @@ describe("LinksComponent", () => {
     await choose("One", "Mark read");
     expect(titles()).toEqual(["One"]);
     expect(tabs.notice()).toBe("One was not marked read: read-only");
+  });
+
+  describe("the menu of a tag", () => {
+    const rename = vi.spyOn(TagActionsService.prototype, "rename");
+    const remove = vi.spyOn(TagActionsService.prototype, "remove");
+    beforeEach(() => {
+      rename.mockResolvedValue(undefined);
+      remove.mockResolvedValue(undefined);
+    });
+
+    it("renames in place with F2 and Enter, in the links that are shown", async () => {
+      const { el, entry, settle } = await shown();
+      entry("tag", "food").dispatchEvent(
+        new KeyboardEvent("keydown", { key: "F2", bubbles: true }),
+      );
+      await settle();
+      const input = el.querySelector<HTMLInputElement>('input[aria-label="Tag name"]')!;
+      expect(input.value).toBe("food");
+      input.value = "meals";
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await settle();
+      expect(rename).toHaveBeenCalledWith(
+        "food",
+        "meals",
+        expect.arrayContaining([expect.objectContaining({ path: "Links/Recipes/Two.md" })]),
+      );
+      expect(el.querySelector('input[aria-label="Tag name"]')).toBeNull();
+    });
+
+    it("drops the edit on Escape", async () => {
+      const { el, entry, settle } = await shown();
+      entry("tag", "food").dispatchEvent(
+        new KeyboardEvent("keydown", { key: "F2", bubbles: true }),
+      );
+      await settle();
+      el.querySelector<HTMLInputElement>('input[aria-label="Tag name"]')!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+      await settle();
+      expect(el.querySelector('input[aria-label="Tag name"]')).toBeNull();
+      expect(rename).not.toHaveBeenCalled();
+    });
+
+    it("opens a menu with Rename and Remove from all links by its button and by Shift+F10", async () => {
+      const { el, entry, settle } = await shown();
+      el.querySelector<HTMLButtonElement>('button[aria-label="Actions for tag food"]')!.click();
+      await settle();
+      const labels = () =>
+        [...document.querySelectorAll('[role="menuitem"]')].map((e) => labelOf(e));
+      expect(labels()).toEqual(expect.arrayContaining(["Rename", "Remove from all links"]));
+      document.body.click();
+      entry("tag", "food").dispatchEvent(
+        new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true }),
+      );
+      await settle();
+      expect(labels()).toEqual(expect.arrayContaining(["Rename", "Remove from all links"]));
+    });
   });
 
   describe("editing the title in place", () => {

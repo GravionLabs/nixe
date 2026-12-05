@@ -294,7 +294,7 @@ keys, Home and End on the separator; 140 to 480 px, default 220, kept per vault 
   **+** beside the heading is **New collection**, and each collection has a
   [menu](#actions-on-a-collection).
 - **Tags:** every tag of the link notes, without regard to case, with the number of links that have
-  it.
+  it. Each has a [menu](#actions-on-a-tag).
 - A click on a collection or a tag shows the Links page filtered by it, and the title of the page
   names the filter. The chosen entry is marked.
 - The entries are one list: Up, Down, Home and End move through it, Enter opens the entry.
@@ -420,6 +420,17 @@ does not open it. The dialog stays for the URL, description, tags and collection
 The same actions are commands of the palette (group File) while the active tab holds a link note:
 **Edit link**, **Pin link** / **Unpin link**, **Mark link read** / **Mark link unread**, **Move link
 to collection**, **Open original page of the link**, **Copy link URL** and **Delete link**.
+
+### Actions on a tag
+
+A tag in the navigation column has a menu: a right click, the menu key, Shift+F10 or the **…** button at the end of its row. **F2**, a double click on the name or **Rename** edits the name in place (**Enter** applies, **Escape** or leaving an unchanged name drops it); a name with a space or a comma, or an empty one, is refused with the reason below the input. A leading `#` is dropped.
+
+| Entry | Does |
+|---|---|
+| Rename | rewrites `tags` in the frontmatter of every link note that has the tag (without regard to case); the new name shows with the old count. Renaming to an existing tag merges both: each link has the tag once, at the place of its first one |
+| Remove from all links | asks first with the number of links, then removes the tag from their frontmatter |
+
+Only link notes change, never the tags of other notes of the vault. Nested tags are not treated separately. Each note goes through the write of cell editing (`NoteEditService.editProperty`): a note open in an editor takes the change in its buffer, any other is changed only while the disk still holds what was read. A note that cannot be written (unsaved changes, a conflict, invalid frontmatter) is named in a toast and skipped; the others are changed. In a Git vault the open changes are committed first (`git_checkpoint`), then the written notes are one operation commit (`git_commit_operation`, kind `tags`) and the toast offers **Undo**; without Git there is nothing to undo.
 
 ### Actions on a collection
 

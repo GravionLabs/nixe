@@ -147,6 +147,8 @@ macro_rules! command_handler {
             commands::vault_git::git_gitignore_dismiss,
             commands::vault_git::git_vault_commit,
             commands::vault_git::git_discard_note,
+            commands::vault_git::git_checkpoint,
+            commands::vault_git::git_commit_operation,
             commands::vault_git::git_restore_note,
             commands::vault_git::git_note_history,
             commands::vault_git::git_note_version,

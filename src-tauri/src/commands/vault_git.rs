@@ -233,6 +233,42 @@ pub(crate) async fn git_vault_commit(
     .await
 }
 
+/// Commits the open changes before an operation that the frontend runs itself, so the operation
+/// commit holds nothing else. `false` when the vault is no Git repository.
+#[tauri::command]
+pub(crate) async fn git_checkpoint(
+    state: State<'_, AppState>,
+    reason: String,
+    name: Option<String>,
+    email: Option<String>,
+) -> Result<bool, CommandError> {
+    let root = vault_root_of(&state)?;
+    let fallback = identity_of(name, email);
+    blocking(move || git::checkpoint(&root, &reason, fallback.as_ref())).await
+}
+
+/// Commits the notes at `paths` as one operation of `kind` that `undo_vault_operation` undoes;
+/// the other open changes stay open. Nothing happens without Git.
+#[tauri::command]
+pub(crate) async fn git_commit_operation(
+    state: State<'_, AppState>,
+    kind: String,
+    summary: String,
+    paths: Vec<String>,
+    name: Option<String>,
+    email: Option<String>,
+) -> Result<(), CommandError> {
+    let root = vault_root_of(&state)?;
+    let fallback = identity_of(name, email);
+    blocking(move || {
+        if !root.join(".git").exists() {
+            return Ok(());
+        }
+        git::commit_operation_paths(&root, &kind, &summary, &paths, fallback.as_ref())
+    })
+    .await
+}
+
 /// Takes the changes of one note back: the saved version returns, a new note is removed. One
 /// operation commit, so `undo_vault_operation` undoes it (#319).
 #[tauri::command]
