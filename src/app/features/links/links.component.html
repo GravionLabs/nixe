@@ -168,9 +168,6 @@
 
 <hx-menu #cardMenu popup ariaLabel="Link actions" [model]="menuItems()" />
 
-@if (collectionActions.dialog()) {
-  <app-collection-dialog />
-}
 @if (drag.dragged(); as link) {
   <div
     class="drag-label"

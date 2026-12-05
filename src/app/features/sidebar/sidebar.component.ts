@@ -221,7 +221,7 @@ export class SidebarComponent {
     effect(() => {
       if (this.workspace.revealRequest() === 0) return;
       setTimeout(() => {
-        const row = this.host.nativeElement.querySelector<HTMLElement>(".row.active");
+        const row = this.host.nativeElement.querySelector<HTMLElement>(".row.nixe-active-row");
         row?.scrollIntoView?.({ block: "nearest" });
         if (!row?.dataset["path"]) return;
         // Only a request (button or command) flashes the row; the reveal on a tab switch stays quiet.

@@ -29,7 +29,6 @@ import { PaletteService } from "../../core/commands/palette.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { CollectionActionsService } from "./collection-actions.service";
-import { CollectionDialogComponent } from "./collection-dialog.component";
 import { LinkActionsService } from "./link-actions.service";
 import { LinksDashboardComponent } from "./links-dashboard.component";
 import { LinksNavigationComponent } from "./links-navigation.component";
@@ -151,12 +150,7 @@ describe("LinksComponent", () => {
         { provide: WorkspaceService, useValue: { vaultRoot: signal("/vault"), vaultFiles } },
       ],
     });
-    for (const component of [
-      CollectionDialogComponent,
-      LinksComponent,
-      LinksDashboardComponent,
-      LinksNavigationComponent,
-    ])
+    for (const component of [LinksComponent, LinksDashboardComponent, LinksNavigationComponent])
       TestBed.overrideComponent(component, { set: { styleUrl: undefined } });
   });
 
@@ -970,55 +964,95 @@ describe("LinksComponent", () => {
     expect(swatchOf(entry("collection", "Recipes"))).toBe("violet");
   });
 
-  const submit = async (el: HTMLElement, name: string, settle: () => Promise<void>) => {
-    const field =
-      el.querySelector<HTMLInputElement>("app-collection-dialog input.name") ??
-      document.querySelector<HTMLInputElement>("input.name")!;
+  /** Types a name into the open field of the navigation and presses a key there. */
+  const type = async (el: HTMLElement, name: string, key: string, settle: () => Promise<void>) => {
+    const field = el.querySelector<HTMLInputElement>("app-links-navigation input.edit")!;
     field.value = name;
     field.dispatchEvent(new Event("input"));
-    field.form!.dispatchEvent(new Event("submit", { cancelable: true }));
+    field.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
     await settle();
   };
+  const field = (el: HTMLElement) => el.querySelector<HTMLInputElement>("input.edit");
+  const wait = () => new Promise<void>((resolve) => setTimeout(resolve));
 
-  it("renames a collection with the dialog of the menu", async () => {
+  it("renames a collection in place from the menu", async () => {
     const { pick, el, settle } = await collectionMenu();
     await pick("Rename");
+    await wait();
+    await settle();
+    expect(field(el)!.value).toBe("Recipes");
     ops.rename.mockResolvedValue("/vault/Links/Food");
-    await submit(el, "Food", settle);
+    await type(el, "Food", "Enter", settle);
     expect(ops.rename).toHaveBeenCalledWith("/vault/Links/Recipes", "Food");
-    expect(TestBed.inject(CollectionActionsService).dialog()).toBeNull();
+    expect(field(el)).toBeNull();
   });
 
-  it("creates a sub collection from the menu", async () => {
+  it("renames with F2 and with a double click, and Escape keeps the name", async () => {
+    const { el, entry, settle } = await shown();
+    entry("collection", "Recipes").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true }),
+    );
+    await settle();
+    expect(field(el)!.value).toBe("Recipes");
+    await type(el, "Food", "Escape", settle);
+    expect(field(el)).toBeNull();
+    expect(ops.rename).not.toHaveBeenCalled();
+    entry("collection", "Recipes").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    await settle();
+    expect(field(el)!.value).toBe("Recipes");
+  });
+
+  it("creates a sub collection below the chosen one from the menu", async () => {
     const { pick, el, settle, view } = await collectionMenu();
     await pick("New subcollection");
-    await submit(el, "Cakes", settle);
+    await wait();
+    await settle();
+    const row = field(el)!.closest(".name-row")!;
+    expect(
+      row.previousElementSibling!.querySelector("button.collection")!.getAttribute("title"),
+    ).toBe("Recipes");
+    await type(el, "Cakes", "Enter", settle);
     expect(ops.createFolder).toHaveBeenCalledWith("/vault/Links/Recipes", "Cakes");
     expect(view.collection()).toBe("Recipes/Cakes");
     expect(colors).toEqual({ "Recipes/Cakes": "red" });
+    expect(field(el)).toBeNull();
   });
 
-  it("reports an invalid name in the dialog and creates nothing", async () => {
+  it("reports a refused name inline, keeps the field and creates nothing", async () => {
     const { el, settle } = await shown();
     el.querySelector<HTMLButtonElement>(".new-collection")!.click();
     await settle();
-    await submit(el, "a/b", settle);
-    expect(document.body.textContent + el.textContent!).toContain("Not a valid name");
+    await type(el, "a/b", "Enter", settle);
+    expect(el.querySelector(".edit-error")!.textContent).toContain("Not a valid name");
     expect(ops.createFolder).not.toHaveBeenCalled();
-    expect(TestBed.inject(CollectionActionsService).dialog()).not.toBeNull();
+    expect(field(el)).not.toBeNull();
   });
 
-  it("creates a new collection in the chosen one", async () => {
+  it("cancels a new collection with Escape or an empty name", async () => {
+    const { el, settle } = await shown();
+    const add = () => el.querySelector<HTMLButtonElement>(".new-collection")!.click();
+    add();
+    await settle();
+    await type(el, "Cakes", "Escape", settle);
+    expect(field(el)).toBeNull();
+    add();
+    await settle();
+    await type(el, "  ", "Enter", settle);
+    expect(field(el)).toBeNull();
+    expect(ops.createFolder).not.toHaveBeenCalled();
+  });
+
+  it("adds the input row for a new collection in the chosen one", async () => {
     const { el, entry, settle } = await shown();
     const add = () => el.querySelector<HTMLButtonElement>(".new-collection")!.click();
     const actions = TestBed.inject(CollectionActionsService);
     add();
-    expect(actions.dialog()).toEqual({ mode: "new", parent: null });
-    actions.close();
+    expect(actions.editing()).toEqual({ mode: "new", parent: null });
+    actions.cancelEdit();
     entry("collection", "Recipes").click();
     await settle();
     add();
-    expect(actions.dialog()).toEqual({ mode: "new", parent: "Recipes" });
+    expect(actions.editing()).toEqual({ mode: "new", parent: "Recipes" });
   });
 
   it("deletes a collection from its menu", async () => {

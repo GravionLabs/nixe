@@ -68,3 +68,19 @@ hx-list {
 .new-link {
   margin: 0 var(--h-space-2);
 }
+
+/* The row where the name of a new or renamed collection is typed. */
+.name-row {
+  padding-block: var(--h-space-1);
+  padding-inline-end: var(--h-space-2);
+}
+
+.edit {
+  width: 100%;
+}
+
+.edit-error {
+  margin: var(--h-space-1) 0 0;
+  color: var(--h-message-error-color);
+  font-size: var(--h-font-size-xs);
+}

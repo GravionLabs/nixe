@@ -12,8 +12,8 @@ import { LinkActionsService } from "./link-actions.service";
 import { LinksViewService } from "./links-view.service";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 
-/** The dialog that asks for the name of a collection. */
-export type CollectionDialog =
+/** The name being typed in the list of collections. */
+export type CollectionEdit =
   /** `parent` is the collection the new one goes into; null for the links folder. */
   { mode: "new"; parent: string | null } | { mode: "rename"; collection: string };
 
@@ -55,21 +55,61 @@ export class CollectionActionsService {
 
   /** The stored colors; a collection without one has the default color. */
   readonly colors = signal<CollectionColors>({});
-  /** The open dialog, or null. */
-  readonly dialog = signal<CollectionDialog | null>(null);
+  /** The name being typed inline, or null. */
+  readonly editing = signal<CollectionEdit | null>(null);
+  /** Why the typed name was refused; empty while it is not. */
+  readonly editError = signal("");
+  private committing = false;
   /** Counts the reads and writes of the colors: only the newest answer is kept. */
   private request = 0;
 
-  openNew(parent: string | null): void {
-    if (!this.dialog()) this.dialog.set({ mode: "new", parent });
+  /** Starts a new collection in `parent` (null: the links folder); the parent opens. */
+  beginNew(parent: string | null): void {
+    if (this.editing()) return;
+    if (parent !== null) this.view.setCollapsed(parent, false);
+    this.editError.set("");
+    this.editing.set({ mode: "new", parent });
   }
 
-  openRename(collection: string): void {
-    if (!this.dialog()) this.dialog.set({ mode: "rename", collection });
+  /** Starts the rename of a collection in place. */
+  beginRename(collection: string): void {
+    if (this.editing()) return;
+    this.editError.set("");
+    this.editing.set({ mode: "rename", collection });
   }
 
-  close(): void {
-    this.dialog.set(null);
+  /** Ends the edit without a change. */
+  cancelEdit(): void {
+    this.editing.set(null);
+    this.editError.set("");
+  }
+
+  /**
+   * Applies the typed name to the edit. An empty name cancels a new collection; a refused one
+   * keeps the edit open with the reason in `editError`. Returns whether the edit ended.
+   */
+  async commitEdit(typed: string): Promise<boolean> {
+    const edit = this.editing();
+    if (!edit || this.committing) return false;
+    if (edit.mode === "new" && !typed.trim()) {
+      this.cancelEdit();
+      return true;
+    }
+    const root = this.workspace.vaultRoot();
+    this.committing = true;
+    this.editError.set("");
+    try {
+      if (edit.mode === "new") await this.create(edit.parent, typed);
+      else await this.rename(edit.collection, typed);
+      // Another edit may have started meanwhile; only the one that was applied ends.
+      if (this.editing() === edit || this.workspace.vaultRoot() !== root) this.cancelEdit();
+      return true;
+    } catch (err) {
+      this.editError.set(commandErrorMessage(err).replace(/^Error: /, ""));
+      return false;
+    } finally {
+      this.committing = false;
+    }
   }
 
   async loadColors(): Promise<void> {

@@ -215,15 +215,14 @@ test("a collection of the demo: new, color from the keyboard menu and a drag tar
   await expect(collection("Recipes").locator(".color")).toHaveAttribute("data-color", "orange");
 
   await navigation.getByRole("button", { name: "New collection" }).click();
-  const dialog = page.getByRole("dialog", { name: "New collection" });
-  const name = dialog.getByLabel("Name");
+  const name = navigation.getByLabel("Collection name");
   await expect(name).toBeFocused();
   await name.fill("recipes");
   await name.press("Enter");
-  await expect(dialog).toContainText("exists already");
+  await expect(navigation).toContainText("exists already");
   await name.fill("Travel");
   await name.press("Enter");
-  await expect(dialog).toHaveCount(0);
+  await expect(name).toHaveCount(0);
   await expect(page.locator("app-links").getByRole("heading", { level: 1 })).toHaveText(
     "Collection: Travel",
   );
@@ -274,7 +273,7 @@ test("New Link saves a URL in the demo, shows its card and finds it again", asyn
   await dialog.getByLabel("Tags", { exact: true }).fill("food");
   await dialog.getByLabel("Tags", { exact: true }).press("Enter");
   await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toHaveCount(0);
+  await expect(name).toHaveCount(0);
   const cards = page.getByRole("region", { name: "Links" });
   const saved = cards.getByRole("article").filter({ hasText: "example.com-soup" });
   await expect(saved).toContainText("food");
