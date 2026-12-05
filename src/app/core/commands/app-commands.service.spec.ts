@@ -29,6 +29,7 @@ import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
 import { AppCommandsService } from "./app-commands.service";
 import { CommandRegistry, type Command } from "./command-registry";
+import { canonicalBinding } from "./shortcuts-core";
 import { fileCommands } from "./file.commands";
 import { gitCommands } from "./git.commands";
 import { noteCommands } from "./note.commands";
@@ -162,13 +163,26 @@ describe("the commands of the app by topic", () => {
       ),
       ...focus,
     ];
-    const used = all.flatMap((c) => [c.shortcut, ...(c.keys ?? [])].filter(Boolean) as string[]);
-    const perCommand = all.flatMap((c) =>
-      [...new Set([c.shortcut, ...(c.keys ?? [])].filter(Boolean) as string[])].map((k) => k),
-    );
-    expect(used.length).toBeGreaterThan(0);
-    const dupes = perCommand.filter((k, i) => perCommand.indexOf(k) !== i);
+    const owners = new Map<string, Set<string>>();
+    for (const c of all) {
+      for (const k of [c.shortcut, ...(c.keys ?? [])]) {
+        if (!k) continue;
+        const key = canonicalBinding(k, "linux");
+        owners.set(key, (owners.get(key) ?? new Set()).add(c.id));
+      }
+    }
+    expect(owners.size).toBeGreaterThan(0);
+    // One line per duplicate: the key and the command ids, so a failure names both.
+    const dupes = [...owners]
+      .filter(([, ids]) => ids.size > 1)
+      .map(([key, ids]) => `${key}: ${[...ids].join(", ")}`);
     expect(dupes).toEqual([]);
+    // Print and Toggle reading view keep their keys; the two that lost theirs have none (#1024).
+    expect(owners.get("mod+alt+p")).toEqual(new Set(["print"]));
+    expect(owners.get("mod+alt+e")).toEqual(new Set(["toggle-reading"]));
+    const byId = new Map(all.map((c) => [c.id, c]));
+    expect(byId.get("toggle-properties")?.shortcut).toBeUndefined();
+    expect(byId.get("filter-file-tree")?.shortcut).not.toMatch(/Alt\+[PE]$/);
   });
 
   it("registers the window commands", () => {
