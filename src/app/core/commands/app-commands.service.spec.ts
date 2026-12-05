@@ -132,6 +132,22 @@ describe("the commands of the app by topic", () => {
     ]);
   });
 
+  it("binds the daily views to default keys, the webview handles them", () => {
+    const commands = TestBed.runInInjectionContext(noteCommands);
+    const bound = Object.fromEntries(
+      commands
+        .filter((c) => ["show-links", "show-bases", "show-bookmarks"].includes(c.id))
+        .map((c) => [c.id, [c.shortcut, c.keys]]),
+    );
+    expect(bound).toEqual({
+      "show-links": ["Mod+Alt+L", ["Mod+Alt+L"]],
+      "show-bases": ["Mod+Alt+B", ["Mod+Alt+B"]],
+      "show-bookmarks": ["Mod+Alt+M", ["Mod+Alt+M"]],
+    });
+    const base = TestBed.runInInjectionContext(fileCommands).find((c) => c.id === "new-base");
+    expect(base?.shortcut).toBeUndefined();
+  });
+
   it("registers the window commands", () => {
     expect(ids(windowCommands)).toEqual([
       "command-palette",
