@@ -82,7 +82,6 @@ mod notes;
 mod pdf;
 #[cfg(desktop)]
 mod pdf_print;
-#[allow(dead_code)] // Wired into the write paths by the sibling PBI (#591).
 mod photo;
 mod piped;
 mod reading;

@@ -61,6 +61,8 @@ export interface SectionSources {
     description: string | null;
     missing: boolean;
   }[];
+  /** `inbox.convert` of the open vault (#949): `get` is null without a vault, so the switch is not shown. */
+  inboxConvert?: { get: () => boolean | null; set: (on: boolean) => Promise<void> };
   /** The skills of the vault (#445); without them, or while the vault has no `skills-lock.json`, no button is shown. */
   skills?: { available: () => boolean; update: () => void };
   /** The own location variables of this device (#495); without it the Locations section is absent. */
@@ -610,6 +612,22 @@ export function builtinSettings(
 
   const vault = page("vault", "vault", $localize`:@@settings.groups.vault:Vault`, 20, () => {
     const roles = src.roles?.() ?? [];
+    const inbox = src.inboxConvert;
+    const convert: HxSettingItem[] =
+      inbox && inbox.get() !== null
+        ? [
+            {
+              kind: "toggle",
+              id: "inbox-convert",
+              label: $localize`:@@settings.vault.inboxConvert.label:Shrink photos and scans in the inbox`,
+              description: $localize`:@@settings.vault.inboxConvert.description:A photo or a scanned PDF pasted or dropped into the folder with the role inbox is written as a small JPEG (a scan as one per page), so the Git sync commits only the small file. A dropped file is a copy: its original outside the vault stays as it is. Stored as \`inbox.convert\` in \`.nixe/config.json\`.`,
+              keywords: ["nixe", "inbox", "photo", "scan", "jpeg", "convert", "shrink"],
+              get: () => inbox.get() ?? true,
+              // The error is logged by the invoke; the switch stays where the file is.
+              set: (on) => void inbox.set(on).catch(() => undefined),
+            },
+          ]
+        : [];
     const update: HxSettingItem[] = src.skills?.available()
       ? [
           {
@@ -634,6 +652,7 @@ export function builtinSettings(
           keywords: ["nixe", "folder", "role", "inbox", "journal"],
           value: () => $localize`:@@settings.vault.roles.none:No folder roles`,
         },
+        ...convert,
         ...update,
       ];
     }
@@ -657,6 +676,7 @@ export function builtinSettings(
             : r.path,
         source: () => ".nixe/config.json",
       })),
+      ...convert,
       ...update,
     ];
   });

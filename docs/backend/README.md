@@ -91,7 +91,8 @@ A JPEG or PNG that is at most 2000 px on its longest side, at most 1 MiB and alr
 comes back as `Converted::Unchanged`; the caller keeps the file. HEIC is always converted, but
 the core bundles no HEIC codec: the decoder of the operating system sits behind the
 `HeicDecoder` trait. Without one (`NoHeicDecoder`) a HEIC photo gives
-`PhotoError::HeicUnavailable` and the file stays as it is. No write path calls the module yet.
+`PhotoError::HeicUnavailable` and the file stays as it is. The write paths of the attachments
+call it for the inbox ([Inbox conversion](#inbox-conversion-attachmentsrs)).
 
 ### Scanned PDFs
 
@@ -103,5 +104,21 @@ content shows text, or whose resources hold a Form XObject (its content may show
 as `ScanConverted::Unchanged`; every page is checked before any is converted. An encrypted or
 unreadable PDF, a page with no image or with more than one (a scan in strips or in layers would
 lose content), or an image the core cannot read (JPEG, 8-bit gray or RGB only), is a `PhotoError`
-and the file stays as it is. The PDF is read with `lopdf`; nothing is rendered and there is no OCR. No write path calls
-it yet.
+and the file stays as it is. The PDF is read with `lopdf`; nothing is rendered and there is no OCR.
+
+### Inbox conversion (`attachments.rs`)
+
+`save_bytes` (paste) and `import_file` (drop) convert a file before it is written when the target
+folder is the folder of the role `inbox` (ADR 0007) and `inbox.convert` of `.nixe/config.json` is
+on (#949). The key is a boolean, default `true`; any other value is a warning and counts as
+`true` (`Config::inbox_convert`, written by `set_inbox_convert`, command `set_inbox_convert`, which
+keeps the other keys and their order). `InboxConverter` sends a PDF to `convert_scanned_pdf` and a
+JPEG, PNG or HEIC photo to `convert_photo` (`NoHeicDecoder` on the desktop); any other file is
+written as it is. Only the result is written: a photo as `<stem>.jpg`, a scan as one JPEG per page;
+a file the module leaves alone (small enough, a PDF with a text layer) is written unchanged. A
+conversion error, or a failed write of a converted file (the pages written so far are removed),
+writes the original and returns the reason as `warning`; the editor shows it. The commands return
+`Attached { paths, warning }`. A dropped file is only read: its source outside the vault is never
+changed, moved or deleted; a dropped file that already lies in the vault is not converted. Another
+folder than the inbox is written as before. The converter is a trait (`Converter`), so the tests of
+the write paths use a fake one.

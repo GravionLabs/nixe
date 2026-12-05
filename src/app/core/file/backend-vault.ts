@@ -74,6 +74,14 @@ export interface VaultLayout {
   language: string | null;
   folders: Record<string, LayoutEntry>;
   files: Record<string, LayoutEntry>;
+  /** `inbox.convert` (#949): photos and scans written into the inbox are shrunk. */
+  inboxConvert: boolean;
+}
+
+/** What a paste or drop wrote: the vault-relative paths, and why a conversion failed (the original was written then). */
+export interface Attached {
+  paths: string[];
+  warning: string | null;
 }
 
 /** What the import of `.obsidian/` into `.nixe/` did when the vault was opened (#441). */
@@ -290,22 +298,24 @@ export const vaultBackend = {
   dailyNotesConfig: () => invoke<DailyNotesConfig>("daily_notes_config"),
   /** The Obsidian settings of the open vault with the file each one comes from. */
   obsidianSettings: () => invoke<ObsidianSetting[]>("obsidian_settings"),
-  /** `language`, `folders` and `files` of `.nixe/config.json` of the open vault. */
+  /** `language`, `folders`, `files` and `inbox.convert` of `.nixe/config.json` of the open vault. */
   vaultLayout: () => invoke<VaultLayout>("vault_layout"),
   /** Sets the folder role `role` on the vault-relative folder `path`; returns the new layout. */
   setFolderRole: (path: string, role: string, description: string | null, replace = false) =>
     invoke<VaultLayout>("set_folder_role", { path, role, description, replace }),
   /** Removes the role of the vault-relative folder `path`; returns the new layout. */
   removeFolderRole: (path: string) => invoke<VaultLayout>("remove_folder_role", { path }),
+  /** Writes `inbox.convert` of `.nixe/config.json` (#949); returns the new layout. */
+  setInboxConvert: (on: boolean) => invoke<VaultLayout>("set_inbox_convert", { on }),
   /** Imports `.obsidian/` into `.nixe/` once, when the vault has no `.nixe/config.json`. */
   importObsidianSettings: () => invoke<ImportReport>("import_obsidian_settings"),
   linkFormat: () => invoke<LinkFormat["format"]>("link_format"),
-  /** Saves pasted bytes into the attachment folder of `note`; returns the vault-relative path. */
+  /** Saves pasted bytes into the attachment folder of `note`, converted in the inbox (#949). */
   saveAttachment: (note: string, name: string, bytes: number[]) =>
-    invoke<string>("save_attachment", { note, name, bytes }),
+    invoke<Attached>("save_attachment", { note, name, bytes }),
   /** Brings a dropped file into the vault (copied unless it is inside); returns the vault-relative path. */
   importAttachment: (note: string, source: string) =>
-    invoke<string>("import_attachment", { note, source }),
+    invoke<Attached>("import_attachment", { note, source }),
   /** The link notes with reader text under `## Archive`, relative to the vault. */
   linkReaderNotes: () => invoke<string[]>("link_reader_notes"),
   /**
