@@ -237,6 +237,8 @@ The field Collection of **New link** and **Edit link**, and the dialog **Move to
 
 ## New link (app)
 
+A URL typed or pasted into the palette (one `http` or `https` URL, in a vault) lists **Save as link** first: Enter saves it into the links folder like the paste in the Links view (same toasts; "Already saved" opens the note), Ctrl/Cmd+Enter opens the dialog **New link** with the URL filled in, to choose collection and tags. The key hints of the palette name both keys. Any other text searches as before.
+
 The dialog **New link** saves a URL as a link note in the open vault. It opens with
 
 - the button **New Link** at the top of the [navigation column](#navigation-column),

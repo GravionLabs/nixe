@@ -1,5 +1,8 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
 
+import { isUrl } from "../capture/capture-core";
+import { LinkPasteService } from "../../features/links/link-paste.service";
+import { NewLinkService } from "../links/new-link.service";
 import { DocumentService } from "../file/document.service";
 import { EditorService } from "../editor/editor.service";
 import type { TagCount } from "../file/backend";
@@ -90,6 +93,7 @@ export function parseQuery(raw: string): { mode: PaletteMode; text: string } {
 }
 
 export type PaletteItem =
+  | { kind: "saveLink"; url: string }
   | { kind: "note"; match: SwitcherMatch }
   | { kind: "command"; command: Command; heading?: string; label?: string }
   | { kind: "heading"; heading: OutlineHeading }
@@ -138,6 +142,8 @@ export class PaletteService {
   private readonly ops = inject(VaultOpsService);
   private readonly search = inject(SearchService);
   private readonly shell = inject(ShellService);
+  private readonly linkPaste = inject(LinkPasteService);
+  private readonly newLink = inject(NewLinkService);
 
   readonly visible = signal(false);
   /** The text of the input, prefix included. */
@@ -170,12 +176,23 @@ export class PaletteService {
   /** True when more notes match than the list shows. */
   readonly truncated = computed(() => this.noteSearch().truncated);
 
+  /** The text when it is one `http` or `https` URL and a vault is open, else null. */
+  private readonly linkUrl = computed(() => {
+    const text = this.text().trim();
+    return this.mode() === "notes" && this.workspace.vaultRoot() !== null && isUrl(text)
+      ? text
+      : null;
+  });
+
   readonly items = computed<PaletteItem[]>(() => {
     this.opened();
     const text = this.text();
     switch (this.mode()) {
-      case "notes":
-        return this.noteSearch().matches.map((match) => ({ kind: "note", match }));
+      case "notes": {
+        const notes = this.noteSearch().matches.map((match) => ({ kind: "note" as const, match }));
+        const url = this.linkUrl();
+        return url ? [{ kind: "saveLink" as const, url }, ...notes] : notes;
+      }
       case "commands": {
         const all = this.registry.available().sort((a, b) => a.title.localeCompare(b.title));
         if (text) {
@@ -318,6 +335,11 @@ export class PaletteService {
    */
   async run(item: PaletteItem, newTab = false): Promise<void> {
     switch (item.kind) {
+      case "saveLink":
+        this.close();
+        if (newTab) this.newLink.openCollection(null, item.url);
+        else await this.linkPaste.paste(item.url, null);
+        return;
       case "note": {
         const root = item.match.entry.rootPath ?? this.workspace.vaultRoot();
         if (!root) return;
