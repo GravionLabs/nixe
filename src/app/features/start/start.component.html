@@ -1,13 +1,11 @@
 <section class="start">
   <header class="brand">
-    <img class="icon" src="brand/icon.png" alt="" width="56" height="56" />
-    <div class="title">
-      <h1>Nixe</h1>
-      <p class="subtitle" i18n="@@start.subtitle">
-        Your notes as Markdown files in a vault, linked and synced with Git
-      </p>
-    </div>
+    <img class="icon" src="brand/icon.png" alt="" width="80" height="80" />
+    <h1>Nixe</h1>
   </header>
+  <p class="subtitle" i18n="@@start.subtitle">
+    Your notes as Markdown files in a vault, linked and synced with Git
+  </p>
   @if (inVault()) {
     <p class="vault" [title]="vaultName()">
       <span class="dot" aria-hidden="true"></span>

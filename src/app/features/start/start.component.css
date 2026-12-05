@@ -10,7 +10,8 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  /* Children start at the left edge of the column, the edge of the first card. */
+  align-items: stretch;
   width: min(720px, 100%);
   margin: auto;
   padding: var(--h-space-8) var(--h-space-6);
@@ -30,7 +31,7 @@
 
 h1 {
   margin: 0;
-  font-size: 34px;
+  font-size: 44px;
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: -0.02em;
@@ -55,7 +56,9 @@ h2 {
 }
 
 .hint {
+  align-self: center;
   margin-top: var(--h-space-3);
+  text-align: center;
 }
 
 /* The vault the notes belong to. */
@@ -63,6 +66,7 @@ h2 {
   display: inline-flex;
   align-items: center;
   gap: var(--h-space-2);
+  align-self: flex-start;
   max-width: 100%;
   margin: var(--h-space-5) 0 0;
   padding: var(--h-space-1) var(--h-space-3);
