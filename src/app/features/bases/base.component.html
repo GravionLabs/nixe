@@ -62,6 +62,19 @@
         <ng-container i18n="@@base.edit">Edit base</ng-container>
       </button>
     }
+    @if (source && !editingSource()) {
+      <button
+        hx-button
+        type="button"
+        class="new-note"
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        (click)="createNote()"
+      >
+        <ng-container i18n="@@base.newNote">New note</ng-container>
+      </button>
+    }
     @if (source) {
       <hx-toggle-button
         class="source-toggle"
@@ -156,6 +169,17 @@
   } @else if (source.failure(); as failure) {
     <hx-message severity="error" class="source-message">{{ failure }}</hx-message>
   }
+}
+
+@if (unmatched(); as note) {
+  <p class="message" role="status">
+    <ng-container i18n="@@base.newNote.unmatched"
+      >The new note may not match the filters of this base, so it may not show here.</ng-container
+    >
+    <button hx-button variant="link" size="small" type="button" (click)="open(note)">
+      <ng-container i18n="@@base.newNote.open">Open it</ng-container>
+    </button>
+  </p>
 }
 
 @if (editingSource()) {
@@ -279,7 +303,25 @@
           } @else {
             @for (cell of row.cells; track $index) {
               <td>
-                @if (cell.edit; as edit) {
+                @if (cell.note && cell.note === naming()) {
+                  <input
+                    hx-input
+                    size="small"
+                    #noteInput
+                    type="text"
+                    aria-label="Name of the new note"
+                    i18n-aria-label="@@base.newNote.label"
+                    [value]="stemOf(cell.note)"
+                    [attr.aria-invalid]="namingError() ? true : null"
+                    (input)="namingError.set(null)"
+                    (keydown.enter)="commitNoteName(cell.note, noteInput)"
+                    (keydown.escape)="naming.set(null)"
+                    (blur)="commitNoteName(cell.note, noteInput)"
+                  />
+                  @if (namingError(); as reason) {
+                    <span class="rename-error" role="alert">{{ reason }}</span>
+                  }
+                } @else if (cell.edit; as edit) {
                   <app-base-cell
                     [editor]="edit.editor"
                     [property]="edit.property"
