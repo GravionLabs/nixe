@@ -2,7 +2,13 @@ import { Injectable, inject } from "@angular/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 
-import type { NewNoteLocation, RelinkChange } from "../file/backend";
+import type {
+  LinkMoveRequest,
+  LinkMoves,
+  NewNoteLocation,
+  RelinkChange,
+  TrashedLink,
+} from "../file/backend";
 import { backend } from "../file/backend";
 import { EditorService } from "../editor/editor.service";
 import { DocumentService } from "../file/document.service";
@@ -230,6 +236,76 @@ export class VaultOpsService {
     } finally {
       await this.changed();
       await this.undo.offer();
+    }
+  }
+
+  /**
+   * Moves several link notes (paths relative to the vault) with their archive files as one
+   * operation (#1028): in a Git vault one commit. When links to them change, the notes are listed
+   * once for all of them first (`confirm`, else they are rewritten without asking, as Undo does).
+   * Null when the user declines; else what moved and what did not.
+   */
+  async moveLinks(moves: LinkMoveRequest[], confirm = true): Promise<LinkMoves | null> {
+    const vault = this.workspace.vaultRoot();
+    if (!vault) throw new Error($localize`:@@workspace.error.noVault:No vault is open.`);
+    await this.editor.handle?.flush();
+    if (confirm) {
+      const changes = new Map<string, RelinkChange>();
+      for (const m of moves) {
+        const to = m.to ?? joinPath(m.folder ?? "", basename(m.from));
+        if (to === m.from) continue;
+        const preview = await backend
+          .relinkPreview(joinPath(vault, m.from), joinPath(vault, to))
+          .catch(() => [] as RelinkChange[]);
+        for (const c of preview) {
+          const known = changes.get(c.path);
+          changes.set(c.path, known ? { ...c, links: known.links + c.links } : c);
+        }
+      }
+      if (changes.size > 0 && !(await this.confirmRelink([...changes.values()], "Move"))) {
+        return null;
+      }
+    }
+    try {
+      const done = await backend.moveLinks(moves, this.undo.author());
+      for (const { from, to } of done.moved) {
+        await this.follow(joinPath(vault, from), joinPath(vault, to));
+      }
+      return done;
+    } finally {
+      await this.changed();
+    }
+  }
+
+  /**
+   * Moves several link notes and their archive files to the trash as one operation (#1028). Raises
+   * no Undo of its own: the caller offers one that runs `restoreLinks`.
+   */
+  async trashLinks(notes: { path: string; archive: string[] }[]): ReturnType<typeof backend.trashLinks> {
+    const vault = this.workspace.vaultRoot();
+    if (!vault) throw new Error($localize`:@@workspace.error.noVault:No vault is open.`);
+    const open = this.doc.path();
+    const affected = open !== null && notes.some((n) => joinPath(vault, n.path) === open);
+    // Pending text is written first, so closing the editor cannot recreate the note afterwards.
+    if (affected) await this.editor.handle?.flush();
+    try {
+      const done = await backend.trashLinks(notes, this.undo.author());
+      if (affected && done.trashed.some((t) => joinPath(vault, t.path) === open)) {
+        this.editor.editing.set(false);
+        this.doc.close();
+      }
+      return done;
+    } finally {
+      await this.changed();
+    }
+  }
+
+  /** Puts the link notes `trashLinks` moved to the trash back, as one operation. */
+  async restoreLinks(notes: TrashedLink[]): ReturnType<typeof backend.restoreLinks> {
+    try {
+      return await backend.restoreLinks(notes, this.undo.author());
+    } finally {
+      await this.changed();
     }
   }
 

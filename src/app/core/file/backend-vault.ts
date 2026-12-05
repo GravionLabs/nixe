@@ -112,6 +112,39 @@ export interface TrashedArchiveFile {
   name: string;
 }
 
+/** One note of a batch move (#1028): into `folder` under its own name, or with `to` exactly there. */
+export interface LinkMoveRequest {
+  /** The note, relative to the vault. */
+  from: string;
+  folder?: string;
+  to?: string;
+  /** Its `archive` list. */
+  archive: string[];
+}
+
+/** A note of a batch that stayed where it was, and why. */
+export interface FailedLink {
+  path: string;
+  reason: string;
+}
+
+/** What a batch move did: the notes that moved (paths relative to the vault) and those that did not. */
+export interface LinkMoves {
+  moved: { from: string; to: string; archive: string[] }[];
+  failed: FailedLink[];
+  /** The notes whose links were rewritten. */
+  relinked: string[];
+  /** What went wrong after a note had moved: archive files that stayed, links not rewritten. */
+  warnings: string[];
+}
+
+/** A link note in the trash: where it was, where it is and its archive files. */
+export interface TrashedLink {
+  path: string;
+  trashed: string;
+  files: TrashedArchiveFile[];
+}
+
 /** A note whose links a rename rewrites. */
 export interface RelinkChange {
   /** Vault-relative path of the note after the rename. */
@@ -341,6 +374,24 @@ export const vaultBackend = {
   /** Puts the archive files that `trashLinkArchive` moved back next to the restored note; returns why others stayed. */
   restoreLinkArchive: (note: string, files: TrashedArchiveFile[]) =>
     invoke<string[]>("restore_link_archive", { note, files }),
+  /**
+   * Moves several link notes with their archive files and rewrites the links to them (#1028); in a
+   * Git vault one commit. A note that cannot be moved is named in `failed`, the others are done.
+   */
+  moveLinks: (moves: LinkMoveRequest[], author?: GitAuthor) =>
+    invoke<LinkMoves>("move_links_batch", { moves, ...author }),
+  /** Moves several link notes and their archive files to the trash; in a Git vault one commit. */
+  trashLinks: (notes: { path: string; archive: string[] }[], author?: GitAuthor) =>
+    invoke<{ trashed: TrashedLink[]; failed: FailedLink[]; warnings: string[] }>(
+      "trash_links_batch",
+      { notes, ...author },
+    ),
+  /** Puts the notes `trashLinks` moved back with their archive files; in a Git vault one commit. */
+  restoreLinks: (notes: TrashedLink[], author?: GitAuthor) =>
+    invoke<{ restored: string[]; failed: FailedLink[]; warnings: string[] }>(
+      "restore_links_batch",
+      { notes, ...author },
+    ),
   /** `links.colors` of `.nixe/config.json`: the color name by collection path. */
   linkColors: () => invoke<Record<string, string>>("link_colors"),
   /** Stores the color of a collection (null: the default color); returns the colors afterwards. */
