@@ -109,6 +109,26 @@ describe("GitService", () => {
     vi.restoreAllMocks();
   });
 
+  it("asks again when another vault is opened within 5 minutes (#760)", async () => {
+    const size = vi
+      .spyOn(backend, "gitRepoSize")
+      .mockResolvedValue({ gitBytes: 600 * 1024 * 1024, largest: [{ path: "a.pdf", size: 9 }] });
+    await git.refresh();
+    expect(git.largeRepo()).not.toBeNull();
+    vaultRoot.set("/other");
+    size.mockResolvedValue({ gitBytes: 1, largest: [] });
+    await git.refresh();
+    expect(size).toHaveBeenCalledTimes(2);
+    expect(git.largeRepo()).toBeNull();
+    vaultRoot.set("/vault");
+    size.mockResolvedValue({ gitBytes: 700 * 1024 * 1024, largest: [] });
+    await git.refresh();
+    expect(git.largeRepo()?.gitBytes).toBe(700 * 1024 * 1024);
+    vaultRoot.set(null);
+    await git.refresh();
+    expect(git.largeRepo()).toBeNull();
+  });
+
   it("adds the entries and reads again; dismissing hides the hint (#443)", async () => {
     vi.spyOn(backend, "gitGitignoreMissing").mockResolvedValue([".trash/"]);
     await git.refresh();

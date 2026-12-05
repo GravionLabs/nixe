@@ -284,6 +284,8 @@ export class GitService {
     if (this.workspace.vaultRoot() === null) {
       this.status.set(null);
       this.missingIgnores.set([]);
+      this.largeRepo.set(null);
+      this.sizeCheckedRoot = null;
       return;
     }
     let status: GitStatus | null;
@@ -301,6 +303,7 @@ export class GitService {
   }
 
   private lastSizeCheck = 0;
+  private sizeCheckedRoot: string | null = null;
 
   /** Reads the size of `.git` at most once in five minutes; read only, nothing is changed. */
   private async refreshSize(request: number, isRepo: boolean): Promise<void> {
@@ -308,8 +311,12 @@ export class GitService {
       this.largeRepo.set(null);
       return;
     }
+    const root = this.workspace.vaultRoot();
     const now = Date.now();
-    if (now - this.lastSizeCheck < 5 * 60_000) return;
+    if (root === this.sizeCheckedRoot && now - this.lastSizeCheck < 5 * 60_000) return;
+    // Another vault must not show the size or files of the previous one.
+    if (root !== this.sizeCheckedRoot) this.largeRepo.set(null);
+    this.sizeCheckedRoot = root;
     this.lastSizeCheck = now;
     const limitMb = this.settings.gitSizeLimitMb();
     let size: RepoSize | null = null;
