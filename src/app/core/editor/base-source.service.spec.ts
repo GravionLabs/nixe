@@ -109,6 +109,19 @@ describe("BaseSourceService", () => {
     expect(source.editing()).toBe(false);
   });
 
+  it("writes to the new path after the file was renamed (#969)", async () => {
+    fakeDisk();
+    const { source } = setup();
+    await source.showSource(PATH);
+    source.relocate("/vault/Reads.base");
+    expect(source.path()).toBe("/vault/Reads.base");
+    source.change("filters: x\n");
+    await source.flush();
+    expect(writes().map(([, a]) => (a as Record<string, string>)["path"])).toEqual([
+      "/vault/Reads.base",
+    ]);
+  });
+
   it("never overwrites a change on disk: the write becomes a conflict and the text stays", async () => {
     const disk = fakeDisk();
     const { source, editor } = setup();

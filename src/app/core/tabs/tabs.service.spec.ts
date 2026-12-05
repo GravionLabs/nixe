@@ -870,6 +870,16 @@ describe("TabsService", () => {
       expect(b.base()).toBe("/v/e/Other.base");
     });
 
+    it("moves the YAML session of a renamed base to the new path (#969)", () => {
+      const relocate = vi.spyOn(BaseSourceService.prototype, "relocate");
+      const a = tabs.openBase("/v/Library.base");
+      tabs.openBase("/v/Other.base");
+      tabs.renameBases("/v/Library.base", "/v/Reads.base");
+      expect(relocate).toHaveBeenCalledTimes(1);
+      expect(relocate).toHaveBeenCalledWith("/v/Reads.base");
+      expect(a.base()).toBe("/v/Reads.base");
+    });
+
     it("does not store the table tab with the layout", () => {
       tabs.openBase("/v/Library.base");
 

@@ -417,7 +417,12 @@ export class TabsService {
   renameBases(from: string, to: string): void {
     for (const tab of this.allTabs()) {
       const file = tab.base();
-      if (tab.view() === "base" && file) tab.base.set(remapPath(file, from, to));
+      if (tab.view() !== "base" || !file) continue;
+      const next = remapPath(file, from, to);
+      if (next === file) continue;
+      // The YAML session of the tab writes to the new path from now on.
+      tab.injector.get(BaseSourceService).relocate(next);
+      tab.base.set(next);
     }
   }
 

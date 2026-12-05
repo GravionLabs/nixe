@@ -52,6 +52,11 @@ export class BaseSourceService {
     return this.session?.saver.dirty ?? false;
   }
 
+  /** The open file moved (renamed, or its folder did): later reads and writes use `path`. */
+  relocate(path: string): void {
+    if (this.session) this.session.path = toSlashes(path);
+  }
+
   /**
    * Switches to the YAML of `path`; the file is read when it is not the open one. Rejects, and
    * stays in the view, when it cannot be read or is not valid UTF-8.
