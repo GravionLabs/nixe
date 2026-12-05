@@ -66,3 +66,11 @@ export function applyLinkChanges(text: string, changes: LinkChanges): string {
 export function setPinnedText(text: string, pinned: boolean): string {
   return pinned ? changeProperty(text, "pinned", () => true).text : removeProperty(text, "pinned");
 }
+
+/** Adds `tag` to the tags of the note unless it has it (any case); the others stay. */
+export function addTagText(text: string, tag: string): string {
+  const note = readLinkNote("", text, "");
+  const tags = note?.link.tags ?? tagsOf(splitFrontmatter(text).data["tags"]);
+  if (tags.some((t) => t.toLowerCase() === tag.toLowerCase())) return text;
+  return applyLinkChanges(text, { tags: [...tags, tag] });
+}

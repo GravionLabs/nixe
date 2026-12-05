@@ -67,6 +67,7 @@ import {
   type LinkItem,
   type LinkStatus,
 } from "./link-list";
+import { TagInput } from "./tag-input";
 import { LinkDrag } from "./link-drag";
 import { linkMenu } from "./link-menu";
 import base from "./links-base.json";
@@ -195,6 +196,8 @@ export class LinksComponent {
     const shown = new Map(this.shown().map((link) => [link.path, link]));
     return this.picked().flatMap((path) => shown.get(path) ?? []);
   });
+  /** The tag field of the bar above several selected links. */
+  protected readonly bulkTags = new TagInput();
   /** The link the keys and the menu act on: the one selected last, as long as it is shown. */
   protected readonly selected = computed(() => this.chosen().at(-1) ?? null);
   /** Whether the link is one of the selected links. */
@@ -321,6 +324,7 @@ export class LinksComponent {
   private root: string | null = null;
 
   constructor() {
+    void this.bulkTags.load();
     const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
     // jsdom has no observer.
     const resizes =
@@ -770,6 +774,31 @@ export class LinksComponent {
         if (link.url) void this.actions.openOriginal(link);
     }
     return true;
+  }
+
+  /** The links of the bar actions fail for are the ones that stay selected. */
+  private keepFailed(failed: string[]): void {
+    if (failed.length) this.picked.set(failed);
+  }
+
+  protected async bulkStatus(status: LinkStatus): Promise<void> {
+    this.keepFailed(await this.actions.setStatusOf(this.chosen(), status));
+  }
+
+  protected async bulkPin(pinned: boolean): Promise<void> {
+    this.keepFailed(await this.actions.setPinnedOf(this.chosen(), pinned));
+  }
+
+  /** Adds the tags typed in the bar to every selected link. */
+  protected async bulkAddTag(): Promise<void> {
+    this.bulkTags.add();
+    const tags = this.bulkTags.tags();
+    this.bulkTags.tags.set([]);
+    const failed = new Set<string>();
+    for (const tag of tags) {
+      for (const path of await this.actions.addTagTo(this.chosen(), tag)) failed.add(path);
+    }
+    this.keepFailed([...failed]);
   }
 
   /** Selects the link after `link` in the shown list, else the one before it. */

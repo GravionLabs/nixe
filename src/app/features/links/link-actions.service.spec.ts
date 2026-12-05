@@ -241,6 +241,49 @@ describe("LinkActionsService", () => {
     expect(files.get("/v/Links/Old.md")).toContain("pinned: true\n");
   });
 
+  describe("several links", () => {
+    const two = async () => {
+      files.set(
+        "/v/Links/B.md",
+        NOTE.replace("title: Old", "title: B").replace("tags: []", "tags: [x]"),
+      );
+      return [await link(), (await service().read("Links/B.md")).link];
+    };
+
+    it("adds a tag once and keeps the other tags", async () => {
+      const items = await two();
+      await expect(service().addTagTo(items, "x")).resolves.toEqual([]);
+      await service().addTagTo(items, "y");
+      expect(files.get("/v/Links/B.md")).toContain("tags: [x, y]");
+      expect(files.get("/v/Links/Old.md")).toMatch(/tags:[\s\S]*x[\s\S]*y/);
+    });
+
+    it("names the note that cannot be written and changes the others", async () => {
+      const items = await two();
+      const answers = vi.mocked(invoke).getMockImplementation()!;
+      vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+        if (
+          command === "replace_text_file" &&
+          (args as { path: string }).path === "/v/Links/Old.md"
+        )
+          throw new Error("changed on disk");
+        return answers(command, args as never);
+      });
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      await expect(service().setStatusOf(items, "read")).resolves.toEqual(["Links/Old.md"]);
+      expect(files.get("/v/Links/B.md")).toContain("status: read\n");
+      expect(tabs.notice()).toBe("Not marked read: Old (changed on disk)");
+    });
+
+    it("pins and unpins", async () => {
+      const items = await two();
+      await service().setPinnedOf(items, true);
+      expect(files.get("/v/Links/B.md")).toContain("pinned: true\n");
+      await service().setPinnedOf(items, false);
+      expect(files.get("/v/Links/B.md")).not.toContain("pinned");
+    });
+  });
+
   it("opens the original page and copies the URL", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });

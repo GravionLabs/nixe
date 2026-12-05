@@ -1620,6 +1620,87 @@ describe("LinksComponent", () => {
         expect(el.querySelector<HTMLInputElement>("input.title-input")?.value).toBe(last);
       });
 
+      describe("bar", () => {
+        const buttons = (el: HTMLElement) => [
+          ...el.querySelectorAll<HTMLButtonElement>(".bulk-bar button"),
+        ];
+        const press_ = async (el: HTMLElement, label: string) => {
+          buttons(el)
+            .find((b) => b.textContent!.trim() === label)!
+            .click();
+        };
+
+        it("is a toolbar only while several links are selected", async () => {
+          const { el, settle } = await all("cards");
+          expect(el.querySelector(".bulk-bar")).toBeNull();
+          press("a", document.body, { ctrlKey: true });
+          await settle();
+          const bar = el.querySelector(".bulk-bar")!;
+          expect(bar.getAttribute("role")).toBe("toolbar");
+          expect(buttons(el).map((b) => b.textContent!.trim())).toEqual([
+            "Mark read",
+            "Mark unread",
+            "Pin",
+            "Unpin",
+            "Add tag",
+          ]);
+        });
+
+        it("marks all selected links read and pins them", async () => {
+          const { el, settle } = await all("cards");
+          press("a", document.body, { ctrlKey: true });
+          await settle();
+          await press_(el, "Mark read");
+          await settle();
+          await press_(el, "Pin");
+          await settle();
+          for (const text of files.values()) {
+            expect(text).toContain("status: read\n");
+            expect(text).toContain("pinned: true\n");
+          }
+        });
+
+        it("adds a tag once and keeps the others", async () => {
+          const { el, settle } = await all("cards");
+          files.set("/vault/Links/Two2.md", note("Two2", "unread", undefined, '["food", "new"]'));
+          press("a", document.body, { ctrlKey: true });
+          await settle();
+          const input = el.querySelector<HTMLInputElement>(".bulk-tag")!;
+          input.value = "new";
+          input.dispatchEvent(new Event("input"));
+          await settle();
+          await press_(el, "Add tag");
+          await settle();
+          for (const text of files.values()) {
+            expect(text.match(/new/g)?.length ?? 0).toBeGreaterThan(0);
+            expect(text.match(/"new"|\bnew\b/g)).toHaveLength(1);
+          }
+          expect(files.get("/vault/Links/Recipes/Two.md")).toContain("food");
+        });
+
+        it("names the link that cannot be written and keeps it selected", async () => {
+          const { el, settle } = await all("cards");
+          press("a", document.body, { ctrlKey: true });
+          await settle();
+          const answers = invokeMock.getMockImplementation()!;
+          invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+            if (
+              command === "replace_text_file" &&
+              (args as { path: string }).path === "/vault/Links/One.md"
+            )
+              throw new Error("changed on disk");
+            return answers(command, args as never);
+          });
+          vi.spyOn(console, "error").mockImplementation(() => undefined);
+          await press_(el, "Mark read");
+          await settle();
+          expect(tabs.notice()).toContain("One (changed on disk)");
+          expect(files.get("/vault/Links/Recipes/Two.md")).toContain("status: read");
+          expect(files.get("/vault/Links/One.md")).toContain("status: unread");
+          expect(marked(el, "cards")).toHaveLength(1);
+        });
+      });
+
       it("drops the links a filter hides", async () => {
         const { el, view, settle, titles } = await all("cards");
         press("a", document.body, { ctrlKey: true });

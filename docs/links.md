@@ -392,14 +392,22 @@ The two entries for the `url` are off for a note without an `http` or `https` ad
   Escape or a plain click go back to one link. Every selected card or row has `aria-selected` and the
   header says "n selected" while more than one is. The selection holds only shown links: a filter, a
   search or another page drops the others. With several selected, Enter, F2 and the arrows act on the
-  link selected last; Delete does nothing (the actions on several links are #1027 and #1028).
+  link selected last; Delete does nothing (move and delete of several links are #1028).
+- **Actions on several links.** While more than one link is selected a bar above the list
+  (`role="toolbar"`, reachable with Tab) shows the number and **Mark read**, **Mark unread**,
+  **Pin**, **Unpin** and **Add tag** (a field with the tag completion of the dialogs). Each action
+  writes the note of every selected link one after the other with the guarded write of a single
+  link; the other tags of a note stay and a tag the note has is not added twice. A note that cannot
+  be written (a change on disk, invalid frontmatter) is named with its reason in one message, the
+  others are done, and the selection stays on the links that failed. Each write is undone as
+  today; there is no Undo of the whole batch, and no removing of a tag from several links.
 - **Single keys.** With a link selected: **R** marks it read or unread, **P** pins or unpins it,
   **M** opens Move to collection, **E** the edit dialog, **C** copies the URL and **O** opens the
   original page; each does what its entry of the "…" menu does, and the menu shows the key beside
   the entry. **/** focuses Search for Links and **N** opens New link. After **R** on the Unread
   page the selection moves to the next link (the previous one at the end), so an inbox is worked
   through with R and the arrows. No key acts with Ctrl, Cmd or Alt, or while an input, button, menu
-  or dialog has the focus; with several links selected the letters do nothing (#1027, #1028).
+  or dialog has the focus; with several links selected the letters do nothing (#1028).
 - The fixed keys are listed in *Settings → Shortcuts* under "Links view (fixed keys)"; they cannot
   be changed.
 
