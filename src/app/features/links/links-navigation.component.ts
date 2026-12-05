@@ -160,6 +160,14 @@ export class LinksNavigationComponent {
     this.openMenu(row, { x: event.clientX, y: event.clientY }, entry, menu);
   }
 
+  /** The menu button of a collection row opens the same menu below the button. */
+  protected collectionMore(row: CollectionRow, event: Event, menu: HxMenu): void {
+    event.stopPropagation();
+    const entry = event.currentTarget as Element;
+    const box = entry.getBoundingClientRect();
+    this.openMenu(row, { x: box.left, y: box.bottom }, entry, menu);
+  }
+
   protected key(row: CollectionRow, event: KeyboardEvent, menu: HxMenu): void {
     if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
       // Also stops the `contextmenu` event the webview would send for the key.

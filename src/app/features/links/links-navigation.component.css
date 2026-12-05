@@ -99,6 +99,24 @@ hx-list {
   z-index: 1;
 }
 
+/* The menu button of a collection shows on hover and while the row has the focus; the count stays. */
+.collection-more {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  z-index: 1;
+  opacity: 0;
+}
+
+.folder:hover .collection-more,
+.folder:focus-within .collection-more {
+  opacity: 1;
+}
+
+.collection {
+  padding-inline-end: var(--h-space-8);
+}
+
 .tag {
   padding-inline-end: var(--h-space-8);
 }
