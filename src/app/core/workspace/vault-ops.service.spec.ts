@@ -162,6 +162,23 @@ describe("VaultOpsService", () => {
     expect(backend.replaceTextFile).toHaveBeenCalledTimes(1);
   });
 
+  it("duplicates a base to <Name> copy.base beside it, numbered if taken (#1022)", async () => {
+    vi.spyOn(backend, "readTextFile").mockResolvedValue("views: []\n");
+    vi.spyOn(backend, "replaceTextFile").mockResolvedValue(undefined);
+    vi.spyOn(backend, "listDir").mockResolvedValue([
+      { name: "Books.base", path: "/v/d/Books.base", isDir: false, hasOrder: false },
+      { name: "Books copy.base", path: "/v/d/Books copy.base", isDir: false, hasOrder: false },
+    ]);
+    await expect(ops.duplicateBase("/v/d/Books.base")).resolves.toBe("/v/d/Books copy 1.base");
+    expect(backend.createFile).toHaveBeenCalledWith("/v/d/Books copy 1.base");
+    expect(backend.replaceTextFile).toHaveBeenCalledWith(
+      "/v/d/Books copy 1.base",
+      "",
+      "views: []\n",
+    );
+    expect(workspace.reloadTree).toHaveBeenCalled();
+  });
+
   it("creates the base of a folder with its five most used properties, numbered (#1020)", async () => {
     const props = ["a", "b", "c", "d", "e", "f"].map((name) => ({ name, count: 1, type: "text" }));
     const spy = vi.spyOn(backend, "properties").mockResolvedValue(props as never);

@@ -42,18 +42,22 @@ li {
 }
 
 /* The action shows on hover and keyboard focus; a touch screen has no hover, so it stays there. */
-.edit {
+.edit,
+.more {
   flex-shrink: 0;
   opacity: 0;
 }
 
 li:hover .edit,
-.edit:focus-visible {
+li:hover .more,
+.edit:focus-visible,
+.more:focus-visible {
   opacity: 1;
 }
 
 @media (hover: none) {
-  .edit {
+  .edit,
+  .more {
     opacity: 1;
   }
 }

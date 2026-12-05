@@ -9,9 +9,15 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn() }));
+vi.mock("../../core/file/backend", () => ({ backend: { backlinks: vi.fn() } }));
 
 import { CommandRegistry } from "../../core/commands/command-registry";
 import { TabsService } from "../../core/tabs/tabs.service";
+import { ask } from "@tauri-apps/plugin-dialog";
+import { backend } from "../../core/file/backend";
+import { ShellService } from "../../core/shell/shell.service";
+import { VaultUndoService } from "../../core/workspace/vault-undo.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { BasesViewComponent, baseRows } from "./bases-view.component";
@@ -38,7 +44,17 @@ describe("BasesViewComponent", () => {
     activeTab: () => ({ base: activeBase }),
   };
   const commands = { execute: vi.fn(() => true) };
-  const ops = { rename: vi.fn() };
+  const ops = {
+    rename: vi.fn(),
+    duplicateBase: vi.fn(),
+    trashRestorable: vi.fn(),
+    restore: vi.fn(),
+  };
+  const undo = {
+    notice: signal<{ text: string; undo: boolean; run?: () => unknown } | null>(null),
+  };
+  const shell = { show: vi.fn() };
+  const reveal = vi.fn();
 
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -47,14 +63,18 @@ describe("BasesViewComponent", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vaultFiles.set([]);
+    undo.notice.set(null);
+    vi.mocked(backend.backlinks).mockResolvedValue([]);
     activeBase.set(null);
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: WorkspaceService, useValue: { vaultFiles, vaultRoot: signal("/v") } },
+        { provide: WorkspaceService, useValue: { vaultFiles, vaultRoot: signal("/v"), reveal } },
         { provide: TabsService, useValue: tabs },
         { provide: CommandRegistry, useValue: commands },
         { provide: VaultOpsService, useValue: ops },
+        { provide: VaultUndoService, useValue: undo },
+        { provide: ShellService, useValue: shell },
       ],
     });
     TestBed.overrideComponent(BasesViewComponent, {
@@ -159,8 +179,14 @@ describe("BasesViewComponent", () => {
       const el = fixture.nativeElement as HTMLElement;
       el.querySelector("li .row")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
       const items = (fixture.componentInstance as unknown as { menuItems: HxMenuItem[] }).menuItems;
-      expect(items.map((i) => i.label)).toEqual(["Rename"]);
-      items[0].command?.({} as never);
+      expect(items.map((i) => i.label)).toEqual([
+        "Edit base",
+        "Rename",
+        "Duplicate",
+        "Reveal in file tree",
+        "Delete",
+      ]);
+      items[1].command?.({} as never);
       fixture.detectChanges();
       expect(input(el)).not.toBeNull();
     });
@@ -188,6 +214,78 @@ describe("BasesViewComponent", () => {
       fixture.detectChanges();
       expect(input(el)).not.toBeNull();
       expect(el.querySelector('[role="alert"]')?.textContent).toContain("already exists");
+    });
+  });
+
+  describe("menu actions", () => {
+    const setup = (files: string[] = ["z/Books.base"]) => {
+      vaultFiles.set(files);
+      const fixture = TestBed.createComponent(BasesViewComponent);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      el.querySelector("li .row")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+      const items = (fixture.componentInstance as unknown as { menuItems: HxMenuItem[] }).menuItems;
+      const run = async (label: string) => {
+        items.find((i) => i.label === label)?.command?.({} as never);
+        await new Promise((resolve) => setTimeout(resolve));
+        fixture.detectChanges();
+      };
+      return { el, run, fixture };
+    };
+
+    it("has a … button per row that opens the menu", () => {
+      const { el } = setup();
+      const more = el.querySelector<HTMLButtonElement>("li button.more")!;
+      expect(more.getAttribute("aria-label")).toBe("Base actions");
+      expect(() => more.click()).not.toThrow();
+    });
+
+    it("duplicates a base and opens the copy in rename", async () => {
+      ops.duplicateBase.mockResolvedValue("/v/z/Books copy.base");
+      const { el, run } = setup(["z/Books.base"]);
+      vaultFiles.set(["z/Books.base", "z/Books copy.base"]);
+      await run("Duplicate");
+      expect(ops.duplicateBase).toHaveBeenCalledWith("/v/z/Books.base");
+      expect(el.querySelector<HTMLInputElement>("li input")?.value).toBe("Books copy");
+    });
+
+    it("reveals a base in the file tree", async () => {
+      const { run } = setup();
+      await run("Reveal in file tree");
+      expect(shell.show).toHaveBeenCalledWith("files");
+      expect(reveal).toHaveBeenCalledWith("/v/z/Books.base");
+    });
+
+    it("deletes to the trash with Undo that restores it", async () => {
+      ops.trashRestorable.mockResolvedValue("/v/.trash/Books.base");
+      const { run } = setup();
+      await run("Delete");
+      expect(ask).not.toHaveBeenCalled();
+      expect(ops.trashRestorable).toHaveBeenCalledWith("/v/z/Books.base");
+      expect(undo.notice()?.undo).toBe(true);
+      await undo.notice()?.run?.();
+      expect(ops.restore).toHaveBeenCalledWith("/v/.trash/Books.base", "/v/z/Books.base");
+    });
+
+    it("lists embedding notes first and keeps the base when refused", async () => {
+      vi.mocked(backend.backlinks).mockResolvedValue([
+        { source: "n.md", kind: "embed" },
+        { source: "m.md", kind: "link" },
+      ] as never);
+      vi.mocked(ask).mockResolvedValue(false);
+      const { run } = setup();
+      await run("Delete");
+      expect(vi.mocked(ask).mock.calls[0][0]).toContain("• n.md");
+      expect(vi.mocked(ask).mock.calls[0][0]).not.toContain("m.md");
+      expect(ops.trashRestorable).not.toHaveBeenCalled();
+    });
+
+    it("deletes on the Delete key of a row", async () => {
+      ops.trashRestorable.mockResolvedValue("/v/.trash/Books.base");
+      const { el } = setup();
+      el.querySelector("li .row")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete" }));
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(ops.trashRestorable).toHaveBeenCalled();
     });
   });
 });

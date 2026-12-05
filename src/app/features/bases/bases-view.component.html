@@ -57,6 +57,7 @@
               [title]="row.path"
               (click)="open(row)"
               (keydown.f2)="beginRename(row)"
+              (keydown.delete)="delete(row)"
               (contextmenu)="openMenu($event, row)"
             >
               <span class="hx-list-row-label">{{ row.name }}</span>
@@ -80,6 +81,24 @@
             (click)="edit(row)"
           >
             <span class="hx-button-icon" aria-hidden="true">✎</span>
+          </button>
+          <button
+            hx-button
+            type="button"
+            class="more"
+            variant="text"
+            severity="secondary"
+            size="small"
+            iconOnly
+            aria-label="Base actions"
+            hx-tooltip="Base actions"
+            i18n-aria-label="@@base.menu.label"
+            i18n-hx-tooltip="@@base.menu.label"
+            aria-haspopup="menu"
+            #more
+            (click)="openMenuFrom(more, row)"
+          >
+            <span class="hx-button-icon" aria-hidden="true">…</span>
           </button>
         </li>
       }
