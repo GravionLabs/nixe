@@ -2,6 +2,14 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const html = readFileSync("src/app/app.component.html", "utf8");
+const css = readFileSync("src/app/app.component.css", "utf8");
+const ts = readFileSync("src/app/app.component.ts", "utf8");
+
+/** The declarations of the first rule whose selector is exactly `selector`. */
+function rule(selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|\\n)${escaped} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+}
 
 /** The columns and the drawer of the phone layout (#152): the switch is in the template of app.component. */
 describe("app.component layout switch", () => {
@@ -23,5 +31,22 @@ describe("app.component layout switch", () => {
 
   it("renders the bottom bar and the drawer together on a phone", () => {
     expect(html).toMatch(/@if \(mobile\(\)\) \{\s*<app-mobile-bar \/>\s*<app-mobile-drawer/);
+  });
+
+  it("marks the host with the class mobile on a phone", () => {
+    expect(ts).toContain('"[class.mobile]": "mobile()"');
+  });
+
+  it("keeps the note clear of the left and right safe areas on a phone (landscape)", () => {
+    const content = rule(":host(.mobile) .content");
+    expect(content).toContain("padding-left: env(safe-area-inset-left, 0px)");
+    expect(content).toContain("padding-right: env(safe-area-inset-right, 0px)");
+  });
+
+  it("keeps the note title clear of the top, left and right safe areas", () => {
+    const title = rule(".mobile-title");
+    expect(title).toContain("env(safe-area-inset-top, 0px)");
+    expect(title).toContain("env(safe-area-inset-left, 0px)");
+    expect(title).toContain("env(safe-area-inset-right, 0px)");
   });
 });

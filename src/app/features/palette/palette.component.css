@@ -9,11 +9,9 @@ ul {
   overflow-y: auto;
 }
 
-/* A phone: the list leaves room for the on-screen keyboard; the dynamic viewport shrinks with it. */
-@media (max-width: 600px) {
-  ul {
-    max-height: calc(100dvh - 14rem);
-  }
+/* The phone layout (iOS at any width, a narrow window): the list leaves room for the on-screen keyboard; the dynamic viewport shrinks with it. */
+ul.mobile {
+  max-height: calc(100dvh - 14rem);
 }
 
 li.selected,

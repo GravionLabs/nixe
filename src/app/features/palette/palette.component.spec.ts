@@ -111,4 +111,36 @@ describe("PaletteComponent", () => {
   it("has no footer: the list keeps its own layout", () => {
     expect(render().el.querySelector(".hx-dialog-footer button")).toBeNull();
   });
+
+  describe("in the phone layout (#152)", () => {
+    const list = (el: HTMLElement) => el.querySelector("#palette-list")!;
+    function on(width: number, userAgent: string, check: () => void) {
+      const widthSpy = vi.spyOn(window, "innerWidth", "get").mockReturnValue(width);
+      const agentSpy = vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
+      try {
+        check();
+      } finally {
+        widthSpy.mockRestore();
+        agentSpy.mockRestore();
+      }
+    }
+
+    it("leaves room for the keyboard on an iPhone in landscape, wider than the breakpoint", () => {
+      on(900, "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", () =>
+        expect(list(render().el).classList).toContain("mobile"),
+      );
+    });
+
+    it("leaves room for the keyboard in a narrow window", () => {
+      on(400, "Mozilla/5.0 (X11; Linux x86_64)", () =>
+        expect(list(render().el).classList).toContain("mobile"),
+      );
+    });
+
+    it("keeps the desktop list on a wide desktop window", () => {
+      on(1200, "Mozilla/5.0 (X11; Linux x86_64)", () =>
+        expect(list(render().el).classList).not.toContain("mobile"),
+      );
+    });
+  });
 });

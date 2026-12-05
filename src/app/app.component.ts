@@ -141,7 +141,11 @@ import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dial
   ],
   templateUrl: "./app.component.html",
   styleUrl: "./app.component.css",
-  host: { "(document:keydown)": "onKeydown($event)", "(window:resize)": "onResize()" },
+  host: {
+    "(document:keydown)": "onKeydown($event)",
+    "(window:resize)": "onResize()",
+    "[class.mobile]": "mobile()",
+  },
 })
 export class AppComponent {
   private readonly logActions = inject(LogActionsService);

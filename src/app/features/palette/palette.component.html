@@ -25,7 +25,7 @@
       (keydown)="onKeydown($event)"
     />
   </div>
-  <ul id="palette-list" role="listbox">
+  <ul id="palette-list" role="listbox" [class.mobile]="mobile">
     @for (item of palette.items(); track key(item); let i = $index) {
       @if (item.kind === "command" && item.heading) {
         <li role="presentation" class="group">{{ item.heading }}</li>

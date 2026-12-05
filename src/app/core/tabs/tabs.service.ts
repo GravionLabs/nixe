@@ -571,12 +571,12 @@ export class TabsService {
    * setting off, the note opens in the shown tab as before. A PDF opens in its PDF tab.
    */
   openPreview(path: string, options: Parameters<DocumentService["open"]>[1] = {}): Promise<void> {
-    return this.previewAndClose(path, options).then(() => this.drawer.close());
+    return this.openPreviewTracked(path, options).then(() => this.drawer.close());
   }
 
-  private previewAndClose(
+  private openPreviewTracked(
     path: string,
-    options: Parameters<DocumentService["open"]>[1],
+    options: NonNullable<Parameters<DocumentService["open"]>[1]>,
   ): Promise<void> {
     if (isPdfPath(path)) return this.openPdf(path).then(() => undefined);
     path = toSlashes(path);
