@@ -12,6 +12,11 @@ export interface GitChange {
   pair?: string;
 }
 
+export interface RepoSize {
+  gitBytes: number;
+  largest: { path: string; size: number }[];
+}
+
 export interface GitStatus {
   /** Null on a detached HEAD. */
   branch: string | null;
@@ -113,6 +118,8 @@ export const gitBackend = {
     invoke<VaultOperation>("git_discard_note", { path, ...author }),
   /** Git state of the vault; null when the vault is not a Git repository. */
   gitVaultStatus: () => invoke<GitStatus | null>("git_vault_status"),
+  /** Size of `.git` and, above `limitMb`, the largest attachments; null without Git (#760). */
+  gitRepoSize: (limitMb: number) => invoke<RepoSize | null>("git_repo_size", { limitMb }),
   /** The standard `.gitignore` entries the vault lacks (empty once dismissed); null without Git. */
   gitGitignoreMissing: () => invoke<string[] | null>("git_gitignore_missing"),
   /** Appends the missing entries under `# Nixe`; resolves with the lines it added. */

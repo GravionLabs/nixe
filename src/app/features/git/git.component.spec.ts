@@ -19,7 +19,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
-import type { GitStatus } from "../../core/file/backend";
+import type { GitStatus, RepoSize } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
 import { backend } from "../../core/file/backend";
 import { CommandRegistry } from "../../core/commands/command-registry";
@@ -57,6 +57,7 @@ function render(
     reviewCount?: number;
     status?: GitStatus | null;
     ignores?: string[];
+    largeRepo?: RepoSize | null;
     openPath?: string;
   } = {},
 ) {
@@ -100,6 +101,7 @@ function render(
           syncState: signal(extra.sync ?? { phase: "idle", message: "" }),
           close,
           missingIgnores: signal(extra.ignores ?? []),
+          largeRepo: signal(extra.largeRepo ?? null),
           addMissingIgnores,
           dismissIgnoreHint,
           tokenStored: signal(token.stored ?? false),
@@ -196,6 +198,28 @@ describe("GitComponent", () => {
     await fixture.whenStable();
     expect(addMissingIgnores).toHaveBeenCalledOnce();
     expect(dismissIgnoreHint).toHaveBeenCalledOnce();
+  });
+
+  it("warns about a large repository and lists the largest attachments (#760)", () => {
+    const { el } = render(
+      status,
+      undefined,
+      {},
+      {
+        largeRepo: {
+          gitBytes: 600 * 1024 * 1024,
+          largest: [{ path: "assets/scan.pdf", size: 12 * 1024 * 1024 }],
+        },
+      },
+    );
+    const hint = el.querySelector(".size-hint")!;
+    expect(hint.textContent).toContain("600 MB");
+    expect(hint.querySelector("li")?.textContent).toContain("assets/scan.pdf · 12 MB");
+    expect(hint.querySelector("button")).toBeNull();
+  });
+
+  it("shows no size hint within the limit (#760)", () => {
+    expect(render(status).el.querySelector(".size-hint")).toBeNull();
   });
 
   it("shows no .gitignore hint when nothing is missing", () => {

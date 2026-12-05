@@ -65,3 +65,15 @@ uses the same block.
 Nixe checks on open that `.nixe/local/`, `.*.nixe-tmp` and `.trash/` are ignored and offers to add
 the missing ones under `# Nixe` (**Add to .gitignore** in the Git view). It never removes or
 reorders lines.
+
+## Attachments and the size of the repository
+
+Attachments go through the inbox, where photos and scans are converted to a small size before they
+are committed. Large originals stay outside the vault; Git keeps every version of a file forever, so
+a big file in the history cannot be taken back out by deleting it.
+
+The Git view shows a hint when the `.git` directory passes the size limit (setting **Warn when the
+repository exceeds (MB)** in the sync settings, default 500 MB) and lists the five largest
+attachments of the working tree. The hint is read only, the size is checked at most every five
+minutes. `nixe check` lists attachments above 5 MB ([cli](cli.md)). Neither the hint nor the report
+changes or removes a file; removing files or rewriting history is out of scope.

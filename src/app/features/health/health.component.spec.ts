@@ -23,6 +23,7 @@ const report: HealthReport = {
   orphans: [{ path: "work/lonely.md", title: "lonely" }],
   duplicates: [{ name: "Twin", paths: ["x/Twin.md", "y/Twin.md"] }],
   unusedAttachments: ["assets/old.png"],
+  largeAttachments: [],
 };
 
 const dead: DeadLink[] = [

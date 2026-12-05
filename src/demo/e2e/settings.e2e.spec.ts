@@ -29,6 +29,7 @@ describe("Settings of the demo", () => {
       orphans: [],
       duplicates: [],
       unusedAttachments: [],
+      largeAttachments: [],
     });
   });
 

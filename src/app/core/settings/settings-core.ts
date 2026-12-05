@@ -31,6 +31,16 @@ import { sanitizeTreeSort } from "../workspace/tree-model";
 import type { VaultStates } from "../workspace/recent-vaults";
 import { sanitizeRecent, sanitizeStates } from "../workspace/recent-vaults";
 
+/** Size of `.git` in MB above which the Git view warns (#760). */
+export const DEFAULT_GIT_SIZE_LIMIT_MB = 500;
+
+/** A whole number of MB, at least 1; anything else gives the default. */
+export function sanitizeGitSizeLimit(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 1)
+    return DEFAULT_GIT_SIZE_LIMIT_MB;
+  return Math.round(value);
+}
+
 export type ThemeMode = "system" | "light" | "dark";
 
 export type PropertiesDisplay = "visible" | "folded" | "hidden";
@@ -110,6 +120,8 @@ export interface StoredSettings {
   gitEnterpriseHost: string;
   autoSync: boolean;
   autoSyncMinutes: number;
+  /** The Git view warns when the `.git` directory of the vault passes this size, in MB (#760). */
+  gitSizeLimitMb: number;
   autoSyncOnFocus: boolean;
   autoSyncOnQuit: boolean;
   /** Branches with this prefix that are ahead of the working branch wait for review (#108); empty turns it off. */
@@ -217,6 +229,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   gitEnterpriseHost: "",
   autoSync: false,
   autoSyncMinutes: 10,
+  gitSizeLimitMb: DEFAULT_GIT_SIZE_LIMIT_MB,
   autoSyncOnFocus: false,
   autoSyncOnQuit: false,
   reviewBranchPrefix: "claude/",
@@ -314,6 +327,7 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
     gitEnterpriseHost: text(o["gitEnterpriseHost"], d.gitEnterpriseHost),
     autoSync: o["autoSync"] === true,
     autoSyncMinutes: clampMinutes(Number(o["autoSyncMinutes"] ?? d.autoSyncMinutes)),
+    gitSizeLimitMb: sanitizeGitSizeLimit(o["gitSizeLimitMb"]),
     autoSyncOnFocus: o["autoSyncOnFocus"] === true,
     autoSyncOnQuit: o["autoSyncOnQuit"] === true,
     reviewBranchPrefix: text(o["reviewBranchPrefix"], d.reviewBranchPrefix),

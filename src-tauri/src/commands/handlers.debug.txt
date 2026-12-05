@@ -47,6 +47,7 @@ git_deleted_notes
 git_discard_note
 git_gitignore_add
 git_gitignore_dismiss
+git_repo_size
 git_gitignore_missing
 git_note_history
 git_note_version
