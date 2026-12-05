@@ -66,6 +66,15 @@ export function viewCommands(): Command[] {
       run: () => tabs.activeTab().injector.get(BaseSourceService).requestNewNote(),
     },
     {
+      id: "toggle-base-filters",
+      group: "View",
+      title: $localize`:@@command.toggleBaseFilters:Toggle filters of the base`,
+      when: () =>
+        tabs.activeTab().view() === "base" &&
+        !tabs.activeTab().injector.get(BaseSourceService).editing(),
+      run: () => tabs.activeTab().injector.get(BaseSourceService).requestFilterToggle(),
+    },
+    {
       id: "edit-base",
       group: "View",
       title: $localize`:@@command.editBase:Edit base`,

@@ -239,3 +239,8 @@ header {
   font-size: var(--h-font-size-xs);
   font-weight: 400;
 }
+
+/* The number of conditions of the shown view, on **Filter**. */
+.filter-count {
+  color: var(--h-text-muted-color);
+}

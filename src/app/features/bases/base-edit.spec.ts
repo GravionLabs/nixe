@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { baseFormulas, baseSort, editBase, propertyColumn, scalarText } from "./base-edit";
+import {
+  baseFilters,
+  baseFormulas,
+  baseSort,
+  editBase,
+  propertyColumn,
+  scalarText,
+} from "./base-edit";
+import { readFilters } from "./base-filter";
+import type { FilterCondition } from "./base-filter";
 
 const add = (text: string, column: string, view = 0) =>
   editBase(text, { kind: "addColumn", view, column });
@@ -314,5 +323,113 @@ describe("baseSort", () => {
     expect(baseSort("views:\n  - type: table\n", 0)).toEqual([]);
     expect(baseSort("views:\n  - type: table\n", 3)).toEqual([]);
     expect(baseSort("views: [", 0)).toEqual([]);
+  });
+});
+
+describe("editBase: setting the filters of a view", () => {
+  const folder = (value: string, negated = false): FilterCondition => ({
+    kind: "folder",
+    negated,
+    value,
+  });
+  const tag = (value: string, negated = false): FilterCondition => ({
+    kind: "tag",
+    negated,
+    value,
+  });
+  const filtersOf = (text: string, conditions: FilterCondition[], view = 0) =>
+    editBase(text, { kind: "setFilters", view, conditions });
+
+  it("writes one condition as an expression after the keys of the view", () => {
+    const before = "# base\nviews:\n  - type: table\n    name: All # x\n    order: [file.name]\n";
+    expect(filtersOf(before, [folder("Books")])).toEqual({
+      text: `${before}    filters: 'file.inFolder("Books")'\n`,
+    });
+  });
+
+  it("writes several conditions as an and and replaces the old filters in place", () => {
+    const before =
+      'views:\n  - type: table\n    filters: file.hasTag("a")\n    order: [file.name]\n';
+    expect(filtersOf(before, [tag("a"), folder("Books", true)])).toEqual({
+      text:
+        "views:\n  - type: table\n    filters:\n      and:\n" +
+        "        - 'file.hasTag(\"a\")'\n        - '!file.inFolder(\"Books\")'\n" +
+        "    order: [file.name]\n",
+    });
+  });
+
+  it("escapes a quote and a backslash in the expression and in the YAML", () => {
+    const result = filtersOf("views:\n  - type: table\n", [folder('It\'s "x" \\ y')]);
+    expect(result).toEqual({
+      text: "views:\n  - type: table\n    filters: 'file.inFolder(\"It''s \\\"x\\\" \\\\ y\")'\n",
+    });
+    const text = (result as { text: string }).text;
+    expect(baseFilters(text, 0).view).toBe('file.inFolder("It\'s \\"x\\" \\\\ y")');
+    expect(readFilters(baseFilters(text, 0).view)).toEqual([folder('It\'s "x" \\ y')]);
+  });
+
+  it("writes a line break of a folder name escaped, in double quotes", () => {
+    const result = filtersOf("views:\n  - type: table\n", [folder("a\nb")]);
+    expect(result).toEqual({
+      text: "views:\n  - type: table\n    filters: 'file.inFolder(\"a\\nb\")'\n",
+    });
+    expect(readFilters(baseFilters((result as { text: string }).text, 0).view)).toEqual([
+      folder("a\nb"),
+    ]);
+  });
+
+  it("removes the key with the last condition, and keeps the other keys", () => {
+    const before =
+      'views:\n  - type: table\n    filters:\n      and:\n        - file.hasTag("a")\n    limit: 3\n';
+    expect(filtersOf(before, [])).toEqual({ text: "views:\n  - type: table\n    limit: 3\n" });
+  });
+
+  it("changes nothing without filters to remove", () => {
+    expect(filtersOf("views:\n  - type: table\n", [])).toEqual({
+      text: "views:\n  - type: table\n",
+    });
+  });
+
+  it("leaves the filters of the base and of the other views", () => {
+    const before =
+      'filters: file.inFolder("A")\nviews:\n  - type: table\n    filters: rating > 3\n  - type: table\n';
+    expect(filtersOf(before, [tag("b")], 1)).toEqual({
+      text: `${before}    filters: 'file.hasTag("b")'\n`,
+    });
+  });
+
+  it("gives a base without views one with the filters", () => {
+    expect(filtersOf("", [tag("b")])).toEqual({
+      text: "views:\n  - type: table\n    filters: 'file.hasTag(\"b\")'\n",
+    });
+  });
+
+  it("keeps CRLF line ends", () => {
+    const before = 'views:\r\n  - type: table\r\n    filters: file.hasTag("a")\r\n';
+    expect(filtersOf(before, [tag("a"), tag("b")])).toEqual({
+      text:
+        "views:\r\n  - type: table\r\n    filters:\r\n      and:\r\n" +
+        "        - 'file.hasTag(\"a\")'\r\n        - 'file.hasTag(\"b\")'\r\n",
+    });
+  });
+
+  it.each([
+    ["an or", '    filters:\n      or:\n        - file.hasTag("a")\n'],
+    ["a comparison", "    filters: rating > 3\n"],
+    ["a not", '    filters:\n      not:\n        - file.hasTag("a")\n'],
+  ])("refuses to replace %s", (_, filters) => {
+    const before = `views:\n  - type: table\n${filters}`;
+    expect(filtersOf(before, [tag("b")])).toEqual({ refused: "unsupported" });
+    expect(filtersOf(before, [])).toEqual({ refused: "unsupported" });
+  });
+});
+
+describe("baseFilters", () => {
+  it("reads the filters of the base and of the view", () => {
+    const text =
+      'filters: file.inFolder("A")\nviews:\n  - type: table\n    filters:\n      or: [a]\n';
+    expect(baseFilters(text, 0)).toEqual({ base: 'file.inFolder("A")', view: { or: ["a"] } });
+    expect(baseFilters(text, 1)).toEqual({ base: 'file.inFolder("A")', view: undefined });
+    expect(baseFilters("views: [", 0)).toEqual({ base: undefined, view: undefined });
   });
 });

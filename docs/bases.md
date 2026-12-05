@@ -119,9 +119,10 @@ its tab; a `base` block has no file and is edited in the note.
 ## Extending a base
 
 A new base shows only the column `file.name`: its view has no `order`. The tab then shows a hint
-below the header that names the **+** of the table header and the button **Edit base** that
-[opens the YAML](#editing-the-yaml). The **+** [adds a column](#adding-a-column); everything else,
-filters, sorting and views, is set in the YAML, and the tab shows the result once the file is saved.
+below the header that names the **+** of the table header, **Filter** and the button **Edit base**
+that [opens the YAML](#editing-the-yaml). The **+** [adds a column](#adding-a-column), **Filter**
+[adds folder and tag conditions](#adding-a-filter) and the header [sorts](#adding-a-sort); other
+filters and views are set in the YAML, and the tab shows the result once the file is saved.
 The hint is not shown in a [`base` block](#bases-in-notes), an embed, or while the YAML is edited.
 
 ### Adding a column
@@ -163,8 +164,44 @@ views:
 
 ### Adding a filter
 
-A `filters` of the view keeps only the rows that match it; a `filters` at the top of the file applies
-to every view. Both have to match (see [Filters](#filters)):
+The header of a base tab has **Filter** with the number of conditions of the shown view (also the
+command *Toggle filters of the base* of the palette, not while the YAML is edited). It opens a
+bar below the header with one row per condition and **Add condition**:
+
+- **Folder** *is* / *is not* a folder of the vault (`list_folders`), written
+  `file.inFolder("…")` or `!file.inFolder("…")`;
+- **Tag** *has* / *has not* a tag of the vault (`tags`), written `file.hasTag("…")` or
+  `!file.hasTag("…")`.
+
+The rows are joined with **and** and written as the `filters` of the shown view, through the writer of
+[Adding a column](#adding-a-column) (`src/app/features/bases/base-filter.ts` turns the rows into
+expressions and back): one row as an expression, several as an `and` group, and removing the last
+row removes the key. A `"` or `\` of a folder or tag is escaped with `\` in the expression, and the
+expression is quoted for YAML:
+
+```yaml
+views:
+  - type: table
+    filters:
+      and:
+        - 'file.inFolder("Books")'
+        - '!file.hasTag("done")'
+```
+
+A new row is written once its folder or tag is chosen; a row whose kind changes from Folder to Tag
+(or back) leaves the file until its new value is chosen. The bar is used with the keyboard: Tab moves
+through the selects, ArrowDown opens one, and its filter field, the arrows and Enter choose. The
+filters of the whole base are shown read-only above the rows; they are changed in the YAML.
+
+The bar reads a `filters` of the view that is one such condition or an `and` of them. Any other
+`filters` (an `or`, a `not`, a group in a group, another function, a comparison) is shown as its text
+with **Edit base**, without rows and without **Add condition**: the bar never rewrites it, and the
+writer refuses to replace a `filters` it cannot read back. **Filter** is not offered in a
+[`base` block](#bases-in-notes), an embed, or while the YAML is edited. A write that is refused or
+fails shows a message with **Edit base**, as for a column.
+
+In the YAML a `filters` of the view keeps only the rows that match it; a `filters` at the top of the
+file applies to every view. Both have to match (see [Filters](#filters)):
 
 ```yaml
 filters: file.inFolder("Books")

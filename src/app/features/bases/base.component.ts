@@ -31,8 +31,11 @@ import {
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 
-import { baseFormulas, baseSort, editBase, propertyColumn } from "./base-edit";
+import { baseFilters, baseFormulas, baseSort, editBase, propertyColumn } from "./base-edit";
 import type { BaseEdit, BaseEditRefusal, SortEntry } from "./base-edit";
+import { filtersText, readFilters } from "./base-filter";
+import type { FilterCondition } from "./base-filter";
+import { BaseFilterBarComponent } from "./base-filter-bar.component";
 import { newNotePlan, newNoteText } from "./base-new-note";
 import { BaseRename, baseStem } from "./base-rename";
 import { BaseSourceService } from "../../core/editor/base-source.service";
@@ -188,6 +191,7 @@ export const BASE_BLOCK = new InjectionToken<BaseBlock>("BASE_BLOCK");
   selector: "app-base",
   imports: [
     BaseCellComponent,
+    BaseFilterBarComponent,
     BaseSourceComponent,
     HxDataTable,
     HxSelectButton,
@@ -388,7 +392,7 @@ export class BaseComponent {
     const path = this.file();
     const source = this.source;
     if (!source || path === null) return;
-    const what = edit.kind === "addColumn" ? "column" : "sort";
+    const what = edit.kind === "addColumn" ? "column" : edit.kind === "setSort" ? "sort" : "filter";
     this.columnFailure.set(null);
     const typed = source.path() === path ? source.text() : null;
     if (typed !== null) {
@@ -423,16 +427,64 @@ export class BaseComponent {
     this.written.update((n) => n + 1);
   }
 
-  private refused(reason: BaseEditRefusal, what: "column" | "sort"): void {
+  private refused(reason: BaseEditRefusal, what: Written): void {
     this.columnFailure.set(
-      what === "column"
+      what === "filter"
         ? reason === "invalid"
-          ? $localize`:@@base.column.invalid:The YAML of this base is not valid, so the column was not added. Fix it with Edit base.`
-          : $localize`:@@base.column.unsupported:This base is written in a form that cannot be changed here safely, so the column was not added. Add it with Edit base.`
-        : reason === "invalid"
-          ? $localize`:@@base.sort.invalid:The YAML of this base is not valid, so the sort was not saved. Fix it with Edit base.`
-          : $localize`:@@base.sort.unsupported:This base is written in a form that cannot be changed here safely, so the sort was not saved. Change it with Edit base.`,
+          ? $localize`:@@base.filter.invalid:The YAML of this base is not valid, so the filter was not saved. Fix it with Edit base.`
+          : $localize`:@@base.filter.unsupported:This base is written in a form that cannot be changed here safely, so the filter was not saved. Change it with Edit base.`
+        : what === "column"
+          ? reason === "invalid"
+            ? $localize`:@@base.column.invalid:The YAML of this base is not valid, so the column was not added. Fix it with Edit base.`
+            : $localize`:@@base.column.unsupported:This base is written in a form that cannot be changed here safely, so the column was not added. Add it with Edit base.`
+          : reason === "invalid"
+            ? $localize`:@@base.sort.invalid:The YAML of this base is not valid, so the sort was not saved. Fix it with Edit base.`
+            : $localize`:@@base.sort.unsupported:This base is written in a form that cannot be changed here safely, so the sort was not saved. Change it with Edit base.`,
     );
+  }
+
+  /** The `filters` of the base and of the shown view as the file holds them; not in a note. */
+  private readonly filters = signal<{ base: unknown; view: unknown }>({
+    base: undefined,
+    view: undefined,
+  });
+  /** The conditions of the shown view; null when the filter bar cannot read its `filters`. */
+  protected readonly filterConditions = computed(() => readFilters(this.filters().view));
+  protected readonly viewFiltersText = computed(() => {
+    const view = this.filters().view;
+    return view === undefined || view === null ? "" : filtersText(view);
+  });
+  protected readonly baseFiltersText = computed(() => {
+    const base = this.filters().base;
+    return base === undefined || base === null ? null : filtersText(base);
+  });
+  /** **Filter** in the header (#1017): in the tab of a `.base` file, not in a note. */
+  protected readonly canFilter = computed(
+    () => !this.block && !this.editingSource() && this.file() !== null,
+  );
+  protected readonly filtersOpen = signal(false);
+  /** The folders and tags of the vault the rows of the bar offer; loaded when it opens. */
+  protected readonly vaultFolders = signal<string[]>([]);
+  protected readonly vaultTags = signal<string[]>([]);
+
+  /** **Filter**: shows or hides the bar, and lists the folders and tags of the vault. */
+  protected async toggleFilters(): Promise<void> {
+    const open = !this.filtersOpen();
+    this.filtersOpen.set(open);
+    if (!open) return;
+    const root = this.workspace.vaultRoot();
+    // The command log has a failure already; the bar then offers what the rows name.
+    const [folders, tags] = await Promise.all([
+      root === null ? [] : backend.listFolders(root).catch(() => []),
+      backend.tags().catch(() => []),
+    ]);
+    this.vaultFolders.set(folders);
+    this.vaultTags.set(tags.map((t) => t.tag.replace(/^#/u, "")));
+  }
+
+  /** The rows of the bar changed: they are written as the `filters` of the shown view. */
+  protected setFilters(conditions: FilterCondition[]): Promise<void> {
+    return this.applyEdit({ kind: "setFilters", view: this.active() ?? 0, conditions });
   }
 
   /** The sort the view of the file has; read with the file, not in a note. */
@@ -614,6 +666,16 @@ export class BaseComponent {
         seen = count;
         untracked(() => void this.createNote());
       });
+      // The command "Toggle filters of the base" counts up, like the one above.
+      let toggles = untracked(() => source.filterToggleRequests());
+      effect(() => {
+        const count = source.filterToggleRequests();
+        if (count === toggles) return;
+        toggles = count;
+        untracked(() => {
+          if (this.canFilter()) void this.toggleFilters();
+        });
+      });
     }
     effect(() => {
       const input = this.nameInput()?.nativeElement;
@@ -751,6 +813,7 @@ export class BaseComponent {
       this.edited.set(new Map());
       this.views.set([]);
       this.active.set(null);
+      this.filters.set({ base: undefined, view: undefined });
       this.shown = shown;
     }
     const key = this.key();
@@ -810,6 +873,7 @@ export class BaseComponent {
       this.views.set(views);
       this.active.set(index);
       this.viewSort.set(this.block ? [] : baseSort(source, index ?? 0));
+      if (!this.block) this.filters.set(baseFilters(source, index ?? 0));
       if (named !== null && index === null) {
         this.result.set(null);
         this.error.set(`View not found: ${named} in ${embedded}`);
@@ -1005,13 +1069,20 @@ function formulaBracketed(value: string): string {
   return value.startsWith("formula.") ? `formula[${JSON.stringify(value.slice(8))}]` : value;
 }
 
-function notWritten(reason: string, what: "column" | "sort"): string {
+/** What a write of the tab changes in the base. */
+type Written = "column" | "sort" | "filter";
+
+function notWritten(reason: string, what: Written): string {
+  if (what === "filter")
+    return $localize`:@@base.filter.failed:The filter was not saved: ${reason}:reason:`;
   return what === "column"
     ? $localize`:@@base.column.failed:The column was not added: ${reason}:reason:`
     : $localize`:@@base.sort.failed:The sort was not saved: ${reason}:reason:`;
 }
 
-function changedOnDisk(what: "column" | "sort"): string {
+function changedOnDisk(what: Written): string {
+  if (what === "filter")
+    return $localize`:@@base.filter.changedOnDisk:This base changed on disk, so the filter was not saved. The view shows the new version; change the filter again.`;
   return what === "column"
     ? $localize`:@@base.column.changedOnDisk:This base changed on disk, so the column was not added. The view shows the new version; add the column again.`
     : $localize`:@@base.sort.changedOnDisk:This base changed on disk, so the sort was not saved. The view shows the new version; sort again.`;
