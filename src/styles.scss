@@ -34,6 +34,9 @@
   --nixe-removed-color: #cf222e;
   --nixe-danger-color: #c0392b;
   --nixe-note-text: var(--nixe-font-text);
+  --nixe-label-size-xs: 11px;
+  --nixe-label-size: 12px;
+  --nixe-label-size-md: 13px;
 }
 
 // The phone (#153): `AppearanceService` sets `.nixe-mobile` on <html> on iOS and on a narrow viewport. This is
@@ -43,6 +46,9 @@
 :root.nixe-mobile {
   --nixe-font-size: 17px;
   --nixe-note-font-size: 17px;
+  --nixe-label-size-xs: 15px;
+  --nixe-label-size: 15px;
+  --nixe-label-size-md: 15px;
   --h-font-size-xs: 15px;
   --h-font-size-sm: 15px;
   --h-font-size-md: 17px;

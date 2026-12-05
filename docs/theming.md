@@ -36,6 +36,9 @@ Set them on `:root`:
 | `--nixe-font-mono` | system monospace | Font of code in the rendered note, the editor and the terminal. |
 | `--nixe-font-size` | `14px` | Base font size of the app. |
 | `--nixe-note-font-size` | `14px` | Size of the note text in the live preview, the source mode and the reading view. The editor multiplies it with the zoom. Headings, code and widgets use `em` and scale with it. The setting *Text size* (10 to 24 px) sets it when it differs from `14px`. On the phone (iOS, or a viewport up to 600 px) the class `.nixe-mobile` on `<html>` raises it to `17px`, sets the Helix font sizes to at least 15 px and a floor of 44 px (`min-height`, `min-width`) on buttons, list rows, tabs and file tree rows (`--nixe-row-height`); one override in `styles.scss`, no media queries in components. |
+| `--nixe-label-size-xs` | `11px` | Size of the small labels of lists and hints (bookmarks header, key hints, diff headings). `15px` on the phone. |
+| `--nixe-label-size` | `12px` | Size of the labels of bars, the empty state and the diff. `15px` on the phone. |
+| `--nixe-label-size-md` | `13px` | Size of the rows of the bookmarks list. `15px` on the phone. |
 | `--nixe-line-height` | `1.5` | Line height of the rendered note. |
 | `--nixe-note-text` | `var(--nixe-font-text)` | Font of the rendered note only. |
 | `--nixe-radius` | `6px` | Corner radius. |
