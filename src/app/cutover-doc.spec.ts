@@ -16,7 +16,7 @@ describe("docs/cutover.md", () => {
     "Attach an image",
     "Sync",
   ])("lists the %s workflow with a check box", (workflow) => {
-    expect(doc).toMatch(new RegExp(`^\\| ${workflow} \\|.*\\| \\[ \\] \\|$`, "m"));
+    expect(doc).toMatch(new RegExp(`^\\| ${workflow} \\|.*\\| \\[[ x]\\] \\|$`, "m"));
   });
 
   it("explains the week, the git diff check and when the cutover is done", () => {
