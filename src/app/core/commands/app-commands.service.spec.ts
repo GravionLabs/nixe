@@ -148,6 +148,19 @@ describe("the commands of the app by topic", () => {
     expect(base?.shortcut).toBeUndefined();
   });
 
+  it("uses no default shortcut twice", () => {
+    const all = [fileCommands, noteCommands, viewCommands, windowCommands, gitCommands].flatMap(
+      (set) => TestBed.runInInjectionContext(set),
+    );
+    const used = all.flatMap((c) => [c.shortcut, ...(c.keys ?? [])].filter(Boolean) as string[]);
+    const perCommand = all.flatMap((c) =>
+      [...new Set([c.shortcut, ...(c.keys ?? [])].filter(Boolean) as string[])].map((k) => k),
+    );
+    expect(used.length).toBeGreaterThan(0);
+    const dupes = perCommand.filter((k, i) => perCommand.indexOf(k) !== i);
+    expect(dupes).toEqual([]);
+  });
+
   it("registers the window commands", () => {
     expect(ids(windowCommands)).toEqual([
       "command-palette",
