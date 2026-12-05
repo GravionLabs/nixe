@@ -40,6 +40,11 @@ export class MobileBarComponent {
       : $localize`:@@mobile.menu.latexOff:LaTeX: off`,
   );
 
+  /** The accessible name of the zoom-level button keeps its visible level ("150%"). */
+  protected readonly resetZoomLabel = computed(
+    () => $localize`:@@mobile.zoom.reset:Reset zoom (${this.settings.zoom()}:INTERPOLATION:%)`,
+  );
+
   /** The entries of the hamburger menu; Helix closes the menu after an entry and on a tap outside. */
   protected readonly items = computed<HxMenuItem[]>(() => [
     {

@@ -102,6 +102,13 @@ describe("MobileBarComponent", () => {
   it("shows the zoom level and runs the navigation and zoom actions", () => {
     const r = render();
     expect(r.q(".zoom-level")!.textContent).toContain("150%");
+    // The level is a visible label: the accessible name keeps it and no tooltip repeats it.
+    const level = r.q(".zoom-level")!;
+    expect(level.getAttribute("aria-label")).toBe("Reset zoom (150%)");
+    r.zoom.set(120);
+    r.fixture.detectChanges();
+    expect(level.getAttribute("aria-label")).toBe("Reset zoom (120%)");
+    expect(r.q(".zoom-level")!.hasAttribute("hx-tooltip")).toBe(false);
     r.click(".back");
     r.click(".zoom-out");
     r.click(".zoom-in");

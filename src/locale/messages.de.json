@@ -1126,7 +1126,7 @@
     "mobile.menu.latexOn": "LaTeX: an",
     "mobile.menu.latexOff": "LaTeX: aus",
     "mobile.zoom.out": "Verkleinern",
-    "mobile.zoom.reset": "Zoom zurücksetzen",
+    "mobile.zoom.reset": "Zoom zurücksetzen ({$INTERPOLATION} %)",
     "mobile.zoom.in": "Vergrößern"
   }
 }

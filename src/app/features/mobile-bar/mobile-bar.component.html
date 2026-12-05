@@ -69,10 +69,7 @@
     variant="text"
     severity="secondary"
     class="zoom-level"
-    aria-label="Reset zoom"
-    i18n-aria-label="@@mobile.zoom.reset"
-    hx-tooltip="Reset zoom"
-    i18n-hx-tooltip="@@mobile.zoom.reset"
+    [attr.aria-label]="resetZoomLabel()"
     (click)="settings.resetZoom()"
   >
     {{ settings.zoom() }}%
