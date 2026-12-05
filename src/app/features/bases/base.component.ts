@@ -8,13 +8,15 @@ import {
   inject,
   signal,
   untracked,
+  viewChild,
 } from "@angular/core";
-import type { WritableSignal } from "@angular/core";
+import type { ElementRef, WritableSignal } from "@angular/core";
 import type { HxColumn, HxLazyLoadEvent } from "@gravionlabs/helix-ui";
 import {
   HxButton,
   HxCheckbox,
   HxDataTable,
+  HxInput,
   HxMessage,
   HxSelectButton,
   HxTableBody,
@@ -24,6 +26,7 @@ import {
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 
+import { BaseRename, baseStem } from "./base-rename";
 import { BaseSourceService } from "../../core/editor/base-source.service";
 import type {
   BaseCell,
@@ -49,6 +52,7 @@ import { parseWikilinkTarget, resolveWikilink } from "../../core/markdown/wikili
 import { SettingsService } from "../../core/settings/settings.service";
 import type { BaseChoice } from "../../core/tabs/tabs.service";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
+import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { BaseCellComponent } from "./base-cell.component";
 import { BaseSourceComponent } from "./base-source.component";
@@ -160,13 +164,14 @@ export const BASE_BLOCK = new InjectionToken<BaseBlock>("BASE_BLOCK");
     NgTemplateOutlet,
     HxButton,
     HxCheckbox,
+    HxInput,
     HxMessage,
     HxToggleButton,
     HxTooltip,
   ],
   templateUrl: "./base.component.html",
   styleUrl: "./base.component.css",
-  host: { "[class.embedded]": "!!block" },
+  host: { "[class.embedded]": "!!block", "(keydown.f2)": "beginRename()" },
 })
 export class BaseComponent {
   /** Null in the tab of a `.base` file. */
@@ -184,6 +189,22 @@ export class BaseComponent {
   private readonly settings = inject(SettingsService);
   private readonly tabs = inject(TabsService);
   private readonly workspace = inject(WorkspaceService);
+  private readonly ops = inject(VaultOpsService);
+  private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>("nameInput");
+
+  /** The inline rename of the base of the tab (#969); a base in a note is not renamed here. */
+  protected readonly rename = new BaseRename(() => this.ops);
+  protected readonly stem = baseStem;
+
+  /** Double click or F2 on the name in the header edits it. */
+  protected beginRename(): void {
+    const file = this.file();
+    if (!this.block && file) this.rename.begin(file);
+  }
+
+  protected commitRename(file: string, input: HTMLInputElement): Promise<boolean> {
+    return this.rename.commit(file, input.value);
+  }
 
   /** The file and view an embed names; null for a tab and a ```base block. */
   private readonly embed =
@@ -327,6 +348,12 @@ export class BaseComponent {
       this.unlistenClose?.();
       // The tab closes or another one is shown: the typed YAML is written.
       if (this.source) void this.settle(this.source);
+    });
+    effect(() => {
+      const input = this.nameInput()?.nativeElement;
+      if (!input) return;
+      input.focus();
+      input.select();
     });
     effect(() => {
       this.key();

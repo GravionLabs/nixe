@@ -20,7 +20,23 @@ lists every `.base` file of the vault by name, with its folder next to it, sorte
 follows the vault: a base created, renamed or deleted elsewhere shows up or goes away. A click opens
 the base in its tab; the row of the base in the active tab is marked. The button **+** in the header
 does what the command *New base* does (see [Creating a base](#creating-a-base)); a vault without bases
-shows a hint with that button. Renaming, deleting and reordering are left to the file tree.
+shows a hint with that button. Deleting and reordering are left to the file tree.
+
+## Renaming a base
+
+A base is renamed where it is shown, with the rename path of the file tree (`VaultOpsService.rename`):
+links and embeds (`![[Name.base]]`, `![[Name.base#View]]`) are rewritten after the same confirmation
+that lists the notes, a Git vault gets one commit that Undo takes back, and the open base tab follows
+the new name (the typed YAML of the tab is written before the file moves).
+
+- **In the base tab** a double click on the name in the header, or **F2**, edits the name inline
+  (without `.base`). **Enter** renames, **Escape** cancels.
+- **In the Bases view** the row has *Rename* in its context menu and on **F2**, with the same inline
+  edit.
+- A taken or invalid name (empty, or with `/ \ : * ? " < > |`) is refused inline with the reason; the
+  field stays open and nothing is renamed. The name is edited without `.base`, which is added.
+
+Moving a base to another folder and deleting it stay with the file tree.
 
 ## Creating a base
 

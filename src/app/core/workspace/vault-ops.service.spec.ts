@@ -15,6 +15,7 @@ import { BookmarksService } from "../bookmarks/bookmarks.service";
 import { EditorService } from "../editor/editor.service";
 import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
+import { TabsService } from "../tabs/tabs.service";
 import { FolderRolesService } from "./folder-roles.service";
 import { NEW_BASE, VaultOpsService } from "./vault-ops.service";
 import { VaultUndoService } from "./vault-undo.service";
@@ -37,6 +38,7 @@ describe("VaultOpsService", () => {
     reload: vi.fn(),
     deleteWarning: vi.fn((p: string) => (p === "/v/In" ? "a role stays" : null)),
   };
+  const tabs = { flushBases: vi.fn(), renameBases: vi.fn() };
   let ops: VaultOpsService;
 
   beforeAll(() => {
@@ -50,6 +52,8 @@ describe("VaultOpsService", () => {
     workspace.reloadTree = vi.fn().mockResolvedValue(undefined);
     path.set(null);
     bookmarks.renamed.mockReset();
+    tabs.flushBases = vi.fn().mockResolvedValue(undefined);
+    tabs.renameBases = vi.fn();
     undo.offer = vi.fn().mockResolvedValue(undefined);
     editor.editing.set(false);
     vi.spyOn(backend, "newNoteLocation").mockResolvedValue({ location: "root", folder: "" });
@@ -72,6 +76,7 @@ describe("VaultOpsService", () => {
         { provide: BookmarksService, useValue: bookmarks },
         { provide: VaultUndoService, useValue: undo },
         { provide: FolderRolesService, useValue: roles },
+        { provide: TabsService, useValue: tabs },
       ],
     });
     ops = TestBed.inject(VaultOpsService);
@@ -196,6 +201,15 @@ describe("VaultOpsService", () => {
     await expect(ops.rename("/v/d", "e")).resolves.toBe("/v/e");
     expect(backend.renamePath).toHaveBeenCalledWith("/v/d", "/v/e", undo.author());
     expect(doc.open).toHaveBeenCalledWith("/v/e/a.md", { addToHistory: false });
+  });
+
+  it("writes the YAML of a base tab first and the tab follows the renamed base", async () => {
+    await ops.rename("/v/Books.base", "Reads.base");
+    expect(tabs.flushBases).toHaveBeenCalledWith("/v/Books.base");
+    expect(tabs.flushBases.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(backend.renamePath).mock.invocationCallOrder[0],
+    );
+    expect(tabs.renameBases).toHaveBeenCalledWith("/v/Books.base", "/v/Reads.base");
   });
 
   it("lists the notes a folder rename changes and renames after the user agrees", async () => {

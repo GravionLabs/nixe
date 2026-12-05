@@ -9,6 +9,7 @@ import { DocumentService } from "../file/document.service";
 import { BookmarksService } from "../bookmarks/bookmarks.service";
 import { basename, dirname, joinPath } from "../markdown/paths";
 import { noteFromLinkTarget, planMove, remapPath, renamedName, uniqueName } from "./file-ops";
+import { TabsService } from "../tabs/tabs.service";
 import { FolderRolesService } from "./folder-roles.service";
 import { VaultUndoService } from "./vault-undo.service";
 import { WorkspaceService } from "./workspace.service";
@@ -25,6 +26,7 @@ export class VaultOpsService {
   private readonly bookmarks = inject(BookmarksService);
   private readonly undo = inject(VaultUndoService);
   private readonly roles = inject(FolderRolesService);
+  private readonly tabs = inject(TabsService);
 
   /** The folder a new note goes to: `.obsidian/app.json`, else the vault root. */
   async newNoteFolder(): Promise<string> {
@@ -190,6 +192,7 @@ export class VaultOpsService {
 
   /** Renames on disk and brings the bookmarks and the open note along. */
   private async apply(path: string, to: string): Promise<void> {
+    await this.tabs.flushBases(path);
     await backend.renamePath(path, to, this.undo.author());
     await this.follow(path, to);
   }
@@ -198,6 +201,7 @@ export class VaultOpsService {
   private async follow(path: string, to: string): Promise<void> {
     const [relFrom, relTo] = [this.bookmarks.relative(path), this.bookmarks.relative(to)];
     if (relFrom !== null && relTo !== null) this.bookmarks.renamed(relFrom, relTo);
+    this.tabs.renameBases(path, to);
     const open = this.doc.path();
     const moved = open ? remapPath(open, path, to) : null;
     if (open && moved && moved !== open) await this.doc.open(moved, { addToHistory: false });

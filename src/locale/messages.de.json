@@ -1099,6 +1099,11 @@
     "status.added": "Neu",
     "status.modified": "Geändert",
     "status.deleted": "Gelöscht",
-    "status.renamed": "Umbenannt"
+    "status.renamed": "Umbenannt",
+    "base.rename.empty": "Der Name darf nicht leer sein.",
+    "base.rename.label": "Name der Base",
+    "base.rename.hint": "Doppelklick oder F2 benennt die Base um",
+    "base.menu.label": "Base-Aktionen",
+    "base.rename.menu": "Umbenennen"
   }
 }

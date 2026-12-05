@@ -72,6 +72,34 @@ test("the YAML of a base is edited in its tab and saved", async ({ page }) => {
   await expect(page.getByRole("table", { name: "Library.base" })).toBeVisible();
 });
 
+// Renaming a base where it is shown (#969): a double click on the name edits it, Enter renames.
+test("a base is renamed in its tab", async ({ page }) => {
+  await ready(page, {
+    fake: true,
+    script: {
+      ...FAKE_VAULT,
+      list_dir: [entry("Home.md", FAKE_NOTE), entry("Library.base", "/fake/Notes/Library.base")],
+      relink_preview: [],
+      rename_path: [],
+      write_app_bookmarks: null,
+    },
+  });
+  await page.getByRole("treeitem", { name: "Library.base" }).click();
+  await expect(page.getByRole("table", { name: "Library.base" })).toBeVisible();
+
+  await takeCalls(page);
+  await page.locator("app-base header .name").dblclick();
+  const input = page.getByRole("textbox", { name: "Name of the base" });
+  await expect(input).toHaveValue("Library");
+  await input.fill("Reads");
+  await input.press("Enter");
+
+  await expect
+    .poll(async () => (await takeCalls(page, "rename_path")).at(-1)?.args)
+    .toMatchObject({ from: "/fake/Notes/Library.base", to: "/fake/Notes/Reads.base" });
+  await expect(input).toHaveCount(0);
+});
+
 const note = (name: string, color: string | null) => ({
   path: `${name}.md`,
   cells: [

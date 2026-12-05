@@ -24,6 +24,7 @@ import type { BaseResult, IndexStatus } from "../../core/file/backend";
 import { IndexService } from "../../core/index/index.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { TabsService } from "../../core/tabs/tabs.service";
+import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { BaseBlocks } from "../bases/base-blocks";
 import { BaseCellComponent } from "../bases/base-cell.component";
@@ -116,6 +117,7 @@ function mount(doc = DOC) {
       { provide: IndexService, useValue: index },
       { provide: SettingsService, useValue: { previewTabs: signal(true) } },
       { provide: TabsService, useValue: tabs },
+      { provide: VaultOpsService, useValue: { rename: vi.fn() } },
       {
         provide: WorkspaceService,
         useValue: { vaultRoot: signal("/vault"), vaultFiles: signal(["Books.base"]) },
