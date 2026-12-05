@@ -1,6 +1,12 @@
 <div class="host"></div>
 @if (problem(); as p) {
-  <p class="problem" [class.warning]="p.severity === 'warning'" role="status">
+  <hx-message
+    class="problem"
+    [severity]="p.severity === 'warning' ? 'warn' : 'error'"
+    variant="simple"
+    size="small"
+    role="status"
+  >
     <span class="line">{{ p.line }}</span> {{ p.message }}
-  </p>
+  </hx-message>
 }

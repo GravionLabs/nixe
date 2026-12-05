@@ -6,6 +6,8 @@ import { linter } from "@codemirror/lint";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, drawSelection, keymap } from "@codemirror/view";
 
+import { HxMessage } from "@gravionlabs/helix-ui";
+
 import { BaseSourceService } from "../../core/editor/base-source.service";
 import { changedRange } from "../../core/editor/editor-core";
 import { indexBackend } from "../../core/file/backend-index";
@@ -29,6 +31,7 @@ interface Problem {
  */
 @Component({
   selector: "app-base-source",
+  imports: [HxMessage],
   templateUrl: "./base-source.component.html",
   styleUrl: "./base-source.component.css",
 })

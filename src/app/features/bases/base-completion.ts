@@ -170,13 +170,17 @@ function propertyOption(name: string, inExpression: boolean): Completion {
   return {
     label: name,
     type: "property",
-    detail: "property",
+    detail: $localize`:@@base.completion.property:property`,
     apply: inExpression && !plain ? `note["${name}"]` : name,
   };
 }
 
 function fileOptions(): Completion[] {
-  return FILE_FIELDS.map((f) => ({ label: `file.${f}`, type: "property", detail: "file field" }));
+  return FILE_FIELDS.map((f) => ({
+    label: `file.${f}`,
+    type: "property",
+    detail: $localize`:@@base.completion.fileField:file field`,
+  }));
 }
 
 function fileFunctionOptions(): Completion[] {
@@ -376,7 +380,7 @@ export function baseDiagnostics(text: string): BaseDiagnostic[] {
           from: pair.key.range[0],
           to: pair.key.range[1],
           severity: "warning",
-          message: `\`${key}\` is read but not applied yet`,
+          message: $localize`:@@base.diagnostic.unsupportedKey:\`${key}:key:\` is read but not applied yet`,
         });
       }
     },
@@ -394,7 +398,7 @@ export function baseDiagnostics(text: string): BaseDiagnostic[] {
             from: exact ? offset + unknown.from : node.range[0],
             to: exact ? offset + unknown.to : node.range[1],
             severity: "error",
-            message: `Unknown function \`${unknown.name}\` in \`${node.value}\``,
+            message: $localize`:@@base.diagnostic.unknownFunction:Unknown function \`${unknown.name}:name:\` in \`${node.value}:expression:\``,
           });
         }
       } else if (names.at(-1) === "order") {
@@ -404,7 +408,7 @@ export function baseDiagnostics(text: string): BaseDiagnostic[] {
             from: node.range[0],
             to: node.range[1],
             severity: "warning",
-            message: `Column of the unknown field \`${node.value}\` is read but not applied`,
+            message: $localize`:@@base.diagnostic.unknownField:Column of the unknown field \`${node.value}:field:\` is read but not applied`,
           });
         }
       }
