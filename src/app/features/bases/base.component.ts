@@ -666,6 +666,16 @@ export class BaseComponent {
         seen = count;
         untracked(() => void this.createNote());
       });
+      // The command "Toggle filters of the base" counts up, like the one above.
+      let toggles = untracked(() => source.filterToggleRequests());
+      effect(() => {
+        const count = source.filterToggleRequests();
+        if (count === toggles) return;
+        toggles = count;
+        untracked(() => {
+          if (this.canFilter()) void this.toggleFilters();
+        });
+      });
     }
     effect(() => {
       const input = this.nameInput()?.nativeElement;

@@ -164,7 +164,8 @@ views:
 
 ### Adding a filter
 
-The header of a base tab has **Filter** with the number of conditions of the shown view. It opens a
+The header of a base tab has **Filter** with the number of conditions of the shown view (also the
+command *Toggle filters of the base* of the palette, not while the YAML is edited). It opens a
 bar below the header with one row per condition and **Add condition**:
 
 - **Folder** *is* / *is not* a folder of the vault (`list_folders`), written

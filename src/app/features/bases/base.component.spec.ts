@@ -2021,6 +2021,23 @@ describe("BaseComponent filter bar", () => {
     expect(bar(view.el)).toBeNull();
   });
 
+  it("shows and hides the bar when the command asks for it", async () => {
+    fakeDisk();
+    const view = render();
+    await view.settle();
+    expect(bar(view.el)).toBeNull();
+
+    TestBed.inject(BaseSourceService).requestFilterToggle();
+    await view.settle();
+    expect(bar(view.el)).not.toBeNull();
+    expect(toggle(view.el).getAttribute("aria-expanded")).toBe("true");
+    expect(invokeMock).toHaveBeenCalledWith("list_folders", expect.anything());
+
+    TestBed.inject(BaseSourceService).requestFilterToggle();
+    await view.settle();
+    expect(bar(view.el)).toBeNull();
+  });
+
   it("adds, changes and removes a folder and a tag condition; the YAML holds exactly the filters", async () => {
     const view = await opened();
     expect(view.cells()).toHaveLength(2);

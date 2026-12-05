@@ -78,6 +78,7 @@
     "command.toggleReadingView": "Toggle reading view",
     "command.toggleYamlOfTheBase": "Toggle YAML of the base",
     "command.newNoteInBase": "New note in this base",
+    "command.toggleBaseFilters": "Toggle filters of the base",
     "command.editBase": "Edit base",
     "command.livePreview": "Live preview",
     "command.source": "Source",

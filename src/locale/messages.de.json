@@ -79,6 +79,7 @@
     "command.toggleYamlOfTheBase": "YAML der Base umschalten",
     "command.editBase": "Base bearbeiten",
     "command.newNoteInBase": "Neue Notiz in dieser Base",
+    "command.toggleBaseFilters": "Filter der Base ein-/ausblenden",
     "command.livePreview": "Live-Vorschau",
     "command.source": "Quelle",
     "command.reading": "Lesen",
