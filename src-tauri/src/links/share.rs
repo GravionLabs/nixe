@@ -1,7 +1,9 @@
 //! The share queue of iOS (#945, `docs/links.md`, "Share from iOS"): the share extension of the
 //! app ("Share → Nixe") writes each shared URL with its title as one file into the folder
 //! [`DIR`] of the app group [`APP_GROUP`]. The app reads the folder when a vault opens and when
-//! it returns to the foreground and saves every entry as a link note without fetching the page.
+//! it returns to the foreground and saves every entry as a link note. The page is fetched like
+//! on the desktop (#946): its title, description and reader text fill the note. A page that cannot
+//! be fetched still gives a note with the URL and the shared title; the reason is logged.
 //!
 //! One file per entry, so the two processes never write the same file: the extension writes
 //! `<milliseconds since 1970>-<uuid>.json` atomically, the app reads the files in name order
@@ -15,6 +17,7 @@ use std::sync::Mutex;
 use chrono::{DateTime, FixedOffset};
 use serde::Deserialize;
 
+use super::fetch::{self, Fetcher};
 use super::note::{self, Note};
 use super::url::{self, is_url};
 use super::{free_path, host_of, KnownUrls, DEFAULT_FOLDER};
@@ -122,17 +125,41 @@ fn links_dir(root: &Path) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-/// Writes the link note of `entry` below the canonical `root`; the page is not fetched.
-fn save(root: &Path, entry: &Entry, now: &DateTime<FixedOffset>) -> Result<PathBuf, String> {
+/// Writes the link note of `entry` below the canonical `root`. The page comes from `fetcher`:
+/// its title wins over the shared one and its text fills the note; a failed fetch keeps the URL
+/// and the shared title and comes back as the second value.
+fn save(
+    root: &Path,
+    entry: &Entry,
+    now: &DateTime<FixedOffset>,
+    fetcher: Fetcher,
+) -> Result<(PathBuf, Option<String>), String> {
     let given = entry.url.trim();
     let normalized = url::normalize(given);
     let host = host_of(&normalized);
-    let title = entry
-        .title
+    let (html, fetch_error) = match fetcher(given) {
+        Ok(page) if fetch::file_extension(page.content_type.as_deref()).is_some() => (None, None),
+        Ok(page) => (
+            Some(fetch::decode(&page.bytes, page.content_type.as_deref())),
+            None,
+        ),
+        Err(why) => (None, Some(why)),
+    };
+    let meta = note::extract_metadata(html.as_deref().unwrap_or_default());
+    let reader = html
         .as_deref()
-        .map(|t| t.split_whitespace().collect::<Vec<_>>().join(" "))
-        .filter(|t| !t.is_empty())
-        .unwrap_or_else(|| host.clone());
+        .and_then(|h| note::reader_markdown(h, &normalized).ok());
+    let shared_title = entry.title.as_deref();
+    let title = [
+        meta.og_title.as_deref(),
+        meta.title.as_deref(),
+        shared_title,
+    ]
+    .into_iter()
+    .flatten()
+    .map(|t| t.split_whitespace().collect::<Vec<_>>().join(" "))
+    .find(|t| !t.is_empty())
+    .unwrap_or_else(|| host.clone());
     let saved = entry
         .shared
         .as_deref()
@@ -140,6 +167,11 @@ fn save(root: &Path, entry: &Entry, now: &DateTime<FixedOffset>) -> Result<PathB
         .unwrap_or(*now)
         .format("%Y-%m-%dT%H:%M:%S%:z")
         .to_string();
+    let favicon = meta
+        .favicon
+        .as_deref()
+        .and_then(|href| url::resolve(given, href));
+    let site = meta.site_name.clone().unwrap_or_else(|| host.clone());
     let path = free_path(&links_dir(root)?, &note::file_name(&title, &host));
     let text = note::render(&Note {
         url: &normalized,
@@ -148,27 +180,39 @@ fn save(root: &Path, entry: &Entry, now: &DateTime<FixedOffset>) -> Result<PathB
         saved: &saved,
         status: "unread",
         pinned: false,
-        description: None,
-        image: None,
-        favicon: None,
-        site: Some(&host),
+        description: meta.description.as_deref(),
+        image: meta.image.as_deref(),
+        favicon: favicon.as_deref(),
+        site: Some(&site),
         archive_files: &[],
-        archive: None,
+        archive: reader.as_deref(),
         notes: None,
     });
     let write_root = write::write_root(Some(root), None, &path)?;
     write::write_text_file(&write_root, &path, &text)?;
-    Ok(path)
+    Ok((path, fetch_error))
 }
 
-/// Saves every readable entry of `queue` as a link note in the vault at `root` (its index is in
-/// `app_data`) and removes the entry afterwards. A URL that a link note holds already gives
-/// that note and no second one. An entry is removed only after its note is saved.
+/// [`drain_with`] over the network.
 pub fn drain(
     queue: &Path,
     root: &Path,
     app_data: &Path,
     now: &DateTime<FixedOffset>,
+) -> Result<Report, String> {
+    drain_with(queue, root, app_data, now, &fetch::fetch)
+}
+
+/// Saves every readable entry of `queue` as a link note in the vault at `root` (its index is in
+/// `app_data`) and removes the entry afterwards. A URL that a link note holds already gives
+/// that note and no second one. An entry is removed only after its note is saved, also when
+/// the page could not be fetched (the note then holds the URL and the shared title).
+pub fn drain_with(
+    queue: &Path,
+    root: &Path,
+    app_data: &Path,
+    now: &DateTime<FixedOffset>,
+    fetcher: Fetcher,
 ) -> Result<Report, String> {
     let _run = RUN.lock().unwrap_or_else(|e| e.into_inner());
     let files = entry_files(queue);
@@ -190,8 +234,11 @@ pub fn drain(
             Err(why) => Outcome::Skipped(why),
             Ok(entry) => match known.find(&entry.url).map(Path::to_path_buf) {
                 Some(existing) => Outcome::Existing(existing),
-                None => match save(&root, &entry, now) {
-                    Ok(path) => {
+                None => match save(&root, &entry, now, fetcher) {
+                    Ok((path, fetch_error)) => {
+                        if let Some(why) = fetch_error {
+                            log::warn!("share queue: {name} saved without the page: {why}");
+                        }
                         known.add(&entry.url, path.clone());
                         Outcome::Saved(path)
                     }
@@ -257,6 +304,16 @@ mod tests {
             root,
             data,
         }
+    }
+
+    /// The drain without a page: every fetch fails, so the notes hold what the entry says.
+    fn drain(
+        queue: &Path,
+        root: &Path,
+        app_data: &Path,
+        now: &DateTime<FixedOffset>,
+    ) -> Result<Report, String> {
+        drain_with(queue, root, app_data, now, &|_| Err("offline".into()))
     }
 
     fn put(queue: &Path, name: &str, json: &str) {
@@ -494,5 +551,80 @@ mod tests {
         assert_eq!(queue_dir(), None);
         std::env::remove_var(CONTAINER_ENV);
         assert_eq!(queue_dir(), None);
+    }
+
+    const PAGE: &str = "<html><head><title>Page title</title>\
+        <meta name=\"description\" content=\"About it\"><meta property=\"og:site_name\" content=\"Site\">\
+        </head><body><article><h1>Page title</h1><p>The text of the page is long enough to read. \
+        It has two sentences, and more words than a stub.</p></article></body></html>";
+
+    #[test]
+    fn a_fetched_page_fills_the_note() {
+        let s = setup();
+        put(
+            &s.queue,
+            "1.json",
+            r#"{"version":1,"url":"https://example.org/p","title":"Shared"}"#,
+        );
+        let fetcher = |url: &str| {
+            assert_eq!(url, "https://example.org/p");
+            Ok(fetch::Page {
+                bytes: PAGE.as_bytes().to_vec(),
+                content_type: Some("text/html; charset=utf-8".into()),
+            })
+        };
+        let report = drain_with(&s.queue, &s.root, &s.data, &now(), &fetcher).unwrap();
+        let Outcome::Saved(path) = &report[0].1 else {
+            panic!("{report:?}")
+        };
+        let text = fs::read_to_string(path).unwrap();
+        assert!(text.contains("title: Page title\n"), "{text}");
+        assert!(text.contains("description: About it\n"), "{text}");
+        assert!(text.contains("site: Site\n"), "{text}");
+        assert!(text.contains("## Archive"), "{text}");
+        assert!(text.contains("The text of the page"), "{text}");
+        assert!(left(&s.queue).is_empty());
+    }
+
+    #[test]
+    fn a_failed_fetch_keeps_the_url_and_the_shared_title() {
+        let s = setup();
+        put(
+            &s.queue,
+            "1.json",
+            r#"{"version":1,"url":"https://example.org/p","title":"Shared","shared":"2026-12-04T08:15:00+01:00"}"#,
+        );
+        let report = drain(&s.queue, &s.root, &s.data, &now()).unwrap();
+        let Outcome::Saved(path) = &report[0].1 else {
+            panic!("{report:?}")
+        };
+        let text = fs::read_to_string(path).unwrap();
+        assert!(text.contains("url: https://example.org/p\n"), "{text}");
+        assert!(text.contains("title: Shared\n"), "{text}");
+        assert!(!text.contains("## Archive"), "{text}");
+        assert!(left(&s.queue).is_empty());
+    }
+
+    #[test]
+    fn a_pdf_keeps_the_shared_title_without_reader_text() {
+        let s = setup();
+        put(
+            &s.queue,
+            "1.json",
+            r#"{"version":1,"url":"https://example.org/a.pdf","title":"Paper"}"#,
+        );
+        let fetcher = |_: &str| {
+            Ok(fetch::Page {
+                bytes: b"%PDF-1.7".to_vec(),
+                content_type: Some("application/pdf".into()),
+            })
+        };
+        let report = drain_with(&s.queue, &s.root, &s.data, &now(), &fetcher).unwrap();
+        let Outcome::Saved(path) = &report[0].1 else {
+            panic!("{report:?}")
+        };
+        let text = fs::read_to_string(path).unwrap();
+        assert!(text.contains("title: Paper\n"), "{text}");
+        assert!(!text.contains("%PDF"), "{text}");
     }
 }

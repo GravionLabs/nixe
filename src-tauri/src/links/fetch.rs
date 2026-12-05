@@ -1,8 +1,8 @@
-//! Fetching a page for `nixe clip` and turning its bytes into text. The network sits behind
-//! [`fetch`]; [`super::clip_with`] takes any function of that shape, so the tests use none.
+//! Fetching a page for `nixe clip` and for the links of the iOS share sheet, and turning its
+//! bytes into text. The network sits behind [`fetch`]; [`super::clip_with`] and
+//! [`super::share::drain_with`] take any function of that shape, so the tests use none.
 
 /// A page that does not answer within this time is not saved.
-#[cfg(desktop)]
 pub const FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
 /// A page is read only up to here; a larger one is cut off, not refused.
 pub const MAX_PAGE_BYTES: u64 = 5 * 1024 * 1024;
@@ -36,7 +36,6 @@ pub struct Page {
 /// `fetch_error` and the answer of `nixe clip` show it.
 pub type Fetcher<'a> = &'a dyn Fn(&str) -> Result<Page, String>;
 
-#[cfg(desktop)]
 pub fn fetch(url: &str) -> Result<Page, String> {
     use std::io::Read;
     let agent: ureq::Agent = ureq::Agent::config_builder()
@@ -67,11 +66,6 @@ pub fn fetch(url: &str) -> Result<Page, String> {
         bytes,
         content_type,
     })
-}
-
-#[cfg(not(desktop))]
-pub fn fetch(_url: &str) -> Result<Page, String> {
-    Err("fetching a page is not available on this platform; pass the HTML".into())
 }
 
 /// The value of `charset=` in a `Content-Type` header or a `<meta>` tag text.

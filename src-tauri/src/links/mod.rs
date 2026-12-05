@@ -11,7 +11,7 @@ pub mod cards;
 pub mod collections;
 pub mod dead;
 pub mod export;
-#[cfg(desktop)]
+// The HTTP client builds on every platform: iOS fetches a shared link (`share`).
 pub mod fetch;
 #[cfg(desktop)]
 pub mod import;
