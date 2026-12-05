@@ -83,6 +83,21 @@ export class VaultOpsService {
   }
 
   /**
+   * Copies the base `path` to `<Name> copy.base` (numbered if taken) beside it; nothing is
+   * overwritten. Returns the path of the copy.
+   */
+  async duplicateBase(path: string): Promise<string> {
+    const dir = dirname(path);
+    const stem = basename(path).replace(/\.base$/iu, "");
+    const text = await backend.readTextFile(path);
+    const copy = joinPath(dir, uniqueName(await this.names(dir), `${stem} copy`, ".base"));
+    await backend.createFile(copy);
+    await backend.replaceTextFile(copy, "", text);
+    await this.changed();
+    return copy;
+  }
+
+  /**
    * `<Folder>.base` (numbered if taken) in `dir`, filtered to that folder, with one table view of
    * `file.name` and the five most used properties of its notes (#1020). Returns its path; the caller
    * opens it. A folder outside the vault gets a plain new base.

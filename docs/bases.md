@@ -20,7 +20,19 @@ lists every `.base` file of the vault by name, with its folder next to it, sorte
 follows the vault: a base created, renamed or deleted elsewhere shows up or goes away. A click opens
 the base in its tab; the row of the base in the active tab is marked. The button **+** in the header
 does what the command *New base* does (see [Creating a base](#creating-a-base)); a vault without bases
-shows a hint with that button. Deleting and reordering are left to the file tree.
+shows a hint with that button. Reordering is left to the file tree.
+
+A row shows two buttons on hover and keyboard focus (always on a touch screen): **✎** (*Edit base*,
+the YAML) and **…**, which opens the menu of the row; the menu also opens by right click and the menu
+key. Its entries (#1022):
+
+- **Edit base**, **Rename** (also **F2**, see [Renaming a base](#renaming-a-base)).
+- **Duplicate** copies the file to `<Name> copy.base` beside it (numbered if taken) and opens the
+  copy in the inline rename.
+- **Reveal in file tree** switches the sidebar to the file tree and expands the folders of the base.
+- **Delete** (also the **Delete** key on the row) moves the base to the trash of the vault, as the
+  file tree does, and the toast offers Undo. Notes that embed the base are listed first and a
+  refusal keeps it.
 
 ## Renaming a base
 
@@ -36,7 +48,7 @@ the new name (the typed YAML of the tab is written before the file moves).
 - A taken or invalid name (empty, or with `/ \ : * ? " < > |`) is refused inline with the reason; the
   field stays open and nothing is renamed. The name is edited without `.base`, which is added.
 
-Moving a base to another folder and deleting it stay with the file tree.
+Moving a base to another folder stays with the file tree.
 
 ## Creating a base
 
