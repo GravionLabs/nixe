@@ -250,6 +250,9 @@ describe("table of contents settings", () => {
     expect(sanitizeSettings({ epubTocWidth: 5000 }).epubTocWidth).toBe(480);
     expect(sanitizeSettings({}).linksNavWidth).toBe(220);
     expect(sanitizeSettings({ linksNavWidth: 5 }).linksNavWidth).toBe(140);
+    expect(sanitizeSettings({}).linksStatus).toBe("unread");
+    expect(sanitizeSettings({ linksStatus: "all" }).linksStatus).toBe("all");
+    expect(sanitizeSettings({ linksStatus: "bogus" }).linksStatus).toBe("unread");
   });
 });
 

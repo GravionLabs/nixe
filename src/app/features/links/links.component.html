@@ -79,6 +79,15 @@
     }
   </header>
 
+  @if (hiddenCount() > 0 && links()) {
+    <p class="hidden-links" role="status">
+      {{ hiddenCount() }} {{ hiddenStatus() }} {{ hiddenCount() === 1 ? "link" : "links" }} hidden
+      <button hx-button variant="text" size="small" type="button" (click)="view.status.set('all')">
+        Show all
+      </button>
+    </p>
+  }
+
   @if (error(); as message) {
     <p class="message error" role="alert">{{ message }}</p>
   } @else if (!links()) {
@@ -102,7 +111,7 @@
         <ng-container i18n="@@links.paste.empty">Or paste a URL with</ng-container>
         <hx-kbd [keys]="pasteKeys" size="sm" />.
       } @else if (onlyInbox()) {
-        No unread links.
+        No unread links.{{ hiddenCount() > 0 ? " " + hiddenCount() + " read hidden." : "" }}
       } @else {
         No links match the filters.
       }
