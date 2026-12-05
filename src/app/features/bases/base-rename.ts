@@ -59,3 +59,86 @@ export class BaseRename {
     }
   }
 }
+
+/** A note with embeds or links of a view of a base, and the text it holds after the view is renamed. */
+export interface ViewLinkChange {
+  /** Vault-relative path of the note. */
+  path: string;
+  /** The text the note was read as; the write only replaces this text. */
+  before: string;
+  after: string;
+  /** The number of links changed. */
+  links: number;
+}
+
+/** A name that cannot be written after `#` in a link. */
+export function isLinkableViewName(name: string): boolean {
+  return !/[[\]|#\n\r]/u.test(name) && !name.startsWith("^");
+}
+
+/**
+ * `text` with `![[Name.base#from]]` and `[[Name.base#from]]` on the given 1-based `lines` rewritten
+ * to the view `to`; an alias and a path in front of the name stay. `file` is the name of the base
+ * with its extension, so a link to another base on the same line is not touched.
+ */
+export function renameViewLinks(
+  text: string,
+  lines: readonly number[],
+  file: string,
+  from: string,
+  to: string,
+): { text: string; links: number } {
+  const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  const pattern = new RegExp(
+    `(\\[\\[(?:[^\\]|#\\n]*/)?${escape(file)})#${escape(from)}(?=[|\\]])`,
+    "giu",
+  );
+  const wanted = new Set(lines);
+  let links = 0;
+  const out = text.split("\n").map((line, i) =>
+    wanted.has(i + 1)
+      ? line.replace(pattern, (_, head: string) => {
+          links++;
+          return `${head}#${to}`;
+        })
+      : line,
+  );
+  return { text: out.join("\n"), links };
+}
+
+/** What renaming or deleting a view needs of the vault: the index and the files of the notes. */
+export interface ViewLinkSource {
+  /** The links that name the base `rel` (vault-relative). */
+  backlinks(rel: string): Promise<{ source: string; heading: string | null; line: number }[]>;
+  read(rel: string): Promise<string>;
+}
+
+/** The notes that name the view `name` of the base `rel` and what they hold after it is `to`. */
+export async function planViewRename(
+  source: ViewLinkSource,
+  rel: string,
+  name: string,
+  to: string,
+): Promise<ViewLinkChange[]> {
+  const links = (await source.backlinks(rel)).filter((l) => l.heading === name);
+  const byNote = new Map<string, number[]>();
+  for (const link of links)
+    byNote.set(link.source, [...(byNote.get(link.source) ?? []), link.line]);
+  const changes: ViewLinkChange[] = [];
+  for (const [path, lines] of byNote) {
+    const before = await source.read(path);
+    const { text, links: count } = renameViewLinks(before, lines, basename(rel), name, to);
+    if (count > 0) changes.push({ path, before, after: text, links: count });
+  }
+  return changes;
+}
+
+/** The notes that embed or link the view `name` of the base `rel`. */
+export async function notesOfView(
+  source: ViewLinkSource,
+  rel: string,
+  name: string,
+): Promise<string[]> {
+  const links = (await source.backlinks(rel)).filter((l) => l.heading === name);
+  return [...new Set(links.map((l) => l.source))];
+}

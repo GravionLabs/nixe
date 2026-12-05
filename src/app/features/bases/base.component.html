@@ -32,18 +32,80 @@
     }
   }
   <div class="actions">
-    @if (viewOptions().length && !editingSource()) {
-      <hx-select-button
-        class="views"
-        size="small"
-        ariaLabel="View"
-        optionLabel="label"
-        optionValue="index"
-        [options]="viewOptions()"
-        [allowEmpty]="false"
-        [value]="active()"
-        (valueChange)="show($any($event))"
-      />
+    @if ((viewOptions().length || canEditViews()) && !editingSource()) {
+      @let renaming = viewRenaming();
+      @if (renaming !== null) {
+        <div class="rename view-rename">
+          <input
+            hx-input
+            size="small"
+            #viewInput
+            type="text"
+            aria-label="Name of the view"
+            i18n-aria-label="@@base.view.label"
+            [value]="viewNameOf(renaming)"
+            [attr.aria-invalid]="viewRenameError() ? true : null"
+            (input)="viewRenameError.set(null)"
+            (keydown.enter)="commitViewRename(renaming, viewInput)"
+            (keydown.escape)="cancelViewRename()"
+            (blur)="commitViewRename(renaming, viewInput)"
+          />
+          @if (viewRenameError(); as reason) {
+            <span class="rename-error" role="alert">{{ reason }}</span>
+          }
+        </div>
+      } @else {
+        <div class="view-switcher">
+          @if (viewOptions().length) {
+            <hx-select-button
+              class="views"
+              (contextmenu)="viewContextMenu($event, viewMenu)"
+              (keydown)="viewMenuKey($event, viewMenu)"
+              size="small"
+              ariaLabel="View"
+              optionLabel="label"
+              optionValue="index"
+              [options]="viewOptions()"
+              [allowEmpty]="false"
+              [value]="active()"
+              (valueChange)="show($any($event))"
+            />
+          }
+          @if (canEditViews()) {
+            <button
+              hx-button
+              type="button"
+              class="add-view"
+              variant="text"
+              severity="secondary"
+              size="small"
+              iconOnly
+              [attr.aria-label]="addViewLabel"
+              [hx-tooltip]="addViewLabel"
+              (click)="addView()"
+            >
+              <span class="hx-button-icon" aria-hidden="true">+</span>
+            </button>
+            @if (viewOptions().length) {
+              <button
+                hx-button
+                type="button"
+                class="view-menu"
+                variant="text"
+                severity="secondary"
+                size="small"
+                iconOnly
+                aria-haspopup="menu"
+                [attr.aria-label]="viewMenuLabel"
+                [hx-tooltip]="viewMenuLabel"
+                (click)="openViewMenu($event, viewMenu)"
+              >
+                <span class="hx-button-icon" aria-hidden="true">…</span>
+              </button>
+            }
+          }
+        </div>
+      }
     }
     @if (embeddedPath(); as path) {
       <button
@@ -109,6 +171,8 @@
   </div>
 </header>
 
+<hx-menu popup [ariaLabel]="viewMenuLabel" [model]="viewMenuItems()" #viewMenu />
+
 @if (canFilter() && filtersOpen()) {
   <app-base-filter-bar
     id="base-filter-bar"
@@ -129,7 +193,7 @@
   <p class="hint" role="note">
     <span i18n="@@base.hint"
       >Only the file name is shown. Add a column with + at the end of the table header and filter
-      with Filter; for views, edit the base in its YAML.</span
+      with Filter; other settings need the base in its YAML.</span
     >
     <button
       hx-button
