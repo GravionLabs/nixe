@@ -19,9 +19,11 @@ import {
   applyLinkChanges,
   readLinkNote,
   setPinnedText,
+  addTagText,
   type LinkChanges,
   type LinkNote,
 } from "./link-note";
+import { changeProperty } from "../../core/markdown/property-change";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** The dialog of a link: all its fields, or only the collection. */
@@ -116,6 +118,51 @@ export class LinkActionsService {
     await this.attempt(`${link.title} was not ${pinned ? "pinned" : "unpinned"}`, () =>
       this.notes.editText(this.absolute(link.path), (text) => setPinnedText(text, pinned)),
     );
+  }
+
+  /** Marks the links one after the other; the paths of those that failed come back. */
+  setStatusOf(links: readonly LinkItem[], status: LinkStatus): Promise<string[]> {
+    return this.each(
+      links,
+      `marked ${status}`,
+      (text) => changeProperty(text, "status", () => status).text,
+    );
+  }
+
+  /** Pins or unpins the links one after the other; the paths of those that failed come back. */
+  setPinnedOf(links: readonly LinkItem[], pinned: boolean): Promise<string[]> {
+    return this.each(links, pinned ? "pinned" : "unpinned", (text) => setPinnedText(text, pinned));
+  }
+
+  /** Adds the tag to the links one after the other; the paths of those that failed come back. */
+  addTagTo(links: readonly LinkItem[], tag: string): Promise<string[]> {
+    return this.each(links, "tagged", (text) => addTagText(text, tag));
+  }
+
+  /**
+   * One guarded write per link, as for a single link. The links that cannot be written are named
+   * in one notice with their reasons; the others are done.
+   */
+  private async each(
+    links: readonly LinkItem[],
+    done: string,
+    edit: (text: string) => string,
+  ): Promise<string[]> {
+    const failed: { link: LinkItem; reason: string }[] = [];
+    for (const link of links) {
+      try {
+        await this.notes.editText(this.absolute(link.path), edit);
+      } catch (err) {
+        failed.push({ link, reason: reasonOf(err) });
+      }
+    }
+    if (failed.length) {
+      const list = failed.map(({ link, reason }) => `${link.title} (${reason})`).join("; ");
+      const message = `Not ${done}: ${list}`;
+      console.error(message);
+      this.tabs.notice.set(message);
+    }
+    return failed.map(({ link }) => link.path);
   }
 
   async openOriginal(link: LinkItem): Promise<void> {
