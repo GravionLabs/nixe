@@ -1119,6 +1119,7 @@
     "start.dailyNote": "Open the daily note",
     "start.newNote": "New note",
     "start.quickSwitcher": "Quick switcher",
+    "start.newLink": "New link",
     "statusbar.git.tooltip": "Show the Git changes",
     "statusbar.git.changes": "{$INTERPOLATION} changed",
     "statusbar.sync.label": "Sync with the remote",
