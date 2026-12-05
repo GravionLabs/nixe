@@ -16,6 +16,7 @@ import {
   HxButton,
   HxDataTable,
   HxInput,
+  HxKbd,
   HxMenu,
   HxSelect,
   HxSelectButton,
@@ -42,7 +43,7 @@ import { PanelResizerComponent } from "../panel-resizer/panel-resizer.component"
 import { CollectionActionsService } from "./collection-actions.service";
 import { colorOf, swatch, type CollectionColor } from "./collection-colors";
 import { LinkActionsService } from "./link-actions.service";
-import { pasteEmpty } from "./link-paste-hint";
+import { pasteKeys } from "./link-paste-hint";
 import { LinkPasteService } from "./link-paste.service";
 import {
   archiveBadges,
@@ -113,6 +114,7 @@ interface Marked {
     HxButton,
     HxDataTable,
     HxInput,
+    HxKbd,
     HxMenu,
     HxSelect,
     HxSelectButton,
@@ -133,7 +135,7 @@ interface Marked {
 })
 export class LinksComponent {
   protected readonly view = inject(LinksViewService);
-  protected readonly pasteEmpty = pasteEmpty();
+  protected readonly pasteKeys = pasteKeys();
   private readonly actions = inject(LinkActionsService);
   private readonly paster = inject(LinkPasteService);
   protected readonly collectionActions = inject(CollectionActionsService);

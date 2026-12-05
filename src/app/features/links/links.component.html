@@ -92,7 +92,9 @@
   } @else if (!shown().length) {
     <p class="message" role="status">
       @if (!links()!.length) {
-        No links yet. A note with <code>type: link</code> shows here. {{ pasteEmpty }}
+        No links yet. A note with <code>type: link</code> shows here.
+        <ng-container i18n="@@links.paste.empty">Or paste a URL with</ng-container>
+        <hx-kbd [keys]="pasteKeys" size="sm" />.
       } @else if (onlyInbox()) {
         No unread links.
       } @else {

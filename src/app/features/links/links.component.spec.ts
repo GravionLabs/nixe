@@ -1184,9 +1184,9 @@ describe("LinksComponent", () => {
 
     it("names the paste in the navigation hint", async () => {
       await shown("dashboard");
-      expect(document.querySelector(".paste-hint")?.textContent).toMatch(
-        /paste a URL with (Ctrl|⌘)\+V/,
-      );
+      const hint = document.querySelector(".paste-hint");
+      expect(hint?.textContent).toContain("or paste a URL with");
+      expect(hint?.querySelector("hx-kbd")?.textContent).toMatch(/(Ctrl|⌘).*V/s);
     });
   });
 

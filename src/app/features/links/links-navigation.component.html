@@ -1,7 +1,10 @@
 <button hx-button type="button" size="small" class="new-link" (click)="addLink.emit()">
   New Link
 </button>
-<p class="paste-hint">{{ pasteHint }}</p>
+<p class="paste-hint">
+  <ng-container i18n="@@links.paste.hint">or paste a URL with</ng-container>
+  <hx-kbd [keys]="pasteKeys" size="sm" />
+</p>
 <input
   hx-input
   type="search"

@@ -13,6 +13,7 @@ import {
 import {
   HxButton,
   HxInput,
+  HxKbd,
   HxList,
   HxListRow,
   HxMenu,
@@ -22,9 +23,9 @@ import {
 import { basename } from "../../core/markdown/paths";
 import { CollectionActionsService } from "./collection-actions.service";
 import { swatch } from "./collection-colors";
-import { pasteHint } from "./link-paste-hint";
 import { collectionMenu } from "./collection-menu";
 import type { CollectionRow, TagRow } from "./link-list";
+import { pasteKeys } from "./link-paste-hint";
 import type { NavigationSection } from "./links-dashboard.component";
 import { LinksViewService, type LinksPage } from "./links-view.service";
 
@@ -36,7 +37,7 @@ import { LinksViewService, type LinksPage } from "./links-view.service";
  */
 @Component({
   selector: "app-links-navigation",
-  imports: [NgTemplateOutlet, HxButton, HxInput, HxList, HxListRow, HxMenu],
+  imports: [NgTemplateOutlet, HxButton, HxInput, HxKbd, HxList, HxListRow, HxMenu],
   templateUrl: "./links-navigation.component.html",
   styleUrl: "./links-navigation.component.css",
 })
@@ -44,7 +45,7 @@ export class LinksNavigationComponent {
   protected readonly view = inject(LinksViewService);
   protected readonly actions = inject(CollectionActionsService);
   protected readonly swatch = swatch;
-  protected readonly pasteHint = pasteHint();
+  protected readonly pasteKeys = pasteKeys();
   /** The entries of the context menu of the collection it was opened on. */
   protected readonly menuItems = signal<HxMenuItem[]>([]);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
