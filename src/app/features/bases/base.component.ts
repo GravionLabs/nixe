@@ -26,6 +26,7 @@ import {
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 
+import { newNotePlan, newNoteText } from "./base-new-note";
 import { BaseRename, baseStem } from "./base-rename";
 import { BaseSourceService } from "../../core/editor/base-source.service";
 import type {
@@ -191,10 +192,19 @@ export class BaseComponent {
   private readonly workspace = inject(WorkspaceService);
   private readonly ops = inject(VaultOpsService);
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>("nameInput");
+  private readonly noteInput = viewChild<ElementRef<HTMLInputElement>>("noteInput");
+
+  /** The note created from the base (#1019), relative to the vault, while its name is typed. */
+  protected readonly naming = signal<string | null>(null);
+  protected readonly namingError = signal<string | null>(null);
+  /** The note that may not show in the base, with the reason it is not known to. */
+  protected readonly unmatched = signal<string | null>(null);
+  private namingBusy = false;
 
   /** The inline rename of the base of the tab (#969); a base in a note is not renamed here. */
   protected readonly rename = new BaseRename(() => this.ops);
   protected readonly stem = baseStem;
+  protected readonly stemOf = (path: string): string => basename(path).replace(/\.md$/iu, "");
 
   /** Double click or F2 on the name in the header edits it. */
   protected beginRename(): void {
@@ -350,7 +360,33 @@ export class BaseComponent {
       if (this.source) void this.settle(this.source);
     });
     effect(() => {
+      // A new base (#1014) asks for its name once.
+      const file = this.file();
+      if (!this.tab?.baseNaming() || !file) return;
+      untracked(() => {
+        this.tab!.baseNaming.set(false);
+        this.rename.begin(file);
+      });
+    });
+    if (this.source) {
+      const source = this.source;
+      // The command "New note in this base" counts up; a request made before this view existed is not run.
+      let seen = untracked(() => source.newNoteRequests());
+      effect(() => {
+        const count = source.newNoteRequests();
+        if (count === seen) return;
+        seen = count;
+        untracked(() => void this.createNote());
+      });
+    }
+    effect(() => {
       const input = this.nameInput()?.nativeElement;
+      if (!input) return;
+      input.focus();
+      input.select();
+    });
+    effect(() => {
+      const input = this.noteInput()?.nativeElement;
       if (!input) return;
       input.focus();
       input.select();
@@ -395,6 +431,55 @@ export class BaseComponent {
     } catch (err) {
       // Opening switches the tab, so this component may be gone: the notice goes to the app.
       this.tabs.notice.set(commandErrorMessage(err));
+    }
+  }
+
+  /**
+   * New note (#1019): a note in the folder and with the properties the filters of the base and of
+   * the shown view ask for. Its name is typed in its row.
+   */
+  protected async createNote(): Promise<void> {
+    const path = this.file();
+    const root = this.workspace.vaultRoot();
+    if (!this.source || path === null || !root) return;
+    try {
+      const text = (await this.typedYaml(path)) ?? (await backend.readTextFile(path));
+      const plan = newNotePlan(text, this.active());
+      const folder = plan.folder === null ? undefined : joinPath(root, plan.folder);
+      const note = await this.ops.createNote(folder, { open: false });
+      const front = newNoteText(plan.properties);
+      if (front) await backend.replaceTextFile(note, "", front);
+      const rel = note.slice(`${root.replace(/\/$/, "")}/`.length);
+      this.namingError.set(null);
+      this.naming.set(rel);
+      this.unmatched.set(plan.partial ? rel : null);
+    } catch (err) {
+      this.tabs.notice.set(commandErrorMessage(err));
+    }
+  }
+
+  /** Renames the new note to the typed name; true when the field can close. */
+  protected async commitNoteName(rel: string, input: HTMLInputElement): Promise<boolean> {
+    const root = this.workspace.vaultRoot();
+    if (this.namingBusy || this.naming() !== rel || !root) return false;
+    const typed = input.value.trim();
+    if (typed === basename(rel).replace(/\.md$/iu, "")) {
+      this.naming.set(null);
+      return true;
+    }
+    this.namingBusy = true;
+    try {
+      if (!typed) throw new Error($localize`:@@base.newNote.empty:The name cannot be empty.`);
+      const to = await this.ops.rename(joinPath(root, rel), typed);
+      if (this.unmatched() === rel)
+        this.unmatched.set(to.slice(`${root.replace(/\/$/, "")}/`.length));
+      this.naming.set(null);
+      return true;
+    } catch (err) {
+      this.namingError.set(commandErrorMessage(err));
+      return false;
+    } finally {
+      this.namingBusy = false;
     }
   }
 

@@ -39,7 +39,14 @@ export function moveMenu(
           ? { label: row.name, items: [entry(row.path, row.name), ...children] }
           : entry(row.path, row.name);
       });
-  return [entry("", basename(linksFolder) || linksFolder), ...below("")];
+  return [
+    entry("", basename(linksFolder) || linksFolder),
+    ...below(""),
+    {
+      label: "New collection…",
+      command: () => actions.open("move", link.path, true),
+    },
+  ];
 }
 
 /**
@@ -60,6 +67,10 @@ export function moveChoices(
   return [
     choice("", basename(linksFolder) || linksFolder),
     ...collections.map((row) => choice(row.path, row.path.split("/").join(" / "))),
+    {
+      label: "New collection…",
+      run: () => actions.open("move", link.path, true),
+    },
   ];
 }
 
@@ -71,18 +82,28 @@ export function linkMenu(
   linksFolder: string,
   collections: readonly CollectionRow[],
 ): HxMenuItem[] {
-  const item = (label: string, command: () => unknown, disabled = false): HxMenuItem => ({
+  const item = (
+    label: string,
+    command: () => unknown,
+    disabled = false,
+    key?: string,
+  ): HxMenuItem => ({
     label,
     disabled,
+    ...(key ? { badge: key } : {}),
     command: () => void command(),
   });
   return [
-    item("Edit", () => actions.open("edit", link.path)),
-    item(link.pinned ? "Unpin" : "Pin", () => actions.setPinned(link, !link.pinned)),
-    item(link.status === "read" ? "Mark unread" : "Mark read", () => toggle(link)),
-    { label: "Move to collection", items: moveMenu(link, actions, linksFolder, collections) },
-    item("Open original", () => actions.openOriginal(link), !link.url),
-    item("Copy URL", () => actions.copyUrl(link), !link.url),
-    item("Delete", () => actions.delete(link)),
+    item("Edit", () => actions.open("edit", link.path), false, "E"),
+    item(link.pinned ? "Unpin" : "Pin", () => actions.setPinned(link, !link.pinned), false, "P"),
+    item(link.status === "read" ? "Mark unread" : "Mark read", () => toggle(link), false, "R"),
+    {
+      label: "Move to collection",
+      badge: "M",
+      items: moveMenu(link, actions, linksFolder, collections),
+    },
+    item("Open original", () => actions.openOriginal(link), !link.url, "O"),
+    item("Copy URL", () => actions.copyUrl(link), !link.url, "C"),
+    item("Delete", () => actions.delete(link), false, "Del"),
   ];
 }

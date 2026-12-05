@@ -53,7 +53,7 @@ export function fileCommands(): Command[] {
   /** A new base in the new-note folder of the vault, opened in its tab (#669). */
   function newBase(): void {
     if (workspace.vaultRoot() === null) return;
-    void run(async () => void tabs.openBase(await ops.createBase()));
+    void run(async () => void tabs.openNewBase(await ops.createBase()));
   }
 
   return [

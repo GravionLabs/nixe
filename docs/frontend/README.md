@@ -93,6 +93,8 @@ runs the commands that declare `keys`, and the palette (⌘/Ctrl+P, the `>` mode
 `when` holds, ranked by fuzzy match on the title, with their shortcuts; the ones run last come first. Plugins will register
 into the same registry.
 
+Default shortcuts of the daily views (`shortcut` and `keys`, handled by the webview, no item of the native menu): New link `Mod+Alt+N`, Show links `Mod+Alt+L`, Show bases `Mod+Alt+B`, Show bookmarks `Mod+Alt+M`; New base has none. The palette, the tooltips of the activity bar and Settings → Shortcuts show them. With `Mod+Alt` an AltGr letter (AltGr+M on a German keyboard) runs the command and types nothing.
+
 Every command can get a shortcut of the user's choice (Settings → Shortcuts). `ShortcutService`
 (`core/commands/shortcut.service.ts`) records a key press (`bindingFromEvent` in `shortcuts-core.ts`
 normalizes it: `Mod` is ⌘ on macOS and Ctrl elsewhere, ⌥ letters are read from the physical key),
@@ -125,6 +127,10 @@ Git, Changes, Review and History are built from the blocks in `src/app/shared/pa
 While a note is edited, the status bar shows its words and characters, or those of the selection (`EditorService.stats`, `countText` in `core/editor/text-stats.ts`). Frontmatter, `<!-- -->` and `%% %%` comments and fenced code blocks do not count; the title attribute shows the reading time at 200 words a minute. The editor recounts 150 ms after the last change or selection change.
 
 With a vault and an open note the status bar shows `n backlinks` (`BacklinksService.backlinks`); a click opens the Links tab of the right panel. The bar reads the lists itself (the panel only while it is mounted) and again whenever the index changes.
+
+## Phone layout
+
+On iOS and in a window narrower than 600 px (`MOBILE_BREAKPOINT`, `isMobileLayout` in `core/shell/mobile-layout.ts`) `app.component` drops the desktop toolbar. The top shows only the note title; `features/mobile-bar` is a bar at the bottom of the window with menu, back, forward, zoom out, zoom level (a tap resets it) and zoom in. The hamburger button opens a drawer (#152, `features/mobile-drawer`, helix `hx-drawer`) that slides in from the left over the note: the entry to the search (the drawer then shows `app-search`), open file, open folder, LaTeX, theme, the file tree and the backlinks of the open note. The activity bar, the sidebar and the right panel are not rendered in this layout, so the note uses the full width. The drawer closes when a note opens (`DocumentService.path` changes), on a tap on the mask and on a swipe to the left; a swipe to the right from the left edge opens it (`swipeAction` in `core/shell/mobile-drawer.service.ts`). The quick switcher is at most as wide as the window and its list shrinks with the dynamic viewport, so it stays usable with the on-screen keyboard. Safe areas are padded in the drawer; on a phone `app.component` gets the host class `mobile`, which pads the note and its title by `env(safe-area-inset-left/right)` so that in landscape they keep clear of the sensor housing and the rounded corners. The bar sits above the home indicator (`env(safe-area-inset-bottom)`) and, as a row of the window, keeps the note from ending under it. The desktop layout is unchanged.
 
 ## Start page
 

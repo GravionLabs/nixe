@@ -29,6 +29,8 @@ export interface LinkDialog {
   mode: "edit" | "move";
   /** The note, relative to the vault. */
   path: string;
+  /** "Move to collection" starts with "New collection…" chosen. */
+  create?: boolean;
 }
 
 const reasonOf = (err: unknown): string => commandErrorMessage(err);
@@ -65,8 +67,8 @@ export class LinkActionsService {
   /** Whether a vault is open, so its links can be exported. */
   readonly canExport = computed(() => this.workspace.vaultRoot() !== null);
 
-  open(mode: LinkDialog["mode"], path: string): void {
-    if (!this.dialog()) this.dialog.set({ mode, path });
+  open(mode: LinkDialog["mode"], path: string, create = false): void {
+    if (!this.dialog()) this.dialog.set({ mode, path, ...(create ? { create } : {}) });
   }
 
   close(): void {

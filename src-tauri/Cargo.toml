@@ -50,6 +50,8 @@ sys-locale = "0.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 # Scanned-PDF conversion (#948): reads the pages and their images; no rendering, no text extraction.
 lopdf = { version = "0.48", default-features = false }
+# Links (#499, #946): the HTTP client of the clip; rustls with bundled roots, so it builds on iOS too.
+ureq = "3"
 
 [dev-dependencies]
 tempfile = "3"
@@ -63,7 +65,6 @@ tauri-plugin-log = "2"
 tauri-plugin-process = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
-ureq = "3"
 # Agent scripts (#297, ADR 0011): the runner library, embedded; not compiled on mobile (ADR 0004).
 agent-scripts = { git = "https://github.com/GravionLabs/agent-scripts", tag = "v0.1.1" }
 # The SHA-256 of a script file that the trust is keyed by; the version the runner uses.

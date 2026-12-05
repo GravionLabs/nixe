@@ -1,4 +1,4 @@
-import { Component, inject, signal } from "@angular/core";
+import { Component, computed, inject, signal } from "@angular/core";
 import {
   HxButton,
   HxChip,
@@ -17,6 +17,8 @@ import { NewLinkService } from "../../core/links/new-link.service";
 import { joinPath } from "../../core/markdown/paths";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { CollectionActionsService } from "./collection-actions.service";
+import { CollectionChoice } from "./collection-choice";
 import { LinksViewService } from "./links-view.service";
 import { TagInput } from "./tag-input";
 import { commandErrorMessage } from "../../core/i18n/command-error";
@@ -41,14 +43,20 @@ const message = (err: unknown): string => commandErrorMessage(err).replace(/^Err
   imports: [HxButton, HxChip, HxDialog, HxField, HxInput, HxMessage, HxProgressBar, HxSelect],
 })
 export class NewLinkComponent {
+  private readonly collections = inject(CollectionActionsService);
   private readonly newLink = inject(NewLinkService);
   private readonly tabs = inject(TabsService);
   private readonly view = inject(LinksViewService);
   private readonly workspace = inject(WorkspaceService);
 
-  protected readonly url = signal("");
-  protected readonly folder = signal(this.newLink.dialog()?.folder ?? this.newLink.linksFolder());
-  protected readonly folders = signal<string[]>([this.folder()]);
+  protected readonly url = signal(this.newLink.dialog()?.url ?? "");
+  protected readonly choice = new CollectionChoice(
+    this.collections,
+    () => this.newLink.linksFolder(),
+    this.newLink.dialog()?.folder ?? this.newLink.linksFolder(),
+  );
+  protected readonly folders = signal<string[]>([this.choice.folder()]);
+  protected readonly options = computed(() => this.choice.options(this.folders()));
   protected readonly tagInput = new TagInput();
   protected readonly description = signal("");
   protected readonly busy = signal(false);
@@ -56,7 +64,7 @@ export class NewLinkComponent {
   protected readonly unfetched = signal<Unfetched | null>(null);
 
   constructor() {
-    void this.prefill();
+    if (!this.url()) void this.prefill();
     void this.loadFolders();
     void this.tagInput.load();
   }
@@ -84,7 +92,9 @@ export class NewLinkComponent {
     }
     const folders = [links, ...below.map((folder) => `${links}/${folder}`)];
     this.folders.set(folders);
-    if (!folders.includes(this.folder())) this.folder.set(links);
+    if (!this.choice.creating() && !folders.includes(this.choice.folder())) {
+      this.choice.folder.set(links);
+    }
   }
 
   protected close(): void {
@@ -101,10 +111,11 @@ export class NewLinkComponent {
       return;
     }
     this.tagInput.add();
-    const folder = this.folder();
     this.error.set("");
     this.busy.set(true);
     try {
+      // A new collection first: a refused name creates nothing and the note is not written.
+      const folder = await this.choice.resolve();
       const saved = await backend.clipLink(root, {
         url,
         tags: [...this.tagInput.tags()],

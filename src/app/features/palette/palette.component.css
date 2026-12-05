@@ -9,6 +9,11 @@ ul {
   overflow-y: auto;
 }
 
+/* The phone layout (iOS at any width, a narrow window): the list leaves room for the on-screen keyboard; the dynamic viewport shrinks with it. */
+ul.mobile {
+  max-height: calc(100dvh - 14rem);
+}
+
 li.selected,
 li:not(.group, .empty):hover {
   background: var(--h-content-border-color);

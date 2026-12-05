@@ -11,6 +11,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 import { NewLinkService } from "../../core/links/new-link.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { CollectionActionsService } from "./collection-actions.service";
 import { LinkActionsService, type LinkDialog } from "./link-actions.service";
 import { LinkDialogComponent } from "./link-dialog.component";
 import { readLinkNote } from "./link-note";
@@ -29,6 +30,7 @@ description: About
 describe("LinkDialogComponent", () => {
   const dialog = signal<LinkDialog | null>(null);
   const actions = { dialog, close: vi.fn(), read: vi.fn(), save: vi.fn() };
+  const collections = { create: vi.fn() };
 
   beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
@@ -36,6 +38,7 @@ describe("LinkDialogComponent", () => {
     vi.clearAllMocks();
     actions.read.mockResolvedValue(readLinkNote("Links/Old.md", NOTE, "Links"));
     actions.save.mockResolvedValue(true);
+    collections.create.mockImplementation(async (_: string | null, name: string) => name.trim());
     vi.mocked(invoke).mockImplementation(async (command: string) => {
       if (command === "list_folders") return ["Recipes"];
       if (command === "tags") return [{ tag: "food", count: 1 }];
@@ -45,6 +48,7 @@ describe("LinkDialogComponent", () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: LinkActionsService, useValue: actions },
+        { provide: CollectionActionsService, useValue: collections },
         { provide: NewLinkService, useValue: { linksFolder: signal("Links") } },
         { provide: WorkspaceService, useValue: { vaultRoot: signal("/v") } },
       ],
@@ -55,8 +59,8 @@ describe("LinkDialogComponent", () => {
   let destroy: () => void = () => undefined;
   afterEach(() => destroy());
 
-  async function shown(mode: LinkDialog["mode"] = "edit") {
-    dialog.set({ mode, path: "Links/Old.md" });
+  async function shown(mode: LinkDialog["mode"] = "edit", create = false) {
+    dialog.set({ mode, path: "Links/Old.md", ...(create ? { create } : {}) });
     const fixture = TestBed.createComponent(LinkDialogComponent);
     destroy = () => fixture.destroy();
     const settle = async () => {
@@ -145,5 +149,47 @@ describe("LinkDialogComponent", () => {
     expect(document.body.textContent).toContain("Move to collection");
     await save();
     expect(actions.save).toHaveBeenCalledWith("Links/Old.md", {}, "Links");
+  });
+
+  it("creates the collection typed after New collection… and saves the link into it", async () => {
+    const { field, type, save, component } = await shown("edit", true);
+    expect(field("new-collection")).not.toBeNull();
+    type("new-collection", " Fresh ");
+    await save();
+    expect(collections.create).toHaveBeenCalledWith(null, " Fresh ", false);
+    expect(actions.save).toHaveBeenCalledWith("Links/Old.md", {}, "Links/Fresh");
+    expect(actions.close).toHaveBeenCalled();
+    expect(component).toBeTruthy();
+  });
+
+  it("refuses an invalid or taken name with the reason and saves nothing", async () => {
+    collections.create.mockRejectedValue(new Error("“Fresh” exists already."));
+    const { type, save } = await shown("move", true);
+    type("new-collection", "Fresh");
+    await save();
+    expect(document.body.textContent).toContain("“Fresh” exists already.");
+    expect(actions.save).not.toHaveBeenCalled();
+    expect(actions.close).not.toHaveBeenCalled();
+  });
+
+  it("keeps the created collection when the move fails, and a retry saves into it", async () => {
+    actions.save.mockRejectedValueOnce(new Error("read-only"));
+    const { type, save } = await shown("move", true);
+    type("new-collection", "Fresh");
+    await save();
+    expect(document.body.textContent).toContain("read-only");
+    expect(actions.close).not.toHaveBeenCalled();
+    await save();
+    expect(collections.create).toHaveBeenCalledTimes(1);
+    expect(actions.save).toHaveBeenLastCalledWith("Links/Old.md", {}, "Links/Fresh");
+    expect(actions.close).toHaveBeenCalled();
+  });
+
+  it("creates nothing when another field is refused", async () => {
+    const { type, save } = await shown("edit", true);
+    type("new-collection", "Fresh");
+    type("title", " ");
+    await save();
+    expect(collections.create).not.toHaveBeenCalled();
   });
 });

@@ -69,6 +69,12 @@ hx-list {
   margin: 0 var(--h-space-2);
 }
 
+.paste-hint {
+  margin: 0 var(--h-space-3);
+  color: var(--h-text-muted-color);
+  font-size: var(--h-font-size-sm);
+}
+
 /* The row where the name of a new or renamed collection is typed. */
 .name-row {
   padding-block: var(--h-space-1);
@@ -83,4 +89,16 @@ hx-list {
   margin: var(--h-space-1) 0 0;
   color: var(--h-message-error-color);
   font-size: var(--h-font-size-xs);
+}
+
+/* The menu button of a tag lies over the end of its row, right of the count. */
+.tag-more {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  z-index: 1;
+}
+
+.tag {
+  padding-inline-end: var(--h-space-8);
 }

@@ -667,6 +667,126 @@ pub fn tags(conn: &Connection) -> rusqlite::Result<Vec<TagCount>> {
     rows.collect()
 }
 
+/// A property name of the notes with the number of notes that have it and the type of its values.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PropertyCount {
+    pub name: String,
+    pub count: usize,
+    /// `text`, `number`, `checkbox`, `date` or `list`; mixed types are `text`.
+    #[serde(rename = "type")]
+    pub kind: String,
+}
+
+/// A distinct value of a property with the number of notes that have it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PropertyValueCount {
+    pub value: String,
+    pub count: usize,
+}
+
+/// The most distinct values `property_values` returns.
+const MAX_PROPERTY_VALUES: usize = 200;
+
+/// The property rows `(note_id, key, type, value)` of the notes in `folder` (vault-relative, the
+/// notes below it included; `None` or empty: all), highlights left out.
+fn property_rows(
+    conn: &Connection,
+    folder: Option<&str>,
+) -> rusqlite::Result<Vec<(i64, String, String, String)>> {
+    let folder = folder.map(|f| f.trim_matches('/')).unwrap_or("");
+    let mut stmt = conn.prepare(
+        "SELECT p.note_id, p.key, p.type, p.value FROM properties p JOIN notes n ON n.id = p.note_id
+         WHERE n.path NOT LIKE '.nixe/highlights/%'
+           AND (?1 = '' OR substr(n.path, 1, length(?1) + 1) = ?1 || '/')
+         ORDER BY p.rowid",
+    )?;
+    let rows = stmt.query_map([folder], |r| {
+        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+    })?;
+    rows.collect()
+}
+
+/// The property names of the notes (case-insensitive, spelled like their first use) with the number
+/// of notes that have each, most used first. `folder` limits it to the notes in it and below.
+pub fn properties(conn: &Connection, folder: Option<&str>) -> rusqlite::Result<Vec<PropertyCount>> {
+    use std::collections::HashSet;
+    struct Acc {
+        name: String,
+        notes: HashSet<i64>,
+        kinds: BTreeSet<String>,
+    }
+    let mut by_name: HashMap<String, Acc> = HashMap::new();
+    for (id, key, kind, _) in property_rows(conn, folder)? {
+        let acc = by_name.entry(key.to_lowercase()).or_insert_with(|| Acc {
+            name: key,
+            notes: HashSet::new(),
+            kinds: BTreeSet::new(),
+        });
+        acc.notes.insert(id);
+        acc.kinds.insert(kind);
+    }
+    let mut out: Vec<PropertyCount> = by_name
+        .into_values()
+        .map(|a| PropertyCount {
+            name: a.name,
+            count: a.notes.len(),
+            kind: if a.kinds.len() == 1 {
+                a.kinds.into_iter().next().unwrap_or_default()
+            } else {
+                "text".to_string()
+            },
+        })
+        .collect();
+    out.sort_by(|a, b| {
+        b.count
+            .cmp(&a.count)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    Ok(out)
+}
+
+/// The distinct values of the property `name` (case-insensitive) with the number of notes that have
+/// each (a list contributes its items), most used first, at most 200. `folder` limits it.
+pub fn property_values(
+    conn: &Connection,
+    name: &str,
+    folder: Option<&str>,
+) -> rusqlite::Result<Vec<PropertyValueCount>> {
+    use std::collections::HashSet;
+    let mut counts: HashMap<String, HashSet<i64>> = HashMap::new();
+    for (id, key, _, raw) in property_rows(conn, folder)? {
+        if key.to_lowercase() != name.to_lowercase() {
+            continue;
+        }
+        let value: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
+        let items = match value {
+            Value::Array(items) => items,
+            other => vec![other],
+        };
+        for item in items {
+            let text = match item {
+                Value::Null => continue,
+                Value::String(s) => s,
+                other => other.to_string(),
+            };
+            if !text.is_empty() {
+                counts.entry(text).or_default().insert(id);
+            }
+        }
+    }
+    let mut out: Vec<PropertyValueCount> = counts
+        .into_iter()
+        .map(|(value, notes)| PropertyValueCount {
+            value,
+            count: notes.len(),
+        })
+        .collect();
+    out.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.value.cmp(&b.value)));
+    out.truncate(MAX_PROPERTY_VALUES);
+    Ok(out)
+}
+
 /// Notes carrying every tag in `tags` (a tag also matches its nested tags, case-insensitive)
 /// below the vault-relative prefix `path` (empty: everywhere), sorted by path.
 pub fn notes_filtered(

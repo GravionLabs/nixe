@@ -13,6 +13,7 @@ import {
 import {
   HxButton,
   HxInput,
+  HxKbd,
   HxList,
   HxListRow,
   HxMenu,
@@ -23,9 +24,12 @@ import { basename } from "../../core/markdown/paths";
 import { CollectionActionsService } from "./collection-actions.service";
 import { swatch } from "./collection-colors";
 import { collectionMenu } from "./collection-menu";
-import type { CollectionRow, TagRow } from "./link-list";
+import type { CollectionRow, LinkItem, TagRow } from "./link-list";
+import { pasteKeys } from "./link-paste-hint";
 import type { NavigationSection } from "./links-dashboard.component";
 import { LinksViewService, type LinksPage } from "./links-view.service";
+import { TagActionsService } from "./tag-actions.service";
+import { tagMenu } from "./tag-menu";
 
 /**
  * The navigation column of the Links view: the search, the pages, the collections and the tags.
@@ -35,15 +39,17 @@ import { LinksViewService, type LinksPage } from "./links-view.service";
  */
 @Component({
   selector: "app-links-navigation",
-  imports: [NgTemplateOutlet, HxButton, HxInput, HxList, HxListRow, HxMenu],
+  imports: [NgTemplateOutlet, HxButton, HxInput, HxKbd, HxList, HxListRow, HxMenu],
   templateUrl: "./links-navigation.component.html",
   styleUrl: "./links-navigation.component.css",
 })
 export class LinksNavigationComponent {
   protected readonly view = inject(LinksViewService);
   protected readonly actions = inject(CollectionActionsService);
+  protected readonly tagActions = inject(TagActionsService);
   protected readonly swatch = swatch;
-  /** The entries of the context menu of the collection it was opened on. */
+  protected readonly pasteKeys = pasteKeys();
+  /** The entries of the context menu of the collection or tag it was opened on. */
   protected readonly menuItems = signal<HxMenuItem[]>([]);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly editInput = viewChild<ElementRef<HTMLInputElement>>("editInput");
@@ -62,6 +68,8 @@ export class LinksNavigationComponent {
   /** The collections that are shown: those below a collapsed one are left out. */
   @Input() collections: readonly CollectionRow[] = [];
   @Input() tags: readonly TagRow[] = [];
+  /** The links: a tag is renamed and removed in these. */
+  @Input() links: readonly LinkItem[] = [];
   /** The collection and the tag that filter the Links page. */
   @Input() collection: string | null = null;
   @Input() tag: string | null = null;
@@ -169,5 +177,60 @@ export class LinksNavigationComponent {
     if (!row.hasChildren || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
     event.preventDefault();
     this.view.setCollapsed(row.path, event.key === "ArrowLeft");
+  }
+
+  /** Opens the context menu of a tag at a point; `entry` gets the focus back. */
+  protected openTagMenu(
+    tag: string,
+    point: { x: number; y: number },
+    entry: Element,
+    menu: HxMenu,
+  ): void {
+    this.menuItems.set(tagMenu(tag, this.tagActions, () => this.links));
+    menu.showAt(point, entry);
+  }
+
+  protected tagContext(row: TagRow, event: MouseEvent, menu: HxMenu): void {
+    event.preventDefault();
+    const entry = event.currentTarget as Element;
+    this.openTagMenu(row.tag, { x: event.clientX, y: event.clientY }, entry, menu);
+  }
+
+  /** The menu button of a tag row opens the same menu below the button. */
+  protected tagMore(row: TagRow, event: Event, menu: HxMenu): void {
+    event.stopPropagation();
+    const entry = event.currentTarget as Element;
+    const box = entry.getBoundingClientRect();
+    this.openTagMenu(row.tag, { x: box.left, y: box.bottom }, entry, menu);
+  }
+
+  protected tagKey(row: TagRow, event: KeyboardEvent, menu: HxMenu): void {
+    if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
+      event.preventDefault();
+      const entry = event.currentTarget as Element;
+      const box = entry.getBoundingClientRect();
+      this.openTagMenu(row.tag, { x: box.left, y: box.bottom }, entry, menu);
+    } else if (event.key === "F2") {
+      event.preventDefault();
+      this.tagActions.beginRename(row.tag);
+    }
+  }
+
+  /** Enter applies the typed name of a tag, Escape drops it. */
+  protected tagEditKey(event: KeyboardEvent): void {
+    event.stopPropagation();
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void this.tagActions.commitEdit((event.target as HTMLInputElement).value, this.links);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      this.tagActions.cancelEdit();
+    }
+  }
+
+  protected async tagEditBlur(event: FocusEvent): Promise<void> {
+    if (this.tagActions.editing() === null) return;
+    const value = (event.target as HTMLInputElement).value;
+    if (!(await this.tagActions.commitEdit(value, this.links))) this.tagActions.cancelEdit();
   }
 }

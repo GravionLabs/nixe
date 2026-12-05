@@ -9,6 +9,8 @@ export const DEFAULT_LINKS_FOLDER = "Links";
 /** The dialog "New link": the folder (vault-relative) it starts with. */
 export interface NewLinkDialog {
   folder: string;
+  /** A URL the dialog starts with; the clipboard is not read then. */
+  url?: string;
 }
 
 /** Opens the dialog "New link" and knows which folders a new link can go to. */
@@ -35,9 +37,9 @@ export class NewLinkService {
   }
 
   /** Opens the dialog for a collection (a folder below the links folder), else the links folder. */
-  openCollection(collection: string | null): void {
+  openCollection(collection: string | null, url?: string): void {
     const links = this.linksFolder();
-    this.open(collection ? `${links}/${collection}` : links);
+    this.open(collection ? `${links}/${collection}` : links, url);
   }
 
   /** Opens the dialog for the folder at the absolute `path`; nothing for a folder elsewhere. */
@@ -51,8 +53,8 @@ export class NewLinkService {
   }
 
   /** A dialog that is open keeps what was typed into it. */
-  private open(folder: string): void {
+  private open(folder: string, url?: string): void {
     if (this.workspace.vaultRoot() === null || this.dialog()) return;
-    this.dialog.set({ folder });
+    this.dialog.set(url ? { folder, url } : { folder });
   }
 }

@@ -210,9 +210,16 @@ pub(crate) fn find_wiki_root(path: String) -> String {
 /// Vault root for an opened file or folder: the topmost ancestor containing `.obsidian/`,
 /// else the opened folder. Read-only.
 #[tauri::command]
-pub(crate) fn find_vault_root(state: State<'_, AppState>, path: String) -> String {
+pub(crate) fn find_vault_root(
+    _app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+) -> String {
     let root = vault::find_vault_root(Path::new(&path));
     *state.vault_root.lock().unwrap() = dunce::canonicalize(&root).ok();
+    // A vault that opens takes the links shared from the share sheet (#945).
+    #[cfg(mobile)]
+    crate::clip_shared_links(&_app);
     path_to_string(&root)
 }
 

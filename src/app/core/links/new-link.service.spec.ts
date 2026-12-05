@@ -41,6 +41,11 @@ describe("NewLinkService", () => {
     expect(service.dialog()).toEqual({ folder: "Links/Recipes/Cakes" });
   });
 
+  it("opens with a URL when one is given", () => {
+    service.openCollection(null, "https://example.com/a");
+    expect(service.dialog()).toEqual({ folder: "Links", url: "https://example.com/a" });
+  });
+
   it("takes the links folder of the role", () => {
     roles.set([{ role: "links", path: "Web" }]);
     expect(service.folderOf("/v/Web/Food")).toBe("Web/Food");
