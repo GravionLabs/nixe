@@ -2247,6 +2247,17 @@ describe("BaseComponent filter bar", () => {
     );
   });
 
+  it("offers a checkbox only is checked and is not checked", async () => {
+    const view = await opened();
+    const i = await addProperty(view, "done");
+    select(rows(view.el)[i]!, "operator").click();
+    await view.settle();
+    const operators = [...document.querySelectorAll<HTMLElement>("[role=option]")].map((o) =>
+      o.textContent!.trim(),
+    );
+    expect(operators).toEqual(["is checked", "is not checked"]);
+  });
+
   it("offers the values of the property, and a chosen one is written at once", async () => {
     const view = await opened();
     const i = await addProperty(view, "status");

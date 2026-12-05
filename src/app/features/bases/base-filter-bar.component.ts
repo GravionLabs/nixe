@@ -57,7 +57,8 @@ const TYPE_OPERATORS: Record<PropertyType, PropertyOperator[]> = {
   list: ["contains", "is", "isNot", "isEmpty", "isNotEmpty"],
   number: ["is", "isNot", "lt", "le", "gt", "ge", "isEmpty", "isNotEmpty"],
   date: ["is", "isNot", "lt", "le", "gt", "ge", "isEmpty", "isNotEmpty"],
-  checkbox: ["isChecked", "isNotChecked", "isEmpty", "isNotEmpty"],
+  // No *is empty*: `isEmpty()` is an error on a boolean and stops the whole base.
+  checkbox: ["isChecked", "isNotChecked"],
 };
 
 /**

@@ -208,7 +208,7 @@ bar below the header with one row per condition and **Add condition**:
   | List (`tags`, `file.tags`, `file.links`, …) | *contains*, *is*, *is not*, *is empty*, *is not empty* | Text with the values of the property |
   | Number (`file.size`) | *is*, *is not*, <, ≤, >, ≥, *is empty*, *is not empty* | Number |
   | Date (`file.ctime`, `file.mtime`) | *is*, *is not*, <, ≤, >, ≥, *is empty*, *is not empty* | Date picker (a day) |
-  | Checkbox | *is checked*, *is not checked*, *is empty*, *is not empty* | None |
+  | Checkbox | *is checked*, *is not checked* (no *is empty*: `isEmpty()` is an error on a `true` or `false`) | None |
 
   The text field lists the values of the property from the index (`propertyValues`, most used
   first; the tags of the vault for `file.tags`, its folders for `file.folder`), filtered by what is
