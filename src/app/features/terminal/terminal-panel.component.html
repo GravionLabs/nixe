@@ -13,82 +13,83 @@
   (pointercancel)="dragEnd($event)"
   (keydown)="key($event)"
 ></div>
-<div class="tabs" role="tablist" aria-label="Terminals">
-  @for (tab of terminal.tabs(); track tab.key) {
-    <div class="tab" [class.active]="tab.key === terminal.activeKey()">
-      <button
-        hx-button
-        type="button"
-        role="tab"
-        class="tab-title"
-        variant="text"
-        severity="secondary"
-        size="small"
-        [attr.aria-selected]="tab.key === terminal.activeKey()"
-        (click)="terminal.selectTab(tab.key)"
-      >
-        {{ tab.title }}
-      </button>
-      <button
-        hx-button
-        type="button"
-        class="tab-close"
-        variant="text"
-        severity="secondary"
-        size="small"
-        iconOnly
-        [attr.aria-label]="'Close ' + tab.title"
-        [hx-tooltip]="'Close ' + tab.title"
-        (click)="terminal.closeTab(tab.key)"
-      >
-        <span aria-hidden="true">×</span>
-      </button>
-    </div>
-  }
-  <button
-    hx-button
-    type="button"
-    class="tab-new"
-    variant="text"
-    severity="secondary"
-    size="small"
-    iconOnly
-    aria-label="New terminal"
-    hx-tooltip="New terminal"
-    (click)="terminal.newTab()"
-  >
-    <span aria-hidden="true">+</span>
-  </button>
-  @for (preset of presets; track preset.id) {
+<div class="bar">
+  <div class="tabs" role="tablist" aria-label="Terminals">
+    @for (tab of terminal.tabs(); track tab.key) {
+      <div class="tab" [class.active]="tab.key === terminal.activeKey()">
+        <button
+          hx-button
+          type="button"
+          role="tab"
+          class="tab-title"
+          variant="text"
+          severity="secondary"
+          size="small"
+          [attr.aria-selected]="tab.key === terminal.activeKey()"
+          (click)="terminal.selectTab(tab.key)"
+        >
+          {{ tab.title }}
+        </button>
+        <button
+          hx-button
+          type="button"
+          class="tab-close"
+          variant="text"
+          severity="secondary"
+          size="small"
+          iconOnly
+          [attr.aria-label]="'Close ' + tab.title"
+          [hx-tooltip]="'Close ' + tab.title"
+          (click)="terminal.closeTab(tab.key)"
+        >
+          <span aria-hidden="true">×</span>
+        </button>
+      </div>
+    }
+  </div>
+  <div class="actions" role="toolbar" aria-label="Terminal actions">
     <button
       hx-button
       type="button"
-      class="tab-preset"
+      class="action-new"
       variant="text"
       severity="secondary"
       size="small"
-      [hx-tooltip]="preset.commandTitle"
-      (click)="terminal.openPreset(preset)"
+      iconOnly
+      aria-label="New terminal"
+      hx-tooltip="New terminal"
+      (click)="terminal.newTab()"
     >
-      {{ preset.title }}
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l6-6-6-6M12 19h8" /></svg>
     </button>
-  }
-  <button
-    hx-button
-    type="button"
-    class="panel-hide"
-    variant="text"
-    severity="secondary"
-    size="small"
-    iconOnly
-    aria-label="Hide terminal"
-    hx-tooltip="Hide terminal"
-    [hxTooltipShortcut]="shortcuts.keys('toggle-terminal')"
-    [attr.aria-keyshortcuts]="shortcuts.aria('toggle-terminal')"
-    (click)="terminal.hide()"
-  >
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-  </button>
+    <hx-split-button
+      class="action-agent"
+      variant="text"
+      severity="secondary"
+      size="small"
+      [label]="'+ ' + mainAgent().title"
+      [model]="agentMenu()"
+      menuButtonLabel="More agents"
+      [hx-tooltip]="mainAgent().commandTitle"
+      (click)="terminal.openPreset(mainAgent())"
+    />
+    <button
+      hx-button
+      type="button"
+      class="panel-hide"
+      variant="text"
+      severity="secondary"
+      size="small"
+      iconOnly
+      aria-label="Hide terminal"
+      hx-tooltip="Hide terminal"
+      [hxTooltipShortcut]="shortcuts.keys('toggle-terminal')"
+      [attr.aria-keyshortcuts]="shortcuts.aria('toggle-terminal')"
+      (click)="terminal.hide()"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+    </button>
+  </div>
 </div>
 <div class="screens" #screens></div>
 @if (terminal.tabs().length === 0) {

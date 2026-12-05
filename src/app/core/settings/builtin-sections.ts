@@ -30,6 +30,7 @@ import {
 import type { GitTokenSetting, LocationsSetting, ShortcutSetting } from "./setting-rows";
 import type { SettingsService } from "./settings.service";
 import { ZOOM_MAX, ZOOM_MIN } from "./settings.service";
+import { TERMINAL_PRESETS, sanitizeMainAgent } from "../terminal/terminal-presets";
 import { sanitizePropertiesDisplay, sanitizeViewMode } from "./settings-core";
 
 /** What the built-in settings read besides the settings themselves. */
@@ -860,6 +861,16 @@ export function builtinSettings(
             keywords: ["shell", "console", "command line", "pty", "agent", "claude"],
             get: () => s.terminalEnabled(),
             set: (v: boolean) => void terminal.setEnabled(v),
+          },
+          {
+            kind: "select",
+            id: "terminal-main-agent",
+            label: $localize`:@@settings.terminal.mainAgent.label:Main agent`,
+            description: $localize`:@@settings.terminal.mainAgent.description:The agent that the agent button in the toolbar of the terminal panel opens in a new tab. The other agents are in its menu.`,
+            keywords: ["agent", "claude", "copilot", "toolbar"],
+            options: TERMINAL_PRESETS.map((p) => ({ value: p.id, label: p.title })),
+            get: () => s.terminalMainAgent(),
+            set: (v: string) => s.terminalMainAgent.set(sanitizeMainAgent(v)),
           },
         ]),
       ]

@@ -23,6 +23,7 @@ import {
   sanitizeTocWidth,
 } from "../panel/panel-width";
 import { DEFAULT_TERMINAL_HEIGHT, sanitizeTerminalHeight } from "../terminal/terminal-height";
+import { DEFAULT_MAIN_AGENT, sanitizeMainAgent } from "../terminal/terminal-presets";
 import type { LinkPreviewMode } from "../preview/preview-core";
 import { sanitizeMode } from "../preview/preview-core";
 import type { TreeSort } from "../workspace/tree-model";
@@ -182,6 +183,8 @@ export interface StoredSettings {
   terminalVisible: boolean;
   /** Height of the bottom panel, in px. */
   terminalHeight: number;
+  /** Id of the agent preset the toolbar of the terminal panel opens with one click. */
+  terminalMainAgent: string;
 }
 
 export type CaptureTarget = "daily" | "inbox";
@@ -254,6 +257,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   terminalConfirmed: false,
   terminalVisible: false,
   terminalHeight: DEFAULT_TERMINAL_HEIGHT,
+  terminalMainAgent: DEFAULT_MAIN_AGENT,
 };
 
 const bool = (value: unknown, fallback: boolean): boolean =>
@@ -352,6 +356,7 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
     terminalConfirmed: o["terminalConfirmed"] === true,
     terminalVisible: o["terminalVisible"] === true,
     terminalHeight: sanitizeTerminalHeight(o["terminalHeight"]),
+    terminalMainAgent: sanitizeMainAgent(o["terminalMainAgent"]),
   };
 }
 

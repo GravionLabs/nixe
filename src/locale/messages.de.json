@@ -390,6 +390,8 @@
     "settings.terminal.page": "Terminal",
     "settings.terminal.enabled.label": "Terminal aktivieren",
     "settings.terminal.enabled.description": "Eine Shell im Vault unter der Notiz (Befehl „Terminal umschalten“). Sie führt Befehle mit deinen Rechten aus und ist deshalb aus, bis du es bestätigst.",
+    "settings.terminal.mainAgent.label": "Hauptagent",
+    "settings.terminal.mainAgent.description": "Der Agent, den der Agent-Button in der Werkzeugleiste des Terminal-Panels in einem neuen Tab öffnet. Die anderen Agents stehen in seinem Menü.",
     "settings.scripts.page": "Agent-Skripte",
     "settings.scripts.triggers.label": "Ordner-Trigger",
     "settings.scripts.triggers.description": "Vertrauenswürdige Skripte mit einem `watch`-Trigger laufen, wenn Dateien in ihrem Ordner eintreffen. Aus: Kein Skript läuft ohne dein Zutun.",

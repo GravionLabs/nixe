@@ -40,6 +40,7 @@ Stored in `settings.json` (`SettingsService`), next to `sidebarVisible` and `pan
 | `terminalConfirmed` | `false` | The user confirmed once. |
 | `terminalVisible` | `false` | The panel is shown; survives a restart. |
 | `terminalHeight` | `240` | Height of the panel in px; survives a restart. |
+| `terminalMainAgent` | `claude` | The agent preset the agent button of the toolbar opens (setting "Main agent", page Terminal); an unknown id is `claude`. |
 
 The setting "Enable terminal" (page Terminal, group Sync & Tools, of the settings) asks for a confirmation the
 first time it is turned on, because a shell runs arbitrary code with the rights of the user. Declining
@@ -49,7 +50,7 @@ panel and ends the session.
 ## Behaviour
 
 - **Hide and show:** with the terminal on, `toggle-terminal` (`Mod+\``) shows or hides the panel.
-  Three buttons do the same: "Hide terminal" (close icon) at the right end of the tab row, the
+  Three buttons do the same: "Hide terminal" (close icon) at the right end of the toolbar of the panel, the
   icon button "Show the terminal" of the status bar (only while the panel is hidden) and the toggle
   "Toggle terminal" of the toolbar, which shows the state (`aria-pressed`). Their tooltips show the
   shortcut, and each has it in `aria-keyshortcuts`. The status bar and toolbar buttons exist only while the terminal is supported and
@@ -65,7 +66,8 @@ panel and ends the session.
   dialog is open, a further trigger does nothing.
 - **Missing agent CLI:** when the CLI of the `claude` or `copilot` preset is not installed, a tab with
   the default shell opens in the vault root instead, and a toast shows the install hint.
-- **Tabs:** `new-terminal-tab` (or the `+` button) opens a tab with its own session and shows the panel; switching keeps the output of every tab (each has its own xterm, the others are hidden). Closing a tab (`close-terminal-tab` or its ×) ends only its session; hiding the panel ends none. Closing the last tab leaves the panel open and empty with a "New terminal" button. The first tab of a vault opens when the panel is first shown. Turning the terminal off or opening another vault ends all sessions and forgets the tabs.
+- **Tab row:** the tabs (title and ×) are on the left, the actions in a toolbar of their own on the right, set off by a line: the icon button "New terminal" (the terminal icon of Poimen), the split button of the main agent (`+ Claude`; one click opens it, its menu lists the other presets; the setting `terminalMainAgent` picks the main agent) and "Hide terminal". The active tab has a line below it; no action button sits among the tabs.
+- **Tabs:** `new-terminal-tab` (or the "New terminal" button) opens a tab with its own session and shows the panel; switching keeps the output of every tab (each has its own xterm, the others are hidden). Closing a tab (`close-terminal-tab` or its ×) ends only its session; hiding the panel ends none. Closing the last tab leaves the panel open and empty with a "New terminal" button. The first tab of a vault opens when the panel is first shown. Turning the terminal off or opening another vault ends all sessions and forgets the tabs.
 - **Session:** a tab's session starts when the tab is first shown, in the vault root, with the size of the
   terminal. Input goes to `terminal_write`; the panel and the window resize the PTY through the fit
   addon. When the shell ends, a key starts a new one. A session belongs to its vault: opening another

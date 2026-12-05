@@ -36,3 +36,11 @@ export const VAULT_SETUP_PRESET: TerminalPreset = {
   commandId: "vault-setup-update",
   commandTitle: "Update the vault setup with Claude",
 };
+
+/** The agent the toolbar of the panel opens with one click, until the user picks another. */
+export const DEFAULT_MAIN_AGENT = "claude";
+
+/** The id of a preset of the toolbar; anything else is the default. */
+export function sanitizeMainAgent(value: unknown): string {
+  return TERMINAL_PRESETS.some((p) => p.id === value) ? (value as string) : DEFAULT_MAIN_AGENT;
+}
