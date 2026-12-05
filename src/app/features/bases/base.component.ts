@@ -584,17 +584,23 @@ export class BaseComponent {
   /** Columns are hidden and moved where they are added: in the tab of a `.base` file, not in cards. */
   protected readonly canArrange = this.canAddColumn;
 
-  /** Takes the column at `index` out of the `order` of the shown view. */
+  /**
+   * Takes the shown column at `index` out of the `order` of the shown view. The entry is named by
+   * the id of the column: `order` can hold entries the table does not show.
+   */
   protected hideColumn(index: number): void {
-    if (!this.canArrange() || index < 0 || this.columns().length < 2) return;
-    void this.applyEdit({ kind: "hideColumn", view: this.active() ?? 0, index });
+    const column = this.result()?.columns[index]?.id;
+    if (!this.canArrange() || column === undefined || this.columns().length < 2) return;
+    void this.applyEdit({ kind: "hideColumn", view: this.active() ?? 0, column });
   }
 
-  /** Moves the column at `from` to `to` in the `order` of the shown view. */
+  /** Moves the shown column at `from` to the place of the shown column at `to` in `order`. */
   protected moveColumn(from: number, to: number): void {
-    const last = this.columns().length - 1;
-    if (!this.canArrange() || from === to || [from, to].some((i) => i < 0 || i > last)) return;
-    void this.applyEdit({ kind: "moveColumn", view: this.active() ?? 0, from, to });
+    const shown = this.result()?.columns ?? [];
+    const column = shown[from]?.id;
+    const target = shown[to]?.id;
+    if (!this.canArrange() || from === to || column === undefined || target === undefined) return;
+    void this.applyEdit({ kind: "moveColumn", view: this.active() ?? 0, column, to: target });
   }
 
   /** The column header the pointer is over while a header is dragged; null when none. */

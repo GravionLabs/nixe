@@ -604,10 +604,24 @@ describe("editBase: hiding and moving columns (#1029)", () => {
     "    limit: 5",
     "",
   ].join("\n");
-  const hide = (text: string, index: number, view = 0) =>
-    editBase(text, { kind: "hideColumn", view, index });
-  const move = (text: string, from: number, to: number, view = 0) =>
-    editBase(text, { kind: "moveColumn", view, from, to });
+  const ids = ["file.name", "rating", "status"];
+  const hide = (text: string, index: number, view = 0, of = ids) =>
+    editBase(text, { kind: "hideColumn", view, column: of[index]! });
+  const move = (text: string, from: number, to: number, view = 0, of = ids) =>
+    editBase(text, { kind: "moveColumn", view, column: of[from]!, to: of[to]! });
+
+  it("names the column by id, so an entry the table does not show keeps its place", () => {
+    const text = "views:\n  - type: table\n    order: [title, file.foo, status]\n";
+    expect(editBase(text, { kind: "hideColumn", view: 0, column: "status" })).toEqual({
+      text: text.replace("[title, file.foo, status]", "[title, file.foo]"),
+    });
+    expect(editBase(text, { kind: "moveColumn", view: 0, column: "status", to: "title" })).toEqual({
+      text: text.replace("[title, file.foo, status]", "[status, title, file.foo]"),
+    });
+    expect(editBase(text, { kind: "hideColumn", view: 0, column: "missing" })).toEqual(
+      expect.objectContaining({ refused: expect.anything() }),
+    );
+  });
 
   it("hides a column of a flow list and changes only that line", () => {
     expect(hide(flow, 1)).toEqual({
@@ -651,7 +665,7 @@ describe("editBase: hiding and moving columns (#1029)", () => {
 
   it("works on the view that is named", () => {
     const two = `${flow}  - type: table\n    order: [a, b]\n`;
-    expect(move(two, 0, 1, 1)).toEqual({ text: two.replace("[a, b]", "[b, a]") });
+    expect(move(two, 0, 1, 1, ["a", "b"])).toEqual({ text: two.replace("[a, b]", "[b, a]") });
   });
 
   it("does not hide the last column", () => {

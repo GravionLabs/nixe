@@ -2476,9 +2476,24 @@ describe("BaseComponent hide and move columns (#1029)", () => {
     expect(disk.text).toBe(
       YAML.replace("[file.name, count, done, tags]", "[file.name, done, count, tags]"),
     );
+  });
+
+  it("moves a column left with the menu", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
 
     await choose(view, 3, "Move left");
-    expect(disk.text).toContain("[file.name, done, tags, count]");
+    expect(disk.text).toContain("[file.name, count, tags, done]");
+  });
+
+  it("hides and moves the column asked for when order holds an entry that is not shown", async () => {
+    const disk = fakeDisk(YAML.replace("[file.name, count,", "[file.name, file.foo, count,"));
+    const view = render();
+    await view.settle();
+
+    await choose(view, 1, "Hide column");
+    expect(disk.text).toContain("[file.name, file.foo, done, tags]");
   });
 
   it("hides a column with the menu", async () => {

@@ -26,19 +26,22 @@ export interface AddColumn {
   column: string;
 }
 
-/** Takes the column at index `index` of `order` of a view away (#1029); the last column stays. */
+/**
+ * Takes the entry `column` of `order` of a view away (#1029); the last column stays. The column is
+ * named by its id, not by its place: the table leaves out entries of `order` it cannot show.
+ */
 export interface HideColumn {
   kind: "hideColumn";
   view: number;
-  index: number;
+  column: string;
 }
 
-/** Moves the entry at index `from` of `order` of a view to index `to` (#1029). */
+/** Moves the entry `column` of `order` of a view to the place of the entry `to` (#1029). */
 export interface MoveColumn {
   kind: "moveColumn";
   view: number;
-  from: number;
-  to: number;
+  column: string;
+  to: string;
 }
 
 /** A sort entry of a view: the property and its direction. */
@@ -354,17 +357,23 @@ function addColumn(doc: Document, text: string, eol: string, edit: AddColumn): I
 }
 
 /** `order` with the change of `edit`; null when it cannot be made (an index out of range, the last column). */
-function reordered(order: unknown[], edit: HideColumn | MoveColumn): unknown[] | null {
+function reordered(
+  order: unknown[],
+  ids: unknown[],
+  edit: HideColumn | MoveColumn,
+): unknown[] | null {
   const copy = [...order];
+  const index = ids.indexOf(edit.column);
+  if (index < 0) return null;
   if (edit.kind === "hideColumn") {
-    if (copy.length < 2 || !Number.isInteger(edit.index) || !(edit.index in copy)) return null;
-    copy.splice(edit.index, 1);
+    if (copy.length < 2) return null;
+    copy.splice(index, 1);
     return copy;
   }
-  if (![edit.from, edit.to].every((i) => Number.isInteger(i) && i >= 0 && i < copy.length))
-    return null;
-  const [moved] = copy.splice(edit.from, 1);
-  copy.splice(edit.to, 0, moved);
+  const to = ids.indexOf(edit.to);
+  if (to < 0) return null;
+  const [moved] = copy.splice(index, 1);
+  copy.splice(to, 0, moved);
   return copy;
 }
 
@@ -391,7 +400,11 @@ function reorderColumns(
       if (!order.items.every((item) => isScalar(item) && !item.anchor && item.range)) return null;
       const items = order.items as Scalar[];
       const raws = items.map((item) => text.slice(item.range![0], item.range![1]));
-      const next = reordered(raws, edit) as string[] | null;
+      const next = reordered(
+        raws,
+        items.map((item) => item.value),
+        edit,
+      ) as string[] | null;
       if (!next) return null;
       if (order.flow) {
         const [start, end] = order.range!;
@@ -729,7 +742,7 @@ function withOrder(before: unknown, edit: HideColumn | MoveColumn): unknown {
   const view: unknown = Array.isArray(views) ? views[edit.view] : null;
   const order = isRecord(view) ? view["order"] : null;
   if (!Array.isArray(order)) return null;
-  const next = reordered(order, edit);
+  const next = reordered(order, order, edit);
   return next && withKey(before, edit.view, "order", next);
 }
 
