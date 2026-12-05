@@ -988,6 +988,16 @@ describe("LinksComponent", () => {
     return { ...found, event, pick, colorsMenu };
   }
 
+  it("opens the menu of a collection by its button without showing the collection", async () => {
+    const { el, view, settle } = await shown("dashboard");
+    const open = vi.spyOn(view, "openCollection");
+    el.querySelector<HTMLButtonElement>('button[aria-label="Actions of Recipes"]')!.click();
+    await settle();
+    expect(menuLabels()).toEqual(expect.arrayContaining(["Rename", "Delete"]));
+    expect(open).not.toHaveBeenCalled();
+    expect(view.page()).toBe("dashboard");
+  });
+
   it.each(["mouse", "ContextMenu", "Shift+F10"] as const)(
     "offers the actions of a collection in its menu, opened with %s",
     async (open) => {
