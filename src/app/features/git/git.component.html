@@ -75,6 +75,23 @@
     </div>
   }
 
+  @if (git.largeRepo(); as large) {
+    <div class="size-hint" role="note">
+      <p i18n="@@git.size.hint">
+        The .git directory of this vault is {{ sizeLabel(large.gitBytes) }}. Large attachments make
+        it grow; go through the inbox, which converts them, and keep large originals outside the
+        vault.
+      </p>
+      @if (large.largest.length > 0) {
+        <ul>
+          @for (file of large.largest; track file.path) {
+            <li>{{ file.path }} · {{ sizeLabel(file.size) }}</li>
+          }
+        </ul>
+      }
+    </div>
+  }
+
   <app-panel-section
     i18n-title="@@git.changes.title"
     title="Changes"

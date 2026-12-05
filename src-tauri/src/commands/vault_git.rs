@@ -15,6 +15,16 @@ pub(crate) async fn git_vault_status(
     blocking(move || git::vault_status(&root)).await
 }
 
+/// The size of `.git` and, above `limit_mb`, the largest attachments; null without a repository (#760).
+#[tauri::command]
+pub(crate) async fn git_repo_size(
+    state: State<'_, AppState>,
+    limit_mb: u64,
+) -> Result<Option<git::RepoSize>, CommandError> {
+    let root = vault_root_of(&state)?;
+    blocking(move || Ok(git::repo_size(&root, limit_mb.saturating_mul(1024 * 1024)))).await
+}
+
 /// The standard `.gitignore` entries the vault lacks; null without a repository (#443).
 #[tauri::command]
 pub(crate) async fn git_gitignore_missing(

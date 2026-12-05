@@ -31,7 +31,7 @@ import type { GitTokenSetting, LocationsSetting, ShortcutSetting } from "./setti
 import type { SettingsService } from "./settings.service";
 import { ZOOM_MAX, ZOOM_MIN } from "./settings.service";
 import { TERMINAL_PRESETS, sanitizeMainAgent } from "../terminal/terminal-presets";
-import { sanitizePropertiesDisplay, sanitizeViewMode } from "./settings-core";
+import { sanitizeGitSizeLimit, sanitizePropertiesDisplay, sanitizeViewMode } from "./settings-core";
 
 /** What the built-in settings read besides the settings themselves. */
 export interface SectionSources {
@@ -817,6 +817,16 @@ export function builtinSettings(
             disabled: () => !s.autoSync(),
             get: () => s.autoSyncMinutes(),
             set: finite((v) => s.autoSyncMinutes.set(clampMinutes(v))),
+          },
+          {
+            kind: "number",
+            id: "git-size-limit-mb",
+            label: $localize`:@@settings.sync.sizeLimit.label:Warn when the repository exceeds (MB)`,
+            description: $localize`:@@settings.sync.sizeLimit.description:The Git view shows a hint with the largest attachments when the .git directory passes this size.`,
+            keywords: ["git", "size", "large", "attachments", "repository"],
+            min: 1,
+            get: () => s.gitSizeLimitMb(),
+            set: finite((v) => s.gitSizeLimitMb.set(sanitizeGitSizeLimit(v))),
           },
           toggle(
             "auto-sync-focus",
