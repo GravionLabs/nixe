@@ -46,6 +46,8 @@ log = "0.4"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 # Language of the native menu and the tray (#332): the system language, as the frontend reads it.
 sys-locale = "0.3"
+# Photo conversion (#947): decode, orient, scale and encode JPEG; no HEIC codec (the platform decodes it).
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 
 [dev-dependencies]
 tempfile = "3"
