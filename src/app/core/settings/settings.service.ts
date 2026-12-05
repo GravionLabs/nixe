@@ -211,6 +211,7 @@ export class SettingsService {
   readonly terminalConfirmed = signal<boolean>(this.stored.terminalConfirmed);
   readonly terminalVisible = signal<boolean>(this.stored.terminalVisible);
   readonly terminalHeight = signal<number>(this.stored.terminalHeight);
+  readonly terminalMainAgent = signal<string>(this.stored.terminalMainAgent);
 
   /**
    * Whether dark mode is shown. HxTheme owns the one switch (`.app-dark` on <html>) that the tokens, the
@@ -313,6 +314,7 @@ export class SettingsService {
       terminalConfirmed: this.terminalConfirmed(),
       terminalVisible: this.terminalVisible(),
       terminalHeight: this.terminalHeight(),
+      terminalMainAgent: this.terminalMainAgent(),
     };
   }
 
@@ -384,6 +386,7 @@ export class SettingsService {
     this.terminalConfirmed.set(s.terminalConfirmed);
     this.terminalVisible.set(s.terminalVisible);
     this.terminalHeight.set(s.terminalHeight);
+    this.terminalMainAgent.set(s.terminalMainAgent);
   }
 
   /** True once the settings file is known to be readable; only then it is written. */

@@ -162,6 +162,7 @@ describe("TerminalPanelComponent", () => {
   const terminalEnabled = signal(true);
   const terminalVisible = signal(true);
   const terminalHeight = signal(240);
+  const terminalMainAgent = signal("claude");
   const vaultRoot = signal<string | null>("/v");
   let backend: FakeBackend;
 
@@ -175,6 +176,7 @@ describe("TerminalPanelComponent", () => {
     terminalEnabled.set(true);
     terminalVisible.set(true);
     terminalHeight.set(240);
+    terminalMainAgent.set("claude");
     vaultRoot.set("/v");
     backend = new FakeBackend();
     TestBed.resetTestingModule();
@@ -187,6 +189,7 @@ describe("TerminalPanelComponent", () => {
             terminalEnabled,
             terminalVisible,
             terminalHeight,
+            terminalMainAgent,
             terminalConfirmed: signal(true),
           },
         },
@@ -224,22 +227,54 @@ describe("TerminalPanelComponent", () => {
     expect(term.focused).toBeGreaterThan(0);
   });
 
-  it("starts the shell without a preset, the CLI with one, from the buttons", async () => {
+  it("has the tabs on the left and the actions in a toolbar of their own", async () => {
     const { fixture } = await render();
+    const el: HTMLElement = fixture.nativeElement;
+    const tablist = el.querySelector('[role="tablist"]')!;
+    const toolbar = el.querySelector('[role="toolbar"]')!;
+    expect(tablist.contains(toolbar)).toBe(false);
+    // Only tabs and their close buttons are in the tab list.
+    expect(tablist.querySelectorAll("button:not([role=tab]):not(.tab-close)")).toHaveLength(0);
+    expect(
+      Array.from(toolbar.querySelectorAll("button")).map((b) => b.getAttribute("aria-label")),
+    ).toEqual(["New terminal", null, "More agents", "Hide terminal"]);
+  });
+
+  it("starts the shell from the terminal button and the main agent from the agent button", async () => {
+    const { fixture } = await render();
+    const el: HTMLElement = fixture.nativeElement;
     expect(backend.presets).toEqual([null]);
-    const buttons: HTMLButtonElement[] = Array.from(
-      fixture.nativeElement.querySelectorAll("button.tab-preset"),
-    );
-    expect(buttons.map((b) => b.textContent?.trim())).toEqual(["Claude", "Copilot"]);
-    buttons[1].click();
-    await vi.waitFor(() => expect(backend.presets).toEqual([null, "copilot"]));
-    expect(backend.checks).toEqual(["copilot"]);
+    el.querySelector<HTMLButtonElement>("button.action-new")!.click();
+    await vi.waitFor(() => expect(backend.presets).toEqual([null, null]));
+    const main = el.querySelector<HTMLButtonElement>(".action-agent .hx-split-button-main")!;
+    expect(main.textContent?.trim()).toBe("+ Claude");
+    main.click();
+    await vi.waitFor(() => expect(backend.presets).toEqual([null, null, "claude"]));
+    expect(backend.checks).toEqual(["claude"]);
+  });
+
+  it("follows the setting for the main agent and lists the others in the menu", async () => {
+    const { fixture } = await render();
+    const el: HTMLElement = fixture.nativeElement;
+    terminalMainAgent.set("copilot");
+    fixture.detectChanges();
+    const main = el.querySelector<HTMLButtonElement>(".action-agent .hx-split-button-main")!;
+    expect(main.textContent?.trim()).toBe("+ Copilot");
+    el.querySelector<HTMLButtonElement>(".action-agent .hx-split-button-menu")!.click();
+    fixture.detectChanges();
+    const items = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    expect(items.map((i) => i.textContent?.trim())).toEqual(["Claude"]);
+    items[0].click();
+    await vi.waitFor(() => expect(backend.presets).toEqual([null, "claude"]));
+    terminalMainAgent.set("unknown");
+    fixture.detectChanges();
+    expect(main.textContent?.trim()).toBe("+ Claude");
   });
 
   it("opens a shell tab for a missing CLI", async () => {
     const { fixture } = await render();
     backend.missing = "Claude Code is not installed.";
-    fixture.nativeElement.querySelectorAll("button.tab-preset")[0].click();
+    fixture.nativeElement.querySelector(".action-agent .hx-split-button-main").click();
     await vi.waitFor(() =>
       expect(TestBed.inject(TerminalService).notice()).toBe("Claude Code is not installed."),
     );
@@ -270,7 +305,7 @@ describe("TerminalPanelComponent", () => {
     const { fixture, term } = await render();
     const el = fixture.nativeElement as HTMLElement;
     const hide = el.querySelector<HTMLButtonElement>('button[aria-label="Hide terminal"]')!;
-    expect(el.querySelector(".tabs")!.lastElementChild).toBe(hide);
+    expect(el.querySelector(".actions")!.lastElementChild).toBe(hide);
     expect(hide.getAttribute("aria-keyshortcuts")).toBe("Control+`");
     const tabs = TestBed.inject(TerminalService).tabs();
     hide.click();
