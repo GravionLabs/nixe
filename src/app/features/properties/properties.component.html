@@ -4,7 +4,13 @@
 @if (display() === "hidden") {
   <!-- nothing: the properties are switched off in the settings -->
 } @else if (parsed().error; as error) {
-  <div class="frontmatter-warning" role="alert">Invalid frontmatter: {{ error }}</div>
+  <div
+    class="frontmatter-warning"
+    role="alert"
+    i18n="Warning above the properties; error is the parser message@@properties.invalidFrontmatter"
+  >
+    Invalid frontmatter: {{ error }}
+  </div>
 } @else if (display() === "folded") {
   @if (props().length) {
     <button
@@ -17,6 +23,7 @@
       fluid
       aria-expanded="false"
       aria-label="Unfold properties"
+      i18n-aria-label="Label of the button that unfolds the properties@@properties.unfold.aria"
       (click)="toggle()"
     >
       <span class="fold-icon" aria-hidden="true">▸</span>
@@ -24,7 +31,11 @@
     </button>
   }
 } @else {
-  <section class="properties-panel" aria-label="Properties">
+  <section
+    class="properties-panel"
+    aria-label="Properties"
+    i18n-aria-label="Label of the properties section@@properties.panel.aria"
+  >
     @if (script() !== null) {
       @defer (on immediate) {
         <app-script-properties
@@ -34,7 +45,9 @@
         />
       }
     } @else if (panel() && !props().length) {
-      <p class="properties-empty">No properties</p>
+      <p class="properties-empty" i18n="Empty state of the properties panel@@properties.empty">
+        No properties
+      </p>
     } @else if (props().length && !panel()) {
       <button
         hx-button
@@ -45,6 +58,8 @@
         size="small"
         aria-expanded="true"
         aria-label="Fold properties"
+        i18n-aria-label="Label of the button that folds the properties@@properties.fold.aria"
+        i18n="Heading button of the properties; the arrow is an icon@@properties.header"
         (click)="toggle()"
       >
         <span class="fold-icon" aria-hidden="true">▾</span> Properties
@@ -59,7 +74,7 @@
             size="small"
             fluid
             [value]="p.key"
-            [attr.aria-label]="'Name of property ' + p.key"
+            [attr.aria-label]="nameLabel(p.key)"
             (change)="rename(p.key, $any($event.target))"
           />
         </div>
@@ -141,8 +156,10 @@
             iconOnly
             class="prop-move"
             [disabled]="first"
-            [attr.aria-label]="'Move property ' + p.key + ' up'"
+            [attr.aria-label]="moveLabel(p.key, -1)"
             hx-tooltip="Move up"
+            i18n-hx-tooltip="
+              Tooltip of the button that moves a property up@@properties.moveUp.tooltip"
             (click)="move(p.key, -1)"
           >
             <span aria-hidden="true">↑</span>
@@ -156,8 +173,10 @@
             iconOnly
             class="prop-move"
             [disabled]="last"
-            [attr.aria-label]="'Move property ' + p.key + ' down'"
+            [attr.aria-label]="moveLabel(p.key, 1)"
             hx-tooltip="Move down"
+            i18n-hx-tooltip="
+              Tooltip of the button that moves a property down@@properties.moveDown.tooltip"
             (click)="move(p.key, 1)"
           >
             <span aria-hidden="true">↓</span>
@@ -171,8 +190,10 @@
             severity="secondary"
             size="small"
             iconOnly
-            [attr.aria-label]="'Remove property ' + p.key"
+            [attr.aria-label]="removeLabel(p.key)"
             hx-tooltip="Remove property"
+            i18n-hx-tooltip="
+              Tooltip of the button that removes a property@@properties.remove.tooltip"
             (click)="remove(p.key)"
           >
             <span aria-hidden="true">✕</span>
@@ -194,7 +215,11 @@
         size="small"
         (click)="editSource.emit()"
       >
-        Edit as source
+        <ng-container
+          i18n="
+            Button that opens the YAML of the properties block in the editor@@properties.editSource"
+          >Edit as source</ng-container
+        >
       </button>
     }
     @if (adding()) {
@@ -207,7 +232,10 @@
             size="small"
             fluid
             placeholder="Name"
+            i18n-placeholder="
+              Placeholder of the name of a new property@@properties.add.name.placeholder"
             aria-label="New property name"
+            i18n-aria-label="Label of the name field of a new property@@properties.add.name.aria"
             [attr.aria-invalid]="nameTaken() ? 'true' : null"
             (input)="nameTaken.set(false)"
           />
@@ -215,6 +243,7 @@
         <hx-select
           size="small"
           ariaLabel="Type of the new property"
+          i18n-ariaLabel="Label of the type select of a new property@@properties.add.type.aria"
           [options]="types"
           optionLabel="label"
           optionValue="type"
@@ -229,9 +258,18 @@
           size="small"
           (click)="adding.set(false)"
         >
-          Cancel
+          <ng-container i18n="Button that cancels adding a property@@properties.add.cancel"
+            >Cancel</ng-container
+          >
         </button>
-        <button hx-button type="submit" size="small">Add</button>
+        <button
+          hx-button
+          type="submit"
+          size="small"
+          i18n="Button that adds the new property@@properties.add.submit"
+        >
+          Add
+        </button>
       </form>
     } @else {
       <button
@@ -243,7 +281,16 @@
         size="small"
         (click)="startAdding()"
       >
-        {{ panel() ? "Add property" : "+ Add property" }}
+        @if (panel()) {
+          <ng-container i18n="Button that starts adding a property (sidebar)@@properties.add.label"
+            >Add property</ng-container
+          >
+        } @else {
+          <ng-container
+            i18n="Button that starts adding a property (in the note)@@properties.add.labelInline"
+            >+ Add property</ng-container
+          >
+        }
       </button>
     }
   </section>
@@ -262,8 +309,11 @@
             severity="secondary"
             size="small"
             iconOnly
-            [attr.aria-label]="'Remove ' + chip.text"
+            [attr.aria-label]="removeChipLabel(chip.text)"
             hx-tooltip="Remove"
+            i18n-hx-tooltip="
+              Tooltip of the button that removes a value of a list
+              property@@properties.chip.remove.tooltip"
             (click)="removeChip(p, chip.index)"
           >
             <span aria-hidden="true">✕</span>
@@ -280,8 +330,11 @@
           size="small"
           fluid
           [attr.list]="suggestId(p.key)"
-          [attr.aria-label]="'Add to ' + p.key"
+          [attr.aria-label]="addToLabel(p.key)"
           placeholder="Add…"
+          i18n-placeholder="
+            Placeholder of the field that adds a value to a list
+            property@@properties.chip.add.placeholder"
           (focus)="loadSuggestions()"
           (keydown)="onChipKey($event, p)"
           (change)="addChip(p, $any($event.target))"

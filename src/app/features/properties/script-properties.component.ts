@@ -90,14 +90,28 @@ export class ScriptPropertiesComponent {
     return [
       field(
         "tools",
-        "Tools",
-        "Add a tool…",
+        $localize`:Field of an agent script, the tools it may use@@properties.script.tools.label:Tools`,
+        $localize`:@@properties.script.tools.placeholder:Add a tool…`,
         list(tools, (t) => asText(t)),
       ),
-      field("inputs", "Inputs", "Add an input…", names),
-      field("triggers", "Triggers", "Add a watched folder…", list(triggers, triggerLabel)),
+      field(
+        "inputs",
+        $localize`:Field of an agent script, the inputs it asks for@@properties.script.inputs.label:Inputs`,
+        $localize`:@@properties.script.inputs.placeholder:Add an input…`,
+        names,
+      ),
+      field(
+        "triggers",
+        $localize`:Field of an agent script, what starts it@@properties.script.triggers.label:Triggers`,
+        $localize`:@@properties.script.triggers.placeholder:Add a watched folder…`,
+        list(triggers, triggerLabel),
+      ),
     ];
   });
+
+  protected removeLabel(item: string, key: string): string {
+    return $localize`:Label of the button that removes an entry of a script list@@properties.script.item.remove.aria:Remove ${item}:item: from ${key}:key:`;
+  }
 
   /** The validation problems of a key as the error of its field. */
   protected message(key: string): string | null {

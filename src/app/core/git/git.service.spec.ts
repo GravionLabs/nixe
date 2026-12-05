@@ -15,6 +15,7 @@ import { backend } from "../file/backend";
 import { IndexService } from "../index/index.service";
 import { SettingsService } from "../settings/settings.service";
 import { WorkspaceService } from "../workspace/workspace.service";
+import type { CommandError, CommandErrorCode } from "../i18n/command-error";
 import { GitService, describeSync, explainSyncError } from "./git.service";
 
 const status: GitStatus = {
@@ -24,6 +25,15 @@ const status: GitStatus = {
   behind: 0,
   hasRemote: true,
 };
+
+/** A rejection of a command with a code, as the Rust core sends it (#333). */
+function cmdError(
+  code: CommandErrorCode,
+  params: Record<string, string> = {},
+  detail = code,
+): CommandError {
+  return { code, params, detail };
+}
 
 describe("GitService", () => {
   const vaultRoot = signal<string | null>("/vault");
@@ -326,14 +336,14 @@ describe("GitService", () => {
     });
 
     it("shows a failure and reads the status again", async () => {
-      vi.spyOn(backend, "gitVaultSync").mockRejectedValue("sync stopped: conflict");
+      vi.spyOn(backend, "gitVaultSync").mockRejectedValue(cmdError("conflict"));
       const calls = vi.mocked(backend.gitVaultStatus).mock.calls.length;
       await git.sync();
       expect(git.syncState()).toEqual({
         phase: "error",
         message:
           "Sync failed: Some notes were changed in two places and could not be joined. Nothing is lost; try again.",
-        detail: "sync stopped: conflict",
+        detail: "conflict",
       });
       expect(vi.mocked(backend.gitVaultStatus).mock.calls.length).toBeGreaterThan(calls);
     });
@@ -342,7 +352,7 @@ describe("GitService", () => {
       vi.spyOn(backend, "gitTokenSet").mockResolvedValue();
       const sync = vi
         .spyOn(backend, "gitVaultSync")
-        .mockRejectedValueOnce("auth-required:github.com")
+        .mockRejectedValueOnce(cmdError("auth-required", { host: "github.com" }))
         .mockResolvedValue({ committed: false, pulled: true, pushed: false, conflicts: [] });
       const run = git.sync();
       await vi.waitFor(() => expect(git.tokenPrompt()).not.toBeNull());
@@ -353,7 +363,9 @@ describe("GitService", () => {
     });
 
     it("explains a cancelled token prompt", async () => {
-      vi.spyOn(backend, "gitVaultSync").mockRejectedValue("auth-failed:github.com");
+      vi.spyOn(backend, "gitVaultSync").mockRejectedValue(
+        cmdError("auth-failed", { host: "github.com" }),
+      );
       const run = git.sync();
       await vi.waitFor(() => expect(git.tokenPrompt()).not.toBeNull());
       git.cancelTokenPrompt();
@@ -391,13 +403,13 @@ describe("GitService", () => {
     });
 
     it("shows an error once and not again on the next interval", async () => {
-      vi.spyOn(backend, "gitVaultSync").mockRejectedValue("network down");
+      vi.spyOn(backend, "gitVaultSync").mockRejectedValue(cmdError("network"));
       await git.sync({ auto: true });
       expect(git.syncState()).toEqual({
         phase: "error",
         message:
           "Sync failed: The server could not be reached. Check your connection and try again.",
-        detail: "network down",
+        detail: "network",
       });
       git.syncState.set({ phase: "idle", message: "" });
       await git.sync({ auto: true });
@@ -419,7 +431,9 @@ describe("GitService", () => {
     });
 
     it("never asks for a token", async () => {
-      vi.spyOn(backend, "gitVaultSync").mockRejectedValue("auth-required:github.com");
+      vi.spyOn(backend, "gitVaultSync").mockRejectedValue(
+        cmdError("auth-required", { host: "github.com" }),
+      );
       await git.sync({ auto: true });
       expect(git.tokenPrompt()).toBeNull();
       expect(git.syncState().message).toContain("access token");
@@ -461,9 +475,8 @@ describe("GitService", () => {
     });
 
     it("rethrows other errors without asking", async () => {
-      await expect(git.runRemote(() => Promise.reject("network down"))).rejects.toBe(
-        "network down",
-      );
+      const network = cmdError("network");
+      await expect(git.runRemote(() => Promise.reject(network))).rejects.toBe(network);
       expect(git.tokenPrompt()).toBeNull();
     });
 
@@ -471,7 +484,7 @@ describe("GitService", () => {
       vi.spyOn(backend, "gitTokenSet").mockResolvedValue();
       const op = vi
         .fn()
-        .mockRejectedValueOnce("auth-required:github.com")
+        .mockRejectedValueOnce(cmdError("auth-required", { host: "github.com" }))
         .mockResolvedValue("done");
       const run = git.runRemote(op);
       await vi.waitFor(() =>
@@ -487,8 +500,8 @@ describe("GitService", () => {
       vi.spyOn(backend, "gitTokenSet").mockResolvedValue();
       const op = vi
         .fn()
-        .mockRejectedValueOnce("auth-failed:github.com")
-        .mockRejectedValueOnce("auth-failed:github.com")
+        .mockRejectedValueOnce(cmdError("auth-failed", { host: "github.com" }))
+        .mockRejectedValueOnce(cmdError("auth-failed", { host: "github.com" }))
         .mockResolvedValue("done");
       const run = git.runRemote(op);
       await vi.waitFor(() =>
@@ -504,10 +517,11 @@ describe("GitService", () => {
     });
 
     it("fails with the original error when the prompt is cancelled", async () => {
-      const run = git.runRemote(() => Promise.reject("auth-required:github.com"));
+      const refused = cmdError("auth-required", { host: "github.com" });
+      const run = git.runRemote(() => Promise.reject(refused));
       await vi.waitFor(() => expect(git.tokenPrompt()).not.toBeNull());
       git.cancelTokenPrompt();
-      await expect(run).rejects.toBe("auth-required:github.com");
+      await expect(run).rejects.toBe(refused);
       expect(git.tokenPrompt()).toBeNull();
     });
   });
@@ -540,7 +554,7 @@ describe("GitService", () => {
       const login = vi.spyOn(backend, "gitProviderLogin").mockResolvedValue();
       const op = vi
         .fn()
-        .mockRejectedValueOnce("auth-required:ghe.example.com")
+        .mockRejectedValueOnce(cmdError("auth-required", { host: "ghe.example.com" }))
         .mockResolvedValue("done");
       const run = git.runRemote(op);
       await vi.waitFor(() => expect(git.tokenPrompt()?.host).toBe("ghe.example.com"));
@@ -618,7 +632,9 @@ describe("GitService", () => {
 
     it("stores a typed token under the host that asked", async () => {
       const set = vi.spyOn(backend, "gitTokenSet").mockResolvedValue();
-      const run = git.runRemote(() => Promise.reject("auth-required:ghe.example.com"));
+      const run = git.runRemote(() =>
+        Promise.reject(cmdError("auth-required", { host: "ghe.example.com" })),
+      );
       run.catch(() => undefined);
       await vi.waitFor(() => expect(git.tokenPrompt()?.host).toBe("ghe.example.com"));
       await git.saveToken("tok");
@@ -635,13 +651,17 @@ describe("GitService", () => {
 
 describe("explainSyncError", () => {
   it("says what happened and what to do, without Git words", () => {
-    expect(explainSyncError("auth-failed:github.com")).toContain("access token");
-    expect(explainSyncError("could not resolve host")).toContain("could not be reached");
-    expect(explainSyncError("no author: set user.name")).toContain("name and email");
-    expect(explainSyncError("no remote configured")).toContain("Connect");
-    const generic = explainSyncError("fatal: object 3f2a is corrupt");
+    expect(explainSyncError(cmdError("auth-failed", { host: "github.com" }))).toContain(
+      "access token",
+    );
+    expect(explainSyncError(cmdError("network"))).toContain("could not be reached");
+    expect(explainSyncError(cmdError("no-author"))).toContain("name and email");
+    expect(explainSyncError(cmdError("no-remote"))).toContain("Connect");
+    expect(explainSyncError(cmdError("conflict"))).toContain("two places");
+    const generic = explainSyncError(cmdError("unknown", {}, "fatal: object 3f2a is corrupt"));
     expect(generic).not.toContain("fatal");
     expect(generic).toContain("try again");
+    expect(explainSyncError("fatal: a plain string")).toContain("try again");
   });
 });
 

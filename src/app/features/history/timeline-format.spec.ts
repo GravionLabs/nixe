@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { TimelineEntry } from "../../core/git/history.service";
+import { setUiLocale } from "../../core/i18n/ui-locale";
 import {
   dayLabel,
   describeEntry,
@@ -29,7 +30,16 @@ describe("relativeTime", () => {
     expect(relativeTime(secs(NOW - 2 * 3_600_000), NOW)).toBe("2 hours ago");
     expect(relativeTime(secs(NOW - 3_600_000), NOW)).toBe("1 hour ago");
     expect(relativeTime(secs(NOW - 3 * 86_400_000), NOW)).toBe("3 days ago");
+    expect(relativeTime(secs(NOW - 65 * 86_400_000), NOW)).toBe("2 months ago");
+    expect(relativeTime(secs(NOW - 400 * 86_400_000), NOW)).toBe("1 year ago");
   });
+
+  it("follows the language of the UI", () => {
+    setUiLocale("de");
+    expect(relativeTime(secs(NOW - 65 * 86_400_000), NOW)).toBe("vor 2 Monaten");
+  });
+
+  afterEach(() => setUiLocale("en-US"));
 });
 
 describe("describeEntry", () => {

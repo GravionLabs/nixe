@@ -2,15 +2,36 @@
   [visible]="true"
   (hidden)="closed.emit()"
   ariaLabel="Compare the version on disk with your text"
+  i18n-ariaLabel="Accessible name of the comparison dialog@@editor.compare.aria"
   header="Compare"
+  i18n-header="
+    Title of the dialog that compares the version on disk with the text of the
+    editor@@editor.compare.header"
   size="lg"
 >
   <p class="legend">
-    <span class="del">− Version on disk</span>
-    <span class="add">+ Your text in the editor</span>
+    <span
+      class="del"
+      i18n="
+        Legend of the comparison: the lines removed, the version on disk@@editor.compare.legendDisk"
+      >− Version on disk</span
+    >
+    <span
+      class="add"
+      i18n="
+        Legend of the comparison: the lines added, the text of the editor@@editor.compare.legendMine"
+      >+ Your text in the editor</span
+    >
     <span class="stat">+{{ stat().added }} −{{ stat().removed }}</span>
   </p>
-  <div class="diff" role="region" aria-label="Difference" tabindex="0">
+  <div
+    class="diff"
+    role="region"
+    aria-label="Difference"
+    i18n-aria-label="
+      Accessible name of the region that shows the differences@@editor.compare.diffAria"
+    tabindex="0"
+  >
     @for (row of rows(); track $index) {
       <div class="row" [class]="row.kind">
         <span class="sign">{{ row.kind === "add" ? "+" : row.kind === "del" ? "−" : " " }}</span>
@@ -25,21 +46,51 @@
         </span>
       </div>
     } @empty {
-      <p class="status">No difference</p>
+      <p class="status" i18n="Shown when the two texts are equal@@editor.compare.noDifference">
+        No difference
+      </p>
     }
   </div>
   <dl class="choices">
-    <dt>Reload</dt>
-    <dd>Discards your unsaved edits and shows the version on disk.</dd>
-    <dt>Keep mine</dt>
-    <dd>Replaces the version on disk with your next save.</dd>
+    <dt i18n="Name of the button Reload in the explanation@@editor.compare.reloadTerm">Reload</dt>
+    <dd i18n="Explains the button Reload@@editor.compare.reloadHelp">
+      Discards your unsaved edits and shows the version on disk.
+    </dd>
+    <dt i18n="Name of the button Keep mine in the explanation@@editor.compare.keepTerm">
+      Keep mine
+    </dt>
+    <dd i18n="Explains the button Keep mine@@editor.compare.keepHelp">
+      Replaces the version on disk with your next save.
+    </dd>
   </dl>
 
   <div hxDialogFooter>
-    <button hx-button type="button" variant="text" (click)="closed.emit()">Cancel</button>
-    <button hx-button type="button" variant="outlined" severity="danger" (click)="reload.emit()">
+    <button
+      hx-button
+      type="button"
+      variant="text"
+      i18n="Button: close the comparison without choosing@@editor.compare.cancel"
+      (click)="closed.emit()"
+    >
+      Cancel
+    </button>
+    <button
+      hx-button
+      type="button"
+      variant="outlined"
+      severity="danger"
+      i18n="Button: discard the unsaved edits and load the note from disk@@editor.compare.reload"
+      (click)="reload.emit()"
+    >
       Reload
     </button>
-    <button hx-button type="button" (click)="keep.emit()">Keep mine</button>
+    <button
+      hx-button
+      type="button"
+      i18n="Button: keep the text of the editor@@editor.compare.keep"
+      (click)="keep.emit()"
+    >
+      Keep mine
+    </button>
   </div>
 </hx-dialog>

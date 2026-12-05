@@ -44,6 +44,7 @@ import type { TreeNode } from "../../core/workspace/workspace.service";
 import { ShortcutService } from "../../core/commands/shortcut.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** How long the row of a revealed note flashes. */
 export const FLASH_MS = 2000;
@@ -118,17 +119,22 @@ export class SidebarComponent {
     const node = this.menu()?.node ?? null;
     return [
       {
-        label: "New note",
+        label: $localize`:@@sidebar.menu.newNote:New note`,
         badge: this.shortcuts.display("new-note"),
         command: () => void this.newNote(node),
       },
       {
-        label: "New folder",
+        label: $localize`:@@sidebar.menu.newFolder:New folder`,
         badge: this.shortcuts.display("new-folder"),
         command: () => void this.newFolder(node),
       },
       ...(!node || node.dirPath
-        ? [{ label: "New base", command: () => void this.newBase(node) }]
+        ? [
+            {
+              label: $localize`:@@sidebar.menu.newBase:New base`,
+              command: () => void this.newBase(node),
+            },
+          ]
         : []),
       ...(node?.dirPath ? this.linkItems(node.dirPath) : []),
       ...(node?.filePath
@@ -137,9 +143,12 @@ export class SidebarComponent {
       ...(node?.dirPath ? this.roleItems(node) : []),
       ...(node && this.isExtraRoot(node)
         ? [
-            { label: "Rename root", command: () => this.beginRenameRoot(node.dirPath) },
             {
-              label: "Remove folder from workspace",
+              label: $localize`:@@sidebar.menu.renameRoot:Rename root`,
+              command: () => this.beginRenameRoot(node.dirPath),
+            },
+            {
+              label: $localize`:@@sidebar.menu.removeFolder:Remove folder from workspace`,
               command: () =>
                 void this.attempt(() => this.workspaces.removeFolder(node.dirPath ?? "")),
             },
@@ -148,20 +157,26 @@ export class SidebarComponent {
       ...(!node || this.isExtraRoot(node)
         ? [
             {
-              label: "Add folder to workspace…",
+              label: $localize`:@@sidebar.menu.addFolder:Add folder to workspace…`,
               command: () => void this.attempt(() => this.workspaces.addFolderWithDialog()),
             },
           ]
         : []),
       ...(node
         ? [
-            { label: "Rename", command: () => this.beginRename(node) },
-            { label: "Delete", command: () => void this.trashSelection(node) },
+            {
+              label: $localize`:@@sidebar.menu.rename:Rename`,
+              command: () => this.beginRename(node),
+            },
+            {
+              label: $localize`:@@sidebar.menu.delete:Delete`,
+              command: () => void this.trashSelection(node),
+            },
           ]
         : []),
       { label: this.revealLabel, command: () => void this.reveal(node) },
       {
-        label: `${this.settings.treeShowAll() ? "✓ " : ""}Show all files`,
+        label: `${this.settings.treeShowAll() ? "✓ " : ""}${$localize`:@@sidebar.menu.showAll:Show all files`}`,
         command: () => void this.attempt(() => this.workspace.toggleShowAll()),
       },
     ];
@@ -196,10 +211,10 @@ export class SidebarComponent {
   });
   protected readonly basename = basename;
   protected readonly revealLabel = /Mac/u.test(navigator.userAgent)
-    ? "Reveal in Finder"
+    ? $localize`:@@sidebar.menu.revealFinder:Reveal in Finder`
     : /Win/u.test(navigator.userAgent)
-      ? "Show in Explorer"
-      : "Show in file manager";
+      ? $localize`:@@sidebar.menu.revealExplorer:Show in Explorer`
+      : $localize`:@@sidebar.menu.revealFiles:Show in file manager`;
 
   constructor() {
     // Reveal the active note: once the expanded folders are rendered, scroll its row into view.
@@ -280,7 +295,11 @@ export class SidebarComponent {
   }
 
   protected gitTitle(letter: string): string {
-    return letter === "M" ? "Modified" : letter === "A" ? "Added" : "Untracked";
+    return letter === "M"
+      ? $localize`:@@sidebar.git.modified:Modified`
+      : letter === "A"
+        ? $localize`:@@sidebar.git.added:Added`
+        : $localize`:@@sidebar.git.untracked:Untracked`;
   }
 
   /** A folder shows as open while a filter shows its matches. */
@@ -332,7 +351,7 @@ export class SidebarComponent {
         await this.workspace.toggle(node);
       }
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 
@@ -344,7 +363,7 @@ export class SidebarComponent {
     try {
       await this.tabs.openPinned(node.filePath);
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 
@@ -532,7 +551,7 @@ export class SidebarComponent {
     try {
       await action();
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 
@@ -630,7 +649,12 @@ export class SidebarComponent {
   private linkItems(dir: string): HxMenuItem[] {
     return this.newLink.folderOf(dir) === null
       ? []
-      : [{ label: "New link here", command: () => this.newLink.openFolder(dir) }];
+      : [
+          {
+            label: $localize`:@@sidebar.menu.newLink:New link here`,
+            command: () => this.newLink.openFolder(dir),
+          },
+        ];
   }
 
   /** The context menu entries for the folder role of `node`. */
@@ -638,11 +662,14 @@ export class SidebarComponent {
     const dir = node.dirPath as string;
     const role = this.folderRoles.roleOf(dir);
     return [
-      { label: "Set folder role…", command: () => this.folderRoles.openDialog(dir) },
+      {
+        label: $localize`:@@sidebar.menu.setRole:Set folder role…`,
+        command: () => this.folderRoles.openDialog(dir),
+      },
       ...(role
         ? [
             {
-              label: "Remove folder role",
+              label: $localize`:@@sidebar.menu.removeRole:Remove folder role`,
               command: () => {
                 const rel = this.folderRoles.relative(dir);
                 if (rel !== null) void this.attempt(() => this.folderRoles.remove(rel));
@@ -671,8 +698,8 @@ export class SidebarComponent {
             (b as { path?: string }).path === rel &&
             !(b as { subpath?: string }).subpath,
         )
-      ? "Remove bookmark"
-      : "Bookmark";
+      ? $localize`:@@sidebar.menu.removeBookmark:Remove bookmark`
+      : $localize`:@@sidebar.menu.bookmark:Bookmark`;
   }
 
   protected bookmark(node: TreeNode): void {

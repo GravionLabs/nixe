@@ -16,6 +16,7 @@ import { DocumentService } from "../../core/file/document.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { SwitcherService } from "../../core/switcher/switcher.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { setUiLocale } from "../../core/i18n/ui-locale";
 import { StartComponent } from "./start.component";
 
 interface Options {
@@ -67,7 +68,18 @@ describe("StartComponent", () => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
 
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    setUiLocale("en-US");
+  });
+
+  it("shows today in the language of the UI", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 5, 12));
+    expect(render({}).fixture.componentInstance["today"]).toBe("Saturday 5 December");
+    setUiLocale("de");
+    expect(render({}).fixture.componentInstance["today"]).toBe("Samstag, 5. Dezember");
+  });
 
   it("without a vault offers open folder, clone vault, open file and the recent vaults", () => {
     const { buttons, el } = render({ vaults: ["/home/me/notes", "/home/me/work"] });

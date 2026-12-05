@@ -17,6 +17,7 @@ import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import type { Crumb } from "./breadcrumb";
 import { breadcrumb } from "./breadcrumb";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /**
  * The slim bar of the open note: back and forward, the title, the view mode and properties controls, outline, backlinks and
@@ -52,23 +53,28 @@ export class ToolbarComponent {
   }[] = [
     {
       id: "live",
-      label: "Live preview",
+      label: $localize`:@@toolbar.mode.live:Live preview`,
       shortcut: "toggle-editor",
       icon: "M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1zM14 7l3 3",
     },
     {
       id: "source",
-      label: "Source",
+      label: $localize`:@@toolbar.mode.source:Source`,
       shortcut: "toggle-editor",
       icon: "M8 7l-5 5 5 5M16 7l5 5-5 5",
     },
     {
       id: "reading",
-      label: "Reading",
+      label: $localize`:@@toolbar.mode.reading:Reading`,
       shortcut: "toggle-reading",
       icon: "M12 6.5C10 5 7 4.5 3 5v13c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V5c-4-.5-7 0-9 1.5zM12 6.5v13",
     },
   ];
+
+  /** The accessible name of a pinned script button. */
+  protected scriptLabel(name: string): string {
+    return $localize`:Accessible name of a pinned script button in the toolbar@@toolbar.script.label:Script: ${name}:name:`;
+  }
 
   /** No note, or an external change that holds the editor open, leaves the mode as it is. */
   protected modeDisabled(): boolean {
@@ -106,7 +112,7 @@ export class ToolbarComponent {
       // The folder itself is expanded too: the path below it leads through it.
       await this.workspace.reveal(`${dir}/.`);
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 
@@ -125,7 +131,7 @@ export class ToolbarComponent {
     try {
       await this.ops.rename(path, input.value);
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 

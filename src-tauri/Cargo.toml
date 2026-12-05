@@ -42,6 +42,10 @@ dom_smoothie = "0.19.0"
 # Links (#499): the reader text as Markdown for the `## Archive` section of a link note.
 htmd = "0.5.6"
 log = "0.4"
+# Links (#930): reads the ZIP of an Omnivore export; nothing is extracted to disk.
+zip = { version = "9", default-features = false, features = ["deflate"] }
+# Language of the native menu and the tray (#332): the system language, as the frontend reads it.
+sys-locale = "0.3"
 
 [dev-dependencies]
 tempfile = "3"

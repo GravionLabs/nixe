@@ -1,14 +1,22 @@
 import type { PropertyType } from "./properties";
 
-/** Types a new property can start with (`link` is text that happens to hold a wikilink). */
-export const NEW_PROPERTY_TYPES: readonly { type: PropertyType; label: string }[] = [
-  { type: "text", label: "Text" },
-  { type: "number", label: "Number" },
-  { type: "checkbox", label: "Checkbox" },
-  { type: "date", label: "Date" },
-  { type: "list", label: "List" },
-  { type: "tags", label: "Tags" },
-];
+/**
+ * Types a new property can start with (`link` is text that happens to hold a wikilink). A function,
+ * not a constant: `$localize` must run after the translation is loaded.
+ */
+export function newPropertyTypes(): readonly { type: PropertyType; label: string }[] {
+  return [
+    { type: "text", label: $localize`:Type of a new property@@properties.type.text:Text` },
+    { type: "number", label: $localize`:Type of a new property@@properties.type.number:Number` },
+    {
+      type: "checkbox",
+      label: $localize`:Type of a new property@@properties.type.checkbox:Checkbox`,
+    },
+    { type: "date", label: $localize`:Type of a new property@@properties.type.date:Date` },
+    { type: "list", label: $localize`:Type of a new property@@properties.type.list:List` },
+    { type: "tags", label: $localize`:Type of a new property@@properties.type.tags:Tags` },
+  ];
+}
 
 const SUMMARY_PROPS = 2;
 const SUMMARY_VALUE = 24;
@@ -27,7 +35,8 @@ function summaryValue(value: unknown): string {
 /** The one line of a folded panel: `Properties · 6 · tags: rust, idea · status: draft`. */
 export function propertiesSummary(props: readonly { key: string; value: unknown }[]): string {
   const first = props.slice(0, SUMMARY_PROPS).map((p) => `${p.key}: ${summaryValue(p.value)}`);
-  return ["Properties", String(props.length), ...first].join(" · ");
+  const title = $localize`:Start of the one line of a folded properties panel@@properties.summary.title:Properties`;
+  return [title, String(props.length), ...first].join(" · ");
 }
 
 /** The first value of a new property; `today` is `YYYY-MM-DD`. */

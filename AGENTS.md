@@ -21,6 +21,7 @@ Run these before opening a pull request. CI runs the same.
 | Frontend build | `pnpm build` |
 | End-to-end tests (Playwright, demo build; advisory in CI, see `docs/frontend/demo.md`) | `pnpm e2e` |
 | Screenshots of the docs and the site (`pnpm screenshots [name...]`; run when a view changes) | `pnpm screenshots` |
+| Translations: every text has a German one, `messages.json` is current. A new text: mark it, `pnpm i18n:extract`, add its id to `src/locale/messages.de.json` (`docs/frontend/i18n.md`) | `pnpm i18n:check` |
 | Rust format | `cargo fmt --manifest-path src-tauri/Cargo.toml --check` |
 | Rust tests | `cargo test --manifest-path src-tauri/Cargo.toml` |
 | Rust tests leave no temp directories | `pnpm check:temp-dirs` |

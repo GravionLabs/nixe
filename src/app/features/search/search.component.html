@@ -1,5 +1,5 @@
 <header>
-  <span>Search</span>
+  <span i18n="Heading of the search panel@@search.title">Search</span>
   <span class="actions">
     <button
       hx-button
@@ -13,7 +13,9 @@
       [attr.aria-pressed]="replace.enabled()"
       (click)="replace.toggle()"
       title="Replace in the vault"
+      i18n-title="Tooltip of the button that shows the replace form@@search.replace.toggle"
       aria-label="Replace in the vault"
+      i18n-aria-label="Label of the button that shows the replace form@@search.replace.toggle.aria"
     >
       ⇄
     </button>
@@ -29,7 +31,10 @@
       [attr.aria-pressed]="helpOpen()"
       (click)="helpOpen.set(!helpOpen())"
       title="Search operators"
+      i18n-title="Tooltip of the button that shows the search operators@@search.operators.toggle"
       aria-label="Search operators"
+      i18n-aria-label="
+        Label of the button that shows the search operators@@search.operators.toggle.aria"
     >
       ?
     </button>
@@ -44,7 +49,9 @@
       [disabled]="!search.query().trim()"
       (click)="bookmarkSearch()"
       title="Bookmark this search"
+      i18n-title="Tooltip of the button that bookmarks the search@@search.bookmark"
       aria-label="Bookmark this search"
+      i18n-aria-label="Label of the button that bookmarks the search@@search.bookmark.aria"
     >
       ☆
     </button>
@@ -58,13 +65,20 @@
   #input
   type="search"
   placeholder='Search… tag:#name path:folder/ "phrase"'
+  i18n-placeholder="
+    Placeholder of the search field; keep the operators tag: and path:@@search.input.placeholder"
   aria-label="Search the vault"
+  i18n-aria-label="Label of the search field@@search.input.aria"
   [value]="search.query()"
   (input)="onInput($event)"
 />
 
 @if (helpOpen()) {
-  <hx-list class="operators" aria-label="Operators">
+  <hx-list
+    class="operators"
+    aria-label="Operators"
+    i18n-aria-label="Label of the list of search operators@@search.operators.list.aria"
+  >
     @for (op of operators(); track op.insert) {
       <button hx-list-row type="button" class="operator" (click)="insertOperator(op.insert)">
         <code>{{ op.insert }}</code> <span class="hx-list-row-label">{{ op.text }}</span>
@@ -81,7 +95,9 @@
       class="replacement"
       type="text"
       placeholder="Replace with…"
+      i18n-placeholder="Placeholder of the replacement field@@search.replace.placeholder"
       aria-label="Replace with"
+      i18n-aria-label="Label of the replacement field@@search.replace.input.aria"
       [value]="replace.replacement()"
       (input)="onReplacement($event)"
     />
@@ -92,8 +108,9 @@
           type="checkbox"
           [checked]="replace.regex()"
           (change)="replace.regex.set(!replace.regex())"
-        />
-        Regex</label
+        /><ng-container i18n="Option: the find text is a regular expression@@search.replace.regex">
+          Regex</ng-container
+        ></label
       >
       <label
         ><input
@@ -101,8 +118,9 @@
           type="checkbox"
           [checked]="replace.caseSensitive()"
           (change)="replace.caseSensitive.set(!replace.caseSensitive())"
-        />
-        Match case</label
+        /><ng-container i18n="Option: match upper and lower case@@search.replace.matchCase">
+          Match case</ng-container
+        ></label
       >
       <label
         ><input
@@ -110,8 +128,9 @@
           type="checkbox"
           [checked]="replace.wholeWord()"
           (change)="replace.wholeWord.set(!replace.wholeWord())"
-        />
-        Whole word</label
+        /><ng-container i18n="Option: match whole words only@@search.replace.wholeWord">
+          Whole word</ng-container
+        ></label
       >
     </div>
     <button
@@ -122,16 +141,26 @@
       [disabled]="replace.busy() || replace.totals().notes === 0"
       (click)="applyReplace()"
     >
-      Replace {{ replace.totals().replacements }} in {{ replace.totals().notes }}
-      {{ replace.totals().notes === 1 ? "note" : "notes" }}
+      <ng-container
+        i18n="
+          Button that replaces in the vault; first number is the matches, then the
+          notes@@search.replace.apply"
+        >{replace.totals().notes, plural,
+          =1 {Replace {{ replace.totals().replacements }} in {{ replace.totals().notes }} note}
+          other {Replace {{ replace.totals().replacements }} in {{ replace.totals().notes }} notes}
+        }</ng-container
+      >
     </button>
   </div>
   @if (replace.error(); as message) {
     <p class="status" role="alert">{{ message }}</p>
   } @else if (search.query().trim() && replace.notes().length === 0) {
-    <p class="status">No matches</p>
+    <p class="status" i18n="Nothing to replace@@search.replace.noMatches">No matches</p>
   }
-  <ul aria-label="Replacements">
+  <ul
+    aria-label="Replacements"
+    i18n-aria-label="Label of the list of replacements@@search.replace.list.aria"
+  >
     @for (note of replace.notes(); track note.path) {
       <li class="diff-note" [class.excluded]="replace.isNoteExcluded(note.path)">
         <label class="note-row">
@@ -140,7 +169,9 @@
             type="checkbox"
             [checked]="!replace.isNoteExcluded(note.path)"
             (change)="replace.toggleNote(note.path)"
-            [attr.aria-label]="'Replace in ' + note.path"
+            aria-label="Replace in {{ note.path }}"
+            i18n-aria-label="
+              Label of the checkbox of one note in the replace list@@search.replace.note.aria"
           />
           <span class="name">{{ note.path }}</span>
           <span class="path">{{ note.count }}</span>
@@ -153,7 +184,9 @@
               [checked]="!replace.isMatchExcluded(note.path, r.index)"
               [disabled]="replace.isNoteExcluded(note.path)"
               (change)="replace.toggleMatch(note.path, r.index)"
-              [attr.aria-label]="'Replace line ' + r.line"
+              aria-label="Replace line {{ r.line }}"
+              i18n-aria-label="
+                Label of the checkbox of one match in the replace list@@search.replace.line.aria"
             />
             <span class="lines">
               <span class="line">{{ r.line }}</span>
@@ -163,7 +196,12 @@
           </div>
         }
         @if (note.count > note.replacements.length) {
-          <p class="status">… and {{ note.count - note.replacements.length }} more in this note</p>
+          <p
+            class="status"
+            i18n="Shows how many more matches the note has than are listed@@search.replace.more"
+          >
+            … and {{ note.count - note.replacements.length }} more in this note
+          </p>
         }
       </li>
     }
@@ -171,14 +209,20 @@
 } @else {
   @switch (search.state()) {
     @case ("loading") {
-      <p class="status" role="status">Indexing the vault…</p>
+      <p class="status" role="status" i18n="Shown while the index is built@@search.state.loading">
+        Indexing the vault…
+      </p>
     }
     @case ("error") {
-      <p class="status" role="alert">The vault index is not available.</p>
+      <p class="status" role="alert" i18n="Shown when the index failed@@search.state.error">
+        The vault index is not available.
+      </p>
     }
     @case ("ready") {
       @if (search.hits().length === 0) {
-        <p class="status">No results</p>
+        <p class="status" i18n="Shown when the search finds nothing@@search.noResults">
+          No results
+        </p>
       } @else {
         <div class="summary">
           <span class="count" role="status">{{ countLabel() }}</span>
@@ -186,6 +230,7 @@
             class="sort"
             size="small"
             ariaLabel="Sort results"
+            i18n-ariaLabel="Label of the sort select@@search.sort.aria"
             [options]="sortOptions"
             [value]="sort()"
             (valueChange)="setSort($any($event))"
@@ -199,13 +244,16 @@
             type="button"
             class="collapse-all"
             (click)="toggleAll()"
-            [attr.aria-label]="allCollapsed() ? 'Expand all' : 'Collapse all'"
-            [title]="allCollapsed() ? 'Expand all' : 'Collapse all'"
+            [attr.aria-label]="toggleLabel(allCollapsed())"
+            [title]="toggleLabel(allCollapsed())"
           >
             {{ allCollapsed() ? "⊞" : "⊟" }}
           </button>
         </div>
-        <hx-list aria-label="Results">
+        <hx-list
+          aria-label="Results"
+          i18n-aria-label="Label of the list of results@@search.results.aria"
+        >
           @for (hit of sorted(); track hitKey(hit)) {
             <div class="hit">
               <button
@@ -232,9 +280,7 @@
                   class="fold"
                   (click)="toggleNote(hitKey(hit))"
                   [attr.aria-expanded]="!collapsed().has(hitKey(hit))"
-                  [attr.aria-label]="
-                    (collapsed().has(hitKey(hit)) ? 'Expand ' : 'Collapse ') + hit.path
-                  "
+                  [attr.aria-label]="toggleLabel(collapsed().has(hitKey(hit)), hit.path)"
                 >
                   {{ collapsed().has(hitKey(hit)) ? "▸" : "▾" }} {{ hit.snippets.length }}
                 </button>

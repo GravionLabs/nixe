@@ -1,7 +1,7 @@
 @if (view() === "source") {
-  <div class="diff" aria-label="Difference">
+  <div class="diff" i18n-aria-label="@@diff.label" aria-label="Difference">
     @if (before() === null || after() === null) {
-      <p class="status">
+      <p class="status" i18n="@@diff.missing">
         {{ before() === null ? beforeLabel() : afterLabel() }}: the note does not exist
       </p>
     }
@@ -19,17 +19,17 @@
         </span>
       </div>
     } @empty {
-      <p class="status">No difference</p>
+      <p class="status" i18n="@@diff.none">No difference</p>
     }
   </div>
 } @else {
-  <div class="rendered" aria-label="Rendered versions">
+  <div class="rendered" i18n-aria-label="@@diff.rendered" aria-label="Rendered versions">
     <section>
       <h3>{{ beforeLabel() }}</h3>
       @if (rendered().old !== null) {
         <div class="md" [innerHTML]="rendered().old"></div>
       } @else {
-        <p class="status">The note does not exist in this version</p>
+        <p class="status" i18n="@@diff.missingVersion">The note does not exist in this version</p>
       }
     </section>
     <section>
@@ -37,7 +37,7 @@
       @if (rendered().new !== null) {
         <div class="md" [innerHTML]="rendered().new"></div>
       } @else {
-        <p class="status">The note does not exist in this version</p>
+        <p class="status" i18n="@@diff.missingVersion">The note does not exist in this version</p>
       }
     </section>
   </div>

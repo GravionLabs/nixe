@@ -14,15 +14,15 @@
       (blur)="shortcuts.cancel()"
       #recorder
     >
-      Press the new shortcut…
+      <ng-container i18n="@@settings.shortcut.press">Press the new shortcut…</ng-container>
     </button>
-    <span class="hint">Esc cancels</span>
+    <span class="hint" i18n="@@settings.shortcut.escCancels">Esc cancels</span>
   } @else if (pending && pending.id === setting.commandId) {
     <span class="key" [id]="'setting-' + setting.id">{{
       shortcuts.formatBinding(pending.binding)
     }}</span>
     @if (pending.conflicts.length) {
-      <span class="conflict" role="alert"
+      <span class="conflict" role="alert" i18n="@@settings.shortcut.conflict"
         >Also used by {{ pending.conflicts.join(", ") }}; saving removes it there.</span
       >
     }
@@ -34,6 +34,7 @@
         severity="secondary"
         size="small"
         (click)="shortcuts.savePending()"
+        i18n="@@settings.shortcut.save"
       >
         Save
       </button>
@@ -44,6 +45,7 @@
         severity="secondary"
         size="small"
         (click)="shortcuts.cancel()"
+        i18n="@@settings.shortcut.cancel"
       >
         Cancel
       </button>
@@ -57,10 +59,14 @@
       size="small"
       class="key"
       [id]="'setting-' + setting.id"
-      [attr.aria-label]="setting.label + ': ' + (shortcuts.display(setting.commandId) || 'Not set')"
+      [attr.aria-label]="keyLabel(setting.label, shortcuts.display(setting.commandId))"
       (click)="shortcuts.startRecording(setting.commandId)"
     >
-      {{ shortcuts.display(setting.commandId) || "Not set" }}
+      @if (shortcuts.display(setting.commandId); as key) {
+        {{ key }}
+      } @else {
+        <ng-container i18n="@@settings.shortcut.notSet">Not set</ng-container>
+      }
     </button>
     <span class="actions">
       @if (shortcuts.display(setting.commandId)) {
@@ -71,6 +77,7 @@
           severity="secondary"
           size="small"
           (click)="shortcuts.assign(command, '')"
+          i18n="@@settings.shortcut.remove"
         >
           Remove
         </button>
@@ -83,6 +90,7 @@
           severity="secondary"
           size="small"
           (click)="shortcuts.reset(command)"
+          i18n="@@settings.shortcut.reset"
         >
           Reset
         </button>

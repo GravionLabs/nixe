@@ -10,6 +10,7 @@ import {
   markdownLink,
   wikilinkQueryAt,
 } from "./capture-core";
+import { commandErrorMessage } from "../i18n/command-error";
 
 /** How long the window stays open to show a notice of the link save. */
 export const NOTICE_MS = 1500;
@@ -109,7 +110,7 @@ export class CaptureService {
     try {
       await backend.captureSave(text);
     } catch (err) {
-      this.error.set(String(err));
+      this.error.set(commandErrorMessage(err));
       this.busy.set(false);
       return false;
     }
@@ -128,16 +129,16 @@ export class CaptureService {
     try {
       const saved = await backend.captureSaveLink(text.trim());
       const notice = !saved.created
-        ? `already saved: ${saved.path}`
+        ? $localize`:@@capture.notice.duplicate:already saved: ${saved.path}:path:`
         : saved.warning
-          ? `saved with the URL as title: ${saved.warning}`
+          ? $localize`:@@capture.notice.urlTitle:saved with the URL as title: ${saved.warning}:warning:`
           : null;
       if (notice) {
         this.notice.set(notice);
         await new Promise((resolve) => setTimeout(resolve, NOTICE_MS));
       }
     } catch (err) {
-      this.error.set(String(err));
+      this.error.set(commandErrorMessage(err));
       this.busy.set(false);
       return false;
     }

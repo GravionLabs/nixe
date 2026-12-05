@@ -69,6 +69,15 @@ header {
   color: var(--h-text-muted-color);
 }
 
+.hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--h-space-2);
+  margin: var(--h-space-2) var(--h-space-3);
+  color: var(--h-text-muted-color);
+}
+
 .error {
   color: light-dark(var(--h-red-700), var(--h-red-300));
   white-space: pre-wrap;

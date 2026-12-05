@@ -19,6 +19,7 @@ import {
   HxSelectButton,
   HxTableBody,
   HxToggleButton,
+  HxTooltip,
 } from "@gravionlabs/helix-ui";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
@@ -54,6 +55,7 @@ import { BaseSourceComponent } from "./base-source.component";
 import { cellEditor, cellOfValue, type CellEditor } from "./cell-edit";
 import { cellText } from "./cell-text";
 import { coverImage } from "./cover-image";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** The column whose cells open the file of the row. */
 const FILE_NAME = "file.name";
@@ -160,6 +162,7 @@ export const BASE_BLOCK = new InjectionToken<BaseBlock>("BASE_BLOCK");
     HxCheckbox,
     HxMessage,
     HxToggleButton,
+    HxTooltip,
   ],
   templateUrl: "./base.component.html",
   styleUrl: "./base.component.css",
@@ -222,6 +225,16 @@ export class BaseComponent {
       sortable: true,
     })),
   );
+  /**
+   * The shown view lists only the file name, so it has no `order` of its own: the hint says how to
+   * extend the base. Not in a note, and not while the YAML is edited.
+   */
+  protected readonly showHint = computed(() => {
+    const columns = this.result()?.columns ?? [];
+    return (
+      !this.block && !this.editingSource() && columns.length === 1 && columns[0]!.id === FILE_NAME
+    );
+  });
   /** The column the tab is sorted by after a click on its header. */
   protected readonly sortField = computed(() => {
     const sort = this.choice().sort;
@@ -341,6 +354,26 @@ export class BaseComponent {
     if (message !== null) this.tabs.notice.set(message);
   }
 
+  /** The `.base` file an embed shows, absolute; null for a tab, a ```base block and a missing file. */
+  protected readonly embeddedPath = computed(() => {
+    const rel = this.embedded();
+    const root = this.workspace.vaultRoot();
+    return rel && root ? joinPath(root, rel) : null;
+  });
+
+  /** The action of an embed: its file opens in its tab in the YAML mode. */
+  protected async editEmbedded(path: string): Promise<void> {
+    try {
+      await this.tabs.editBase(path);
+    } catch (err) {
+      // Opening switches the tab, so this component may be gone: the notice goes to the app.
+      this.tabs.notice.set(commandErrorMessage(err));
+    }
+  }
+
+  /** The name of the toggle (label and `aria-label`); inputs cannot be marked in the template. */
+  protected readonly editLabel = $localize`:@@base.edit:Edit base`;
+
   /** The toggle of the tab: between the view and the YAML. A failure is shown in the tab. */
   protected async toggleSource(): Promise<void> {
     const path = this.file();
@@ -348,7 +381,7 @@ export class BaseComponent {
     try {
       await this.source.toggle(path);
     } catch (err) {
-      this.tabs.notice.set(err instanceof Error ? err.message : String(err));
+      this.tabs.notice.set(commandErrorMessage(err));
     }
   }
 
@@ -441,7 +474,7 @@ export class BaseComponent {
       // The command log has the failure already (`loggedInvoke`).
       if (request !== this.request) return;
       this.result.set(null);
-      this.error.set(String(err));
+      this.error.set(commandErrorMessage(err));
       this.keep(key);
     }
   }
@@ -504,7 +537,7 @@ export class BaseComponent {
       const now = this.edited().get(key);
       if (now && now.pending > 1) this.setEdited(key, { ...now, pending: now.pending - 1 });
       else this.setEdited(key, before && !before.pending ? before : null);
-      const reason = err instanceof Error ? err.message : String(err);
+      const reason = commandErrorMessage(err);
       const message = `${cell.label} was not changed: ${reason}`;
       console.error(message);
       // The tab may be another one by now: the notice goes to the app.
@@ -562,7 +595,7 @@ export class BaseComponent {
     try {
       await openUrl(url);
     } catch (err) {
-      this.tabs.notice.set(String(err));
+      this.tabs.notice.set(commandErrorMessage(err));
     }
   }
 
@@ -584,7 +617,7 @@ export class BaseComponent {
       else await this.tabs.openInNewTab(path);
     } catch (err) {
       // Opening switches the tab, so this component may be gone: the notice goes to the app.
-      this.tabs.notice.set(String(err));
+      this.tabs.notice.set(commandErrorMessage(err));
     }
   }
 }

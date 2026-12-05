@@ -15,6 +15,7 @@ export const EXCLUDED: Readonly<Record<string, string>> = {
   trash_link_archive: REWRITE,
   collection_contents: "asked before a delete of a collection, which the demo does not do",
   dissolve_collection: REWRITE,
+  export_links: "writes a file the user chose with the save dialog; the demo has no file system",
   relink_preview: REWRITE,
   extract_preview: REWRITE,
   extract_text: REWRITE,

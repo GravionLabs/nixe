@@ -1,5 +1,6 @@
 //! Tauri side of the index: one vault at a time, scanned on a background thread.
 
+use crate::command_error::CommandError;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -43,7 +44,7 @@ struct Tracked {
 }
 
 impl IndexState {
-    fn conn(&self) -> Result<rusqlite::Connection, String> {
+    pub(crate) fn conn(&self) -> Result<rusqlite::Connection, String> {
         let db = self.db.lock().unwrap().clone();
         let db = db.ok_or("no vault is indexed yet")?;
         open(&db).map_err(|e| e.to_string())
@@ -85,7 +86,7 @@ pub fn index_start(
     app: AppHandle,
     state: State<'_, IndexState>,
     root: String,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let root = PathBuf::from(root);
     let db = index_path(&data_dir, &root);
@@ -198,45 +199,50 @@ fn run_scan(app: &AppHandle, shared: &Mutex<Tracked>, generation: u64, db: &Path
 }
 
 #[tauri::command]
-pub fn notes(state: State<'_, IndexState>) -> Result<Vec<NoteSummary>, String> {
-    read::notes(&state.conn()?).map_err(|e| e.to_string())
+pub fn notes(state: State<'_, IndexState>) -> Result<Vec<NoteSummary>, CommandError> {
+    (read::notes(&state.conn()?).map_err(|e| e.to_string())).map_err(CommandError::from)
 }
 
 #[tauri::command]
-pub fn note_meta(state: State<'_, IndexState>, path: String) -> Result<Option<NoteRecord>, String> {
-    read::note_meta(&state.conn()?, &path).map_err(|e| e.to_string())
+pub fn note_meta(
+    state: State<'_, IndexState>,
+    path: String,
+) -> Result<Option<NoteRecord>, CommandError> {
+    (read::note_meta(&state.conn()?, &path).map_err(|e| e.to_string())).map_err(CommandError::from)
 }
 
 #[tauri::command]
-pub fn backlinks(state: State<'_, IndexState>, path: String) -> Result<Vec<Backlink>, String> {
-    read::backlinks(&state.conn()?, &path).map_err(|e| e.to_string())
+pub fn backlinks(
+    state: State<'_, IndexState>,
+    path: String,
+) -> Result<Vec<Backlink>, CommandError> {
+    (read::backlinks(&state.conn()?, &path).map_err(|e| e.to_string())).map_err(CommandError::from)
 }
 
 #[tauri::command]
 pub fn related_notes(
     state: State<'_, IndexState>,
     path: String,
-) -> Result<Vec<RelatedNote>, String> {
-    read::related(&state.conn()?, &path).map_err(|e| e.to_string())
+) -> Result<Vec<RelatedNote>, CommandError> {
+    (read::related(&state.conn()?, &path).map_err(|e| e.to_string())).map_err(CommandError::from)
 }
 
 #[tauri::command]
 pub async fn unlinked_mentions(
     state: State<'_, IndexState>,
     path: String,
-) -> Result<Vec<UnlinkedMention>, String> {
+) -> Result<Vec<UnlinkedMention>, CommandError> {
     let conn = state.conn()?;
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::command_error::blocking(move || {
         read::unlinked_mentions(&conn, &path).map_err(|e| e.to_string())
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 /// The views of the `.base` file with the text `source`, in the order of the file.
 #[tauri::command]
-pub fn base_views(source: String) -> Result<Vec<BaseView>, String> {
-    bases::views(&source)
+pub fn base_views(source: String) -> Result<Vec<BaseView>, CommandError> {
+    (bases::views(&source)).map_err(CommandError::from)
 }
 
 /// The table of a view (index in `base_views`; default: the first table view) of the `.base` file
@@ -248,10 +254,10 @@ pub async fn base_query(
     view: Option<usize>,
     sort: Option<SortKey>,
     this_file: Option<String>,
-) -> Result<BaseResult, String> {
+) -> Result<BaseResult, CommandError> {
     let conn = state.conn()?;
     let now = chrono::Utc::now().timestamp_millis();
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::command_error::blocking(move || {
         bases::query(
             &conn,
             &source,
@@ -262,18 +268,16 @@ pub async fn base_query(
         )
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 /// The link notes with reader text under `## Archive`, for the badges of their cards.
 #[tauri::command]
-pub async fn link_reader_notes(state: State<'_, IndexState>) -> Result<Vec<String>, String> {
+pub async fn link_reader_notes(state: State<'_, IndexState>) -> Result<Vec<String>, CommandError> {
     let conn = state.conn()?;
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::command_error::blocking(move || {
         crate::links::cards::reader_notes(&conn).map_err(|e| e.to_string())
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 /// The notes with the frontmatter property `key`; with `value` only those whose value equals it
@@ -283,18 +287,22 @@ pub fn notes_by_property(
     state: State<'_, IndexState>,
     key: String,
     value: Option<String>,
-) -> Result<Vec<read::PropertyMatch>, String> {
-    read::notes_by_property(&state.conn()?, &key, value.as_deref()).map_err(|e| e.to_string())
+) -> Result<Vec<read::PropertyMatch>, CommandError> {
+    (read::notes_by_property(&state.conn()?, &key, value.as_deref()).map_err(|e| e.to_string()))
+        .map_err(CommandError::from)
 }
 
 #[tauri::command]
-pub fn tags(state: State<'_, IndexState>) -> Result<Vec<TagCount>, String> {
-    read::tags(&state.conn()?).map_err(|e| e.to_string())
+pub fn tags(state: State<'_, IndexState>) -> Result<Vec<TagCount>, CommandError> {
+    (read::tags(&state.conn()?).map_err(|e| e.to_string())).map_err(CommandError::from)
 }
 
 #[tauri::command]
-pub fn search_notes(state: State<'_, IndexState>, query: String) -> Result<Vec<SearchHit>, String> {
-    search::search(&state.conn()?, &query).map_err(|e| e.to_string())
+pub fn search_notes(
+    state: State<'_, IndexState>,
+    query: String,
+) -> Result<Vec<SearchHit>, CommandError> {
+    (search::search(&state.conn()?, &query).map_err(|e| e.to_string())).map_err(CommandError::from)
 }
 
 /// A folder of the workspace a search or the switcher covers.
@@ -321,10 +329,10 @@ pub async fn workspace_index(
     app: AppHandle,
     state: State<'_, IndexState>,
     roots: Vec<RootArg>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let scan_lock = state.scan_lock.clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::command_error::blocking(move || {
         for root in roots {
             let _one_at_a_time = scan_lock.lock().unwrap_or_else(|e| e.into_inner());
             let path = PathBuf::from(&root.path);
@@ -337,7 +345,6 @@ pub async fn workspace_index(
         Ok(())
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 /// Full-text search over all `roots` (#117), each hit naming its root.
@@ -346,13 +353,12 @@ pub async fn search_workspace(
     app: AppHandle,
     roots: Vec<RootArg>,
     query: String,
-) -> Result<Vec<SearchHit>, String> {
+) -> Result<Vec<SearchHit>, CommandError> {
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::command_error::blocking(move || {
         search_workspace_in(&data_dir, &roots, &query).map_err(|e| e.to_string())
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 /// The notes of all `roots` for the quick switcher.
@@ -360,13 +366,12 @@ pub async fn search_workspace(
 pub async fn workspace_notes(
     app: AppHandle,
     roots: Vec<RootArg>,
-) -> Result<Vec<WorkspaceNote>, String> {
+) -> Result<Vec<WorkspaceNote>, CommandError> {
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::command_error::blocking(move || {
         workspace_notes_in(&data_dir, &roots).map_err(|e| e.to_string())
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 pub(crate) fn search_workspace_in(
@@ -417,8 +422,9 @@ fn open_roots(data_dir: &Path, roots: &[RootArg]) -> rusqlite::Result<Vec<rusqli
 pub fn vault_health(
     state: State<'_, IndexState>,
     exclude: Vec<String>,
-) -> Result<HealthReport, String> {
-    health::report(&state.conn()?, &exclude).map_err(|e| e.to_string())
+) -> Result<HealthReport, CommandError> {
+    (health::report(&state.conn()?, &exclude).map_err(|e| e.to_string()))
+        .map_err(CommandError::from)
 }
 
 /// The dead links of the link notes in the vault at `root` (requests the network; see
@@ -430,11 +436,11 @@ pub async fn check_dead_links(
     root: String,
     exclude: Vec<String>,
     force: bool,
-) -> Result<Vec<DeadLink>, String> {
+) -> Result<Vec<DeadLink>, CommandError> {
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let notes = health::link_notes(&state.conn()?, &exclude).map_err(|e| e.to_string())?;
     let cache = dead::cache_path(&data_dir, Path::new(&root));
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::command_error::blocking(move || {
         dead::check(
             &notes,
             &cache,
@@ -444,7 +450,6 @@ pub async fn check_dead_links(
         )
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

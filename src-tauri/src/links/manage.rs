@@ -1,6 +1,7 @@
 //! What editing, moving and deleting a link note needs from the core (#682): the path the note
 //! takes for a new title or collection, and keeping its archive files with it.
 
+use crate::command_error::CommandError;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -40,9 +41,20 @@ fn join(folder: &str, name: &str) -> String {
     }
 }
 
-/// The extension of an archive file name as the note lists it.
-fn extension_of(file: &str) -> Option<&str> {
-    Path::new(file).extension().and_then(|e| e.to_str())
+/// What follows the note stem in an archive file name as the note lists it: `png`, or
+/// `file.png` for a file that is the page itself (a clipped image).
+fn suffix_of(file: &str) -> Option<String> {
+    let path = Path::new(file);
+    let extension = path.extension().and_then(|e| e.to_str())?;
+    let is_file = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .is_some_and(|s| s.ends_with(".file"));
+    Some(if is_file {
+        format!("file.{extension}")
+    } else {
+        extension.to_string()
+    })
 }
 
 /// The vault-relative path the note `from` takes in `folder`: named after `title` (like a clip,
@@ -78,8 +90,20 @@ pub fn target_path(
         let note_free = fs::symlink_metadata(&path).is_err()
             || dunce::canonicalize(&path).is_ok_and(|p| p == current);
         note_free
-            && ["html", "png", "pdf"].iter().all(|extension| {
-                let file = dir.join(ARCHIVE_DIR).join(format!("{stem}.{extension}"));
+            && [
+                "html",
+                "png",
+                "pdf",
+                "file.png",
+                "file.jpg",
+                "file.jpeg",
+                "file.gif",
+                "file.webp",
+                "file.svg",
+            ]
+            .iter()
+            .all(|suffix| {
+                let file = dir.join(ARCHIVE_DIR).join(format!("{stem}.{suffix}"));
                 fs::symlink_metadata(&file).is_err()
                     || dunce::canonicalize(&file).is_ok_and(|p| own.contains(&p))
             })
@@ -115,8 +139,8 @@ pub fn move_archive(root: &Path, from: &str, to: &str, files: &[String]) -> Arch
 }
 
 fn move_file(root: &Path, from: &str, to: &str, file: &str) -> Result<String, String> {
-    let extension = extension_of(file).ok_or_else(|| format!("{file}: no extension"))?;
-    let name = format!("{}.{extension}", stem_of(to));
+    let suffix = suffix_of(file).ok_or_else(|| format!("{file}: no extension"))?;
+    let name = format!("{}.{suffix}", stem_of(to));
     let source = root.join(folder_of(from)).join(file);
     let root = dunce::canonicalize(root).map_err(|e| format!("{}: {e}", root.display()))?;
     let dir = archive_dir(&root, &root.join(to))?;
@@ -173,9 +197,10 @@ pub fn link_target(
     title: Option<String>,
     url: String,
     archive: Vec<String>,
-) -> Result<String, String> {
+) -> Result<String, CommandError> {
     let root = crate::commands::files::vault_root_of(&state)?;
-    target_path(&root, &from, &folder, title.as_deref(), &url, &archive)
+    (target_path(&root, &from, &folder, title.as_deref(), &url, &archive))
+        .map_err(CommandError::from)
 }
 
 /// [`move_archive`] in the open vault.
@@ -185,7 +210,7 @@ pub fn move_link_archive(
     from: String,
     to: String,
     files: Vec<String>,
-) -> Result<ArchiveMove, String> {
+) -> Result<ArchiveMove, CommandError> {
     let root = crate::commands::files::vault_root_of(&state)?;
     Ok(move_archive(&root, &from, &to, &files))
 }
@@ -196,7 +221,7 @@ pub fn trash_link_archive(
     state: State<'_, crate::AppState>,
     note: String,
     files: Vec<String>,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, CommandError> {
     let root = crate::commands::files::vault_root_of(&state)?;
     Ok(trash_archive(&root, &note, &files))
 }
@@ -204,6 +229,17 @@ pub fn trash_link_archive(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_that_is_the_page_keeps_its_file_marker_when_it_moves() {
+        assert_eq!(
+            suffix_of(".archive/Photo.file.png").as_deref(),
+            Some("file.png")
+        );
+        assert_eq!(suffix_of(".archive/Photo.png").as_deref(), Some("png"));
+        assert_eq!(suffix_of(".archive/Doc.pdf").as_deref(), Some("pdf"));
+        assert_eq!(suffix_of(".archive/none"), None);
+    }
     use crate::test_dir::TestDir;
 
     fn vault(files: &[&str]) -> TestDir {

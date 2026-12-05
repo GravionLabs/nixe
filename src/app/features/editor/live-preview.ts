@@ -218,7 +218,7 @@ class FrontmatterWarningWidget extends WidgetType {
     const el = document.createElement("div");
     el.className = "cm-live-frontmatter-warning";
     el.setAttribute("role", "alert");
-    el.textContent = `Invalid frontmatter: ${this.error}`;
+    el.textContent = $localize`:@@editor.frontmatter.invalid:Invalid frontmatter: ${this.error}:error:`;
     return el;
   }
 }

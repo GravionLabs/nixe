@@ -1,12 +1,14 @@
 //! The optional screenshot and PDF of a link note (#506): with `screenshot` or `pdf` in
-//! `links.archive` the desktop app loads the page in a hidden webview and stores a PNG and/or a
-//! PDF next to the HTML archive. The CLI has no webview and skips both (see `clip_rendered`).
+//! `links.archive` the archive queue of the desktop app (`links::queue`) loads the page in a hidden
+//! webview and stores a PNG and/or a PDF next to the HTML archive. The CLI has no webview and
+//! skips both (see `links::archive_page`).
 //!
 //! The webview follows the security rule of the web tab (#461): its label matches no capability
 //! file, so the page has no IPC, and it has its own data store (a private session), so it shares
 //! no cookies or storage with the app. Platforms: WebKitGTK (Linux) renders both; WKWebView and
 //! WebView2 are not wired yet, a format that a platform cannot render is logged and skipped.
 
+use crate::command_error::CommandError;
 use std::fmt;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -168,16 +170,17 @@ fn link_request(
         url: url.trim().to_string(),
         tags,
         folder,
-        own_description: description
+        description: description
             .map(|d| d.split_whitespace().collect::<Vec<_>>().join(" "))
             .filter(|d| !d.is_empty()),
         ..super::ClipRequest::default()
     }
 }
 
-/// Saves the page of `url` as a link note (the New Link dialog) like `nixe clip`, with the
-/// screenshot and the PDF that `links.archive` asks for. A URL that is saved already gives that
-/// note (`created: false`); a page that cannot be fetched is saved with the URL (`fetchError`).
+/// Saves the page of `url` as a link note (the New Link dialog) like `nixe clip` and returns as
+/// soon as the note is written; the copies of `links.archive` are made by the queue of the app
+/// (`links::queue`). A URL that is saved already gives that note (`created: false`); a page that
+/// cannot be fetched is saved with the URL (`fetchError`).
 #[tauri::command]
 pub async fn clip_link(
     app: AppHandle,
@@ -186,23 +189,22 @@ pub async fn clip_link(
     tags: Vec<String>,
     folder: Option<String>,
     description: Option<String>,
-) -> Result<super::LinkSaved, String> {
+) -> Result<super::LinkSaved, CommandError> {
     use tauri::Manager;
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let renderer = AppRenderer::new(app);
-        super::save_link(
+    crate::command_error::blocking(move || {
+        let (mut saved, deferred) = super::save_link(
             std::path::Path::new(&root),
             &data_dir,
             link_request(url, tags, folder, description),
             &chrono::Local::now().fixed_offset(),
             &super::fetch::fetch,
-            Some(&renderer),
         )
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+        super::queue::hand_over(&app, &mut saved, deferred);
+        Ok(saved)
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 type Reply = mpsc::Sender<Result<Vec<u8>, RenderError>>;
@@ -278,7 +280,7 @@ mod platform {
     use super::{Format, RenderError, Reply};
 
     /// WKWebView (`takeSnapshot`, `createPDF`) and WebView2 (`CapturePreview`, `PrintToPdf`) are
-    /// not wired yet: the format is skipped with a log line and the clip succeeds.
+    /// not wired yet: the format is `unavailable` with this reason (`links::queue`).
     pub fn capture(_: tauri::webview::PlatformWebview, format: Format, reply: Reply) {
         let _ = reply.send(Err(RenderError::Unsupported(format!(
             "{} is not available on this platform yet",
@@ -294,15 +296,15 @@ mod tests {
     use crate::links::{ClipError, ClipRequest, LinkSaved};
     use crate::test_dir::TestDir;
 
-    fn page(_: &str) -> Result<Page, ClipError> {
+    fn page(_: &str) -> Result<Page, String> {
         Ok(Page {
             bytes: br#"<html><head><title>Page title</title><meta name="description" content="Of the page"></head><body><p>Hello there, this is a page with some text.</p></body></html>"#.to_vec(),
             content_type: Some("text/html".into()),
         })
     }
 
-    fn down(_: &str) -> Result<Page, ClipError> {
-        Err(ClipError::Fetch("network unreachable".into()))
+    fn down(_: &str) -> Result<Page, String> {
+        Err("network unreachable".into())
     }
 
     fn save(
@@ -312,7 +314,7 @@ mod tests {
     ) -> Result<LinkSaved, ClipError> {
         let now = chrono::DateTime::parse_from_rfc3339("2026-11-29T09:30:00+01:00").unwrap();
         let data = root.with_extension("data");
-        crate::links::save_link(root, &data, request, &now, fetcher, None)
+        crate::links::save_link(root, &data, request, &now, fetcher).map(|(saved, _)| saved)
     }
 
     #[test]

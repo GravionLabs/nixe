@@ -9,7 +9,7 @@ export function gitCommands(): Command[] {
     {
       id: "git-sync",
       group: "Git",
-      title: "Sync with the remote",
+      title: $localize`:@@command.syncWithTheRemote:Sync with the remote`,
       shortcut: "Mod+Shift+S",
       keys: ["Mod+Shift+S"],
       when: () => git.available(),

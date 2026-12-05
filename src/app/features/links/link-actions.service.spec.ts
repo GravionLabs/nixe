@@ -7,11 +7,11 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(), open: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(), open: vi.fn(), save: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(), revealItemInDir: vi.fn() }));
 
 import { invoke } from "@tauri-apps/api/core";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { ask, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 import { DocumentService } from "../../core/file/document.service";
@@ -196,6 +196,52 @@ describe("LinkActionsService", () => {
     expect(tabs.notice()).toBe("Old has no web address.");
   });
 
+  describe("export", () => {
+    it("writes all links to the chosen file and counts them", async () => {
+      vi.mocked(save).mockResolvedValue("/out/v links.html");
+      vi.mocked(invoke).mockResolvedValue({ links: 3, skipped: 0 });
+      await service().exportLinks();
+      expect(vi.mocked(save).mock.calls[0]![0]).toMatchObject({
+        defaultPath: "v links.html",
+        filters: [{ name: "Bookmarks", extensions: ["html"] }],
+      });
+      expect(calls("export_links")).toEqual([{ file: "/out/v links.html", collection: null }]);
+      expect(tabs.notice()).toBe("Exported 3 links.");
+    });
+
+    it("writes only the collection of the menu", async () => {
+      vi.mocked(save).mockResolvedValue("/out/dev.html");
+      vi.mocked(invoke).mockResolvedValue({ links: 1, skipped: 2 });
+      await service().exportLinks("Work/Dev");
+      expect(calls("export_links")).toEqual([{ file: "/out/dev.html", collection: "Work/Dev" }]);
+      expect(tabs.notice()).toBe("Exported 1 link, 2 without a web address left out.");
+    });
+
+    it("writes nothing when the save dialog is cancelled", async () => {
+      vi.mocked(save).mockResolvedValue(null);
+      await service().exportLinks();
+      expect(calls("export_links")).toEqual([]);
+      expect(tabs.notice()).toBeNull();
+    });
+
+    it("shows the message of a failed export", async () => {
+      vi.mocked(save).mockResolvedValue("/out/x.html");
+      vi.mocked(invoke).mockRejectedValue("disk full");
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      await service().exportLinks();
+      expect(tabs.notice()).toBe("The links were not exported: disk full");
+    });
+
+    it("offers the palette command in an open vault only", () => {
+      const command = linkCommands(service()).find((c) => c.id === "export-links")!;
+      expect(command.title).toBe("Export links as bookmarks…");
+      expect(command.group).toBe("File");
+      expect(command.when!()).toBe(true);
+      vaultRoot.set(null);
+      expect(command.when!()).toBe(false);
+    });
+  });
+
   describe("commands", () => {
     const offered = () =>
       linkCommands(service())
@@ -207,16 +253,18 @@ describe("LinkActionsService", () => {
     };
 
     it("offers none without a link note in the active tab", () => {
-      expect(offered()).toEqual([]);
+      // The export needs a vault, not a link note.
+      expect(offered()).toEqual(["export-links"]);
       openNote("# A note\n");
-      expect(offered()).toEqual([]);
+      expect(offered()).toEqual(["export-links"]);
       openNote(NOTE, "/elsewhere/Old.md");
-      expect(offered()).toEqual([]);
+      expect(offered()).toEqual(["export-links"]);
     });
 
     it("offers every action of the menu for the link note", () => {
       openNote(NOTE);
       expect(offered()).toEqual([
+        "export-links",
         "edit-link",
         "pin-link",
         "mark-link-read",

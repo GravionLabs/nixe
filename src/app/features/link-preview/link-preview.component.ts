@@ -22,6 +22,7 @@ import { placePopover } from "../../core/preview/preview-core";
 import { SettingsService } from "../../core/settings/settings.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 const WIDTH = 440;
 const HEIGHT = 320;
@@ -123,7 +124,7 @@ export class LinkPreviewComponent {
       if (newTab) await this.tabs.openInNewTab(path, { anchor });
       else await this.tabs.openPreview(path, { anchor });
     } catch (err) {
-      this.tabs.notice.set(String(err));
+      this.tabs.notice.set(commandErrorMessage(err));
     }
   }
 }

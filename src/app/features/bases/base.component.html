@@ -16,19 +16,59 @@
         (valueChange)="show($any($event))"
       />
     }
+    @if (embeddedPath(); as path) {
+      <button
+        hx-button
+        type="button"
+        class="edit-base"
+        variant="text"
+        severity="secondary"
+        size="small"
+        aria-label="Edit base"
+        hx-tooltip="Edit base"
+        i18n-aria-label="@@base.edit"
+        i18n-hx-tooltip="@@base.edit"
+        (click)="editEmbedded(path)"
+      >
+        <ng-container i18n="@@base.edit">Edit base</ng-container>
+      </button>
+    }
     @if (source) {
       <hx-toggle-button
         class="source-toggle"
         size="small"
-        onLabel="YAML"
-        offLabel="YAML"
-        ariaLabel="Edit the YAML of the base"
+        [onLabel]="editLabel"
+        [offLabel]="editLabel"
+        [ariaLabel]="editLabel"
+        hx-tooltip="Edit base"
+        i18n-hx-tooltip="@@base.edit"
         [value]="editingSource()"
         (valueChange)="toggleSource()"
       />
     }
   </div>
 </header>
+
+@if (showHint()) {
+  <p class="hint" role="note">
+    <span i18n="@@base.hint"
+      >Only the file name is shown. To add columns, filters, sorting or views, edit the base in its
+      YAML.</span
+    >
+    <button
+      hx-button
+      type="button"
+      variant="text"
+      severity="secondary"
+      size="small"
+      aria-label="Edit base"
+      i18n-aria-label="@@base.edit"
+      (click)="toggleSource()"
+    >
+      <ng-container i18n="@@base.edit">Edit base</ng-container>
+    </button>
+  </p>
+}
 
 @if (source) {
   @if (source.conflict() !== null) {

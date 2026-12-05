@@ -228,7 +228,8 @@ export class TabsService {
   }
 
   private addTab(pane: Pane, pinned: boolean): Tab {
-    if (pane.tabs.length >= MAX_TABS) throw new Error(`At most ${MAX_TABS} tabs can be open.`);
+    if (pane.tabs.length >= MAX_TABS)
+      throw new Error($localize`:@@tabs.error.maxTabs:At most ${MAX_TABS}:max: tabs can be open.`);
     const tab = this.createTab(pinned);
     this.leave(this.shownTab(pane));
     this.updatePane(pane.id, (p) => ({ ...p, tabs: [...p.tabs, tab], activeId: tab.id }));
@@ -296,7 +297,9 @@ export class TabsService {
       return h.cfi;
     }
     store.inform(
-      found ? "The highlight belongs to another source" : "The highlight no longer exists",
+      found
+        ? $localize`:@@tabs.highlight.otherSource:The highlight belongs to another source`
+        : $localize`:@@tabs.highlight.missing:The highlight no longer exists`,
     );
     return null;
   }
@@ -344,7 +347,9 @@ export class TabsService {
       return h;
     }
     store.inform(
-      found ? "The highlight belongs to another source" : "The highlight no longer exists",
+      found
+        ? $localize`:@@tabs.highlight.otherSource:The highlight belongs to another source`
+        : $localize`:@@tabs.highlight.missing:The highlight no longer exists`,
     );
     return null;
   }
@@ -396,6 +401,16 @@ export class TabsService {
     tab.base.set(path);
     tab.view.set("base");
     return tab;
+  }
+
+  /**
+   * Opens the `.base` file at `path` in its tab already in the YAML mode (#961). The mode is
+   * transient: it is not stored, so the tab is not restored in it. Rejects when the file cannot be
+   * read; the tab then shows the view.
+   */
+  editBase(path: string): Promise<void> {
+    const tab = this.openBase(path);
+    return tab.injector.get(BaseSourceService).showSource(path);
   }
 
   /** Moves a tab of a pane to position `to` (the position it has after the move). */

@@ -7,6 +7,7 @@ import { backend, type ExportRequest } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { LogService } from "../log/log.service";
 import { WorkspaceService } from "../workspace/workspace.service";
+import { commandErrorMessage, errorDetail } from "../i18n/command-error";
 
 /** What the shell does for its commands and events: toasts, errors, opening paths and the export flows. */
 @Injectable({ providedIn: "root" })
@@ -32,7 +33,7 @@ export class AppActionsService {
     try {
       await action();
     } catch (err) {
-      this.showError(String(err));
+      this.showError(commandErrorMessage(err));
     }
   }
 
@@ -56,7 +57,7 @@ export class AppActionsService {
   async exportNote(format: ExportFormat | "print"): Promise<void> {
     await this.run(async () => {
       const file = await this.exporter.exportCurrent(format);
-      if (file) this.showToast(`Exported ${file}`);
+      if (file) this.showToast($localize`:@@shell.export.done:Exported ${file}:file:`);
     });
   }
 
@@ -64,7 +65,10 @@ export class AppActionsService {
   async exportSite(): Promise<void> {
     await this.run(async () => {
       const site = await this.exporter.exportSite();
-      if (site) this.showToast(`Exported ${site.pages} pages to ${site.out}`);
+      if (site)
+        this.showToast(
+          $localize`:@@shell.export.siteDone:Exported ${site.pages}:pages: pages to ${site.out}:out:`,
+        );
     });
   }
 
@@ -75,17 +79,17 @@ export class AppActionsService {
       request = await backend.takePendingExport();
     } catch (err) {
       // Ends a headless export (a no-op in a normal window), which would otherwise hang hidden.
-      await backend.finishExport(1, String(err)).catch(() => undefined);
+      await backend.finishExport(1, errorDetail(err)).catch(() => undefined);
       return null;
     }
     if (!request) return null;
     try {
       const file = await this.exporter.runRequest(request);
       if (request.headless) await backend.finishExport(0, file ?? "");
-      else if (file) this.showToast(`Exported ${file}`);
+      else if (file) this.showToast($localize`:@@shell.export.done:Exported ${file}:file:`);
     } catch (err) {
-      if (request.headless) await backend.finishExport(1, String(err));
-      else this.showError(String(err));
+      if (request.headless) await backend.finishExport(1, errorDetail(err));
+      else this.showError(commandErrorMessage(err));
     }
     return request;
   }

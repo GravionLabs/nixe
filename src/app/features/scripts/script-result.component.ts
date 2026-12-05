@@ -11,6 +11,7 @@ import { ScriptsService } from "../../core/scripts/scripts.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 const STATUS_LABELS = {
   ok: "Finished",
@@ -62,7 +63,7 @@ export class ScriptResultComponent {
       await navigator.clipboard.writeText(text);
       this.copied.emit("Copied the result.");
     } catch (err) {
-      this.failed.emit(`Copy failed: ${String(err)}`);
+      this.failed.emit(`Copy failed: ${commandErrorMessage(err)}`);
     }
   }
 
@@ -83,7 +84,7 @@ export class ScriptResultComponent {
       const href = classifyHref(link.getAttribute("href"));
       if (href.kind === "external") await openUrl(href.url);
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 }

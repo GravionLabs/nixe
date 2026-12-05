@@ -35,6 +35,7 @@ import {
   renamePath,
   serializeBookmarks,
 } from "./bookmarks-core";
+import { commandErrorMessage } from "../i18n/command-error";
 
 /** Where the bookmarks of the open vault are kept now. */
 export type BookmarkStore = "vault" | "app";
@@ -126,7 +127,7 @@ export class BookmarksService {
       this.writable = !keep;
       if (keep)
         this.notice.set(
-          "Bookmarks of the vault are not readable; they are left as they are and not changed.",
+          $localize`:@@bookmarks.notice.unreadable:Bookmarks of the vault are not readable; they are left as they are and not changed.`,
         );
     } catch (err) {
       if (generation === this.generation) console.warn("bookmarks unavailable", err);
@@ -158,7 +159,9 @@ export class BookmarksService {
       })
       .catch((err) => {
         console.warn("bookmarks not saved", err);
-        this.notice.set(`Bookmarks not saved: ${err}`);
+        this.notice.set(
+          $localize`:@@bookmarks.notice.notSaved:Bookmarks not saved: ${commandErrorMessage(err)}:error:`,
+        );
       });
   }
 
@@ -208,7 +211,7 @@ export class BookmarksService {
     );
   }
 
-  addGroup(title = "Group"): void {
+  addGroup(title = $localize`:Name of a new bookmark group@@bookmarks.group.default:Group`): void {
     this.commit(addGroup(this.items(), title, this.now()));
   }
 

@@ -1,0 +1,110 @@
+/**
+ * The error of a Rust command that carries a code (#333): `{ code, params, detail }`. The core
+ * still words its errors in English; `CommandError` in `src-tauri/src/command_error.rs` turns them
+ * into a code at the edge of a command, and this file turns the code into a message of the
+ * language of the app. `detail` is the raw English text, for the log.
+ */
+
+/** The codes of `src-tauri/src/command_error.rs`. A spec fails when one has no message. */
+export const COMMAND_ERROR_CODES = [
+  "no-vault",
+  "not-a-repository",
+  "no-remote",
+  "auth-required",
+  "auth-failed",
+  "network",
+  "conflict",
+  "nothing-to-save",
+  "no-author",
+  "cancelled",
+  "invalid-url",
+  "target-missing",
+  "already-exists",
+  "token-empty",
+  "not-found",
+  "no-permission",
+  "outside-vault",
+  "invalid-name",
+  "read-failed",
+  "write-failed",
+  "unknown",
+] as const;
+
+export type CommandErrorCode = (typeof COMMAND_ERROR_CODES)[number];
+
+export interface CommandError {
+  code: CommandErrorCode;
+  params: Record<string, string>;
+  /** The raw English text of the core. */
+  detail: string;
+}
+
+type Params = Record<string, string>;
+
+/** One message per code; the type makes a missing code a compile error. */
+const MESSAGES: Record<CommandErrorCode, (params: Params, detail: string) => string> = {
+  "no-vault": () => $localize`:@@error.noVault:No vault is open`,
+  "not-a-repository": () => $localize`:@@error.notARepository:The vault is not a Git repository`,
+  "no-remote": () => $localize`:@@error.noRemote:The vault has no remote to sync with`,
+  "auth-required": (p) =>
+    $localize`:@@error.authRequired:An access token is needed for ${p["host"] ?? ""}:host:`,
+  "auth-failed": (p) =>
+    $localize`:@@error.authFailed:${p["host"] ?? ""}:host: did not accept the access token`,
+  network: () => $localize`:@@error.network:The server could not be reached`,
+  conflict: () =>
+    $localize`:@@error.conflict:Notes were changed in two places and could not be joined`,
+  "nothing-to-save": () => $localize`:@@error.nothingToSave:Nothing to save`,
+  "no-author": () => $localize`:@@error.noAuthor:The name and email of the author are missing`,
+  cancelled: () => $localize`:@@error.cancelled:Cancelled`,
+  "invalid-url": () =>
+    $localize`:@@error.invalidUrl:Only https URLs of GitHub or a configured host, without credentials, are supported`,
+  "target-missing": () => $localize`:@@error.targetMissing:The target folder does not exist`,
+  "already-exists": (p) =>
+    $localize`:@@error.alreadyExists:${p["path"] ?? ""}:path: already exists`,
+  "token-empty": () => $localize`:@@error.tokenEmpty:The access token is empty`,
+  "not-found": () => $localize`:@@error.notFound:The file or folder was not found`,
+  "no-permission": () =>
+    $localize`:@@error.noPermission:Nixe is not allowed to change this file or folder`,
+  "outside-vault": () => $localize`:@@error.outsideVault:The path is outside the vault`,
+  "invalid-name": () => $localize`:@@error.invalidName:The name is not valid`,
+  "read-failed": () => $localize`:@@error.readFailed:The file could not be read`,
+  "write-failed": () => $localize`:@@error.writeFailed:The file could not be written`,
+  unknown: (_, detail) => detail,
+};
+
+/** Whether a value is a command error with a known code. */
+export function isCommandError(value: unknown): value is CommandError {
+  if (value === null || typeof value !== "object") return false;
+  const { code, params, detail } = value as Record<string, unknown>;
+  return (
+    typeof code === "string" &&
+    (COMMAND_ERROR_CODES as readonly string[]).includes(code) &&
+    typeof detail === "string" &&
+    params !== null &&
+    typeof params === "object"
+  );
+}
+
+/** The command error in a rejection, or null for a plain string or an `Error`. */
+export function commandErrorOf(error: unknown): CommandError | null {
+  return isCommandError(error) ? error : null;
+}
+
+/** The raw text of a rejection: the `detail` of a command error, else the string or `Error` message. */
+export function errorDetail(error: unknown): string {
+  if (isCommandError(error)) return error.detail;
+  if (error !== null && typeof error === "object" && !(error instanceof Error)) {
+    const detail = (error as { detail?: unknown }).detail;
+    if (typeof detail === "string") return detail;
+  }
+  return String(error instanceof Error ? error.message : error).replace(/^Error: /, "");
+}
+
+/**
+ * The message of an error in the language of the app. A command error gets the message of its
+ * code (`unknown` shows its raw text); a command that still returns a plain string shows as before.
+ */
+export function commandErrorMessage(error: unknown): string {
+  if (isCommandError(error)) return MESSAGES[error.code](error.params, error.detail);
+  return errorDetail(error);
+}

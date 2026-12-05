@@ -2,6 +2,7 @@
   [visible]="true"
   (hidden)="onHidden()"
   header="Clone vault"
+  i18n-header="@@clone.title"
   position="top"
   size="md"
   [closable]="!clone.cloning()"
@@ -9,17 +10,18 @@
 >
   <!-- novalidate: the browser would refuse an SSH URL itself and never send the submit event. -->
   <form id="clone-form" novalidate (submit)="submit($event)">
-    <hx-field label="Repository URL" [hint]="urlHint()" required>
+    <hx-field label="Repository URL" i18n-label="@@clone.url.label" [hint]="urlHint()" required>
       <input hx-input type="url" autocomplete="off" spellcheck="false" [formField]="urlField" />
     </hx-field>
     <div class="path-picker">
-      <hx-field label="Target folder" required>
+      <hx-field label="Target folder" i18n-label="@@clone.folder.label" required>
         <hx-input-group>
           <input
             hx-input
             type="text"
             readonly
             placeholder="No target folder chosen"
+            i18n-placeholder="@@clone.folder.placeholder"
             [value]="clone.parent()"
             [title]="clone.parent()"
             [attr.aria-invalid]="folderError() ? 'true' : null"
@@ -33,7 +35,7 @@
             [disabled]="clone.cloning()"
             (click)="chooseFolder()"
           >
-            Choose folder…
+            <ng-container i18n="@@clone.folder.choose">Choose folder…</ng-container>
           </button>
         </hx-input-group>
       </hx-field>
@@ -48,11 +50,15 @@
       <hx-message severity="error">
         <div class="message">
           <span>
-            {{
-              prompt.reason === "failed"
-                ? "GitHub rejected the token. Enter a new one."
-                : "Enter a personal access token to reach GitHub."
-            }}
+            @if (prompt.reason === "failed") {
+              <ng-container i18n="@@clone.token.rejected"
+                >GitHub rejected the token. Enter a new one.</ng-container
+              >
+            } @else {
+              <ng-container i18n="@@clone.token.needed"
+                >Enter a personal access token to reach GitHub.</ng-container
+              >
+            }
           </span>
           <input
             #token
@@ -61,7 +67,9 @@
             type="password"
             autocomplete="off"
             aria-label="Personal access token"
+            i18n-aria-label="@@clone.token.label"
             placeholder="Personal access token"
+            i18n-placeholder="@@clone.token.label"
           />
           <div class="actions">
             <button
@@ -71,7 +79,7 @@
               severity="secondary"
               (click)="saveToken(token)"
             >
-              Save token
+              <ng-container i18n="@@clone.token.save">Save token</ng-container>
             </button>
             @if (git.ghAvailable()) {
               <button
@@ -82,7 +90,7 @@
                 [loading]="git.ghSigningIn()"
                 (click)="git.signInWithGh(prompt.host)"
               >
-                Sign in with GitHub (gh)
+                <ng-container i18n="@@clone.gh.signIn">Sign in with GitHub (gh)</ng-container>
               </button>
             }
           </div>
@@ -90,9 +98,11 @@
             <div class="gh actions">
               <span>
                 @if (git.ghCode(); as code) {
-                  Enter this code in the browser: <strong>{{ code }}</strong>
+                  <ng-container i18n="@@clone.gh.code"
+                    >Enter this code in the browser: <strong>{{ code }}</strong></ng-container
+                  >
                 } @else {
-                  Waiting for the GitHub CLI…
+                  <ng-container i18n="@@clone.gh.waiting">Waiting for the GitHub CLI…</ng-container>
                 }
               </span>
               <button
@@ -102,7 +112,7 @@
                 severity="secondary"
                 (click)="git.cancelGhSignIn()"
               >
-                Cancel
+                <ng-container i18n="@@clone.gh.cancel">Cancel</ng-container>
               </button>
             </div>
           }
@@ -119,13 +129,14 @@
     @if (clone.cloning()) {
       <p class="status">
         @if (clone.percent(); as percent) {
-          Cloning… {{ percent }}%
+          <ng-container i18n="@@clone.progress">Cloning… {{ percent }}%</ng-container>
         } @else {
-          Cloning…
+          <ng-container i18n="@@clone.cloning">Cloning…</ng-container>
         }
       </p>
       <hx-progress-bar
         ariaLabel="Clone progress"
+        i18n-ariaLabel="@@clone.progress.label"
         [mode]="clone.percent() === null ? 'indeterminate' : 'determinate'"
         [value]="clone.percent() ?? 0"
       />
@@ -143,9 +154,13 @@
     severity="secondary"
     (click)="clone.close()"
   >
-    {{ clone.cloning() ? "Cancel clone" : "Close" }}
+    @if (clone.cloning()) {
+      <ng-container i18n="@@clone.cancel">Cancel clone</ng-container>
+    } @else {
+      <ng-container i18n="@@clone.close">Close</ng-container>
+    }
   </button>
   <button hxDialogFooter hx-button type="submit" form="clone-form" [loading]="clone.cloning()">
-    Clone
+    <ng-container i18n="@@clone.submit">Clone</ng-container>
   </button>
 </hx-dialog>

@@ -43,9 +43,15 @@
           "builder": "@angular/build:application",
           "options": {
             "browser": "src/main.ts",
+            "polyfills": ["@angular/localize/init"],
             "tsConfig": "tsconfig.app.json",
             "inlineStyleLanguage": "css",
             "assets": [
+              {
+                "glob": "messages.*.json",
+                "input": "src/locale",
+                "output": "locale"
+              },
               {
                 "glob": "icon.png",
                 "input": "src-tauri/icons",
@@ -136,6 +142,15 @@
             }
           },
           "defaultConfiguration": "production"
+        },
+        "extract-i18n": {
+          "builder": "@angular/build:extract-i18n",
+          "options": {
+            "buildTarget": "nixe:build:development",
+            "format": "json",
+            "outputPath": "src/locale",
+            "outFile": "messages.json"
+          }
         },
         "serve": {
           "builder": "@angular/build:dev-server",

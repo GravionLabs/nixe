@@ -8,7 +8,7 @@ import {
   untracked,
   viewChildren,
 } from "@angular/core";
-import { HxActivityBar, HxAppShell } from "@gravionlabs/helix-desktop";
+import { HxActivityBar, HxAppShell, type HxActivityBarItem } from "@gravionlabs/helix-desktop";
 import { HxUpdateService } from "@gravionlabs/helix-desktop/tauri";
 import { HxButton, HxConfirmDialog, HxMessageService, HxToast } from "@gravionlabs/helix-ui";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -178,6 +178,16 @@ export class AppComponent {
     }));
   });
 
+  /** The right rail: the views of the note panel; the icons come from the same templates. */
+  protected readonly panelItems = computed<HxActivityBarItem[]>(() => {
+    const templates = new Map(this.icons().map((i) => [i.name(), i.template]));
+    return this.panelState.views().map((view) => ({
+      ...view,
+      position: "top",
+      icon: templates.get(view.icon) ?? view.icon,
+    }));
+  });
+
   protected readonly windowWidth = this.events.windowWidth;
 
   /** Width the sidebar takes right now. */
@@ -197,6 +207,11 @@ export class AppComponent {
   protected readonly pdfActive = this.panelState.pdfActive;
   protected readonly showPanel = this.panelState.showPanel;
   protected readonly panelTab = this.panelState.panelTab;
+
+  protected selectPanelTab(id: string): void {
+    const view = this.panelState.views().find((v) => v.id === id);
+    if (view) this.settings.showPanelTab(view.id);
+  }
 
   constructor() {
     // Registers the command "Update vault skills".
@@ -222,7 +237,10 @@ export class AppComponent {
 
     effect(() => {
       const error = this.captureShortcut.error();
-      if (error !== null) untracked(() => this.showToast(`Capture shortcut: ${error}`));
+      if (error !== null)
+        untracked(() =>
+          this.showToast($localize`:@@app.captureShortcut.error:Capture shortcut: ${error}:error:`),
+        );
     });
 
     effect(() => {
@@ -272,7 +290,7 @@ export class AppComponent {
             severity: "info",
             summary: notice.text,
             life: 8000,
-            action: { label: "Undo", run: undo },
+            action: { label: $localize`:@@app.undo:Undo`, run: undo },
           });
         } else this.showToast(notice.text);
         this.highlights.notice.set(null);
@@ -315,7 +333,7 @@ export class AppComponent {
           summary: skippedMessage(skipped),
           sticky: true,
           action: {
-            label: "Set variable",
+            label: $localize`:@@app.setVariable:Set variable`,
             run: () =>
               void this.run(async () => {
                 this.tabs.openView("settings");
@@ -338,7 +356,7 @@ export class AppComponent {
             severity: "info",
             summary: notice.text,
             life: 8000,
-            action: { label: "Undo", run: () => void this.vaultUndo.undo() },
+            action: { label: $localize`:@@app.undo:Undo`, run: () => void this.vaultUndo.undo() },
           });
         } else this.showToast(notice.text);
         this.vaultUndo.notice.set(null);
@@ -355,6 +373,9 @@ export class AppComponent {
     this.appCommands.register();
     void this.events.initDesktopIntegration();
   }
+
+  protected readonly savedText = $localize`:@@app.saved:Saved`;
+  protected readonly panelLabel = $localize`:@@app.panel.label:Note panel`;
 
   /** A short notice; messages stack and go away by themselves. */
   protected showToast(message: string): void {

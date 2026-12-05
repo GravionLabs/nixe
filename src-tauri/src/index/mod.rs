@@ -101,6 +101,12 @@ pub fn vault_hash(root: &Path) -> String {
     format!("{hash:016x}")
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How often [`open`] ran on this thread: a test counts the index opens of an operation.
+    pub static OPENS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// How long an opener waits for a lock held by another connection.
 const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
@@ -108,6 +114,8 @@ const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 /// not a database, is deleted and created anew. Other errors (a busy database, for example)
 /// are returned and never delete anything.
 pub fn open(path: &Path) -> rusqlite::Result<Connection> {
+    #[cfg(test)]
+    OPENS.with(|n| n.set(n.get() + 1));
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }

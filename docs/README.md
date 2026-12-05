@@ -34,6 +34,7 @@ links and Mermaid rendering all at once.
 - [PDF tab](adr/0013-pdf-tab-pdfjs-sandbox-and-storage.md) — PDF.js, what a PDF may do, files through the Rust core, the reading position
 - [No web tab](adr/0014-web-pages-open-in-the-system-browser-no-web-tab.md) — web links open in the system browser; why a child webview was dropped
 - [highlights.md](highlights.md) — highlights of books, links and PDFs: one Markdown file each in `.nixe/highlights/`, anchors, the passage link ([ADR 0015](adr/0015-highlights-one-markdown-file-each-in-the-vault.md))
+- [ADR 0016: i18n](adr/0016-i18n-with-angular-localize-and-translations-at-startup.md) — `@angular/localize`, translations loaded at startup, the id scheme and the missing-translation check
 - [adr/](adr/) — architecture decisions
 - [backend/README.md](backend/README.md) — the Rust core (`src-tauri/`)
   - [backend/tauri-commands.md](backend/tauri-commands.md) — the command surface
@@ -47,6 +48,8 @@ links and Mermaid rendering all at once.
   - [frontend/state-management.md](frontend/state-management.md) — signals & navigation
   - [frontend/epub.md](frontend/epub.md) — the EPUB reader tab
   - [frontend/pdf.md](frontend/pdf.md) — the PDF tab and PDF.js: page navigation, keys, links, the loader, its bundled files and the CSP
+  - [frontend/i18n.md](frontend/i18n.md) — the language setting, the translation loaded at startup, extracting texts and the check of the German translation
+  - [frontend/i18n-glossary.md](frontend/i18n-glossary.md) — the German words for the recurring terms
   - [frontend/terminal.md](frontend/terminal.md) — the terminal panel with xterm.js
   - [frontend/demo.md](frontend/demo.md) — the demo build, e2e tests and screenshots
 - [theming.md](theming.md) — themes, CSS snippets and the CSS variables

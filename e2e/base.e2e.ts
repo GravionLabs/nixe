@@ -46,7 +46,8 @@ test("the YAML of a base is edited in its tab and saved", async ({ page }) => {
   await page.getByRole("treeitem", { name: "Library.base" }).click();
   await expect(page.getByRole("table", { name: "Library.base" })).toBeVisible();
 
-  const toggle = page.getByRole("button", { name: "YAML" });
+  // The hint of a base without columns has a button of the same name (#960).
+  const toggle = page.locator("hx-toggle-button").getByRole("button", { name: "Edit base" });
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   const editor = page.getByRole("textbox", { name: "YAML of the base" });
@@ -279,6 +280,27 @@ test("the Bases view lists the bases and opens one", async ({ page }) => {
   await list.getByRole("button", { name: "Library" }).click();
   await expect(page.getByRole("tab", { name: "Library", selected: true })).toBeVisible();
   await expect(page.getByRole("table", { name: "Library.base" })).toBeVisible();
+});
+
+test("the Bases view opens a base in the YAML mode from its Edit base action", async ({ page }) => {
+  await ready(page, {
+    fake: true,
+    script: {
+      ...FAKE_VAULT,
+      list_dir: [entry("Home.md", FAKE_NOTE), entry("Library.base", "/fake/Notes/Library.base")],
+      list_vault_files: ["Home.md", "Library.base"],
+      read_text_file: "views:\n  - type: table\n    name: All\n",
+    },
+  });
+  await page.getByRole("button", { name: "Bases", exact: true }).click();
+  const list = page.getByRole("list", { name: "Bases" });
+  await list.getByRole("listitem").hover();
+  await list.getByRole("button", { name: "Edit base" }).click();
+  await expect(page.getByRole("textbox", { name: "YAML of the base" })).toContainText("name: All");
+  await expect(page.getByRole("button", { name: "Edit base" }).last()).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
 });
 
 test("the Bases view of a vault without bases creates a new one", async ({ page }) => {

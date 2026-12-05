@@ -64,6 +64,7 @@ import { WorkspacesService } from "../../core/workspace/workspaces.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { LINK_HIGHLIGHT_MESSAGES, LinkHighlights } from "./link-highlights";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 const DIALOG_ZOOM_MIN = 0.25;
 const DIALOG_ZOOM_MAX = 6;
@@ -147,7 +148,7 @@ export class ViewerComponent {
   /** The image the context menu was opened on. */
   private menuImage: HTMLImageElement | null = null;
   protected readonly imageMenuItems: HxMenuItem[] = [
-    { label: "Open image", command: () => this.openMenuImage() },
+    { label: $localize`:@@viewer.image.menu.open:Open image`, command: () => this.openMenuImage() },
   ];
   protected readonly revealText = revealLabel(navigator.userAgent);
   protected readonly panning = signal(false);
@@ -164,10 +165,10 @@ export class ViewerComponent {
   private readonly findCount = signal(0);
   private readonly findCurrent = signal(-1);
   protected readonly findStatus = computed(() => {
-    if (this.findError()) return "Invalid";
+    if (this.findError()) return $localize`:@@viewer.find.invalid:Invalid`;
     if (!this.findQuery()) return "";
     return this.findCount() === 0
-      ? "No matches"
+      ? $localize`:@@viewer.find.noMatches:No matches`
       : `${this.findCurrent() + 1} / ${this.findCount()}`;
   });
   private findMarks: HTMLElement[][] = [];
@@ -595,7 +596,7 @@ export class ViewerComponent {
     try {
       await openPath(path);
     } catch (err) {
-      this.notify.emit(String(err));
+      this.notify.emit(commandErrorMessage(err));
     }
   }
 
@@ -603,7 +604,7 @@ export class ViewerComponent {
     try {
       await revealItemInDir(path);
     } catch (err) {
-      this.notify.emit(String(err));
+      this.notify.emit(commandErrorMessage(err));
     }
   }
 
@@ -750,7 +751,7 @@ export class ViewerComponent {
       case "local": {
         const currentFile = this.doc.path();
         if (!currentFile) {
-          this.notify.emit("No file is open.");
+          this.notify.emit($localize`:@@viewer.error.noFile:No file is open.`);
           return;
         }
         const resolved = await resolveLocalLink(href.path, {
@@ -759,7 +760,9 @@ export class ViewerComponent {
           exists: backend.isFile,
         });
         if (!resolved) {
-          this.notify.emit(`File not found: ${href.path}`);
+          this.notify.emit(
+            $localize`:@@viewer.error.fileNotFound:File not found: ${href.path}:path:`,
+          );
         } else if (isMarkdownPath(resolved)) {
           await this.openNote(resolved, { anchor: href.anchor }, event.metaKey || event.ctrlKey);
         } else if (isReaderPath(resolved)) {
@@ -814,7 +817,7 @@ export class ViewerComponent {
     } catch (err) {
       this.toggledText = null;
       box.checked = !checked;
-      this.notify.emit(String(err));
+      this.notify.emit(commandErrorMessage(err));
     }
   }
 
@@ -829,7 +832,7 @@ export class ViewerComponent {
       if (newTab) await this.tabs.openInNewTab(path, options);
       else await this.tabs.openPreview(path, options);
     } catch (err) {
-      this.notify.emit(String(err));
+      this.notify.emit(commandErrorMessage(err));
     }
   }
 
@@ -847,7 +850,7 @@ export class ViewerComponent {
         await (highlight ? this.tabs.openEpub(path, { highlight }) : this.tabs.openEpub(path));
       }
     } catch (err) {
-      this.notify.emit(String(err));
+      this.notify.emit(commandErrorMessage(err));
     }
   }
 
@@ -865,7 +868,7 @@ export class ViewerComponent {
     }
     // A book or a PDF that is not there is no note to create.
     if (isReaderPath(note) && other === null) {
-      this.notify.emit(`File not found: ${note}`);
+      this.notify.emit($localize`:@@viewer.error.fileNotFound:File not found: ${note}:path:`);
       return;
     }
     const root = this.workspace.vaultRoot();
@@ -873,8 +876,12 @@ export class ViewerComponent {
     const resolved = root && files && other === undefined ? resolveWikilink(target, files) : null;
     if (!root || !files) return;
     if (!resolved) {
-      if (isReaderPath(note)) this.notify.emit(`File not found: ${note}`);
-      else await this.ops.createNoteForLink(target).catch((err) => this.notify.emit(String(err)));
+      if (isReaderPath(note))
+        this.notify.emit($localize`:@@viewer.error.fileNotFound:File not found: ${note}:path:`);
+      else
+        await this.ops
+          .createNoteForLink(target)
+          .catch((err) => this.notify.emit(commandErrorMessage(err)));
       return;
     }
     const path = joinPath(root, resolved);

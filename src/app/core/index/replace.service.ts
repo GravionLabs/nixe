@@ -12,15 +12,24 @@ import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { SettingsService } from "../settings/settings.service";
 import { WorkspaceService } from "../workspace/workspace.service";
+import { commandErrorMessage } from "../i18n/command-error";
+import { pluralForm } from "../i18n/ui-locale";
 
 /** Key of one match in the exclusion set. */
 export const matchKey = (path: string, index: number): string => `${path}\u0000${index}`;
 
 /** What the confirmation says: the number of notes and replacements. */
 export function describeReplace(notes: number, replacements: number): string {
-  const n = `${notes} note${notes === 1 ? "" : "s"}`;
-  const r = `${replacements} replacement${replacements === 1 ? "" : "s"}`;
-  return `Replace ${r} in ${n}?\n\nThe notes are rewritten; with Git, the open changes are committed first, so the replacement can be undone as a whole. Nothing in .obsidian/, .git/ or .trash/ is touched.`;
+  // $localize does not evaluate ICU at runtime: the plural form comes from pluralForm, one message per form.
+  const n =
+    pluralForm(notes) === "one"
+      ? $localize`:@@replace.confirm.note.one:${notes}:count: note`
+      : $localize`:@@replace.confirm.note.other:${notes}:count: notes`;
+  const r =
+    pluralForm(replacements) === "one"
+      ? $localize`:@@replace.confirm.replacement.one:${replacements}:count: replacement`
+      : $localize`:@@replace.confirm.replacement.other:${replacements}:count: replacements`;
+  return $localize`:@@replace.confirm:Replace ${r}:replacements: in ${n}:notes:?\n\nThe notes are rewritten; with Git, the open changes are committed first, so the replacement can be undone as a whole. Nothing in .obsidian/, .git/ or .trash/ is touched.`;
 }
 
 /**
@@ -122,7 +131,7 @@ export class ReplaceService {
     } catch (err) {
       if (request !== this.request) return;
       this.notes.set([]);
-      this.error.set(String(err));
+      this.error.set(commandErrorMessage(err));
     }
   }
 
@@ -132,8 +141,8 @@ export class ReplaceService {
     if (!find || notes === 0) return null;
     if (
       !(await ask(describeReplace(notes, replacements), {
-        title: "Replace in the vault",
-        okLabel: "Replace",
+        title: $localize`:@@replace.dialog.title:Replace in the vault`,
+        okLabel: $localize`:@@replace.dialog.ok:Replace`,
       }))
     )
       return null;

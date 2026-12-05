@@ -1,3 +1,22 @@
+<ng-template appNavIcon="outline"
+  ><svg viewBox="0 0 24 24"><path d="M4 6h16M8 12h12M12 18h8" /></svg
+></ng-template>
+<ng-template appNavIcon="properties"
+  ><svg viewBox="0 0 24 24">
+    <path d="M4 7h4M12 7h8M4 17h8M16 17h4" />
+    <circle cx="10" cy="7" r="2" />
+    <circle cx="14" cy="17" r="2" /></svg
+></ng-template>
+<ng-template appNavIcon="related"
+  ><svg viewBox="0 0 24 24">
+    <circle cx="6" cy="12" r="2.5" />
+    <circle cx="18" cy="6" r="2.5" />
+    <circle cx="18" cy="18" r="2.5" />
+    <path d="M8.2 10.8l7.6-3.6M8.2 13.2l7.6 3.6" /></svg
+></ng-template>
+<ng-template appNavIcon="result"
+  ><svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10" /></svg
+></ng-template>
 <ng-template appNavIcon="files"
   ><svg viewBox="0 0 24 24">
     <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg
@@ -63,6 +82,7 @@
   <hx-activity-bar
     slot="activity"
     label="Views"
+    i18n-label="@@app.activity.label"
     [items]="barItems()"
     [activeId]="shell.activeView()"
     [expanded]="shell.shownView() !== null"
@@ -89,7 +109,7 @@
       <app-history slot="sidebar" />
     }
     @case ("git") {
-      <app-git slot="sidebar" (failed)="showError($event)" (committed)="showToast('Saved')" />
+      <app-git slot="sidebar" (failed)="showError($event)" (committed)="showToast(savedText)" />
     }
   }
 
@@ -131,106 +151,28 @@
         [sidebarWidth]="sidebarShown()"
         (widthChange)="settings.panelWidth.set($event)"
       />
-      <div class="panel-tabs" role="tablist" aria-label="Note panel">
-        <button
-          hx-button
-          variant="text"
-          [severity]="panelTab() === 'outline' ? 'primary' : 'secondary'"
-          size="small"
-          type="button"
-          role="tab"
-          id="panel-tab-outline"
-          aria-controls="panel-body"
-          [attr.aria-selected]="panelTab() === 'outline'"
-          [class.active]="panelTab() === 'outline'"
-          (click)="settings.showPanelTab('outline')"
-        >
-          Outline
-        </button>
-        @if (!pdfActive()) {
-          <button
-            hx-button
-            variant="text"
-            [severity]="panelTab() === 'properties' ? 'primary' : 'secondary'"
-            size="small"
-            type="button"
-            role="tab"
-            id="panel-tab-properties"
-            aria-controls="panel-body"
-            [attr.aria-selected]="panelTab() === 'properties'"
-            [class.active]="panelTab() === 'properties'"
-            (click)="settings.showPanelTab('properties')"
-          >
-            Properties
-          </button>
-          @if (linksAvailable()) {
-            <button
-              hx-button
-              variant="text"
-              [severity]="panelTab() === 'links' ? 'primary' : 'secondary'"
-              size="small"
-              type="button"
-              role="tab"
-              id="panel-tab-links"
-              aria-controls="panel-body"
-              [attr.aria-selected]="panelTab() === 'links'"
-              [class.active]="panelTab() === 'links'"
-              (click)="settings.showPanelTab('links')"
-            >
-              Links
-            </button>
-            <button
-              hx-button
-              variant="text"
-              [severity]="panelTab() === 'related' ? 'primary' : 'secondary'"
-              size="small"
-              type="button"
-              role="tab"
-              id="panel-tab-related"
-              aria-controls="panel-body"
-              [attr.aria-selected]="panelTab() === 'related'"
-              [class.active]="panelTab() === 'related'"
-              (click)="settings.showPanelTab('related')"
-            >
-              Related
-            </button>
+      <div class="panel-content">
+        <div class="panel-body" id="panel-body" role="region" [attr.aria-label]="panelLabel">
+          @if (panelTab() === "result") {
+            <app-script-result (failed)="showError($event)" (copied)="showToast($event)" />
+          } @else if (panelTab() === "outline") {
+            <app-outline />
+          } @else if (panelTab() === "properties") {
+            <app-properties-panel (failed)="showError($event)" />
+          } @else if (panelTab() === "related") {
+            <app-related (failed)="showError($event)" />
+          } @else {
+            <app-backlinks (failed)="showError($event)" />
           }
-        }
-        @if (scripts.outcome()) {
-          <button
-            hx-button
-            variant="text"
-            [severity]="panelTab() === 'result' ? 'primary' : 'secondary'"
-            size="small"
-            type="button"
-            role="tab"
-            id="panel-tab-result"
-            aria-controls="panel-body"
-            [attr.aria-selected]="panelTab() === 'result'"
-            [class.active]="panelTab() === 'result'"
-            (click)="settings.showPanelTab('result')"
-          >
-            Result
-          </button>
-        }
-      </div>
-      <div
-        class="panel-body"
-        id="panel-body"
-        role="tabpanel"
-        [attr.aria-labelledby]="'panel-tab-' + panelTab()"
-      >
-        @if (panelTab() === "result") {
-          <app-script-result (failed)="showError($event)" (copied)="showToast($event)" />
-        } @else if (panelTab() === "outline") {
-          <app-outline />
-        } @else if (panelTab() === "properties") {
-          <app-properties-panel (failed)="showError($event)" />
-        } @else if (panelTab() === "related") {
-          <app-related (failed)="showError($event)" />
-        } @else {
-          <app-backlinks (failed)="showError($event)" />
-        }
+        </div>
+        <hx-activity-bar
+          class="panel-rail"
+          [label]="panelLabel"
+          [items]="panelItems()"
+          [activeId]="panelTab()"
+          [expanded]="true"
+          (selected)="selectPanelTab($event)"
+        />
       </div>
     </div>
   }

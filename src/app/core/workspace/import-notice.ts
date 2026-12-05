@@ -9,14 +9,14 @@ export function importNotice(report: ImportReport): string | null {
   const parts: string[] = [];
   if (report.written.length > 0) {
     parts.push(
-      `Imported the settings from ${report.sources.join(", ")} into ${report.written.join(", ")}. ` +
-        "The new files are changes of the next commit.",
+      $localize`:@@workspace.import.done:Imported the settings from ${report.sources.join(", ")}:sources: into ${report.written.join(", ")}:written:. ` +
+        $localize`:@@workspace.import.doneHint:The new files are changes of the next commit.`,
     );
   }
   if (report.warnings.length > 0) {
     parts.push(
-      `Warning: import of .obsidian/ incomplete (${report.warnings.join("; ")}). ` +
-        "Nixe keeps reading .obsidian/.",
+      $localize`:@@workspace.import.warning:Warning: import of .obsidian/ incomplete (${report.warnings.join("; ")}:warnings:). ` +
+        $localize`:@@workspace.import.warningHint:Nixe keeps reading .obsidian/.`,
     );
   }
   return parts.length > 0 ? parts.join(" ") : null;

@@ -20,6 +20,7 @@ export function collectionMenu(
     { label: "Rename", command: () => actions.openRename(collection) },
     { label: "Color", items: [null, ...COLLECTION_COLORS].map(choice) },
     { label: "New subcollection", command: () => actions.openNew(collection) },
+    { label: "Export as bookmarks…", command: () => void actions.exportCollection(collection) },
     { label: "Delete", command: () => void actions.delete(collection) },
   ];
   // An entry with children on the first level is a group heading, here the name of the

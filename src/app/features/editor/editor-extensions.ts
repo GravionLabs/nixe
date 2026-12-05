@@ -259,7 +259,7 @@ export function matchCountLabel(state: EditorState): string {
     total++;
     if (r.value.from <= from) current = total;
   }
-  if (total === 0) return "No matches";
+  if (total === 0) return $localize`:@@editor.find.noMatches:No matches`;
   return `${Math.max(current, 1)} / ${total}`;
 }
 

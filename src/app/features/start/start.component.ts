@@ -10,6 +10,8 @@ import { fileLabel } from "../../core/switcher/fuzzy";
 import { SwitcherService } from "../../core/switcher/switcher.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { missingMessage } from "../../core/workspace/recent-picker.service";
+import { commandErrorMessage } from "../../core/i18n/command-error";
+import { uiLocale } from "../../core/i18n/ui-locale";
 
 const MAX_NOTES = 8;
 const MAX_VAULTS = 8;
@@ -26,35 +28,49 @@ interface StartAction {
 
 const FILE_ICON = "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5";
 
-const NO_VAULT_ACTIONS: readonly StartAction[] = [
+/** Built per call, not at import: the labels are translated. */
+const noVaultActions = (): readonly StartAction[] => [
   {
     id: "open-folder",
-    label: "Open folder",
+    label: $localize`:@@start.openFolder:Open folder`,
     primary: true,
     icon: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
   },
-  { id: "clone-vault", label: "Clone vault", icon: "M12 3v12m0 0-4-4m4 4 4-4M4 21h16" },
-  { id: "open-file", label: "Open file", icon: FILE_ICON },
+  {
+    id: "clone-vault",
+    label: $localize`:@@start.cloneVault:Clone vault`,
+    icon: "M12 3v12m0 0-4-4m4 4 4-4M4 21h16",
+  },
+  { id: "open-file", label: $localize`:@@start.openFile:Open file`, icon: FILE_ICON },
 ];
 
-const VAULT_ACTIONS: readonly StartAction[] = [
+const vaultActions = (): readonly StartAction[] => [
   {
     id: "daily-note",
-    label: "Open the daily note",
+    label: $localize`:@@start.dailyNote:Open the daily note`,
     primary: true,
     detail: "today",
     icon: "M8 2v4M16 2v4M3 9h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z",
   },
-  { id: "new-note", label: "New note", icon: `${FILE_ICON}M12 12v6M9 15h6` },
+  {
+    id: "new-note",
+    label: $localize`:@@start.newNote:New note`,
+    icon: `${FILE_ICON}M12 12v6M9 15h6`,
+  },
   {
     id: "quick-switcher",
-    label: "Quick switcher",
+    label: $localize`:@@start.quickSwitcher:Quick switcher`,
     icon: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-4.3-4.3",
   },
 ];
 
-/** The day in words, for example "Wednesday, 2 December". */
-const DAY = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" });
+/** The day in words in the UI language, for example "Wednesday 2 December" or "Mittwoch, 2. Dezember". */
+function dayInWords(date: Date): string {
+  const locale = uiLocale() === "en-US" ? "en-GB" : uiLocale();
+  return new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" }).format(
+    date,
+  );
+}
 
 /** The page of the empty tab: the ways to start, the recent vaults or the recent notes. */
 @Component({
@@ -80,12 +96,12 @@ export class StartComponent {
   protected readonly vaultName = computed(() => basename(this.workspace.vaultRoot() ?? ""));
 
   /** Read once, when the page is made: the page is not open over midnight for long. */
-  protected readonly today = DAY.format(new Date());
+  protected readonly today = dayInWords(new Date());
 
   protected readonly fileIcon = FILE_ICON;
 
   protected readonly actions = computed(() =>
-    (this.inVault() ? VAULT_ACTIONS : NO_VAULT_ACTIONS).map((action) => ({
+    (this.inVault() ? vaultActions() : noVaultActions()).map((action) => ({
       ...action,
       detail: action.detail === "today" ? this.today : null,
       shortcut: this.shortcuts.keys(action.id),
@@ -116,7 +132,7 @@ export class StartComponent {
     try {
       await this.doc.open(joinPath(root, relative));
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 
@@ -124,7 +140,7 @@ export class StartComponent {
     try {
       if (!(await this.workspace.openRecent(path))) this.failed.emit(missingMessage([path]));
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 }

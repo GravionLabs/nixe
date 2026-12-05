@@ -49,7 +49,7 @@ export class FocusService {
     this.commands.register({
       id: "focus-file-tree",
       group: "Navigate",
-      title: "Focus file tree",
+      title: $localize`:@@command.focusFileTree:Focus file tree`,
       shortcut: "Mod+Shift+E",
       keys: ["Mod+Shift+E"],
       when: inVault,
@@ -58,7 +58,7 @@ export class FocusService {
     this.commands.register({
       id: "focus-note",
       group: "Navigate",
-      title: "Focus note",
+      title: $localize`:@@command.focusNote:Focus note`,
       shortcut: "Mod+Shift+N",
       keys: ["Mod+Shift+N"],
       when: noteOpen,
@@ -67,7 +67,7 @@ export class FocusService {
     this.commands.register({
       id: "focus-panel",
       group: "Navigate",
-      title: "Focus panel",
+      title: $localize`:@@command.focusPanel:Focus panel`,
       shortcut: "Mod+Shift+I",
       keys: ["Mod+Shift+I"],
       when: noteOpen,
@@ -76,7 +76,7 @@ export class FocusService {
     this.commands.register({
       id: "filter-file-tree",
       group: "Navigate",
-      title: "Filter file tree",
+      title: $localize`:@@command.filterFileTree:Filter file tree`,
       shortcut: "Mod+Alt+E",
       keys: ["Mod+Alt+E"],
       when: inVault,
@@ -114,10 +114,12 @@ export class FocusService {
     return this.focusWhenReady(() => this.noteElement());
   }
 
-  /** Opens the panel when it is collapsed (on its last tab) and focuses its active tab. */
+  /** Opens the panel when it is collapsed (on its last view) and focuses the active item of its rail. */
   focusPanel(): Promise<boolean> {
     if (!this.settings.panelOpen()) this.settings.showPanelTab(this.settings.panelTab());
-    return this.focusWhenReady(() => firstOf(".panel-tabs button.active", ".panel-tabs button"));
+    return this.focusWhenReady(() =>
+      firstOf(".panel-rail .hx-activity-bar-active", ".panel-rail button"),
+    );
   }
 
   /** Escape in the sidebar or the panel: the focus goes back to the note. True when it was handled. */

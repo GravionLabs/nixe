@@ -1,19 +1,32 @@
 @switch (related.state()) {
   @case ("loading") {
-    <p class="status" role="status">Indexing the vault…</p>
+    <p class="status" role="status" i18n="Shown while the index is built@@related.state.loading">
+      Indexing the vault…
+    </p>
   }
   @case ("error") {
-    <p class="status" role="alert">The vault index is not available.</p>
+    <p class="status" role="alert" i18n="Shown when the index failed@@related.state.error">
+      The vault index is not available.
+    </p>
   }
   @case ("ready") {
-    <section aria-label="Related notes">
+    <section
+      aria-label="Related notes"
+      i18n-aria-label="Label of the section of related notes@@related.section.aria"
+    >
       <h2>
-        Related notes <span class="count">{{ related.notes().length }}</span>
+        <ng-container i18n="Heading of the notes related to this note@@related.heading"
+          >Related notes</ng-container
+        >
+        &ngsp;<span class="count">{{ related.notes().length }}</span>
       </h2>
       @if (related.notes().length === 0) {
-        <p class="status">No related notes</p>
+        <p class="status" i18n="Shown when no note is related@@related.none">No related notes</p>
       } @else {
-        <hx-list aria-label="Related notes">
+        <hx-list
+          aria-label="Related notes"
+          i18n-aria-label="Label of the list of related notes@@related.list.aria"
+        >
           @for (note of related.notes(); track note.path) {
             <button
               hx-list-row

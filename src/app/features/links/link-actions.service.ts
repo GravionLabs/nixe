@@ -1,12 +1,12 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { ask, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 import { backend } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
 import { NoteEditService } from "../../core/file/note-edit.service";
 import { NewLinkService } from "../../core/links/new-link.service";
-import { joinPath } from "../../core/markdown/paths";
+import { basename, joinPath } from "../../core/markdown/paths";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
@@ -18,6 +18,7 @@ import {
   type LinkChanges,
   type LinkNote,
 } from "./link-note";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** The dialog of a link: all its fields, or only the collection. */
 export interface LinkDialog {
@@ -26,7 +27,7 @@ export interface LinkDialog {
   path: string;
 }
 
-const reasonOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+const reasonOf = (err: unknown): string => commandErrorMessage(err);
 
 /**
  * The actions on a saved link (#682), for the menu of a card or row and for the commands of the
@@ -55,6 +56,9 @@ export class LinkActionsService {
     return note?.link ?? null;
   });
 
+  /** Whether a vault is open, so its links can be exported. */
+  readonly canExport = computed(() => this.workspace.vaultRoot() !== null);
+
   open(mode: LinkDialog["mode"], path: string): void {
     if (!this.dialog()) this.dialog.set({ mode, path });
   }
@@ -71,6 +75,27 @@ export class LinkActionsService {
     const note = readLinkNote(path, text, this.newLink.linksFolder());
     if (!note) throw new Error(`${path} is not a link note.`);
     return note;
+  }
+
+  /**
+   * Asks for a file and writes the link notes as a bookmark file there: all of them, or those of
+   * `collection` (below the links folder) and its sub collections. A cancelled dialog writes
+   * nothing. The toast counts the links.
+   */
+  async exportLinks(collection: string | null = null): Promise<void> {
+    await this.attempt("The links were not exported", async () => {
+      const root = this.workspace.vaultRoot();
+      if (root === null) throw new Error("No vault is open.");
+      const file = await save({
+        title: "Export links as bookmarks",
+        defaultPath: `${basename(root)} links.html`,
+        filters: [{ name: "Bookmarks", extensions: ["html"] }],
+      });
+      if (file === null) return;
+      const { links, skipped } = await backend.exportLinks(file, collection);
+      const left = skipped ? `, ${skipped} without a web address left out` : "";
+      this.tabs.notice.set(`Exported ${links} ${links === 1 ? "link" : "links"}${left}.`);
+    });
   }
 
   async setStatus(link: LinkItem, status: LinkStatus): Promise<void> {

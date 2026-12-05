@@ -1,4 +1,5 @@
 import { Injectable, computed, effect, inject, signal } from "@angular/core";
+import type { LanguageSetting } from "../i18n/language";
 import type {
   HxAppearanceStore,
   HxSettingsOptions,
@@ -54,6 +55,10 @@ export class SettingsService {
 
   readonly themeMode = signal<ThemeMode>(this.stored.theme);
   /** LaTeX rendering via KaTeX. */
+  /** The language of the UI (#328); a change applies after a restart. */
+  readonly language = signal<LanguageSetting>(this.stored.language);
+  /** The language setting the app started with; it differs from `language` once a change waits for a restart. */
+  readonly startLanguage = signal<LanguageSetting>(this.stored.language);
   readonly math = signal<boolean>(this.stored.math);
   readonly sidebarVisible = signal<boolean>(this.stored.sidebar);
   readonly sidebarWidth = signal<number>(this.stored.sidebarWidth);
@@ -244,6 +249,7 @@ export class SettingsService {
   private snapshot(): StoredSettings {
     return {
       theme: this.themeMode(),
+      language: this.language(),
       math: this.math(),
       sidebar: this.sidebarVisible(),
       sidebarWidth: this.sidebarWidth(),
@@ -313,6 +319,7 @@ export class SettingsService {
   /** Puts loaded settings into the signals; they apply at once, without a restart. */
   private apply(s: StoredSettings): void {
     this.themeMode.set(s.theme);
+    this.language.set(s.language);
     this.math.set(s.math);
     this.sidebarVisible.set(s.sidebar);
     this.sidebarWidth.set(s.sidebarWidth);
@@ -398,6 +405,7 @@ export class SettingsService {
     }
     const { settings, source, damaged } = loadSettings(file, readLegacy());
     this.apply(settings);
+    this.startLanguage.set(settings.language);
     if (damaged) {
       // Keep the damaged file for the user to recover; settings go to local storage meanwhile.
       console.warn("settings.json is damaged and was left untouched");

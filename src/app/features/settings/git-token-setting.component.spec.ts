@@ -161,4 +161,23 @@ describe("GitTokenSettingComponent gh sign-in result", () => {
   it("shows the busy notice while the sign-in runs", () => {
     expect(render({ gh: { busy: true } }).el.textContent).toContain("Waiting for the GitHub CLI");
   });
+
+  it("words a rejected command error instead of printing an object", async () => {
+    const { el, save, remove, fixture } = render({ stored: true });
+    const error = { code: "unknown", params: {}, detail: "keychain locked" };
+    remove.mockRejectedValue(error);
+    button(el, "Delete token")!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector("[role=alert]")!.textContent).toContain("keychain locked");
+    expect(el.querySelector("[role=alert]")!.textContent).not.toContain("[object Object]");
+    save.mockRejectedValue(error);
+    button(el, "Replace")!.click();
+    fixture.detectChanges();
+    button(el, "Replace token")!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.textContent).toContain("keychain locked");
+    expect(el.textContent).not.toContain("[object Object]");
+  });
 });

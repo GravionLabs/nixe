@@ -14,6 +14,30 @@ export const COMMAND_GROUPS = [
 ] as const;
 export type CommandGroup = (typeof COMMAND_GROUPS)[number];
 
+/** The group name as shown to the user; the group itself is a key and stays English. */
+export function commandGroupLabel(group: CommandGroup): string {
+  switch (group) {
+    case "File":
+      return $localize`:@@command.group.file:File`;
+    case "Edit":
+      return $localize`:@@command.group.edit:Edit`;
+    case "View":
+      return $localize`:@@command.group.view:View`;
+    case "Navigate":
+      return $localize`:@@command.group.navigate:Navigate`;
+    case "Git":
+      return $localize`:@@command.group.git:Git`;
+    case "Export":
+      return $localize`:@@command.group.export:Export`;
+    case "Vault":
+      return $localize`:@@command.group.vault:Vault`;
+    case "Scripts":
+      return $localize`:@@command.group.scripts:Scripts`;
+    case "Other":
+      return $localize`:@@command.group.other:Other`;
+  }
+}
+
 export interface Command {
   /** Unique id; the native menu emits it, plugins register their own. */
   id: string;

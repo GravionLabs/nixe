@@ -38,4 +38,38 @@ export class PanelStateService {
     if (tab === "result" && this.scripts.outcome() === null) tab = "links";
     return tab === "properties" || (tab !== "outline" && this.linksAvailable()) ? tab : "outline";
   });
+
+  /** The views of the right rail: what the panel offers for the active tab and vault. */
+  readonly views = computed<PanelView[]>(() => {
+    const views: PanelView[] = [
+      { id: "outline", label: $localize`:@@app.panel.tab.outline:Outline`, icon: "outline" },
+    ];
+    if (!this.pdfActive()) {
+      views.push({
+        id: "properties",
+        label: $localize`:@@app.panel.tab.properties:Properties`,
+        icon: "properties",
+      });
+      if (this.linksAvailable()) {
+        views.push(
+          { id: "links", label: $localize`:@@app.panel.tab.links:Links`, icon: "link" },
+          { id: "related", label: $localize`:@@app.panel.tab.related:Related`, icon: "related" },
+        );
+      }
+    }
+    if (this.scripts.outcome() !== null)
+      views.push({
+        id: "result",
+        label: $localize`:@@app.panel.tab.result:Result`,
+        icon: "result",
+      });
+    return views;
+  });
+}
+
+/** One view of the right rail; `icon` names an icon template of the app. */
+export interface PanelView {
+  readonly id: PanelTab;
+  readonly label: string;
+  readonly icon: string;
 }

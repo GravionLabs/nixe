@@ -74,6 +74,12 @@ describe("ConflictMergeComponent", () => {
     expect(result().value).toBe(texts.mine);
   });
 
+  it("counts the changes with the singular and the plural form", () => {
+    expect(render(texts).el.querySelector(".count")?.textContent?.trim()).toBe("2 changes");
+    const one = render({ mine: "one\nmine\n", theirs: "one\ntheirs\n" });
+    expect(one.el.querySelector(".count")?.textContent?.trim()).toBe("1 change");
+  });
+
   it("takes each hunk from this, the other or both", () => {
     const { result, click } = render(texts);
     click("Take the other", 0);

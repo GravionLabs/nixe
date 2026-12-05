@@ -7,6 +7,7 @@
       class="rename root-rename"
       type="text"
       aria-label="Root name"
+      i18n-aria-label="@@sidebar.renameRoot.label"
       [value]="rootLabel()"
       (keydown)="$event.stopPropagation()"
       (keydown.enter)="commitRenameRoot(workspace.vaultRoot()!, rootInput)"
@@ -32,8 +33,10 @@
     class="icon"
     (click)="newNote()"
     hx-tooltip="New note"
+    i18n-hx-tooltip="@@sidebar.newNote.tooltip"
     [hxTooltipShortcut]="shortcuts.keys('new-note')"
     aria-label="New note"
+    i18n-aria-label="@@sidebar.newNote.label"
   >
     <svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
   </button>
@@ -47,8 +50,10 @@
     class="icon"
     (click)="newFolder()"
     hx-tooltip="New folder"
+    i18n-hx-tooltip="@@sidebar.newFolder.tooltip"
     [hxTooltipShortcut]="shortcuts.keys('new-folder')"
     aria-label="New folder"
+    i18n-aria-label="@@sidebar.newFolder.label"
   >
     <svg viewBox="0 0 24 24">
       <path
@@ -66,7 +71,9 @@
     class="icon"
     (click)="openSortMenu($event)"
     hx-tooltip="Change sort order"
+    i18n-hx-tooltip="@@sidebar.sort.tooltip"
     aria-label="Change sort order"
+    i18n-aria-label="@@sidebar.sort.label"
   >
     <svg viewBox="0 0 24 24">
       <path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3" />
@@ -82,8 +89,10 @@
     class="icon"
     (click)="workspace.revealActive()"
     hx-tooltip="Reveal the active note"
+    i18n-hx-tooltip="@@sidebar.reveal.tooltip"
     [hxTooltipShortcut]="shortcuts.keys('reveal-active-note')"
     aria-label="Reveal the active note"
+    i18n-aria-label="@@sidebar.reveal.label"
   >
     <svg viewBox="0 0 24 24">
       <circle cx="12" cy="12" r="9" />
@@ -100,8 +109,10 @@
     class="icon"
     (click)="workspace.collapseAll()"
     hx-tooltip="Collapse all"
+    i18n-hx-tooltip="@@sidebar.collapse.tooltip"
     [hxTooltipShortcut]="shortcuts.keys('collapse-all-folders')"
     aria-label="Collapse all"
+    i18n-aria-label="@@sidebar.collapse.label"
   >
     <svg viewBox="0 0 24 24"><path d="M7 9l5-5 5 5M7 15l5 5 5-5" /></svg>
   </button>
@@ -115,7 +126,9 @@
     class="icon"
     (click)="reload()"
     hx-tooltip="Reload file tree"
+    i18n-hx-tooltip="@@sidebar.reload.tooltip"
     aria-label="Reload file tree"
+    i18n-aria-label="@@sidebar.reload.label"
   >
     <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" /></svg>
   </button>
@@ -130,7 +143,9 @@
     [class.active]="filterShown()"
     (click)="toggleFilter()"
     hx-tooltip="Filter files"
+    i18n-hx-tooltip="@@sidebar.filterToggle.tooltip"
     aria-label="Filter files"
+    i18n-aria-label="@@sidebar.filterToggle.label"
     aria-controls="sidebar-filter"
     [attr.aria-expanded]="filterShown()"
   >
@@ -151,7 +166,9 @@
       class="filter"
       type="search"
       placeholder="Filter files"
+      i18n-placeholder="@@sidebar.filter.placeholder"
       aria-label="Filter file tree"
+      i18n-aria-label="@@sidebar.filter.label"
       autocomplete="off"
       spellcheck="false"
       [value]="workspace.treeFilter()"
@@ -165,6 +182,7 @@
   class="tree"
   role="tree"
   aria-label="Files"
+  i18n-aria-label="@@sidebar.tree.label"
   aria-multiselectable="true"
   (contextmenu)="openMenu($event, null)"
   (dragover)="dragOver($event, null)"
@@ -227,6 +245,7 @@
           class="rename"
           type="text"
           aria-label="Root name"
+          i18n-aria-label="@@sidebar.renameRoot.label"
           [value]="node.name"
           (click)="$event.stopPropagation()"
           (keydown)="$event.stopPropagation()"
@@ -242,6 +261,7 @@
           class="rename"
           type="text"
           aria-label="New name"
+          i18n-aria-label="@@sidebar.rename.label"
           [value]="basename(path(node))"
           (click)="$event.stopPropagation()"
           (keydown)="$event.stopPropagation()"
@@ -270,13 +290,21 @@
           </svg>
         }
         @if (node.filePath !== null && conflicted().has(node.filePath)) {
-          <span class="badge" title="Sync conflict: both versions were kept">conflict</span>
+          <span
+            class="badge"
+            title="Sync conflict: both versions were kept"
+            i18n-title="@@sidebar.conflict.title"
+            i18n="@@sidebar.conflict.badge"
+            >conflict</span
+          >
         }
         @if (node.filePath !== null && changes.unseenPaths().has(node.filePath)) {
           <span
             class="dot"
             title="Changed by the last sync"
+            i18n-title="@@sidebar.changed.title"
             aria-label="Changed by the last sync"
+            i18n-aria-label="@@sidebar.changed.label"
           ></span>
         }
         @if (decoration().files.get(path(node)); as letter) {
@@ -290,22 +318,31 @@
           <span
             class="git-status git-folder"
             title="Contains changed notes"
+            i18n-title="@@sidebar.folderChanged.title"
             aria-label="Contains changed notes"
+            i18n-aria-label="@@sidebar.folderChanged.label"
             >●</span
           >
         }
       }
     </div>
   } @empty {
-    <p class="empty">No Markdown files found.</p>
+    <p class="empty" i18n="@@sidebar.empty">No Markdown files found.</p>
   }
 </nav>
 
-<hx-menu #sortPopup popup ariaLabel="Sort order" [model]="sortItems()" />
+<hx-menu
+  #sortPopup
+  popup
+  ariaLabel="Sort order"
+  i18n-ariaLabel="@@sidebar.sortMenu.label"
+  [model]="sortItems()"
+/>
 <hx-menu
   #contextMenu
   popup
   ariaLabel="File actions"
+  i18n-ariaLabel="@@sidebar.fileMenu.label"
   [model]="menuItems()"
   (hidden)="menu.set(null)"
 />

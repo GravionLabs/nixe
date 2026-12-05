@@ -24,6 +24,7 @@ const saved = (over: Partial<LinkSaved> = {}): LinkSaved => ({
   created: true,
   warning: null,
   fetchError: null,
+  archiving: false,
   ...over,
 });
 
@@ -248,6 +249,25 @@ describe("NewLinkComponent", () => {
     expect(tabs.openPinned).not.toHaveBeenCalled();
     expect(workspace.reloadTree).not.toHaveBeenCalled();
     workspace.vaultRoot.set("/v");
+    fixture.destroy();
+  });
+
+  it("closes after the note is saved and says that the copies follow", async () => {
+    answer = async () => saved({ archiving: true });
+    await render();
+    type(field("url"), "https://example.com/page");
+    await submit();
+    expect(tabs.notice()).toBe("Saved, archiving…");
+    expect(newLink.close).toHaveBeenCalled();
+    fixture.destroy();
+  });
+
+  it("closes without a notice when there is nothing to archive", async () => {
+    await render();
+    type(field("url"), "https://example.com/page");
+    await submit();
+    expect(tabs.notice()).toBeNull();
+    expect(newLink.close).toHaveBeenCalled();
     fixture.destroy();
   });
 

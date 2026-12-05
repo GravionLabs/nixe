@@ -35,16 +35,20 @@ export class TemplateService {
 
   /** The Markdown files in the template folder (and below it), by name. */
   async list(): Promise<TemplateEntry[]> {
-    if (!this.editor.handle) throw new Error("Open the editor to insert a template.");
+    if (!this.editor.handle)
+      throw new Error($localize`:@@templates.error.noEditor:Open the editor to insert a template.`);
     const folder = await this.folder();
     if (!folder)
-      throw new Error("No template folder: set `templates.folder` in .nixe/config.json.");
+      throw new Error(
+        $localize`:@@templates.error.noFolder:No template folder: set \`templates.folder\` in .nixe/config.json.`,
+      );
     const prefix = `${folder}/`;
     const entries = (this.workspace.vaultFiles() ?? [])
       .filter((p) => p.startsWith(prefix) && /\.md$/iu.test(p))
       .map((path) => ({ path, name: basename(path).replace(/\.md$/iu, "") }))
       .sort((a, b) => a.name.localeCompare(b.name));
-    if (!entries.length) throw new Error(`No templates in ${folder}.`);
+    if (!entries.length)
+      throw new Error($localize`:@@templates.error.empty:No templates in ${folder}:folder:.`);
     return entries;
   }
 
@@ -52,7 +56,8 @@ export class TemplateService {
   async insert(entry: TemplateEntry): Promise<void> {
     const root = this.workspace.vaultRoot();
     const handle = this.editor.handle;
-    if (!root || !handle) throw new Error("Open the editor to insert a template.");
+    if (!root || !handle)
+      throw new Error($localize`:@@templates.error.noEditor:Open the editor to insert a template.`);
     const text = await backend.readTextFile(joinPath(root, entry.path));
     const title = basename(this.doc.path() ?? "").replace(/\.[^.]*$/, "");
     handle.insertTemplate(expandTemplate(text, { title, now: new Date() }));

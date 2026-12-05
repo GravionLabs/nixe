@@ -27,7 +27,8 @@ import { BaseSourceService } from "../../core/editor/base-source.service";
 import { EditorService } from "../../core/editor/editor.service";
 import { BaseCellComponent } from "./base-cell.component";
 import { BaseSourceComponent } from "./base-source.component";
-import { BaseComponent } from "./base.component";
+import { BASE_BLOCK, BaseComponent } from "./base.component";
+import type { BaseBlock } from "./base.component";
 
 const invokeMock = vi.mocked(invoke);
 
@@ -564,20 +565,120 @@ describe("BaseComponent YAML", () => {
     error.mockRestore();
   });
 
-  it("labels the YAML toggle without a tooltip, with the same name in both states", async () => {
+  it("names the toggle Edit base, with a tooltip, the same in both states", async () => {
     fakeDisk();
     const view = render();
     await view.settle();
     const button = toggle(view.el);
-    expect(button.textContent!.trim()).toBe("YAML");
-    expect(button.getAttribute("aria-label")).toBe("Edit the YAML of the base");
-    expect(view.el.querySelector(".source-toggle[hx-tooltip]")).toBeNull();
+    expect(button.textContent!.trim()).toBe("Edit base");
+    expect(button.getAttribute("aria-label")).toBe("Edit base");
+    expect(view.el.querySelector(".source-toggle")!.getAttribute("hx-tooltip")).toBe("Edit base");
 
     // The state is in aria-pressed, so the name stays (the e2e test finds it by name).
     button.click();
     await view.settle();
     expect(toggle(view.el).getAttribute("aria-pressed")).toBe("true");
-    expect(toggle(view.el).getAttribute("aria-label")).toBe("Edit the YAML of the base");
+    expect(toggle(view.el).getAttribute("aria-label")).toBe("Edit base");
+  });
+});
+
+describe("BaseComponent in a note", () => {
+  function renderBlock(block: BaseBlock, files: string[]) {
+    const tabs = {
+      notice: signal<string | null>(null),
+      openBase: vi.fn(),
+      editBase: vi.fn().mockResolvedValue(undefined),
+    };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: BASE_BLOCK, useValue: block },
+        {
+          provide: IndexService,
+          useValue: { status: signal(status("ready")), revision: signal(0) },
+        },
+        { provide: SettingsService, useValue: { previewTabs: signal(true) } },
+        { provide: TabsService, useValue: tabs },
+        {
+          provide: WorkspaceService,
+          useValue: { vaultRoot: signal("/vault"), vaultFiles: signal(files) },
+        },
+      ],
+    });
+    for (const [component, name] of [
+      [BaseComponent, "base"],
+      [BaseCellComponent, "base-cell"],
+      [BaseSourceComponent, "base-source"],
+    ] as const) {
+      TestBed.overrideComponent(component, {
+        set: {
+          templateUrl: undefined,
+          styleUrl: undefined,
+          template: readFileSync(`src/app/features/bases/${name}.component.html`, "utf8"),
+        },
+      });
+    }
+    const fixture = TestBed.createComponent(BaseComponent);
+    return { fixture, tabs, el: fixture.nativeElement as HTMLElement };
+  }
+  const choice = () => signal<BaseChoice>({ view: null, sort: null });
+
+  it("shows no hint for a base in a note, though its view lists only the file name", async () => {
+    fakeBackend(async () => onlyFileName());
+    const { fixture, el } = renderBlock(
+      { source: "views:\n  - type: table\n", note: "/vault/Home.md", choice: choice() },
+      ["Home.md"],
+    );
+    for (let i = 0; i < 3; i++) {
+      fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+    expect(invokeMock).toHaveBeenCalledWith("base_query", expect.anything());
+    expect(el.querySelector(".hint")).toBeNull();
+  });
+
+  it("offers Edit base on an embed, which opens its file in the YAML mode", async () => {
+    fakeBackend(async () => table("Dune"));
+    const { fixture, tabs, el } = renderBlock(
+      { embed: "Library.base", note: "/vault/Home.md", choice: choice() },
+      ["Library.base", "Home.md"],
+    );
+    for (let i = 0; i < 3; i++) {
+      fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+    const button = el.querySelector<HTMLButtonElement>("button.edit-base")!;
+    expect(button.getAttribute("aria-label")).toBe("Edit base");
+    expect(button.getAttribute("hx-tooltip")).toBe("Edit base");
+    button.click();
+    expect(tabs.editBase).toHaveBeenCalledWith("/vault/Library.base");
+  });
+
+  it("tells the app when the file of an embed cannot be opened for editing", async () => {
+    fakeBackend(async () => table("Dune"));
+    const { fixture, tabs, el } = renderBlock(
+      { embed: "Library.base", note: "/vault/Home.md", choice: choice() },
+      ["Library.base"],
+    );
+    tabs.editBase.mockRejectedValue("not readable");
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>("button.edit-base")!.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(tabs.notice()).toBe("not readable");
+  });
+
+  it("shows no action on a base block, which has no file, nor on an embed without one", async () => {
+    fakeBackend(async () => table("Dune"));
+    const block = renderBlock({ source: "views: []", note: "/vault/Home.md", choice: choice() }, [
+      "Library.base",
+    ]);
+    block.fixture.detectChanges();
+    expect(block.el.querySelector(".edit-base")).toBeNull();
+    const missing = renderBlock({ embed: "Gone.base", note: "/vault/Home.md", choice: choice() }, [
+      "Library.base",
+    ]);
+    missing.fixture.detectChanges();
+    expect(missing.el.querySelector(".edit-base")).toBeNull();
   });
 });
 
@@ -1154,5 +1255,61 @@ Body
     // The result is the stored state again.
     expect(view.cell(1).textContent!.trim()).toBe("Old");
     vi.restoreAllMocks();
+  });
+});
+
+/** A view that lists only the file name: it has no `order` of its own. */
+const onlyFileName = (): BaseResult => ({
+  view: "All",
+  columns: [{ id: "file.name", label: "file.name" }],
+  rows: [
+    {
+      path: "Dune.md",
+      note: true,
+      cover: null,
+      cells: [{ type: "text", value: "Dune" }],
+    },
+  ],
+  grouping: null,
+  cards: null,
+  unsupported: [],
+});
+
+describe("BaseComponent hint", () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+  });
+  afterEach(() => {
+    TestBed.resetTestingModule();
+  });
+
+  it("hints how to extend a base whose view lists only the file name, with Edit base", async () => {
+    fakeBackend(async () => onlyFileName());
+    const serve = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (command, args) =>
+      command === "is_utf8_file" ? true : serve(command, args),
+    );
+    const view = render();
+    await view.settle();
+
+    const hint = view.el.querySelector<HTMLElement>(".hint");
+    expect(hint?.textContent).toContain("YAML");
+    const button = hint!.querySelector<HTMLButtonElement>("button")!;
+    expect(button.textContent!.trim()).toBe("Edit base");
+
+    // The button opens the YAML editor of the tab; the hint is not shown while it is edited.
+    button.click();
+    await view.settle();
+    expect(view.el.querySelector("app-base-source")).not.toBeNull();
+    expect(view.el.querySelector(".hint")).toBeNull();
+  });
+
+  it("hides the hint once the view has columns of its own", async () => {
+    fakeBackend(async () => table("Dune"));
+    const view = render();
+    await view.settle();
+
+    expect(view.cells()[0]![0]).toBe("Dune");
+    expect(view.el.querySelector(".hint")).toBeNull();
   });
 });

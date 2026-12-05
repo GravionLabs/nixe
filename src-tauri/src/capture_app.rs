@@ -2,6 +2,7 @@
 //! window, a tray icon that keeps the app reachable without a main window, and the commands the
 //! window calls.
 
+use crate::command_error::CommandError;
 use std::path::Path;
 
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
@@ -10,7 +11,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindo
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::links::LinkSaved;
-use crate::{capture, path_to_string, settings};
+use crate::{capture, menu, path_to_string, settings};
 
 /// Label of the capture window.
 pub const WINDOW: &str = "capture";
@@ -92,20 +93,21 @@ fn build_tray(app: &AppHandle) -> Result<(), String> {
         return Ok(());
     }
     let err = |e: tauri::Error| e.to_string();
+    let lang = settings::app_language(app);
     let menu = MenuBuilder::new(app)
         .item(
-            &MenuItemBuilder::with_id("capture", "New capture")
+            &MenuItemBuilder::with_id("capture", menu::label("tray-capture", lang))
                 .build(app)
                 .map_err(err)?,
         )
         .item(
-            &MenuItemBuilder::with_id("open", "Open Nixe")
+            &MenuItemBuilder::with_id("open", menu::label("tray-open", lang))
                 .build(app)
                 .map_err(err)?,
         )
         .separator()
         .item(
-            &MenuItemBuilder::with_id("quit", "Quit")
+            &MenuItemBuilder::with_id("quit", menu::label("tray-quit", lang))
                 .build(app)
                 .map_err(err)?,
         )
@@ -150,36 +152,37 @@ pub fn apply(app: &AppHandle) -> Result<(), String> {
 
 /// Writes the captured text to the daily note or the inbox, as the settings say.
 #[tauri::command]
-pub fn capture_save(app: AppHandle, text: String) -> Result<String, String> {
+pub fn capture_save(app: AppHandle, text: String) -> Result<String, CommandError> {
     let config = config(&app)?;
     let root = config
         .vault
         .clone()
         .ok_or("no vault: open a folder in Nixe first")?;
     let now = chrono::Local::now().fixed_offset();
-    capture::save(&root, &config, &text, &now).map(|p| path_to_string(&p))
+    (capture::save(&root, &config, &text, &now).map(|p| path_to_string(&p)))
+        .map_err(CommandError::from)
 }
 
-/// Saves `url` as a link note ([`crate::links::save_link`]).
+/// Saves `url` as a link note ([`crate::links::save_link`]); the archive copies come back for
+/// the queue of the app.
 pub fn save_link(
     root: &Path,
     app_data: &Path,
     url: &str,
     now: &chrono::DateTime<chrono::FixedOffset>,
     fetcher: crate::links::fetch::Fetcher,
-    renderer: Option<&dyn crate::links::render::Renderer>,
-) -> Result<LinkSaved, String> {
+) -> Result<(LinkSaved, Option<crate::links::Deferred>), String> {
     let request = crate::links::ClipRequest {
         url: url.trim().to_string(),
         ..Default::default()
     };
-    crate::links::save_link(root, app_data, request, now, fetcher, renderer)
-        .map_err(|e| e.to_string())
+    crate::links::save_link(root, app_data, request, now, fetcher).map_err(|e| e.to_string())
 }
 
-/// Saves the capture text, one URL, as a link note (`nixe clip`, with the archive of the app).
+/// Saves the capture text, one URL, as a link note (`nixe clip`) and returns as soon as the note
+/// is written; the archive copies are made by the queue of the app (`links::queue`).
 #[tauri::command]
-pub async fn capture_save_link(app: AppHandle, url: String) -> Result<LinkSaved, String> {
+pub async fn capture_save_link(app: AppHandle, url: String) -> Result<LinkSaved, CommandError> {
     let root = config(&app)?
         .vault
         .clone()
@@ -188,24 +191,23 @@ pub async fn capture_save_link(app: AppHandle, url: String) -> Result<LinkSaved,
         return Err("not an http or https address".into());
     }
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let renderer = crate::links::render::AppRenderer::new(app);
-        save_link(
+    crate::command_error::blocking(move || {
+        let (mut saved, deferred) = save_link(
             &root,
             &data_dir,
             &url,
             &chrono::Local::now().fixed_offset(),
             &crate::links::fetch::fetch,
-            Some(&renderer),
-        )
+        )?;
+        crate::links::queue::hand_over(&app, &mut saved, deferred);
+        Ok(saved)
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 /// Note names of the vault for the `[[` completion; empty without a vault.
 #[tauri::command]
-pub fn capture_note_names(app: AppHandle) -> Result<Vec<String>, String> {
+pub fn capture_note_names(app: AppHandle) -> Result<Vec<String>, CommandError> {
     Ok(config(&app)?
         .vault
         .as_deref()
@@ -233,15 +235,14 @@ pub fn capture_hide(app: AppHandle) {
 
 /// Re-reads the settings: registers the shortcut, creates or removes the window and the tray.
 #[tauri::command]
-pub fn capture_apply(app: AppHandle) -> Result<(), String> {
-    apply(&app)
+pub fn capture_apply(app: AppHandle) -> Result<(), CommandError> {
+    (apply(&app)).map_err(CommandError::from)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::links::fetch::Page;
-    use crate::links::ClipError;
     use crate::test_dir::TestDir;
     use chrono::TimeZone;
 
@@ -256,27 +257,31 @@ mod tests {
         TestDir::nested(&format!("nixe-capl-{name}-"), "vault")
     }
 
-    fn page(_: &str) -> Result<Page, ClipError> {
+    fn page(_: &str) -> Result<Page, String> {
         Ok(Page {
             bytes: b"<html><head><title>Example Domain</title></head><body><p>Hello there, this is a page.</p></body></html>".to_vec(),
             content_type: Some("text/html".into()),
         })
     }
 
-    fn down(_: &str) -> Result<Page, ClipError> {
-        Err(ClipError::Fetch("connection refused".into()))
+    fn down(_: &str) -> Result<Page, String> {
+        Err("connection refused".into())
     }
 
     #[test]
     fn saves_a_link_note_and_finds_it_again() {
         let root = tmp("save");
         let data = root.with_extension("data");
-        let first = save_link(&root, &data, " https://example.com/a ", &at(), &page, None).unwrap();
+        let (first, deferred) =
+            save_link(&root, &data, " https://example.com/a ", &at(), &page).unwrap();
+        // Without `links.archive` there is nothing to queue.
+        assert_eq!(deferred, None);
+        assert!(!first.archiving);
         assert!(first.created);
         assert!(first.path.contains("Links"));
         let text = std::fs::read_to_string(&first.path).unwrap();
         assert!(text.contains("Example Domain"));
-        let again = save_link(&root, &data, "https://example.com/a", &at(), &page, None).unwrap();
+        let (again, _) = save_link(&root, &data, "https://example.com/a", &at(), &page).unwrap();
         assert!(!again.created);
         assert_eq!(again.path, first.path);
     }
@@ -285,8 +290,9 @@ mod tests {
     fn a_failed_fetch_still_saves_the_url_as_title() {
         let root = tmp("down");
         let data = root.with_extension("data");
-        let saved =
-            save_link(&root, &data, "https://example.com/gone", &at(), &down, None).unwrap();
+        let (saved, deferred) =
+            save_link(&root, &data, "https://example.com/gone", &at(), &down).unwrap();
+        assert_eq!(deferred, None);
         assert!(saved.created);
         assert_eq!(saved.warning.as_deref(), Some("connection refused"));
         let text = std::fs::read_to_string(&saved.path).unwrap();
@@ -298,6 +304,6 @@ mod tests {
     fn rejects_text_that_is_no_url() {
         let root = tmp("bad");
         let data = root.with_extension("data");
-        assert!(save_link(&root, &data, "see https://x.y", &at(), &page, None).is_err());
+        assert!(save_link(&root, &data, "see https://x.y", &at(), &page).is_err());
     }
 }

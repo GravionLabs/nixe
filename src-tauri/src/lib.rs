@@ -21,11 +21,11 @@ mod capture_app {
     const UNSUPPORTED: &str = "capture is not available on mobile";
 
     #[tauri::command]
-    pub fn capture_save(_text: String) -> Result<String, String> {
+    pub fn capture_save(_text: String) -> Result<String, crate::command_error::CommandError> {
         Err(UNSUPPORTED.into())
     }
     #[tauri::command]
-    pub fn capture_save_link(_url: String) -> Result<(), String> {
+    pub fn capture_save_link(_url: String) -> Result<(), crate::command_error::CommandError> {
         Err(UNSUPPORTED.into())
     }
     #[tauri::command]
@@ -39,7 +39,7 @@ mod capture_app {
     #[tauri::command]
     pub fn capture_hide() {}
     #[tauri::command]
-    pub fn capture_apply() -> Result<(), String> {
+    pub fn capture_apply() -> Result<(), crate::command_error::CommandError> {
         Ok(())
     }
 }
@@ -51,6 +51,7 @@ pub mod cli_export;
 mod cli_install;
 #[cfg(desktop)]
 mod cli_write;
+mod command_error;
 #[macro_use]
 mod commands;
 mod conflict;
@@ -308,16 +309,18 @@ pub fn run() {
 
     #[cfg(desktop)]
     {
-        builder = builder.menu(menu::build).on_menu_event(|app, event| {
-            #[cfg(target_os = "macos")]
-            if event.id().as_ref() == menu::INSTALL_CLI_ID {
-                return cli_install::run(app);
-            }
-            if event.id().as_ref() == menu::INSTALL_BROWSER_ID {
-                return cli_install::run_browser_support(app);
-            }
-            menu::forward_event(app, event.id().as_ref())
-        });
+        builder = builder
+            .menu(|app| menu::build(app, settings::app_language(app)))
+            .on_menu_event(|app, event| {
+                #[cfg(target_os = "macos")]
+                if event.id().as_ref() == menu::INSTALL_CLI_ID {
+                    return cli_install::run(app);
+                }
+                if event.id().as_ref() == menu::INSTALL_BROWSER_ID {
+                    return cli_install::run_browser_support(app);
+                }
+                menu::forward_event(app, event.id().as_ref())
+            });
     }
 
     #[cfg(desktop)]
@@ -354,6 +357,13 @@ pub fn run() {
         #[cfg(not(desktop))]
         if let Some(path) = path_from_args(&args, &cwd, piped.as_deref()) {
             *app.state::<AppState>().pending_file.lock().unwrap() = Some(path);
+        }
+        // The archive copies of the links saved in the app; what the last run left is taken up.
+        #[cfg(desktop)]
+        if !alone {
+            if let Err(e) = links::queue::start(app.handle()) {
+                log::warn!("link archive queue not started: {e}");
+            }
         }
         // A shortcut that cannot be registered leaves capture off; the settings page shows why.
         #[cfg(desktop)]

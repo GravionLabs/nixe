@@ -6,6 +6,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import type { VaultChange } from "../file/backend";
 import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
+import { commandErrorMessage } from "../i18n/command-error";
 import { basename, joinPath, toSlashes } from "../markdown/paths";
 import { SettingsService } from "../settings/settings.service";
 import { layoutHasNote } from "../tabs/layout";
@@ -153,7 +154,7 @@ export class WorkspaceService {
     try {
       return importNotice(await backend.importObsidianSettings());
     } catch (e) {
-      return importNotice({ written: [], sources: [], warnings: [String(e)] });
+      return importNotice({ written: [], sources: [], warnings: [commandErrorMessage(e)] });
     }
   }
 

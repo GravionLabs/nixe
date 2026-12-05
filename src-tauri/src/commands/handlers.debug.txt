@@ -14,6 +14,7 @@ credentials::git_token_status
 daily_notes_config
 desktop links::collections::collection_contents
 desktop links::collections::dissolve_collection
+desktop links::collections::export_links
 desktop links::collections::link_colors
 desktop links::collections::set_link_color
 desktop links::manage::link_target

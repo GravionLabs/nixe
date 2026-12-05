@@ -48,7 +48,7 @@ The reader text of the page as Markdown.
 | `image` | no | the URL of the preview image |
 | `favicon` | no | the `http` or `https` URL of the icon of the site: the page's `<link rel="icon">`, else its `apple-touch-icon`, made absolute at clip time; left out when the page declares none |
 | `site` | no | the name or host of the site |
-| `archive` | no | a list of archive files next to the note, relative to its folder (`.archive/<note stem>.html`); only when `links.archive` asked for them and the file was written |
+| `archive` | no | a list of archive files next to the note, relative to its folder (`.archive/<note stem>.html`; `.pdf` or `.file.<ext>` for a [link to a PDF or an image](#a-link-to-a-pdf-or-an-image)); only when `links.archive` asked for them (or the file is the page) and the file was written (in the app by the [archive queue](#archive-queue-app), after the note) |
 
 An optional key that is empty is left out, not written empty.
 
@@ -74,13 +74,47 @@ a note of that name exists in the folder, ` 2`, ` 3`, … is appended to the nam
 ### One note per URL
 
 Before a note is written, the URL (the one given, then the canonical one of the page) is
-normalized by `links::url::normalize` and looked up among the `type: link` notes through the
-index (`url` property). The normal form lowercases scheme and host, drops the default port, the
+normalized by `links::url::normalize` and looked up among the `type: link` notes (`url`
+property). They come from the index, read once per run (`KnownUrls`, see [clip stages](#clip-stages)). The normal form lowercases scheme and host, drops the default port, the
 fragment and the trailing slash of the path, sorts the query parameters and removes the tracking
 parameters (`utm_*`, `fbclid`, `gclid`, `mc_cid`, `mc_eid`, `ref`, `igshid`; the constant
 `TRACKING_PARAMS`). The note stores the normalized URL in `url`. On a match nothing is fetched or
 written: `clip` returns `created: false` with the path of the existing note, and `nixe clip`
 prints `exists: <path>` (exit code 0; `--open` opens that note).
+
+### Clip stages
+
+Every entry point (`nixe clip`, `nixe import-links`, the New Link dialog `clip_link`, the capture
+window `capture_save_link`, the browser host `clip` and the MCP tool `clip_link`) saves a link
+through `links::clip_with` (`src-tauri/src/links/mod.rs`), which runs four stages, each a function
+with its own tests:
+
+1. **resolve** (`resolve`): the URL must be `http` or `https`; normalized, it is looked up in
+   `KnownUrls`, the link notes of the vault read from the index once (one open, one scan). A match
+   ends the clip with `created: false`. An import loads `KnownUrls` once per run and each new note
+   joins it, so a second entry with the same URL is skipped. An index that cannot be read costs a
+   warning, not the clip.
+2. **source** (`source`): the page comes from `Source::Given(html)` (a browser, `--html`),
+   `Source::Export(entry)` (an import without `--fetch`: nothing is fetched, the title and the
+   description come from the export) or `Source::Fetch` (the network; with an import the entry of
+   the export goes along). A failed fetch is a result, not an error: the clip goes on without a
+   page and the result carries `fetch_error`. When the page names a canonical address, it is
+   looked up too.
+3. **note** (`compose`): the metadata and the reader text of the page, the [file name](#file-name)
+   in the folder. The title is the one given, else the page's, else (no page) the export's, else
+   the URL of a failed fetch, else the host. The description is the one typed by the user, else
+   the page's, else the export's.
+4. **archive** (`archive_page`): the copies of [`links.archive`](#the-archive-setting), only of a
+   page (not of an export or a failed fetch). The note is written last, with their names
+   (`write_note`). The app (`save_link`: the New Link dialog and the capture window) skips this
+   stage: it writes the note at once without `archive` and hands the copies to the
+   [archive queue](#archive-queue-app).
+
+A page that cannot be fetched gives a note titled with the URL, without reader text or archive
+files, in the app (`fetchError`, see [New link](#new-link-app)) and in an import (a warning
+`saved from the export`, the title of the export). `nixe clip`, the browser host and the MCP tool
+(`links::clip`) stop after the source stage instead: they answer with the reason and write
+nothing.
 
 ## Folders
 
@@ -115,16 +149,30 @@ Before the first file of a folder is written, `<folder>/.archive/` is appended t
 of the vault when Git does not ignore it yet (`git::gitignore_ensure`; the file is appended to,
 never rewritten, under the `# Nixe` comment of [vault-git.md](vault-git.md)).
 
+### A link to a PDF or an image
+
+An answer with `Content-Type` `application/pdf` or `image/*` (png, jpeg, gif, webp, svg+xml) is
+the page itself, so the clip stores it unchanged, also without `links.archive`:
+`.archive/<note stem>.pdf` or `.archive/<note stem>.file.<ext>` (`jpeg` becomes `jpg`). The `.file.`
+keeps an image apart from the screenshot (`<stem>.png`). The file has its own limit
+`MAX_FILE_BYTES` (25 MiB, `links/fetch.rs`); a larger one is not stored and gives a note without
+`archive` and a warning. The note is named after the file name of the URL (without extension,
+percent-decoded), has `site` the host, an empty `## Archive` and the file in `archive`; no reader
+text is made (the PDF tab can open the PDF). The `.gitignore` gets the `.archive/` entry as for
+the other copies. The card shows an image as its cover with the badge **Image**, a PDF with the
+badge **PDF**. An older Nixe shows no badge for the `.file.<ext>` names and its `open_link_archive`
+refuses them.
+
 ### Screenshot and PDF (desktop app)
 
-With `screenshot` or `pdf`, the app (commands `clip_link` and `capture_save_link`, `src-tauri/src/links/render.rs`) loads the
+With `screenshot` or `pdf`, the [archive queue](#archive-queue-app) of the app (`src-tauri/src/links/render.rs`) loads the
 page in a hidden webview, waits for the load event plus 1.5 s, and stores
 `<folder>/.archive/<note stem>.png` (viewport width 1280, the full page) and/or `.pdf` next to the
 HTML copy; the files are named in `archive`. The webview follows the rule of the web tab (#461): no
 capability file names its label (`link-render-*`), so the page has no IPC, and it runs in a private
 session without the cookies or storage of the app. A format that the platform cannot make, a page
-that does not load within 30 s or a file that cannot be written is logged and skipped; the clip
-still succeeds with a warning.
+that does not load within 30 s or a file that cannot be written is logged and becomes
+`unavailable` with its reason; the note stays.
 
 `nixe clip` has no webview: it saves the note (and the `html` copy) and prints
 `the screenshot and pdf archive is made by the desktop app only; skipped` as a warning.
@@ -134,6 +182,54 @@ still succeeds with a warning.
 | Linux | WebKitGTK | `webkit_web_view_get_snapshot`, full document | GTK print operation to a file |
 | macOS | WKWebView | not wired yet (`takeSnapshot`) | not wired yet (`createPDF`) |
 | Windows | WebView2 | not wired yet (`CapturePreview`) | not wired yet (`PrintToPdf`) |
+
+### Archive queue (app)
+
+The New Link dialog (`clip_link`) and the capture window (`capture_save_link`) return as soon as
+the note is written (the stages resolve, source and note of [clip stages](#clip-stages)). The
+formats of `links.archive` of a page go into the archive queue of the app
+(`src-tauri/src/links/queue.rs`): one worker, one link at a time, started with the app.
+
+- The worker writes each file to `.archive/` (a temp file and a rename) and only then adds its name
+  to `archive` of the note. Only that key changes, as with Pin; `## Notes` and every other byte of
+  the note stay, and a note that was edited between the read and the write is read again. A crash
+  between both leaves a file without an entry, never an entry without a file.
+- Before every fetch, render and file the worker checks that the note is still where it was saved
+  and holds its URL. A note that was renamed, moved or deleted meanwhile gets no copy under the old
+  name, and no dialog: its formats are `unavailable`.
+- The HTML copy uses the page of the clip; after a restart the page is fetched again. The webview
+  of screenshot and PDF waits at most 30 s for the page.
+
+The state of every note and format is kept per device and vault in the app data directory
+(`vault/<vault hash>/link-archive.json`), not in the note:
+
+| State | Meaning |
+|---|---|
+| `queued` | waits for the worker |
+| `done` | the file is written and named in `archive` |
+| `unavailable` | not made, with the `reason`: a platform without the format, a page that does not load, a file or a frontmatter write that failed, a note that moved. It is not tried again on its own |
+
+```json
+{
+  "root": "/home/me/Vault",
+  "notes": {
+    "Links/Example Article.md": {
+      "url": "https://example.com/articles/vault-first",
+      "queued": "2026-12-04T09:30:00+01:00",
+      "formats": {
+        "html": { "state": "done" },
+        "pdf": { "state": "unavailable", "reason": "pdf is not available on this platform yet" }
+      }
+    }
+  }
+}
+```
+
+Every change is sent to the frontend as the event `link-archive-changed` with
+`{root, note, formats}` (the canonical vault root, the note below it, the states of all its
+formats). Work that is still `queued` when the app quits is taken up again at the next start, the
+oldest note first. Every error of the worker is logged and ends as `unavailable`. Links saved while
+the app was closed (`nixe clip`, the browser extension, MCP) are not archived by the queue.
 
 ## New link (app)
 
@@ -151,11 +247,14 @@ The dialog **New link** saves a URL as a link note in the open vault. It opens w
 | Tags | Enter or a comma adds one; the tags of the vault are offered for completion |
 | Description | optional; empty takes the description of the page |
 
-**Save** (command `clip_link`) clips the page like `nixe clip`, with the
-[archive](#the-archive-setting) formats of `links.archive`, and shows progress meanwhile. The
-dialog cannot be closed while it runs. Then:
+**Save** (command `clip_link`) clips the page like `nixe clip` and shows progress while the page is
+fetched; the dialog cannot be closed meanwhile. It does not wait for the
+[archive](#the-archive-setting) formats of `links.archive`: the note is written without them and
+the [archive queue](#archive-queue-app) makes them afterwards. Then:
 
-- The new card shows on the Links page of the chosen collection.
+- The dialog closes and the new card shows on the Links page of the chosen collection. With
+  formats in `links.archive` the app says "Saved, archiving…"; the files appear in `archive` when
+  the queue has made them.
 - A URL that a link note holds already ([one note per URL](#one-note-per-url)) opens that note,
   with the message "Already saved".
 - A page that cannot be fetched (no network, an HTTP error) is saved with the URL as title and
@@ -230,16 +329,16 @@ The cards have one width and fill the row with as many as fit. A card shows, fro
 
 | Part | Content |
 |---|---|
-| Cover | the `image`; without one, or when it cannot be loaded, the screenshot of the [archive](#screenshot-and-pdf-desktop-app); else a neutral surface |
+| Cover | the `image`; without one, or when it cannot be loaded, the screenshot of the [archive](#screenshot-and-pdf-desktop-app) or the image file of a [link to an image](#a-link-to-a-pdf-or-an-image); else a neutral surface |
 | Icon | centered on the cover: the `favicon`, for a note without that key `https://<host>/favicon.ico`; a link icon when it cannot be loaded. The webview caches it like the cover images, and an address that failed is not asked for again while the app runs |
-| Badges | lower right corner of the cover, one per format the note has: **Reader** (text under `## Archive`), **HTML**, **Screenshot**, **PDF** |
+| Badges | lower right corner of the cover, one per format the note has: **Reader** (text under `## Archive`), **HTML**, **Screenshot**, **PDF**, **Image** (a [link to an image](#a-link-to-a-pdf-or-an-image)) |
 | Title | at most two lines, in the link color; an unread link has a dot and a bold title; a pinned link has a pin before it; beside it the [**…** menu](#actions-on-a-link) |
 | Below | the host of the `url` with a link icon, and the tags |
 | Footer | the collection with its [color](#collection-colors) and the `saved` date in the date format of the app |
 
 - **Reader** opens the note at `## Archive`. The other badges open the file with the application of
-  the system (command `open_link_archive`), which accepts only `.archive/<name>.html`, `.png` or
-  `.pdf` next to the note and inside the vault; a file that is missing on this device is reported.
+  the system (command `open_link_archive`), which accepts only `.archive/<name>.html`, `.png`, `.pdf`, `.jpg`,
+  `.jpeg`, `.gif`, `.webp` or `.svg` next to the note and inside the vault; a file that is missing on this device is reported.
 - Which notes have reader text comes from the index (command `link_reader_notes`).
 
 ### Pinned page
@@ -406,6 +505,29 @@ Article.md` (read, with an archive) and `Unread Page.md` (unread, no archive).
 
 ## Import
 
-`nixe import-links <file>` creates link notes from a browser bookmark export, a Pocket export, a Raindrop CSV or a Linkwarden JSON backup
-(see [cli.md](cli.md)). Folders become subfolders, dates `saved`, tags tags; the code is in
+`nixe import-links <file>` creates link notes from a browser bookmark export, a Pocket export, a Raindrop CSV, a Linkwarden JSON backup, a Wallabag JSON export or an Omnivore ZIP export
+(see [cli.md](cli.md)). Folders become subfolders, dates `saved`, tags tags; a Wallabag entry brings its extracted text as the reader text and its star as `pinned: true`; an Omnivore entry brings its reader text and the notes of its highlights file; the code is in
 `src-tauri/src/links/import/` and the test files in `fixtures/import/`.
+
+## Export
+
+In the app: the palette command **Export links as bookmarks…** (group File) writes the whole links
+folder, and **Export as bookmarks…** in the menu of a collection only that collection and its sub
+collections. Both ask for the file with the save dialog (default name `<vault> links.html`); a
+cancelled dialog writes nothing. A toast says how many links were written, or why it failed. The
+command `export_links` runs the same code as the CLI.
+
+`nixe export-links` (see [cli.md](cli.md)) writes the link notes as a Netscape bookmark HTML file
+(`<!DOCTYPE NETSCAPE-Bookmark-file-1>`, UTF-8), the reverse of the import. Chrome imports it under
+Settings → Import bookmarks and settings → Bookmarks HTML file; Firefox reads the tags too.
+
+- The links folder is one top folder named after the vault; each collection is a folder
+  (`<DT><H3>`), nested as in the vault, empty ones left out. With `--folder <collection>` only that
+  collection and its sub collections are written, in their place below the top folder.
+- A link is `<DT><A HREF ADD_DATE TAGS>title</A>`, with `<DD>description` when there is one;
+  `ADD_DATE` is `saved` in epoch seconds. Text and attributes are HTML-escaped.
+- The notes come from the index, newest `saved` first (without a date last). A note without an
+  `http(s)` `url` is left out and counted. Status, pin and reader text have no place in the format
+  and are not exported.
+- The code is `src-tauri/src/links/export.rs`; its tests parse the file again with
+  `links::import::parse`.

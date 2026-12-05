@@ -11,30 +11,41 @@ import { MAX_RATIO, MIN_RATIO } from "../../core/tabs/layout";
 import type { CloseScope, Pane, Tab } from "../../core/tabs/tabs.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { PaneComponent } from "./pane.component";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 const KEY_STEP = 0.02;
 /** The menu entries that close several tabs; `command` is the palette command of each. */
-const CLOSE_ENTRIES: readonly {
+const closeEntries = (): readonly {
   scope: CloseScope;
   action: string;
   label: string;
   command: string;
-}[] = [
-  { scope: "others", action: "close-others", label: "Close others", command: "close-other-tabs" },
+}[] => [
+  {
+    scope: "others",
+    action: "close-others",
+    label: $localize`:@@workspaces.tab.closeOthers:Close others`,
+    command: "close-other-tabs",
+  },
   {
     scope: "right",
     action: "close-right",
-    label: "Close to the right",
+    label: $localize`:@@workspaces.tab.closeRight:Close to the right`,
     command: "close-tabs-right",
   },
-  { scope: "all", action: "close-all", label: "Close all", command: "close-all-tabs" },
+  {
+    scope: "all",
+    action: "close-all",
+    label: $localize`:@@workspaces.tab.closeAll:Close all`,
+    command: "close-all-tabs",
+  },
 ];
 type UntitledView = "compare" | "review" | "log" | "epub" | "pdf" | "base";
-const VIEW_TITLES: Record<Exclude<TabView, UntitledView>, string> = {
-  settings: "Settings",
-  health: "Vault health",
-  links: "Links",
-};
+const viewTitles = (): Record<Exclude<TabView, UntitledView>, string> => ({
+  settings: $localize`:Title of the settings tab@@workspaces.tab.settings:Settings`,
+  health: $localize`:Title of the vault health tab@@workspaces.tab.health:Vault health`,
+  links: $localize`:Title of the links tab@@workspaces.tab.links:Links`,
+});
 
 /** The tab bars and panes: one pane, or two side by side with a draggable divider. */
 @Component({
@@ -55,14 +66,18 @@ export class WorkspaceComponent {
       ? [
           {
             action: "keep",
-            label: "Keep open",
+            label: $localize`:@@workspaces.tab.keepOpen:Keep open`,
             shortcut: this.shortcuts.display("keep-tab-open"),
             appliesTo: (id: string) => this.isPreview(Number(id)),
           },
         ]
       : []),
-    { action: "close", label: "Close", shortcut: this.shortcuts.display("close-tab") },
-    ...CLOSE_ENTRIES.map(({ scope, action, label, command }) => ({
+    {
+      action: "close",
+      label: $localize`:@@workspaces.tab.close:Close`,
+      shortcut: this.shortcuts.display("close-tab"),
+    },
+    ...closeEntries().map(({ scope, action, label, command }) => ({
       action,
       label,
       shortcut: this.shortcuts.display(command),
@@ -84,19 +99,22 @@ export class WorkspaceComponent {
   protected title(tab: Tab): string {
     const view = tab.view();
     if (view === "compare")
-      return `Compare ${basename(tab.compare()?.path ?? "").replace(/\.(md|markdown|mdown|mkd)$/i, "")}`.trim();
-    if (view === "epub") return tab.epub()?.title ?? "Book";
-    if (view === "pdf") return tab.pdf()?.title ?? "PDF";
+      return $localize`:Title of a compare tab@@workspaces.tab.compare:Compare ${basename(tab.compare()?.path ?? "").replace(/\.(md|markdown|mdown|mkd)$/i, "")}:name:`.trim();
+    if (view === "epub") return tab.epub()?.title ?? $localize`:@@workspaces.tab.book:Book`;
+    if (view === "pdf") return tab.pdf()?.title ?? $localize`:@@workspaces.tab.pdf:PDF`;
     if (view === "base") return basename(tab.base() ?? "").replace(/\.base$/i, "");
-    if (view === "review") return "Review a suggestion";
-    if (view === "log") return "Log";
-    if (view) return VIEW_TITLES[view];
+    if (view === "review") return $localize`:@@workspaces.tab.review:Review a suggestion`;
+    if (view === "log") return $localize`:Title of the log tab@@workspaces.tab.log:Log`;
+    if (view) return viewTitles()[view];
     const path = tab.doc.path();
-    return path ? basename(path).replace(/\.(md|markdown|mdown|mkd)$/i, "") : "New tab";
+    return path
+      ? basename(path).replace(/\.(md|markdown|mdown|mkd)$/i, "")
+      : $localize`:@@workspaces.tab.new:New tab`;
   }
 
   protected items(pane: Pane): HxTabBarItem[] {
     const previews = this.settings.previewTabs();
+    const previewSuffix = $localize`:@@workspaces.tab.previewSuffix: (preview)`;
     return pane.tabs.map((tab) => {
       const preview = previews && this.tabs.isPreview(tab);
       return {
@@ -104,7 +122,7 @@ export class WorkspaceComponent {
         label: this.title(tab),
         preview,
         // The italic title has no text of its own: the tooltip and its description say "preview".
-        title: `${tab.doc.path() ?? tab.base() ?? tab.pdf()?.path ?? this.title(tab)}${preview ? " (preview)" : ""}`,
+        title: `${tab.doc.path() ?? tab.base() ?? tab.pdf()?.path ?? this.title(tab)}${preview ? previewSuffix : ""}`,
         modified: tab.editor.unsaved(),
         missing: tab.doc.missing(),
       };
@@ -152,7 +170,7 @@ export class WorkspaceComponent {
     try {
       this.tabs.newTab();
     } catch (err) {
-      this.tabs.notice.set(String(err));
+      this.tabs.notice.set(commandErrorMessage(err));
     }
   }
 

@@ -372,6 +372,13 @@ describe("CloneComponent", () => {
     expect(git.saveToken).toHaveBeenCalledWith("tok");
   });
 
+  it("words a rejected command error of the token save", async () => {
+    const { git, clone, el } = render({ reason: "failed", host: "github.com" });
+    git.saveToken.mockRejectedValue({ code: "unknown", params: {}, detail: "keychain locked" });
+    button(el.querySelector<HTMLElement>("hx-message")!, "Save token").click();
+    await vi.waitFor(() => expect(clone.error()).toBe("keychain locked"));
+  });
+
   it("has no token field without a prompt", () => {
     const { el } = render();
     expect(el.querySelector("input[type=password]")).toBeNull();

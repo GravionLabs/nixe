@@ -2,6 +2,7 @@ import { Injectable, signal } from "@angular/core";
 
 import type { Highlight, HighlightKind, NewHighlight } from "../file/backend";
 import { backend } from "../file/backend";
+import { commandErrorMessage } from "../i18n/command-error";
 
 /** A message for the toast; `undo` is set when the toast offers Undo. */
 export interface HighlightNotice {
@@ -66,7 +67,7 @@ export class HighlightsService {
   }
 
   private fail(text: string, err: unknown): void {
-    this.notice.set({ text: `${text}: ${String(err)}`, error: true });
+    this.notice.set({ text: `${text}: ${commandErrorMessage(err)}`, error: true });
   }
 
   /** Opens the comment dialog with `comment`; the comment, or null when it is cancelled. */

@@ -30,21 +30,33 @@ import { joinPath } from "../../core/markdown/paths";
 import { rootDirOf } from "../../core/workspace/reading-root";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
+import { commandErrorMessage } from "../../core/i18n/command-error";
+import { pluralForm } from "../../core/i18n/ui-locale";
 
 const SORT_KEY = "nixe.search.sort";
 
 /** The operators the help lists: what is inserted, and what it does. */
-export const SEARCH_OPERATORS = [
-  { insert: "tag:#", text: "notes with a tag, nested tags included" },
-  { insert: "path:", text: "notes in a folder, for example path:work/" },
-  { insert: '""', text: "an exact phrase" },
-] as const;
+export function searchOperators(): readonly { insert: string; text: string }[] {
+  return [
+    {
+      insert: "tag:#",
+      text: $localize`:@@search.operator.tag:notes with a tag, nested tags included`,
+    },
+    {
+      insert: "path:",
+      text: $localize`:@@search.operator.path:notes in a folder, for example path:work/`,
+    },
+    { insert: '""', text: $localize`:@@search.operator.phrase:an exact phrase` },
+  ];
+}
 
 /** Offered while the workspace has several folders. */
-export const ROOT_OPERATOR = {
-  insert: "root:",
-  text: "notes of one folder of the workspace, for example root:Wiki",
-} as const;
+export function rootOperator(): { insert: string; text: string } {
+  return {
+    insert: "root:",
+    text: $localize`:@@search.operator.root:notes of one folder of the workspace, for example root:Wiki`,
+  };
+}
 
 function storedSort(): SearchSort {
   try {
@@ -55,11 +67,16 @@ function storedSort(): SearchSort {
   }
 }
 
-const SORT_LABELS: Record<SearchSort, string> = {
-  relevance: "Relevance",
-  name: "Name",
-  modified: "Modified",
-};
+function sortLabel(sort: SearchSort): string {
+  switch (sort) {
+    case "relevance":
+      return $localize`:@@search.sort.relevance:Relevance`;
+    case "name":
+      return $localize`:@@search.sort.name:Name`;
+    case "modified":
+      return $localize`:@@search.sort.modified:Modified`;
+  }
+}
 
 /** Left-hand search panel: results grouped by note, with highlighted snippets. */
 @Component({
@@ -81,12 +98,12 @@ export class SearchComponent {
   protected readonly segments = segments;
   private readonly input = viewChild<ElementRef<HTMLInputElement>>("input");
   protected readonly operators = computed(() =>
-    this.workspaces.searchRoots() ? [...SEARCH_OPERATORS, ROOT_OPERATOR] : [...SEARCH_OPERATORS],
+    this.workspaces.searchRoots() ? [...searchOperators(), rootOperator()] : searchOperators(),
   );
   protected readonly hitKey = hitKey;
   protected readonly sortOptions = SEARCH_SORTS.map((value) => ({
     value,
-    label: SORT_LABELS[value],
+    label: sortLabel(value),
   }));
   protected readonly sort = signal<SearchSort>(storedSort());
   protected readonly helpOpen = signal(false);
@@ -150,7 +167,26 @@ export class SearchComponent {
   protected countLabel(): string {
     const hits = this.search.hits();
     const count = hits.reduce((n, h) => n + Math.max(h.matches, 1), 0);
-    return `${count} ${count === 1 ? "result" : "results"} in ${hits.length} ${hits.length === 1 ? "note" : "notes"}`;
+    // $localize does not evaluate ICU at runtime: the plural is chosen here, one message per form.
+    const results =
+      pluralForm(count) === "one"
+        ? $localize`:@@search.summary.result.one:${count}:count: result`
+        : $localize`:@@search.summary.result.other:${count}:count: results`;
+    const notes =
+      pluralForm(hits.length) === "one"
+        ? $localize`:@@search.summary.note.one:${hits.length}:count: note`
+        : $localize`:@@search.summary.note.other:${hits.length}:count: notes`;
+    return $localize`:@@search.summary:${results}:results: in ${notes}:notes:`;
+  }
+
+  protected toggleLabel(collapsed: boolean, path: string | null = null): string {
+    if (path === null)
+      return collapsed
+        ? $localize`:@@search.results.expandAll:Expand all`
+        : $localize`:@@search.results.collapseAll:Collapse all`;
+    return collapsed
+      ? $localize`:@@search.note.expand:Expand ${path}:path:`
+      : $localize`:@@search.note.collapse:Collapse ${path}:path:`;
   }
 
   protected bookmarkSearch(): void {
@@ -165,7 +201,7 @@ export class SearchComponent {
     try {
       await this.replace.apply(this.search.query().trim());
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 
@@ -212,7 +248,7 @@ export class SearchComponent {
         return;
       }
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
       return;
     }
     await this.open(hit.rootPath ?? null, hit.path, null, pin);
@@ -231,7 +267,7 @@ export class SearchComponent {
       if (pin) await this.tabs.openPinned(joinPath(root, rel), { line });
       else await this.tabs.openPreview(joinPath(root, rel), { line });
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 }

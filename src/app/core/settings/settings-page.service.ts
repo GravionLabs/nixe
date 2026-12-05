@@ -12,6 +12,7 @@ import { WorkspaceService } from "../workspace/workspace.service";
 import { LogActionsService } from "../log/log-actions.service";
 import { scriptsSupported } from "../scripts/scripts-platform";
 import { TerminalService } from "../terminal/terminal.service";
+import { relaunch } from "@tauri-apps/plugin-process";
 import { HxUpdateService } from "@gravionlabs/helix-desktop/tauri";
 import { LocationsService } from "./locations.service";
 import type { SettingRowTemplates } from "./builtin-sections";
@@ -87,6 +88,7 @@ export class SettingsPageService {
           ? { available: () => vaultSkills.available(), update: () => void vaultSkills.update() }
           : undefined,
         commands: () => commands.all(),
+        restart: () => void relaunch(),
         version: () => updater.version,
         logFolder: () => logActions.folder(),
       },

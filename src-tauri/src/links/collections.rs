@@ -2,6 +2,7 @@
 //! stored in `.nixe/config.json` (`vault::config`). A deleted collection that is not empty is
 //! dissolved: everything in it moves into its parent, in one operation, and the folder goes.
 
+use crate::command_error::CommandError;
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -272,7 +273,9 @@ pub fn dissolve(
 
 /// The colors of the collections of the open vault, by path below the links folder.
 #[tauri::command]
-pub fn link_colors(state: State<'_, crate::AppState>) -> Result<BTreeMap<String, String>, String> {
+pub fn link_colors(
+    state: State<'_, crate::AppState>,
+) -> Result<BTreeMap<String, String>, CommandError> {
     Ok(Config::load(&crate::commands::files::vault_root_of(&state)?).link_colors())
 }
 
@@ -282,10 +285,36 @@ pub fn set_link_color(
     state: State<'_, crate::AppState>,
     collection: String,
     color: Option<String>,
-) -> Result<BTreeMap<String, String>, String> {
+) -> Result<BTreeMap<String, String>, CommandError> {
     let root = crate::commands::files::vault_root_of(&state)?;
     config::set_link_color(&root, &collection, color.as_deref())?;
     Ok(Config::load(&root).link_colors())
+}
+
+/// What `export_links` wrote.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ExportedLinks {
+    pub links: usize,
+    pub skipped: usize,
+}
+
+/// `nixe export-links` for the app: the link notes of the open vault, or of one collection, as a
+/// bookmark file at `file`.
+#[tauri::command]
+pub fn export_links(
+    state: State<'_, crate::AppState>,
+    index: State<'_, index::commands::IndexState>,
+    file: String,
+    collection: Option<String>,
+) -> Result<ExportedLinks, CommandError> {
+    let root = crate::commands::files::vault_root_of(&state)?;
+    let conn = index.conn()?;
+    let exported =
+        super::export::write_file(&conn, &root, Path::new(&file), collection.as_deref())?;
+    Ok(ExportedLinks {
+        links: exported.links,
+        skipped: exported.skipped,
+    })
 }
 
 /// [`contents`] in the open vault.
@@ -293,8 +322,9 @@ pub fn set_link_color(
 pub fn collection_contents(
     state: State<'_, crate::AppState>,
     collection: String,
-) -> Result<Contents, String> {
-    contents(&crate::commands::files::vault_root_of(&state)?, &collection)
+) -> Result<Contents, CommandError> {
+    (contents(&crate::commands::files::vault_root_of(&state)?, &collection))
+        .map_err(CommandError::from)
 }
 
 /// [`dissolve`] in the open vault; in a Git vault one commit that Undo takes back.
@@ -305,14 +335,15 @@ pub fn dissolve_collection(
     collection: String,
     name: Option<String>,
     email: Option<String>,
-) -> Result<Vec<Moved>, String> {
+) -> Result<Vec<Moved>, CommandError> {
     let root = crate::commands::files::vault_root_of(&state)?;
     let fallback = name
         .zip(email)
         .map(|(name, email)| git::Identity { name, email });
-    dissolve_in_git(&root, &collection, fallback.as_ref(), |targets| {
+    (dissolve_in_git(&root, &collection, fallback.as_ref(), |targets| {
         index.referrers(targets)
-    })
+    }))
+    .map_err(CommandError::from)
 }
 
 /// [`dissolve`] as one operation: in a Git vault one commit that Undo takes back.

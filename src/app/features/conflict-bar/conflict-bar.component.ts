@@ -4,6 +4,7 @@ import { HxButton } from "@gravionlabs/helix-ui";
 import { ConflictService } from "../../core/git/conflict.service";
 import { basename } from "../../core/markdown/paths";
 import { ConflictMergeComponent } from "./conflict-merge.component";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
 /** Shown above a note that has a sync conflict: links the two versions and settles the pair. */
 @Component({
@@ -55,7 +56,7 @@ export class ConflictBarComponent {
     try {
       await action();
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 }

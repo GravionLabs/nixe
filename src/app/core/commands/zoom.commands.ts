@@ -11,21 +11,21 @@ export function zoomCommands(settings: SettingsService, tabs: TabsService): Comm
     {
       id: "zoom-in",
       group: "View",
-      title: "Zoom in",
+      title: $localize`:@@command.zoomIn:Zoom in`,
       shortcut: "Mod+=",
       run: () => (tabs.activePdf() ?? settings).zoomIn(),
     },
     {
       id: "zoom-out",
       group: "View",
-      title: "Zoom out",
+      title: $localize`:@@command.zoomOut:Zoom out`,
       shortcut: "Mod+-",
       run: () => (tabs.activePdf() ?? settings).zoomOut(),
     },
     {
       id: "zoom-reset",
       group: "View",
-      title: "Actual size",
+      title: $localize`:@@command.actualSize:Actual size`,
       shortcut: "Mod+0",
       run: () => {
         const pdf = tabs.activePdf();

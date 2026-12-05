@@ -2,6 +2,7 @@ import { Injectable, effect, inject, signal, untracked } from "@angular/core";
 
 import { backend } from "../file/backend";
 import { SettingsService } from "../settings/settings.service";
+import { commandErrorMessage } from "../i18n/command-error";
 
 /**
  * Tells the backend to register the global shortcut again when the setting changes (#118). At
@@ -30,7 +31,7 @@ export class CaptureShortcutService {
       await backend.captureApply();
       this.error.set(null);
     } catch (err) {
-      this.error.set(String(err));
+      this.error.set(commandErrorMessage(err));
     }
   }
 }

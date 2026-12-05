@@ -852,10 +852,11 @@ describe("LinksComponent", () => {
         "Rename",
         "Color",
         "New subcollection",
+        "Export as bookmarks",
         "Delete",
       ]);
       await colorsMenu();
-      expect(menuLabels().slice(4)).toEqual([
+      expect(menuLabels().slice(5)).toEqual([
         "Default",
         "Red",
         "Orange",

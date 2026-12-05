@@ -1,5 +1,6 @@
 //! Commands of the workspace: its roots, the own locations and the links across the roots.
 
+use crate::command_error::CommandError;
 use std::path::Path;
 
 use tauri::{AppHandle, Manager};
@@ -8,16 +9,20 @@ use crate::*;
 
 /// The names of the saved workspaces (#116).
 #[tauri::command]
-pub(crate) fn workspace_list(app: AppHandle) -> Result<Vec<String>, String> {
+pub(crate) fn workspace_list(app: AppHandle) -> Result<Vec<String>, CommandError> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     Ok(workspace::list(&dir))
 }
 
 /// A saved workspace: its roots with their kinds.
 #[tauri::command]
-pub(crate) fn workspace_load(app: AppHandle, name: String) -> Result<workspace::Workspace, String> {
+pub(crate) fn workspace_load(
+    app: AppHandle,
+    name: String,
+) -> Result<workspace::Workspace, CommandError> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    workspace::load(&dir, &name, &workspace::Locations::from_app(&app))
+    (workspace::load(&dir, &name, &workspace::Locations::from_app(&app)))
+        .map_err(CommandError::from)
 }
 
 /// Saves a workspace in the app data directory; nothing is written into its folders.
@@ -25,16 +30,16 @@ pub(crate) fn workspace_load(app: AppHandle, name: String) -> Result<workspace::
 pub(crate) fn workspace_save(
     app: AppHandle,
     workspace: workspace::Workspace,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    workspace::save(&dir, &workspace)
+    (workspace::save(&dir, &workspace)).map_err(CommandError::from)
 }
 
 /// Forgets a saved workspace; its folders stay.
 #[tauri::command]
-pub(crate) fn workspace_delete(app: AppHandle, name: String) -> Result<(), String> {
+pub(crate) fn workspace_delete(app: AppHandle, name: String) -> Result<(), CommandError> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    workspace::delete(&dir, &name)
+    (workspace::delete(&dir, &name)).map_err(CommandError::from)
 }
 
 /// `workspace` with the folder at `path` added as a root (kind detected); changes nothing on disk.
@@ -43,7 +48,7 @@ pub(crate) fn workspace_add_root(
     app: AppHandle,
     mut workspace: workspace::Workspace,
     path: String,
-) -> Result<workspace::Workspace, String> {
+) -> Result<workspace::Workspace, CommandError> {
     workspace.add_root(Path::new(&path), &workspace::Locations::from_app(&app))?;
     Ok(workspace)
 }
@@ -67,14 +72,14 @@ pub(crate) fn workspace_rename_root(
     mut workspace: workspace::Workspace,
     path: String,
     name: String,
-) -> Result<workspace::Workspace, String> {
+) -> Result<workspace::Workspace, CommandError> {
     workspace.rename_root(&path, &name)?;
     Ok(workspace)
 }
 
 /// The own location variables of this device (#495) and the picked OneDrive folder.
 #[tauri::command]
-pub(crate) fn locations_list(app: AppHandle) -> Result<workspace::OwnLocations, String> {
+pub(crate) fn locations_list(app: AppHandle) -> Result<workspace::OwnLocations, CommandError> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     Ok(workspace::OwnLocations::load(&dir))
 }
@@ -87,7 +92,7 @@ pub(crate) fn locations_set(
     name: String,
     path: String,
     previous: Option<String>,
-) -> Result<workspace::OwnLocations, String> {
+) -> Result<workspace::OwnLocations, CommandError> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let mut own = workspace::OwnLocations::load(&dir);
     own.set(&name, &path, previous.as_deref())?;
@@ -100,7 +105,7 @@ pub(crate) fn locations_set(
 pub(crate) fn locations_remove(
     app: AppHandle,
     name: String,
-) -> Result<workspace::OwnLocations, String> {
+) -> Result<workspace::OwnLocations, CommandError> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let mut own = workspace::OwnLocations::load(&dir);
     own.remove(&name);
@@ -113,7 +118,7 @@ pub(crate) fn locations_remove(
 pub(crate) fn locations_choose_onedrive(
     app: AppHandle,
     path: Option<String>,
-) -> Result<workspace::OwnLocations, String> {
+) -> Result<workspace::OwnLocations, CommandError> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let mut own = workspace::OwnLocations::load(&dir);
     own.onedrive = path;
@@ -128,11 +133,12 @@ pub(crate) async fn workspace_resolve_links(
     workspace: workspace::Workspace,
     from: String,
     targets: Vec<String>,
-) -> Result<Vec<Option<workspace::ResolvedLink>>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+) -> Result<Vec<Option<workspace::ResolvedLink>>, CommandError> {
+    (tauri::async_runtime::spawn_blocking(move || {
         let links = workspace::WorkspaceLinks::new(&workspace);
         targets.iter().map(|t| links.resolve(&from, t)).collect()
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string()))
+    .map_err(CommandError::from)
 }

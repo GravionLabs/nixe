@@ -6,6 +6,7 @@ use std::io::Write;
 use std::path::Path;
 
 use serde::Serialize;
+use tauri::{AppHandle, Manager};
 
 use crate::attachments;
 use crate::fileops;
@@ -23,6 +24,53 @@ pub fn read_settings(dir: &Path) -> Result<Option<String>, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(format!("{}: {e}", SETTINGS_FILE)),
     }
+}
+
+/// The language of the native menu and of the capture tray (#332).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Language {
+    En,
+    De,
+}
+
+/// The language the app shows: the `language` setting of the settings file (`de` or `en`), else
+/// `system`, which is German when the system language starts with `de` and no letter follows
+/// (the rule of `resolveLanguage` in the frontend).
+pub fn resolve_language(settings: Option<&str>, system: &str) -> Language {
+    let setting = settings
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok())
+        .and_then(|v| {
+            v.get("language")
+                .and_then(|l| l.as_str())
+                .map(str::to_string)
+        });
+    match setting.as_deref() {
+        Some("de") => Language::De,
+        Some("en") => Language::En,
+        _ if is_german(system) => Language::De,
+        _ => Language::En,
+    }
+}
+
+fn is_german(tag: &str) -> bool {
+    let tag = tag.trim();
+    let starts_de = tag.get(..2).is_some_and(|p| p.eq_ignore_ascii_case("de"));
+    starts_de
+        && !tag[2..]
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic())
+}
+
+/// The language of the app at startup, read from the settings file of the app config directory.
+pub fn app_language(app: &AppHandle) -> Language {
+    let settings = app
+        .path()
+        .app_config_dir()
+        .ok()
+        .and_then(|dir| read_settings(&dir).ok().flatten());
+    let system = sys_locale::get_locale().unwrap_or_default();
+    resolve_language(settings.as_deref(), &system)
 }
 
 /// Atomically replaces the settings file of `dir` (created when missing); refuses text that is no
@@ -346,5 +394,44 @@ mod tests {
         let tpl = value(&list, "template-folder");
         assert_eq!(tpl.value.as_deref(), Some("Templates"));
         assert_eq!(tpl.source, ".obsidian/templates.json");
+    }
+
+    #[test]
+    fn the_language_setting_wins_over_the_system() {
+        assert_eq!(
+            resolve_language(Some(r#"{"language":"de"}"#), "en-US"),
+            Language::De
+        );
+        assert_eq!(
+            resolve_language(Some(r#"{"language":"en"}"#), "de-DE"),
+            Language::En
+        );
+    }
+
+    #[test]
+    fn system_resolves_like_the_frontend() {
+        let system = |tag: &str| resolve_language(Some(r#"{"language":"system"}"#), tag);
+        assert_eq!(system("de-DE"), Language::De);
+        assert_eq!(system("de_AT"), Language::De);
+        assert_eq!(system(" DE "), Language::De);
+        assert_eq!(system("de"), Language::De);
+        assert_eq!(system("deu"), Language::En);
+        assert_eq!(system("dex-x"), Language::En);
+        assert_eq!(system("en-US"), Language::En);
+        assert_eq!(system(""), Language::En);
+    }
+
+    #[test]
+    fn a_missing_or_unknown_setting_is_system() {
+        assert_eq!(resolve_language(None, "de-DE"), Language::De);
+        assert_eq!(resolve_language(Some("{not json"), "de-DE"), Language::De);
+        assert_eq!(
+            resolve_language(Some(r#"{"language":"fr"}"#), "de-DE"),
+            Language::De
+        );
+        assert_eq!(
+            resolve_language(Some(r#"{"language":"fr"}"#), "fr-FR"),
+            Language::En
+        );
     }
 }

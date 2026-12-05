@@ -10,33 +10,35 @@ import { PaletteService } from "../../core/commands/palette.service";
 import { ShortcutService } from "../../core/commands/shortcut.service";
 import { basename } from "../../core/markdown/paths";
 import { highlightParts } from "../../core/switcher/fuzzy";
+import { commandErrorMessage } from "../../core/i18n/command-error";
 
-const PLACEHOLDERS: Record<PaletteMode, string> = {
-  notes: "Open note…",
-  commands: "Run a command…",
-  headings: "Go to heading…",
-  tags: "Search a tag…",
-  templates: "Insert template…",
-  vaults: "Open recent vault…",
-};
+/** Built per call, not at import: the translation is loaded before the app starts, but a constant would be fixed earlier. */
+const placeholders = (): Record<PaletteMode, string> => ({
+  notes: $localize`:@@palette.placeholder.notes:Open note…`,
+  commands: $localize`:@@palette.placeholder.commands:Run a command…`,
+  headings: $localize`:@@palette.placeholder.headings:Go to heading…`,
+  tags: $localize`:@@palette.placeholder.tags:Search a tag…`,
+  templates: $localize`:@@palette.placeholder.templates:Insert template…`,
+  vaults: $localize`:@@palette.placeholder.vaults:Open recent vault…`,
+});
 
-const EMPTY: Record<PaletteMode, string> = {
-  notes: "No notes",
-  commands: "No matching command",
-  headings: "No matching heading",
-  tags: "No matching tag",
-  templates: "No matching template",
-  vaults: "No recent vaults",
-};
+const emptyTexts = (): Record<PaletteMode, string> => ({
+  notes: $localize`:@@palette.empty.notes:No notes`,
+  commands: $localize`:@@palette.empty.commands:No matching command`,
+  headings: $localize`:@@palette.empty.headings:No matching heading`,
+  tags: $localize`:@@palette.empty.tags:No matching tag`,
+  templates: $localize`:@@palette.empty.templates:No matching template`,
+  vaults: $localize`:@@palette.empty.vaults:No recent vaults`,
+});
 
-const NOUN: Record<PaletteMode, string> = {
-  notes: "notes",
-  commands: "commands",
-  headings: "headings",
-  tags: "tags",
-  templates: "templates",
-  vaults: "vaults",
-};
+const noMatchTexts = (): Record<PaletteMode, string> => ({
+  notes: $localize`:@@palette.noMatch.notes:No notes match`,
+  commands: $localize`:@@palette.noMatch.commands:No commands match`,
+  headings: $localize`:@@palette.noMatch.headings:No headings match`,
+  tags: $localize`:@@palette.noMatch.tags:No tags match`,
+  templates: $localize`:@@palette.noMatch.templates:No templates match`,
+  vaults: $localize`:@@palette.noMatch.vaults:No vaults match`,
+});
 
 /** The one overlay: notes, `>` commands, `@` headings, `#` tags and `/` templates. */
 @Component({
@@ -61,12 +63,12 @@ export class PaletteComponent {
 
   protected placeholder(): string {
     return this.palette.query()
-      ? PLACEHOLDERS[this.palette.mode()]
-      : "Open note… (> commands, @ headings, # tags, / templates)";
+      ? placeholders()[this.palette.mode()]
+      : $localize`:@@palette.placeholder.empty:Open note… (> commands, @ headings, # tags, / templates)`;
   }
 
   protected emptyText(): string {
-    return EMPTY[this.palette.mode()];
+    return emptyTexts()[this.palette.mode()];
   }
 
   protected key(item: PaletteItem): string {
@@ -89,8 +91,8 @@ export class PaletteComponent {
   /** The keys of the dialog; with an empty input the prefixes lead. */
   protected hints(): KeyHint[] {
     const keys: KeyHint[] = [
-      { keys: "↑↓", label: "move" },
-      { keys: "Esc", label: "close" },
+      { keys: "↑↓", label: $localize`:@@palette.hint.move:move` },
+      { keys: "Esc", label: $localize`:@@palette.hint.close:close` },
     ];
     if (!this.palette.query()) {
       return [...PREFIX_HINTS.map((h) => ({ keys: h.prefix, label: h.label })), ...keys];
@@ -99,23 +101,27 @@ export class PaletteComponent {
     if (mode === "notes") {
       const none = this.palette.items().length === 0;
       return [
-        none ? { keys: "Enter", label: "to create" } : { keys: "Enter", label: "open" },
-        { keys: `${modKey()}+Enter`, label: "new tab" },
+        none
+          ? { keys: "Enter", label: $localize`:@@palette.hint.create:to create` }
+          : { keys: "Enter", label: $localize`:@@palette.hint.open:open` },
+        { keys: `${modKey()}+Enter`, label: $localize`:@@palette.hint.newTab:new tab` },
         ...keys,
       ];
     }
-    const label = mode === "commands" ? "run" : mode === "templates" ? "insert" : "open";
+    const label =
+      mode === "commands"
+        ? $localize`:@@palette.hint.run:run`
+        : mode === "templates"
+          ? $localize`:@@palette.hint.insert:insert`
+          : $localize`:@@palette.hint.open:open`;
     return [{ keys: "Enter", label }, ...keys];
   }
 
-  /** Text for the live region: the number of results, or that nothing matches. */
-  protected announcement(): string {
-    const n = this.palette.items().length;
-    if (!n)
-      return this.palette.text().trim()
-        ? `No ${NOUN[this.palette.mode()]} match`
-        : EMPTY[this.palette.mode()];
-    return n === 1 ? "1 result" : `${n} results`;
+  /** Live region text when nothing is listed; with results the template shows the count. */
+  protected emptyAnnouncement(): string {
+    return this.palette.text().trim()
+      ? noMatchTexts()[this.palette.mode()]
+      : emptyTexts()[this.palette.mode()];
   }
 
   protected onInput(event: Event): void {
@@ -149,7 +155,7 @@ export class PaletteComponent {
     try {
       await this.palette.run(item, newTab);
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 
@@ -157,7 +163,7 @@ export class PaletteComponent {
     try {
       await this.palette.createNote();
     } catch (err) {
-      this.failed.emit(String(err));
+      this.failed.emit(commandErrorMessage(err));
     }
   }
 }

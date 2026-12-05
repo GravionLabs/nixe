@@ -6,6 +6,7 @@ import { EditorService } from "../editor/editor.service";
 import { DocumentService } from "../file/document.service";
 import { SettingsService } from "../settings/settings.service";
 import { WorkspaceService } from "./workspace.service";
+import { commandErrorMessage } from "../i18n/command-error";
 
 /** A message for the toast; `undo` is set when the toast offers Undo. */
 export interface UndoNotice {
@@ -50,10 +51,14 @@ export class VaultUndoService {
       const op = await backend.undoVaultOperation(this.author());
       await this.workspace.reloadTree();
       if (this.doc.path()) await this.doc.reload().catch(() => this.doc.close());
-      this.notice.set({ text: `Undone: ${op.message}`, undo: false, error: false });
+      this.notice.set({
+        text: $localize`:@@workspace.undo.done:Undone: ${op.message}:message:`,
+        undo: false,
+        error: false,
+      });
       return op;
     } catch (e) {
-      this.notice.set({ text: String(e), undo: false, error: true });
+      this.notice.set({ text: commandErrorMessage(e), undo: false, error: true });
       return null;
     }
   }

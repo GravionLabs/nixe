@@ -638,13 +638,9 @@ pub fn notes_by_property(
     Ok(out)
 }
 
-/// The paths of the `type: link` notes whose `url`, run through `normalize`, equals `wanted`
-/// (already normalized), sorted. Notes saved before the normal form existed match as well.
-pub fn link_notes_by_url(
-    conn: &Connection,
-    wanted: &str,
-    normalize: impl Fn(&str) -> String,
-) -> rusqlite::Result<Vec<String>> {
+/// The `type: link` notes with their `url` as written (path, URL), sorted by path. Notes saved
+/// before the normal form of `links::url` existed have their URL as written too.
+pub fn link_note_urls(conn: &Connection) -> rusqlite::Result<Vec<(String, String)>> {
     let links: std::collections::BTreeSet<String> = notes_by_property(conn, "type", Some("link"))?
         .into_iter()
         .map(|m| m.path)
@@ -652,8 +648,7 @@ pub fn link_notes_by_url(
     Ok(notes_by_property(conn, "url", None)?
         .into_iter()
         .filter(|m| links.contains(&m.path))
-        .filter(|m| m.value.as_str().is_some_and(|u| normalize(u) == wanted))
-        .map(|m| m.path)
+        .filter_map(|m| m.value.as_str().map(|u| (m.path.clone(), u.to_string())))
         .collect())
 }
 
