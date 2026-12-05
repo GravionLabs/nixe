@@ -104,6 +104,17 @@ export async function openSettingsPage(page, title) {
 /** Each view: `name` (the file is `<name>-<theme>.png`) and `run(page)`. */
 export const VIEWS = [
   {
+    // The start page: the vault is open and no note is (#971).
+    name: "start",
+    run: async (page) => {
+      await ready(page);
+      await page.keyboard.press("ControlOrMeta+P");
+      await page.getByRole("combobox").fill(">Close tab");
+      await page.getByRole("option", { name: /Close tab/ }).click();
+      await page.getByRole("heading", { name: "Nixe", level: 1 }).waitFor();
+    },
+  },
+  {
     name: "editor",
     run: async (page) => {
       await ready(page);
