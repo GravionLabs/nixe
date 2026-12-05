@@ -46,6 +46,9 @@ Set them on `:root`:
 | `--nixe-accent` | `var(--h-primary-500)` | Accent color. The setting *Accent color* sets it and the `--h-primary-400` to `--h-primary-700` shades. |
 | `--nixe-link-color` | `var(--nixe-accent)` | Links in the note. |
 | `--nixe-selection-background` | accent at 30% | Selected text. |
+| `--nixe-active-background` | accent at 12% | Background of the active entry of a list (file tree, Bases, Links, Bookmarks, Git, History), as in the activity bar. |
+| `--nixe-active-indicator-color` | `var(--h-primary-color)` | Color of the bar at the leading edge of the active entry. |
+| `--nixe-active-indicator-width` | `3px` | Width of that bar. |
 | `--nixe-highlight-color` | amber 400 (`--h-amber-400`) | A highlight in a book, drawn at 50 % opacity over the text (`--overlayer-highlight-opacity` of `epub.component.css`), and in the reader text of a link note (`mark.nixe-highlight` of `viewer.component.css`), and in a PDF, at 50 % opacity under the text layer (`src/pdf-viewer.css`) ([highlights.md](highlights.md)). |
 | `--nixe-callout-radius` | `var(--nixe-radius)` | Corners of callouts. |
 | `--nixe-added-color` | `#2da44e` | Added lines and files in history. |
