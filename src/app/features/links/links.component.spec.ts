@@ -71,6 +71,7 @@ describe("LinksComponent", () => {
   const shell = { show: vi.fn() };
   const vaultFiles = signal<readonly string[]>([]);
   const linksNavWidth = signal(220);
+  const linksStatus = signal<"unread" | "read" | "all">("unread");
   let folders: string[];
   let colors: Record<string, string>;
   const ops = {
@@ -114,6 +115,7 @@ describe("LinksComponent", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     tabs.notice.set(null);
+    linksStatus.set("unread");
     state.set({ state: "ready" } as IndexStatus);
     files = new Map([
       ["/vault/Links/One.md", note("One", "unread")],
@@ -144,7 +146,10 @@ describe("LinksComponent", () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: IndexService, useValue: { status: state, revision } },
-        { provide: SettingsService, useValue: { previewTabs: signal(false), linksNavWidth } },
+        {
+          provide: SettingsService,
+          useValue: { previewTabs: signal(false), linksNavWidth, linksStatus },
+        },
         { provide: SearchService, useValue: search },
         { provide: ShellService, useValue: shell },
         { provide: TabsService, useValue: tabs },
@@ -387,7 +392,29 @@ describe("LinksComponent", () => {
     expect(titles()).toEqual(["Two"]);
   });
 
-  it("sorts the Links page up and down", async () => {
+  it("says how many links the status hides and shows them with Show all", async () => {
+    const { el, titles, view, settle } = await shown();
+    const line = () => el.querySelector(".hidden-links")?.textContent?.replace(/\s+/g, " ").trim();
+    expect(line()).toContain("1 read link hidden");
+    view.status.set("read");
+    await settle();
+    expect(line()).toContain("1 unread link hidden");
+    view.status.set("unread");
+    await settle();
+    el.querySelector<HTMLButtonElement>(".hidden-links button")!.click();
+    await settle();
+    expect(view.status()).toBe("all");
+    expect(titles()).toEqual(["One", "Two"]);
+    expect(el.querySelector(".hidden-links")).toBeNull();
+  });
+
+  it("keeps the status in the settings", async () => {
+    const { view } = await shown();
+    view.status.set("all");
+    expect(linksStatus()).toBe("all");
+  });
+
+  it("starts the Links page with the unread inbox and filters by status", async () => {
     const { el, titles, view, settle } = await shown();
     view.status.set("all");
     view.sortBy.set("title");
@@ -987,6 +1014,19 @@ describe("LinksComponent", () => {
     };
     return { ...found, event, pick, colorsMenu };
   }
+
+  it("opens the menu of a collection by its button without showing the collection", async () => {
+    const { el, view, settle } = await shown("dashboard");
+    const open = vi.spyOn(view, "openCollection");
+    const button = el.querySelector<HTMLButtonElement>('button[aria-label="Actions of Recipes"]')!;
+    // Reachable with Tab; Enter and Space activate a native button as a click.
+    expect(button.tabIndex).toBeGreaterThanOrEqual(0);
+    button.click();
+    await settle();
+    expect(menuLabels()).toEqual(expect.arrayContaining(["Rename", "Delete"]));
+    expect(open).not.toHaveBeenCalled();
+    expect(view.page()).toBe("dashboard");
+  });
 
   it.each(["mouse", "ContextMenu", "Shift+F10"] as const)(
     "offers the actions of a collection in its menu, opened with %s",

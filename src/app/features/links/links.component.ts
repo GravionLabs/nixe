@@ -283,6 +283,20 @@ export class LinksComponent {
     });
     return sortLinks(found, sort);
   });
+  /** How many links of the shown collection, tag or search the status filter hides. */
+  protected readonly hiddenCount = computed(() => {
+    if (this.view.page() !== "links" || this.view.status() === "all") return 0;
+    const all = filterLinks(this.links() ?? [], {
+      collection: this.collection(),
+      tag: this.tag(),
+      status: null,
+      search: this.view.search(),
+    });
+    return all.length - this.shown().length;
+  });
+  protected readonly hiddenStatus = computed(() =>
+    this.view.status() === "unread" ? "read" : "unread",
+  );
   /** Nothing but the status "Unread" hides links. */
   protected readonly onlyInbox = computed(
     () =>

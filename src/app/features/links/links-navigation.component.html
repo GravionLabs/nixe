@@ -119,6 +119,20 @@
           <span class="hx-list-row-label">{{ row.name }}</span>
           <span class="hx-list-row-meta">{{ row.count }}</span>
         </button>
+        <button
+          hx-button
+          variant="text"
+          severity="secondary"
+          size="small"
+          iconOnly
+          type="button"
+          class="collection-more"
+          aria-haspopup="menu"
+          [attr.aria-label]="'Actions of ' + row.name"
+          (click)="collectionMore(row, $event, collectionContext)"
+        >
+          <span class="hx-button-icon" aria-hidden="true">…</span>
+        </button>
       </div>
     }
     @if (newIn(row.path)) {
