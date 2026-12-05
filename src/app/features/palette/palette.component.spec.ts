@@ -99,6 +99,26 @@ describe("PaletteComponent", () => {
     expect(palette.createNote).toHaveBeenCalledTimes(2);
   });
 
+  it("saves a URL row with Enter and opens the dialog with Ctrl/Cmd+Enter", () => {
+    const item: PaletteItem = { kind: "saveLink", url: "https://example.com/a" };
+    const { palette, el, field } = render([item], "https://example.com/a");
+    expect(el.textContent).toContain("Save as link");
+    field().dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    expect(palette.run).toHaveBeenCalledWith(item, false);
+    field().dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        ctrlKey: true,
+        metaKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(palette.run).toHaveBeenLastCalledWith(item, true);
+  });
+
   it("closes with Escape", async () => {
     const { palette, el, fixture } = render();
     escape(el);

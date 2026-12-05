@@ -1229,3 +1229,89 @@ mod highlight_files {
         assert!(search(&conn, "zeppelin").is_empty());
     }
 }
+
+#[test]
+fn properties_lists_names_with_counts_and_types_and_a_folder_limits_them() {
+    let (root, mut conn) = setup("properties");
+    write(
+        &root,
+        "a.md",
+        "---\nStatus: Done\nrating: 3\ndone: true\nwhen: 2026-01-02\nlist: [x, y]\n---\n",
+    );
+    write(
+        &root,
+        "sub/b.md",
+        "---\nstatus: open\nrating: high\nlist: [x]\n---\n",
+    );
+    write(&root, "sub/deep/c.md", "---\nstatus: Done\n---\n");
+    write(&root, "other/d.md", "---\nstatus: Done\n---\n");
+    write(&root, "e.md", "no frontmatter\n");
+    run(&mut conn, &root);
+    let all: Vec<(String, usize, String)> = read::properties(&conn, None)
+        .unwrap()
+        .into_iter()
+        .map(|p| (p.name, p.count, p.kind))
+        .collect();
+    let row = |n: &str, c: usize, k: &str| (n.to_string(), c, k.to_string());
+    assert_eq!(
+        all,
+        [
+            row("Status", 4, "text"),
+            row("list", 2, "list"),
+            row("rating", 2, "text"),
+            row("done", 1, "checkbox"),
+            row("when", 1, "date"),
+        ]
+    );
+    let sub: Vec<(String, usize)> = read::properties(&conn, Some("sub"))
+        .unwrap()
+        .into_iter()
+        .map(|p| (p.name, p.count))
+        .collect();
+    assert_eq!(
+        sub,
+        [
+            ("status".to_string(), 2),
+            ("list".to_string(), 1),
+            ("rating".to_string(), 1)
+        ]
+    );
+    assert!(read::properties(&conn, Some("su")).unwrap().is_empty());
+}
+
+#[test]
+fn property_values_are_counted_per_note_most_used_first() {
+    let (root, mut conn) = setup("property-values");
+    write(&root, "a.md", "---\nstatus: Done\nlist: [x, y]\n---\n");
+    write(&root, "sub/b.md", "---\nSTATUS: Done\nlist: [x]\n---\n");
+    write(&root, "sub/c.md", "---\nstatus: open\nn: 3\n---\n");
+    run(&mut conn, &root);
+    let values = |name: &str, folder: Option<&str>| -> Vec<(String, usize)> {
+        read::property_values(&conn, name, folder)
+            .unwrap()
+            .into_iter()
+            .map(|v| (v.value, v.count))
+            .collect()
+    };
+    assert_eq!(
+        values("status", None),
+        [("Done".to_string(), 2), ("open".to_string(), 1)]
+    );
+    assert_eq!(
+        values("list", None),
+        [("x".to_string(), 2), ("y".to_string(), 1)]
+    );
+    assert_eq!(values("n", None), [("3".to_string(), 1)]);
+    assert_eq!(values("status", Some("sub")).len(), 2);
+    assert!(values("missing", None).is_empty());
+}
+
+#[test]
+fn property_values_stop_at_200() {
+    let (root, mut conn) = setup("property-values-cap");
+    for i in 0..230 {
+        write(&root, &format!("n{i}.md"), &format!("---\nk: v{i}\n---\n"));
+    }
+    run(&mut conn, &root);
+    assert_eq!(read::property_values(&conn, "k", None).unwrap().len(), 200);
+}

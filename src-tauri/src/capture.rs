@@ -12,6 +12,9 @@ use crate::cli::CliError;
 use crate::cli_write::{appended, inbox_folder};
 use crate::{daily, fileops, vault, write};
 
+pub use crate::links::note::extract_title;
+pub use crate::links::url::is_url;
+
 /// How long fetching the title of a page may take.
 pub const TITLE_TIMEOUT: Duration = Duration::from_secs(2);
 /// A page is read only up to here; the title is in the head.
@@ -187,69 +190,6 @@ pub fn note_names(root: &Path) -> Vec<String> {
     names.sort_by_key(|n| n.to_lowercase());
     names.dedup();
     names
-}
-
-/// The text of the `<title>` of an HTML page, whitespace collapsed and entities decoded.
-pub fn extract_title(html: &str) -> Option<String> {
-    let lower = html.to_ascii_lowercase();
-    let open = lower.find("<title")?;
-    let start = open + lower[open..].find('>')? + 1;
-    let end = start + lower[start..].find("</title")?;
-    let raw = html.get(start..end)?;
-    let title = decode_entities(raw)
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    (!title.is_empty()).then_some(title)
-}
-
-pub(crate) fn decode_entities(text: &str) -> String {
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(amp) = rest.find('&') {
-        out.push_str(&rest[..amp]);
-        let after = &rest[amp + 1..];
-        let decoded = after.find(';').filter(|e| *e <= 8).and_then(|e| {
-            let name = &after[..e];
-            let c = match name {
-                "amp" => '&',
-                "lt" => '<',
-                "gt" => '>',
-                "quot" => '"',
-                "apos" => '\'',
-                "nbsp" => ' ',
-                _ => {
-                    let num = name.strip_prefix('#')?;
-                    let code = match num.strip_prefix(['x', 'X']) {
-                        Some(hex) => u32::from_str_radix(hex, 16).ok()?,
-                        None => num.parse().ok()?,
-                    };
-                    char::from_u32(code)?
-                }
-            };
-            Some((c, e))
-        });
-        match decoded {
-            Some((c, e)) => {
-                out.push(c);
-                rest = &after[e + 1..];
-            }
-            None => {
-                out.push('&');
-                rest = after;
-            }
-        }
-    }
-    out.push_str(rest);
-    out
-}
-
-/// True for text that is one `http(s)` URL and nothing else.
-pub fn is_url(text: &str) -> bool {
-    let t = text.trim();
-    (t.starts_with("http://") || t.starts_with("https://"))
-        && !t.chars().any(char::is_whitespace)
-        && t.len() > "https://".len()
 }
 
 /// The title of the page at `url`; `None` when it cannot be fetched within `timeout`.

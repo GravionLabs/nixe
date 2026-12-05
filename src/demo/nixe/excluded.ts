@@ -28,6 +28,8 @@ export const EXCLUDED: Readonly<Record<string, string>> = {
   undo_vault_operation: "the vault operations above are not answered, so there is none to undo",
   git_restore_note: "restores a note from a Git object store the demo does not have",
   git_discard_note: "restores a note from a Git object store the demo does not have",
+  git_checkpoint: "commits to a Git repository the demo does not have",
+  git_commit_operation: "commits to a Git repository the demo does not have",
   save_attachment: DISK,
   import_attachment: DISK,
   write_export_file: DISK,

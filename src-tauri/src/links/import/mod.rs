@@ -16,8 +16,8 @@ use chrono::{DateTime, FixedOffset};
 
 use super::fetch::Fetcher;
 use super::note;
+use super::note::decode_entities;
 use super::{clip_with, ClipError, ClipRequest, Export, KnownUrls, Source, DEFAULT_FOLDER};
-use crate::capture::decode_entities;
 use crate::vault::config::Config;
 
 /// One bookmark of an export.

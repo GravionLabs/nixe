@@ -45,6 +45,8 @@ finish_export
 git_changes_between
 git_deleted_notes
 git_discard_note
+git_checkpoint
+git_commit_operation
 git_gitignore_add
 git_gitignore_dismiss
 git_repo_size
@@ -96,6 +98,7 @@ index::commands::related_notes
 index::commands::search_notes
 index::commands::search_workspace
 index::commands::tags
+index::commands::properties
 index::commands::unlinked_mentions
 index::commands::vault_health
 index::commands::workspace_index

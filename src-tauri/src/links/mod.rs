@@ -1,6 +1,8 @@
 //! Link notes (`type: link`, see `docs/links.md`): saving a web page as a note (`nixe clip`,
 //! `links::clip`: a URL and optionally its rendered HTML become a note in the vault) and the
-//! opt-in dead link check. Clipping needs `capture` and the network, so it is desktop only.
+//! opt-in dead link check. Clipping a page needs the network and a renderer, so it is desktop
+//! only; the note itself (`note`), the lookup of saved URLs ([`KnownUrls`]) and the share queue
+//! of iOS (`share`) build on every platform.
 
 #[cfg(desktop)]
 pub mod archive;
@@ -9,21 +11,28 @@ pub mod cards;
 pub mod collections;
 pub mod dead;
 pub mod export;
-#[cfg(desktop)]
+// The HTTP client builds on every platform: iOS fetches a shared link (`share`).
 pub mod fetch;
 #[cfg(desktop)]
 pub mod import;
 #[cfg(desktop)]
 pub mod manage;
-#[cfg(desktop)]
+// Mobile writes link notes without a page (`share`): the metadata and reader text stay unused.
+#[cfg_attr(not(desktop), allow(dead_code))]
 pub mod note;
 #[cfg(desktop)]
 pub mod queue;
 #[cfg(desktop)]
 pub mod render;
+// Only the iOS app reads the share queue; the desktop builds it for its tests.
+#[cfg_attr(desktop, allow(dead_code))]
+pub mod share;
 pub mod url;
 
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use crate::index::{self, read};
 
 /// The folder next to the link notes that holds the archive files.
 pub const ARCHIVE_DIR: &str = ".archive";
@@ -67,6 +76,75 @@ pub fn ignore_moved_archives(root: &Path, from: &str, to: &str) -> Result<(), St
     Ok(())
 }
 
+/// The URLs of the link notes of a vault, normalized ([`url::normalize`]), with their notes.
+/// Read from the index once (one open and one scan) and handed to every clip of a run; a
+/// clip adds the note it creates, so a second entry of an import with the same URL finds it.
+#[derive(Debug, Clone, Default)]
+pub struct KnownUrls {
+    notes: HashMap<String, PathBuf>,
+    /// Why the index could not be read: every clip then says that it did not check.
+    unreadable: Option<String>,
+}
+
+impl KnownUrls {
+    /// Scans the index of `root` (in `app_data`) and reads its link notes. An index that
+    /// cannot be read is no reason to refuse a clip: it only costs a warning per clip.
+    pub fn load(root: &Path, app_data: &Path) -> KnownUrls {
+        let root = dunce::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+        let read = (|| {
+            let mut conn = index::open(&index::index_path(app_data, &root))?;
+            index::scan(&mut conn, &root, |_| {})?;
+            read::link_note_urls(&conn)
+        })();
+        match read {
+            Ok(urls) => {
+                let mut known = KnownUrls::default();
+                // Sorted by path: of two notes with one URL the first one is found.
+                for (path, u) in urls {
+                    known.add(&u, root.join(path));
+                }
+                known
+            }
+            Err(e) => KnownUrls {
+                notes: HashMap::new(),
+                unreadable: Some(e.to_string()),
+            },
+        }
+    }
+
+    /// The note (absolute path) that holds `url` in any spelling of the normal form.
+    pub fn find(&self, url: &str) -> Option<&Path> {
+        self.notes.get(&url::normalize(url)).map(PathBuf::as_path)
+    }
+
+    /// Records the note of `url`; a URL known already keeps its note.
+    pub fn add(&mut self, url: &str, path: PathBuf) {
+        self.notes.entry(url::normalize(url)).or_insert(path);
+    }
+}
+
+/// `name` in `dir`, or with ` 2`, ` 3`, … before `.md` when a note of that name exists.
+pub(crate) fn free_path(dir: &Path, name: &str) -> PathBuf {
+    let path = dir.join(name);
+    if !path.exists() {
+        return path;
+    }
+    let stem = name.strip_suffix(".md").unwrap_or(name);
+    (2..)
+        .map(|n| dir.join(format!("{stem} {n}.md")))
+        .find(|p| !p.exists())
+        .unwrap_or(path)
+}
+
+/// The host of an `http(s)` URL, without port, user info and a leading `www.`.
+pub(crate) fn host_of(url: &str) -> String {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = authority.rsplit('@').next().unwrap_or_default();
+    let host = host.split(':').next().unwrap_or_default();
+    host.strip_prefix("www.").unwrap_or(host).to_string()
+}
+
 /// The clip code lives in one module so that a single `cfg` keeps it off mobile.
 ///
 /// A clip runs in stages (`docs/links.md`, "Clip stages"): [`resolve`] checks the URL and finds
@@ -76,7 +154,6 @@ pub fn ignore_moved_archives(root: &Path, from: &str, to: &str) -> Result<(), St
 /// [`write_note`] writes the note with their names. [`clip_with`] runs them in that order.
 #[cfg(desktop)]
 mod clip_impl {
-    use std::collections::HashMap;
     use std::fmt;
     use std::path::{Path, PathBuf};
 
@@ -88,8 +165,8 @@ mod clip_impl {
     use super::note::{self, Metadata, Note};
     use super::render::{Format, Renderer};
     use super::url;
-    use crate::capture::is_url;
-    use crate::index::{self, read};
+    use super::url::is_url;
+    use super::{free_path, host_of, KnownUrls};
     use crate::vault::config::Config;
     use crate::{cli_write, write};
 
@@ -175,53 +252,6 @@ mod clip_impl {
     }
 
     impl std::error::Error for ClipError {}
-
-    /// The URLs of the link notes of a vault, normalized ([`url::normalize`]), with their notes.
-    /// Read from the index once (one open and one scan) and handed to every clip of a run; a
-    /// clip adds the note it creates, so a second entry of an import with the same URL finds it.
-    #[derive(Debug, Clone, Default)]
-    pub struct KnownUrls {
-        notes: HashMap<String, PathBuf>,
-        /// Why the index could not be read: every clip then says that it did not check.
-        unreadable: Option<String>,
-    }
-
-    impl KnownUrls {
-        /// Scans the index of `root` (in `app_data`) and reads its link notes. An index that
-        /// cannot be read is no reason to refuse a clip: it only costs a warning per clip.
-        pub fn load(root: &Path, app_data: &Path) -> KnownUrls {
-            let root = dunce::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
-            let read = (|| {
-                let mut conn = index::open(&index::index_path(app_data, &root))?;
-                index::scan(&mut conn, &root, |_| {})?;
-                read::link_note_urls(&conn)
-            })();
-            match read {
-                Ok(urls) => {
-                    let mut known = KnownUrls::default();
-                    // Sorted by path: of two notes with one URL the first one is found.
-                    for (path, u) in urls {
-                        known.add(&u, root.join(path));
-                    }
-                    known
-                }
-                Err(e) => KnownUrls {
-                    notes: HashMap::new(),
-                    unreadable: Some(e.to_string()),
-                },
-            }
-        }
-
-        /// The note (absolute path) that holds `url` in any spelling of the normal form.
-        pub fn find(&self, url: &str) -> Option<&Path> {
-            self.notes.get(&url::normalize(url)).map(PathBuf::as_path)
-        }
-
-        /// Records the note of `url`; a URL known already keeps its note.
-        pub fn add(&mut self, url: &str, path: PathBuf) {
-            self.notes.entry(url::normalize(url)).or_insert(path);
-        }
-    }
 
     /// What stage [`resolve`] found.
     #[derive(Debug, Clone, PartialEq, Eq)]
@@ -982,28 +1012,6 @@ mod clip_impl {
                 let _ = std::fs::remove_file(&tmp);
                 format!("{}: {e}", path.display())
             })
-    }
-
-    /// `name` in `dir`, or with ` 2`, ` 3`, … before `.md` when a note of that name exists.
-    fn free_path(dir: &Path, name: &str) -> PathBuf {
-        let path = dir.join(name);
-        if !path.exists() {
-            return path;
-        }
-        let stem = name.strip_suffix(".md").unwrap_or(name);
-        (2..)
-            .map(|n| dir.join(format!("{stem} {n}.md")))
-            .find(|p| !p.exists())
-            .unwrap_or(path)
-    }
-
-    /// The host of an `http(s)` URL, without port, user info and a leading `www.`.
-    pub(super) fn host_of(url: &str) -> String {
-        let rest = url.split_once("://").map_or(url, |(_, r)| r);
-        let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-        let host = authority.rsplit('@').next().unwrap_or_default();
-        let host = host.split(':').next().unwrap_or_default();
-        host.strip_prefix("www.").unwrap_or(host).to_string()
     }
 
     #[cfg(test)]

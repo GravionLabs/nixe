@@ -517,9 +517,20 @@ describe("settings page", () => {
     expect(keys.map((i) => [i.id, (i as { value: () => string }).value()])).toEqual([
       ["key-links-paste", "Ctrl/Cmd+V"],
       ["key-links-select", "← → ↑ ↓"],
+      ["key-links-select-more", "Ctrl/Cmd+click, Shift+click, Shift+arrows"],
+      ["key-links-select-all", "Ctrl/Cmd+A"],
+      ["key-links-select-one", "Escape"],
       ["key-links-open", "Enter"],
       ["key-links-delete", "Delete"],
       ["key-links-rename", "F2"],
+      ["key-links-read", "R"],
+      ["key-links-pin", "P"],
+      ["key-links-move", "M"],
+      ["key-links-edit", "E"],
+      ["key-links-copy", "C"],
+      ["key-links-original", "O"],
+      ["key-links-search", "/"],
+      ["key-links-new", "N"],
     ]);
   });
 
