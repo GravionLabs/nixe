@@ -69,6 +69,12 @@ hx-list {
   margin: 0 var(--h-space-2);
 }
 
+.paste-hint {
+  margin: 0 var(--h-space-3);
+  color: var(--h-text-muted-color);
+  font-size: var(--h-font-size-sm);
+}
+
 /* The row where the name of a new or renamed collection is typed. */
 .name-row {
   padding-block: var(--h-space-1);
