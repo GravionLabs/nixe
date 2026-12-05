@@ -10,7 +10,7 @@ import { HxButton } from "@gravionlabs/helix-ui";
     :host {
       display: block;
       margin: 4px 12px;
-      font-size: 12px;
+      font-size: var(--nixe-label-size, 12px);
       color: var(--h-text-muted-color);
     }
     .text {

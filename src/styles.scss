@@ -34,6 +34,62 @@
   --nixe-removed-color: #cf222e;
   --nixe-danger-color: #c0392b;
   --nixe-note-text: var(--nixe-font-text);
+  --nixe-label-size-xs: 11px;
+  --nixe-label-size: 12px;
+  --nixe-label-size-md: 13px;
+}
+
+// The phone (#153): `AppearanceService` sets `.nixe-mobile` on <html> on iOS and on a narrow viewport. This is
+// the one override; no component has its own media query. Helix sizes are rem-based and the root font
+// size stays 16px (`--nixe-font-size` is set on the body), so 2.75rem is 44px. Labels are at least 15px,
+// controls, list rows and tabs at least 44px, text inputs 16px or more (iOS zooms the page into a smaller one).
+:root.nixe-mobile {
+  --nixe-font-size: 17px;
+  --nixe-note-font-size: 17px;
+  --nixe-label-size-xs: 15px;
+  --nixe-label-size: 15px;
+  --nixe-label-size-md: 15px;
+  --h-font-size-xs: 15px;
+  --h-font-size-sm: 15px;
+  --h-font-size-md: 17px;
+  --h-form-field-lg-font-size: 17px;
+  --h-form-field-sm-font-size: 16px;
+  --h-form-field-padding-y: 0.65rem;
+  --h-form-field-sm-padding-y: 0.55rem;
+  --h-button-icon-only-width: 2.75rem;
+  --h-button-sm-icon-only-width: 2.75rem;
+  --h-list-row-padding-y: 0.75rem;
+  --h-menu-item-padding: 0.75rem 1rem;
+  --h-tabbar-min-height: 2.75rem;
+  --h-menubar-mobile-button-size: 2.75rem;
+  --nixe-row-height: 2.75rem;
+}
+
+// Touch targets: the padding of a Helix button gives 38 to 42px, so the height is a floor.
+:root.nixe-mobile {
+  .hx-button,
+  .hx-list-row,
+  .hx-tab-bar-tab {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+}
+
+// Wide content scrolls inside its block; the page never scrolls sideways.
+:root.nixe-mobile {
+  body {
+    overflow-x: hidden;
+  }
+
+  .markdown-body table,
+  .markdown-body pre,
+  .cm-live-block pre,
+  .cm-live-block table,
+  .mermaid {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
 }
 
 // The active entry of a list is marked as in the activity bar: the tinted background and the accent bar at
