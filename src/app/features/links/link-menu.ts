@@ -39,7 +39,14 @@ export function moveMenu(
           ? { label: row.name, items: [entry(row.path, row.name), ...children] }
           : entry(row.path, row.name);
       });
-  return [entry("", basename(linksFolder) || linksFolder), ...below("")];
+  return [
+    entry("", basename(linksFolder) || linksFolder),
+    ...below(""),
+    {
+      label: "New collection…",
+      command: () => actions.open("move", link.path, true),
+    },
+  ];
 }
 
 /**
@@ -60,6 +67,10 @@ export function moveChoices(
   return [
     choice("", basename(linksFolder) || linksFolder),
     ...collections.map((row) => choice(row.path, row.path.split("/").join(" / "))),
+    {
+      label: "New collection…",
+      run: () => actions.open("move", link.path, true),
+    },
   ];
 }
 

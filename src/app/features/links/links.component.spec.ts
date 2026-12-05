@@ -800,6 +800,7 @@ describe("LinksComponent", () => {
       "✓ Links",
       "Empty",
       "Recipes",
+      "New collection…",
       "Open original",
       "Copy URL",
       "Delete",
@@ -810,7 +811,7 @@ describe("LinksComponent", () => {
     const { button, settle } = await shown("dashboard");
     button("Actions for One").click();
     await settle();
-    expect(menuLabels()).toHaveLength(9);
+    expect(menuLabels()).toHaveLength(10);
   });
 
   it("opens the dialogs from the menu", async () => {

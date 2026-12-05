@@ -361,6 +361,7 @@ describe("LinkActionsService", () => {
         ["Misc", false],
         ["Reading", false],
         ["Reading / Long", false],
+        ["New collection…", undefined],
       ]);
       await choices[1]!.run();
       expect(files.get("Links/Misc/Old.md") ?? files.get("/v/Links/Misc/Old.md")).toBeDefined();

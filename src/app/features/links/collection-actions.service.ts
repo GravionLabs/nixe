@@ -134,22 +134,26 @@ export class CollectionActionsService {
 
   /**
    * Creates the collection `typed` in `parent`, gives it the next free color and selects it.
-   * Rejects, and creates nothing, when the name is invalid or taken.
+   * Rejects, and creates nothing, when the name is invalid or taken. Returns the collection, as
+   * its path below the links folder. `open` false leaves the view where it is (a dialog).
    */
-  async create(parent: string | null, typed: string): Promise<void> {
+  async create(parent: string | null, typed: string, open = true): Promise<string> {
     const name = collectionName(typed);
     const dir = this.absolute(parent ?? "");
     await this.refuseTaken(dir, name);
     await this.ops.createFolder(dir, name);
     const collection = below(parent ?? "", name);
-    // The parents open, so the new collection shows.
-    const parts = collection.split("/");
-    parts.slice(0, -1).forEach((_, i) => {
-      this.view.setCollapsed(parts.slice(0, i + 1).join("/"), false);
-    });
-    this.view.openCollection(collection);
+    if (open) {
+      // The parents open, so the new collection shows.
+      const parts = collection.split("/");
+      parts.slice(0, -1).forEach((_, i) => {
+        this.view.setCollapsed(parts.slice(0, i + 1).join("/"), false);
+      });
+      this.view.openCollection(collection);
+    }
     await this.loadColors();
     await this.setColor(collection, nextColor(this.colors()));
+    return collection;
   }
 
   /**
