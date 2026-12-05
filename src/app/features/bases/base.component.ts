@@ -368,6 +368,17 @@ export class BaseComponent {
         this.rename.begin(file);
       });
     });
+    if (this.source) {
+      const source = this.source;
+      // The command "New note in this base" counts up; a request made before this view existed is not run.
+      let seen = untracked(() => source.newNoteRequests());
+      effect(() => {
+        const count = source.newNoteRequests();
+        if (count === seen) return;
+        seen = count;
+        untracked(() => void this.createNote());
+      });
+    }
     effect(() => {
       const input = this.nameInput()?.nativeElement;
       if (!input) return;

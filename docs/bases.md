@@ -51,7 +51,7 @@ button **Edit base** [edits the YAML](#editing-the-yaml).
 
 ## Creating a note from a base
 
-The button **New note** in the header of a base tab (not while the YAML is edited; not in an embed or a
+The button **New note** in the header of a base tab, also the command **New note in this base** of the palette (not while the YAML is edited; not in an embed or a
 `base` block) creates a note (#1019). Its folder is the one of a `file.inFolder("…")` condition, else the
 new-note folder. Its frontmatter holds what the equality conditions (`status == "reading"`, also
 `note.status`; strings, numbers, booleans) and `file.hasTag("book")` (as `tags`) of the base and of the

@@ -1452,6 +1452,17 @@ describe("BaseComponent new note", () => {
   const field = (el: HTMLElement) =>
     el.querySelector<HTMLInputElement>('input[aria-label="Name of the new note"]');
 
+  it("creates the note when the command asks for it", async () => {
+    const ops = disk(FILTERED);
+    const view = render();
+    await view.settle();
+    TestBed.inject(BaseSourceService).requestNewNote();
+    await view.settle();
+
+    expect(ops.createNote).toHaveBeenCalledWith("/vault/sub", { open: false });
+    expect(field(view.el)!.value).toBe("Untitled");
+  });
+
   it("creates the note in the folder with the properties and shows its name field", async () => {
     const ops = disk(FILTERED);
     const view = render();
