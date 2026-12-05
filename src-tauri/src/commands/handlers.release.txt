@@ -91,6 +91,7 @@ index::commands::related_notes
 index::commands::search_notes
 index::commands::search_workspace
 index::commands::tags
+index::commands::properties
 index::commands::unlinked_mentions
 index::commands::vault_health
 index::commands::workspace_index

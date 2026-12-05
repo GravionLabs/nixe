@@ -217,6 +217,10 @@ export function createNixeDemo(): NixeDemo {
     backlinks: (a) => vault.backlinks(str(a, "path")),
     notes_by_property: (a) => vault.notesByProperty(str(a, "key"), strOrNull(a, "value")),
     tags: () => vault.tags(),
+    properties: (a) =>
+      strOrNull(a, "property") === null
+        ? vault.properties(strOrNull(a, "folder"))
+        : vault.propertyValues(str(a, "property"), strOrNull(a, "folder")),
     base_views: (a) => vault.baseViews(str(a, "source")),
     base_query: (a) =>
       vault.baseQuery(

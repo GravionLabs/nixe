@@ -14,7 +14,10 @@ import type {
   IndexedLink,
   NoteRecord,
   NoteSummary,
+  PropertyCount,
   PropertyMatch,
+  PropertyType,
+  PropertyValueCount,
   SearchHit,
   TagCount,
 } from "../../app/core/file/backend";
@@ -210,6 +213,65 @@ export class DemoVault {
     return out;
   }
 
+  /** The frontmatter of the notes in `folder` (and below) as `[path, data]`. */
+  private frontmatters(folder: string | null): [string, Record<string, unknown>][] {
+    const dir = (folder ?? "").replace(/^\/+|\/+$/g, "");
+    const out: [string, Record<string, unknown>][] = [];
+    for (const path of this.notePaths()) {
+      if (dir !== "" && !path.startsWith(`${dir}/`)) continue;
+      const frontmatter = /^---\n([\s\S]*?)\n---\n/.exec(this.read(`${this.root}/${path}`));
+      const data = (frontmatter ? parse(frontmatter[1]!) : null) as Record<string, unknown> | null;
+      if (data && typeof data === "object") out.push([path, data]);
+    }
+    return out;
+  }
+
+  properties(folder: string | null): PropertyCount[] {
+    const found = new Map<string, { name: string; notes: Set<string>; types: Set<PropertyType> }>();
+    for (const [path, data] of this.frontmatters(folder)) {
+      for (const [key, value] of Object.entries(data)) {
+        const entry = found.get(key.toLowerCase()) ?? {
+          name: key,
+          notes: new Set<string>(),
+          types: new Set<PropertyType>(),
+        };
+        entry.notes.add(path);
+        entry.types.add(propertyType(value));
+        found.set(key.toLowerCase(), entry);
+      }
+    }
+    return [...found.values()]
+      .map((e) => ({
+        name: e.name,
+        count: e.notes.size,
+        type: e.types.size === 1 ? [...e.types][0]! : ("text" as const),
+      }))
+      .sort(
+        (a, b) =>
+          b.count - a.count ||
+          a.name.toLowerCase().localeCompare(b.name.toLowerCase()) ||
+          a.name.localeCompare(b.name),
+      );
+  }
+
+  propertyValues(name: string, folder: string | null): PropertyValueCount[] {
+    const counts = new Map<string, Set<string>>();
+    for (const [path, data] of this.frontmatters(folder)) {
+      for (const [key, value] of Object.entries(data)) {
+        if (key.toLowerCase() !== name.toLowerCase()) continue;
+        for (const item of Array.isArray(value) ? value : [value]) {
+          if (item === null || item === undefined || item === "") continue;
+          const text = typeof item === "string" ? item : JSON.stringify(item);
+          counts.set(text, (counts.get(text) ?? new Set<string>()).add(path));
+        }
+      }
+    }
+    return [...counts]
+      .map(([value, notes]) => ({ value, count: notes.size }))
+      .sort((a, b) => b.count - a.count || (a.value < b.value ? -1 : a.value > b.value ? 1 : 0))
+      .slice(0, 200);
+  }
+
   notes(): NoteSummary[] {
     return this.notePaths().map((path) => ({ path, title: this.title(path), aliases: [] }));
   }
@@ -360,4 +422,16 @@ export class DemoVault {
     }
     return hits;
   }
+}
+
+const DATE = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}.*)?$/;
+
+/** The type of a frontmatter value like the index: text, number, checkbox, date or list. */
+function propertyType(value: unknown): PropertyType {
+  if (typeof value === "boolean") return "checkbox";
+  if (typeof value === "number") return "number";
+  if (Array.isArray(value)) return "list";
+  if (value instanceof Date || (typeof value === "string" && DATE.test(value.trim())))
+    return "date";
+  return "text";
 }

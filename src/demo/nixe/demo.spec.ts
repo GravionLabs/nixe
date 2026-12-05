@@ -69,6 +69,30 @@ describe("DemoVault", () => {
     expect(tags.find((t) => t.tag === "project")).toEqual({ tag: "project", count: 2 });
   });
 
+  it("lists the properties with counts and types, and their values", () => {
+    const v = new DemoVault(
+      VAULT,
+      {
+        "A.md": "---\nStatus: Done\nn: 1\ntags: [x, y]\nwhen: 2026-01-02\n---\n",
+        "sub/B.md": "---\nstatus: open\nn: high\ntags: [x]\n---\n",
+        "sub/C.md": "---\nstatus: Done\n---\n",
+      },
+      Date.parse(TIME),
+    );
+    expect(v.properties(null)).toEqual([
+      { name: "Status", count: 3, type: "text" },
+      { name: "n", count: 2, type: "text" },
+      { name: "tags", count: 2, type: "list" },
+      { name: "when", count: 1, type: "date" },
+    ]);
+    expect(v.properties("sub").map((p) => p.name)).toEqual(["status", "n", "tags"]);
+    expect(v.propertyValues("STATUS", null)).toEqual([
+      { value: "Done", count: 2 },
+      { value: "open", count: 1 },
+    ]);
+    expect(v.propertyValues("tags", null)[0]).toEqual({ value: "x", count: 2 });
+  });
+
   it("answers a base with the notes and their properties", () => {
     const result = vault().baseQuery(
       "filters: x\nviews:\n  - type: table\n    order: [file.name, note.status, formula.f]\n",
@@ -188,6 +212,7 @@ describe("the demo backend of Nixe", () => {
     });
     expect(await backend.invoke<unknown[]>("backlinks", { path: "Ideas.md" })).not.toHaveLength(0);
     expect(await backend.invoke<unknown[]>("tags")).not.toHaveLength(0);
+    expect(await backend.invoke<unknown[]>("properties")).not.toHaveLength(0);
     expect(await backend.invoke<unknown[]>("search_notes", { query: "demo" })).not.toHaveLength(0);
   });
 
