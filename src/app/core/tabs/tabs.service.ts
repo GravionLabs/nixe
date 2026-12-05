@@ -25,6 +25,7 @@ import { EpubService } from "../epub/epub.service";
 import { highlightIdOf } from "../highlights/highlight-link";
 import type { HighlightTarget } from "../highlights/highlights.service";
 import { HighlightsService } from "../highlights/highlights.service";
+import { MobileDrawerService } from "../shell/mobile-drawer.service";
 import type { PdfFile } from "../pdf/pdf-file";
 import { PdfService } from "../pdf/pdf.service";
 import type { LayoutState, TabState, TabView } from "./layout";
@@ -152,6 +153,10 @@ export class TabsService {
   /** Looked up when a note opens: the tabs of most tests need no settings. */
   private get settings(): SettingsService {
     return this.injector.get(SettingsService);
+  }
+  /** Looked up when a note opens: a note the user chose closes the drawer of the phone layout (#152). */
+  private get drawer(): MobileDrawerService {
+    return this.injector.get(MobileDrawerService);
   }
   private nextId = 1;
 
@@ -545,6 +550,13 @@ export class TabsService {
    * setting off, the note opens in the shown tab as before. A PDF opens in its PDF tab.
    */
   openPreview(path: string, options: Parameters<DocumentService["open"]>[1] = {}): Promise<void> {
+    return this.previewAndClose(path, options).then(() => this.drawer.close());
+  }
+
+  private previewAndClose(
+    path: string,
+    options: Parameters<DocumentService["open"]>[1],
+  ): Promise<void> {
     if (isPdfPath(path)) return this.openPdf(path).then(() => undefined);
     path = toSlashes(path);
     const run = this.previewOpen(path, options).then(() => this.readPassage(path, options.anchor));
@@ -604,6 +616,14 @@ export class TabsService {
   async openPinned(
     path: string,
     options: Parameters<DocumentService["open"]>[1] = {},
+  ): Promise<void> {
+    await this.pinAndOpen(path, options);
+    this.drawer.close();
+  }
+
+  private async pinAndOpen(
+    path: string,
+    options: Parameters<DocumentService["open"]>[1],
   ): Promise<void> {
     if (isPdfPath(path)) {
       await this.openPdf(path);
