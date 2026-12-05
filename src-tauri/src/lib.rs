@@ -68,6 +68,7 @@ mod highlights;
 mod index;
 mod links;
 mod logging;
+mod login_path;
 #[cfg(desktop)]
 pub mod mcp;
 #[cfg(desktop)]

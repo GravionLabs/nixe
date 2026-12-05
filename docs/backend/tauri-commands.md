@@ -151,6 +151,8 @@ Desktop only (`cfg(desktop)`, `terminal.rs`; not compiled on iOS). Every command
 | `terminal_resize` | `(id: u64, rows: u16, cols: u16) -> Result<(), CommandError>` | Resizes the PTY. |
 | `terminal_close` | `(id: u64) -> Result<(), CommandError>` | Kills and reaps the child, frees the session. |
 
+**Login-shell `PATH` (#970).** On macOS and Linux the programs of the presets (`claude`, `copilot`, `npx`) and `gh` of the Git sign-in are looked up in, and started with, the `PATH` of the user's login shell (`$SHELL -lic`, read once and cached, `login_path.rs`; 5 s timeout; the value sits between markers so a motd does not matter). When the shell fails or times out, the `PATH` of the process is used. Windows always uses the process `PATH`. An app started from the desktop launcher has no `~/.local/bin` in its own `PATH`.
+
 Output arrives as the event `terminal-output-<id>` with `{ data }` (base64 of the raw bytes, a read may end inside a UTF-8 sequence); the end of the output as `terminal-exit-<id>`. Every session has one reader thread that ends with the child or the close. Closing twice or writing to a closed session is an error. All sessions are closed when the app exits.
 
 ## Agent scripts
