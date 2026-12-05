@@ -9,7 +9,7 @@ use std::process::Command;
 use std::process::Stdio;
 use std::sync::OnceLock;
 #[cfg(unix)]
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 #[cfg(unix)]
 const START: &str = "__NIXE_PATH_START__";
@@ -33,7 +33,8 @@ fn parse_marked(output: &str, start: &str, end: &str) -> Option<String> {
 #[cfg(unix)]
 fn read_from_shell(shell: &str, timeout: Duration) -> Option<OsString> {
     use std::io::Read;
-    let script = format!("printf '%s' \"{START}${{PATH}}{END}\"");
+    // `"$PATH"` as its own word, no braces: valid in POSIX shells and in fish.
+    let script = format!("printf '%s%s%s' {START} \"$PATH\" {END}");
     let mut child = Command::new(shell)
         .args(["-lic", &script])
         .stdin(Stdio::null())
@@ -42,27 +43,29 @@ fn read_from_shell(shell: &str, timeout: Duration) -> Option<OsString> {
         .spawn()
         .ok()?;
     let mut out = child.stdout.take()?;
-    let reader = std::thread::spawn(move || {
+    let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
+    // The reader sends what it has read once the end marker is there or the pipe closes. A
+    // background process of an rc file may keep the pipe open, so the wait below never joins it.
+    std::thread::spawn(move || {
         let mut bytes = Vec::new();
-        let _ = out.read_to_end(&mut bytes);
-        bytes
-    });
-    let deadline = Instant::now() + timeout;
-    loop {
-        match child.try_wait() {
-            Ok(Some(_)) => break,
-            Ok(None) if Instant::now() < deadline => {
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                // The reader ends once the pipe closes; a grandchild may keep it open, so detach.
-                return None;
+        let mut chunk = [0u8; 4096];
+        loop {
+            match out.read(&mut chunk) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    bytes.extend_from_slice(&chunk[..n]);
+                    if bytes.windows(END.len()).any(|w| w == END.as_bytes()) {
+                        break;
+                    }
+                }
             }
         }
-    }
-    let bytes = reader.join().ok()?;
+        let _ = tx.send(bytes);
+    });
+    let received = rx.recv_timeout(timeout);
+    let _ = child.kill();
+    let _ = child.wait();
+    let bytes = received.ok()?;
     parse_marked(&String::from_utf8_lossy(&bytes), START, END).map(OsString::from)
 }
 
@@ -158,11 +161,45 @@ mod tests {
         std::fs::write(&sh, "#!/bin/sh\nexec sleep 30\n").unwrap();
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&sh, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let start = Instant::now();
+        let start = std::time::Instant::now();
         assert_eq!(
             read_from_shell(sh.to_str().unwrap(), Duration::from_millis(300)),
             None
         );
         assert!(start.elapsed() < Duration::from_secs(5));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_background_process_holding_stdout_does_not_block() {
+        let dir = crate::test_dir::TestDir::new("login-path");
+        let sh = dir.join("bgshell");
+        std::fs::write(&sh, "#!/bin/sh\nsleep 3 &\nexit 0\n").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&sh, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let start = std::time::Instant::now();
+        assert_eq!(
+            read_from_shell(sh.to_str().unwrap(), Duration::from_millis(300)),
+            None
+        );
+        assert!(start.elapsed() < Duration::from_secs(2));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_background_process_after_the_path_is_printed_still_returns_it() {
+        let dir = crate::test_dir::TestDir::new("login-path");
+        let sh = dir.join("bgshell2");
+        std::fs::write(
+            &sh,
+            "#!/bin/sh\nPATH=/from/login\nsleep 3 &\nshift\neval \"$1\"\n",
+        )
+        .unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&sh, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let start = std::time::Instant::now();
+        let got = read_from_shell(sh.to_str().unwrap(), Duration::from_secs(10));
+        assert_eq!(got, Some(OsString::from("/from/login")));
+        assert!(start.elapsed() < Duration::from_secs(2));
     }
 }
