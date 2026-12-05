@@ -78,7 +78,9 @@
   [activeId]="shell.activeView()"
 >
   @if (mobile()) {
-    <div slot="toolbar" class="mobile-title">{{ title() }}</div>
+    <div slot="toolbar" class="mobile-title" [hx-tooltip]="title()" hxTooltipWhenTruncated>
+      {{ title() }}
+    </div>
   } @else {
     <app-toolbar slot="toolbar" (failed)="showError($event)" />
   }

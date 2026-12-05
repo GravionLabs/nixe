@@ -10,7 +10,13 @@ import {
 } from "@angular/core";
 import { HxActivityBar, HxAppShell, type HxActivityBarItem } from "@gravionlabs/helix-desktop";
 import { HxUpdateService } from "@gravionlabs/helix-desktop/tauri";
-import { HxButton, HxConfirmDialog, HxMessageService, HxToast } from "@gravionlabs/helix-ui";
+import {
+  HxButton,
+  HxConfirmDialog,
+  HxMessageService,
+  HxToast,
+  HxTooltip,
+} from "@gravionlabs/helix-ui";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import { STDIN_FILE_SUFFIX } from "./core/file/backend";
@@ -90,6 +96,7 @@ import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dial
   imports: [
     MobileBarComponent,
     HxToast,
+    HxTooltip,
     HxConfirmDialog,
     PanelResizerComponent,
     TerminalPanelComponent,
