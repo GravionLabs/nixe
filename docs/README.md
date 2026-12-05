@@ -48,7 +48,8 @@ links and Mermaid rendering all at once.
   - [frontend/state-management.md](frontend/state-management.md) — signals & navigation
   - [frontend/epub.md](frontend/epub.md) — the EPUB reader tab
   - [frontend/pdf.md](frontend/pdf.md) — the PDF tab and PDF.js: page navigation, keys, links, the loader, its bundled files and the CSP
-  - [frontend/i18n.md](frontend/i18n.md) — the language setting, the translation loaded at startup and extracting texts
+  - [frontend/i18n.md](frontend/i18n.md) — the language setting, the translation loaded at startup, extracting texts and the check of the German translation
+  - [frontend/i18n-glossary.md](frontend/i18n-glossary.md) — the German words for the recurring terms
   - [frontend/terminal.md](frontend/terminal.md) — the terminal panel with xterm.js
   - [frontend/demo.md](frontend/demo.md) — the demo build, e2e tests and screenshots
 - [theming.md](theming.md) — themes, CSS snippets and the CSS variables
