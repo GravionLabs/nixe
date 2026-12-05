@@ -563,10 +563,84 @@ describe("LinksComponent", () => {
     expect(tabs.notice()).toBe("One was not marked read: read-only");
   });
 
+  describe("editing the title in place", () => {
+    const rename = vi.spyOn(LinkActionsService.prototype, "rename");
+    beforeEach(() => rename.mockResolvedValue(undefined));
+
+    const start = {
+      cards: (el: HTMLElement) => el.querySelector<HTMLElement>(".card-title")!,
+      table: (el: HTMLElement) => el.querySelector<HTMLElement>("td .note-link")!,
+    };
+    const field = (el: HTMLElement) => el.querySelector<HTMLInputElement>("input.title-input");
+
+    it.each(["cards", "table"] as const)(
+      "starts on F2 and saves on Enter in the %s",
+      async (layout) => {
+        const { el, view, settle } = await shown();
+        view.layout.set(layout);
+        await settle();
+        start[layout](el).dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+        await settle();
+        const input = field(el)!;
+        expect(input.value).toBe("One");
+        input.value = "  Renamed ";
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        await settle();
+        expect(rename).toHaveBeenCalledWith(
+          expect.objectContaining({ path: "Links/One.md" }),
+          "Renamed",
+          "Links",
+        );
+        expect(field(el)).toBeNull();
+      },
+    );
+
+    it("starts on a double click without opening the note", async () => {
+      const { el, settle } = await shown();
+      const title = start.cards(el);
+      title.click();
+      title.click();
+      title.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      await settle();
+      expect(field(el)).not.toBeNull();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(tabs.openInNewTab).not.toHaveBeenCalled();
+    });
+
+    it("cancels on Escape and saves nothing for an unchanged title", async () => {
+      const { el, settle } = await shown();
+      start.cards(el).dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+      await settle();
+      field(el)!.value = "Other";
+      field(el)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await settle();
+      expect(field(el)).toBeNull();
+      expect(el.querySelector(".card-title-text")!.textContent).toBe("One");
+      start.cards(el).dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+      await settle();
+      field(el)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await settle();
+      expect(rename).not.toHaveBeenCalled();
+    });
+
+    it("refuses an empty title inline and keeps the field", async () => {
+      const { el, settle } = await shown();
+      start.cards(el).dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+      await settle();
+      field(el)!.value = "   ";
+      field(el)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await settle();
+      expect(field(el)).not.toBeNull();
+      expect(el.querySelector(".title-error")!.textContent).toBe("A link needs a title.");
+      expect(rename).not.toHaveBeenCalled();
+    });
+  });
+
   it("opens the note on a click and the page with Ctrl or Cmd", async () => {
     const { el, settle } = await shown();
     const title = el.querySelector<HTMLButtonElement>(".card-title")!;
     title.click();
+    await new Promise((resolve) => setTimeout(resolve, 300));
     await settle();
     expect(tabs.openInNewTab).toHaveBeenCalledWith("/vault/Links/One.md", {});
     expect(openUrl).not.toHaveBeenCalled();

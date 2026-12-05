@@ -115,21 +115,27 @@
             @if (link.pinned) {
               <ng-container [ngTemplateOutlet]="pinIcon" />
             }
-            <button
-              hx-button
-              variant="link"
-              size="small"
-              type="button"
-              class="note-link"
-              [attr.data-link-path]="link.path"
-              [attr.data-link-title]="link.title"
-              [title]="
-                link.url ? link.path + ' (Ctrl/Cmd+click opens ' + link.url + ')' : link.path
-              "
-              (click)="open(link, $event)"
-            >
-              {{ link.title }}
-            </button>
+            @if (editing() === link.path) {
+              <ng-container *ngTemplateOutlet="titleEdit; context: { $implicit: link }" />
+            } @else {
+              <button
+                hx-button
+                variant="link"
+                size="small"
+                type="button"
+                class="note-link"
+                [attr.data-link-path]="link.path"
+                [attr.data-link-title]="link.title"
+                [title]="
+                  link.url ? link.path + ' (Ctrl/Cmd+click opens ' + link.url + ')' : link.path
+                "
+                (click)="clickTitle(link, $event)"
+                (dblclick)="beginEdit(link)"
+                (keydown.f2)="beginEdit(link)"
+              >
+                {{ link.title }}
+              </button>
+            }
           </td>
           <td>{{ link.site }}</td>
           <td>{{ link.tags.join(", ") }}</td>
@@ -233,16 +239,22 @@
       @if (link.pinned) {
         <ng-container [ngTemplateOutlet]="pinIcon" />
       }
-      <button
-        hx-button
-        variant="link"
-        type="button"
-        class="card-title"
-        [title]="link.url ? link.path + ' (Ctrl/Cmd+click opens ' + link.url + ')' : link.path"
-        (click)="open(link, $event)"
-      >
-        <span class="card-title-text">{{ link.title }}</span>
-      </button>
+      @if (editing() === link.path) {
+        <ng-container *ngTemplateOutlet="titleEdit; context: { $implicit: link }" />
+      } @else {
+        <button
+          hx-button
+          variant="link"
+          type="button"
+          class="card-title"
+          [title]="link.url ? link.path + ' (Ctrl/Cmd+click opens ' + link.url + ')' : link.path"
+          (click)="clickTitle(link, $event)"
+          (dblclick)="beginEdit(link)"
+          (keydown.f2)="beginEdit(link)"
+        >
+          <span class="card-title-text">{{ link.title }}</span>
+        </button>
+      }
       <ng-container *ngTemplateOutlet="more; context: { $implicit: link }" />
     </div>
     <div class="details">
@@ -310,4 +322,26 @@
       d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"
     />
   </svg>
+</ng-template>
+
+<!-- The title of a card or row while it is edited in place: Enter saves, Escape cancels. -->
+<ng-template #titleEdit let-link>
+  <span class="title-edit">
+    <input
+      #titleInput
+      hx-input
+      size="small"
+      class="title-input"
+      aria-label="Title of the link"
+      [attr.aria-invalid]="editError() ? 'true' : null"
+      [value]="link.title"
+      (keydown.enter)="commitEdit(link, titleInput)"
+      (keydown.escape)="cancelEdit()"
+      (input)="editError.set('')"
+      (blur)="blurEdit(link, titleInput)"
+    />
+    @if (editError()) {
+      <span class="title-error" role="alert">{{ editError() }}</span>
+    }
+  </span>
 </ng-template>

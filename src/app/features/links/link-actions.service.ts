@@ -178,6 +178,16 @@ export class LinkActionsService {
     return true;
   }
 
+  /**
+   * Gives the link a new title in place (#973): what the dialog does for a title. A failure
+   * becomes a notice; a declined update of the links changes nothing.
+   */
+  async rename(link: LinkItem, title: string, folder: string): Promise<void> {
+    await this.attempt(`${link.title} was not renamed`, async () => {
+      await this.save(link.path, { title }, folder);
+    });
+  }
+
   private absolute(path: string): string {
     const root = this.workspace.vaultRoot();
     if (root === null) throw new Error("No vault is open.");
