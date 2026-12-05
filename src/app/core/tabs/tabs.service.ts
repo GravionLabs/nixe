@@ -265,6 +265,12 @@ export class TabsService {
    * opens the book as without it.
    */
   async openEpub(path: string, options?: { highlight?: string | null }): Promise<Tab> {
+    const tab = await this.showEpub(path, options);
+    this.drawer.close();
+    return tab;
+  }
+
+  private async showEpub(path: string, options?: { highlight?: string | null }): Promise<Tab> {
     // A link to a book on the web: the core downloads it once and the tab shows the local file.
     if (isRemoteEpubUrl(path)) path = await backend.downloadEpub(path);
     path = toSlashes(path);
@@ -395,6 +401,12 @@ export class TabsService {
 
   /** Opens the `.base` file at `path` in a table tab; the tab that shows it already is focused. */
   openBase(path: string): Tab {
+    const tab = this.showBase(path);
+    this.drawer.close();
+    return tab;
+  }
+
+  private showBase(path: string): Tab {
     path = toSlashes(path);
     for (const pane of this.panes()) {
       const found = pane.tabs.find((t) => t.view() === "base" && t.base() === path);

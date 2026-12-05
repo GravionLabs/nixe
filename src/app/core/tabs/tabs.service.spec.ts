@@ -89,6 +89,16 @@ describe("TabsService", () => {
     expect(drawer.visible()).toBe(true);
   });
 
+  it("closes the drawer when a book or a base file is chosen", async () => {
+    const drawer = TestBed.inject(MobileDrawerService);
+    drawer.open();
+    await tabs.openEpub("/v/Books/sample.epub");
+    expect(drawer.visible()).toBe(false);
+    drawer.open();
+    tabs.openBase("/v/Library.base");
+    expect(drawer.visible()).toBe(false);
+  });
+
   it("drops the new tab again when the note cannot be opened", async () => {
     await tabs.activeTab().doc.open("/v/a.md");
     await expect(tabs.openInNewTab("/v/missing.md")).rejects.toThrow("missing");
