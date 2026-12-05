@@ -1,4 +1,15 @@
-import { Component, ElementRef, EventEmitter, Input, Output, inject, signal } from "@angular/core";
+import { NgTemplateOutlet } from "@angular/common";
+import {
+  Component,
+  ElementRef,
+  EventEmitter,
+  Input,
+  Output,
+  effect,
+  inject,
+  signal,
+  viewChild,
+} from "@angular/core";
 import {
   HxButton,
   HxInput,
@@ -8,6 +19,7 @@ import {
   type HxMenuItem,
 } from "@gravionlabs/helix-ui";
 
+import { basename } from "../../core/markdown/paths";
 import { CollectionActionsService } from "./collection-actions.service";
 import { swatch } from "./collection-colors";
 import { collectionMenu } from "./collection-menu";
@@ -23,7 +35,7 @@ import { LinksViewService, type LinksPage } from "./links-view.service";
  */
 @Component({
   selector: "app-links-navigation",
-  imports: [HxButton, HxInput, HxList, HxListRow, HxMenu],
+  imports: [NgTemplateOutlet, HxButton, HxInput, HxList, HxListRow, HxMenu],
   templateUrl: "./links-navigation.component.html",
   styleUrl: "./links-navigation.component.css",
 })
@@ -34,6 +46,17 @@ export class LinksNavigationComponent {
   /** The entries of the context menu of the collection it was opened on. */
   protected readonly menuItems = signal<HxMenuItem[]>([]);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly editInput = viewChild<ElementRef<HTMLInputElement>>("editInput");
+
+  constructor() {
+    // The field of a new or renamed collection takes the focus; a rename selects the name.
+    effect(() => {
+      const input = this.editInput()?.nativeElement;
+      if (!input) return;
+      input.focus();
+      input.select();
+    });
+  }
 
   // Decorators: signal inputs and outputs are not registered when the specs run under the JIT compiler.
   /** The collections that are shown: those below a collapsed one are left out. */
@@ -72,6 +95,42 @@ export class LinksNavigationComponent {
     if (text) this.searchText.emit(text);
   }
 
+  /** Enter applies the typed name, Escape drops it; the other keys stay in the field. */
+  protected editKey(event: KeyboardEvent): void {
+    event.stopPropagation();
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void this.actions.commitEdit((event.target as HTMLInputElement).value);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      this.actions.cancelEdit();
+    }
+  }
+
+  /** Leaving the field applies a valid name; an empty, unchanged or refused one is dropped. */
+  protected async editBlur(event: FocusEvent): Promise<void> {
+    if (!this.actions.editing()) return;
+    if (!(await this.actions.commitEdit((event.target as HTMLInputElement).value))) {
+      this.actions.cancelEdit();
+    }
+  }
+
+  /** The name a rename starts from. */
+  protected editName(): string {
+    const edit = this.actions.editing();
+    return edit?.mode === "rename" ? basename(edit.collection) : "";
+  }
+
+  protected newIn(parent: string | null): boolean {
+    const edit = this.actions.editing();
+    return edit?.mode === "new" && edit.parent === parent;
+  }
+
+  protected renaming(path: string): boolean {
+    const edit = this.actions.editing();
+    return edit?.mode === "rename" && edit.collection === path;
+  }
+
   protected toggle(row: CollectionRow): void {
     this.view.setCollapsed(row.path, !this.view.collapsed().has(row.path));
   }
@@ -100,6 +159,11 @@ export class LinksNavigationComponent {
       const entry = event.currentTarget as Element;
       const box = entry.getBoundingClientRect();
       this.openMenu(row, { x: box.left, y: box.bottom }, entry, menu);
+      return;
+    }
+    if (event.key === "F2") {
+      event.preventDefault();
+      this.actions.beginRename(row.path);
       return;
     }
     if (!row.hasChildren || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;

@@ -39,56 +39,94 @@
       class="new-collection"
       aria-label="New collection"
       title="New collection"
-      (click)="actions.openNew(collection)"
+      (click)="actions.beginNew(collection)"
     >
       +
     </button>
   </div>
-  @for (row of collections; track row.path) {
-    <div class="folder">
-      @if (row.hasChildren) {
-        <button
-          hx-button
-          variant="text"
-          severity="secondary"
-          size="small"
-          type="button"
-          class="fold"
-          tabindex="-1"
-          [style.margin-left.px]="row.depth * 12"
-          [attr.aria-label]="(view.collapsed().has(row.path) ? 'Expand ' : 'Collapse ') + row.name"
-          (click)="toggle(row)"
-        >
-          {{ view.collapsed().has(row.path) ? "▸" : "▾" }}
-        </button>
+  <ng-template #nameRow let-depth>
+    <div class="name-row" [style.padding-left.px]="32 + depth * 12">
+      <input
+        hx-input
+        size="small"
+        #editInput
+        type="text"
+        class="edit"
+        autocomplete="off"
+        spellcheck="false"
+        aria-label="Collection name"
+        [attr.aria-invalid]="actions.editError() ? true : null"
+        [value]="editName()"
+        (input)="actions.editError.set('')"
+        (click)="$event.stopPropagation()"
+        (keydown)="editKey($event)"
+        (blur)="editBlur($event)"
+      />
+      @if (actions.editError()) {
+        <p class="edit-error" role="alert">{{ actions.editError() }}</p>
       }
-      <button
-        hx-list-row
-        type="button"
-        class="collection"
-        [style.padding-left.px]="32 + row.depth * 12"
-        [title]="row.path"
-        [current]="view.page() === 'links' && collection === row.path ? 'page' : false"
-        [attr.aria-expanded]="row.hasChildren ? !view.collapsed().has(row.path) : null"
-        aria-haspopup="menu"
-        [attr.data-drop-collection]="row.path"
-        [class.drop-target]="dropTarget === row.path"
-        (click)="view.openCollection(row.path)"
-        (contextmenu)="context(row, $event, collectionContext)"
-        (keydown)="key(row, $event, collectionContext)"
-      >
-        <span
-          class="hx-list-row-icon color"
-          aria-hidden="true"
-          [attr.data-color]="row.color"
-          [style.background]="swatch(row.color)"
-        ></span>
-        <span class="hx-list-row-label">{{ row.name }}</span>
-        <span class="hx-list-row-meta">{{ row.count }}</span>
-      </button>
     </div>
+  </ng-template>
+  @for (row of collections; track row.path) {
+    @if (renaming(row.path)) {
+      <ng-container *ngTemplateOutlet="nameRow; context: { $implicit: row.depth }" />
+    } @else {
+      <div class="folder">
+        @if (row.hasChildren) {
+          <button
+            hx-button
+            variant="text"
+            severity="secondary"
+            size="small"
+            type="button"
+            class="fold"
+            tabindex="-1"
+            [style.margin-left.px]="row.depth * 12"
+            [attr.aria-label]="
+              (view.collapsed().has(row.path) ? 'Expand ' : 'Collapse ') + row.name
+            "
+            (click)="toggle(row)"
+          >
+            {{ view.collapsed().has(row.path) ? "▸" : "▾" }}
+          </button>
+        }
+        <button
+          hx-list-row
+          type="button"
+          class="collection"
+          [style.padding-left.px]="32 + row.depth * 12"
+          [title]="row.path"
+          [current]="view.page() === 'links' && collection === row.path ? 'page' : false"
+          [attr.aria-expanded]="row.hasChildren ? !view.collapsed().has(row.path) : null"
+          aria-haspopup="menu"
+          [attr.data-drop-collection]="row.path"
+          [class.drop-target]="dropTarget === row.path"
+          (click)="view.openCollection(row.path)"
+          (dblclick)="actions.beginRename(row.path)"
+          (contextmenu)="context(row, $event, collectionContext)"
+          (keydown)="key(row, $event, collectionContext)"
+        >
+          <span
+            class="hx-list-row-icon color"
+            aria-hidden="true"
+            [attr.data-color]="row.color"
+            [style.background]="swatch(row.color)"
+          ></span>
+          <span class="hx-list-row-label">{{ row.name }}</span>
+          <span class="hx-list-row-meta">{{ row.count }}</span>
+        </button>
+      </div>
+    }
+    @if (newIn(row.path)) {
+      <ng-container *ngTemplateOutlet="nameRow; context: { $implicit: row.depth + 1 }" />
+    }
   } @empty {
-    <p class="none">No collections</p>
+    @if (!newIn(null)) {
+      <p class="none">No collections</p>
+    }
+  }
+  @if (newIn(null)) {
+    <ng-container *ngTemplateOutlet="nameRow; context: { $implicit: 0 }" />
   }
   <h2 class="section">Tags</h2>
   @for (row of tags; track row.tag) {

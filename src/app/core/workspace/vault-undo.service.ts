@@ -13,6 +13,8 @@ export interface UndoNotice {
   text: string;
   undo: boolean;
   error: boolean;
+  /** What Undo does when it is not the revert of the last Git operation. */
+  run?: () => unknown;
 }
 
 /**

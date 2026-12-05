@@ -1,0 +1,63 @@
+import type { HxMenuItem } from "@gravionlabs/helix-ui";
+import { describe, expect, it, vi } from "vitest";
+
+import type { LinkActionsService } from "./link-actions.service";
+import type { CollectionRow, LinkItem } from "./link-list";
+import { linkMenu, moveMenu } from "./link-menu";
+
+const row = (path: string, hasChildren = false): CollectionRow => ({
+  path,
+  name: path.split("/").pop()!,
+  depth: path.split("/").length - 1,
+  count: 0,
+  hasChildren,
+  color: null,
+});
+
+const link = (collection: string) =>
+  ({
+    path: "Links/Old.md",
+    title: "Old",
+    collection,
+    pinned: false,
+    status: "unread",
+    url: "u",
+  }) as LinkItem;
+
+describe("link menu", () => {
+  const actions = {
+    move: vi.fn(),
+    delete: vi.fn(),
+    open: vi.fn(),
+  } as unknown as LinkActionsService;
+  const collections = [row("Dev", true), row("Dev/Rust"), row("Food")];
+
+  it("lists the links folder and the collections nested as in the navigation", () => {
+    const items = moveMenu(link(""), actions, "Links", collections);
+    expect(items.map((i) => i.label)).toEqual(["✓ Links", "Dev", "Food"]);
+    const dev = items[1]!;
+    expect(dev.items!.map((i: HxMenuItem) => i.label)).toEqual(["Dev", "Rust"]);
+  });
+
+  it("marks the current collection and turns it off", () => {
+    const items = moveMenu(link("Dev/Rust"), actions, "Links", collections);
+    expect(items[0]).toMatchObject({ label: "Links", disabled: false });
+    expect(items[1]!.items![1]).toMatchObject({ label: "✓ Rust", disabled: true });
+  });
+
+  it("moves into the folder of the collection", () => {
+    const items = moveMenu(link(""), actions, "Links", collections);
+    items[1]!.items![1]!.command!({} as never);
+    expect(actions.move).toHaveBeenCalledWith(expect.anything(), "Links/Dev/Rust");
+    items[0]!.command!({} as never);
+    expect(actions.move).toHaveBeenCalledWith(expect.anything(), "Links");
+  });
+
+  it("holds the submenu in the menu of a link and deletes at once", () => {
+    const menu = linkMenu(link(""), actions, vi.fn(), "Links", collections);
+    const move = menu.find((i) => i.label === "Move to collection")!;
+    expect(move.items).toHaveLength(3);
+    menu.find((i) => i.label === "Delete")!.command!({} as never);
+    expect(actions.delete).toHaveBeenCalled();
+  });
+});

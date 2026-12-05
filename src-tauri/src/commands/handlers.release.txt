@@ -20,6 +20,7 @@ desktop links::collections::set_link_color
 desktop links::manage::link_target
 desktop links::manage::move_link_archive
 desktop links::manage::trash_link_archive
+desktop links::manage::restore_link_archive
 desktop links::render::clip_link
 desktop print_export_pdf
 desktop scripts::script_run

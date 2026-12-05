@@ -166,6 +166,21 @@
               <span class="path">{{ item.path }}</span>
             </button>
           }
+          @case ("choice") {
+            <button
+              hx-button
+              type="button"
+              variant="text"
+              severity="secondary"
+              size="small"
+              fluid
+              class="row"
+              tabindex="-1"
+              (click)="run(item)"
+            >
+              <span class="name">{{ item.choice.label }}</span>
+            </button>
+          }
         }
       </li>
     } @empty {

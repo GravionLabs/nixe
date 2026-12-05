@@ -2,6 +2,7 @@
 import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
+import type { HxMenuItem } from "@gravionlabs/helix-ui";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +12,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 
 import { CommandRegistry } from "../../core/commands/command-registry";
 import { TabsService } from "../../core/tabs/tabs.service";
+import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { BasesViewComponent, baseRows } from "./bases-view.component";
 
@@ -36,6 +38,7 @@ describe("BasesViewComponent", () => {
     activeTab: () => ({ base: activeBase }),
   };
   const commands = { execute: vi.fn(() => true) };
+  const ops = { rename: vi.fn() };
 
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -51,6 +54,7 @@ describe("BasesViewComponent", () => {
         { provide: WorkspaceService, useValue: { vaultFiles, vaultRoot: signal("/v") } },
         { provide: TabsService, useValue: tabs },
         { provide: CommandRegistry, useValue: commands },
+        { provide: VaultOpsService, useValue: ops },
       ],
     });
     TestBed.overrideComponent(BasesViewComponent, {
@@ -124,5 +128,66 @@ describe("BasesViewComponent", () => {
     const el = render();
     el.querySelector<HTMLButtonElement>("header button")?.click();
     expect(commands.execute).toHaveBeenCalledWith("new-base");
+  });
+
+  describe("rename", () => {
+    const input = (el: HTMLElement) => el.querySelector<HTMLInputElement>("li input");
+    const key = (el: HTMLElement, name: string) =>
+      input(el)!.dispatchEvent(new KeyboardEvent("keydown", { key: name }));
+
+    it("edits the name of a row on F2 and renames on Enter", async () => {
+      ops.rename.mockResolvedValue("/v/z/Reads.base");
+      vaultFiles.set(["z/Books.base"]);
+      const fixture = TestBed.createComponent(BasesViewComponent);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      el.querySelector("li .row")!.dispatchEvent(new KeyboardEvent("keydown", { key: "F2" }));
+      fixture.detectChanges();
+      expect(input(el)!.value).toBe("Books");
+      input(el)!.value = "Reads";
+      key(el, "Enter");
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+      expect(ops.rename).toHaveBeenCalledWith("/v/z/Books.base", "Reads.base");
+      expect(input(el)).toBeNull();
+    });
+
+    it("offers Rename in the context menu", () => {
+      vaultFiles.set(["Books.base"]);
+      const fixture = TestBed.createComponent(BasesViewComponent);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      el.querySelector("li .row")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+      const items = (fixture.componentInstance as unknown as { menuItems: HxMenuItem[] }).menuItems;
+      expect(items.map((i) => i.label)).toEqual(["Rename"]);
+      items[0].command?.({} as never);
+      fixture.detectChanges();
+      expect(input(el)).not.toBeNull();
+    });
+
+    it("cancels on Escape and refuses a taken name inline", async () => {
+      ops.rename.mockRejectedValue("already exists: /v/Reads.base");
+      vaultFiles.set(["Books.base"]);
+      const fixture = TestBed.createComponent(BasesViewComponent);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      const start = () => {
+        el.querySelector("li .row")!.dispatchEvent(new KeyboardEvent("keydown", { key: "F2" }));
+        fixture.detectChanges();
+      };
+      start();
+      key(el, "Escape");
+      fixture.detectChanges();
+      expect(input(el)).toBeNull();
+      expect(ops.rename).not.toHaveBeenCalled();
+
+      start();
+      input(el)!.value = "Reads";
+      key(el, "Enter");
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+      expect(input(el)).not.toBeNull();
+      expect(el.querySelector('[role="alert"]')?.textContent).toContain("already exists");
+    });
   });
 });

@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { Component } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
@@ -77,6 +79,28 @@ describe("shared panel blocks", () => {
   beforeEach(() => {
     localStorage.clear();
     TestBed.resetTestingModule();
+  });
+
+  it("marks the active row of a Helix list with one style, as the activity bar", () => {
+    const { el } = render();
+    const rows = el.querySelectorAll("button[hx-list-row]");
+    expect(rows[0].classList.contains("hx-list-row-current")).toBe(false);
+    expect(rows[1].classList.contains("hx-list-row-current")).toBe(true);
+  });
+
+  it("defines the marking once in the shared styles, for Helix rows and the file tree", () => {
+    const styles = readFileSync(resolve(__dirname, "../../../styles.scss"), "utf8");
+    expect(styles).toContain("--h-list-row-current-background: var(--nixe-active-background)");
+    expect(styles).toContain("--h-list-row-current-indicator-color");
+    expect(styles).toMatch(/\.nixe-active-row,[\s\S]*?var\(--nixe-active-background\)/);
+    for (const css of [
+      "sidebar/sidebar.component.css",
+      "bases/bases-view.component.css",
+      "links/links-navigation.component.css",
+    ]) {
+      const own = readFileSync(resolve(__dirname, "../../features", css), "utf8");
+      expect(own, css).not.toMatch(/\.(active|current)\b[^{]*\{[^}]*(background|box-shadow)/);
+    }
   });
 
   it("shows title and count, and the actions in the head", () => {

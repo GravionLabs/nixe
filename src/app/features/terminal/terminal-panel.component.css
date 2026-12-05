@@ -2,14 +2,16 @@
   display: none;
   position: relative;
   flex: none;
-  border-top: 1px solid var(--h-content-border-color);
+  border-top: 3px double var(--h-content-border-color);
   background: var(--h-surface-frame);
 }
 
+/* The top border is 3px (a double line) instead of 1px: the resizer keeps its
+   absolute position, 2px higher than the padding edge it is anchored to. */
 .resizer {
   position: absolute;
   inset-inline: 0;
-  top: -3px;
+  top: -5px;
   height: 6px;
   z-index: 2;
   cursor: row-resize;

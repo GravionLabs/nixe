@@ -8,18 +8,21 @@ import {
   inject,
   signal,
   untracked,
+  viewChild,
 } from "@angular/core";
 import type { HxColumn, HxMenuItem } from "@gravionlabs/helix-ui";
 import {
   HxBadge,
   HxButton,
   HxDataTable,
+  HxInput,
   HxMenu,
   HxSelect,
   HxSelectButton,
   HxTableBody,
   HxTooltip,
 } from "@gravionlabs/helix-ui";
+import { isUrl } from "../../core/capture/capture-core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 import type { BaseResult } from "../../core/file/backend";
@@ -38,8 +41,8 @@ import { coverImage } from "../bases/cover-image";
 import { PanelResizerComponent } from "../panel-resizer/panel-resizer.component";
 import { CollectionActionsService } from "./collection-actions.service";
 import { colorOf, swatch, type CollectionColor } from "./collection-colors";
-import { CollectionDialogComponent } from "./collection-dialog.component";
 import { LinkActionsService } from "./link-actions.service";
+import { LinkPasteService } from "./link-paste.service";
 import {
   archiveBadges,
   coverSource,
@@ -72,6 +75,25 @@ import { commandErrorMessage } from "../../core/i18n/command-error";
 /** The base that lists the link notes. */
 const SOURCE = JSON.stringify(base);
 
+/** The time in ms a click on a title waits for a double click. */
+const OPEN_DELAY = 250;
+
+/** The elements that keep their keys and pastes; the view leaves them alone. */
+const FOCUS_OWNERS = [
+  "input",
+  "textarea",
+  "select",
+  "button",
+  "a",
+  '[contenteditable=""]',
+  '[contenteditable="true"]',
+  "[role=dialog]",
+  "[role=menu]",
+  "[role=menuitem]",
+  "[role=textbox]",
+  "[role=combobox]",
+].join(", ");
+
 /** A status that was set here and that the shown result does not hold yet. */
 interface Marked {
   status: LinkStatus;
@@ -86,10 +108,10 @@ interface Marked {
 @Component({
   selector: "app-links",
   imports: [
-    CollectionDialogComponent,
     HxBadge,
     HxButton,
     HxDataTable,
+    HxInput,
     HxMenu,
     HxSelect,
     HxSelectButton,
@@ -102,11 +124,16 @@ interface Marked {
   ],
   templateUrl: "./links.component.html",
   styleUrl: "./links.component.css",
-  host: { "[class.dragging]": "drag.dragged() !== null" },
+  host: {
+    "[class.dragging]": "drag.dragged() !== null",
+    "(document:paste)": "onPaste($event)",
+    "(document:keydown)": "onKey($event)",
+  },
 })
 export class LinksComponent {
   protected readonly view = inject(LinksViewService);
   private readonly actions = inject(LinkActionsService);
+  private readonly paster = inject(LinkPasteService);
   protected readonly collectionActions = inject(CollectionActionsService);
   /** A card or row on its way to a collection. */
   protected readonly drag = new LinkDrag(
@@ -154,11 +181,35 @@ export class LinksComponent {
   /** The notes with reader text. */
   private readonly readers = signal<ReadonlySet<string>>(new Set());
 
+  /** The path of the card or row the keys act on, or null. */
+  private readonly selectedPath = signal<string | null>(null);
+  /** The selected link, as long as it is shown. */
+  protected readonly selected = computed(
+    () => this.shown().find((link) => link.path === this.selectedPath()) ?? null,
+  );
+  private readonly hostElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+
+  /** The note whose title is edited in place, or null. */
+  protected readonly editing = signal<string | null>(null);
+  protected readonly editError = signal("");
+  private readonly titleInput = viewChild<ElementRef<HTMLInputElement>>("titleInput");
+  private editDone = false;
+  /** A click on a title opens the note after this, unless a double click edits the title. */
+  private openTimer: ReturnType<typeof setTimeout> | null = null;
+
   /** The link the menu of a card or row was opened on. */
   private readonly menuPath = signal<string | null>(null);
   protected readonly menuItems = computed<HxMenuItem[]>(() => {
     const link = this.links()?.find((l) => l.path === this.menuPath());
-    return link ? linkMenu(link, this.actions, (chosen) => this.toggle(chosen)) : [];
+    return link
+      ? linkMenu(
+          link,
+          this.actions,
+          (chosen) => this.toggle(chosen),
+          this.linksFolder(),
+          this.collections(),
+        )
+      : [];
   });
 
   private readonly linksFolder = this.newLink.linksFolder;
@@ -253,7 +304,24 @@ export class LinksComponent {
       this.request++;
       this.folderRequest++;
       resizes?.disconnect();
+      this.clearOpen();
       this.drag.cancel();
+    });
+    effect(() => {
+      const path = this.selected()?.path;
+      if (path === undefined) return;
+      untracked(() => {
+        const items = this.hostElement.querySelectorAll<HTMLElement>("[data-link-path]");
+        [...items]
+          .find((item) => item.dataset["linkPath"] === path)
+          ?.scrollIntoView?.({ block: "nearest" });
+      });
+    });
+    effect(() => {
+      const input = this.titleInput()?.nativeElement;
+      if (!input) return;
+      input.focus();
+      input.select();
     });
     effect(() => {
       this.key();
@@ -367,7 +435,11 @@ export class LinksComponent {
    * A click opens the note in a tab, at `anchor` when given; with Ctrl or Cmd it opens the page in
    * the system browser.
    */
-  protected async open(link: LinkItem, event: MouseEvent, anchor?: string): Promise<void> {
+  protected async open(
+    link: LinkItem,
+    event: MouseEvent | KeyboardEvent,
+    anchor?: string,
+  ): Promise<void> {
     const external = event.ctrlKey || event.metaKey;
     const root = this.workspace.vaultRoot();
     try {
@@ -384,6 +456,60 @@ export class LinksComponent {
       // Opening switches the tab, so this component may be gone: the notice goes to the app.
       this.tabs.notice.set(commandErrorMessage(err));
     }
+  }
+
+  /**
+   * A click on a title opens the note. It waits a moment so that the second click of a double click
+   * can start the edit of the title instead; Ctrl or Cmd opens the page at once.
+   */
+  protected clickTitle(link: LinkItem, event: MouseEvent): void {
+    this.clearOpen();
+    if (event.ctrlKey || event.metaKey) return void this.open(link, event);
+    this.openTimer = setTimeout(() => {
+      this.openTimer = null;
+      void this.open(link, event);
+    }, OPEN_DELAY);
+  }
+
+  private clearOpen(): void {
+    if (this.openTimer !== null) clearTimeout(this.openTimer);
+    this.openTimer = null;
+  }
+
+  /** Edits the title of the link in place (F2 or a double click). */
+  protected beginEdit(link: LinkItem): void {
+    this.clearOpen();
+    this.editDone = false;
+    this.editError.set("");
+    this.editing.set(link.path);
+  }
+
+  protected cancelEdit(): void {
+    this.editDone = true;
+    this.editError.set("");
+    this.editing.set(null);
+  }
+
+  /** Leaving the field saves a title, like Enter; an empty one cancels. */
+  protected blurEdit(link: LinkItem, input: HTMLInputElement): void {
+    if (input.value.trim() === "") this.cancelEdit();
+    else void this.commitEdit(link, input);
+  }
+
+  /** Saves the title like the dialog Edit link does; an empty title is refused in the field. */
+  protected async commitEdit(link: LinkItem, input: HTMLInputElement): Promise<void> {
+    if (this.editDone) return;
+    const title = input.value.trim();
+    if (title === "") return this.editError.set("A link needs a title.");
+    this.editDone = true;
+    this.editing.set(null);
+    this.editError.set("");
+    if (title === link.title) return;
+    await this.actions.rename(
+      link,
+      title,
+      link.path.slice(0, Math.max(0, link.path.lastIndexOf("/"))),
+    );
   }
 
   /** The `image` of the note, else the screenshot or the image file of its archive; null for neither. */
@@ -429,6 +555,82 @@ export class LinksComponent {
   protected openMenu(event: Event, link: LinkItem, menu: HxMenu): void {
     this.menuPath.set(link.path);
     menu.toggle(event);
+  }
+
+  /** Marks the card or row the click is in, so that the keys act on it. */
+  protected select(link: LinkItem): void {
+    this.selectedPath.set(link.path);
+  }
+
+  /** The row of a click in the table. */
+  protected selectRow(event: Event): void {
+    const row = (event.target as Element).closest("tr");
+    const path = row?.querySelector<HTMLElement>("[data-link-path]")?.dataset["linkPath"];
+    if (path !== undefined) this.selectedPath.set(path);
+  }
+
+  /** Ctrl/Cmd+V with a URL saves it as a link in the chosen collection; other text is ignored. */
+  protected onPaste(event: ClipboardEvent): void {
+    if (this.view.page() !== "links" && this.view.page() !== "pinned") return;
+    if (event.defaultPrevented || !this.inView(event.target)) return;
+    const text = event.clipboardData?.getData("text/plain") ?? "";
+    if (!isUrl(text)) return;
+    event.preventDefault();
+    void this.paster.paste(text, this.collection());
+  }
+
+  /** Whether a key or paste is meant for the cards: no control, field or dialog has the focus and the focus is in the view or nowhere. */
+  private inView(target: EventTarget | null): boolean {
+    if (!(target instanceof Element)) return true;
+    if (
+      target !== document.body &&
+      target !== document.documentElement &&
+      !this.hostElement.contains(target)
+    ) {
+      return false;
+    }
+    return !target.closest(FOCUS_OWNERS);
+  }
+
+  /** The arrow keys select a card or row; Enter opens it, Delete deletes it and F2 edits its title. */
+  protected onKey(event: KeyboardEvent): void {
+    if (event.defaultPrevented || event.altKey || event.shiftKey) return;
+    const page = this.view.page();
+    if ((page !== "links" && page !== "pinned") || !this.inView(event.target)) return;
+    const arrows: Record<string, number> = {
+      ArrowLeft: -1,
+      ArrowUp: -1,
+      ArrowRight: 1,
+      ArrowDown: 1,
+    };
+    if (event.key in arrows) {
+      if (event.ctrlKey || event.metaKey) return;
+      const list = this.shown();
+      if (!list.length) return;
+      event.preventDefault();
+      const vertical = event.key === "ArrowUp" || event.key === "ArrowDown";
+      const step = (arrows[event.key] ?? 0) * (vertical ? this.gridColumns() : 1);
+      const at = list.findIndex((link) => link.path === this.selectedPath());
+      const next = at < 0 ? 0 : Math.min(list.length - 1, Math.max(0, at + step));
+      this.selectedPath.set(list[next]!.path);
+      return;
+    }
+    const link = this.selected();
+    if (!link || this.editing() !== null) return;
+    if (event.key === "Enter") void this.open(link, event);
+    else if (event.key === "Delete") void this.actions.delete(link);
+    else if (event.key === "F2") this.beginEdit(link);
+    else return;
+    event.preventDefault();
+  }
+
+  /** The cards in a row of the grid; 1 in the table. */
+  private gridColumns(): number {
+    if (this.view.layout() !== "cards") return 1;
+    const cards = [...this.hostElement.querySelectorAll<HTMLElement>(".cards > .card")];
+    const first = cards[0];
+    if (!first) return 1;
+    return Math.max(1, cards.filter((card) => card.offsetTop === first.offsetTop).length);
   }
 
   /** The color of the collection of a link; null for the default color. */

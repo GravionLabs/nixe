@@ -215,15 +215,14 @@ test("a collection of the demo: new, color from the keyboard menu and a drag tar
   await expect(collection("Recipes").locator(".color")).toHaveAttribute("data-color", "orange");
 
   await navigation.getByRole("button", { name: "New collection" }).click();
-  const dialog = page.getByRole("dialog", { name: "New collection" });
-  const name = dialog.getByLabel("Name");
+  const name = navigation.getByLabel("Collection name");
   await expect(name).toBeFocused();
   await name.fill("recipes");
   await name.press("Enter");
-  await expect(dialog).toContainText("exists already");
+  await expect(navigation).toContainText("exists already");
   await name.fill("Travel");
   await name.press("Enter");
-  await expect(dialog).toHaveCount(0);
+  await expect(name).toHaveCount(0);
   await expect(page.locator("app-links").getByRole("heading", { level: 1 })).toHaveText(
     "Collection: Travel",
   );

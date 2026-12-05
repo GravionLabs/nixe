@@ -126,6 +126,7 @@ describe("StartComponent", () => {
     expect(icon.getAttribute("src")).toBe("brand/icon.png");
     expect(icon.getAttribute("alt")).toBe("");
     expect(el.querySelector("h1")!.textContent).toBe("Nixe");
+    expect(icon.getAttribute("width")).toBe("80");
     expect(el.querySelector(".vault")!.textContent!.trim()).toBe("notes");
   });
 

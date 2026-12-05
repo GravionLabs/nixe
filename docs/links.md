@@ -355,12 +355,34 @@ Every card and table row has a **…** menu:
 | Edit | opens the dialog **Edit link**: title, URL, description, tags (completed from the tags of the vault) and collection |
 | Pin / Unpin | writes `pinned: true` into the frontmatter, or removes the key |
 | Mark read / Mark unread | writes `status` |
-| Move to collection | asks for the links folder or one of its sub folders and moves the note there |
+| Move to collection | a submenu: the links folder and every collection, nested as in the navigation; the collection the link is in is marked and off. A choice moves the note there at once. The palette command *Move link to collection* does the same in a second step: it lists the links folder and every collection (a sub collection by its whole path, the current one left out), and a choice moves the note |
 | Open original | opens the `url` in the system browser |
 | Copy URL | copies the `url` |
-| Delete | asks, then moves the note and its archive files to the trash of the vault |
+| Delete | moves the note and its archive files to the trash of the vault without asking; the toast offers **Undo**, which puts the note and the archive files back (also in a vault without Git; the archive files wait in `.trash/.archive/` until then). The palette command *Delete link* does the same |
 
 The two entries for the `url` are off for a note without an `http` or `https` address.
+
+### Paste and keys
+
+- **Paste a URL.** Ctrl/Cmd+V in the Links or Pinned page, with an `http` or `https` URL on the
+  clipboard and no input focused, saves it as a link in the chosen collection (the links folder
+  without one). It is the save of **New link** without its fields: no tags, no description, and the
+  clip stages (fetch, reader text, archive copies) run as for `nixe clip`. A toast says "Link saved."
+  or "Saved, archiving…", or why the page was not fetched; a URL that is saved already opens its
+  note. Any other text, a paste in an input and a paste on the Dashboard do nothing.
+- **Select and act.** A click on a card or row, or an arrow key (←/↑ before, →/↓ after; ↑/↓ move
+  by a row of cards), selects it. **Enter** opens it (Ctrl/Cmd+Enter opens the page), **Delete**
+  deletes it as the menu does (the toast offers Undo) and **F2** edits its title. The keys are
+  ignored while an input, button, menu or dialog has the focus, and with Shift, Alt, Ctrl or Cmd
+  (except Ctrl/Cmd+Enter).
+- The fixed keys are listed in *Settings → Shortcuts* under "Links view (fixed keys)"; they cannot
+  be changed.
+
+The title is edited in place, as a file name in the file tree: **F2** on the title of a card or table
+row, or a double click on it, turns it into a field. **Enter** (or leaving the field) saves,
+**Escape** cancels, an empty title is refused in the field. Saving does what the dialog does for a
+new title (see below). A click on a title opens the note after a short wait, so that a double click
+does not open it. The dialog stays for the URL, description, tags and collection.
 
 - **Save** of the edit dialog writes only the changed properties; an emptied description removes
   the key. The text of the note, also the description quote, stays. A title needs text, a changed
@@ -381,11 +403,14 @@ to collection**, **Open original page of the link**, **Copy link URL** and **Del
 
 ### Actions on a collection
 
-**New collection** (the **+** of the navigation column) asks for a name and creates the folder in
-the links folder; with a collection chosen it creates a sub collection of that one. The new
-collection gets the next free [color](#collection-colors) and is selected. A name is refused, and
-nothing is created, when it is empty, holds `\ / : * ? " < > | # ^ [ ]` or a control character,
-starts or ends with a dot, or is taken by a folder (in any case) or file there.
+**New collection** (the **+** of the navigation column) adds an input row to the list, as in VS Code;
+with a collection chosen the row sits below it and creates a sub collection of that one. **Enter**
+creates the folder in the links folder (or in the chosen collection); **Escape**, an empty name or
+leaving the field cancels. The new collection gets the next free [color](#collection-colors) and is
+selected. **F2**, a double click on the name or **Rename** in the menu edits the name of a collection
+in place, with the same keys. A name is refused, and nothing is created or renamed, when it is empty,
+holds `\ / : * ? " < > | # ^ [ ]` or a control character, starts or ends with a dot, or is taken by a
+folder (in any case) or file there; the reason shows below the input, which stays open.
 
 The menu of a collection opens with a right click, the menu key or Shift+F10:
 

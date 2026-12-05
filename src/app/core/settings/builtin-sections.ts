@@ -359,25 +359,68 @@ export function builtinSettings(
     ],
   );
 
-  const shortcuts = page(
-    "shortcuts",
-    HX_SETTINGS_GROUP_APPEARANCE,
-    $localize`:@@settings.shortcuts.page:Shortcuts`,
-    20,
-    () =>
-      src
-        .commands()
-        .slice()
-        .sort((a, b) => a.title.localeCompare(b.title))
-        .flatMap((c) =>
-          custom<ShortcutSetting>((t) => t.shortcut, {
-            id: `shortcut-${c.id}`,
-            label: c.title,
-            keywords: ["keyboard", "key", "binding", "shortcut", c.title, c.id],
-            row: { id: `shortcut-${c.id}`, label: c.title, commandId: c.id },
-          }),
-        ),
-  );
+  /** A key of a view that cannot be changed. */
+  const fixedKey = (id: string, label: string, value: string): HxSettingItem => ({
+    kind: "readonly",
+    id,
+    label,
+    keywords: ["keyboard", "key", "shortcut", "links"],
+    value: () => value,
+  });
+  const shortcuts: HxSettingsPage = {
+    id: "shortcuts",
+    group: HX_SETTINGS_GROUP_APPEARANCE,
+    title: $localize`:@@settings.shortcuts.page:Shortcuts`,
+    order: 20,
+    sections: () => [
+      {
+        id: "shortcuts",
+        items: src
+          .commands()
+          .slice()
+          .sort((a, b) => a.title.localeCompare(b.title))
+          .flatMap((c) =>
+            custom<ShortcutSetting>((t) => t.shortcut, {
+              id: `shortcut-${c.id}`,
+              label: c.title,
+              keywords: ["keyboard", "key", "binding", "shortcut", c.title, c.id],
+              row: { id: `shortcut-${c.id}`, label: c.title, commandId: c.id },
+            }),
+          ),
+      },
+      {
+        id: "shortcuts-links",
+        title: $localize`:@@settings.shortcuts.links.title:Links view (fixed keys)`,
+        items: [
+          fixedKey(
+            "key-links-paste",
+            $localize`:@@settings.shortcuts.links.paste:Save the copied URL as a link`,
+            "Ctrl/Cmd+V",
+          ),
+          fixedKey(
+            "key-links-select",
+            $localize`:@@settings.shortcuts.links.select:Select a card or row`,
+            "← → ↑ ↓",
+          ),
+          fixedKey(
+            "key-links-open",
+            $localize`:@@settings.shortcuts.links.open:Open the selected link`,
+            "Enter",
+          ),
+          fixedKey(
+            "key-links-delete",
+            $localize`:@@settings.shortcuts.links.delete:Delete the selected link`,
+            "Delete",
+          ),
+          fixedKey(
+            "key-links-rename",
+            $localize`:@@settings.shortcuts.links.rename:Edit the title of the selected link`,
+            "F2",
+          ),
+        ],
+      },
+    ],
+  };
 
   const editor = page("editor", "editor", $localize`:@@settings.groups.editor:Editor`, 10, () => [
     toggle(

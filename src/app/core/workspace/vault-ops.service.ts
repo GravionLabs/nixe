@@ -9,6 +9,7 @@ import { DocumentService } from "../file/document.service";
 import { BookmarksService } from "../bookmarks/bookmarks.service";
 import { basename, dirname, joinPath } from "../markdown/paths";
 import { noteFromLinkTarget, planMove, remapPath, renamedName, uniqueName } from "./file-ops";
+import { TabsService } from "../tabs/tabs.service";
 import { FolderRolesService } from "./folder-roles.service";
 import { VaultUndoService } from "./vault-undo.service";
 import { WorkspaceService } from "./workspace.service";
@@ -25,6 +26,7 @@ export class VaultOpsService {
   private readonly bookmarks = inject(BookmarksService);
   private readonly undo = inject(VaultUndoService);
   private readonly roles = inject(FolderRolesService);
+  private readonly tabs = inject(TabsService);
 
   /** The folder a new note goes to: `.obsidian/app.json`, else the vault root. */
   async newNoteFolder(): Promise<string> {
@@ -190,6 +192,7 @@ export class VaultOpsService {
 
   /** Renames on disk and brings the bookmarks and the open note along. */
   private async apply(path: string, to: string): Promise<void> {
+    await this.tabs.flushBases(path);
     await backend.renamePath(path, to, this.undo.author());
     await this.follow(path, to);
   }
@@ -198,6 +201,7 @@ export class VaultOpsService {
   private async follow(path: string, to: string): Promise<void> {
     const [relFrom, relTo] = [this.bookmarks.relative(path), this.bookmarks.relative(to)];
     if (relFrom !== null && relTo !== null) this.bookmarks.renamed(relFrom, relTo);
+    this.tabs.renameBases(path, to);
     const open = this.doc.path();
     const moved = open ? remapPath(open, path, to) : null;
     if (open && moved && moved !== open) await this.doc.open(moved, { addToHistory: false });
@@ -208,19 +212,41 @@ export class VaultOpsService {
    * missing); the returned text warns about it, `null` when there is nothing to warn about.
    */
   async trash(path: string): Promise<string | null> {
+    const { warning } = await this.trashEntry(path, true);
+    return warning;
+  }
+
+  /**
+   * Like `trash`, but raises no Undo of its own: the caller offers one that puts `trashed` back
+   * (`restore`). Returns the path in `.trash/`.
+   */
+  async trashRestorable(path: string): Promise<string> {
+    return (await this.trashEntry(path, false)).trashed;
+  }
+
+  /** Moves the entry `trashed` of `.trash/` back to `path`; fails rather than replace anything. */
+  async restore(trashed: string, path: string): Promise<void> {
+    await backend.renamePath(trashed, path, this.undo.author());
+    await this.changed();
+  }
+
+  private async trashEntry(
+    path: string,
+    offer: boolean,
+  ): Promise<{ warning: string | null; trashed: string }> {
     const warning = this.roles.deleteWarning(path);
     const open = this.doc.path();
     const affected = open !== null && remapPath(open, path, "") !== open;
     // Pending text is written first, so closing the editor cannot recreate the note afterwards.
     if (affected) await this.editor.handle?.flush();
-    await backend.trashPath(path, this.undo.author());
+    const trashed = await backend.trashPath(path, this.undo.author());
     if (affected) {
       this.editor.editing.set(false);
       this.doc.close();
     }
     await this.changed();
-    await this.undo.offer();
-    return warning;
+    if (offer) await this.undo.offer();
+    return { warning, trashed };
   }
 
   private confirmRelink(changes: RelinkChange[], verb = "Rename", folder = true): Promise<boolean> {

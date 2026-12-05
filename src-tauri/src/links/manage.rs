@@ -24,6 +24,24 @@ pub struct ArchiveMove {
     pub failed: Vec<String>,
 }
 
+/// What trashing the archive files of a deleted note did.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ArchiveTrash {
+    /// Each file that moved: its entry in the `archive` list of the note and its name in the trash.
+    pub trashed: Vec<TrashedFile>,
+    /// Why a file stayed where it was.
+    pub failed: Vec<String>,
+}
+
+/// One archive file in `.trash/.archive/`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+pub struct TrashedFile {
+    /// The entry of the `archive` list of the note.
+    pub file: String,
+    /// The name below `.trash/.archive/`; a taken name got a number.
+    pub name: String,
+}
+
 fn folder_of(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(dir, _)| dir)
 }
@@ -155,22 +173,25 @@ fn move_file(root: &Path, from: &str, to: &str, file: &str) -> Result<String, St
 
 /// Moves the archive files of the deleted note `note_path` to `.trash/.archive/`, which Git
 /// ignores like the other archive folders. A file that is not on this device is left out; the
-/// reasons why others stayed are returned.
-pub fn trash_archive(root: &Path, note_path: &str, files: &[String]) -> Vec<String> {
+/// files that moved and the reasons why others stayed are returned.
+pub fn trash_archive(root: &Path, note_path: &str, files: &[String]) -> ArchiveTrash {
     let found: Vec<&String> = files
         .iter()
         .filter(|file| archive_path(root, note_path, file).is_ok())
         .collect();
     if found.is_empty() {
-        return Vec::new();
+        return ArchiveTrash::default();
     }
     let trash = root.join(TRASH_ARCHIVE_DIR);
     if let Err(why) = crate::git::gitignore_ensure(root, TRASH_ARCHIVE_DIR)
         .and_then(|_| fs::create_dir_all(&trash).map_err(|e| format!("{TRASH_ARCHIVE_DIR}: {e}")))
     {
-        return vec![why];
+        return ArchiveTrash {
+            failed: vec![why],
+            ..ArchiveTrash::default()
+        };
     }
-    let mut failed = Vec::new();
+    let mut result = ArchiveTrash::default();
     for file in found {
         let source = root.join(folder_of(note_path)).join(file);
         let name = file.rsplit('/').next().unwrap_or(file);
@@ -181,8 +202,44 @@ pub fn trash_archive(root: &Path, note_path: &str, files: &[String]) -> Vec<Stri
             n += 1;
             dest = trash.join(format!("{stem} {n}.{extension}"));
         }
-        if let Err(e) = fs::rename(&source, &dest) {
-            failed.push(format!("{file}: {e}"));
+        match fs::rename(&source, &dest) {
+            Ok(()) => result.trashed.push(TrashedFile {
+                file: file.clone(),
+                name: dest
+                    .file_name()
+                    .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+            }),
+            Err(e) => result.failed.push(format!("{file}: {e}")),
+        }
+    }
+    result
+}
+
+/// Puts the archive files that [`trash_archive`] moved back next to the note `note_path`, which
+/// was restored. A file whose place is taken, or that is no longer in the trash, stays; the
+/// reasons are returned.
+pub fn restore_archive(root: &Path, note_path: &str, files: &[TrashedFile]) -> Vec<String> {
+    let trash = root.join(TRASH_ARCHIVE_DIR);
+    let mut failed = Vec::new();
+    for TrashedFile { file, name } in files {
+        // A name from the caller must stay below the trash and the folder of the note.
+        let plain = |s: &str| !s.is_empty() && !s.split('/').any(|p| p.is_empty() || p == "..");
+        if !plain(file) || !plain(name) || name.contains('/') {
+            failed.push(format!("{file}: not an archive file"));
+            continue;
+        }
+        let source = trash.join(name);
+        let dest = root.join(folder_of(note_path)).join(file);
+        let result = if fs::symlink_metadata(&dest).is_ok() {
+            Err("exists already".to_string())
+        } else {
+            dest.parent()
+                .map_or(Ok(()), fs::create_dir_all)
+                .and_then(|()| fs::rename(&source, &dest))
+                .map_err(|e| e.to_string())
+        };
+        if let Err(why) = result {
+            failed.push(format!("{file}: {why}"));
         }
     }
     failed
@@ -221,9 +278,20 @@ pub fn trash_link_archive(
     state: State<'_, crate::AppState>,
     note: String,
     files: Vec<String>,
-) -> Result<Vec<String>, CommandError> {
+) -> Result<ArchiveTrash, CommandError> {
     let root = crate::commands::files::vault_root_of(&state)?;
     Ok(trash_archive(&root, &note, &files))
+}
+
+/// [`restore_archive`] in the open vault.
+#[tauri::command]
+pub fn restore_link_archive(
+    state: State<'_, crate::AppState>,
+    note: String,
+    files: Vec<TrashedFile>,
+) -> Result<Vec<String>, CommandError> {
+    let root = crate::commands::files::vault_root_of(&state)?;
+    Ok(restore_archive(&root, &note, &files))
 }
 
 #[cfg(test)]
@@ -344,7 +412,10 @@ mod tests {
         let files = list(&["Other.md", "../Other.md"]);
         let moved = move_archive(&root, "Links/Old.md", "Links/Sub/New.md", &files);
         assert_eq!(moved.files, files);
-        assert!(trash_archive(&root, "Links/Old.md", &files).is_empty());
+        assert_eq!(
+            trash_archive(&root, "Links/Old.md", &files),
+            ArchiveTrash::default()
+        );
         assert!(root.join("Links/Other.md").is_file());
     }
 
@@ -352,7 +423,15 @@ mod tests {
     fn deleting_moves_the_archive_to_the_trash_and_numbers_taken_names() {
         let root = vault(&["Links/.archive/Old.html", ".trash/.archive/Old.html"]);
         let files = list(&[".archive/Old.html", ".archive/missing.pdf"]);
-        assert!(trash_archive(&root, "Links/Old.md", &files).is_empty());
+        let trashed = trash_archive(&root, "Links/Old.md", &files);
+        assert!(trashed.failed.is_empty());
+        assert_eq!(
+            trashed.trashed,
+            vec![TrashedFile {
+                file: ".archive/Old.html".into(),
+                name: "Old 2.html".into()
+            }]
+        );
         assert!(!root.join("Links/.archive/Old.html").exists());
         assert_eq!(
             fs::read_to_string(root.join(".trash/.archive/Old 2.html")).unwrap(),
@@ -360,5 +439,47 @@ mod tests {
         );
         let ignored = fs::read_to_string(root.join(".gitignore")).unwrap();
         assert!(ignored.contains(".trash/.archive/"));
+    }
+
+    #[test]
+    fn restoring_puts_the_archive_files_back_and_never_replaces() {
+        let root = vault(&["Links/.archive/Old.html", ".trash/.archive/Old.html"]);
+        let files = list(&[".archive/Old.html"]);
+        let trashed = trash_archive(&root, "Links/Old.md", &files);
+        assert!(restore_archive(&root, "Links/Old.md", &trashed.trashed).is_empty());
+        assert_eq!(
+            fs::read_to_string(root.join("Links/.archive/Old.html")).unwrap(),
+            "Links/.archive/Old.html"
+        );
+        assert!(!root.join(".trash/.archive/Old 2.html").exists());
+        // The place is taken now: the file stays in the trash.
+        fs::write(root.join("Links/.archive/Old.html"), "new").unwrap();
+        fs::write(root.join(".trash/.archive/Old 2.html"), "trashed").unwrap();
+        let again = [TrashedFile {
+            file: ".archive/Old.html".into(),
+            name: "Old 2.html".into(),
+        }];
+        assert_eq!(restore_archive(&root, "Links/Old.md", &again).len(), 1);
+        assert_eq!(
+            fs::read_to_string(root.join("Links/.archive/Old.html")).unwrap(),
+            "new"
+        );
+    }
+
+    #[test]
+    fn restoring_refuses_names_that_leave_the_trash() {
+        let root = vault(&["Links/Keep.md"]);
+        let evil = [
+            TrashedFile {
+                file: ".archive/x.html".into(),
+                name: "../../Links/Keep.md".into(),
+            },
+            TrashedFile {
+                file: "../Keep.md".into(),
+                name: "x.html".into(),
+            },
+        ];
+        assert_eq!(restore_archive(&root, "Links/Old.md", &evil).len(), 2);
+        assert!(root.join("Links/Keep.md").is_file());
     }
 }

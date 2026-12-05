@@ -25,11 +25,12 @@ import { SettingsService } from "../../core/settings/settings.service";
 import { ShellService } from "../../core/shell/shell.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { FolderRolesService } from "../../core/workspace/folder-roles.service";
+import { PaletteService } from "../../core/commands/palette.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { CollectionActionsService } from "./collection-actions.service";
-import { CollectionDialogComponent } from "./collection-dialog.component";
 import { LinkActionsService } from "./link-actions.service";
+import { LinkPasteService } from "./link-paste.service";
 import { LinksDashboardComponent } from "./links-dashboard.component";
 import { LinksNavigationComponent } from "./links-navigation.component";
 import { LinksViewService } from "./links-view.service";
@@ -145,16 +146,12 @@ describe("LinksComponent", () => {
         { provide: TabsService, useValue: tabs },
         { provide: DocumentService, useValue: { path: signal(null), content: signal("") } },
         { provide: VaultOpsService, useValue: ops },
+        { provide: PaletteService, useValue: { choose: vi.fn() } },
         { provide: FolderRolesService, useValue: { roles: signal([]) } },
         { provide: WorkspaceService, useValue: { vaultRoot: signal("/vault"), vaultFiles } },
       ],
     });
-    for (const component of [
-      CollectionDialogComponent,
-      LinksComponent,
-      LinksDashboardComponent,
-      LinksNavigationComponent,
-    ])
+    for (const component of [LinksComponent, LinksDashboardComponent, LinksNavigationComponent])
       TestBed.overrideComponent(component, { set: { styleUrl: undefined } });
   });
 
@@ -563,10 +560,84 @@ describe("LinksComponent", () => {
     expect(tabs.notice()).toBe("One was not marked read: read-only");
   });
 
+  describe("editing the title in place", () => {
+    const rename = vi.spyOn(LinkActionsService.prototype, "rename");
+    beforeEach(() => rename.mockResolvedValue(undefined));
+
+    const start = {
+      cards: (el: HTMLElement) => el.querySelector<HTMLElement>(".card-title")!,
+      table: (el: HTMLElement) => el.querySelector<HTMLElement>("td .note-link")!,
+    };
+    const field = (el: HTMLElement) => el.querySelector<HTMLInputElement>("input.title-input");
+
+    it.each(["cards", "table"] as const)(
+      "starts on F2 and saves on Enter in the %s",
+      async (layout) => {
+        const { el, view, settle } = await shown();
+        view.layout.set(layout);
+        await settle();
+        start[layout](el).dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+        await settle();
+        const input = field(el)!;
+        expect(input.value).toBe("One");
+        input.value = "  Renamed ";
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        await settle();
+        expect(rename).toHaveBeenCalledWith(
+          expect.objectContaining({ path: "Links/One.md" }),
+          "Renamed",
+          "Links",
+        );
+        expect(field(el)).toBeNull();
+      },
+    );
+
+    it("starts on a double click without opening the note", async () => {
+      const { el, settle } = await shown();
+      const title = start.cards(el);
+      title.click();
+      title.click();
+      title.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      await settle();
+      expect(field(el)).not.toBeNull();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(tabs.openInNewTab).not.toHaveBeenCalled();
+    });
+
+    it("cancels on Escape and saves nothing for an unchanged title", async () => {
+      const { el, settle } = await shown();
+      start.cards(el).dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+      await settle();
+      field(el)!.value = "Other";
+      field(el)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await settle();
+      expect(field(el)).toBeNull();
+      expect(el.querySelector(".card-title-text")!.textContent).toBe("One");
+      start.cards(el).dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+      await settle();
+      field(el)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await settle();
+      expect(rename).not.toHaveBeenCalled();
+    });
+
+    it("refuses an empty title inline and keeps the field", async () => {
+      const { el, settle } = await shown();
+      start.cards(el).dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+      await settle();
+      field(el)!.value = "   ";
+      field(el)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await settle();
+      expect(field(el)).not.toBeNull();
+      expect(el.querySelector(".title-error")!.textContent).toBe("A link needs a title.");
+      expect(rename).not.toHaveBeenCalled();
+    });
+  });
+
   it("opens the note on a click and the page with Ctrl or Cmd", async () => {
     const { el, settle } = await shown();
     const title = el.querySelector<HTMLButtonElement>(".card-title")!;
     title.click();
+    await new Promise((resolve) => setTimeout(resolve, 300));
     await settle();
     expect(tabs.openInNewTab).toHaveBeenCalledWith("/vault/Links/One.md", {});
     expect(openUrl).not.toHaveBeenCalled();
@@ -725,7 +796,10 @@ describe("LinksComponent", () => {
       "Edit",
       "Pin",
       "Mark read",
-      "Move to collection",
+      // "Move to collection" is a submenu: the links folder (marked, it is the current one) and the collections.
+      "✓ Links",
+      "Empty",
+      "Recipes",
       "Open original",
       "Copy URL",
       "Delete",
@@ -736,7 +810,7 @@ describe("LinksComponent", () => {
     const { button, settle } = await shown("dashboard");
     button("Actions for One").click();
     await settle();
-    expect(menuLabels()).toHaveLength(7);
+    expect(menuLabels()).toHaveLength(9);
   });
 
   it("opens the dialogs from the menu", async () => {
@@ -745,8 +819,21 @@ describe("LinksComponent", () => {
     await choose("One", "Edit");
     expect(actions.dialog()).toEqual({ mode: "edit", path: "Links/One.md" });
     actions.close();
-    await choose("One", "Move to collection");
-    expect(actions.dialog()).toEqual({ mode: "move", path: "Links/One.md" });
+  });
+
+  it("moves a link from the submenu without a dialog and deletes without asking", async () => {
+    const { choose } = await shown();
+    const actions = TestBed.inject(LinkActionsService);
+    const move = vi.spyOn(actions, "move").mockResolvedValue();
+    await choose("One", "Recipes");
+    expect(move).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "Links/One.md" }),
+      "Links/Recipes",
+    );
+    expect(actions.dialog()).toBeNull();
+    const remove = vi.spyOn(actions, "delete").mockResolvedValue();
+    await choose("One", "Delete");
+    expect(remove).toHaveBeenCalled();
   });
 
   it("pins a link by writing pinned into its frontmatter", async () => {
@@ -878,55 +965,95 @@ describe("LinksComponent", () => {
     expect(swatchOf(entry("collection", "Recipes"))).toBe("violet");
   });
 
-  const submit = async (el: HTMLElement, name: string, settle: () => Promise<void>) => {
-    const field =
-      el.querySelector<HTMLInputElement>("app-collection-dialog input.name") ??
-      document.querySelector<HTMLInputElement>("input.name")!;
+  /** Types a name into the open field of the navigation and presses a key there. */
+  const type = async (el: HTMLElement, name: string, key: string, settle: () => Promise<void>) => {
+    const field = el.querySelector<HTMLInputElement>("app-links-navigation input.edit")!;
     field.value = name;
     field.dispatchEvent(new Event("input"));
-    field.form!.dispatchEvent(new Event("submit", { cancelable: true }));
+    field.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
     await settle();
   };
+  const field = (el: HTMLElement) => el.querySelector<HTMLInputElement>("input.edit");
+  const wait = () => new Promise<void>((resolve) => setTimeout(resolve));
 
-  it("renames a collection with the dialog of the menu", async () => {
+  it("renames a collection in place from the menu", async () => {
     const { pick, el, settle } = await collectionMenu();
     await pick("Rename");
+    await wait();
+    await settle();
+    expect(field(el)!.value).toBe("Recipes");
     ops.rename.mockResolvedValue("/vault/Links/Food");
-    await submit(el, "Food", settle);
+    await type(el, "Food", "Enter", settle);
     expect(ops.rename).toHaveBeenCalledWith("/vault/Links/Recipes", "Food");
-    expect(TestBed.inject(CollectionActionsService).dialog()).toBeNull();
+    expect(field(el)).toBeNull();
   });
 
-  it("creates a sub collection from the menu", async () => {
+  it("renames with F2 and with a double click, and Escape keeps the name", async () => {
+    const { el, entry, settle } = await shown();
+    entry("collection", "Recipes").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true }),
+    );
+    await settle();
+    expect(field(el)!.value).toBe("Recipes");
+    await type(el, "Food", "Escape", settle);
+    expect(field(el)).toBeNull();
+    expect(ops.rename).not.toHaveBeenCalled();
+    entry("collection", "Recipes").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    await settle();
+    expect(field(el)!.value).toBe("Recipes");
+  });
+
+  it("creates a sub collection below the chosen one from the menu", async () => {
     const { pick, el, settle, view } = await collectionMenu();
     await pick("New subcollection");
-    await submit(el, "Cakes", settle);
+    await wait();
+    await settle();
+    const row = field(el)!.closest(".name-row")!;
+    expect(
+      row.previousElementSibling!.querySelector("button.collection")!.getAttribute("title"),
+    ).toBe("Recipes");
+    await type(el, "Cakes", "Enter", settle);
     expect(ops.createFolder).toHaveBeenCalledWith("/vault/Links/Recipes", "Cakes");
     expect(view.collection()).toBe("Recipes/Cakes");
     expect(colors).toEqual({ "Recipes/Cakes": "red" });
+    expect(field(el)).toBeNull();
   });
 
-  it("reports an invalid name in the dialog and creates nothing", async () => {
+  it("reports a refused name inline, keeps the field and creates nothing", async () => {
     const { el, settle } = await shown();
     el.querySelector<HTMLButtonElement>(".new-collection")!.click();
     await settle();
-    await submit(el, "a/b", settle);
-    expect(document.body.textContent + el.textContent!).toContain("Not a valid name");
+    await type(el, "a/b", "Enter", settle);
+    expect(el.querySelector(".edit-error")!.textContent).toContain("Not a valid name");
     expect(ops.createFolder).not.toHaveBeenCalled();
-    expect(TestBed.inject(CollectionActionsService).dialog()).not.toBeNull();
+    expect(field(el)).not.toBeNull();
   });
 
-  it("creates a new collection in the chosen one", async () => {
+  it("cancels a new collection with Escape or an empty name", async () => {
+    const { el, settle } = await shown();
+    const add = () => el.querySelector<HTMLButtonElement>(".new-collection")!.click();
+    add();
+    await settle();
+    await type(el, "Cakes", "Escape", settle);
+    expect(field(el)).toBeNull();
+    add();
+    await settle();
+    await type(el, "  ", "Enter", settle);
+    expect(field(el)).toBeNull();
+    expect(ops.createFolder).not.toHaveBeenCalled();
+  });
+
+  it("adds the input row for a new collection in the chosen one", async () => {
     const { el, entry, settle } = await shown();
     const add = () => el.querySelector<HTMLButtonElement>(".new-collection")!.click();
     const actions = TestBed.inject(CollectionActionsService);
     add();
-    expect(actions.dialog()).toEqual({ mode: "new", parent: null });
-    actions.close();
+    expect(actions.editing()).toEqual({ mode: "new", parent: null });
+    actions.cancelEdit();
     entry("collection", "Recipes").click();
     await settle();
     add();
-    expect(actions.dialog()).toEqual({ mode: "new", parent: "Recipes" });
+    expect(actions.editing()).toEqual({ mode: "new", parent: "Recipes" });
   });
 
   it("deletes a collection from its menu", async () => {
@@ -995,5 +1122,216 @@ describe("LinksComponent", () => {
     await drag(el.querySelector(".more")!, entry("collection", "Empty"), settle);
     expect(save).not.toHaveBeenCalled();
     el.remove();
+  });
+
+  describe("pasting a URL", () => {
+    const paste = vi.spyOn(LinkPasteService.prototype, "paste");
+    beforeEach(() => paste.mockResolvedValue(true));
+
+    /** A paste event with `text` on the clipboard, dispatched on `target`. */
+    const pasteOn = (target: EventTarget, text: string) => {
+      const event = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "clipboardData", { value: { getData: () => text } });
+      target.dispatchEvent(event);
+      return event;
+    };
+
+    it("saves a URL in the Links view and stops the paste", async () => {
+      const { el } = await shown();
+      const event = pasteOn(el.querySelector(".content")!, " https://example.com/new ");
+      expect(paste).toHaveBeenCalledWith(" https://example.com/new ", null);
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    it("saves into the chosen collection", async () => {
+      const { view, settle } = await shown();
+      view.openCollection("Recipes");
+      await settle();
+      pasteOn(document.body, "https://example.com/new");
+      expect(paste).toHaveBeenCalledWith("https://example.com/new", "Recipes");
+    });
+
+    it.each(["just some text", "ftp://example.com/file", "https://a.example/ and more", ""])(
+      "does nothing for %j",
+      async (text) => {
+        await shown();
+        const event = pasteOn(document.body, text);
+        expect(paste).not.toHaveBeenCalled();
+        expect(event.defaultPrevented).toBe(false);
+      },
+    );
+
+    it("does nothing in an input", async () => {
+      const { searchField } = await shown();
+      pasteOn(searchField, "https://example.com/new");
+      expect(paste).not.toHaveBeenCalled();
+    });
+
+    it("does nothing when the focus is outside the view", async () => {
+      await shown();
+      const outside = document.createElement("div");
+      document.body.append(outside);
+      pasteOn(outside, "https://example.com/new");
+      outside.remove();
+      expect(paste).not.toHaveBeenCalled();
+    });
+
+    it("does nothing on the Dashboard", async () => {
+      await shown("dashboard");
+      pasteOn(document.body, "https://example.com/new");
+      expect(paste).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("keys on the list", () => {
+    const remove = vi.spyOn(LinkActionsService.prototype, "delete");
+    const rename = vi.spyOn(LinkActionsService.prototype, "rename");
+    beforeEach(() => {
+      remove.mockResolvedValue(undefined);
+      rename.mockResolvedValue(undefined);
+    });
+
+    const press = (key: string, target: EventTarget = document.body, init: object = {}) => {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+      target.dispatchEvent(event);
+      return event;
+    };
+    const selected = (el: HTMLElement, layout: "cards" | "table") =>
+      [
+        ...el.querySelectorAll(
+          layout === "cards" ? ".card.selected .card-title" : "td.selected .note-link",
+        ),
+      ].map((e) => e.textContent!.trim());
+
+    async function all(layout: "cards" | "table") {
+      const found = await shown();
+      found.view.status.set("all");
+      found.view.layout.set(layout);
+      await found.settle();
+      return found;
+    }
+
+    it.each(["cards", "table"] as const)(
+      "selects with the arrow keys in the %s",
+      async (layout) => {
+        const { el, settle, titles } = await all(layout);
+        const [first, second] = titles();
+        expect(selected(el, layout)).toEqual([]);
+        press("ArrowRight");
+        await settle();
+        expect(selected(el, layout)).toEqual([first]);
+        press("ArrowDown");
+        await settle();
+        expect(selected(el, layout).length).toBe(1);
+        press("ArrowRight");
+        press("ArrowRight");
+        await settle();
+        expect(selected(el, layout)).toEqual([second]);
+        press("ArrowLeft");
+        press("ArrowUp");
+        press("ArrowUp");
+        await settle();
+        expect(selected(el, layout)).toEqual([first]);
+      },
+    );
+
+    it("ignores keys from outside the view", async () => {
+      const { el, settle } = await all("cards");
+      press("ArrowRight");
+      await settle();
+      const outside = document.createElement("div");
+      document.body.append(outside);
+      press("F2", outside);
+      press("Delete", outside);
+      press("ArrowRight", outside);
+      outside.remove();
+      await settle();
+      expect(remove).not.toHaveBeenCalled();
+      expect(el.querySelector("input.title-edit, input[name=title]")).toBeNull();
+      expect(selected(el, "cards").length).toBe(1);
+    });
+
+    it("selects a card with a click", async () => {
+      const { el, settle, titles } = await all("cards");
+      el.querySelectorAll<HTMLElement>(".card")[1]!.dispatchEvent(
+        new MouseEvent("pointerdown", { bubbles: true, button: 0 }),
+      );
+      await settle();
+      expect(selected(el, "cards")).toEqual([titles()[1]]);
+    });
+
+    it("opens the selected link on Enter", async () => {
+      const { el, settle, titles } = await all("cards");
+      press("ArrowRight");
+      await settle();
+      press("Enter");
+      await settle();
+      expect(tabs.openInNewTab).toHaveBeenCalledWith(
+        expect.stringContaining(`${titles()[0]}.md`),
+        {},
+      );
+      expect(el).toBeTruthy();
+    });
+
+    it("opens the page with Ctrl+Enter", async () => {
+      const { settle } = await all("cards");
+      press("ArrowRight");
+      await settle();
+      press("Enter", document.body, { ctrlKey: true });
+      expect(openUrl).toHaveBeenCalledWith(expect.stringContaining("https://example.com/"));
+    });
+
+    it.each(["cards", "table"] as const)(
+      "deletes the selected link on Delete in the %s",
+      async (layout) => {
+        const { settle } = await all(layout);
+        press("ArrowRight");
+        await settle();
+        press("Delete");
+        expect(remove).toHaveBeenCalledTimes(1);
+        expect(remove).toHaveBeenCalledWith(
+          expect.objectContaining({ path: expect.stringContaining(".md") }),
+        );
+      },
+    );
+
+    it("edits the title of the selected link on F2", async () => {
+      const { el, settle } = await all("cards");
+      press("ArrowRight");
+      await settle();
+      press("F2");
+      await settle();
+      expect(el.querySelector<HTMLInputElement>("input.title-input")).not.toBeNull();
+    });
+
+    it("does nothing without a selection", async () => {
+      await all("cards");
+      press("Delete");
+      press("Enter");
+      press("F2");
+      expect(remove).not.toHaveBeenCalled();
+      expect(tabs.openInNewTab).not.toHaveBeenCalled();
+    });
+
+    it("leaves the keys of an input, a button and a modified key alone", async () => {
+      const { el, searchField, settle } = await all("cards");
+      press("ArrowRight");
+      await settle();
+      press("Delete", searchField);
+      press("Delete", el.querySelector(".card-title")!);
+      press("Delete", document.body, { shiftKey: true });
+      expect(remove).not.toHaveBeenCalled();
+    });
+
+    it("forgets a selection that is no longer shown", async () => {
+      const { el, view, settle } = await all("cards");
+      press("ArrowRight");
+      await settle();
+      const title = selected(el, "cards")[0];
+      view.status.set(title === "One" ? "read" : "unread");
+      await settle();
+      press("Delete");
+      expect(remove).not.toHaveBeenCalled();
+    });
   });
 });

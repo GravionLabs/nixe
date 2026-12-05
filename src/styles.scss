@@ -26,11 +26,38 @@
   --nixe-link-color: var(--nixe-accent);
   --nixe-selection-background: color-mix(in srgb, var(--nixe-accent) 30%, transparent);
   --nixe-highlight-color: var(--h-amber-400);
+  --nixe-active-background: color-mix(in srgb, var(--h-primary-color) 12%, transparent);
+  --nixe-active-indicator-color: var(--h-primary-color);
+  --nixe-active-indicator-width: 3px;
   --nixe-callout-radius: var(--nixe-radius);
   --nixe-added-color: #2da44e;
   --nixe-removed-color: #cf222e;
   --nixe-danger-color: #c0392b;
   --nixe-note-text: var(--nixe-font-text);
+}
+
+// The active entry of a list is marked as in the activity bar: the tinted background and the accent bar at
+// the leading edge. The Helix list row (Bases, Links, Bookmarks, Git, History, ...) takes it through its
+// tokens; `.nixe-active-row` is the same for a row that is not a Helix list row (the file tree). Keyboard
+// focus is an outline, so it stays distinct from the bar (an inset shadow).
+:root {
+  --h-list-row-current-background: var(--nixe-active-background);
+  --h-list-row-current-color: var(--h-text-color);
+  --h-list-row-current-font-weight: inherit;
+  --h-list-row-current-indicator-color: var(--nixe-active-indicator-color);
+  --h-list-row-current-indicator-width: var(--nixe-active-indicator-width);
+}
+
+.nixe-active-row,
+.nixe-active-row:hover {
+  background: var(--nixe-active-background);
+  color: var(--h-text-color);
+  box-shadow: inset var(--nixe-active-indicator-width) 0 0 var(--nixe-active-indicator-color);
+}
+
+.nixe-active-row:dir(rtl) {
+  box-shadow: inset calc(-1 * var(--nixe-active-indicator-width)) 0 0
+    var(--nixe-active-indicator-color);
 }
 
 // The colours of the terminal panel, Poimen's values (docs/frontend/terminal.md). xterm paints them

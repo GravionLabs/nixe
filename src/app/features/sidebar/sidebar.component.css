@@ -78,12 +78,6 @@ svg {
   box-shadow: inset 0 0 0 2px var(--h-focus-ring-color);
 }
 
-.row.active {
-  background: color-mix(in srgb, var(--h-primary-color) 18%, transparent);
-  color: var(--h-text-color);
-  font-weight: 600;
-}
-
 .chevron {
   display: inline-flex;
   flex-shrink: 0;
@@ -114,7 +108,7 @@ svg {
   color: var(--h-primary-color);
 }
 
-.row.active .kind {
+.row.nixe-active-row .kind {
   color: var(--h-primary-color);
 }
 

@@ -277,7 +277,7 @@ describe("settings page", () => {
     expect(item("git-token")).toMatchObject({ kind: "custom", template: ROWS.token });
     const back = page.useRows({ ...ROWS });
     back();
-    expect(items("shortcuts")).toEqual([]);
+    expect(items("shortcuts").map((i) => i.kind)).not.toContain("custom");
     expect(item("git-token")).toBeUndefined();
     expect(items("locations")).toEqual([]);
   });
@@ -457,7 +457,9 @@ describe("settings page", () => {
   });
 
   it("lists every command on the Shortcuts page, with or without a shortcut", () => {
-    const rows = items("shortcuts") as CustomSettingRow<{ commandId: string }>[];
+    const rows = items("shortcuts").filter((i) => i.kind === "custom") as CustomSettingRow<{
+      commandId: string;
+    }>[];
     expect(rows.map((i) => [i.label, i.kind, i.row.commandId])).toEqual(
       [
         ["Close terminal tab", "close-terminal-tab"],
@@ -471,6 +473,17 @@ describe("settings page", () => {
       ].map(([label, id]) => [label, "custom", id]),
     );
     expect(rows[0].template).toBe(ROWS.shortcut);
+  });
+
+  it("lists the fixed keys of the Links view below the commands", () => {
+    const keys = items("shortcuts").filter((i) => i.kind === "readonly");
+    expect(keys.map((i) => [i.id, (i as { value: () => string }).value()])).toEqual([
+      ["key-links-paste", "Ctrl/Cmd+V"],
+      ["key-links-select", "← → ↑ ↓"],
+      ["key-links-open", "Enter"],
+      ["key-links-delete", "Delete"],
+      ["key-links-rename", "F2"],
+    ]);
   });
 
   it("offers the four log levels in General and changes the setting", () => {

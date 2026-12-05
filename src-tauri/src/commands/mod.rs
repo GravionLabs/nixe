@@ -117,6 +117,8 @@ macro_rules! command_handler {
             #[cfg(desktop)]
             links::manage::trash_link_archive,
             #[cfg(desktop)]
+            links::manage::restore_link_archive,
+            #[cfg(desktop)]
             links::collections::link_colors,
             #[cfg(desktop)]
             links::collections::set_link_color,

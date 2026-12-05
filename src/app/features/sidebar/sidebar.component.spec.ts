@@ -435,7 +435,7 @@ describe("SidebarComponent tree", () => {
   it("flashes the active row for 2 s after a reveal request, not without one", () => {
     vi.useFakeTimers();
     try {
-      host.innerHTML = '<div class="row active" data-path="/v/a.md"></div>';
+      host.innerHTML = '<div class="row nixe-active-row" data-path="/v/a.md"></div>';
       TestBed.runInInjectionContext(() => TestBed.flushEffects?.());
       workspace.revealRequest.set(1);
       TestBed.flushEffects?.();

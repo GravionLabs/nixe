@@ -271,4 +271,43 @@ describe("CollectionActionsService", () => {
     entry.command!({} as never);
     expect(links.exportLinks).toHaveBeenCalledExactlyOnceWith("Work/Dev");
   });
+
+  describe("inline edit", () => {
+    it("creates on commit and ends the edit", async () => {
+      service().beginNew(null);
+      expect(await service().commitEdit("Recipes")).toBe(true);
+      expect(service().editing()).toBeNull();
+      expect(view().collection()).toBe("Recipes");
+    });
+
+    it("cancels a new collection with an empty name", async () => {
+      service().beginNew(null);
+      expect(await service().commitEdit("  ")).toBe(true);
+      expect(service().editing()).toBeNull();
+    });
+
+    it("keeps the edit open with the reason for a refused name", async () => {
+      service().beginNew(null);
+      expect(await service().commitEdit("a/b")).toBe(false);
+      expect(service().editing()).toEqual({ mode: "new", parent: null });
+      expect(service().editError()).toContain("Not a valid name");
+      service().cancelEdit();
+      expect(service().editError()).toBe("");
+    });
+
+    it("refuses an empty name for a rename", async () => {
+      service().beginRename("Work");
+      expect(await service().commitEdit("")).toBe(false);
+      expect(service().editError()).toContain("needs a name");
+      expect(service().editing()).toEqual({ mode: "rename", collection: "Work" });
+    });
+
+    it("starts one edit at a time and opens the parent of a new collection", () => {
+      view().setCollapsed("Work", true);
+      service().beginNew("Work");
+      service().beginRename("Other");
+      expect(service().editing()).toEqual({ mode: "new", parent: "Work" });
+      expect(view().collapsed().has("Work")).toBe(false);
+    });
+  });
 });

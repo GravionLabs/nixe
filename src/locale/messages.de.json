@@ -298,6 +298,12 @@
     "settings.panels.backlinks.description": "Notizen, die auf die geöffnete Notiz verlinken.",
     "settings.panels.outline.label": "Gliederungsbereich zeigen",
     "settings.panels.outline.description": "Die Überschriften der geöffneten Notiz.",
+    "settings.shortcuts.links.title": "Links-Ansicht (feste Tasten)",
+    "settings.shortcuts.links.paste": "Kopierte URL als Link speichern",
+    "settings.shortcuts.links.select": "Karte oder Zeile auswählen",
+    "settings.shortcuts.links.open": "Ausgewählten Link öffnen",
+    "settings.shortcuts.links.delete": "Ausgewählten Link löschen",
+    "settings.shortcuts.links.rename": "Titel des ausgewählten Links bearbeiten",
     "settings.shortcuts.page": "Tastenkürzel",
     "settings.editor.math.label": "LaTeX-Formeln",
     "settings.editor.math.description": "$…$ und $$…$$ mit KaTeX darstellen.",
@@ -745,6 +751,9 @@
     "palette.empty.tags": "Kein passender Tag",
     "palette.empty.templates": "Keine passende Vorlage",
     "palette.empty.vaults": "Keine zuletzt geöffneten Vaults",
+    "palette.empty.choices": "Nichts zur Auswahl",
+    "palette.placeholder.choices": "Auswählen…",
+    "palette.noMatch.choices": "Nichts passt",
     "palette.noMatch.notes": "Keine Notizen passen",
     "palette.noMatch.commands": "Keine Befehle passen",
     "palette.noMatch.headings": "Keine Überschriften passen",
@@ -1099,6 +1108,11 @@
     "status.added": "Neu",
     "status.modified": "Geändert",
     "status.deleted": "Gelöscht",
-    "status.renamed": "Umbenannt"
+    "status.renamed": "Umbenannt",
+    "base.rename.empty": "Der Name darf nicht leer sein.",
+    "base.rename.label": "Name der Base",
+    "base.rename.hint": "Doppelklick oder F2 benennt die Base um",
+    "base.menu.label": "Base-Aktionen",
+    "base.rename.menu": "Umbenennen"
   }
 }

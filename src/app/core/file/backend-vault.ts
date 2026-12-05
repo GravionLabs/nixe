@@ -96,6 +96,14 @@ export interface ObsidianSetting {
   source: string;
 }
 
+/** An archive file of a deleted link in `.trash/.archive/`. */
+export interface TrashedArchiveFile {
+  /** The entry of the `archive` list of the note. */
+  file: string;
+  /** Its name in the trash; a taken name got a number. */
+  name: string;
+}
+
 /** A note whose links a rename rewrites. */
 export interface RelinkChange {
   /** Vault-relative path of the note after the rename. */
@@ -314,9 +322,15 @@ export const vaultBackend = {
   /** Moves the archive files of a link note that moved; returns its `archive` list afterwards. */
   moveLinkArchive: (from: string, to: string, files: string[]) =>
     invoke<{ files: string[]; failed: string[] }>("move_link_archive", { from, to, files }),
-  /** Moves the archive files of a deleted link note to the trash; returns why others stayed. */
+  /** Moves the archive files of a deleted link note to the trash; returns what moved and why others stayed. */
   trashLinkArchive: (note: string, files: string[]) =>
-    invoke<string[]>("trash_link_archive", { note, files }),
+    invoke<{ trashed: TrashedArchiveFile[]; failed: string[] }>("trash_link_archive", {
+      note,
+      files,
+    }),
+  /** Puts the archive files that `trashLinkArchive` moved back next to the restored note; returns why others stayed. */
+  restoreLinkArchive: (note: string, files: TrashedArchiveFile[]) =>
+    invoke<string[]>("restore_link_archive", { note, files }),
   /** `links.colors` of `.nixe/config.json`: the color name by collection path. */
   linkColors: () => invoke<Record<string, string>>("link_colors"),
   /** Stores the color of a collection (null: the default color); returns the colors afterwards. */

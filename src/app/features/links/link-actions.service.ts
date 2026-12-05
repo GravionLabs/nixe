@@ -1,16 +1,20 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
-import { ask, save } from "@tauri-apps/plugin-dialog";
+import { save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
+import { PaletteService } from "../../core/commands/palette.service";
 import { backend } from "../../core/file/backend";
+import type { TrashedArchiveFile } from "../../core/file/backend-vault";
 import { DocumentService } from "../../core/file/document.service";
 import { NoteEditService } from "../../core/file/note-edit.service";
 import { NewLinkService } from "../../core/links/new-link.service";
 import { basename, joinPath } from "../../core/markdown/paths";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
+import { VaultUndoService } from "../../core/workspace/vault-undo.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
-import type { LinkItem, LinkStatus } from "./link-list";
+import { collectionRows, type LinkItem, type LinkStatus } from "./link-list";
+import { moveChoices } from "./link-menu";
 import {
   applyLinkChanges,
   readLinkNote,
@@ -39,7 +43,9 @@ export class LinkActionsService {
   private readonly newLink = inject(NewLinkService);
   private readonly notes = inject(NoteEditService);
   private readonly ops = inject(VaultOpsService);
+  private readonly palette = inject(PaletteService);
   private readonly tabs = inject(TabsService);
+  private readonly undo = inject(VaultUndoService);
   private readonly workspace = inject(WorkspaceService);
 
   /** The open dialog, or null. */
@@ -122,23 +128,72 @@ export class LinkActionsService {
     await this.attempt("The URL was not copied", () => navigator.clipboard.writeText(url));
   }
 
-  /** Asks, then moves the note and its archive files to the trash of the vault. */
+  /**
+   * Moves the note and its archive files to the trash of the vault without asking. The toast
+   * offers Undo, which puts both back; it works in a vault without Git, too.
+   */
   async delete(link: LinkItem): Promise<void> {
     const root = this.workspace.vaultRoot();
     await this.attempt(`${link.title} was not deleted`, async () => {
-      const confirmed = await ask(
-        `Delete “${link.title}”? The note and its archive files move to the trash of the vault.`,
-        { title: "Delete link", okLabel: "Delete", kind: "warning" },
-      );
-      // Another vault may be open meanwhile: the path means another note there.
-      if (!confirmed || this.workspace.vaultRoot() !== root) return;
       const { link: now } = await this.read(link.path);
-      await this.ops.trash(this.absolute(link.path));
-      if (!now.archive.length) return;
-      const failed = await backend.trashLinkArchive(link.path, now.archive);
-      if (failed.length) {
-        this.tabs.notice.set(`Archive files of ${link.title} stayed: ${failed.join("; ")}`);
+      const trashed = await this.ops.trashRestorable(this.absolute(link.path));
+      const archive = now.archive.length
+        ? await backend.trashLinkArchive(link.path, now.archive)
+        : { trashed: [], failed: [] };
+      if (archive.failed.length) {
+        this.tabs.notice.set(`Archive files of ${link.title} stayed: ${archive.failed.join("; ")}`);
       }
+      this.undo.notice.set({
+        text: `Deleted “${link.title}”`,
+        undo: true,
+        error: false,
+        run: () => this.restore(root, link, trashed, archive.trashed),
+      });
+    });
+  }
+
+  /** Undo of `delete`: the note and the archive files that moved with it come back. */
+  private async restore(
+    root: string | null,
+    link: LinkItem,
+    trashed: string,
+    files: TrashedArchiveFile[],
+  ): Promise<void> {
+    // Another vault may be open meanwhile: the paths mean other notes there.
+    if (this.workspace.vaultRoot() !== root) return;
+    await this.attempt(`${link.title} was not restored`, async () => {
+      await this.ops.restore(trashed, this.absolute(link.path));
+      if (files.length) {
+        const failed = await backend.restoreLinkArchive(link.path, files);
+        if (failed.length) {
+          this.tabs.notice.set(`Archive files of ${link.title} stayed: ${failed.join("; ")}`);
+        }
+      }
+      this.undo.notice.set({
+        text: `Restored “${link.title}”`,
+        undo: false,
+        error: false,
+      });
+    });
+  }
+
+  /**
+   * The palette command: a second step lists the links folder and every collection, as the
+   * submenu of the link does, and a choice moves the note there at once.
+   */
+  async pickCollection(link: LinkItem): Promise<void> {
+    await this.attempt(`${link.title} was not moved`, async () => {
+      const root = this.workspace.vaultRoot();
+      const folder = this.newLink.linksFolder();
+      const folders = root === null ? [] : await backend.listFolders(joinPath(root, folder));
+      this.palette.choose(moveChoices(link, this, folder, collectionRows(folders, [link])));
+    });
+  }
+
+  /** Moves the link into `folder` (relative to the vault) in place of the dialog. */
+  async move(link: LinkItem, folder: string): Promise<void> {
+    await this.attempt(`${link.title} was not moved`, async () => {
+      await this.save(link.path, {}, folder);
     });
   }
 
@@ -176,6 +231,16 @@ export class LinkActionsService {
       if (failed.length) throw new Error(failed.join("; "));
     });
     return true;
+  }
+
+  /**
+   * Gives the link a new title in place (#973): what the dialog does for a title. A failure
+   * becomes a notice; a declined update of the links changes nothing.
+   */
+  async rename(link: LinkItem, title: string, folder: string): Promise<void> {
+    await this.attempt(`${link.title} was not renamed`, async () => {
+      await this.save(link.path, { title }, folder);
+    });
   }
 
   private absolute(path: string): string {

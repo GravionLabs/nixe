@@ -316,4 +316,35 @@ describe("PaletteService", () => {
     palette.setQuery(">zzzz");
     expect(palette.current()).toBeNull();
   });
+
+  describe("choices", () => {
+    it("lists the entries of a command, filters them and runs the chosen one", async () => {
+      const run = vi.fn();
+      palette.choose([
+        { label: "Alpha", run },
+        { label: "Beta", current: true, run: vi.fn() },
+        { label: "Gamma", run: vi.fn() },
+      ]);
+      expect(palette.visible()).toBe(true);
+      expect(palette.mode()).toBe("choices");
+      // The current entry is not offered.
+      expect(palette.items().map((i) => (i.kind === "choice" ? i.choice.label : ""))).toEqual([
+        "Alpha",
+        "Gamma",
+      ]);
+      palette.setQuery("alp");
+      expect(palette.mode()).toBe("choices");
+      expect(palette.items()).toHaveLength(1);
+      await palette.run(palette.items()[0]!);
+      expect(run).toHaveBeenCalled();
+      expect(palette.visible()).toBe(false);
+    });
+
+    it("leaves the step when the palette closes or opens again", () => {
+      palette.choose([{ label: "Alpha", run: vi.fn() }]);
+      palette.close();
+      palette.open(">");
+      expect(palette.mode()).toBe("commands");
+    });
+  });
 });

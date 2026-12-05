@@ -82,6 +82,17 @@ hx-select {
   overflow-wrap: anywhere;
 }
 
+/* The card or row the keys act on: the mark of the active entry of a list (docs/theming.md). */
+.card.selected {
+  background: var(--nixe-active-background);
+  border-color: var(--nixe-active-indicator-color);
+}
+
+td.selected {
+  background: var(--nixe-active-background);
+  box-shadow: inset var(--nixe-active-indicator-width) 0 0 var(--nixe-active-indicator-color);
+}
+
 .card:hover {
   border-color: var(--h-text-muted-color);
 }
@@ -311,4 +322,17 @@ footer {
 .note-link {
   justify-content: flex-start;
   text-align: left;
+}
+
+.title-edit {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--h-space-1, 0.25rem);
+  min-width: 0;
+}
+
+.title-error {
+  color: var(--h-message-error-color, inherit);
+  font-size: var(--h-font-size-sm);
 }
