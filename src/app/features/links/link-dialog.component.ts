@@ -1,4 +1,4 @@
-import { Component, inject, signal } from "@angular/core";
+import { Component, computed, inject, signal } from "@angular/core";
 import {
   HxButton,
   HxChip,
@@ -14,6 +14,8 @@ import { backend } from "../../core/file/backend";
 import { NewLinkService } from "../../core/links/new-link.service";
 import { joinPath } from "../../core/markdown/paths";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { CollectionActionsService } from "./collection-actions.service";
+import { CollectionChoice } from "./collection-choice";
 import { LinkActionsService } from "./link-actions.service";
 import type { LinkChanges, LinkNote } from "./link-note";
 import { TagInput } from "./tag-input";
@@ -36,6 +38,7 @@ const message = (err: unknown): string => commandErrorMessage(err).replace(/^Err
 })
 export class LinkDialogComponent {
   private readonly actions = inject(LinkActionsService);
+  private readonly collections = inject(CollectionActionsService);
   private readonly newLink = inject(NewLinkService);
   private readonly workspace = inject(WorkspaceService);
 
@@ -49,8 +52,14 @@ export class LinkDialogComponent {
   protected readonly url = signal("");
   protected readonly description = signal("");
   protected readonly tagInput = new TagInput();
-  protected readonly folder = signal(this.folderOf(this.request.path));
-  protected readonly folders = signal<string[]>([this.folder()]);
+  protected readonly choice = new CollectionChoice(
+    this.collections,
+    () => this.newLink.linksFolder(),
+    this.folderOf(this.request.path),
+    this.request.create === true,
+  );
+  protected readonly folders = signal<string[]>([this.folderOf(this.request.path)]);
+  protected readonly options = computed(() => this.choice.options(this.folders()));
   protected readonly busy = signal(false);
   protected readonly error = signal("");
 
@@ -122,10 +131,13 @@ export class LinkDialogComponent {
     if (changes.url !== undefined && !isUrl(changes.url)) {
       return this.error.set(changes.url ? "Not an http or https address." : "A link needs a URL.");
     }
-    const folder = this.folder() === ROOT ? "" : this.folder();
     this.error.set("");
     this.busy.set(true);
     try {
+      // A new collection first: a refused name creates nothing; when the save fails after it, the
+      // collection stays and the note where it was.
+      const chosen = await this.choice.resolve();
+      const folder = chosen === ROOT ? "" : chosen;
       if (await this.actions.save(this.request.path, changes, folder)) this.actions.close();
     } catch (err) {
       this.error.set(message(err));

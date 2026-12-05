@@ -231,6 +231,10 @@ formats). Work that is still `queued` when the app quits is taken up again at th
 oldest note first. Every error of the worker is logged and ends as `unavailable`. Links saved while
 the app was closed (`nixe clip`, the browser extension, MCP) are not archived by the queue.
 
+## Create a collection while saving or moving (#1007)
+
+The field Collection of **New link** and **Edit link**, and the dialog **Move to collection**, end with **New collection…**. It shows a name field; the new collection goes below the collection that was chosen before (below the links folder when the dialog starts with it, as from the menu). Save checks the name with the rules of `CollectionActionsService` (`collectionName`, taken names), creates the folder with the next free color as the **+** does, and only then writes or moves the note. An invalid or taken name is refused in the dialog with the reason; nothing is created and the note is not written. When the folder exists and the save then fails, the collection stays, the dialog shows the error and the choice is the new collection, so a retry does not create it again; a new link was not written yet, a moved one stays where it was. The Links view does not jump to the new collection from a dialog, except that **New link** shows its card as before. The logic is `CollectionChoice` (`collection-choice.ts`).
+
 ## New link (app)
 
 The dialog **New link** saves a URL as a link note in the open vault. It opens with
@@ -243,7 +247,7 @@ The dialog **New link** saves a URL as a link note in the open vault. It opens w
 | Field | Content |
 |---|---|
 | URL | required, `http` or `https`; prefilled when the clipboard holds one URL |
-| Collection | the links folder or one of its sub folders; starts with the folder of **New link here**, else the collection chosen in the Links view, else the links folder |
+| Collection | the links folder or one of its sub folders; starts with the folder of **New link here**, else the collection chosen in the Links view, else the links folder; the list ends with **New collection…** (see below) |
 | Tags | Enter or a comma adds one; the tags of the vault are offered for completion |
 | Description | optional; empty takes the description of the page |
 
@@ -355,7 +359,7 @@ Every card and table row has a **…** menu:
 | Edit | opens the dialog **Edit link**: title, URL, description, tags (completed from the tags of the vault) and collection |
 | Pin / Unpin | writes `pinned: true` into the frontmatter, or removes the key |
 | Mark read / Mark unread | writes `status` |
-| Move to collection | a submenu: the links folder and every collection, nested as in the navigation; the collection the link is in is marked and off. A choice moves the note there at once. The palette command *Move link to collection* does the same in a second step: it lists the links folder and every collection (a sub collection by its whole path, the current one left out), and a choice moves the note |
+| Move to collection | a submenu: the links folder and every collection, nested as in the navigation; the collection the link is in is marked and off. A choice moves the note there at once. The palette command *Move link to collection* does the same in a second step: it lists the links folder and every collection (a sub collection by its whole path, the current one left out), and a choice moves the note The submenu and the palette step end with **New collection…**: it opens the dialog *Move to collection* with that entry chosen, the name is typed there, and the link moves into the new collection (below the links folder) |
 | Open original | opens the `url` in the system browser |
 | Copy URL | copies the `url` |
 | Delete | moves the note and its archive files to the trash of the vault without asking; the toast offers **Undo**, which puts the note and the archive files back (also in a vault without Git; the archive files wait in `.trash/.archive/` until then). The palette command *Delete link* does the same |
