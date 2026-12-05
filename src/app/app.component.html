@@ -77,7 +77,13 @@
   (collapsedChange)="settings.sidebarVisible.set(!$event)"
   [activeId]="shell.activeView()"
 >
-  <app-toolbar slot="toolbar" (failed)="showError($event)" />
+  @if (mobile()) {
+    <div slot="toolbar" class="mobile-title" [hx-tooltip]="title()" hxTooltipWhenTruncated>
+      {{ title() }}
+    </div>
+  } @else {
+    <app-toolbar slot="toolbar" (failed)="showError($event)" />
+  }
 
   <hx-activity-bar
     slot="activity"
@@ -179,6 +185,10 @@
 
   <app-status-bar slot="status" />
 </hx-app-shell>
+
+@if (mobile()) {
+  <app-mobile-bar (failed)="showError($event)" />
+}
 
 @if (composer.visible()) {
   <app-composer (failed)="showError($event)" />
