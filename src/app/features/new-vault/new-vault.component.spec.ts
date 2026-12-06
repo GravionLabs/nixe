@@ -89,7 +89,9 @@ describe("NewVaultComponent", () => {
 
   it("offers the remote and the skills install, and passes them to the service", () => {
     const { vault, el } = render();
-    const remote = el.querySelector<HTMLInputElement>('input[placeholder="Paste the URL of the repository"]')!;
+    const remote = el.querySelector<HTMLInputElement>(
+      'input[placeholder="Paste the URL of the repository"]',
+    )!;
     remote.value = "https://example.com/v.git";
     remote.dispatchEvent(new Event("input"));
     expect(vault.remote()).toBe("https://example.com/v.git");
