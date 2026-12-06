@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { ElementRef, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
@@ -217,5 +219,12 @@ describe("WorkspaceComponent", () => {
     });
     active.doc.missing.set(true);
     expect((workspace as unknown as Items).items(pane)[0].missing).toBe(true);
+  });
+
+  it("opens the tooltip of the New tab button below it, the tab bar sits at the top edge", () => {
+    const html = readFileSync(join(__dirname, "workspace.component.html"), "utf8");
+    const button = html.match(/<button[^>]*aria-label="New tab"[^>]*>/)?.[0] ?? "";
+    expect(button).toContain('hx-tooltip="New tab"');
+    expect(button).toContain('hxTooltipPosition="bottom"');
   });
 });
