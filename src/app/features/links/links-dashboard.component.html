@@ -31,6 +31,8 @@
   <p class="hint">
     No links yet. Add one with the button <strong>New Link</strong>, with
     <code>nixe clip &lt;url&gt;</code> in a terminal or with the browser extension.
+    <ng-container i18n="@@links.paste.empty">Or paste a URL with</ng-container>
+    <hx-kbd [keys]="pasteKeys" size="sm" />.
   </p>
 } @else {
   <section aria-labelledby="links-recent">

@@ -6,23 +6,22 @@ import { basename } from "../../core/markdown/paths";
 import type { CollectionRow, LinkItem } from "./link-list";
 
 /**
- * The submenu "Move to collection": the links folder and every collection, nested as in the
- * navigation. The collection the link is in is marked and off. `collections` is sorted by path,
- * a collection after its parent.
+ * The links folder and every collection as menu entries, nested as in the navigation; `here`
+ * marks a collection as the current one, which is off. `collections` is sorted by path, a
+ * collection after its parent. `move` gets the folder relative to the vault.
  */
-export function moveMenu(
-  link: LinkItem,
-  actions: LinkActionsService,
+function placesMenu(
+  here: (collection: string) => boolean,
+  move: (folder: string) => unknown,
   linksFolder: string,
   collections: readonly CollectionRow[],
 ): HxMenuItem[] {
   const entry = (collection: string, name: string): HxMenuItem => {
-    const here = link.collection === collection;
+    const current = here(collection);
     return {
-      label: `${here ? "✓ " : ""}${name}`,
-      disabled: here,
-      command: () =>
-        void actions.move(link, collection ? `${linksFolder}/${collection}` : linksFolder),
+      label: `${current ? "✓ " : ""}${name}`,
+      disabled: current,
+      command: () => void move(collection ? `${linksFolder}/${collection}` : linksFolder),
     };
   };
   const below = (parent: string): HxMenuItem[] =>
@@ -43,6 +42,48 @@ export function moveMenu(
 }
 
 /**
+ * The submenu "Move to collection": the links folder and every collection, nested as in the
+ * navigation. The collection the link is in is marked and off.
+ */
+export function moveMenu(
+  link: LinkItem,
+  actions: LinkActionsService,
+  linksFolder: string,
+  collections: readonly CollectionRow[],
+): HxMenuItem[] {
+  return [
+    ...placesMenu(
+      (collection) => link.collection === collection,
+      (folder) => actions.move(link, folder),
+      linksFolder,
+      collections,
+    ),
+    {
+      label: "New collection…",
+      command: () => actions.open("move", link.path, true),
+    },
+  ];
+}
+
+/**
+ * "Move to collection" of the bar above several selected links (#1028): the places of
+ * `moveMenu`; the collection all of them are in is off. `move` moves the whole selection.
+ */
+export function moveAllMenu(
+  links: readonly LinkItem[],
+  move: (folder: string) => unknown,
+  linksFolder: string,
+  collections: readonly CollectionRow[],
+): HxMenuItem[] {
+  return placesMenu(
+    (collection) => links.length > 0 && links.every((link) => link.collection === collection),
+    move,
+    linksFolder,
+    collections,
+  );
+}
+
+/**
  * The entries of the second palette step "Move link to collection": the same places as
  * `moveMenu`, flat, a sub collection named by its whole path. The current one is `current`.
  */
@@ -60,6 +101,10 @@ export function moveChoices(
   return [
     choice("", basename(linksFolder) || linksFolder),
     ...collections.map((row) => choice(row.path, row.path.split("/").join(" / "))),
+    {
+      label: "New collection…",
+      run: () => actions.open("move", link.path, true),
+    },
   ];
 }
 
@@ -71,18 +116,28 @@ export function linkMenu(
   linksFolder: string,
   collections: readonly CollectionRow[],
 ): HxMenuItem[] {
-  const item = (label: string, command: () => unknown, disabled = false): HxMenuItem => ({
+  const item = (
+    label: string,
+    command: () => unknown,
+    disabled = false,
+    key?: string,
+  ): HxMenuItem => ({
     label,
     disabled,
+    ...(key ? { badge: key } : {}),
     command: () => void command(),
   });
   return [
-    item("Edit", () => actions.open("edit", link.path)),
-    item(link.pinned ? "Unpin" : "Pin", () => actions.setPinned(link, !link.pinned)),
-    item(link.status === "read" ? "Mark unread" : "Mark read", () => toggle(link)),
-    { label: "Move to collection", items: moveMenu(link, actions, linksFolder, collections) },
-    item("Open original", () => actions.openOriginal(link), !link.url),
-    item("Copy URL", () => actions.copyUrl(link), !link.url),
-    item("Delete", () => actions.delete(link)),
+    item("Edit", () => actions.open("edit", link.path), false, "E"),
+    item(link.pinned ? "Unpin" : "Pin", () => actions.setPinned(link, !link.pinned), false, "P"),
+    item(link.status === "read" ? "Mark unread" : "Mark read", () => toggle(link), false, "R"),
+    {
+      label: "Move to collection",
+      badge: "M",
+      items: moveMenu(link, actions, linksFolder, collections),
+    },
+    item("Open original", () => actions.openOriginal(link), !link.url, "O"),
+    item("Copy URL", () => actions.copyUrl(link), !link.url, "C"),
+    item("Delete", () => actions.delete(link), false, "Del"),
   ];
 }

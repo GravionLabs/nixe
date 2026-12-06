@@ -15,6 +15,16 @@ pub(crate) async fn git_vault_status(
     blocking(move || git::vault_status(&root)).await
 }
 
+/// The size of `.git` and, above `limit_mb`, the largest attachments; null without a repository (#760).
+#[tauri::command]
+pub(crate) async fn git_repo_size(
+    state: State<'_, AppState>,
+    limit_mb: u64,
+) -> Result<Option<git::RepoSize>, CommandError> {
+    let root = vault_root_of(&state)?;
+    blocking(move || Ok(git::repo_size(&root, limit_mb.saturating_mul(1024 * 1024)))).await
+}
+
 /// The standard `.gitignore` entries the vault lacks; null without a repository (#443).
 #[tauri::command]
 pub(crate) async fn git_gitignore_missing(
@@ -219,6 +229,42 @@ pub(crate) async fn git_vault_commit(
             git::vault_commit_paths(&root, &paths, message.as_deref(), fallback.as_ref())
         }
         None => git::vault_commit(&root, message.as_deref(), fallback.as_ref()),
+    })
+    .await
+}
+
+/// Commits the open changes before an operation that the frontend runs itself, so the operation
+/// commit holds nothing else. `false` when the vault is no Git repository.
+#[tauri::command]
+pub(crate) async fn git_checkpoint(
+    state: State<'_, AppState>,
+    reason: String,
+    name: Option<String>,
+    email: Option<String>,
+) -> Result<bool, CommandError> {
+    let root = vault_root_of(&state)?;
+    let fallback = identity_of(name, email);
+    blocking(move || git::checkpoint(&root, &reason, fallback.as_ref())).await
+}
+
+/// Commits the notes at `paths` as one operation of `kind` that `undo_vault_operation` undoes;
+/// the other open changes stay open. Nothing happens without Git.
+#[tauri::command]
+pub(crate) async fn git_commit_operation(
+    state: State<'_, AppState>,
+    kind: String,
+    summary: String,
+    paths: Vec<String>,
+    name: Option<String>,
+    email: Option<String>,
+) -> Result<(), CommandError> {
+    let root = vault_root_of(&state)?;
+    let fallback = identity_of(name, email);
+    blocking(move || {
+        if !root.join(".git").exists() {
+            return Ok(());
+        }
+        git::commit_operation_paths(&root, &kind, &summary, &paths, fallback.as_ref())
     })
     .await
 }

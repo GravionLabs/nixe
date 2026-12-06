@@ -84,6 +84,7 @@ macro_rules! command_handler {
             commands::vault_ops::vault_layout,
             commands::vault_ops::set_folder_role,
             commands::vault_ops::remove_folder_role,
+            commands::vault_ops::set_inbox_convert,
             commands::vault_ops::import_obsidian_settings,
             commands::vault_ops::save_attachment,
             commands::vault_ops::import_attachment,
@@ -105,6 +106,7 @@ macro_rules! command_handler {
             index::commands::unlinked_mentions,
             commands::vault_ops::link_mention,
             index::commands::tags,
+            index::commands::properties,
             index::commands::notes_by_property,
             index::commands::base_views,
             index::commands::base_query,
@@ -118,6 +120,12 @@ macro_rules! command_handler {
             links::manage::trash_link_archive,
             #[cfg(desktop)]
             links::manage::restore_link_archive,
+            #[cfg(desktop)]
+            links::batch::move_links_batch,
+            #[cfg(desktop)]
+            links::batch::trash_links_batch,
+            #[cfg(desktop)]
+            links::batch::restore_links_batch,
             #[cfg(desktop)]
             links::collections::link_colors,
             #[cfg(desktop)]
@@ -139,11 +147,14 @@ macro_rules! command_handler {
             commands::watch::watch_file,
             commands::watch::watch_roots,
             commands::vault_git::git_vault_status,
+            commands::vault_git::git_repo_size,
             commands::vault_git::git_gitignore_missing,
             commands::vault_git::git_gitignore_add,
             commands::vault_git::git_gitignore_dismiss,
             commands::vault_git::git_vault_commit,
             commands::vault_git::git_discard_note,
+            commands::vault_git::git_checkpoint,
+            commands::vault_git::git_commit_operation,
             commands::vault_git::git_restore_note,
             commands::vault_git::git_note_history,
             commands::vault_git::git_note_version,

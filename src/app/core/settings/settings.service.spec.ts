@@ -47,6 +47,18 @@ describe("SettingsService storage", () => {
     expect(settings.zoom()).toBe(130);
   });
 
+  it("keeps the zoom of this device and starts at 100 % on a device without one", async () => {
+    read.mockResolvedValue(JSON.stringify({ zoom: 130 }));
+    const settings = TestBed.inject(SettingsService);
+    await settings.load();
+    expect(settings.zoom()).toBe(130);
+    TestBed.resetTestingModule();
+    read.mockResolvedValue(JSON.stringify({}));
+    const other = TestBed.inject(SettingsService);
+    await other.load();
+    expect(other.zoom()).toBe(100);
+  });
+
   it("restores the active view, the collapsed sidebar and its width", async () => {
     read.mockResolvedValue(
       JSON.stringify({ activeView: "git", sidebar: false, sidebarWidth: 333 }),

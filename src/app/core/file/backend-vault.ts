@@ -74,6 +74,14 @@ export interface VaultLayout {
   language: string | null;
   folders: Record<string, LayoutEntry>;
   files: Record<string, LayoutEntry>;
+  /** `inbox.convert` (#949): photos and scans written into the inbox are shrunk. */
+  inboxConvert: boolean;
+}
+
+/** What a paste or drop wrote: the vault-relative paths, and why a conversion failed (the original was written then). */
+export interface Attached {
+  paths: string[];
+  warning: string | null;
 }
 
 /** What the import of `.obsidian/` into `.nixe/` did when the vault was opened (#441). */
@@ -102,6 +110,39 @@ export interface TrashedArchiveFile {
   file: string;
   /** Its name in the trash; a taken name got a number. */
   name: string;
+}
+
+/** One note of a batch move (#1028): into `folder` under its own name, or with `to` exactly there. */
+export interface LinkMoveRequest {
+  /** The note, relative to the vault. */
+  from: string;
+  folder?: string;
+  to?: string;
+  /** Its `archive` list. */
+  archive: string[];
+}
+
+/** A note of a batch that stayed where it was, and why. */
+export interface FailedLink {
+  path: string;
+  reason: string;
+}
+
+/** What a batch move did: the notes that moved (paths relative to the vault) and those that did not. */
+export interface LinkMoves {
+  moved: { from: string; to: string; archive: string[] }[];
+  failed: FailedLink[];
+  /** The notes whose links were rewritten. */
+  relinked: string[];
+  /** What went wrong after a note had moved: archive files that stayed, links not rewritten. */
+  warnings: string[];
+}
+
+/** A link note in the trash: where it was, where it is and its archive files. */
+export interface TrashedLink {
+  path: string;
+  trashed: string;
+  files: TrashedArchiveFile[];
 }
 
 /** A note whose links a rename rewrites. */
@@ -290,22 +331,24 @@ export const vaultBackend = {
   dailyNotesConfig: () => invoke<DailyNotesConfig>("daily_notes_config"),
   /** The Obsidian settings of the open vault with the file each one comes from. */
   obsidianSettings: () => invoke<ObsidianSetting[]>("obsidian_settings"),
-  /** `language`, `folders` and `files` of `.nixe/config.json` of the open vault. */
+  /** `language`, `folders`, `files` and `inbox.convert` of `.nixe/config.json` of the open vault. */
   vaultLayout: () => invoke<VaultLayout>("vault_layout"),
   /** Sets the folder role `role` on the vault-relative folder `path`; returns the new layout. */
   setFolderRole: (path: string, role: string, description: string | null, replace = false) =>
     invoke<VaultLayout>("set_folder_role", { path, role, description, replace }),
   /** Removes the role of the vault-relative folder `path`; returns the new layout. */
   removeFolderRole: (path: string) => invoke<VaultLayout>("remove_folder_role", { path }),
+  /** Writes `inbox.convert` of `.nixe/config.json` (#949); returns the new layout. */
+  setInboxConvert: (on: boolean) => invoke<VaultLayout>("set_inbox_convert", { on }),
   /** Imports `.obsidian/` into `.nixe/` once, when the vault has no `.nixe/config.json`. */
   importObsidianSettings: () => invoke<ImportReport>("import_obsidian_settings"),
   linkFormat: () => invoke<LinkFormat["format"]>("link_format"),
-  /** Saves pasted bytes into the attachment folder of `note`; returns the vault-relative path. */
+  /** Saves pasted bytes into the attachment folder of `note`, converted in the inbox (#949). */
   saveAttachment: (note: string, name: string, bytes: number[]) =>
-    invoke<string>("save_attachment", { note, name, bytes }),
+    invoke<Attached>("save_attachment", { note, name, bytes }),
   /** Brings a dropped file into the vault (copied unless it is inside); returns the vault-relative path. */
   importAttachment: (note: string, source: string) =>
-    invoke<string>("import_attachment", { note, source }),
+    invoke<Attached>("import_attachment", { note, source }),
   /** The link notes with reader text under `## Archive`, relative to the vault. */
   linkReaderNotes: () => invoke<string[]>("link_reader_notes"),
   /**
@@ -331,6 +374,24 @@ export const vaultBackend = {
   /** Puts the archive files that `trashLinkArchive` moved back next to the restored note; returns why others stayed. */
   restoreLinkArchive: (note: string, files: TrashedArchiveFile[]) =>
     invoke<string[]>("restore_link_archive", { note, files }),
+  /**
+   * Moves several link notes with their archive files and rewrites the links to them (#1028); in a
+   * Git vault one commit. A note that cannot be moved is named in `failed`, the others are done.
+   */
+  moveLinks: (moves: LinkMoveRequest[], author?: GitAuthor) =>
+    invoke<LinkMoves>("move_links_batch", { moves, ...author }),
+  /** Moves several link notes and their archive files to the trash; in a Git vault one commit. */
+  trashLinks: (notes: { path: string; archive: string[] }[], author?: GitAuthor) =>
+    invoke<{ trashed: TrashedLink[]; failed: FailedLink[]; warnings: string[] }>(
+      "trash_links_batch",
+      { notes, ...author },
+    ),
+  /** Puts the notes `trashLinks` moved back with their archive files; in a Git vault one commit. */
+  restoreLinks: (notes: TrashedLink[], author?: GitAuthor) =>
+    invoke<{ restored: string[]; failed: FailedLink[]; warnings: string[] }>(
+      "restore_links_batch",
+      { notes, ...author },
+    ),
   /** `links.colors` of `.nixe/config.json`: the color name by collection path. */
   linkColors: () => invoke<Record<string, string>>("link_colors"),
   /** Stores the color of a collection (null: the default color); returns the colors afterwards. */

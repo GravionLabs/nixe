@@ -95,6 +95,12 @@ describe("CollectionActionsService", () => {
     expect(view().page()).toBe("links");
   });
 
+  it("creates for a dialog without opening the collection and returns its path", async () => {
+    const created = await service().create("Work", "Old", false);
+    expect(created).toBe("Work/Old");
+    expect(view().collection()).toBeNull();
+  });
+
   it("creates a sub collection in its parent, which opens", async () => {
     view().setCollapsed("Work", true);
     await service().create("Work", "Old");
@@ -130,7 +136,7 @@ describe("CollectionActionsService", () => {
     await expect(service().create(null, "Note.md")).rejects.toThrow("exists already");
     expect(ops.createFolder).not.toHaveBeenCalled();
     // A folder further down does not take the name.
-    await expect(service().create(null, "Sub")).resolves.toBeUndefined();
+    await expect(service().create(null, "Sub")).resolves.toBe("Sub");
   });
 
   it("trims the name", () => {

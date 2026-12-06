@@ -21,7 +21,7 @@ Code: `core/editor/live-preview-core.ts` (pure line analysis), `core/editor/tabl
   `EditorService` switches between viewer and editor.
 - **Styling**: Lezer Markdown nodes get `cm-md-*` classes (heading sizes, bold, italic, code,
   dimmed syntax characters); wikilinks and tags get `cm-wikilink` / `cm-tag`. Colors are the app's
-  CSS variables, the font size is `--nixe-note-font-size` (setting *Text size*, 14 px by default on the desktop; `defaultTextSize(platform)` in `appearance-core.ts`) times the zoom. ⌘/Ctrl+click on a wikilink opens the note.
+  CSS variables, the font size is `--nixe-note-font-size` (setting *Text size*, 14 px by default on the desktop, 17 px on the phone; `defaultTextSize(platform)` in `appearance-core.ts`) times the zoom. ⌘/Ctrl+click on a wikilink opens the note.
 - **Saving**: ⌘/Ctrl+S writes at once; otherwise 1 s after the last change, on blur, on note
   switch, when the editor closes and when the window closes. The write is `write_text_file`:
   temp file in the same folder, then rename; the Rust side decides which paths are allowed (vault
@@ -121,6 +121,7 @@ Pasting an image or dropping a file into the editor copies it into the vault and
 - **Folder:** `attachmentFolderPath` of `.nixe/config.json` (else `.obsidian/app.json`): missing, empty or `/` is the vault root; `./` is the folder of the open note; `./sub` a subfolder of it; any other value a fixed vault folder. The folder is created when missing; a path that leads out of the vault is refused.
 - **Names:** a pasted image is `Pasted image YYYYMMDDHHmmss.png` (the extension follows the image type); a pasted or dropped file keeps its name. A taken name gets a number (`name 1.png`), nothing is overwritten.
 - **Links:** the link holds the file name, or the vault-relative path when another file of the vault has the same name.
+- **Inbox:** when the folder is the folder of the role `inbox` and `inbox.convert` is on (setting **Shrink photos and scans in the inbox** on the Vault page), a photo becomes a small JPEG and a scanned PDF one JPEG per page; every page gets its own `![[…]]`. A failed conversion writes the original and shows why ([backend](../backend/README.md#inbox-conversion-attachmentsrs)).
 - **Dropped files inside the vault** are not copied; only the link is inserted. Dropping while the editor is closed still opens the file or folder.
 
 ## Note composer

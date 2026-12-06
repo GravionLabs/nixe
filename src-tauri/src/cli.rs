@@ -878,6 +878,17 @@ fn health_text(r: &index::health::HealthReport) -> String {
     for a in &r.unused_attachments {
         s.push_str(&format!("  {a}\n"));
     }
+    s.push_str(&format!(
+        "Large attachments ({})\n",
+        r.large_attachments.len()
+    ));
+    for a in &r.large_attachments {
+        s.push_str(&format!(
+            "  {}  {:.1} MB\n",
+            a.path,
+            a.size as f64 / 1_048_576.0
+        ));
+    }
     s
 }
 

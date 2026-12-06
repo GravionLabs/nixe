@@ -48,6 +48,13 @@ header {
   gap: var(--h-space-2);
 }
 
+.view-switcher {
+  display: flex;
+  align-items: center;
+  gap: var(--h-space-1);
+  min-width: 0;
+}
+
 .views {
   min-width: 0;
   overflow-x: auto;
@@ -238,4 +245,15 @@ header {
   color: var(--h-red-500);
   font-size: var(--h-font-size-xs);
   font-weight: 400;
+}
+
+/* The number of conditions of the shown view, on **Filter**. */
+.filter-count {
+  color: var(--h-text-muted-color);
+}
+
+/* A header is dragged to another place (#1029). */
+:host(.column-dragging) {
+  cursor: grabbing;
+  user-select: none;
 }

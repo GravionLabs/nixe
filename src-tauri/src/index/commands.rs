@@ -292,6 +292,33 @@ pub fn notes_by_property(
         .map_err(CommandError::from)
 }
 
+/// The answer of `properties`: the names, or with `property` the values of that property.
+#[derive(serde::Serialize)]
+#[serde(untagged)]
+pub enum PropertiesAnswer {
+    Names(Vec<read::PropertyCount>),
+    Values(Vec<read::PropertyValueCount>),
+}
+
+/// The property names of the notes with their counts and types (#1026), most used first; `folder`
+/// limits it to the notes in it and below. With `property` the distinct values of that property
+/// with their counts instead (at most 200).
+#[tauri::command]
+pub fn properties(
+    state: State<'_, IndexState>,
+    folder: Option<String>,
+    property: Option<String>,
+) -> Result<PropertiesAnswer, CommandError> {
+    let conn = state.conn()?;
+    let answer = match property {
+        Some(name) => {
+            read::property_values(&conn, &name, folder.as_deref()).map(PropertiesAnswer::Values)
+        }
+        None => read::properties(&conn, folder.as_deref()).map(PropertiesAnswer::Names),
+    };
+    answer.map_err(|e| CommandError::from(e.to_string()))
+}
+
 #[tauri::command]
 pub fn tags(state: State<'_, IndexState>) -> Result<Vec<TagCount>, CommandError> {
     (read::tags(&state.conn()?).map_err(|e| e.to_string())).map_err(CommandError::from)

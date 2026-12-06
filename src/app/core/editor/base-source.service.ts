@@ -39,6 +39,21 @@ export class BaseSourceService {
   readonly failure = signal<string | null>(null);
   /** Counts the writes, so the view reads the file again after one. */
   readonly saved = signal(0);
+  /** Counts the requests for a new note (#1019); the base view of the tab creates it. */
+  readonly newNoteRequests = signal(0);
+
+  /** Asks the base view of the tab to create a note that matches its filters. */
+  requestNewNote(): void {
+    this.newNoteRequests.update((n) => n + 1);
+  }
+
+  /** Counts the requests to show or hide the filter bar (#1017); the base view of the tab toggles it. */
+  readonly filterToggleRequests = signal(0);
+
+  /** Asks the base view of the tab to show or hide its filter bar. */
+  requestFilterToggle(): void {
+    this.filterToggleRequests.update((n) => n + 1);
+  }
 
   private session: Session | null = null;
 

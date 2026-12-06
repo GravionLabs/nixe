@@ -134,6 +134,14 @@ export class SidebarComponent {
               label: $localize`:@@sidebar.menu.newBase:New base`,
               command: () => void this.newBase(node),
             },
+            ...(node?.dirPath && this.inVault(node.dirPath)
+              ? [
+                  {
+                    label: $localize`:@@sidebar.menu.newBaseOfFolder:New base of this folder`,
+                    command: () => void this.newBase(node, true),
+                  },
+                ]
+              : []),
           ]
         : []),
       ...(node?.dirPath ? this.linkItems(node.dirPath) : []),
@@ -570,13 +578,21 @@ export class SidebarComponent {
   }
 
   /** A new base in the folder of the menu (the root without one), opened in its tab (#669). */
-  protected newBase(node: TreeNode | null = null): Promise<void> {
+  protected newBase(node: TreeNode | null = null, ofFolder = false): Promise<void> {
     return this.attempt(async () => {
       const dir = this.targetDir(node);
       if (!dir) return;
       if (node?.dirPath) await this.workspace.toggle(node, true);
-      this.tabs.openBase(await this.ops.createBase(dir));
+      this.tabs.openNewBase(
+        await (ofFolder ? this.ops.createFolderBase(dir) : this.ops.createBase(dir)),
+      );
     });
+  }
+
+  /** Whether `dir` is a folder below the vault root, the only place a folder filter fits (#1020). */
+  private inVault(dir: string): boolean {
+    const vault = this.workspace.vaultRoot();
+    return !!vault && dir.startsWith(`${vault}/`);
   }
 
   protected newFolder(node: TreeNode | null = null): Promise<void> {

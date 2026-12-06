@@ -16,6 +16,7 @@ import type { LinkSaved } from "../../core/file/backend";
 import { NewLinkService } from "../../core/links/new-link.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { CollectionActionsService } from "./collection-actions.service";
 import { LinksViewService } from "./links-view.service";
 import { NewLinkComponent } from "./new-link.component";
 
@@ -29,9 +30,10 @@ const saved = (over: Partial<LinkSaved> = {}): LinkSaved => ({
 });
 
 describe("NewLinkComponent", () => {
-  const dialog = signal<{ folder: string } | null>(null);
+  const dialog = signal<{ folder: string; url?: string } | null>(null);
   const newLink = { dialog, linksFolder: signal("Links"), close: vi.fn() };
   const tabs = { notice: signal<string | null>(null), openPinned: vi.fn() };
+  const collections = { create: vi.fn() };
   const workspace = { vaultRoot: signal("/v"), reloadTree: vi.fn() };
   let answer: () => Promise<LinkSaved>;
   let fixture: ComponentFixture<NewLinkComponent>;
@@ -46,6 +48,7 @@ describe("NewLinkComponent", () => {
     tabs.openPinned.mockResolvedValue(undefined);
     workspace.reloadTree.mockResolvedValue(undefined);
     vi.mocked(readText).mockResolvedValue("");
+    collections.create.mockImplementation(async (_: string | null, name: string) => name.trim());
     answer = async () => saved();
     vi.mocked(invoke).mockImplementation(async (command: string) => {
       if (command === "list_folders") return ["Recipes"];
@@ -73,6 +76,7 @@ describe("NewLinkComponent", () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: NewLinkService, useValue: newLink },
+        { provide: CollectionActionsService, useValue: collections },
         { provide: TabsService, useValue: tabs },
         { provide: WorkspaceService, useValue: workspace },
       ],
@@ -109,6 +113,15 @@ describe("NewLinkComponent", () => {
     vi.mocked(readText).mockResolvedValue(" https://example.com/page \n");
     await render();
     expect(field("url").value).toBe("https://example.com/page");
+    fixture.destroy();
+  });
+
+  it("starts with the URL of the dialog and does not read the clipboard", async () => {
+    dialog.set({ folder: "Links", url: "https://example.com/given" });
+    vi.mocked(readText).mockResolvedValue("https://example.com/clip");
+    await render();
+    expect(field("url").value).toBe("https://example.com/given");
+    expect(readText).not.toHaveBeenCalled();
     fixture.destroy();
   });
 
@@ -278,6 +291,57 @@ describe("NewLinkComponent", () => {
     await submit();
     expect(tabs.notice()).toBe("Link saved. saved without the pdf archive");
     expect(newLink.close).toHaveBeenCalled();
+    fixture.destroy();
+  });
+
+  /** Chooses "New collection…" in the select of the dialog. */
+  const chooseNew = async () => {
+    const component = fixture.componentInstance as unknown as {
+      choice: { choose: (value: string) => void; options: (f: string[]) => { value: string }[] };
+    };
+    component.choice.choose(component.choice.options([]).at(-1)!.value);
+    await settle();
+  };
+
+  it("lists New collection… last and saves the link into the collection it creates", async () => {
+    await render();
+    await chooseNew();
+    type(field("url"), "https://example.com/page");
+    type(field("new-collection"), " Soup ");
+    await submit();
+    // The new collection goes below the collection that was chosen before.
+    expect(collections.create).toHaveBeenCalledWith("Recipes", " Soup ", false);
+    expect(clipped()[0]![1]).toMatchObject({ folder: "Links/Soup" });
+    expect(newLink.close).toHaveBeenCalled();
+    fixture.destroy();
+  });
+
+  it("refuses an invalid or taken name in the dialog and writes no note", async () => {
+    collections.create.mockRejectedValue(new Error("“Soup” exists already."));
+    await render();
+    await chooseNew();
+    type(field("url"), "https://example.com/page");
+    type(field("new-collection"), "Soup");
+    await submit();
+    expect(alert()).toContain("“Soup” exists already.");
+    expect(clipped()).toHaveLength(0);
+    expect(newLink.close).not.toHaveBeenCalled();
+    fixture.destroy();
+  });
+
+  it("keeps the collection and the dialog open when the save fails after it", async () => {
+    answer = async () => Promise.reject(new Error("disk full"));
+    await render();
+    await chooseNew();
+    type(field("url"), "https://example.com/page");
+    type(field("new-collection"), "Soup");
+    await submit();
+    expect(alert()).toContain("disk full");
+    answer = async () => saved();
+    await submit();
+    expect(collections.create).toHaveBeenCalledTimes(1);
+    expect(clipped()).toHaveLength(2);
+    expect(clipped()[1]![1]).toMatchObject({ folder: "Links/Soup" });
     fixture.destroy();
   });
 });

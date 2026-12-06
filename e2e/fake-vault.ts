@@ -61,6 +61,8 @@ export const FAKE_VAULT: Record<string, unknown> = {
   git_vault_status: { branch: "main", changes: [], ahead: 0, behind: 0, hasRemote: false },
   git_gitignore_missing: [],
   git_set_hosts: null,
+  git_repo_size: null,
+  properties: [],
   set_menu_shortcuts: 0,
   find_vault_root: VAULT,
   find_wiki_root: VAULT,

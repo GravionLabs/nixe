@@ -3,6 +3,7 @@
   [style.width.px]="navWidth()"
   [collections]="openCollections()"
   [tags]="tags()"
+  [links]="links() ?? []"
   [collection]="collection()"
   [tag]="tag()"
   [pinnedCount]="pinned().length"
@@ -73,6 +74,115 @@
     }
   </header>
 
+  @if (chosen().length > 1) {
+    <div class="bulk-bar" role="toolbar" aria-label="Actions on the selected links">
+      <span class="selection-count" role="status" i18n="@@links.selection.count"
+        >{{ chosen().length }} selected</span
+      >
+      <button
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        type="button"
+        (click)="bulkStatus('read')"
+      >
+        Mark read
+      </button>
+      <button
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        type="button"
+        (click)="bulkStatus('unread')"
+      >
+        Mark unread
+      </button>
+      <button
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        type="button"
+        (click)="bulkPin(true)"
+      >
+        Pin
+      </button>
+      <button
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        type="button"
+        (click)="bulkPin(false)"
+      >
+        Unpin
+      </button>
+      <input
+        hx-input
+        type="text"
+        class="bulk-tag"
+        list="bulk-tags"
+        autocomplete="off"
+        spellcheck="false"
+        aria-label="Tag to add"
+        placeholder="Tag"
+        [value]="bulkTags.text()"
+        (input)="bulkTags.text.set($any($event.target).value)"
+        (keydown.enter)="bulkAddTag(); $event.preventDefault()"
+      />
+      <datalist id="bulk-tags">
+        @for (tag of bulkTags.suggestions(); track tag) {
+          <option [value]="tag"></option>
+        }
+      </datalist>
+      <button
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        type="button"
+        [disabled]="!bulkTags.text().trim()"
+        (click)="bulkAddTag()"
+      >
+        Add tag
+      </button>
+      <button
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        type="button"
+        aria-haspopup="menu"
+        (click)="bulkMoveMenu.toggle($event)"
+      >
+        Move to collection
+      </button>
+      <hx-menu #bulkMoveMenu popup ariaLabel="Move the selected links" [model]="bulkMoveItems()" />
+      <button
+        hx-button
+        variant="outlined"
+        severity="danger"
+        size="small"
+        type="button"
+        class="bulk-delete"
+        (click)="bulkDelete()"
+      >
+        Delete
+      </button>
+    </div>
+  }
+
+  @if (hiddenCount() > 0 && links()) {
+    <p class="hidden-links" role="status">
+      {{ hiddenCount() }} {{ hiddenStatus() }} {{ hiddenCount() === 1 ? "link" : "links" }} hidden
+      <button hx-button variant="text" size="small" type="button" (click)="view.status.set('all')">
+        Show all
+      </button>
+    </p>
+  }
+
   @if (error(); as message) {
     <p class="message error" role="alert">{{ message }}</p>
   } @else if (!links()) {
@@ -93,8 +203,10 @@
     <p class="message" role="status">
       @if (!links()!.length) {
         No links yet. A note with <code>type: link</code> shows here.
+        <ng-container i18n="@@links.paste.empty">Or paste a URL with</ng-container>
+        <hx-kbd [keys]="pasteKeys" size="sm" />.
       } @else if (onlyInbox()) {
-        No unread links.
+        No unread links.{{ hiddenCount() > 0 ? " " + hiddenCount() + " read hidden." : "" }}
       } @else {
         No links match the filters.
       }
@@ -117,7 +229,7 @@
         (click)="selectRow($event)"
       >
         <ng-template hxTableBody let-link>
-          <td [class.selected]="selected()?.path === link.path">
+          <td [class.selected]="isChosen(link)" [attr.aria-selected]="isChosen(link)">
             @if (link.pinned) {
               <ng-container [ngTemplateOutlet]="pinIcon" />
             }
@@ -181,7 +293,11 @@
     [style.left.px]="link.x + 12"
     [style.top.px]="link.y + 12"
   >
-    {{ link.title }}
+    @if (link.count > 1) {
+      {{ link.count }} links
+    } @else {
+      {{ link.title }}
+    }
   </div>
 }
 
@@ -190,11 +306,13 @@
   <article
     class="card"
     [class.unread]="link.status === 'unread'"
-    [class.selected]="selected()?.path === link.path"
+    [class.selected]="isChosen(link)"
+    [attr.aria-selected]="isChosen(link)"
     [attr.aria-current]="selected()?.path === link.path ? 'true' : null"
     [attr.data-link-path]="link.path"
     [attr.data-link-title]="link.title"
-    (pointerdown)="select(link)"
+    (pointerdown)="select(link, $event)"
+    (pointerup)="release(link)"
   >
     <div class="cover">
       @if (cover(link); as source) {

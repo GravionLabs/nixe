@@ -16,6 +16,7 @@ import {
   HxButton,
   HxDataTable,
   HxInput,
+  HxKbd,
   HxMenu,
   HxSelect,
   HxSelectButton,
@@ -42,6 +43,7 @@ import { PanelResizerComponent } from "../panel-resizer/panel-resizer.component"
 import { CollectionActionsService } from "./collection-actions.service";
 import { colorOf, swatch, type CollectionColor } from "./collection-colors";
 import { LinkActionsService } from "./link-actions.service";
+import { pasteKeys } from "./link-paste-hint";
 import { LinkPasteService } from "./link-paste.service";
 import {
   archiveBadges,
@@ -59,13 +61,15 @@ import {
   filterLinks,
   linkItems,
   openRows,
+  rangeOf,
   sortLinks,
   tagRows,
   type LinkItem,
   type LinkStatus,
 } from "./link-list";
+import { TagInput } from "./tag-input";
 import { LinkDrag } from "./link-drag";
-import { linkMenu } from "./link-menu";
+import { linkMenu, moveAllMenu } from "./link-menu";
 import base from "./links-base.json";
 import { LinksDashboardComponent } from "./links-dashboard.component";
 import { LinksNavigationComponent } from "./links-navigation.component";
@@ -112,6 +116,7 @@ interface Marked {
     HxButton,
     HxDataTable,
     HxInput,
+    HxKbd,
     HxMenu,
     HxSelect,
     HxSelectButton,
@@ -132,12 +137,14 @@ interface Marked {
 })
 export class LinksComponent {
   protected readonly view = inject(LinksViewService);
+  protected readonly pasteKeys = pasteKeys();
   private readonly actions = inject(LinkActionsService);
   private readonly paster = inject(LinkPasteService);
   protected readonly collectionActions = inject(CollectionActionsService);
   /** A card or row on its way to a collection. */
   protected readonly drag = new LinkDrag(
-    (path, collection) => void this.collectionActions.drop(path, collection),
+    (path, collection) => void this.dropOn(path, collection),
+    (path) => this.dragCount(path),
   );
   private readonly index = inject(IndexService);
   private readonly notes = inject(NoteEditService);
@@ -181,12 +188,23 @@ export class LinksComponent {
   /** The notes with reader text. */
   private readonly readers = signal<ReadonlySet<string>>(new Set());
 
-  /** The path of the card or row the keys act on, or null. */
-  private readonly selectedPath = signal<string | null>(null);
-  /** The selected link, as long as it is shown. */
-  protected readonly selected = computed(
-    () => this.shown().find((link) => link.path === this.selectedPath()) ?? null,
-  );
+  /** The paths of the selected links in the order they were selected; the last one is the active link. */
+  private readonly picked = signal<readonly string[]>([]);
+  /** The link a range starts at: the last one selected without Shift. */
+  private readonly anchor = signal<string | null>(null);
+  /** The selected links that are shown, in the order of the selection. */
+  protected readonly chosen = computed(() => {
+    const shown = new Map(this.shown().map((link) => [link.path, link]));
+    return this.picked().flatMap((path) => shown.get(path) ?? []);
+  });
+  /** The tag field of the bar above several selected links. */
+  protected readonly bulkTags = new TagInput();
+  /** The link the keys and the menu act on: the one selected last, as long as it is shown. */
+  protected readonly selected = computed(() => this.chosen().at(-1) ?? null);
+  /** Whether the link is one of the selected links. */
+  protected isChosen(link: LinkItem): boolean {
+    return this.chosen().some((chosen) => chosen.path === link.path);
+  }
   private readonly hostElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   /** The note whose title is edited in place, or null. */
@@ -196,6 +214,9 @@ export class LinksComponent {
   private editDone = false;
   /** A click on a title opens the note after this, unless a double click edits the title. */
   private openTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** The selected card a plain press kept the selection on, until its click. */
+  private pressed: string | null = null;
 
   /** The link the menu of a card or row was opened on. */
   private readonly menuPath = signal<string | null>(null);
@@ -211,6 +232,16 @@ export class LinksComponent {
         )
       : [];
   });
+
+  /** "Move to collection" of the bar above several selected links. */
+  protected readonly bulkMoveItems = computed<HxMenuItem[]>(() =>
+    moveAllMenu(
+      this.chosen(),
+      (folder) => this.bulkMove(folder),
+      this.linksFolder(),
+      this.collections(),
+    ),
+  );
 
   private readonly linksFolder = this.newLink.linksFolder;
   /** The sub folders of the links folder. */
@@ -269,6 +300,20 @@ export class LinksComponent {
     });
     return sortLinks(found, sort);
   });
+  /** How many links of the shown collection, tag or search the status filter hides. */
+  protected readonly hiddenCount = computed(() => {
+    if (this.view.page() !== "links" || this.view.status() === "all") return 0;
+    const all = filterLinks(this.links() ?? [], {
+      collection: this.collection(),
+      tag: this.tag(),
+      status: null,
+      search: this.view.search(),
+    });
+    return all.length - this.shown().length;
+  });
+  protected readonly hiddenStatus = computed(() =>
+    this.view.status() === "unread" ? "read" : "unread",
+  );
   /** Nothing but the status "Unread" hides links. */
   protected readonly onlyInbox = computed(
     () =>
@@ -293,6 +338,7 @@ export class LinksComponent {
   private root: string | null = null;
 
   constructor() {
+    void this.bulkTags.load();
     const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
     // jsdom has no observer.
     const resizes =
@@ -315,6 +361,16 @@ export class LinksComponent {
         [...items]
           .find((item) => item.dataset["linkPath"] === path)
           ?.scrollIntoView?.({ block: "nearest" });
+      });
+    });
+    // A filter, a search or another page drops the links that are no longer shown.
+    effect(() => {
+      const shown = new Set(this.shown().map((link) => link.path));
+      untracked(() => {
+        const picked = this.picked();
+        if (picked.some((path) => !shown.has(path))) {
+          this.picked.set(picked.filter((path) => shown.has(path)));
+        }
       });
     });
     effect(() => {
@@ -464,6 +520,8 @@ export class LinksComponent {
    */
   protected clickTitle(link: LinkItem, event: MouseEvent): void {
     this.clearOpen();
+    // Shift+click selects a range.
+    if (event.shiftKey) return;
     if (event.ctrlKey || event.metaKey) return void this.open(link, event);
     this.openTimer = setTimeout(() => {
       this.openTimer = null;
@@ -557,26 +615,73 @@ export class LinksComponent {
     menu.toggle(event);
   }
 
-  /** Marks the card or row the click is in, so that the keys act on it. */
-  protected select(link: LinkItem): void {
-    this.selectedPath.set(link.path);
+  /**
+   * A pointer press on a card selects it; Ctrl/Cmd toggles it and Shift selects the range from the
+   * anchor. A plain press on one of several selected cards keeps the selection, so that a drag
+   * takes all of them; its release without a drag selects that card alone.
+   */
+  protected select(link: LinkItem, event?: MouseEvent): void {
+    const plain = !event?.ctrlKey && !event?.metaKey && !event?.shiftKey;
+    if (plain && this.chosen().length > 1 && this.isChosen(link)) {
+      this.pressed = link.path;
+      return;
+    }
+    this.pressed = null;
+    this.pick(link.path, event);
+  }
+
+  /** The release after a press that kept several cards selected: without a drag, one card is left. */
+  protected release(link: LinkItem): void {
+    if (this.pressed === link.path && this.drag.dragged() === null) this.only(link.path);
+    this.pressed = null;
   }
 
   /** The row of a click in the table. */
-  protected selectRow(event: Event): void {
+  protected selectRow(event: MouseEvent): void {
     const row = (event.target as Element).closest("tr");
     const path = row?.querySelector<HTMLElement>("[data-link-path]")?.dataset["linkPath"];
-    if (path !== undefined) this.selectedPath.set(path);
+    if (path !== undefined) this.pick(path, event);
   }
 
-  /** Ctrl/Cmd+V with a URL saves it as a link in the chosen collection; other text is ignored. */
+  private pick(path: string, event?: MouseEvent): void {
+    const target = event?.target instanceof Element ? event.target : null;
+    const control = target?.closest("button, a, input") ?? null;
+    const onTitle = control?.matches(".card-title, .note-link") ?? false;
+    if (event?.ctrlKey || event?.metaKey) {
+      // On a title (or another button) Ctrl/Cmd+click keeps its own action.
+      if (control) return;
+      const was = this.picked();
+      if (was.includes(path)) this.picked.set(was.filter((p) => p !== path));
+      else {
+        this.picked.set([...was, path]);
+        this.anchor.set(path);
+      }
+    } else if (event?.shiftKey) {
+      if (control && !onTitle) return;
+      this.extendTo(path);
+    } else this.only(path);
+  }
+
+  private only(path: string): void {
+    this.picked.set([path]);
+    this.anchor.set(path);
+  }
+
+  /** Selects the range from the anchor to the link; the link is the one selected last. */
+  private extendTo(path: string): void {
+    const from = this.anchor() ?? this.selected()?.path ?? path;
+    const range = rangeOf(this.shown(), from, path);
+    this.picked.set([...range.filter((p) => p !== path), path]);
+    this.anchor.set(range.includes(from) ? from : path);
+  }
+
+  /** Ctrl/Cmd+V with a URL saves it as a link in the chosen collection (on the Dashboard in the links folder); other text is ignored. */
   protected onPaste(event: ClipboardEvent): void {
-    if (this.view.page() !== "links" && this.view.page() !== "pinned") return;
     if (event.defaultPrevented || !this.inView(event.target)) return;
     const text = event.clipboardData?.getData("text/plain") ?? "";
     if (!isUrl(text)) return;
     event.preventDefault();
-    void this.paster.paste(text, this.collection());
+    void this.paster.paste(text, this.view.page() === "dashboard" ? null : this.collection());
   }
 
   /** Whether a key or paste is meant for the cards: no control, field or dialog has the focus and the focus is in the view or nowhere. */
@@ -592,11 +697,35 @@ export class LinksComponent {
     return !target.closest(FOCUS_OWNERS);
   }
 
-  /** The arrow keys select a card or row; Enter opens it, Delete deletes it and F2 edits its title. */
+  /**
+   * The arrow keys select a card or row (with Shift a range), Ctrl/Cmd+A all of them and Escape
+   * goes back to one; R, P, M, E, C and O act like the entries of the menu, / focuses the search and
+   * N opens New link; Enter opens the link selected last, Delete deletes the selected links (several
+   * after one confirmation) and F2 edits its title.
+   */
   protected onKey(event: KeyboardEvent): void {
-    if (event.defaultPrevented || event.altKey || event.shiftKey) return;
+    if (event.defaultPrevented || event.altKey) return;
     const page = this.view.page();
     if ((page !== "links" && page !== "pinned") || !this.inView(event.target)) return;
+    const modified = event.ctrlKey || event.metaKey;
+    if (event.key.toLowerCase() === "a" && modified && !event.shiftKey) {
+      const list = this.shown();
+      if (!list.length) return;
+      event.preventDefault();
+      const last = this.selected()?.path;
+      this.picked.set([
+        ...list.map((l) => l.path).filter((p) => p !== last),
+        ...(last ? [last] : []),
+      ]);
+      return;
+    }
+    if (event.key === "Escape") {
+      const last = this.selected();
+      if (!last || this.chosen().length < 2) return;
+      event.preventDefault();
+      this.only(last.path);
+      return;
+    }
     const arrows: Record<string, number> = {
       ArrowLeft: -1,
       ArrowUp: -1,
@@ -604,24 +733,135 @@ export class LinksComponent {
       ArrowDown: 1,
     };
     if (event.key in arrows) {
-      if (event.ctrlKey || event.metaKey) return;
+      if (modified) return;
       const list = this.shown();
       if (!list.length) return;
       event.preventDefault();
       const vertical = event.key === "ArrowUp" || event.key === "ArrowDown";
       const step = (arrows[event.key] ?? 0) * (vertical ? this.gridColumns() : 1);
-      const at = list.findIndex((link) => link.path === this.selectedPath());
+      const active = this.selected()?.path;
+      const at = list.findIndex((link) => link.path === active);
       const next = at < 0 ? 0 : Math.min(list.length - 1, Math.max(0, at + step));
-      this.selectedPath.set(list[next]!.path);
+      const path = list[next]!.path;
+      if (event.shiftKey) this.extendTo(path);
+      else this.only(path);
+      return;
+    }
+    if (event.key === "/" && !modified) {
+      const search = this.hostElement.querySelector<HTMLInputElement>("input.search");
+      if (!search) return;
+      event.preventDefault();
+      search.focus();
+      return;
+    }
+    if (event.shiftKey || (modified && event.key !== "Enter")) return;
+    if (event.key.toLowerCase() === "n") {
+      event.preventDefault();
+      this.newLink.openCollection(this.collection());
       return;
     }
     const link = this.selected();
     if (!link || this.editing() !== null) return;
+    if (this.singleKey(event.key.toLowerCase(), link)) {
+      event.preventDefault();
+      return;
+    }
     if (event.key === "Enter") void this.open(link, event);
-    else if (event.key === "Delete") void this.actions.delete(link);
-    else if (event.key === "F2") this.beginEdit(link);
+    else if (event.key === "Delete") {
+      if (this.chosen().length > 1) void this.bulkDelete();
+      else void this.actions.delete(link);
+    } else if (event.key === "F2") this.beginEdit(link);
     else return;
     event.preventDefault();
+  }
+
+  /** R, P, M, E, C and O run the menu entry of the selected link; false for another key. */
+  private singleKey(key: string, link: LinkItem): boolean {
+    // Several selected links come with their own actions.
+    if (!"rpmeco".includes(key) || key.length !== 1) return false;
+    if (this.chosen().length > 1) return true;
+    switch (key) {
+      case "r":
+        // On the Unread page the link leaves the list: the selection moves on, so an inbox is
+        // worked through with R and the arrows.
+        if (this.view.status() === "unread" && link.status !== "read") this.selectNeighbor(link);
+        void this.toggle(link);
+        break;
+      case "p":
+        void this.actions.setPinned(link, !link.pinned);
+        break;
+      case "m":
+        this.actions.open("move", link.path);
+        break;
+      case "e":
+        this.actions.open("edit", link.path);
+        break;
+      case "c":
+        if (link.url) void this.actions.copyUrl(link);
+        break;
+      default:
+        if (link.url) void this.actions.openOriginal(link);
+    }
+    return true;
+  }
+
+  /** The links of the bar actions fail for are the ones that stay selected. */
+  private keepFailed(failed: string[]): void {
+    if (failed.length) this.picked.set(failed);
+  }
+
+  protected async bulkStatus(status: LinkStatus): Promise<void> {
+    this.keepFailed(await this.actions.setStatusOf(this.chosen(), status));
+  }
+
+  protected async bulkPin(pinned: boolean): Promise<void> {
+    this.keepFailed(await this.actions.setPinnedOf(this.chosen(), pinned));
+  }
+
+  /** Adds the tags typed in the bar to every selected link. */
+  protected async bulkAddTag(): Promise<void> {
+    this.bulkTags.add();
+    const tags = this.bulkTags.tags();
+    this.bulkTags.tags.set([]);
+    const failed = new Set<string>();
+    for (const tag of tags) {
+      for (const path of await this.actions.addTagTo(this.chosen(), tag)) failed.add(path);
+    }
+    this.keepFailed([...failed]);
+  }
+
+  /** Moves every selected link into `folder` (relative to the vault) as one operation. */
+  protected async bulkMove(folder: string): Promise<void> {
+    this.keepFailed(await this.actions.moveAll(this.chosen(), folder));
+  }
+
+  /** Deletes every selected link as one operation, after one confirmation. */
+  protected async bulkDelete(): Promise<void> {
+    this.keepFailed(await this.actions.deleteAll(this.chosen()));
+  }
+
+  /** The number of links a drag that starts on `path` takes: the selection when it is one of them. */
+  private dragCount(path: string): number {
+    const chosen = this.chosen();
+    return chosen.length > 1 && chosen.some((link) => link.path === path) ? chosen.length : 1;
+  }
+
+  /**
+   * A link dropped on a collection (`""`: the links folder). A drag that started on one of several
+   * selected links moves all of them.
+   */
+  private async dropOn(path: string, collection: string): Promise<void> {
+    if (this.dragCount(path) === 1) return this.collectionActions.drop(path, collection);
+    const links = this.linksFolder();
+    await this.bulkMove(collection ? `${links}/${collection}` : links);
+  }
+
+  /** Selects the link after `link` in the shown list, else the one before it. */
+  private selectNeighbor(link: LinkItem): void {
+    const list = this.shown();
+    const at = list.findIndex((l) => l.path === link.path);
+    const next = list[at + 1] ?? list[at - 1];
+    if (next) this.only(next.path);
   }
 
   /** The cards in a row of the grid; 1 in the table. */

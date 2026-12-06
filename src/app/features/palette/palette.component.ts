@@ -11,6 +11,8 @@ import { ShortcutService } from "../../core/commands/shortcut.service";
 import { basename } from "../../core/markdown/paths";
 import { highlightParts } from "../../core/switcher/fuzzy";
 import { commandErrorMessage } from "../../core/i18n/command-error";
+import { detectPlatform } from "../../core/appearance/appearance-core";
+import { isMobileLayout } from "../../core/shell/mobile-layout";
 
 /** Built per call, not at import: the translation is loaded before the app starts, but a constant would be fixed earlier. */
 const placeholders = (): Record<PaletteMode, string> => ({
@@ -59,6 +61,11 @@ export class PaletteComponent {
 
   protected readonly parts = highlightParts;
   protected readonly vaultName = basename;
+  /** The phone layout (#152), also an iPhone in landscape: the palette opens anew each time, so the width at opening counts. */
+  protected readonly mobile = isMobileLayout(
+    window.innerWidth,
+    detectPlatform(navigator.userAgent),
+  );
 
   constructor() {
     effect(() => this.input()?.nativeElement.focus());
@@ -76,6 +83,8 @@ export class PaletteComponent {
 
   protected key(item: PaletteItem): string {
     switch (item.kind) {
+      case "saveLink":
+        return `link:${item.url}`;
       case "note":
         return `${item.match.entry.rootPath ?? ""}${item.match.entry.path}`;
       case "command":
@@ -103,6 +112,13 @@ export class PaletteComponent {
       return [...PREFIX_HINTS.map((h) => ({ keys: h.prefix, label: h.label })), ...keys];
     }
     const mode = this.palette.mode();
+    if (mode === "notes" && this.palette.current()?.kind === "saveLink") {
+      return [
+        { keys: "Enter", label: $localize`:@@palette.hint.saveLink:save as link` },
+        { keys: `${modKey()}+Enter`, label: $localize`:@@palette.hint.newLink:New link dialog` },
+        ...keys,
+      ];
+    }
     if (mode === "notes") {
       const none = this.palette.items().length === 0;
       return [

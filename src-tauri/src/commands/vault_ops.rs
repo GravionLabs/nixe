@@ -263,6 +263,17 @@ pub(crate) fn set_folder_role(
     Ok(vault::config::layout(&root))
 }
 
+/// Writes `inbox.convert` of `.nixe/config.json` (#949); returns the new layout.
+#[tauri::command]
+pub(crate) fn set_inbox_convert(
+    state: State<'_, AppState>,
+    on: bool,
+) -> Result<vault::config::Layout, CommandError> {
+    let root = vault_root_of(&state)?;
+    vault::config::set_inbox_convert(&root, on)?;
+    Ok(vault::config::layout(&root))
+}
+
 /// Removes the role of the folder `path` from `.nixe/config.json` (#446).
 #[tauri::command]
 pub(crate) fn remove_folder_role(
@@ -283,26 +294,28 @@ pub(crate) fn import_obsidian_settings(
     Ok(vault::import::import_obsidian(&vault_root_of(&state)?))
 }
 
-/// Saves pasted bytes as `name` in the attachment folder of `note`; returns the vault-relative path.
+/// Saves pasted bytes as `name` in the attachment folder of `note`, converted when it is the
+/// inbox (#949); returns the vault-relative paths and a failed conversion.
 #[tauri::command]
 pub(crate) fn save_attachment(
     state: State<'_, AppState>,
     note: String,
     name: String,
     bytes: Vec<u8>,
-) -> Result<String, CommandError> {
+) -> Result<attachments::Attached, CommandError> {
     (attachments::save_bytes(&vault_root_of(&state)?, Path::new(&note), &name, &bytes))
         .map_err(CommandError::from)
 }
 
 /// Brings a dropped file into the vault (copied into the attachment folder of `note` unless it
-/// already lies in the vault); returns the vault-relative path.
+/// already lies in the vault), converted when the folder is the inbox (#949); returns the
+/// vault-relative paths and a failed conversion. The source is only read.
 #[tauri::command]
 pub(crate) fn import_attachment(
     state: State<'_, AppState>,
     note: String,
     source: String,
-) -> Result<String, CommandError> {
+) -> Result<attachments::Attached, CommandError> {
     (attachments::import_file(
         &vault_root_of(&state)?,
         Path::new(&note),

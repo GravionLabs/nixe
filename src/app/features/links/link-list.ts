@@ -271,3 +271,12 @@ export function dashboardOf(
       })),
   };
 }
+
+/** The paths of the links from `from` to `to` in the order shown, both included; just `to` when `from` is not shown. */
+export function rangeOf(links: readonly LinkItem[], from: string, to: string): string[] {
+  const a = links.findIndex((link) => link.path === from);
+  const b = links.findIndex((link) => link.path === to);
+  if (b < 0) return [];
+  if (a < 0) return [to];
+  return links.slice(Math.min(a, b), Math.max(a, b) + 1).map((link) => link.path);
+}

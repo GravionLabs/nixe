@@ -32,18 +32,80 @@
     }
   }
   <div class="actions">
-    @if (viewOptions().length && !editingSource()) {
-      <hx-select-button
-        class="views"
-        size="small"
-        ariaLabel="View"
-        optionLabel="label"
-        optionValue="index"
-        [options]="viewOptions()"
-        [allowEmpty]="false"
-        [value]="active()"
-        (valueChange)="show($any($event))"
-      />
+    @if ((viewOptions().length || canEditViews()) && !editingSource()) {
+      @let renaming = viewRenaming();
+      @if (renaming !== null) {
+        <div class="rename view-rename">
+          <input
+            hx-input
+            size="small"
+            #viewInput
+            type="text"
+            aria-label="Name of the view"
+            i18n-aria-label="@@base.view.label"
+            [value]="viewNameOf(renaming)"
+            [attr.aria-invalid]="viewRenameError() ? true : null"
+            (input)="viewRenameError.set(null)"
+            (keydown.enter)="commitViewRename(renaming, viewInput)"
+            (keydown.escape)="cancelViewRename()"
+            (blur)="commitViewRename(renaming, viewInput)"
+          />
+          @if (viewRenameError(); as reason) {
+            <span class="rename-error" role="alert">{{ reason }}</span>
+          }
+        </div>
+      } @else {
+        <div class="view-switcher">
+          @if (viewOptions().length) {
+            <hx-select-button
+              class="views"
+              (contextmenu)="viewContextMenu($event, viewMenu)"
+              (keydown)="viewMenuKey($event, viewMenu)"
+              size="small"
+              ariaLabel="View"
+              optionLabel="label"
+              optionValue="index"
+              [options]="viewOptions()"
+              [allowEmpty]="false"
+              [value]="active()"
+              (valueChange)="show($any($event))"
+            />
+          }
+          @if (canEditViews()) {
+            <button
+              hx-button
+              type="button"
+              class="add-view"
+              variant="text"
+              severity="secondary"
+              size="small"
+              iconOnly
+              [attr.aria-label]="addViewLabel"
+              [hx-tooltip]="addViewLabel"
+              (click)="addView()"
+            >
+              <span class="hx-button-icon" aria-hidden="true">+</span>
+            </button>
+            @if (viewOptions().length) {
+              <button
+                hx-button
+                type="button"
+                class="view-menu"
+                variant="text"
+                severity="secondary"
+                size="small"
+                iconOnly
+                aria-haspopup="menu"
+                [attr.aria-label]="viewMenuLabel"
+                [hx-tooltip]="viewMenuLabel"
+                (click)="openViewMenu($event, viewMenu)"
+              >
+                <span class="hx-button-icon" aria-hidden="true">…</span>
+              </button>
+            }
+          }
+        </div>
+      }
     }
     @if (embeddedPath(); as path) {
       <button
@@ -62,6 +124,37 @@
         <ng-container i18n="@@base.edit">Edit base</ng-container>
       </button>
     }
+    @if (canFilter()) {
+      <button
+        hx-button
+        type="button"
+        class="filter-toggle"
+        variant="text"
+        severity="secondary"
+        size="small"
+        aria-controls="base-filter-bar"
+        [attr.aria-expanded]="filtersOpen()"
+        (click)="toggleFilters()"
+      >
+        <ng-container i18n="@@base.filter.button">Filter</ng-container>
+        @if (filterConditions()?.length; as count) {
+          <span class="filter-count"> {{ count }}</span>
+        }
+      </button>
+    }
+    @if (source && !editingSource()) {
+      <button
+        hx-button
+        type="button"
+        class="new-note"
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        (click)="createNote()"
+      >
+        <ng-container i18n="@@base.newNote">New note</ng-container>
+      </button>
+    }
     @if (source) {
       <hx-toggle-button
         class="source-toggle"
@@ -78,11 +171,31 @@
   </div>
 </header>
 
+<hx-menu popup [ariaLabel]="viewMenuLabel" [model]="viewMenuItems()" #viewMenu />
+
+@if (canFilter() && filtersOpen()) {
+  <app-base-filter-bar
+    id="base-filter-bar"
+    role="region"
+    aria-label="Filters"
+    i18n-aria-label="@@base.filter.region"
+    [conditions]="filterConditions()"
+    [viewText]="viewFiltersText()"
+    [baseText]="baseFiltersText()"
+    [folders]="vaultFolders()"
+    [tags]="vaultTags()"
+    [properties]="filterProperties()"
+    [propertyValues]="propertyValues"
+    (changed)="setFilters($event)"
+    (editBase)="toggleSource()"
+  />
+}
+
 @if (showHint()) {
   <p class="hint" role="note">
     <span i18n="@@base.hint"
-      >Only the file name is shown. To add columns, filters, sorting or views, edit the base in its
-      YAML.</span
+      >Only the file name is shown. Add a column with + at the end of the table header and filter
+      with Filter; other settings need the base in its YAML.</span
     >
     <button
       hx-button
@@ -97,6 +210,28 @@
       <ng-container i18n="@@base.edit">Edit base</ng-container>
     </button>
   </p>
+}
+
+@if (columnFailure(); as failure) {
+  <hx-message severity="error" class="source-message column-failure">
+    <span class="message-body">
+      <span role="alert">{{ failure }}</span>
+      <span class="message-actions">
+        <button
+          hx-button
+          type="button"
+          variant="outlined"
+          severity="secondary"
+          size="small"
+          aria-label="Edit base"
+          i18n-aria-label="@@base.edit"
+          (click)="toggleSource()"
+        >
+          <ng-container i18n="@@base.edit">Edit base</ng-container>
+        </button>
+      </span>
+    </span>
+  </hx-message>
 }
 
 @if (source) {
@@ -134,6 +269,17 @@
   } @else if (source.failure(); as failure) {
     <hx-message severity="error" class="source-message">{{ failure }}</hx-message>
   }
+}
+
+@if (unmatched(); as note) {
+  <p class="message" role="status">
+    <ng-container i18n="@@base.newNote.unmatched"
+      >The new note may not match the filters of this base, so it may not show here.</ng-container
+    >
+    <button hx-button variant="link" size="small" type="button" (click)="open(note)">
+      <ng-container i18n="@@base.newNote.open">Open it</ng-container>
+    </button>
+  </p>
 }
 
 @if (editingSource()) {
@@ -217,7 +363,7 @@
       </div>
     </div>
   } @else {
-    <div class="table">
+    <div class="table" (contextmenu)="headerContextMenu($event, sortMenu)">
       <hx-data-table
         [value]="rows()"
         [columns]="columns()"
@@ -230,6 +376,42 @@
         [ariaLabel]="name()"
         emptyMessage="No files"
       >
+        @for (column of columns(); track column.field) {
+          <ng-template [hxColumnHeader]="column.field">
+            <button
+              hx-button
+              type="button"
+              class="sort-menu"
+              variant="text"
+              severity="secondary"
+              size="small"
+              iconOnly
+              aria-haspopup="menu"
+              [attr.aria-label]="sortMenuLabel"
+              [hx-tooltip]="sortMenuLabel"
+              (click)="openSortMenu($event, column.field, sortMenu)"
+            >
+              <span class="hx-button-icon" aria-hidden="true">⋮</span>
+            </button>
+            @if (canAddColumn() && column.field === lastField()) {
+              <button
+                hx-button
+                type="button"
+                class="add-column"
+                variant="text"
+                severity="secondary"
+                size="small"
+                iconOnly
+                aria-haspopup="dialog"
+                [attr.aria-label]="addColumnLabel"
+                [hx-tooltip]="addColumnLabel"
+                (click)="openColumns($event, columnPicker)"
+              >
+                <span class="hx-button-icon" aria-hidden="true">+</span>
+              </button>
+            }
+          </ng-template>
+        }
         <ng-template hxTableBody let-row>
           @if (row.group; as group) {
             <th class="group" scope="rowgroup" [attr.colspan]="columns().length">
@@ -238,7 +420,25 @@
           } @else {
             @for (cell of row.cells; track $index) {
               <td>
-                @if (cell.edit; as edit) {
+                @if (cell.note && cell.note === naming()) {
+                  <input
+                    hx-input
+                    size="small"
+                    #noteInput
+                    type="text"
+                    aria-label="Name of the new note"
+                    i18n-aria-label="@@base.newNote.label"
+                    [value]="stemOf(cell.note)"
+                    [attr.aria-invalid]="namingError() ? true : null"
+                    (input)="namingError.set(null)"
+                    (keydown.enter)="commitNoteName(cell.note, noteInput)"
+                    (keydown.escape)="naming.set(null)"
+                    (blur)="commitNoteName(cell.note, noteInput)"
+                  />
+                  @if (namingError(); as reason) {
+                    <span class="rename-error" role="alert">{{ reason }}</span>
+                  }
+                } @else if (cell.edit; as edit) {
                   <app-base-cell
                     [editor]="edit.editor"
                     [property]="edit.property"
@@ -255,7 +455,24 @@
           }
         </ng-template>
       </hx-data-table>
+      <hx-menu popup [ariaLabel]="sortMenuLabel" [model]="sortMenuItems()" #sortMenu />
     </div>
+    <hx-popover #columnPicker [ariaLabel]="addColumnLabel">
+      <hx-listbox
+        #columnList
+        class="column-list"
+        filter
+        scrollHeight="16rem"
+        [ariaLabel]="addColumnLabel"
+        [filterPlaceholder]="filterLabel"
+        [emptyMessage]="noColumnLabel"
+        [options]="columnOptions()"
+        optionLabel="label"
+        optionValue="value"
+        (keydown.arrowdown)="toList($event, columnList)"
+        (valueChange)="addColumn($event, columnPicker, columnList)"
+      />
+    </hx-popover>
   }
 } @else {
   <p class="message" role="status">Loading…</p>

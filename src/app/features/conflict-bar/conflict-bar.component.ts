@@ -20,7 +20,7 @@ import { commandErrorMessage } from "../../core/i18n/command-error";
       border-bottom: 1px solid var(--h-content-border-color);
       background: var(--h-surface-frame);
       color: var(--h-text-color);
-      font-size: 12px;
+      font-size: var(--nixe-label-size, 12px);
     }
     .text {
       flex: 1;

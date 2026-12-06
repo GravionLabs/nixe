@@ -8,6 +8,7 @@
 //! - `operation`: structural operations of the vault, Undo, discard and restore of a note
 //! - `history`: the history of a note, deleted and recent notes, the vault log
 //! - `review`: branches that wait for review and their changes
+//! - `size`: the size of `.git` and the largest attachments (#760)
 
 use std::path::Path;
 
@@ -18,6 +19,7 @@ mod commit;
 mod history;
 mod operation;
 mod review;
+mod size;
 mod status;
 
 pub(crate) use commit::signature;
@@ -29,13 +31,14 @@ pub use history::{
 };
 pub(crate) use operation::SCRIPT_INPUT_TRAILER;
 pub use operation::{
-    checkpoint, commit_operation, discard_note, last_operation, restore_note, undo_operation,
-    Operation,
+    checkpoint, commit_operation, commit_operation_paths, discard_note, last_operation,
+    restore_note, undo_operation, Operation,
 };
 #[cfg(test)]
 pub(crate) use review::review_base;
 pub(crate) use review::review_range;
 pub use review::{review_branches, review_changes, ReviewBranch, ReviewChanges};
+pub use size::{repo_size, LargeFile, RepoSize};
 pub use status::{
     gitignore_add, gitignore_dismiss, gitignore_ensure, gitignore_missing, vault_status,
 };

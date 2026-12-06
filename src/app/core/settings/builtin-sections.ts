@@ -31,7 +31,7 @@ import type { GitTokenSetting, LocationsSetting, ShortcutSetting } from "./setti
 import type { SettingsService } from "./settings.service";
 import { ZOOM_MAX, ZOOM_MIN } from "./settings.service";
 import { TERMINAL_PRESETS, sanitizeMainAgent } from "../terminal/terminal-presets";
-import { sanitizePropertiesDisplay, sanitizeViewMode } from "./settings-core";
+import { sanitizeGitSizeLimit, sanitizePropertiesDisplay, sanitizeViewMode } from "./settings-core";
 
 /** What the built-in settings read besides the settings themselves. */
 export interface SectionSources {
@@ -61,6 +61,8 @@ export interface SectionSources {
     description: string | null;
     missing: boolean;
   }[];
+  /** `inbox.convert` of the open vault (#949): `get` is null without a vault, so the switch is not shown. */
+  inboxConvert?: { get: () => boolean | null; set: (on: boolean) => Promise<void> };
   /** The skills of the vault (#445); without them, or while the vault has no `skills-lock.json`, no button is shown. */
   skills?: { available: () => boolean; update: () => void };
   /** The own location variables of this device (#495); without it the Locations section is absent. */
@@ -404,13 +406,28 @@ export function builtinSettings(
             "← → ↑ ↓",
           ),
           fixedKey(
+            "key-links-select-more",
+            $localize`:@@settings.shortcuts.links.selectMore:Add or remove a card or row, select a range`,
+            "Ctrl/Cmd+click, Shift+click, Shift+arrows",
+          ),
+          fixedKey(
+            "key-links-select-all",
+            $localize`:@@settings.shortcuts.links.selectAll:Select all shown links`,
+            "Ctrl/Cmd+A",
+          ),
+          fixedKey(
+            "key-links-select-one",
+            $localize`:@@settings.shortcuts.links.selectOne:Go back to one selected link`,
+            "Escape",
+          ),
+          fixedKey(
             "key-links-open",
             $localize`:@@settings.shortcuts.links.open:Open the selected link`,
             "Enter",
           ),
           fixedKey(
             "key-links-delete",
-            $localize`:@@settings.shortcuts.links.delete:Delete the selected link`,
+            $localize`:@@settings.shortcuts.links.delete:Delete the selected links`,
             "Delete",
           ),
           fixedKey(
@@ -418,6 +435,42 @@ export function builtinSettings(
             $localize`:@@settings.shortcuts.links.rename:Edit the title of the selected link`,
             "F2",
           ),
+          fixedKey(
+            "key-links-read",
+            $localize`:@@settings.shortcuts.links.read:Mark the selected link read or unread`,
+            "R",
+          ),
+          fixedKey(
+            "key-links-pin",
+            $localize`:@@settings.shortcuts.links.pin:Pin or unpin the selected link`,
+            "P",
+          ),
+          fixedKey(
+            "key-links-move",
+            $localize`:@@settings.shortcuts.links.move:Move the selected link to a collection`,
+            "M",
+          ),
+          fixedKey(
+            "key-links-edit",
+            $localize`:@@settings.shortcuts.links.edit:Edit the selected link`,
+            "E",
+          ),
+          fixedKey(
+            "key-links-copy",
+            $localize`:@@settings.shortcuts.links.copy:Copy the URL of the selected link`,
+            "C",
+          ),
+          fixedKey(
+            "key-links-original",
+            $localize`:@@settings.shortcuts.links.original:Open the original page of the selected link`,
+            "O",
+          ),
+          fixedKey(
+            "key-links-search",
+            $localize`:@@settings.shortcuts.links.search:Go to Search for Links`,
+            "/",
+          ),
+          fixedKey("key-links-new", $localize`:@@settings.shortcuts.links.new:Open New link`, "N"),
         ],
       },
     ],
@@ -610,6 +663,22 @@ export function builtinSettings(
 
   const vault = page("vault", "vault", $localize`:@@settings.groups.vault:Vault`, 20, () => {
     const roles = src.roles?.() ?? [];
+    const inbox = src.inboxConvert;
+    const convert: HxSettingItem[] =
+      inbox && inbox.get() !== null
+        ? [
+            {
+              kind: "toggle",
+              id: "inbox-convert",
+              label: $localize`:@@settings.vault.inboxConvert.label:Shrink photos and scans in the inbox`,
+              description: $localize`:@@settings.vault.inboxConvert.description:A photo or a scanned PDF pasted or dropped into the folder with the role inbox is written as a small JPEG (a scan as one per page), so the Git sync commits only the small file. A dropped file is a copy: its original outside the vault stays as it is. Stored as \`inbox.convert\` in \`.nixe/config.json\`.`,
+              keywords: ["nixe", "inbox", "photo", "scan", "jpeg", "convert", "shrink"],
+              get: () => inbox.get() ?? true,
+              // The error is logged by the invoke; the switch stays where the file is.
+              set: (on) => void inbox.set(on).catch(() => undefined),
+            },
+          ]
+        : [];
     const update: HxSettingItem[] = src.skills?.available()
       ? [
           {
@@ -634,6 +703,7 @@ export function builtinSettings(
           keywords: ["nixe", "folder", "role", "inbox", "journal"],
           value: () => $localize`:@@settings.vault.roles.none:No folder roles`,
         },
+        ...convert,
         ...update,
       ];
     }
@@ -657,6 +727,7 @@ export function builtinSettings(
             : r.path,
         source: () => ".nixe/config.json",
       })),
+      ...convert,
       ...update,
     ];
   });
@@ -817,6 +888,16 @@ export function builtinSettings(
             disabled: () => !s.autoSync(),
             get: () => s.autoSyncMinutes(),
             set: finite((v) => s.autoSyncMinutes.set(clampMinutes(v))),
+          },
+          {
+            kind: "number",
+            id: "git-size-limit-mb",
+            label: $localize`:@@settings.sync.sizeLimit.label:Warn when the repository exceeds (MB)`,
+            description: $localize`:@@settings.sync.sizeLimit.description:The Git view shows a hint with the largest attachments when the .git directory passes this size.`,
+            keywords: ["git", "size", "large", "attachments", "repository"],
+            min: 1,
+            get: () => s.gitSizeLimitMb(),
+            set: finite((v) => s.gitSizeLimitMb.set(sanitizeGitSizeLimit(v))),
           },
           toggle(
             "auto-sync-focus",

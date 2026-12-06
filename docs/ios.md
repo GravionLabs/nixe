@@ -28,6 +28,22 @@ Spike (#58): Nixe on an iPhone. The viewer shows the bundled `fixtures/ios.md` (
 
 Behind `#[cfg(desktop)]` in `src-tauri/src/lib.rs`: `tauri-plugin-single-instance`, native menu (`menu.rs`), stdin capture. `cli_install` stays `macos` only. The frontend menu/drag-drop listeners are desktop integrations. On iOS they threw and blocked the bundled document from opening, so `initDesktopIntegration` in `core/shell/app-events.service.ts` wraps them in a try/catch and opens the pending file regardless (verified on a device).
 
+## Share extension
+
+The target `ShareExtension` (`src-tauri/gen/apple/ShareExtension/`, in `project.yml` and the
+committed `nixe.xcodeproj`) is embedded in the app and adds "Nixe" to the share sheet for one web
+URL. App and extension share the app group `group.dev.nixe.app` (`nixe_iOS.entitlements`,
+`ShareExtension.entitlements`); the owner registered it. Xcode's automatic signing with
+`APPLE_DEVELOPMENT_TEAM` creates the App ID `dev.nixe.app.share` and the development profiles of
+both targets; the team id stays out of the repository. Keep `CFBundleVersion` and
+`CFBundleShortVersionString` of `ShareExtension/Info.plist` equal to those of the app. What the
+extension writes and how the app reads it: `docs/links.md`, "Share from iOS". A test
+(`links::share`, `the_xcode_project_agrees_with_the_core`) keeps the app group, the folder and the
+version of the Swift code, `main.mm` and the entitlements equal to the core.
+
+The link note code (`links::note`, `KnownUrls`, `links::share`) builds for iOS; fetching and
+archiving a page (`links::clip_with`, the archive queue) stay desktop only.
+
 ## Checks
 
 - `cd src-tauri && cargo test` and `pnpm test` (desktop)

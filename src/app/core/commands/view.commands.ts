@@ -59,6 +59,22 @@ export function viewCommands(): Command[] {
       },
     },
     {
+      id: "new-note-in-base",
+      group: "View",
+      title: $localize`:@@command.newNoteInBase:New note in this base`,
+      when: () => tabs.activeTab().view() === "base",
+      run: () => tabs.activeTab().injector.get(BaseSourceService).requestNewNote(),
+    },
+    {
+      id: "toggle-base-filters",
+      group: "View",
+      title: $localize`:@@command.toggleBaseFilters:Toggle filters of the base`,
+      when: () =>
+        tabs.activeTab().view() === "base" &&
+        !tabs.activeTab().injector.get(BaseSourceService).editing(),
+      run: () => tabs.activeTab().injector.get(BaseSourceService).requestFilterToggle(),
+    },
+    {
       id: "edit-base",
       group: "View",
       title: $localize`:@@command.editBase:Edit base`,
@@ -134,7 +150,6 @@ export function viewCommands(): Command[] {
       id: "toggle-properties",
       group: "View",
       title: $localize`:@@command.toggleProperties:Toggle properties`,
-      shortcut: "Mod+Alt+P",
       when: noteOpen,
       run: () => settings.toggleProperties(),
     },

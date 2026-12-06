@@ -67,8 +67,11 @@ export function createNixeDemo(): NixeDemo {
   const highlights = new DemoHighlights(Date.parse(TIME));
   // The folder roles of `.nixe/config.json`, in memory (#446).
   const roles = new Map<string, { path: string; description: string | null }>();
+  // `inbox.convert` of `.nixe/config.json`, in memory (#949).
+  let inboxConvert = true;
   const layout = () => ({
     language: null,
+    inboxConvert,
     folders: Object.fromEntries(
       [...roles].map(([role, e]) => [role, { ...e, missing: !vault.exists(`${VAULT}/${e.path}`) }]),
     ),
@@ -151,6 +154,10 @@ export function createNixeDemo(): NixeDemo {
       roles.set(role, { path, description: strOrNull(a, "description") });
       return layout();
     },
+    set_inbox_convert: (a) => {
+      inboxConvert = a?.["on"] === true;
+      return layout();
+    },
     remove_folder_role: (a) => {
       for (const [role, e] of roles) if (e.path === str(a, "path")) roles.delete(role);
       return layout();
@@ -210,6 +217,10 @@ export function createNixeDemo(): NixeDemo {
     backlinks: (a) => vault.backlinks(str(a, "path")),
     notes_by_property: (a) => vault.notesByProperty(str(a, "key"), strOrNull(a, "value")),
     tags: () => vault.tags(),
+    properties: (a) =>
+      strOrNull(a, "property") === null
+        ? vault.properties(strOrNull(a, "folder"))
+        : vault.propertyValues(str(a, "property"), strOrNull(a, "folder")),
     base_views: (a) => vault.baseViews(str(a, "source")),
     base_query: (a) =>
       vault.baseQuery(
@@ -261,10 +272,17 @@ export function createNixeDemo(): NixeDemo {
     capture_apply: () => null,
     capture_link_title: () => null,
     check_dead_links: () => [],
-    vault_health: () => ({ brokenLinks: [], orphans: [], duplicates: [], unusedAttachments: [] }),
+    vault_health: () => ({
+      brokenLinks: [],
+      orphans: [],
+      duplicates: [],
+      unusedAttachments: [],
+      largeAttachments: [],
+    }),
 
     // Git: a seeded history (`git.ts`), the open changes and a branch to review.
     git_vault_status: () => git.status(),
+    git_repo_size: () => ({ gitBytes: 1024, largest: [] }),
     git_gitignore_missing: () => [],
     git_gitignore_add: () => [],
     git_gitignore_dismiss: () => null,

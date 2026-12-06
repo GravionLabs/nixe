@@ -31,12 +31,28 @@
         <hx-select
           class="collection"
           ariaLabel="Collection"
-          [options]="folders()"
+          optionLabel="label"
+          optionValue="value"
+          [options]="options()"
           [disabled]="busy()"
-          [value]="folder()"
-          (valueChange)="folder.set($any($event))"
+          [value]="choice.folder()"
+          (valueChange)="choice.choose($any($event))"
         />
       </hx-field>
+      @if (choice.creating()) {
+        <hx-field label="Name of the new collection" [hint]="'In ' + choice.parent()">
+          <input
+            hx-input
+            type="text"
+            class="new-collection"
+            autocomplete="off"
+            spellcheck="false"
+            [disabled]="busy()"
+            [value]="choice.name()"
+            (input)="choice.name.set($any($event.target).value)"
+          />
+        </hx-field>
+      }
       @if (tagInput.tags().length) {
         <ul class="tags" aria-label="Tags of the link">
           @for (tag of tagInput.tags(); track tag) {

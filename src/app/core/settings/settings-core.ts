@@ -31,6 +31,16 @@ import { sanitizeTreeSort } from "../workspace/tree-model";
 import type { VaultStates } from "../workspace/recent-vaults";
 import { sanitizeRecent, sanitizeStates } from "../workspace/recent-vaults";
 
+/** Size of `.git` in MB above which the Git view warns (#760). */
+export const DEFAULT_GIT_SIZE_LIMIT_MB = 500;
+
+/** A whole number of MB, at least 1; anything else gives the default. */
+export function sanitizeGitSizeLimit(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 1)
+    return DEFAULT_GIT_SIZE_LIMIT_MB;
+  return Math.round(value);
+}
+
 export type ThemeMode = "system" | "light" | "dark";
 
 export type PropertiesDisplay = "visible" | "folded" | "hidden";
@@ -92,6 +102,8 @@ export interface StoredSettings {
   epubTocWidth: number;
   /** Width of the navigation column of the Links view, in px; kept per vault. */
   linksNavWidth: number;
+  /** The status the Links page filters by; an unknown value reads as `unread`. */
+  linksStatus: "unread" | "read" | "all";
   /** The table of contents of a book is shown; kept per vault. */
   epubTocVisible: boolean;
   linkPreview: LinkPreviewMode;
@@ -110,6 +122,8 @@ export interface StoredSettings {
   gitEnterpriseHost: string;
   autoSync: boolean;
   autoSyncMinutes: number;
+  /** The Git view warns when the `.git` directory of the vault passes this size, in MB (#760). */
+  gitSizeLimitMb: number;
   autoSyncOnFocus: boolean;
   autoSyncOnQuit: boolean;
   /** Branches with this prefix that are ahead of the working branch wait for review (#108); empty turns it off. */
@@ -201,6 +215,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   panelWidth: DEFAULT_PANEL_WIDTH,
   epubTocWidth: DEFAULT_TOC_WIDTH,
   linksNavWidth: DEFAULT_TOC_WIDTH,
+  linksStatus: "unread",
   epubTocVisible: true,
   linkPreview: "modifier",
   lastFolder: null,
@@ -217,6 +232,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   gitEnterpriseHost: "",
   autoSync: false,
   autoSyncMinutes: 10,
+  gitSizeLimitMb: DEFAULT_GIT_SIZE_LIMIT_MB,
   autoSyncOnFocus: false,
   autoSyncOnQuit: false,
   reviewBranchPrefix: "claude/",
@@ -296,6 +312,8 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
     panelWidth: sanitizePanelWidth(o["panelWidth"]),
     epubTocWidth: sanitizeTocWidth(o["epubTocWidth"]),
     linksNavWidth: sanitizeTocWidth(o["linksNavWidth"]),
+    linksStatus:
+      o["linksStatus"] === "read" || o["linksStatus"] === "all" ? o["linksStatus"] : "unread",
     epubTocVisible: o["epubTocVisible"] !== false,
     linkPreview: sanitizeMode(o["linkPreview"]),
     lastFolder: typeof o["lastFolder"] === "string" ? o["lastFolder"] : null,
@@ -314,6 +332,7 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
     gitEnterpriseHost: text(o["gitEnterpriseHost"], d.gitEnterpriseHost),
     autoSync: o["autoSync"] === true,
     autoSyncMinutes: clampMinutes(Number(o["autoSyncMinutes"] ?? d.autoSyncMinutes)),
+    gitSizeLimitMb: sanitizeGitSizeLimit(o["gitSizeLimitMb"]),
     autoSyncOnFocus: o["autoSyncOnFocus"] === true,
     autoSyncOnQuit: o["autoSyncOnQuit"] === true,
     reviewBranchPrefix: text(o["reviewBranchPrefix"], d.reviewBranchPrefix),

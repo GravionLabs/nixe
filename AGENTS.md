@@ -6,7 +6,7 @@ Nixe is a Tauri 2 desktop app: an Angular frontend (`src/`) and a Rust core (`sr
 
 - Node version: `.nvmrc`. Package manager: pnpm (`pnpm install --frozen-lockfile`).
 - Rust: 1.100.1, pinned in `rust-toolchain.toml` (CI and the release workflow read it); the crate is `src-tauri/Cargo.toml`.
-- Dependencies: a release younger than 7 days is not installed (`minimumReleaseAge` in `pnpm-workspace.yaml`). Renovate (`.github/renovate.json5`, run weekly by `.github/workflows/renovate.yml`) opens the update pull requests against the default branch with the same 7 days from the preset `github>GravionLabs/ci`.
+- Dependencies: a release younger than 7 days is not installed (`minimumReleaseAge` in `pnpm-workspace.yaml`). Renovate (`.github/renovate.json5`, run weekly by `.github/workflows/renovate.yml`) opens the update pull requests against `release/next` with the same 7 days from the preset `github>GravionLabs/ci`; the preset `github>GravionLabs/ci:release-next` puts every non-major update and security fix into one pull request (majors on their own), so the config sets no `groupName` of its own.
 - Workflows reference actions of other owners by the commit SHA of a release with the version as comment (`owner/action@<sha> # v1.2.3`); Renovate raises the pins. Reusable workflows and actions of GravionLabs/ci follow the moving major tag (`GravionLabs/ci/...@v1`; policy in `.github/zizmor.yml`).
 
 ## Checks

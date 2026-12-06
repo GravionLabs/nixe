@@ -56,7 +56,7 @@ svg {
   display: flex;
   align-items: center;
   gap: var(--h-space-1);
-  height: 26px;
+  height: var(--nixe-row-height, 26px);
   padding-right: var(--h-space-2);
   cursor: pointer;
   white-space: nowrap;

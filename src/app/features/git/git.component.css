@@ -93,6 +93,21 @@ form {
   color: var(--h-text-muted-color);
 }
 
+.size-hint {
+  margin: var(--h-space-1) var(--h-space-3);
+  color: var(--h-text-muted-color);
+}
+
+.size-hint p {
+  margin: 0 0 var(--h-space-1);
+}
+
+.size-hint ul {
+  margin: 0;
+  padding-left: var(--h-space-4);
+  overflow-wrap: anywhere;
+}
+
 .ignore-hint p {
   margin: 0 0 var(--h-space-1);
 }

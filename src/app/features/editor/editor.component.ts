@@ -36,11 +36,12 @@ import { LinkPreviewService } from "../../core/preview/link-preview.service";
 import { targetOf } from "../../core/preview/preview-core";
 import { OutlineService } from "../../core/outline/outline.service";
 import { EditorService } from "../../core/editor/editor.service";
+import type { Attached } from "../../core/file/backend";
 import { backend } from "../../core/file/backend";
 import type { EditorLink } from "../../core/editor/editor-core";
 import { classifyHref, resolveLocalLink } from "../../core/markdown/link-resolver";
 import { DocumentService } from "../../core/file/document.service";
-import { embedFor, pastedImageName } from "../../core/editor/attachment-core";
+import { collectAttached, embedFor, pastedImageName } from "../../core/editor/attachment-core";
 import { headingLineOf } from "../../core/markdown/embed";
 import { MarkdownService } from "../../core/markdown/markdown.service";
 import { MermaidRenderer } from "../../core/markdown/mermaid-renderer";
@@ -587,7 +588,7 @@ export class EditorComponent implements OnDestroy {
   private async attachFiles(files: File[]): Promise<void> {
     const note = this.session?.path;
     if (!note) return;
-    const saved: string[] = [];
+    const saved: Attached[] = [];
     for (const file of files) {
       const name =
         file.type.startsWith("image/") && (!file.name || /^image\.\w+$/iu.test(file.name))
@@ -596,15 +597,22 @@ export class EditorComponent implements OnDestroy {
       const bytes = Array.from(new Uint8Array(await file.arrayBuffer()));
       saved.push(await backend.saveAttachment(note, name, bytes));
     }
-    await this.insertEmbeds(saved);
+    await this.insertAttached(saved);
   }
 
   private async attachPaths(paths: string[]): Promise<void> {
     const note = this.session?.path;
     if (!note) return;
-    const saved: string[] = [];
+    const saved: Attached[] = [];
     for (const source of paths) saved.push(await backend.importAttachment(note, source));
-    await this.insertEmbeds(saved);
+    await this.insertAttached(saved);
+  }
+
+  /** Embeds every written file; a failed conversion in the inbox is shown, its original is embedded (#949). */
+  private async insertAttached(results: readonly Attached[]): Promise<void> {
+    const { paths, warnings } = collectAttached(results);
+    for (const warning of warnings) this.failed.emit(warning);
+    await this.insertEmbeds(paths);
   }
 
   private async insertEmbeds(relativePaths: string[]): Promise<void> {

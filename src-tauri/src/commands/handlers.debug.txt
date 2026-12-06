@@ -21,6 +21,9 @@ desktop links::manage::link_target
 desktop links::manage::move_link_archive
 desktop links::manage::trash_link_archive
 desktop links::manage::restore_link_archive
+desktop links::batch::move_links_batch
+desktop links::batch::trash_links_batch
+desktop links::batch::restore_links_batch
 desktop links::render::clip_link
 desktop print_export_pdf
 desktop scripts::script_run
@@ -45,8 +48,11 @@ finish_export
 git_changes_between
 git_deleted_notes
 git_discard_note
+git_checkpoint
+git_commit_operation
 git_gitignore_add
 git_gitignore_dismiss
+git_repo_size
 git_gitignore_missing
 git_note_history
 git_note_version
@@ -95,6 +101,7 @@ index::commands::related_notes
 index::commands::search_notes
 index::commands::search_workspace
 index::commands::tags
+index::commands::properties
 index::commands::unlinked_mentions
 index::commands::vault_health
 index::commands::workspace_index
@@ -152,6 +159,7 @@ report_export_note
 resolve_conflict
 save_attachment
 set_folder_role
+set_inbox_convert
 set_menu_shortcuts
 take_pending_export
 take_pending_file

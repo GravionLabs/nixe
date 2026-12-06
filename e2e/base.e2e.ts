@@ -72,6 +72,41 @@ test("the YAML of a base is edited in its tab and saved", async ({ page }) => {
   await expect(page.getByRole("table", { name: "Library.base" })).toBeVisible();
 });
 
+// Adding a column (#1015): the + of the table header lists the properties and writes `order`.
+test("a column is added with the + of the table header", async ({ page }) => {
+  const yaml = "views:\n  - type: table\n    name: All # main\n";
+  await ready(page, {
+    fake: true,
+    script: {
+      ...FAKE_VAULT,
+      list_dir: [entry("Home.md", FAKE_NOTE), entry("Library.base", "/fake/Notes/Library.base")],
+      read_text_file: yaml,
+      properties: [{ name: "status", count: 3, type: "text" }],
+    },
+  });
+  await page.getByRole("treeitem", { name: "Library.base" }).click();
+  const table = page.getByRole("table", { name: "Library.base" });
+  await expect(table).toBeVisible();
+
+  await takeCalls(page);
+  const plus = table.getByRole("button", { name: "Add column" });
+  await plus.focus();
+  await page.keyboard.press("Enter");
+  const filter = page.getByRole("textbox", { name: "Filter" });
+  await expect(filter).toBeFocused();
+  await filter.fill("stat");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(async () => (await takeCalls(page, "replace_text_file")).at(-1)?.args)
+    .toMatchObject({
+      path: "/fake/Notes/Library.base",
+      expected: yaml,
+      content: `${yaml}    order: [file.name, status]\n`,
+    });
+});
+
 // Renaming a base where it is shown (#969): a double click on the name edits it, Enter renames.
 test("a base is renamed in its tab", async ({ page }) => {
   await ready(page, {
@@ -240,7 +275,10 @@ test("the live preview shows a base block and an embed as interactive widgets", 
   await expect
     .poll(async () => (await takeCalls(page, "base_query")).at(-1)?.args)
     .toMatchObject({ source: base, view: 1 });
-  await embed.getByRole("columnheader", { name: "Title" }).getByRole("button").click();
+  await embed
+    .getByRole("columnheader", { name: "Title" })
+    .locator("button.hx-data-table-sort")
+    .click();
   await expect
     .poll(async () => (await takeCalls(page, "base_query")).at(-1)?.args)
     .toMatchObject({ view: 1, sort: { property: "title", direction: "ASC" } });
@@ -297,7 +335,7 @@ test("the Bases view lists the bases and opens one", async ({ page }) => {
       list_vault_files: ["Home.md", "Library.base", "Projects/Active.base"],
     },
   });
-  await page.getByRole("button", { name: "Bases", exact: true }).click();
+  await page.getByRole("button", { name: /^Bases/ }).click();
   const list = page.getByRole("list", { name: "Bases" });
   const items = list.getByRole("listitem");
   await expect(items).toHaveCount(2);
@@ -320,7 +358,7 @@ test("the Bases view opens a base in the YAML mode from its Edit base action", a
       read_text_file: "views:\n  - type: table\n    name: All\n",
     },
   });
-  await page.getByRole("button", { name: "Bases", exact: true }).click();
+  await page.getByRole("button", { name: /^Bases/ }).click();
   const list = page.getByRole("list", { name: "Bases" });
   await list.getByRole("listitem").hover();
   await list.getByRole("button", { name: "Edit base" }).click();
@@ -341,7 +379,7 @@ test("the Bases view of a vault without bases creates a new one", async ({ page 
       create_file: null,
     },
   });
-  await page.getByRole("button", { name: "Bases", exact: true }).click();
+  await page.getByRole("button", { name: /^Bases/ }).click();
   await expect(page.getByText("No bases in this vault yet.")).toBeVisible();
 
   await takeCalls(page);

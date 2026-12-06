@@ -93,6 +93,8 @@ runs the commands that declare `keys`, and the palette (⌘/Ctrl+P, the `>` mode
 `when` holds, ranked by fuzzy match on the title, with their shortcuts; the ones run last come first. Plugins will register
 into the same registry.
 
+Default shortcuts of the daily views (`shortcut` and `keys`, handled by the webview, no item of the native menu): New link `Mod+Alt+N`, Show links `Mod+Alt+L`, Show bases `Mod+Alt+B`, Show bookmarks `Mod+Alt+M`; New base has none. No default key is used by two commands (a test over all registered commands fails otherwise): Print keeps `Mod+Alt+P`, Toggle reading view `Mod+Alt+E`, Filter file tree `Mod+Alt+F`; Toggle properties has none, and Settings → Shortcuts can give it one. The palette, the tooltips of the activity bar and Settings → Shortcuts show them. With `Mod+Alt` an AltGr letter (AltGr+M on a German keyboard) runs the command and types nothing.
+
 Every command can get a shortcut of the user's choice (Settings → Shortcuts). `ShortcutService`
 (`core/commands/shortcut.service.ts`) records a key press (`bindingFromEvent` in `shortcuts-core.ts`
 normalizes it: `Mod` is ⌘ on macOS and Ctrl elsewhere, ⌥ letters are read from the physical key),
@@ -126,9 +128,13 @@ While a note is edited, the status bar shows its words and characters, or those 
 
 With a vault and an open note the status bar shows `n backlinks` (`BacklinksService.backlinks`); a click opens the Links tab of the right panel. The bar reads the lists itself (the panel only while it is mounted) and again whenever the index changes.
 
+## Phone layout
+
+On iOS and in a window narrower than 600 px (`MOBILE_BREAKPOINT`, `isMobileLayout` in `core/shell/mobile-layout.ts`) `app.component` drops the desktop toolbar. The top shows only the note title; `features/mobile-bar` is a bar at the bottom of the window with menu, back, forward, zoom out, zoom level (a tap resets it) and zoom in. The hamburger button opens a drawer (#152, `features/mobile-drawer`, helix `hx-drawer`) that slides in from the left over the note: the entry to the search (the drawer then shows `app-search`), open file, open folder, LaTeX, theme, the file tree and the backlinks of the open note. The activity bar, the sidebar and the right panel are not rendered in this layout, so the note uses the full width. The drawer closes when a note opens (`DocumentService.path` changes), on a tap on the mask and on a swipe to the left; a swipe to the right from the left edge opens it (`swipeAction` in `core/shell/mobile-drawer.service.ts`). The quick switcher is at most as wide as the window and its list shrinks with the dynamic viewport, so it stays usable with the on-screen keyboard. Safe areas are padded in the drawer; on a phone `app.component` gets the host class `mobile`, which pads the note and its title by `env(safe-area-inset-left/right)` so that in landscape they keep clear of the sensor housing and the rounded corners. The bar sits above the home indicator (`env(safe-area-inset-bottom)`) and, as a row of the window, keeps the note from ending under it. The desktop layout is unchanged.
+
 ## Start page
 
-`StartComponent` (`features/start`) is the page of the empty tab, in the shell while there is only one empty tab and in the pane of every other empty tab. Without a vault it shows Open folder, Clone vault, Open file and the recent vaults; in a vault it shows the daily note, New note and Quick switcher, each with its current shortcut (`ShortcutService.display`), and the recently opened notes. The actions run commands of the `CommandRegistry`; the palette lists the other shortcuts.
+`StartComponent` (`features/start`) is the page of the empty tab, in the shell while there is only one empty tab and in the pane of every other empty tab. Without a vault it shows Open folder, Clone vault, Open file and the recent vaults; in a vault it shows the daily note, New note, Quick switcher and New link (`new-link`, the dialog opens with a URL from the clipboard), each with its current shortcut (`ShortcutService.display`), and the recently opened notes. The actions run commands of the `CommandRegistry`; the palette lists the other shortcuts.
 
 The conflict bar (`ConflictBarComponent`, #242) above a note with a sync conflict offers *Merge* next to *Keep this one* and *Keep the other*. *Merge* (`ConflictMergeComponent`, an `hx-dialog`) shows both versions as shared lines and hunks marked like the review's hunk view; each hunk is taken from this note, the other one or both, and the result can be edited. *Save* writes the original, moves the copy to `.trash/` (which clears the conflict mark) and opens the original; *Cancel* changes nothing. No new command: it uses `write_text_file` and `resolve_conflict`.
 

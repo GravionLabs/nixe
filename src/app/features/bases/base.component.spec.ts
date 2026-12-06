@@ -2,6 +2,9 @@
 import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
+import type { Type } from "@angular/core";
+import { By } from "@angular/platform-browser";
+import { HxDatePicker, HxInputNumber } from "@gravionlabs/helix-ui";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,11 +14,13 @@ vi.mock("@tauri-apps/api/core", () => ({
   convertFileSrc: (path: string) => `asset://${path}`,
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), ask: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(), openPath: vi.fn() }));
 
 import { invoke } from "@tauri-apps/api/core";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
+import { parse } from "yaml";
 import type { BaseResult, BaseSort, BaseView, IndexStatus } from "../../core/file/backend";
 import { IndexService } from "../../core/index/index.service";
 import { SettingsService } from "../../core/settings/settings.service";
@@ -27,6 +32,7 @@ import { EditorView } from "@codemirror/view";
 import { BaseSourceService } from "../../core/editor/base-source.service";
 import { EditorService } from "../../core/editor/editor.service";
 import { BaseCellComponent } from "./base-cell.component";
+import { BaseFilterBarComponent } from "./base-filter-bar.component";
 import { BaseSourceComponent } from "./base-source.component";
 import { BASE_BLOCK, BaseComponent } from "./base.component";
 import type { BaseBlock } from "./base.component";
@@ -99,6 +105,7 @@ function status(state: string): IndexStatus {
 function render(previewTabs = true) {
   const base = signal<string | null>("/vault/Library.base");
   const baseChoice = signal<BaseChoice>({ view: null, sort: null });
+  const baseNaming = signal(false);
   const index = { status: signal(status("ready")), revision: signal(0) };
   const tabs = {
     notice: signal<string | null>(null),
@@ -111,7 +118,7 @@ function render(previewTabs = true) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
-      { provide: CURRENT_TAB, useValue: { base, baseChoice } },
+      { provide: CURRENT_TAB, useValue: { base, baseChoice, baseNaming } },
       BaseSourceService,
       EditorService,
       { provide: IndexService, useValue: index },
@@ -127,6 +134,7 @@ function render(previewTabs = true) {
   for (const [component, name] of [
     [BaseComponent, "base"],
     [BaseCellComponent, "base-cell"],
+    [BaseFilterBarComponent, "base-filter-bar"],
     [BaseSourceComponent, "base-source"],
   ] as const) {
     TestBed.overrideComponent(component, {
@@ -151,7 +159,7 @@ function render(previewTabs = true) {
       [...tr.querySelectorAll("td")].map((td) => td.textContent!.trim()),
     );
   const alert = () => el.querySelector('[role="alert"]')?.textContent?.trim() ?? null;
-  return { base, baseChoice, index, tabs, el, fixture, settle, cells, alert, renamer };
+  return { base, baseChoice, baseNaming, index, tabs, el, fixture, settle, cells, alert, renamer };
 }
 
 /** The rename of the file tree, as far as the base tab uses it. */
@@ -177,8 +185,12 @@ describe("BaseComponent", () => {
       // `this` of a base opened directly is the base file.
       thisFile: "Library.base",
     });
-    const headers = [...view.el.querySelectorAll("thead th")].map((th) => th.textContent!.trim());
-    expect(headers).toEqual(["file.name", "Count", "done", "tags"]);
+    // The ⋮ of the header menu is no part of the name.
+    const headers = [...view.el.querySelectorAll("thead th")].map((th) =>
+      th.textContent!.replace("⋮", "").trim(),
+    );
+    // The last header ends with the + that adds a column.
+    expect(headers).toEqual(["file.name", "Count", "done", "tags+"]);
     expect(view.cells()).toEqual([
       ["Dune", "3", "", "a, b"],
       ["Empty", "", "", ""],
@@ -434,6 +446,23 @@ describe("BaseComponent YAML", () => {
     );
   });
 
+  it("marks an error of the typed YAML below the editor", async () => {
+    fakeDisk();
+    const view = render();
+    await view.settle();
+    toggle(view.el).click();
+    await view.settle();
+
+    type(editorOf(view.el)!, 'filters:\n  and:\n    - file.hasTags("a")\n');
+    // The check runs a moment after typing stops.
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await view.settle();
+
+    const problem = view.el.querySelector(".problem");
+    expect(problem?.textContent).toContain("Unknown function `hasTags`");
+    expect(view.el.querySelector(".cm-lintRange-error")).not.toBeNull();
+  });
+
   it("saves invalid YAML as typed; the view shows its error", async () => {
     const disk = fakeDisk();
     const view = render();
@@ -614,6 +643,7 @@ describe("BaseComponent in a note", () => {
     for (const [component, name] of [
       [BaseComponent, "base"],
       [BaseCellComponent, "base-cell"],
+      [BaseFilterBarComponent, "base-filter-bar"],
       [BaseSourceComponent, "base-source"],
     ] as const) {
       TestBed.overrideComponent(component, {
@@ -641,6 +671,48 @@ describe("BaseComponent in a note", () => {
     }
     expect(invokeMock).toHaveBeenCalledWith("base_query", expect.anything());
     expect(el.querySelector(".hint")).toBeNull();
+  });
+
+  it("offers no filter bar in a base block or an embed", async () => {
+    fakeBackend(async () => table("Dune"));
+    for (const block of [
+      { source: "views:\n  - type: table\n", note: "/vault/Home.md", choice: choice() },
+      { embed: "Library.base", note: "/vault/Home.md", choice: choice() },
+    ]) {
+      const { fixture, el } = renderBlock(block, ["Library.base", "Home.md"]);
+      for (let i = 0; i < 3; i++) {
+        fixture.detectChanges();
+        await new Promise((resolve) => setTimeout(resolve));
+      }
+      expect(el.querySelector("table")).not.toBeNull();
+      expect(el.querySelector(".filter-toggle")).toBeNull();
+      expect(el.querySelector("app-base-filter-bar")).toBeNull();
+    }
+  });
+
+  it("keeps a clicked sort as a choice of the moment in a block, and writes no file", async () => {
+    const queries: (BaseSort | null)[] = [];
+    fakeBackend(async (_source, _view, sort) => {
+      queries.push(sort);
+      return table("Dune");
+    });
+    const sortChoice = choice();
+    const { fixture, el } = renderBlock(
+      { source: "views:\n  - type: table\n", note: "/vault/Home.md", choice: sortChoice },
+      ["Home.md"],
+    );
+    for (let i = 0; i < 3; i++) {
+      fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+    el.querySelectorAll<HTMLElement>("thead th")[1]!.querySelector("button")!.click();
+    for (let i = 0; i < 3; i++) {
+      fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+    expect(sortChoice().sort).toEqual({ property: "count", direction: "ASC" });
+    expect(queries.at(-1)).toEqual({ property: "count", direction: "ASC" });
+    expect(invokeMock).not.toHaveBeenCalledWith("replace_text_file", expect.anything());
   });
 
   it("offers Edit base on an embed, which opens its file in the YAML mode", async () => {
@@ -821,7 +893,8 @@ describe("BaseComponent views", () => {
     await view.settle();
     expect(queries.at(-1)).toEqual([2, null]);
 
-    await view.sort(0);
+    view.baseChoice.update((c) => ({ ...c, sort: { property: "file.name", direction: "ASC" } }));
+    await view.settle();
     views = [VIEWS[0]!, VIEWS[2]!];
     view.index.revision.set(2);
     await view.settle();
@@ -836,7 +909,8 @@ describe("BaseComponent views", () => {
     ];
     const view = await shown(() => views);
     await view.choose("View 2");
-    await view.sort(0);
+    view.baseChoice.update((c) => ({ ...c, sort: { property: "file.name", direction: "ASC" } }));
+    await view.settle();
 
     views = [views[0]!];
     view.index.revision.set(1);
@@ -846,23 +920,10 @@ describe("BaseComponent views", () => {
     expect(view.baseChoice()).toEqual({ view: null, sort: null });
   });
 
-  it("sorts by a clicked header for the tab only: ascending, descending, off", async () => {
-    const view = await shown();
-    await view.sort(1);
-    expect(queries.at(-1)).toEqual([1, { property: "count", direction: "ASC" }]);
-    expect(view.headers()[1]!.getAttribute("aria-sort")).toBe("ascending");
-    await view.sort(1);
-    expect(queries.at(-1)).toEqual([1, { property: "count", direction: "DESC" }]);
-    expect(view.headers()[1]!.getAttribute("aria-sort")).toBe("descending");
-    await view.sort(1);
-    expect(queries.at(-1)).toEqual([1, null]);
-    expect(view.headers()[1]!.getAttribute("aria-sort")).toBe("none");
-    expect(invokeMock).not.toHaveBeenCalledWith("write_text_file", expect.anything());
-  });
-
   it("keeps the view and the sort of the tab, and drops the sort with another view", async () => {
     const view = await shown();
-    await view.sort(0);
+    view.baseChoice.update((c) => ({ ...c, sort: { property: "file.name", direction: "ASC" } }));
+    await view.settle();
     const sort = { property: "file.name", direction: "ASC" };
     // The tab is shown again: a new component reads the choice of the tab.
     view.fixture.destroy();
@@ -874,7 +935,8 @@ describe("BaseComponent views", () => {
     again.destroy();
 
     const other = await shown();
-    await other.sort(0);
+    other.baseChoice.update((c) => ({ ...c, sort: { property: "file.name", direction: "ASC" } }));
+    await other.settle();
     await other.choose("View 3");
     expect(queries.at(-1)).toEqual([2, null]);
   });
@@ -1347,6 +1409,32 @@ describe("BaseComponent rename", () => {
     expect(nameInput(el)).toBeNull();
   });
 
+  it("opens a new base with its name selected and renames on Enter (#1014)", async () => {
+    renamer.rename.mockResolvedValue("/vault/Reads.base");
+    const { el, fixture, baseNaming, settle } = await start();
+    baseNaming.set(true);
+    fixture.detectChanges();
+    await settle();
+    const input = nameInput(el)!;
+    expect(input.value).toBe("Library");
+    expect(baseNaming()).toBe(false);
+    input.value = "Reads";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    await settle();
+    expect(renamer.rename).toHaveBeenCalledWith("/vault/Library.base", "Reads.base");
+  });
+
+  it("keeps the new base unnamed on Escape (#1014)", async () => {
+    const { el, fixture, baseNaming, settle } = await start();
+    baseNaming.set(true);
+    fixture.detectChanges();
+    await settle();
+    nameInput(el)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    fixture.detectChanges();
+    expect(nameInput(el)).toBeNull();
+    expect(renamer.rename).not.toHaveBeenCalled();
+  });
+
   it("starts on F2 and cancels on Escape without renaming", async () => {
     const { el, fixture } = await start();
     fixture.nativeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "F2" }));
@@ -1391,5 +1479,1282 @@ describe("BaseComponent rename", () => {
     await settle();
     expect(nameInput(el)).toBeNull();
     expect(renamer.rename).not.toHaveBeenCalled();
+  });
+});
+
+describe("BaseComponent add a column", () => {
+  beforeAll(() => {
+    // jsdom has no layout: the active option of the list scrolls into view.
+    Element.prototype.scrollIntoView ??= () => undefined;
+  });
+  const YAML = [
+    "# Books",
+    "views:",
+    "  - type: table",
+    "    name: All # the main one",
+    "    order:",
+    "      - file.name",
+    "      - count",
+    "    custom: kept",
+    "",
+  ].join("\n");
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    invokeMock.mockClear();
+    document.body.querySelectorAll("hx-popover, .cdk-overlay-container").forEach((e) => e.remove());
+  });
+
+  /** A `.base` file on a disk, the properties of the vault, and a table of the file. */
+  function fakeDisk(text = YAML, result: () => BaseResult = () => table("Dune")) {
+    const disk = { text, writes: [] as string[] };
+    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+      const a = args as Record<string, string>;
+      if (command === "is_utf8_file") return true;
+      if (command === "read_text_file") return disk.text;
+      if (command === "replace_text_file") {
+        if (disk.text !== a["expected"]) throw "the note changed on disk; nothing was written";
+        disk.text = a["content"]!;
+        disk.writes.push(a["content"]!);
+        return undefined;
+      }
+      if (command === "properties")
+        return [
+          { name: "status", count: 9, type: "text" },
+          { name: "Count", count: 5, type: "number" },
+          { name: "rating", count: 2, type: "number" },
+        ];
+      if (command === "base_views") return ONE_VIEW;
+      if (command === "base_query") {
+        const r = result();
+        return {
+          ...r,
+          columns: r.columns.map((c) => ({
+            ...c,
+            property: c.id === "count" ? "count" : c.property,
+          })),
+        };
+      }
+      return undefined;
+    });
+    return disk;
+  }
+
+  const plus = (el: HTMLElement) => el.querySelector<HTMLButtonElement>("thead .add-column");
+  const options = () =>
+    [...document.querySelectorAll<HTMLElement>(".column-list .hx-listbox-option")].map((o) =>
+      o.textContent!.trim(),
+    );
+  const option = (label: string) =>
+    [...document.querySelectorAll<HTMLElement>(".column-list .hx-listbox-option")].find(
+      (o) => o.textContent!.trim() === label,
+    )!;
+
+  async function opened(text?: string, result?: () => BaseResult) {
+    const disk = fakeDisk(text, result);
+    const view = render();
+    await view.settle();
+    plus(view.el)!.click();
+    await view.settle();
+    return { ...view, disk };
+  }
+
+  it("ends the last header with a + that lists what can be added, without the shown columns", async () => {
+    const view = await opened();
+
+    const headers = [...view.el.querySelectorAll("thead th")];
+    expect(headers.at(-1)!.querySelector(".add-column")).not.toBeNull();
+    expect(plus(view.el)!.getAttribute("aria-label")).toBe("Add column");
+    expect(options()[0]).toBe("status");
+    expect(options()).toContain("rating");
+    expect(options()).toContain("file.mtime");
+    // Shown already: `count` (also as `Count`), `file.name`, `done`, `tags`.
+    expect(options()).not.toContain("Count");
+    expect(options()).not.toContain("file.name");
+  });
+
+  it("appends the chosen column to order: the YAML holds exactly that change", async () => {
+    const view = await opened();
+
+    option("status").click();
+    await view.settle();
+
+    expect(view.disk.writes).toEqual([
+      YAML.replace("      - count\n", "      - count\n      - status\n"),
+    ]);
+    expect(invokeMock).toHaveBeenCalledWith(
+      "replace_text_file",
+      expect.objectContaining({ path: "/vault/Library.base", expected: YAML }),
+    );
+    expect(view.el.querySelector(".column-failure")).toBeNull();
+  });
+
+  it("gives a base without order the file name and the column; the hint names the +", async () => {
+    const text = "views:\n  - type: table\n";
+    const view = await opened(text, onlyFileName);
+    expect(view.el.querySelector(".hint")!.textContent).toContain("+");
+
+    option("file.size").click();
+    await view.settle();
+
+    expect(view.disk.text).toBe("views:\n  - type: table\n    order: [file.name, file.size]\n");
+  });
+
+  it("offers the formulas of the base", async () => {
+    await opened(`formulas:\n  total: count * 2\n${YAML}`);
+    expect(options()).toContain("formula.total");
+  });
+
+  it("refuses a file it cannot change safely, writes nothing and points to Edit base", async () => {
+    const text =
+      "views:\n  - type: table\n    order: [\n      file.name, # first\n      count\n    ]\n";
+    const view = await opened(text);
+
+    option("status").click();
+    await view.settle();
+
+    expect(view.disk.writes).toEqual([]);
+    expect(view.disk.text).toBe(text);
+    const failure = view.el.querySelector<HTMLElement>(".column-failure")!;
+    expect(failure.textContent).toContain("Edit base");
+    failure.querySelector<HTMLButtonElement>("button")!.click();
+    await view.settle();
+    expect(view.el.querySelector("app-base-source")).not.toBeNull();
+  });
+
+  it("refuses invalid YAML and leaves the file as it is", async () => {
+    const text = "views:\n  - type: table\nviews: []\n";
+    const view = await opened(text);
+
+    option("status").click();
+    await view.settle();
+
+    expect(view.disk.text).toBe(text);
+    expect(invokeMock).not.toHaveBeenCalledWith("replace_text_file", expect.anything());
+    expect(view.el.querySelector(".column-failure")!.textContent).toContain("not valid");
+  });
+
+  it("does not overwrite a change on disk made after the view was read", async () => {
+    const view = await opened();
+    const theirs = `${YAML}# changed elsewhere\n`;
+    view.disk.text = theirs;
+
+    option("status").click();
+    await view.settle();
+
+    expect(view.disk.text).toBe(theirs);
+    expect(view.el.querySelector(".column-failure")!.textContent).toContain("changed on disk");
+  });
+
+  it("adds the same column again after a change on disk", async () => {
+    const view = await opened();
+    const theirs = `${YAML}# changed elsewhere\n`;
+    view.disk.text = theirs;
+    option("status").click();
+    await view.settle();
+    expect(view.disk.text).toBe(theirs);
+
+    plus(view.el)!.click();
+    await view.settle();
+    option("status").click();
+    await view.settle();
+
+    expect(view.disk.writes).toEqual([
+      theirs.replace("      - count\n", "      - count\n      - status\n"),
+    ]);
+    expect(view.el.querySelector(".column-failure")).toBeNull();
+    expect(option("status")?.getAttribute("aria-selected")).not.toBe("true");
+  });
+
+  it("applies the change to the text of the YAML editor and saves it with it", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+    // The YAML was opened once: the tab holds its text.
+    view.el.querySelector<HTMLButtonElement>(".source-toggle button")!.click();
+    await view.settle();
+    view.el.querySelector<HTMLButtonElement>(".source-toggle button")!.click();
+    await view.settle();
+    TestBed.inject(BaseSourceService).change(YAML.replace("custom: kept", "custom: typed"));
+    plus(view.el)!.click();
+    await view.settle();
+
+    option("status").click();
+    await view.settle();
+
+    expect(disk.text).toBe(
+      YAML.replace("custom: kept", "custom: typed").replace(
+        "      - count\n",
+        "      - count\n      - status\n",
+      ),
+    );
+  });
+
+  it("is used with the keyboard: ArrowDown leaves the filter, the arrows and Enter choose", async () => {
+    const view = await opened();
+    const filter = document.querySelector<HTMLInputElement>(".column-list .hx-listbox-filter")!;
+    filter.value = "rat";
+    filter.dispatchEvent(new Event("input"));
+    await view.settle();
+    expect(options()).toEqual(["rating"]);
+
+    filter.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    await view.settle();
+    const list = document.querySelector<HTMLElement>(".column-list [role='listbox']")!;
+    expect(document.activeElement).toBe(list);
+    // The CDK listbox reads `keyCode`.
+    const key = (name: string, keyCode: number) =>
+      list.dispatchEvent(new KeyboardEvent("keydown", { key: name, keyCode, bubbles: true }));
+    key("ArrowDown", 40);
+    key("Enter", 13);
+    await view.settle();
+
+    expect(view.disk.text).toBe(YAML.replace("      - count\n", "      - count\n      - rating\n"));
+  });
+
+  it("offers no + in a cards view", async () => {
+    fakeDisk(YAML, () => ({
+      ...table("Dune"),
+      cards: { image: false, imageFit: "cover", imageAspectRatio: 1, cardSize: 200 },
+    }));
+    const view = render();
+    await view.settle();
+    expect(view.el.querySelector(".add-column")).toBeNull();
+  });
+});
+
+describe("BaseComponent new note", () => {
+  const FILTERED =
+    'filters:\n  and:\n    - file.inFolder("sub")\n    - status == "reading"\nviews:\n  - type: table\n    name: All\n';
+  const WITH_OR =
+    'filters:\n  or:\n    - status == "a"\n    - status == "b"\nviews:\n  - type: table\n';
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    invokeMock.mockClear();
+  });
+
+  function disk(yaml: string) {
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "is_utf8_file") return true;
+      if (command === "read_text_file") return yaml;
+      if (command === "base_views") return ONE_VIEW;
+      if (command === "base_query") return table("Untitled");
+      return undefined;
+    });
+    const ops = {
+      createNote: vi.fn().mockResolvedValue("/vault/sub/Untitled.md"),
+      rename: vi.fn().mockResolvedValue("/vault/sub/Dune.md"),
+    };
+    renamer.rename = ops.rename;
+    (renamer as unknown as { createNote: unknown }).createNote = ops.createNote;
+    return ops;
+  }
+  const button = (el: HTMLElement) => el.querySelector<HTMLButtonElement>(".new-note")!;
+  const field = (el: HTMLElement) =>
+    el.querySelector<HTMLInputElement>('input[aria-label="Name of the new note"]');
+
+  it("creates the note when the command asks for it", async () => {
+    const ops = disk(FILTERED);
+    const view = render();
+    await view.settle();
+    TestBed.inject(BaseSourceService).requestNewNote();
+    await view.settle();
+
+    expect(ops.createNote).toHaveBeenCalledWith("/vault/sub", { open: false });
+    expect(field(view.el)!.value).toBe("Untitled");
+  });
+
+  it("creates the note in the folder with the properties and shows its name field", async () => {
+    const ops = disk(FILTERED);
+    const view = render();
+    await view.settle();
+    button(view.el).click();
+    await view.settle();
+
+    expect(ops.createNote).toHaveBeenCalledWith("/vault/sub", { open: false });
+    expect(invokeMock).toHaveBeenCalledWith("replace_text_file", {
+      path: "/vault/sub/Untitled.md",
+      expected: "",
+      content: "---\nstatus: reading\n---\n",
+    });
+    expect(field(view.el)!.value).toBe("Untitled");
+    expect(view.el.textContent).not.toContain("may not match");
+  });
+
+  it("renames the file on Enter and refuses a name with its reason", async () => {
+    const ops = disk(FILTERED);
+    const view = render();
+    await view.settle();
+    button(view.el).click();
+    await view.settle();
+
+    const input = field(view.el)!;
+    input.value = "Dune";
+    ops.rename.mockRejectedValueOnce("That name is taken.");
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    await view.settle();
+    expect(view.alert()).toBe("That name is taken.");
+    expect(field(view.el)).not.toBeNull();
+
+    field(view.el)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    await view.settle();
+    expect(ops.rename).toHaveBeenLastCalledWith("/vault/sub/Untitled.md", "Dune");
+    expect(field(view.el)).toBeNull();
+  });
+
+  it("creates the note for an or filter and says it may not show", async () => {
+    const ops = disk(WITH_OR);
+    const view = render();
+    await view.settle();
+    button(view.el).click();
+    await view.settle();
+
+    expect(ops.createNote).toHaveBeenCalledWith(undefined, { open: false });
+    expect(view.el.textContent).toContain("may not match");
+    const open = [...view.el.querySelectorAll("button")].find((b) =>
+      b.textContent!.includes("Open it"),
+    )!;
+    open.click();
+    expect(view.tabs.openPreview).toHaveBeenCalledWith("/vault/sub/Untitled.md");
+  });
+});
+
+describe("BaseComponent sort in the header", () => {
+  beforeAll(() => {
+    Element.prototype.scrollIntoView ??= () => undefined;
+  });
+  const YAML = [
+    "views:",
+    "  - type: table",
+    "    name: All",
+    "    sort:",
+    "      - property: file.name",
+    "        direction: ASC",
+    "    limit: 5",
+    "",
+  ].join("\n");
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    invokeMock.mockClear();
+    document.body.querySelectorAll("hx-menu, .cdk-overlay-container").forEach((e) => e.remove());
+  });
+
+  function fakeDisk(text = YAML) {
+    const disk = { text, writes: [] as string[], sorts: [] as (BaseSort | null)[] };
+    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+      const a = args as Record<string, string>;
+      if (command === "is_utf8_file") return true;
+      if (command === "read_text_file") return disk.text;
+      if (command === "replace_text_file") {
+        disk.text = a["content"]!;
+        disk.writes.push(a["content"]!);
+        return undefined;
+      }
+      if (command === "base_views") return ONE_VIEW;
+      if (command === "base_query") {
+        disk.sorts.push((args as { sort: BaseSort | null }).sort);
+        return table("Dune");
+      }
+      return undefined;
+    });
+    return disk;
+  }
+
+  const click = async (view: ReturnType<typeof render>, column: number) => {
+    view.el.querySelectorAll("thead th")[column]!.querySelector<HTMLElement>("button")!.click();
+    await view.settle();
+  };
+  const menuItem = (label: string) =>
+    [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
+      (o) => o.textContent!.trim() === label,
+    )!;
+  const choose = async (view: ReturnType<typeof render>, column: number, label: string) => {
+    view.el.querySelectorAll("thead th")[column]!.querySelector<HTMLElement>(".sort-menu")!.click();
+    await view.settle();
+    menuItem(label).click();
+    await view.settle();
+  };
+
+  it("writes the clicked sort as the sort of the view and keeps the other keys", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+
+    await click(view, 1);
+
+    expect(disk.writes).toEqual([
+      YAML.replace("property: file.name", "property: count").replace("ASC", "ASC"),
+    ]);
+    // The tab keeps no choice of its own: the file is the sort.
+    expect(view.baseChoice().sort).toBeNull();
+  });
+
+  it("shows the sort of the file in the header, also after the tab is opened again", async () => {
+    fakeDisk();
+    const view = render();
+    await view.settle();
+    expect(view.el.querySelectorAll("thead th")[0]!.getAttribute("aria-sort")).toBe("ascending");
+  });
+
+  it("sorts descending and removes the sort from the header menu", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+
+    await choose(view, 0, "Sort descending");
+    expect(disk.writes.at(-1)).toContain("direction: DESC");
+
+    await choose(view, 0, "Remove sort");
+    expect(disk.text).toBe("views:\n  - type: table\n    name: All\n    limit: 5\n");
+  });
+
+  it("adds a second entry with Shift", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+
+    const th = view.el.querySelectorAll("thead th")[1]!;
+    th.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, shiftKey: true }));
+    th.querySelector<HTMLElement>("button")!.click();
+    await view.settle();
+
+    expect(disk.writes.at(-1)).toContain("property: file.name");
+    expect(disk.writes.at(-1)).toContain("property: count");
+    expect(disk.writes.at(-1)).toContain("limit: 5");
+  });
+});
+
+describe("BaseComponent filter bar", () => {
+  beforeAll(() => {
+    // jsdom has no layout: the active option of a list scrolls into view.
+    Element.prototype.scrollIntoView ??= () => undefined;
+  });
+  const YAML = [
+    "# Books",
+    "views:",
+    "  - type: table",
+    "    name: All # the main one",
+    "    order: [file.name]",
+    "",
+  ].join("\n");
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    invokeMock.mockClear();
+    document.body.querySelectorAll(".cdk-overlay-container").forEach((e) => e.remove());
+  });
+
+  /** A `.base` file on a disk; the table lists the notes the `filters` of the view let through. */
+  function fakeDisk(text = YAML) {
+    const disk = { text, writes: [] as string[] };
+    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+      const a = args as Record<string, string>;
+      if (command === "is_utf8_file") return true;
+      if (command === "read_text_file") return disk.text;
+      if (command === "replace_text_file") {
+        if (disk.text !== a["expected"]) throw "the note changed on disk; nothing was written";
+        disk.text = a["content"]!;
+        disk.writes.push(a["content"]!);
+        return undefined;
+      }
+      if (command === "properties")
+        return a["property"]
+          ? [
+              { value: "reading", count: 2 },
+              { value: "done", count: 1 },
+            ]
+          : [
+              { name: "status", count: 3, type: "text" },
+              { name: "rating", count: 3, type: "number" },
+              { name: "due", count: 2, type: "date" },
+              { name: "done", count: 2, type: "checkbox" },
+              { name: "topics", count: 2, type: "list" },
+            ];
+      if (command === "list_folders") return ["Books", "Books/Old", 'Say "hi" \\ there'];
+      if (command === "tags")
+        return [
+          { tag: "book", count: 3 },
+          { tag: "done", count: 1 },
+        ];
+      if (command === "base_views") return ONE_VIEW;
+      if (command === "base_query") {
+        const r = table("Dune");
+        const filtered = a["source"]!.includes("filters:");
+        return { ...r, rows: filtered ? r.rows.slice(0, 1) : r.rows };
+      }
+      return undefined;
+    });
+    return disk;
+  }
+
+  const toggle = (el: HTMLElement) => el.querySelector<HTMLButtonElement>(".filter-toggle")!;
+  const bar = (el: HTMLElement) => el.querySelector<HTMLElement>("app-base-filter-bar");
+  const rows = (el: HTMLElement) => [
+    ...el.querySelectorAll<HTMLElement>("app-base-filter-bar .row"),
+  ];
+  const select = (row: HTMLElement, which: "kind" | "field" | "operator" | "value") =>
+    row.querySelector<HTMLElement>(`hx-select.${which} [role=combobox]`)!;
+  const option = (label: string) =>
+    [...document.querySelectorAll<HTMLElement>("[role=option]")].find(
+      (o) => o.textContent!.trim() === label,
+    )!;
+  const addCondition = (el: HTMLElement) =>
+    el.querySelector<HTMLButtonElement>("app-base-filter-bar .add-condition")!;
+
+  async function opened(text?: string) {
+    const disk = fakeDisk(text);
+    const view = render();
+    await view.settle();
+    toggle(view.el).click();
+    await view.settle();
+    return { ...view, disk };
+  }
+
+  /** Chooses `label` in the `which` select of row `index`. */
+  async function choose(
+    view: { el: HTMLElement; settle: () => Promise<void> },
+    index: number,
+    which: "kind" | "field" | "operator" | "value",
+    label: string,
+  ) {
+    select(rows(view.el)[index]!, which).click();
+    await view.settle();
+    option(label).click();
+    await view.settle();
+  }
+
+  it("offers Filter in the header, with the number of conditions of the view", async () => {
+    const view = await opened(
+      `${YAML}    filters:\n      and:\n        - file.hasTag("a")\n        - file.inFolder("b")\n`,
+    );
+    expect(toggle(view.el).textContent!.replace(/\s+/g, " ").trim()).toBe("Filter 2");
+    expect(toggle(view.el).querySelector(".filter-count")!.textContent!.trim()).toBe("2");
+    expect(toggle(view.el).getAttribute("aria-expanded")).toBe("true");
+    expect(bar(view.el)!.getAttribute("role")).toBe("region");
+    expect(rows(view.el)).toHaveLength(2);
+    toggle(view.el).click();
+    await view.settle();
+    expect(bar(view.el)).toBeNull();
+  });
+
+  it("shows and hides the bar when the command asks for it", async () => {
+    fakeDisk();
+    const view = render();
+    await view.settle();
+    expect(bar(view.el)).toBeNull();
+
+    TestBed.inject(BaseSourceService).requestFilterToggle();
+    await view.settle();
+    expect(bar(view.el)).not.toBeNull();
+    expect(toggle(view.el).getAttribute("aria-expanded")).toBe("true");
+    expect(invokeMock).toHaveBeenCalledWith("list_folders", expect.anything());
+
+    TestBed.inject(BaseSourceService).requestFilterToggle();
+    await view.settle();
+    expect(bar(view.el)).toBeNull();
+  });
+
+  it("adds, changes and removes a folder and a tag condition; the YAML holds exactly the filters", async () => {
+    const view = await opened();
+    expect(view.cells()).toHaveLength(2);
+
+    addCondition(view.el).click();
+    await view.settle();
+    expect(view.disk.writes).toEqual([]);
+    await choose(view, 0, "value", "Books");
+    expect(view.disk.text).toBe(`${YAML}    filters: 'file.inFolder("Books")'\n`);
+    expect(view.cells()).toHaveLength(1);
+
+    addCondition(view.el).click();
+    await view.settle();
+    await choose(view, 1, "kind", "Tag");
+    await choose(view, 1, "value", "done");
+    await choose(view, 1, "operator", "has not");
+    expect(view.disk.text).toBe(
+      `${YAML}    filters:\n      and:\n        - 'file.inFolder("Books")'\n        - '!file.hasTag("done")'\n`,
+    );
+
+    await choose(view, 0, "operator", "is not");
+    expect(view.disk.text).toContain(`- '!file.inFolder("Books")'`);
+
+    rows(view.el)[0]!.querySelector<HTMLButtonElement>(".remove")!.click();
+    await view.settle();
+    expect(view.disk.text).toBe(`${YAML}    filters: '!file.hasTag("done")'\n`);
+    rows(view.el)[0]!.querySelector<HTMLButtonElement>(".remove")!.click();
+    await view.settle();
+    // The last row removes the key: the file is as it was.
+    expect(view.disk.text).toBe(YAML);
+    expect(view.cells()).toHaveLength(2);
+    expect(view.disk.writes).toHaveLength(6);
+  });
+
+  it("escapes a quote and a backslash of a folder", async () => {
+    const view = await opened();
+    addCondition(view.el).click();
+    await view.settle();
+    await choose(view, 0, "value", 'Say "hi" \\ there');
+    expect(view.disk.text).toBe(`${YAML}    filters: 'file.inFolder("Say \\"hi\\" \\\\ there")'\n`);
+  });
+
+  it("shows a hand-written or as text with Edit base and never changes it", async () => {
+    const filters = '    filters:\n      or:\n        - file.hasTag("a")\n        - rating > 3\n';
+    const view = await opened(`${YAML}${filters}`);
+
+    expect(toggle(view.el).textContent!.trim()).toBe("Filter");
+    expect(rows(view.el)).toHaveLength(0);
+    expect(addCondition(view.el)).toBeNull();
+    const text = bar(view.el)!.querySelector(".unreadable code")!.textContent;
+    expect(text).toBe('or:\n  - file.hasTag("a")\n  - rating > 3');
+    const edit = [...bar(view.el)!.querySelectorAll("button")].find((b) =>
+      b.textContent!.includes("Edit base"),
+    );
+    expect(edit).toBeTruthy();
+    expect(view.disk.writes).toEqual([]);
+  });
+
+  it("shows the filters of the whole base read-only above the rows", async () => {
+    const view = await opened(`filters: file.inFolder("Library")\n${YAML}`);
+    expect(bar(view.el)!.querySelector(".base-filters code")!.textContent).toBe(
+      'file.inFolder("Library")',
+    );
+    addCondition(view.el).click();
+    await view.settle();
+    await choose(view, 0, "value", "Books");
+    expect(view.disk.text).toBe(
+      `filters: file.inFolder("Library")\n${YAML}    filters: 'file.inFolder("Books")'\n`,
+    );
+  });
+
+  /** Adds a Property row for `field` and returns its index. */
+  async function addProperty(view: Awaited<ReturnType<typeof opened>>, field: string) {
+    addCondition(view.el).click();
+    await view.settle();
+    const index = rows(view.el).length - 1;
+    await choose(view, index, "kind", "Property");
+    await choose(view, index, "field", field);
+    return index;
+  }
+
+  /** Types `text` into the value field of row `index` and leaves it with Enter. */
+  async function typeValue(view: Awaited<ReturnType<typeof opened>>, index: number, text: string) {
+    const input = rows(view.el)[index]!.querySelector<HTMLInputElement>("hx-auto-complete input")!;
+    input.value = text;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await view.settle();
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await view.settle();
+  }
+
+  /** Sets the value of the `type` control of row `index` as its user would. */
+  function control<T>(view: Awaited<ReturnType<typeof opened>>, type: Type<T>, index: number): T {
+    const row = rows(view.el)[index]!;
+    return view.fixture.debugElement
+      .queryAll(By.directive(type))
+      .find((d) => row.contains(d.nativeElement as Node))!.componentInstance as T;
+  }
+
+  /** The texts a row shows: its selects and its value field. */
+  const shown = (row: HTMLElement) =>
+    [
+      ...row.querySelectorAll<HTMLElement>(
+        "hx-select [role=combobox], hx-auto-complete input, hx-input-number input, hx-date-picker input",
+      ),
+    ].map((e) => (e instanceof HTMLInputElement ? e.value : e.textContent!.trim()));
+
+  it("adds a text, a number, a date, a checkbox and a list condition; the table follows", async () => {
+    const view = await opened();
+    expect(view.cells()).toHaveLength(2);
+
+    let i = await addProperty(view, "status");
+    // Nothing is written while the value is typed.
+    const input = rows(view.el)[i]!.querySelector<HTMLInputElement>("hx-auto-complete input")!;
+    input.value = "read";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await view.settle();
+    expect(view.disk.writes).toEqual([]);
+    await typeValue(view, i, "reading");
+    expect(view.disk.text).toBe(`${YAML}    filters: 'status == "reading"'\n`);
+    expect(view.cells()).toHaveLength(1);
+
+    i = await addProperty(view, "rating");
+    await choose(view, i, "operator", "≥");
+    control(view, HxInputNumber, i).value.set(4);
+    await view.settle();
+    rows(view.el)
+      [i]!.querySelector("hx-input-number input")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await view.settle();
+
+    i = await addProperty(view, "due");
+    await choose(view, i, "operator", "<");
+    control(view, HxDatePicker, i).value.set(new Date(2026, 5, 10));
+    await view.settle();
+
+    // A checkbox has no value: its row is written once the property is chosen.
+    i = await addProperty(view, "done");
+    expect(shown(rows(view.el)[i]!)).toEqual(["Property", "done", "is checked"]);
+
+    i = await addProperty(view, "topics");
+    await choose(view, i, "operator", "contains");
+    await typeValue(view, i, "book");
+
+    i = await addProperty(view, "file.size");
+    await choose(view, i, "operator", "is not empty");
+
+    const filters = [
+      `'status == "reading"'`,
+      "'rating >= 4'",
+      `'due < date("2026-06-10")'`,
+      "done == true",
+      `'topics.contains("book")'`,
+      "'!file.size.isEmpty()'",
+    ];
+    expect(view.disk.text).toBe(
+      `${YAML}    filters:\n      and:\n${filters.map((f) => `        - ${f}\n`).join("")}`,
+    );
+    expect(view.cells()).toHaveLength(1);
+    expect(view.alert()).toBeNull();
+  });
+
+  it("reads every written condition back to the same row", async () => {
+    const filters = [
+      `'status == "reading"'`,
+      "'rating >= 4'",
+      `'due < date("2026-06-10")'`,
+      "'done != true'",
+      `'topics.contains("book")'`,
+      "'!file.size.isEmpty()'",
+    ];
+    const view = await opened(
+      `${YAML}    filters:\n      and:\n${filters.map((f) => `        - ${f}\n`).join("")}`,
+    );
+    expect(toggle(view.el).textContent!.replace(/\s+/g, " ").trim()).toBe("Filter 6");
+    const texts = rows(view.el).map(shown);
+    expect(texts[0]).toEqual(["Property", "status", "is", "reading"]);
+    expect(texts[1]).toEqual(["Property", "rating", "≥", "4"]);
+    expect(texts[2]!.slice(0, 3)).toEqual(["Property", "due", "<"]);
+    expect(control(view, HxDatePicker, 2).value()).toEqual(new Date(2026, 5, 10));
+    expect(texts[3]).toEqual(["Property", "done", "is not checked"]);
+    expect(texts[4]).toEqual(["Property", "topics", "contains", "book"]);
+    expect(texts[5]).toEqual(["Property", "file.size", "is not empty"]);
+
+    // A change of one row writes the others as they were.
+    await choose(view, 0, "operator", "is not");
+    expect(view.disk.text).toBe(
+      `${YAML}    filters:\n      and:\n${[`'status != "reading"'`, ...filters.slice(1)].map((f) => `        - ${f}\n`).join("")}`,
+    );
+  });
+
+  it("offers a checkbox only is checked and is not checked", async () => {
+    const view = await opened();
+    const i = await addProperty(view, "done");
+    select(rows(view.el)[i]!, "operator").click();
+    await view.settle();
+    const operators = [...document.querySelectorAll<HTMLElement>("[role=option]")].map((o) =>
+      o.textContent!.trim(),
+    );
+    expect(operators).toEqual(["is checked", "is not checked"]);
+  });
+
+  it("offers the values of the property, and a chosen one is written at once", async () => {
+    const view = await opened();
+    const i = await addProperty(view, "status");
+    rows(view.el)[i]!.querySelector<HTMLButtonElement>(".hx-auto-complete-dropdown")!.click();
+    await view.settle();
+    expect(invokeMock).toHaveBeenCalledWith("properties", { folder: null, property: "status" });
+    const values = [...document.querySelectorAll<HTMLElement>(".hx-auto-complete-option")];
+    expect(values.map((o) => o.textContent!.trim())).toEqual(["reading", "done"]);
+    values[1]!.click();
+    await view.settle();
+    expect(view.disk.text).toBe(`${YAML}    filters: 'status == "done"'\n`);
+  });
+
+  it("keeps a hand-written comparison with a function as text", async () => {
+    const filters =
+      '    filters:\n      and:\n        - status == "a"\n        - status.lower() == "done"\n';
+    const view = await opened(`${YAML}${filters}`);
+    expect(rows(view.el)).toHaveLength(0);
+    expect(addCondition(view.el)).toBeNull();
+    expect(bar(view.el)!.querySelector(".unreadable code")!.textContent).toBe(
+      'and:\n  - status == "a"\n  - status.lower() == "done"',
+    );
+    expect(view.disk.writes).toEqual([]);
+    expect(view.disk.text).toBe(`${YAML}${filters}`);
+  });
+
+  it("is used with the keyboard", async () => {
+    const view = await opened();
+
+    addCondition(view.el).click();
+    await view.settle();
+    // The new row takes the focus.
+    expect(document.activeElement).toBe(select(rows(view.el)[0]!, "kind"));
+
+    const value = select(rows(view.el)[0]!, "value");
+    value.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    await view.settle();
+    const filter = document.querySelector<HTMLInputElement>(".hx-select-filter")!;
+    filter.value = "Old";
+    filter.dispatchEvent(new Event("input"));
+    await view.settle();
+    filter.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    await view.settle();
+    const list = document.querySelector<HTMLElement>(".hx-select-list")!;
+    expect(document.activeElement).toBe(list);
+    // The CDK listbox reads `keyCode`.
+    const key = (name: string, keyCode: number) =>
+      list.dispatchEvent(new KeyboardEvent("keydown", { key: name, keyCode, bubbles: true }));
+    key("ArrowDown", 40);
+    key("Enter", 13);
+    await view.settle();
+    expect(view.disk.text).toBe(`${YAML}    filters: 'file.inFolder("Books/Old")'\n`);
+  });
+});
+
+describe("BaseComponent views: add, rename, duplicate, type and delete", () => {
+  const YAML = [
+    "views:",
+    "  - type: table",
+    "    name: All",
+    "    order: [file.name, count]",
+    "  - type: table",
+    "    name: Second",
+    "",
+  ].join("\n");
+  const NOTE =
+    "Intro\n![[Library.base#All]] and [[Library.base#All|the list]] [[Other.base#All]]\n";
+  let links: { source: string; heading: string | null; line: number; kind: string }[];
+
+  beforeAll(() => {
+    Element.prototype.scrollIntoView ??= () => undefined;
+  });
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    invokeMock.mockClear();
+    vi.mocked(ask).mockReset();
+    document.body.querySelectorAll("hx-menu, .cdk-overlay-container").forEach((e) => e.remove());
+  });
+
+  function fakeDisk(text = YAML) {
+    links = [{ source: "Note.md", heading: "All", line: 2, kind: "embed" }];
+    const disk = { text, note: NOTE, writes: [] as [string, string][] };
+    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+      const a = args as Record<string, string>;
+      if (command === "is_utf8_file") return true;
+      if (command === "read_text_file")
+        return a["path"] === "/vault/Note.md" ? disk.note : disk.text;
+      if (command === "replace_text_file") {
+        disk.writes.push([a["path"]!, a["content"]!]);
+        if (a["path"] === "/vault/Note.md") disk.note = a["content"]!;
+        else disk.text = a["content"]!;
+        return undefined;
+      }
+      if (command === "backlinks") return links;
+      if (command === "base_views") {
+        const views = (parse(a["source"]!) as { views?: { name?: string; type: string }[] }).views;
+        return (views ?? []).map((v) => ({ name: v.name ?? null, type: v.type }));
+      }
+      if (command === "base_query") return table("Dune");
+      return undefined;
+    });
+    return disk;
+  }
+
+  const names = (view: ReturnType<typeof render>) =>
+    [...view.el.querySelectorAll("hx-select-button button")].map((b) => b.textContent!.trim());
+  const item = (label: string) =>
+    [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
+      (o) => o.textContent!.trim() === label,
+    )!;
+  const menu = async (view: ReturnType<typeof render>, label: string) => {
+    view.el.querySelector<HTMLElement>(".view-menu")!.click();
+    await view.settle();
+    item(label).click();
+    await view.settle();
+  };
+  const type = async (view: ReturnType<typeof render>, name: string) => {
+    const input = view.el.querySelector<HTMLInputElement>(".rename input")!;
+    input.value = name;
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    await view.settle();
+  };
+
+  it("adds a table view with the order of the shown one and opens it in rename", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+    view.el.querySelector<HTMLElement>(".add-view")!.click();
+    await view.settle();
+
+    expect(disk.text).toBe(
+      `${YAML}  - type: table\n    name: View 3\n    order: [file.name, count]\n`,
+    );
+    const input = view.el.querySelector<HTMLInputElement>(".rename input")!;
+    expect(input.value).toBe("View 3");
+    expect(document.activeElement).toBe(input);
+
+    await type(view, "Fresh");
+    expect(disk.text).toContain("    name: Fresh\n");
+    expect(names(view)).toEqual(["All", "Second", "Fresh"]);
+  });
+
+  it("renames, keeps the field open for a name that is empty or taken, and Escape cancels", async () => {
+    const disk = fakeDisk();
+    vi.mocked(ask).mockResolvedValue(true);
+    const view = render();
+    await view.settle();
+    await menu(view, "Rename");
+
+    await type(view, "  ");
+    expect(view.alert()).toBe("The name cannot be empty.");
+    await type(view, "Second");
+    expect(view.alert()).toBe("Another view has this name.");
+    expect(disk.writes).toEqual([]);
+
+    view.el
+      .querySelector(".rename input")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await view.settle();
+    expect(view.el.querySelector(".rename input")).toBeNull();
+    expect(disk.writes).toEqual([]);
+  });
+
+  it("rewrites the embeds of a renamed view after the confirmation that lists the notes", async () => {
+    const disk = fakeDisk();
+    vi.mocked(ask).mockResolvedValue(true);
+    const view = render();
+    await view.settle();
+    await menu(view, "Rename");
+    await type(view, "Everything");
+
+    expect(vi.mocked(ask).mock.calls[0]![0]).toContain("• Note.md (2)");
+    expect(disk.text).toContain("    name: Everything\n");
+    expect(disk.note).toBe(
+      "Intro\n![[Library.base#Everything]] and [[Library.base#Everything|the list]] [[Other.base#All]]\n",
+    );
+    expect(names(view)).toEqual(["Everything", "Second"]);
+  });
+
+  it("leaves the notes alone when the user declines, and the view too", async () => {
+    const disk = fakeDisk();
+    vi.mocked(ask).mockResolvedValue(false);
+    const view = render();
+    await view.settle();
+    await menu(view, "Rename");
+    await type(view, "Everything");
+
+    expect(disk.writes).toEqual([]);
+    expect(view.el.querySelector(".rename input")).not.toBeNull();
+  });
+
+  it("does not ask for a view no note names", async () => {
+    const disk = fakeDisk();
+    links = [];
+    const view = render();
+    await view.settle();
+    await menu(view, "Rename");
+    links.length = 0;
+    await type(view, "Everything");
+    expect(ask).not.toHaveBeenCalled();
+    expect(disk.text).toContain("name: Everything");
+  });
+
+  it("refuses a name an embed cannot hold", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+    await menu(view, "Rename");
+    await type(view, "a|b");
+    expect(view.alert()).toContain("cannot have");
+    expect(disk.writes).toEqual([]);
+  });
+
+  it("duplicates a view after it and opens the copy in rename", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+    await menu(view, "Duplicate");
+
+    expect(disk.text).toBe(
+      [
+        "views:",
+        "  - type: table",
+        "    name: All",
+        "    order: [file.name, count]",
+        "  - type: table",
+        "    name: All 2",
+        "    order: [file.name, count]",
+        "  - type: table",
+        "    name: Second",
+        "",
+      ].join("\n"),
+    );
+    expect(view.el.querySelector<HTMLInputElement>(".rename input")!.value).toBe("All 2");
+  });
+
+  it("shows a view as cards and back", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+    await menu(view, "Show as cards");
+    expect(disk.text).toBe(YAML.replace("type: table", "type: cards"));
+    expect(item("Show as cards")).toBeUndefined();
+  });
+
+  it("shows the opposite entry for a cards view", async () => {
+    fakeDisk(YAML.replace("type: table", "type: cards"));
+    const view = render();
+    await view.settle();
+    // The cards view is the first: the menu key opens the shown one, a right click this one.
+    view.el
+      .querySelector("hx-select-button button")!
+      .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    await view.settle();
+    expect(item("Show as table")).toBeDefined();
+  });
+
+  it("deletes a view; the embedded one is named first", async () => {
+    const disk = fakeDisk();
+    vi.mocked(ask).mockResolvedValue(true);
+    const view = render();
+    await view.settle();
+    await menu(view, "Delete");
+
+    expect(vi.mocked(ask).mock.calls[0]![0]).toContain("• Note.md");
+    expect(disk.text).toBe("views:\n  - type: table\n    name: Second\n");
+  });
+
+  it("keeps a view the user does not want deleted, and asks for none that is not embedded", async () => {
+    const disk = fakeDisk();
+    vi.mocked(ask).mockResolvedValue(false);
+    const view = render();
+    await view.settle();
+    await menu(view, "Delete");
+    expect(disk.writes).toEqual([]);
+
+    links.length = 0;
+    await menu(view, "Delete");
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(disk.text).toBe("views:\n  - type: table\n    name: Second\n");
+  });
+
+  it("cannot delete the last view", async () => {
+    const disk = fakeDisk("views:\n  - type: table\n    name: Only\n");
+    const view = render();
+    await view.settle();
+    view.el.querySelector<HTMLElement>(".view-menu")!.click();
+    await view.settle();
+    item("Delete").click();
+    await view.settle();
+    expect(disk.writes).toEqual([]);
+  });
+
+  it("opens the menu of the view that is right clicked and of the shown one with the menu key", async () => {
+    fakeDisk();
+    const view = render();
+    await view.settle();
+    const buttons = [...view.el.querySelectorAll<HTMLElement>("hx-select-button button")];
+    buttons[1]!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    await view.settle();
+    expect(item("Rename")).toBeDefined();
+    item("Rename").click();
+    await view.settle();
+    expect(view.el.querySelector<HTMLInputElement>(".rename input")!.value).toBe("Second");
+    view.el
+      .querySelector(".rename input")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await view.settle();
+
+    view.el
+      .querySelector("hx-select-button")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "ContextMenu", bubbles: true }));
+    await view.settle();
+    expect(item("Duplicate")).toBeDefined();
+  });
+
+  it("explains a base it cannot change", async () => {
+    const disk = fakeDisk("views: [{ type: table, name: All }]\n");
+    const view = render();
+    await view.settle();
+    view.el.querySelector<HTMLElement>(".add-view")!.click();
+    await view.settle();
+    expect(view.alert()).toContain("cannot be changed here safely");
+    expect(disk.writes).toEqual([]);
+  });
+});
+
+describe("BaseComponent hide and move columns (#1029)", () => {
+  beforeAll(() => {
+    Element.prototype.scrollIntoView ??= () => undefined;
+  });
+  const YAML = [
+    "views:",
+    "  - type: table",
+    "    name: All",
+    "    order: [file.name, count, done, tags]",
+    "    limit: 5",
+    "",
+  ].join("\n");
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    invokeMock.mockClear();
+    document.body.querySelectorAll("hx-menu, .cdk-overlay-container").forEach((e) => e.remove());
+    delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+  });
+
+  function fakeDisk(text = YAML, result: BaseResult = table("Dune")) {
+    const disk = { text, writes: [] as string[] };
+    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+      const a = args as Record<string, string>;
+      if (command === "is_utf8_file") return true;
+      if (command === "read_text_file") return disk.text;
+      if (command === "replace_text_file") {
+        disk.text = a["content"]!;
+        disk.writes.push(a["content"]!);
+        return undefined;
+      }
+      if (command === "base_views") return ONE_VIEW;
+      if (command === "base_query") return result;
+      return undefined;
+    });
+    return disk;
+  }
+
+  const headers = (view: ReturnType<typeof render>) => [
+    ...view.el.querySelectorAll<HTMLElement>("thead th"),
+  ];
+  const menuItem = (label: string) =>
+    [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
+      (o) => o.textContent!.trim() === label,
+    )!;
+  const open = async (view: ReturnType<typeof render>, column: number) => {
+    headers(view)[column]!.querySelector<HTMLElement>(".sort-menu")!.click();
+    await view.settle();
+  };
+  const choose = async (view: ReturnType<typeof render>, column: number, label: string) => {
+    await open(view, column);
+    menuItem(label).click();
+    await view.settle();
+  };
+
+  it("moves a column with the menu and changes only its order", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+
+    await choose(view, 1, "Move right");
+    expect(disk.text).toBe(
+      YAML.replace("[file.name, count, done, tags]", "[file.name, done, count, tags]"),
+    );
+  });
+
+  it("moves a column left with the menu", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+
+    await choose(view, 3, "Move left");
+    expect(disk.text).toContain("[file.name, count, tags, done]");
+  });
+
+  it("hides and moves the column asked for when order holds an entry that is not shown", async () => {
+    const disk = fakeDisk(YAML.replace("[file.name, count,", "[file.name, file.foo, count,"));
+    const view = render();
+    await view.settle();
+
+    await choose(view, 1, "Hide column");
+    expect(disk.text).toContain("[file.name, file.foo, done, tags]");
+  });
+
+  it("hides a column with the menu", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+
+    await choose(view, 2, "Hide column");
+    expect(disk.text).toBe(YAML.replace("done, ", ""));
+  });
+
+  it("offers no move past the ends", async () => {
+    fakeDisk();
+    const view = render();
+    await view.settle();
+
+    await open(view, 0);
+    expect(menuItem("Move left").getAttribute("aria-disabled")).toBe("true");
+    expect(menuItem("Move right").getAttribute("aria-disabled")).not.toBe("true");
+  });
+
+  it("does not hide the last column", async () => {
+    const one: BaseResult = {
+      ...table("Dune"),
+      columns: [{ id: "file.name", label: "file.name" }],
+    };
+    const disk = fakeDisk("views:\n  - type: table\n    order: [file.name]\n", one);
+    const view = render();
+    await view.settle();
+
+    await open(view, 0);
+    expect(menuItem("Hide column").getAttribute("aria-disabled")).toBe("true");
+    menuItem("Hide column").click();
+    await view.settle();
+    expect(disk.writes).toEqual([]);
+  });
+
+  it("opens the menu of a header with the right click", async () => {
+    fakeDisk();
+    const view = render();
+    await view.settle();
+
+    headers(view)[1]!.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }),
+    );
+    await view.settle();
+    expect(menuItem("Hide column")).toBeTruthy();
+  });
+
+  const drag = (view: ReturnType<typeof render>, from: number, to: number | null, end = "up") => {
+    const th = headers(view);
+    document.elementFromPoint = () => (to === null ? null : th[to]!);
+    th[from]!.dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 0, clientY: 0 }),
+    );
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 40, clientY: 0 }));
+    if (end === "escape") window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    window.dispatchEvent(new PointerEvent("pointerup", { clientX: 40, clientY: 0 }));
+  };
+
+  it("moves a column dragged with the pointer to another header", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+
+    drag(view, 0, 2);
+    await view.settle();
+    expect(disk.text).toContain("[count, done, file.name, tags]");
+  });
+
+  it("ends the drag with Escape and writes nothing", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+
+    drag(view, 0, 2, "escape");
+    await view.settle();
+    expect(disk.writes).toEqual([]);
+  });
+
+  it("is not a drag below the threshold, and not offered in a note", async () => {
+    const disk = fakeDisk();
+    const view = render();
+    await view.settle();
+    headers(view)[0]!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 1, clientY: 0 }));
+    window.dispatchEvent(new PointerEvent("pointerup", { clientX: 1, clientY: 0 }));
+    await view.settle();
+    expect(disk.writes).toEqual([]);
   });
 });

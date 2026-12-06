@@ -17,6 +17,7 @@ import { GitService } from "../git/git.service";
 import { NewLinkService } from "../links/new-link.service";
 import { LogActionsService } from "../log/log-actions.service";
 import { AppActionsService } from "../shell/app-actions.service";
+import { FocusService } from "../shell/focus.service";
 import { PanelStateService } from "../shell/panel-state.service";
 import { ShellService } from "../shell/shell.service";
 import { SettingsPageService } from "../settings/settings-page.service";
@@ -28,6 +29,7 @@ import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
 import { AppCommandsService } from "./app-commands.service";
 import { CommandRegistry, type Command } from "./command-registry";
+import { canonicalBinding } from "./shortcuts-core";
 import { fileCommands } from "./file.commands";
 import { gitCommands } from "./git.commands";
 import { noteCommands } from "./note.commands";
@@ -132,6 +134,57 @@ describe("the commands of the app by topic", () => {
     ]);
   });
 
+  it("binds the daily views to default keys, the webview handles them", () => {
+    const commands = TestBed.runInInjectionContext(noteCommands);
+    const bound = Object.fromEntries(
+      commands
+        .filter((c) => ["show-links", "show-bases", "show-bookmarks"].includes(c.id))
+        .map((c) => [c.id, [c.shortcut, c.keys]]),
+    );
+    expect(bound).toEqual({
+      "show-links": ["Mod+Alt+L", ["Mod+Alt+L"]],
+      "show-bases": ["Mod+Alt+B", ["Mod+Alt+B"]],
+      "show-bookmarks": ["Mod+Alt+M", ["Mod+Alt+M"]],
+    });
+    const base = TestBed.runInInjectionContext(fileCommands).find((c) => c.id === "new-base");
+    expect(base?.shortcut).toBeUndefined();
+  });
+
+  it("uses no default shortcut twice", () => {
+    // The focus commands register themselves in the constructor of FocusService.
+    const registry = TestBed.inject(CommandRegistry);
+    const before = new Set(registry.all());
+    TestBed.inject(FocusService);
+    const focus = registry.all().filter((c) => !before.has(c));
+    expect(focus.map((c) => c.id)).toContain("filter-file-tree");
+    const all = [
+      ...[fileCommands, noteCommands, viewCommands, windowCommands, gitCommands].flatMap((set) =>
+        TestBed.runInInjectionContext(set),
+      ),
+      ...focus,
+    ];
+    const owners = new Map<string, Set<string>>();
+    for (const c of all) {
+      for (const k of [c.shortcut, ...(c.keys ?? [])]) {
+        if (!k) continue;
+        const key = canonicalBinding(k, "linux");
+        owners.set(key, (owners.get(key) ?? new Set()).add(c.id));
+      }
+    }
+    expect(owners.size).toBeGreaterThan(0);
+    // One line per duplicate: the key and the command ids, so a failure names both.
+    const dupes = [...owners]
+      .filter(([, ids]) => ids.size > 1)
+      .map(([key, ids]) => `${key}: ${[...ids].join(", ")}`);
+    expect(dupes).toEqual([]);
+    // Print and Toggle reading view keep their keys; the two that lost theirs have none (#1024).
+    expect(owners.get("mod+alt+p")).toEqual(new Set(["print"]));
+    expect(owners.get("mod+alt+e")).toEqual(new Set(["toggle-reading"]));
+    const byId = new Map(all.map((c) => [c.id, c]));
+    expect(byId.get("toggle-properties")?.shortcut).toBeUndefined();
+    expect(byId.get("filter-file-tree")?.shortcut).not.toMatch(/Alt\+[PE]$/);
+  });
+
   it("registers the window commands", () => {
     expect(ids(windowCommands)).toEqual([
       "command-palette",
@@ -163,6 +216,8 @@ describe("the commands of the app by topic", () => {
         "toggle-reading",
         "toggle-base-source",
         "edit-base",
+        "new-note-in-base",
+        "toggle-base-filters",
         "view-live",
         "view-source",
         "view-reading",

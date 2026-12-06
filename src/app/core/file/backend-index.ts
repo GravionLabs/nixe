@@ -123,6 +123,8 @@ export interface HealthReport {
   duplicates: DuplicateGroup[];
   /** Vault-relative paths. */
   unusedAttachments: string[];
+  /** Non-Markdown files above 5 MB, biggest first; size in bytes (#760). */
+  largeAttachments: { path: string; size: number }[];
 }
 
 /** A `type: link` note whose address is dead (see `docs/links.md`). */
@@ -139,6 +141,20 @@ export interface DeadLink {
 
 export interface TagCount {
   tag: string;
+  count: number;
+}
+
+export type PropertyType = "text" | "number" | "checkbox" | "date" | "list";
+
+export interface PropertyCount {
+  name: string;
+  count: number;
+  /** Mixed types are `text`. */
+  type: PropertyType;
+}
+
+export interface PropertyValueCount {
+  value: string;
   count: number;
 }
 
@@ -240,6 +256,15 @@ export const INDEX_EVENT = "index-status";
 export const indexBackend = {
   /** Every tag of the vault with the number of notes using it, most used first. */
   tags: () => invoke<TagCount[]>("tags"),
+  /**
+   * The property names of the notes with the number of notes that have each and the type of its
+   * values, most used first; `folder` limits it to the notes in it and below.
+   */
+  properties: (folder?: string) =>
+    invoke<PropertyCount[]>("properties", { folder: folder ?? null, property: null }),
+  /** The distinct values of a property with their counts, most used first (at most 200). */
+  propertyValues: (name: string) =>
+    invoke<PropertyValueCount[]>("properties", { folder: null, property: name }),
   /** Starts the background scan of the vault index; returns at once. */
   indexStart: (root: string) => invoke<void>("index_start", { root }),
   indexStatus: () => invoke<IndexStatus>("index_status"),

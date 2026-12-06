@@ -82,3 +82,43 @@ When files appear or vanish, all links are resolved again.
 The frontend calls `index_start(root)` after the first note is shown; the scan runs on a
 background thread and emits `index-status` events (`{state, done, total, notes, error}`).
 Read commands: `notes`, `note_meta(path)`, `backlinks(path)`, `tags`, `index_status`.
+
+## Photo conversion (`photo.rs`)
+
+`photo::convert_photo(bytes, &dyn HeicDecoder)` turns a photo into a small, upright JPEG
+(#947, Feature #591): longest side at most 2000 px, quality 80, EXIF orientation applied.
+A JPEG or PNG that is at most 2000 px on its longest side, at most 1 MiB and already upright
+comes back as `Converted::Unchanged`; the caller keeps the file. HEIC is always converted, but
+the core bundles no HEIC codec: the decoder of the operating system sits behind the
+`HeicDecoder` trait. Without one (`NoHeicDecoder`) a HEIC photo gives
+`PhotoError::HeicUnavailable` and the file stays as it is. The write paths of the attachments
+call it for the inbox ([Inbox conversion](#inbox-conversion-attachmentsrs)).
+
+### Scanned PDFs
+
+`photo::convert_scanned_pdf(bytes, stem, language)` (#948) turns a PDF that holds only images
+into one JPEG per page: the one image of each page, scaled down to about 150 dpi of the page
+size (never up), named `<stem> – Seite 01.jpg`. The page word is `Seite` for a `de` vault and
+`Page` for every other or unset `language` of `.nixe/config.json` (`page_word`). A PDF whose page
+content shows text, or whose resources hold a Form XObject (its content may show text), comes back
+as `ScanConverted::Unchanged`; every page is checked before any is converted. An encrypted or
+unreadable PDF, a page with no image or with more than one (a scan in strips or in layers would
+lose content), or an image the core cannot read (JPEG, 8-bit gray or RGB only), is a `PhotoError`
+and the file stays as it is. The PDF is read with `lopdf`; nothing is rendered and there is no OCR.
+
+### Inbox conversion (`attachments.rs`)
+
+`save_bytes` (paste) and `import_file` (drop) convert a file before it is written when the target
+folder is the folder of the role `inbox` (ADR 0007) and `inbox.convert` of `.nixe/config.json` is
+on (#949). The key is a boolean, default `true`; any other value is a warning and counts as
+`true` (`Config::inbox_convert`, written by `set_inbox_convert`, command `set_inbox_convert`, which
+keeps the other keys and their order). `InboxConverter` sends a PDF to `convert_scanned_pdf` and a
+JPEG, PNG or HEIC photo to `convert_photo` (`NoHeicDecoder` on the desktop); any other file is
+written as it is. Only the result is written: a photo as `<stem>.jpg`, a scan as one JPEG per page;
+a file the module leaves alone (small enough, a PDF with a text layer) is written unchanged. A
+conversion error, or a failed write of a converted file (the pages written so far are removed),
+writes the original and returns the reason as `warning`; the editor shows it. The commands return
+`Attached { paths, warning }`. A dropped file is only read: its source outside the vault is never
+changed, moved or deleted; a dropped file that already lies in the vault is not converted. Another
+folder than the inbox is written as before. The converter is a trait (`Converter`), so the tests of
+the write paths use a fake one.

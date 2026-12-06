@@ -59,7 +59,7 @@ const ICONS: Record<BookmarkRow["kind"], string> = {
       overflow-y: auto;
       background: var(--h-surface-frame);
       color: var(--h-text-color);
-      font-size: 13px;
+      font-size: var(--nixe-label-size-md, 13px);
     }
     header {
       display: flex;
@@ -68,7 +68,7 @@ const ICONS: Record<BookmarkRow["kind"], string> = {
       height: 34px;
       padding: 0 12px;
       border-bottom: 1px solid var(--h-content-border-color);
-      font-size: 11px;
+      font-size: var(--nixe-label-size-xs, 11px);
       font-weight: 600;
       letter-spacing: 0.04em;
       text-transform: uppercase;
