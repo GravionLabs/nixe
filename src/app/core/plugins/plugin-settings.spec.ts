@@ -9,6 +9,7 @@ import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vite
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 import { LinkPasteService } from "../../features/links/link-paste.service";
+import { DailyService } from "../daily/daily.service";
 import { EditorService } from "../editor/editor.service";
 import { DocumentService } from "../file/document.service";
 import { SearchService } from "../index/search.service";
@@ -87,6 +88,10 @@ describe("plugin data, settings tab and notices", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        {
+          provide: DailyService,
+          useValue: { config: () => Promise.resolve({ folder: "", format: "", template: "" }) },
+        },
         { provide: EditorService, useValue: { handle: null } },
         { provide: DocumentService, useValue: { path: () => null } },
         ...[

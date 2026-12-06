@@ -1,4 +1,4 @@
-import { Injectable, Injector, effect, inject, untracked } from "@angular/core";
+import { Injectable, Injector, effect, inject, signal, untracked } from "@angular/core";
 
 import { type VaultChange, backend } from "../file/backend";
 import { NoteEditService } from "../file/note-edit.service";
@@ -93,6 +93,8 @@ export class PluginVault {
   private epoch = 0;
   private root = new TFolder("/");
   private readonly entries = new Map<string, TAbstractFile>();
+  /** Counts the changes of the entries, for whoever waits for a file the vault does not know yet. */
+  private readonly changes = signal(0);
   private readonly caches = new Map<TFile, CachedMetadata>();
   /** The number of the last read of each note: an older one that ends later is dropped. */
   private readonly reads = new Map<TFile, number>();
@@ -160,6 +162,17 @@ export class PluginVault {
     };
   }
 
+  /** Moves with every change of the files; read it to be rerun when one arrives. */
+  revision(): number {
+    return this.changes();
+  }
+
+  /** The absolute path `path` lies in the open vault. */
+  holds(path: string): boolean {
+    this.sync();
+    return this.vault !== null && path.startsWith(`${this.vault}/`);
+  }
+
   /** The file at the absolute path `path`; null when it is none of the vault. */
   fileAt(path: string): TFile | null {
     this.sync();
@@ -167,6 +180,15 @@ export class PluginVault {
     if (this.vault === null || !path.startsWith(prefix)) return null;
     const entry = this.entries.get(path.slice(prefix.length));
     return entry instanceof TFile ? entry : null;
+  }
+
+  /** The absolute path of a file of the vault; null when none is open or the path is none of it. */
+  absolutePath(file: TFile): string | null {
+    try {
+      return this.absolute(file?.path);
+    } catch {
+      return null;
+    }
   }
 
   // --- vault ---
@@ -334,6 +356,7 @@ export class PluginVault {
     this.epoch++;
     this.root = new TFolder("/");
     this.entries.clear();
+    this.touch();
     this.caches.clear();
     this.reads.clear();
     this.missed.clear();
@@ -428,6 +451,11 @@ export class PluginVault {
     entry.parent = this.addFolder(folderOf(entry.path), announce);
     entry.parent.children.push(entry);
     this.entries.set(entry.path, entry);
+    this.touch();
+  }
+
+  private touch(): void {
+    untracked(() => this.changes.update((n) => n + 1));
   }
 
   private unlink(entry: TAbstractFile): void {
@@ -451,6 +479,7 @@ export class PluginVault {
         this.missed.delete(e);
       }
     }
+    this.touch();
     for (const e of gone) this.vaultEvents.trigger("delete", e);
   }
 
@@ -471,6 +500,7 @@ export class PluginVault {
       this.entries.set(e.path, e);
     }
     this.link(entry, true);
+    this.touch();
     for (const { e, old } of moved) {
       this.vaultEvents.trigger("rename", e, old);
       // Its links can have changed with it.

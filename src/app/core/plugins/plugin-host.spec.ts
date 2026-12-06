@@ -14,6 +14,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 import { LinkPasteService } from "../../features/links/link-paste.service";
 import { CommandRegistry } from "../commands/command-registry";
 import { PaletteService } from "../commands/palette.service";
+import { DailyService } from "../daily/daily.service";
 import { EditorService } from "../editor/editor.service";
 import { DocumentService } from "../file/document.service";
 import { SearchService } from "../index/search.service";
@@ -58,6 +59,10 @@ describe("PluginHost", () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: DocumentService, useValue: { path } },
+        {
+          provide: DailyService,
+          useValue: { config: () => Promise.resolve({ folder: "", format: "", template: "" }) },
+        },
         { provide: EditorService, useValue: { handle: { view: () => view } } },
         ...[
           LinkPasteService,
@@ -67,10 +72,13 @@ describe("PluginHost", () => {
           SearchService,
           ShellService,
           SwitcherService,
-          TabsService,
           TemplateService,
           VaultOpsService,
         ].map((provide) => ({ provide, useValue: {} })),
+        {
+          provide: TabsService,
+          useValue: { activeTab: () => ({ doc: { path }, view: () => null }) },
+        },
         { provide: WorkspaceService, useValue: { vaultRoot: () => null, vaultFiles: () => null } },
       ],
     });
@@ -126,10 +134,7 @@ describe("PluginHost", () => {
     it("lists the API it touched that is not mapped", () => {
       path.set("/v/Note.md");
       for (const { id } of registry.all()) registry.execute(id);
-      expect(host.unmapped("number-headings-obsidian")).toEqual([
-        "app.workspace.getActiveFile",
-        "obsidian.Modal",
-      ]);
+      expect(host.unmapped("number-headings-obsidian")).toEqual(["obsidian.Modal"]);
     });
   });
 
@@ -496,6 +501,7 @@ describe("PluginHost", () => {
           ),
         );
         const outcome = enabling.catch(String);
+        await vi.waitFor(() => expect(globals.hooks).toHaveProperty("go"));
         await host.disable("demo");
         expect(calls).toEqual(["undo", "onunload"]);
         expectNothingLeft();
@@ -505,12 +511,22 @@ describe("PluginHost", () => {
         expect(failures.of("demo")).toBeNull();
       });
 
+      it("does not run a plugin that is disabled before its main.js ran", async () => {
+        const enabling = host.enable(DEMO, lifecycle(EVERYTHING, `log("onunload");`));
+        const outcome = enabling.catch(String);
+        await host.disable("demo");
+        expect(await outcome).toContain("disabled while it loaded");
+        expect(calls).toEqual([]);
+        expectNothingLeft();
+      });
+
       it("does not touch the next run when the old onload throws", async () => {
         const enabling = host.enable(
           DEMO,
           plugin(`await new Promise((r) => { hooks.go = r; }); throw new Error("late");`),
         );
         const outcome = enabling.catch(String);
+        await vi.waitFor(() => expect(globals.hooks).toHaveProperty("go"));
         await host.reload(DEMO, plugin(COMMAND));
         (globals.hooks as { go: () => void }).go();
         expect(await outcome).toContain("late");
@@ -520,6 +536,40 @@ describe("PluginHost", () => {
         expectNothingLeft();
       });
     });
+  });
+
+  it("keeps the globals of Obsidian until the last plugin is disabled", async () => {
+    const obsidian = globalThis as { app?: unknown; moment?: unknown };
+    const other = { ...DEMO, id: "other" };
+    await host.enable(DEMO, plugin(""));
+    const first = obsidian.app;
+    expect(first).toBeDefined();
+    await host.enable(other, plugin(""));
+    const second = obsidian.app;
+    expect(second).not.toBe(first);
+
+    await host.disable("other");
+    expect(obsidian.app).toBe(first);
+    expect(obsidian.moment).toBeTypeOf("function");
+
+    await host.enable(other, plugin(""));
+    const third = obsidian.app;
+    await host.disable("demo");
+    expect(obsidian.app).toBe(third);
+    await host.disable("other");
+    expect(obsidian).not.toHaveProperty("app");
+    expect(obsidian).not.toHaveProperty("moment");
+  });
+
+  it("drops the app of a plugin that fails to load from the globals", async () => {
+    const obsidian = globalThis as { app?: unknown };
+    await host.enable(DEMO, plugin(""));
+    const { app } = obsidian;
+    await expect(
+      host.enable({ ...DEMO, id: "other" }, plugin(`throw new Error("no");`)),
+    ).rejects.toThrow("no");
+    expect(obsidian.app).toBe(app);
+    await host.disable("demo");
   });
 
   it("refuses a plugin that is already enabled", async () => {

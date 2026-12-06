@@ -1,8 +1,11 @@
 import type { HxSettingItem } from "@gravionlabs/helix-desktop";
 
+import type { DailyConfig } from "../daily/daily-core";
 import type { ObsidianEditor } from "./editor-facade";
 import { type PluginSettingTabLike, createSettingsApi } from "./plugin-settings";
 import type { PluginLeaf, PluginView, PluginViewCreator } from "./plugin-views";
+import type { PluginEventRef } from "./plugin-events";
+import type { ObsidianWorkspaceNotes } from "./plugin-workspace";
 import { TAbstractFile, TFile, TFolder } from "./vault-files";
 
 /** A toast the plugin can change or close. */
@@ -51,6 +54,10 @@ export interface ObsidianBridge {
   /** What `app.vault` and `app.metadataCache` map. */
   readonly vault: object;
   readonly metadataCache: object;
+  /** Where the daily notes are, as the core plugin `daily-notes` of Obsidian tells it. */
+  readonly daily: DailyConfig;
+  /** The notes part of `app.workspace`. */
+  readonly workspace: ObsidianWorkspaceNotes;
   /** The editor of the open note; null when none is active. */
   editor(): ObsidianEditor | null;
   /** The saved data of the plugin (`data.json`); null when there is none. */
@@ -205,6 +212,30 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
       this.containerEl.append(document.createElement("div"), this.contentEl);
     }
 
+    /** As `Plugin.registerEvent`: the handler is detached when the plugin is disabled. */
+    registerEvent(ref: ObsidianEventRef | undefined): void {
+      bridge.onDisable(() => ref?.e?.offref?.(ref));
+    }
+
+    registerDomEvent(
+      target: EventTarget,
+      type: string,
+      handler: EventListener,
+      options?: boolean | AddEventListenerOptions,
+    ): void {
+      target.addEventListener(type, handler, options);
+      bridge.onDisable(() => target.removeEventListener(type, handler, options));
+    }
+
+    registerInterval(id: number): number {
+      bridge.onDisable(() => clearInterval(id));
+      return id;
+    }
+
+    register(undo: () => unknown): void {
+      bridge.onDisable(undo);
+    }
+
     getViewType(): string {
       return "";
     }
@@ -234,9 +265,25 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
     // Both sides are the sidebar: the right panel belongs to the open note.
     getLeftLeaf: (): PluginLeaf => bridge.createLeaf(),
     getRightLeaf: (): PluginLeaf => bridge.createLeaf(),
-    getLeavesOfType: (type: string): PluginLeaf[] => bridge.leavesOfType(type),
+    getActiveFile: () => bridge.workspace.getActiveFile(),
+    openLinkText: (linktext: string, sourcePath: string, newLeaf?: unknown) =>
+      bridge.workspace.openLinkText(linktext, sourcePath, newLeaf),
+    getLeaf: (newLeaf?: unknown) => bridge.workspace.getLeaf(newLeaf),
+    getUnpinnedLeaf: () => bridge.workspace.getUnpinnedLeaf(),
+    splitActiveLeaf: (direction?: unknown) => bridge.workspace.splitActiveLeaf(direction),
+    on: (name: string, callback: (...args: never[]) => unknown, ctx?: unknown) =>
+      bridge.workspace.on(name, callback, ctx),
+    offref: (ref: PluginEventRef) => bridge.workspace.offref(ref),
+    getLeavesOfType: (type: string): unknown[] =>
+      bridge.workspace.getLeavesOfType(type) ?? bridge.leavesOfType(type),
     detachLeavesOfType: (type: string): void => bridge.detachLeavesOfType(type),
     revealLeaf: async (leaf: PluginLeaf): Promise<void> => bridge.revealLeaf(leaf),
+  };
+
+  const dailyNotes = { enabled: true, instance: { options: bridge.daily } };
+  const internalPlugins = {
+    plugins: { "daily-notes": dailyNotes },
+    getPluginById: (id: string) => (id === "daily-notes" ? dailyNotes : null),
   };
 
   const report = bridge.unmapped.bind(bridge);
@@ -245,6 +292,9 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
       workspace: withStubs(workspace, "app.workspace", report),
       vault: withStubs(bridge.vault, "app.vault", report),
       metadataCache: withStubs(bridge.metadataCache, "app.metadataCache", report),
+      internalPlugins: withStubs(internalPlugins, "app.internalPlugins", report),
+      // A stub would be true.
+      isMobile: false,
     },
     "app",
     report,
@@ -262,6 +312,8 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
         TAbstractFile,
         TFile,
         TFolder,
+        Vault,
+        normalizePath,
       },
       "obsidian",
       report,
@@ -271,6 +323,26 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
     activeView,
     settingItems: settings.itemsOf,
   };
+}
+
+/** Only the static part: the vault itself is `app.vault`. */
+const Vault = {
+  /** Calls `callback` with the folder and everything below it. */
+  recurseChildren(root: TFolder, callback: (file: TAbstractFile) => unknown): void {
+    callback(root);
+    for (const child of root.children)
+      if (child instanceof TFolder) Vault.recurseChildren(child, callback);
+      else callback(child);
+  },
+};
+
+/** The path as the vault has it: single `/`, none at the ends; `/` for the vault itself. */
+function normalizePath(path: string): string {
+  const clean = path
+    .replace(/[\u00a0\u202f]/g, " ")
+    .replace(/[\\/]+/g, "/")
+    .replace(/^\/|\/$/g, "");
+  return clean === "" ? "/" : clean.normalize("NFC");
 }
 
 /** `target`, whose missing members report their path and are stubs themselves. */
