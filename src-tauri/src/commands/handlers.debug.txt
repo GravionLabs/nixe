@@ -30,6 +30,7 @@ desktop scripts::script_run
 desktop scripts::script_stop
 desktop scripts::script_trust
 desktop scripts::scripts_list
+desktop skills::skills_list
 desktop scripts::trigger::script_trigger_offered
 desktop scripts::trigger::script_trigger_run_offered
 desktop terminal::terminal_attach
