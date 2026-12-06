@@ -105,6 +105,65 @@ describe("PluginMarkdown", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it("restores the block when the same root renders again before the first chain ends", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const post = vi.fn();
+    markdown.addCodeBlockProcessor("p", "chart", async (_s, el) => {
+      await gate;
+      el.textContent = "chart";
+    });
+    markdown.addPostProcessor("p", post);
+    const root = render();
+    const first = markdown.process(root, source);
+    const second = markdown.process(root, source);
+    release();
+    await Promise.all([first, second]);
+    expect(root.querySelectorAll(".plugin-block-chart")).toHaveLength(1);
+    expect(root.querySelector(".plugin-block-chart")?.textContent).toBe("chart");
+    expect(post).toHaveBeenCalledOnce();
+  });
+
+  it("skips a processor disabled while an earlier one is pending", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const late = vi.fn();
+    markdown.addCodeBlockProcessor("p", "chart", () => gate);
+    const undoLate = markdown.addPostProcessor("p", late);
+    const root = render();
+    const done = markdown.process(root, source);
+    undoLate();
+    release();
+    await done;
+    expect(late).not.toHaveBeenCalled();
+  });
+
+  it("unloads a child added after the plugin was disabled", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const child = { load: vi.fn(), unload: vi.fn() };
+    let undo: () => void = () => {};
+    undo = markdown.addCodeBlockProcessor("p", "chart", async (_s, _el, ctx) => {
+      await gate;
+      ctx.addChild(child);
+    });
+    const done = markdown.process(render(), source);
+    undo();
+    release();
+    await done;
+    expect(child.unload).toHaveBeenCalledOnce();
+  });
+
+  it("clear unloads the children and puts the block back", async () => {
+    const child = { load: vi.fn(), unload: vi.fn() };
+    markdown.addCodeBlockProcessor("p", "chart", (_s, _el, ctx) => ctx.addChild(child));
+    const root = render();
+    await markdown.process(root, source);
+    markdown.clear(root);
+    expect(child.unload).toHaveBeenCalledOnce();
+    expect(root.querySelector("code.language-chart")).not.toBeNull();
+  });
+
   it("orders post-processors by sortOrder", async () => {
     const calls: string[] = [];
     markdown.addPostProcessor("p", () => void calls.push("late"), 10);
@@ -145,5 +204,20 @@ describe("the API of a plugin", () => {
     child.unload();
     expect(undo).toHaveBeenCalledOnce();
     expect(bridge.unmapped).not.toHaveBeenCalled();
+  });
+});
+
+describe("the helpers of a chart plugin", () => {
+  it("maps parseYaml and the element helpers Obsidian Charts calls", () => {
+    const api = createObsidianApi({ unmapped: vi.fn() } as never);
+    const module = api.module as unknown as { parseYaml(text: string): { type: string } };
+    expect(module.parseYaml("type: bar\nid: x").type).toBe("bar");
+    const el = document.createElement("div") as HTMLElement & {
+      createEl(tag: string, o?: unknown): HTMLElement;
+    };
+    const canvas = el.createEl("canvas", { cls: "chart", attr: { width: 10 } });
+    expect(canvas.parentElement).toBe(el);
+    expect(canvas.className).toBe("chart");
+    expect(canvas.getAttribute("width")).toBe("10");
   });
 });

@@ -179,7 +179,11 @@ export class ViewerComponent {
   private dialogNaturalSize: { width: number; height: number } | null = null;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.bases.dispose());
+    inject(DestroyRef).onDestroy(() => {
+      this.bases.dispose();
+      // The children of plugins (timers, listeners, charts) stop with the view.
+      this.pluginMarkdown.clear(this.content().nativeElement);
+    });
     effect(() => {
       const el = this.content().nativeElement;
       const html = this.html();
@@ -194,6 +198,8 @@ export class ViewerComponent {
         if (skip) return;
         this.bases.clear();
         this.settled = false;
+        // Also for a note without HTML: what the plugins made of the old render goes first.
+        this.pluginMarkdown.clear(el);
         el.innerHTML = html; // already sanitized with DOMPurify
         // A newly opened document starts at the top (external reloads keep the position).
         if (path !== this.renderedPath) {

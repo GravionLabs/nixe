@@ -1,3 +1,5 @@
+import { parse as parseYamlText } from "yaml";
+
 import type { ObsidianEditor } from "./editor-facade";
 import type {
   MarkdownChild,
@@ -78,6 +80,7 @@ export interface ObsidianApi {
  * loads although the API is incomplete.
  */
 export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
+  installDomHelpers();
   class MarkdownView {
     constructor(readonly file: { path: string }) {}
 
@@ -231,7 +234,11 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
     report,
   );
   return {
-    module: withStubs({ Plugin, MarkdownView, MarkdownRenderChild }, "obsidian", report),
+    module: withStubs(
+      { Plugin, MarkdownView, MarkdownRenderChild, parseYaml: parseYamlText },
+      "obsidian",
+      report,
+    ),
     app,
     Plugin,
     activeView,
@@ -251,4 +258,89 @@ function withStubs<T extends object>(target: T, path: string, report: (api: stri
       return withStubs(function () {}, api, report);
     },
   });
+}
+
+interface ElOptions {
+  cls?: string | string[];
+  text?: string;
+  attr?: Record<string, string | number | boolean | null>;
+  title?: string;
+  parent?: Node;
+  value?: string;
+  type?: string;
+  href?: string;
+  placeholder?: string;
+}
+
+function createElement(tag: string, options?: string | ElOptions, callback?: (el: never) => void) {
+  const el = document.createElement(tag);
+  const o: ElOptions = typeof options === "string" ? { cls: options } : (options ?? {});
+  if (o.cls) el.classList.add(...(Array.isArray(o.cls) ? o.cls : o.cls.split(" ")).filter(Boolean));
+  if (o.text !== undefined) el.textContent = o.text;
+  if (o.title !== undefined) el.title = o.title;
+  for (const key of ["value", "type", "href", "placeholder"] as const) {
+    if (o[key] !== undefined) el.setAttribute(key, o[key]);
+  }
+  for (const [name, value] of Object.entries(o.attr ?? {})) {
+    if (value !== null) el.setAttribute(name, String(value));
+  }
+  o.parent?.appendChild(el);
+  callback?.(el as never);
+  return el;
+}
+
+/**
+ * The helpers Obsidian puts on every element (`createEl`, `createDiv`, `empty` …) that plugins
+ * call on the elements they get; added once, and never over a member that exists.
+ */
+function installDomHelpers(): void {
+  if (typeof HTMLElement === "undefined") return;
+  const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
+  if (typeof proto["createEl"] === "function") return;
+  const helpers: Record<string, unknown> = {
+    createEl(
+      this: HTMLElement,
+      tag: string,
+      options?: string | ElOptions,
+      cb?: (el: never) => void,
+    ) {
+      const el = createElement(tag, options, cb);
+      if (!(typeof options === "object" && options.parent)) this.appendChild(el);
+      return el;
+    },
+    createDiv(this: HTMLElement, options?: string | ElOptions, cb?: (el: never) => void) {
+      return (this as never as { createEl: Function }).createEl("div", options, cb);
+    },
+    createSpan(this: HTMLElement, options?: string | ElOptions, cb?: (el: never) => void) {
+      return (this as never as { createEl: Function }).createEl("span", options, cb);
+    },
+    empty(this: HTMLElement) {
+      this.replaceChildren();
+    },
+    setText(this: HTMLElement, text: string) {
+      this.textContent = text;
+    },
+    addClass(this: HTMLElement, ...classes: string[]) {
+      this.classList.add(...classes);
+    },
+    addClasses(this: HTMLElement, classes: string[]) {
+      this.classList.add(...classes);
+    },
+    removeClass(this: HTMLElement, ...classes: string[]) {
+      this.classList.remove(...classes);
+    },
+    toggleClass(this: HTMLElement, cls: string, value?: boolean) {
+      this.classList.toggle(cls, value);
+    },
+    hasClass(this: HTMLElement, cls: string) {
+      return this.classList.contains(cls);
+    },
+    setAttr(this: HTMLElement, name: string, value: string | number | boolean | null) {
+      if (value === null) this.removeAttribute(name);
+      else this.setAttribute(name, String(value));
+    },
+  };
+  for (const [name, fn] of Object.entries(helpers)) {
+    if (!(name in proto)) Object.defineProperty(proto, name, { value: fn, configurable: true });
+  }
 }

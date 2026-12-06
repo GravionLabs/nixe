@@ -67,12 +67,16 @@ The plugin list shows it; the plugin can still be switched.
 | `Plugin.registerMarkdownCodeBlockProcessor(language, handler, sortOrder)` | `PluginMarkdown` (`plugin-markdown.ts`): the preview replaces each ```` ```language ```` block by an element `el` that `handler(source, el, ctx)` fills. A handler of another plugin for the same language is not asked; the first by `sortOrder` wins |
 | `Plugin.registerMarkdownPostProcessor(processor, sortOrder)` | runs once for each rendered note in the preview, after embeds and diagrams, with the element of the whole note (not one section as in Obsidian) |
 | `MarkdownPostProcessorContext` | `sourcePath`; `addChild(child)` loads a `MarkdownRenderChild` (or any object with `load` and `unload`) that unloads when the note renders again or the plugin is disabled; `getSectionInfo(el)` gives `{ text, lineStart, lineEnd }` of the top-level block that holds `el`, or `null` |
+| `parseYaml(text)`, element helpers (`createEl`, `createDiv`, `createSpan`, `empty`, `setText`, `addClass`, `removeClass`, `toggleClass`, `hasClass`, `setAttr`) | `parseYaml` is the `yaml` parser; the helpers are added once to `HTMLElement.prototype`, never over an existing member (Obsidian Charts needs both) |
 | `MarkdownView`, `app.workspace.getActiveViewOfType(MarkdownView)` | a view with `file.path` while a Markdown note is open, else `null` |
 
 A processor that throws or rejects shows `Plugin <id>: <message>` in the place of its block (a post-processor: at the end of
 the note); the note and the other processors are not affected. Disabling a plugin removes its processors and
 unloads its children; the preview renders the note again, so a block it replaced shows as a code block. Only the
-reading view runs processors: not the export, the link preview or the live-preview editor.
+reading view runs processors: not the export, the link preview or the live-preview editor. A render that comes
+while an earlier one still waits for a processor replaces it (the earlier chain stops at its next step); a processor
+disabled meanwhile is skipped, and a child it adds afterwards unloads at once. The preview clears the output of
+a note before it renders it again and when it closes.
 
 Any other member of the module or of `app` is a stub: it can be extended, called and read further, and it is
 added to `PluginHost.unmapped(id)`. `loadData` answers `null`; `saveData` and

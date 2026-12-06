@@ -48,6 +48,8 @@ interface Entry {
 interface Output {
   readonly entry: Entry;
   readonly children: MarkdownChild[];
+  /** Set once the output is cleared or its plugin is disabled: a child added later unloads at once. */
+  released: boolean;
   /** Puts back what the entry replaced. */
   restore(): void;
 }
@@ -61,6 +63,9 @@ interface Output {
 export class PluginMarkdown {
   private entries: Entry[] = [];
   private readonly outputs = new Map<HTMLElement, Output[]>();
+  /** The render of each root that is current; a chain of an older render stops at its next step. */
+  private readonly tokens = new WeakMap<HTMLElement, number>();
+  private renders = 0;
   private readonly versionSignal = signal(0);
   /** Changes with every registration and every undo. */
   readonly version = this.versionSignal.asReadonly();
@@ -83,6 +88,10 @@ export class PluginMarkdown {
   /** Runs the code block processors, then the post-processors, on the rendered `root`. */
   async process(root: HTMLElement, source: MarkdownSource): Promise<void> {
     this.clear(root);
+    const token = ++this.renders;
+    this.tokens.set(root, token);
+    // After an await: this render is still the current one of `root`.
+    const current = (): boolean => this.tokens.get(root) === token;
     const entries = [...this.entries].sort((a, b) => a.order - b.order);
     if (entries.length === 0) return;
     const outputs: Output[] = [];
@@ -91,6 +100,11 @@ export class PluginMarkdown {
     const context = (output: Output): MarkdownPostProcessorContext => ({
       sourcePath: source.sourcePath,
       addChild: (child) => {
+        if (output.released) {
+          // The output is gone (disabled, rendered anew): the child never lives.
+          unload([child]);
+          return;
+        }
         output.children.push(child);
         try {
           void Promise.resolve(child.load()).catch(() => undefined);
@@ -103,7 +117,8 @@ export class PluginMarkdown {
 
     for (const code of Array.from(root.querySelectorAll<HTMLElement>("pre > code"))) {
       const language = languageOf(code);
-      const entry = entries.find((e) => e.language === language);
+      if (!current()) return;
+      const entry = entries.find((e) => e.language === language && this.entries.includes(e));
       const pre = code.parentElement;
       if (!entry || !language || !pre || !root.contains(pre)) continue;
       // A decorated block sits in a wrapper that goes with it.
@@ -116,6 +131,7 @@ export class PluginMarkdown {
       const output: Output = {
         entry,
         children: [],
+        released: false,
         restore: () => {
           el.replaceWith(original);
         },
@@ -127,8 +143,10 @@ export class PluginMarkdown {
     }
 
     for (const entry of entries) {
-      if (entry.language !== null) continue;
-      const output: Output = { entry, children: [], restore: () => {} };
+      if (!current()) return;
+      // Disabled while an earlier processor was pending.
+      if (entry.language !== null || !this.entries.includes(entry)) continue;
+      const output: Output = { entry, children: [], released: false, restore: () => {} };
       outputs.push(output);
       // One failing processor shows its error at the end of the note; the rest still run.
       await this.guard(entry, root, () =>
@@ -137,11 +155,19 @@ export class PluginMarkdown {
     }
   }
 
-  /** Unloads what the processors rendered in `root`; the preview calls it when it renders anew. */
+  /**
+   * Unloads what the processors rendered in `root` and puts the blocks back; the preview calls it
+   * when it renders anew or goes away. A render of `root` that is still running stops.
+   */
   clear(root: HTMLElement): void {
     const outputs = this.outputs.get(root);
     this.outputs.delete(root);
-    for (const output of outputs ?? []) unload(output.children);
+    this.tokens.delete(root);
+    for (const output of (outputs ?? []).slice().reverse()) {
+      output.released = true;
+      unload(output.children);
+      output.restore();
+    }
   }
 
   private add(entry: Entry): () => void {
@@ -152,6 +178,7 @@ export class PluginMarkdown {
       for (const [root, outputs] of this.outputs) {
         const gone = outputs.filter((o) => o.entry === entry);
         for (const output of gone) {
+          output.released = true;
           unload(output.children);
           output.restore();
         }
