@@ -275,7 +275,10 @@ test("the live preview shows a base block and an embed as interactive widgets", 
   await expect
     .poll(async () => (await takeCalls(page, "base_query")).at(-1)?.args)
     .toMatchObject({ source: base, view: 1 });
-  await embed.getByRole("columnheader", { name: "Title" }).getByRole("button").click();
+  await embed
+    .getByRole("columnheader", { name: "Title" })
+    .locator("button.hx-data-table-sort")
+    .click();
   await expect
     .poll(async () => (await takeCalls(page, "base_query")).at(-1)?.args)
     .toMatchObject({ view: 1, sort: { property: "title", direction: "ASC" } });
