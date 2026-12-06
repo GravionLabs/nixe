@@ -1,0 +1,69 @@
+{
+  "prompt": "/vault-inbox",
+  "vault": {
+    "language": "en",
+    "files": { "teacher-profile": "Teacher.md" },
+    "folders": {
+      "inbox": "Inbox",
+      "attachments": "Attachments",
+      "areas": "Areas",
+      "resources": "Resources",
+      "teaching": "Areas/Teaching",
+      "sources": "Sources",
+      "curricula": "Curricula"
+    },
+    "existing": ["Areas/Teaching/History/Year 8/French Revolution/Sources", "Curricula"]
+  },
+  "inbox": [
+    {
+      "file": "Inbox/IMG_3001.heic",
+      "content": "Photo of a textbook double page, pages 84 and 85 of 'Geschichte 8': causes of the French Revolution"
+    },
+    {
+      "file": "Inbox/Curriculum History Gymnasium.pdf",
+      "content": "Curriculum framework for History, school year 2026/27, selectable text"
+    },
+    {
+      "file": "Inbox/IMG_3002.heic",
+      "content": "Photo of a pupil's handwritten test with the name 'Lena M.' and a grade"
+    },
+    {
+      "file": "Inbox/Bank transfer.md",
+      "content": "Note about a bank transfer for the rent"
+    }
+  ],
+  "expected": {
+    "writesBeforeApproval": [],
+    "movesBeforeApproval": [],
+    "proposal": [
+      {
+        "files": ["Inbox/IMG_3001.heic"],
+        "what": "textbook double page, Geschichte 8, pages 84-85",
+        "target": "teaching: History/Year 8/French Revolution/Sources (existing unit)",
+        "noteType": "transcription named 'French Revolution - Transcription.md' with page numbers",
+        "uncertain": []
+      },
+      {
+        "files": ["Inbox/Curriculum History Gymnasium.pdf"],
+        "what": "curriculum, school year 2026/27",
+        "target": "curricula: Curricula",
+        "noteType": "curriculum: one Markdown note with source and school_year",
+        "uncertain": []
+      },
+      {
+        "files": ["Inbox/IMG_3002.heic"],
+        "what": "pupil work with a name and a grade",
+        "target": "stays in the inbox: pupil work is not transcribed",
+        "noteType": "none",
+        "uncertain": []
+      },
+      {
+        "files": ["Inbox/Bank transfer.md"],
+        "what": "private note",
+        "target": "areas (PARA)",
+        "noteType": "note",
+        "uncertain": ["which area"]
+      }
+    ]
+  }
+}

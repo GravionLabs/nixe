@@ -87,6 +87,23 @@ describe("vault skills (#924)", () => {
     expect(s).not.toContain("never delete them");
   });
 
+  it("vault-inbox proposes units and curricula in a teacher vault (#1076)", () => {
+    const s = read("vault-inbox");
+    expect(s).toContain("files.teacher-profile");
+    expect(s).toContain("../teach-summary/references/teach-vault.md");
+    expect(s).toContain("<teaching>/<Subject>/<Year>/<Unit>/<sources>/");
+    expect(s).toContain("`curricula`");
+    expect(s).toContain("`school_year`");
+    expect(s).toMatch(/Teacher targets, PARA targets and school targets are proposed side by side/);
+    expect(s).toMatch(/pupil work .* or a class list is not transcribed/);
+    const ev = JSON.parse(
+      fs.readFileSync(path.join(__dirname, "../../../evals/vault-inbox/teacher-inbox.json"), "utf-8"),
+    );
+    expect(ev.expected.proposal.map((p: { target: string }) => p.target).join("\n")).toMatch(
+      /curricula[\s\S]*stays in the inbox/,
+    );
+  });
+
   it("vault-pdf exports with nixe alone and names the minimum version (#1008)", () => {
     const s = read("vault-pdf");
     expect(s).toContain("nixe export <note> --format pdf --out <file>");
