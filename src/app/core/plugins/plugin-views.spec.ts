@@ -243,7 +243,7 @@ class Cal extends ItemView {
   constructor(leaf, log) { super(leaf); this.log = log; }
   getViewType() { return "cal"; }
   getDisplayText() { return "Calendar"; }
-  async onOpen() { this.log.push("open"); this.containerEl.children[1].textContent = "December"; }
+  async onOpen() { this.registerEvent(this.app.workspace.on("file-open", () => {})); this.log.push("open"); this.containerEl.children[1].textContent = "December"; }
   async onClose() { this.log.push("close"); if (this.log.fail) throw new Error("close failed"); }
 }
 module.exports = class extends Plugin {

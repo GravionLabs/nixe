@@ -1,6 +1,7 @@
 import { Injectable, Injector, effect, inject, untracked } from "@angular/core";
 
 import { type Tab, TabsService } from "../tabs/tabs.service";
+import { highlightIdOf } from "../highlights/highlight-link";
 import { isMarkdownPath, isPdfPath, isReaderPath, joinPath } from "../markdown/paths";
 import { parseWikilinkTarget, resolveWikilink } from "../markdown/wikilink-resolver";
 import { WorkspaceService } from "../workspace/workspace.service";
@@ -150,8 +151,15 @@ export class PluginWorkspace {
     const bare = value.split("|")[0]!;
     const target = isPdfPath(parseWikilinkTarget(bare).note) ? bare : value;
     const { note, heading } = parseWikilinkTarget(target);
-    if (!note) return;
     const root = this.workspace.vaultRoot();
+    // `[[#Heading]]` leads to a heading of the note `sourcePath` names, as in the editor.
+    if (!note) {
+      const own = sourcePath && root ? joinPath(root, String(sourcePath)) : null;
+      const ownHeading = parseWikilinkTarget(bare).heading;
+      if (own !== null && ownHeading && isMarkdownPath(own))
+        await this.openNote(own, ownHeading, newLeaf);
+      return;
+    }
     const source = sourcePath && root ? joinPath(root, String(sourcePath)) : null;
     let path =
       // Looked up when needed: the workspaces start with the app, not with a plugin.
@@ -163,12 +171,17 @@ export class PluginWorkspace {
     }
     if (path === null) return;
     if (isReaderPath(path)) {
-      await (isPdfPath(path) ? this.tabs.openPdf(path) : this.tabs.openEpub(path));
-    } else if (isMarkdownPath(path)) {
-      const anchor = heading ?? null;
-      if (isNew(newLeaf)) await this.tabs.openInNewTab(path, { anchor });
-      else await this.tabs.openPreview(path, { anchor });
-    }
+      const highlight = highlightIdOf(heading);
+      const options = highlight ? { highlight } : undefined;
+      if (isPdfPath(path))
+        await (options ? this.tabs.openPdf(path, options) : this.tabs.openPdf(path));
+      else await (options ? this.tabs.openEpub(path, options) : this.tabs.openEpub(path));
+    } else if (isMarkdownPath(path)) await this.openNote(path, heading ?? null, newLeaf);
+  }
+
+  private async openNote(path: string, anchor: string | null, newLeaf: unknown): Promise<void> {
+    if (isNew(newLeaf)) await this.tabs.openInNewTab(path, { anchor });
+    else await this.tabs.openPreview(path, { anchor });
   }
 
   // --- events ---

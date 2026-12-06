@@ -54,8 +54,8 @@ describe("plugin workspace", () => {
   const openPreview = vi.fn<(path: string, options: unknown) => Promise<void>>();
   const openInNewTab = vi.fn<(path: string, options: unknown) => Promise<void>>();
   const activate = vi.fn();
-  const openPdf = vi.fn<(path: string) => Promise<void>>();
-  const openEpub = vi.fn<(path: string) => Promise<void>>();
+  const openPdf = vi.fn<(path: string, options?: { highlight?: string }) => Promise<void>>();
+  const openEpub = vi.fn<(path: string, options?: { highlight?: string }) => Promise<void>>();
   const resolveLink = vi.fn<(t: string, n: string | null) => Promise<string | null | undefined>>();
   let emit: (changes: unknown) => void = () => {};
   let tabs: FakeTab[];
@@ -242,6 +242,24 @@ describe("plugin workspace", () => {
       await workspace().openLinkText("Home#Top", "", true);
       expect(openInNewTab).toHaveBeenCalledWith("/v/Home.md", { anchor: "Top" });
       expect(openPreview).not.toHaveBeenCalled();
+    });
+
+    it("jumps to a heading of the source note for a #Heading link", async () => {
+      await workspace().openLinkText("#Top", "Home.md");
+      expect(openPreview).toHaveBeenCalledWith("/v/Home.md", { anchor: "Top" });
+      await workspace().openLinkText("#Top|Title", "Home.md", true);
+      expect(openInNewTab).toHaveBeenCalledWith("/v/Home.md", { anchor: "Top" });
+      openPreview.mockClear();
+      await workspace().openLinkText("#Top", "");
+      expect(openPreview).not.toHaveBeenCalled();
+    });
+
+    it("passes the highlight of a PDF or book link to the reader", async () => {
+      const id = "20261202T101500Z-0a1b2c";
+      await workspace().openLinkText(`Doc.pdf#highlight=${id}`, "");
+      expect(openPdf).toHaveBeenCalledWith("/v/Doc.pdf", { highlight: id });
+      await workspace().openLinkText(`Book.epub#highlight=${id}`, "");
+      expect(openEpub).toHaveBeenCalledWith("/v/Book.epub", { highlight: id });
     });
 
     it("opens nothing for a link that leads nowhere", async () => {

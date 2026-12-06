@@ -209,6 +209,30 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
       this.containerEl.append(document.createElement("div"), this.contentEl);
     }
 
+    /** As `Plugin.registerEvent`: the handler is detached when the plugin is disabled. */
+    registerEvent(ref: ObsidianEventRef | undefined): void {
+      bridge.onDisable(() => ref?.e?.offref?.(ref));
+    }
+
+    registerDomEvent(
+      target: EventTarget,
+      type: string,
+      handler: EventListener,
+      options?: boolean | AddEventListenerOptions,
+    ): void {
+      target.addEventListener(type, handler, options);
+      bridge.onDisable(() => target.removeEventListener(type, handler, options));
+    }
+
+    registerInterval(id: number): number {
+      bridge.onDisable(() => clearInterval(id));
+      return id;
+    }
+
+    register(undo: () => unknown): void {
+      bridge.onDisable(undo);
+    }
+
     getViewType(): string {
       return "";
     }

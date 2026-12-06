@@ -132,6 +132,12 @@ export class PluginHost {
       notice: (text, duration) => this.notice(text, duration, registrations),
     });
     activeView = () => api.activeView();
+    // Plugins read the global `app` of Obsidian (Calendar finds its daily notes through it).
+    const globals = globalThis as { app?: unknown };
+    globals.app = api.app;
+    registrations.add(() => {
+      if (globals.app === api.app) delete globals.app;
+    });
     try {
       const main = evaluate(mainJs, api.module);
       if (typeof main !== "function" || !(main.prototype instanceof api.Plugin))
