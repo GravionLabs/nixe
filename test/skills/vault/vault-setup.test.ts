@@ -117,7 +117,7 @@ describe("vault-setup (#925)", () => {
 
   it("the rules-file line names no file (#1145)", () => {
     const c = fs.readFileSync(path.join(dir, "assets/core/CLAUDE-core.md"), "utf-8");
-    expect(c).toContain("The rules file (`AGENTS.md`, or `CLAUDE.md` in a vault that has not moved its rules) is read by every agent.");
+    expect(c).toContain("The rules file of the vault is read by every agent.");
     expect(c).not.toContain("This file, `AGENTS.md`");
   });
 
