@@ -67,7 +67,16 @@
       @for (skill of rows(); track skill.file) {
         <li [attr.data-file]="skill.file">
           <div class="name">
-            <span class="call">/{{ skill.name }}</span>
+            <button
+              hx-button
+              type="button"
+              class="call"
+              variant="text"
+              severity="secondary"
+              size="small"
+              [attr.aria-label]="detailLabel(skill.name)"
+              (click)="tabs.openSkill(skill.file)"
+            >/{{ skill.name }}</button>
             @if (skill.argumentHint) {
               <span class="hint">{{ skill.argumentHint }}</span>
             }

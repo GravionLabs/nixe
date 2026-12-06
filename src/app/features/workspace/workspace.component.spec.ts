@@ -11,6 +11,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import { SettingsService } from "../../core/settings/settings.service";
+import { SkillsService } from "../../core/skills/skills.service";
 import { ShortcutService } from "../../core/commands/shortcut.service";
 import type { Pane, Tab } from "../../core/tabs/tabs.service";
 import { ACTIVE_TAB_PROVIDERS, TabsService } from "../../core/tabs/tabs.service";
@@ -53,6 +54,7 @@ describe("WorkspaceComponent", () => {
       providers: [
         { provide: TabsService, useValue: tabsMock },
         { provide: SettingsService, useValue: { previewTabs: signal(true) } },
+        { provide: SkillsService, useValue: { skills: signal([]) } },
         { provide: ShortcutService, useValue: { display: () => "Ctrl+W" } },
         { provide: ElementRef, useValue: new ElementRef(document.createElement("div")) },
       ],
@@ -67,6 +69,7 @@ describe("WorkspaceComponent", () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: TabsService, useValue: tabsMock },
+        { provide: SkillsService, useValue: { skills: signal([]) } },
         { provide: SettingsService, useValue: { previewTabs: signal(true) } },
         {
           provide: ShortcutService,
@@ -99,6 +102,7 @@ describe("WorkspaceComponent", () => {
       TestBed.configureTestingModule({
         providers: [
           ...ACTIVE_TAB_PROVIDERS,
+          { provide: SkillsService, useValue: { skills: signal([]) } },
           { provide: ShortcutService, useValue: { display: () => "" } },
           { provide: SettingsService, useValue: { previewTabs: signal(false) } },
           { provide: ElementRef, useValue: new ElementRef(document.body) },
@@ -158,6 +162,7 @@ describe("WorkspaceComponent", () => {
     TestBed.configureTestingModule({
       providers: [
         ...ACTIVE_TAB_PROVIDERS,
+        { provide: SkillsService, useValue: { skills: signal([]) } },
         { provide: ShortcutService, useValue: { display: () => "" } },
         { provide: SettingsService, useValue: settings },
         { provide: ElementRef, useValue: new ElementRef(document.body) },
@@ -195,6 +200,7 @@ describe("WorkspaceComponent", () => {
     TestBed.configureTestingModule({
       providers: [
         ...ACTIVE_TAB_PROVIDERS,
+        { provide: SkillsService, useValue: { skills: signal([]) } },
         { provide: ShortcutService, useValue: { display: () => "Ctrl+W" } },
         { provide: SettingsService, useValue: { previewTabs: signal(true) } },
         { provide: ElementRef, useValue: new ElementRef(document.body) },

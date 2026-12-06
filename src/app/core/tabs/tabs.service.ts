@@ -82,6 +82,8 @@ export interface Tab {
   readonly pdf: WritableSignal<PdfFile | null>;
   /** The path of the `.base` file the base view of this tab shows; set with the view `base`. */
   readonly base: WritableSignal<string | null>;
+  /** The vault-relative path of the `SKILL.md` the skill view of this tab shows; set with the view `skill`. */
+  readonly skill: WritableSignal<string | null>;
   /** What was chosen in the base view of this tab; it is never written to the file. */
   readonly baseChoice: WritableSignal<BaseChoice>;
   /** A new base asks for its name: the base view starts its inline rename once, then clears it. */
@@ -424,6 +426,24 @@ export class TabsService {
     const tab = this.newTab();
     tab.base.set(path);
     tab.view.set("base");
+    return tab;
+  }
+
+  /** Opens the skill whose `SKILL.md` is `file` (vault-relative) in its own tab; the tab that shows it already is focused. */
+  openSkill(file: string): Tab {
+    file = toSlashes(file);
+    for (const pane of this.panes()) {
+      const found = pane.tabs.find((t) => t.view() === "skill" && t.skill() === file);
+      if (found) {
+        this.activate(pane.id, found.id);
+        this.drawer.close();
+        return found;
+      }
+    }
+    const tab = this.newTab();
+    tab.skill.set(file);
+    tab.view.set("skill");
+    this.drawer.close();
     return tab;
   }
 
@@ -1075,6 +1095,7 @@ export class TabsService {
       epub: signal<EpubBook | null>(null),
       pdf: signal<PdfFile | null>(null),
       base: signal<string | null>(null),
+      skill: signal<string | null>(null),
       baseChoice: signal<BaseChoice>({ view: null, sort: null }),
       baseNaming: signal(false),
       viewer: null,
