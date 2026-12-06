@@ -6,6 +6,8 @@ The group serves a teacher and builds on the `vault` group (`vault-inbox` transc
 
 `teach-summary` (subject analysis of a topic from the transcriptions of its sources: content in order, terms, prerequisites, typical pupil errors, link to the curriculum note, open points; an existing note is extended; owns the shared reference and the profile assets `assets/en|de/`: `Profile.md`, `CLAUDE-teacher.md`, `folders.json` with the roles, and the templates `Lesson.md`, `Worksheet.md`, `Test.md`; `vault-setup` gives them their names in the vault).
 
+`teach-unit <subject> <year> <unit> [weeks|lessons]` (plans a unit: goals and competences with the link to the curriculum note, prerequisites, a table of lessons with goal, material from the sources (book, page) and homework, the planned assessment and the points where levels differ; without a curriculum note it says so and invents no reference; a consultation: it reads the sources, offers two or three concrete variants and writes `<Unit> - Unit plan.md` only after the teacher chose; a preference shown twice goes into the teacher profile; an existing plan is extended, lessons held in the `classes` log stay; no calendar, no lesson plans).
+
 ## Install and tests
 
-The group lives in `skills/teach/` and installs with `npx skills add GravionLabs/nixe --skill teach-summary -y`. The tests are `test/skills/teach/` (run by `pnpm test`; they need `pwsh`). The trigger evals are in `evals/` (`evals/README.md`).
+The group lives in `skills/teach/` and installs with `npx skills add GravionLabs/nixe --skill teach-summary -y` (likewise `--skill teach-unit`). The tests are `test/skills/teach/` (run by `pnpm test`; they need `pwsh`). The trigger evals are in `evals/` (`evals/README.md`).
