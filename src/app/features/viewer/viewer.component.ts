@@ -32,6 +32,7 @@ import { splitFrontmatter } from "../../core/markdown/frontmatter";
 import { slugify } from "../../core/markdown/markdown-renderer";
 import { MarkdownService } from "../../core/markdown/markdown.service";
 import { decorateCodeBlocks, handleCopyClick } from "../../core/markdown/code-blocks";
+import { PluginMarkdown } from "../../core/plugins/plugin-markdown";
 import { MermaidRenderer } from "../../core/markdown/mermaid-renderer";
 import {
   assetFilePath,
@@ -94,6 +95,7 @@ export class ViewerComponent {
   private readonly search = inject(SearchService);
   protected readonly settings = inject(SettingsService);
   private readonly markdown = inject(MarkdownService);
+  private readonly pluginMarkdown = inject(PluginMarkdown);
   private readonly folds = inject(FoldStateService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly content = viewChild.required<ElementRef<HTMLElement>>("content");
@@ -182,6 +184,8 @@ export class ViewerComponent {
       const el = this.content().nativeElement;
       const html = this.html();
       const dark = this.dark();
+      // A processor that comes or goes renders the note anew.
+      this.pluginMarkdown.version();
       // Another note renders anew, also with the same HTML: its bases have another `this`.
       const path = this.doc.path();
       untracked(() => {
@@ -222,6 +226,15 @@ export class ViewerComponent {
           })
           .catch(() => undefined)
           .then(() => this.mermaid.render(el, dark))
+          // A render that came meanwhile shows another note: its blocks are not this one's.
+          .then(() =>
+            this.renderedPath === path && el.innerHTML !== ""
+              ? this.pluginMarkdown.process(el, {
+                  sourcePath: path ?? "",
+                  text: this.doc.content(),
+                })
+              : undefined,
+          )
           .then(() => {
             decorateCodeBlocks(el);
             decorateImages(el);

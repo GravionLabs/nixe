@@ -14,6 +14,7 @@ import {
 } from "./obsidian-api";
 import { PLUGIN_MANIFEST } from "./plugin-discovery";
 import { PluginFailures } from "./plugin-failures";
+import { PluginMarkdown } from "./plugin-markdown";
 import { PluginRegistrations } from "./plugin-registrations";
 
 /** One run of a plugin, from `enable` to `disable`. */
@@ -35,6 +36,7 @@ export class PluginHost {
   private readonly facade = new EditorFacade(() => this.editorService.handle?.view?.() ?? null);
 
   private readonly failures = inject(PluginFailures);
+  private readonly markdown = inject(PluginMarkdown);
 
   /** The enabled plugins by id, also while their `onload` is pending. */
   private readonly running = new Map<string, RunningPlugin>();
@@ -63,6 +65,10 @@ export class PluginHost {
         if (registrations.closed) return;
         registrations.add(this.addCommand(parsed, command, () => activeView()));
       },
+      addPostProcessor: (run, order) =>
+        registrations.add(this.markdown.addPostProcessor(id, run, order)),
+      addCodeBlockProcessor: (language, run, order) =>
+        registrations.add(this.markdown.addCodeBlockProcessor(id, language, run, order)),
       onDisable: (undo) => registrations.add(undo),
       editor: () => (this.facade.active() ? this.facade : null),
       activeNote: () => {

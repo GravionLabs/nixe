@@ -64,7 +64,15 @@ The plugin list shows it; the plugin can still be switched.
 | `Plugin.addCommand` with `callback` or `checkCallback` | a command `<plugin id>:<id>` in the `CommandRegistry`, titled `<plugin name>: <name>`, group Other. `checkCallback(true)` decides whether the palette shows it; a check that throws hides it |
 | `Plugin.addCommand` with `editorCallback` or `editorCheckCallback` | the same command, but only available while an editor holds the open note; the palette hides it otherwise. The callbacks get the `Editor` and the `MarkdownView` |
 | `Editor`: `getValue`, `setValue`, `getLine`, `lineCount`, `getCursor`, `setCursor`, `getSelection`, `replaceSelection`, `replaceRange`, `getRange`, `lastLine`, `transaction` | `EditorFacade` (`editor-facade.ts`) over the CodeMirror view; positions are 0-based `{ line, ch }` and moved into the note; the changes of one `transaction` all refer to the text before it. Everything one command changes (of any of the four callbacks, also through `MarkdownView.editor`) is applied as one transaction: one undo step. A call outside a command (a timer, or after an `await` of an async callback) is a step of its own |
+| `Plugin.registerMarkdownCodeBlockProcessor(language, handler, sortOrder)` | `PluginMarkdown` (`plugin-markdown.ts`): the preview replaces each ```` ```language ```` block by an element `el` that `handler(source, el, ctx)` fills. A handler of another plugin for the same language is not asked; the first by `sortOrder` wins |
+| `Plugin.registerMarkdownPostProcessor(processor, sortOrder)` | runs once for each rendered note in the preview, after embeds and diagrams, with the element of the whole note (not one section as in Obsidian) |
+| `MarkdownPostProcessorContext` | `sourcePath`; `addChild(child)` loads a `MarkdownRenderChild` (or any object with `load` and `unload`) that unloads when the note renders again or the plugin is disabled; `getSectionInfo(el)` gives `{ text, lineStart, lineEnd }` of the top-level block that holds `el`, or `null` |
 | `MarkdownView`, `app.workspace.getActiveViewOfType(MarkdownView)` | a view with `file.path` while a Markdown note is open, else `null` |
+
+A processor that throws or rejects shows `Plugin <id>: <message>` in the place of its block (a post-processor: at the end of
+the note); the note and the other processors are not affected. Disabling a plugin removes its processors and
+unloads its children; the preview renders the note again, so a block it replaced shows as a code block. Only the
+reading view runs processors: not the export, the link preview or the live-preview editor.
 
 Any other member of the module or of `app` is a stub: it can be extended, called and read further, and it is
 added to `PluginHost.unmapped(id)`. `loadData` answers `null`; `saveData` and

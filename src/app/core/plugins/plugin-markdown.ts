@@ -1,0 +1,212 @@
+import { Injectable, signal } from "@angular/core";
+
+/** The part of the note a block came from, as `MarkdownPostProcessorContext.getSectionInfo` returns it. */
+export interface MarkdownSectionInfo {
+  text: string;
+  /** 0-based first line of the block. */
+  lineStart: number;
+  /** 0-based last line of the block. */
+  lineEnd: number;
+}
+
+/** What a processor of a plugin may add to its context: an object with a lifecycle. */
+export interface MarkdownChild {
+  load(): unknown;
+  unload(): unknown;
+}
+
+export interface MarkdownPostProcessorContext {
+  sourcePath: string;
+  /** Ties `child` to the output: it loads now and unloads when the note renders anew or the plugin is disabled. */
+  addChild(child: MarkdownChild): void;
+  /** Null for an element that is no block of the note. */
+  getSectionInfo(el: HTMLElement): MarkdownSectionInfo | null;
+}
+
+export type MarkdownPostProcessor = (el: HTMLElement, ctx: MarkdownPostProcessorContext) => unknown;
+export type MarkdownCodeBlockProcessor = (
+  source: string,
+  el: HTMLElement,
+  ctx: MarkdownPostProcessorContext,
+) => unknown;
+
+/** The note being rendered. */
+export interface MarkdownSource {
+  sourcePath: string;
+  text: string;
+}
+
+interface Entry {
+  readonly plugin: string;
+  /** Null: a post-processor. */
+  readonly language: string | null;
+  readonly order: number;
+  readonly run: (...args: never[]) => unknown;
+}
+
+/** What one entry made inside a rendered note. */
+interface Output {
+  readonly entry: Entry;
+  readonly children: MarkdownChild[];
+  /** Puts back what the entry replaced. */
+  restore(): void;
+}
+
+/**
+ * The markdown post-processors and code block processors of plugins (docs/plugins.md). The preview
+ * calls `process` after it rendered a note; `version` changes when a processor comes or goes, so
+ * the preview renders again.
+ */
+@Injectable({ providedIn: "root" })
+export class PluginMarkdown {
+  private entries: Entry[] = [];
+  private readonly outputs = new Map<HTMLElement, Output[]>();
+  private readonly versionSignal = signal(0);
+  /** Changes with every registration and every undo. */
+  readonly version = this.versionSignal.asReadonly();
+
+  /** Registers a post-processor of `plugin`; the result undoes it and removes what it rendered. */
+  addPostProcessor(plugin: string, run: MarkdownPostProcessor, order = 0): () => void {
+    return this.add({ plugin, language: null, order, run: run as Entry["run"] });
+  }
+
+  /** Registers a processor of ```` ```language ```` blocks of `plugin`. */
+  addCodeBlockProcessor(
+    plugin: string,
+    language: string,
+    run: MarkdownCodeBlockProcessor,
+    order = 0,
+  ): () => void {
+    return this.add({ plugin, language, order, run: run as Entry["run"] });
+  }
+
+  /** Runs the code block processors, then the post-processors, on the rendered `root`. */
+  async process(root: HTMLElement, source: MarkdownSource): Promise<void> {
+    this.clear(root);
+    const entries = [...this.entries].sort((a, b) => a.order - b.order);
+    if (entries.length === 0) return;
+    const outputs: Output[] = [];
+    this.outputs.set(root, outputs);
+
+    const context = (output: Output): MarkdownPostProcessorContext => ({
+      sourcePath: source.sourcePath,
+      addChild: (child) => {
+        output.children.push(child);
+        try {
+          void Promise.resolve(child.load()).catch(() => undefined);
+        } catch {
+          // A child that fails to load shows nothing; the processor keeps running.
+        }
+      },
+      getSectionInfo: (el) => sectionInfo(root, el, source.text),
+    });
+
+    for (const code of Array.from(root.querySelectorAll<HTMLElement>("pre > code"))) {
+      const language = languageOf(code);
+      const entry = entries.find((e) => e.language === language);
+      const pre = code.parentElement;
+      if (!entry || !language || !pre || !root.contains(pre)) continue;
+      // A decorated block sits in a wrapper that goes with it.
+      const original = pre.closest<HTMLElement>(".code-block") ?? pre;
+      const el = document.createElement("div");
+      el.className = `plugin-block plugin-block-${language}`;
+      const line = pre.dataset["line"] ?? code.dataset["line"];
+      if (line !== undefined) el.dataset["line"] = line;
+      original.replaceWith(el);
+      const output: Output = {
+        entry,
+        children: [],
+        restore: () => {
+          el.replaceWith(original);
+        },
+      };
+      outputs.push(output);
+      await this.guard(entry, el, () =>
+        (entry.run as MarkdownCodeBlockProcessor)(code.textContent ?? "", el, context(output)),
+      );
+    }
+
+    for (const entry of entries) {
+      if (entry.language !== null) continue;
+      const output: Output = { entry, children: [], restore: () => {} };
+      outputs.push(output);
+      // One failing processor shows its error at the end of the note; the rest still run.
+      await this.guard(entry, root, () =>
+        (entry.run as MarkdownPostProcessor)(root, context(output)),
+      );
+    }
+  }
+
+  /** Unloads what the processors rendered in `root`; the preview calls it when it renders anew. */
+  clear(root: HTMLElement): void {
+    const outputs = this.outputs.get(root);
+    this.outputs.delete(root);
+    for (const output of outputs ?? []) unload(output.children);
+  }
+
+  private add(entry: Entry): () => void {
+    this.entries.push(entry);
+    this.versionSignal.update((v) => v + 1);
+    return () => {
+      this.entries = this.entries.filter((e) => e !== entry);
+      for (const [root, outputs] of this.outputs) {
+        const gone = outputs.filter((o) => o.entry === entry);
+        for (const output of gone) {
+          unload(output.children);
+          output.restore();
+        }
+        const kept = outputs.filter((o) => o.entry !== entry);
+        if (kept.length === 0) this.outputs.delete(root);
+        else this.outputs.set(root, kept);
+      }
+      this.versionSignal.update((v) => v + 1);
+    };
+  }
+
+  /** A processor that throws or rejects leaves an error message in its place and breaks nothing else. */
+  private async guard(entry: Entry, el: HTMLElement, run: () => unknown): Promise<void> {
+    try {
+      await run();
+    } catch (err) {
+      const box = document.createElement("div");
+      box.className = "mermaid-error plugin-error";
+      box.setAttribute("role", "alert");
+      box.textContent = `Plugin ${entry.plugin}: ${err instanceof Error ? err.message : String(err)}`;
+      // A block shows only the error; a post-processor works on the whole note, so it comes last.
+      if (el.classList.contains("plugin-block")) el.replaceChildren(box);
+      else el.append(box);
+    }
+  }
+}
+
+function unload(children: MarkdownChild[]): void {
+  for (const child of children.splice(0).reverse()) {
+    try {
+      void Promise.resolve(child.unload()).catch(() => undefined);
+    } catch {
+      // Unloading goes on with the rest.
+    }
+  }
+}
+
+function languageOf(code: HTMLElement): string | null {
+  const cls = Array.from(code.classList).find((c) => c.startsWith("language-"));
+  return cls ? cls.slice("language-".length) : null;
+}
+
+/** The lines of the top-level block that holds `el`, from the `data-line` of the blocks of `root`. */
+function sectionInfo(root: HTMLElement, el: HTMLElement, text: string): MarkdownSectionInfo | null {
+  const lines = text.split("\n");
+  const blocks = Array.from(root.querySelectorAll<HTMLElement>("[data-line]"));
+  const own = el.closest<HTMLElement>("[data-line]");
+  if (!own || !root.contains(own)) return null;
+  const lineStart = Number(own.dataset["line"]);
+  if (!Number.isFinite(lineStart)) return null;
+  const next = blocks
+    .map((b) => Number(b.dataset["line"]))
+    .filter((n) => Number.isFinite(n) && n > lineStart)
+    .sort((a, b) => a - b)[0];
+  let lineEnd = next === undefined ? lines.length - 1 : next - 1;
+  while (lineEnd > lineStart && lines[lineEnd]?.trim() === "") lineEnd--;
+  return { text, lineStart, lineEnd };
+}

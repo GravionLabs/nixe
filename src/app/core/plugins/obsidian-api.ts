@@ -1,4 +1,9 @@
 import type { ObsidianEditor } from "./editor-facade";
+import type {
+  MarkdownChild,
+  MarkdownCodeBlockProcessor,
+  MarkdownPostProcessor,
+} from "./plugin-markdown";
 
 /** The part of Obsidian's `manifest.json` the host uses. */
 export interface PluginManifest {
@@ -39,6 +44,10 @@ export interface ObsidianBridge {
   activeNote(): string | null;
   /** The editor of the open note; null when none is active. */
   editor(): ObsidianEditor | null;
+  /** Registers a post-processor of rendered notes; the plugin's disable undoes it. */
+  addPostProcessor(run: MarkdownPostProcessor, order?: number): void;
+  /** Registers a processor of the code blocks of `language`; the plugin's disable undoes it. */
+  addCodeBlockProcessor(language: string, run: MarkdownCodeBlockProcessor, order?: number): void;
   /** A plugin touched `api` (`app.fileManager.processFrontMatter`), which Nixe does not map. */
   unmapped(api: string): void;
 }
@@ -75,6 +84,52 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
     /** The editor of the open note; `undefined` once no editor shows it. */
     get editor(): ObsidianEditor | undefined {
       return bridge.editor() ?? undefined;
+    }
+  }
+
+  /** What a processor adds with `ctx.addChild`: `onload` and `onunload` of a subclass run with it. */
+  class MarkdownRenderChild implements MarkdownChild {
+    private readonly children: MarkdownChild[] = [];
+    private readonly undos: (() => unknown)[] = [];
+
+    constructor(readonly containerEl: HTMLElement) {}
+
+    onload(): unknown {
+      return undefined;
+    }
+
+    onunload(): unknown {
+      return undefined;
+    }
+
+    load(): unknown {
+      return this.onload();
+    }
+
+    unload(): unknown {
+      for (const child of this.children.splice(0).reverse()) void child.unload();
+      for (const undo of this.undos.splice(0).reverse()) undo();
+      return this.onunload();
+    }
+
+    addChild<T extends MarkdownChild>(child: T): T {
+      this.children.push(child);
+      void child.load();
+      return child;
+    }
+
+    register(undo: () => unknown): void {
+      this.undos.push(undo);
+    }
+
+    registerDomEvent(
+      target: EventTarget,
+      type: string,
+      handler: EventListener,
+      options?: boolean | AddEventListenerOptions,
+    ): void {
+      target.addEventListener(type, handler, options);
+      this.undos.push(() => target.removeEventListener(type, handler, options));
     }
   }
 
@@ -132,6 +187,25 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
       bridge.unmapped("Plugin.addSettingTab");
     }
 
+    /** Runs on every rendered note; `sortOrder` as in Obsidian: lower runs first. */
+    registerMarkdownPostProcessor(
+      postProcessor: MarkdownPostProcessor,
+      sortOrder?: number,
+    ): MarkdownPostProcessor {
+      bridge.addPostProcessor(postProcessor, sortOrder);
+      return postProcessor;
+    }
+
+    /** Renders the ```` ```language ```` blocks of notes: `el` replaces the block. */
+    registerMarkdownCodeBlockProcessor(
+      language: string,
+      handler: MarkdownCodeBlockProcessor,
+      sortOrder?: number,
+    ): MarkdownCodeBlockProcessor {
+      bridge.addCodeBlockProcessor(language, handler, sortOrder);
+      return handler;
+    }
+
     /** Clears the interval on disable. */
     registerInterval(id: number): number {
       bridge.onDisable(() => clearInterval(id));
@@ -157,7 +231,7 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
     report,
   );
   return {
-    module: withStubs({ Plugin, MarkdownView }, "obsidian", report),
+    module: withStubs({ Plugin, MarkdownView, MarkdownRenderChild }, "obsidian", report),
     app,
     Plugin,
     activeView,
