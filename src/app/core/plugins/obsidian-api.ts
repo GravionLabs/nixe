@@ -1,5 +1,6 @@
 import type { HxSettingItem } from "@gravionlabs/helix-desktop";
 
+import type { DailyConfig } from "../daily/daily-core";
 import type { ObsidianEditor } from "./editor-facade";
 import { type PluginSettingTabLike, createSettingsApi } from "./plugin-settings";
 import type { PluginLeaf, PluginView, PluginViewCreator } from "./plugin-views";
@@ -53,6 +54,8 @@ export interface ObsidianBridge {
   /** What `app.vault` and `app.metadataCache` map. */
   readonly vault: object;
   readonly metadataCache: object;
+  /** Where the daily notes are, as the core plugin `daily-notes` of Obsidian tells it. */
+  readonly daily: DailyConfig;
   /** The notes part of `app.workspace`. */
   readonly workspace: ObsidianWorkspaceNotes;
   /** The editor of the open note; null when none is active. */
@@ -277,12 +280,21 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
     revealLeaf: async (leaf: PluginLeaf): Promise<void> => bridge.revealLeaf(leaf),
   };
 
+  const dailyNotes = { enabled: true, instance: { options: bridge.daily } };
+  const internalPlugins = {
+    plugins: { "daily-notes": dailyNotes },
+    getPluginById: (id: string) => (id === "daily-notes" ? dailyNotes : null),
+  };
+
   const report = bridge.unmapped.bind(bridge);
   const app: object = withStubs(
     {
       workspace: withStubs(workspace, "app.workspace", report),
       vault: withStubs(bridge.vault, "app.vault", report),
       metadataCache: withStubs(bridge.metadataCache, "app.metadataCache", report),
+      internalPlugins: withStubs(internalPlugins, "app.internalPlugins", report),
+      // A stub would be true.
+      isMobile: false,
     },
     "app",
     report,
@@ -300,6 +312,8 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
         TAbstractFile,
         TFile,
         TFolder,
+        Vault,
+        normalizePath,
       },
       "obsidian",
       report,
@@ -309,6 +323,26 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
     activeView,
     settingItems: settings.itemsOf,
   };
+}
+
+/** Only the static part: the vault itself is `app.vault`. */
+const Vault = {
+  /** Calls `callback` with the folder and everything below it. */
+  recurseChildren(root: TFolder, callback: (file: TAbstractFile) => unknown): void {
+    callback(root);
+    for (const child of root.children)
+      if (child instanceof TFolder) Vault.recurseChildren(child, callback);
+      else callback(child);
+  },
+};
+
+/** The path as the vault has it: single `/`, none at the ends; `/` for the vault itself. */
+function normalizePath(path: string): string {
+  const clean = path
+    .replace(/[\u00a0\u202f]/g, " ")
+    .replace(/[\\/]+/g, "/")
+    .replace(/^\/|\/$/g, "");
+  return clean === "" ? "/" : clean.normalize("NFC");
 }
 
 /** `target`, whose missing members report their path and are stubs themselves. */

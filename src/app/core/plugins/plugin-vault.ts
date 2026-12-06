@@ -191,11 +191,6 @@ export class PluginVault {
     }
   }
 
-  /** The file a link of the note `sourcePath` leads to, as the editor resolves it. */
-  resolveLink(linkpath: string, sourcePath: string): TFile | null {
-    return this.linkDest(linkpath, sourcePath);
-  }
-
   // --- vault ---
 
   private markdownFiles(): TFile[] {

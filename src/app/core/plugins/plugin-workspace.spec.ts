@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
@@ -10,6 +12,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 
 import { CommandRegistry } from "../commands/command-registry";
+import { DailyService } from "../daily/daily.service";
 import { EditorService } from "../editor/editor.service";
 import { DocumentService } from "../file/document.service";
 import { IndexService } from "../index/index.service";
@@ -19,6 +22,7 @@ import { VaultOpsService } from "../workspace/vault-ops.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
 import { PluginHost } from "./plugin-host";
+import { PluginViewRegistry } from "./plugin-views";
 import type { NoteLeaf } from "./plugin-workspace";
 import type { TFile } from "./vault-files";
 
@@ -60,6 +64,7 @@ describe("plugin workspace", () => {
   let emit: (changes: unknown) => void = () => {};
   let tabs: FakeTab[];
   let host: PluginHost;
+  const daily = { folder: "", format: "", template: "" };
 
   const demo = () =>
     (globalThis as unknown as { demo: { plugin: { app: { workspace: Workspace } } } }).demo;
@@ -108,7 +113,8 @@ describe("plugin workspace", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: CommandRegistry, useValue: {} },
+        { provide: CommandRegistry, useValue: { register: () => () => {} } },
+        { provide: DailyService, useValue: { config: () => Promise.resolve({ ...daily }) } },
         { provide: EditorService, useValue: { handle: null } },
         { provide: DocumentService, useValue: { path: () => null } },
         { provide: ShellService, useValue: {} },
@@ -292,6 +298,94 @@ describe("plugin workspace", () => {
     expect(openPreview).toHaveBeenCalledWith("/v/Daily/2026-01-02.md", { anchor: null });
     await workspace().splitActiveLeaf().openFile(file);
     expect(openInNewTab).toHaveBeenCalledWith("/v/Daily/2026-01-02.md", { anchor: null });
+  });
+
+  describe("Calendar, unchanged", () => {
+    const FIXTURE = "fixtures/plugins/calendar";
+    const manifest: unknown = JSON.parse(readFileSync(`${FIXTURE}/manifest.json`, "utf8"));
+    const mainJs = readFileSync(`${FIXTURE}/main.js`, "utf8");
+    let data: string | null;
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 0, 15) });
+      vi.spyOn(console, "debug").mockImplementation(() => {});
+      data = null;
+      const others = vi.mocked(invoke).getMockImplementation()!;
+      vi.mocked(invoke).mockImplementation((command, args) =>
+        command === "plugin_data_load" ? Promise.resolve(data) : others(command, args),
+      );
+    });
+
+    afterEach(async () => {
+      await host.disable("calendar");
+      Object.assign(daily, { folder: "", format: "" });
+      vi.useRealTimers();
+    });
+
+    /** Enables Calendar and returns the element of a day of January 2026. */
+    async function dayOf(day: number): Promise<HTMLElement> {
+      await host.enable(manifest, mainJs);
+      const find = () =>
+        TestBed.inject(PluginViewRegistry)
+          .panels()
+          .flatMap((p) => [...p.containerEl.querySelectorAll<HTMLElement>(".day")])
+          .find(
+            (el) =>
+              el.textContent?.trim() === String(day) && !el.classList.contains("adjacent-month"),
+          );
+      return vi.waitFor(() => {
+        const el = find();
+        if (!el) throw new Error("no such day");
+        return el;
+      });
+    }
+
+    it("opens the daily note of the day that is clicked", async () => {
+      (await dayOf(2)).click();
+      await vi.waitFor(() =>
+        expect(openPreview).toHaveBeenCalledWith("/v/Daily/2026-01-02.md", { anchor: null }),
+      );
+    });
+
+    it("opens it in a new tab with Ctrl", async () => {
+      const day = await dayOf(2);
+      const keys = { bubbles: true, ctrlKey: true, metaKey: true };
+      day.dispatchEvent(new MouseEvent("click", keys));
+      await vi.waitFor(() =>
+        expect(openInNewTab).toHaveBeenCalledWith("/v/Daily/2026-01-02.md", { anchor: null }),
+      );
+    });
+
+    it("still opens it after a plugin that was enabled later is disabled", async () => {
+      const day = await dayOf(2);
+      await host.enable({ ...DEMO, id: "later" }, MAIN);
+      await host.disable("later");
+      day.click();
+      await vi.waitFor(() =>
+        expect(openPreview).toHaveBeenCalledWith("/v/Daily/2026-01-02.md", { anchor: null }),
+      );
+    });
+
+    it("takes the folder and the format of the daily notes of Nixe", async () => {
+      Object.assign(daily, { folder: "Journal", format: "DD.MM.YYYY" });
+      disk.set("/v/Journal/02.01.2026.md", "");
+      // The vault was read before the note was there.
+      emit([{ path: "Journal/02.01.2026.md", kind: "create" }]);
+      (await dayOf(2)).click();
+      await vi.waitFor(() =>
+        expect(openPreview).toHaveBeenCalledWith("/v/Journal/02.01.2026.md", { anchor: null }),
+      );
+    });
+
+    it("creates a missing note in the folder when it does not confirm", async () => {
+      Object.assign(daily, { folder: "Daily" });
+      data = '{"shouldConfirmBeforeCreate":false}';
+      (await dayOf(7)).click();
+      await vi.waitFor(() =>
+        expect(openPreview).toHaveBeenCalledWith("/v/Daily/2026-01-07.md", { anchor: null }),
+      );
+      expect(invoke).toHaveBeenCalledWith("create_file", { path: "/v/Daily/2026-01-07.md" });
+    });
   });
 
   describe("getLeaf", () => {
