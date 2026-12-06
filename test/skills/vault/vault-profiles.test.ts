@@ -3,17 +3,11 @@ import Ajv2020 from "ajv/dist/2020";
 import * as fs from "fs";
 import * as path from "path";
 
-// #1085: the profiles as manifests (ADR 0019). Until #1087 the script keeps its own assets;
-// these tests keep manifests and old assets equal.
+// #1085: the profiles as manifests (ADR 0019); #1087 removed the old assets of the script.
 const root = path.resolve(__dirname, "../../..");
 const profilesDir = path.join(root, "src-tauri/profiles");
 const schemaFile = path.join(root, "schemas/vault-profile.schema.json");
 const invalidDir = path.join(root, "schemas/fixtures/vault-profile/invalid");
-const setupAssets = path.join(root, "skills/vault/vault-setup/assets");
-const script = fs.readFileSync(
-  path.join(root, "skills/vault/vault-setup/scripts/Invoke-VaultSetup.ps1"),
-  "utf-8",
-);
 
 const text = (...p: string[]) => fs.readFileSync(path.join(...p), "utf-8");
 const json = (...p: string[]) => JSON.parse(text(...p));
@@ -43,90 +37,6 @@ const ids = ["para", "school", "teacher"];
 const manifest = (id: string): Manifest => json(profilesDir, id, "profile.json");
 
 const validate = new Ajv2020({ allErrors: true }).compile(json(schemaFile));
-
-// Where each profile's old assets live, and the files that are not templates.
-const oldDir = (id: string, lang: string) =>
-  ({
-    para: path.join(setupAssets, lang),
-    school: path.join(root, "skills/school/school-summary/assets", lang),
-    teacher: path.join(root, "skills/teach/teach-summary/assets", lang),
-  })[id]!;
-const oldRules = { para: "CLAUDE-para.md", school: "CLAUDE-school.md", teacher: "CLAUDE-teacher.md" };
-
-// The names the script gives a folder below `areas` (school, teacher) and the German exam template.
-function scriptName(variable: "school" | "teaching", lang: string): string {
-  const re = new RegExp(
-    `\\$name = if \\(\\$assetLang -eq 'de'\\) \\{ '([^']+)' \\} else \\{ '([^']+)' \\}`,
-    "g",
-  );
-  const found = [...script.matchAll(re)].map((m) => ({ de: m[1]!, en: m[2]! }));
-  const pick = found.find((n) => n.en === (variable === "school" ? "School" : "Teaching"));
-  return (pick as Record<string, string>)[lang]!;
-}
-function oldExamName(lang: string): string {
-  const m = script.match(/\$examName = if \(\$assetLang -eq 'de'\) \{ '([^']+)' \} else \{ '([^']+)' \}/)!;
-  return lang === "de" ? m[1]! : m[2]!;
-}
-
-function effective(m: Manifest, role: string, lang: string): string {
-  const r = m.roles[role]!;
-  const own = r.path[lang];
-  return r.below ? `${m.roles[r.below]!.path[lang]}/${own}` : (own ?? "");
-}
-
-/** What differs between a manifest and the old assets of one language; empty when they agree. */
-function differences(m: Manifest, lang: string): string[] {
-  const out: string[] = [];
-  const dir = oldDir(m.id, lang);
-  const old = json(dir, "folders.json");
-  const roles = Object.keys(m.roles);
-  if (JSON.stringify(roles.sort()) !== JSON.stringify(Object.keys(old.folders).sort()))
-    out.push(`roles: ${roles.join()} vs ${Object.keys(old.folders).join()}`);
-  for (const [role, folder] of Object.entries<string>(old.folders))
-    if (m.roles[role] && effective(m, role, lang) !== folder)
-      out.push(`folder ${role}: ${effective(m, role, lang)} vs ${folder}`);
-  if (effective(m, "templates", lang) !== old.templates.folder) out.push("templates folder");
-  // the rule "below areas" lives in the script
-  for (const [role, kind] of [["subjects", "school"], ["teaching", "teaching"]] as const) {
-    const r = m.roles[role];
-    if (r?.belowIfPresent && (r.belowIfPresent.role !== "areas" || r.belowIfPresent.path[lang] !== scriptName(kind, lang)))
-      out.push(`${role}: belowIfPresent`);
-  }
-  // file roles
-  const oldFiles: Record<string, string> = old.files ?? {};
-  const files = m.files ?? {};
-  if (JSON.stringify(Object.keys(files).sort()) !== JSON.stringify(Object.keys(oldFiles).sort()))
-    out.push("file roles");
-  for (const [role, f] of Object.entries(files)) {
-    if (f.name[lang] !== oldFiles[role]) out.push(`file ${role}: ${f.name[lang]} vs ${oldFiles[role]}`);
-    if (text(profilesDir, m.id, "assets", lang, f.asset) !== text(dir, "Profile.md"))
-      out.push(`file ${role}: content`);
-  }
-  // templates: name in the vault -> old file
-  const oldTemplates: Record<string, string> = {};
-  if (m.id === "para") {
-    for (const f of fs.readdirSync(path.join(dir, "templates"))) oldTemplates[f] = path.join(dir, "templates", f);
-  } else if (m.id === "teacher") {
-    for (const f of fs.readdirSync(dir))
-      if (f.endsWith(".md") && f !== "Profile.md" && f !== oldRules.teacher) oldTemplates[f] = path.join(dir, f);
-  } else {
-    oldTemplates[oldExamName(lang)] = path.join(dir, "Exam.md");
-  }
-  const names = (m.templates ?? []).map((t) => t.name[lang]!);
-  if (JSON.stringify([...names].sort()) !== JSON.stringify(Object.keys(oldTemplates).sort()))
-    out.push(`templates: ${names.join()} vs ${Object.keys(oldTemplates).join()}`);
-  for (const t of m.templates ?? []) {
-    const o = oldTemplates[t.name[lang]!];
-    if (!o || text(profilesDir, m.id, "assets", lang, t.asset) !== text(o)) out.push(`template ${t.name[lang]}: content`);
-  }
-  // rules and skills
-  const section = text(dir, oldRules[m.id as keyof typeof oldRules]);
-  if (text(profilesDir, m.id, "assets", lang, m.agents.asset) !== section) out.push("rules text");
-  if (!m.agents.headings.includes(section.trim().split("\n")[0]!)) out.push("rules heading");
-  const skills = json(setupAssets, "profiles.json")[m.id].skills;
-  if (JSON.stringify(m.skills) !== JSON.stringify(skills)) out.push("skills");
-  return out;
-}
 
 describe("vault profiles (#1085)", () => {
   it("has the three built-in profiles, named like their folder", () => {
@@ -187,36 +97,6 @@ describe("vault profiles (#1085)", () => {
     walk(profilesDir);
     const naming = files.filter((f) => /claude|copilot|codex|opencode|cursor|gemini/i.test(text(f)));
     expect(naming).toEqual([]);
-  });
-
-  describe.each(ids.flatMap((id) => ["en", "de"].map((lang) => [id, lang] as const)))(
-    "agreement with the old assets: %s %s",
-    (id, lang) => {
-      it("holds", () => {
-        expect(differences(manifest(id), lang)).toEqual([]);
-      });
-
-      it("fails when a folder name is changed on one side only", () => {
-        const m = manifest(id);
-        const changed = structuredClone(m);
-        const role = Object.keys(changed.roles).find((r) => r !== "templates")!;
-        changed.roles[role]!.path[lang] += "X";
-        expect(differences(changed, lang).length).toBeGreaterThan(0);
-        const other = structuredClone(m);
-        other.skills.pop();
-        expect(differences(other, lang)).toContain("skills");
-      });
-    },
-  );
-
-  it("the core block equals the old one except for the path of the script", () => {
-    const old = text(setupAssets, "core/CLAUDE-core.md");
-    const core = text(profilesDir, "_core/AGENTS-core.md");
-    const fixed = old.replace(
-      "`pwsh .claude/skills/vault-inbox/scripts/Get-VaultRoles.ps1`",
-      "the skill `vault-inbox` lists them",
-    );
-    expect(core).toBe(fixed);
   });
 
   describe("an invalid manifest is refused with the path of the fault", () => {

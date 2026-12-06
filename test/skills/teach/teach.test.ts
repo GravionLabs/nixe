@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { PwshWorker } from '../../helpers/pwsh-worker';
+import { manifestOf, profileAsset, profileConfig } from '../../helpers/profile-config';
 
 const root = path.resolve(__dirname, '../../..');
 const dir = path.join(root, 'skills/teach');
@@ -11,8 +12,7 @@ const names = ['teach-summary', 'teach-unit', 'teach-lesson', 'teach-worksheet',
 const roles = ['teaching', 'sources', 'assessments', 'curricula', 'classes', 'templates'];
 const read = (n: string) => fs.readFileSync(path.join(dir, n, 'SKILL.md'), 'utf-8');
 const ref = fs.readFileSync(path.join(dir, 'teach-summary/references/teach-vault.md'), 'utf-8');
-const asset = (lang: string, f: string) =>
-  fs.readFileSync(path.join(dir, 'teach-summary/assets', lang, f), 'utf-8');
+const asset = (lang: string, f: string) => profileAsset('teacher', lang, f);
 
 describe('teach skills (#1074, #1077, #1078, #1079, #1080)', () => {
   it('are all in the group, named like their folder, within 100 lines', () => {
@@ -142,26 +142,22 @@ describe('teach skills (#1074, #1077, #1078, #1079, #1080)', () => {
     expect(ref).toContain('- Test - Grade scale.md');
   });
 
-  it('ship the assets for English and German with the same roles', () => {
-    const files = ['Profile.md', 'CLAUDE-teacher.md', 'folders.json', 'Lesson.md', 'Worksheet.md', 'Test.md'];
+  it('has no profile assets of its own: the profile teacher of Nixe holds them', () => {
+    expect(fs.existsSync(path.join(dir, 'teach-summary/assets'))).toBe(false);
+    const m = manifestOf('teacher');
     const folders: Record<string, string[]> = {};
     for (const lang of ['en', 'de']) {
-      expect(fs.readdirSync(path.join(dir, 'teach-summary/assets', lang)).sort()).toEqual(
-        [...files].sort(),
-      );
-      const f = JSON.parse(asset(lang, 'folders.json'));
-      folders[lang] = Object.keys(f.folders).sort();
+      folders[lang] = Object.keys(profileConfig('teacher', lang).folders).sort();
       expect(folders[lang]).toEqual([...roles].sort());
-      expect(f.language).toBe(lang);
-      expect(f.files['teacher-profile']).toBe(lang === 'en' ? 'Teacher.md' : 'Lehrkraft.md');
+      expect(m.files!['teacher-profile']!.name[lang]).toBe(lang === 'en' ? 'Teacher.md' : 'Lehrkraft.md');
       expect(asset(lang, 'Profile.md')).toMatch(/^---\ntype: teacher-profile/);
-      expect(asset(lang, 'CLAUDE-teacher.md')).toContain('/teach-summary');
+      expect(asset(lang, 'AGENTS.md')).toContain('/teach-summary');
       for (const t of ['Lesson', 'Worksheet', 'Test'])
-        expect(asset(lang, `${t}.md`)).toMatch(new RegExp(`^---\\ntype: ${t.toLowerCase()}\\n`));
+        expect(asset(lang, `templates/${t}.md`)).toMatch(new RegExp(`^---\\ntype: ${t.toLowerCase()}\\n`));
     }
     expect(folders.en).toEqual(folders.de);
-    expect(JSON.parse(asset('en', 'folders.json')).folders.teaching).toBe('Teaching');
-    expect(JSON.parse(asset('de', 'folders.json')).folders.teaching).toBe('Unterricht');
+    expect(profileConfig('teacher', 'en').folders.teaching).toBe('Teaching');
+    expect(profileConfig('teacher', 'de').folders.teaching).toBe('Unterricht');
   });
 });
 
@@ -183,9 +179,9 @@ describe('teacher vaults resolved through the roles', () => {
   ])('%s: roles and teacher profile file', async (lang, teaching, profile, assessments) => {
     const v = path.join(tmp, lang);
     fs.mkdirSync(path.join(v, '.nixe'), { recursive: true });
-    fs.copyFileSync(
-      path.join(dir, 'teach-summary/assets', lang, 'folders.json'),
+    fs.writeFileSync(
       path.join(v, '.nixe/config.json'),
+      JSON.stringify(profileConfig('teacher', lang)),
     );
     fs.mkdirSync(path.join(v, teaching), { recursive: true });
     const r = await worker.run(['-Vault', v], { cwd: tmp });

@@ -25,7 +25,4 @@ schemas/fixtures/vault-profile/invalid/   manifests the schema must refuse
 
 - each manifest validates against the schema; each invalid fixture is refused with the path of the fault;
 - English and German cover the same roles, files and templates, and every asset exists;
-- until `vault-setup` calls `nixe` (#1087) the old assets of the script (`folders.json`,
-  `CLAUDE-*.md`, `profiles.json`, templates) stay in use, and the test keeps them equal to the
-  manifests: roles, folder names, file roles, templates, skills, and the rule texts by content. It
-  fails when a folder name changes on one side only. Remove the old assets and this comparison with #1087.
+- the old assets of the script are gone (#1087): `vault-setup` calls `nixe vault setup`.
