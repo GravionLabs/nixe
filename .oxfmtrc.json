@@ -23,6 +23,7 @@
     "fixtures",
     "*.md",
     "pnpm-lock.yaml",
-    "skills-lock.json"
+    "skills-lock.json",
+    "skills"
   ]
 }
