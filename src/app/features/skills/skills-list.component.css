@@ -47,10 +47,6 @@ li {
   min-width: 0;
 }
 
-.warning {
-  color: light-dark(var(--h-red-700), var(--h-red-300));
-}
-
 /* Opacity, not visibility: the button stays reachable with Tab. */
 .run {
   opacity: 0;
