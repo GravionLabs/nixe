@@ -256,6 +256,29 @@ pub(crate) fn validate_vault_config(
     }
 }
 
+/// The text the editor of the vault configuration opens with (#1091): `.nixe/config.json`, else the
+/// configuration in effect. Read-only.
+#[tauri::command]
+pub(crate) fn read_vault_config(
+    state: State<'_, AppState>,
+) -> Result<vault::config::ConfigText, CommandError> {
+    Ok(vault::config::read_text(&vault_root_of(&state)?)?)
+}
+
+/// Writes `.nixe/config.json` from the text of the editor after validating it (#1091); `expected`
+/// is the file as the editor read it (`null`: there was none). Refused with the first fault, or with
+/// `changed-on-disk` when the file differs now. Returns the new layout.
+#[tauri::command]
+pub(crate) fn write_vault_config(
+    state: State<'_, AppState>,
+    text: String,
+    expected: Option<String>,
+) -> Result<vault::config::Layout, CommandError> {
+    let root = vault_root_of(&state)?;
+    vault::config::write_text(&root, &text, expected.as_deref())?;
+    Ok(vault::config::layout(&root))
+}
+
 /// Sets the folder role `role` on the folder `path` (vault-relative) in `.nixe/config.json` (#446).
 #[tauri::command]
 pub(crate) fn set_folder_role(

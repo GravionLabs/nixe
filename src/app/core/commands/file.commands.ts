@@ -231,6 +231,13 @@ export function fileCommands(): Command[] {
       run: () => run(async () => void tabs.openView("health")),
     },
     {
+      id: "edit-vault-config",
+      group: "Vault",
+      title: $localize`:@@command.editVaultConfig:Edit vault configuration…`,
+      when: inVault,
+      run: () => run(async () => void tabs.openView("config")),
+    },
+    {
       id: "export-html",
       group: "Export",
       title: $localize`:@@command.exportAsHtml:Export as HTML`,

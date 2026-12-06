@@ -77,6 +77,49 @@ export function createNixeDemo(): NixeDemo {
     ),
     files: {},
   });
+  // The file `.nixe/config.json` as the editor of the app writes it (#1091); null: there is none.
+  let configText: string | null = null;
+  type RoleEntry = string | { path?: string; description?: string };
+  const entryPath = (e: RoleEntry): string => (typeof e === "string" ? e : (e.path ?? ""));
+  const entryText = (e: RoleEntry): string | null =>
+    typeof e === "string" ? null : (e.description ?? null);
+  /** The rules of the core for the roles: one role per folder (the second one is the fault). */
+  const configFaults = (text: string): { path: string; message: string }[] => {
+    let json: unknown;
+    try {
+      json = JSON.parse(text);
+    } catch (err) {
+      return [{ path: "$", message: `The file is no valid JSON: ${String(err)}` }];
+    }
+    if (typeof json !== "object" || json === null || Array.isArray(json))
+      return [{ path: "$", message: "The file is not a JSON object." }];
+    const folders = (json as { folders?: Record<string, RoleEntry> }).folders ?? {};
+    const seen = new Map<string, string>();
+    const faults: { path: string; message: string }[] = [];
+    for (const [role, entry] of Object.entries(folders)) {
+      const path = entryPath(entry).replace(/^\/+|\/+$/g, "");
+      const first = seen.get(path);
+      if (first)
+        faults.push({
+          path: `folders.${role}`,
+          message: `The folder "${path}" has the role ${first} already; one role per folder.`,
+        });
+      else seen.set(path, role);
+    }
+    return faults;
+  };
+  const effectiveConfig = (): string =>
+    `${JSON.stringify(
+      {
+        schemaVersion: 1,
+        folders: Object.fromEntries(
+          [...roles].map(([role, e]) => [role, e.description ? { ...e } : e.path]),
+        ),
+        inbox: { convert: inboxConvert },
+      },
+      null,
+      2,
+    )}\n`;
   // `links.colors` of `.nixe/config.json`, in memory (#681).
   const linkColors = new Map<string, string>([
     ["Reading", "blue"],
@@ -147,7 +190,29 @@ export function createNixeDemo(): NixeDemo {
     read_folds: () => folds,
     write_folds: (a) => void (folds = str(a, "content")),
     vault_layout: () => layout(),
-    validate_vault_config: () => [],
+    validate_vault_config: (a) => {
+      const text = strOrNull(a, "text");
+      return text === null ? [] : configFaults(text);
+    },
+    read_vault_config: () =>
+      configText === null
+        ? { text: effectiveConfig(), exists: false }
+        : { text: configText, exists: true },
+    write_vault_config: (a) => {
+      const [text, expected] = [str(a, "text"), strOrNull(a, "expected")];
+      if (expected !== configText) throw "changed-on-disk";
+      const [fault] = configFaults(text);
+      if (fault) throw `${fault.path}: ${fault.message}`;
+      const json = JSON.parse(text) as {
+        schemaVersion?: number;
+        folders?: Record<string, RoleEntry>;
+      };
+      roles.clear();
+      for (const [role, entry] of Object.entries(json.folders ?? {}))
+        roles.set(role, { path: entryPath(entry), description: entryText(entry) });
+      configText = `${JSON.stringify({ schemaVersion: 1, ...json }, null, 2)}\n`;
+      return layout();
+    },
     set_folder_role: (a) => {
       const [path, role] = [str(a, "path"), str(a, "role")];
       const taken = [...roles].find(([name, e]) => name === role && e.path !== path);

@@ -70,6 +70,13 @@ export interface LayoutEntry {
   missing: boolean;
 }
 
+/** What the editor of `.nixe/config.json` opens with. */
+export interface VaultConfigText {
+  text: string;
+  /** The file exists; the first save creates it otherwise. */
+  exists: boolean;
+}
+
 /** `language`, `folders` and `files` of `.nixe/config.json`; empty without the file. */
 export interface VaultLayout {
   language: string | null;
@@ -340,6 +347,14 @@ export const vaultBackend = {
    */
   validateVaultConfig: (text?: string) =>
     invoke<ConfigFault[]>("validate_vault_config", { text: text ?? null }),
+  /** `.nixe/config.json` for the editor (#1091); without the file the configuration in effect. */
+  readVaultConfig: () => invoke<VaultConfigText>("read_vault_config"),
+  /**
+   * Writes `.nixe/config.json` from `text` after the core validated it (#1091). `expected` is the
+   * file as it was read (null: there was none); rejects with `changed-on-disk` when it differs now.
+   */
+  writeVaultConfig: (text: string, expected: string | null) =>
+    invoke<VaultLayout>("write_vault_config", { text, expected }),
   /** Sets the folder role `role` on the vault-relative folder `path`; returns the new layout. */
   setFolderRole: (path: string, role: string, description: string | null, replace = false) =>
     invoke<VaultLayout>("set_folder_role", { path, role, description, replace }),
