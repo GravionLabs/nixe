@@ -37,7 +37,7 @@ describe("vault-setup (#925)", () => {
     env[key] = `${bin}${path.delimiter}${env[key]}`;
     return env;
   };
-  // A stub of nixe on the PATH: `vault --help` prints the usage (NIXE_USAGE replaces it), `vault profiles --json` three profiles,
+  // A stub of nixe on the PATH: `export --help` prints the usage with the line `nixe version` and exits 2 (NIXE_USAGE replaces it), `version` prints NIXE_VERSION (1.26.0), `vault profiles --json` three profiles,
   // `vault setup <p> [--language l] --vault v` logs its arguments, writes the file `<v>/setup-<p>` and prints a report (NIXE_FAIL: exit 3).
   // A stub of npx beside it logs its arguments.
   const stubs = () => {
@@ -49,11 +49,14 @@ describe("vault-setup (#925)", () => {
       path.join(bin, "nixe.ps1"),
       [
         `Add-Content -LiteralPath '${log}' -Value ($args -join ' ')`,
-        `if ($args[1] -eq '--help') {`,
-        `  if ($env:NIXE_USAGE) { Write-Output $env:NIXE_USAGE } else { Write-Output 'usage: nixe vault profiles [--json]'; Write-Output '       nixe vault setup <profile> [--language <code>] [--vault <dir>]' }`,
-        `  exit 0`,
+        `if ($args[0] -eq 'export' -and $args[1] -eq '--help') {`,
+        `  if ($env:NIXE_USAGE) { Write-Output $env:NIXE_USAGE } else { Write-Output 'usage: nixe <path>|-'; Write-Output '       nixe version [--json]'; Write-Output '       nixe vault setup <profile> [--language <code>] [--vault <dir>]' }`,
+        `  exit 2`,
         `}`,
+        `if ($args[0] -eq 'version') { Write-Output $(if ($env:NIXE_VERSION) { $env:NIXE_VERSION } else { '1.26.0' }); exit 0 }`,
+        `if ($args[0] -ne 'vault' -or $env:NIXE_OLD) { Write-Error 'unknown subcommand: the app would start' -ErrorAction Continue; Set-Content -LiteralPath '${log}.app' -Value 'started'; exit 99 }`,
         `if ($args[1] -eq 'profiles') {`,
+        `  if ($env:NIXE_PROFILES_FAIL) { Write-Error 'nixe: broken' -ErrorAction Continue; exit 1 }`,
         `  Write-Output '[{"id":"para","skills":["vault-setup","vault-inbox"]},{"id":"school","skills":["vault-setup","school-exam"]}]'`,
         `  exit 0`,
         `}`,
@@ -129,8 +132,9 @@ describe("vault-setup (#925)", () => {
       expect(fs.existsSync(path.join(v, "setup-para"))).toBe(true);
       // the skills come from `nixe vault profiles --json`, after the setup
       expect(lines(npxLog)).toEqual(["skills add GravionLabs/nixe --skill vault-setup --skill vault-inbox -y"]);
-      expect(lines(log).map((l) => l.split(" ").slice(0, 2).join(" "))).toEqual([
-        "vault --help",
+      expect(lines(log).map((l) => l.split(" ").slice(0, 2).join(" ").replace(/^version .*/, "version"))).toEqual([
+        "export --help",
+        "version",
         "vault setup",
         "vault profiles",
       ]);
@@ -160,16 +164,59 @@ describe("vault-setup (#925)", () => {
       expect(fs.readdirSync(v)).toEqual([]);
     });
 
-    it("with a nixe that lacks the command it says to update Nixe, stops and writes nothing", async () => {
+    it("with a nixe of v1.25.0 (old usage, no other subcommand allowed) it names the minimum, stops and writes nothing", async () => {
       const v = vault();
       const { env, log, npxLog } = stubs();
-      env.NIXE_USAGE = "usage: nixe export <folder> --format pdf";
+      env.NIXE_USAGE = "usage: nixe <path>|-\n       nixe export <folder> --format pdf";
+      env.NIXE_OLD = "1";
       const r = await setup(v, env, "para");
       expect(r.status).not.toBe(0);
       expect(r.stdout + r.stderr).toContain("install or update Nixe");
+      expect(r.stdout + r.stderr).toContain("1.26.0");
       expect(fs.readdirSync(v)).toEqual([]);
-      expect(lines(log)).toEqual(["vault --help"]);
+      // only the probe ran: no `nixe vault`, no `nixe version`, the app was not started
+      expect(lines(log)).toEqual(["export --help"]);
+      expect(fs.existsSync(`${log}.app`)).toBe(false);
       expect(lines(npxLog)).toEqual([]);
+    });
+
+    it("with a new nixe below the minimum it stops with the same message", async () => {
+      const v = vault();
+      const { env, log, npxLog } = stubs();
+      env.NIXE_VERSION = "1.25.9";
+      const r = await setup(v, env, "para");
+      expect(r.status).not.toBe(0);
+      expect(r.stdout + r.stderr).toContain("install or update Nixe");
+      expect(r.stdout + r.stderr).toContain("1.26.0");
+      expect(fs.readdirSync(v)).toEqual([]);
+      expect(lines(log)).toEqual(["export --help", "version"]);
+      expect(lines(npxLog)).toEqual([]);
+    });
+
+    it("a newer nixe than the minimum runs setup", async () => {
+      const { env } = stubs();
+      env.NIXE_VERSION = "1.30.2";
+      expect((await setup(vault(), env, "para", "-SkipInstall")).status).toBe(0);
+    });
+
+    it("a failing nixe vault profiles --json gives a clear message, not a parse error", async () => {
+      const { env, npxLog } = stubs();
+      env.NIXE_PROFILES_FAIL = "1";
+      const r = await setup(vault(), env, "para");
+      expect(r.status).not.toBe(0);
+      expect(r.stdout + r.stderr).toContain("nixe vault profiles --json failed");
+      expect(lines(npxLog)).toEqual([]);
+    });
+
+    it("refuses --help and -h as a profile name without calling nixe vault", async () => {
+      for (const flag of ["--help", "-h"]) {
+        const v = vault();
+        const { env, log } = stubs();
+        const r = await setup(v, env, flag);
+        expect(r.status).not.toBe(0);
+        expect(fs.readdirSync(v)).toEqual([]);
+        expect(lines(log).filter((l) => l.startsWith("vault"))).toEqual([]);
+      }
     });
 
     it("a refusal of nixe stops the skill before the install", async () => {
@@ -594,7 +641,9 @@ describe("vault-setup (#925)", () => {
   describe("SKILL.md (#1087)", () => {
     it("names the probe, says that setup needs Nixe and lists no profile assets", () => {
       const s = fs.readFileSync(path.join(dir, "SKILL.md"), "utf-8");
-      expect(s).toContain("nixe vault --help");
+      expect(s).toContain("nixe export --help");
+      expect(s).toContain("`nixe version`");
+      expect(s).toContain("1.26.0");
       expect(s).toContain("`nixe vault setup <profile>`");
       expect(s).toMatch(/`setup` needs Nixe/);
       expect(s).toContain("nixe vault profiles --json");

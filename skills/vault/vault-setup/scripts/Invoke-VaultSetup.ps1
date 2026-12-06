@@ -5,7 +5,7 @@ Sets up a vault through Nixe, sets folder roles and updates the core rules of th
 .DESCRIPTION
 setup <profile> [-Language en|de]      calls `nixe vault setup <profile>` (folders, .nixe/config.json, templates, rules), relays its
                                        report, then installs the skills `nixe vault profiles --json` lists for the profile.
-                                       Needs Nixe: without it, or with one that lacks the command, it stops and writes nothing.
+                                       Needs Nixe 1.26.0 or newer: without it, or with an older one, it stops and writes nothing.
 role <name> <path> [description]       set or change a folder role; -List lists, -Remove <name> removes
 update                                 move the skills of the vault groups from GravionLabs/skills to GravionLabs/nixe,
                                        and replace committed copies of the old template skills (after a question: without -Yes
@@ -134,16 +134,23 @@ function Invoke-Skills($argv, $what) {
 }
 
 # The profiles are data of Nixe (GravionLabs/nixe#1087): the script calls `nixe vault setup` and installs the skills the core lists.
-# `nixe vault --help` prints the usage; the line `nixe vault setup <profile>` is the probe, as `nixe export` is for vault-pdf.
-$nixeHint = 'setup needs Nixe (the command line of GravionLabs/nixe) with the command `nixe vault setup <profile>`: install or update Nixe and run setup again. Nothing was written.'
+# The probe never starts the app (GravionLabs/nixe#1143): a Nixe that does not know the first argument as a subcommand opens its window,
+# and `nixe vault --help` or `nixe version` would do that on 1.25.0. `nixe export --help` is known since 1.16 and prints the usage with
+# exit 2 and no window. Its usage without the line `nixe version` is a Nixe older than $nixeMin; otherwise `nixe version` is compared with it.
+$nixeMin = '1.26.0'
+$nixeHint = "setup needs Nixe $nixeMin or newer (the command line of GravionLabs/nixe, commands `nixe vault setup <profile>` and `nixe version`): install or update Nixe and run setup again. Nothing was written."
 function Test-Nixe {
   if (-not (Get-Command nixe -ErrorAction SilentlyContinue)) { return $false }
-  $usage = (& nixe vault --help 2>&1 | Out-String)
-  return $usage -match 'nixe vault setup <profile>'
+  $usage = (& nixe export --help 2>&1 | Out-String)
+  if ($usage -notmatch '(?m)^\s*nixe version\b') { return $false }
+  $text = (& nixe version 2>$null | Out-String).Trim()
+  if ($LASTEXITCODE -ne 0 -or $text -notmatch '^\d+\.\d+\.\d+') { return $false }
+  return [version]($Matches[0]) -ge [version]$nixeMin
 }
 
 function Invoke-Setup {
   if (-not $Arg1) { throw 'setup needs a profile (nixe vault profiles lists them)' }
+  if ($Arg1.StartsWith('-')) { throw "'$Arg1' is not a profile name (nixe vault profiles lists them)" }
   if (-not (Test-Nixe)) { throw $nixeHint }
   $argv = @('vault', 'setup', $Arg1)
   if ($Language) { $argv += '--language'; $argv += $Language }
@@ -152,7 +159,9 @@ function Invoke-Setup {
   if ($LASTEXITCODE -ne 0) { throw "nixe vault setup $Arg1 failed ($LASTEXITCODE), nothing changed: $($report -join ' ')" }
   foreach ($l in $report) { $summary.Add([string]$l) }
   # the skills of the profile, listed by the core
-  $list = (& nixe vault profiles --json 2>&1 | Out-String) | ConvertFrom-Json -AsHashtable
+  $json = (& nixe vault profiles --json 2>$null | Out-String)
+  if ($LASTEXITCODE -ne 0) { throw "nixe vault profiles --json failed ($LASTEXITCODE): the profile $Arg1 is set up, its skills were not installed" }
+  $list = try { $json | ConvertFrom-Json -AsHashtable } catch { throw "nixe vault profiles --json printed no JSON: the profile $Arg1 is set up, its skills were not installed" }
   $skills = @(@($list) | Where-Object { $_['id'] -eq $Arg1 } | ForEach-Object { $_['skills'] })
   if ($skills.Count -eq 0) { $summary.Add("no skills listed for profile $Arg1"); return }
   $argv = @('add', 'GravionLabs/nixe')
