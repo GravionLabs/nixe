@@ -5,6 +5,7 @@ Resolves the folder roles, the language and the template folder of a vault as JS
 .DESCRIPTION
 Reads <Vault>/.nixe/config.json (language, folders, files, templates.folder). A role missing in
 `folders` gets its English default name;
+files.teacher-profile defaults to Teacher.md;
 files.school-profile falls back to files.profile, then Profile.md; own roles (any other key) are listed with their description.
 The template folder comes from templates.folder, then .obsidian/templates.json, then the role templates.
 .PARAMETER Vault
@@ -21,6 +22,7 @@ $defaults = [ordered]@{
   inbox = 'Inbox'; journal = 'Journal'; templates = 'Templates'; attachments = 'Attachments'
   projects = 'Projects'; areas = 'Areas'; resources = 'Resources'; archive = 'Archive'
   clippings = 'Resources/Clippings'; subjects = 'Subjects'; sources = 'Sources'; exams = 'Exams'
+  teaching = 'Teaching'; assessments = 'Assessments'; curricula = 'Curricula'; classes = 'Classes'
 }
 $cfg = $null
 $cfgFile = Join-Path $root '.nixe/config.json'
@@ -54,7 +56,7 @@ else {
 }
 if (-not $tpl) { $tpl = $folders['templates'].path }
 
-$files = [ordered]@{ 'school-profile' = 'Profile.md' }
+$files = [ordered]@{ 'school-profile' = 'Profile.md'; 'teacher-profile' = 'Teacher.md' }
 if ($cfg -and $cfg.files) {
   foreach ($k in $cfg.files.Keys) { $files[$k] = [string]$cfg.files[$k] }
   # fallback: older school vaults name the school profile files.profile

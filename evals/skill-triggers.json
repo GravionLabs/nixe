@@ -76,6 +76,7 @@
     "skill": "vault-setup",
     "shouldTrigger": [
       "Set up my notes vault as a school vault in German",
+      "Set up my notes vault as a teacher vault",
       "Add a folder role recipes to my vault and update the vault core rules"
     ],
     "shouldNotTrigger": [

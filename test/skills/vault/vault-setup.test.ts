@@ -276,6 +276,91 @@ describe("vault-setup (#925)", () => {
     });
   });
 
+  describe("teacher profile (#1075)", () => {
+    it("sets up a German teacher vault in an empty folder", async () => {
+      const v = vault();
+      const r = await run(v, "setup", "teacher", "-Language", "de");
+      expect(r.status).toBe(0);
+      const c = cfg(v);
+      expect(c.language).toBe("de");
+      expect(c.folders).toMatchObject({
+        teaching: "Unterricht",
+        assessments: "Leistungsnachweise",
+        curricula: "Lehrpläne",
+        classes: "Lerngruppen",
+        templates: "Vorlagen",
+      });
+      expect(c.files).toEqual({ "teacher-profile": "Lehrkraft.md" });
+      for (const f of [
+        "Unterricht",
+        "Leistungsnachweise",
+        "Lehrpläne",
+        "Lerngruppen",
+        "Lehrkraft.md",
+        "Vorlagen/Lesson.md",
+        "Vorlagen/Worksheet.md",
+        "Vorlagen/Test.md",
+      ])
+        expect(fs.existsSync(path.join(v, f))).toBe(true);
+      expect(fs.existsSync(path.join(v, "Profile.md"))).toBe(false);
+      expect(claude(v)).toContain("## Unterrichtsbereich");
+    });
+
+    it("puts teaching below areas of a PARA vault", async () => {
+      const v = vault();
+      await run(v, "setup", "para");
+      expect((await run(v, "setup", "teacher")).status).toBe(0);
+      expect(cfg(v).folders.teaching).toBe("Areas/Teaching");
+      expect(fs.existsSync(path.join(v, "Areas/Teaching"))).toBe(true);
+      expect(fs.existsSync(path.join(v, "Teaching"))).toBe(false);
+      expect(claude(v)).toContain("## Teaching area");
+    });
+
+    it("a second run changes nothing and reports kept", async () => {
+      const v = vault();
+      await run(v, "setup", "teacher");
+      const before = [cfg(v), claude(v)];
+      const r = await run(v, "setup", "teacher");
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain("kept Teacher.md");
+      expect(r.stdout).toContain("CLAUDE.md profile section: kept");
+      expect([cfg(v), claude(v)]).toEqual(before);
+    });
+
+    it("refuses another language than the vault's", async () => {
+      const v = vault();
+      await run(v, "setup", "teacher");
+      const r = await run(v, "setup", "teacher", "-Language", "de");
+      expect(r.status).not.toBe(0);
+      expect(cfg(v).language).toBe("en");
+    });
+
+    it("sits beside the school profile", async () => {
+      const v = vault();
+      await run(v, "setup", "school");
+      expect((await run(v, "setup", "teacher")).status).toBe(0);
+      const c = cfg(v);
+      expect(c.files).toEqual({ "school-profile": "Profile.md", "teacher-profile": "Teacher.md" });
+      expect(c.folders.subjects).toBe("Subjects");
+      expect(c.folders.teaching).toBe("Teaching");
+      expect(claude(v)).toContain("## School area");
+      expect(claude(v)).toContain("## Teaching area");
+    });
+
+    it("lists the profile in profiles.json", () => {
+      const p = JSON.parse(fs.readFileSync(path.join(dir, "assets/profiles.json"), "utf-8"));
+      expect(p.teacher.skills).toEqual(
+        expect.arrayContaining(["vault-setup", "vault-inbox", "vault-pdf", "teach-summary"]),
+      );
+    });
+
+    it("SKILL.md names the profile", () => {
+      const s = fs.readFileSync(path.join(dir, "SKILL.md"), "utf-8");
+      expect(s).toContain("teacher");
+      expect(s.split("\n")[2]).toContain("teacher");
+    });
+  });
+
   describe("PARA and school in one vault (#1001)", () => {
     // a fake npx on PATH records the skills each setup installs
     const withNpx = () => {
