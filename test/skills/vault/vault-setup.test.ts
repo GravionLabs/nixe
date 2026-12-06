@@ -162,6 +162,120 @@ describe("vault-setup (#925)", () => {
     });
   });
 
+  describe("update moves the source (#1069)", () => {
+    // fake npx: `add <src> --skill <name>` replaces the lock entry like the real one (source of the new one); NPX_MISSING lists names it lacks
+    const fakeNpx = () => {
+      const bin = path.join(tmp, `bin${n++}`);
+      const log = path.join(bin, "npx.log");
+      fs.mkdirSync(bin);
+      fs.writeFileSync(
+        path.join(bin, "npx.ps1"),
+        [
+          `Add-Content -LiteralPath '${log}' -Value ($args -join ' ')`,
+          `if ($args[1] -eq 'add') {`,
+          `  $name = $args[4]`,
+          `  if ($name -in ($env:NPX_MISSING -split ',')) { exit 1 }`,
+          `  $l = Get-Content skills-lock.json -Raw | ConvertFrom-Json -AsHashtable`,
+          `  $l['skills'][$name]['source'] = $args[2]`,
+          `  $l | ConvertTo-Json -Depth 6 | Set-Content skills-lock.json`,
+          `}`,
+          `exit 0`,
+          ``,
+        ].join("\n"),
+        { mode: 0o755 },
+      );
+      const env = { ...process.env, NPX_MISSING: "" };
+      const key = Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+      env[key] = `${bin}${path.delimiter}${env[key]}`;
+      return { env, log };
+    };
+    const entry = (source: string) => ({ source, sourceType: "github", computedHash: "x" });
+    const lockOf = (names: string[], other: Record<string, string> = {}) =>
+      JSON.stringify({
+        version: 2,
+        skills: {
+          ...Object.fromEntries(names.map((k) => [k, entry("GravionLabs/skills")])),
+          ...Object.fromEntries(Object.entries(other).map(([k, v]) => [k, entry(v)])),
+        },
+      });
+    const sources = (v: string) =>
+      Object.fromEntries(
+        Object.entries(
+          JSON.parse(fs.readFileSync(path.join(v, "skills-lock.json"), "utf-8")).skills,
+        ).map(([k, e]) => [k, (e as { source: string }).source]),
+      );
+
+    it("moves the vault and school skills, keeps development skills and other sources", async () => {
+      const v = vault({
+        "skills-lock.json": lockOf(["vault-inbox", "vault-setup", "school-exam"], {
+          implementation: "GravionLabs/skills",
+          "ng-test": "somebody/else",
+        }),
+      });
+      const { env, log } = fakeNpx();
+      const r = await worker.run(["update", "-Vault", v], { cwd: tmp, env });
+      expect(r.status).toBe(0);
+      expect(sources(v)).toEqual({
+        "vault-inbox": "GravionLabs/nixe",
+        "vault-setup": "GravionLabs/nixe",
+        "school-exam": "GravionLabs/nixe",
+        implementation: "GravionLabs/skills",
+        "ng-test": "somebody/else",
+      });
+      for (const s of ["vault-inbox", "vault-setup", "school-exam"])
+        expect(r.stdout).toContain(`moved skill ${s} from GravionLabs/skills to GravionLabs/nixe`);
+      expect(r.stdout).not.toContain("implementation");
+      expect(fs.readFileSync(log, "utf-8")).toContain(
+        "skills add GravionLabs/nixe --skill vault-inbox -y",
+      );
+    });
+
+    it("a second update moves nothing and says nothing about it", async () => {
+      const v = vault({ "skills-lock.json": lockOf(["vault-clip", "school-summary"]) });
+      const { env, log } = fakeNpx();
+      await worker.run(["update", "-Vault", v], { cwd: tmp, env });
+      fs.writeFileSync(log, "");
+      const r = await worker.run(["update", "-Vault", v], { cwd: tmp, env });
+      expect(r.status).toBe(0);
+      expect(r.stdout).not.toMatch(/moved|GravionLabs\/nixe/);
+      expect(fs.readFileSync(log, "utf-8")).not.toContain("add");
+    });
+
+    it("reports a skill the new source lacks and leaves it installed", async () => {
+      const v = vault({ "skills-lock.json": lockOf(["vault-clip", "vault-recipe"]) });
+      const { env } = fakeNpx();
+      env.NPX_MISSING = "vault-recipe";
+      const r = await worker.run(["update", "-Vault", v], { cwd: tmp, env });
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain("moved skill vault-clip");
+      expect(r.stdout).toContain("not moved: vault-recipe");
+      expect(sources(v)).toEqual({ "vault-clip": "GravionLabs/nixe", "vault-recipe": "GravionLabs/skills" });
+    });
+
+    it("does nothing without a lock file and leaves the lock alone with -SkipInstall", async () => {
+      const v = vault();
+      expect((await run(v, "update")).stdout).not.toContain("moved");
+      const w = vault({ "skills-lock.json": lockOf(["vault-clip"]) });
+      const r = await run(w, "update");
+      expect(r.status).toBe(0);
+      expect(sources(w)["vault-clip"]).toBe("GravionLabs/skills");
+    });
+
+    it("is skipped with the warning when npx is missing", async () => {
+      const v = vault({ "skills-lock.json": lockOf(["vault-clip"]) });
+      const env = { ...process.env };
+      const key = Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+      // the worker already runs, so an empty PATH only hides npx
+      const empty = path.join(tmp, `nonpx${n++}`);
+      fs.mkdirSync(empty);
+      env[key] = empty;
+      const r = await worker.run(["update", "-Vault", v], { cwd: tmp, env });
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain("npx missing");
+      expect(sources(v)["vault-clip"]).toBe("GravionLabs/skills");
+    });
+  });
+
   describe("PARA and school in one vault (#1001)", () => {
     // a fake npx on PATH records the skills each setup installs
     const withNpx = () => {

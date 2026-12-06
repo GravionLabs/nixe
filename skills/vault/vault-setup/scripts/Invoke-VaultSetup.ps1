@@ -7,7 +7,8 @@ setup <para|school> [-Language en|de]  folders, .nixe/config.json, templates, pr
                                        Both profiles share one vault: one language (another one is refused), and
                                        school on a vault with the role areas puts subjects below it.
 role <name> <path> [description]       set or change a folder role; -List lists, -Remove <name> removes
-update                                 npx skills check + update, then the core block of CLAUDE.md
+update                                 move vault and school skills from GravionLabs/skills to GravionLabs/nixe,
+                                       npx skills check + update, then the core block of CLAUDE.md
 Never overwrites an existing note, never commits. Prints a summary.
 The roles attachments and inbox never share a folder: setup and role refuse it, a vault that
 already has it gets a warning.
@@ -276,7 +277,44 @@ function Invoke-Role {
   $summary.Add("role $name -> $rel")
 }
 
+# A vault that installed its skills from the old source GravionLabs/skills moves them to GravionLabs/nixe.
+# `npx skills add` of an installed name from another source replaces it and rewrites the lock entry, so each skill is added on its own:
+# one the new source lacks fails alone and stays installed. Runs once: without an old entry in the lock it does nothing, silently.
+function Move-OldSourceSkills {
+  $lockFile = Join-Path $root 'skills-lock.json'
+  if (-not (Test-Path -LiteralPath $lockFile)) { return }
+  $old = 'GravionLabs/skills'
+  $find = {
+    $lock = try { Read-Json $lockFile } catch { Write-Warning "skills-lock.json not readable: $_"; $null }
+    $names = [System.Collections.Generic.List[string]]::new()
+    if ($lock -and $lock['skills'] -is [System.Collections.IDictionary]) {
+      foreach ($k in $lock['skills'].Keys) {
+        $e = $lock['skills'][$k]
+        if ($e -is [System.Collections.IDictionary] -and [string]$e['source'] -ieq $old -and $k -in $ours) { $names.Add([string]$k) }
+      }
+    }
+    , $names
+  }
+  $profiles = Read-Json (Join-Path $assets 'profiles.json')
+  $ours = @($profiles.Values | ForEach-Object { $_.skills } | Sort-Object -Unique)
+  $todo = & $find
+  if ($todo.Count -eq 0) { return }
+  if ($SkipInstall) { $summary.Add("skipped npx skills (move of $($todo.Count) skills to GravionLabs/nixe)"); return }
+  if (-not (Get-Command npx -ErrorAction SilentlyContinue)) { Write-Warning 'npx not found: move to GravionLabs/nixe not run'; $summary.Add('npx missing: move to GravionLabs/nixe not run'); return }
+  Push-Location $root
+  try {
+    foreach ($name in $todo) {
+      & npx skills add GravionLabs/nixe --skill $name -y
+      $ok = $LASTEXITCODE -eq 0
+      $still = & $find
+      if ($ok -and $name -notin $still) { $summary.Add("moved skill $name from GravionLabs/skills to GravionLabs/nixe") }
+      else { Write-Warning "skill $name is not in GravionLabs/nixe: left installed from $old"; $summary.Add("not moved: $name (GravionLabs/nixe does not have it, left installed from $old)") }
+    }
+  } finally { Pop-Location }
+}
+
 function Invoke-Update {
+  Move-OldSourceSkills
   Invoke-Skills @('check') 'check'
   Invoke-Skills @('update', '-y') 'update'
   $r = Set-CoreBlock
