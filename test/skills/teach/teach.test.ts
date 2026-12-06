@@ -1,0 +1,135 @@
+import { describe, expect, it, beforeAll, afterAll } from "vitest";
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { PwshWorker } from '../../helpers/pwsh-worker';
+
+const root = path.resolve(__dirname, '../../..');
+const dir = path.join(root, 'skills/teach');
+const rolesScript = path.join(root, 'skills/vault/vault-inbox/scripts/Get-VaultRoles.ps1');
+const names = ['teach-summary'];
+const roles = ['teaching', 'sources', 'assessments', 'curricula', 'classes', 'templates'];
+const read = (n: string) => fs.readFileSync(path.join(dir, n, 'SKILL.md'), 'utf-8');
+const ref = fs.readFileSync(path.join(dir, 'teach-summary/references/teach-vault.md'), 'utf-8');
+const asset = (lang: string, f: string) =>
+  fs.readFileSync(path.join(dir, 'teach-summary/assets', lang, f), 'utf-8');
+
+describe('teach skills (#1074)', () => {
+  it('are all in the group, named like their folder, within 100 lines', () => {
+    expect(
+      fs
+        .readdirSync(dir, { withFileTypes: true })
+        .filter((e) => e.isDirectory())
+        .map((e) => e.name)
+        .sort(),
+    ).toEqual([...names].sort());
+    for (const n of names) {
+      const s = read(n);
+      expect(s).toMatch(new RegExp(`^---\\nname: ${n}\\n`));
+      expect(s.trimEnd().split('\n').length).toBeLessThanOrEqual(100);
+    }
+  });
+
+  it('resolve folders through the roles, read the profile and name no fixed folder', () => {
+    for (const n of names) {
+      const s = read(n);
+      expect(s).toContain('Get-VaultRoles.ps1');
+      expect(s).toContain('teach-vault.md');
+      expect(s).toContain('`language`');
+      expect(s).not.toMatch(
+        /Inbox\/|Unterricht|Teaching\/|Quellen|Sources\/|Vorlagen|Templates\/|Lehrpläne|Curricula\//,
+      );
+    }
+  });
+
+  it('the reference holds roles, profile fields, file names and the note rules', () => {
+    for (const r of roles) expect(ref).toContain(`\`${r}\``);
+    for (const d of ['Teaching', 'Sources', 'Assessments', 'Curricula', 'Classes', 'Templates'])
+      expect(ref).toContain(`\`${d}\``);
+    for (const d of [
+      'Unterricht',
+      'Quellen',
+      'Leistungsnachweise',
+      'Lehrpläne',
+      'Lerngruppen',
+      'Vorlagen',
+    ])
+      expect(ref).toContain(`\`${d}\``);
+    expect(ref).toContain('<teaching>/<Subject>/<Year>/<Unit>/');
+    for (const k of [
+      'files.teacher-profile',
+      'Teacher.md',
+      'Lehrkraft.md',
+      'state',
+      'school_type',
+      'lessons per week',
+      'textbook',
+    ])
+      expect(ref).toContain(k);
+    expect(ref).toContain('<Unit> - Analysis.md');
+    expect(ref).toContain('<Einheit> – Sachanalyse.md');
+    for (const k of ['type', 'subject', 'year', 'unit', 'created', 'sources', 'curriculum'])
+      expect(ref).toContain(`\`${k}\``);
+    expect(ref).toContain('No pupil names, grades or diagnoses');
+    expect(ref).toContain('group only');
+    expect(ref).toContain('cited (book, page), not reproduced');
+    expect(ref).toContain('two notes');
+    expect(ref).toContain('Never delete or overwrite');
+    expect(ref).toContain('Addition (not from the sources)');
+  });
+
+  it('ship the assets for English and German with the same roles', () => {
+    const files = ['Profile.md', 'CLAUDE-teacher.md', 'folders.json', 'Lesson.md', 'Worksheet.md', 'Test.md'];
+    const folders: Record<string, string[]> = {};
+    for (const lang of ['en', 'de']) {
+      expect(fs.readdirSync(path.join(dir, 'teach-summary/assets', lang)).sort()).toEqual(
+        [...files].sort(),
+      );
+      const f = JSON.parse(asset(lang, 'folders.json'));
+      folders[lang] = Object.keys(f.folders).sort();
+      expect(folders[lang]).toEqual([...roles].sort());
+      expect(f.language).toBe(lang);
+      expect(f.files['teacher-profile']).toBe(lang === 'en' ? 'Teacher.md' : 'Lehrkraft.md');
+      expect(asset(lang, 'Profile.md')).toMatch(/^---\ntype: teacher-profile/);
+      expect(asset(lang, 'CLAUDE-teacher.md')).toContain('/teach-summary');
+      for (const t of ['Lesson', 'Worksheet', 'Test'])
+        expect(asset(lang, `${t}.md`)).toMatch(new RegExp(`^---\\ntype: ${t.toLowerCase()}\\n`));
+    }
+    expect(folders.en).toEqual(folders.de);
+    expect(JSON.parse(asset('en', 'folders.json')).folders.teaching).toBe('Teaching');
+    expect(JSON.parse(asset('de', 'folders.json')).folders.teaching).toBe('Unterricht');
+  });
+});
+
+describe('teacher vaults resolved through the roles', () => {
+  let worker: PwshWorker;
+  let tmp: string;
+  beforeAll(() => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'teach-vault-'));
+    worker = new PwshWorker(rolesScript);
+  });
+  afterAll(() => {
+    worker.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
+  it.each([
+    ['en', 'Teaching', 'Teacher.md', 'Assessments'],
+    ['de', 'Unterricht', 'Lehrkraft.md', 'Leistungsnachweise'],
+  ])('%s: roles and teacher profile file', async (lang, teaching, profile, assessments) => {
+    const v = path.join(tmp, lang);
+    fs.mkdirSync(path.join(v, '.nixe'), { recursive: true });
+    fs.copyFileSync(
+      path.join(dir, 'teach-summary/assets', lang, 'folders.json'),
+      path.join(v, '.nixe/config.json'),
+    );
+    fs.mkdirSync(path.join(v, teaching), { recursive: true });
+    const r = await worker.run(['-Vault', v], { cwd: tmp });
+    expect(r.status).toBe(0);
+    const j = JSON.parse(r.stdout);
+    expect(j.language).toBe(lang);
+    expect(j.folders.teaching).toMatchObject({ path: teaching, exists: true });
+    expect(j.folders.assessments.path).toBe(assessments);
+    expect(j.files['teacher-profile']).toBe(profile);
+  });
+});

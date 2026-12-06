@@ -89,7 +89,11 @@
       "Summarize the topic Weimar Republic for my history exam from my school notes",
       "Write a study summary of this school topic"
     ],
-    "shouldNotTrigger": ["Create flashcards for the topic", "Summarize this PDF into a note"]
+    "shouldNotTrigger": [
+      "Create flashcards for the topic",
+      "Summarize this PDF into a note",
+      "Analyse the topic linear functions for my year 8 class"
+    ]
   },
   {
     "skill": "school-timeline",
@@ -122,5 +126,16 @@
       "Create an exam note and a mock exam for my history test"
     ],
     "shouldNotTrigger": ["Create flashcards for my vocabulary list", "Write a summary of the topic"]
+  },
+  {
+    "skill": "teach-summary",
+    "shouldTrigger": [
+      "Analyse the topic linear functions for my year 8 class",
+      "Write the subject analysis of this unit from my scanned textbook pages as a teacher"
+    ],
+    "shouldNotTrigger": [
+      "Summarize the topic Weimar Republic for my history exam from my school notes",
+      "Write a study summary of this school topic"
+    ]
   }
 ]
