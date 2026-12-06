@@ -4,7 +4,8 @@ import type { HxTabBarItem, HxTabBarMenuItem, HxTabBarReceive } from "@gravionla
 import { HxButton, HxTabBar, HxTooltip } from "@gravionlabs/helix-ui";
 
 import { ShortcutService } from "../../core/commands/shortcut.service";
-import { basename } from "../../core/markdown/paths";
+import { basename, dirname } from "../../core/markdown/paths";
+import { SkillsService } from "../../core/skills/skills.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import type { TabView } from "../../core/tabs/layout";
 import { MAX_RATIO, MIN_RATIO } from "../../core/tabs/layout";
@@ -40,7 +41,7 @@ const closeEntries = (): readonly {
     command: "close-all-tabs",
   },
 ];
-type UntitledView = "compare" | "review" | "log" | "epub" | "pdf" | "base" | "config";
+type UntitledView = "compare" | "review" | "log" | "epub" | "pdf" | "base" | "config" | "skill";
 const viewTitles = (): Record<Exclude<TabView, UntitledView>, string> => ({
   settings: $localize`:Title of the settings tab@@workspaces.tab.settings:Settings`,
   health: $localize`:Title of the vault health tab@@workspaces.tab.health:Vault health`,
@@ -60,6 +61,7 @@ export class WorkspaceComponent {
 
   protected readonly shortcuts = inject(ShortcutService);
   private readonly settings = inject(SettingsService);
+  private readonly skills = inject(SkillsService);
   /** The tab menu; "Close" shows the shortcut of the close-tab command. */
   protected readonly menu = computed<readonly HxTabBarMenuItem[]>(() => [
     ...(this.settings.previewTabs()
@@ -103,6 +105,8 @@ export class WorkspaceComponent {
     if (view === "epub") return tab.epub()?.title ?? $localize`:@@workspaces.tab.book:Book`;
     if (view === "pdf") return tab.pdf()?.title ?? $localize`:@@workspaces.tab.pdf:PDF`;
     if (view === "base") return basename(tab.base() ?? "").replace(/\.base$/i, "");
+    if (view === "skill")
+      return `/${this.skills.skills().find((s) => s.file === tab.skill())?.name ?? basename(dirname(tab.skill() ?? ""))}`;
     if (view === "review") return $localize`:@@workspaces.tab.review:Review a suggestion`;
     if (view === "config")
       return $localize`:Title of the vault configuration tab@@workspaces.tab.config:Vault configuration`;
@@ -124,7 +128,7 @@ export class WorkspaceComponent {
         label: this.title(tab),
         preview,
         // The italic title has no text of its own: the tooltip and its description say "preview".
-        title: `${tab.doc.path() ?? tab.base() ?? tab.pdf()?.path ?? this.title(tab)}${preview ? previewSuffix : ""}`,
+        title: `${tab.doc.path() ?? tab.base() ?? tab.skill() ?? tab.pdf()?.path ?? this.title(tab)}${preview ? previewSuffix : ""}`,
         modified: tab.editor.unsaved(),
         missing: tab.doc.missing(),
       };
