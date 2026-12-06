@@ -41,6 +41,7 @@ describe("GitService", () => {
   const name = signal("");
   const email = signal("");
   const enterprise = signal("");
+  const clientId = signal("");
   let git: GitService;
 
   beforeAll(() => {
@@ -53,6 +54,7 @@ describe("GitService", () => {
     name.set("");
     email.set("");
     enterprise.set("");
+    clientId.set("");
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -65,6 +67,7 @@ describe("GitService", () => {
             gitAuthorName: name,
             gitAuthorEmail: email,
             gitEnterpriseHost: enterprise,
+            gitEnterpriseClientId: clientId,
             gitSizeLimitMb: signal(500),
           },
         },
@@ -564,7 +567,7 @@ describe("GitService", () => {
   });
 
   describe("sign in with gh", () => {
-    it("is offered only when gh is installed", async () => {
+    it("is offered only when the backend can sign in", async () => {
       vi.spyOn(backend, "gitProviderAvailable").mockResolvedValue(false);
       await git.refreshGh();
       expect(git.ghAvailable()).toBe(false);
@@ -579,11 +582,14 @@ describe("GitService", () => {
       expect(git.hosts()).toEqual(["github.com", "ghe.example.com"]);
     });
 
-    it("sends the Enterprise host to the backend", async () => {
+    it("sends the Enterprise host and its client id to the backend", async () => {
       const send = vi.spyOn(backend, "gitSetHosts").mockResolvedValue();
       enterprise.set("ghe.example.com");
       TestBed.tick();
-      await vi.waitFor(() => expect(send).toHaveBeenCalledWith(["ghe.example.com"]));
+      await vi.waitFor(() => expect(send).toHaveBeenCalledWith(["ghe.example.com"], ""));
+      clientId.set(" Iv1.abc ");
+      TestBed.tick();
+      await vi.waitFor(() => expect(send).toHaveBeenCalledWith(["ghe.example.com"], "Iv1.abc"));
     });
 
     it("signs in, refreshes the token state and retries a waiting operation", async () => {
@@ -622,7 +628,7 @@ describe("GitService", () => {
       vi.spyOn(backend, "gitTokenStatus").mockResolvedValue(true);
       vi.spyOn(backend, "gitProviderLogin").mockResolvedValue("logged-in");
       await git.signInWithGh("github.com");
-      expect(git.ghNotice()).toBe("Signed in to github.com with the GitHub CLI.");
+      expect(git.ghNotice()).toBe("Signed in to github.com.");
     });
 
     it("shows an error and no notice when gh is missing or the keychain fails", async () => {
@@ -654,6 +660,32 @@ describe("GitService", () => {
       finish();
       await done;
       expect(git.ghCode()).toBeNull();
+    });
+
+    it("words the command error of a sign-in and keeps quiet on its cancel", async () => {
+      const login = vi.spyOn(backend, "gitProviderLogin");
+      login.mockRejectedValue(cmdError("cancelled", {}, "cancelled"));
+      await git.signInWithGh("ghe.example.com");
+      expect(git.ghError()).toBe("");
+      login.mockRejectedValue(cmdError("client-id-missing", { host: "ghe.example.com" }));
+      await git.signInWithGh("ghe.example.com");
+      expect(git.ghError()).toContain("The client ID for ghe.example.com is missing");
+      expect(git.ghError()).toContain("access token");
+      login.mockRejectedValue(cmdError("sign-in-denied"));
+      await git.signInWithGh("github.com");
+      expect(git.ghError()).toContain("denied");
+    });
+
+    it("asks for a token of the host whose client id is missing", async () => {
+      vi.spyOn(backend, "gitProviderLogin").mockRejectedValue(
+        cmdError("client-id-missing", { host: "ghe.example.com" }),
+      );
+      const set = vi.spyOn(backend, "gitTokenSet").mockResolvedValue();
+      await git.signInWithGh("ghe.example.com");
+      expect(git.tokenPrompt()).toEqual({ reason: "required", host: "ghe.example.com" });
+      await git.saveToken("tok");
+      expect(set).toHaveBeenCalledWith("ghe.example.com", "tok");
+      expect(git.tokenPrompt()).toBeNull();
     });
 
     it("keeps quiet on a cancel and shows any other failure", async () => {

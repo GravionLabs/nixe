@@ -113,11 +113,11 @@ describe("GitTokenSettingComponent layout", () => {
   it("puts the state first, the sign-in button next and the token field last behind a fallback", () => {
     const { el, fixture } = render({ gh: {} });
     const text = el.querySelector(".token")!.textContent!;
-    expect(text.indexOf("No token stored")).toBeLessThan(text.indexOf("Sign in with GitHub (gh)"));
+    expect(text.indexOf("No token stored")).toBeLessThan(text.indexOf("Sign in with GitHub"));
     // The sign-in is the primary action: filled, not text or outlined.
-    expect(
-      button(el, "Sign in with GitHub (gh)")!.matches(".hx-button-text, .hx-button-outlined"),
-    ).toBe(false);
+    expect(button(el, "Sign in with GitHub")!.matches(".hx-button-text, .hx-button-outlined")).toBe(
+      false,
+    );
     expect(el.querySelector("input[type=password]")).toBeNull();
     button(el, "Use a personal access token instead")!.click();
     fixture.detectChanges();
@@ -127,10 +127,10 @@ describe("GitTokenSettingComponent layout", () => {
 
   it("signs in to a host and cancels a running sign-in", () => {
     const idle = render({ gh: {} });
-    button(idle.el, "Sign in with GitHub (gh)")!.click();
+    button(idle.el, "Sign in with GitHub")!.click();
     expect(idle.item.gh!.signIn).toHaveBeenCalledWith("github.com");
     const busy = render({ gh: { busy: true } });
-    expect(button(busy.el, "Sign in with GitHub (gh)")!.disabled).toBe(true);
+    expect(button(busy.el, "Sign in with GitHub")!.disabled).toBe(true);
     button(busy.el, "Cancel")!.click();
     expect(busy.item.gh!.cancel).toHaveBeenCalled();
   });
@@ -159,7 +159,7 @@ describe("GitTokenSettingComponent gh sign-in result", () => {
   });
 
   it("shows the busy notice while the sign-in runs", () => {
-    expect(render({ gh: { busy: true } }).el.textContent).toContain("Waiting for the GitHub CLI");
+    expect(render({ gh: { busy: true } }).el.textContent).toContain("Waiting for GitHub");
   });
 
   it("words a rejected command error instead of printing an object", async () => {

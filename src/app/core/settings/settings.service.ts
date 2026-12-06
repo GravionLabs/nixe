@@ -136,6 +136,7 @@ export class SettingsService {
   readonly gitAuthorEmail = signal<string>(this.stored.gitAuthorEmail);
   /** Optional GitHub Enterprise Server host besides github.com. */
   readonly gitEnterpriseHost = signal<string>(this.stored.gitEnterpriseHost);
+  readonly gitEnterpriseClientId = signal<string>(this.stored.gitEnterpriseClientId);
 
   /** Automatic sync of the vault; everything is off by default. */
   readonly autoSync = signal<boolean>(this.stored.autoSync);
@@ -281,6 +282,7 @@ export class SettingsService {
       gitAuthorName: this.gitAuthorName(),
       gitAuthorEmail: this.gitAuthorEmail(),
       gitEnterpriseHost: this.gitEnterpriseHost(),
+      gitEnterpriseClientId: this.gitEnterpriseClientId(),
       autoSync: this.autoSync(),
       autoSyncMinutes: this.autoSyncMinutes(),
       gitSizeLimitMb: this.gitSizeLimitMb(),
@@ -355,6 +357,7 @@ export class SettingsService {
     this.gitAuthorName.set(s.gitAuthorName);
     this.gitAuthorEmail.set(s.gitAuthorEmail);
     this.gitEnterpriseHost.set(s.gitEnterpriseHost);
+    this.gitEnterpriseClientId.set(s.gitEnterpriseClientId);
     this.autoSync.set(s.autoSync);
     this.autoSyncMinutes.set(s.autoSyncMinutes);
     this.gitSizeLimitMb.set(s.gitSizeLimitMb);

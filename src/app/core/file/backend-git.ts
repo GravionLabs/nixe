@@ -87,7 +87,7 @@ export interface RecentNote {
   message: string;
 }
 
-/** Emitted with the one-time code (a string) while `gh` waits for the browser login. */
+/** Emitted with the one-time code (a string) while the sign-in waits for the browser. */
 export const GIT_PROVIDER_CODE_EVENT = "git-provider-code";
 
 /** Emitted with a `CloneProgress` while a vault is cloned. */
@@ -169,14 +169,18 @@ export const gitBackend = {
   /** Stores or replaces the token of a remote host in the OS keychain. */
   gitTokenSet: (host: string, token: string) => invoke<void>("git_token_set", { host, token }),
   gitTokenDelete: (host: string) => invoke<void>("git_token_delete", { host }),
-  /** Tells the backend which hosts besides github.com may receive a token (GitHub Enterprise Server). */
-  gitSetHosts: (hosts: string[]) => invoke<void>("git_set_hosts", { hosts }),
-  /** Whether the GitHub CLI (`gh`) is installed. */
+  /**
+   * Tells the backend which hosts besides github.com may receive a token (GitHub Enterprise Server)
+   * and the OAuth client id of that server (empty when none is set).
+   */
+  gitSetHosts: (hosts: string[], clientId: string) =>
+    invoke<void>("git_set_hosts", { hosts, clientId }),
+  /** Whether a sign-in is possible: always in the app, never in the demo. */
   gitProviderAvailable: () => invoke<boolean>("git_provider_available"),
   /**
-   * Signs in through `gh` and stores the token in the keychain; the token never reaches the
-   * webview. A web login shows its one-time code as `GIT_PROVIDER_CODE_EVENT`. Rejects with
-   * `cancelled` or a plain message.
+   * Signs in through `gh`, or the OAuth device flow where `gh` is missing, and stores the token in
+   * the keychain; the token never reaches the webview. A web login shows its one-time code as `GIT_PROVIDER_CODE_EVENT`. Rejects with
+   * a command error (`cancelled`, `client-id-missing`, `sign-in-expired`, `sign-in-denied`, …).
    */
   gitProviderLogin: (host: string) =>
     invoke<"taken-over" | "logged-in">("git_provider_login", { host }),
