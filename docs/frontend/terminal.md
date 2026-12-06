@@ -79,7 +79,7 @@ panel and ends the session.
 
 ## Update vault skills
 
-A vault with a `skills-lock.json` (skills from GravionLabs/skills) offers the command "Update vault
+A vault with a `skills-lock.json` offers the command "Update vault
 skills" in the palette and a button on the page Vault of the settings (`core/workspace/vault-skills.service.ts`).
 It opens a terminal tab in the vault that runs `npx skills update -y` (the Rust preset `skills-update`),
 so the output and a failure are visible. Without `npx` on the PATH no tab opens (also no shell
@@ -88,3 +88,10 @@ terminal off the usual dialog asks to enable it. When the process has ended,
 Nixe asks whether to start `/vault-setup update` (it updates the core rules of `CLAUDE.md`) with
 Claude in a new tab (the preset `claude-vault-setup`). Nixe commits nothing: the changed files are
 ordinary changes of the Git view.
+
+A vault whose lock still names the old source `GravionLabs/skills` for a vault skill (`vault-*`;
+`VaultSkillsService` reads the lock) has a `vault-setup` that does not know the move to
+GravionLabs/nixe ([ADR 0017](../adr/0017-the-vault-skills-live-in-this-repository.md)). The tab then
+runs `npx skills add GravionLabs/nixe --skill vault-setup -y` (the Rust preset `vault-setup-install`)
+instead of `npx skills update -y`, and the question names the move; on yes `/vault-setup update`
+starts as above and moves the other skills. An unreadable lock counts as the new source.
