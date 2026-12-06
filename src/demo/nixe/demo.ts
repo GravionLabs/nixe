@@ -11,7 +11,7 @@ import { DemoGit } from "./git";
 import { DemoHighlights } from "./highlights";
 import { DEMO_PDF } from "./pdf";
 import { DemoScripts, SCRIPT_FILES } from "./scripts";
-import { DEMO_SKILLS } from "./skills";
+import { DEMO_SKILLS, DEMO_SKILL_AGENTS } from "./skills";
 import { DemoVault } from "./vault";
 
 const num = (args: Record<string, unknown> | undefined, key: string): number => {
@@ -160,6 +160,7 @@ export function createNixeDemo(): NixeDemo {
   backend.answer({
     scripts_list: () => scripts.list(),
     skills_list: () => DEMO_SKILLS,
+    skill_agents: () => DEMO_SKILL_AGENTS,
     script_trust: (a) => {
       const file = str(a, "file");
       if (scripts.trust(file, strings(a, "grants"), a?.["trigger"] === true))

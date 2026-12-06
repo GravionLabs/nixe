@@ -7,6 +7,7 @@ import type { ObsidianSetting } from "../file/backend";
 import { backend } from "../file/backend";
 import { GitService } from "../git/git.service";
 import { FolderRolesService } from "../workspace/folder-roles.service";
+import { SkillsService } from "../skills/skills.service";
 import { VaultSkillsService } from "../workspace/vault-skills.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { LogActionsService } from "../log/log-actions.service";
@@ -47,6 +48,7 @@ export class SettingsPageService {
     const logActions = inject(LogActionsService);
     const folderRoles = inject(FolderRolesService);
     const vaultSkills = inject(VaultSkillsService);
+    const skills = inject(SkillsService);
     const locations = inject(LocationsService);
     this.locations = locations;
     const settings = inject(SettingsService);
@@ -91,6 +93,7 @@ export class SettingsPageService {
         skills: terminal.supported
           ? { available: () => vaultSkills.available(), update: () => void vaultSkills.update() }
           : undefined,
+        skillAgents: skills.supported ? () => skills.agents() : undefined,
         editConfig: () => void commands.execute("edit-vault-config"),
         commands: () => commands.all(),
         restart: () => void relaunch(),

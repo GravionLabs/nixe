@@ -89,7 +89,7 @@ fn on_path(name: &str) -> bool {
 
 /// The `PATH` to look presets up in and to start them with: the login shell's on macOS and Linux
 /// (#970), the process `PATH` on Windows.
-fn lookup_path() -> Option<std::ffi::OsString> {
+pub fn lookup_path() -> Option<std::ffi::OsString> {
     if cfg!(windows) {
         std::env::var_os("PATH")
     } else {

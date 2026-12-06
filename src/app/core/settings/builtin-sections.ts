@@ -15,6 +15,7 @@ import { clampMinutes } from "../git/auto-sync";
 import { BUILTIN_LOCATIONS } from "./locations.service";
 import { sanitizeMode } from "../preview/preview-core";
 import { RUNS_PER_DAY_MAX, RUNS_PER_DAY_MIN, sanitizeRunsPerDay } from "../scripts/triggers-core";
+import { sanitizeSkillAgent } from "../skills/skills-core";
 import type { TemplateRef } from "@angular/core";
 import type {
   HxCustomSettingItem,
@@ -67,6 +68,8 @@ export interface SectionSources {
   editConfig?: () => void;
   /** The skills of the vault (#445); without them, or while the vault has no `skills-lock.json`, no button is shown. */
   skills?: { available: () => boolean; update: () => void };
+  /** The agents that can run a skill (#1122); without them the setting is not shown. */
+  skillAgents?: () => readonly { id: string; label: string; available: boolean }[];
   /** The own location variables of this device (#495); without it the Locations section is absent. */
   locations?: {
     variables: () => readonly { name: string; path: string }[];
@@ -695,6 +698,27 @@ export function builtinSettings(
           },
         ]
       : [];
+    const agents = src.skillAgents?.() ?? [];
+    const agent: HxSettingItem[] =
+      agents.length > 0
+        ? [
+            {
+              kind: "select",
+              id: "skill-agent",
+              label: $localize`:@@settings.vault.skillAgent.label:Agent for skills`,
+              description: $localize`:@@settings.vault.skillAgent.description:The agent whose syntax *Copy call* in the Skills view uses: \`/name\` for Claude, Copilot and OpenCode, \`$name\` for Codex. An agent that is not installed can still be chosen.`,
+              keywords: ["nixe", "skills", "agent", "claude", "copilot", "opencode", "codex"],
+              options: agents.map((a) => ({
+                value: a.id,
+                label: a.available
+                  ? a.label
+                  : $localize`:@@settings.vault.skillAgent.missing:${a.label}:agent: (not installed)`,
+              })),
+              get: () => s.skillAgent(),
+              set: (v) => s.skillAgent.set(sanitizeSkillAgent(v)),
+            },
+          ]
+        : [];
     const editConfig: HxSettingItem[] =
       src.editConfig && inbox && inbox.get() !== null
         ? [
@@ -720,6 +744,7 @@ export function builtinSettings(
           keywords: ["nixe", "folder", "role", "inbox", "journal"],
           value: () => $localize`:@@settings.vault.roles.none:No folder roles`,
         },
+        ...agent,
         ...editConfig,
         ...convert,
         ...update,
@@ -745,6 +770,7 @@ export function builtinSettings(
             : r.path,
         source: () => ".nixe/config.json",
       })),
+      ...agent,
       ...editConfig,
       ...convert,
       ...update,

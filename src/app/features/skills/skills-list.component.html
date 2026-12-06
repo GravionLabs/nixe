@@ -90,6 +90,20 @@
             <button
               hx-button
               type="button"
+              class="copy"
+              variant="outlined"
+              severity="secondary"
+              size="small"
+              [attr.aria-label]="copyLabel(skill.name)"
+              (click)="skills.copyCall(skill.name)"
+            >
+              <ng-container i18n="Button that copies the call of a skill@@skills.copy"
+                >Copy call</ng-container
+              >
+            </button>
+            <button
+              hx-button
+              type="button"
               class="open"
               variant="outlined"
               severity="secondary"

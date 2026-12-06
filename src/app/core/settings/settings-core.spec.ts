@@ -90,6 +90,10 @@ describe("sanitizeSettings", () => {
     expect(s.terminalMainAgent).toBe("claude");
     expect(sanitizeSettings({ terminalMainAgent: "copilot" }).terminalMainAgent).toBe("copilot");
     expect(sanitizeSettings({ terminalMainAgent: "bash" }).terminalMainAgent).toBe("claude");
+    expect(s.skillAgent).toBe("claude");
+    expect(sanitizeSettings({ skillAgent: "codex" }).skillAgent).toBe("codex");
+    expect(sanitizeSettings({ skillAgent: "no way; rm" }).skillAgent).toBe("claude");
+    expect(sanitizeSettings({ skillAgent: 3 }).skillAgent).toBe("claude");
     expect(s.logLevel).toBe("info");
     expect(sanitizeSettings({ logLevel: "debug" }).logLevel).toBe("debug");
     expect(sanitizeSettings({ logLevel: "trace" }).logLevel).toBe("info");

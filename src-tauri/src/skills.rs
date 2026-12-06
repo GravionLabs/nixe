@@ -154,6 +154,109 @@ pub async fn skills_list(state: State<'_, AppState>) -> Result<Vec<SkillInfo>, C
     crate::command_error::blocking(move || Ok::<_, String>(list_with(&vault))).await
 }
 
+/// An agent that can run a skill (#1122). Like `terminal::PRESETS` the table is data: a new agent is a
+/// new entry. The user picks an entry; no program or template is ever typed.
+#[derive(Debug, Clone, Copy)]
+pub struct SkillAgent {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub program: &'static str,
+    /// The arguments before the prompt of an interactive start with an initial prompt; read by the start of a skill (#1123).
+    #[allow(dead_code)]
+    pub prompt_args: &'static [&'static str],
+    /// The prefix of a skill name in a prompt: `/` or `$`.
+    pub skill_prefix: &'static str,
+    pub install_hint: &'static str,
+}
+
+pub const SKILL_AGENTS: &[SkillAgent] = &[
+    SkillAgent {
+        id: "claude",
+        label: "Claude Code",
+        program: "claude",
+        prompt_args: &[],
+        skill_prefix: "/",
+        install_hint: "Install Claude Code from https://docs.claude.com/en/docs/claude-code and make sure `claude` is on your PATH.",
+    },
+    SkillAgent {
+        id: "copilot",
+        label: "GitHub Copilot CLI",
+        program: "copilot",
+        prompt_args: &["-i"],
+        skill_prefix: "/",
+        install_hint: "Install GitHub Copilot CLI from https://github.com/features/copilot/cli and make sure `copilot` is on your PATH.",
+    },
+    SkillAgent {
+        id: "opencode",
+        label: "OpenCode",
+        program: "opencode",
+        prompt_args: &["--prompt"],
+        skill_prefix: "/",
+        install_hint: "Install OpenCode from https://opencode.ai and make sure `opencode` is on your PATH.",
+    },
+    SkillAgent {
+        id: "codex",
+        label: "Codex CLI",
+        program: "codex",
+        prompt_args: &[],
+        skill_prefix: "$",
+        install_hint: "Install Codex CLI from https://developers.openai.com/codex/cli and make sure `codex` is on your PATH.",
+    },
+];
+
+/// One agent of the table with whether its program is on the `PATH`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillAgentInfo {
+    pub id: String,
+    pub label: String,
+    pub program: String,
+    pub install_hint: String,
+    /// `/` or `$`: what a prompt puts before the name of a skill.
+    pub skill_prefix: String,
+    pub available: bool,
+}
+
+/// The table with `available` looked up in `path`.
+pub fn agents_with(path: Option<&std::ffi::OsStr>) -> Vec<SkillAgentInfo> {
+    SKILL_AGENTS
+        .iter()
+        .map(|a| SkillAgentInfo {
+            id: a.id.to_owned(),
+            label: a.label.to_owned(),
+            program: a.program.to_owned(),
+            install_hint: a.install_hint.to_owned(),
+            skill_prefix: a.skill_prefix.to_owned(),
+            available: crate::terminal::find_program(a.program, path).is_some(),
+        })
+        .collect()
+}
+
+/// The prompt that calls the skill `name` in the syntax of `agent`: `/name args` or `$name args`.
+/// `args` is trimmed; without arguments the prompt is the bare reference.
+#[allow(dead_code)] // the start of a skill calls it (#1123)
+pub fn skill_prompt(agent: &str, name: &str, args: &str) -> Result<String, String> {
+    let entry = SKILL_AGENTS
+        .iter()
+        .find(|a| a.id == agent)
+        .ok_or_else(|| format!("unknown agent for skills: {agent}"))?;
+    let args = args.trim();
+    Ok(if args.is_empty() {
+        format!("{}{name}", entry.skill_prefix)
+    } else {
+        format!("{}{name} {args}", entry.skill_prefix)
+    })
+}
+
+/// The agents of the table and whether each is installed.
+#[tauri::command]
+pub async fn skill_agents() -> Result<Vec<SkillAgentInfo>, CommandError> {
+    crate::command_error::blocking(move || {
+        Ok::<_, String>(agents_with(crate::terminal::lookup_path().as_deref()))
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -286,5 +389,72 @@ mod tests {
     fn no_skill_folders_give_an_empty_list() {
         let dir = TestDir::new("nixe-skills-");
         assert!(list_with(&dir).is_empty());
+    }
+
+    #[test]
+    fn the_table_has_the_four_agents_with_unique_ids() {
+        let ids: Vec<_> = SKILL_AGENTS.iter().map(|a| a.id).collect();
+        assert_eq!(ids, ["claude", "copilot", "opencode", "codex"]);
+    }
+
+    #[test]
+    fn skill_prompt_claude() {
+        assert_eq!(
+            skill_prompt("claude", "vault-clip", "https://x").unwrap(),
+            "/vault-clip https://x"
+        );
+    }
+
+    #[test]
+    fn skill_prompt_copilot() {
+        assert_eq!(
+            skill_prompt("copilot", "vault-clip", "a b").unwrap(),
+            "/vault-clip a b"
+        );
+    }
+
+    #[test]
+    fn skill_prompt_opencode() {
+        assert_eq!(
+            skill_prompt("opencode", "vault-clip", "a").unwrap(),
+            "/vault-clip a"
+        );
+    }
+
+    #[test]
+    fn skill_prompt_codex_uses_a_dollar() {
+        assert_eq!(
+            skill_prompt("codex", "vault-clip", "a").unwrap(),
+            "$vault-clip a"
+        );
+    }
+
+    #[test]
+    fn skill_prompt_without_args_is_the_bare_reference() {
+        assert_eq!(skill_prompt("claude", "x", "  ").unwrap(), "/x");
+    }
+
+    #[test]
+    fn skill_prompt_refuses_an_unknown_agent() {
+        assert!(skill_prompt("bash", "x", "").is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn available_follows_the_path() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = TestDir::new("nixe-skill-agents-");
+        let bin = dir.join("opencode");
+        fs::write(&bin, "#!/bin/sh\n").unwrap();
+        fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).unwrap();
+        let path = std::env::join_paths([&*dir]).unwrap();
+        let list = agents_with(Some(&path));
+        let on: Vec<_> = list
+            .iter()
+            .filter(|a| a.available)
+            .map(|a| a.id.as_str())
+            .collect();
+        assert_eq!(on, ["opencode"]);
+        assert!(agents_with(None).iter().all(|a| !a.available));
     }
 }

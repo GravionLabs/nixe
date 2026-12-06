@@ -14,6 +14,7 @@ vi.mock("@gravionlabs/helix-desktop", () => ({
 }));
 
 import type { SkillInfo } from "../file/backend";
+import { SettingsService } from "../settings/settings.service";
 import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { filterSkills, touchesSkills } from "./skills-core";
@@ -41,12 +42,14 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  skillAgent.set("claude");
   platform.kind = "desktop";
   vaultRoot.set("/v");
   openPinned.mockClear();
   answer = async () => [skill()];
   invoke.mockReset().mockImplementation(async (command: string) => {
     if (command === "skills_list") return answer();
+    if (command === "skill_agents") return AGENTS;
     return undefined;
   });
   TestBed.resetTestingModule();
@@ -54,9 +57,16 @@ beforeEach(() => {
     providers: [
       { provide: WorkspaceService, useValue: { vaultRoot } },
       { provide: TabsService, useValue: { openPinned } },
+      { provide: SettingsService, useValue: { skillAgent } },
     ],
   });
 });
+
+const skillAgent = signal("claude");
+const AGENTS = [
+  { id: "claude", label: "Claude Code", program: "claude", installHint: "", skillPrefix: "/", available: true },
+  { id: "codex", label: "Codex CLI", program: "codex", installHint: "", skillPrefix: "$", available: false },
+];
 
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
@@ -65,6 +75,35 @@ function create(): SkillsService {
   TestBed.tick();
   return service;
 }
+
+describe("SkillsService agents (#1122)", () => {
+  it("builds the call in the syntax of the chosen agent", async () => {
+    const service = create();
+    await settle();
+    expect(service.call()("vault-clip")).toBe("/vault-clip ");
+    skillAgent.set("codex");
+    expect(service.call()("vault-clip")).toBe("$vault-clip ");
+  });
+
+  it("copies the call", async () => {
+    const writeText = vi.fn(async (_text: string) => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const service = create();
+    await settle();
+    skillAgent.set("codex");
+    await service.copyCall("vault-clip");
+    expect(writeText).toHaveBeenCalledWith("$vault-clip ");
+  });
+
+  it("falls back to a slash when the table cannot be read", async () => {
+    invoke.mockReset().mockRejectedValue("no");
+    skillAgent.set("codex");
+    const service = create();
+    await settle();
+    expect(service.agents()).toEqual([]);
+    expect(service.call()("x")).toBe("/x ");
+  });
+});
 
 describe("SkillsService", () => {
   it("reads the skills of the open vault", async () => {

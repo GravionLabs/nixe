@@ -379,6 +379,9 @@
     "vaultConfig.missingFolder": "Der Ordner „{$INTERPOLATION}“ der Rolle {$INTERPOLATION_1} existiert nicht.",
     "workspaces.tab.config": "Vault-Konfiguration",
     "settings.vault.skills.button": "Vault-Skills aktualisieren",
+    "settings.vault.skillAgent.label": "Agent für Skills",
+    "settings.vault.skillAgent.description": "Der Agent, dessen Syntax *Aufruf kopieren* in der Skills-Ansicht verwendet: `/name` für Claude, Copilot und OpenCode, `$name` für Codex. Ein nicht installierter Agent kann trotzdem gewählt werden.",
+    "settings.vault.skillAgent.missing": "{$agent} (nicht installiert)",
     "settings.vault.roles.label": "Ordnerrollen",
     "settings.vault.roles.description": "Eine Ordnerrolle sagt Skills und Agenten, wo sie Notizen ablegen. Setze eine über „Ordnerrolle festlegen…“ im Kontextmenü eines Ordners; sie wird in `.nixe/config.json` gespeichert.",
     "settings.vault.roles.none": "Keine Ordnerrollen",
@@ -1306,6 +1309,9 @@
     "skills.list": "Skills",
     "skills.local": "Lokal",
     "skills.open": "Öffnen",
+    "skills.copy": "Aufruf kopieren",
+    "skills.copy.aria": "Aufruf von {$name} kopieren",
+    "skills.copyFailed": "Der Aufruf konnte nicht kopiert werden: {$error}",
     "skills.open.aria": "/{$name} öffnen"
   }
 }

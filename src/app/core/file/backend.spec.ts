@@ -165,3 +165,13 @@ describe("skillsList", () => {
     expect(invoke).toHaveBeenCalledWith("skills_list");
   });
 });
+
+describe("skillAgents", () => {
+  beforeEach(() => invoke.mockReset());
+
+  it("calls skill_agents", async () => {
+    invoke.mockResolvedValue([]);
+    expect(await backend.skillAgents()).toEqual([]);
+    expect(invoke).toHaveBeenCalledWith("skill_agents");
+  });
+});

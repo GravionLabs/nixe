@@ -9,6 +9,7 @@ const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 import type { SkillInfo } from "../../core/file/backend";
+import { SettingsService } from "../../core/settings/settings.service";
 import { SkillsService } from "../../core/skills/skills.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { VaultSkillsService } from "../../core/workspace/vault-skills.service";
@@ -47,6 +48,7 @@ const SKILLS: SkillInfo[] = [
 
 const openPinned = vi.fn(async (_path: string) => undefined);
 const update = vi.fn();
+const skillAgent = signal("claude");
 const lockAvailable = signal(false);
 let answer: () => Promise<SkillInfo[]>;
 
@@ -58,9 +60,15 @@ beforeEach(() => {
   openPinned.mockClear();
   update.mockClear();
   lockAvailable.set(false);
+  skillAgent.set("claude");
   answer = async () => structuredClone(SKILLS);
   invoke.mockReset().mockImplementation(async (command: string) => {
     if (command === "skills_list") return answer();
+    if (command === "skill_agents")
+      return [
+        { id: "claude", label: "Claude Code", program: "claude", installHint: "", skillPrefix: "/", available: true },
+        { id: "codex", label: "Codex CLI", program: "codex", installHint: "", skillPrefix: "$", available: true },
+      ];
     return undefined;
   });
   TestBed.resetTestingModule();
@@ -68,6 +76,7 @@ beforeEach(() => {
     providers: [
       { provide: WorkspaceService, useValue: { vaultRoot: signal("/v") } },
       { provide: TabsService, useValue: { openPinned } },
+      { provide: SettingsService, useValue: { skillAgent } },
       { provide: VaultSkillsService, useValue: { available: lockAvailable, update } },
     ],
   });
@@ -105,6 +114,19 @@ describe("SkillsListComponent", () => {
     const { row } = await list();
     expect(row("broken").querySelector(".reason")?.textContent).toBe("frontmatter: name is missing");
     expect(row("weekly").querySelector(".reason")).toBeNull();
+  });
+
+  it("copies the call in the syntax of the chosen agent", async () => {
+    const writeText = vi.fn(async (_text: string) => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const { fixture, row } = await list();
+    const copy = () => row("vault-clip").querySelector<HTMLButtonElement>("button.copy")!.click();
+    copy();
+    expect(writeText).toHaveBeenLastCalledWith("/vault-clip ");
+    skillAgent.set("codex");
+    fixture.detectChanges();
+    copy();
+    expect(writeText).toHaveBeenLastCalledWith("$vault-clip ");
   });
 
   it("opens the SKILL.md of the row", async () => {

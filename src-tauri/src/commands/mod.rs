@@ -215,6 +215,8 @@ macro_rules! command_handler {
             #[cfg(desktop)]
             skills::skills_list,
             #[cfg(desktop)]
+            skills::skill_agents,
+            #[cfg(desktop)]
             scripts::script_trust,
             #[cfg(desktop)]
             scripts::script_run,
