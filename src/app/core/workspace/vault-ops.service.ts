@@ -24,9 +24,12 @@ import {
   uniqueName,
 } from "./file-ops";
 import { TabsService } from "../tabs/tabs.service";
-import { FolderRolesService, roleMoves } from "./folder-roles.service";
+import { type FolderRole, FolderRolesService, roleMoves } from "./folder-roles.service";
 import { VaultUndoService } from "./vault-undo.service";
 import { WorkspaceService } from "./workspace.service";
+
+/** How long after the last save of `.nixe/config.json` the app asks to rename a role folder (#1092). */
+export const ROLE_QUESTION_DELAY_MS = 3000;
 
 /** The text of a new base: one table view that shows the file name, as Obsidian's "Create new base". */
 export const NEW_BASE = "views:\n  - type: table\n    name: Table\n    order:\n      - file.name\n";
@@ -72,12 +75,27 @@ export class VaultOpsService {
   /**
    * After the editor saved `.nixe/config.json`: a role whose folder changed to one that does not
    * exist while the old one does gets the question to rename the folder (the JSON editor does not).
+   * The editor autosaves while the path is typed, so the question waits until the saves stop and
+   * compares with the roles from before the first of them, not with the previous save.
    */
   private async configSaved(path: string): Promise<void> {
     const vault = this.workspace.vaultRoot();
     if (!vault || path !== `${vault}/.nixe/config.json`) return;
-    const before = this.roles.roles();
+    this.roleBaseline ??= this.roles.roles();
+    clearTimeout(this.roleQuestion);
     await this.roles.reload();
+    this.roleQuestion = setTimeout(
+      () => void this.askRoleRenames(vault).catch(() => undefined),
+      ROLE_QUESTION_DELAY_MS,
+    );
+  }
+
+  private roleBaseline: readonly FolderRole[] | null = null;
+  private roleQuestion: ReturnType<typeof setTimeout> | undefined;
+
+  private async askRoleRenames(vault: string): Promise<void> {
+    const before = this.roleBaseline ?? [];
+    this.roleBaseline = null;
     for (const { role, from, to } of roleMoves(before, this.roles.roles())) {
       // Checked one by one: the rename of a parent folder may have moved the next one already.
       const [oldHere, newHere] = await Promise.all([

@@ -3,7 +3,7 @@ import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn() }));
@@ -17,7 +17,7 @@ import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { TabsService } from "../tabs/tabs.service";
 import { FolderRolesService } from "./folder-roles.service";
-import { NEW_BASE, VaultOpsService } from "./vault-ops.service";
+import { NEW_BASE, ROLE_QUESTION_DELAY_MS, VaultOpsService } from "./vault-ops.service";
 import { VaultUndoService } from "./vault-undo.service";
 import { WorkspaceService } from "./workspace.service";
 
@@ -511,11 +511,17 @@ describe("VaultOpsService", () => {
       });
       vi.spyOn(backend, "renameRoleFolder").mockResolvedValue({} as never);
       vi.spyOn(backend, "pathExists").mockImplementation(async (p) => p === "/v/Areas");
+      vi.useFakeTimers();
     });
+
+    afterEach(() => vi.useRealTimers());
+
+    const settle = () => vi.advanceTimersByTimeAsync(ROLE_QUESTION_DELAY_MS);
 
     it("asks after a save of the config that moved a role to a missing folder, and renames on yes", async () => {
       doc.savedHook?.(config);
-      await vi.waitFor(() => expect(backend.renameRoleFolder).toHaveBeenCalled());
+      await settle();
+      expect(backend.renameRoleFolder).toHaveBeenCalled();
       expect(vi.mocked(ask).mock.calls[0][0]).toContain("Areas");
       expect(backend.renameRoleFolder).toHaveBeenCalledWith(
         "areas",
@@ -528,16 +534,34 @@ describe("VaultOpsService", () => {
     it("leaves the mapping on no", async () => {
       vi.mocked(ask).mockResolvedValue(false);
       doc.savedHook?.(config);
-      await vi.waitFor(() => expect(ask).toHaveBeenCalled());
+      await settle();
+      expect(ask).toHaveBeenCalled();
       expect(backend.renameRoleFolder).not.toHaveBeenCalled();
     });
 
     it("does not ask when the new folder exists or the old one is gone", async () => {
       vi.spyOn(backend, "pathExists").mockResolvedValue(true);
       doc.savedHook?.(config);
-      await vi.waitFor(() => expect(roles.reload).toHaveBeenCalled());
-      await Promise.resolve();
+      await settle();
       expect(ask).not.toHaveBeenCalled();
+    });
+
+    it("asks once for the path the typing ended on, not for a half-typed one", async () => {
+      roles.reload.mockImplementationOnce(async () => {
+        current = [{ role: "areas", path: "Bere" }];
+      });
+      doc.savedHook?.(config);
+      await vi.advanceTimersByTimeAsync(1000);
+      doc.savedHook?.(config);
+      await settle();
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(ask).mock.calls[0][0]).toContain("Bereiche");
+      expect(backend.renameRoleFolder).toHaveBeenCalledWith(
+        "areas",
+        "Bereiche",
+        "Areas",
+        undo.author(),
+      );
     });
 
     it("ignores the save of another file", () => {
