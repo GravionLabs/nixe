@@ -35,44 +35,28 @@
         <path d="M9 11l6 6M4 20l4-1 11-11-3-3L5 16zM14 6l3 3" />
       </svg>
     </button>
-    <div class="modes" role="group" aria-label="Reading mode">
-      <button
-        hx-button
-        type="button"
-        class="mode-paginated"
-        [variant]="epub.flow() === 'paginated' ? 'outlined' : 'text'"
-        [severity]="epub.flow() === 'paginated' ? 'primary' : 'secondary'"
-        size="small"
-        iconOnly
-        hx-tooltip="Paged"
-        aria-label="Paged"
-        [attr.aria-pressed]="epub.flow() === 'paginated'"
-        (click)="setFlow('paginated')"
-      >
+    <hx-select-button
+      class="modes"
+      ariaLabel="Reading mode"
+      size="small"
+      optionTooltip
+      [options]="flowOptions"
+      [allowEmpty]="false"
+      [value]="epub.flow()"
+      (valueChange)="setFlow($event)"
+    >
+      <ng-template hxSelectButtonOption let-option>
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            d="M3 5h7a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H3zM21 5h-7a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h7z"
-          />
+          @if (option.value === "paginated") {
+            <path
+              d="M3 5h7a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H3zM21 5h-7a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h7z"
+            />
+          } @else {
+            <path d="M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4" />
+          }
         </svg>
-      </button>
-      <button
-        hx-button
-        type="button"
-        class="mode-scrolled"
-        [variant]="epub.flow() === 'scrolled' ? 'outlined' : 'text'"
-        [severity]="epub.flow() === 'scrolled' ? 'primary' : 'secondary'"
-        size="small"
-        iconOnly
-        hx-tooltip="Scrolled"
-        aria-label="Scrolled"
-        [attr.aria-pressed]="epub.flow() === 'scrolled'"
-        (click)="setFlow('scrolled')"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4" />
-        </svg>
-      </button>
-    </div>
+      </ng-template>
+    </hx-select-button>
   </header>
   <div class="main">
     @if (settings.epubTocVisible()) {

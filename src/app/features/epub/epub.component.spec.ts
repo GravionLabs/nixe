@@ -128,6 +128,8 @@ describe("EpubComponent", () => {
     inform: vi.fn<HighlightsService["inform"]>(),
   };
   const highlightsNote = { createNote: vi.fn<HighlightsNoteService["createNote"]>() };
+  const modeButton = (el: HTMLElement, name: "Paged" | "Scrolled") =>
+    el.querySelector<HTMLButtonElement>(`.head hx-select-button button[aria-label=${name}]`)!;
   const flow = signal<EpubFlow>("paginated");
   const dark = signal(false);
   const zoom = signal(100);
@@ -620,7 +622,7 @@ describe("EpubComponent", () => {
   it("offers the modes as icon buttons with a name", async () => {
     const { el } = await render(await sample());
 
-    const group = el.querySelector(".head [role=group]")!;
+    const group = el.querySelector(".head hx-select-button")!;
     expect(group.getAttribute("aria-label")).toBe("Reading mode");
     const buttons = [...group.querySelectorAll("button")];
     expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(["Paged", "Scrolled"]);
@@ -632,37 +634,52 @@ describe("EpubComponent", () => {
     }
   });
 
-  it("marks the active mode with the accent", async () => {
+  it("shows the name of a mode as its tooltip", async () => {
     const { fixture, el } = await render(await sample());
-    const look = (name: string) => {
-      const button = el.querySelector(`.mode-${name}`)!;
-      return {
-        pressed: button.getAttribute("aria-pressed"),
-        // The primary severity, the accent, is the one without a class of its own.
-        accent: !button.classList.contains("hx-button-secondary"),
-        outlined: button.classList.contains("hx-button-outlined"),
-      };
-    };
-    const on = { pressed: "true", accent: true, outlined: true };
-    const off = { pressed: "false", accent: false, outlined: false };
-    expect([look("paginated"), look("scrolled")]).toEqual([on, off]);
+    const button = modeButton(el, "Scrolled");
 
-    el.querySelector<HTMLButtonElement>(".mode-scrolled")!.click();
+    button.dispatchEvent(new Event("focus"));
+    button.dispatchEvent(new MouseEvent("mouseenter"));
+    await settle(fixture);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+
+    expect(document.body.textContent).toContain("Scrolled");
+  });
+
+  it("marks the active mode as pressed", async () => {
+    const { fixture, el } = await render(await sample());
+    const pressed = () => [
+      modeButton(el, "Paged").getAttribute("aria-pressed"),
+      modeButton(el, "Scrolled").getAttribute("aria-pressed"),
+    ];
+    expect(pressed()).toEqual(["true", "false"]);
+
+    modeButton(el, "Scrolled").click();
     await settle(fixture);
 
-    expect([look("paginated"), look("scrolled")]).toEqual([off, on]);
+    expect(pressed()).toEqual(["false", "true"]);
+  });
+
+  it("keeps a mode when its button is pressed again", async () => {
+    const { fixture, el } = await render(await sample());
+
+    modeButton(el, "Paged").click();
+    await settle(fixture);
+
+    expect(setFlow).not.toHaveBeenCalled();
+    expect(modeButton(el, "Paged").getAttribute("aria-pressed")).toBe("true");
   });
 
   it("switches between paged and scrolled reading", async () => {
     const { fixture, el } = await render(await sample());
 
-    el.querySelector<HTMLButtonElement>(".mode-scrolled")!.click();
+    modeButton(el, "Scrolled").click();
     await settle(fixture);
 
     expect(setFlow).toHaveBeenCalledWith("scrolled");
     expect(view.setAttribute).toHaveBeenLastCalledWith("flow", "scrolled");
-    expect(el.querySelector(".mode-scrolled")!.getAttribute("aria-pressed")).toBe("true");
-    expect(el.querySelector(".mode-paginated")!.getAttribute("aria-pressed")).toBe("false");
+    expect(modeButton(el, "Scrolled").getAttribute("aria-pressed")).toBe("true");
+    expect(modeButton(el, "Paged").getAttribute("aria-pressed")).toBe("false");
   });
 
   it("turns the page with the keys and the buttons", async () => {
@@ -772,7 +789,7 @@ describe("EpubComponent", () => {
       target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
 
     press(el.querySelector(".toc .entry")!, "ArrowRight");
-    press(el.querySelector(".mode-paginated")!, "ArrowLeft");
+    press(modeButton(el, "Paged"), "ArrowLeft");
     press(el, "PageDown");
     expect(view.next).toHaveBeenCalledTimes(2);
     expect(view.prev).toHaveBeenCalledTimes(1);
@@ -824,7 +841,7 @@ describe("EpubComponent", () => {
 
   it("keeps the focus on a control of the book when its tab becomes active", async () => {
     const { fixture, el, tab } = await render(await sample(), { active: false });
-    const button = el.querySelector<HTMLButtonElement>(".mode-scrolled")!;
+    const button = modeButton(el, "Scrolled");
     button.focus();
 
     activeTab.set(tab);
@@ -939,7 +956,7 @@ describe("EpubComponent", () => {
     const { fixture, el } = await render(await sample());
     view.setAttribute.mockClear();
 
-    el.querySelector<HTMLButtonElement>(".mode-scrolled")!.click();
+    modeButton(el, "Scrolled").click();
     await settle(fixture);
 
     expect(view.setAttribute.mock.calls).toEqual([
