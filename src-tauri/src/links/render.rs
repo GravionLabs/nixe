@@ -77,9 +77,18 @@ impl fmt::Display for RenderError {
     }
 }
 
-/// Renders a page into files. One call serves all formats, so the page loads once.
+/// What one render made.
+#[derive(Debug, Default)]
+pub struct Rendered {
+    pub files: Vec<(Format, Result<Vec<u8>, RenderError>)>,
+    /// `document.documentElement.outerHTML` after the load, when it was asked for (#928).
+    pub dom: Option<Result<String, RenderError>>,
+}
+
+/// Renders a page into files. One call serves all formats and the DOM, so the page loads once;
+/// without a format and without `dom` it loads nothing.
 pub trait Renderer {
-    fn render(&self, url: &str, formats: &[Format]) -> Vec<(Format, Result<Vec<u8>, RenderError>)>;
+    fn render(&self, url: &str, formats: &[Format], dom: bool) -> Rendered;
 }
 
 /// The renderer of the app: a hidden webview window.
@@ -133,12 +142,30 @@ impl AppRenderer {
 }
 
 impl Renderer for AppRenderer {
-    fn render(&self, url: &str, formats: &[Format]) -> Vec<(Format, Result<Vec<u8>, RenderError>)> {
+    fn render(&self, url: &str, formats: &[Format], dom: bool) -> Rendered {
+        if formats.is_empty() && !dom {
+            return Rendered::default();
+        }
         let window = match self.load(url) {
             Ok(w) => w,
-            Err(e) => return formats.iter().map(|f| (*f, Err(e.clone()))).collect(),
+            Err(e) => {
+                return Rendered {
+                    files: formats.iter().map(|f| (*f, Err(e.clone()))).collect(),
+                    dom: dom.then_some(Err(e)),
+                }
+            }
         };
-        let out = formats
+        // The DOM first: a print can change the page.
+        let dom = dom.then(|| {
+            let (tx, rx) = mpsc::channel();
+            match window.with_webview(move |webview| platform::capture_dom(webview, tx)) {
+                Err(e) => Err(RenderError::Failed(e.to_string())),
+                Ok(()) => rx
+                    .recv_timeout(CAPTURE_TIMEOUT)
+                    .unwrap_or_else(|_| Err(RenderError::Failed("timed out".into()))),
+            }
+        });
+        let files = formats
             .iter()
             .map(|format| {
                 let (tx, rx) = mpsc::channel();
@@ -155,7 +182,7 @@ impl Renderer for AppRenderer {
             })
             .collect();
         let _ = window.destroy();
-        out
+        Rendered { files, dom }
     }
 }
 
@@ -208,13 +235,38 @@ pub async fn clip_link(
 }
 
 type Reply = mpsc::Sender<Result<Vec<u8>, RenderError>>;
+type DomReply = mpsc::Sender<Result<String, RenderError>>;
 
 #[cfg(target_os = "linux")]
 mod platform {
-    use super::{Format, RenderError, Reply};
+    use super::{DomReply, Format, RenderError, Reply};
+    use javascriptcore::ValueExt;
     use webkit2gtk::{
         PrintOperation, PrintOperationExt, SnapshotOptions, SnapshotRegion, WebViewExt,
     };
+
+    /// Runs on the main thread: the HTML of the page as it stands now, after its scripts ran. The
+    /// script runs in the page, which has no IPC; the result comes back through WebKit.
+    // `evaluate_javascript` needs the `v2_40` feature of webkit2gtk, which wry does not enable.
+    #[allow(deprecated)]
+    pub fn capture_dom(webview: tauri::webview::PlatformWebview, reply: DomReply) {
+        webview.inner().run_javascript(
+            "document.documentElement.outerHTML",
+            gtk::gio::Cancellable::NONE,
+            move |result| {
+                let _ = reply.send(
+                    result
+                        .map_err(|e| RenderError::Failed(e.to_string()))
+                        .and_then(|r| {
+                            r.js_value()
+                                .filter(|v| v.is_string())
+                                .map(|v| v.to_str().to_string())
+                                .ok_or_else(|| RenderError::Failed("the page has no DOM".into()))
+                        }),
+                );
+            },
+        );
+    }
 
     /// Runs on the main thread; the answer comes through `reply` when WebKit is done.
     pub fn capture(webview: tauri::webview::PlatformWebview, format: Format, reply: Reply) {
@@ -277,7 +329,13 @@ mod platform {
 
 #[cfg(not(target_os = "linux"))]
 mod platform {
-    use super::{Format, RenderError, Reply};
+    use super::{DomReply, Format, RenderError, Reply};
+
+    pub fn capture_dom(_: tauri::webview::PlatformWebview, reply: DomReply) {
+        let _ = reply.send(Err(RenderError::Unsupported(
+            "the rendered page is not available on this platform yet".into(),
+        )));
+    }
 
     /// WKWebView (`takeSnapshot`, `createPDF`) and WebView2 (`CapturePreview`, `PrintToPdf`) are
     /// not wired yet: the format is `unavailable` with this reason (`links::queue`).

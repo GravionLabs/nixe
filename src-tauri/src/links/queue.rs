@@ -113,6 +113,8 @@ struct Job {
     url: String,
     formats: Vec<String>,
     html: Option<String>,
+    /// Make the reader text from the rendered page (#928); not kept over a restart.
+    reader: bool,
 }
 
 /// What the address of a job answers with.
@@ -164,6 +166,7 @@ impl Queue {
             url: deferred.url,
             formats: deferred.formats,
             html: deferred.html,
+            reader: deferred.reader,
         };
         let queued = (self.clock)().to_rfc3339();
         self.update(&job.root, &job.note, |notes| {
@@ -209,6 +212,7 @@ impl Queue {
                 url,
                 formats: formats.clone(),
                 html: None,
+                reader: false,
             });
         }
         Ok(formats)
@@ -245,6 +249,7 @@ impl Queue {
                         url: entry.url,
                         formats,
                         html: None,
+                        reader: false,
                     },
                 ));
             }
@@ -365,7 +370,7 @@ impl Queue {
             .iter()
             .filter_map(|f| Format::from_setting(f))
             .collect();
-        if rendered.is_empty() {
+        if rendered.is_empty() && !job.reader {
             return;
         }
         let Some(renderer) = worker.renderer else {
@@ -378,8 +383,22 @@ impl Queue {
             }
             return;
         };
-        // The webview waits for the page at most 30 s, then for each format at most 60 s.
-        for (format, result) in renderer.render(&job.url, &rendered) {
+        // The webview waits for the page at most 30 s, then for each format at most 60 s; the
+        // DOM for the reader text comes from the same load.
+        let rendered_page = renderer.render(&job.url, &rendered, job.reader);
+        if let Some(dom) = rendered_page.dom {
+            match dom {
+                Ok(html) => {
+                    if let Err(why) = note::reader_markdown(&html, &job.url)
+                        .and_then(|markdown| add_reader_text(job, &markdown))
+                    {
+                        log::warn!("link archive: {}: no reader text: {why}", job.note);
+                    }
+                }
+                Err(e) => log::warn!("link archive: {}: no reader text: {e}", job.note),
+            }
+        }
+        for (format, result) in rendered_page.files {
             let result = result.map_err(|e| e.to_string()).and_then(|bytes| {
                 store(job, format.extension(), &bytes)?;
                 if matches!(format, Format::Pdf) {
@@ -808,7 +827,7 @@ pub fn hand_over(app: &tauri::AppHandle, saved: &mut super::LinkSaved, deferred:
 mod tests {
     use super::*;
     use crate::links::fetch::Page;
-    use crate::links::render::RenderError;
+    use crate::links::render::{RenderError, Rendered};
     use crate::links::{save_link, ClipRequest};
     use crate::test_dir::TestDir;
     use std::cell::RefCell;
@@ -833,6 +852,8 @@ mod tests {
         calls: RefCell<Vec<String>>,
         /// Runs before the answer: the user renames the note meanwhile.
         meanwhile: Box<dyn Fn()>,
+        /// The DOM of the rendered page.
+        dom: Option<String>,
     }
 
     impl FakeRenderer {
@@ -841,19 +862,16 @@ mod tests {
                 unsupported: Vec::new(),
                 calls: RefCell::new(Vec::new()),
                 meanwhile: Box::new(|| {}),
+                dom: None,
             }
         }
     }
 
     impl Renderer for FakeRenderer {
-        fn render(
-            &self,
-            url: &str,
-            formats: &[Format],
-        ) -> Vec<(Format, Result<Vec<u8>, RenderError>)> {
+        fn render(&self, url: &str, formats: &[Format], dom: bool) -> Rendered {
             self.calls.borrow_mut().push(url.to_string());
             (self.meanwhile)();
-            formats
+            let files = formats
                 .iter()
                 .map(|f| {
                     let result = if self.unsupported.contains(f) {
@@ -866,7 +884,11 @@ mod tests {
                     };
                     (*f, result)
                 })
-                .collect()
+                .collect();
+            Rendered {
+                files,
+                dom: dom.then(|| self.dom.clone().ok_or(RenderError::Failed("no DOM".into()))),
+            }
         }
     }
 
@@ -1076,6 +1098,7 @@ mod tests {
             url: "https://example.com/b".into(),
             formats: vec!["html".into()],
             html: None,
+            reader: false,
         });
         drop(f.queue);
         let queue = Queue::new(f.data.clone(), clock(), Box::new(|_| {}));
@@ -1189,7 +1212,7 @@ mod tests {
     fn a_panic_of_the_worker_ends_as_unavailable() {
         struct Panics;
         impl Renderer for Panics {
-            fn render(&self, _: &str, _: &[Format]) -> Vec<(Format, Result<Vec<u8>, RenderError>)> {
+            fn render(&self, _: &str, _: &[Format], _: bool) -> Rendered {
                 panic!("webview gone")
             }
         }
@@ -1203,6 +1226,76 @@ mod tests {
             f.state("Links/Page title.md")["screenshot"],
             unavailable("the archive worker failed")
         );
+    }
+
+    /// A page whose article is made by a script: the fetched HTML has none.
+    fn shell(_: &str) -> Result<Page, String> {
+        Ok(Page {
+            bytes: br#"<html><head><title>Shell</title></head><body><div id="app"></div></body></html>"#.to_vec(),
+            content_type: Some("text/html".into()),
+        })
+    }
+
+    const RENDERED: &str = r#"<html><head><title>Shell</title></head><body><div id="app"><article><h1>Made by a script</h1><p>This article was inserted by a script after the page loaded, with enough words to be readable.</p><p>A second paragraph keeps the reader text above the threshold of the extraction.</p></article></div></body></html>"#;
+
+    fn save_shell(f: &Fixture) -> PathBuf {
+        let now = DateTime::parse_from_rfc3339("2026-12-04T09:00:00+01:00").unwrap();
+        let request = ClipRequest {
+            url: "https://example.com/spa".into(),
+            ..ClipRequest::default()
+        };
+        let (saved, deferred) = save_link(&f.root, &f.data, request, &now, &shell).unwrap();
+        f.queue.enqueue(deferred.unwrap());
+        PathBuf::from(saved.path)
+    }
+
+    #[test]
+    fn a_page_without_reader_text_gets_it_from_the_rendered_page() {
+        let f = fixture("[]");
+        let note = save_shell(&f);
+        assert!(!std::fs::read_to_string(&note)
+            .unwrap()
+            .contains("## Archive"));
+        let mut renderer = FakeRenderer::new();
+        renderer.dom = Some(RENDERED.into());
+        f.queue.run_until_idle(&Worker {
+            fetcher: &shell,
+            renderer: Some(&renderer),
+        });
+        let text = std::fs::read_to_string(&note).unwrap();
+        assert!(text.contains("## Archive\n\n"), "{text}");
+        assert!(text.contains("inserted by a script"), "{text}");
+        assert_eq!(renderer.calls.borrow().len(), 1);
+    }
+
+    #[test]
+    fn the_reader_text_is_written_only_while_the_archive_is_empty() {
+        let f = fixture("[]");
+        let note = save_shell(&f);
+        let mut text = std::fs::read_to_string(&note).unwrap();
+        text.push_str("\n## Archive\n\nWritten by hand.\n");
+        std::fs::write(&note, &text).unwrap();
+        let mut renderer = FakeRenderer::new();
+        renderer.dom = Some(RENDERED.into());
+        f.queue.run_until_idle(&Worker {
+            fetcher: &shell,
+            renderer: Some(&renderer),
+        });
+        assert_eq!(std::fs::read_to_string(&note).unwrap(), text);
+    }
+
+    #[test]
+    fn a_page_that_stays_empty_keeps_its_note() {
+        let f = fixture("[]");
+        let note = save_shell(&f);
+        let before = std::fs::read_to_string(&note).unwrap();
+        let mut renderer = FakeRenderer::new();
+        renderer.dom = Some("<html><body></body></html>".into());
+        f.queue.run_until_idle(&Worker {
+            fetcher: &shell,
+            renderer: Some(&renderer),
+        });
+        assert_eq!(std::fs::read_to_string(&note).unwrap(), before);
     }
 
     const GONE: &str = "http status: 404";
