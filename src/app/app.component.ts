@@ -92,6 +92,7 @@ import { ScriptNameDialogComponent } from "./features/scripts/script-name-dialog
 import { HighlightCommentDialogComponent } from "./features/highlights/highlight-comment-dialog.component";
 import { ScriptsListComponent } from "./features/scripts/scripts-list.component";
 import { SkillsListComponent } from "./features/skills/skills-list.component";
+import { SkillRunDialogComponent } from "./features/skills/skill-run-dialog.component";
 import { SkillsService } from "./core/skills/skills.service";
 import { ScriptResultComponent } from "./features/scripts/script-result.component";
 import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dialog.component";
@@ -141,6 +142,7 @@ import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dial
     ScriptResultComponent,
     ScriptsListComponent,
     SkillsListComponent,
+    SkillRunDialogComponent,
     ScriptTrustDialogComponent,
     ScriptOfferedDialogComponent,
     HxButton,

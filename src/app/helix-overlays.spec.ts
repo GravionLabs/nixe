@@ -77,6 +77,7 @@ describe("helix overlays", () => {
     "app/features/scripts/script-name-dialog.component.html": "md",
     "app/features/scripts/script-offered-dialog.component.html": "lg",
     "app/features/scripts/script-trust-dialog.component.html": "lg",
+    "app/features/skills/skill-run-dialog.component.html": "md",
     "app/features/workspace/root-choice.component.html": "md",
   };
   const dialogs = sources.flatMap(({ path, text }) =>

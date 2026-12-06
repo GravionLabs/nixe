@@ -3,6 +3,7 @@ import { HxButton, HxInput, HxList, HxMessage, HxSkeleton } from "@gravionlabs/h
 
 import { filterSkills } from "../../core/skills/skills-core";
 import { SkillsService } from "../../core/skills/skills.service";
+import { TerminalService } from "../../core/terminal/terminal.service";
 import { VaultSkillsService } from "../../core/workspace/vault-skills.service";
 
 /** Sidebar: the skills of the vault with what each does and how it is called. */
@@ -15,6 +16,7 @@ import { VaultSkillsService } from "../../core/workspace/vault-skills.service";
 export class SkillsListComponent {
   protected readonly skills = inject(SkillsService);
   protected readonly vaultSkills = inject(VaultSkillsService);
+  protected readonly terminal = inject(TerminalService);
   protected readonly filter = signal("");
   protected readonly rows = computed(() => filterSkills(this.skills.skills(), this.filter()));
 
@@ -24,6 +26,10 @@ export class SkillsListComponent {
 
   protected openLabel(name: string): string {
     return $localize`:@@skills.open.aria:Open /${name}:name:`;
+  }
+
+  protected runLabel(name: string): string {
+    return $localize`:@@skills.run.aria:Run ${name}:name:`;
   }
 
   protected copyLabel(name: string): string {

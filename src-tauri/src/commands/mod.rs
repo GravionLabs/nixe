@@ -203,6 +203,10 @@ macro_rules! command_handler {
             #[cfg(desktop)]
             terminal::terminal_open,
             #[cfg(desktop)]
+            terminal::terminal_skill_check,
+            #[cfg(desktop)]
+            terminal::terminal_open_skill,
+            #[cfg(desktop)]
             terminal::terminal_attach,
             #[cfg(desktop)]
             terminal::terminal_write,

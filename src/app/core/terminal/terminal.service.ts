@@ -5,7 +5,7 @@ import { getHxPlatform, getHxPlatformKind } from "@gravionlabs/helix-desktop";
 import { CommandRegistry } from "../commands/command-registry";
 import { SettingsService } from "../settings/settings.service";
 import { WorkspaceService } from "../workspace/workspace.service";
-import { TerminalBackend } from "./terminal-backend";
+import { TerminalBackend, type SkillStart } from "./terminal-backend";
 import { TERMINAL_PRESETS, type TerminalPreset } from "./terminal-presets";
 import { commandErrorMessage } from "../i18n/command-error";
 
@@ -24,6 +24,8 @@ export interface TerminalTab {
   readonly title: string;
   /** The preset whose CLI runs in the tab instead of the shell. */
   readonly preset: string | null;
+  /** The skill call the first session of the tab starts; a restart opens the shell. */
+  readonly skill?: SkillStart;
 }
 
 /** The bottom panel with the shell: the command, the opt-in setting and its confirmation. Desktop only. */
@@ -142,6 +144,21 @@ export class TerminalService {
     return true;
   }
 
+  /**
+   * Opens a tab (title: the skill name) that starts the agent with the call of the skill as its initial
+   * prompt (#1123). While the terminal is off it offers to enable it first. The core checks the start
+   * before: a missing agent or a refused name rejects with its text for the user and opens nothing.
+   * Resolves to false when the user declines to enable the terminal.
+   */
+  async openSkill(start: SkillStart): Promise<boolean> {
+    if (!this.supported) return false;
+    if (!this.ready() && !(await this.offerEnable())) return false;
+    await this.backend.checkSkill(start);
+    this.settings.terminalVisible.set(true);
+    this.addTab(null, start);
+    return true;
+  }
+
   /** The terminal is on and its setting is saved: an action can run at once. */
   private ready(): boolean {
     return this.settings.terminalEnabled() && !this.enabling;
@@ -196,11 +213,14 @@ export class TerminalService {
     if (!this.seeded) this.addTab();
   }
 
-  private addTab(preset: TerminalPreset | null = null): number {
+  private addTab(preset: TerminalPreset | null = null, skill?: SkillStart): number {
     this.seeded = true;
     const key = this.nextKey++;
-    const title = preset?.title ?? `Terminal ${key}`;
-    this.tabs.update((tabs) => [...tabs, { key, title, preset: preset?.id ?? null }]);
+    const title = skill?.skill ?? preset?.title ?? `Terminal ${key}`;
+    const tab: TerminalTab = skill
+      ? { key, title, preset: null, skill }
+      : { key, title, preset: preset?.id ?? null };
+    this.tabs.update((tabs) => [...tabs, tab]);
     this.activeKey.set(key);
     return key;
   }

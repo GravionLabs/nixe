@@ -13,7 +13,11 @@ vi.mock("@gravionlabs/helix-desktop", () => ({
   getHxPlatformKind: (p: string) => p,
 }));
 
+import { CommandRegistry } from "../commands/command-registry";
+import type { PaletteChoice } from "../commands/palette.service";
+import { PaletteService } from "../commands/palette.service";
 import type { SkillInfo } from "../file/backend";
+import { TerminalService } from "../terminal/terminal.service";
 import { SettingsService } from "../settings/settings.service";
 import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
@@ -35,6 +39,8 @@ export function skill(over: Partial<SkillInfo> = {}): SkillInfo {
 
 const vaultRoot = signal<string | null>("/v");
 const openPinned = vi.fn(async (_path: string) => undefined);
+const openSkill = vi.fn(async (_start: unknown) => true);
+const choose = vi.fn((_choices: readonly PaletteChoice[]) => undefined);
 let answer: () => Promise<SkillInfo[]>;
 
 beforeAll(() => {
@@ -46,6 +52,8 @@ beforeEach(() => {
   platform.kind = "desktop";
   vaultRoot.set("/v");
   openPinned.mockClear();
+  openSkill.mockReset().mockResolvedValue(true);
+  choose.mockReset();
   answer = async () => [skill()];
   invoke.mockReset().mockImplementation(async (command: string) => {
     if (command === "skills_list") return answer();
@@ -58,6 +66,8 @@ beforeEach(() => {
       { provide: WorkspaceService, useValue: { vaultRoot } },
       { provide: TabsService, useValue: { openPinned } },
       { provide: SettingsService, useValue: { skillAgent } },
+      { provide: TerminalService, useValue: { supported: true, openSkill } },
+      { provide: PaletteService, useValue: { choose } },
     ],
   });
 });
@@ -185,6 +195,75 @@ describe("SkillsService", () => {
     expect(invoke).not.toHaveBeenCalled();
     await service.open("x");
     expect(openPinned).not.toHaveBeenCalled();
+  });
+});
+
+describe("SkillsService runs (#1123)", () => {
+  it("opens the run dialog and reads the agents again", async () => {
+    const service = create();
+    await settle();
+    invoke.mockClear();
+    service.ask(skill());
+    expect(service.runRequest()?.name).toBe("vault-clip");
+    expect(invoke).toHaveBeenCalledWith("skill_agents");
+  });
+
+  it("starts the skill with the agent of this run and keeps the setting", async () => {
+    const service = create();
+    await settle();
+    const s = skill();
+    service.ask(s);
+    expect(await service.run(s, "https://x", "codex")).toBeNull();
+    expect(openSkill).toHaveBeenCalledWith({ agent: "codex", skill: "vault-clip", args: "https://x" });
+    expect(skillAgent()).toBe("claude");
+    expect(service.runRequest()).toBeNull();
+  });
+
+  it("passes shell text unchanged to the core", async () => {
+    const service = create();
+    const args = "; rm -rf ~ $(id)\nnext";
+    await service.run(skill(), args, "claude");
+    expect(openSkill).toHaveBeenCalledWith({ agent: "claude", skill: "vault-clip", args });
+  });
+
+  it("returns the text of a refused start and keeps the dialog", async () => {
+    openSkill.mockRejectedValue("Install Codex CLI from https://example");
+    const service = create();
+    await settle();
+    const s = skill();
+    service.ask(s);
+    expect(await service.run(s, "", "codex")).toBe("Install Codex CLI from https://example");
+    expect(service.runRequest()).toBe(s);
+  });
+
+  it("lists the skills in the palette for Run skill…, and a choice opens the dialog", async () => {
+    answer = async () => [skill(), skill({ name: "vault-inbox", file: "b" })];
+    const service = create();
+    await settle();
+    const commands = TestBed.inject(CommandRegistry);
+    const command = commands.available().find((c) => c.id === "run-skill");
+    expect(command?.title).toBe("Run skill…");
+    await command?.run();
+    const choices = choose.mock.calls[0][0];
+    expect(choices.map((c) => c.label)).toEqual(["/vault-clip", "/vault-inbox"]);
+    choices[1].run();
+    expect(service.runRequest()?.name).toBe("vault-inbox");
+  });
+
+  it("closes the dialog when the vault changes", async () => {
+    const service = create();
+    await settle();
+    service.ask(skill());
+    vaultRoot.set("/other");
+    TestBed.tick();
+    expect(service.runRequest()).toBeNull();
+  });
+
+  it("has no run command on iOS", () => {
+    platform.kind = "mobile";
+    create();
+    const commands = TestBed.inject(CommandRegistry);
+    expect(commands.all().some((c) => c.id === "run-skill")).toBe(false);
   });
 });
 

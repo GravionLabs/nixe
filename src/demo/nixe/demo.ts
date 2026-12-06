@@ -467,6 +467,13 @@ export function createNixeDemo(): NixeDemo {
       return id;
     },
     terminal_preset_check: () => null,
+    // A skill run opens the same echoing session: the demo starts no agent (#1123).
+    terminal_open_skill: () => {
+      const id = nextSession++;
+      sessions.set(id, "");
+      return id;
+    },
+    terminal_skill_check: () => null,
     terminal_attach: (a) => {
       const id = num(a, "id");
       queueMicrotask(() => backend.emit(`terminal-output-${id}`, { data: toBase64(PROMPT) }));

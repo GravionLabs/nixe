@@ -239,6 +239,11 @@
     <app-highlight-comment-dialog />
   }
 }
+@if (skills.runRequest()) {
+  @defer (on immediate) {
+    <app-skill-run-dialog />
+  }
+}
 @if (scripts.nameRequest()) {
   @defer (on immediate) {
     <app-script-name-dialog />

@@ -13,6 +13,7 @@ One row per skill:
 - the call (`/vault-clip`), the description and the argument hint (`<URL> [--summary]`) when the skill has one
 - the origin: the `source` of `skills-lock.json` (`GravionLabs/nixe`), or *Local*
 - the message of a skill whose frontmatter cannot be used (`error`)
+- *Run…* opens the run dialog of the skill ([Running a skill](#running-a-skill-1123)); only where the terminal exists (not on iOS)
 - *Copy call* copies the reference to the skill in the syntax of the chosen agent (`/vault-clip ` for Claude, `$vault-clip ` for Codex), with a trailing space for the arguments
 - *Open* opens its `SKILL.md` in the editor (a tab of its own)
 
@@ -35,8 +36,22 @@ The table is `SKILL_AGENTS` in `src-tauri/src/skills.rs` (data, like `terminal::
 | `claude` | `claude <prompt>` | `/<name> <args>` | `claude --help` of Claude Code 2.1.337 (`claude [options] [prompt]`) |
 | `copilot` | `copilot -i <prompt>` | `/<name> <args>` | `copilot --help` of GitHub Copilot CLI 1.0.121 (`-i, --interactive <prompt>`) |
 | `opencode` | `opencode --prompt <prompt>` | `/<name> <args>` | `opencode --help` of OpenCode 1.18.3 (`--prompt`) |
-| `codex` | `codex <prompt>` | `$<name> <args>` | OpenAI Codex CLI docs (`codex [PROMPT]`, skills called with `$`); **not** checked against an installed CLI, check it before #1123 starts it |
+| `codex` | `codex <prompt>` | `$<name> <args>` | OpenAI Codex CLI docs (`codex [PROMPT]`, skills called with `$`); **not** checked against an installed CLI (none was at hand for #1123) |
 
-The start itself (#1123) uses the start form of the table; it is not part of this change.
+## Running a skill (#1123)
 
-Not part of the view: running a skill (#1123), the body of `SKILL.md`.
+*Run…* of a row, or the palette command *Run skill…* (group *Vault*; it lists the skills of the vault as `/name` and the chosen one opens the same dialog), opens the run dialog (`features/skills/skill-run-dialog.component.ts`, hosted by `app.component` while `SkillsService.runRequest` holds a skill):
+
+- **Agent:** the agent of the setting, changeable in a select for this run only; the setting stays. An agent whose program is not on the `PATH` shows its install hint below the select.
+- **Arguments:** one text field, the argument hint of the skill as placeholder; empty is allowed.
+- **Run** calls `SkillsService.run(skill, args, agent)`, which calls `TerminalService.openSkill({ agent, skill, args })`. With the terminal off the usual dialog asks to enable it first. The core checks the start (`terminal_skill_check`); a refused start (agent not on the `PATH`: its install hint; a name that is not a skill of the vault) shows its text in the dialog, which stays open, and starts nothing. Else a terminal tab titled with the skill name opens and starts the agent ([terminal.md](frontend/terminal.md#run-a-skill)).
+
+The start in the core is `terminal::skill_shell(agent, name, args, vault, path)`:
+
+- the agent must be an entry of `SKILL_AGENTS`; program and arguments come from it, the frontend sends only the agent id, the skill name and the argument text, never a program or an argument list;
+- the name must match `[a-z0-9][a-z0-9-]{0,63}` and be the name of a skill of the vault (`skills::list_with`); another name is refused;
+- the program is the one found on the login `PATH` (`find_program`), else the install hint is the error;
+- the arguments are `prompt_args` of the table followed by the prompt `skill_prompt(agent, name, args)` as **one** argv entry. No shell reads it: `; rm -rf ~`, `$(…)`, quotes and newlines reach the agent unchanged (tests in `terminal.rs` start a fake agent and read its argv back). The prompt starts with `/` or `$`, so it is never read as an option.
+- On Windows a program found as `.cmd` or `.bat` (an npm shim) runs through `cmd.exe`, which parses its arguments again; for such a program a prompt with one of `" % ! ^ & | < > ( )` or a line break is refused with a message instead.
+
+Not part of Nixe: one input per argument, a run without a terminal tab, agents outside the table.

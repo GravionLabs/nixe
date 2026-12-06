@@ -531,6 +531,7 @@ describe("settings page", () => {
         ["New terminal tab", "new-terminal-tab"],
         ["Open Claude in the vault", "open-claude-in-vault"],
         ["Open Copilot in the vault", "open-copilot-in-vault"],
+        ["Run skill…", "run-skill"],
         ["Toggle terminal", "toggle-terminal"],
         ["Update vault skills", "update-vault-skills"],
       ].map(([label, id]) => [label, "custom", id]),

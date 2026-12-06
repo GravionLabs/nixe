@@ -1312,6 +1312,14 @@
     "skills.copy": "Aufruf kopieren",
     "skills.copy.aria": "Aufruf von {$name} kopieren",
     "skills.copyFailed": "Der Aufruf konnte nicht kopiert werden: {$error}",
-    "skills.open.aria": "/{$name} öffnen"
+    "skills.open.aria": "/{$name} öffnen",
+    "command.runSkill": "Skill ausführen…",
+    "skills.run.agent": "Agent",
+    "skills.run.args": "Argumente",
+    "skills.run.cancel": "Abbrechen",
+    "skills.run.submit": "Ausführen",
+    "skills.run.header": "/{$name} ausführen",
+    "skills.run": "Ausführen…",
+    "skills.run.aria": "{$name} ausführen"
   }
 }

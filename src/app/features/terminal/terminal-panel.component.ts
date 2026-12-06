@@ -40,6 +40,8 @@ interface Run {
   session: number | null;
   generation: number;
   starting: boolean;
+  /** The skill call of the tab has started once; a restart opens the shell instead of running it again. */
+  skillStarted: boolean;
   unlisten: (() => void)[];
 }
 
@@ -224,6 +226,7 @@ export class TerminalPanelComponent {
       session: null,
       generation: 0,
       starting: false,
+      skillStarted: false,
       unlisten: [],
     };
     term.onData((data) => this.input(run, data));
@@ -269,8 +272,12 @@ export class TerminalPanelComponent {
     const generation = ++run.generation;
     this.error.set(null);
     try {
-      const preset = this.terminal.tabs().find((t) => t.key === run.key)?.preset ?? null;
-      const id = await this.backend.open(term.rows, term.cols, preset);
+      const tab = this.terminal.tabs().find((t) => t.key === run.key);
+      const skill = run.skillStarted ? undefined : tab?.skill;
+      const id = skill
+        ? await this.backend.openSkill(term.rows, term.cols, skill)
+        : await this.backend.open(term.rows, term.cols, tab?.preset ?? null);
+      if (skill) run.skillStarted = true;
       if (generation !== run.generation) {
         void this.backend.close(id).catch(() => undefined);
         return;
