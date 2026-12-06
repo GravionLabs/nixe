@@ -4,7 +4,12 @@ import type { BaseSort } from "../../app/core/file/backend";
 // (`kit/backend.ts`), so a new feature shows up as a red e2e test, not as a silent empty panel.
 import { DemoBackend } from "../kit/backend";
 import { openPath } from "../tauri/opener";
-import type { NewHighlight, OwnLocations, Workspace } from "../../app/core/file/backend";
+import type {
+  NewHighlight,
+  OwnLocations,
+  PluginList,
+  Workspace,
+} from "../../app/core/file/backend";
 import { DEMO_BOOK } from "./book";
 import { NOTES, TIME, VAULT } from "./data";
 import { DemoGit } from "./git";
@@ -121,6 +126,26 @@ export function createNixeDemo(): NixeDemo {
       null,
       2,
     )}\n`;
+  // The plugins of the demo vault (#910): one valid, one with an invalid manifest; enabled in memory.
+  const enabledPlugins = new Set<string>();
+  const pluginList = (): PluginList => ({
+    vault: VAULT,
+    plugins: [
+      {
+        id: "broken-plugin",
+        manifest: '{ "id": "broken-plugin", "name": "Broken plugin" }',
+        fault: null,
+        enabled: false,
+      },
+      {
+        id: "number-headings-obsidian",
+        manifest:
+          '{ "id": "number-headings-obsidian", "name": "Number Headings", "version": "1.16.0" }',
+        fault: null,
+        enabled: enabledPlugins.has("number-headings-obsidian"),
+      },
+    ],
+  });
   // `links.colors` of `.nixe/config.json`, in memory (#681).
   const linkColors = new Map<string, string>([
     ["Reading", "blue"],
@@ -160,6 +185,11 @@ export function createNixeDemo(): NixeDemo {
   backend.answer({
     scripts_list: () => scripts.list(),
     skills_list: () => DEMO_SKILLS,
+    plugins_list: () => pluginList(),
+    plugin_set_enabled: (a) => {
+      if (a?.["enabled"] === true) enabledPlugins.add(str(a, "id"));
+      else enabledPlugins.delete(str(a, "id"));
+    },
     skill_agents: () => DEMO_SKILL_AGENTS,
     script_trust: (a) => {
       const file = str(a, "file");

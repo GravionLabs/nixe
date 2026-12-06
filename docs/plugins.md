@@ -1,5 +1,30 @@
 # Plugins
 
+The settings list the plugins of the vault and enable them ([The plugin list](#the-plugin-list)). Enabling
+does not run a plugin yet: nothing calls the host below.
+
+## The plugin list
+
+**Settings → Vault → Plugins** (#910) lists the folders of `.nixe/plugins/<id>/`. Every plugin is disabled.
+Enabling asks first, with the warning that a plugin runs with the full access of the app; disabling does not ask.
+
+A folder is listed with its error and cannot be enabled when it is a link, when its `manifest.json` is missing,
+unreadable or no valid manifest (see [Loading](#loading)), or when the `id` in it is not the name of the folder.
+Hidden folders are not listed.
+
+The enabled ids are in `.nixe/local/plugins.json` (`{ "enabled": ["<id>"] }`). In a Git repository, enabling adds
+`.nixe/local/` to `.gitignore` when Git does not ignore it yet. A vault can still bring the file along (committed,
+or copied by another sync), so it alone enables nothing: an id counts only when `plugins-confirmed.json` in the app
+data directory of this machine lists it for the path of the vault too. On a second machine, in another clone and
+after `.nixe/local/` was deleted, a plugin is disabled.
+
+The confirmation is for the id, not for the code: a changed `main.js`, for example after a Git pull, stays enabled.
+
+The core reads and writes the state (`src-tauri/src/plugins.rs`); `plugin-discovery.ts` validates the manifest and
+`PluginState` (`plugin-state.ts`) asks and keeps the list, both in `src/app/core/plugins/`.
+
+## The plugin host
+
 `PluginHost` (`src/app/core/plugins/plugin-host.ts`) loads plugins written for Obsidian, unchanged. It is a
 spike (#909): only its tests call it, with the fixture in `fixtures/plugins/`. No part of the app loads a
 plugin yet.
