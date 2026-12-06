@@ -1,6 +1,6 @@
 # ADR 0018: The teach group and the teacher vault
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-06)
 - Date: 2026-12-06
 - Issues: #1073 (Feature #1072)
 - Builds on: [ADR 0007](0007-vault-configuration-in-nixe.md)
