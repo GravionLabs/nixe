@@ -158,4 +158,17 @@ describe("SkillDetailComponent", () => {
     expect(el.querySelector("button.example-run")?.getAttribute("severity")).toBe("secondary");
     expect(el.querySelector("button.run")?.getAttribute("severity")).not.toBe("secondary");
   });
+
+  it("ranks its buttons by the Helix hierarchy: secondary is filled, close is text", async () => {
+    const { fixture, el } = await detail();
+    for (const name of ["copy", "open", "example-copy", "example-run"]) {
+      const button = el.querySelector(`button.${name}`);
+      expect(button?.getAttribute("severity")).toBe("secondary");
+      expect(button?.hasAttribute("variant")).toBe(false);
+    }
+    list = [];
+    await TestBed.inject(SkillsService).refresh();
+    await settle(fixture);
+    expect(el.querySelector("button.gone-close")?.getAttribute("variant")).toBe("text");
+  });
 });

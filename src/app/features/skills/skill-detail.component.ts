@@ -33,6 +33,8 @@ export class SkillDetailComponent {
     return this.skills.skills().find((s) => s.file === file) ?? null;
   });
   protected readonly examples = signal<ExamplesState>(null);
+  /** Unique per tab: two panes may each show a skill. */
+  protected readonly examplesTitleId = `skill-examples-${this.tab.id}`;
   protected readonly errorOf = errorOf;
   protected readonly partsOf = partsOf;
 
