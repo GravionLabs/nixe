@@ -276,6 +276,153 @@ describe("vault-setup (#925)", () => {
     });
   });
 
+  describe("update replaces committed copies of the old template skills (#1132)", () => {
+    // fake npx: `add <src> --skill <name>` writes the lock entry and a skill directory; NPX_MISSING lists names it fails on
+    const fakeNpx = () => {
+      const bin = path.join(tmp, `bin${n++}`);
+      const log = path.join(bin, "npx.log");
+      fs.mkdirSync(bin);
+      fs.writeFileSync(
+        path.join(bin, "npx.ps1"),
+        [
+          `Add-Content -LiteralPath '${log}' -Value ($args -join ' ')`,
+          `if ($args[1] -eq 'add') {`,
+          `  $name = $args[4]`,
+          `  if ($name -in ($env:NPX_MISSING -split ',')) { exit 1 }`,
+          `  $l = if (Test-Path skills-lock.json) { Get-Content skills-lock.json -Raw | ConvertFrom-Json -AsHashtable } else { @{ version = 2; skills = @{} } }`,
+          `  $l['skills'][$name] = @{ source = $args[2]; sourceType = 'github'; computedHash = 'x' }`,
+          `  $l | ConvertTo-Json -Depth 6 | Set-Content skills-lock.json`,
+          `  New-Item -ItemType Directory -Force ".claude/skills/$name" | Out-Null`,
+          `  Set-Content ".claude/skills/$name/SKILL.md" "---\`nname: $name\`nsource: nixe\`n---"`,
+          `}`,
+          `exit 0`,
+          ``,
+        ].join("\n"),
+        { mode: 0o755 },
+      );
+      const env = { ...process.env, NPX_MISSING: "" };
+      const key = Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+      env[key] = `${bin}${path.delimiter}${env[key]}`;
+      return { env, log };
+    };
+    const copy = (name: string, dirName = name) => ({
+      [`.claude/skills/${dirName}/SKILL.md`]: `---\nname: ${name}\ndescription: old\n---\nold copy\n`,
+    });
+    const legacy = () =>
+      vault({
+        ...copy("inbox"),
+        ...copy("klausur"),
+        ...copy("vault-pdf"),
+        ...copy("my-skill"),
+      });
+    const lock = (v: string) =>
+      fs.existsSync(path.join(v, "skills-lock.json"))
+        ? JSON.parse(fs.readFileSync(path.join(v, "skills-lock.json"), "utf-8")).skills
+        : {};
+    const has = (v: string, n: string) => fs.existsSync(path.join(v, ".claude/skills", n));
+
+    it("the map holds the thirteen old skills", () => {
+      const m = JSON.parse(fs.readFileSync(path.join(dir, "assets/legacy-copies.json"), "utf-8"));
+      expect(Object.keys(m)).toHaveLength(13);
+      expect(m.inbox).toBe("vault-inbox");
+      expect(m.klausur).toBe("school-exam");
+      expect(m["vault-pdf"]).toBe("vault-pdf");
+    });
+
+    it("answer yes replaces the copies, keeps an own skill", async () => {
+      const v = legacy();
+      const { env, log } = fakeNpx();
+      const r = await worker.run(["update", "-Yes", "-Vault", v], { cwd: tmp, env });
+      expect(r.status).toBe(0);
+      expect(Object.fromEntries(Object.entries(lock(v)).map(([k, e]) => [k, (e as { source: string }).source]))).toEqual({
+        "vault-inbox": "GravionLabs/nixe",
+        "school-exam": "GravionLabs/nixe",
+        "vault-pdf": "GravionLabs/nixe",
+      });
+      expect(has(v, "inbox")).toBe(false);
+      expect(has(v, "klausur")).toBe(false);
+      expect(has(v, "vault-pdf")).toBe(true);
+      expect(fs.readFileSync(path.join(v, ".claude/skills/vault-pdf/SKILL.md"), "utf-8")).toContain("source: nixe");
+      expect(fs.readFileSync(path.join(v, ".claude/skills/my-skill/SKILL.md"), "utf-8")).toContain("old copy");
+      expect(r.stdout).toContain("copy inbox → vault-inbox");
+      expect(r.stdout).toContain("replaced copy inbox with vault-inbox");
+      expect(r.stdout).toContain("replaced copy klausur with school-exam");
+      expect(fs.readFileSync(log, "utf-8")).toContain("skills add GravionLabs/nixe --skill school-exam -y");
+    });
+
+    it("without an answer it lists the copies and changes nothing", async () => {
+      const v = legacy();
+      const { env, log } = fakeNpx();
+      const r = await worker.run(["update", "-Vault", v], { cwd: tmp, env });
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain("copy klausur → school-exam");
+      expect(r.stdout).toContain("copies not replaced");
+      expect(fs.readFileSync(log, "utf-8")).not.toContain("add");
+      for (const n of ["inbox", "klausur", "vault-pdf", "my-skill"]) expect(has(v, n)).toBe(true);
+      expect(lock(v)).toEqual({});
+    });
+
+    it("a failed install keeps its copy and reports it", async () => {
+      const v = legacy();
+      const { env } = fakeNpx();
+      env.NPX_MISSING = "school-exam";
+      const r = await worker.run(["update", "-Yes", "-Vault", v], { cwd: tmp, env });
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain("not replaced: klausur");
+      expect(has(v, "klausur")).toBe(true);
+      expect(has(v, "inbox")).toBe(false);
+      expect(Object.keys(lock(v)).sort()).toEqual(["vault-inbox", "vault-pdf"]);
+    });
+
+    it("a second update finds nothing", async () => {
+      const v = legacy();
+      const { env, log } = fakeNpx();
+      await worker.run(["update", "-Yes", "-Vault", v], { cwd: tmp, env });
+      fs.writeFileSync(log, "");
+      const r = await worker.run(["update", "-Yes", "-Vault", v], { cwd: tmp, env });
+      expect(r.stdout).not.toMatch(/copy |replaced/);
+      expect(fs.readFileSync(log, "utf-8")).not.toContain("add");
+    });
+
+    it("never touches an unknown directory, a skill of the lock or a copy found by its name only", async () => {
+      const v = vault({
+        ...copy("inbox", "mine"), // directory name differs: the name: counts
+        ...copy("recipe"),
+        ...copy("clip"),
+        "skills-lock.json": JSON.stringify({ version: 2, skills: { recipe: { source: "somebody/else" } } }),
+        ".claude/skills/notes/SKILL.md": "---\nname: notes\n---\n",
+        ".agents/skills/zeitstrahl/SKILL.md": "---\nname: zeitstrahl\n---\n",
+      });
+      const { env } = fakeNpx();
+      const r = await worker.run(["update", "-Yes", "-Vault", v], { cwd: tmp, env });
+      expect(r.status).toBe(0);
+      expect(has(v, "recipe")).toBe(true);
+      expect(has(v, "notes")).toBe(true);
+      expect(has(v, "mine")).toBe(false);
+      expect(has(v, "clip")).toBe(false);
+      expect(fs.existsSync(path.join(v, ".agents/skills/zeitstrahl"))).toBe(false);
+      expect(lock(v).recipe.source).toBe("somebody/else");
+      expect(r.stdout).not.toContain("copy recipe");
+      expect(Object.keys(lock(v)).sort()).toEqual(["recipe", "school-timeline", "vault-clip", "vault-inbox"]);
+    });
+
+    it("-SkipInstall installs and removes nothing", async () => {
+      const v = legacy();
+      const r = await run(v, "update", "-Yes");
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain("copy inbox → vault-inbox");
+      expect(has(v, "inbox")).toBe(true);
+    });
+
+    it("the docs describe the step", () => {
+      const s = fs.readFileSync(path.join(dir, "SKILL.md"), "utf-8");
+      const m = fs.readFileSync(path.join(dir, "references/source-move.md"), "utf-8");
+      expect(s).toContain("legacy-copies.json");
+      expect(s).toContain("update -Yes");
+      expect(m).toContain("Committed copies of the old template skills");
+    });
+  });
+
   describe("teacher profile (#1075)", () => {
     it("sets up a German teacher vault in an empty folder", async () => {
       const v = vault();
