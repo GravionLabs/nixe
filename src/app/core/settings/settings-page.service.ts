@@ -11,6 +11,7 @@ import { SkillsService } from "../skills/skills.service";
 import { VaultSkillsService } from "../workspace/vault-skills.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { LogActionsService } from "../log/log-actions.service";
+import { PluginState } from "../plugins/plugin-state";
 import { scriptsSupported } from "../scripts/scripts-platform";
 import { TerminalService } from "../terminal/terminal.service";
 import { relaunch } from "@tauri-apps/plugin-process";
@@ -30,6 +31,7 @@ export class SettingsPageService {
   private readonly registry = inject(HxSettingsRegistry);
   private readonly workspace = inject(WorkspaceService);
   private readonly locations: LocationsService;
+  private readonly plugins = inject(PluginState);
 
   /** The id of the page `hx-settings-view` shows; a deep link sets it. */
   readonly page = signal<string>(HX_SETTINGS_PAGE_APPEARANCE);
@@ -81,6 +83,11 @@ export class SettingsPageService {
           save: (name, path, previous) => locations.save(name, path, previous),
           remove: (name) => locations.remove(name),
         },
+        plugins: {
+          list: () => this.plugins.plugins(),
+          error: () => this.plugins.error(),
+          setEnabled: (id, on) => this.plugins.setEnabled(id, on),
+        },
         terminal: terminal.supported ? { setEnabled: (v) => terminal.setEnabled(v) } : undefined,
         scripts: scriptsSupported(),
         settings,
@@ -119,9 +126,9 @@ export class SettingsPageService {
     };
   }
 
-  /** Reads the Obsidian settings and the locations; the tab itself is opened by `TabsService`. */
+  /** Reads the Obsidian settings, the locations and the plugins; the tab itself is opened by `TabsService`. */
   async open(): Promise<void> {
-    await Promise.all([this.refreshObsidian(), this.locations.load()]);
+    await Promise.all([this.refreshObsidian(), this.locations.load(), this.plugins.refresh()]);
   }
 
   /** Reads the own location variables of the device (once). */
