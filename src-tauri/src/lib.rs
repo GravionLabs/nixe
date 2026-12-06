@@ -86,6 +86,7 @@ mod pdf;
 mod pdf_print;
 mod photo;
 mod piped;
+mod plugins;
 mod reading;
 mod review;
 mod rooted;

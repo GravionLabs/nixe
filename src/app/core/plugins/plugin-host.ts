@@ -1,17 +1,10 @@
 import { Injectable, inject } from "@angular/core";
-import { z } from "zod";
 
 import { CommandRegistry } from "../commands/command-registry";
 import { DocumentService } from "../file/document.service";
 import { isMarkdownPath } from "../markdown/paths";
 import { type ObsidianCommand, type PluginManifest, createObsidianApi } from "./obsidian-api";
-
-/** The id prefixes the plugin's commands, so its characters are limited. */
-const MANIFEST = z.object({
-  id: z.string().regex(/^[\w-]+$/),
-  name: z.string().min(1),
-  version: z.string().min(1),
-});
+import { PLUGIN_MANIFEST } from "./plugin-discovery";
 
 /**
  * Loads plugins written for Obsidian (docs/plugins.md). A plugin runs with the full access of the
@@ -30,7 +23,7 @@ export class PluginHost {
    * Rejects when one of them is invalid or `onload` fails; the plugin's commands are gone then.
    */
   async load(manifest: unknown, mainJs: string): Promise<void> {
-    const parsed = MANIFEST.parse(manifest);
+    const parsed = PLUGIN_MANIFEST.parse(manifest);
     const { id } = parsed;
     if (this.loaded.has(id)) throw new Error(`The plugin "${id}" is already loaded`);
     this.loaded.add(id);

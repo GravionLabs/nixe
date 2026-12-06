@@ -29,6 +29,7 @@ import { builtinSettings, parseList } from "./builtin-sections";
 import { LocationsService } from "./locations.service";
 import { SettingsPageService } from "./settings-page.service";
 import { FolderRolesService } from "../workspace/folder-roles.service";
+import type { PluginEntry } from "../plugins/plugin-discovery";
 import { SkillsService } from "../skills/skills.service";
 import type { SkillAgentInfo } from "../file/backend";
 import { VaultSkillsService } from "../workspace/vault-skills.service";
@@ -119,7 +120,7 @@ describe("settings page", () => {
     ).toEqual([
       ["Appearance & Behavior", ["appearance", "panels", "shortcuts"]],
       ["Editor", ["editor", "export"]],
-      ["Vault", ["files", "vault", "capture", "locations"]],
+      ["Vault", ["files", "vault", "capture", "locations", "plugins"]],
       ["Sync & Tools", ["sync", "terminal", "agent-scripts"]],
       ["General", ["language", "about"]],
     ]);
@@ -620,6 +621,49 @@ describe("settings page", () => {
     await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
     await Promise.resolve();
     expect(settings.terminalEnabled()).toBe(false);
+  });
+
+  it("lists the plugins, an invalid one with its error and not to be enabled (#910)", () => {
+    const setEnabled = vi.fn(async () => undefined);
+    const error = signal<string | null>(null);
+    const list = signal<PluginEntry[]>([]);
+    const section = () =>
+      builtinSettings(
+        {
+          settings,
+          obsidian: () => null,
+          commands: () => [],
+          version: () => "",
+          plugins: { list, error, setEnabled },
+        },
+        () => ROWS,
+      )
+        .pages.find((p) => p.id === "plugins")!
+        .sections()[0];
+    expect(section().items.map((i) => i.id)).toEqual(["plugins-none"]);
+
+    list.set([
+      { id: "broken", name: "broken", version: "", error: "No manifest", enabled: false },
+      { id: "demo", name: "Demo", version: "1.0.0", error: null, enabled: false },
+    ]);
+    const [broken, demo] = section().items;
+    if (broken.kind !== "toggle" || demo.kind !== "toggle") throw new Error("toggle expected");
+    expect([broken.description, broken.disabled?.(), broken.get()]).toEqual([
+      "No manifest",
+      true,
+      false,
+    ]);
+    expect([demo.label, demo.description, demo.disabled?.(), demo.get()]).toEqual([
+      "Demo",
+      "demo 1.0.0",
+      false,
+      false,
+    ]);
+    void demo.set(true);
+    expect(setEnabled).toHaveBeenCalledWith("demo", true);
+
+    error.set("disk full");
+    expect(section().description).toBe("disk full");
   });
 
   it("has no Terminal page without a terminal (iOS) and no Locations page without locations (#730)", () => {
