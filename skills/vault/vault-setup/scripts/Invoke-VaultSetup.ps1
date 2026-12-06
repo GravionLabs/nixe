@@ -301,6 +301,8 @@ function Move-LegacyCopies {
   Push-Location $root
   try {
     foreach ($f in $found) {
+      # a copy that is not committed in the folder of the new skill's name would be overwritten by the install: neither installed nor removed
+      if (-not $f.committed -and (Split-Path -Leaf $f.dir) -ieq $f.new) { $summary.Add("kept: not committed: $($f.old) ($($f.rel); $($f.new) not installed, the install would replace the copy)"); continue }
       & npx skills add GravionLabs/nixe --skill $f.new -y
       $ok = $LASTEXITCODE -eq 0 -and (Read-LockNames).Contains($f.new)
       if (-not $ok) { Write-Warning "skill $($f.new) not installed: copy $($f.old) kept"; $summary.Add("not replaced: $($f.old) (install of $($f.new) failed, copy kept)"); continue }

@@ -632,7 +632,17 @@ describe("vault-setup (#925)", () => {
       expect(fs.readFileSync(path.join(v, ".claude/skills/vault-inbox/SKILL.md"), "utf-8")).toContain("source: nixe");
     });
 
-    it.skipIf(process.platform === "win32")("a failing removal is reported and update goes on", async () => {
+    it("an uncommitted copy in the folder of the new skill's name is neither installed over nor deleted", async () => {
+      const v = vault({ ...copy("inbox", "vault-inbox") });
+      const { env, log } = fakeNpx();
+      const r = await worker.run(["update", "-Yes", "-Vault", v], { cwd: tmp, env });
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain("kept: not committed: inbox");
+      expect(fs.readFileSync(log, "utf-8")).not.toContain("--skill vault-inbox");
+      expect(fs.readFileSync(path.join(v, ".claude/skills/vault-inbox/SKILL.md"), "utf-8")).not.toContain("source: nixe");
+    });
+
+    it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("a failing removal is reported and update goes on", async () => {
       const v = legacy();
       // a read-only copy folder makes its removal fail (the install writes beside it)
       const locked = ["inbox", "klausur"].map((n) => path.join(v, ".claude/skills", n));
