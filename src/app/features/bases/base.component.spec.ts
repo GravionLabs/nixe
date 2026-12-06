@@ -2056,6 +2056,42 @@ describe("BaseComponent filter bar", () => {
     expect(bar(view.el)).toBeNull();
   });
 
+  /** Like a pointer: the mousedown focuses the option and redraws; the click must still hit it. */
+  async function pick(
+    view: { el: HTMLElement; settle: () => Promise<void> },
+    index: number,
+    which: "kind" | "field" | "operator" | "value",
+    label: string,
+  ) {
+    select(rows(view.el)[index]!, which).click();
+    await view.settle();
+    const target = option(label);
+    target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    target.focus();
+    await view.settle();
+    expect(target.isConnected).toBe(true);
+    expect(option(label)).toBe(target);
+    target.click();
+    await view.settle();
+  }
+
+  it("takes over a folder, a property and an operator chosen after the option was focused (#1156)", async () => {
+    const view = await opened();
+    addCondition(view.el).click();
+    await view.settle();
+    await pick(view, 0, "value", 'Say "hi" \\ there');
+    expect(view.disk.text).toContain("filters: ");
+    expect(view.disk.text).toContain("file.inFolder(");
+
+    addCondition(view.el).click();
+    await view.settle();
+    await pick(view, 1, "kind", "Property");
+    await pick(view, 1, "field", "rating");
+    await pick(view, 1, "operator", ">");
+    expect(rows(view.el)[1]!.textContent).toContain(">");
+    expect(select(rows(view.el)[1]!, "field").textContent).toContain("rating");
+  });
+
   it("adds, changes and removes a folder and a tag condition; the YAML holds exactly the filters", async () => {
     const view = await opened();
     expect(view.cells()).toHaveLength(2);

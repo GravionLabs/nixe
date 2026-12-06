@@ -62,7 +62,7 @@ The start in the core is `terminal::skill_shell(agent, name, args, vault, path)`
 
 - the agent must be an entry of `SKILL_AGENTS`; program and arguments come from it, the frontend sends only the agent id, the skill name and the argument text, never a program or an argument list;
 - the name must match `[a-z0-9][a-z0-9-]{0,63}` and be the name of a skill of the vault (`skills::list_with`); another name is refused;
-- the program is the one found on the login `PATH` (`find_program`), else the install hint is the error;
+- the program is the one found on the login `PATH` (`find_program`), else the install hint is the error. On Windows a bare name resolves to `<name>.exe`, `.cmd`, `.bat` in that order, the first `PATH` directory with a match wins, and a file without suffix (npm's sh shim) is never chosen; on Unix the lookup is unchanged;
 - the arguments are `prompt_args` of the table followed by the prompt `skill_prompt(agent, name, args)` as **one** argv entry. No shell reads it: `; rm -rf ~`, `$(…)`, quotes and newlines reach the agent unchanged (tests in `terminal.rs` start a fake agent and read its argv back). The prompt starts with `/` or `$`, so it is never read as an option.
 - On Windows a program found as `.cmd` or `.bat` (an npm shim) runs through `cmd.exe`, which parses its arguments again; for such a program a prompt with one of `" % ! ^ & | < > ( )` or a line break is refused with a message instead.
 
