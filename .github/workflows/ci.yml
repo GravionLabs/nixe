@@ -18,6 +18,35 @@ permissions:
   contents: read
 
 jobs:
+  # A pull request whose changed files all lie below the skill folders skips `rust` and `pdf-export` (ADR 0017, #1097).
+  # Every other run (push, manual run, any other file) runs all jobs; an error here also runs them.
+  changes:
+    name: changes (which jobs run)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      native: ${{ steps.filter.outputs.native }}
+    steps:
+      - id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          native=true
+          if [ "$EVENT" = pull_request ]; then
+            if files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)') && [ -n "$files" ]; then
+              if ! printf '%s\n' "$files" | grep -qvE '^(skills|test/skills|test/helpers|evals|docs/skills)/'; then
+                native=false
+              fi
+            fi
+          fi
+          echo "changed files:"; printf '%s\n' "${files:-}"
+          echo "native=$native" >> "$GITHUB_OUTPUT"
+
   frontend:
     name: frontend (format, lint, test, build)
     runs-on: ubuntu-24.04
@@ -67,6 +96,8 @@ jobs:
 
   rust:
     name: rust (test)
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
     runs-on: ubuntu-24.04
     env:
       CARGO_INCREMENTAL: 0
@@ -86,6 +117,8 @@ jobs:
   # The silent PDF of `nixe export` (#599) with the web view of each platform, end to end.
   pdf-export:
     name: pdf export (${{ matrix.platform }})
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -132,7 +165,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [frontend, rust, pdf-export]
+    needs: [changes, frontend, rust, pdf-export]
     runs-on: ubuntu-24.04
     steps:
       - env:

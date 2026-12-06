@@ -135,6 +135,15 @@ class FakeBackend {
     this.presets.push(preset);
     return this.nextId++;
   }
+  skills: unknown[] = [];
+  async checkSkill(_start: unknown) {
+    if (this.missing) throw this.missing;
+  }
+  async openSkill(rows: number, cols: number, start: unknown) {
+    this.opened.push([rows, cols]);
+    this.skills.push(start);
+    return this.nextId++;
+  }
   attached: number[] = [];
   async attach(id: number) {
     this.attached.push(id);
@@ -355,6 +364,22 @@ describe("TerminalPanelComponent", () => {
     expect(String(term.written.at(-1))).toContain("process ended");
     term.dataHandler("x");
     await vi.waitFor(() => expect(backend.opened).toHaveLength(2));
+  });
+
+  it("starts the skill of a skill tab once, and a shell after it ended (#1123)", async () => {
+    const { fixture } = await render();
+    const start = { agent: "claude", skill: "vault-clip", args: "https://x" };
+    expect(await TestBed.inject(TerminalService).openSkill(start)).toBe(true);
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(backend.skills).toEqual([start]));
+    expect(backend.presets).toEqual([null]);
+    expect(fixture.nativeElement.textContent).toContain("vault-clip");
+    const term = xterm.instances[1] as FakeTerm;
+    await vi.waitFor(() => expect(backend.exit.has(2)).toBe(true));
+    backend.exit.get(2)!();
+    term.dataHandler("x");
+    await vi.waitFor(() => expect(backend.presets).toEqual([null, null]));
+    expect(backend.skills).toHaveLength(1);
   });
 
   it("shows an error when the session cannot start", async () => {

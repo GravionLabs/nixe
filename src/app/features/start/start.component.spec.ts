@@ -89,6 +89,7 @@ describe("StartComponent", () => {
     const { buttons, el } = render({ vaults: ["/home/me/notes", "/home/me/work"] });
     expect(buttons().map((b) => b.textContent!.trim())).toEqual([
       "Open folder",
+      "New vault",
       "Clone vault",
       "Open file",
       "notes",
@@ -103,7 +104,7 @@ describe("StartComponent", () => {
       vaults: ["/home/me/notes"],
       openRecent: false,
     });
-    buttons()[3].click();
+    buttons()[4].click();
     await vi.waitFor(() => expect(errors).toHaveLength(1));
     expect(workspace.openRecent).toHaveBeenCalledWith("/home/me/notes");
     expect(errors[0]).toContain("/home/me/notes");

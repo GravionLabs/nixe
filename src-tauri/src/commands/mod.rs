@@ -82,8 +82,16 @@ macro_rules! command_handler {
             commands::settings::set_menu_shortcuts,
             commands::settings::obsidian_settings,
             commands::vault_ops::vault_layout,
+            commands::vault_ops::validate_vault_config,
+            commands::vault_ops::read_vault_config,
+            commands::vault_ops::write_vault_config,
             commands::vault_ops::set_folder_role,
+            commands::vault_ops::vault_profiles,
+            commands::vault_ops::vault_apply_profile,
+            commands::vault_ops::vault_create_from_profiles,
+            commands::vault_ops::vault_init_git,
             commands::vault_ops::remove_folder_role,
+            commands::vault_ops::rename_role_folder,
             commands::vault_ops::set_inbox_convert,
             commands::vault_ops::import_obsidian_settings,
             commands::vault_ops::save_attachment,
@@ -195,6 +203,10 @@ macro_rules! command_handler {
             #[cfg(desktop)]
             terminal::terminal_open,
             #[cfg(desktop)]
+            terminal::terminal_skill_check,
+            #[cfg(desktop)]
+            terminal::terminal_open_skill,
+            #[cfg(desktop)]
             terminal::terminal_attach,
             #[cfg(desktop)]
             terminal::terminal_write,
@@ -204,6 +216,10 @@ macro_rules! command_handler {
             terminal::terminal_close,
             #[cfg(desktop)]
             scripts::scripts_list,
+            #[cfg(desktop)]
+            skills::skills_list,
+            #[cfg(desktop)]
+            skills::skill_agents,
             #[cfg(desktop)]
             scripts::script_trust,
             #[cfg(desktop)]

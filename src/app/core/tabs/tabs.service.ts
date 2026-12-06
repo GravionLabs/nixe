@@ -203,8 +203,12 @@ export class TabsService {
     wrote: (source: DocumentService, path: string, text: string) => {
       this.pinOf(source);
       this.sync(source, path, text, true);
+      this.savedHook?.(path);
     },
   };
+
+  /** Set by the vault operations: called after the editor of any tab wrote the file at `path`. */
+  savedHook: ((path: string) => void) | null = null;
 
   /** The tabs that were given a PDF; their documents are destroyed when the tabs let go of them. */
   private readonly pdfTabs = new Set<Tab>();

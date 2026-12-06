@@ -1,0 +1,9 @@
+.nixe/
+.nixe/config.json
+CLAUDE.md
+Inbox/
+Klausuren/
+Profil.md
+Quellen/
+Vorlagen/
+Vorlagen/Prüfung.md

@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/GravionLabs/nixe/schemas/vault-profile.schema.json",
+  "title": "Nixe vault profile",
+  "description": "The manifest profile.json of a vault profile (ADR 0019): the folder roles and their names per language, the file roles, the templates, the rules for agents and the skills. Nothing in a manifest is executed.",
+  "type": "object",
+  "required": ["schemaVersion", "id", "version", "name", "description", "languages", "roles"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "description": "The version of the manifest format.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "id": {
+      "description": "The id of the profile, also its folder name.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "version": {
+      "description": "The version of this profile. Applying a newer one adds what the vault lacks.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "name": { "$ref": "#/$defs/text" },
+    "description": { "$ref": "#/$defs/text" },
+    "languages": {
+      "description": "The languages the profile has names and assets for. English is always one of them.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/language" },
+      "contains": { "const": "en" },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "roles": {
+      "description": "The folder roles by role key (ADR 0007).",
+      "type": "object",
+      "propertyNames": { "pattern": "^[\\p{L}\\p{N}_-]+$" },
+      "additionalProperties": { "$ref": "#/$defs/role" },
+      "minProperties": 1
+    },
+    "files": {
+      "description": "File roles (for example school-profile) with their asset and name.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[\\p{L}\\p{N}_-]+$" },
+      "additionalProperties": { "$ref": "#/$defs/assetFile" }
+    },
+    "templates": {
+      "description": "Files copied into the template folder of the vault under their name.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/assetFile" }
+    },
+    "agents": {
+      "description": "The profile section of the rules file AGENTS.md.",
+      "type": "object",
+      "required": ["asset", "headings"],
+      "additionalProperties": false,
+      "properties": {
+        "asset": { "$ref": "#/$defs/assetPath" },
+        "headings": {
+          "description": "Every heading the section ever had, so an existing section is found and not added twice.",
+          "type": "array",
+          "items": { "type": "string", "pattern": "^#{1,6} \\S" },
+          "minItems": 1
+        }
+      }
+    },
+    "welcome": {
+      "description": "The note a new vault opens on.",
+      "$ref": "#/$defs/assetFile"
+    },
+    "skills": {
+      "description": "The skills the caller installs; the engine never does.",
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+      "uniqueItems": true
+    }
+  },
+  "$defs": {
+    "language": { "type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)*$" },
+    "text": {
+      "description": "A text per language; English is required.",
+      "type": "object",
+      "required": ["en"],
+      "propertyNames": { "$ref": "#/$defs/language" },
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    },
+    "folderName": {
+      "description": "A folder name per language; '.' is the vault root. Relative, without '..' and without a leading slash.",
+      "type": "object",
+      "required": ["en"],
+      "propertyNames": { "$ref": "#/$defs/language" },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^(\\.|(?!\\.\\.?(/|$))[^/\\\\:][^\\\\:]*)$",
+        "not": { "pattern": "(^|/)\\.\\.(/|$)" }
+      }
+    },
+    "roleKey": { "type": "string", "pattern": "^[\\p{L}\\p{N}_-]+$" },
+    "assetPath": {
+      "description": "A path below assets/<language>/, with forward slashes, never leaving it.",
+      "type": "string",
+      "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\:]+$"
+    },
+    "assetFile": {
+      "type": "object",
+      "required": ["asset", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "asset": { "$ref": "#/$defs/assetPath" },
+        "name": { "$ref": "#/$defs/folderName" }
+      }
+    },
+    "role": {
+      "type": "object",
+      "required": ["path"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "$ref": "#/$defs/folderName" },
+        "description": {
+          "description": "What the folder holds. An own role (not a standard role of ADR 0007) needs it.",
+          "$ref": "#/$defs/text"
+        },
+        "below": {
+          "description": "The folder lies inside the folder this role has in the vault.",
+          "$ref": "#/$defs/roleKey"
+        },
+        "belowIfPresent": {
+          "description": "The same as below, but only when the vault already has that role; otherwise path stands alone.",
+          "type": "object",
+          "required": ["role", "path"],
+          "additionalProperties": false,
+          "properties": {
+            "role": { "$ref": "#/$defs/roleKey" },
+            "path": { "$ref": "#/$defs/folderName" }
+          }
+        }
+      },
+      "not": { "required": ["below", "belowIfPresent"] }
+    }
+  }
+}

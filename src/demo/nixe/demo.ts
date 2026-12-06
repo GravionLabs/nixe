@@ -11,6 +11,7 @@ import { DemoGit } from "./git";
 import { DemoHighlights } from "./highlights";
 import { DEMO_PDF } from "./pdf";
 import { DemoScripts, SCRIPT_FILES } from "./scripts";
+import { DEMO_EXAMPLES, DEMO_SKILLS, DEMO_SKILL_AGENTS } from "./skills";
 import { DemoVault } from "./vault";
 
 const num = (args: Record<string, unknown> | undefined, key: string): number => {
@@ -77,6 +78,49 @@ export function createNixeDemo(): NixeDemo {
     ),
     files: {},
   });
+  // The file `.nixe/config.json` as the editor of the app writes it (#1091); null: there is none.
+  let configText: string | null = null;
+  type RoleEntry = string | { path?: string; description?: string };
+  const entryPath = (e: RoleEntry): string => (typeof e === "string" ? e : (e.path ?? ""));
+  const entryText = (e: RoleEntry): string | null =>
+    typeof e === "string" ? null : (e.description ?? null);
+  /** The rules of the core for the roles: one role per folder (the second one is the fault). */
+  const configFaults = (text: string): { path: string; message: string }[] => {
+    let json: unknown;
+    try {
+      json = JSON.parse(text);
+    } catch (err) {
+      return [{ path: "$", message: `The file is no valid JSON: ${String(err)}` }];
+    }
+    if (typeof json !== "object" || json === null || Array.isArray(json))
+      return [{ path: "$", message: "The file is not a JSON object." }];
+    const folders = (json as { folders?: Record<string, RoleEntry> }).folders ?? {};
+    const seen = new Map<string, string>();
+    const faults: { path: string; message: string }[] = [];
+    for (const [role, entry] of Object.entries(folders)) {
+      const path = entryPath(entry).replace(/^\/+|\/+$/g, "");
+      const first = seen.get(path);
+      if (first)
+        faults.push({
+          path: `folders.${role}`,
+          message: `The folder "${path}" has the role ${first} already; one role per folder.`,
+        });
+      else seen.set(path, role);
+    }
+    return faults;
+  };
+  const effectiveConfig = (): string =>
+    `${JSON.stringify(
+      {
+        schemaVersion: 1,
+        folders: Object.fromEntries(
+          [...roles].map(([role, e]) => [role, e.description ? { ...e } : e.path]),
+        ),
+        inbox: { convert: inboxConvert },
+      },
+      null,
+      2,
+    )}\n`;
   // `links.colors` of `.nixe/config.json`, in memory (#681).
   const linkColors = new Map<string, string>([
     ["Reading", "blue"],
@@ -115,6 +159,8 @@ export function createNixeDemo(): NixeDemo {
 
   backend.answer({
     scripts_list: () => scripts.list(),
+    skills_list: () => DEMO_SKILLS,
+    skill_agents: () => DEMO_SKILL_AGENTS,
     script_trust: (a) => {
       const file = str(a, "file");
       if (scripts.trust(file, strings(a, "grants"), a?.["trigger"] === true))
@@ -147,6 +193,29 @@ export function createNixeDemo(): NixeDemo {
     read_folds: () => folds,
     write_folds: (a) => void (folds = str(a, "content")),
     vault_layout: () => layout(),
+    validate_vault_config: (a) => {
+      const text = strOrNull(a, "text");
+      return text === null ? [] : configFaults(text);
+    },
+    read_vault_config: () =>
+      configText === null
+        ? { text: effectiveConfig(), exists: false }
+        : { text: configText, exists: true },
+    write_vault_config: (a) => {
+      const [text, expected] = [str(a, "text"), strOrNull(a, "expected")];
+      if (expected !== configText) throw "changed-on-disk";
+      const [fault] = configFaults(text);
+      if (fault) throw `${fault.path}: ${fault.message}`;
+      const json = JSON.parse(text) as {
+        schemaVersion?: number;
+        folders?: Record<string, RoleEntry>;
+      };
+      roles.clear();
+      for (const [role, entry] of Object.entries(json.folders ?? {}))
+        roles.set(role, { path: entryPath(entry), description: entryText(entry) });
+      configText = `${JSON.stringify({ schemaVersion: 1, ...json }, null, 2)}\n`;
+      return layout();
+    },
     set_folder_role: (a) => {
       const [path, role] = [str(a, "path"), str(a, "role")];
       const taken = [...roles].find(([name, e]) => name === role && e.path !== path);
@@ -168,7 +237,11 @@ export function createNixeDemo(): NixeDemo {
     list_dir: (a) => vault.listDir(str(a, "path")),
     list_folders: (a) => vault.listFolders(str(a, "path")),
     list_vault_files: () => vault.relativeFiles(),
-    read_text_file: (a) => vault.read(str(a, "path")),
+    read_text_file: (a) => {
+      const path = str(a, "path");
+      const demo = Object.entries(DEMO_EXAMPLES).find(([rel]) => path.endsWith(`/${rel}`));
+      return demo ? demo[1] : vault.read(path);
+    },
     // No book is stored in the demo vault; the answer keeps the refusals of the Rust command
     // (extension, root) and returns the bytes of the sample book for any other path.
     // The demo has no network: a link to a book on the web "downloads" the sample book.
@@ -398,6 +471,13 @@ export function createNixeDemo(): NixeDemo {
       return id;
     },
     terminal_preset_check: () => null,
+    // A skill run opens the same echoing session: the demo starts no agent (#1123).
+    terminal_open_skill: () => {
+      const id = nextSession++;
+      sessions.set(id, "");
+      return id;
+    },
+    terminal_skill_check: () => null,
     terminal_attach: (a) => {
       const id = num(a, "id");
       queueMicrotask(() => backend.emit(`terminal-output-${id}`, { data: toBase64(PROMPT) }));

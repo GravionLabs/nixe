@@ -9,6 +9,7 @@ const NETWORK = "needs a network, a remote and the GitHub CLI; the browser build
 
 export const EXCLUDED: Readonly<Record<string, string>> = {
   rename_path: REWRITE,
+  rename_role_folder: REWRITE,
   trash_path: REWRITE,
   link_target: REWRITE,
   move_link_archive: REWRITE,
@@ -33,6 +34,11 @@ export const EXCLUDED: Readonly<Record<string, string>> = {
   git_discard_note: "restores a note from a Git object store the demo does not have",
   git_checkpoint: "commits to a Git repository the demo does not have",
   git_commit_operation: "commits to a Git repository the demo does not have",
+  vault_profiles:
+    "lists the built-in vault profiles of the Rust core; the New vault dialog that uses them writes to a disk the demo does not have",
+  vault_apply_profile: DISK,
+  vault_create_from_profiles: DISK,
+  vault_init_git: DISK,
   save_attachment: DISK,
   import_attachment: DISK,
   write_export_file: DISK,

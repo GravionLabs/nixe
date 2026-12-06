@@ -1,0 +1,13 @@
+.nixe/
+.nixe/config.json
+Assessments/
+Classes/
+CLAUDE.md
+Curricula/
+Sources/
+Teacher.md
+Teaching/
+Templates/
+Templates/Lesson.md
+Templates/Test.md
+Templates/Worksheet.md

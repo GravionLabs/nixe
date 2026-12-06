@@ -1,0 +1,23 @@
+{
+  "language": "de",
+  "folders": {
+    "journal": "Tagebuch",
+    "areas": "Bereiche",
+    "archive": "Archiv",
+    "resources": "Ressourcen",
+    "clippings": "Ressourcen/Ausschnitte",
+    "attachments": "Anhänge",
+    "inbox": "Posteingang",
+    "templates": "Vorlagen",
+    "projects": "Projekte",
+    "subjects": "Bereiche/Schule",
+    "sources": "Quellen",
+    "exams": "Klausuren"
+  },
+  "files": {
+    "school-profile": "Profil.md"
+  },
+  "templates": {
+    "folder": "Vorlagen"
+  }
+}

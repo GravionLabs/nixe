@@ -13,6 +13,7 @@ import { DailyService } from "../daily/daily.service";
 import { EditorService } from "../editor/editor.service";
 import { DocumentService } from "../file/document.service";
 import { CloneService } from "../git/clone.service";
+import { NewVaultService } from "../workspace/new-vault.service";
 import { GitService } from "../git/git.service";
 import { NewLinkService } from "../links/new-link.service";
 import { LogActionsService } from "../log/log-actions.service";
@@ -46,6 +47,7 @@ const STUBBED = [
   EditorService,
   DocumentService,
   CloneService,
+  NewVaultService,
   GitService,
   NewLinkService,
   LogActionsService,
@@ -100,6 +102,7 @@ describe("the commands of the app by topic", () => {
         "add-folder-to-workspace",
         "save-workspace",
         "open-recent",
+        "new-vault",
         "clone-vault",
         "reload",
         "vault-health",

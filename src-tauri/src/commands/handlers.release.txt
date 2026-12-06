@@ -30,13 +30,17 @@ desktop scripts::script_run
 desktop scripts::script_stop
 desktop scripts::script_trust
 desktop scripts::scripts_list
+desktop skills::skills_list
+desktop skills::skill_agents
 desktop scripts::trigger::script_trigger_offered
 desktop scripts::trigger::script_trigger_run_offered
 desktop terminal::terminal_attach
 desktop terminal::terminal_close
 desktop terminal::terminal_open
+desktop terminal::terminal_open_skill
 desktop terminal::terminal_preset_check
 desktop terminal::terminal_resize
+desktop terminal::terminal_skill_check
 desktop terminal::terminal_write
 download_epub
 export_site
@@ -137,6 +141,7 @@ read_vault_workspace
 relink_preview
 remove_folder_role
 rename_path
+rename_role_folder
 replace_apply
 replace_preview
 replace_text_file
@@ -152,6 +157,13 @@ template_folder
 trash_path
 undo_vault_operation
 vault_layout
+vault_profiles
+vault_apply_profile
+vault_create_from_profiles
+vault_init_git
+validate_vault_config
+read_vault_config
+write_vault_config
 watch_file
 watch_roots
 workspace_add_root

@@ -29,6 +29,8 @@ import { builtinSettings, parseList } from "./builtin-sections";
 import { LocationsService } from "./locations.service";
 import { SettingsPageService } from "./settings-page.service";
 import { FolderRolesService } from "../workspace/folder-roles.service";
+import { SkillsService } from "../skills/skills.service";
+import type { SkillAgentInfo } from "../file/backend";
 import { VaultSkillsService } from "../workspace/vault-skills.service";
 import type { LocationsSetting } from "./setting-rows";
 import { HX_SETTINGS_OPTIONS, SettingsService } from "./settings.service";
@@ -39,6 +41,13 @@ const ROWS = {
   token: template("token"),
   locations: template("locations"),
 };
+
+const agent = (
+  id: string,
+  label: string,
+  available: boolean,
+  skillPrefix: string,
+): SkillAgentInfo => ({ id, label, program: id, installHint: "", skillPrefix, available });
 
 describe("settings page", () => {
   const vaultRoot = signal<string | null>(null);
@@ -347,6 +356,23 @@ describe("settings page", () => {
     expect(update).toHaveBeenCalledTimes(1);
   });
 
+  it("lists the agents for skills on the Vault page and stores the choice (#1122)", () => {
+    expect(items("vault").some((i) => i.id === "skill-agent")).toBe(false);
+    TestBed.inject(SkillsService).agents.set([
+      agent("claude", "Claude Code", true, "/"),
+      agent("codex", "Codex CLI", false, "$"),
+    ]);
+    const row = item("skill-agent");
+    if (row.kind !== "select") throw new Error("a select");
+    expect(row.label).toBe("Agent for skills");
+    expect(row.options.map((o) => o.label)).toEqual(["Claude Code", "Codex CLI (not installed)"]);
+    expect(row.get()).toBe("claude");
+    set("skill-agent", "codex");
+    expect(settings.skillAgent()).toBe("codex");
+    set("skill-agent", "x y");
+    expect(settings.skillAgent()).toBe("claude");
+  });
+
   it("finds the Locations section by its title, a variable name or a folder (#495)", async () => {
     const locations = TestBed.inject(LocationsService);
     vi.spyOn(backend, "locationsSet").mockResolvedValue({
@@ -505,6 +531,7 @@ describe("settings page", () => {
         ["New terminal tab", "new-terminal-tab"],
         ["Open Claude in the vault", "open-claude-in-vault"],
         ["Open Copilot in the vault", "open-copilot-in-vault"],
+        ["Run skill…", "run-skill"],
         ["Toggle terminal", "toggle-terminal"],
         ["Update vault skills", "update-vault-skills"],
       ].map(([label, id]) => [label, "custom", id]),

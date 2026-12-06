@@ -262,6 +262,16 @@ export const VIEWS = [
     },
   },
   {
+    name: "skills",
+    run: async (page) => {
+      await ready(page);
+      await openView(page, "skills");
+      await page.getByRole("list", { name: "Skills" }).waitFor();
+      await page.getByRole("button", { name: "Examples of vault" }).click();
+      await page.getByRole("region", { name: "Examples of vault" }).waitFor();
+    },
+  },
+  {
     name: "script-trust",
     run: startScript,
   },

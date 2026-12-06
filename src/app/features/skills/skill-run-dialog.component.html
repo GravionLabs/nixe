@@ -1,0 +1,59 @@
+<hx-dialog [visible]="true" (hidden)="cancel()" [header]="header" position="top" size="md">
+  <form id="skill-run-form" (submit)="submit($event)">
+    @if (skill.description) {
+      <p class="description">{{ skill.description }}</p>
+    }
+    <hx-field label="Agent" i18n-label="Label of the agent of a skill run@@skills.run.agent">
+      <hx-select
+        class="agent"
+        [options]="agentOptions()"
+        [value]="agent()"
+        (valueChange)="setAgent($any($event))"
+      />
+    </hx-field>
+    @if (missing()) {
+      <hx-message severity="warn">{{ missing() }}</hx-message>
+    }
+    <hx-field label="Arguments" i18n-label="Label of the arguments of a skill run@@skills.run.args">
+      <input
+        hx-input
+        type="text"
+        class="args"
+        name="args"
+        autocomplete="off"
+        [placeholder]="skill.argumentHint ?? ''"
+        [value]="args()"
+        (input)="args.set($any($event.target).value)"
+      />
+    </hx-field>
+    @if (error()) {
+      <hx-message severity="error">{{ error() }}</hx-message>
+    }
+  </form>
+
+  <button
+    hxDialogFooter
+    hx-button
+    type="button"
+    class="cancel"
+    variant="text"
+    severity="secondary"
+    (click)="cancel()"
+  >
+    <ng-container i18n="Button that closes the run dialog of a skill@@skills.run.cancel"
+      >Cancel</ng-container
+    >
+  </button>
+  <button
+    hxDialogFooter
+    hx-button
+    type="submit"
+    class="run"
+    form="skill-run-form"
+    [loading]="running()"
+  >
+    <ng-container i18n="Button that runs a skill in a terminal tab@@skills.run.submit"
+      >Run</ng-container
+    >
+  </button>
+</hx-dialog>

@@ -40,6 +40,28 @@ export const FAKE_VAULT: Record<string, unknown> = {
   index_status: { state: "ready", done: 1, total: 1, notes: 1, error: null },
   index_start: null,
   scripts_list: [],
+  skills_list: [],
+  skill_agents: [
+    {
+      id: "claude",
+      label: "Claude Code",
+      program: "claude",
+      installHint: "",
+      skillPrefix: "/",
+      available: true,
+    },
+    {
+      id: "codex",
+      label: "Codex CLI",
+      program: "codex",
+      installHint: "",
+      skillPrefix: "$",
+      available: false,
+    },
+  ],
+  // A skill run of the Skills view (#1123): the check and the start of its terminal tab.
+  terminal_skill_check: null,
+  terminal_open_skill: 1,
   script_trigger_offered: [],
   notes: [],
   tags: [],

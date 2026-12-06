@@ -23,6 +23,7 @@ import {
   sanitizeTocWidth,
 } from "../panel/panel-width";
 import { DEFAULT_TERMINAL_HEIGHT, sanitizeTerminalHeight } from "../terminal/terminal-height";
+import { DEFAULT_SKILL_AGENT, sanitizeSkillAgent } from "../skills/skills-core";
 import { DEFAULT_MAIN_AGENT, sanitizeMainAgent } from "../terminal/terminal-presets";
 import type { LinkPreviewMode } from "../preview/preview-core";
 import { sanitizeMode } from "../preview/preview-core";
@@ -199,6 +200,8 @@ export interface StoredSettings {
   terminalHeight: number;
   /** Id of the agent preset the toolbar of the terminal panel opens with one click. */
   terminalMainAgent: string;
+  /** Id of the agent that runs the skills of the vault (#1122); the table is in the Rust core. */
+  skillAgent: string;
 }
 
 export type CaptureTarget = "daily" | "inbox";
@@ -274,6 +277,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   terminalVisible: false,
   terminalHeight: DEFAULT_TERMINAL_HEIGHT,
   terminalMainAgent: DEFAULT_MAIN_AGENT,
+  skillAgent: DEFAULT_SKILL_AGENT,
 };
 
 const bool = (value: unknown, fallback: boolean): boolean =>
@@ -376,6 +380,7 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
     terminalVisible: o["terminalVisible"] === true,
     terminalHeight: sanitizeTerminalHeight(o["terminalHeight"]),
     terminalMainAgent: sanitizeMainAgent(o["terminalMainAgent"]),
+    skillAgent: sanitizeSkillAgent(o["skillAgent"]),
   };
 }
 

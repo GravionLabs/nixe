@@ -1,5 +1,6 @@
 /** The vault, its notes, folders, workspaces and the note-level actions on them. The calls are wrapped by `backend.ts`. */
 
+import type { ConfigFault } from "../workspace/vault-config-schema";
 import { loggedInvoke as invoke } from "../log/logged-invoke";
 import type { GitAuthor } from "./backend-git";
 import type { IndexedLink } from "./backend-index";
@@ -69,7 +70,45 @@ export interface LayoutEntry {
   missing: boolean;
 }
 
+/** What the editor of `.nixe/config.json` opens with. */
+export interface VaultConfigText {
+  text: string;
+  /** The file exists; the first save creates it otherwise. */
+  exists: boolean;
+}
+
 /** `language`, `folders` and `files` of `.nixe/config.json`; empty without the file. */
+/** A built-in vault profile as the list shows it (`vault_profiles`). */
+export interface ProfileInfo {
+  id: string;
+  version: number;
+  /** Name and description by language; `en` is always there. */
+  name: Record<string, string>;
+  description: Record<string, string>;
+  languages: string[];
+  skills: string[];
+}
+
+/** One path of the report of an apply: a folder has a trailing `/`. */
+export interface ProfileChange {
+  path: string;
+  status: "created" | "kept" | "updated";
+}
+
+/** The report of applying one profile (`vault_apply_profile`). */
+export interface ProfileReport {
+  profile: string;
+  version: number;
+  language: string;
+  paths: ProfileChange[];
+  /** The welcome note of the profile (vault-relative), when it has one. */
+  welcome?: string;
+  notices: string[];
+}
+
+/** What the welcome note of a new vault says about the skills (#1100). */
+export type SkillsNote = "installing" | "later" | "computer";
+
 export interface VaultLayout {
   language: string | null;
   folders: Record<string, LayoutEntry>;
@@ -333,9 +372,71 @@ export const vaultBackend = {
   obsidianSettings: () => invoke<ObsidianSetting[]>("obsidian_settings"),
   /** `language`, `folders`, `files` and `inbox.convert` of `.nixe/config.json` of the open vault. */
   vaultLayout: () => invoke<VaultLayout>("vault_layout"),
+  /**
+   * The faults of `.nixe/config.json` that its JSON Schema cannot carry (#1090), each with its JSON
+   * path; `text` is the content of an editor, without it the file of the vault is read.
+   */
+  validateVaultConfig: (text?: string) =>
+    invoke<ConfigFault[]>("validate_vault_config", { text: text ?? null }),
+  /** `.nixe/config.json` for the editor (#1091); without the file the configuration in effect. */
+  readVaultConfig: () => invoke<VaultConfigText>("read_vault_config"),
+  /**
+   * Writes `.nixe/config.json` from `text` after the core validated it (#1091). `expected` is the
+   * file as it was read (null: there was none); rejects with `changed-on-disk` when it differs now.
+   */
+  writeVaultConfig: (text: string, expected: string | null) =>
+    invoke<VaultLayout>("write_vault_config", { text, expected }),
+  /** The built-in vault profiles (#1099): texts per language, languages and skills. */
+  vaultProfiles: () => invoke<ProfileInfo[]>("vault_profiles"),
+  /**
+   * Sets the profiles `profiles` up in the folder `folder` in `language` (null: the vault's, else
+   * English) and returns one report per profile. `dryRun` writes nothing (#1099). Rejects with the
+   * refusal of the engine.
+   */
+  vaultApplyProfile: (
+    folder: string,
+    profiles: string[],
+    language: string | null,
+    dryRun: boolean,
+  ) => invoke<ProfileReport[]>("vault_apply_profile", { folder, profiles, language, dryRun }),
+  /**
+   * "New vault" (#1088): applies `profiles` to a folder that does not exist or is empty; a refusal
+   * removes what the run created. `dryRun` plans and writes nothing.
+   */
+  vaultCreateFromProfiles: (
+    folder: string,
+    profiles: string[],
+    language: string | null,
+    dryRun: boolean,
+    skillsNote: SkillsNote = "installing",
+  ) =>
+    invoke<ProfileReport[]>("vault_create_from_profiles", {
+      folder,
+      profiles,
+      language,
+      dryRun,
+      skillsNote,
+    }),
+  /**
+   * Makes the folder of a new vault a Git repository: the `.gitignore` block and one commit of its
+   * files; `remote` becomes `origin`. Rejects with the refusal of Git; the files stay (#1100).
+   */
+  vaultInitGit: (
+    folder: string,
+    remote: string | null,
+    name: string | null,
+    email: string | null,
+  ) => invoke<string>("vault_init_git", { folder, remote, name, email }),
   /** Sets the folder role `role` on the vault-relative folder `path`; returns the new layout. */
   setFolderRole: (path: string, role: string, description: string | null, replace = false) =>
     invoke<VaultLayout>("set_folder_role", { path, role, description, replace }),
+  /**
+   * Renames the folder of `role` to the vault-relative `path` (roles below it and links follow);
+   * `from` is the folder to rename when the config names `path` already. Rejects with
+   * `target-exists: <path>` when `path` exists. Returns the new layout.
+   */
+  renameRoleFolder: (role: string, path: string, from?: string, author?: GitAuthor) =>
+    invoke<VaultLayout>("rename_role_folder", { role, path, from: from ?? null, ...author }),
   /** Removes the role of the vault-relative folder `path`; returns the new layout. */
   removeFolderRole: (path: string) => invoke<VaultLayout>("remove_folder_role", { path }),
   /** Writes `inbox.convert` of `.nixe/config.json` (#949); returns the new layout. */

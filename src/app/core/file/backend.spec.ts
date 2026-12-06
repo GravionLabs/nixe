@@ -155,3 +155,23 @@ describe("highlight commands", () => {
     await expect(backend.getHighlight("../x")).rejects.toMatch("not a highlight id");
   });
 });
+
+describe("skillsList", () => {
+  beforeEach(() => invoke.mockReset());
+
+  it("calls skills_list", async () => {
+    invoke.mockResolvedValue([]);
+    expect(await backend.skillsList()).toEqual([]);
+    expect(invoke).toHaveBeenCalledWith("skills_list");
+  });
+});
+
+describe("skillAgents", () => {
+  beforeEach(() => invoke.mockReset());
+
+  it("calls skill_agents", async () => {
+    invoke.mockResolvedValue([]);
+    expect(await backend.skillAgents()).toEqual([]);
+    expect(invoke).toHaveBeenCalledWith("skill_agents");
+  });
+});

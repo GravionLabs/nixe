@@ -1,0 +1,1 @@
+{ "schemaVersion": 1, "language": "en", "folders": { "inbox": "Inbox", "journal": { "path": "Journal", "description": "Daily notes" }, "templates": "Templates", "attachments": "Attachments", "links": "Links" }, "files": { "profile": "Profile.md" } }

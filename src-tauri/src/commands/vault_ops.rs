@@ -243,6 +243,42 @@ pub(crate) fn vault_layout(
     Ok(vault::config::layout(&vault_root_of(&state)?))
 }
 
+/// The faults of `.nixe/config.json` that its JSON Schema cannot carry (#1090), each with its JSON
+/// path. `text` is the content of an editor; without it the file of the vault is read. Read-only.
+#[tauri::command]
+pub(crate) fn validate_vault_config(
+    state: State<'_, AppState>,
+    text: Option<String>,
+) -> Result<Vec<vault::config::Fault>, CommandError> {
+    match text {
+        Some(text) => Ok(vault::config::validate(&text)),
+        None => Ok(vault::config::validate_vault(&vault_root_of(&state)?)?),
+    }
+}
+
+/// The text the editor of the vault configuration opens with (#1091): `.nixe/config.json`, else the
+/// configuration in effect. Read-only.
+#[tauri::command]
+pub(crate) fn read_vault_config(
+    state: State<'_, AppState>,
+) -> Result<vault::config::ConfigText, CommandError> {
+    Ok(vault::config::read_text(&vault_root_of(&state)?)?)
+}
+
+/// Writes `.nixe/config.json` from the text of the editor after validating it (#1091); `expected`
+/// is the file as the editor read it (`null`: there was none). Refused with the first fault, or with
+/// `changed-on-disk` when the file differs now. Returns the new layout.
+#[tauri::command]
+pub(crate) fn write_vault_config(
+    state: State<'_, AppState>,
+    text: String,
+    expected: Option<String>,
+) -> Result<vault::config::Layout, CommandError> {
+    let root = vault_root_of(&state)?;
+    vault::config::write_text(&root, &text, expected.as_deref())?;
+    Ok(vault::config::layout(&root))
+}
+
 /// Sets the folder role `role` on the folder `path` (vault-relative) in `.nixe/config.json` (#446).
 #[tauri::command]
 pub(crate) fn set_folder_role(
@@ -271,6 +307,33 @@ pub(crate) fn set_inbox_convert(
 ) -> Result<vault::config::Layout, CommandError> {
     let root = vault_root_of(&state)?;
     vault::config::set_inbox_convert(&root, on)?;
+    Ok(vault::config::layout(&root))
+}
+
+/// Changes the folder of the role `role` to `path` by renaming the folder (#1092); the roles
+/// below it and the links follow as for a rename in the file tree. `from` is the folder to rename
+/// when the config names the new one already. Refused with `target-exists: <path>` when the
+/// target exists. Returns the new layout.
+#[tauri::command]
+pub(crate) fn rename_role_folder(
+    state: State<'_, AppState>,
+    index: State<'_, index::commands::IndexState>,
+    role: String,
+    path: String,
+    from: Option<String>,
+    name: Option<String>,
+    email: Option<String>,
+) -> Result<vault::config::Layout, CommandError> {
+    let root = vault_root_of(&state)?;
+    let fallback = identity_of(name, email);
+    vault::ops::rename_role_folder(
+        &root,
+        &role,
+        &path,
+        from.as_deref(),
+        fallback.as_ref(),
+        |targets| index.referrers(targets),
+    )?;
     Ok(vault::config::layout(&root))
 }
 
@@ -330,4 +393,257 @@ pub(crate) fn link_format(
     state: State<'_, AppState>,
 ) -> Result<vault::relink::LinkFormat, CommandError> {
     Ok(vault::relink::link_format(&vault_root_of(&state)?))
+}
+
+/// The built-in vault profiles (ADR 0019, #1099): names and descriptions per language, the
+/// languages and the skills of each. Any profiles combine; `vault_apply_profile` applies them in turn.
+#[tauri::command]
+pub(crate) fn vault_profiles() -> Result<Vec<vault::profile::ProfileInfo>, CommandError> {
+    vault::profile::list().map_err(CommandError::from)
+}
+
+/// Sets the profiles `profiles` up in `folder` in `language` (`None`: the vault's, else English)
+/// and returns one report per profile, or the refusal. `dry_run` returns the reports of what
+/// would be created and writes nothing (#1099). The folder need not be a vault yet.
+#[tauri::command]
+pub(crate) async fn vault_apply_profile(
+    folder: String,
+    profiles: Vec<String>,
+    language: Option<String>,
+    dry_run: Option<bool>,
+) -> Result<Vec<vault::profile::Report>, CommandError> {
+    let dry_run = dry_run.unwrap_or(false);
+    crate::command_error::blocking(move || {
+        vault::profile::apply_all(&profiles, language.as_deref(), Path::new(&folder), dry_run)
+    })
+    .await
+}
+
+/// Creates a vault of `profiles` in `folder` (#1088): the folder must not exist or be empty, so
+/// no existing file is touched. `dry_run` only checks and plans. A refusal while writing removes
+/// what this run created (the folder itself when it did not exist before, else its content, which
+/// was empty), so no half vault stays.
+#[tauri::command]
+pub(crate) async fn vault_create_from_profiles(
+    folder: String,
+    profiles: Vec<String>,
+    language: Option<String>,
+    dry_run: Option<bool>,
+    skills_note: Option<String>,
+) -> Result<Vec<vault::profile::Report>, CommandError> {
+    let dry_run = dry_run.unwrap_or(false);
+    crate::command_error::blocking(move || {
+        let note = vault::profile::SkillsNote::parse(skills_note.as_deref())?;
+        create_from_profiles(
+            Path::new(&folder),
+            &profiles,
+            language.as_deref(),
+            dry_run,
+            note,
+        )
+    })
+    .await
+}
+
+/// Makes the folder of a new vault a Git repository with the `.gitignore` block and one commit of
+/// its files; `remote` becomes `origin` (#1100). The folder and its files stay as they are on a
+/// failure.
+#[tauri::command]
+pub(crate) async fn vault_init_git(
+    folder: String,
+    remote: Option<String>,
+    name: Option<String>,
+    email: Option<String>,
+) -> Result<String, CommandError> {
+    let fallback = identity_of(name, email).or_else(|| {
+        Some(git::Identity {
+            name: "Nixe".into(),
+            email: "nixe@localhost".into(),
+        })
+    });
+    crate::command_error::blocking(move || {
+        git::init_vault(Path::new(&folder), remote.as_deref(), fallback.as_ref())
+    })
+    .await
+}
+
+fn create_from_profiles(
+    folder: &Path,
+    profiles: &[String],
+    language: Option<&str>,
+    dry_run: bool,
+    skills_note: vault::profile::SkillsNote,
+) -> Result<Vec<vault::profile::Report>, String> {
+    let existed = folder.exists();
+    if existed {
+        if !folder.is_dir() {
+            return Err(format!("{} is not a folder", folder.display()));
+        }
+        let mut entries = std::fs::read_dir(folder).map_err(|e| e.to_string())?;
+        if entries.next().is_some() {
+            return Err(format!(
+                "{} is not empty: choose an empty or a new folder",
+                folder.display()
+            ));
+        }
+    }
+    if dry_run {
+        // Planned against an empty folder; a folder that is not there yet is planned the same.
+        let mut reports = vault::profile::apply_all(profiles, language, folder, true)?;
+        vault::profile::write_welcome(profiles, &mut reports, skills_note, folder, true)?;
+        return Ok(reports);
+    }
+    if !existed {
+        std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    }
+    let result =
+        vault::profile::apply_all(profiles, language, folder, false).and_then(|mut reports| {
+            vault::profile::write_welcome(profiles, &mut reports, skills_note, folder, false)?;
+            Ok(reports)
+        });
+    if result.is_err() {
+        if existed {
+            if let Ok(entries) = std::fs::read_dir(folder) {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    let _ = if path.is_dir() {
+                        std::fs::remove_dir_all(&path)
+                    } else {
+                        std::fs::remove_file(&path)
+                    };
+                }
+            }
+        } else {
+            let _ = std::fs::remove_dir_all(folder);
+        }
+    }
+    result
+}
+
+#[cfg(test)]
+mod profile_tests {
+    use super::*;
+    use crate::test_dir::TestDir;
+
+    #[test]
+    fn vault_profiles_returns_the_three_built_in_profiles() {
+        let list = vault_profiles().unwrap();
+        let ids: Vec<&str> = list.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, ["para", "school", "teacher"]);
+    }
+
+    #[tokio::test]
+    async fn vault_apply_profile_with_dry_run_writes_nothing_and_reports_the_real_paths() {
+        let dir = TestDir::new("nixe-cmd-profile-");
+        let folder = dir.to_string_lossy().to_string();
+        let ids = vec!["school".to_string()];
+        let planned = vault_apply_profile(folder.clone(), ids.clone(), None, Some(true))
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read_dir(&*dir).unwrap().count(), 0);
+        let real = vault_apply_profile(folder.clone(), ids, None, None)
+            .await
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(&planned).unwrap(),
+            serde_json::to_value(&real).unwrap()
+        );
+        assert!(dir.join(".nixe/config.json").is_file());
+        let err = vault_apply_profile(folder, vec!["nope".into()], None, None)
+            .await
+            .unwrap_err();
+        assert!(serde_json::to_string(&err).unwrap().contains("nope"));
+    }
+
+    #[test]
+    fn create_from_profiles_refuses_a_folder_that_is_not_empty() {
+        let dir = TestDir::new("nixe-cmd-create-full-");
+        std::fs::write(dir.join("note.md"), "x").unwrap();
+        let err = create_from_profiles(
+            &dir,
+            &["para".into()],
+            None,
+            false,
+            vault::profile::SkillsNote::Installing,
+        )
+        .unwrap_err();
+        assert!(err.contains("not empty"));
+        assert!(create_from_profiles(
+            &dir,
+            &["para".into()],
+            None,
+            true,
+            vault::profile::SkillsNote::Installing
+        )
+        .is_err());
+        assert_eq!(std::fs::read_dir(&*dir).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn create_from_profiles_makes_a_new_folder_and_equals_apply() {
+        let dir = TestDir::new("nixe-cmd-create-new-");
+        let target = dir.join("made/vault");
+        let ids = vec!["school".to_string()];
+        let planned = create_from_profiles(
+            &target,
+            &ids,
+            Some("de"),
+            true,
+            vault::profile::SkillsNote::Installing,
+        )
+        .unwrap();
+        assert!(!target.exists());
+        let real = create_from_profiles(
+            &target,
+            &ids,
+            Some("de"),
+            false,
+            vault::profile::SkillsNote::Installing,
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(&planned).unwrap(),
+            serde_json::to_value(&real).unwrap()
+        );
+        let other = TestDir::new("nixe-cmd-create-ref-");
+        let reference = vault::profile::apply_all(&ids, Some("de"), &other, false).unwrap();
+        // The same, plus the welcome note that only a new vault gets.
+        let mut with_welcome = real.clone();
+        let paths = &mut with_welcome[0].paths;
+        assert_eq!(paths.pop().unwrap().path, "Willkommen.md");
+        assert_eq!(
+            serde_json::to_value(&reference).unwrap(),
+            serde_json::to_value(&with_welcome).unwrap()
+        );
+        assert!(target.join("Willkommen.md").is_file());
+        assert!(!other.join("Willkommen.md").exists());
+    }
+
+    #[test]
+    fn create_from_profiles_removes_what_a_failed_run_created() {
+        let dir = TestDir::new("nixe-cmd-create-fail-");
+        // An unknown second id fails after the first profile wrote: the new folder goes.
+        let target = dir.join("new");
+        let err = create_from_profiles(
+            &target,
+            &["para".into(), "nope".into()],
+            None,
+            false,
+            vault::profile::SkillsNote::Installing,
+        );
+        assert!(err.is_err());
+        assert!(!target.exists());
+        let empty = dir.join("empty");
+        std::fs::create_dir(&empty).unwrap();
+        assert!(create_from_profiles(
+            &empty,
+            &["nope".into()],
+            None,
+            false,
+            vault::profile::SkillsNote::Installing
+        )
+        .is_err());
+        assert!(empty.is_dir());
+        assert_eq!(std::fs::read_dir(&empty).unwrap().count(), 0);
+    }
 }

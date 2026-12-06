@@ -27,6 +27,24 @@ export interface FolderRole extends LayoutEntry {
   role: string;
 }
 
+/** A role whose folder the config moved from `from` to `to`. */
+export interface RoleMove {
+  role: string;
+  from: string;
+  to: string;
+}
+
+/** The roles that have another path in `after` than in `before`. */
+export function roleMoves(before: readonly FolderRole[], after: readonly FolderRole[]): RoleMove[] {
+  const moves: RoleMove[] = [];
+  for (const role of after) {
+    const old = before.find((r) => r.role === role.role);
+    if (old && old.path !== role.path)
+      moves.push({ role: role.role, from: old.path, to: role.path });
+  }
+  return moves;
+}
+
 /** The dialog "Set folder role…": the folder it is for and the role it starts with. */
 export interface RoleDialog {
   /** Absolute path of the folder. */

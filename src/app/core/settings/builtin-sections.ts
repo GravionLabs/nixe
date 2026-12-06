@@ -15,6 +15,7 @@ import { clampMinutes } from "../git/auto-sync";
 import { BUILTIN_LOCATIONS } from "./locations.service";
 import { sanitizeMode } from "../preview/preview-core";
 import { RUNS_PER_DAY_MAX, RUNS_PER_DAY_MIN, sanitizeRunsPerDay } from "../scripts/triggers-core";
+import { sanitizeSkillAgent } from "../skills/skills-core";
 import type { TemplateRef } from "@angular/core";
 import type {
   HxCustomSettingItem,
@@ -63,8 +64,12 @@ export interface SectionSources {
   }[];
   /** `inbox.convert` of the open vault (#949): `get` is null without a vault, so the switch is not shown. */
   inboxConvert?: { get: () => boolean | null; set: (on: boolean) => Promise<void> };
+  /** Opens the editor of `.nixe/config.json` (#1091); without it no button is shown. */
+  editConfig?: () => void;
   /** The skills of the vault (#445); without them, or while the vault has no `skills-lock.json`, no button is shown. */
   skills?: { available: () => boolean; update: () => void };
+  /** The agents that can run a skill (#1122); without them the setting is not shown. */
+  skillAgents?: () => readonly { id: string; label: string; available: boolean }[];
   /** The own location variables of this device (#495); without it the Locations section is absent. */
   locations?: {
     variables: () => readonly { name: string; path: string }[];
@@ -589,7 +594,7 @@ export function builtinSettings(
             id: `obsidian-${o.id}`,
             label: o.label,
             description: o.source.startsWith(".nixe/")
-              ? $localize`:@@settings.files.obsidian.nixe:Set in \`.nixe/config.json\`; change it there.`
+              ? $localize`:@@settings.files.obsidian.nixe:Set in \`.nixe/config.json\`; edit it under Vault, “Edit vault configuration…”.`
               : $localize`:@@settings.files.obsidian.obsidian:Read from \`.obsidian/\` until Nixe imports it into \`.nixe/config.json\`; set it in \`.nixe/config.json\`, which wins.`,
             keywords: ["nixe", "obsidian", o.source],
             value: () => o.value ?? notSet(),
@@ -685,7 +690,7 @@ export function builtinSettings(
             kind: "action",
             id: "vault-skills-update",
             label: $localize`:@@settings.vault.skills.label:Skills`,
-            description: $localize`:@@settings.vault.skills.description:Updates the skills of the vault from GravionLabs/skills with \`npx skills update -y\` in a terminal tab. The changed files are ordinary changes in the Git view; nothing is committed. Needs the terminal and Node.js.`,
+            description: $localize`:@@settings.vault.skills.description:Updates the skills of the vault with \`npx skills update -y\` in a terminal tab. A vault of the old source first installs \`vault-setup\` from GravionLabs/nixe. The changed files are ordinary changes in the Git view; nothing is committed. Needs the terminal and Node.js.`,
             keywords: ["nixe", "skills", "update", "npx", "vault-setup"],
             buttonLabel: $localize`:@@settings.vault.skills.button:Update vault skills`,
             severity: "secondary",
@@ -693,6 +698,42 @@ export function builtinSettings(
           },
         ]
       : [];
+    const agents = src.skillAgents?.() ?? [];
+    const agent: HxSettingItem[] =
+      agents.length > 0
+        ? [
+            {
+              kind: "select",
+              id: "skill-agent",
+              label: $localize`:@@settings.vault.skillAgent.label:Agent for skills`,
+              description: $localize`:@@settings.vault.skillAgent.description:The agent whose syntax *Copy call* in the Skills view uses: \`/name\` for Claude, Copilot and OpenCode, \`$name\` for Codex. An agent that is not installed can still be chosen.`,
+              keywords: ["nixe", "skills", "agent", "claude", "copilot", "opencode", "codex"],
+              options: agents.map((a) => ({
+                value: a.id,
+                label: a.available
+                  ? a.label
+                  : $localize`:@@settings.vault.skillAgent.missing:${a.label}:agent: (not installed)`,
+              })),
+              get: () => s.skillAgent(),
+              set: (v) => s.skillAgent.set(sanitizeSkillAgent(v)),
+            },
+          ]
+        : [];
+    const editConfig: HxSettingItem[] =
+      src.editConfig && inbox && inbox.get() !== null
+        ? [
+            {
+              kind: "action",
+              id: "vault-config-edit",
+              label: $localize`:@@settings.vault.config.label:Vault configuration`,
+              description: $localize`:@@settings.vault.config.description:The folder roles and the other settings of this vault are stored in \`.nixe/config.json\`. Edit the file as JSON; faults are marked while you type and a file with faults is not saved.`,
+              keywords: ["nixe", "config", "json", "folders", "roles", "edit", "configuration"],
+              buttonLabel: $localize`:@@settings.vault.config.button:Edit vault configuration…`,
+              severity: "secondary",
+              run: () => src.editConfig?.(),
+            },
+          ]
+        : [];
     if (roles.length === 0) {
       return [
         {
@@ -703,6 +744,8 @@ export function builtinSettings(
           keywords: ["nixe", "folder", "role", "inbox", "journal"],
           value: () => $localize`:@@settings.vault.roles.none:No folder roles`,
         },
+        ...agent,
+        ...editConfig,
         ...convert,
         ...update,
       ];
@@ -727,6 +770,8 @@ export function builtinSettings(
             : r.path,
         source: () => ".nixe/config.json",
       })),
+      ...agent,
+      ...editConfig,
       ...convert,
       ...update,
     ];

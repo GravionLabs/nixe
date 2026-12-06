@@ -16,7 +16,7 @@ vi.mock("@gravionlabs/helix-desktop", () => ({
 import { CommandRegistry } from "../commands/command-registry";
 import { SettingsService } from "../settings/settings.service";
 import { WorkspaceService } from "../workspace/workspace.service";
-import { TerminalBackend } from "./terminal-backend";
+import { TerminalBackend, type SkillStart } from "./terminal-backend";
 import { SKILLS_UPDATE_PRESET, TERMINAL_PRESETS, VAULT_SETUP_PRESET } from "./terminal-presets";
 import {
   TERMINAL_CONFIRM,
@@ -30,7 +30,10 @@ describe("TerminalService", () => {
   const terminalConfirmed = signal(false);
   const terminalVisible = signal(false);
   const vaultRoot = signal<string | null>("/v");
-  const backend = { checkPreset: vi.fn<(id: string) => Promise<void>>() };
+  const backend = {
+    checkPreset: vi.fn<(id: string) => Promise<void>>(),
+    checkSkill: vi.fn<(start: SkillStart) => Promise<void>>(),
+  };
   const save = vi.fn<() => Promise<void>>();
 
   beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
@@ -59,6 +62,7 @@ describe("TerminalService", () => {
     vaultRoot.set("/v");
     ask.mockReset();
     backend.checkPreset.mockReset().mockResolvedValue(undefined);
+    backend.checkSkill.mockReset().mockResolvedValue(undefined);
     save.mockReset().mockResolvedValue(undefined);
   });
 
@@ -338,6 +342,45 @@ describe("TerminalService", () => {
     it("has no preset command on iOS", () => {
       const { commands } = create("mobile");
       expect(commands.all().some((c) => c.id === "open-claude-in-vault")).toBe(false);
+    });
+  });
+
+  describe("skill runs (#1123)", () => {
+    const start: SkillStart = { agent: "codex", skill: "vault-clip", args: "; rm -rf ~" };
+
+    beforeEach(() => terminalEnabled.set(true));
+
+    it("checks the start, then opens a tab titled with the skill and shows the panel", async () => {
+      const { service } = create();
+      expect(await service.openSkill(start)).toBe(true);
+      expect(backend.checkSkill).toHaveBeenCalledWith(start);
+      expect(service.tabs()).toEqual([{ key: 1, title: "vault-clip", preset: null, skill: start }]);
+      expect(service.activeKey()).toBe(1);
+      expect(terminalVisible()).toBe(true);
+    });
+
+    it("opens nothing when the core refuses the start", async () => {
+      backend.checkSkill.mockRejectedValue("Install Codex CLI from …");
+      const { service } = create();
+      await expect(service.openSkill(start)).rejects.toBe("Install Codex CLI from …");
+      expect(service.tabs()).toEqual([]);
+      expect(terminalVisible()).toBe(false);
+    });
+
+    it("offers to enable the terminal first and opens nothing when declined", async () => {
+      terminalEnabled.set(false);
+      ask.mockResolvedValue(false);
+      const { service } = create();
+      expect(await service.openSkill(start)).toBe(false);
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(backend.checkSkill).not.toHaveBeenCalled();
+      expect(service.tabs()).toEqual([]);
+    });
+
+    it("starts nothing on iOS", async () => {
+      const { service } = create("mobile");
+      expect(await service.openSkill(start)).toBe(false);
+      expect(backend.checkSkill).not.toHaveBeenCalled();
     });
   });
 

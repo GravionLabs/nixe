@@ -33,12 +33,17 @@ function inlineTemplateUrls(): Plugin {
 export default defineConfig({
   plugins: [inlineTemplateUrls()],
   test: {
-    include: ["src/**/*.spec.ts"],
+    include: ["src/**/*.spec.ts", "test/**/*.test.ts"],
+    // The skill tests (test/skills) start pwsh, git and node processes; a case may take longer than the default 5 s.
+    testTimeout: 30000,
+    hookTimeout: 30000,
+    // pwsh crashes at startup when parallel test files share its cache directory: one directory per worker slot.
+    globalSetup: ["test/helpers/pwsh-cache-global.ts"],
     environment: "node",
     // Node 25+ defines a `localStorage` global that is undefined without `--localstorage-file`, and a
     // jsdom spec does not replace an existing global. Without Node's one, jsdom provides it.
     execArgv: ["--no-experimental-webstorage"],
     // helix-ui is partially compiled: the services SettingsService injects need the JIT compiler in every test.
-    setupFiles: ["src/test-setup.ts"],
+    setupFiles: ["src/test-setup.ts", "test/helpers/pwsh-cache.ts"],
   },
 });
