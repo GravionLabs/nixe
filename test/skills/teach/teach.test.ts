@@ -7,14 +7,14 @@ import { PwshWorker } from '../../helpers/pwsh-worker';
 const root = path.resolve(__dirname, '../../..');
 const dir = path.join(root, 'skills/teach');
 const rolesScript = path.join(root, 'skills/vault/vault-inbox/scripts/Get-VaultRoles.ps1');
-const names = ['teach-summary', 'teach-unit'];
+const names = ['teach-summary', 'teach-unit', 'teach-lesson'];
 const roles = ['teaching', 'sources', 'assessments', 'curricula', 'classes', 'templates'];
 const read = (n: string) => fs.readFileSync(path.join(dir, n, 'SKILL.md'), 'utf-8');
 const ref = fs.readFileSync(path.join(dir, 'teach-summary/references/teach-vault.md'), 'utf-8');
 const asset = (lang: string, f: string) =>
   fs.readFileSync(path.join(dir, 'teach-summary/assets', lang, f), 'utf-8');
 
-describe('teach skills (#1074, #1077)', () => {
+describe('teach skills (#1074, #1077, #1078)', () => {
   it('are all in the group, named like their folder, within 100 lines', () => {
     expect(
       fs
@@ -89,6 +89,20 @@ describe('teach skills (#1074, #1077)', () => {
     expect(s).toMatch(/second time[\s\S]*profile/);
     expect(s).toContain('teach-lesson');
     expect(ref).toContain('<Unit> - Unit plan.md');
+  });
+
+  it('teach-lesson has a timed course, board, exercises, waits for the choice and logs the class', () => {
+    const s = read('teach-lesson');
+    expect(s).toContain('| Time | Phase | Teacher | Pupils | Social form | Material |');
+    for (const h of ['## Goal', '## Board', '## Exercises', '## Levels', '## Before and after'])
+      expect(s).toContain(h);
+    expect(s).toContain('add up to the lesson length of the profile');
+    expect(s).toMatch(/two or three concrete variants/);
+    expect(s).toContain('Write the note only after the teacher chose');
+    expect(s).toMatch(/second time[\s\S]*profile[\s\S]*Say what was saved/);
+    expect(s).toMatch(/log of that class in `classes`/);
+    expect(s).toContain('`Lesson.md`');
+    expect(ref).toContain('<Unit> - Lesson <n>.md');
   });
 
   it('ship the assets for English and German with the same roles', () => {

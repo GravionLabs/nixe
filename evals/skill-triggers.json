@@ -149,5 +149,16 @@
       "Write the lesson plan for tomorrow's lesson on fractions",
       "Plan my study schedule for the exam"
     ]
+  },
+  {
+    "skill": "teach-lesson",
+    "shouldTrigger": [
+      "Prepare tomorrow's lesson on the simple past for 7b",
+      "Prepare a lesson on fractions with a worked example"
+    ],
+    "shouldNotTrigger": [
+      "Plan a unit on fractions for year 6",
+      "Write a test for year 8 on linear functions"
+    ]
   }
 ]
