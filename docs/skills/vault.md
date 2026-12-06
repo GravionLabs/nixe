@@ -10,4 +10,4 @@ All skills find folders only through the roles of `.nixe/config.json` of the vau
 
 ## Install and tests
 
-The group lives in `skills/vault/` of this repository and installs with `npx skills add GravionLabs/nixe --skill vault-inbox vault-setup -y`; `vault-setup` records `GravionLabs/nixe` as the source in `skills-lock.json`. The tests are `test/skills/vault/` (run by `pnpm test`, helpers in `test/helpers/`; they need `pwsh`). The group `school` is not here yet: the cases of `vault-setup.test.ts` that set up a school vault are skipped until `skills/school/school-summary` exists.
+The group lives in `skills/vault/` of this repository and installs with `npx skills add GravionLabs/nixe --skill vault-inbox vault-setup -y`; `vault-setup` records `GravionLabs/nixe` as the source in `skills-lock.json`. The tests are `test/skills/vault/` (run by `pnpm test`, helpers in `test/helpers/`; they need `pwsh`). The group `school` is in [school.md](school.md).

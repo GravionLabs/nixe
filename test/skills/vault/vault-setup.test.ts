@@ -10,9 +10,6 @@ const script = path.join(dir, "scripts/Invoke-VaultSetup.ps1");
 const START = "<!-- vault-core:start -->";
 const END = "<!-- vault-core:end -->";
 
-// The school profile copies its assets from `school-summary`, which moves here with the group `school`; until then
-// the cases that set a school vault up are skipped.
-const school = fs.existsSync(path.join(root, "skills/school/school-summary/assets"));
 
 describe("vault-setup (#925)", () => {
   let worker: PwshWorker;
@@ -61,7 +58,7 @@ describe("vault-setup (#925)", () => {
     expect(c).toContain("file notes only into a folder with a role");
   });
 
-  it.skipIf(!school)("sets up a school vault in en", async () => {
+  it("sets up a school vault in en", async () => {
     const v = vault();
     const r = await run(v, "setup", "school");
     expect(r.status).toBe(0);
@@ -79,7 +76,7 @@ describe("vault-setup (#925)", () => {
     expect(md).toContain("## School area");
   });
 
-  it.skipIf(!school)("sets up a school vault in de", async () => {
+  it("sets up a school vault in de", async () => {
     const v = vault();
     const r = await run(v, "setup", "school", "-Language", "de");
     expect(r.status).toBe(0);
@@ -110,7 +107,7 @@ describe("vault-setup (#925)", () => {
     expect(r.stdout + r.stderr).toContain("fr");
   });
 
-  it.skipIf(!school)("keeps existing folders and never overwrites a note", async () => {
+  it("keeps existing folders and never overwrites a note", async () => {
     const v = vault({
       ".nixe/config.json": JSON.stringify({ folders: { inbox: "Eingang" } }),
       "Profile.md": "mine",
@@ -182,7 +179,7 @@ describe("vault-setup (#925)", () => {
       return { env, log };
     };
 
-    it.skipIf(!school)(
+    it(
       "setup para then setup school gives one config, both sections and both skill groups",
       async () => {
         const v = vault();
@@ -213,7 +210,7 @@ describe("vault-setup (#925)", () => {
       },
     );
 
-    it.skipIf(!school)("uses the German names and the language of the vault", async () => {
+    it("uses the German names and the language of the vault", async () => {
       const v = vault();
       await run(v, "setup", "para", "-Language", "de");
       expect((await run(v, "setup", "school")).status).toBe(0);
@@ -222,7 +219,7 @@ describe("vault-setup (#925)", () => {
       expect(claude(v)).toContain("## Schulbereich");
     });
 
-    it.skipIf(!school)("puts the school below a renamed areas folder", async () => {
+    it("puts the school below a renamed areas folder", async () => {
       const v = vault({
         ".nixe/config.json": JSON.stringify({
           folders: { areas: { path: "20 Areas/", description: "ongoing" } },
@@ -249,7 +246,7 @@ describe("vault-setup (#925)", () => {
       expect(fs.existsSync(path.join(v, "Profile.md"))).toBe(false);
     });
 
-    it.skipIf(!school)(
+    it(
       "keeps files.profile and the old section of an existing school vault",
       async () => {
         const v = vault({
@@ -275,7 +272,7 @@ describe("vault-setup (#925)", () => {
       expect(out).toContain(`role attachments ${name}`);
     };
 
-    it.skipIf(!school)(
+    it(
       "role refuses attachments on the inbox of a new German school vault",
       async () => {
         const v = vault();
@@ -312,7 +309,7 @@ describe("vault-setup (#925)", () => {
       expect(cfg(v).folders).toEqual({ attachments: "Posteingang" });
     });
 
-    it.skipIf(!school).each([
+    it.each([
       ["setup", ["setup", "school", "-Language", "de"]],
       ["update", ["update"]],
       ["role -List", ["role", "-List"]],
