@@ -274,6 +274,33 @@ pub(crate) fn set_inbox_convert(
     Ok(vault::config::layout(&root))
 }
 
+/// Changes the folder of the role `role` to `path` by renaming the folder (#1092); the roles
+/// below it and the links follow as for a rename in the file tree. `from` is the folder to rename
+/// when the config names the new one already. Refused with `target-exists: <path>` when the
+/// target exists. Returns the new layout.
+#[tauri::command]
+pub(crate) fn rename_role_folder(
+    state: State<'_, AppState>,
+    index: State<'_, index::commands::IndexState>,
+    role: String,
+    path: String,
+    from: Option<String>,
+    name: Option<String>,
+    email: Option<String>,
+) -> Result<vault::config::Layout, CommandError> {
+    let root = vault_root_of(&state)?;
+    let fallback = identity_of(name, email);
+    vault::ops::rename_role_folder(
+        &root,
+        &role,
+        &path,
+        from.as_deref(),
+        fallback.as_ref(),
+        |targets| index.referrers(targets),
+    )?;
+    Ok(vault::config::layout(&root))
+}
+
 /// Removes the role of the folder `path` from `.nixe/config.json` (#446).
 #[tauri::command]
 pub(crate) fn remove_folder_role(

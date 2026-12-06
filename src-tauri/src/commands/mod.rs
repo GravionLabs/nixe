@@ -84,6 +84,7 @@ macro_rules! command_handler {
             commands::vault_ops::vault_layout,
             commands::vault_ops::set_folder_role,
             commands::vault_ops::remove_folder_role,
+            commands::vault_ops::rename_role_folder,
             commands::vault_ops::set_inbox_convert,
             commands::vault_ops::import_obsidian_settings,
             commands::vault_ops::save_attachment,

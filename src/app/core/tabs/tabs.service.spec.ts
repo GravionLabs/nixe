@@ -376,6 +376,17 @@ describe("TabsService", () => {
     });
   });
 
+  it("tells the saved hook about a write in any tab, also one opened after it was set (#1092)", async () => {
+    const saved = vi.fn();
+    tabs.savedHook = saved;
+    await tabs.activeTab().doc.open("/v/a.md");
+    await tabs.openInNewTab("/v/b.md");
+    const [first, second] = tabs.panes()[0].tabs;
+    await second.doc.write("/v/b.md", "# B saved");
+    await first.doc.write("/v/a.md", "# A saved");
+    expect(saved.mock.calls).toEqual([["/v/b.md"], ["/v/a.md"]]);
+  });
+
   describe("the same note in two panes", () => {
     it("shows typing of one pane in the other", async () => {
       await tabs.activeTab().doc.open("/v/a.md");

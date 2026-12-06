@@ -3,7 +3,7 @@ import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn() }));
@@ -17,7 +17,7 @@ import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { TabsService } from "../tabs/tabs.service";
 import { FolderRolesService } from "./folder-roles.service";
-import { NEW_BASE, VaultOpsService } from "./vault-ops.service";
+import { NEW_BASE, ROLE_QUESTION_DELAY_MS, VaultOpsService } from "./vault-ops.service";
 import { VaultUndoService } from "./vault-undo.service";
 import { WorkspaceService } from "./workspace.service";
 
@@ -36,9 +36,15 @@ describe("VaultOpsService", () => {
   };
   const roles = {
     reload: vi.fn(),
+    roles: vi.fn(() => [] as { role: string; path: string }[]),
     deleteWarning: vi.fn((p: string) => (p === "/v/In" ? "a role stays" : null)),
   };
-  const tabs = { flushBases: vi.fn(), renameBases: vi.fn() };
+  const tabs = {
+    flushBases: vi.fn(),
+    renameBases: vi.fn(),
+    notice: signal<string | null>(null),
+    savedHook: null as ((path: string) => void) | null,
+  };
   let ops: VaultOpsService;
 
   beforeAll(() => {
@@ -54,6 +60,7 @@ describe("VaultOpsService", () => {
     bookmarks.renamed.mockReset();
     tabs.flushBases = vi.fn().mockResolvedValue(undefined);
     tabs.renameBases = vi.fn();
+    tabs.notice.set(null);
     undo.offer = vi.fn().mockResolvedValue(undefined);
     editor.editing.set(false);
     vi.spyOn(backend, "newNoteLocation").mockResolvedValue({ location: "root", folder: "" });
@@ -496,6 +503,105 @@ describe("VaultOpsService", () => {
     it("does nothing for an entry already in the folder", async () => {
       await expect(ops.move(["/v/d/a.md"], "/v/d")).resolves.toEqual([]);
       expect(backend.renamePath).not.toHaveBeenCalled();
+    });
+  });
+  describe("the folder of a role (#1092)", () => {
+    const config = "/v/.nixe/config.json";
+    let current: { role: string; path: string }[];
+
+    beforeEach(() => {
+      current = [{ role: "areas", path: "Areas" }];
+      roles.roles.mockImplementation(() => current);
+      roles.reload.mockImplementation(async () => {
+        current = [{ role: "areas", path: "Bereiche" }];
+      });
+      vi.spyOn(backend, "renameRoleFolder").mockResolvedValue({} as never);
+      vi.spyOn(backend, "pathExists").mockImplementation(async (p) => p === "/v/Areas");
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => vi.useRealTimers());
+
+    const settle = () => vi.advanceTimersByTimeAsync(ROLE_QUESTION_DELAY_MS);
+
+    it("asks after a save of the config that moved a role to a missing folder, and renames on yes", async () => {
+      tabs.savedHook?.(config);
+      await settle();
+      expect(backend.renameRoleFolder).toHaveBeenCalled();
+      expect(vi.mocked(ask).mock.calls[0][0]).toContain("Areas");
+      expect(backend.renameRoleFolder).toHaveBeenCalledWith(
+        "areas",
+        "Bereiche",
+        "Areas",
+        undo.author(),
+      );
+    });
+
+    it("leaves the mapping on no", async () => {
+      vi.mocked(ask).mockResolvedValue(false);
+      tabs.savedHook?.(config);
+      await settle();
+      expect(ask).toHaveBeenCalled();
+      expect(backend.renameRoleFolder).not.toHaveBeenCalled();
+    });
+
+    it("does not ask when the new folder exists or the old one is gone", async () => {
+      vi.spyOn(backend, "pathExists").mockResolvedValue(true);
+      tabs.savedHook?.(config);
+      await settle();
+      expect(ask).not.toHaveBeenCalled();
+    });
+
+    it("asks once for the path the typing ended on, not for a half-typed one", async () => {
+      roles.reload.mockImplementationOnce(async () => {
+        current = [{ role: "areas", path: "Bere" }];
+      });
+      tabs.savedHook?.(config);
+      await vi.advanceTimersByTimeAsync(1000);
+      tabs.savedHook?.(config);
+      await settle();
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(ask).mock.calls[0][0]).toContain("Bereiche");
+      expect(backend.renameRoleFolder).toHaveBeenCalledWith(
+        "areas",
+        "Bereiche",
+        "Areas",
+        undo.author(),
+      );
+    });
+
+    it("ignores the save of another file", () => {
+      roles.reload.mockClear();
+      tabs.savedHook?.("/v/a.md");
+      expect(roles.reload).not.toHaveBeenCalled();
+    });
+
+    it("shows and logs a confirmed rename that fails", async () => {
+      vi.spyOn(backend, "renameRoleFolder").mockRejectedValue("checkpoint failed");
+      const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      tabs.savedHook?.(config);
+      await settle();
+      expect(tabs.notice()).toContain("checkpoint failed");
+      expect(error).toHaveBeenCalled();
+      expect(doc.open).not.toHaveBeenCalled();
+    });
+
+    it("brings the tree and the open note along after a rename the roles could not follow", async () => {
+      path.set("/v/Areas/n.md");
+      vi.spyOn(backend, "renameRoleFolder").mockRejectedValue(
+        "renamed, but the folder roles could not follow",
+      );
+      vi.spyOn(backend, "pathExists").mockResolvedValue(true);
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      await expect(ops.renameRoleFolder("areas", "Bereiche", "Areas")).rejects.toBeDefined();
+      expect(doc.open).toHaveBeenCalledWith("/v/Bereiche/n.md", { addToHistory: false });
+      expect(workspace.reloadTree).toHaveBeenCalled();
+    });
+
+    it("reports a target that exists and changes nothing", async () => {
+      vi.spyOn(backend, "renameRoleFolder").mockRejectedValue("target-exists: Bereiche");
+      await expect(ops.renameRoleFolder("areas", "Bereiche")).resolves.toBe("exists");
+      expect(workspace.reloadTree).not.toHaveBeenCalled();
     });
   });
 });
