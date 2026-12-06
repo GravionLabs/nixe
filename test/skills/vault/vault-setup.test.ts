@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeAll, afterAll } from "vitest";
+import * as cp from "child_process";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -251,6 +252,81 @@ describe("vault-setup (#925)", () => {
       const v = vault();
       expect((await run(v, "update")).stdout).toContain("created");
       expect(claude(v)).toContain("## Vault-specific rules");
+    });
+  });
+
+  describe("update moves the rules to AGENTS.md (#1104)", () => {
+    const old = `# V\r\n\r\n${START}\nold rules\n${END}\n\n## Vault-specific rules\n\nown rule ä\n`;
+    const read = (v: string, f: string) => fs.readFileSync(path.join(v, f), "utf-8");
+
+    it("-MoveRules moves the text byte for byte and leaves the import", async () => {
+      const block = `${START}\n${fs.readFileSync(path.join(dir, "assets/core/CLAUDE-core.md"), "utf-8").trim()}\n${END}`;
+      const text = `# V\n\n${block}\n\n## Vault-specific rules\n\nown rule ä\n`;
+      const v = vault({ "CLAUDE.md": text });
+      const r = await run(v, "update", "-MoveRules");
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain("moved the rules");
+      expect(read(v, "CLAUDE.md")).toBe("@AGENTS.md\n");
+      expect(fs.readFileSync(path.join(v, "AGENTS.md")).equals(Buffer.from(text, "utf-8"))).toBe(true);
+    });
+
+    it("-MoveRules then replaces the core block in AGENTS.md", async () => {
+      const v = vault({ "CLAUDE.md": old });
+      await run(v, "update", "-MoveRules");
+      const agents = read(v, "AGENTS.md");
+      expect(agents).toContain("own rule ä");
+      expect(agents).toContain("file notes only into a folder with a role");
+      expect(agents).not.toContain("old rules");
+    });
+
+    it("uses git mv in a Git repository and commits nothing", async () => {
+      const v = vault({ "CLAUDE.md": old });
+      const git = (...a: string[]) => cp.execFileSync("git", ["-C", v, ...a], { encoding: "utf-8" });
+      git("init", "-q");
+      git("-c", "user.name=t", "-c", "user.email=t@t", "add", ".");
+      git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init");
+      const r = await run(v, "update", "-MoveRules");
+      expect(r.stdout).toContain("git mv");
+      expect(git("status", "--porcelain")).toMatch(/^R.\s+CLAUDE\.md -> AGENTS\.md/m);
+      expect(git("rev-list", "--count", "HEAD").trim()).toBe("1");
+    });
+
+    it("without -MoveRules nothing is renamed and the report names the offer", async () => {
+      const v = vault({ "CLAUDE.md": old });
+      const r = await run(v, "update");
+      expect(r.stdout).toContain("update -MoveRules");
+      expect(fs.existsSync(path.join(v, "AGENTS.md"))).toBe(false);
+      expect(read(v, "CLAUDE.md")).toContain("own rule ä");
+    });
+
+    it("rule text in both files is left unchanged, with the message", async () => {
+      const v = vault({ "CLAUDE.md": "# A\nrule a\n", "AGENTS.md": "# B\nrule b\n" });
+      const r = await run(v, "update", "-MoveRules");
+      expect(r.stdout).toContain("both CLAUDE.md and AGENTS.md");
+      expect(r.stdout).toContain("by hand");
+      expect(read(v, "CLAUDE.md")).toBe("# A\nrule a\n");
+      expect(read(v, "AGENTS.md")).toContain("rule b");
+    });
+
+    it("a second run changes nothing and reports nothing", async () => {
+      const v = vault({ "CLAUDE.md": old });
+      await run(v, "update", "-MoveRules");
+      const agents = read(v, "AGENTS.md");
+      const r = await run(v, "update", "-MoveRules");
+      expect(r.stdout).not.toMatch(/moved the rules|both CLAUDE|offer/);
+      expect(read(v, "AGENTS.md")).toBe(agents);
+      expect(read(v, "CLAUDE.md")).toBe("@AGENTS.md\n");
+    });
+
+    it("a new vault with the import reports nothing about the rules", async () => {
+      const v = vault({ "AGENTS.md": `# V\n\n${START}\nold\n${END}\n`, "CLAUDE.md": "@AGENTS.md\n" });
+      const r = await run(v, "update");
+      expect(r.stdout).not.toMatch(/moved the rules|both CLAUDE|offer/);
+    });
+
+    it("SKILL.md and the docs describe the step", () => {
+      expect(fs.readFileSync(path.join(dir, "SKILL.md"), "utf-8")).toContain("-MoveRules");
+      expect(fs.readFileSync(path.join(root, "docs/skills/vault.md"), "utf-8")).toContain("-MoveRules");
     });
   });
 

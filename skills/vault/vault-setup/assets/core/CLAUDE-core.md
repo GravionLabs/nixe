@@ -5,4 +5,5 @@
 - Never delete or overwrite a note; append, or ask.
 - Use plain Markdown and `[[wikilinks]]`; no feature that only one editor offers.
 - Do not commit: the user (or the Git sync of the app) commits.
+- This file, `AGENTS.md`, is the rules file every agent reads; `CLAUDE.md` only imports it (`@AGENTS.md`).
 - Skills and this block are updated with `/vault-setup update`; write your own rules below, in "Vault-specific rules".
