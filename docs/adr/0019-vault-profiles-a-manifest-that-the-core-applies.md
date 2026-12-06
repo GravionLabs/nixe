@@ -1,6 +1,6 @@
 # ADR 0019: Vault profiles: a manifest that the core applies
 
-- Status: Accepted (owner, 2026-12-06)
+- Status: Accepted
 - Date: 2026-12-06
 - Issues: #1084 (Feature #1083)
 - Supplements: [ADR 0007](0007-vault-configuration-in-nixe.md) (a new key `profiles` in
