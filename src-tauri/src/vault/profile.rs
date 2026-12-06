@@ -294,6 +294,9 @@ pub struct Report {
     /// The language of the vault after the apply.
     pub language: String,
     pub paths: Vec<Change>,
+    /// The welcome note of the profile (vault-relative), when it has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub welcome: Option<String>,
     /// What the user should know: a fallback to English, a kept entry, the rules file in use.
     pub notices: Vec<String>,
 }
@@ -562,12 +565,11 @@ fn apply_with(
             });
         }
     }
-    if let Some(welcome) = &profile.welcome {
-        new_files.push(NewFile {
-            path: inside(text_in(&welcome.name, &lang))?,
-            text: profile.asset(&lang, &welcome.asset)?,
-        });
-    }
+    // The welcome note is not written here: only a new vault has one (`write_welcome`).
+    let welcome_path = match &profile.welcome {
+        Some(welcome) => Some(inside(text_in(&welcome.name, &lang))?),
+        None => None,
+    };
 
     // The applied profile and its version; a newer one recorded already stays.
     let profiles = section(&mut json, "profiles")?;
@@ -672,8 +674,160 @@ fn apply_with(
         version: profile.version,
         language,
         paths,
+        welcome: welcome_path,
         notices,
     })
+}
+
+/// What the welcome note says about the skills of the profiles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkillsNote {
+    /// The skills are installed now; nothing to add.
+    Installing,
+    /// Declined: the note says how to install them later.
+    Later,
+    /// No install on this device (iOS): the note says to install them from a computer.
+    Computer,
+}
+
+impl SkillsNote {
+    pub fn parse(value: Option<&str>) -> Result<Self, String> {
+        match value {
+            None | Some("installing") => Ok(Self::Installing),
+            Some("later") => Ok(Self::Later),
+            Some("computer") => Ok(Self::Computer),
+            Some(other) => Err(format!("unknown skills note “{other}”")),
+        }
+    }
+}
+
+/// The skills of the profiles `ids`, each once, in the order of the profiles.
+pub fn skills_of(ids: &[String]) -> Result<Vec<String>, String> {
+    let mut skills: Vec<String> = Vec::new();
+    for id in ids {
+        for skill in &find(id)?.skills {
+            if !skills.contains(skill) {
+                skills.push(skill.clone());
+            }
+        }
+    }
+    Ok(skills)
+}
+
+/// Demotes every heading of `text` by one level and drops a first `# ` title line.
+fn demoted(text: &str) -> String {
+    let mut lines = Vec::new();
+    let mut in_code = false;
+    let mut dropped = false;
+    for line in text.lines() {
+        if line.starts_with("```") {
+            in_code = !in_code;
+        }
+        if !in_code && line.starts_with('#') {
+            if !dropped && line.starts_with("# ") {
+                dropped = true;
+                continue;
+            }
+            lines.push(format!("#{line}"));
+        } else {
+            lines.push(line.to_string());
+        }
+    }
+    lines.join("\n").trim().to_string()
+}
+
+fn skills_section(language: &str, note: SkillsNote, skills: &[String]) -> Option<String> {
+    let de = language.eq_ignore_ascii_case("de");
+    match note {
+        SkillsNote::Installing => None,
+        SkillsNote::Later => {
+            let command = format!(
+                "npx skills add GravionLabs/nixe --skill {} -y",
+                skills.join(" ")
+            );
+            Some(if de {
+                format!("## Skills\n\nDie Skills dieses Vaults sind noch nicht installiert. Installiere sie später in einem Terminal im Vault-Ordner:\n\n```sh\n{command}\n```\n")
+            } else {
+                format!("## Skills\n\nThe skills of this vault are not installed yet. Install them later in a terminal in the vault folder:\n\n```sh\n{command}\n```\n")
+            })
+        }
+        SkillsNote::Computer => Some(if de {
+            "## Skills\n\nDie Skills werden von einem Computer aus installiert: Öffne diesen Vault dort in Nixe und installiere sie im Terminal.\n".to_string()
+        } else {
+            "## Skills\n\nThe skills are installed from a computer: open this vault in Nixe there and install them in its terminal.\n".to_string()
+        }),
+    }
+}
+
+/// The welcome note of a new vault (#1100), from the reports of `apply_all`: one profile, its
+/// note; several, one note with a section for each profile. `note` adds the section about the
+/// skills. The path is added to the report of the first profile that has a note, so a dry run
+/// lists it; unless `dry_run` the file is written, and only when it does not exist. Returns its
+/// path. The vault must be new.
+pub fn write_welcome(
+    ids: &[String],
+    reports: &mut [Report],
+    note: SkillsNote,
+    root: &Path,
+    dry_run: bool,
+) -> Result<Option<String>, String> {
+    let Some(first) = reports.iter_mut().find(|r| r.welcome.is_some()) else {
+        return Ok(None);
+    };
+    let path = first.welcome.clone().unwrap_or_default();
+    first.paths.push(Change {
+        path: path.clone(),
+        status: Status::Created,
+    });
+    if dry_run {
+        return Ok(Some(path));
+    }
+    let reports: &[Report] = reports;
+    let language = reports.first().map(|r| r.language.as_str()).unwrap_or("en");
+    let profiles = ids
+        .iter()
+        .map(|id| find(id))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut notes = Vec::new();
+    for profile in profiles {
+        if let Some(welcome) = &profile.welcome {
+            let lang = if profile
+                .languages
+                .iter()
+                .any(|l| l.eq_ignore_ascii_case(language))
+            {
+                language.to_lowercase()
+            } else {
+                "en".to_string()
+            };
+            let name = text_in(&profile.name, &lang).to_string();
+            notes.push((
+                name,
+                profile.asset(&lang, &welcome.asset)?.trim().to_string(),
+            ));
+        }
+    }
+    let mut text = if let [(_, only)] = notes.as_slice() {
+        only.clone()
+    } else {
+        let title = if language.eq_ignore_ascii_case("de") {
+            "# Willkommen"
+        } else {
+            "# Welcome"
+        };
+        let mut text = title.to_string();
+        for (name, body) in &notes {
+            text.push_str(&format!("\n\n## {name}\n\n{}", demoted(body)));
+        }
+        text
+    };
+    text.push('\n');
+    if let Some(section) = skills_section(language, note, &skills_of(ids)?) {
+        text.push('\n');
+        text.push_str(&section);
+    }
+    create_file(root, &path, &text)?;
+    Ok(Some(path))
 }
 
 /// Creates `path` with `text` unless it exists; an existing file is never touched.

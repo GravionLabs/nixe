@@ -101,8 +101,13 @@ export interface ProfileReport {
   version: number;
   language: string;
   paths: ProfileChange[];
+  /** The welcome note of the profile (vault-relative), when it has one. */
+  welcome?: string;
   notices: string[];
 }
+
+/** What the welcome note of a new vault says about the skills (#1100). */
+export type SkillsNote = "installing" | "later" | "computer";
 
 export interface VaultLayout {
   language: string | null;
@@ -403,8 +408,25 @@ export const vaultBackend = {
     profiles: string[],
     language: string | null,
     dryRun: boolean,
+    skillsNote: SkillsNote = "installing",
   ) =>
-    invoke<ProfileReport[]>("vault_create_from_profiles", { folder, profiles, language, dryRun }),
+    invoke<ProfileReport[]>("vault_create_from_profiles", {
+      folder,
+      profiles,
+      language,
+      dryRun,
+      skillsNote,
+    }),
+  /**
+   * Makes the folder of a new vault a Git repository: the `.gitignore` block and one commit of its
+   * files; `remote` becomes `origin`. Rejects with the refusal of Git; the files stay (#1100).
+   */
+  vaultInitGit: (
+    folder: string,
+    remote: string | null,
+    name: string | null,
+    email: string | null,
+  ) => invoke<string>("vault_init_git", { folder, remote, name, email }),
   /** Sets the folder role `role` on the vault-relative folder `path`; returns the new layout. */
   setFolderRole: (path: string, role: string, description: string | null, replace = false) =>
     invoke<VaultLayout>("set_folder_role", { path, role, description, replace }),

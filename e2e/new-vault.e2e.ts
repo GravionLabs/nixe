@@ -33,6 +33,7 @@ test("a vault is created from the para profile", async ({ page }) => {
         },
       ],
       vault_create_from_profiles: REPORT,
+      vault_init_git: "abc123",
     },
   });
   await page.evaluate(() => {

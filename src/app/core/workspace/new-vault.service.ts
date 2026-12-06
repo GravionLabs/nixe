@@ -3,8 +3,13 @@ import { open } from "@tauri-apps/plugin-dialog";
 
 import type { ProfileInfo, ProfileReport } from "../file/backend";
 import { backend } from "../file/backend";
+import { DocumentService } from "../file/document.service";
 import { commandErrorMessage } from "../i18n/command-error";
 import { uiLocale } from "../i18n/ui-locale";
+import { joinPath } from "../markdown/paths";
+import { SettingsService } from "../settings/settings.service";
+import { skillsAddPreset } from "../terminal/terminal-presets";
+import { TerminalService } from "../terminal/terminal.service";
 import { WorkspaceService } from "./workspace.service";
 
 /** The language code of the UI (`en-US` is `en`). */
@@ -20,12 +25,19 @@ function uiLanguage(): string {
 @Injectable({ providedIn: "root" })
 export class NewVaultService {
   private readonly workspace = inject(WorkspaceService);
+  private readonly doc = inject(DocumentService);
+  private readonly settings = inject(SettingsService);
+  private readonly terminal = inject(TerminalService);
 
   readonly visible = signal(false);
   readonly profiles = signal<ProfileInfo[]>([]);
   readonly folder = signal("");
   readonly selected = signal<string[]>([]);
   private readonly pickedLanguage = signal<string | null>(null);
+  /** The URL of the remote `origin` to connect; empty skips it. */
+  readonly remote = signal("");
+  /** Install the skills of the profiles in a terminal tab (desktop only). */
+  readonly installSkills = signal(true);
   readonly creating = signal(false);
   readonly error = signal("");
   /** What creating would write; null while nothing can be planned. */
@@ -53,6 +65,17 @@ export class NewVaultService {
     return [...paths];
   });
 
+  /** The skills of the chosen profiles, each once. */
+  readonly skills = computed(() => {
+    const chosen = this.profiles().filter((p) => this.selected().includes(p.id));
+    return [...new Set(chosen.flatMap((p) => p.skills))];
+  });
+
+  /** The terminal, and with it the install of the skills, exists on this device (not on iOS). */
+  get canInstallSkills(): boolean {
+    return this.terminal.supported;
+  }
+
   readonly canCreate = computed(
     () =>
       !this.creating() &&
@@ -67,6 +90,8 @@ export class NewVaultService {
     this.folder.set("");
     this.selected.set([]);
     this.pickedLanguage.set(null);
+    this.remote.set("");
+    this.installSkills.set(true);
     this.preview.set(null);
     this.error.set("");
     this.visible.set(true);
@@ -123,19 +148,61 @@ export class NewVaultService {
     }
   }
 
-  /** Creates the vault and opens it. Never throws: a refusal is in `error`, nothing stays written. */
+  /**
+   * Creates the vault, makes it a Git repository, opens it on its welcome note and installs the
+   * skills when asked. Never throws: a refusal of the creation is in `error` and nothing stays
+   * written; a failure of Git or of the install is a notice and the vault opens anyway (#1100).
+   */
   async create(): Promise<void> {
     if (!this.canCreate()) return;
     this.creating.set(true);
     this.error.set("");
+    const folder = this.folder();
+    const skills = this.skills();
+    const install = this.canInstallSkills && this.installSkills();
+    let welcome: string | undefined;
+    const problems: string[] = [];
     try {
-      await backend.vaultCreateFromProfiles(this.folder(), this.selected(), this.language(), false);
-      await this.workspace.openFolder(this.folder());
+      const reports = await backend.vaultCreateFromProfiles(
+        folder,
+        this.selected(),
+        this.language(),
+        false,
+        !this.canInstallSkills ? "computer" : install ? "installing" : "later",
+      );
+      welcome = reports.find((r) => r.welcome)?.welcome;
+    } catch (err) {
+      this.error.set(commandErrorMessage(err));
+      this.creating.set(false);
+      return;
+    }
+    try {
+      await backend.vaultInitGit(
+        folder,
+        this.remote().trim() || null,
+        this.settings.gitAuthorName().trim() || null,
+        this.settings.gitAuthorEmail().trim() || null,
+      );
+    } catch (err) {
+      problems.push(gitFailed(commandErrorMessage(err)));
+    }
+    try {
+      await this.workspace.openFolder(folder, { openDefaultPage: false });
+      if (welcome) await this.doc.open(joinPath(this.workspace.vaultRoot() ?? folder, welcome));
       this.visible.set(false);
     } catch (err) {
       this.error.set(commandErrorMessage(err));
-    } finally {
       this.creating.set(false);
+      return;
     }
+    if (install && skills.length > 0) {
+      // A missing npx is shown as the terminal's notice with what to install.
+      await this.terminal.openPreset(skillsAddPreset(skills)).catch(() => false);
+    }
+    if (problems.length > 0) this.workspace.notice.set(problems.join(" "));
+    this.creating.set(false);
   }
 }
+
+export const gitFailed = (reason: string): string =>
+  $localize`:@@newVault.gitFailed:The vault was created, but not put under Git: ${reason}:reason:`;

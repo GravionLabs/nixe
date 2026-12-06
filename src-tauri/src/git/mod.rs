@@ -17,6 +17,7 @@ use serde::Serialize;
 
 mod commit;
 mod history;
+mod init;
 mod operation;
 mod review;
 mod size;
@@ -29,6 +30,7 @@ pub use history::{
     changes_between, deleted_notes, note_history, note_version, recent_notes, rev_at, vault_log,
     DeletedNote, HistoryEntry, RecentNote, VaultCommit,
 };
+pub use init::init_vault;
 pub(crate) use operation::SCRIPT_INPUT_TRAILER;
 pub use operation::{
     checkpoint, commit_operation, commit_operation_paths, discard_note, last_operation,

@@ -64,6 +64,40 @@
       />
     </hx-field>
 
+    <hx-field
+      label="Git remote (optional)"
+      i18n-label="@@newVault.remote.label"
+      hint="The vault becomes a Git repository. A remote can be connected later, for example https://github.com/you/vault.git."
+      i18n-hint="@@newVault.remote.hint"
+    >
+      <input
+        hx-input
+        type="text"
+        placeholder="Paste the URL of the repository"
+        i18n-placeholder="@@newVault.remote.placeholder"
+        [value]="vault.remote()"
+        [disabled]="vault.creating()"
+        (input)="vault.remote.set($any($event.target).value)"
+      />
+    </hx-field>
+
+    @if (vault.canInstallSkills && vault.skills().length > 0) {
+      <hx-field
+        label="Install the skills of the profiles"
+        i18n-label="@@newVault.skills.label"
+        hint="Runs npx in a terminal tab. Without it the welcome note says how to do it later."
+        i18n-hint="@@newVault.skills.hint"
+      >
+        <input
+          hx-checkbox
+          type="checkbox"
+          [checked]="vault.installSkills()"
+          [disabled]="vault.creating()"
+          (change)="vault.installSkills.set(!vault.installSkills())"
+        />
+      </hx-field>
+    }
+
     @if (vault.preview() !== null) {
       <section aria-live="polite">
         <h3 i18n="@@newVault.preview">Will be created</h3>

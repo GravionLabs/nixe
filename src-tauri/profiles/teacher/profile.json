@@ -114,10 +114,21 @@
       "## Unterrichtsbereich"
     ]
   },
+  "welcome": {
+    "asset": "Welcome.md",
+    "name": {
+      "en": "Welcome.md",
+      "de": "Willkommen.md"
+    }
+  },
   "skills": [
     "vault-setup",
     "vault-inbox",
     "vault-pdf",
-    "teach-summary"
+    "teach-summary",
+    "teach-unit",
+    "teach-lesson",
+    "teach-worksheet",
+    "teach-exam"
   ]
 }

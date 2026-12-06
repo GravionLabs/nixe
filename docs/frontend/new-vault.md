@@ -23,4 +23,20 @@ touched. The dialog stays open with the error.
 Keyboard: the dialog takes the focus, Tab walks folder, profiles, language and buttons, Enter in the form creates,
 Escape closes (off while creating). The dialog has the `md` size class and fits the narrow width.
 
-Git, the welcome note and the offer to install the skills are not part of it.
+## After the creation (#1100)
+
+1. **Welcome note.** The profile brings `Welcome.md` (`Willkommen.md`) in the language of the vault; it links the daily
+   workflows of the profile (`/vault-inbox`, …). Several profiles give one note with a section for each. It is
+   written with the vault, so it is in the first commit, and the vault opens on it.
+2. **Git.** `vault_init_git` makes the folder a repository with the `.gitignore` block of
+   [vault-git.md](../vault-git.md) and one commit of the created files: the working tree is clean. The optional field
+   **Git remote** becomes `origin`; empty skips it, nothing is pushed (signing in to a host is #352).
+3. **Skills.** On the desktop the checkbox **Install the skills of the profiles** (on by default) opens a terminal
+   tab that runs `npx skills add GravionLabs/nixe --skill … -y` with the skills of the chosen profiles
+   (`skillsAddPreset`, the id `skills-add:a,b` that `terminal.rs` turns into the command; the names are checked).
+   Without the box the welcome note has a section **Skills** with the command for later. On iOS (no terminal) there is
+   no checkbox and the note says the skills are installed from a computer. Without `npx` the terminal notice names what
+   to install.
+
+A failure of Git is a notice (“The vault was created, but not put under Git: …”), a failure of the skills install is the
+notice of the terminal; the created vault stays as it is and opens in both cases.

@@ -587,3 +587,72 @@ fn several_profiles_are_applied_in_turn_and_an_unknown_one_writes_nothing() {
     let json = config_json(&vault);
     assert!(json["profiles"]["para"].is_u64() && json["profiles"]["school"].is_u64());
 }
+
+fn skills_ids(ids: &[&str]) -> Vec<String> {
+    ids.iter().map(|s| s.to_string()).collect()
+}
+
+#[test]
+fn a_welcome_note_is_written_per_profile_and_language() {
+    for (id, language, name) in [
+        ("para", "en", "Welcome.md"),
+        ("para", "de", "Willkommen.md"),
+        ("school", "de", "Willkommen.md"),
+        ("teacher", "en", "Welcome.md"),
+    ] {
+        let dir = TestDir::new("nixe-welcome-");
+        let ids = skills_ids(&[id]);
+        let mut reports = apply_all(&ids, Some(language), &dir, false).unwrap();
+        assert_eq!(reports[0].welcome.as_deref(), Some(name));
+        let path = write_welcome(&ids, &mut reports, SkillsNote::Installing, &dir, false)
+            .unwrap()
+            .unwrap();
+        let text = read(&dir, &path);
+        assert!(text.starts_with("# "), "{text}");
+        assert!(text.contains("/vault-inbox"), "{text}");
+        assert!(!text.contains("## Skills"), "{text}");
+    }
+}
+
+#[test]
+fn several_profiles_make_one_welcome_note_with_a_section_each() {
+    let dir = TestDir::new("nixe-welcome-");
+    let ids = skills_ids(&["school", "teacher"]);
+    let mut reports = apply_all(&ids, Some("en"), &dir, false).unwrap();
+    write_welcome(&ids, &mut reports, SkillsNote::Installing, &dir, false).unwrap();
+    let text = read(&dir, "Welcome.md");
+    assert_eq!(
+        text.matches("\n# ").count() + usize::from(text.starts_with("# ")),
+        1
+    );
+    assert!(text.contains("\n## School\n"), "{text}");
+    assert!(text.contains("\n## Teacher\n"), "{text}");
+    assert!(
+        text.contains("/school-exam") && text.contains("/teach-unit"),
+        "{text}"
+    );
+    assert!(text.contains("\n### Daily workflows\n"), "{text}");
+}
+
+#[test]
+fn the_skills_section_says_how_to_install_later_or_from_a_computer() {
+    let dir = TestDir::new("nixe-welcome-");
+    let ids = skills_ids(&["teacher"]);
+    let mut reports = apply_all(&ids, Some("en"), &dir, false).unwrap();
+    write_welcome(&ids, &mut reports, SkillsNote::Later, &dir, false).unwrap();
+    let text = read(&dir, "Welcome.md");
+    assert!(
+        text.contains("npx skills add GravionLabs/nixe --skill vault-setup vault-inbox vault-pdf teach-summary teach-unit teach-lesson teach-worksheet teach-exam -y"),
+        "{text}"
+    );
+    let dir = TestDir::new("nixe-welcome-");
+    let mut reports = apply_all(&ids, Some("de"), &dir, false).unwrap();
+    write_welcome(&ids, &mut reports, SkillsNote::Computer, &dir, false).unwrap();
+    assert!(read(&dir, "Willkommen.md").contains("von einem Computer aus"));
+}
+
+#[test]
+fn an_unknown_skills_note_is_refused() {
+    assert!(SkillsNote::parse(Some("later")).is_ok());
+    assert!(SkillsNote::parse(Some("x")).is_err());
+}

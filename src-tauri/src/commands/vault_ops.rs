@@ -429,10 +429,40 @@ pub(crate) async fn vault_create_from_profiles(
     profiles: Vec<String>,
     language: Option<String>,
     dry_run: Option<bool>,
+    skills_note: Option<String>,
 ) -> Result<Vec<vault::profile::Report>, CommandError> {
     let dry_run = dry_run.unwrap_or(false);
     crate::command_error::blocking(move || {
-        create_from_profiles(Path::new(&folder), &profiles, language.as_deref(), dry_run)
+        let note = vault::profile::SkillsNote::parse(skills_note.as_deref())?;
+        create_from_profiles(
+            Path::new(&folder),
+            &profiles,
+            language.as_deref(),
+            dry_run,
+            note,
+        )
+    })
+    .await
+}
+
+/// Makes the folder of a new vault a Git repository with the `.gitignore` block and one commit of
+/// its files; `remote` becomes `origin` (#1100). The folder and its files stay as they are on a
+/// failure.
+#[tauri::command]
+pub(crate) async fn vault_init_git(
+    folder: String,
+    remote: Option<String>,
+    name: Option<String>,
+    email: Option<String>,
+) -> Result<String, CommandError> {
+    let fallback = identity_of(name, email).or_else(|| {
+        Some(git::Identity {
+            name: "Nixe".into(),
+            email: "nixe@localhost".into(),
+        })
+    });
+    crate::command_error::blocking(move || {
+        git::init_vault(Path::new(&folder), remote.as_deref(), fallback.as_ref())
     })
     .await
 }
@@ -442,6 +472,7 @@ fn create_from_profiles(
     profiles: &[String],
     language: Option<&str>,
     dry_run: bool,
+    skills_note: vault::profile::SkillsNote,
 ) -> Result<Vec<vault::profile::Report>, String> {
     let existed = folder.exists();
     if existed {
@@ -458,12 +489,18 @@ fn create_from_profiles(
     }
     if dry_run {
         // Planned against an empty folder; a folder that is not there yet is planned the same.
-        return vault::profile::apply_all(profiles, language, folder, true);
+        let mut reports = vault::profile::apply_all(profiles, language, folder, true)?;
+        vault::profile::write_welcome(profiles, &mut reports, skills_note, folder, true)?;
+        return Ok(reports);
     }
     if !existed {
         std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     }
-    let result = vault::profile::apply_all(profiles, language, folder, false);
+    let result =
+        vault::profile::apply_all(profiles, language, folder, false).and_then(|mut reports| {
+            vault::profile::write_welcome(profiles, &mut reports, skills_note, folder, false)?;
+            Ok(reports)
+        });
     if result.is_err() {
         if existed {
             if let Ok(entries) = std::fs::read_dir(folder) {
@@ -522,9 +559,23 @@ mod profile_tests {
     fn create_from_profiles_refuses_a_folder_that_is_not_empty() {
         let dir = TestDir::new("nixe-cmd-create-full-");
         std::fs::write(dir.join("note.md"), "x").unwrap();
-        let err = create_from_profiles(&dir, &["para".into()], None, false).unwrap_err();
+        let err = create_from_profiles(
+            &dir,
+            &["para".into()],
+            None,
+            false,
+            vault::profile::SkillsNote::Installing,
+        )
+        .unwrap_err();
         assert!(err.contains("not empty"));
-        assert!(create_from_profiles(&dir, &["para".into()], None, true).is_err());
+        assert!(create_from_profiles(
+            &dir,
+            &["para".into()],
+            None,
+            true,
+            vault::profile::SkillsNote::Installing
+        )
+        .is_err());
         assert_eq!(std::fs::read_dir(&*dir).unwrap().count(), 1);
     }
 
@@ -533,19 +584,39 @@ mod profile_tests {
         let dir = TestDir::new("nixe-cmd-create-new-");
         let target = dir.join("made/vault");
         let ids = vec!["school".to_string()];
-        let planned = create_from_profiles(&target, &ids, Some("de"), true).unwrap();
+        let planned = create_from_profiles(
+            &target,
+            &ids,
+            Some("de"),
+            true,
+            vault::profile::SkillsNote::Installing,
+        )
+        .unwrap();
         assert!(!target.exists());
-        let real = create_from_profiles(&target, &ids, Some("de"), false).unwrap();
+        let real = create_from_profiles(
+            &target,
+            &ids,
+            Some("de"),
+            false,
+            vault::profile::SkillsNote::Installing,
+        )
+        .unwrap();
         assert_eq!(
             serde_json::to_value(&planned).unwrap(),
             serde_json::to_value(&real).unwrap()
         );
         let other = TestDir::new("nixe-cmd-create-ref-");
         let reference = vault::profile::apply_all(&ids, Some("de"), &other, false).unwrap();
+        // The same, plus the welcome note that only a new vault gets.
+        let mut with_welcome = real.clone();
+        let paths = &mut with_welcome[0].paths;
+        assert_eq!(paths.pop().unwrap().path, "Willkommen.md");
         assert_eq!(
             serde_json::to_value(&reference).unwrap(),
-            serde_json::to_value(&real).unwrap()
+            serde_json::to_value(&with_welcome).unwrap()
         );
+        assert!(target.join("Willkommen.md").is_file());
+        assert!(!other.join("Willkommen.md").exists());
     }
 
     #[test]
@@ -553,12 +624,25 @@ mod profile_tests {
         let dir = TestDir::new("nixe-cmd-create-fail-");
         // An unknown second id fails after the first profile wrote: the new folder goes.
         let target = dir.join("new");
-        let err = create_from_profiles(&target, &["para".into(), "nope".into()], None, false);
+        let err = create_from_profiles(
+            &target,
+            &["para".into(), "nope".into()],
+            None,
+            false,
+            vault::profile::SkillsNote::Installing,
+        );
         assert!(err.is_err());
         assert!(!target.exists());
         let empty = dir.join("empty");
         std::fs::create_dir(&empty).unwrap();
-        assert!(create_from_profiles(&empty, &["nope".into()], None, false).is_err());
+        assert!(create_from_profiles(
+            &empty,
+            &["nope".into()],
+            None,
+            false,
+            vault::profile::SkillsNote::Installing
+        )
+        .is_err());
         assert!(empty.is_dir());
         assert_eq!(std::fs::read_dir(&empty).unwrap().count(), 0);
     }

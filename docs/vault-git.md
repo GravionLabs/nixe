@@ -62,6 +62,10 @@ uses the same block.
 .claude/settings.local.json
 ```
 
+A vault created by **New vault** gets this block and a first commit from Nixe
+([frontend/new-vault.md](frontend/new-vault.md)); `git/init.rs` keeps a copy of the block that a test compares with
+this page.
+
 Nixe checks on open that `.nixe/local/`, `.*.nixe-tmp` and `.trash/` are ignored and offers to add
 the missing ones under `# Nixe` (**Add to .gitignore** in the Git view). It never removes or
 reorders lines.
