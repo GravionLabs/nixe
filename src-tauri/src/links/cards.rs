@@ -14,7 +14,7 @@ use crate::index::read;
 const ARCHIVE_EXTENSIONS: &[&str] = &["html", "png", "pdf", "jpg", "jpeg", "gif", "webp", "svg"];
 
 /// Whether the note has text below its `## Archive` heading.
-fn has_reader_text(text: &str) -> bool {
+pub(super) fn has_reader_text(text: &str) -> bool {
     let mut lines = text.lines();
     lines.any(|line| line.trim_end() == "## Archive") && lines.any(|line| !line.trim().is_empty())
 }

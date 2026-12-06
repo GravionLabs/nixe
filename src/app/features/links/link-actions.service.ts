@@ -188,6 +188,21 @@ export class LinkActionsService {
     await this.attempt("The URL was not copied", () => navigator.clipboard.writeText(url));
   }
 
+  /** Makes the archive copies of the link again; the old ones stay until the new ones are made. */
+  async archiveAgain(link: LinkItem): Promise<void> {
+    if (!link.url) return this.tabs.notice.set(`${link.title} has no web address.`);
+    await this.attempt(`${link.title} was not archived again`, async () => {
+      // Flushes an open editor first: the core reads the note from the disk.
+      await this.read(link.path);
+      const queued = await backend.archiveLinkAgain(link.path);
+      this.tabs.notice.set(
+        queued.length
+          ? `Archiving “${link.title}” again…`
+          : `Nothing to archive: “${link.title}” has its reader text, and links.archive asks for no copies.`,
+      );
+    });
+  }
+
   /**
    * Moves the note and its archive files to the trash of the vault without asking. The toast
    * offers Undo, which puts both back; it works in a vault without Git, too.

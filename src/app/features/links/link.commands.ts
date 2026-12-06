@@ -68,6 +68,12 @@ export function linkCommands(actions: LinkActionsService): Command[] {
       (link) => actions.copyUrl(link),
       (link) => link.url !== null,
     ),
+    command(
+      "archive-link-again",
+      "Archive link again",
+      (link) => actions.archiveAgain(link),
+      (link) => link.url !== null,
+    ),
     command("delete-link", "Delete link", (link) => actions.delete(link)),
   ];
 }
