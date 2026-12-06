@@ -249,7 +249,14 @@ file) when `## Archive` is empty or missing. What the note has stays until there
 - The reader text is written only under an empty `## Archive` and only when it is not empty.
   `## Notes` and the highlights stay.
 - A [link to a PDF or an image](#a-link-to-a-pdf-or-an-image) gets its file again and no other
-  format. When its address answers with a page now (a sign-in page), the file is kept.
+  format. When its address answers with a page now (a sign-in page), the file is kept and no format
+  is made.
+- The copies in `archive` tell a file from a page, not the text of the note: a `.file.<ext>` is a
+  file, an HTML copy or a screenshot means a page. A PDF that is the only copy counts as the file,
+  unless the queue of this device printed it (`print` in the state file, the SHA-256 of the last
+  print). So a page whose only copy is a PDF printed elsewhere or by an older Nixe is left as it is.
+- A page with an HTML copy or a screenshot, or a known print, whose address answers with a PDF now
+  keeps its copies.
 
 ## Create a collection while saving or moving (#1007)
 

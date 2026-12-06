@@ -30,6 +30,7 @@ use super::note;
 use super::render::{Format, Renderer};
 use super::url;
 use crate::index::vault_hash;
+use crate::scripts::sha256_hex;
 use crate::vault::{config::Config, frontmatter, meta::split_frontmatter};
 use crate::write;
 
@@ -43,6 +44,8 @@ pub const MOVED: &str = "the note was moved or deleted before the copy was made"
 pub const READER: &str = "reader";
 /// The reason of a link to a PDF or an image whose address answers with a page now.
 const WAS_FILE: &str = "the link is a file, but its address answers with a page now";
+/// The reason of a page whose address answers with a PDF now.
+const WAS_PAGE: &str = "the link is a page, but its address answers with a PDF now";
 /// How often a frontmatter write is tried again when the note changed in between.
 const WRITE_ATTEMPTS: usize = 3;
 
@@ -64,6 +67,10 @@ pub struct Entry {
     /// When the note was queued (ISO 8601); [`Queue::resume`] takes the oldest first.
     pub queued: String,
     pub formats: BTreeMap<String, FormatState>,
+    /// The SHA-256 of the last PDF that the queue printed for the note. A PDF in `archive` with
+    /// this content is the print of a page, not the file of a link to a PDF.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub print: Option<String>,
 }
 
 /// The file of a vault.
@@ -164,6 +171,7 @@ impl Queue {
                 url: job.url.clone(),
                 queued: queued.clone(),
                 formats: BTreeMap::new(),
+                print: None,
             });
             entry.url = job.url.clone();
             entry.queued = queued;
@@ -333,7 +341,10 @@ impl Queue {
         // A note that is gone gets nothing: no fetch, no render, no file.
         // Nor does a page that does not answer: the webview would render its error page over the
         // old copy.
-        let answer = note_in_place(job).and_then(|(_, text)| answer(job, &text, worker.fetcher));
+        let answer = note_in_place(job).and_then(|(path, text)| {
+            let kind = link_kind(&text, |name| self.is_print(job, &path, name));
+            answer(job, kind, worker.fetcher)
+        });
         let html = match answer {
             Ok(Answer::Page(html)) => html,
             Ok(Answer::File { bytes, suffix }) => return self.keep_file(job, &suffix, &bytes),
@@ -369,11 +380,37 @@ impl Queue {
         };
         // The webview waits for the page at most 30 s, then for each format at most 60 s.
         for (format, result) in renderer.render(&job.url, &rendered) {
-            let result = result
-                .map_err(|e| e.to_string())
-                .and_then(|bytes| store(job, format.extension(), &bytes));
+            let result = result.map_err(|e| e.to_string()).and_then(|bytes| {
+                store(job, format.extension(), &bytes)?;
+                if matches!(format, Format::Pdf) {
+                    self.record_print(job, &bytes);
+                }
+                Ok(())
+            });
             self.set(job, format.name(), result);
         }
+    }
+
+    /// Remembers that the PDF `bytes` is the print of a page.
+    fn record_print(&self, job: &Job, bytes: &[u8]) {
+        let print = Some(sha256_hex(bytes));
+        self.update(&job.root, &job.note, |notes| {
+            if let Some(entry) = notes.get_mut(&job.note) {
+                entry.print = print;
+            }
+        });
+    }
+
+    /// Whether the copy `entry` that the note at `path` lists was printed by the queue of this
+    /// device. Told by the content, so it holds after the note was renamed.
+    fn is_print(&self, job: &Job, path: &Path, entry: &str) -> bool {
+        let Ok(bytes) = std::fs::read(path.with_file_name(entry)) else {
+            return false;
+        };
+        let hash = sha256_hex(&bytes);
+        self.states(&job.root)
+            .values()
+            .any(|e| e.print.as_ref() == Some(&hash))
     }
 
     /// No format of the job could be made.
@@ -419,6 +456,7 @@ impl Queue {
                 url: job.url.clone(),
                 queued,
                 formats: BTreeMap::new(),
+                print: None,
             });
             entry.formats.insert(format.to_string(), state);
         });
@@ -493,8 +531,8 @@ fn note_in_place(job: &Job) -> Result<(PathBuf, String), String> {
     Ok((path, text))
 }
 
-/// The page of the clip, else what the address answers with now. `text` is the note.
-fn answer(job: &Job, text: &str, fetcher: Fetcher) -> Result<Answer, String> {
+/// The page of the clip, else what the address answers with now.
+fn answer(job: &Job, kind: LinkKind, fetcher: Fetcher) -> Result<Answer, String> {
     if let Some(html) = &job.html {
         return Ok(Answer::Page(html.clone()));
     }
@@ -506,6 +544,10 @@ fn answer(job: &Job, text: &str, fetcher: Fetcher) -> Result<Answer, String> {
                 fetch::MAX_FILE_BYTES / (1024 * 1024)
             ));
         }
+        if extension == "pdf" && kind == LinkKind::Page {
+            // It would replace the print, and the next print would then replace the file.
+            return Err(WAS_PAGE.into());
+        }
         return Ok(Answer::File {
             bytes: page.bytes,
             suffix: match extension {
@@ -514,7 +556,7 @@ fn answer(job: &Job, text: &str, fetcher: Fetcher) -> Result<Answer, String> {
             },
         });
     }
-    if is_file_link(text) {
+    if kind == LinkKind::File {
         return Err(WAS_FILE.into());
     }
     let html = fetch::decode(&page.bytes, page.content_type.as_deref());
@@ -537,16 +579,38 @@ fn archive_list(text: &str) -> Result<Vec<String>, String> {
     }
 }
 
-/// Whether the note is the clip of a PDF or an image. A PDF is told from the print of a page by
-/// the empty `## Archive` that only the clip of a file writes.
-fn is_file_link(text: &str) -> bool {
-    let empty_heading =
-        text.lines().any(|l| l.trim_end() == "## Archive") && !has_reader_text(text);
-    archive_list(text)
-        .unwrap_or_default()
+/// What the copies in `archive` of a note say about its address.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LinkKind {
+    Page,
+    /// A PDF or an image.
+    File,
+    /// The note lists no copy.
+    Unknown,
+}
+
+/// The kind of link the note `text` holds, from the copies it lists and never from its body, which
+/// the user edits. A clipped file is the only copy of its note, so an HTML copy or a screenshot
+/// means a page. A PDF alone counts as the file unless `is_print` knows it: a render must not
+/// replace it.
+fn link_kind(text: &str, is_print: impl Fn(&str) -> bool) -> LinkKind {
+    let files = archive_list(text).unwrap_or_default();
+    let suffixes: Vec<String> = files.iter().filter_map(|f| suffix_of(f)).collect();
+    if suffixes.iter().any(|s| s.starts_with("file.")) {
+        LinkKind::File
+    } else if suffixes.iter().any(|s| s == "html" || s == "png") {
+        LinkKind::Page
+    } else if !suffixes.iter().any(|s| s == "pdf") {
+        LinkKind::Unknown
+    } else if files
         .iter()
-        .filter_map(|entry| suffix_of(entry))
-        .any(|suffix| suffix.starts_with("file.") || (suffix == "pdf" && empty_heading))
+        .filter(|f| suffix_of(f).as_deref() == Some("pdf"))
+        .all(|f| is_print(f))
+    {
+        LinkKind::Page
+    } else {
+        LinkKind::File
+    }
 }
 
 /// The name (in `.archive/`) of the copy `<name>.<suffix>` that the note lists; it may carry an
@@ -1331,6 +1395,68 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&note).unwrap(), before);
         assert_eq!(f.state(OLD_NOTE)["html"], unavailable(WAS_FILE));
         assert!(renderer.calls.borrow().is_empty());
+    }
+
+    #[test]
+    fn again_never_prints_over_a_clipped_pdf_whose_note_has_text() {
+        let f = fixture(r#"["html","screenshot","pdf"]"#);
+        let body = "## Notes\n\n## Archive\n\n## Thoughts\n\nMine.\n";
+        let note = old_note(&f, &["Old.pdf"], body);
+        let before = std::fs::read_to_string(&note).unwrap();
+        let renderer = FakeRenderer::new();
+        // Twice: the first attempt must not make the note look like a page.
+        for _ in 0..2 {
+            again(&f, &page, &renderer);
+            assert_eq!(copy(&f, "Old.pdf"), "old");
+            assert_eq!(copies(&f), ["Old.pdf"]);
+            assert_eq!(std::fs::read_to_string(&note).unwrap(), before);
+        }
+        assert!(renderer.calls.borrow().is_empty());
+        assert_eq!(f.state(OLD_NOTE)["html"], unavailable(WAS_FILE));
+    }
+
+    #[test]
+    fn again_of_a_page_with_a_print_and_a_cleared_archive_makes_everything() {
+        for other in ["Old.html", "Old.png"] {
+            let f = fixture(r#"["html","pdf"]"#);
+            let note = old_note(&f, &[other, "Old.pdf"], "## Notes\n\n## Archive\n");
+            let formats = again(&f, &page, &FakeRenderer::new());
+            assert_eq!(formats, ["html", "pdf", "reader"]);
+            assert_eq!(copy(&f, "Old.pdf"), "pdf");
+            assert!(copy(&f, "Old.html").contains("Hello there"));
+            let text = std::fs::read_to_string(&note).unwrap();
+            assert!(text.contains("## Archive\n\nHello there"), "{text}");
+            assert!(f.state(OLD_NOTE).values().all(|s| *s == FormatState::Done));
+        }
+    }
+
+    #[test]
+    fn again_knows_the_only_pdf_as_a_print_of_the_queue() {
+        let f = fixture(r#"["pdf"]"#);
+        let note = old_note(&f, &[], "## Notes\n\n## Archive\n\nText.\n");
+        let renderer = FakeRenderer::new();
+        again(&f, &page, &renderer);
+        let text = std::fs::read_to_string(&note).unwrap();
+        // The user clears the reader text; the note gets it again beside a new print.
+        std::fs::write(&note, text.replace("Text.\n", "")).unwrap();
+        assert_eq!(again(&f, &page, &renderer), ["pdf", "reader"]);
+        assert_eq!(renderer.calls.borrow().len(), 2);
+        let text = std::fs::read_to_string(&note).unwrap();
+        assert!(text.contains("## Archive\n\nHello there"), "{text}");
+        // Another PDF under the same name is not the print.
+        std::fs::write(f.root.join("Links/.archive/Old.pdf"), "by hand").unwrap();
+        again(&f, &page, &renderer);
+        assert_eq!(copy(&f, "Old.pdf"), "by hand");
+        assert_eq!(renderer.calls.borrow().len(), 2);
+    }
+
+    #[test]
+    fn again_of_a_page_whose_address_is_a_pdf_now_keeps_the_print() {
+        let f = fixture(r#"["html","pdf"]"#);
+        old_note(&f, &["Old.html", "Old.pdf"], "## Archive\n\nText.\n");
+        again(&f, &pdf, &FakeRenderer::new());
+        assert_eq!(copy(&f, "Old.html"), "old");
+        assert_eq!(copy(&f, "Old.pdf"), "old");
     }
 
     #[test]
