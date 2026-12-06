@@ -137,7 +137,7 @@ export class PluginMarkdown {
         },
       };
       outputs.push(output);
-      await this.guard(entry, el, () =>
+      await this.guard(output, el, () =>
         (entry.run as MarkdownCodeBlockProcessor)(code.textContent ?? "", el, context(output)),
       );
     }
@@ -149,7 +149,7 @@ export class PluginMarkdown {
       const output: Output = { entry, children: [], released: false, restore: () => {} };
       outputs.push(output);
       // One failing processor shows its error at the end of the note; the rest still run.
-      await this.guard(entry, root, () =>
+      await this.guard(output, root, () =>
         (entry.run as MarkdownPostProcessor)(root, context(output)),
       );
     }
@@ -175,30 +175,32 @@ export class PluginMarkdown {
     this.versionSignal.update((v) => v + 1);
     return () => {
       this.entries = this.entries.filter((e) => e !== entry);
-      for (const [root, outputs] of this.outputs) {
+      for (const outputs of this.outputs.values()) {
         const gone = outputs.filter((o) => o.entry === entry);
+        // In place, and kept in the map when empty: a running `process` still adds to this array.
+        const kept = outputs.filter((o) => o.entry !== entry);
+        outputs.splice(0, outputs.length, ...kept);
         for (const output of gone) {
           output.released = true;
           unload(output.children);
           output.restore();
         }
-        const kept = outputs.filter((o) => o.entry !== entry);
-        if (kept.length === 0) this.outputs.delete(root);
-        else this.outputs.set(root, kept);
       }
       this.versionSignal.update((v) => v + 1);
     };
   }
 
   /** A processor that throws or rejects leaves an error message in its place and breaks nothing else. */
-  private async guard(entry: Entry, el: HTMLElement, run: () => unknown): Promise<void> {
+  private async guard(output: Output, el: HTMLElement, run: () => unknown): Promise<void> {
     try {
       await run();
     } catch (err) {
+      // Too late: the plugin is disabled, or `el` already shows another render.
+      if (output.released) return;
       const box = document.createElement("div");
       box.className = "mermaid-error plugin-error";
       box.setAttribute("role", "alert");
-      box.textContent = `Plugin ${entry.plugin}: ${err instanceof Error ? err.message : String(err)}`;
+      box.textContent = `Plugin ${output.entry.plugin}: ${err instanceof Error ? err.message : String(err)}`;
       // A block shows only the error; a post-processor works on the whole note, so it comes last.
       if (el.classList.contains("plugin-block")) el.replaceChildren(box);
       else el.append(box);

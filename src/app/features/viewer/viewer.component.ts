@@ -183,6 +183,8 @@ export class ViewerComponent {
   constructor() {
     inject(DestroyRef).onDestroy(() => {
       this.bases.dispose();
+      // A render that is still pending does not run the processors any more.
+      ++this.renderToken;
       // The children of plugins (timers, listeners, charts) stop with the view.
       this.pluginMarkdown.clear(this.content().nativeElement);
     });

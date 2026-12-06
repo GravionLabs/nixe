@@ -154,6 +154,39 @@ describe("PluginMarkdown", () => {
     expect(child.unload).toHaveBeenCalledOnce();
   });
 
+  it.each(["clear", "undo"] as const)(
+    "unloads the child of a later processor on %s when an earlier one was disabled while pending",
+    async (how) => {
+      let release: () => void = () => {};
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const child = { load: vi.fn(), unload: vi.fn() };
+      const undoPending = markdown.addPostProcessor("a", () => gate);
+      const undoLater = markdown.addPostProcessor("b", (_el, ctx) => ctx.addChild(child));
+      const root = render();
+      const done = markdown.process(root, source);
+      undoPending();
+      release();
+      await done;
+      expect(child.load).toHaveBeenCalledOnce();
+      expect(child.unload).not.toHaveBeenCalled();
+      if (how === "clear") markdown.clear(root);
+      else undoLater();
+      expect(child.unload).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("shows no error of a processor that fails after its output was cleared", async () => {
+    let fail: (err: Error) => void = () => {};
+    const gate = new Promise<void>((_resolve, reject) => (fail = reject));
+    markdown.addPostProcessor("p", () => gate);
+    const root = render();
+    const done = markdown.process(root, source);
+    markdown.clear(root);
+    fail(new Error("late"));
+    await done;
+    expect(root.querySelector(".plugin-error")).toBeNull();
+  });
+
   it("clear unloads the children and puts the block back", async () => {
     const child = { load: vi.fn(), unload: vi.fn() };
     markdown.addCodeBlockProcessor("p", "chart", (_s, _el, ctx) => ctx.addChild(child));
