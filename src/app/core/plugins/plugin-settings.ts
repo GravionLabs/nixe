@@ -202,11 +202,18 @@ export function createSettingsApi(report: Report) {
   class TextComponent extends ValueComponent<string> implements Control {
     private placeholder: string | undefined;
 
-    /** The input; a plugin that builds its own row reads it, which is dropped. */
-    readonly inputEl = domSink();
+    /** The input; a plugin that builds its own row reads its `value`, which is the text, a string. */
+    // oxlint-disable-next-line typescript/no-explicit-any -- a domSink, any DOM member
+    readonly inputEl: any;
 
     constructor(_containerEl?: object) {
       super("");
+      const read = (): string => this.value;
+      this.inputEl = domSink({
+        get value(): string {
+          return read();
+        },
+      });
     }
 
     setPlaceholder(placeholder: string): this {

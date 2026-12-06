@@ -273,6 +273,8 @@ describe("plugin data, settings tab and notices", () => {
           const name = new o.TextComponent(colors.controlEl);
           name.setPlaceholder("Color name");
           name.inputEl.addClass("c");
+          // Highlightr's save button reads the text and guards on it.
+          globalThis.__text = [typeof name.inputEl.value, name.inputEl.value.replace(" ", "-")];
           colors.setName("Colors").setClass("k").addButton((b) => b.setClass("picker")).then(() => {
             document.querySelector(".picker").parentNode.removeChild(null);
           });
@@ -294,10 +296,12 @@ describe("plugin data, settings tab and notices", () => {
     await vi.waitFor(() => expect(stored.has("highlightr")).toBe(true));
     expect(JSON.parse(stored.get("highlightr")!)).toEqual({ method: "b" });
     expect(host.unmapped("highlightr").join()).toContain("PluginSettingTab.display");
+    // An empty text input reads as the string "", so the plugin's `if (color && value)` fails.
+    expect((globalThis as { __text?: unknown }).__text).toEqual(["string", ""]);
   });
 
   describe("Notice", () => {
-    it("shows a Notice of onunload and one after the plugin is disabled", async () => {
+    it("shows no Notice of onunload and none after the plugin is disabled", async () => {
       await host.enable(
         DEMO,
         `const o = require("obsidian"); module.exports = class extends o.Plugin {
