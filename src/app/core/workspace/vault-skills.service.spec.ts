@@ -11,7 +11,11 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ ask }));
 
 import { CommandRegistry } from "../commands/command-registry";
 import { backend } from "../file/backend";
-import { SKILLS_UPDATE_PRESET, VAULT_SETUP_PRESET } from "../terminal/terminal-presets";
+import {
+  SKILLS_UPDATE_PRESET,
+  VAULT_SETUP_INSTALL_PRESET,
+  VAULT_SETUP_PRESET,
+} from "../terminal/terminal-presets";
 import { TerminalService } from "../terminal/terminal.service";
 import { VaultSkillsService } from "./vault-skills.service";
 import { WorkspaceService } from "./workspace.service";
@@ -23,8 +27,12 @@ describe("VaultSkillsService", () => {
 
   beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
-  async function create(hasLock: boolean) {
+  async function create(
+    hasLock: boolean,
+    lock = '{"skills":{"vault-setup":{"source":"GravionLabs/nixe"}}}',
+  ) {
     vi.spyOn(backend, "isFile").mockResolvedValue(hasLock);
+    vi.spyOn(backend, "readTextFile").mockResolvedValue(lock);
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
@@ -101,5 +109,33 @@ describe("VaultSkillsService", () => {
     onExit();
     await vi.waitFor(() => expect(ask).toHaveBeenCalled());
     expect(openPreset).toHaveBeenCalledTimes(1);
+  });
+
+  const OLD = '{"skills":{"vault-setup":{"source":"GravionLabs/skills"},"x":{"source":"a/b"}}}';
+
+  it("a lock of the new source runs the update as today", async () => {
+    const { service } = await create(true);
+    expect(service.moved()).toBe(false);
+  });
+
+  it("a lock of the old source installs vault-setup from nixe and names the move", async () => {
+    const { service } = await create(true, OLD);
+    expect(service.moved()).toBe(true);
+    await service.update();
+    expect(openPreset).toHaveBeenCalledWith(VAULT_SETUP_INSTALL_PRESET, expect.any(Function));
+    expect(VAULT_SETUP_INSTALL_PRESET.id).toBe("vault-setup-install");
+    const onExit = openPreset.mock.calls[0][1] as () => void;
+    ask.mockResolvedValue(true);
+    onExit();
+    await vi.waitFor(() => expect(openPreset).toHaveBeenCalledWith(VAULT_SETUP_PRESET));
+    expect(ask.mock.calls[0][0]).toContain("moved");
+    expect(ask.mock.calls[0][0]).toContain("/vault-setup update");
+  });
+
+  it("ignores an old source of a non-vault skill and an unreadable lock", async () => {
+    const other = await create(true, '{"skills":{"pdf":{"source":"GravionLabs/skills"}}}');
+    expect(other.service.moved()).toBe(false);
+    const bad = await create(true, "not json");
+    expect(bad.service.moved()).toBe(false);
   });
 });

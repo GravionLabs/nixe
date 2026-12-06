@@ -687,7 +687,7 @@ export function builtinSettings(
             kind: "action",
             id: "vault-skills-update",
             label: $localize`:@@settings.vault.skills.label:Skills`,
-            description: $localize`:@@settings.vault.skills.description:Updates the skills of the vault from GravionLabs/skills with \`npx skills update -y\` in a terminal tab. The changed files are ordinary changes in the Git view; nothing is committed. Needs the terminal and Node.js.`,
+            description: $localize`:@@settings.vault.skills.description:Updates the skills of the vault with \`npx skills update -y\` in a terminal tab. A vault of the old source first installs \`vault-setup\` from GravionLabs/nixe. The changed files are ordinary changes in the Git view; nothing is committed. Needs the terminal and Node.js.`,
             keywords: ["nixe", "skills", "update", "npx", "vault-setup"],
             buttonLabel: $localize`:@@settings.vault.skills.button:Update vault skills`,
             severity: "secondary",

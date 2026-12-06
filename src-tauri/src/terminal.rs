@@ -127,6 +127,13 @@ pub const PRESETS: &[Preset] = &[
         args: &["skills", "update", "-y"],
         install_hint: "npx is not installed. Install Node.js from https://nodejs.org (it includes npx) and make sure `npx` is on your PATH.",
     },
+    // For a vault whose lock names GravionLabs/skills: installs the `vault-setup` that knows the move (#1070).
+    Preset {
+        id: "vault-setup-install",
+        program: "npx",
+        args: &["skills", "add", "GravionLabs/nixe", "--skill", "vault-setup", "-y"],
+        install_hint: "npx is not installed. Install Node.js from https://nodejs.org (it includes npx) and make sure `npx` is on your PATH.",
+    },
     Preset {
         id: "claude-vault-setup",
         program: "claude",
@@ -556,6 +563,27 @@ mod tests {
         assert_eq!(PathBuf::from(&shell.program), dir.join("npx"));
         assert_eq!(shell.args, ["skills", "update", "-y"]);
         let err = preset_shell(PRESETS, "skills-update", None).unwrap_err();
+        assert!(err.contains("Node.js"), "{err}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn vault_setup_install_adds_the_skill_from_nixe() {
+        let dir = temp_bin("npx-add", "npx", 0o755);
+        let path = std::env::join_paths([&*dir]).unwrap();
+        let shell = preset_shell(PRESETS, "vault-setup-install", Some(&path)).unwrap();
+        assert_eq!(
+            shell.args,
+            [
+                "skills",
+                "add",
+                "GravionLabs/nixe",
+                "--skill",
+                "vault-setup",
+                "-y"
+            ]
+        );
+        let err = preset_shell(PRESETS, "vault-setup-install", None).unwrap_err();
         assert!(err.contains("Node.js"), "{err}");
     }
 
