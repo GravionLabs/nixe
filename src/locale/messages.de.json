@@ -440,6 +440,7 @@
     "plugins.enable.header": "Plugin aktivieren",
     "plugins.enable.message": "„{$name}“ ({$id}) aktivieren? Ein Plugin läuft mit dem vollen Zugriff von Nixe: Es kann deine Dateien lesen, ändern und löschen und das Netzwerk nutzen. Aktiviere es nur, wenn du seinem Autor vertraust.",
     "plugins.enable.accept": "Aktivieren",
+    "plugins.view.close": "Ansicht schließen",
     "settings.scripts.page": "Agent-Skripte",
     "settings.scripts.triggers.label": "Ordner-Trigger",
     "settings.scripts.triggers.description": "Vertrauenswürdige Skripte mit einem `watch`-Trigger laufen, wenn Dateien in ihrem Ordner eintreffen. Aus: Kein Skript läuft ohne dein Zutun.",

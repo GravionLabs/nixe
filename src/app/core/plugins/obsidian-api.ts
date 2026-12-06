@@ -1,6 +1,7 @@
 import { parse as parseYamlText } from "yaml";
 import type { HxSettingItem } from "@gravionlabs/helix-desktop";
 
+import type { DailyConfig } from "../daily/daily-core";
 import type { ObsidianEditor } from "./editor-facade";
 import type {
   MarkdownChild,
@@ -8,6 +9,10 @@ import type {
   MarkdownPostProcessor,
 } from "./plugin-markdown";
 import { type PluginSettingTabLike, createSettingsApi } from "./plugin-settings";
+import type { PluginLeaf, PluginView, PluginViewCreator } from "./plugin-views";
+import type { PluginEventRef } from "./plugin-events";
+import type { ObsidianWorkspaceNotes } from "./plugin-workspace";
+import { TAbstractFile, TFile, TFolder } from "./vault-files";
 
 /** A toast the plugin can change or close. */
 export interface NoticeHandle {
@@ -50,8 +55,15 @@ export interface ObsidianBridge {
   addCommand(command: ObsidianCommand): void;
   /** `undo` runs when the plugin is disabled. */
   onDisable(undo: () => unknown): void;
-  /** The path of the open note; null when no note is open. */
-  activeNote(): string | null;
+  /** The open note: a `TFile` when it is in the vault; null when no note is open. */
+  activeNote(): { path: string } | null;
+  /** What `app.vault` and `app.metadataCache` map. */
+  readonly vault: object;
+  readonly metadataCache: object;
+  /** Where the daily notes are, as the core plugin `daily-notes` of Obsidian tells it. */
+  readonly daily: DailyConfig;
+  /** The notes part of `app.workspace`. */
+  readonly workspace: ObsidianWorkspaceNotes;
   /** The editor of the open note; null when none is active. */
   editor(): ObsidianEditor | null;
   /** The saved data of the plugin (`data.json`); null when there is none. */
@@ -65,6 +77,14 @@ export interface ObsidianBridge {
   addPostProcessor(run: MarkdownPostProcessor, order?: number): void;
   /** Registers a processor of the code blocks of `language`; the plugin's disable undoes it. */
   addCodeBlockProcessor(language: string, run: MarkdownCodeBlockProcessor, order?: number): void;
+  /** Registers a type of view until the plugin is disabled. */
+  registerView(type: string, creator: PluginViewCreator): void;
+  /** A new, empty leaf of the sidebar. */
+  createLeaf(): PluginLeaf;
+  leavesOfType(type: string): PluginLeaf[];
+  detachLeavesOfType(type: string): void;
+  /** Shows the view of the leaf in the sidebar. */
+  revealLeaf(leaf: PluginLeaf): void;
   /** A plugin touched `api` (`app.fileManager.processFrontMatter`), which Nixe does not map. */
   unmapped(api: string): void;
 }
@@ -224,6 +244,10 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
       return handler;
     }
 
+    registerView(type: string, creator: PluginViewCreator): void {
+      bridge.registerView(type, creator);
+    }
+
     /** Clears the interval on disable. */
     registerInterval(id: number): number {
       bridge.onDisable(() => clearInterval(id));
@@ -253,9 +277,61 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
     }
   }
 
+  /** The base class of the views of a plugin. */
+  class ItemView implements PluginView {
+    readonly app: object = app;
+    readonly containerEl = document.createElement("div");
+    readonly contentEl = document.createElement("div");
+
+    constructor(readonly leaf: PluginLeaf) {
+      // As in Obsidian: plugins take the content as `containerEl.children[1]`, after the header.
+      this.containerEl.append(document.createElement("div"), this.contentEl);
+    }
+
+    /** As `Plugin.registerEvent`: the handler is detached when the plugin is disabled. */
+    registerEvent(ref: ObsidianEventRef | undefined): void {
+      bridge.onDisable(() => ref?.e?.offref?.(ref));
+    }
+
+    registerDomEvent(
+      target: EventTarget,
+      type: string,
+      handler: EventListener,
+      options?: boolean | AddEventListenerOptions,
+    ): void {
+      target.addEventListener(type, handler, options);
+      bridge.onDisable(() => target.removeEventListener(type, handler, options));
+    }
+
+    registerInterval(id: number): number {
+      bridge.onDisable(() => clearInterval(id));
+      return id;
+    }
+
+    register(undo: () => unknown): void {
+      bridge.onDisable(undo);
+    }
+
+    getViewType(): string {
+      return "";
+    }
+
+    getDisplayText(): string {
+      return "";
+    }
+
+    onOpen(): unknown {
+      return undefined;
+    }
+
+    onClose(): unknown {
+      return undefined;
+    }
+  }
+
   const activeView = (): MarkdownView | null => {
-    const path = bridge.activeNote();
-    return path === null ? null : new MarkdownView({ path });
+    const file = bridge.activeNote();
+    return file === null ? null : new MarkdownView(file);
   };
 
   const workspace = {
@@ -266,11 +342,40 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
     getActiveViewOfType(type: unknown): MarkdownView | null {
       return type === MarkdownView ? activeView() : null;
     },
+    // Both sides are the sidebar: the right panel belongs to the open note.
+    getLeftLeaf: (): PluginLeaf => bridge.createLeaf(),
+    getRightLeaf: (): PluginLeaf => bridge.createLeaf(),
+    getActiveFile: () => bridge.workspace.getActiveFile(),
+    openLinkText: (linktext: string, sourcePath: string, newLeaf?: unknown) =>
+      bridge.workspace.openLinkText(linktext, sourcePath, newLeaf),
+    getLeaf: (newLeaf?: unknown) => bridge.workspace.getLeaf(newLeaf),
+    getUnpinnedLeaf: () => bridge.workspace.getUnpinnedLeaf(),
+    splitActiveLeaf: (direction?: unknown) => bridge.workspace.splitActiveLeaf(direction),
+    on: (name: string, callback: (...args: never[]) => unknown, ctx?: unknown) =>
+      bridge.workspace.on(name, callback, ctx),
+    offref: (ref: PluginEventRef) => bridge.workspace.offref(ref),
+    getLeavesOfType: (type: string): unknown[] =>
+      bridge.workspace.getLeavesOfType(type) ?? bridge.leavesOfType(type),
+    detachLeavesOfType: (type: string): void => bridge.detachLeavesOfType(type),
+    revealLeaf: async (leaf: PluginLeaf): Promise<void> => bridge.revealLeaf(leaf),
+  };
+
+  const dailyNotes = { enabled: true, instance: { options: bridge.daily } };
+  const internalPlugins = {
+    plugins: { "daily-notes": dailyNotes },
+    getPluginById: (id: string) => (id === "daily-notes" ? dailyNotes : null),
   };
 
   const report = bridge.unmapped.bind(bridge);
-  const app = withStubs(
-    { workspace: withStubs(workspace, "app.workspace", report) },
+  const app: object = withStubs(
+    {
+      workspace: withStubs(workspace, "app.workspace", report),
+      vault: withStubs(bridge.vault, "app.vault", report),
+      metadataCache: withStubs(bridge.metadataCache, "app.metadataCache", report),
+      internalPlugins: withStubs(internalPlugins, "app.internalPlugins", report),
+      // A stub would be true.
+      isMobile: false,
+    },
     "app",
     report,
   );
@@ -299,10 +404,16 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
         MarkdownView: { value: MarkdownView, enumerable: true },
         MarkdownRenderChild: { value: MarkdownRenderChild, enumerable: true },
         parseYaml: { value: parseYamlText, enumerable: true },
+        ItemView: { value: ItemView, enumerable: true },
         Notice: { value: Notice, enumerable: true },
         PluginSettingTab: { value: settings.PluginSettingTab, enumerable: true },
         Setting: { value: settings.Setting, enumerable: true },
         TextComponent: { value: settings.TextComponent, enumerable: true },
+        TAbstractFile: { value: TAbstractFile, enumerable: true },
+        TFile: { value: TFile, enumerable: true },
+        TFolder: { value: TFolder, enumerable: true },
+        Vault: { value: Vault, enumerable: true },
+        normalizePath: { value: normalizePath, enumerable: true },
       }),
       "obsidian",
       report,
@@ -317,19 +428,35 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
 /** Exports of `obsidian` that are stubs: classes plugins extend and functions they call at load. */
 const STUBBED_EXPORTS = [
   "Component",
-  "ItemView",
   "Modal",
   "SuggestModal",
   "FuzzySuggestModal",
-  "TFile",
-  "TFolder",
   "addIcon",
   "setIcon",
   "debounce",
-  "normalizePath",
   "requestUrl",
   "sanitizeHTMLToDom",
 ];
+
+/** Only the static part: the vault itself is `app.vault`. */
+const Vault = {
+  /** Calls `callback` with the folder and everything below it. */
+  recurseChildren(root: TFolder, callback: (file: TAbstractFile) => unknown): void {
+    callback(root);
+    for (const child of root.children)
+      if (child instanceof TFolder) Vault.recurseChildren(child, callback);
+      else callback(child);
+  },
+};
+
+/** The path as the vault has it: single `/`, none at the ends; `/` for the vault itself. */
+function normalizePath(path: string): string {
+  const clean = path
+    .replace(/[\u00a0\u202f]/g, " ")
+    .replace(/[\\/]+/g, "/")
+    .replace(/^\/|\/$/g, "");
+  return clean === "" ? "/" : clean.normalize("NFC");
+}
 
 /** `target`, whose missing members report their path and are stubs themselves. */
 function withStubs<T extends object>(target: T, path: string, report: (api: string) => void): T {

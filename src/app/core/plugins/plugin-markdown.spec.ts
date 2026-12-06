@@ -11,6 +11,9 @@ import { createObsidianApi } from "./obsidian-api";
 const TEXT = "# T\n\n```chart\ntype: bar\n```\n\nafter\n\n```js\nx\n```\n";
 const source = { sourcePath: "Note.md", text: TEXT };
 
+/** The parts of the bridge `createObsidianApi` reads at once. */
+const stubBridge = () => ({ vault: {}, metadataCache: {}, unmapped: vi.fn() });
+
 function render(): HTMLElement {
   const root = document.createElement("div");
   root.innerHTML = createMarkdownRenderer({ math: false }).render(TEXT);
@@ -279,9 +282,9 @@ describe("PluginMarkdown", () => {
 describe("the API of a plugin", () => {
   it("registers through the Plugin class and runs MarkdownRenderChild", () => {
     const bridge = {
+      ...stubBridge(),
       addPostProcessor: vi.fn(),
       addCodeBlockProcessor: vi.fn(),
-      unmapped: vi.fn(),
     };
     const api = createObsidianApi(bridge as never);
     const plugin = new api.Plugin(api.app, { id: "p", name: "P", version: "1" }) as unknown as {
@@ -312,7 +315,7 @@ describe("the API of a plugin", () => {
 
 describe("the helpers of a chart plugin", () => {
   it("maps parseYaml and the element helpers Obsidian Charts calls", () => {
-    const api = createObsidianApi({ unmapped: vi.fn() } as never);
+    const api = createObsidianApi(stubBridge() as never);
     const module = api.module as unknown as { parseYaml(text: string): { type: string } };
     expect(module.parseYaml("type: bar\nid: x").type).toBe("bar");
     const el = document.createElement("div") as HTMLElement & {
@@ -327,7 +330,7 @@ describe("the helpers of a chart plugin", () => {
 
 describe("the module of a bundled plugin", () => {
   it("lists what plugins import as own properties, as esbuild's import helper copies them", () => {
-    const api = createObsidianApi({ unmapped: vi.fn() } as never);
+    const api = createObsidianApi(stubBridge() as never);
     const names = Object.getOwnPropertyNames(api.module);
     for (const name of ["PluginSettingTab", "Modal", "addIcon", "Plugin", "parseYaml"]) {
       expect(names).toContain(name);
@@ -343,7 +346,7 @@ describe("the module of a bundled plugin", () => {
   });
 
   it("runs the callback of onLayoutReady at once", () => {
-    const api = createObsidianApi({ unmapped: vi.fn() } as never);
+    const api = createObsidianApi(stubBridge() as never);
     const run = vi.fn();
     (api.app as { workspace: { onLayoutReady(f: () => void): void } }).workspace.onLayoutReady(run);
     expect(run).toHaveBeenCalledOnce();

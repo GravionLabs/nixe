@@ -275,6 +275,11 @@ export function createNixeDemo(): NixeDemo {
       const demo = Object.entries(DEMO_EXAMPLES).find(([rel]) => path.endsWith(`/${rel}`));
       return demo ? demo[1] : vault.read(path);
     },
+    read_vault_file: (a) => {
+      const path = str(a, "path");
+      if (!path.startsWith(`${vault.root}/`)) throw `outside the vault: ${path}`;
+      return vault.read(path);
+    },
     // No book is stored in the demo vault; the answer keeps the refusals of the Rust command
     // (extension, root) and returns the bytes of the sample book for any other path.
     // The demo has no network: a link to a book on the web "downloads" the sample book.
@@ -335,6 +340,8 @@ export function createNixeDemo(): NixeDemo {
         (a?.["sort"] as BaseSort | null | undefined) ?? null,
       ),
     link_reader_notes: () => vault.linkReaderNotes(),
+    // The demo makes no archive copies.
+    link_archive_states: () => ({}),
     link_colors: () => Object.fromEntries(linkColors),
     set_link_color: (a) => {
       const [collection, color] = [str(a, "collection"), strOrNull(a, "color")];

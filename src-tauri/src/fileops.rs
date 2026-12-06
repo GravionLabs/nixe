@@ -209,6 +209,18 @@ pub(crate) fn confined_or_root(root: &Path, path: &Path) -> Result<PathBuf, Stri
     }
 }
 
+/// The text of the regular file `path` (invalid UTF-8 replaced).
+pub fn read_file(root: &Path, path: &Path) -> Result<String, String> {
+    let target = confined(root, path)?;
+    let fail = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
+    // A pipe or a device would block the read.
+    if !fs::metadata(&target).map_err(|e| fail(&e))?.is_file() {
+        return Err(fail(&"not a regular file"));
+    }
+    let bytes = fs::read(&target).map_err(|e| fail(&e))?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
 /// Creates the empty file `path`; its folder must exist. Never overwrites.
 pub fn create_file(root: &Path, path: &Path) -> Result<(), String> {
     let name = plain_name(path)?;
@@ -418,6 +430,38 @@ mod tests {
         assert!(create_dir(&root, &root.join("..").join("d")).is_err());
         assert!(create_dir(&root, &root).is_err());
         assert!(!other.join("x.md").exists() && !other.join("d").exists());
+    }
+
+    #[test]
+    fn read_file_stays_inside_the_vault() {
+        let dir = tmp("read");
+        let root = dir.join("vault");
+        fs::create_dir_all(root.join("sub")).unwrap();
+        fs::write(root.join("sub/a.md"), "in").unwrap();
+        fs::write(dir.join("secret.md"), "out").unwrap();
+
+        assert_eq!(read_file(&root, &root.join("sub/a.md")).unwrap(), "in");
+        for path in [dir.join("secret.md"), root.join("../secret.md")] {
+            assert!(read_file(&root, &path).unwrap_err().contains("outside"));
+        }
+        assert!(read_file(&root, &root.join("sub")).is_err());
+        assert!(read_file(&root, &root.join("missing.md")).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_file_follows_no_link_out_of_the_vault() {
+        let dir = tmp("read-link");
+        let root = dir.join("vault");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(dir.join("secret.md"), "out").unwrap();
+        std::os::unix::fs::symlink(dir.join("secret.md"), root.join("file.md")).unwrap();
+        std::os::unix::fs::symlink(dir.as_os_str(), root.join("up")).unwrap();
+        for path in ["file.md", "up/secret.md"] {
+            assert!(read_file(&root, &root.join(path))
+                .unwrap_err()
+                .contains("outside"));
+        }
     }
 
     #[test]

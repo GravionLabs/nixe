@@ -26,6 +26,7 @@ macro_rules! command_handler {
             commands::reader::read_data_uri,
             commands::reader::read_bundled_data_uri,
             commands::files::read_text_file,
+            commands::files::read_vault_file,
             commands::reader::read_epub,
             commands::reader::read_pdf,
             commands::reader::download_epub,
@@ -120,6 +121,8 @@ macro_rules! command_handler {
             index::commands::base_query,
             index::commands::link_reader_notes,
             links::cards::open_link_archive,
+            #[cfg(desktop)]
+            links::queue::link_archive_states,
             #[cfg(desktop)]
             links::manage::link_target,
             #[cfg(desktop)]

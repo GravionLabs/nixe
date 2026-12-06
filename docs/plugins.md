@@ -60,19 +60,27 @@ The plugin list shows it; the plugin can still be switched.
 | Obsidian | In Nixe |
 |---|---|
 | `Plugin` with `app`, `manifest`, `onload`, `onunload` | as in Obsidian |
-| `Plugin.register`, `registerEvent`, `registerDomEvent`, `registerInterval` | undone when the plugin is disabled. No event source of Nixe is mapped yet: `registerEvent` takes the stub's answer and does nothing |
+| `Plugin.register`, `registerEvent`, `registerDomEvent`, `registerInterval` | undone when the plugin is disabled. `registerEvent` takes what `on` of `app.vault` and `app.metadataCache` returns; the stub's answer of any other event source does nothing |
 | `Plugin.addCommand` with `callback` or `checkCallback` | a command `<plugin id>:<id>` in the `CommandRegistry`, titled `<plugin name>: <name>`, group Other. `checkCallback(true)` decides whether the palette shows it; a check that throws hides it |
 | `Plugin.addCommand` with `editorCallback` or `editorCheckCallback` | the same command, but only available while an editor holds the open note; the palette hides it otherwise. The callbacks get the `Editor` and the `MarkdownView` |
 | `Editor`: `getValue`, `setValue`, `getLine`, `lineCount`, `getCursor`, `setCursor`, `getSelection`, `replaceSelection`, `replaceRange`, `getRange`, `lastLine`, `transaction` | `EditorFacade` (`editor-facade.ts`) over the CodeMirror view; positions are 0-based `{ line, ch }` and moved into the note; the changes of one `transaction` all refer to the text before it. Everything one command changes (of any of the four callbacks, also through `MarkdownView.editor`) is applied as one transaction: one undo step. A call outside a command (a timer, or after an `await` of an async callback) is a step of its own |
 | `Plugin.registerMarkdownCodeBlockProcessor(language, handler, sortOrder)` | `PluginMarkdown` (`plugin-markdown.ts`): the preview replaces each ```` ```language ```` block by an element `el` that `handler(source, el, ctx)` fills. A handler of another plugin for the same language is not asked; the first by `sortOrder` wins |
-| `Plugin.registerMarkdownPostProcessor(processor, sortOrder)` | runs once for each rendered note in the preview, after embeds and diagrams, with the element of the whole note (not one section as in Obsidian) |
+| `Plugin.registerMarkdownPostProcessor(processor, sortOrder)` | runs once for each rendered note in the preview, after embeds and diagrams, with an element of the whole note (not one section as in Obsidian) |
 | `MarkdownPostProcessorContext` | `sourcePath` (for a code block of an embedded note the path of that note); `addChild(child)` loads a `MarkdownRenderChild` (or any object with `load` and `unload`) that unloads when the note renders again or the plugin is disabled; `getSectionInfo(el)` gives `{ text, lineStart, lineEnd }` of the top-level block that holds `el`, or `null` (also for an element inside an embedded note) |
 | `parseYaml(text)`, element helpers (`createEl`, `createDiv`, `createSpan`, `empty`, `setText`, `addClass`, `removeClass`, `toggleClass`, `hasClass`, `setAttr`) | `parseYaml` is the `yaml` parser; the helpers are added once to `HTMLElement.prototype`, never over an existing member (Obsidian Charts needs both) |
-| `MarkdownView`, `app.workspace.getActiveViewOfType(MarkdownView)` | a view with `file.path` while a Markdown note is open, else `null` |
+| `MarkdownView`, `app.workspace.getActiveViewOfType(MarkdownView)` | a view while a Markdown note is open, else `null`. Its `file` is the `TFile` of the note; of a note outside the vault it has only the absolute `path` |
 | `Plugin.loadData`, `saveData` | `.nixe/plugins/<id>/data.json` of the vault. `loadData` answers `null` without the file (and rejects when it is no JSON); `saveData` writes the JSON text, the saves of one plugin in order. The core refuses ids with a path, a link on the way and a file over 1 MiB (`plugins.rs`) |
 | `Plugin.addSettingTab` with a `PluginSettingTab`, `Setting` | a page with the name of the plugin in the settings group **Plugins**, until the plugin is disabled; every tab is a section of it |
 | `Setting.setName`, `setDesc`, `addText`, `addToggle`, `addDropdown`, `addSlider`, `addButton` | a row of the page: a text field, a switch, a select, a number field (`setLimits`) and a button (`setCta`, `setWarning`); `onChange` and `onClick` run as in Obsidian. The tab builds no DOM: `containerEl` only collects the settings, and its other members are stubs |
+| `Plugin.registerView` with an `ItemView` (`app`, `leaf`, `containerEl`, `contentEl`, `getViewType`, `getDisplayText`, `onOpen`, `onClose`) | a view of the sidebar, see [Views](#views). A type that is already registered is an error |
+| `app.workspace.getRightLeaf`, `getLeftLeaf`, `getLeavesOfType`, `detachLeavesOfType`, `revealLeaf`; `WorkspaceLeaf.view`, `setViewState`, `detach` | a leaf holds one view of the sidebar, whichever side the plugin asks for |
+| `app.workspace.getActiveFile`, `openLinkText(linktext, sourcePath, newLeaf?)`, `getLeaf(newLeaf?)` with `openFile`, `getLeavesOfType("markdown")`, `on`, `offref` | the notes of the tabs (`plugin-workspace.ts`). `getActiveFile` is the `TFile` of the note of the active tab; null for a view, a note outside the vault or no note. `openLinkText` resolves the link as the editor does: `[[Root name:Note]]` and links of a further root through the workspace, else the unique name of the vault (an ambiguous name opens nothing); a note opens in a tab and scrolls to a `#heading`, a PDF or an EPUB book in the reader (a `#highlight=<id>` passes on), a `[[#Heading]]` link scrolls the note `sourcePath` names, any other file and a link that leads nowhere open nothing. `getLeaf()` and `getUnpinnedLeaf()` are the active tab, `getLeaf(true)` and `splitActiveLeaf()` (or `"tab"`, `"split"`, `"window"`) a new tab; `leaf.view.file` is the note it shows. The events `file-open` (the `TFile`, or null) and `active-leaf-change` (the leaf) fire when the active note or tab changes, not at start (`file-open` waits for a note that was just created to reach the vault); the tabs are watched only while a plugin listens. Not mapped: splits, pinned leaves, layout persistence. `ItemView` has `registerEvent`, `registerDomEvent`, `registerInterval` and `register`. |
+| `window.app`, `window.moment` | while at least one plugin is enabled: the `app` of the plugin enabled last that still is, and Moment.js (only its English locale) |
+| `app.internalPlugins.getPluginById("daily-notes")`, `.plugins["daily-notes"]` with `instance.options` | the folder, format and template of the daily notes of Nixe, read when the plugin is enabled |
+| `Vault.recurseChildren`, `normalizePath`, `app.isMobile` | as in Obsidian; `isMobile` is always `false` |
 | `Notice(text, duration?)` with `setMessage`, `hide` | a toast of 5 s, `duration` ms, or until the user closes it with `0`; closed when the plugin is disabled |
+| `app.vault`: `getMarkdownFiles`, `getAbstractFileByPath`, `read`, `cachedRead`, `modify`, `create`, `delete`, `rename`, `on`, `offref`; `TAbstractFile`, `TFile`, `TFolder` | see [Vault and metadata](#vault-and-metadata) |
+| `app.metadataCache`: `getFileCache`, `getFirstLinkpathDest`, `on`, `offref` | see [Vault and metadata](#vault-and-metadata) |
 
 A processor that throws or rejects shows `Plugin <id>: <message>` in the place of its block (a post-processor: at the end of
 the note); the note and the other processors are not affected. Disabling a plugin removes its processors and
@@ -80,7 +88,9 @@ unloads its children; the preview renders the note again, so a block it replaced
 reading view runs processors: not the export, the link preview or the live-preview editor. A render that comes
 while an earlier one still waits for a processor replaces it (the earlier chain stops at its next step); a processor
 disabled meanwhile is skipped, and a child it adds afterwards unloads at once. The preview clears the output of
-a note before it renders it again and when it closes.
+a note before it renders it again and when it closes. While a processor is registered, each render has its own element
+(`div.note-render` below the article): what a post-processor does to it (classes, styles, listeners, output after an
+`await`) goes with that render.
 
 Any other member of the module or of `app` is a stub: it can be extended, called and read further, and it is
 added to `PluginHost.unmapped(id)`. `MarkdownView.editor` is the `Editor` while an editor shows the note, else `undefined`.
@@ -89,20 +99,72 @@ The settings tab is built by `plugin-settings.ts`: the tab runs `display()` once
 the items live on until the plugin is disabled. `Setting` controls beyond the list above, `Modal` and
 `FuzzySuggestModal` are not mapped.
 
+## Views
+
+`PluginViewRegistry` (`plugin-views.ts`) holds the registered types and the open views, at most one for each type.
+
+- `leaf.setViewState({ type })` creates the view and runs `onOpen`; its entry, titled `getDisplayText()`, joins the
+  activity bar. A second leaf of the same type joins the open view. `revealLeaf` shows the view in the sidebar
+  (`app-plugin-view` in `src/app/features/sidebar/`).
+- The view closes with its **Close view** button, `detach`, `detachLeavesOfType`, or when the plugin is disabled:
+  `onClose` runs once, the entry and the `containerEl` go, and the sidebar falls back to the files. Nothing waits for
+  a pending `onOpen` or `onClose`.
+- Choosing another view or collapsing the sidebar only hides the view; it stays open, as in Obsidian.
+- A view whose `onOpen` fails is closed and `setViewState` rejects. The plugin is marked failed, also after an
+  `onClose` that fails.
+
+The views use the sidebar, not the right panel, which belongs to the open note. The phone layout shows none. Not
+mapped: tabs and splits, and Obsidian's DOM helpers (`empty`, `createEl`, …) on
+its elements.
+
+## Vault and metadata
+
+`PluginVault` (`plugin-vault.ts`) keeps the files of the open vault as `TFile` and `TFolder` (`vault-files.ts`) and
+the metadata of every note (`plugin-metadata.ts`) while at least one plugin is enabled. It follows the changes the
+index reports (`IndexService.onChanges`) and starts over when another vault opens.
+
+- **Paths** are relative to the vault. An absolute path, `..` and anything hidden (a part that starts with `.`, so
+  also `.git/`, `.nixe/` and `.trash/`) is refused before the core is called. The core resolves links and refuses what leads out of
+  the vault (`read_vault_file`, `fileops.rs`, `write.rs`). This confines the API, not the plugin: it still runs
+  with the full access of the app.
+- `read` and `cachedRead` both read the disk.
+- `modify` of a note with an open editor changes the editor and saves it; any other note is written only while it
+  holds what was read just before. `modify` and `create` take notes (`.md`, `.markdown`, `.mdown`, `.mkd`, `.txt`)
+  and `.base` files.
+- `delete` moves to `.trash/`. `rename` also rewrites the links to the file, unlike in Obsidian; when notes change
+  by that, the user is asked, and `rename` rejects when they decline.
+- **Vault events** `create`, `modify`, `delete` and `rename` (with the old path) also come for changes made elsewhere.
+  `modify` comes when the watcher of the core reports the write, after about 300 ms.
+- `getFileCache` has `headings`, `links`, `embeds`, `tags` (of the text) with their positions and `frontmatter`. The
+  notes are read in the background when the first plugin is enabled: until then the answer is `null`, and
+  `changed` follows. `changed` (file, text, metadata) also follows every change of a note.
+- `getFirstLinkpathDest` takes the path from the vault root, then from the folder of the note, then the name
+  anywhere; of several files the one with the shortest path.
+
+`TFile.stat` and `TAbstractFile.vault` are not mapped.
+
 ## Number Headings
 
 1.16.0 loads unchanged and its four commands show in the palette while a note is open. They still change
-nothing: its numbering also needs the metadata cache (#915). `MarkdownView.editor` is mapped now. Not mapped (the first group found at run time, all of it checked by
+nothing: what its numbering needs beyond the metadata cache is not all mapped. Not mapped (the first group found at run time, all of it checked by
 reading `main.js`):
 
-- To load and show the commands: `Modal`, `app.metadataCache.getFileCache`, `app.workspace.getActiveFile`
-- To number headings: `CachedMetadata.headings`
-  (`heading`, `level`, `position.start.line`) and `frontmatter`; `parseFrontMatterEntry`;
-  `String.prototype.contains`, which Obsidian adds
+- To load and show the commands: `Modal`
+- To number headings: `parseFrontMatterEntry`; `String.prototype.contains`, which Obsidian adds
 - To save its settings in a note: `app.fileManager.processFrontMatter`
 - For its settings and dialog: `Setting.setTooltip` (reported, ignored); the DOM helpers `createEl`,
   `setText`, `onClickEvent` on `containerEl`; `app.workspace.activeLeaf`; `Modal` (`open`, `close`, `contentEl`,
   `titleEl`)
+
+## Calendar
+
+1.5.10 loads unchanged (`fixtures/plugins/calendar/`, `plugin-workspace.spec.ts`). Its view opens in the sidebar and a
+click on a day opens the daily note of that day, with Ctrl in a new tab. Not mapped:
+
+- `Modal`: Calendar asks in one before it creates a missing note, so a click on a day without a note does nothing
+  until **Confirm before creating new note** is off in its settings
+- `app.vault.createFolder`: a missing note is only created in a folder that exists
+- `FileView`, `app.workspace.activeLeaf`: the day of the open note is not highlighted; `Menu`: no context menu
 
 ## Open: the CSP
 

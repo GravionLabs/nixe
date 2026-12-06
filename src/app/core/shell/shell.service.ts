@@ -3,6 +3,7 @@ import type { HxActivityBarItem } from "@gravionlabs/helix-desktop";
 
 import { CommandRegistry, formatShortcut } from "../commands/command-registry";
 import { GitService } from "../git/git.service";
+import { PluginViewRegistry } from "../plugins/plugin-views";
 import { scriptsSupported } from "../scripts/scripts-platform";
 import { SettingsService } from "../settings/settings.service";
 import { TabsService } from "../tabs/tabs.service";
@@ -18,6 +19,7 @@ export class ShellService {
   private readonly git = inject(GitService);
   private readonly tabs = inject(TabsService);
   private readonly commands = inject(CommandRegistry);
+  private readonly pluginViews = inject(PluginViewRegistry);
 
   /** Views of the desktop only are left out on iOS. */
   private readonly desktop = scriptsSupported();
@@ -92,23 +94,39 @@ export class ShellService {
   }));
 
   /** The view of the sidebar: the stored one, or the files when it is not available. */
-  readonly activeView = computed(() => resolveView(this.settings.activeView(), this.context()));
+  readonly activeView = computed(() => {
+    const id = this.settings.activeView();
+    return this.pluginViews.panel(id) ? id : resolveView(id, this.context());
+  });
   readonly collapsed = computed(() => !this.settings.sidebarVisible());
   /** The view the sidebar shows now; null while it is collapsed or no folder is open. */
   readonly shownView = computed(() =>
     this.collapsed() || this.workspace.root() === null ? null : this.activeView(),
   );
 
-  /** The items of the activity bar. */
-  readonly items = computed<HxActivityBarItem[]>(() =>
-    availableViews(this.context()).map((view) => ({
+  /** The view of a plugin the sidebar shows now; null while it shows another one or none. */
+  readonly shownPluginView = computed(() => {
+    const id = this.shownView();
+    return id === null ? null : (this.pluginViews.panel(id) ?? null);
+  });
+
+  /** The items of the activity bar; the open views of plugins follow the ones of Nixe. */
+  readonly items = computed<HxActivityBarItem[]>(() => [
+    ...availableViews(this.context()).map((view) => ({
       id: view.id,
       label: this.tooltip(view),
       icon: view.icon,
       position: view.position,
       kind: view.kind,
     })),
-  );
+    ...this.pluginViews.panels().map(({ id, label }) => ({
+      id,
+      label,
+      icon: "plugin",
+      position: "top" as const,
+      kind: "view" as const,
+    })),
+  ]);
 
   /** The name of an item with its shortcut, e.g. `Search (Ctrl+Shift+F)`; the bar shows it as tooltip. */
   private tooltip(view: NixeView): string {
@@ -122,10 +140,9 @@ export class ShellService {
 
   /** A click on the activity bar: the active view collapses the sidebar, another view switches to it. */
   select(id: string): void {
-    const view = findView(id);
-    if (!view) return;
-    if (!isSidebarView(id)) {
-      if (view.command) this.commands.execute(view.command);
+    if (!this.fillsSidebar(id)) {
+      const command = findView(id)?.command;
+      if (command) this.commands.execute(command);
       return;
     }
     if (id === this.activeView() && !this.collapsed()) this.settings.sidebarVisible.set(false);
@@ -134,9 +151,13 @@ export class ShellService {
 
   /** Makes a view of the sidebar the active one and opens the sidebar. */
   show(id: string): void {
-    if (!isSidebarView(id)) return;
+    if (!this.fillsSidebar(id)) return;
     this.settings.activeView.set(id);
     this.settings.sidebarVisible.set(true);
+  }
+
+  private fillsSidebar(id: string): boolean {
+    return isSidebarView(id) || this.pluginViews.panel(id) !== undefined;
   }
 
   toggleSidebar(): void {

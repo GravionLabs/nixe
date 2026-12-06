@@ -259,6 +259,13 @@
           <td>{{ link.tags.join(", ") }}</td>
           <td>{{ link.saved }}</td>
           <td>
+            <div class="archive-cell">
+              <ng-container
+                *ngTemplateOutlet="badgeList; context: { $implicit: link, formats: badges(link) }"
+              />
+            </div>
+          </td>
+          <td>
             <span class="status">{{ link.status }}</span>
             <button
               hx-button
@@ -339,20 +346,7 @@
       </span>
       @if (badges(link); as formats) {
         <div class="badges">
-          @for (badge of formats; track badge.format) {
-            <button
-              hx-button
-              severity="secondary"
-              size="small"
-              type="button"
-              class="badge"
-              [attr.data-format]="badge.format"
-              [attr.aria-label]="'Open ' + badge.label + ' of ' + link.title"
-              (click)="openFormat(link, badge, $event)"
-            >
-              {{ badge.label }}
-            </button>
-          }
+          <ng-container *ngTemplateOutlet="badgeList; context: { $implicit: link, formats }" />
         </div>
       }
     </div>
@@ -468,4 +462,26 @@
       <span class="title-error" role="alert">{{ editError() }}</span>
     }
   </span>
+</ng-template>
+
+<ng-template #badgeList let-link let-formats="formats">
+  @for (badge of formats; track badge.format) {
+    <button
+      hx-button
+      severity="secondary"
+      size="small"
+      type="button"
+      class="badge"
+      [class.unavailable]="badge.state === 'unavailable'"
+      [loading]="badge.state === 'queued'"
+      [attr.data-format]="badge.format"
+      [attr.data-state]="badge.state"
+      [disabled]="badge.state !== 'done'"
+      [attr.title]="badge.state === 'unavailable' ? badge.reason : null"
+      [attr.aria-label]="badgeLabel(badge, link)"
+      (click)="openFormat(link, badge, $event)"
+    >
+      {{ badge.label }}
+    </button>
+  }
 </ng-template>

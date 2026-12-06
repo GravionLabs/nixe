@@ -1,13 +1,17 @@
-import { Injectable, inject } from "@angular/core";
+import { Injectable, Injector, inject } from "@angular/core";
 import { HxSettingsRegistry, type HxSettingItem } from "@gravionlabs/helix-desktop";
 import { HxMessageService } from "@gravionlabs/helix-ui";
+import moment from "moment";
 
 import { CommandRegistry } from "../commands/command-registry";
+import { DailyService } from "../daily/daily.service";
+import type { DailyConfig } from "../daily/daily-core";
 import { backend } from "../file/backend";
 import { commandErrorMessage } from "../i18n/command-error";
 import { EditorService } from "../editor/editor.service";
 import { DocumentService } from "../file/document.service";
 import { isMarkdownPath } from "../markdown/paths";
+import { ShellService } from "../shell/shell.service";
 import { EditorFacade, type ObsidianEditor } from "./editor-facade";
 import {
   type MarkdownViewLike,
@@ -22,6 +26,9 @@ import { PluginFailures } from "./plugin-failures";
 import { PluginMarkdown } from "./plugin-markdown";
 import { PluginRegistrations } from "./plugin-registrations";
 import { type PluginSettingTabLike, domSink } from "./plugin-settings";
+import { PluginVault } from "./plugin-vault";
+import { PluginWorkspace } from "./plugin-workspace";
+import { PluginViewRegistry } from "./plugin-views";
 
 /** The group of the settings that holds one page for every enabled plugin with a settings tab. */
 const SETTINGS_GROUP = "plugins";
@@ -46,10 +53,15 @@ export class PluginHost {
   private readonly editorService = inject(EditorService);
   private readonly facade = new EditorFacade(() => this.editorService.handle?.view?.() ?? null);
 
+  private readonly vault = inject(PluginVault);
   private readonly failures = inject(PluginFailures);
   private readonly markdown = inject(PluginMarkdown);
   private readonly settings = inject(HxSettingsRegistry);
   private readonly messages = inject(HxMessageService);
+  private readonly views = inject(PluginViewRegistry);
+  private readonly notes = inject(PluginWorkspace);
+  private readonly shell = inject(ShellService);
+  private readonly injector = inject(Injector);
   /** The last write of the data of a plugin: the next one waits for it, so they land in order. */
   private readonly saving = new Map<string, Promise<unknown>>();
 
@@ -65,6 +77,8 @@ export class PluginHost {
   /** The enabled plugins by id, also while their `onload` is pending. */
   private readonly running = new Map<string, RunningPlugin>();
   private readonly touched = new Map<string, Set<string>>();
+  /** The `app` of every enabled plugin, in the order they were enabled. */
+  private apps: object[] = [];
 
   /**
    * Runs a plugin: `manifest` is its parsed `manifest.json`, `mainJs` the text of its `main.js`.
@@ -76,6 +90,7 @@ export class PluginHost {
     const { id } = parsed;
     if (this.running.has(id)) throw new Error(`The plugin "${id}" is already enabled`);
     const registrations = new PluginRegistrations();
+    registrations.add(this.vault.attach());
     const plugin: RunningPlugin = { registrations, instance: null };
     this.running.set(id, plugin);
     this.failures.clear(id);
@@ -85,7 +100,9 @@ export class PluginHost {
 
     // Set below: a command reads the view when it runs, after the api exists.
     let activeView: () => MarkdownViewLike | null = () => null;
+    const daily: DailyConfig = { folder: "", format: "", template: "" };
     const api = createObsidianApi({
+      daily,
       addCommand: (command) => {
         if (registrations.closed) return;
         registrations.add(this.addCommand(parsed, command, () => activeView()));
@@ -98,8 +115,10 @@ export class PluginHost {
       editor: () => (this.facade.active() ? this.facade : null),
       activeNote: () => {
         const path = this.doc.path();
-        return path !== null && isMarkdownPath(path) ? path : null;
+        return path !== null && isMarkdownPath(path) ? (this.vault.fileAt(path) ?? { path }) : null;
       },
+      ...this.vault.api((undo) => registrations.add(undo)),
+      workspace: this.notes.api((undo) => registrations.add(undo)),
       unmapped: (name) => touched.add(name),
       loadData: () => this.loadData(id),
       saveData: (data) => this.saveData(id, data),
@@ -109,10 +128,28 @@ export class PluginHost {
             this.addSettingTab(parsed, tab, tabs, (t, failed) => api.settingItems(t, failed)),
           );
       },
+      registerView: (type, creator) => {
+        if (registrations.closed) return;
+        const failed = (err: unknown) => {
+          // Enabled again meanwhile: the failure is not one of the new run.
+          if (!registrations.closed || !this.running.has(id)) this.failures.set(id, err);
+        };
+        registrations.add(this.views.register(type, creator, failed));
+      },
+      createLeaf: () => this.views.createLeaf(),
+      leavesOfType: (type) => this.views.leavesOfType(type),
+      detachLeavesOfType: (type) => this.views.close(type),
+      revealLeaf: (leaf) => {
+        const panel = this.views.panelId(leaf);
+        if (panel !== null) this.shell.show(panel);
+      },
       notice: (text, duration) => this.notice(text, duration, registrations),
     });
     activeView = () => api.activeView();
+    registrations.add(this.provideGlobals(api.app));
     try {
+      await this.loadDaily(daily);
+      if (registrations.closed) throw new Error(`The plugin "${id}" was disabled while it loaded`);
       const main = evaluate(mainJs, api.module);
       if (typeof main !== "function" || !(main.prototype instanceof api.Plugin))
         throw new Error(`The main.js of the plugin "${id}" exports no Plugin class`);
@@ -160,6 +197,34 @@ export class PluginHost {
   /** The Obsidian API a plugin touched so far that Nixe does not map, sorted. */
   unmapped(id: string): string[] {
     return [...(this.touched.get(id) ?? [])].sort();
+  }
+
+  /**
+   * The globals of Obsidian that plugins read (Calendar: both): `moment`, and the `app` of the
+   * plugin enabled last. Returns the undo: the others keep them until the last one is disabled.
+   */
+  private provideGlobals(app: object): () => void {
+    const globals = globalThis as { app?: unknown; moment?: unknown };
+    const update = () => {
+      const last = this.apps.at(-1);
+      if (last) Object.assign(globals, { app: last, moment });
+      else {
+        delete globals.app;
+        delete globals.moment;
+      }
+    };
+    this.apps.push(app);
+    update();
+    return () => {
+      this.apps = this.apps.filter((a) => a !== app);
+      update();
+    };
+  }
+
+  /** Fills in where the daily notes are. */
+  private async loadDaily(daily: DailyConfig): Promise<void> {
+    // Looked up when needed: the daily notes bring the editor and the settings along.
+    Object.assign(daily, await this.injector.get(DailyService).config());
   }
 
   /** `data.json` of the plugin; null when it has none. */
