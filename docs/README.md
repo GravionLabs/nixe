@@ -19,6 +19,7 @@ links and Mermaid rendering all at once.
 - [mcp.md](mcp.md) — the read-only MCP server for agents, its write tools and review branches
 - [updater.md](updater.md) — auto update, signing and key handling
 - [Vault configuration](adr/0007-vault-configuration-in-nixe.md) — `.nixe/config.json`, `.nixe/bookmarks.json`, `.nixe/local/`, the import from `.obsidian/`
+- [Vault profiles](adr/0019-vault-profiles-a-manifest-that-the-core-applies.md) — a vault type as a manifest in `src-tauri/profiles/`, the engine of the core, `nixe vault setup`, the key `profiles`
 - [vault-git.md](vault-git.md) — what a vault commits and what not, the `.gitignore` block
 - [cutover.md](cutover.md) — the checklist for replacing Obsidian
 - [roadmap.md](roadmap.md) — the milestones of the vault app, shipped and next
