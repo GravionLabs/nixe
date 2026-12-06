@@ -267,8 +267,6 @@ export const VIEWS = [
       await ready(page);
       await openView(page, "skills");
       await page.getByRole("list", { name: "Skills" }).waitFor();
-      await page.getByRole("button", { name: "Examples of vault" }).click();
-      await page.getByRole("region", { name: "Examples of vault" }).waitFor();
     },
   },
   {
