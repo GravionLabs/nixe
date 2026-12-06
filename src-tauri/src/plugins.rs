@@ -23,6 +23,8 @@ const LOCAL_DIR: &str = ".nixe/local";
 const ENABLED_FILE: &str = "plugins.json";
 /// What the user confirmed on this machine, in the app data directory.
 const CONFIRMED_FILE: &str = "plugins-confirmed.json";
+/// The data of a plugin, in its folder.
+const DATA_FILE: &str = "data.json";
 /// A larger file is not read.
 const MAX_BYTES: u64 = 1024 * 1024;
 
@@ -280,6 +282,55 @@ pub fn set_with(
     write_json(store, CONFIRMED_FILE, &confirmed)
 }
 
+/// The folder of the plugin `id` with no link on the way.
+fn plugin_dir(vault: &Path, id: &str) -> Result<PathBuf, String> {
+    if !valid_id(id) {
+        return Err(format!("not a plugin id: {id}"));
+    }
+    own_dir(vault, &format!("{PLUGINS_DIR}/{id}"), false)
+}
+
+/// The text of `data.json` of a plugin; `None` when it has none.
+pub fn data_load_with(vault: &Path, id: &str) -> Result<Option<String>, String> {
+    read_text(&plugin_dir(vault, id)?.join(DATA_FILE))
+}
+
+/// Replaces `data.json` of a plugin with `text`, which must be JSON.
+pub fn data_save_with(vault: &Path, id: &str, text: &str) -> Result<(), String> {
+    if text.len() as u64 > MAX_BYTES {
+        return Err("the data of the plugin is too large".to_string());
+    }
+    let value: serde_json::Value =
+        serde_json::from_str(text).map_err(|e| format!("the data is no JSON: {e}"))?;
+    // The file is written pretty-printed, so the limit applies to that size.
+    let written = serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?;
+    if written.len() as u64 > MAX_BYTES {
+        return Err("the data of the plugin is too large".to_string());
+    }
+    write_json(&plugin_dir(vault, id)?, DATA_FILE, &value)
+}
+
+/// Reads `.nixe/plugins/<id>/data.json` of the open vault; `None` when there is none.
+#[tauri::command]
+pub async fn plugin_data_load(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Option<String>, CommandError> {
+    let root = crate::commands::files::vault_root_of(&state)?;
+    blocking(move || data_load_with(&root, &id)).await
+}
+
+/// Writes `.nixe/plugins/<id>/data.json` of the open vault.
+#[tauri::command]
+pub async fn plugin_data_save(
+    state: State<'_, AppState>,
+    id: String,
+    text: String,
+) -> Result<(), CommandError> {
+    let root = crate::commands::files::vault_root_of(&state)?;
+    blocking(move || data_save_with(&root, &id, &text)).await
+}
+
 /// The plugins of the open vault.
 #[tauri::command]
 pub async fn plugins_list(
@@ -342,6 +393,46 @@ mod tests {
             .filter(|p| p.enabled)
             .map(|p| p.id)
             .collect()
+    }
+
+    #[test]
+    fn data_is_none_without_a_file_and_comes_back_after_saving() {
+        let (vault, _) = setup();
+        assert_eq!(data_load_with(&vault, "demo").unwrap(), None);
+        data_save_with(&vault, "demo", r#"{"color":"red"}"#).unwrap();
+        let text = data_load_with(&vault, "demo").unwrap().unwrap();
+        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(value, serde_json::json!({ "color": "red" }));
+        assert!(vault.join(".nixe/plugins/demo/data.json").is_file());
+        assert_eq!(data_load_with(&vault, "other").unwrap(), None);
+    }
+
+    #[test]
+    fn data_refuses_bad_ids_bad_json_and_a_missing_folder() {
+        let (vault, _) = setup();
+        assert!(data_save_with(&vault, "../demo", "{}").is_err());
+        assert!(data_load_with(&vault, "").is_err());
+        assert!(data_save_with(&vault, "demo", "{nope").is_err());
+        // Under the limit compact, over it pretty-printed.
+        let compact = format!("[{}0]", "1,".repeat(MAX_BYTES as usize / 4));
+        assert!((compact.len() as u64) < MAX_BYTES);
+        assert!(data_save_with(&vault, "demo", &compact).is_err());
+        assert_eq!(data_load_with(&vault, "demo").unwrap(), None);
+        assert!(data_save_with(&vault, "ghost", "{}").is_err());
+        assert!(!vault.join(".nixe/plugins/ghost").exists());
+        assert_eq!(data_load_with(&vault, "demo").unwrap(), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn data_does_not_follow_a_linked_plugin_folder() {
+        let (vault, _) = setup();
+        let outside = TestDir::new("nixe-plugins-outside-");
+        fs::remove_dir_all(vault.join(".nixe/plugins/other")).unwrap();
+        std::os::unix::fs::symlink(&*outside, vault.join(".nixe/plugins/other")).unwrap();
+        assert!(data_save_with(&vault, "other", "{}").is_err());
+        assert!(data_load_with(&vault, "other").is_err());
+        assert!(!outside.join("data.json").exists());
     }
 
     #[test]

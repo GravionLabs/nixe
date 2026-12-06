@@ -257,6 +257,10 @@ export const appBackend = {
   /** Enables a plugin on this machine; rejects when `vault` is no longer the open one. */
   pluginSetEnabled: (vault: string, id: string, enabled: boolean) =>
     invoke<void>("plugin_set_enabled", { vault, id, enabled }),
+  /** The text of `.nixe/plugins/<id>/data.json`; null when the plugin has no data yet. */
+  pluginDataLoad: (id: string) => invoke<string | null>("plugin_data_load", { id }),
+  /** Replaces `data.json` of the plugin; `text` must be JSON. */
+  pluginDataSave: (id: string, text: string) => invoke<void>("plugin_data_save", { id, text }),
   skillAgents: () => invoke<SkillAgentInfo[]>("skill_agents"),
   /** Trusts the script only while it still has the hash the dialog showed. */
   scriptTrust: (file: string, sha256: string, grants: string[], trigger: boolean) =>

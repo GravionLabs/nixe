@@ -128,13 +128,10 @@ describe("PluginHost", () => {
       path.set("/v/Note.md");
       for (const { id } of registry.all()) registry.execute(id);
       expect(host.unmapped("number-headings-obsidian")).toEqual([
-        "Plugin.addSettingTab",
-        "Plugin.loadData",
         "app.metadataCache",
         "app.metadataCache.getFileCache",
         "app.workspace.getActiveFile",
         "obsidian.Modal",
-        "obsidian.PluginSettingTab",
       ]);
     });
   });

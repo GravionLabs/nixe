@@ -69,6 +69,10 @@ The plugin list shows it; the plugin can still be switched.
 | `MarkdownPostProcessorContext` | `sourcePath` (for a code block of an embedded note the path of that note); `addChild(child)` loads a `MarkdownRenderChild` (or any object with `load` and `unload`) that unloads when the note renders again or the plugin is disabled; `getSectionInfo(el)` gives `{ text, lineStart, lineEnd }` of the top-level block that holds `el`, or `null` (also for an element inside an embedded note) |
 | `parseYaml(text)`, element helpers (`createEl`, `createDiv`, `createSpan`, `empty`, `setText`, `addClass`, `removeClass`, `toggleClass`, `hasClass`, `setAttr`) | `parseYaml` is the `yaml` parser; the helpers are added once to `HTMLElement.prototype`, never over an existing member (Obsidian Charts needs both) |
 | `MarkdownView`, `app.workspace.getActiveViewOfType(MarkdownView)` | a view with `file.path` while a Markdown note is open, else `null` |
+| `Plugin.loadData`, `saveData` | `.nixe/plugins/<id>/data.json` of the vault. `loadData` answers `null` without the file (and rejects when it is no JSON); `saveData` writes the JSON text, the saves of one plugin in order. The core refuses ids with a path, a link on the way and a file over 1 MiB (`plugins.rs`) |
+| `Plugin.addSettingTab` with a `PluginSettingTab`, `Setting` | a page with the name of the plugin in the settings group **Plugins**, until the plugin is disabled; every tab is a section of it |
+| `Setting.setName`, `setDesc`, `addText`, `addToggle`, `addDropdown`, `addSlider`, `addButton` | a row of the page: a text field, a switch, a select, a number field (`setLimits`) and a button (`setCta`, `setWarning`); `onChange` and `onClick` run as in Obsidian. The tab builds no DOM: `containerEl` only collects the settings, and its other members are stubs |
+| `Notice(text, duration?)` with `setMessage`, `hide` | a toast of 5 s, `duration` ms, or until the user closes it with `0`; closed when the plugin is disabled |
 
 A processor that throws or rejects shows `Plugin <id>: <message>` in the place of its block (a post-processor: at the end of
 the note); the note and the other processors are not affected. Disabling a plugin removes its processors and
@@ -79,8 +83,11 @@ disabled meanwhile is skipped, and a child it adds afterwards unloads at once. T
 a note before it renders it again and when it closes.
 
 Any other member of the module or of `app` is a stub: it can be extended, called and read further, and it is
-added to `PluginHost.unmapped(id)`. `loadData` answers `null`; `saveData` and
-`addSettingTab` do nothing; `MarkdownView.editor` is the `Editor` while an editor shows the note, else `undefined`.
+added to `PluginHost.unmapped(id)`. `MarkdownView.editor` is the `Editor` while an editor shows the note, else `undefined`.
+
+The settings tab is built by `plugin-settings.ts`: the tab runs `display()` once, when its page is first shown, and
+the items live on until the plugin is disabled. `Setting` controls beyond the list above, `Modal` and
+`FuzzySuggestModal` are not mapped.
 
 ## Number Headings
 
@@ -88,17 +95,14 @@ added to `PluginHost.unmapped(id)`. `loadData` answers `null`; `saveData` and
 nothing: its numbering also needs the metadata cache (#915). `MarkdownView.editor` is mapped now. Not mapped (the first group found at run time, all of it checked by
 reading `main.js`):
 
-- To load and show the commands: `Plugin.loadData`, `Plugin.addSettingTab`,
-  `PluginSettingTab`, `Modal`, `app.metadataCache.getFileCache`, `app.workspace.getActiveFile`
+- To load and show the commands: `Modal`, `app.metadataCache.getFileCache`, `app.workspace.getActiveFile`
 - To number headings: `CachedMetadata.headings`
   (`heading`, `level`, `position.start.line`) and `frontmatter`; `parseFrontMatterEntry`;
   `String.prototype.contains`, which Obsidian adds
 - To save its settings in a note: `app.fileManager.processFrontMatter`
-- For its settings and dialog: `Plugin.saveData`; `Setting` (`setName`, `setDesc`, `addToggle`, `addSlider`,
-  `addText`, and on their controls `setValue`, `onChange`, `setTooltip`, `setLimits`, `setDynamicTooltip`);
-  `PluginSettingTab.containerEl`; `app.workspace.activeLeaf`; `Modal` (`open`, `close`, `contentEl`,
-  `titleEl`); the DOM helpers
-  `createEl`, `empty`, `setText`, `onClickEvent`
+- For its settings and dialog: `Setting.setTooltip` (reported, ignored); the DOM helpers `createEl`,
+  `setText`, `onClickEvent` on `containerEl`; `app.workspace.activeLeaf`; `Modal` (`open`, `close`, `contentEl`,
+  `titleEl`)
 
 ## Open: the CSP
 

@@ -184,5 +184,7 @@ write_pdf_position
 write_text_file
 write_vault_bookmarks
 write_vault_workspace
+plugins::plugin_data_load
+plugins::plugin_data_save
 plugins::plugin_set_enabled
 plugins::plugins_list

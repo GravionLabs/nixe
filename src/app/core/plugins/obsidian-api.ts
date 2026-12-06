@@ -1,4 +1,5 @@
 import { parse as parseYamlText } from "yaml";
+import type { HxSettingItem } from "@gravionlabs/helix-desktop";
 
 import type { ObsidianEditor } from "./editor-facade";
 import type {
@@ -6,6 +7,13 @@ import type {
   MarkdownCodeBlockProcessor,
   MarkdownPostProcessor,
 } from "./plugin-markdown";
+import { type PluginSettingTabLike, createSettingsApi } from "./plugin-settings";
+
+/** A toast the plugin can change or close. */
+export interface NoticeHandle {
+  setMessage(text: string): void;
+  hide(): void;
+}
 
 /** The part of Obsidian's `manifest.json` the host uses. */
 export interface PluginManifest {
@@ -46,6 +54,13 @@ export interface ObsidianBridge {
   activeNote(): string | null;
   /** The editor of the open note; null when none is active. */
   editor(): ObsidianEditor | null;
+  /** The saved data of the plugin (`data.json`); null when there is none. */
+  loadData(): Promise<unknown>;
+  saveData(data: unknown): Promise<void>;
+  /** Shows the tab as a page of the settings until the plugin is disabled. */
+  addSettingTab(tab: PluginSettingTabLike): void;
+  /** Shows a toast; `duration` in ms, 0 until the user closes it, undefined: the default. */
+  notice(text: string, duration: number | undefined): NoticeHandle;
   /** Registers a post-processor of rendered notes; the plugin's disable undoes it. */
   addPostProcessor(run: MarkdownPostProcessor, order?: number): void;
   /** Registers a processor of the code blocks of `language`; the plugin's disable undoes it. */
@@ -72,6 +87,8 @@ export interface ObsidianApi {
   Plugin: new (app: object, manifest: PluginManifest) => PluginInstance;
   /** The view of the open note; null when no Markdown note is open. */
   activeView(): MarkdownViewLike | null;
+  /** The items a settings tab shows; `failed` makes the one for a `display` that throws. */
+  settingItems(tab: PluginSettingTabLike, failed: (err: unknown) => HxSettingItem): HxSettingItem[];
 }
 
 /**
@@ -175,19 +192,17 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
       return command;
     }
 
-    /** Not mapped: null is Obsidian's answer for a plugin without saved data. */
+    /** The content of `.nixe/plugins/<id>/data.json`; null without the file, as in Obsidian. */
     loadData(): Promise<unknown> {
-      bridge.unmapped("Plugin.loadData");
-      return Promise.resolve(null);
+      return bridge.loadData();
     }
 
-    saveData(_data: unknown): Promise<void> {
-      bridge.unmapped("Plugin.saveData");
-      return Promise.resolve();
+    saveData(data: unknown): Promise<void> {
+      return bridge.saveData(data);
     }
 
-    addSettingTab(_tab: unknown): void {
-      bridge.unmapped("Plugin.addSettingTab");
+    addSettingTab(tab: PluginSettingTabLike): void {
+      bridge.addSettingTab(tab);
     }
 
     /** Runs on every rendered note; `sortOrder` as in Obsidian: lower runs first. */
@@ -213,6 +228,28 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
     registerInterval(id: number): number {
       bridge.onDisable(() => clearInterval(id));
       return id;
+    }
+  }
+
+  const settings = createSettingsApi(bridge.unmapped.bind(bridge));
+
+  class Notice {
+    private readonly handle: NoticeHandle;
+
+    constructor(message: string | DocumentFragment, duration?: number) {
+      this.handle = bridge.notice(
+        typeof message === "string" ? message : (message?.textContent ?? ""),
+        duration,
+      );
+    }
+
+    setMessage(message: string | DocumentFragment): this {
+      this.handle.setMessage(typeof message === "string" ? message : (message?.textContent ?? ""));
+      return this;
+    }
+
+    hide(): void {
+      this.handle.hide();
     }
   }
 
@@ -262,6 +299,10 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
         MarkdownView: { value: MarkdownView, enumerable: true },
         MarkdownRenderChild: { value: MarkdownRenderChild, enumerable: true },
         parseYaml: { value: parseYamlText, enumerable: true },
+        Notice: { value: Notice, enumerable: true },
+        PluginSettingTab: { value: settings.PluginSettingTab, enumerable: true },
+        Setting: { value: settings.Setting, enumerable: true },
+        TextComponent: { value: settings.TextComponent, enumerable: true },
       }),
       "obsidian",
       report,
@@ -269,6 +310,7 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
     app,
     Plugin,
     activeView,
+    settingItems: settings.itemsOf,
   };
 }
 
@@ -277,9 +319,6 @@ const STUBBED_EXPORTS = [
   "Component",
   "ItemView",
   "Modal",
-  "Notice",
-  "PluginSettingTab",
-  "Setting",
   "SuggestModal",
   "FuzzySuggestModal",
   "TFile",
