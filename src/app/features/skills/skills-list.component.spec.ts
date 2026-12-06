@@ -12,6 +12,7 @@ import type { SkillInfo } from "../../core/file/backend";
 import { SettingsService } from "../../core/settings/settings.service";
 import { SkillsService } from "../../core/skills/skills.service";
 import { TabsService } from "../../core/tabs/tabs.service";
+import { TerminalService } from "../../core/terminal/terminal.service";
 import { VaultSkillsService } from "../../core/workspace/vault-skills.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { SkillsListComponent } from "./skills-list.component";
@@ -50,6 +51,7 @@ const openPinned = vi.fn(async (_path: string) => undefined);
 const update = vi.fn();
 const skillAgent = signal("claude");
 const lockAvailable = signal(false);
+const terminal = { supported: true, openSkill: vi.fn() };
 let answer: () => Promise<SkillInfo[]>;
 
 beforeAll(() => {
@@ -60,6 +62,7 @@ beforeEach(() => {
   openPinned.mockClear();
   update.mockClear();
   lockAvailable.set(false);
+  terminal.supported = true;
   skillAgent.set("claude");
   answer = async () => structuredClone(SKILLS);
   invoke.mockReset().mockImplementation(async (command: string) => {
@@ -78,6 +81,7 @@ beforeEach(() => {
       { provide: TabsService, useValue: { openPinned } },
       { provide: SettingsService, useValue: { skillAgent } },
       { provide: VaultSkillsService, useValue: { available: lockAvailable, update } },
+      { provide: TerminalService, useValue: terminal },
     ],
   });
 });
@@ -133,6 +137,18 @@ describe("SkillsListComponent", () => {
     const { el } = await list();
     el.querySelector<HTMLButtonElement>('button[aria-label="Open /weekly"]')!.click();
     expect(openPinned).toHaveBeenCalledWith("/v/.claude/skills/weekly/SKILL.md");
+  });
+
+  it("opens the run dialog of the row with Run… (#1123)", async () => {
+    const { el } = await list();
+    el.querySelector<HTMLButtonElement>('button[aria-label="Run weekly"]')!.click();
+    expect(TestBed.inject(SkillsService).runRequest()?.name).toBe("weekly");
+  });
+
+  it("has no Run… without a terminal", async () => {
+    terminal.supported = false;
+    const { el } = await list();
+    expect(el.querySelector("button.run")).toBeNull();
   });
 
   it("narrows the rows by name and description", async () => {

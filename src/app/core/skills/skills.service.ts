@@ -1,11 +1,14 @@
-import { Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
+import { Injectable, Injector, computed, effect, inject, signal, untracked } from "@angular/core";
 
 import type { SkillAgentInfo, SkillInfo, VaultChange } from "../file/backend";
 import { backend } from "../file/backend";
+import { CommandRegistry } from "../commands/command-registry";
+import { PaletteService } from "../commands/palette.service";
 import { commandErrorMessage } from "../i18n/command-error";
 import { scriptsSupported } from "../scripts/scripts-platform";
 import { SettingsService } from "../settings/settings.service";
 import { TabsService } from "../tabs/tabs.service";
+import { TerminalService } from "../terminal/terminal.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { skillCall, touchesSkills } from "./skills-core";
 
@@ -15,6 +18,10 @@ export class SkillsService {
   private readonly workspace = inject(WorkspaceService);
   private readonly tabs = inject(TabsService);
   private readonly settings = inject(SettingsService);
+  private readonly terminal = inject(TerminalService);
+  private readonly commands = inject(CommandRegistry);
+  /** The palette is looked up when the command runs: it needs most of the app. */
+  private readonly injector = inject(Injector);
 
   /** Like the scripts: iOS has no Skills view. */
   readonly supported = scriptsSupported();
@@ -39,14 +46,25 @@ export class SkillsService {
     return (name: string) => skillCall(agents, agent, name);
   });
 
+  /** The skill whose run dialog is open (#1123), or null. */
+  readonly runRequest = signal<SkillInfo | null>(null);
+
   private listing = 0;
 
   constructor() {
     if (!this.supported) return;
     void this.loadAgents();
+    this.commands.register({
+      id: "run-skill",
+      group: "Vault",
+      title: $localize`:@@command.runSkill:Run skill…`,
+      when: () => this.terminal.supported && this.workspace.vaultRoot() !== null,
+      run: () => this.pick(),
+    });
     effect(() => {
       this.workspace.vaultRoot();
       untracked(() => {
+        this.runRequest.set(null);
         this.skills.set([]);
         this.listed.set(false);
         this.listFailed.set(false);
@@ -74,6 +92,38 @@ export class SkillsService {
         $localize`:@@skills.copyFailed:The call could not be copied: ${commandErrorMessage(err)}:error:`,
       );
     }
+  }
+
+  /** The palette lists the skills of the vault; the chosen one opens the run dialog. */
+  async pick(): Promise<void> {
+    if (!this.listed()) await this.refresh();
+    const palette = this.injector.get(PaletteService);
+    palette.choose(
+      this.skills().map((skill) => ({ label: `/${skill.name}`, run: () => this.ask(skill) })),
+    );
+  }
+
+  /** Opens the run dialog of `skill`; the table of the agents is read again, an agent may be installed now. */
+  ask(skill: SkillInfo): void {
+    if (!this.supported || !this.terminal.supported) return;
+    this.runRequest.set(skill);
+    void this.loadAgents();
+  }
+
+  /**
+   * Starts `skill` with `args` in a new terminal tab of the vault root, with `agent` for this run only:
+   * the setting stays. The core builds program and arguments and checks the name against the vault.
+   * Resolves to null once the tab is open (or the user declined to enable the terminal), else to the
+   * text for the user, e.g. the install hint of an agent that is not on the `PATH`.
+   */
+  async run(skill: SkillInfo, args: string, agent: string): Promise<string | null> {
+    try {
+      await this.terminal.openSkill({ agent, skill: skill.name, args });
+    } catch (err) {
+      return commandErrorMessage(err);
+    }
+    if (this.runRequest() === skill) this.runRequest.set(null);
+    return null;
   }
 
   /** Reads the list of the open vault again; a failure keeps no skill. */

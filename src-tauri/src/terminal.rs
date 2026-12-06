@@ -195,6 +195,70 @@ fn skills_add_shell(list: &str, path: Option<&std::ffi::OsStr>) -> Result<Shell,
 
 const NPX_HINT: &str = "npx is not installed. Install Node.js from https://nodejs.org (it includes npx) and make sure `npx` is on your PATH.";
 
+/// The characters that `cmd.exe` reads in the arguments of a batch file (`%` expands even in quotes).
+const BATCH_SPECIAL: &str = "\"%!^&|<>()\r\n";
+
+/// A `.cmd` or `.bat` file: Windows starts it through `cmd.exe`, which parses its command line again.
+fn is_batch_file(program: &Path) -> bool {
+    program
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"))
+}
+
+/// The name of a skill that may be started: `[a-z0-9][a-z0-9-]{0,63}`.
+pub fn is_skill_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    !bytes.is_empty()
+        && bytes.len() <= 64
+        && (bytes[0].is_ascii_lowercase() || bytes[0].is_ascii_digit())
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-')
+}
+
+/// The start of skill `name` of the vault `vault` with agent `agent` (#1123): the program and the
+/// arguments come from `skills::SKILL_AGENTS`, the prompt `skills::skill_prompt` is the last argument,
+/// one argv entry that no shell reads. A name that is not a skill of the vault or not of the pattern,
+/// an unknown agent and a program not on `path` (its install hint) are errors for the user.
+pub fn skill_shell(
+    agent: &str,
+    name: &str,
+    args: &str,
+    vault: &Path,
+    path: Option<&std::ffi::OsStr>,
+) -> Result<Shell, String> {
+    let entry = crate::skills::SKILL_AGENTS
+        .iter()
+        .find(|a| a.id == agent)
+        .ok_or_else(|| format!("unknown agent for skills: “{agent}”"))?;
+    if !is_skill_name(name)
+        || !crate::skills::list_with(vault)
+            .iter()
+            .any(|s| s.name == name)
+    {
+        return Err(format!("“{name}” is not a skill of this vault"));
+    }
+    let prompt = crate::skills::skill_prompt(agent, name, args)?;
+    let found = find_program(entry.program, path).ok_or_else(|| entry.install_hint.to_string())?;
+    if is_batch_file(&found) {
+        if let Some(c) = prompt.chars().find(|c| BATCH_SPECIAL.contains(*c)) {
+            return Err(format!(
+                "{} is a batch file, which reads its arguments through cmd.exe: the arguments cannot contain “{}”.",
+                found.display(),
+                c.escape_default()
+            ));
+        }
+    }
+    let mut argv: Vec<String> = entry.prompt_args.iter().map(|a| a.to_string()).collect();
+    argv.push(prompt);
+    Ok(Shell {
+        program: found.to_string_lossy().into_owned(),
+        args: argv,
+        path: path.map(|p| p.to_owned()),
+    })
+}
+
 /// The shell of this machine.
 pub fn default_shell() -> Shell {
     detect_shell(
@@ -439,8 +503,20 @@ pub fn terminal_open(
         Some(id) => preset_shell(PRESETS, &id, lookup_path().as_deref())?,
         None => default_shell(),
     };
+    open_with_events(&app, &sessions, &shell, &root, rows, cols)
+}
+
+/// Opens a session of `shell` in `root` whose output and end go to the frontend as events.
+fn open_with_events(
+    app: &AppHandle,
+    sessions: &Sessions,
+    shell: &Shell,
+    root: &Path,
+    rows: u16,
+    cols: u16,
+) -> Result<u64, CommandError> {
     let handle = app.clone();
-    (sessions.open(&shell, &root, rows, cols, move |id, event| {
+    (sessions.open(shell, root, rows, cols, move |id, event| {
         let _ = match event {
             Event::Output(bytes) => handle.emit(
                 &format!("terminal-output-{id}"),
@@ -452,6 +528,41 @@ pub fn terminal_open(
         };
     }))
     .map_err(CommandError::from)
+}
+
+/// Checks that skill `skill` of the open vault can start with `agent` and `args`; the error is for
+/// the user (the install hint of a missing agent, a refused name).
+#[tauri::command]
+pub fn terminal_skill_check(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    agent: String,
+    skill: String,
+    args: String,
+) -> Result<(), CommandError> {
+    ensure_enabled(&app)?;
+    let root: PathBuf = crate::commands::files::vault_root_of(&state)?;
+    (skill_shell(&agent, &skill, &args, &root, lookup_path().as_deref()).map(|_| ()))
+        .map_err(CommandError::from)
+}
+
+/// Starts `agent` in the vault root with the call of skill `skill` and `args` as its initial prompt
+/// (#1123); events as `terminal_open`. The frontend names the agent, never a program or an argument.
+#[tauri::command]
+pub fn terminal_open_skill(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    sessions: State<'_, Sessions>,
+    rows: u16,
+    cols: u16,
+    agent: String,
+    skill: String,
+    args: String,
+) -> Result<u64, CommandError> {
+    ensure_enabled(&app)?;
+    let root: PathBuf = crate::commands::files::vault_root_of(&state)?;
+    let shell = skill_shell(&agent, &skill, &args, &root, lookup_path().as_deref())?;
+    open_with_events(&app, &sessions, &shell, &root, rows, cols)
 }
 
 /// Starts the output of session `id`; call it once the listeners for its events are registered.
@@ -659,6 +770,173 @@ mod tests {
         let path = std::env::join_paths([&*dir]).unwrap();
         let shell = preset_shell(PRESETS, "claude-vault-setup", Some(&path)).unwrap();
         assert_eq!(shell.args, ["/vault-setup update"]);
+    }
+
+    /// A vault with the skills `names` in `.agents/skills/` and a `bin` folder with the agent programs `bins`.
+    #[cfg(unix)]
+    fn skill_vault(names: &[&str], bins: &[&str]) -> (TestDir, std::ffi::OsString) {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = TestDir::new("nixe-term-skill-");
+        for name in names {
+            let folder = dir.join(".agents/skills").join(name);
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(
+                folder.join("SKILL.md"),
+                format!("---\nname: {name}\ndescription: d\n---\n"),
+            )
+            .unwrap();
+        }
+        let bin = dir.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        for program in bins {
+            // Prints the count of its arguments, then each between brackets.
+            let file = bin.join(program);
+            std::fs::write(
+                &file,
+                "#!/bin/sh\nprintf 'argc=%s\\n' \"$#\"\nfor a in \"$@\"; do printf '[%s]\\n' \"$a\"; done\n",
+            )
+            .unwrap();
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let path = std::env::join_paths([&bin]).unwrap();
+        (dir, path)
+    }
+
+    #[test]
+    fn skill_names_follow_the_pattern() {
+        for good in ["a", "vault-clip", "0x", &"a".repeat(64)] {
+            assert!(is_skill_name(good), "{good}");
+        }
+        for bad in [
+            "",
+            "-x",
+            "A",
+            "a b",
+            "a;rm",
+            "a/b",
+            "../x",
+            "a_b",
+            "ä",
+            &"a".repeat(65),
+        ] {
+            assert!(!is_skill_name(bad), "{bad}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn skill_start_takes_program_and_arguments_from_the_agent_table() {
+        let (dir, path) = skill_vault(&["vault-clip"], &["claude", "copilot", "opencode", "codex"]);
+        let bin = dir.join("bin");
+        let cases = [
+            ("claude", vec!["/vault-clip https://x"]),
+            ("copilot", vec!["-i", "/vault-clip https://x"]),
+            ("opencode", vec!["--prompt", "/vault-clip https://x"]),
+            ("codex", vec!["$vault-clip https://x"]),
+        ];
+        for (agent, args) in cases {
+            let shell = skill_shell(agent, "vault-clip", " https://x ", &dir, Some(&path)).unwrap();
+            assert_eq!(PathBuf::from(&shell.program), bin.join(agent));
+            assert_eq!(shell.args, args, "{agent}");
+            assert_eq!(shell.path.as_deref(), Some(&*path));
+        }
+        let shell = skill_shell("claude", "vault-clip", "", &dir, Some(&path)).unwrap();
+        assert_eq!(shell.args, ["/vault-clip"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn skill_start_passes_shell_text_as_one_argument() {
+        let (dir, path) = skill_vault(&["vault-clip"], &["claude"]);
+        let args = "; rm -rf ~ $(touch pwned) `id` \"q\" 'q'\nsecond line | cat > x";
+        let shell = skill_shell("claude", "vault-clip", args, &dir, Some(&path)).unwrap();
+        assert_eq!(shell.args, [format!("/vault-clip {args}")]);
+
+        // The started program gets the prompt as one argv entry; no shell runs it.
+        let sessions = Sessions::default();
+        let (tx, rx) = mpsc::channel();
+        let tx = Mutex::new(tx);
+        let id = sessions
+            .open(&shell, &dir, 24, 200, move |id, e| {
+                let _ = tx.lock().unwrap().send((id, e));
+            })
+            .unwrap();
+        sessions.attach(id).unwrap();
+        let (out, exited) = collect(&rx);
+        assert!(exited, "{out}");
+        let out = out.replace("\r\n", "\n");
+        assert!(out.contains("argc=1\n"), "{out}");
+        assert!(
+            out.contains(
+                "[/vault-clip ; rm -rf ~ $(touch pwned) `id` \"q\" 'q'\nsecond line | cat > x]"
+            ),
+            "{out}"
+        );
+        assert!(!dir.join("pwned").exists());
+        assert!(!dir.join("x").exists());
+        sessions.close(id).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn skill_start_refuses_a_name_that_is_not_a_skill_of_the_vault() {
+        let (dir, path) = skill_vault(&["vault-clip"], &["claude"]);
+        for name in [
+            "other",
+            "vault-clip;id",
+            "../vault-clip",
+            "-h",
+            "Vault-Clip",
+            "",
+        ] {
+            let err = skill_shell("claude", name, "", &dir, Some(&path)).unwrap_err();
+            assert!(err.contains("not a skill"), "{name}: {err}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn skill_start_refuses_a_listed_name_off_the_pattern() {
+        // The frontmatter name wins over the folder; a name with a space is listed but not started.
+        let (dir, path) = skill_vault(&[], &["claude"]);
+        let folder = dir.join(".agents/skills/odd");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join("SKILL.md"),
+            "---\nname: odd name\ndescription: d\n---\n",
+        )
+        .unwrap();
+        assert_eq!(crate::skills::list_with(&dir)[0].name, "odd name");
+        assert!(skill_shell("claude", "odd name", "", &dir, Some(&path)).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn skill_start_refuses_an_unknown_agent_and_names_the_install_hint() {
+        let (dir, path) = skill_vault(&["vault-clip"], &[]);
+        let err = skill_shell("bash", "vault-clip", "", &dir, Some(&path)).unwrap_err();
+        assert!(err.contains("unknown agent"), "{err}");
+        let err = skill_shell("codex", "vault-clip", "", &dir, Some(&path)).unwrap_err();
+        assert!(err.contains("Install Codex CLI"), "{err}");
+        assert!(skill_shell("claude", "vault-clip", "", &dir, None).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn skill_start_through_a_batch_file_refuses_cmd_metacharacters() {
+        use std::os::unix::fs::PermissionsExt;
+        let (dir, _) = skill_vault(&["vault-clip"], &[]);
+        let bin = dir.join("bin");
+        let file = bin.join("claude.cmd");
+        std::fs::write(&file, "@echo off\n").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let path = std::env::join_paths([&bin]).unwrap();
+        let shell = skill_shell("claude", "vault-clip", "https://x/a", &dir, Some(&path)).unwrap();
+        assert_eq!(PathBuf::from(&shell.program), file);
+        for bad in ["a & calc", "%PATH%", "a\nb", "\"x", "a|b", "a > f"] {
+            let err = skill_shell("claude", "vault-clip", bad, &dir, Some(&path)).unwrap_err();
+            assert!(err.contains("batch file"), "{bad}: {err}");
+        }
     }
 
     #[test]

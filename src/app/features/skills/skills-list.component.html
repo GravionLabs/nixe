@@ -87,6 +87,20 @@
             <div class="reason">{{ skill.error }}</div>
           }
           <div class="actions">
+            @if (terminal.supported) {
+              <button
+                hx-button
+                type="button"
+                class="run"
+                size="small"
+                [attr.aria-label]="runLabel(skill.name)"
+                (click)="skills.ask(skill)"
+              >
+                <ng-container i18n="Button that opens the run dialog of a skill@@skills.run"
+                  >Run…</ng-container
+                >
+              </button>
+            }
             <button
               hx-button
               type="button"

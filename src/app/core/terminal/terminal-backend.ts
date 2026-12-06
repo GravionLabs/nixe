@@ -3,6 +3,13 @@ import { loggedInvoke as invoke } from "../log/logged-invoke";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { listen } from "@tauri-apps/api/event";
 
+/** The start of a skill: the core builds program and arguments from the agent table, never the frontend. */
+export interface SkillStart {
+  readonly agent: string;
+  readonly skill: string;
+  readonly args: string;
+}
+
 /** The commands and events of the PTY in the Rust core (`terminal.rs`); a spec provides a fake. */
 @Injectable({ providedIn: "root" })
 export class TerminalBackend {
@@ -14,6 +21,16 @@ export class TerminalBackend {
   /** Rejects with an install hint when the CLI of preset `id` is not installed. */
   checkPreset(id: string): Promise<void> {
     return invoke<void>("terminal_preset_check", { id });
+  }
+
+  /** Starts `start.agent` in the vault root with the call of skill `start.skill` as its initial prompt (#1123). */
+  openSkill(rows: number, cols: number, start: SkillStart): Promise<number> {
+    return invoke<number>("terminal_open_skill", { rows, cols, ...start });
+  }
+
+  /** Rejects with a text for the user when the skill cannot start: a missing agent (its install hint), a refused name. */
+  checkSkill(start: SkillStart): Promise<void> {
+    return invoke<void>("terminal_skill_check", { ...start });
   }
 
   /** Starts the output of session `id`; call it once the listeners are registered. */

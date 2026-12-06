@@ -3,7 +3,7 @@
 A shell in the vault under the note, rendered with [xterm.js](https://xtermjs.org) 6
 (`@xterm/xterm` with the addons `fit`, `webgl` and `unicode11`; the CSP in `tauri.conf.json` needs
 no change for them).
-The PTY lives in the Rust core (`terminal_open`, `terminal_write`, `terminal_resize`,
+The PTY lives in the Rust core (`terminal_open`, `terminal_open_skill`, `terminal_write`, `terminal_resize`,
 `terminal_close`, see [../backend/tauri-commands.md](../backend/tauri-commands.md)); the decision is
 [ADR 0006](../adr/0006-terminal-and-agent-panel.md). Desktop only.
 
@@ -12,7 +12,7 @@ The PTY lives in the Rust core (`terminal_open`, `terminal_write`, `terminal_res
 | Part | Role |
 |---|---|
 | `core/terminal/terminal.service.ts` | The commands `toggle-terminal` (shortcut `Mod+\``), `new-terminal-tab` and `close-terminal-tab` (need an open vault), the tab state (`tabs`, `activeKey`), the opt-in and its dialogs, the `available` and `open` signals, `hide()`, a `notice` for the toast. |
-| `core/terminal/terminal-backend.ts` | `invoke` and `listen` wrappers for the four commands and the events `terminal-output-<id>` (base64 bytes) and `terminal-exit-<id>`. A spec replaces it by a fake. |
+| `core/terminal/terminal-backend.ts` | `invoke` and `listen` wrappers for the commands (also `terminal_skill_check` and `terminal_open_skill` of a skill run) and the events `terminal-output-<id>` (base64 bytes) and `terminal-exit-<id>`. A spec replaces it by a fake. |
 | `core/terminal/terminal-look.ts` | The font and colors of a terminal, read from the CSS variables ([Look](#look)). |
 | `core/terminal/terminal-height.ts` | Pure height rules: default 240, minimum 80, the note keeps 160px, keys and sanitising. |
 | `features/terminal/terminal-panel.component.ts` | The panel: the tab strip, one xterm with its addons and session per tab, the drag handle (a horizontal separator on the top edge). |
@@ -68,6 +68,7 @@ panel and ends the session.
   the default shell opens in the vault root instead, and a toast shows the install hint.
 - **Tab row:** the tabs (title and ×) are on the left, the actions in a toolbar of their own on the right, set off by a line: the icon button "New terminal" (the terminal icon of Poimen), the split button of the main agent (`+ Claude`; one click opens it, its menu lists the other presets; the setting `terminalMainAgent` picks the main agent) and "Hide terminal". The active tab has a line below it; no action button sits among the tabs.
 - **Tabs:** `new-terminal-tab` (or the "New terminal" button) opens a tab with its own session and shows the panel; switching keeps the output of every tab (each has its own xterm, the others are hidden). Closing a tab (`close-terminal-tab` or its ×) ends only its session; hiding the panel ends none. Closing the last tab leaves the panel open and empty with a "New terminal" button. The first tab of a vault opens when the panel is first shown. Turning the terminal off or opening another vault ends all sessions and forgets the tabs.
+- **Skill tab:** `TerminalService.openSkill({ agent, skill, args })` ([Run a skill](#run-a-skill)) opens a tab titled with the skill name whose first session is `terminal_open_skill`; when it has ended, a key starts the default shell, not the skill again.
 - **Session:** a tab's session starts when the tab is first shown, in the vault root, with the size of the
   terminal. Input goes to `terminal_write`; the panel and the window resize the PTY through the fit
   addon. When the shell ends, a key starts a new one. A session belongs to its vault: opening another
@@ -95,3 +96,16 @@ GravionLabs/nixe ([ADR 0017](../adr/0017-the-vault-skills-live-in-this-repositor
 runs `npx skills add GravionLabs/nixe --skill vault-setup -y` (the Rust preset `vault-setup-install`)
 instead of `npx skills update -y`, and the question names the move; on yes `/vault-setup update`
 starts as above and moves the other skills. An unreadable lock counts as the new source.
+
+## Run a skill
+
+The run dialog of the Skills view and the palette command *Run skill…* ([vault-skills.md](../vault-skills.md#running-a-skill-1123))
+call `TerminalService.openSkill({ agent, skill, args })` (`SkillStart` in `terminal-backend.ts`). With the terminal
+off the usual dialog asks to enable it; declining opens nothing. The core checks the start first
+(`terminal_skill_check`): a refused start rejects with its text (the install hint of an agent not on the `PATH`,
+a name that is not a skill of the vault) and no tab opens, also no shell instead. Else a tab titled with the
+skill name opens, and the panel starts its session with `terminal_open_skill(rows, cols, agent, skill, args)`:
+the core builds the program and its arguments from the agent table (`terminal::skill_shell`) and starts it in
+the vault root with the skill call as its initial prompt, one argv entry and no shell, e.g.
+`claude "/vault-clip https://…"` or `codex "$vault-clip https://…"`. The frontend never sends a program or an
+argument list. When the agent ends, a key in the tab starts the default shell; the skill does not run again.

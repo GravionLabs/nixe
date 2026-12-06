@@ -59,6 +59,9 @@ export const FAKE_VAULT: Record<string, unknown> = {
       available: false,
     },
   ],
+  // A skill run of the Skills view (#1123): the check and the start of its terminal tab.
+  terminal_skill_check: null,
+  terminal_open_skill: 1,
   script_trigger_offered: [],
   notes: [],
   tags: [],

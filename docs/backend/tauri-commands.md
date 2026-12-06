@@ -156,6 +156,8 @@ Desktop only (`cfg(desktop)`, `terminal.rs`; not compiled on iOS). Every command
 | Command | Signature | Notes |
 |---|---|---|
 | `terminal_open` | `(rows: u16, cols: u16) -> Result<u64, CommandError>` | Starts the detected shell in the vault root and returns the session id; no open vault is an error. Shell: `SHELL`, else `/bin/sh`; Windows: `pwsh`, `powershell`, `cmd`. |
+| `terminal_skill_check` | `(agent: String, skill: String, args: String) -> Result<(), CommandError>` | Checks the start of a skill of the open vault (#1123): the agent of `skills::SKILL_AGENTS`, the name of the pattern `[a-z0-9][a-z0-9-]{0,63}` and of `skills::list_with`, the program on the `PATH` (else its install hint). |
+| `terminal_open_skill` | `(rows: u16, cols: u16, agent: String, skill: String, args: String) -> Result<u64, CommandError>` | Starts the agent in the vault root with the skill call as its initial prompt (`terminal::skill_shell`; one argv entry, no shell) and returns the session id; events as `terminal_open`. See [vault-skills.md](../vault-skills.md#running-a-skill-1123). |
 | `terminal_attach` | `(id: u64) -> Result<(), CommandError>` | Starts the output of the session. The reader thread emits nothing until the frontend has registered its listeners and calls this, so no early output or exit is lost. |
 | `terminal_write` | `(id: u64, data: String) -> Result<(), CommandError>` | Input for the shell. |
 | `terminal_resize` | `(id: u64, rows: u16, cols: u16) -> Result<(), CommandError>` | Resizes the PTY. |

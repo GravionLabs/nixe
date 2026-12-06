@@ -161,8 +161,7 @@ pub struct SkillAgent {
     pub id: &'static str,
     pub label: &'static str,
     pub program: &'static str,
-    /// The arguments before the prompt of an interactive start with an initial prompt; read by the start of a skill (#1123).
-    #[allow(dead_code)]
+    /// The arguments before the prompt of an interactive start with an initial prompt (`terminal::skill_shell`).
     pub prompt_args: &'static [&'static str],
     /// The prefix of a skill name in a prompt: `/` or `$`.
     pub skill_prefix: &'static str,
@@ -234,7 +233,6 @@ pub fn agents_with(path: Option<&std::ffi::OsStr>) -> Vec<SkillAgentInfo> {
 
 /// The prompt that calls the skill `name` in the syntax of `agent`: `/name args` or `$name args`.
 /// `args` is trimmed; without arguments the prompt is the bare reference.
-#[allow(dead_code)] // the start of a skill calls it (#1123)
 pub fn skill_prompt(agent: &str, name: &str, args: &str) -> Result<String, String> {
     let entry = SKILL_AGENTS
         .iter()
