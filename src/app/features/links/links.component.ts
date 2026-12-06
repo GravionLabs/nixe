@@ -192,9 +192,9 @@ export class LinksComponent {
   private readonly failed = signal<ReadonlySet<string>>(new Set());
   /** The notes with reader text. */
   private readonly readers = signal<ReadonlySet<string>>(new Set());
-  /** The formats the archive queue knows, by the path of the note. */
   /** The `done` formats an event reported (`note\0format`) and the index revision it came at. */
   private readonly doneByEvent = new Map<string, number>();
+  /** The formats the archive queue knows, by the path of the note. */
   private readonly archiveStates = signal<ReadonlyMap<string, NoteFormats>>(new Map());
 
   /** The paths of the selected links in the order they were selected; the last one is the active link. */

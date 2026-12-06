@@ -24,6 +24,7 @@ desktop links::manage::restore_link_archive
 desktop links::batch::move_links_batch
 desktop links::batch::trash_links_batch
 desktop links::batch::restore_links_batch
+desktop links::queue::link_archive_states
 desktop links::render::clip_link
 desktop print_export_pdf
 desktop scripts::script_run
@@ -117,7 +118,6 @@ last_vault_operation
 link_format
 link_mention
 links::cards::open_link_archive
-links::queue::link_archive_states
 list_dir
 list_folders
 list_vault_files

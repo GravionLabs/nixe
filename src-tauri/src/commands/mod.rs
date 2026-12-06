@@ -120,6 +120,7 @@ macro_rules! command_handler {
             index::commands::base_query,
             index::commands::link_reader_notes,
             links::cards::open_link_archive,
+            #[cfg(desktop)]
             links::queue::link_archive_states,
             #[cfg(desktop)]
             links::manage::link_target,
