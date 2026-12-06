@@ -1,0 +1,17 @@
+{
+  "language": "de",
+  "folders": {
+    "classes": "Lerngruppen",
+    "sources": "Quellen",
+    "assessments": "Leistungsnachweise",
+    "templates": "Vorlagen",
+    "curricula": "Lehrpläne",
+    "teaching": "Unterricht"
+  },
+  "files": {
+    "teacher-profile": "Lehrkraft.md"
+  },
+  "templates": {
+    "folder": "Vorlagen"
+  }
+}

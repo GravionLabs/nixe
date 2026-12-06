@@ -1,0 +1,23 @@
+{
+  "language": "en",
+  "folders": {
+    "templates": "Templates",
+    "inbox": "Inbox",
+    "areas": "Areas",
+    "journal": "Journal",
+    "archive": "Archive",
+    "clippings": "Resources/Clippings",
+    "attachments": "Attachments",
+    "projects": "Projects",
+    "resources": "Resources",
+    "subjects": "Areas/School",
+    "sources": "Sources",
+    "exams": "Exams"
+  },
+  "files": {
+    "school-profile": "Profile.md"
+  },
+  "templates": {
+    "folder": "Templates"
+  }
+}

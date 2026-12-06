@@ -1,0 +1,17 @@
+{
+  "language": "en",
+  "folders": {
+    "projects": "Projects",
+    "inbox": "Inbox",
+    "resources": "Resources",
+    "clippings": "Resources/Clippings",
+    "archive": "Archive",
+    "journal": "Journal",
+    "areas": "Areas",
+    "templates": "Templates",
+    "attachments": "Attachments"
+  },
+  "templates": {
+    "folder": "Templates"
+  }
+}

@@ -1,0 +1,16 @@
+.nixe/
+.nixe/config.json
+Archive/
+Areas/
+Attachments/
+CLAUDE.md
+Inbox/
+Journal/
+Projects/
+Resources/
+Resources/Clippings/
+Templates/
+Templates/Decision.md
+Templates/Meeting.md
+Templates/Note.md
+Templates/Recipe.md

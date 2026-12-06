@@ -14,6 +14,9 @@ pub mod import;
 pub mod mentions;
 pub mod meta;
 pub mod ops;
+// Not called yet: the command line (#1098) and the Tauri commands (#1099) are its first users.
+#[allow(dead_code)]
+pub mod profile;
 pub mod relink;
 pub mod replace;
 #[allow(dead_code)]

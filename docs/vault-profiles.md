@@ -2,7 +2,7 @@
 
 The built-in profiles `para`, `school` and `teacher` are data in `src-tauri/profiles/`, in the
 format of [ADR 0019](adr/0019-vault-profiles-a-manifest-that-the-core-applies.md). The engine of the
-core that applies them comes later (#1086); nothing reads the manifests yet.
+core loads and applies them: [backend/vault-profiles.md](backend/vault-profiles.md) (#1086).
 
 ```text
 src-tauri/profiles/

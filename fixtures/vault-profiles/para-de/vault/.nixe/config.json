@@ -1,0 +1,17 @@
+{
+  "language": "de",
+  "folders": {
+    "archive": "Archiv",
+    "resources": "Ressourcen",
+    "journal": "Tagebuch",
+    "templates": "Vorlagen",
+    "inbox": "Posteingang",
+    "areas": "Bereiche",
+    "projects": "Projekte",
+    "clippings": "Ressourcen/Ausschnitte",
+    "attachments": "Anhänge"
+  },
+  "templates": {
+    "folder": "Vorlagen"
+  }
+}
