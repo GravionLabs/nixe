@@ -69,6 +69,11 @@ export class SkillDetailComponent {
     if (this.skill()?.file === file) this.examples.set(state);
   }
 
+  protected retryExamples(file: string): void {
+    this.examples.set(null);
+    void this.load(file);
+  }
+
   protected copyExampleLabel(line: string): string {
     return $localize`:@@skills.example.copy.aria:Copy ${line}:line:`;
   }

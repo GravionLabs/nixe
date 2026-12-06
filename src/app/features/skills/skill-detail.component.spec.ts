@@ -91,7 +91,7 @@ describe("SkillDetailComponent", () => {
     list = [skill({ source: null, error: "frontmatter: broken" })];
     const { el } = await detail();
     expect(el.querySelector(".origin")?.textContent).toContain("Local");
-    expect(el.querySelector(".reason")?.textContent).toBe("frontmatter: broken");
+    expect(el.querySelector("hx-message.reason")?.textContent).toContain("frontmatter: broken");
     expect(el.querySelector("button.run")).toBeNull();
   });
 
@@ -126,5 +126,29 @@ describe("SkillDetailComponent", () => {
     await settle(fixture);
     expect(el.querySelector(".gone")).not.toBeNull();
     expect(el.querySelector(".call")).toBeNull();
+  });
+
+  it("shows an error with a retry, not the gone message, when the list cannot be read", async () => {
+    invoke.mockImplementation(async (command: string) => {
+      if (command === "skills_list") throw new Error("boom");
+      return [];
+    });
+    const { fixture, el } = await detail();
+    expect(el.querySelector(".gone")).toBeNull();
+    expect(el.querySelector("hx-message[severity=error]")).not.toBeNull();
+    invoke.mockImplementation(async (command: string) => {
+      if (command === "skills_list") return structuredClone(list);
+      if (command === "read_text_file") return examplesText;
+      return [];
+    });
+    (el.querySelector("button.retry") as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(el.querySelector(".call")?.textContent).toBe("/vault-clip");
+  });
+
+  it("has Run… as the only primary button; the example Run is secondary", async () => {
+    const { el } = await detail();
+    expect(el.querySelector("button.example-run")?.getAttribute("severity")).toBe("secondary");
+    expect(el.querySelector("button.run")?.getAttribute("severity")).not.toBe("secondary");
   });
 });
