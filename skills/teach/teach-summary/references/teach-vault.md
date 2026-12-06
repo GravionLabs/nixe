@@ -19,7 +19,7 @@ A unit is `<teaching>/<Subject>/<Year>/<Unit>/`; its sources are in `<unit>/<sou
 
 ## Profile
 
-`files.teacher-profile` (English `Teacher.md`, German `Lehrkraft.md`; never `Profile.md`, that name marks a school vault) holds the frontmatter `state`, `school_type`, `subjects` and a table of the classes: class, subject, year, level, textbook, lessons per week. A section for preferences holds test length, task formats and what the teacher wants in a sheet. Read it before every job: level, length and task formats follow it. A field needed for the job is missing: ask and add it to the profile (append, never overwrite other text).
+`files.teacher-profile` (the profile `teacher` of Nixe creates it, `nixe vault profiles`; English `Teacher.md`, German `Lehrkraft.md`; never `Profile.md`, that name marks a school vault) holds the frontmatter `state`, `school_type`, `subjects` and a table of the classes: class, subject, year, level, textbook, lessons per week. A section for preferences holds test length, task formats and what the teacher wants in a sheet. Read it before every job: level, length and task formats follow it. A field needed for the job is missing: ask and add it to the profile (append, never overwrite other text).
 
 ## Language and file names
 

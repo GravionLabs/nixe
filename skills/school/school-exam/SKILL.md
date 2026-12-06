@@ -14,7 +14,7 @@ Needed: subject, date and topics. Ask for duration, task formats and the teacher
 ## Steps
 
 1. Read the profile and check all topic folders of the scope. Summaries or transcriptions missing: say so and offer to create them first.
-2. Create the exam note in the `exams` role from the template (template folder from the script: `Exam.md`, or `Klausur.md` in a German vault; without one use `../school-summary/assets/<en|de>/Exam.md` or the structure there). Link the scope, add the study plan from today to the date as a checklist.
+2. Create the exam note in the `exams` role from the template (template folder from the script: `Exam.md`, or `Klausur.md` in a German vault; without one use the structure of a past exam note). Link the scope, add the study plan from today to the date as a checklist.
 3. Create the mock exam in the same folder, link it from the exam note.
 
 ## Study plan

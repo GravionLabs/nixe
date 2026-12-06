@@ -22,7 +22,7 @@ A topic is `<subjects>/<Subject>/<Topic>/`, its sources are in `<topic>/<sources
 
 ## Profile
 
-`files.school-profile` (default `Profile.md`; older vaults: `files.profile`, read as a fallback) holds the frontmatter `name`, `grade`, `school_type`, `state`, `school_year` and a table of the `subjects` (subject, teacher, textbook, notes). German profiles may use `klasse`, `schulform`, `bundesland`, `fach`: read both spellings. Read it before every job: level, length, language and task formats follow grade and school type. A field needed for the job is missing: ask and add it to the profile (append, never overwrite other text).
+`files.school-profile` (the profile `school` of Nixe creates it, `nixe vault profiles`; default `Profile.md`; older vaults: `files.profile`, read as a fallback) holds the frontmatter `name`, `grade`, `school_type`, `state`, `school_year` and a table of the `subjects` (subject, teacher, textbook, notes). German profiles may use `klasse`, `schulform`, `bundesland`, `fach`: read both spellings. Read it before every job: level, length, language and task formats follow grade and school type. A field needed for the job is missing: ask and add it to the profile (append, never overwrite other text).
 
 ## Language and file names
 

@@ -29,6 +29,52 @@ describe("vault-setup (#925)", () => {
   const cfg = (v: string) =>
     JSON.parse(fs.readFileSync(path.join(v, ".nixe/config.json"), "utf-8"));
   const claude = (v: string) => fs.readFileSync(path.join(v, "CLAUDE.md"), "utf-8");
+  const lines = (log: string) => (fs.existsSync(log) ? fs.readFileSync(log, "utf-8").trim().split("\n") : []);
+  const withPath = (bin: string) => {
+    const env: NodeJS.ProcessEnv = { ...process.env, NIXE_USAGE: "", NIXE_FAIL: "" };
+    const key = Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+    env[key] = `${bin}${path.delimiter}${env[key]}`;
+    return env;
+  };
+  // A stub of nixe on the PATH: `vault --help` prints the usage (NIXE_USAGE replaces it), `vault profiles --json` three profiles,
+  // `vault setup <p> [--language l] --vault v` logs its arguments, writes the file `<v>/setup-<p>` and prints a report (NIXE_FAIL: exit 3).
+  // A stub of npx beside it logs its arguments.
+  const stubs = () => {
+    const bin = path.join(tmp, `bin${n++}`);
+    const log = path.join(bin, "nixe.log");
+    const npxLog = path.join(bin, "npx.log");
+    fs.mkdirSync(bin);
+    fs.writeFileSync(
+      path.join(bin, "nixe.ps1"),
+      [
+        `Add-Content -LiteralPath '${log}' -Value ($args -join ' ')`,
+        `if ($args[1] -eq '--help') {`,
+        `  if ($env:NIXE_USAGE) { Write-Output $env:NIXE_USAGE } else { Write-Output 'usage: nixe vault profiles [--json]'; Write-Output '       nixe vault setup <profile> [--language <code>] [--vault <dir>]' }`,
+        `  exit 0`,
+        `}`,
+        `if ($args[1] -eq 'profiles') {`,
+        `  Write-Output '[{"id":"para","skills":["vault-setup","vault-inbox"]},{"id":"school","skills":["vault-setup","school-exam"]}]'`,
+        `  exit 0`,
+        `}`,
+        `if ($args[1] -eq 'setup') {`,
+        `  if ($env:NIXE_FAIL) { Write-Error 'nixe: refused' -ErrorAction Continue; exit 3 }`,
+        `  $v = $args[$args.IndexOf('--vault') + 1]`,
+        `  Set-Content -LiteralPath (Join-Path $v ('setup-' + $args[2])) -Value 'x'`,
+        `  Write-Output ('profile ' + $args[2] + ' (language en)'); Write-Output 'created  Inbox'`,
+        `  exit 0`,
+        `}`,
+        `exit 2`,
+        ``,
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+    fs.writeFileSync(
+      path.join(bin, "npx.ps1"),
+      `Add-Content -LiteralPath '${npxLog}' -Value ($args -join ' ')\nexit 0\n`,
+      { mode: 0o755 },
+    );
+    return { bin, log, npxLog, env: withPath(bin) };
+  };
 
   beforeAll(() => {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vault-setup-"));
@@ -58,71 +104,105 @@ describe("vault-setup (#925)", () => {
     expect(c).toContain("file notes only into a folder with a role");
   });
 
-  it("sets up a school vault in en", async () => {
-    const v = vault();
-    const r = await run(v, "setup", "school");
-    expect(r.status).toBe(0);
-    const c = cfg(v);
-    expect(c.language).toBe("en");
-    expect(c.folders.exams).toBe("Exams");
-    expect(c.files["school-profile"]).toBe("Profile.md");
-    // a school-only vault keeps its layout
-    expect(c.folders.subjects).toBe("Subjects");
-    for (const f of ["Exams", "Subjects", "Sources", "Inbox", "Templates/Exam.md", "Profile.md"])
-      expect(fs.existsSync(path.join(v, f))).toBe(true);
-    const md = claude(v);
-    expect(md).toContain(START);
-    expect(md).toContain("## Vault-specific rules");
-    expect(md).toContain("## School area");
-  });
+  describe("setup calls nixe (#1087)", () => {
+    const setup = (v: string, env: NodeJS.ProcessEnv, ...args: string[]) =>
+      worker.run(["setup", ...args, "-Vault", v], { cwd: tmp, env });
+    const emptyPath = () => {
+      const env = { ...process.env };
+      const key = Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+      const empty = path.join(tmp, `empty${n++}`);
+      fs.mkdirSync(empty);
+      env[key] = empty;
+      return env;
+    };
 
-  it("sets up a school vault in de", async () => {
-    const v = vault();
-    const r = await run(v, "setup", "school", "-Language", "de");
-    expect(r.status).toBe(0);
-    expect(cfg(v).language).toBe("de");
-    for (const f of ["Klausuren", "Vorlagen/Prüfung.md", "Profil.md", "Inbox"])
-      expect(fs.existsSync(path.join(v, f))).toBe(true);
-    expect(cfg(v).folders.inbox).toBe("Inbox");
-    // the inbox stays committed
-    expect(fs.existsSync(path.join(v, ".gitignore"))).toBe(false);
-    expect(cfg(v).folders.subjects).toBe(".");
-    expect(claude(v)).toContain("## Schulbereich");
-  });
-
-  it("sets up PARA in de with templates", async () => {
-    const v = vault();
-    expect((await run(v, "setup", "para", "-Language", "de")).status).toBe(0);
-    for (const f of ["Posteingang", "Projekte", "Vorlagen/Rezept.md", "Vorlagen/Besprechung.md"])
-      expect(fs.existsSync(path.join(v, f))).toBe(true);
-    expect(claude(v)).toContain("PARA-Vault");
-  });
-
-  it("falls back to English folder names for another language with a notice", async () => {
-    const v = vault();
-    const r = await run(v, "setup", "para", "-Language", "fr");
-    expect(r.status).toBe(0);
-    expect(cfg(v).language).toBe("fr");
-    expect(cfg(v).folders.inbox).toBe("Inbox");
-    expect(r.stdout + r.stderr).toContain("fr");
-  });
-
-  it("keeps existing folders and never overwrites a note", async () => {
-    const v = vault({
-      ".nixe/config.json": JSON.stringify({ folders: { inbox: "Eingang" } }),
-      "Profile.md": "mine",
-      "CLAUDE.md": `# Mine\n\n## Vault-specific rules\n\nown rule\n`,
+    it("calls nixe vault setup with the profile, language and vault, relays the report, then installs the skills of the profile", async () => {
+      const v = vault();
+      const { env, log, npxLog } = stubs();
+      const r = await setup(v, env, "para", "-Language", "de");
+      expect(r.status).toBe(0);
+      const call = lines(log).find((l) => l.startsWith("vault setup"))!;
+      expect(call).toBe(`vault setup para --language de --vault ${fs.realpathSync(v)}`);
+      expect(r.stdout).toContain("profile para (language en)");
+      expect(r.stdout).toContain("created  Inbox");
+      expect(fs.existsSync(path.join(v, "setup-para"))).toBe(true);
+      // the skills come from `nixe vault profiles --json`, after the setup
+      expect(lines(npxLog)).toEqual(["skills add GravionLabs/nixe --skill vault-setup --skill vault-inbox -y"]);
+      expect(lines(log).map((l) => l.split(" ").slice(0, 2).join(" "))).toEqual([
+        "vault --help",
+        "vault setup",
+        "vault profiles",
+      ]);
     });
-    expect((await run(v, "setup", "school")).status).toBe(0);
-    expect(cfg(v).folders.inbox).toBe("Eingang");
-    expect(cfg(v).folders.exams).toBe("Exams");
-    expect(fs.readFileSync(path.join(v, "Profile.md"), "utf-8")).toBe("mine");
-    expect(claude(v)).toContain("own rule");
-    expect(claude(v)).toContain(START);
-    // a second run changes nothing
-    const before = claude(v);
-    expect((await run(v, "setup", "school")).status).toBe(0);
-    expect(claude(v)).toBe(before);
+
+    it("passes no --language without -Language", async () => {
+      const v = vault();
+      const { env, log } = stubs();
+      expect((await setup(v, env, "school")).status).toBe(0);
+      expect(lines(log).find((l) => l.startsWith("vault setup"))).not.toContain("--language");
+    });
+
+    it("-SkipInstall installs no skills", async () => {
+      const v = vault();
+      const { env, npxLog } = stubs();
+      const r = await worker.run(["setup", "para", "-Vault", v, "-SkipInstall"], { cwd: tmp, env });
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain("skipped npx skills");
+      expect(lines(npxLog)).toEqual([]);
+    });
+
+    it("without nixe it says to install Nixe, stops and writes nothing", async () => {
+      const v = vault();
+      const r = await setup(v, emptyPath(), "para");
+      expect(r.status).not.toBe(0);
+      expect(r.stdout + r.stderr).toContain("install or update Nixe");
+      expect(fs.readdirSync(v)).toEqual([]);
+    });
+
+    it("with a nixe that lacks the command it says to update Nixe, stops and writes nothing", async () => {
+      const v = vault();
+      const { env, log, npxLog } = stubs();
+      env.NIXE_USAGE = "usage: nixe export <folder> --format pdf";
+      const r = await setup(v, env, "para");
+      expect(r.status).not.toBe(0);
+      expect(r.stdout + r.stderr).toContain("install or update Nixe");
+      expect(fs.readdirSync(v)).toEqual([]);
+      expect(lines(log)).toEqual(["vault --help"]);
+      expect(lines(npxLog)).toEqual([]);
+    });
+
+    it("a refusal of nixe stops the skill before the install", async () => {
+      const v = vault();
+      const { env, npxLog } = stubs();
+      env.NIXE_FAIL = "1";
+      const r = await setup(v, env, "school", "-Language", "en");
+      expect(r.status).not.toBe(0);
+      expect(r.stdout + r.stderr).toContain("nixe: refused");
+      expect(lines(npxLog)).toEqual([]);
+    });
+
+    it("needs a profile name", async () => {
+      const { env } = stubs();
+      expect((await setup(vault(), env)).status).not.toBe(0);
+    });
+
+    it("warns for an existing vault with both inbox and attachments on one folder", async () => {
+      const v = vault({
+        ".nixe/config.json": JSON.stringify({ language: "de", folders: { inbox: "00 Inbox", attachments: "00 Inbox" } }),
+      });
+      const { env } = stubs();
+      const r = await worker.run(["setup", "school", "-Vault", v, "-SkipInstall"], { cwd: tmp, env });
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain("warning:");
+      expect(r.stdout).toContain("role attachments Anhänge");
+    });
+
+    it("the script names no profile, role or folder of a profile", () => {
+      const src = fs.readFileSync(script, "utf-8");
+      for (const w of ["para", "school", "teacher", "Exams", "Klausuren", "Subjects", "Profile.md", "profiles.json", "folders.json"])
+        expect(src, w).not.toMatch(new RegExp(`['"\\s/]${w}[<'"\\s/>]`));
+      for (const d of ["assets/en", "assets/de", "assets/profiles.json"]) expect(fs.existsSync(path.join(dir, d)), d).toBe(false);
+    });
   });
 
   describe("core block (update)", () => {
@@ -153,6 +233,18 @@ describe("vault-setup (#925)", () => {
     it("still updates with a broken config", async () => {
       const v = vault({ ".nixe/config.json": "{ broken" });
       expect((await run(v, "update")).status).toBe(0);
+    });
+
+    it("replaces the block in AGENTS.md when the vault has one, and leaves CLAUDE.md alone", async () => {
+      const v = vault({
+        "AGENTS.md": `# V\n\n${START}\nold rules\n${END}\n\n## Vault-specific rules\n\nown rule\n`,
+        "CLAUDE.md": "@AGENTS.md\n",
+      });
+      expect((await run(v, "update")).stdout).toContain("replaced");
+      const md = fs.readFileSync(path.join(v, "AGENTS.md"), "utf-8");
+      expect(md).toContain("file notes only into a folder with a role");
+      expect(md).toContain("own rule");
+      expect(claude(v)).toBe("@AGENTS.md\n");
     });
 
     it("creates CLAUDE.md when it is missing", async () => {
@@ -423,189 +515,16 @@ describe("vault-setup (#925)", () => {
     });
   });
 
-  describe("teacher profile (#1075)", () => {
-    it("sets up a German teacher vault in an empty folder", async () => {
-      const v = vault();
-      const r = await run(v, "setup", "teacher", "-Language", "de");
-      expect(r.status).toBe(0);
-      const c = cfg(v);
-      expect(c.language).toBe("de");
-      expect(c.folders).toMatchObject({
-        teaching: "Unterricht",
-        assessments: "Leistungsnachweise",
-        curricula: "Lehrpläne",
-        classes: "Lerngruppen",
-        templates: "Vorlagen",
-      });
-      expect(c.files).toEqual({ "teacher-profile": "Lehrkraft.md" });
-      for (const f of [
-        "Unterricht",
-        "Leistungsnachweise",
-        "Lehrpläne",
-        "Lerngruppen",
-        "Lehrkraft.md",
-        "Vorlagen/Lesson.md",
-        "Vorlagen/Worksheet.md",
-        "Vorlagen/Test.md",
-      ])
-        expect(fs.existsSync(path.join(v, f))).toBe(true);
-      expect(fs.existsSync(path.join(v, "Profile.md"))).toBe(false);
-      expect(claude(v)).toContain("## Unterrichtsbereich");
-    });
-
-    it("puts teaching below areas of a PARA vault", async () => {
-      const v = vault();
-      await run(v, "setup", "para");
-      expect((await run(v, "setup", "teacher")).status).toBe(0);
-      expect(cfg(v).folders.teaching).toBe("Areas/Teaching");
-      expect(fs.existsSync(path.join(v, "Areas/Teaching"))).toBe(true);
-      expect(fs.existsSync(path.join(v, "Teaching"))).toBe(false);
-      expect(claude(v)).toContain("## Teaching area");
-    });
-
-    it("a second run changes nothing and reports kept", async () => {
-      const v = vault();
-      await run(v, "setup", "teacher");
-      const before = [cfg(v), claude(v)];
-      const r = await run(v, "setup", "teacher");
-      expect(r.status).toBe(0);
-      expect(r.stdout).toContain("kept Teacher.md");
-      expect(r.stdout).toContain("CLAUDE.md profile section: kept");
-      expect([cfg(v), claude(v)]).toEqual(before);
-    });
-
-    it("refuses another language than the vault's", async () => {
-      const v = vault();
-      await run(v, "setup", "teacher");
-      const r = await run(v, "setup", "teacher", "-Language", "de");
-      expect(r.status).not.toBe(0);
-      expect(cfg(v).language).toBe("en");
-    });
-
-    it("sits beside the school profile", async () => {
-      const v = vault();
-      await run(v, "setup", "school");
-      expect((await run(v, "setup", "teacher")).status).toBe(0);
-      const c = cfg(v);
-      expect(c.files).toEqual({ "school-profile": "Profile.md", "teacher-profile": "Teacher.md" });
-      expect(c.folders.subjects).toBe("Subjects");
-      expect(c.folders.teaching).toBe("Teaching");
-      expect(claude(v)).toContain("## School area");
-      expect(claude(v)).toContain("## Teaching area");
-    });
-
-    it("lists the profile in profiles.json", () => {
-      const p = JSON.parse(fs.readFileSync(path.join(dir, "assets/profiles.json"), "utf-8"));
-      expect(p.teacher.skills).toEqual(
-        expect.arrayContaining(["vault-setup", "vault-inbox", "vault-pdf", "teach-summary"]),
-      );
-    });
-
-    it("SKILL.md names the profile", () => {
+  describe("SKILL.md (#1087)", () => {
+    it("names the probe, says that setup needs Nixe and lists no profile assets", () => {
       const s = fs.readFileSync(path.join(dir, "SKILL.md"), "utf-8");
-      expect(s).toContain("teacher");
+      expect(s).toContain("nixe vault --help");
+      expect(s).toContain("`nixe vault setup <profile>`");
+      expect(s).toMatch(/`setup` needs Nixe/);
+      expect(s).toContain("nixe vault profiles --json");
+      expect(s).not.toContain("profiles.json");
       expect(s.split("\n")[2]).toContain("teacher");
     });
-  });
-
-  describe("PARA and school in one vault (#1001)", () => {
-    // a fake npx on PATH records the skills each setup installs
-    const withNpx = () => {
-      const bin = path.join(tmp, `bin${n++}`);
-      const log = path.join(bin, "npx.log");
-      fs.mkdirSync(bin);
-      fs.writeFileSync(
-        path.join(bin, "npx.ps1"),
-        `Add-Content -LiteralPath '${log}' -Value ($args -join ' ')\nexit 0\n`,
-        { mode: 0o755 },
-      );
-      const env = { ...process.env };
-      const key = Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
-      env[key] = `${bin}${path.delimiter}${env[key]}`;
-      return { env, log };
-    };
-
-    it(
-      "setup para then setup school gives one config, both sections and both skill groups",
-      async () => {
-        const v = vault();
-        const { env, log } = withNpx();
-        for (const kind of ["para", "school"]) {
-          const r = await worker.run(["setup", kind, "-Vault", v], { cwd: tmp, env });
-          expect(r.status).toBe(0);
-        }
-        const c = cfg(v);
-        expect(c.folders).toMatchObject({
-          projects: "Projects",
-          areas: "Areas",
-          resources: "Resources",
-          archive: "Archive",
-          subjects: "Areas/School",
-          sources: "Sources",
-          exams: "Exams",
-        });
-        expect(c.files).toEqual({ "school-profile": "Profile.md" });
-        expect(fs.existsSync(path.join(v, "Areas/School"))).toBe(true);
-        expect(fs.existsSync(path.join(v, "Subjects"))).toBe(false);
-        const md = claude(v);
-        expect(md).toContain("## PARA vault");
-        expect(md).toContain("## School area");
-        const installed = fs.readFileSync(log, "utf-8");
-        for (const s of ["vault-inbox", "vault-weekly-review", "school-summary", "school-exam"])
-          expect(installed).toContain(`--skill ${s}`);
-      },
-    );
-
-    it("uses the German names and the language of the vault", async () => {
-      const v = vault();
-      await run(v, "setup", "para", "-Language", "de");
-      expect((await run(v, "setup", "school")).status).toBe(0);
-      expect(cfg(v).language).toBe("de");
-      expect(cfg(v).folders.subjects).toBe("Bereiche/Schule");
-      expect(claude(v)).toContain("## Schulbereich");
-    });
-
-    it("puts the school below a renamed areas folder", async () => {
-      const v = vault({
-        ".nixe/config.json": JSON.stringify({
-          folders: { areas: { path: "20 Areas/", description: "ongoing" } },
-        }),
-      });
-      await run(v, "setup", "school");
-      expect(cfg(v).folders.subjects).toBe("20 Areas/School");
-    });
-
-    it("keeps the spelling of the vault language", async () => {
-      const v = vault({ ".nixe/config.json": JSON.stringify({ language: "de-CH" }) });
-      expect((await run(v, "setup", "para")).status).toBe(0);
-      expect(cfg(v).language).toBe("de-CH");
-    });
-
-    it("refuses a second setup with another language and changes nothing", async () => {
-      const v = vault();
-      await run(v, "setup", "para", "-Language", "de");
-      const before = [cfg(v), claude(v)];
-      const r = await run(v, "setup", "school", "-Language", "en");
-      expect(r.status).not.toBe(0);
-      expect(r.stdout + r.stderr).toContain("the vault's language is 'de', not 'en'");
-      expect([cfg(v), claude(v)]).toEqual(before);
-      expect(fs.existsSync(path.join(v, "Profile.md"))).toBe(false);
-    });
-
-    it(
-      "keeps files.profile and the old section of an existing school vault",
-      async () => {
-        const v = vault({
-          ".nixe/config.json": JSON.stringify({ files: { profile: "Me.md" } }),
-          "CLAUDE.md": "# V\n\n## Vault-specific rules\n\n## School vault\n\nold\n",
-        });
-        expect((await run(v, "setup", "school")).status).toBe(0);
-        expect(cfg(v).files).toEqual({ profile: "Me.md" });
-        expect(fs.existsSync(path.join(v, "Me.md"))).toBe(true);
-        expect(fs.existsSync(path.join(v, "Profile.md"))).toBe(false);
-        expect(claude(v)).not.toContain("## School area");
-      },
-    );
   });
 
   describe("inbox and attachments (#1000)", () => {
@@ -618,17 +537,13 @@ describe("vault-setup (#925)", () => {
       expect(out).toContain(`role attachments ${name}`);
     };
 
-    it(
-      "role refuses attachments on the inbox of a new German school vault",
-      async () => {
-        const v = vault();
-        await run(v, "setup", "school", "-Language", "de");
-        const r = await run(v, "role", "attachments", "Inbox");
-        expect(r.status).not.toBe(0);
-        expectProposal(r.stdout + r.stderr, "Anhänge");
-        expect(cfg(v).folders.attachments).toBeUndefined();
-      },
-    );
+    it("role refuses attachments on the inbox of a German vault", async () => {
+      const v = vault(config({ inbox: "Inbox" }));
+      const r = await run(v, "role", "attachments", "Inbox");
+      expect(r.status).not.toBe(0);
+      expectProposal(r.stdout + r.stderr, "Anhänge");
+      expect(cfg(v).folders.attachments).toBeUndefined();
+    });
 
     it.each([
       ["inbox on attachments", { attachments: "Files" }, ["role", "inbox", "./files/"]],
@@ -647,16 +562,7 @@ describe("vault-setup (#925)", () => {
       expect(cfg(v).folders).toEqual(folders);
     });
 
-    it("setup refuses to add an inbox on the attachments folder", async () => {
-      const v = vault(config({ attachments: "Posteingang" }));
-      const r = await run(v, "setup", "para", "-Language", "de");
-      expect(r.status).not.toBe(0);
-      expectProposal(r.stdout + r.stderr, "Anhänge");
-      expect(cfg(v).folders).toEqual({ attachments: "Posteingang" });
-    });
-
     it.each([
-      ["setup", ["setup", "school", "-Language", "de"]],
       ["update", ["update"]],
       ["role -List", ["role", "-List"]],
     ])("%s warns for an existing vault with both on one folder", async (_n, args) => {

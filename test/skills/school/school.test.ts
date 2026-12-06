@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { PwshWorker } from '../../helpers/pwsh-worker';
+import { profileAsset, profileConfig } from '../../helpers/profile-config';
 
 const root = path.resolve(__dirname, '../../..');
 const dir = path.join(root, 'skills/school');
@@ -16,8 +17,7 @@ const names = [
 ];
 const read = (n: string) => fs.readFileSync(path.join(dir, n, 'SKILL.md'), 'utf-8');
 const ref = fs.readFileSync(path.join(dir, 'school-summary/references/school-vault.md'), 'utf-8');
-const asset = (lang: string, f: string) =>
-  fs.readFileSync(path.join(dir, 'school-summary/assets', lang, f), 'utf-8');
+const asset = (lang: string, f: string) => profileAsset('school', lang, f);
 
 describe('school skills (#926)', () => {
   it('are all in the group, named like their folder, within 100 lines', () => {
@@ -77,16 +77,13 @@ describe('school skills (#926)', () => {
     expect(read('school-exam')).toContain('collapsed');
   });
 
-  it('ship the school profile assets for English and German', () => {
+  it('has no profile assets of its own: the profile school of Nixe holds them', () => {
+    expect(fs.existsSync(path.join(dir, 'school-summary/assets'))).toBe(false);
     for (const lang of ['en', 'de']) {
       const p = asset(lang, 'Profile.md');
       for (const k of ['name:', 'grade:', 'school_type:', 'state:']) expect(p).toContain(k);
-      expect(asset(lang, 'Exam.md')).toMatch(/^---\ntype: exam/);
-      expect(asset(lang, 'CLAUDE-school.md')).toContain('/school-exam');
-      const f = JSON.parse(asset(lang, 'folders.json'));
-      expect(Object.keys(f.folders).sort()).toEqual(
-        ['exams', 'inbox', 'sources', 'subjects', 'templates'].sort(),
-      );
+      expect(asset(lang, 'templates/Exam.md')).toMatch(/^---\ntype: exam/);
+      expect(asset(lang, 'AGENTS.md')).toContain('/school-exam');
     }
   });
 });
@@ -97,9 +94,9 @@ describe('school vaults resolved through the roles', () => {
   const mk = (name: string, lang: string, dirs: string[], profile: string) => {
     const v = path.join(tmp, name);
     fs.mkdirSync(path.join(v, '.nixe'), { recursive: true });
-    fs.copyFileSync(
-      path.join(dir, 'school-summary/assets', lang, 'folders.json'),
+    fs.writeFileSync(
       path.join(v, '.nixe/config.json'),
+      JSON.stringify(profileConfig('school', lang)),
     );
     for (const d of dirs) fs.mkdirSync(path.join(v, d), { recursive: true });
     fs.writeFileSync(path.join(v, profile), asset(lang, 'Profile.md'));
@@ -127,7 +124,7 @@ describe('school vaults resolved through the roles', () => {
       ['Inbox', 'Klausuren', 'Vorlagen', 'Geschichte/Weimarer Republik/Quellen'],
       'Profil.md',
     );
-    fs.writeFileSync(path.join(v, 'Vorlagen/Klausur.md'), asset('de', 'Exam.md'));
+    fs.writeFileSync(path.join(v, 'Vorlagen/Klausur.md'), asset('de', 'templates/Exam.md'));
     const j = await roles(v);
     expect(j.language).toBe('de');
     expect(j.folders.inbox).toMatchObject({ path: 'Inbox', exists: true });

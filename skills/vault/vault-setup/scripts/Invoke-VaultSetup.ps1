@@ -1,24 +1,25 @@
 #Requires -Version 7
 <#
 .SYNOPSIS
-Sets up a vault (PARA, school or teacher), sets folder roles and updates the core rules of CLAUDE.md.
+Sets up a vault through Nixe, sets folder roles and updates the core rules of the rules file.
 .DESCRIPTION
-setup <para|school|teacher> [-Language en|de]  folders, .nixe/config.json, templates, profile file, CLAUDE.md, skills
-                                       The profiles share one vault: one language (another one is refused), and
-                                       school (subjects) and teacher (teaching) on a vault with the role areas put the folder below it.
+setup <profile> [-Language en|de]      calls `nixe vault setup <profile>` (folders, .nixe/config.json, templates, rules), relays its
+                                       report, then installs the skills `nixe vault profiles --json` lists for the profile.
+                                       Needs Nixe: without it, or with one that lacks the command, it stops and writes nothing.
 role <name> <path> [description]       set or change a folder role; -List lists, -Remove <name> removes
-update                                 move vault and school skills from GravionLabs/skills to GravionLabs/nixe,
+update                                 move the skills of the vault groups from GravionLabs/skills to GravionLabs/nixe,
                                        and replace committed copies of the old template skills (after a question: without -Yes
-                                       it only lists them), npx skills check + update, then the core block of CLAUDE.md
+                                       it only lists them), npx skills check + update, then the core block of the rules file
+                                       (AGENTS.md, or CLAUDE.md in a vault that has not moved its rules)
 Never overwrites an existing note, never commits. Prints a summary.
-The roles attachments and inbox never share a folder: setup and role refuse it, a vault that
+The roles attachments and inbox never share a folder: role refuses it, a vault that
 already has it gets a warning.
 .PARAMETER SkipInstall
 Do not run npx skills (tests, offline).
 .PARAMETER Yes
 Answers the question of update (replace the committed copies of the old template skills) with yes. Without it nothing is removed.
 .EXAMPLE
-pwsh scripts/Invoke-VaultSetup.ps1 setup school -Language de -Vault ~/vault
+pwsh scripts/Invoke-VaultSetup.ps1 setup <profile> -Language de -Vault ~/vault
 #>
 [CmdletBinding()]
 param(
@@ -40,10 +41,11 @@ $assets = Join-Path $skillDir 'assets'
 $root = (Resolve-Path -LiteralPath $Vault).Path
 $cfgFile = Join-Path $root '.nixe/config.json'
 $claudeFile = Join-Path $root 'CLAUDE.md'
+# the rules file: AGENTS.md, or CLAUDE.md in a vault that has not moved its rules
+$rulesFile = if (Test-Path -LiteralPath (Join-Path $root 'AGENTS.md')) { Join-Path $root 'AGENTS.md' } else { $claudeFile }
 $startMark = '<!-- vault-core:start -->'
 $endMark = '<!-- vault-core:end -->'
 $ownHeading = '## Vault-specific rules'
-$standard = 'inbox', 'journal', 'templates', 'attachments', 'projects', 'areas', 'resources', 'archive', 'clippings', 'subjects', 'sources', 'exams', 'teaching', 'assessments', 'curricula', 'classes'
 $utf8 = [System.Text.UTF8Encoding]::new($false)
 $summary = [System.Collections.Generic.List[string]]::new()
 
@@ -55,6 +57,7 @@ function Write-Text($p, $t) {
 }
 function Read-Json($p) { Get-Content -LiteralPath $p -Raw | ConvertFrom-Json -AsHashtable }
 function Read-Config { if (Test-Path -LiteralPath $cfgFile) { Read-Json $cfgFile } else { @{} } }
+$standard = @(Read-Json (Join-Path $assets 'standard-roles.json'))
 function Save-Config($c) { Write-Text $cfgFile (($c | ConvertTo-Json -Depth 6) + "`n") }
 function Add-NoteFile($src, $dest) {
   # never overwrites
@@ -92,16 +95,16 @@ function Get-CoreBlock {
 # Replaces the core block; returns inserted | replaced | unchanged | created. The text outside the markers is never touched.
 function Set-CoreBlock {
   $block = Get-CoreBlock
-  if (-not (Test-Path -LiteralPath $claudeFile)) {
-    Write-Text $claudeFile "# Vault`n`n$block`n`n$ownHeading`n"
+  if (-not (Test-Path -LiteralPath $rulesFile)) {
+    Write-Text $rulesFile "# Vault`n`n$block`n`n$ownHeading`n"
     return 'created'
   }
-  $text = (Read-Text $claudeFile) -replace "`r`n", "`n"
+  $text = (Read-Text $rulesFile) -replace "`r`n", "`n"
   $rx = [regex]::new('(?s)' + [regex]::Escape($startMark) + '.*?' + [regex]::Escape($endMark))
   if ($rx.IsMatch($text)) {
     $new = $rx.Replace($text, { param($m) $block }, 1)
     if ($new -ceq $text) { return 'unchanged' }
-    Write-Text $claudeFile $new
+    Write-Text $rulesFile $new
     return 'replaced'
   }
   # block missing: insert it after the first heading line, else at the top
@@ -109,7 +112,7 @@ function Set-CoreBlock {
   $at = 0
   if ($lines.Count -gt 0 -and $lines[0] -match '^# ') { $at = 1 }
   $lines.Insert($at, "`n$block`n")
-  Write-Text $claudeFile (($lines -join "`n").TrimEnd() + "`n")
+  Write-Text $rulesFile (($lines -join "`n").TrimEnd() + "`n")
   return 'inserted'
 }
 
@@ -124,147 +127,32 @@ function Invoke-Skills($argv, $what) {
   } finally { Pop-Location }
 }
 
-function Find-SchoolAssets {
-  $cands = @(
-    (Join-Path $root '.claude/skills/school-summary'), (Join-Path $root '.agents/skills/school-summary'),
-    (Join-Path $skillDir '../school-summary'), (Join-Path $skillDir '../../school/school-summary')
-  )
-  foreach ($c in $cands) { if (Test-Path -LiteralPath (Join-Path $c 'assets') -PathType Container) { return (Join-Path $c 'assets') } }
-  throw 'school-summary assets not found: install the school skills first (npx skills add GravionLabs/nixe --skill school-summary)'
-}
-
-function Find-TeachAssets {
-  $cands = @(
-    (Join-Path $root '.claude/skills/teach-summary'), (Join-Path $root '.agents/skills/teach-summary'),
-    (Join-Path $skillDir '../teach-summary'), (Join-Path $skillDir '../../teach/teach-summary')
-  )
-  foreach ($c in $cands) { if (Test-Path -LiteralPath (Join-Path $c 'assets') -PathType Container) { return (Join-Path $c 'assets') } }
-  throw 'teach-summary assets not found: install the teach skills first (npx skills add GravionLabs/nixe --skill teach-summary)'
+# The profiles are data of Nixe (GravionLabs/nixe#1087): the script calls `nixe vault setup` and installs the skills the core lists.
+# `nixe vault --help` prints the usage; the line `nixe vault setup <profile>` is the probe, as `nixe export` is for vault-pdf.
+$nixeHint = 'setup needs Nixe (the command line of GravionLabs/nixe) with the command `nixe vault setup <profile>`: install or update Nixe and run setup again. Nothing was written.'
+function Test-Nixe {
+  if (-not (Get-Command nixe -ErrorAction SilentlyContinue)) { return $false }
+  $usage = (& nixe vault --help 2>&1 | Out-String)
+  return $usage -match 'nixe vault setup <profile>'
 }
 
 function Invoke-Setup {
-  $kind = $Arg1
-  if ($kind -notin 'para', 'school', 'teacher') { throw "setup needs a profile: para, school or teacher (got '$kind')" }
-  # one vault has one language: without -Language the vault's language counts, another one is refused before anything is written
-  $current = [string](Read-Config)['language']
-  $lang = if ($Language) { $Language.ToLowerInvariant() } elseif ($current) { $current.ToLowerInvariant() } else { 'en' }
-  if ($current -and $lang -ne $current.ToLowerInvariant()) {
-    throw "setup refused, nothing changed: the vault's language is '$current', not '$lang'. All profiles of a vault share one language: run setup $kind -Language $current"
-  }
-  $assetLang = $lang
-  if ($lang -notin 'en', 'de') {
-    $assetLang = 'en'
-    Write-Warning "Language '$lang' ships no folder names yet: English folder names and templates are used, notes are written in '$lang'."
-    $summary.Add("notice: language $lang falls back to English folder names")
-  }
-  $profiles = Read-Json (Join-Path $assets 'profiles.json')
-
-  # 1. skills first (the school assets come from school-summary)
+  if (-not $Arg1) { throw 'setup needs a profile (nixe vault profiles lists them)' }
+  if (-not (Test-Nixe)) { throw $nixeHint }
+  $argv = @('vault', 'setup', $Arg1)
+  if ($Language) { $argv += '--language'; $argv += $Language }
+  $argv += '--vault'; $argv += $root
+  $report = & nixe @argv 2>&1 | ForEach-Object { "$_" }
+  if ($LASTEXITCODE -ne 0) { throw "nixe vault setup $Arg1 failed ($LASTEXITCODE), nothing changed: $($report -join ' ')" }
+  foreach ($l in $report) { $summary.Add([string]$l) }
+  # the skills of the profile, listed by the core
+  $list = (& nixe vault profiles --json 2>&1 | Out-String) | ConvertFrom-Json -AsHashtable
+  $skills = @(@($list) | Where-Object { $_['id'] -eq $Arg1 } | ForEach-Object { $_['skills'] })
+  if ($skills.Count -eq 0) { $summary.Add("no skills listed for profile $Arg1"); return }
   $argv = @('add', 'GravionLabs/nixe')
-  foreach ($s in $profiles[$kind].skills) { $argv += '--skill'; $argv += $s }
+  foreach ($s in $skills) { $argv += '--skill'; $argv += $s }
   $argv += '-y'
-  Invoke-Skills $argv "install of the $kind skills"
-
-  # 2. folders and templates source
-  if ($kind -eq 'school') {
-    $src = Join-Path (Find-SchoolAssets) $assetLang
-    $new = Read-Json (Join-Path $src 'folders.json')
-  } elseif ($kind -eq 'teacher') {
-    $src = Join-Path (Find-TeachAssets) $assetLang
-    $new = Read-Json (Join-Path $src 'folders.json')
-  } else {
-    $src = Join-Path $assets $assetLang
-    $new = Read-Json (Join-Path $src 'folders.json')
-  }
-
-  # 3. config: an existing value is kept, a missing one is added
-  New-Item -ItemType Directory -Path (Join-Path $root '.nixe') -Force | Out-Null
-  $cfg = Read-Config
-  $clashed = Test-InboxClash $cfg['folders']
-  $cfg['language'] = if ($current) { $current } else { $lang }
-  if ($kind -eq 'school') {
-    # in a PARA vault the school is one area: subjects goes below areas, not to the vault root
-    if ($cfg['folders'] -and $cfg['folders']['areas']) {
-      $v = $cfg['folders']['areas']
-      $areas = if ($v -is [string]) { $v } else { [string]$v['path'] }
-      $areas = ($areas -replace '\\', '/').TrimEnd('/')
-      $name = if ($assetLang -eq 'de') { 'Schule' } else { 'School' }
-      $new['folders']['subjects'] = if ($areas -in '', '.') { $name } else { "$areas/$name" }
-    }
-    # an older vault names the school profile files.profile: keep using it, add no second key
-    if ($cfg['files'] -and $cfg['files']['profile'] -and -not $cfg['files']['school-profile']) {
-      $new.Remove('files')
-      $summary.Add('kept files.profile of the existing config as the school profile')
-    }
-  }
-  if ($kind -eq 'teacher' -and $cfg['folders'] -and $cfg['folders']['areas']) {
-    # in a PARA vault the teaching material is one area: teaching goes below areas
-    $v = $cfg['folders']['areas']
-    $areas = if ($v -is [string]) { $v } else { [string]$v['path'] }
-    $areas = ($areas -replace '\\', '/').TrimEnd('/')
-    $name = if ($assetLang -eq 'de') { 'Unterricht' } else { 'Teaching' }
-    $new['folders']['teaching'] = if ($areas -in '', '.') { $name } else { "$areas/$name" }
-  }
-  foreach ($k in 'folders', 'files', 'templates') {
-    if (-not $new.ContainsKey($k)) { continue }
-    if (-not $cfg.ContainsKey($k) -or $null -eq $cfg[$k]) { $cfg[$k] = @{} }
-    foreach ($e in $new[$k].Keys) {
-      if ($cfg[$k].ContainsKey($e)) { $summary.Add("kept $k.$e of the existing config") }
-      else { $cfg[$k][$e] = $new[$k][$e] }
-    }
-  }
-  if (-not $clashed -and (Test-InboxClash $cfg['folders'])) { throw "setup refused, config not written: $(Get-ClashText $lang)" }
-  $ordered = [ordered]@{}
-  foreach ($k in 'language', 'folders', 'files', 'templates') { if ($cfg.ContainsKey($k)) { $ordered[$k] = $cfg[$k] } }
-  foreach ($k in $cfg.Keys) { if (-not $ordered.Contains($k)) { $ordered[$k] = $cfg[$k] } }
-  Save-Config $ordered
-  $summary.Add('wrote .nixe/config.json')
-
-  # 4. folders from the effective config
-  foreach ($k in $cfg['folders'].Keys) {
-    $v = $cfg['folders'][$k]
-    $p = if ($v -is [string]) { $v } else { [string]$v['path'] }
-    if (-not (Test-Inside $p)) { throw "folder role '$k' points outside the vault: $p" }
-    $full = Join-Path $root $p
-    if (-not (Test-Path -LiteralPath $full)) { New-Item -ItemType Directory -Path $full -Force | Out-Null; $summary.Add("created folder $p") }
-  }
-  $tplDir = if ($cfg['templates'] -and $cfg['templates']['folder']) { [string]$cfg['templates']['folder'] } else { [string]$new['folders']['templates'] }
-  New-Item -ItemType Directory -Path (Join-Path $root $tplDir) -Force | Out-Null
-
-  # 5. templates, profile file, CLAUDE.md profile section
-  if ($kind -eq 'para') {
-    foreach ($f in Get-ChildItem -LiteralPath (Join-Path $src 'templates') -File) { Add-NoteFile $f.FullName (Join-Path $root "$tplDir/$($f.Name)") }
-    $section = Read-Text (Join-Path $src 'CLAUDE-para.md')
-  } elseif ($kind -eq 'teacher') {
-    foreach ($f in Get-ChildItem -LiteralPath $src -File -Filter '*.md') {
-      if ($f.Name -in 'Profile.md', 'CLAUDE-teacher.md') { continue }
-      Add-NoteFile $f.FullName (Join-Path $root "$tplDir/$($f.Name)")
-    }
-    $profName = [string]$cfg['files']['teacher-profile']
-    if (-not $profName) { $profName = 'Teacher.md' }
-    Add-NoteFile (Join-Path $src 'Profile.md') (Join-Path $root $profName)
-    $section = Read-Text (Join-Path $src 'CLAUDE-teacher.md')
-  } else {
-    $examName = if ($assetLang -eq 'de') { 'Prüfung.md' } else { 'Exam.md' }
-    Add-NoteFile (Join-Path $src 'Exam.md') (Join-Path $root "$tplDir/$examName")
-    $profName = [string]$cfg['files']['school-profile']
-    if (-not $profName) { $profName = [string]$cfg['files']['profile'] }
-    Add-NoteFile (Join-Path $src 'Profile.md') (Join-Path $root $profName)
-    $section = Read-Text (Join-Path $src 'CLAUDE-school.md')
-  }
-  $core = Set-CoreBlock
-  $summary.Add("CLAUDE.md core block: $core")
-  $text = (Read-Text $claudeFile) -replace "`r`n", "`n"
-  $first = ($section.Trim() -split "`n")[0]
-  # headings of earlier versions of the section count too: no second school section
-  $known = @($first)
-  if ($kind -eq 'school') { $known += '## School vault', '## Schul-Vault' }
-  if ($known | Where-Object { $text -match "(?m)^$([regex]::Escape($_))\s*$" }) { $summary.Add('CLAUDE.md profile section: kept') }
-  else {
-    if ($text -notmatch [regex]::Escape($ownHeading)) { $text = $text.TrimEnd() + "`n`n$ownHeading`n" }
-    Write-Text $claudeFile ($text.TrimEnd() + "`n`n" + $section.Trim() + "`n")
-    $summary.Add('CLAUDE.md profile section: added')
-  }
+  Invoke-Skills $argv "install of the $Arg1 skills"
 }
 
 function Invoke-Role {
@@ -328,8 +216,7 @@ function Move-OldSourceSkills {
     }
     , $names
   }
-  $profiles = Read-Json (Join-Path $assets 'profiles.json')
-  $ours = @($profiles.Values | ForEach-Object { $_.skills } | Sort-Object -Unique)
+  $ours = @(Read-Json (Join-Path $assets 'skills.json'))
   $todo = & $find
   if ($todo.Count -eq 0) { return }
   if ($SkipInstall) { $summary.Add("skipped npx skills (move of $($todo.Count) skills to GravionLabs/nixe)"); return }
@@ -403,7 +290,7 @@ function Invoke-Update {
   Invoke-Skills @('check') 'check'
   Invoke-Skills @('update', '-y') 'update'
   $r = Set-CoreBlock
-  $summary.Add("CLAUDE.md core block: $r")
+  $summary.Add("rules file core block: $r")
   $summary.Add('no commit: the user or the Git sync commits')
 }
 
