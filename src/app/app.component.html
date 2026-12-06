@@ -54,6 +54,10 @@
   ><svg viewBox="0 0 24 24">
     <path d="M6 3h9l4 4v14H6zM15 3v4h4M10 11l5 3.5-5 3.5z" /></svg
 ></ng-template>
+<ng-template appNavIcon="skill"
+  ><svg viewBox="0 0 24 24">
+    <path d="M12 3l2.4 5.6L20 11l-5.6 2.4L12 19l-2.4-5.6L4 11l5.6-2.4z" /></svg
+></ng-template>
 <ng-template appNavIcon="health"
   ><svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4" /></svg
 ></ng-template>
@@ -113,6 +117,9 @@
     }
     @case ("scripts") {
       <app-scripts slot="sidebar" />
+    }
+    @case ("skills") {
+      <app-skills slot="sidebar" />
     }
     @case ("history") {
       <app-history slot="sidebar" />

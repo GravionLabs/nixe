@@ -123,6 +123,19 @@ export const VIEWS: readonly NixeView[] = [
     desktopOnly: true,
   },
   {
+    id: "skills",
+    shortcutCommand: "show-skills",
+    get label() {
+      return $localize`:@@shell.view.skills:Skills`;
+    },
+    icon: "skill",
+    placement: "sidebar",
+    position: "top",
+    kind: "view",
+    needsVault: true,
+    desktopOnly: true,
+  },
+  {
     id: "daily-note",
     get label() {
       return $localize`:@@shell.view.dailyNote:Daily note`;

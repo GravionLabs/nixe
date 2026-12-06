@@ -1,0 +1,165 @@
+// @vitest-environment jsdom
+import "@angular/compiler";
+import { signal } from "@angular/core";
+import { TestBed } from "@angular/core/testing";
+import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+
+import type { SkillInfo } from "../../core/file/backend";
+import { SkillsService } from "../../core/skills/skills.service";
+import { TabsService } from "../../core/tabs/tabs.service";
+import { VaultSkillsService } from "../../core/workspace/vault-skills.service";
+import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { SkillsListComponent } from "./skills-list.component";
+
+const skill = (over: Partial<SkillInfo> = {}): SkillInfo => ({
+  name: "vault-clip",
+  description: "Save a web page as a note",
+  argumentHint: "<URL> [--summary]",
+  source: "GravionLabs/nixe",
+  file: ".agents/skills/vault-clip/SKILL.md",
+  examples: null,
+  error: null,
+  ...over,
+});
+
+const SKILLS: SkillInfo[] = [
+  skill(),
+  skill({
+    name: "weekly",
+    description: "Collect the week",
+    argumentHint: null,
+    source: null,
+    file: ".claude/skills/weekly/SKILL.md",
+  }),
+  skill({
+    name: "broken",
+    description: null,
+    argumentHint: null,
+    source: null,
+    file: ".claude/skills/broken/SKILL.md",
+    error: "frontmatter: name is missing",
+  }),
+];
+
+const openPinned = vi.fn(async (_path: string) => undefined);
+const update = vi.fn();
+const lockAvailable = signal(false);
+let answer: () => Promise<SkillInfo[]>;
+
+beforeAll(() => {
+  TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+});
+
+beforeEach(() => {
+  openPinned.mockClear();
+  update.mockClear();
+  lockAvailable.set(false);
+  answer = async () => structuredClone(SKILLS);
+  invoke.mockReset().mockImplementation(async (command: string) => {
+    if (command === "skills_list") return answer();
+    return undefined;
+  });
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: WorkspaceService, useValue: { vaultRoot: signal("/v") } },
+      { provide: TabsService, useValue: { openPinned } },
+      { provide: VaultSkillsService, useValue: { available: lockAvailable, update } },
+    ],
+  });
+});
+
+const settle = async (fixture: { whenStable(): Promise<unknown>; detectChanges(): void }) => {
+  await new Promise((resolve) => setTimeout(resolve));
+  await fixture.whenStable();
+  fixture.detectChanges();
+};
+
+async function list(wait = true) {
+  TestBed.overrideComponent(SkillsListComponent, { set: { styleUrl: undefined } });
+  const fixture = TestBed.createComponent(SkillsListComponent);
+  fixture.detectChanges();
+  if (wait) await settle(fixture);
+  const el = fixture.nativeElement as HTMLElement;
+  const row = (name: string) => el.querySelector(`li[data-file*="/${name}/"]`)!;
+  return { fixture, el, row };
+}
+
+describe("SkillsListComponent", () => {
+  it("lists each skill with call, description, hint and origin", async () => {
+    const { el, row } = await list();
+    expect(el.querySelectorAll("li")).toHaveLength(3);
+    expect(row("vault-clip").querySelector(".call")?.textContent).toBe("/vault-clip");
+    expect(row("vault-clip").querySelector(".description")?.textContent).toContain("web page");
+    expect(row("vault-clip").querySelector(".hint")?.textContent).toBe("<URL> [--summary]");
+    expect(row("vault-clip").querySelector(".origin")?.textContent).toContain("GravionLabs/nixe");
+    expect(row("weekly").querySelector(".hint")).toBeNull();
+    expect(row("weekly").querySelector(".origin")?.textContent).toContain("Local");
+  });
+
+  it("shows the error of a skill", async () => {
+    const { row } = await list();
+    expect(row("broken").querySelector(".reason")?.textContent).toBe("frontmatter: name is missing");
+    expect(row("weekly").querySelector(".reason")).toBeNull();
+  });
+
+  it("opens the SKILL.md of the row", async () => {
+    const { el } = await list();
+    el.querySelector<HTMLButtonElement>('button[aria-label="Open /weekly"]')!.click();
+    expect(openPinned).toHaveBeenCalledWith("/v/.claude/skills/weekly/SKILL.md");
+  });
+
+  it("narrows the rows by name and description", async () => {
+    const { fixture, el } = await list();
+    const input = el.querySelector<HTMLInputElement>("input.filter")!;
+    input.value = "week";
+    input.dispatchEvent(new Event("input"));
+    fixture.detectChanges();
+    expect([...el.querySelectorAll(".call")].map((c) => c.textContent)).toEqual(["/weekly"]);
+    input.value = "web page";
+    input.dispatchEvent(new Event("input"));
+    fixture.detectChanges();
+    expect([...el.querySelectorAll(".call")].map((c) => c.textContent)).toEqual(["/vault-clip"]);
+    input.value = "zzz";
+    input.dispatchEvent(new Event("input"));
+    fixture.detectChanges();
+    expect(el.querySelectorAll("li")).toHaveLength(0);
+    expect(el.textContent).toContain("No skill matches");
+  });
+
+  it("shows placeholders while the list is first read", async () => {
+    answer = () => new Promise(() => undefined);
+    const { el } = await list();
+    expect(el.querySelector('[aria-label="Loading skills"]')).not.toBeNull();
+    expect(el.querySelectorAll("li")).toHaveLength(0);
+  });
+
+  it("says that there is no skill, and offers the update only with a lock", async () => {
+    answer = async () => [];
+    const { fixture, el } = await list();
+    expect(el.textContent).toContain("No skills in");
+    expect(el.querySelector("button.update")).toBeNull();
+    lockAvailable.set(true);
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>("button.update")!.click();
+    expect(update).toHaveBeenCalled();
+  });
+
+  it("says that reading failed and reads again with Retry", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    answer = async () => {
+      throw new Error("no");
+    };
+    const { fixture, el } = await list();
+    expect(el.textContent).toContain("The skills could not be listed.");
+    answer = async () => structuredClone(SKILLS);
+    el.querySelector<HTMLButtonElement>("button.retry")!.click();
+    await settle(fixture);
+    expect(el.querySelectorAll("li")).toHaveLength(3);
+    expect(TestBed.inject(SkillsService).listFailed()).toBe(false);
+  });
+});

@@ -61,6 +61,13 @@ export class ShellService {
         when: inVault,
         run: () => this.show("scripts"),
       });
+      this.commands.register({
+        id: "show-skills",
+        group: "Vault",
+        title: $localize`:@@command.showSkills:Show skills`,
+        when: inVault,
+        run: () => this.show("skills"),
+      });
     }
     this.commands.register({
       id: "note-history",

@@ -23,6 +23,7 @@ describe("views registry", () => {
       "git",
       "history",
       "scripts",
+      "skills",
     ]);
     expect(VIEWS.filter((v) => v.position === "bottom").map((v) => v.id)).toEqual([
       "daily-note",
@@ -47,6 +48,7 @@ describe("views registry", () => {
       "git",
       "history",
       "scripts",
+      "skills",
     ]);
     expect(findView("health")?.placement).toBe("tab");
     expect(findView("daily-note")?.kind).toBe("action");
@@ -83,6 +85,15 @@ describe("views registry", () => {
     expect(ids(false, true)).not.toContain("scripts");
     expect(ids(true, false)).not.toContain("scripts");
     expect(resolveView("scripts", { vault: true, git: false, desktop: false })).toBe(DEFAULT_VIEW);
+  });
+
+  it("offers the skills in a vault on the desktop only", () => {
+    const ids = (vault: boolean, desktop: boolean) =>
+      availableViews({ vault, git: false, desktop }).map((v) => v.id);
+    expect(ids(true, true)).toContain("skills");
+    expect(ids(false, true)).not.toContain("skills");
+    expect(ids(true, false)).not.toContain("skills");
+    expect(resolveView("skills", { vault: true, git: false, desktop: false })).toBe(DEFAULT_VIEW);
   });
 
   it("resolves an unknown or unavailable view to the files", () => {

@@ -1,0 +1,109 @@
+<header>
+  <span i18n="Title of the skills sidebar@@skills.title">Skills</span>
+</header>
+@if (skills.listFailed()) {
+  <div class="status actionable">
+    <hx-message severity="error" i18n="Error of the skills sidebar@@skills.failed"
+      >The skills could not be listed.</hx-message
+    >
+    <button
+      hx-button
+      type="button"
+      class="retry"
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      [loading]="skills.loading()"
+      (click)="skills.refresh()"
+    >
+      <ng-container i18n="Button that reads the skills again@@skills.retry">Retry</ng-container>
+    </button>
+  </div>
+} @else if (!skills.listed()) {
+  <div
+    class="status"
+    role="status"
+    aria-label="Loading skills"
+    i18n-aria-label="Label of the placeholders while the skills are read@@skills.loading"
+  >
+    <hx-skeleton width="60%" />
+    <hx-skeleton />
+    <hx-skeleton width="80%" />
+  </div>
+} @else if (skills.skills().length === 0) {
+  <div class="status actionable">
+    <p i18n="Empty state of the skills sidebar@@skills.empty">
+      No skills in <code>.agents/skills/</code> or <code>.claude/skills/</code> yet.
+    </p>
+    @if (vaultSkills.available()) {
+      <button hx-button type="button" class="update" size="small" (click)="update()">
+        <ng-container i18n="Button that updates the vault skills@@skills.update"
+          >Update vault skills</ng-container
+        >
+      </button>
+    }
+  </div>
+} @else {
+  <div class="filter-row">
+    <input
+      hx-input
+      size="small"
+      type="search"
+      class="filter"
+      placeholder="Filter by name or description"
+      i18n-placeholder="Placeholder of the skills filter@@skills.filter"
+      aria-label="Filter the skills"
+      i18n-aria-label="Label of the skills filter@@skills.filterLabel"
+      [value]="filter()"
+      (input)="filter.set($any($event.target).value)"
+    />
+  </div>
+  @if (rows().length === 0) {
+    <p class="status" i18n="No skill matches the filter@@skills.noMatch">No skill matches.</p>
+  }
+  <hx-list>
+    <ul aria-label="Skills" i18n-aria-label="Label of the list of skills@@skills.list">
+      @for (skill of rows(); track skill.file) {
+        <li [attr.data-file]="skill.file">
+          <div class="name">
+            <span class="call">/{{ skill.name }}</span>
+            @if (skill.argumentHint) {
+              <span class="hint">{{ skill.argumentHint }}</span>
+            }
+          </div>
+          @if (skill.description) {
+            <div class="description">{{ skill.description }}</div>
+          }
+          <div class="origin">
+            @if (skill.source) {
+              {{ skill.source }}
+            } @else {
+              <ng-container i18n="Origin of a skill that is not installed from a source@@skills.local"
+                >Local</ng-container
+              >
+            }
+          </div>
+          @if (skill.error) {
+            <div class="reason">{{ skill.error }}</div>
+          }
+          <div class="actions">
+            <button
+              hx-button
+              type="button"
+              class="open"
+              variant="outlined"
+              severity="secondary"
+              size="small"
+              [attr.aria-label]="openLabel(skill.name)"
+              (click)="skills.open(skill.file)"
+            >
+              <ng-container i18n="Button that opens SKILL.md of a skill@@skills.open"
+                >Open</ng-container
+              >
+            </button>
+          </div>
+        </li>
+      }
+    </ul>
+  </hx-list>
+}
