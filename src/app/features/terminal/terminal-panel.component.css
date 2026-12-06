@@ -73,6 +73,17 @@
   border-radius: 4px;
 }
 
+/* The agent icon before the title of a tab: Lucide strokes in the text color. */
+.tab-icon {
+  flex: none;
+  margin-inline-end: 6px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .tab.active {
   background: var(--h-surface-hover);
   box-shadow: inset 0 -2px 0 var(--h-primary-color);

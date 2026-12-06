@@ -26,6 +26,8 @@ export interface TerminalTab {
   readonly preset: string | null;
   /** The skill call the first session of the tab starts; a restart opens the shell. */
   readonly skill?: SkillStart;
+  /** The Lucide icon of the agent of the preset, shown before the title. */
+  readonly icon?: string;
 }
 
 /** The bottom panel with the shell: the command, the opt-in setting and its confirmation. Desktop only. */
@@ -219,7 +221,7 @@ export class TerminalService {
     const title = skill?.skill ?? preset?.title ?? `Terminal ${key}`;
     const tab: TerminalTab = skill
       ? { key, title, preset: null, skill }
-      : { key, title, preset: preset?.id ?? null };
+      : { key, title, preset: preset?.id ?? null, icon: preset?.icon };
     this.tabs.update((tabs) => [...tabs, tab]);
     this.activeKey.set(key);
     return key;
