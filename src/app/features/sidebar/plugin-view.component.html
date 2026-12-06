@@ -1,5 +1,5 @@
 <header>
-  <span class="title">{{ panel.label }}</span>
+  <span class="title" [hx-tooltip]="panel.label" hxTooltipWhenTruncated>{{ panel.label }}</span>
   <button
     hx-button
     type="button"

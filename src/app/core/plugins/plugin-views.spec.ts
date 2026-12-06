@@ -147,6 +147,18 @@ describe("PluginViewRegistry", () => {
       expect(views.panels()).toEqual([]);
     });
 
+    it("closes the panel once when onClose opens the view again", async () => {
+      const onClose = vi.fn<() => unknown>(() => {
+        // Bounded, so a regression fails instead of hanging the run.
+        if (onClose.mock.calls.length < 5) void views.createLeaf().setViewState({ type: "cal" });
+      });
+      views.register("cal", () => fakeView({ onClose }), failed);
+      await views.createLeaf().setViewState({ type: "cal" });
+      views.closePanel("plugin-view:cal");
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(views.panels()).toHaveLength(1);
+    });
+
     it("opens a new view afterwards", async () => {
       const created: ReturnType<typeof fakeView>[] = [];
       views.register(

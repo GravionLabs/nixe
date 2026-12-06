@@ -117,7 +117,9 @@ export class PluginViewRegistry {
   }
 
   closePanel(id: string): void {
-    for (const open of this.open.values()) if (open.panel?.id === id) this.close(open.type);
+    // Only the match: an onClose that opens the view again would be closed endlessly.
+    const open = [...this.open.values()].find((o) => o.panel?.id === id);
+    if (open) this.close(open.type);
   }
 
   /** Closes the open view of a type. Waits for nothing: a plugin that hangs keeps no DOM. */
