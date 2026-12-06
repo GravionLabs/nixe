@@ -197,6 +197,13 @@ formats of `links.archive` of a page go into the archive queue of the app
 - Before every fetch, render and file the worker checks that the note is still where it was saved
   and holds its URL. A note that was renamed, moved or deleted meanwhile gets no copy under the old
   name, and no dialog: its formats are `unavailable`.
+- A page whose fetched HTML gives no reader text (its article is made by scripts) gets it from the
+  rendered page: the worker reads `document.documentElement.outerHTML` in the same webview load as
+  screenshot and PDF (Linux; also without a format in `links.archive`), makes the reader text from
+  it and writes it into `## Archive` only while that section is empty or missing. A failure is
+  logged and leaves the note as it is. `nixe clip` has no webview and behaves as before. The read
+  runs in the render window, which has no IPC and a private session. The request does not survive
+  a restart of the app.
 - The HTML copy uses the page of the clip; after a restart the page is fetched again. The webview
   of screenshot and PDF waits at most 30 s for the page.
 

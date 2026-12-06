@@ -718,6 +718,9 @@ mod clip_impl {
         pub formats: Vec<String>,
         /// The page as the clip fetched it, so the HTML copy does not fetch it again.
         pub html: Option<String>,
+        /// The fetched page gave no reader text: the queue makes it from the rendered page
+        /// (#928).
+        pub reader: bool,
     }
 
     /// The clip of the app: the stages resolve, source and note, and the note is written at once
@@ -760,7 +763,9 @@ mod clip_impl {
                 let formats = Config::load(&page.root).links_archive();
                 // Only a page has copies (not a failed fetch, nor an empty page).
                 let html = page.sourced.html.filter(|h| !h.is_empty());
-                let deferred = match (html, formats.is_empty()) {
+                // A fetched page without reader text may have its article made by scripts.
+                let reader = draft.reader.is_none() && page.sourced.file.is_none();
+                let deferred = match (html, formats.is_empty() && !reader) {
                     (Some(html), false) => Some(Deferred {
                         note: draft
                             .path
@@ -773,6 +778,7 @@ mod clip_impl {
                         url: draft.url.clone(),
                         formats,
                         html: Some(html),
+                        reader,
                     }),
                     _ => None,
                 };
@@ -800,7 +806,8 @@ mod clip_impl {
                 .clone()
                 .or_else(|| result.warnings.into_iter().next()),
             fetch_error: result.fetch_error,
-            archiving: deferred.is_some(),
+            // Only the formats of `links.archive` are shown as work in progress.
+            archiving: deferred.as_ref().is_some_and(|d| !d.formats.is_empty()),
         };
         Ok((saved, deferred))
     }
@@ -963,7 +970,7 @@ mod clip_impl {
             }
         };
         let mut files = Vec::new();
-        for (format, result) in renderer.render(url, &formats) {
+        for (format, result) in renderer.render(url, &formats, false).files {
             let name = format!("{stem}.{}", format.extension());
             let written = result
                 .map_err(|e| e.to_string())
@@ -1519,10 +1526,14 @@ mod clip_impl {
                 &self,
                 _: &str,
                 formats: &[Format],
-            ) -> Vec<(Format, Result<Vec<u8>, RenderError>)> {
+                _: bool,
+            ) -> crate::links::render::Rendered {
                 self.calls.set(self.calls.get() + 1);
                 assert!(!formats.is_empty());
-                self.results.clone()
+                crate::links::render::Rendered {
+                    files: self.results.clone(),
+                    dom: None,
+                }
             }
         }
 

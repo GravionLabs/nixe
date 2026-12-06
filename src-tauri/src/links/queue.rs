@@ -20,6 +20,7 @@ use serde_yaml_ng::{Mapping, Value as Yaml};
 use super::archive::{self, ARCHIVE_DIR};
 use super::clip_impl::{archive_dir, write_archive_bytes, Deferred};
 use super::fetch::{self, Fetcher};
+use super::note;
 use super::render::{Format, Renderer};
 use super::url;
 use crate::index::vault_hash;
@@ -95,6 +96,8 @@ struct Job {
     url: String,
     formats: Vec<String>,
     html: Option<String>,
+    /// Make the reader text from the rendered page (#928); not kept over a restart.
+    reader: bool,
 }
 
 /// The queue of the app: one per process, its worker takes one note at a time.
@@ -136,6 +139,7 @@ impl Queue {
             url: deferred.url,
             formats: deferred.formats,
             html: deferred.html,
+            reader: deferred.reader,
         };
         let queued = (self.clock)().to_rfc3339();
         self.update(&job.root, &job.note, |notes| {
@@ -184,6 +188,7 @@ impl Queue {
                         url: entry.url,
                         formats,
                         html: None,
+                        reader: false,
                     },
                 ));
             }
@@ -294,7 +299,7 @@ impl Queue {
             .iter()
             .filter_map(|f| Format::from_setting(f))
             .collect();
-        if rendered.is_empty() {
+        if rendered.is_empty() && !job.reader {
             return;
         }
         let Some(renderer) = worker.renderer else {
@@ -307,8 +312,20 @@ impl Queue {
             }
             return;
         };
-        // The webview waits for the page at most 30 s, then for each format at most 60 s.
-        for (format, result) in renderer.render(&job.url, &rendered) {
+        // The webview waits for the page at most 30 s, then for each format at most 60 s; the
+        // DOM for the reader text comes from the same load.
+        let rendered_page = renderer.render(&job.url, &rendered, job.reader);
+        if let Some(dom) = rendered_page.dom {
+            match dom {
+                Ok(html) => {
+                    if let Err(why) = add_reader(job, &html) {
+                        log::warn!("link archive: {}: no reader text: {why}", job.note);
+                    }
+                }
+                Err(e) => log::warn!("link archive: {}: no reader text: {e}", job.note),
+            }
+        }
+        for (format, result) in rendered_page.files {
             let result = result
                 .map_err(|e| e.to_string())
                 .and_then(|bytes| store(job, format.extension(), &bytes));
@@ -465,6 +482,49 @@ fn add_to_archive(job: &Job, path: &Path, entry: &str) -> Result<(), String> {
     Err(last)
 }
 
+/// The note with `text` as the body of `## Archive`, or `None` when that section holds text
+/// already. A note without the heading gets it at the end.
+fn with_reader(note: &str, text: &str) -> Option<String> {
+    const HEADING: &str = "## Archive";
+    let mut offset = 0;
+    let mut in_front = note.starts_with("---");
+    for (i, line) in note.split_inclusive('\n').enumerate() {
+        let trimmed = line.trim_end();
+        if i > 0 && in_front && trimmed == "---" {
+            in_front = false;
+        } else if !in_front && trimmed == HEADING {
+            let rest = &note[offset + line.len()..];
+            if !rest.trim().is_empty() {
+                return None;
+            }
+            return Some(format!("{}{HEADING}\n\n{text}\n", &note[..offset]));
+        }
+        offset += line.len();
+    }
+    let sep = if note.ends_with('\n') { "" } else { "\n" };
+    Some(format!("{note}{sep}\n{HEADING}\n\n{text}\n"))
+}
+
+/// Makes the reader text of the rendered page and writes it into `## Archive` while that is
+/// still empty. A note that changed between the read and the write is read again.
+fn add_reader(job: &Job, html: &str) -> Result<(), String> {
+    let text = note::reader_markdown(html, &job.url)?;
+    let (path, _) = note_in_place(job)?;
+    let write_root = write::write_root(Some(&job.root), None, &path)?;
+    let mut last = String::new();
+    for _ in 0..WRITE_ATTEMPTS {
+        let (_, current) = note_in_place(job)?;
+        let Some(next) = with_reader(&current, &text) else {
+            return Ok(());
+        };
+        match write::replace_text_file(&write_root, &path, &current, &next) {
+            Ok(()) => return Ok(()),
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
+}
+
 /// Creates the queue of the app, takes up what the last run left and starts its worker thread.
 pub fn start(app: &tauri::AppHandle) -> Result<(), String> {
     use std::sync::Arc;
@@ -523,7 +583,7 @@ pub fn hand_over(app: &tauri::AppHandle, saved: &mut super::LinkSaved, deferred:
 mod tests {
     use super::*;
     use crate::links::fetch::Page;
-    use crate::links::render::RenderError;
+    use crate::links::render::{RenderError, Rendered};
     use crate::links::{save_link, ClipRequest};
     use crate::test_dir::TestDir;
     use std::cell::RefCell;
@@ -548,6 +608,8 @@ mod tests {
         calls: RefCell<Vec<String>>,
         /// Runs before the answer: the user renames the note meanwhile.
         meanwhile: Box<dyn Fn()>,
+        /// The DOM of the rendered page.
+        dom: Option<String>,
     }
 
     impl FakeRenderer {
@@ -556,19 +618,16 @@ mod tests {
                 unsupported: Vec::new(),
                 calls: RefCell::new(Vec::new()),
                 meanwhile: Box::new(|| {}),
+                dom: None,
             }
         }
     }
 
     impl Renderer for FakeRenderer {
-        fn render(
-            &self,
-            url: &str,
-            formats: &[Format],
-        ) -> Vec<(Format, Result<Vec<u8>, RenderError>)> {
+        fn render(&self, url: &str, formats: &[Format], dom: bool) -> Rendered {
             self.calls.borrow_mut().push(url.to_string());
             (self.meanwhile)();
-            formats
+            let files = formats
                 .iter()
                 .map(|f| {
                     let result = if self.unsupported.contains(f) {
@@ -581,7 +640,11 @@ mod tests {
                     };
                     (*f, result)
                 })
-                .collect()
+                .collect();
+            Rendered {
+                files,
+                dom: dom.then(|| self.dom.clone().ok_or(RenderError::Failed("no DOM".into()))),
+            }
         }
     }
 
@@ -791,6 +854,7 @@ mod tests {
             url: "https://example.com/b".into(),
             formats: vec!["html".into()],
             html: None,
+            reader: false,
         });
         drop(f.queue);
         let queue = Queue::new(f.data.clone(), clock(), Box::new(|_| {}));
@@ -904,7 +968,7 @@ mod tests {
     fn a_panic_of_the_worker_ends_as_unavailable() {
         struct Panics;
         impl Renderer for Panics {
-            fn render(&self, _: &str, _: &[Format]) -> Vec<(Format, Result<Vec<u8>, RenderError>)> {
+            fn render(&self, _: &str, _: &[Format], _: bool) -> Rendered {
                 panic!("webview gone")
             }
         }
@@ -918,5 +982,86 @@ mod tests {
             f.state("Links/Page title.md")["screenshot"],
             unavailable("the archive worker failed")
         );
+    }
+
+    /// A page whose article is made by a script: the fetched HTML has none.
+    fn shell(_: &str) -> Result<Page, String> {
+        Ok(Page {
+            bytes: br#"<html><head><title>Shell</title></head><body><div id="app"></div></body></html>"#.to_vec(),
+            content_type: Some("text/html".into()),
+        })
+    }
+
+    const RENDERED: &str = r#"<html><head><title>Shell</title></head><body><div id="app"><article><h1>Made by a script</h1><p>This article was inserted by a script after the page loaded, with enough words to be readable.</p><p>A second paragraph keeps the reader text above the threshold of the extraction.</p></article></div></body></html>"#;
+
+    fn save_shell(f: &Fixture) -> PathBuf {
+        let now = DateTime::parse_from_rfc3339("2026-12-04T09:00:00+01:00").unwrap();
+        let request = ClipRequest {
+            url: "https://example.com/spa".into(),
+            ..ClipRequest::default()
+        };
+        let (saved, deferred) = save_link(&f.root, &f.data, request, &now, &shell).unwrap();
+        f.queue.enqueue(deferred.unwrap());
+        PathBuf::from(saved.path)
+    }
+
+    #[test]
+    fn a_page_without_reader_text_gets_it_from_the_rendered_page() {
+        let f = fixture("[]");
+        let note = save_shell(&f);
+        assert!(!std::fs::read_to_string(&note)
+            .unwrap()
+            .contains("## Archive"));
+        let mut renderer = FakeRenderer::new();
+        renderer.dom = Some(RENDERED.into());
+        f.queue.run_until_idle(&Worker {
+            fetcher: &shell,
+            renderer: Some(&renderer),
+        });
+        let text = std::fs::read_to_string(&note).unwrap();
+        assert!(text.contains("## Archive\n\n"), "{text}");
+        assert!(text.contains("inserted by a script"), "{text}");
+        assert_eq!(renderer.calls.borrow().len(), 1);
+    }
+
+    #[test]
+    fn the_reader_text_is_written_only_while_the_archive_is_empty() {
+        let f = fixture("[]");
+        let note = save_shell(&f);
+        let mut text = std::fs::read_to_string(&note).unwrap();
+        text.push_str("\n## Archive\n\nWritten by hand.\n");
+        std::fs::write(&note, &text).unwrap();
+        let mut renderer = FakeRenderer::new();
+        renderer.dom = Some(RENDERED.into());
+        f.queue.run_until_idle(&Worker {
+            fetcher: &shell,
+            renderer: Some(&renderer),
+        });
+        assert_eq!(std::fs::read_to_string(&note).unwrap(), text);
+    }
+
+    #[test]
+    fn an_empty_archive_heading_is_filled() {
+        let note = "---\ntype: link\n---\n\n## Notes\n\nmine\n\n## Archive\n\n";
+        let next = with_reader(note, "Body").unwrap();
+        assert_eq!(
+            next,
+            "---\ntype: link\n---\n\n## Notes\n\nmine\n\n## Archive\n\nBody\n"
+        );
+        assert_eq!(with_reader(&next, "Other"), None);
+    }
+
+    #[test]
+    fn a_page_that_stays_empty_keeps_its_note() {
+        let f = fixture("[]");
+        let note = save_shell(&f);
+        let before = std::fs::read_to_string(&note).unwrap();
+        let mut renderer = FakeRenderer::new();
+        renderer.dom = Some("<html><body></body></html>".into());
+        f.queue.run_until_idle(&Worker {
+            fetcher: &shell,
+            renderer: Some(&renderer),
+        });
+        assert_eq!(std::fs::read_to_string(&note).unwrap(), before);
     }
 }
