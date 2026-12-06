@@ -1,5 +1,6 @@
 /** The vault, its notes, folders, workspaces and the note-level actions on them. The calls are wrapped by `backend.ts`. */
 
+import type { ConfigFault } from "../workspace/vault-config-schema";
 import { loggedInvoke as invoke } from "../log/logged-invoke";
 import type { GitAuthor } from "./backend-git";
 import type { IndexedLink } from "./backend-index";
@@ -333,6 +334,12 @@ export const vaultBackend = {
   obsidianSettings: () => invoke<ObsidianSetting[]>("obsidian_settings"),
   /** `language`, `folders`, `files` and `inbox.convert` of `.nixe/config.json` of the open vault. */
   vaultLayout: () => invoke<VaultLayout>("vault_layout"),
+  /**
+   * The faults of `.nixe/config.json` that its JSON Schema cannot carry (#1090), each with its JSON
+   * path; `text` is the content of an editor, without it the file of the vault is read.
+   */
+  validateVaultConfig: (text?: string) =>
+    invoke<ConfigFault[]>("validate_vault_config", { text: text ?? null }),
   /** Sets the folder role `role` on the vault-relative folder `path`; returns the new layout. */
   setFolderRole: (path: string, role: string, description: string | null, replace = false) =>
     invoke<VaultLayout>("set_folder_role", { path, role, description, replace }),

@@ -57,6 +57,7 @@ ureq = "3"
 tempfile = "3"
 rmcp = { version = "3.10", default-features = false, features = ["client", "transport-child-process"] }
 tokio = { version = "1", features = ["rt", "macros", "process"] }
+jsonschema = { version = "0.63", default-features = false }
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-clipboard-manager = "2.5"
