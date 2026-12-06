@@ -1179,7 +1179,7 @@
     "skills.loading": "Loading skills",
     "skills.empty": "No skills in {$START_TAG_CODE}.agents/skills/{$CLOSE_TAG_CODE} or {$START_TAG_CODE}.claude/skills/{$CLOSE_TAG_CODE} yet.",
     "skills.update": "Update vault skills",
-    "skills.filter": "Filter by name or description",
+    "skills.filter": "Filter skills",
     "skills.filterLabel": "Filter the skills",
     "skills.noMatch": "No skill matches.",
     "skills.list": "Skills",

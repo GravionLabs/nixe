@@ -1303,7 +1303,7 @@
     "skills.loading": "Skills werden geladen",
     "skills.empty": "Noch keine Skills in {$START_TAG_CODE}.agents/skills/{$CLOSE_TAG_CODE} oder {$START_TAG_CODE}.claude/skills/{$CLOSE_TAG_CODE}.",
     "skills.update": "Vault-Skills aktualisieren",
-    "skills.filter": "Nach Name oder Beschreibung filtern",
+    "skills.filter": "Skills filtern",
     "skills.filterLabel": "Skills filtern",
     "skills.noMatch": "Kein Skill passt.",
     "skills.list": "Skills",

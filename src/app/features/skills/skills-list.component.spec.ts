@@ -154,6 +154,13 @@ describe("SkillsListComponent", () => {
     expect(el.querySelector("button.run")).toBeNull();
   });
 
+  it("spans the sidebar with the fluid filter and a short placeholder (#1158)", async () => {
+    const { el } = await list();
+    const input = el.querySelector<HTMLInputElement>("input.filter")!;
+    expect(input.hasAttribute("fluid")).toBe(true);
+    expect(input.placeholder).toBe("Filter skills");
+  });
+
   it("narrows the rows by name and description", async () => {
     const { fixture, el } = await list();
     const input = el.querySelector<HTMLInputElement>("input.filter")!;
