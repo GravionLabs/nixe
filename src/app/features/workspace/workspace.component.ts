@@ -40,7 +40,7 @@ const closeEntries = (): readonly {
     command: "close-all-tabs",
   },
 ];
-type UntitledView = "compare" | "review" | "log" | "epub" | "pdf" | "base";
+type UntitledView = "compare" | "review" | "log" | "epub" | "pdf" | "base" | "config";
 const viewTitles = (): Record<Exclude<TabView, UntitledView>, string> => ({
   settings: $localize`:Title of the settings tab@@workspaces.tab.settings:Settings`,
   health: $localize`:Title of the vault health tab@@workspaces.tab.health:Vault health`,
@@ -104,6 +104,8 @@ export class WorkspaceComponent {
     if (view === "pdf") return tab.pdf()?.title ?? $localize`:@@workspaces.tab.pdf:PDF`;
     if (view === "base") return basename(tab.base() ?? "").replace(/\.base$/i, "");
     if (view === "review") return $localize`:@@workspaces.tab.review:Review a suggestion`;
+    if (view === "config")
+      return $localize`:Title of the vault configuration tab@@workspaces.tab.config:Vault configuration`;
     if (view === "log") return $localize`:Title of the log tab@@workspaces.tab.log:Log`;
     if (view) return viewTitles()[view];
     const path = tab.doc.path();

@@ -468,6 +468,169 @@ fn save(root: &Path, json: Map<String, Value>) -> Result<(), String> {
     crate::write::write_text_file(root, &root.join(SOURCE), &text)
 }
 
+/// What the editor of the configuration opens with (#1091).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ConfigText {
+    /// The file, or without one the configuration in effect (defaults and what `.obsidian/` gave).
+    pub text: String,
+    /// The file exists; the first save creates it otherwise.
+    pub exists: bool,
+}
+
+/// The configuration in effect as the text of a file: what `.nixe/config.json` and else
+/// `.obsidian/` set, with `inbox.convert` at its default.
+fn effective_text(root: &Path) -> String {
+    let config = Config::load(root);
+    let mut json = Map::new();
+    json.insert("schemaVersion".into(), Value::from(SCHEMA_VERSION));
+    if let Some(language) = config.language() {
+        json.insert("language".into(), Value::String(language));
+    }
+    let roles = |entries: BTreeMap<String, Entry>| {
+        Value::Object(
+            entries
+                .into_iter()
+                .map(|(role, entry)| (role, entry.to_value()))
+                .collect(),
+        )
+    };
+    json.insert("folders".into(), roles(config.folders()));
+    json.insert("files".into(), roles(config.files()));
+    let location = crate::fileops::new_note_location(root);
+    if location.location == "folder" {
+        json.insert(
+            "newNotes".into(),
+            serde_json::json!({ "folder": location.folder }),
+        );
+    }
+    if let Some(folder) = crate::fileops::template_folder(root) {
+        json.insert("templates".into(), serde_json::json!({ "folder": folder }));
+    }
+    let daily = crate::fileops::daily_notes_config(root);
+    let mut section = Map::new();
+    for (key, value) in [
+        ("folder", daily.folder),
+        ("format", daily.format),
+        ("template", daily.template),
+    ] {
+        if let Some(value) = value {
+            section.insert(key.into(), Value::String(value));
+        }
+    }
+    if !section.is_empty() {
+        json.insert("daily".into(), Value::Object(section));
+    }
+    json.insert(
+        "inbox".into(),
+        serde_json::json!({ "convert": config.inbox_convert() }),
+    );
+    let mut text = serde_json::to_string_pretty(&Value::Object(json)).unwrap_or_default();
+    text.push('\n');
+    text
+}
+
+/// The text the editor of the configuration opens with: the file, else the configuration in effect.
+pub fn read_text(root: &Path) -> Result<ConfigText, String> {
+    match fs::read_to_string(root.join(SOURCE)) {
+        Ok(text) => Ok(ConfigText { text, exists: true }),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(ConfigText {
+            text: effective_text(root),
+            exists: false,
+        }),
+        Err(e) => Err(format!("{SOURCE}: {e}")),
+    }
+}
+
+/// The rules of the JSON Schema that the write does not leave to the editor: an own role is a
+/// path and a description, a role name has letters, digits, `-` and `_`.
+fn shape_faults(json: &Map<String, Value>) -> Vec<Fault> {
+    let mut faults = Vec::new();
+    if let Some(version) = json.get("schemaVersion") {
+        if !version.as_i64().is_some_and(|v| v >= 1) {
+            faults.push(fault(
+                "schemaVersion",
+                "schemaVersion is a number from 1.".into(),
+            ));
+        }
+    }
+    for (section, own_needs_description) in [("folders", true), ("files", false)] {
+        let Some(value) = json.get(section) else {
+            continue;
+        };
+        let Some(roles) = value.as_object() else {
+            faults.push(fault(section, format!("{section} is an object of roles.")));
+            continue;
+        };
+        for (role, value) in roles {
+            let at = format!("{section}.{role}");
+            if !valid_role_name(role) {
+                faults.push(fault(
+                    &at,
+                    "A role name has letters, digits, - and _ only.".into(),
+                ));
+                continue;
+            }
+            let Some(entry) = Entry::from_value(value) else {
+                faults.push(fault(
+                    &at,
+                    "A role is a path or an object with a path.".into(),
+                ));
+                continue;
+            };
+            let own = own_needs_description && !STANDARD_FOLDER_ROLES.contains(&role.as_str());
+            if own
+                && entry
+                    .description
+                    .as_deref()
+                    .is_none_or(|d| d.trim().is_empty())
+            {
+                faults.push(fault(
+                    &at,
+                    format!("An own role needs a description: {role}"),
+                ));
+            }
+        }
+    }
+    faults
+}
+
+/// Writes the whole file from the text of the editor (#1091), after the checks: a JSON object,
+/// the shape of the roles and the rules of [`validate`]; the first fault is the error. `expected`
+/// is the text of the file when the editor read it (`None`: there was none); a file that differs
+/// now is refused with `changed-on-disk`, so a Git pull or an agent is never overwritten. The
+/// write is that of every other writer: `schemaVersion` is set when missing, the order of the keys
+/// and the keys that Nixe does not know stay as typed. A file of a newer `schemaVersion` is not
+/// written.
+pub fn write_text(root: &Path, text: &str, expected: Option<&str>) -> Result<(), String> {
+    let on_disk = match fs::read_to_string(root.join(SOURCE)) {
+        Ok(text) => Some(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(format!("{SOURCE}: {e}")),
+    };
+    if on_disk.as_deref() != expected {
+        return Err("changed-on-disk".into());
+    }
+    let mut json = match serde_json::from_str::<Value>(text) {
+        Ok(Value::Object(json)) => json,
+        Ok(_) => return Err("The file is not a JSON object.".into()),
+        Err(e) => return Err(format!("The file is no valid JSON: {e}")),
+    };
+    if json
+        .get("schemaVersion")
+        .and_then(Value::as_i64)
+        .is_some_and(|v| v > SCHEMA_VERSION)
+    {
+        return Err(format!("{SOURCE} has a newer schemaVersion; not changed"));
+    }
+    let mut faults = shape_faults(&json);
+    faults.extend(validate(text));
+    if let Some(first) = faults.first() {
+        return Err(format!("{}: {}", first.path, first.message));
+    }
+    ensure_schema_version(&mut json);
+    save(root, json)
+}
+
 fn valid_role_name(role: &str) -> bool {
     !role.is_empty()
         && role
@@ -829,6 +992,77 @@ pub fn rename_roles(root: &Path, from: &str, to: &str) -> Result<usize, String> 
 mod tests {
     use super::*;
     use crate::test_dir::TestDir;
+
+    fn on_disk(root: &Path) -> String {
+        fs::read_to_string(root.join(SOURCE)).unwrap()
+    }
+
+    #[test]
+    fn the_editor_writes_the_whole_file_and_keeps_unknown_keys_and_order() {
+        let before = "{\"zeta\":1,\"folders\":{\"areas\":\"Areas\"},\"future\":{\"a\":true}}";
+        let root = vault("write-text", Some(before));
+        let text = "{\"zeta\":1,\"folders\":{\"areas\":\"Bereiche\"},\"future\":{\"a\":true}}";
+        write_text(&root, text, Some(before)).unwrap();
+        let json: Value = serde_json::from_str(&on_disk(&root)).unwrap();
+        let keys: Vec<_> = json.as_object().unwrap().keys().cloned().collect();
+        assert_eq!(keys, ["zeta", "folders", "future", "schemaVersion"]);
+        assert_eq!(json["folders"]["areas"], "Bereiche");
+        assert_eq!(json["future"]["a"], true);
+    }
+
+    #[test]
+    fn the_editor_creates_the_file_and_a_file_with_faults_is_not_written() {
+        let root = vault("write-new", None);
+        assert!(
+            write_text(&root, "{\"folders\":{\"a\":\"X\",\"b\":\"X\"}}", None)
+                .unwrap_err()
+                .starts_with("folders.a: ")
+        );
+        assert!(write_text(&root, "{\"a\":", None)
+            .unwrap_err()
+            .contains("no valid JSON"));
+        assert!(write_text(&root, "[]", None).is_err());
+        assert!(write_text(&root, "{\"folders\":{\"mine\":\"M\"}}", None)
+            .unwrap_err()
+            .contains("needs a description"));
+        assert!(write_text(&root, "{\"folders\":{\"in/box\":\"M\"}}", None).is_err());
+        assert!(write_text(&root, "{\"schemaVersion\":2}", None)
+            .unwrap_err()
+            .contains("newer"));
+        assert!(!root.join(SOURCE).exists());
+        write_text(&root, "{\"folders\":{\"inbox\":\"In\"}}", None).unwrap();
+        assert!(on_disk(&root).contains("\"schemaVersion\": 1"));
+    }
+
+    #[test]
+    fn a_file_that_changed_meanwhile_is_not_overwritten() {
+        let root = vault("write-conflict", Some("{\"language\":\"de\"}"));
+        let err = write_text(&root, "{\"language\":\"en\"}", Some("{}")).unwrap_err();
+        assert_eq!(err, "changed-on-disk");
+        let err = write_text(&root, "{}", None).unwrap_err();
+        assert_eq!(err, "changed-on-disk");
+        assert_eq!(on_disk(&root), "{\"language\":\"de\"}");
+    }
+
+    #[test]
+    fn without_the_file_the_editor_starts_from_the_configuration_in_effect() {
+        let root = vault("read-text", None);
+        fs::create_dir_all(root.join(".obsidian")).unwrap();
+        fs::write(
+            root.join(".obsidian/templates.json"),
+            "{\"folder\":\"Vorlagen\"}",
+        )
+        .unwrap();
+        let read = read_text(&root).unwrap();
+        assert!(!read.exists);
+        let json: Value = serde_json::from_str(&read.text).unwrap();
+        assert_eq!(json["templates"]["folder"], "Vorlagen");
+        assert_eq!(json["inbox"]["convert"], true);
+        // What it shows is valid, so the first save works.
+        write_text(&root, &read.text, None).unwrap();
+        let again = read_text(&root).unwrap();
+        assert!(again.exists);
+    }
 
     fn vault(name: &str, config: Option<&str>) -> TestDir {
         let root = TestDir::new(&format!("nixe-config-{name}-"));

@@ -91,6 +91,7 @@ export class SettingsPageService {
         skills: terminal.supported
           ? { available: () => vaultSkills.available(), update: () => void vaultSkills.update() }
           : undefined,
+        editConfig: () => void commands.execute("edit-vault-config"),
         commands: () => commands.all(),
         restart: () => void relaunch(),
         version: () => updater.version,

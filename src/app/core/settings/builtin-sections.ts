@@ -63,6 +63,8 @@ export interface SectionSources {
   }[];
   /** `inbox.convert` of the open vault (#949): `get` is null without a vault, so the switch is not shown. */
   inboxConvert?: { get: () => boolean | null; set: (on: boolean) => Promise<void> };
+  /** Opens the editor of `.nixe/config.json` (#1091); without it no button is shown. */
+  editConfig?: () => void;
   /** The skills of the vault (#445); without them, or while the vault has no `skills-lock.json`, no button is shown. */
   skills?: { available: () => boolean; update: () => void };
   /** The own location variables of this device (#495); without it the Locations section is absent. */
@@ -589,7 +591,7 @@ export function builtinSettings(
             id: `obsidian-${o.id}`,
             label: o.label,
             description: o.source.startsWith(".nixe/")
-              ? $localize`:@@settings.files.obsidian.nixe:Set in \`.nixe/config.json\`; change it there.`
+              ? $localize`:@@settings.files.obsidian.nixe:Set in \`.nixe/config.json\`; edit it under Vault, “Edit vault configuration…”.`
               : $localize`:@@settings.files.obsidian.obsidian:Read from \`.obsidian/\` until Nixe imports it into \`.nixe/config.json\`; set it in \`.nixe/config.json\`, which wins.`,
             keywords: ["nixe", "obsidian", o.source],
             value: () => o.value ?? notSet(),
@@ -693,6 +695,21 @@ export function builtinSettings(
           },
         ]
       : [];
+    const editConfig: HxSettingItem[] =
+      src.editConfig && inbox && inbox.get() !== null
+        ? [
+            {
+              kind: "action",
+              id: "vault-config-edit",
+              label: $localize`:@@settings.vault.config.label:Vault configuration`,
+              description: $localize`:@@settings.vault.config.description:The folder roles and the other settings of this vault are stored in \`.nixe/config.json\`. Edit the file as JSON; faults are marked while you type and a file with faults is not saved.`,
+              keywords: ["nixe", "config", "json", "folders", "roles", "edit", "configuration"],
+              buttonLabel: $localize`:@@settings.vault.config.button:Edit vault configuration…`,
+              severity: "secondary",
+              run: () => src.editConfig?.(),
+            },
+          ]
+        : [];
     if (roles.length === 0) {
       return [
         {
@@ -703,6 +720,7 @@ export function builtinSettings(
           keywords: ["nixe", "folder", "role", "inbox", "journal"],
           value: () => $localize`:@@settings.vault.roles.none:No folder roles`,
         },
+        ...editConfig,
         ...convert,
         ...update,
       ];
@@ -727,6 +745,7 @@ export function builtinSettings(
             : r.path,
         source: () => ".nixe/config.json",
       })),
+      ...editConfig,
       ...convert,
       ...update,
     ];
