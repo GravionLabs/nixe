@@ -36,11 +36,26 @@ ul {
 
 li {
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: var(--h-space-1);
-  padding: var(--h-space-2) var(--h-space-3);
-  border-bottom: 1px solid var(--h-content-border-color);
-  overflow-wrap: anywhere;
+  padding-right: var(--h-space-2);
+  min-height: 28px;
+}
+
+.call {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Opacity, not visibility: the button stays reachable with Tab. */
+.run {
+  opacity: 0;
+}
+
+li:hover .run,
+li:focus-within .run,
+li.selected .run {
+  opacity: 1;
 }
 
 .status {
@@ -57,43 +72,4 @@ li {
 
 .actionable {
   align-items: flex-start;
-}
-
-.name {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--h-space-2);
-}
-
-.hint,
-.origin,
-.description {
-  color: var(--h-text-muted-color);
-}
-
-.reason {
-  color: light-dark(var(--h-red-700), var(--h-red-300));
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--h-space-2);
-}
-
-.examples {
-  display: flex;
-  flex-direction: column;
-  gap: var(--h-space-2);
-}
-
-.example-call {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--h-space-2);
-}
-
-.example-call code {
-  flex: 1 1 100%;
 }
