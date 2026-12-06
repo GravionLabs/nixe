@@ -90,8 +90,12 @@ plan wins over the framework. No curriculum and no school law is shipped with th
 
 Textbook content comes only from pages the teacher scans or photographs into the inbox. A page is
 cited (book, page) and not reproduced in anything that is handed out. No skill reads or decrypts
-the offline books of a publisher app. Whether an allowed way to their content exists is checked in
-the spike #1082; this decision stands until that spike changes it.
+the offline books of a publisher app. The spike #1082
+([`docs/spikes/textbook-publisher-apps.md`](../spikes/textbook-publisher-apps.md)) checked whether an
+allowed way to their content exists: none is shown to exist that the terms allow and that delivers
+text, and reading the offline data is not allowed by the terms of Klett and Cornelsen. The result:
+this decision stays (scans only); asking the publishers for a permission or an interface is an
+optional, human-led step.
 
 ### Languages
 
