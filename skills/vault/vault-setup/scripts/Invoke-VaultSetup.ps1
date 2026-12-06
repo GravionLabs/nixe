@@ -11,11 +11,16 @@ update                                 move the skills of the vault groups from 
                                        and replace committed copies of the old template skills (after a question: without -Yes
                                        it only lists them), npx skills check + update, then the core block of the rules file
                                        (AGENTS.md, or CLAUDE.md in a vault that has not moved its rules)
+update -MoveRules                      first moves the rules of a vault from CLAUDE.md to AGENTS.md (git mv in a Git repository,
+                                       else a rename) and leaves a CLAUDE.md with the one line @AGENTS.md; without it update only
+                                       reports the offer
 Never overwrites an existing note, never commits. Prints a summary.
 The roles attachments and inbox never share a folder: role refuses it, a vault that
 already has it gets a warning.
 .PARAMETER SkipInstall
 Do not run npx skills (tests, offline).
+.PARAMETER MoveRules
+Answers the question of update (move the rules from CLAUDE.md to AGENTS.md) with yes. Without it nothing is renamed.
 .PARAMETER Yes
 Answers the question of update (replace the committed copies of the old template skills) with yes. Without it nothing is removed.
 .EXAMPLE
@@ -32,7 +37,8 @@ param(
   [switch]$List,
   [string]$Remove = '',
   [switch]$SkipInstall,
-  [switch]$Yes
+  [switch]$Yes,
+  [switch]$MoveRules
 )
 
 $ErrorActionPreference = 'Stop'
@@ -284,7 +290,41 @@ function Move-LegacyCopies {
   } finally { Pop-Location }
 }
 
+# A vault set up before the profiles keeps its rules in CLAUDE.md, which only Claude Code reads. AGENTS.md is read by every agent;
+# CLAUDE.md then holds the import. The text is moved as it is (git mv keeps the history), only on -MoveRules; both files with rule
+# text are never merged. Nothing is committed.
+function Move-RulesFile {
+  $agents = Join-Path $root 'AGENTS.md'
+  if (-not (Test-Path -LiteralPath $claudeFile -PathType Leaf)) { return }
+  $hasText = { param($t) @(($t -split '\r?\n') | Where-Object { $_.Trim() -and $_.Trim() -ne '@AGENTS.md' }).Count -gt 0 }
+  $ruleText = & $hasText (Read-Text $claudeFile)
+  if (Test-Path -LiteralPath $agents) {
+    if ($ruleText -and -not ((Read-Text $claudeFile) -match '(?m)^\s*@AGENTS\.md\s*$') -and (& $hasText (Read-Text $agents))) {
+      $summary.Add('rules in both CLAUDE.md and AGENTS.md: nothing moved. Merge them by hand into AGENTS.md and leave only @AGENTS.md in CLAUDE.md')
+    }
+    return
+  }
+  if (-not $ruleText) { return }
+  if (-not $MoveRules) {
+    $summary.Add('rules are in CLAUDE.md, which only Claude Code reads: offer to move them to AGENTS.md (every agent reads it). Ask the user once, then run update -MoveRules')
+    return
+  }
+  $moved = $false
+  if (Get-Command git -ErrorAction SilentlyContinue) {
+    & git -C $root rev-parse --is-inside-work-tree *> $null
+    if ($LASTEXITCODE -eq 0) {
+      & git -C $root mv -- CLAUDE.md AGENTS.md *> $null
+      $moved = $LASTEXITCODE -eq 0
+    }
+  }
+  if (-not $moved) { Move-Item -LiteralPath $claudeFile -Destination $agents }
+  Write-Text $claudeFile "@AGENTS.md`n"
+  $script:rulesFile = $agents
+  $summary.Add("moved the rules from CLAUDE.md to AGENTS.md ($(if ($moved) { 'git mv' } else { 'rename' })); CLAUDE.md now holds @AGENTS.md")
+}
+
 function Invoke-Update {
+  Move-RulesFile
   Move-OldSourceSkills
   Move-LegacyCopies
   Invoke-Skills @('check') 'check'

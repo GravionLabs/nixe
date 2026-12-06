@@ -12,7 +12,7 @@ pwsh scripts/Invoke-VaultSetup.ps1 setup <profile> [-Language en|de] -Vault <roo
 pwsh scripts/Invoke-VaultSetup.ps1 role <name> <path> [description] -Vault <root>
 pwsh scripts/Invoke-VaultSetup.ps1 role -List -Vault <root>
 pwsh scripts/Invoke-VaultSetup.ps1 role -Remove <name> -Vault <root>
-pwsh scripts/Invoke-VaultSetup.ps1 update [-Yes] -Vault <root>
+pwsh scripts/Invoke-VaultSetup.ps1 update [-Yes] [-MoveRules] -Vault <root>
 ```
 
 Without an argument ask which of the four the user wants (profile and language for `setup`; the profiles from `nixe vault profiles`). Relay the script's summary.
@@ -38,8 +38,9 @@ What a profile contains is in [docs/vault-profiles.md](https://github.com/Gravio
 1. Moves the source (GravionLabs/nixe#1069): reads `skills-lock.json`; every skill of `assets/skills.json` whose source is `GravionLabs/skills` is installed again with `npx skills add GravionLabs/nixe --skill <name> -y`, one skill per call, and listed as `moved skill <name>`. A skill the new source lacks is reported (`not moved`) and stays installed. Other skills and sources stay as they are. The step finds nothing to do once the lock has no old entry, so a second `update` says nothing about it. Without `npx` it is skipped with the usual warning. See [references/source-move.md](references/source-move.md).
 2. Replaces committed copies of the old template skills (GravionLabs/nixe#1132): directories of `.claude/skills/` and `.agents/skills/` whose `name:` in `SKILL.md` is in `assets/legacy-copies.json` (`inbox` → `vault-inbox`, `klausur` → `school-exam`, `vault-pdf` → `vault-pdf`, …) and that are not in `skills-lock.json`. The script lists them as `copy <old> → <new>`; without `-Yes` it changes nothing. Ask the user once (name the copies; local edits of a copy are replaced, they stay in Git) and on yes run `update -Yes`: each new skill is installed with `npx skills add GravionLabs/nixe --skill <new> -y`, then the old directory is removed; a copy whose install failed stays (`not replaced`). On no do nothing; the next `update` asks again. Other names and skills of the lock are never touched. See [references/source-move.md](references/source-move.md).
 3. `npx skills check`, then `npx skills update`.
-4. Replaces the core block of the rules file (`AGENTS.md`, or `CLAUDE.md` in a vault that has not moved its rules) from `assets/core/CLAUDE-core.md`: a missing block is inserted at the top, a changed one replaced, the text outside the markers (the vault's own "Vault-specific rules") stays unchanged.
-5. Summarize what changed, each replaced copy by name. No commit: the user (or Nixe's Git sync) commits.
+4. Moves the rules (GravionLabs/nixe#1104): a vault set up before the profiles keeps them in `CLAUDE.md`, which only Claude Code reads. With rules in `CLAUDE.md` and no `AGENTS.md` the script reports the offer; ask the user once and on yes run `update -MoveRules`: `CLAUDE.md` becomes `AGENTS.md` (`git mv` in a Git repository, else a rename; the text is unchanged) and a new `CLAUDE.md` holds the one line `@AGENTS.md`. Rule text in both files (no import): nothing is moved, the report says to merge them by hand. With the import there is nothing to do and nothing is reported.
+5. Replaces the core block of the rules file (`AGENTS.md`, or `CLAUDE.md` in a vault that has not moved its rules) from `assets/core/CLAUDE-core.md`: a missing block is inserted at the top, a changed one replaced, the text outside the markers (the vault's own "Vault-specific rules") stays unchanged.
+6. Summarize what changed, each replaced copy by name. No commit: the user (or Nixe's Git sync) commits.
 
 ## Rules
 
