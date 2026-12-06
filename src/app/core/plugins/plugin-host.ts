@@ -1,12 +1,17 @@
 import { Injectable, inject } from "@angular/core";
+import { HxSettingsRegistry, type HxSettingItem } from "@gravionlabs/helix-desktop";
+import { HxMessageService } from "@gravionlabs/helix-ui";
 
 import { CommandRegistry } from "../commands/command-registry";
+import { backend } from "../file/backend";
+import { commandErrorMessage } from "../i18n/command-error";
 import { EditorService } from "../editor/editor.service";
 import { DocumentService } from "../file/document.service";
 import { isMarkdownPath } from "../markdown/paths";
 import { EditorFacade, type ObsidianEditor } from "./editor-facade";
 import {
   type MarkdownViewLike,
+  type NoticeHandle,
   type ObsidianCommand,
   type PluginInstance,
   type PluginManifest,
@@ -15,6 +20,12 @@ import {
 import { PLUGIN_MANIFEST } from "./plugin-discovery";
 import { PluginFailures } from "./plugin-failures";
 import { PluginRegistrations } from "./plugin-registrations";
+import { type PluginSettingTabLike, domSink } from "./plugin-settings";
+
+/** The group of the settings that holds one page for every enabled plugin with a settings tab. */
+const SETTINGS_GROUP = "plugins";
+/** How long a `Notice` stays without a duration, in ms (as in Obsidian). */
+const NOTICE_MS = 5000;
 
 /** One run of a plugin, from `enable` to `disable`. */
 interface RunningPlugin {
@@ -35,6 +46,19 @@ export class PluginHost {
   private readonly facade = new EditorFacade(() => this.editorService.handle?.view?.() ?? null);
 
   private readonly failures = inject(PluginFailures);
+  private readonly settings = inject(HxSettingsRegistry);
+  private readonly messages = inject(HxMessageService);
+  /** The last write of the data of a plugin: the next one waits for it, so they land in order. */
+  private readonly saving = new Map<string, Promise<unknown>>();
+
+  constructor() {
+    // Without pages the group is not listed.
+    this.settings.registerGroup({
+      id: SETTINGS_GROUP,
+      title: $localize`:@@settings.plugins.page:Plugins`,
+      order: 250,
+    });
+  }
 
   /** The enabled plugins by id, also while their `onload` is pending. */
   private readonly running = new Map<string, RunningPlugin>();
@@ -54,6 +78,7 @@ export class PluginHost {
     this.running.set(id, plugin);
     this.failures.clear(id);
     const touched = new Set<string>();
+    const tabs: PluginSettingTabLike[] = [];
     this.touched.set(id, touched);
 
     // Set below: a command reads the view when it runs, after the api exists.
@@ -70,6 +95,15 @@ export class PluginHost {
         return path !== null && isMarkdownPath(path) ? path : null;
       },
       unmapped: (name) => touched.add(name),
+      loadData: () => this.loadData(id),
+      saveData: (data) => this.saveData(id, data),
+      addSettingTab: (tab) => {
+        if (!registrations.closed)
+          registrations.add(
+            this.addSettingTab(parsed, tab, tabs, (t, failed) => api.settingItems(t, failed)),
+          );
+      },
+      notice: (text, duration) => this.notice(text, duration, registrations),
     });
     activeView = () => api.activeView();
     try {
@@ -120,6 +154,104 @@ export class PluginHost {
   /** The Obsidian API a plugin touched so far that Nixe does not map, sorted. */
   unmapped(id: string): string[] {
     return [...(this.touched.get(id) ?? [])].sort();
+  }
+
+  /** `data.json` of the plugin; null when it has none. */
+  private async loadData(id: string): Promise<unknown> {
+    const text = await backend.pluginDataLoad(id);
+    return typeof text === "string" ? (JSON.parse(text) as unknown) : null;
+  }
+
+  /** Writes after the earlier writes of the plugin; a failed one does not stop the next. */
+  private saveData(id: string, data: unknown): Promise<void> {
+    const text = JSON.stringify(data === undefined ? null : data);
+    const write = (this.saving.get(id) ?? Promise.resolve())
+      .catch(() => {})
+      .then(() => backend.pluginDataSave(id, text));
+    this.saving.set(id, write);
+    // Forget the chain once it is idle.
+    void write
+      .catch(() => {})
+      .then(() => {
+        if (this.saving.get(id) === write) this.saving.delete(id);
+      });
+    return write;
+  }
+
+  /** A toast; it is closed when the plugin is disabled. */
+  private notice(
+    text: string,
+    duration: number | undefined,
+    registrations: PluginRegistrations,
+  ): NoticeHandle {
+    let key: number | null = null;
+    const show = (summary: string) => {
+      if (key !== null) this.messages.remove(key);
+      // 0: stays until the user closes it.
+      key = this.messages.add(
+        duration === 0
+          ? { severity: "info", summary, sticky: true }
+          : { severity: "info", summary, life: duration ?? NOTICE_MS },
+      );
+    };
+    // A plugin that is disabled shows nothing more.
+    const open = () => !registrations.closed;
+    if (open()) show(text);
+    const handle: NoticeHandle = {
+      setMessage: (next) => {
+        if (open()) show(next);
+      },
+      hide: () => {
+        if (key !== null) this.messages.remove(key);
+        key = null;
+      },
+    };
+    registrations.add(() => handle.hide());
+    return handle;
+  }
+
+  /**
+   * Lists the tab on the page of the plugin in the settings (one section for each tab); the first
+   * tab registers the page. Returns the undo that takes the page away.
+   */
+  private addSettingTab(
+    plugin: PluginManifest,
+    tab: PluginSettingTabLike,
+    tabs: PluginSettingTabLike[],
+    settingItems: (
+      tab: PluginSettingTabLike,
+      failed: (err: unknown) => HxSettingItem,
+    ) => HxSettingItem[],
+  ): () => void {
+    tabs.push(tab);
+    // A tab builds its items once, when the page first shows it.
+    const built = new Map<PluginSettingTabLike, HxSettingItem[]>();
+    const itemsOf = (t: PluginSettingTabLike) => {
+      let items = built.get(t);
+      if (!items) {
+        items = settingItems(t, (err) => ({
+          kind: "readonly",
+          id: "failed",
+          label: $localize`:@@plugins.settings.failed:The settings of the plugin cannot be shown`,
+          value: () => commandErrorMessage(err),
+        }));
+        built.set(t, items);
+      }
+      return items;
+    };
+    const id = `plugin-${plugin.id}`;
+    // The second tab of a plugin joins the page of the first.
+    if (tabs.length > 1) return () => {};
+    const unregister = this.settings.registerPage({
+      id,
+      group: SETTINGS_GROUP,
+      title: plugin.name,
+      sections: () => tabs.map((t, i) => ({ id: `tab-${i}`, items: itemsOf(t) })),
+    });
+    return () => {
+      unregister();
+      for (const t of tabs) t.hide?.();
+    };
   }
 
   /** Registers a command with Obsidian's id and title: both start with the plugin's. */
@@ -193,12 +325,18 @@ function evaluate(mainJs: string, obsidian: object): unknown {
     throw new Error(`The module "${name}" is not available to plugins`);
   };
   // oxlint-disable-next-line typescript/no-implied-eval -- running the plugin's code is the purpose
-  const run = new Function("module", "exports", "require", mainJs) as (
-    m: typeof module,
-    exports: unknown,
-    req: typeof require,
-  ) => void;
-  run(module, module.exports, require);
+  const run = new Function(
+    "module",
+    "exports",
+    "require",
+    "createEl",
+    "createDiv",
+    "createSpan",
+    mainJs,
+  ) as (m: typeof module, exports: unknown, req: typeof require, ...elements: unknown[]) => void;
+  // The global helpers of Obsidian make elements; a settings page has none (domSink).
+  const element = () => domSink();
+  run(module, module.exports, require, element, element, element);
   const { exports } = module;
   return typeof exports === "object" && exports !== null && "default" in exports
     ? exports.default

@@ -128,6 +128,7 @@ export function createNixeDemo(): NixeDemo {
     )}\n`;
   // The plugins of the demo vault (#910): one valid, one with an invalid manifest; enabled in memory.
   const enabledPlugins = new Set<string>();
+  const pluginData = new Map<string, string>();
   const pluginList = (): PluginList => ({
     vault: VAULT,
     plugins: [
@@ -190,6 +191,8 @@ export function createNixeDemo(): NixeDemo {
       if (a?.["enabled"] === true) enabledPlugins.add(str(a, "id"));
       else enabledPlugins.delete(str(a, "id"));
     },
+    plugin_data_load: (a) => pluginData.get(str(a, "id")) ?? null,
+    plugin_data_save: (a) => void pluginData.set(str(a, "id"), str(a, "text")),
     skill_agents: () => DEMO_SKILL_AGENTS,
     script_trust: (a) => {
       const file = str(a, "file");
