@@ -30,6 +30,7 @@ links and Mermaid rendering all at once.
 - [Links](links.md) — the bookmark library in the vault: the link note, the folder role `links`, the archive ([ADR 0010](adr/0010-links-a-bookmark-library-in-the-vault.md))
 - [bases.md](bases.md) — `.base` files, their embeds and `base` blocks as tables and cards of the notes
 - [agent-scripts.md](agent-scripts.md) — saved agent prompts in the vault: trust and grants, running on a note, output targets, folder triggers ([ADR 0011](adr/0011-agent-scripts-in-nixe.md))
+- [Teacher vault](adr/0018-the-teach-group-and-the-teacher-vault.md) — the group `teach`, the roles of a teacher vault, units by subject and year, no pupil data
 - [Angular naming](adr/0012-keep-the-role-suffixes-of-angular-classes.md) — role suffixes of components, services and directives
 - [PDF tab](adr/0013-pdf-tab-pdfjs-sandbox-and-storage.md) — PDF.js, what a PDF may do, files through the Rust core, the reading position
 - [No web tab](adr/0014-web-pages-open-in-the-system-browser-no-web-tab.md) — web links open in the system browser; why a child webview was dropped
