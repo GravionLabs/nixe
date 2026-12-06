@@ -49,6 +49,13 @@ the notices: a language without names (English names, the vault keeps the asked 
 configuration entry, a kept file with other content, the rules file in use. A second `apply` of the
 same profile reports every path as `kept` and writes nothing. Skills are not installed.
 
+## Commands (#1099)
+
+`preview` is `apply` with every write left out: the same checks, the same `Report`, nothing on disk.
+`apply_all(ids, language, folder, dry_run)` looks every id up first and applies them in order. The
+commands `vault_profiles` and `vault_apply_profile` (`commands/vault_ops.rs`, `docs/backend/tauri-commands.md`)
+call these; `VaultProfilesService` is the frontend wrapper.
+
 ## Tests
 
 `src-tauri/src/vault/profile/tests.rs` (`cargo test --manifest-path src-tauri/Cargo.toml`):
@@ -65,3 +72,5 @@ same profile reports every path as `kept` and writes nothing. Skills are not ins
 - A second apply, another language, a kept file, the three cases of the rules file, conflicting
   roles, a configuration that cannot be merged, the invalid manifests of
   `schemas/fixtures/vault-profile/invalid/`.
+- A dry run writes nothing, reports the same paths as the real run (empty folder, a vault with
+  content, every profile and language) and gives the same refusals; several profiles in turn.

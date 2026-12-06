@@ -394,3 +394,63 @@ pub(crate) fn link_format(
 ) -> Result<vault::relink::LinkFormat, CommandError> {
     Ok(vault::relink::link_format(&vault_root_of(&state)?))
 }
+
+/// The built-in vault profiles (ADR 0019, #1099): names and descriptions per language, the
+/// languages and the skills of each. Any profiles combine; `vault_apply_profile` applies them in turn.
+#[tauri::command]
+pub(crate) fn vault_profiles() -> Result<Vec<vault::profile::ProfileInfo>, CommandError> {
+    vault::profile::list().map_err(CommandError::from)
+}
+
+/// Sets the profiles `profiles` up in `folder` in `language` (`None`: the vault's, else English)
+/// and returns one report per profile, or the refusal. `dry_run` returns the reports of what
+/// would be created and writes nothing (#1099). The folder need not be a vault yet.
+#[tauri::command]
+pub(crate) async fn vault_apply_profile(
+    folder: String,
+    profiles: Vec<String>,
+    language: Option<String>,
+    dry_run: Option<bool>,
+) -> Result<Vec<vault::profile::Report>, CommandError> {
+    let dry_run = dry_run.unwrap_or(false);
+    crate::command_error::blocking(move || {
+        vault::profile::apply_all(&profiles, language.as_deref(), Path::new(&folder), dry_run)
+    })
+    .await
+}
+
+#[cfg(test)]
+mod profile_tests {
+    use super::*;
+    use crate::test_dir::TestDir;
+
+    #[test]
+    fn vault_profiles_returns_the_three_built_in_profiles() {
+        let list = vault_profiles().unwrap();
+        let ids: Vec<&str> = list.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, ["para", "school", "teacher"]);
+    }
+
+    #[tokio::test]
+    async fn vault_apply_profile_with_dry_run_writes_nothing_and_reports_the_real_paths() {
+        let dir = TestDir::new("nixe-cmd-profile-");
+        let folder = dir.to_string_lossy().to_string();
+        let ids = vec!["school".to_string()];
+        let planned = vault_apply_profile(folder.clone(), ids.clone(), None, Some(true))
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read_dir(&*dir).unwrap().count(), 0);
+        let real = vault_apply_profile(folder.clone(), ids, None, None)
+            .await
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(&planned).unwrap(),
+            serde_json::to_value(&real).unwrap()
+        );
+        assert!(dir.join(".nixe/config.json").is_file());
+        let err = vault_apply_profile(folder, vec!["nope".into()], None, None)
+            .await
+            .unwrap_err();
+        assert!(serde_json::to_string(&err).unwrap().contains("nope"));
+    }
+}

@@ -242,6 +242,30 @@ pub fn find(id: &str) -> Result<&'static Profile, String> {
         .ok_or_else(|| format!("unknown profile: {id}"))
 }
 
+/// Applies the profiles `ids` one after the other to the folder `root` (ADR 0019: profiles combine
+/// by being applied in turn) and returns one report per profile. Every id is looked up first, so an
+/// unknown one refuses before anything is written. `dry_run` writes nothing; every profile is then
+/// planned against the folder as it is, so a path that an earlier profile would create shows as
+/// created again in a later one.
+pub fn apply_all(
+    ids: &[String],
+    language: Option<&str>,
+    root: &Path,
+    dry_run: bool,
+) -> Result<Vec<Report>, String> {
+    if ids.is_empty() {
+        return Err("no profile chosen".to_string());
+    }
+    let profiles = ids
+        .iter()
+        .map(|id| find(id))
+        .collect::<Result<Vec<_>, _>>()?;
+    profiles
+        .into_iter()
+        .map(|p| apply_with(p, language, root, dry_run))
+        .collect()
+}
+
 /// What `apply` did with a path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -348,6 +372,20 @@ struct Rules {
 /// vault's, a role on the folder of another role (so `attachments` never shares the inbox), a
 /// path outside the vault, a file where a folder belongs. No existing file is replaced.
 pub fn apply(profile: &Profile, language: Option<&str>, root: &Path) -> Result<Report, String> {
+    apply_with(profile, language, root, false)
+}
+
+/// What `apply` would do, with the same checks and the same report; writes nothing.
+pub fn preview(profile: &Profile, language: Option<&str>, root: &Path) -> Result<Report, String> {
+    apply_with(profile, language, root, true)
+}
+
+fn apply_with(
+    profile: &Profile,
+    language: Option<&str>,
+    root: &Path,
+    dry_run: bool,
+) -> Result<Report, String> {
     let config_existed = root.join(config::SOURCE).is_file();
     let mut json = config::load_for_write(root)?;
     let before = json.clone();
@@ -564,7 +602,9 @@ pub fn apply(profile: &Profile, language: Option<&str>, root: &Path) -> Result<R
         let status = if full.is_dir() {
             Status::Kept
         } else {
-            fs::create_dir_all(&full).map_err(|e| format!("{folder}: {e}"))?;
+            if !dry_run {
+                fs::create_dir_all(&full).map_err(|e| format!("{folder}: {e}"))?;
+            }
             Status::Created
         };
         paths.push(Change {
@@ -573,7 +613,15 @@ pub fn apply(profile: &Profile, language: Option<&str>, root: &Path) -> Result<R
         });
     }
     for file in &new_files {
-        let status = create_file(root, &file.path, file.text)?;
+        let status = if dry_run {
+            if root.join(&file.path).exists() {
+                Status::Kept
+            } else {
+                Status::Created
+            }
+        } else {
+            create_file(root, &file.path, file.text)?
+        };
         if status == Status::Kept {
             let same = fs::read_to_string(root.join(&file.path))
                 .is_ok_and(|t| t.replace("\r\n", "\n") == file.text.replace("\r\n", "\n"));
@@ -586,7 +634,7 @@ pub fn apply(profile: &Profile, language: Option<&str>, root: &Path) -> Result<R
             status,
         });
     }
-    if let Some(text) = &rules.text {
+    if let Some(text) = rules.text.as_ref().filter(|_| !dry_run) {
         crate::write::write_text_file(root, &root.join(rules.file), text)?;
     }
     paths.push(Change {
@@ -594,7 +642,7 @@ pub fn apply(profile: &Profile, language: Option<&str>, root: &Path) -> Result<R
         status: rules.status,
     });
     if let Some(status) = rules.import {
-        if status == Status::Created {
+        if status == Status::Created && !dry_run {
             create_file(root, CLAUDE_FILE, "@AGENTS.md\n")?;
         }
         paths.push(Change {
@@ -606,7 +654,9 @@ pub fn apply(profile: &Profile, language: Option<&str>, root: &Path) -> Result<R
     let status = if json == before {
         Status::Kept
     } else {
-        config::write_merged(root, json)?;
+        if !dry_run {
+            config::write_merged(root, json)?;
+        }
         if config_existed {
             Status::Updated
         } else {

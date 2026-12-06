@@ -168,6 +168,8 @@ template_folder
 trash_path
 undo_vault_operation
 vault_layout
+vault_profiles
+vault_apply_profile
 validate_vault_config
 read_vault_config
 write_vault_config

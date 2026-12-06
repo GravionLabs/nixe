@@ -522,3 +522,68 @@ fn every_embedded_file_is_a_file_of_the_profiles_folder() {
     let embedded: Vec<String> = PROFILE_FILES.iter().map(|(p, _)| p.to_string()).collect();
     assert_eq!(embedded, on_disk);
 }
+
+#[test]
+fn a_dry_run_writes_nothing_and_reports_what_a_real_run_creates() {
+    for id in ["para", "school", "teacher"] {
+        for lang in ["en", "de"] {
+            let vault = TestDir::new("nixe-profile-dry-");
+            let ids = [id.to_string()];
+            let empty = snapshot(&vault);
+            let planned = apply_all(&ids, Some(lang), &vault, true).unwrap();
+            assert_eq!(snapshot(&vault), empty, "{id} {lang}: the dry run wrote");
+            let real = apply_all(&ids, Some(lang), &vault, false).unwrap();
+            assert_eq!(planned, real, "{id} {lang}");
+            assert!(planned[0].paths.iter().all(|c| c.status == Status::Created));
+        }
+    }
+}
+
+#[test]
+fn a_dry_run_in_a_vault_with_content_changes_nothing_and_matches_the_real_run() {
+    let vault = TestDir::new("nixe-profile-dry-existing-");
+    write(&vault, "Inbox/keep.md", "x");
+    write(&vault, "AGENTS.md", "# Mine\n");
+    write(
+        &vault,
+        ".nixe/config.json",
+        r#"{"schemaVersion":1,"language":"de"}"#,
+    );
+    let ids = ["para".to_string()];
+    let before = snapshot(&vault);
+    let planned = apply_all(&ids, None, &vault, true).unwrap();
+    assert_eq!(snapshot(&vault), before);
+    assert_eq!(planned[0].status(AGENTS_FILE), Some(Status::Updated));
+    assert_eq!(planned, apply_all(&ids, None, &vault, false).unwrap());
+}
+
+#[test]
+fn a_dry_run_gives_the_refusal_of_a_real_run() {
+    let vault = TestDir::new("nixe-profile-dry-refuse-");
+    write(&vault, ".nixe/config.json", r#"{"language":"de"}"#);
+    let before = snapshot(&vault);
+    let ids = ["para".to_string()];
+    let err = apply_all(&ids, Some("en"), &vault, true).unwrap_err();
+    assert!(err.contains("refused"), "{err}");
+    assert_eq!(snapshot(&vault), before);
+    assert!(apply_all(&["nope".to_string()], None, &vault, true)
+        .unwrap_err()
+        .contains("unknown profile"));
+    assert!(apply_all(&[], None, &vault, true).is_err());
+}
+
+#[test]
+fn several_profiles_are_applied_in_turn_and_an_unknown_one_writes_nothing() {
+    let vault = TestDir::new("nixe-profile-many-");
+    let before = snapshot(&vault);
+    let bad = ["para".to_string(), "nope".to_string()];
+    assert!(apply_all(&bad, None, &vault, false).is_err());
+    assert_eq!(snapshot(&vault), before);
+    let ids = ["para".to_string(), "school".to_string()];
+    let reports = apply_all(&ids, Some("en"), &vault, false).unwrap();
+    assert_eq!(reports.len(), 2);
+    assert_eq!(reports[0].profile, "para");
+    assert_eq!(reports[1].profile, "school");
+    let json = config_json(&vault);
+    assert!(json["profiles"]["para"].is_u64() && json["profiles"]["school"].is_u64());
+}
