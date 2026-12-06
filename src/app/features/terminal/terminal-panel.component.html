@@ -28,6 +28,13 @@
           [attr.aria-selected]="tab.key === terminal.activeKey()"
           (click)="terminal.selectTab(tab.key)"
         >
+          @if (tab.icon) {
+            <svg class="tab-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              @for (d of iconPaths(tab.icon); track d) {
+                <path [attr.d]="d" />
+              }
+            </svg>
+          }
           {{ tab.title }}
         </button>
         <button
@@ -68,6 +75,7 @@
       severity="secondary"
       size="small"
       [label]="'+ ' + mainAgent().title"
+      [icon]="agentIconClass(mainAgent())"
       [model]="agentMenu()"
       menuButtonLabel="More agents"
       [hx-tooltip]="mainAgent().commandTitle"

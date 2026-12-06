@@ -4,6 +4,8 @@ export interface TerminalPreset {
   readonly title: string;
   readonly commandId: string;
   readonly commandTitle: string;
+  /** The Lucide icon of the agent that runs in the tab (`TERMINAL_ICON_PATHS`); none for a shell. */
+  readonly icon?: string;
 }
 
 /** The presets are data: a new entry adds a command and a button, with a matching entry in `PRESETS` in Rust. */
@@ -13,12 +15,14 @@ export const TERMINAL_PRESETS: readonly TerminalPreset[] = [
     title: "Claude",
     commandId: "open-claude-in-vault",
     commandTitle: "Open Claude in the vault",
+    icon: "asterisk",
   },
   {
     id: "copilot",
     title: "Copilot",
     commandId: "open-copilot-in-vault",
     commandTitle: "Open Copilot in the vault",
+    icon: "plane",
   },
 ];
 
@@ -28,6 +32,7 @@ export const SKILLS_UPDATE_PRESET: TerminalPreset = {
   title: "Skills update",
   commandId: "update-vault-skills",
   commandTitle: "Update vault skills",
+  icon: "asterisk",
 };
 
 /** Installs the `vault-setup` of GravionLabs/nixe into a vault whose lock still names GravionLabs/skills (#1070). */
@@ -43,6 +48,7 @@ export const VAULT_SETUP_PRESET: TerminalPreset = {
   title: "Vault setup",
   commandId: "vault-setup-update",
   commandTitle: "Update the vault setup with Claude",
+  icon: "asterisk",
 };
 
 /** Installs the skills `skills` of GravionLabs/nixe into the vault: a new vault's profiles (#1100). `id` carries the list for the Rust core. */

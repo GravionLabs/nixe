@@ -4,6 +4,9 @@ import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { history, undo } from "@codemirror/commands";
+import { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -36,6 +39,7 @@ const plugin = (body: string) =>
 
 describe("PluginHost", () => {
   const path = signal<string | null>(null);
+  let view: EditorView | null = null;
   let host: PluginHost;
   let registry: CommandRegistry;
 
@@ -48,12 +52,13 @@ describe("PluginHost", () => {
     vi.useFakeTimers();
     vi.spyOn(console, "info").mockImplementation(() => {});
     path.set(null);
+    view = null;
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
         { provide: DocumentService, useValue: { path } },
+        { provide: EditorService, useValue: { handle: { view: () => view } } },
         ...[
-          EditorService,
           LinkPasteService,
           NewLinkService,
           OutlineService,
@@ -73,6 +78,7 @@ describe("PluginHost", () => {
   });
 
   afterEach(() => {
+    view?.destroy();
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
@@ -120,7 +126,6 @@ describe("PluginHost", () => {
       path.set("/v/Note.md");
       for (const { id } of registry.all()) registry.execute(id);
       expect(host.unmapped("number-headings-obsidian")).toEqual([
-        "MarkdownView.editor",
         "Plugin.addSettingTab",
         "Plugin.loadData",
         "Plugin.registerInterval",
@@ -162,12 +167,116 @@ describe("PluginHost", () => {
     expect(registry.available()).toEqual([]);
   });
 
-  it("leaves out editor commands and lists them as not mapped", async () => {
-    await host.load(DEMO, plugin(`this.addCommand({ id: "e", name: "E", editorCallback() {} });`));
-    expect(registry.all()).toEqual([]);
-    expect(host.unmapped("demo")).toEqual([
-      "Plugin.addCommand (editorCallback, editorCheckCallback)",
-    ]);
+  describe("editor commands", () => {
+    const open = (doc: string) => {
+      path.set("/v/Note.md");
+      view = new EditorView({ state: EditorState.create({ doc, extensions: [history()] }) });
+    };
+    const ids = () => registry.available().map((c) => c.id);
+
+    it("runs editorCallback with the editor and the view, as one undo step", async () => {
+      await host.load(
+        DEMO,
+        plugin(`this.addCommand({ id: "e", name: "E", editorCallback: (editor, view) => {
+          editor.replaceRange(view.file.path, { line: 0, ch: 0 });
+          editor.replaceRange("!", { line: 1, ch: 0 });
+        } });`),
+      );
+      open("a\nb");
+      expect(registry.execute("demo:e")).toBe(true);
+      expect(view!.state.doc.toString()).toBe("/v/Note.mda\n!b");
+      undo(view!);
+      expect(view!.state.doc.toString()).toBe("a\nb");
+    });
+
+    it("reads with getLine, getRange and lastLine and changes with replaceRange and transaction", async () => {
+      await host.load(
+        DEMO,
+        plugin(`this.addCommand({ id: "t", name: "T", editorCallback: (editor) => {
+          const last = editor.lastLine();
+          const tail = editor.getLine(last);
+          const head = editor.getRange({ line: 0, ch: 0 }, { line: 0, ch: 5 });
+          editor.replaceRange(head.toUpperCase(), { line: 0, ch: 0 }, { line: 0, ch: 5 });
+          editor.transaction({ changes: [
+            { from: { line: last, ch: 0 }, to: { line: last, ch: tail.length }, text: "end" },
+            { from: { line: 1, ch: 0 }, text: "- " },
+          ] });
+        } });`),
+      );
+      open("hello\nmid\ntail");
+      registry.execute("demo:t");
+      expect(view!.state.doc.toString()).toBe("HELLO\n- mid\nend");
+      undo(view!);
+      expect(view!.state.doc.toString()).toBe("hello\nmid\ntail");
+    });
+
+    it("makes the edits of callback and checkCallback one undo step", async () => {
+      await host.load(
+        DEMO,
+        plugin(`const edit = () => {
+          const editor = this.app.workspace.getActiveViewOfType(o.MarkdownView).editor;
+          editor.replaceRange("x", { line: 0, ch: 0 });
+          editor.replaceRange("y", { line: 1, ch: 0 });
+        };
+        this.addCommand({ id: "cb", name: "Cb", callback: edit });
+        this.addCommand({ id: "ck", name: "Ck", checkCallback: (checking) => { if (!checking) edit(); return true; } });`),
+      );
+      for (const id of ["demo:cb", "demo:ck"]) {
+        open("a\nb");
+        registry.execute(id);
+        expect(view!.state.doc.toString()).toBe("xa\nyb");
+        undo(view!);
+        expect(view!.state.doc.toString()).toBe("a\nb");
+      }
+    });
+
+    it("hides editor commands when no editor is active", async () => {
+      await host.load(
+        DEMO,
+        plugin(`this.addCommand({ id: "e", name: "E", editorCallback() {} });
+          this.addCommand({ id: "c", name: "C", editorCheckCallback: () => true });
+          this.addCommand({ id: "p", name: "P", callback() {} });`),
+      );
+      expect(ids()).toEqual(["demo:p"]);
+      path.set("/v/Note.md");
+      expect(ids()).toEqual(["demo:p"]);
+      open("a");
+      expect(ids()).toEqual(["demo:e", "demo:c", "demo:p"]);
+      path.set("/v/Book.epub");
+      expect(ids()).toEqual(["demo:p"]);
+      expect(registry.execute("demo:e")).toBe(false);
+    });
+
+    it("asks editorCheckCallback and runs it with checking false", async () => {
+      await host.load(
+        DEMO,
+        plugin(`this.addCommand({ id: "c", name: "C", editorCheckCallback: (checking, editor) => {
+          if (editor.getValue() === "") return false;
+          if (!checking) editor.setValue(editor.getValue().toUpperCase());
+          return true;
+        } });
+        this.addCommand({ id: "bad", name: "Bad", editorCheckCallback() { throw new Error("no"); } });`),
+      );
+      open("");
+      expect(ids()).toEqual([]);
+      view!.dispatch({ changes: { from: 0, insert: "abc" } });
+      expect(ids()).toEqual(["demo:c"]);
+      registry.execute("demo:c");
+      expect(view!.state.doc.toString()).toBe("ABC");
+    });
+
+    it("gives MarkdownView.editor to a plugin that asks the workspace", async () => {
+      await host.load(
+        DEMO,
+        plugin(`this.addCommand({ id: "w", name: "W", callback: () => {
+          const view = this.app.workspace.getActiveViewOfType(o.MarkdownView);
+          view?.editor?.replaceSelection("x");
+        } });`),
+      );
+      open("a");
+      registry.execute("demo:w");
+      expect(view!.state.doc.toString()).toBe("xa");
+    });
   });
 
   it("removes the commands of a plugin whose onload fails, which can be loaded again", async () => {

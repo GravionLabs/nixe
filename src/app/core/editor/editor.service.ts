@@ -1,4 +1,5 @@
 import { Injectable, Injector, computed, inject, signal } from "@angular/core";
+import type { EditorView } from "@codemirror/view";
 
 import { DocumentService } from "../file/document.service";
 import { SettingsService } from "../settings/settings.service";
@@ -37,6 +38,8 @@ export interface EditorHandle {
   selection?(): { start: number; end: number; text: string } | null;
   /** 1-based line of the heading that holds the cursor; null before the first heading. */
   headingLine?(): number | null;
+  /** The CodeMirror view while it holds the note of the tab; null otherwise (plugins edit through it). */
+  view?(): EditorView | null;
   /** Folds or unfolds at the cursor, or every foldable part of the note. */
   fold?(action: "fold" | "unfold" | "fold-all" | "unfold-all"): void;
 }

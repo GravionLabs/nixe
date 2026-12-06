@@ -280,6 +280,40 @@ describe("TerminalPanelComponent", () => {
     expect(main.textContent?.trim()).toBe("+ Claude");
   });
 
+  it("shows the agent icon before the title of an agent tab, none for a shell tab", async () => {
+    const { fixture } = await render();
+    const el: HTMLElement = fixture.nativeElement;
+    // The first tab is a shell; the agent button opens Claude.
+    el.querySelector<HTMLButtonElement>(".action-agent .hx-split-button-main")!.click();
+    await vi.waitFor(() => expect(backend.presets).toEqual([null, "claude"]));
+    fixture.detectChanges();
+    const tabs = Array.from(el.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    expect(tabs).toHaveLength(2);
+    expect(tabs[0].querySelector("svg.tab-icon")).toBeNull();
+    const icon = tabs[1].querySelector<SVGSVGElement>("svg.tab-icon")!;
+    expect(icon.getAttribute("aria-hidden")).toBe("true");
+    expect(icon.getAttribute("width")).toBe("16");
+    expect(icon.querySelectorAll("path")).toHaveLength(3);
+    expect(tabs[1].textContent?.trim()).toBe("Claude");
+  });
+
+  it("shows the icon of the main agent on the agent button and of each agent in the menu", async () => {
+    const { fixture } = await render();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector(".action-agent .nixe-icon-asterisk")).not.toBeNull();
+    terminalMainAgent.set("copilot");
+    fixture.detectChanges();
+    expect(el.querySelector(".action-agent .nixe-icon-plane")).not.toBeNull();
+    el.querySelector<HTMLButtonElement>(".action-agent .hx-split-button-menu")!.click();
+    fixture.detectChanges();
+    const items = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    expect(items.map((i) => i.textContent?.trim())).toEqual(["Claude"]);
+    expect(
+      items[0].querySelector(".nixe-icon-asterisk") ??
+        items[0].classList.contains("nixe-icon-asterisk"),
+    ).toBeTruthy();
+  });
+
   it("opens a shell tab for a missing CLI", async () => {
     const { fixture } = await render();
     backend.missing = "Claude Code is not installed.";
