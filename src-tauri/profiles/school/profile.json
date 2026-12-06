@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "id": "school",
+  "version": 1,
+  "name": {
+    "en": "School",
+    "de": "Schule"
+  },
+  "description": {
+    "en": "Class material of a pupil: summaries, timelines, exercises, flashcards and exams.",
+    "de": "Unterrichtsmaterial einer Schülerin oder eines Schülers: Zusammenfassungen, Zeitleisten, Übungen, Karteikarten und Klausuren."
+  },
+  "languages": [
+    "en",
+    "de"
+  ],
+  "roles": {
+    "inbox": {
+      "path": {
+        "en": "Inbox",
+        "de": "Inbox"
+      }
+    },
+    "subjects": {
+      "path": {
+        "en": "Subjects",
+        "de": "."
+      },
+      "belowIfPresent": {
+        "role": "areas",
+        "path": {
+          "en": "School",
+          "de": "Schule"
+        }
+      }
+    },
+    "sources": {
+      "path": {
+        "en": "Sources",
+        "de": "Quellen"
+      }
+    },
+    "exams": {
+      "path": {
+        "en": "Exams",
+        "de": "Klausuren"
+      }
+    },
+    "templates": {
+      "path": {
+        "en": "Templates",
+        "de": "Vorlagen"
+      }
+    }
+  },
+  "files": {
+    "school-profile": {
+      "asset": "Profile.md",
+      "name": {
+        "en": "Profile.md",
+        "de": "Profil.md"
+      }
+    }
+  },
+  "templates": [
+    {
+      "asset": "templates/Exam.md",
+      "name": {
+        "en": "Exam.md",
+        "de": "Prüfung.md"
+      }
+    }
+  ],
+  "agents": {
+    "asset": "AGENTS.md",
+    "headings": [
+      "## School area",
+      "## Schulbereich",
+      "## School vault",
+      "## Schul-Vault"
+    ]
+  },
+  "skills": [
+    "vault-setup",
+    "vault-inbox",
+    "vault-pdf",
+    "school-summary",
+    "school-timeline",
+    "school-exercises",
+    "school-flashcards",
+    "school-exam"
+  ]
+}

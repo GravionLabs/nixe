@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "id": "para",
+  "version": 1,
+  "name": {
+    "en": "PARA",
+    "de": "PARA"
+  },
+  "description": {
+    "en": "Notes by Projects, Areas, Resources and Archive, with an inbox and a journal.",
+    "de": "Notizen nach Projekten, Bereichen, Ressourcen und Archiv, mit Posteingang und Tagebuch."
+  },
+  "languages": [
+    "en",
+    "de"
+  ],
+  "roles": {
+    "inbox": {
+      "path": {
+        "en": "Inbox",
+        "de": "Posteingang"
+      }
+    },
+    "journal": {
+      "path": {
+        "en": "Journal",
+        "de": "Tagebuch"
+      }
+    },
+    "templates": {
+      "path": {
+        "en": "Templates",
+        "de": "Vorlagen"
+      }
+    },
+    "attachments": {
+      "path": {
+        "en": "Attachments",
+        "de": "Anhänge"
+      }
+    },
+    "projects": {
+      "path": {
+        "en": "Projects",
+        "de": "Projekte"
+      }
+    },
+    "areas": {
+      "path": {
+        "en": "Areas",
+        "de": "Bereiche"
+      }
+    },
+    "resources": {
+      "path": {
+        "en": "Resources",
+        "de": "Ressourcen"
+      }
+    },
+    "archive": {
+      "path": {
+        "en": "Archive",
+        "de": "Archiv"
+      }
+    },
+    "clippings": {
+      "path": {
+        "en": "Clippings",
+        "de": "Ausschnitte"
+      },
+      "below": "resources"
+    }
+  },
+  "files": {},
+  "templates": [
+    {
+      "asset": "templates/Note.md",
+      "name": {
+        "en": "Note.md",
+        "de": "Notiz.md"
+      }
+    },
+    {
+      "asset": "templates/Meeting.md",
+      "name": {
+        "en": "Meeting.md",
+        "de": "Besprechung.md"
+      }
+    },
+    {
+      "asset": "templates/Decision.md",
+      "name": {
+        "en": "Decision.md",
+        "de": "Entscheidung.md"
+      }
+    },
+    {
+      "asset": "templates/Recipe.md",
+      "name": {
+        "en": "Recipe.md",
+        "de": "Rezept.md"
+      }
+    }
+  ],
+  "agents": {
+    "asset": "AGENTS.md",
+    "headings": [
+      "PARA vault"
+    ]
+  },
+  "skills": [
+    "vault-setup",
+    "vault-inbox",
+    "vault-clip",
+    "vault-summarize",
+    "vault-meeting",
+    "vault-decision",
+    "vault-weekly-review",
+    "vault-recipe",
+    "vault-pdf"
+  ]
+}

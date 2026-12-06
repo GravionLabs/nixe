@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "id": "teacher",
+  "version": 1,
+  "name": {
+    "en": "Teacher",
+    "de": "Lehrkraft"
+  },
+  "description": {
+    "en": "Teaching material of a teacher: lessons, worksheets, tests, curricula and classes.",
+    "de": "Unterrichtsmaterial einer Lehrkraft: Stunden, Arbeitsblätter, Tests, Lehrpläne und Lerngruppen."
+  },
+  "languages": [
+    "en",
+    "de"
+  ],
+  "roles": {
+    "teaching": {
+      "path": {
+        "en": "Teaching",
+        "de": "Unterricht"
+      },
+      "belowIfPresent": {
+        "role": "areas",
+        "path": {
+          "en": "Teaching",
+          "de": "Unterricht"
+        }
+      },
+      "description": {
+        "en": "The teaching material.",
+        "de": "Das Unterrichtsmaterial."
+      }
+    },
+    "sources": {
+      "path": {
+        "en": "Sources",
+        "de": "Quellen"
+      }
+    },
+    "assessments": {
+      "path": {
+        "en": "Assessments",
+        "de": "Leistungsnachweise"
+      },
+      "description": {
+        "en": "Tests, exams and their marking schemes.",
+        "de": "Tests, Klausuren und ihre Bewertungsraster."
+      }
+    },
+    "curricula": {
+      "path": {
+        "en": "Curricula",
+        "de": "Lehrpläne"
+      },
+      "description": {
+        "en": "Curricula and standards.",
+        "de": "Lehrpläne und Bildungsstandards."
+      }
+    },
+    "classes": {
+      "path": {
+        "en": "Classes",
+        "de": "Lerngruppen"
+      },
+      "description": {
+        "en": "One folder per class or group.",
+        "de": "Ein Ordner je Klasse oder Lerngruppe."
+      }
+    },
+    "templates": {
+      "path": {
+        "en": "Templates",
+        "de": "Vorlagen"
+      }
+    }
+  },
+  "files": {
+    "teacher-profile": {
+      "asset": "Profile.md",
+      "name": {
+        "en": "Teacher.md",
+        "de": "Lehrkraft.md"
+      }
+    }
+  },
+  "templates": [
+    {
+      "asset": "templates/Lesson.md",
+      "name": {
+        "en": "Lesson.md",
+        "de": "Lesson.md"
+      }
+    },
+    {
+      "asset": "templates/Worksheet.md",
+      "name": {
+        "en": "Worksheet.md",
+        "de": "Worksheet.md"
+      }
+    },
+    {
+      "asset": "templates/Test.md",
+      "name": {
+        "en": "Test.md",
+        "de": "Test.md"
+      }
+    }
+  ],
+  "agents": {
+    "asset": "AGENTS.md",
+    "headings": [
+      "## Teaching area",
+      "## Unterrichtsbereich"
+    ]
+  },
+  "skills": [
+    "vault-setup",
+    "vault-inbox",
+    "vault-pdf",
+    "teach-summary"
+  ]
+}
