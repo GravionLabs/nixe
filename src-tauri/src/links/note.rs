@@ -231,6 +231,36 @@ pub fn reader_markdown(html: &str, url: &str) -> Result<String, String> {
     Ok(markdown.to_string())
 }
 
+/// The note `text` with `markdown` under its empty `## Archive`, which is added at the end when
+/// it is missing; everything before it stays. `None` when the note has reader text already or
+/// there is none to write: text under `## Archive` is never replaced or emptied.
+pub fn with_reader_text(text: &str, markdown: &str) -> Option<String> {
+    const HEADING: &str = "## Archive";
+    let markdown = markdown.trim();
+    if markdown.is_empty() || super::cards::has_reader_text(text) {
+        return None;
+    }
+    let crlf = text.contains("\r\n");
+    let eol = if crlf { "\r\n" } else { "\n" };
+    let markdown = if crlf {
+        markdown.replace("\r\n", "\n").replace('\n', "\r\n")
+    } else {
+        markdown.to_string()
+    };
+    let mut at = 0;
+    let heading = text.split_inclusive('\n').find_map(|line| {
+        let start = at;
+        at += line.len();
+        (line.trim_end() == HEADING).then_some(start + HEADING.len())
+    });
+    let head = match heading {
+        Some(end) => text[..end].to_string(),
+        None if text.ends_with('\n') => format!("{text}{eol}{HEADING}"),
+        None => format!("{text}{eol}{eol}{HEADING}"),
+    };
+    Some(format!("{head}{eol}{eol}{markdown}{eol}"))
+}
+
 /// The value as a YAML scalar on one line.
 fn yaml(value: &str) -> String {
     let one_line = value.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -422,6 +452,29 @@ mod tests {
         assert!(bare.contains("tags: []\n"));
         assert!(bare.contains("status: unread\npinned: true\n"), "{bare}");
         assert!(bare.ends_with("## Notes\n\nRead this \u{2192} later\n"));
+    }
+
+    #[test]
+    fn reader_text_fills_only_an_empty_archive() {
+        let add = |text| with_reader_text(text, "Body\n\nEnd\n");
+        assert_eq!(
+            add("## Notes\n\nMine.\n").as_deref(),
+            Some("## Notes\n\nMine.\n\n## Archive\n\nBody\n\nEnd\n")
+        );
+        assert_eq!(
+            add("## Notes\n\nMine.").as_deref(),
+            Some("## Notes\n\nMine.\n\n## Archive\n\nBody\n\nEnd\n")
+        );
+        assert_eq!(
+            add("## Notes\n\n## Archive\n\n\n").as_deref(),
+            Some("## Notes\n\n## Archive\n\nBody\n\nEnd\n")
+        );
+        assert_eq!(
+            add("## Notes\r\n\r\n## Archive\r\n").as_deref(),
+            Some("## Notes\r\n\r\n## Archive\r\n\r\nBody\r\n\r\nEnd\r\n")
+        );
+        assert_eq!(add("## Archive\n\nOld text\n"), None);
+        assert_eq!(with_reader_text("## Notes\n", " \n"), None);
     }
 
     #[test]

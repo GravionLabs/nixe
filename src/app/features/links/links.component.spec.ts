@@ -889,6 +889,7 @@ describe("LinksComponent", () => {
       "New collection…",
       "Open original",
       "Copy URL",
+      "Archive again",
       "Delete",
     ]);
   });
@@ -897,7 +898,7 @@ describe("LinksComponent", () => {
     const { button, settle } = await shown("dashboard");
     button("Actions for One").click();
     await settle();
-    expect(menuLabels()).toHaveLength(10);
+    expect(menuLabels()).toHaveLength(11);
   });
 
   it("opens the dialogs from the menu", async () => {

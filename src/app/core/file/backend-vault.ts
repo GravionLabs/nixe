@@ -510,6 +510,11 @@ export const vaultBackend = {
    */
   exportLinks: (file: string, collection: string | null) =>
     invoke<{ links: number; skipped: number }>("export_links", { file, collection }),
+  /**
+   * Queues the archive copies of the link note `note` (below the vault) again, and its reader text
+   * when it has none. Returns what was queued; empty when there is nothing to make.
+   */
+  archiveLinkAgain: (note: string) => invoke<string[]>("archive_link_again", { note }),
   /** Opens an archive file of a link note with the application of the system. */
   openLinkArchive: (root: string, note: string, file: string) =>
     invoke<void>("open_link_archive", { root, note, file }),

@@ -85,6 +85,23 @@ describe("link menu", () => {
     expect(actions.delete).toHaveBeenCalled();
   });
 
+  it("archives the link again, and is off without a web address", () => {
+    const archiveAgain = vi.fn();
+    const entry = (of: LinkItem) =>
+      linkMenu(
+        of,
+        { archiveAgain } as unknown as LinkActionsService,
+        vi.fn(),
+        "Links",
+        collections,
+      ).find((i) => i.label === "Archive again")!;
+    const saved = link("");
+    expect(entry(saved).disabled).toBe(false);
+    entry(saved).command!({} as never);
+    expect(archiveAgain).toHaveBeenCalledWith(saved);
+    expect(entry({ ...saved, url: null }).disabled).toBe(true);
+  });
+
   it("shows the key beside each entry", () => {
     const menu = linkMenu(
       link(""),
@@ -100,6 +117,7 @@ describe("link menu", () => {
       ["Move to collection", "M"],
       ["Open original", "O"],
       ["Copy URL", "C"],
+      ["Archive again", undefined],
       ["Delete", "Del"],
     ]);
   });
