@@ -153,6 +153,7 @@ read_pdf
 read_pdf_position
 read_text_file
 read_vault_bookmarks
+read_vault_file
 read_vault_workspace
 relink_preview
 remove_folder_role

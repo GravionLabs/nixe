@@ -70,8 +70,8 @@ describe("PluginHost", () => {
           TabsService,
           TemplateService,
           VaultOpsService,
-          WorkspaceService,
         ].map((provide) => ({ provide, useValue: {} })),
+        { provide: WorkspaceService, useValue: { vaultRoot: () => null, vaultFiles: () => null } },
       ],
     });
     host = TestBed.inject(PluginHost);
@@ -127,8 +127,6 @@ describe("PluginHost", () => {
       path.set("/v/Note.md");
       for (const { id } of registry.all()) registry.execute(id);
       expect(host.unmapped("number-headings-obsidian")).toEqual([
-        "app.metadataCache",
-        "app.metadataCache.getFileCache",
         "app.workspace.getActiveFile",
         "obsidian.Modal",
       ]);
@@ -375,6 +373,8 @@ describe("PluginHost", () => {
 
     it("clears the interval of Number Headings on disable", async () => {
       await host.enable(manifest, mainJs);
+      // Angular runs its effects in a timer.
+      vi.advanceTimersByTime(100);
       expect(vi.getTimerCount()).toBe(1);
       await host.disable("number-headings-obsidian");
       expectNothingLeft();

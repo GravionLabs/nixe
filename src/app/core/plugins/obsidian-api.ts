@@ -3,6 +3,7 @@ import type { HxSettingItem } from "@gravionlabs/helix-desktop";
 import type { ObsidianEditor } from "./editor-facade";
 import { type PluginSettingTabLike, createSettingsApi } from "./plugin-settings";
 import type { PluginLeaf, PluginView, PluginViewCreator } from "./plugin-views";
+import { TAbstractFile, TFile, TFolder } from "./vault-files";
 
 /** A toast the plugin can change or close. */
 export interface NoticeHandle {
@@ -45,8 +46,11 @@ export interface ObsidianBridge {
   addCommand(command: ObsidianCommand): void;
   /** `undo` runs when the plugin is disabled. */
   onDisable(undo: () => unknown): void;
-  /** The path of the open note; null when no note is open. */
-  activeNote(): string | null;
+  /** The open note: a `TFile` when it is in the vault; null when no note is open. */
+  activeNote(): { path: string } | null;
+  /** What `app.vault` and `app.metadataCache` map. */
+  readonly vault: object;
+  readonly metadataCache: object;
   /** The editor of the open note; null when none is active. */
   editor(): ObsidianEditor | null;
   /** The saved data of the plugin (`data.json`); null when there is none. */
@@ -219,8 +223,8 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
   }
 
   const activeView = (): MarkdownView | null => {
-    const path = bridge.activeNote();
-    return path === null ? null : new MarkdownView({ path });
+    const file = bridge.activeNote();
+    return file === null ? null : new MarkdownView(file);
   };
 
   const workspace = {
@@ -237,7 +241,11 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
 
   const report = bridge.unmapped.bind(bridge);
   const app: object = withStubs(
-    { workspace: withStubs(workspace, "app.workspace", report) },
+    {
+      workspace: withStubs(workspace, "app.workspace", report),
+      vault: withStubs(bridge.vault, "app.vault", report),
+      metadataCache: withStubs(bridge.metadataCache, "app.metadataCache", report),
+    },
     "app",
     report,
   );
@@ -251,6 +259,9 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
         PluginSettingTab: settings.PluginSettingTab,
         Setting: settings.Setting,
         TextComponent: settings.TextComponent,
+        TAbstractFile,
+        TFile,
+        TFolder,
       },
       "obsidian",
       report,

@@ -26,6 +26,7 @@ macro_rules! command_handler {
             commands::reader::read_data_uri,
             commands::reader::read_bundled_data_uri,
             commands::files::read_text_file,
+            commands::files::read_vault_file,
             commands::reader::read_epub,
             commands::reader::read_pdf,
             commands::reader::download_epub,
