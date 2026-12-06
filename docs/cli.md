@@ -16,11 +16,15 @@ named `search`.
 | `nixe notes [--tag <tag>]… [--path <prefix>]` | Notes carrying every given tag (nested tags match) below the vault-relative path prefix, sorted by path. |
 | `nixe props <note>` | The typed frontmatter properties of the note. |
 
+## Version
+
+`nixe version` prints the version of Nixe (`1.26.0`), `nixe version --json` prints `{"version":"1.26.0"}`; exit 0, no window, no data directory needed. Another argument is a usage error (exit 2).
+
 ## Vault profiles
 
 `nixe vault` sets a vault up without the app window (ADR 0019); `/vault-setup` calls it. It
-installs no skills and does not change roles. `nixe vault --help` prints the usage; the line
-`nixe vault setup <profile>` in it tells `/vault-setup` that the Nixe is new enough.
+installs no skills and does not change roles. `/vault-setup` needs Nixe 1.26.0 or newer and
+checks it without starting the app, see [skills/vault.md](skills/vault.md#probing-nixe).
 
 | Command | Does |
 |---|---|

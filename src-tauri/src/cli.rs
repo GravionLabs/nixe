@@ -29,6 +29,7 @@ const SUBCOMMANDS: &[&str] = &[
     "mcp",
     "native-host",
     "vault",
+    "version",
 ];
 
 pub const USAGE: &str = "\
@@ -52,6 +53,7 @@ usage: nixe <path>|-                       open the viewer
        nixe export <folder> --site <out> [--exclude <dir>]... [--vault <dir>]   a folder as a static website
        nixe vault profiles [--json]               list the built-in vault profiles
        nixe vault setup <profile> [--language <code>] [--vault <dir>] [--json]   apply a profile to a vault (exit 3: refused)
+       nixe version [--json]                      print the version of Nixe
        nixe native-host                           Native Messaging host of the browser extension (started by the browser)
        nixe mcp [--vault <dir>]... [--allow-clip] [--allow-write [--review-branch <name>]]   MCP server over stdio (read-only; --allow-write adds create_note, append_note, set_property; --review-branch commits them to a review branch)
 
@@ -66,6 +68,13 @@ pub fn try_run() -> Option<i32> {
         return None;
     }
     let cwd = std::env::current_dir().unwrap_or_default();
+    if args[0] == "version" {
+        return Some(run_version(
+            &args[1..],
+            &mut std::io::stdout().lock(),
+            &mut std::io::stderr().lock(),
+        ));
+    }
     if args[0] == "vault" {
         return Some(crate::cli_vault::run(
             &args[1..],
@@ -122,6 +131,21 @@ pub fn try_run() -> Option<i32> {
     // A closed pipe (`nixe tags | head`) is not an error worth reporting.
     let _ = out.flush();
     Some(code)
+}
+
+/// `nixe version [--json]`: prints the version of this build. Needs neither the data directory nor a window.
+fn run_version(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let version = env!("CARGO_PKG_VERSION");
+    let text = match args {
+        [] => version.to_string(),
+        [flag] if flag == "--json" => format!("{{\"version\":\"{version}\"}}"),
+        _ => {
+            let _ = writeln!(err, "nixe: version takes only --json\n{USAGE}");
+            return 2;
+        }
+    };
+    let _ = writeln!(out, "{text}");
+    0
 }
 
 /// True when the first argument names a subcommand.
@@ -968,6 +992,33 @@ mod tests {
         assert!(!is_subcommand(&args(&["notes.md"])));
         assert!(!is_subcommand(&args(&["./search"])));
         assert!(!is_subcommand(&args(&["--vault", "x", "search"])));
+    }
+
+    #[test]
+    fn version_prints_the_version_plain_or_as_json() {
+        let v = env!("CARGO_PKG_VERSION");
+        assert!(is_subcommand(&args(&["version"])));
+        assert!(USAGE
+            .lines()
+            .any(|l| l.trim_start().starts_with("nixe version")));
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        assert_eq!(run_version(&[], &mut out, &mut err), 0);
+        assert_eq!(String::from_utf8(out).unwrap(), format!("{v}\n"));
+        let mut out = Vec::new();
+        assert_eq!(run_version(&args(&["--json"]), &mut out, &mut err), 0);
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            format!("{{\"version\":\"{v}\"}}\n")
+        );
+        assert!(err.is_empty());
+    }
+
+    #[test]
+    fn version_refuses_other_arguments() {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        assert_eq!(run_version(&args(&["--help"]), &mut out, &mut err), 2);
+        assert!(out.is_empty());
+        assert!(String::from_utf8(err).unwrap().contains("nixe version"));
     }
 
     #[test]

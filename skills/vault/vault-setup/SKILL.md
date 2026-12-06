@@ -19,9 +19,9 @@ Without an argument ask which of the four the user wants (profile and language f
 
 ## setup `<profile> [--language <code>]`
 
-`setup` needs Nixe (the command line of GravionLabs/nixe); the profiles are its data, `nixe vault profiles` lists them (`para`, `school`, `teacher`).
+`setup` needs Nixe 1.26.0 or newer (the command line of GravionLabs/nixe); the profiles are its data, `nixe vault profiles` lists them (`para`, `school`, `teacher`).
 
-1. **Check Nixe.** `nixe vault --help` prints the usage. `nixe` missing: say to install Nixe and stop. No line `nixe vault setup <profile>` in the usage: Nixe is too old, say to update it and stop. The script does both and writes nothing then.
+1. **Check Nixe** in two steps that never start the app: `nixe export --help` (every Nixe since 1.16 knows `export`; it prints the usage, exit 2, no window), then `nixe version` against the minimum 1.26.0, the release with `nixe vault setup <profile>` and `nixe version`. `nixe` missing, no line `nixe version` in the usage or a version below 1.26.0: say to install or update Nixe and stop; the script does it and writes nothing then. `nixe vault --help` is no probe: an older Nixe starts its window for it.
 2. Calls `nixe vault setup <profile> [--language <code>] --vault <root>` and relays its report (`created`, `kept`, `updated`, notes). Nixe writes `.nixe/config.json`, the folders, the templates, the profile file and the rules file; it never overwrites a note and refuses another language than the vault's (relay the message; nothing is written).
 3. Installs the skills of the profile as a project install: `npx skills add GravionLabs/nixe --skill … -y`, the list from `nixe vault profiles --json`; `skills-lock.json` stays. Without `npx` a warning, the rest is done.
 
