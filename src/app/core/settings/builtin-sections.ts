@@ -957,6 +957,14 @@ export function builtinSettings(
             ["git", "github", "enterprise", "ghe", "host", "server", "sync"],
           ),
           text(
+            "git-enterprise-client-id",
+            $localize`:@@settings.sync.clientId.label:GitHub Enterprise client ID`,
+            s.gitEnterpriseClientId,
+            $localize`:@@settings.sync.clientId.description:Client ID of the OAuth app registered on that server, with the device flow enabled. It is needed to sign in there without the GitHub CLI.`,
+            undefined,
+            ["git", "github", "enterprise", "ghe", "oauth", "client", "login", "sync"],
+          ),
+          text(
             "git-author-name",
             $localize`:@@settings.sync.authorName.label:Commit author name`,
             s.gitAuthorName,

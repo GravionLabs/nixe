@@ -21,6 +21,9 @@ export const COMMAND_ERROR_CODES = [
   "target-missing",
   "already-exists",
   "token-empty",
+  "client-id-missing",
+  "sign-in-expired",
+  "sign-in-denied",
   "not-found",
   "no-permission",
   "outside-vault",
@@ -62,6 +65,11 @@ const MESSAGES: Record<CommandErrorCode, (params: Params, detail: string) => str
   "already-exists": (p) =>
     $localize`:@@error.alreadyExists:${p["path"] ?? ""}:path: already exists`,
   "token-empty": () => $localize`:@@error.tokenEmpty:The access token is empty`,
+  "client-id-missing": (p) =>
+    $localize`:Error of the sign-in to a GitHub Enterprise Server; the host is a name like ghe.example.com@@error.clientIdMissing:The client ID for ${p["host"] ?? ""}:host: is missing. Add it in the settings under Sync, or use an access token instead.`,
+  "sign-in-expired": () =>
+    $localize`:@@error.signInExpired:The code has expired. Sign in again to get a new one.`,
+  "sign-in-denied": () => $localize`:@@error.signInDenied:The sign-in was denied in the browser.`,
   "not-found": () => $localize`:@@error.notFound:The file or folder was not found`,
   "no-permission": () =>
     $localize`:@@error.noPermission:Nixe is not allowed to change this file or folder`,

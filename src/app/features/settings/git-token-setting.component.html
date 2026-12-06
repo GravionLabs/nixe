@@ -67,13 +67,9 @@
         @for (host of gh.hosts(); track host) {
           <button hx-button type="button" [disabled]="gh.busy()" (click)="gh.signIn(host)">
             @if (host === "github.com") {
-              <ng-container i18n="@@settings.token.signInGithub"
-                >Sign in with GitHub (gh)</ng-container
-              >
+              <ng-container i18n="@@settings.token.signInGithub">Sign in with GitHub</ng-container>
             } @else {
-              <ng-container i18n="@@settings.token.signInHost"
-                >Sign in to {{ host }} (gh)</ng-container
-              >
+              <ng-container i18n="@@settings.token.signInHost">Sign in to {{ host }}</ng-container>
             }
           </button>
         }
@@ -85,7 +81,7 @@
               >Enter this code in the browser: <strong>{{ code }}</strong></ng-container
             >
           } @else {
-            <ng-container i18n="@@settings.token.waiting">Waiting for the GitHub CLI…</ng-container>
+            <ng-container i18n="@@settings.token.waiting">Waiting for GitHub…</ng-container>
           }
           <button
             hx-button

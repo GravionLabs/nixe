@@ -66,7 +66,20 @@ the home of everything about the vault; the frontends stay thin. Planned and par
 - **Git:** `git2` (libgit2) over HTTPS with a token: clone, pull with rebase, auto-commit, push.
   On a conflict the remote version stays in the note and the local version is written next to
   it as a conflict copy ([ADR 0004](adr/0004-tauri-on-ios-go-git2-for-git-sync-native-swift-only-for-file-access-outside-the-sandbox.md)).
-  The token is kept in the OS keychain.
+  The token is kept in the OS keychain. It gets there in one of three ways:
+  - **`gh`:** the sign-in uses the GitHub CLI first when it is installed; it takes the token of a
+    signed-in `gh` over or runs its web login.
+  - **OAuth device flow** (`gitprovider/device.rs`): used where `gh` is missing, and always on iOS.
+    Nixe shows a one-time code, opens the page of the host for it in the browser and polls for the
+    token (scope `repo`). On github.com it uses the OAuth app of Nixe, whose public client id is a
+    constant. A GitHub Enterprise Server needs an OAuth app of its own with the device flow enabled;
+    its client id is the setting *GitHub Enterprise client ID* (`gitEnterpriseClientId`) below the
+    Enterprise host. The server must have a publicly trusted certificate.
+  - **A personal access token** the user enters: the fallback of both, for example for an
+    Enterprise host without a client id.
+
+  A sign-in calls only github.com and the configured Enterprise host. The token never reaches the
+  webview, the log or the settings.
 - **Terminal and agent panel:** an opt-in PTY terminal at the bottom, desktop only
   ([ADR 0006](adr/0006-terminal-and-agent-panel.md)).
 

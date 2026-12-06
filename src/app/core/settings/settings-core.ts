@@ -121,6 +121,8 @@ export interface StoredSettings {
   gitAuthorEmail: string;
   /** Host of a GitHub Enterprise Server that may receive the token, e.g. `ghe.example.com`. */
   gitEnterpriseHost: string;
+  /** Client id of the OAuth app registered on that server, for the sign-in without `gh`. */
+  gitEnterpriseClientId: string;
   autoSync: boolean;
   autoSyncMinutes: number;
   /** The Git view warns when the `.git` directory of the vault passes this size, in MB (#760). */
@@ -233,6 +235,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   gitAuthorName: "",
   gitAuthorEmail: "",
   gitEnterpriseHost: "",
+  gitEnterpriseClientId: "",
   autoSync: false,
   autoSyncMinutes: 10,
   gitSizeLimitMb: DEFAULT_GIT_SIZE_LIMIT_MB,
@@ -334,6 +337,7 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
     gitAuthorName: text(o["gitAuthorName"], d.gitAuthorName),
     gitAuthorEmail: text(o["gitAuthorEmail"], d.gitAuthorEmail),
     gitEnterpriseHost: text(o["gitEnterpriseHost"], d.gitEnterpriseHost),
+    gitEnterpriseClientId: text(o["gitEnterpriseClientId"], d.gitEnterpriseClientId),
     autoSync: o["autoSync"] === true,
     autoSyncMinutes: clampMinutes(Number(o["autoSyncMinutes"] ?? d.autoSyncMinutes)),
     gitSizeLimitMb: sanitizeGitSizeLimit(o["gitSizeLimitMb"]),

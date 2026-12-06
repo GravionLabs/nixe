@@ -265,7 +265,16 @@ describe("settings page", () => {
   it("splits Sync into GitHub, Automatic sync and Review; the interval is off while auto sync is (#730)", () => {
     const sync = pages().find((p) => p.id === "sync")!;
     expect(sync.sections().map((s) => [s.title, s.items.map((i) => i.id)])).toEqual([
-      ["GitHub", ["git-token", "git-enterprise-host", "git-author-name", "git-author-email"]],
+      [
+        "GitHub",
+        [
+          "git-token",
+          "git-enterprise-host",
+          "git-enterprise-client-id",
+          "git-author-name",
+          "git-author-email",
+        ],
+      ],
       [
         "Automatic sync",
         [
