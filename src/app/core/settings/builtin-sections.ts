@@ -83,6 +83,8 @@ export interface SectionSources {
   plugins?: {
     list: () => readonly PluginEntry[];
     error: () => string | null;
+    /** The error of a plugin that failed while it ran; it can still be switched. */
+    failure: (id: string) => string | null;
     /** Enabling asks the user first; resolves once the answer is saved or declined. */
     setEnabled: (id: string, on: boolean) => Promise<void>;
   };
@@ -858,12 +860,18 @@ export function builtinSettings(
     : [];
 
   const plugins = src.plugins;
+  const pluginFailure = (id: string): string | null => {
+    const error = plugins?.failure(id) ?? null;
+    return error === null
+      ? null
+      : $localize`:@@settings.plugins.failed:The plugin failed: ${error}:error:`;
+  };
   const pluginItems = (list: readonly PluginEntry[]): HxSettingItem[] =>
     list.map((p) => ({
       kind: "toggle",
       id: `plugin-${p.id}`,
       label: p.name,
-      description: p.error ?? `${p.id} ${p.version}`,
+      description: p.error ?? pluginFailure(p.id) ?? `${p.id} ${p.version}`,
       keywords: ["plugin", "obsidian", "extension", p.id],
       disabled: () => p.error !== null,
       get: () => p.enabled,

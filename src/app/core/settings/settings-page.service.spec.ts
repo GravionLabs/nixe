@@ -30,6 +30,8 @@ import { LocationsService } from "./locations.service";
 import { SettingsPageService } from "./settings-page.service";
 import { FolderRolesService } from "../workspace/folder-roles.service";
 import type { PluginEntry } from "../plugins/plugin-discovery";
+import { PluginFailures } from "../plugins/plugin-failures";
+import { PluginState } from "../plugins/plugin-state";
 import { SkillsService } from "../skills/skills.service";
 import type { SkillAgentInfo } from "../file/backend";
 import { VaultSkillsService } from "../workspace/vault-skills.service";
@@ -626,6 +628,7 @@ describe("settings page", () => {
   it("lists the plugins, an invalid one with its error and not to be enabled (#910)", () => {
     const setEnabled = vi.fn(async () => undefined);
     const error = signal<string | null>(null);
+    const failure = vi.fn((_id: string): string | null => null);
     const list = signal<PluginEntry[]>([]);
     const section = () =>
       builtinSettings(
@@ -634,7 +637,7 @@ describe("settings page", () => {
           obsidian: () => null,
           commands: () => [],
           version: () => "",
-          plugins: { list, error, setEnabled },
+          plugins: { list, error, failure, setEnabled },
         },
         () => ROWS,
       )
@@ -664,6 +667,33 @@ describe("settings page", () => {
 
     error.set("disk full");
     expect(section().description).toBe("disk full");
+  });
+
+  it("shows the error of a plugin that failed and lets it be switched (#911)", async () => {
+    vi.spyOn(backend, "pluginsList").mockResolvedValue({
+      vault: "/v",
+      plugins: [
+        {
+          id: "demo",
+          manifest: JSON.stringify({ id: "demo", name: "Demo", version: "1.0.0" }),
+          fault: null,
+          enabled: true,
+        },
+      ],
+    });
+    vaultRoot.set("/v");
+    await TestBed.inject(PluginState).refresh();
+    const toggle = () => {
+      const demo = item("plugin-demo");
+      if (demo.kind !== "toggle") throw new Error("toggle expected");
+      return demo;
+    };
+    const failures = TestBed.inject(PluginFailures);
+    failures.set("demo", new Error("boom"));
+    expect(toggle().description).toBe("The plugin failed: boom");
+    expect(toggle().disabled?.()).toBe(false);
+    failures.clear("demo");
+    expect(toggle().description).toBe("demo 1.0.0");
   });
 
   it("has no Terminal page without a terminal (iOS) and no Locations page without locations (#730)", () => {
