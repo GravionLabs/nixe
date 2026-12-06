@@ -119,6 +119,35 @@
       }
     </section>
   }
+    <section class="instructions">
+      <button
+        hx-button
+        type="button"
+        class="instructions-toggle"
+        variant="text"
+        severity="secondary"
+        size="small"
+        [attr.aria-expanded]="instructionsOpen()"
+        [attr.aria-controls]="instructionsId"
+        (click)="toggleInstructions()"
+      >
+        <ng-container i18n="Button that expands the SKILL.md instructions of a skill@@skills.detail.how"
+          >How the skill works</ng-container
+        >
+      </button>
+      @if (instructionsOpen()) {
+        <div [id]="instructionsId" class="instructions-body">
+          @let body = instructions();
+          @if (instructionsError(body); as reason) {
+            <hx-message class="instructions-error" severity="error">{{ reason }}</hx-message>
+          } @else if (body === null) {
+            <hx-skeleton />
+          } @else {
+            <div class="md instructions-md" [innerHTML]="instructionsHtml(body)"></div>
+          }
+        </div>
+      }
+    </section>
 } @else if (skills.listFailed()) {
   <div class="status">
     <hx-message severity="error" i18n="Error of the skills sidebar@@skills.failed"

@@ -1311,6 +1311,7 @@
     "skills.local": "Lokal",
     "skills.detail.open": "SKILL.md öffnen",
     "skills.detail.examples": "Beispiele",
+    "skills.detail.how": "So funktioniert der Skill",
     "skills.detail.gone": "Diesen Skill gibt es nicht mehr.",
     "skills.detail.close": "Tab schließen",
     "skills.copy": "Aufruf kopieren",

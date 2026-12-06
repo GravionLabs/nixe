@@ -1176,6 +1176,7 @@
     "skills.retry": "Retry",
     "skills.example.copy": "Copy",
     "skills.example.run": "Run",
+    "skills.detail.how": "How the skill works",
     "skills.failed": "The skills could not be listed.",
     "skills.loading": "Loading skills",
     "skills.detail.gone": "This skill no longer exists.",

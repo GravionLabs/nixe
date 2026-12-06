@@ -36,6 +36,7 @@ const tabsStub = {
 };
 let list: SkillInfo[];
 let examplesText = "";
+let skillText = "";
 const file = signal<string | null>(FILE);
 
 beforeAll(() => {
@@ -47,10 +48,13 @@ beforeEach(() => {
   terminal.supported = true;
   list = [skill()];
   examplesText = "## Clip\n\n```\n/vault-clip https://a.example\n```\n";
-  invoke.mockReset().mockImplementation(async (command: string) => {
+  invoke.mockReset().mockImplementation(async (command: string, args?: unknown) => {
     if (command === "skills_list") return structuredClone(list);
     if (command === "skill_agents") return [];
-    if (command === "read_text_file") return examplesText;
+    if (command === "read_text_file")
+      return (args as { path?: string } | undefined)?.path?.endsWith("SKILL.md")
+        ? skillText
+        : examplesText;
     return undefined;
   });
   TestBed.resetTestingModule();
@@ -122,6 +126,44 @@ describe("SkillDetailComponent", () => {
     await settle(fixture);
     expect(el.querySelector(".description")?.textContent).toContain("New text");
     expect(el.querySelector(".md")?.textContent).toContain("Other");
+  });
+
+  it("shows the instructions collapsed, and the body without frontmatter once expanded", async () => {
+    skillText = "---\nname: vault-clip\ndescription: Save\n---\n\n# Steps\n\nDo <script>alert(1)</script>this.\n";
+    const { fixture, el } = await detail();
+    const toggle = el.querySelector("button.instructions-toggle") as HTMLButtonElement;
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(el.querySelector(".instructions-md")).toBeNull();
+    toggle.click();
+    await settle(fixture);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const md = el.querySelector(".instructions-md") as HTMLElement;
+    expect(md.textContent).toContain("Steps");
+    expect(md.textContent).not.toContain("description: Save");
+    expect(md.innerHTML).not.toContain("<script");
+  });
+
+  it("reads the instructions again when a skill file changes while expanded", async () => {
+    skillText = "# One\n";
+    const { fixture, el } = await detail();
+    (el.querySelector("button.instructions-toggle") as HTMLButtonElement).click();
+    await settle(fixture);
+    skillText = "# Two\n";
+    await TestBed.inject(SkillsService).onVaultChanged([{ path: FILE, kind: "modified" } as never]);
+    await settle(fixture);
+    expect(el.querySelector(".instructions-md")?.textContent).toContain("Two");
+  });
+
+  it("shows a message when SKILL.md cannot be read", async () => {
+    const { fixture, el } = await detail();
+    invoke.mockImplementation(async (command: string) => {
+      if (command === "read_text_file") throw new Error("denied");
+      return [];
+    });
+    (el.querySelector("button.instructions-toggle") as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(el.querySelector("hx-message.instructions-error")).not.toBeNull();
+    expect(el.querySelector(".instructions-md")).toBeNull();
   });
 
   it("shows a message once the skill is removed", async () => {
