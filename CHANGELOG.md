@@ -5,10 +5,106 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.25.0] — 2026-12-06
+
+### Bug Fixes
+- Two default shortcuts are shown for two commands each (#1024) (#1038)
+- **e2e**: The fake vault answers git_repo_size and the Bases button is found with its shortcut (#1052) (#1054)
+
+
+### Documentation
+- **ios**: Share extension and app-group queue for links from the iOS share sheet (#945) (#1040)
+- **cutover**: Record the cutover week, its gaps and timings (#746) (#1032)
+
+
+### Features
+- **ios**: Larger font and touch targets on the phone (#153) (#995)
+- **inbox**: Convert photos to small JPEG in the core (#947) (#998)
+- **git**: Warn about a large repository and list large attachments (#760) (#999)
+- **inbox**: Convert scanned PDFs to one JPEG per page (#948) (#1000)
+- **inbox**: Convert photos and scans on the desktop paths into the inbox (#949) (#1031)
+- **ios**: Bottom bar and hamburger menu for the iPhone (#122) (#996)
+- **bases**: A new base is named when it is created (#1014) (#1033)
+- **links**: The Links view says that Ctrl/Cmd+V saves a link, and the paste works on the Dashboard (#1006) (#1034)
+- **ios**: Drawer with file tree, search and backlinks behind the hamburger button (#152) (#1035)
+- **links**: Create a collection in the New link dialog and in Move to collection (#1007) (#1037)
+- **commands**: Default shortcuts for New link, Show links, Show bases, Show bookmarks and New base (#1023) (#1036)
+- **ios**: Share extension and app-group queue for links from the iOS share sheet (#945) (#1040)
+- **links**: Select several links with Ctrl/Cmd+click, Shift and Ctrl/Cmd+A (#1009) (#1042)
+- **index**: List the properties of the notes with their counts (#1026) (#1041)
+- **ios**: Fetch a shared link on iOS (#946) (#1043)
+- **links**: Single keys act on the selected link (#1010) (#1044)
+- **palette**: A URL in the command palette is saved as a link (#1011) (#1045)
+- **links**: Rename and remove a tag in the navigation column (#1012) (#1046)
+- **bases**: Create a note from a base that matches its filters (#1019) (#1050)
+- **bases**: New base of a folder from the file tree, filtered to it (#1020) (#1051)
+- **links**: A collection row shows its menu button (#1013) (#1047)
+- **links**: The Links page says how many links the status filter hides (#1008) (#1039)
+- **bases**: Add a column in the table header (#1015) (#1049)
+- **bases**: The YAML editor completes names and marks errors (#1021) (#1053)
+- **bases**: The sort chosen in the header is kept in the base (#1016) (#1055)
+- **bases**: A filter bar for folder and tag conditions (#1017) (#1056)
+- **bases**: Add, rename and remove views and switch between table and cards (#1018) (#1057)
+- **bases**: Delete and duplicate a base in the Bases view, with a visible menu button (#1022) (#1058)
+- **start**: The start page offers New link in a vault (#1025) (#1059)
+- **links**: Mark, pin and tag several selected links (#1027) (#1060)
+- **links**: Move and delete several selected links with one Undo (#1028) (#1061)
+- **bases**: Hide and reorder columns in the table header (#1029) (#1062)
+- **bases**: Property conditions in the filter bar (#1030) (#1063)
+
+
+### Security
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+
+
 ## [1.24.2] — 2026-12-05
 
 ### Bug Fixes
 - **terminal**: Tabs and actions of the terminal panel are told apart (#988) (#990)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.24.2 [skip ci]
 
 
 ## [1.24.1] — 2026-12-05
