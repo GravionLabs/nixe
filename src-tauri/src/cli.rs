@@ -28,6 +28,7 @@ const SUBCOMMANDS: &[&str] = &[
     "daily",
     "mcp",
     "native-host",
+    "vault",
 ];
 
 pub const USAGE: &str = "\
@@ -49,6 +50,8 @@ usage: nixe <path>|-                       open the viewer
        nixe export <note> --format html|pdf [--out <file>] [--dark|--light] [--page-size A4] [--vault <dir>]
        nixe export <folder> --format pdf --out <dir> [--include <glob>]... [--exclude <dir>]... [--dark|--light] [--page-size A4] [--vault <dir>]   one PDF per note
        nixe export <folder> --site <out> [--exclude <dir>]... [--vault <dir>]   a folder as a static website
+       nixe vault profiles [--json]               list the built-in vault profiles
+       nixe vault setup <profile> [--language <code>] [--vault <dir>] [--json]   apply a profile to a vault (exit 3: refused)
        nixe native-host                           Native Messaging host of the browser extension (started by the browser)
        nixe mcp [--vault <dir>]... [--allow-clip] [--allow-write [--review-branch <name>]]   MCP server over stdio (read-only; --allow-write adds create_note, append_note, set_property; --review-branch commits them to a review branch)
 
@@ -63,6 +66,14 @@ pub fn try_run() -> Option<i32> {
         return None;
     }
     let cwd = std::env::current_dir().unwrap_or_default();
+    if args[0] == "vault" {
+        return Some(crate::cli_vault::run(
+            &args[1..],
+            &cwd,
+            &mut std::io::stdout().lock(),
+            &mut std::io::stderr().lock(),
+        ));
+    }
     let site = args[0] == "export" && parse(&args[1..]).is_ok_and(|p| p.site.is_some());
     if args[0] == "export" && !site {
         return export_request(&args[1..], &cwd);
@@ -949,6 +960,9 @@ mod tests {
     fn only_a_leading_subcommand_name_skips_the_viewer() {
         assert!(is_subcommand(&args(&["search", "x"])));
         assert!(is_subcommand(&args(&["tags"])));
+        assert!(is_subcommand(&args(&["vault", "profiles"])));
+        assert!(!is_subcommand(&args(&["./vault"])));
+        assert!(USAGE.contains("nixe vault setup <profile>"));
         assert!(!is_subcommand(&args(&[])));
         assert!(!is_subcommand(&args(&["-"])));
         assert!(!is_subcommand(&args(&["notes.md"])));
