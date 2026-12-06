@@ -57,6 +57,7 @@ import { PaletteComponent } from "./features/palette/palette.component";
 import { SearchComponent } from "./features/search/search.component";
 import { ComposerComponent } from "./features/composer/composer.component";
 import { SidebarComponent } from "./features/sidebar/sidebar.component";
+import { PluginViewComponent } from "./features/sidebar/plugin-view.component";
 import { CloneComponent } from "./features/clone/clone.component";
 import { NewVaultComponent } from "./features/new-vault/new-vault.component";
 import { FolderRoleComponent } from "./features/folder-role/folder-role.component";
@@ -133,6 +134,7 @@ import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dial
     GitSpikeComponent,
     ToolbarComponent,
     SidebarComponent,
+    PluginViewComponent,
     StartComponent,
     WorkspaceComponent,
     RootChoiceComponent,

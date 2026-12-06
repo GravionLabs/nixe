@@ -8,6 +8,7 @@ import { commandErrorMessage } from "../i18n/command-error";
 import { EditorService } from "../editor/editor.service";
 import { DocumentService } from "../file/document.service";
 import { isMarkdownPath } from "../markdown/paths";
+import { ShellService } from "../shell/shell.service";
 import { EditorFacade, type ObsidianEditor } from "./editor-facade";
 import {
   type MarkdownViewLike,
@@ -22,6 +23,7 @@ import { PluginFailures } from "./plugin-failures";
 import { PluginRegistrations } from "./plugin-registrations";
 import { type PluginSettingTabLike, domSink } from "./plugin-settings";
 import { PluginVault } from "./plugin-vault";
+import { PluginViewRegistry } from "./plugin-views";
 
 /** The group of the settings that holds one page for every enabled plugin with a settings tab. */
 const SETTINGS_GROUP = "plugins";
@@ -50,6 +52,8 @@ export class PluginHost {
   private readonly failures = inject(PluginFailures);
   private readonly settings = inject(HxSettingsRegistry);
   private readonly messages = inject(HxMessageService);
+  private readonly views = inject(PluginViewRegistry);
+  private readonly shell = inject(ShellService);
   /** The last write of the data of a plugin: the next one waits for it, so they land in order. */
   private readonly saving = new Map<string, Promise<unknown>>();
 
@@ -106,6 +110,21 @@ export class PluginHost {
           registrations.add(
             this.addSettingTab(parsed, tab, tabs, (t, failed) => api.settingItems(t, failed)),
           );
+      },
+      registerView: (type, creator) => {
+        if (registrations.closed) return;
+        const failed = (err: unknown) => {
+          // Enabled again meanwhile: the failure is not one of the new run.
+          if (!registrations.closed || !this.running.has(id)) this.failures.set(id, err);
+        };
+        registrations.add(this.views.register(type, creator, failed));
+      },
+      createLeaf: () => this.views.createLeaf(),
+      leavesOfType: (type) => this.views.leavesOfType(type),
+      detachLeavesOfType: (type) => this.views.close(type),
+      revealLeaf: (leaf) => {
+        const panel = this.views.panelId(leaf);
+        if (panel !== null) this.shell.show(panel);
       },
       notice: (text, duration) => this.notice(text, duration, registrations),
     });

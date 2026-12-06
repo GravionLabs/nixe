@@ -1133,6 +1133,7 @@
     "settings.shortcut.remove": "Remove",
     "settings.shortcut.reset": "Reset",
     "settings.shortcut.keyLabel": "{$label}: {$key}",
+    "plugins.view.close": "Close view",
     "sidebar.renameRoot.label": "Root name",
     "sidebar.newNote.tooltip": "New note",
     "sidebar.newNote.label": "New note",

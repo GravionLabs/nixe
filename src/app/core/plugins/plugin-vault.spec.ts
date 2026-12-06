@@ -14,6 +14,7 @@ import type { VaultChange } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { IndexService } from "../index/index.service";
 import { CommandRegistry } from "../commands/command-registry";
+import { ShellService } from "../shell/shell.service";
 import { TabsService } from "../tabs/tabs.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
 import { WorkspaceService } from "../workspace/workspace.service";
@@ -141,6 +142,7 @@ describe("plugin vault and metadata cache", () => {
         { provide: CommandRegistry, useValue: {} },
         { provide: EditorService, useValue: { handle: null } },
         { provide: DocumentService, useValue: { path: open } },
+        { provide: ShellService, useValue: {} },
         { provide: TabsService, useValue: { tabsOf: () => tabs } },
         { provide: VaultOpsService, useValue: { trash, relocate } },
         {
