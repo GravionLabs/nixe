@@ -170,31 +170,83 @@ export class BaseFilterBarComponent {
     return row.kind === "folder" ? this.folderOperators : this.tagOperators;
   }
 
+  // The option lists keep their identity while their input does: `HxSelect` tracks its options by
+  // identity, and a new array on every change detection replaces the option under the pointer
+  // before the click ends (#1156). Each cache is keyed by the input array, so a new one drops it.
+  private readonly nameOptions = new WeakMap<string[], Option<string>[]>();
+  private readonly nameExtras = new WeakMap<string[], Map<string, Option<string>[]>>();
+  private readonly fieldOptions = new WeakMap<FilterProperty[], Option<string>[]>();
+  private readonly fieldExtras = new WeakMap<FilterProperty[], Map<string, Option<string>[]>>();
+  private readonly operatorOptions = new Map<string, Option<PropertyOperator>[]>();
+
   /** The folders or tags of the vault, and the one the row names when the vault has it not. */
   protected values(row: FilterRow): Option<string>[] {
     if (row.kind === "property") return [];
     const names = row.kind === "folder" ? this.folders : this.tags;
-    const all = row.value !== null && !names.includes(row.value) ? [row.value, ...names] : names;
-    return all.map((name) => ({ label: name === "" ? "/" : name, value: name }));
+    let base = this.nameOptions.get(names);
+    if (!base) {
+      base = names.map((name) => ({ label: name === "" ? "/" : name, value: name }));
+      this.nameOptions.set(names, base);
+    }
+    const value = row.value;
+    if (value === null || names.includes(value)) return base;
+    return this.extra(this.nameExtras, names, value, () => [
+      { label: value === "" ? "/" : value, value },
+      ...base,
+    ]);
   }
 
   /** The properties and `file.` fields, and the one the row names when the list has it not. */
   protected fields(row: FilterRow): Option<string>[] {
-    const options = [
-      ...this.properties.map((p) => ({ label: p.name, value: propertyField(p.name) })),
-      ...Object.keys(FILE_FIELD_TYPES).map((field) => ({ label: field, value: field })),
-    ];
+    let options = this.fieldOptions.get(this.properties);
+    if (!options) {
+      options = [
+        ...this.properties.map((p) => ({ label: p.name, value: propertyField(p.name) })),
+        ...Object.keys(FILE_FIELD_TYPES).map((field) => ({ label: field, value: field })),
+      ];
+      this.fieldOptions.set(this.properties, options);
+    }
     const field = row.kind === "property" ? row.field : null;
     if (field === null || options.some((o) => o.value === field)) return options;
-    return [{ label: fieldProperty(field) ?? field, value: field }, ...options];
+    const base = options;
+    return this.extra(this.fieldExtras, this.properties, field, () => [
+      { label: fieldProperty(field) ?? field, value: field },
+      ...base,
+    ]);
   }
 
   /** The operators of the type of the row's field, and the one the row has when they lack it. */
   protected propertyOperators(row: FilterRow): Option<PropertyOperator>[] {
     if (row.kind !== "property") return [];
-    const operators = TYPE_OPERATORS[this.typeOf(row)];
-    const all = operators.includes(row.operator) ? operators : [...operators, row.operator];
-    return all.map((value) => ({ label: this.operatorLabels[value], value }));
+    const type = this.typeOf(row);
+    const operators = TYPE_OPERATORS[type];
+    const key = operators.includes(row.operator) ? type : `${type}+${row.operator}`;
+    let options = this.operatorOptions.get(key);
+    if (!options) {
+      const all = operators.includes(row.operator) ? operators : [...operators, row.operator];
+      options = all.map((value) => ({ label: this.operatorLabels[value], value }));
+      this.operatorOptions.set(key, options);
+    }
+    return options;
+  }
+
+  private extra<K extends object, T>(
+    caches: WeakMap<K, Map<string, T[]>>,
+    input: K,
+    key: string,
+    build: () => T[],
+  ): T[] {
+    let map = caches.get(input);
+    if (!map) {
+      map = new Map();
+      caches.set(input, map);
+    }
+    let options = map.get(key);
+    if (!options) {
+      options = build();
+      map.set(key, options);
+    }
+    return options;
   }
 
   /** The field the value of a row is typed in: text, number or date. */
