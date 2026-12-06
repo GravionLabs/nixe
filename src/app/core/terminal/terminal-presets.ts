@@ -45,6 +45,16 @@ export const VAULT_SETUP_PRESET: TerminalPreset = {
   commandTitle: "Update the vault setup with Claude",
 };
 
+/** Installs the skills `skills` of GravionLabs/nixe into the vault: a new vault's profiles (#1100). `id` carries the list for the Rust core. */
+export function skillsAddPreset(skills: readonly string[]): TerminalPreset {
+  return {
+    id: `skills-add:${skills.join(",")}`,
+    title: "Skills install",
+    commandId: "install-vault-skills",
+    commandTitle: "Install the vault skills",
+  };
+}
+
 /** The agent the toolbar of the panel opens with one click, until the user picks another. */
 export const DEFAULT_MAIN_AGENT = "claude";
 

@@ -89,6 +89,7 @@ macro_rules! command_handler {
             commands::vault_ops::vault_profiles,
             commands::vault_ops::vault_apply_profile,
             commands::vault_ops::vault_create_from_profiles,
+            commands::vault_ops::vault_init_git,
             commands::vault_ops::remove_folder_role,
             commands::vault_ops::rename_role_folder,
             commands::vault_ops::set_inbox_convert,

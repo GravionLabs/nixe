@@ -29,6 +29,10 @@ function render(canCreate = true, error = "") {
     language: signal("en"),
     languages: signal(["en", "de"]),
     creating: signal(false),
+    remote: signal(""),
+    installSkills: signal(true),
+    canInstallSkills: true,
+    skills: signal(["vault-setup"]),
     error: signal(error),
     preview: signal<unknown[] | null>([{}]),
     previewPaths: signal(["Projects/"]),
@@ -81,5 +85,17 @@ describe("NewVaultComponent", () => {
       new Event("submit", { cancelable: true }),
     );
     expect(vault.create).toHaveBeenCalled();
+  });
+
+  it("offers the remote and the skills install, and passes them to the service", () => {
+    const { vault, el } = render();
+    const remote = el.querySelector<HTMLInputElement>('input[placeholder^="https://"]')!;
+    remote.value = "https://example.com/v.git";
+    remote.dispatchEvent(new Event("input"));
+    expect(vault.remote()).toBe("https://example.com/v.git");
+    const box = [...el.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].at(-1)!;
+    expect(el.textContent).toContain("Install the skills of the profiles");
+    box.click();
+    expect(vault.installSkills()).toBe(false);
   });
 });

@@ -149,6 +149,9 @@ pub fn preset_shell(
     id: &str,
     path: Option<&std::ffi::OsStr>,
 ) -> Result<Shell, String> {
+    if let Some(list) = id.strip_prefix(SKILLS_ADD_PREFIX) {
+        return skills_add_shell(list, path);
+    }
     let preset = presets
         .iter()
         .find(|p| p.id == id)
@@ -161,6 +164,36 @@ pub fn preset_shell(
         path: path.map(|p| p.to_owned()),
     })
 }
+
+/// The id prefix of the install of the skills of a new vault: `skills-add:a,b` runs
+/// `npx skills add GravionLabs/nixe --skill a b -y` (#1100).
+pub const SKILLS_ADD_PREFIX: &str = "skills-add:";
+
+fn skills_add_shell(list: &str, path: Option<&std::ffi::OsStr>) -> Result<Shell, String> {
+    let skills: Vec<&str> = list.split(',').collect();
+    let valid = |s: &str| {
+        s.starts_with(|c: char| c.is_ascii_lowercase())
+            && s.chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    };
+    if skills.is_empty() || !skills.iter().all(|s| valid(s)) {
+        return Err(format!("not a list of skill names: “{list}”"));
+    }
+    let found = find_program("npx", path).ok_or_else(|| NPX_HINT.to_string())?;
+    let mut args: Vec<String> = ["skills", "add", "GravionLabs/nixe", "--skill"]
+        .iter()
+        .map(|a| a.to_string())
+        .collect();
+    args.extend(skills.iter().map(|s| s.to_string()));
+    args.push("-y".into());
+    Ok(Shell {
+        program: found.to_string_lossy().into_owned(),
+        args,
+        path: path.map(|p| p.to_owned()),
+    })
+}
+
+const NPX_HINT: &str = "npx is not installed. Install Node.js from https://nodejs.org (it includes npx) and make sure `npx` is on your PATH.";
 
 /// The shell of this machine.
 pub fn default_shell() -> Shell {
@@ -585,6 +618,38 @@ mod tests {
         );
         let err = preset_shell(PRESETS, "vault-setup-install", None).unwrap_err();
         assert!(err.contains("Node.js"), "{err}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn skills_add_installs_the_listed_skills_from_nixe() {
+        let dir = temp_bin("npx-list", "npx", 0o755);
+        let path = std::env::join_paths([&*dir]).unwrap();
+        let shell =
+            preset_shell(PRESETS, "skills-add:vault-setup,vault-inbox", Some(&path)).unwrap();
+        assert_eq!(
+            shell.args,
+            [
+                "skills",
+                "add",
+                "GravionLabs/nixe",
+                "--skill",
+                "vault-setup",
+                "vault-inbox",
+                "-y"
+            ]
+        );
+        let err = preset_shell(PRESETS, "skills-add:vault-setup", None).unwrap_err();
+        assert!(err.contains("Node.js"), "{err}");
+        for bad in [
+            "skills-add:",
+            "skills-add:a b",
+            "skills-add:a;rm",
+            "skills-add:-x",
+            "skills-add:a,,b",
+        ] {
+            assert!(preset_shell(PRESETS, bad, Some(&path)).is_err(), "{bad}");
+        }
     }
 
     #[cfg(unix)]

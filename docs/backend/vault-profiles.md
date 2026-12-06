@@ -30,7 +30,8 @@ line (#1098) and the Tauri commands (#1099) build on it.
    when missing; `profiles.<id>` records the version (a higher recorded one stays). An older school
    vault that names its profile `files.profile` keeps it and gets no `school-profile`.
 3. The folders of the roles and the template folder are created; the templates, the file roles and
-   the welcome note are copied. A file that exists is never touched (created with `create_new`);
+   are copied. The welcome note is not written by `apply` (the vault of the script has none): "New vault"
+   writes it, see [new-vault.md](../frontend/new-vault.md). A file that exists is never touched (created with `create_new`);
    one with other content is reported in a notice.
 4. The rules file: a folder without `AGENTS.md` and `CLAUDE.md` gets `AGENTS.md` (`# Vault`, the
    core block between `<!-- vault-core:start -->` and `<!-- vault-core:end -->`, `## Vault-specific

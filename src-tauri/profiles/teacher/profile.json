@@ -114,6 +114,13 @@
       "## Unterrichtsbereich"
     ]
   },
+  "welcome": {
+    "asset": "Welcome.md",
+    "name": {
+      "en": "Welcome.md",
+      "de": "Willkommen.md"
+    }
+  },
   "skills": [
     "vault-setup",
     "vault-inbox",
