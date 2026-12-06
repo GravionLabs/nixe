@@ -54,3 +54,9 @@ export function greet(name: string): string {
 `vault-profiles/` has the golden vaults of the profile engine: each `<profiles>-<language>/` is what
 the script of `vault-setup` makes (`Update-GoldenVaults.ps1` regenerates them), compared with
 `vault::profile::apply` in a Rust test ([docs/backend/vault-profiles.md](../docs/backend/vault-profiles.md)).
+
+## Plugins
+
+`plugins/number-headings-obsidian/` is [Number Headings](https://github.com/onlyafly/number-headings-obsidian)
+1.16.0 (MIT, `LICENSE`) for the tests of the plugin host ([docs/plugins.md](../docs/plugins.md)): `manifest.json`
+and `main.js` of the release, unchanged; never edit or format them.
