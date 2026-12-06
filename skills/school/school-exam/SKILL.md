@@ -1,6 +1,7 @@
 ---
 name: school-exam
 description: 'Prepare an exam: create the exam note with scope and study plan and a mock exam with marking scheme. Use when an exam date is coming up.'
+argument-hint: '<subject> <date> <topics>'
 ---
 
 # school-exam
