@@ -5,6 +5,65 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.26.0] — 2026-12-06
+
+### Bug Fixes
+- **vault-setup**: The Nixe probe starts the app on an older Nixe; add nixe version (#1143) (#1146)
+- **vault-setup**: Update removes old skill copies without checking Git (#1144) (#1148)
+- **vault-setup**: The two copies of the core block drift apart (#1145) (#1150)
+
+
+### Documentation
+- **adr**: The teach group and the teacher vault (#1073) (#1102)
+- **adr**: The profile manifest and who applies it (#1084) (#1103)
+- **adr**: The vault skills move from GravionLabs/skills to this repository (#1067) (#1101)
+- **spike**: Can the textbooks of the publisher apps be used as a source? (#1082) (#1106)
+- **spike**: Can HelixDynamicForm carry the vault configuration? (#1093) (#1108)
+- **settings**: Edit .nixe/config.json as JSON with validation (#1091) (#1113)
+
+
+### Features
+- **vault**: Changing the folder of a role can rename the folder (#1092) (#1107)
+- **vault**: One schema of .nixe/config.json for the core and the frontend (#1090) (#1109)
+- **skills**: The group vault with its tests in this repository (#1068) (#1111)
+- **skills**: The group school and the evals of the vault skills (#1096) (#1112)
+- **settings**: Edit .nixe/config.json as JSON with validation (#1091) (#1113)
+- **vault-setup**: Update moves a vault from the source GravionLabs/skills to GravionLabs/nixe (#1069) (#1115)
+- **workspace**: The vault skills update handles a vault of the old source (#1070) (#1116)
+- **teach**: The group teach with the shared reference, the profile assets and teach-summary (#1074) (#1117)
+- **vault**: Vault-setup with the profile teacher (#1075) (#1118)
+- **teach**: Teach-unit plans a unit of lessons (#1077) (#1127)
+- **vault**: Vault-inbox files scans into the units and curricula of a teacher vault (#1076) (#1126)
+- **teach**: Teach-lesson prepares a lesson (#1078) (#1128)
+- **vault**: Vault-pdf prints the sheets of a teacher vault (#1081) (#1129)
+- **teach**: Teach-worksheet makes worksheets and exercises at several levels (#1079) (#1130)
+- **teach**: Teach-exam sets a class test with variants, marking scheme and grade scale (#1080) (#1131)
+- **vault-setup**: Update replaces committed copies of the old template skills with the nixe skills (#1132) (#1134)
+- **vault**: The profiles para, school and teacher as manifests with a schema (#1085) (#1135)
+- **core**: The core loads the built-in profiles and applies one (#1086) (#1136)
+- **cli**: Nixe vault profiles and nixe vault setup (#1098) (#1137)
+- **core**: Tauri commands for the profile list and apply (#1099) (#1138)
+- **vault-setup**: Update offers to move the rules of a vault from CLAUDE.md to AGENTS.md (#1104) (#1140)
+- **start**: New vault creates a vault from a profile (#1088) (#1141)
+- **start**: A new vault is a Git repository with a welcome note and its skills (#1100) (#1142)
+- **core**: The core lists the skills of the vault (#1120) (#1147)
+- **skills**: The Skills view lists the vault skills with their help (#1121) (#1149)
+- **skills**: The agent that runs skills is a setting (#1122) (#1151)
+- **skills**: EXAMPLES.md and argument-hint for the vault and school skills (#1125) (#1152)
+- **skills**: Run a skill with the agent of the settings (#1123) (#1153)
+- **skills**: The Skills view shows the examples of a skill (#1124) (#1154)
+
+
+### Refactoring
+- **vault-setup**: The skill applies a profile through nixe (#1087) (#1139)
+
+
+### Reverts
+- **adr**: The teach group and the teacher vault (#1073) (#1102)
+- **adr**: The profile manifest and who applies it (#1084) (#1103)
+- **adr**: The vault skills move from GravionLabs/skills to this repository (#1067) (#1101)
+
+
 ## [1.25.0] — 2026-12-06
 
 ### Bug Fixes
@@ -15,6 +74,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 ### Documentation
 - **ios**: Share extension and app-group queue for links from the iOS share sheet (#945) (#1040)
 - **cutover**: Record the cutover week, its gaps and timings (#746) (#1032)
+- Update CHANGELOG.md for v1.25.0 [skip ci]
 
 
 ### Features
