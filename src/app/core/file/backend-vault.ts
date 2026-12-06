@@ -78,6 +78,32 @@ export interface VaultConfigText {
 }
 
 /** `language`, `folders` and `files` of `.nixe/config.json`; empty without the file. */
+/** A built-in vault profile as the list shows it (`vault_profiles`). */
+export interface ProfileInfo {
+  id: string;
+  version: number;
+  /** Name and description by language; `en` is always there. */
+  name: Record<string, string>;
+  description: Record<string, string>;
+  languages: string[];
+  skills: string[];
+}
+
+/** One path of the report of an apply: a folder has a trailing `/`. */
+export interface ProfileChange {
+  path: string;
+  status: "created" | "kept" | "updated";
+}
+
+/** The report of applying one profile (`vault_apply_profile`). */
+export interface ProfileReport {
+  profile: string;
+  version: number;
+  language: string;
+  paths: ProfileChange[];
+  notices: string[];
+}
+
 export interface VaultLayout {
   language: string | null;
   folders: Record<string, LayoutEntry>;
@@ -355,6 +381,19 @@ export const vaultBackend = {
    */
   writeVaultConfig: (text: string, expected: string | null) =>
     invoke<VaultLayout>("write_vault_config", { text, expected }),
+  /** The built-in vault profiles (#1099): texts per language, languages and skills. */
+  vaultProfiles: () => invoke<ProfileInfo[]>("vault_profiles"),
+  /**
+   * Sets the profiles `profiles` up in the folder `folder` in `language` (null: the vault's, else
+   * English) and returns one report per profile. `dryRun` writes nothing (#1099). Rejects with the
+   * refusal of the engine.
+   */
+  vaultApplyProfile: (
+    folder: string,
+    profiles: string[],
+    language: string | null,
+    dryRun: boolean,
+  ) => invoke<ProfileReport[]>("vault_apply_profile", { folder, profiles, language, dryRun }),
   /** Sets the folder role `role` on the vault-relative folder `path`; returns the new layout. */
   setFolderRole: (path: string, role: string, description: string | null, replace = false) =>
     invoke<VaultLayout>("set_folder_role", { path, role, description, replace }),
