@@ -46,9 +46,7 @@
 }
 
 .modes {
-  display: inline-flex;
   flex-shrink: 0;
-  gap: var(--h-space-1);
 }
 
 .toc-toggle {
