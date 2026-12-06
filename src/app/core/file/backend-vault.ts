@@ -314,6 +314,8 @@ export interface VaultChange {
 
 export const vaultBackend = {
   readTextFile: (path: string) => invoke<string>("read_text_file", { path }),
+  /** `readTextFile` of a file of the open vault; any other path is refused, links resolved. */
+  readVaultFile: (path: string) => invoke<string>("read_vault_file", { path }),
   /** Atomic write; the Rust side only accepts the open note or a note inside the vault. */
   writeTextFile: (path: string, content: string) =>
     invoke<void>("write_text_file", { path, content }),
