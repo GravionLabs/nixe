@@ -258,10 +258,12 @@
           <td>{{ link.site }}</td>
           <td>{{ link.tags.join(", ") }}</td>
           <td>{{ link.saved }}</td>
-          <td class="archive-cell">
-            <ng-container
-              *ngTemplateOutlet="badgeList; context: { $implicit: link, formats: badges(link) }"
-            />
+          <td>
+            <div class="archive-cell">
+              <ng-container
+                *ngTemplateOutlet="badgeList; context: { $implicit: link, formats: badges(link) }"
+              />
+            </div>
           </td>
           <td>
             <span class="status">{{ link.status }}</span>
@@ -470,7 +472,6 @@
       size="small"
       type="button"
       class="badge"
-      [class.pending]="badge.state !== 'done'"
       [class.unavailable]="badge.state === 'unavailable'"
       [loading]="badge.state === 'queued'"
       [attr.data-format]="badge.format"

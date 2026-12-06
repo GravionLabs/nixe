@@ -44,7 +44,10 @@ export function archiveBadges(
     // A file that exists is the copy, whatever the state file says.
     if (file !== null) return [{ format, label, file, state: "done", reason: "" }];
     const pending = states[format];
-    if (pending === undefined || pending.state === "done") return [];
+    if (pending === undefined) return [];
+    // Done, but the list does not know the file yet: the badge stays muted until it does.
+    if (pending.state === "done")
+      return [{ format, label, file: null, state: "queued", reason: "" }];
     const reason = pending.state === "unavailable" ? pending.reason : "";
     return [{ format, label, file: null, state: pending.state, reason }];
   });

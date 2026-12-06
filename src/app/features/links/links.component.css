@@ -179,12 +179,7 @@ td.selected {
   gap: var(--h-space-1);
 }
 
-/* A copy that is being made or could not be made: muted, the file is not there to open. */
-.badge.pending {
-  opacity: 0.6;
-  cursor: default;
-}
-
+/* The muted look of a copy that is being made comes from `aria-disabled` on the hx-button. */
 .badge.unavailable {
   text-decoration: line-through;
 }

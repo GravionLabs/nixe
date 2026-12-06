@@ -874,6 +874,22 @@ describe("LinksComponent", () => {
     await settle();
     expect(badge("screenshot")!.title).toBe("timeout");
     expect(badge("pdf")).toBeNull();
+    // An event of the canonical root of a vault opened through a symlink still counts.
+    emit({
+      root: "/real/vault",
+      note: "Links/One.md",
+      formats: { screenshot: { state: "unavailable", reason: "timeout" } },
+    });
+    await settle();
+    expect(invokeMock).toHaveBeenCalledWith("link_archive_states", { root: "/vault" });
+    // Done without the file in the list: the badge stays, muted, until the list has it.
+    emit({
+      root: "/vault",
+      note: "Links/One.md",
+      formats: { screenshot: { state: "done" } },
+    });
+    await settle();
+    expect(badge("screenshot")!.dataset["state"]).toBe("queued");
   });
 
   it("says why an archive file was not opened", async () => {

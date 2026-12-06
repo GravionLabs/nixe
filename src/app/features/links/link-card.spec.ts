@@ -164,7 +164,10 @@ describe("archiveBadges with the archive states", () => {
 
   it("turns into the normal badge once the file is there", () => {
     const states = { pdf: { state: "done" } } as const;
-    expect(archiveBadges(link(), false, states)).toEqual([]);
+    // The list learns of the file after the watcher's debounce; the badge does not vanish meanwhile.
+    expect(archiveBadges(link(), false, states)).toMatchObject([
+      { format: "pdf", state: "queued", file: null },
+    ]);
     const [pdf] = archiveBadges(link({ archive: [".archive/Soup.pdf"] }), false, states);
     expect(pdf).toMatchObject({ format: "pdf", state: "done", file: ".archive/Soup.pdf" });
   });

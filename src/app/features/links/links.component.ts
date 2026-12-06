@@ -419,10 +419,26 @@ export class LinksComponent {
 
   /** The queue made progress on a note: its badges follow, and the list when a copy is done. */
   private archiveChanged(change: LinkArchiveChanged): void {
-    if (change.root !== this.root && change.root !== this.workspace.vaultRoot()) return;
+    const root = this.workspace.vaultRoot();
+    if (change.root !== this.root && change.root !== root) {
+      // The event carries the canonical root; a vault opened through a symlink has another path.
+      // The command canonicalizes too, so a read tells whether the event is of this vault.
+      if (root !== null) void this.readArchiveStates(root);
+      return;
+    }
     this.archiveStates.update((all) => withStates(all, change.note, change.formats));
     if (Object.values(change.formats).some((format) => format.state === "done")) {
       void this.refresh();
+    }
+  }
+
+  private async readArchiveStates(root: string): Promise<void> {
+    try {
+      const states = await backend.linkArchiveStates(root);
+      if (root === this.workspace.vaultRoot())
+        this.archiveStates.set(new Map(Object.entries(states)));
+    } catch {
+      // The command log has the failure already; the cards keep the states they have.
     }
   }
 
