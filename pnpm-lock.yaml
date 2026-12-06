@@ -320,6 +320,9 @@ importers:
       '@tauri-apps/cli':
         specifier: ^2
         version: 2.11.5
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
       angular-eslint:
         specifier: ^22.6.0
         version: 22.6.0(chokidar@6.0.0)(eslint@10.14.0(supports-color@8.1.1))(supports-color@8.1.1)(typescript-eslint@8.72.2(eslint@10.14.0(supports-color@8.1.1))(supports-color@8.1.1)(typescript@6.0.3))(typescript@6.0.3)
