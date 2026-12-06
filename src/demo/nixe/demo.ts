@@ -332,6 +332,8 @@ export function createNixeDemo(): NixeDemo {
         (a?.["sort"] as BaseSort | null | undefined) ?? null,
       ),
     link_reader_notes: () => vault.linkReaderNotes(),
+    // The demo makes no archive copies.
+    link_archive_states: () => ({}),
     link_colors: () => Object.fromEntries(linkColors),
     set_link_color: (a) => {
       const [collection, color] = [str(a, "collection"), strOrNull(a, "color")];

@@ -9,6 +9,7 @@ import {
   linkHost,
   savedDate,
   screenshotPath,
+  withStates,
 } from "./link-card";
 import type { LinkItem } from "./link-list";
 
@@ -63,17 +64,29 @@ describe("archiveBadges", () => {
   it("lists the formats the note has in a fixed order", () => {
     const archive = [".archive/Soup.pdf", ".archive/Soup.png", ".archive/Soup.html"];
     expect(archiveBadges(link({ archive }), true)).toEqual([
-      { format: "reader", label: "Reader", file: null },
-      { format: "html", label: "HTML", file: ".archive/Soup.html" },
-      { format: "screenshot", label: "Screenshot", file: ".archive/Soup.png" },
-      { format: "pdf", label: "PDF", file: ".archive/Soup.pdf" },
+      { format: "reader", label: "Reader", file: null, state: "done", reason: "" },
+      { format: "html", label: "HTML", file: ".archive/Soup.html", state: "done", reason: "" },
+      {
+        format: "screenshot",
+        label: "Screenshot",
+        file: ".archive/Soup.png",
+        state: "done",
+        reason: "",
+      },
+      { format: "pdf", label: "PDF", file: ".archive/Soup.pdf", state: "done", reason: "" },
     ]);
   });
 
   it("shows an image that was the page as Image, not as Screenshot", () => {
     const archive = [".archive/Photo.file.png"];
     expect(archiveBadges(link({ archive }), false)).toEqual([
-      { format: "image", label: "Image", file: ".archive/Photo.file.png" },
+      {
+        format: "image",
+        label: "Image",
+        file: ".archive/Photo.file.png",
+        state: "done",
+        reason: "",
+      },
     ]);
     expect(screenshotPath(link({ archive }))).toBeNull();
     expect(imageFilePath(link({ archive }))).toBe("Links/Recipes/.archive/Photo.file.png");
@@ -86,7 +99,7 @@ describe("archiveBadges", () => {
 
   it("shows a PDF that was the page as PDF", () => {
     expect(archiveBadges(link({ archive: [".archive/Doc.pdf"] }), false)).toEqual([
-      { format: "pdf", label: "PDF", file: ".archive/Doc.pdf" },
+      { format: "pdf", label: "PDF", file: ".archive/Doc.pdf", state: "done", reason: "" },
     ]);
   });
 
@@ -132,5 +145,36 @@ describe("savedDate", () => {
   it("keeps a value that is no date", () => {
     expect(savedDate("yesterday")).toBe("yesterday");
     expect(savedDate("")).toBe("");
+  });
+});
+
+describe("archiveBadges with the archive states", () => {
+  it("shows a queued format muted and an unavailable one with its reason", () => {
+    const badges = archiveBadges(link({ archive: [".archive/Soup.html"] }), false, {
+      html: { state: "queued" },
+      screenshot: { state: "queued" },
+      pdf: { state: "unavailable", reason: "no renderer" },
+    });
+    expect(badges.map(({ format, state, reason, file }) => [format, state, reason, file])).toEqual([
+      ["html", "done", "", ".archive/Soup.html"],
+      ["screenshot", "queued", "", null],
+      ["pdf", "unavailable", "no renderer", null],
+    ]);
+  });
+
+  it("turns into the normal badge once the file is there", () => {
+    const states = { pdf: { state: "done" } } as const;
+    expect(archiveBadges(link(), false, states)).toEqual([]);
+    const [pdf] = archiveBadges(link({ archive: [".archive/Soup.pdf"] }), false, states);
+    expect(pdf).toMatchObject({ format: "pdf", state: "done", file: ".archive/Soup.pdf" });
+  });
+});
+
+describe("withStates", () => {
+  it("replaces the formats of one note and keeps the others", () => {
+    const before = new Map([["A.md", { pdf: { state: "queued" } as const }]]);
+    const after = withStates(before, "B.md", { html: { state: "queued" } });
+    expect([...after.keys()]).toEqual(["A.md", "B.md"]);
+    expect(before.size).toBe(1);
   });
 });

@@ -351,6 +351,10 @@ The cards have one width and fill the row with as many as fit. A card shows, fro
   the system (command `open_link_archive`), which accepts only `.archive/<name>.html`, `.png`, `.pdf`, `.jpg`,
   `.jpeg`, `.gif`, `.webp` or `.svg` next to the note and inside the vault; a file that is missing on this device is reported.
 - Which notes have reader text comes from the index (command `link_reader_notes`).
+- A format the archive queue has not made yet shows a muted badge with a spinner (`queued`), one it could
+  not make a muted, struck-through badge with the reason as tooltip (`unavailable`). The states come from
+  the command `link_archive_states` and follow the event `link-archive-changed`; the table layout shows the
+  same badges in its column Archive. A file in `archive` of the note always wins over the state.
 
 ### Pinned page
 

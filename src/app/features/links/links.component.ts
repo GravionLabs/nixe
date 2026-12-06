@@ -26,7 +26,9 @@ import {
 import { isUrl } from "../../core/capture/capture-core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
-import type { BaseResult } from "../../core/file/backend";
+import { listen } from "@tauri-apps/api/event";
+import type { BaseResult, LinkArchiveChanged, NoteFormats } from "../../core/file/backend";
+import { LINK_ARCHIVE_EVENT } from "../../core/file/backend";
 import { backend } from "../../core/file/backend";
 import { NoteEditService } from "../../core/file/note-edit.service";
 import { IndexService } from "../../core/index/index.service";
@@ -47,6 +49,7 @@ import { pasteKeys } from "./link-paste-hint";
 import { LinkPasteService } from "./link-paste.service";
 import {
   archiveBadges,
+  withStates,
   coverSource,
   imageFilePath,
   faviconAddress,
@@ -174,6 +177,7 @@ export class LinksComponent {
     { field: "site", header: "Site" },
     { field: "tags", header: "Tags" },
     { field: "saved", header: "Saved" },
+    { field: "archive", header: "Archive" },
     { field: "status", header: "Status" },
     { field: "actions", header: "Actions" },
   ];
@@ -187,6 +191,8 @@ export class LinksComponent {
   private readonly failed = signal<ReadonlySet<string>>(new Set());
   /** The notes with reader text. */
   private readonly readers = signal<ReadonlySet<string>>(new Set());
+  /** The formats the archive queue knows, by the path of the note. */
+  private readonly archiveStates = signal<ReadonlyMap<string, NoteFormats>>(new Map());
 
   /** The paths of the selected links in the order they were selected; the last one is the active link. */
   private readonly picked = signal<readonly string[]>([]);
@@ -346,7 +352,22 @@ export class LinksComponent {
         ? new ResizeObserver(() => this.viewWidth.set(host.clientWidth))
         : null;
     resizes?.observe(host);
+    let unlisten: (() => void) | undefined;
+    let destroyed = false;
+    void (async () => {
+      try {
+        const stop = await listen<LinkArchiveChanged>(LINK_ARCHIVE_EVENT, (event) =>
+          this.archiveChanged(event.payload),
+        );
+        if (destroyed) stop?.();
+        else unlisten = stop;
+      } catch {
+        // Without events the cards show the state of the last read.
+      }
+    })();
     inject(DestroyRef).onDestroy(() => {
+      destroyed = true;
+      unlisten?.();
       this.request++;
       this.folderRequest++;
       resizes?.disconnect();
@@ -396,6 +417,15 @@ export class LinksComponent {
     });
   }
 
+  /** The queue made progress on a note: its badges follow, and the list when a copy is done. */
+  private archiveChanged(change: LinkArchiveChanged): void {
+    if (change.root !== this.root && change.root !== this.workspace.vaultRoot()) return;
+    this.archiveStates.update((all) => withStates(all, change.note, change.formats));
+    if (Object.values(change.formats).some((format) => format.state === "done")) {
+      void this.refresh();
+    }
+  }
+
   private async loadFolders(root: string | null, folder: string): Promise<void> {
     const request = ++this.folderRequest;
     let folders: string[] = [];
@@ -433,14 +463,17 @@ export class LinksComponent {
       return;
     }
     try {
-      const [result, readers] = await Promise.all([
+      const [result, readers, states] = await Promise.all([
         backend.baseQuery(SOURCE),
         // The command log has the failure already; the cards then have no reader badge.
         backend.linkReaderNotes().catch((): string[] => []),
+        // Without the states the cards show the files that exist.
+        backend.linkArchiveStates(root).catch((): Record<string, NoteFormats> => ({})),
       ]);
       if (request !== this.request) return;
       this.failed.set(new Set());
       this.readers.set(new Set(readers));
+      this.archiveStates.set(new Map(Object.entries(states)));
       this.result.set(result);
       // The result holds the stored values; those still being written stay as set.
       this.marked.update((marked) => new Map([...marked].filter(([, m]) => m.pending > 0)));
@@ -589,7 +622,14 @@ export class LinksComponent {
   }
 
   protected badges(link: LinkItem): ArchiveBadge[] {
-    return archiveBadges(link, this.readers().has(link.path));
+    return archiveBadges(link, this.readers().has(link.path), this.archiveStates().get(link.path));
+  }
+
+  protected badgeLabel(badge: ArchiveBadge, link: LinkItem): string {
+    if (badge.state === "queued") return `${badge.label} of ${link.title} is being made`;
+    if (badge.state === "unavailable")
+      return `${badge.label} of ${link.title} is unavailable: ${badge.reason}`;
+    return `Open ${badge.label} of ${link.title}`;
   }
 
   protected async openFormat(
@@ -597,6 +637,8 @@ export class LinksComponent {
     badge: ArchiveBadge,
     event: MouseEvent,
   ): Promise<void> {
+    // A copy that is not made has no file to open.
+    if (badge.state !== "done") return;
     // The reader text is part of the note.
     if (badge.file === null) return this.open(link, event, "Archive");
     const root = this.workspace.vaultRoot();

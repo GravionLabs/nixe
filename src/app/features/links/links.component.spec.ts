@@ -138,6 +138,7 @@ describe("LinksComponent", () => {
       if (command === "path_exists") return false;
       if (command === "collection_contents") return { empty: false, clashes: [] };
       if (command === "link_reader_notes") return readers;
+      if (command === "link_archive_states") return {};
       if (command === "read_text_file") return files.get(a["path"]!);
       if (command === "replace_text_file") files.set(a["path"]!, a["content"]!);
       return undefined;
@@ -543,6 +544,7 @@ describe("LinksComponent", () => {
       "Site",
       "Tags",
       "Saved",
+      "Archive",
       "Status",
       "Actions",
     ]);
@@ -835,6 +837,43 @@ describe("LinksComponent", () => {
     button("Open Reader of One").click();
     await settle();
     expect(tabs.openInNewTab).toHaveBeenCalledWith("/vault/Links/One.md", { anchor: "Archive" });
+  });
+
+  it("shows queued and unavailable copies and follows the event", async () => {
+    const { listen } = await import("@tauri-apps/api/event");
+    let emit: (payload: unknown) => void = () => undefined;
+    vi.mocked(listen).mockImplementation(async (_event, handler) => {
+      emit = (payload) => (handler as (e: { payload: unknown }) => void)({ payload });
+      return () => undefined;
+    });
+    const answers = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (command: string, args?: unknown) =>
+      command === "link_archive_states"
+        ? {
+            "Links/One.md": {
+              screenshot: { state: "queued" },
+              pdf: { state: "unavailable", reason: "no renderer" },
+            },
+          }
+        : answers(command, args),
+    );
+    const { el, settle } = await shown();
+    const badge = (format: string) =>
+      el.querySelector<HTMLElement>(`.card .badge[data-format="${format}"]`);
+    expect(badge("screenshot")!.dataset["state"]).toBe("queued");
+    expect(badge("pdf")!.dataset["state"]).toBe("unavailable");
+    expect(badge("pdf")!.title).toBe("no renderer");
+    badge("pdf")!.click();
+    await settle();
+    expect(invokeMock).not.toHaveBeenCalledWith("open_link_archive", expect.anything());
+    emit({
+      root: "/vault",
+      note: "Links/One.md",
+      formats: { screenshot: { state: "unavailable", reason: "timeout" } },
+    });
+    await settle();
+    expect(badge("screenshot")!.title).toBe("timeout");
+    expect(badge("pdf")).toBeNull();
   });
 
   it("says why an archive file was not opened", async () => {

@@ -1,5 +1,6 @@
 // What a card of the Links view shows of its link: cover, favicon, badges, host and date.
 import { displayDate } from "../../core/date";
+import type { NoteFormats } from "../../core/file/backend-vault";
 import type { LinkItem } from "./link-list";
 
 export type ArchiveFormat = "reader" | "html" | "screenshot" | "pdf" | "image";
@@ -8,8 +9,12 @@ export type ArchiveFormat = "reader" | "html" | "screenshot" | "pdf" | "image";
 export interface ArchiveBadge {
   format: ArchiveFormat;
   label: string;
-  /** The file next to the note; null for the reader text, which is in the note. */
+  /** The file next to the note; null for the reader text, which is in the note and for a copy not made. */
   file: string | null;
+  /** `queued` and `unavailable` have no file yet: the badge is muted. */
+  state: "done" | "queued" | "unavailable";
+  /** Why the copy is unavailable; empty otherwise. */
+  reason: string;
 }
 
 const FILES = [
@@ -29,14 +34,35 @@ function archiveFile(names: readonly string[], extension: string): string | null
 }
 
 /** The badges in their fixed order: reader text, HTML, screenshot, PDF, image. */
-export function archiveBadges(link: LinkItem, hasReaderText: boolean): ArchiveBadge[] {
+export function archiveBadges(
+  link: LinkItem,
+  hasReaderText: boolean,
+  states: NoteFormats = {},
+): ArchiveBadge[] {
   const files = FILES.flatMap(({ format, label, extension }): ArchiveBadge[] => {
     const file = archiveFile(link.archive, extension);
-    return file === null ? [] : [{ format, label, file }];
+    // A file that exists is the copy, whatever the state file says.
+    if (file !== null) return [{ format, label, file, state: "done", reason: "" }];
+    const pending = states[format];
+    if (pending === undefined || pending.state === "done") return [];
+    const reason = pending.state === "unavailable" ? pending.reason : "";
+    return [{ format, label, file: null, state: pending.state, reason }];
   });
   const image = imageFile(link);
-  if (image !== null) files.push({ format: "image", label: "Image", file: image });
-  return hasReaderText ? [{ format: "reader", label: "Reader", file: null }, ...files] : files;
+  if (image !== null)
+    files.push({ format: "image", label: "Image", file: image, state: "done", reason: "" });
+  return hasReaderText
+    ? [{ format: "reader", label: "Reader", file: null, state: "done", reason: "" }, ...files]
+    : files;
+}
+
+/** The note with the formats of a `link-archive-changed` event; the others stay as they were. */
+export function withStates(
+  all: ReadonlyMap<string, NoteFormats>,
+  note: string,
+  formats: NoteFormats,
+): ReadonlyMap<string, NoteFormats> {
+  return new Map(all).set(note, formats);
 }
 
 /** The image of a link to an image (`.archive/<stem>.file.<ext>`); null without one. */

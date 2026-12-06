@@ -173,6 +173,22 @@ td.selected {
   gap: var(--h-space-1);
 }
 
+.archive-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--h-space-1);
+}
+
+/* A copy that is being made or could not be made: muted, the file is not there to open. */
+.badge.pending {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.badge.unavailable {
+  text-decoration: line-through;
+}
+
 .heading {
   display: flex;
   align-items: flex-start;

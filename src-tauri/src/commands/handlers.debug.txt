@@ -117,6 +117,7 @@ last_vault_operation
 link_format
 link_mention
 links::cards::open_link_archive
+links::queue::link_archive_states
 list_dir
 list_folders
 list_vault_files
