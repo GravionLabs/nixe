@@ -62,7 +62,7 @@ fn join(folder: &str, name: &str) -> String {
 
 /// What follows the note stem in an archive file name as the note lists it: `png`, or
 /// `file.png` for a file that is the page itself (a clipped image).
-fn suffix_of(file: &str) -> Option<String> {
+pub(super) fn suffix_of(file: &str) -> Option<String> {
     let path = Path::new(file);
     let extension = path.extension().and_then(|e| e.to_str())?;
     let is_file = path

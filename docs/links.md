@@ -197,8 +197,11 @@ formats of `links.archive` of a page go into the archive queue of the app
 - Before every fetch, render and file the worker checks that the note is still where it was saved
   and holds its URL. A note that was renamed, moved or deleted meanwhile gets no copy under the old
   name, and no dialog: its formats are `unavailable`.
-- The HTML copy uses the page of the clip; after a restart the page is fetched again. The webview
-  of screenshot and PDF waits at most 30 s for the page.
+- The HTML copy uses the page of the clip; after a restart the page is fetched again, and when that
+  fails no format is made (the webview would render the error page). The webview of screenshot and
+  PDF waits at most 30 s for the page.
+- A copy never replaces a file that the note does not list in `archive`: it takes the next free
+  name (`<note stem> 2.html`), because the file may be the copy of another note.
 
 The state of every note and format is kept per device and vault in the app data directory
 (`vault/<vault hash>/link-archive.json`), not in the note:
@@ -229,7 +232,31 @@ Every change is sent to the frontend as the event `link-archive-changed` with
 `{root, note, formats}` (the canonical vault root, the note below it, the states of all its
 formats). Work that is still `queued` when the app quits is taken up again at the next start, the
 oldest note first. Every error of the worker is logged and ends as `unavailable`. Links saved while
-the app was closed (`nixe clip`, the browser extension, MCP) are not archived by the queue.
+the app was closed (`nixe clip`, the browser extension, MCP) are not archived by the queue;
+[Archive again](#archive-again) makes their copies.
+
+### Archive again
+
+**Archive again** in the **…** menu of a link (command `archive_link_again`) puts the formats of
+`links.archive` into the archive queue once more, and the reader text (format `reader` of the state
+file) when `## Archive` is empty or missing. What the note has stays until there is something better:
+
+- The page is fetched first. When it does not answer (no network, an HTTP error such as 404), no
+  format is made.
+- A copy is written under a temporary name and replaces the old file by rename once it is complete.
+  A format that fails keeps the old file and its entry and stays `done`; the reason is in the log. It
+  is `unavailable` only when there was no old file on this device.
+- The reader text is written only under an empty `## Archive` and only when it is not empty.
+  `## Notes` and the highlights stay.
+- A [link to a PDF or an image](#a-link-to-a-pdf-or-an-image) gets its file again and no other
+  format. When its address answers with a page now (a sign-in page), the file is kept and no format
+  is made.
+- The copies in `archive` tell a file from a page, not the text of the note: a `.file.<ext>` is a
+  file, an HTML copy or a screenshot means a page. A PDF that is the only copy counts as the file,
+  unless the queue of this device printed it (`print` in the state file, the SHA-256 of the last
+  print). So a page whose only copy is a PDF printed elsewhere or by an older Nixe is left as it is.
+- A page with an HTML copy or a screenshot, or a known print, whose address answers with a PDF now
+  keeps its copies.
 
 ## Create a collection while saving or moving (#1007)
 
@@ -369,9 +396,10 @@ Every card and table row has a **…** menu:
 | Move to collection | a submenu: the links folder and every collection, nested as in the navigation; the collection the link is in is marked and off. A choice moves the note there at once. The palette command *Move link to collection* does the same in a second step: it lists the links folder and every collection (a sub collection by its whole path, the current one left out), and a choice moves the note The submenu and the palette step end with **New collection…**: it opens the dialog *Move to collection* with that entry chosen, the name is typed there, and the link moves into the new collection (below the links folder) |
 | Open original | opens the `url` in the system browser |
 | Copy URL | copies the `url` |
+| Archive again | makes the copies of the page again ([Archive again](#archive-again)); the palette command *Archive link again* does the same |
 | Delete | moves the note and its archive files to the trash of the vault without asking; the toast offers **Undo**, which puts the note and the archive files back (also in a vault without Git; the archive files wait in `.trash/.archive/` until then). The palette command *Delete link* does the same |
 
-The two entries for the `url` are off for a note without an `http` or `https` address.
+**Open original**, **Copy URL** and **Archive again** are off for a note without an `http` or `https` address.
 
 ### Paste and keys
 
@@ -451,7 +479,7 @@ does not open it. The dialog stays for the URL, description, tags and collection
 
 The same actions are commands of the palette (group File) while the active tab holds a link note:
 **Edit link**, **Pin link** / **Unpin link**, **Mark link read** / **Mark link unread**, **Move link
-to collection**, **Open original page of the link**, **Copy link URL** and **Delete link**.
+to collection**, **Open original page of the link**, **Copy link URL**, **Archive link again** and **Delete link**.
 
 ### Actions on a tag
 

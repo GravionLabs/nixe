@@ -996,8 +996,14 @@ mod clip_impl {
     }
 
     pub(super) fn write_archive_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
+        use std::io::Write;
         let tmp = path.with_extension("nixe-tmp");
-        std::fs::write(&tmp, bytes)
+        std::fs::File::create(&tmp)
+            .and_then(|mut file| {
+                file.write_all(bytes)?;
+                // On disk before the rename: it may replace the only copy of a page.
+                file.sync_all()
+            })
             .and_then(|()| std::fs::rename(&tmp, path))
             .map_err(|e| {
                 let _ = std::fs::remove_file(&tmp);

@@ -175,7 +175,7 @@ fn scripts_dir(vault: &Path) -> PathBuf {
     vault.join(dir::PROJECT_SCRIPTS)
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
+pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()
         .map(|b| format!("{b:02x}"))
