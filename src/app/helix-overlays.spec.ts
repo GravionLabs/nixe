@@ -65,6 +65,7 @@ describe("helix overlays", () => {
   const SIZES: Record<string, "sm" | "md" | "lg"> = {
     "app/features/clone/clone.component.html": "md",
     "app/features/composer/composer.component.html": "md",
+    "app/features/new-vault/new-vault.component.html": "md",
     "app/features/conflict-bar/conflict-merge.component.html": "lg",
     "app/features/editor/external-compare.component.html": "lg",
     "app/features/folder-role/folder-role.component.html": "md",

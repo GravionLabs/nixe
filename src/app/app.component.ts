@@ -28,6 +28,7 @@ import { DocumentService } from "./core/file/document.service";
 import { BookmarksService } from "./core/bookmarks/bookmarks.service";
 import { HighlightsService } from "./core/highlights/highlights.service";
 import { CloneService } from "./core/git/clone.service";
+import { NewVaultService } from "./core/workspace/new-vault.service";
 import { GitService } from "./core/git/git.service";
 import { SettingsPageService } from "./core/settings/settings-page.service";
 import { detectPlatform } from "./core/appearance/appearance-core";
@@ -57,6 +58,7 @@ import { SearchComponent } from "./features/search/search.component";
 import { ComposerComponent } from "./features/composer/composer.component";
 import { SidebarComponent } from "./features/sidebar/sidebar.component";
 import { CloneComponent } from "./features/clone/clone.component";
+import { NewVaultComponent } from "./features/new-vault/new-vault.component";
 import { FolderRoleComponent } from "./features/folder-role/folder-role.component";
 import { LinkActionsService } from "./features/links/link-actions.service";
 import { LinkDialogComponent } from "./features/links/link-dialog.component";
@@ -113,6 +115,7 @@ import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dial
     BacklinksComponent,
     RelatedComponent,
     CloneComponent,
+    NewVaultComponent,
     FolderRoleComponent,
     LinkDialogComponent,
     NewLinkComponent,
@@ -160,6 +163,7 @@ export class AppComponent {
   protected readonly shell = inject(ShellService);
   protected readonly git = inject(GitService);
   protected readonly cloneVault = inject(CloneService);
+  protected readonly newVault = inject(NewVaultService);
   protected readonly folderRoles = inject(FolderRolesService);
   protected readonly newLink = inject(NewLinkService);
   protected readonly linkActions = inject(LinkActionsService);

@@ -35,8 +35,9 @@ export const EXCLUDED: Readonly<Record<string, string>> = {
   git_checkpoint: "commits to a Git repository the demo does not have",
   git_commit_operation: "commits to a Git repository the demo does not have",
   vault_profiles:
-    "lists the built-in vault profiles of the Rust core; the screen for them (#758) is not in the demo yet",
+    "lists the built-in vault profiles of the Rust core; the New vault dialog that uses them writes to a disk the demo does not have",
   vault_apply_profile: DISK,
+  vault_create_from_profiles: DISK,
   save_attachment: DISK,
   import_attachment: DISK,
   write_export_file: DISK,

@@ -1,0 +1,103 @@
+<hx-dialog
+  [visible]="true"
+  (hidden)="onHidden()"
+  header="New vault"
+  i18n-header="@@newVault.title"
+  position="top"
+  size="md"
+  [closable]="!vault.creating()"
+  [closeOnEscape]="!vault.creating()"
+>
+  <form id="new-vault-form" novalidate (submit)="submit($event)">
+    <hx-field
+      label="Folder"
+      i18n-label="@@newVault.folder.label"
+      hint="An empty or a new folder"
+      i18n-hint="@@newVault.folder.hint"
+      required
+    >
+      <hx-input-group>
+        <input
+          hx-input
+          type="text"
+          readonly
+          placeholder="No folder chosen"
+          i18n-placeholder="@@newVault.folder.placeholder"
+          [value]="vault.folder()"
+          [title]="vault.folder()"
+        />
+        <button
+          hx-button
+          type="button"
+          variant="outlined"
+          severity="secondary"
+          [disabled]="vault.creating()"
+          (click)="chooseFolder()"
+        >
+          <ng-container i18n="@@newVault.folder.choose">Choose folder…</ng-container>
+        </button>
+      </hx-input-group>
+    </hx-field>
+
+    <hx-fieldset class="profiles" legend="Type of vault" i18n-legend="@@newVault.profiles">
+      @for (row of rows(); track row.id) {
+        <hx-field class="profile" [label]="row.name" [hint]="row.description">
+          <input
+            hx-checkbox
+            type="checkbox"
+            [checked]="row.on"
+            [disabled]="vault.creating()"
+            (change)="vault.toggle(row.id)"
+          />
+        </hx-field>
+      }
+    </hx-fieldset>
+
+    <hx-field label="Language" i18n-label="@@newVault.language">
+      <hx-select
+        ariaLabel="Language of the vault"
+        i18n-ariaLabel="@@newVault.language.aria"
+        [options]="languageOptions()"
+        [value]="vault.language()"
+        [disabled]="vault.creating()"
+        (valueChange)="vault.setLanguage($any($event))"
+      />
+    </hx-field>
+
+    @if (vault.preview() !== null) {
+      <section aria-live="polite">
+        <h3 i18n="@@newVault.preview">Will be created</h3>
+        <ul class="preview">
+          @for (path of vault.previewPaths(); track path) {
+            <li>{{ path }}</li>
+          }
+        </ul>
+      </section>
+    }
+    @if (vault.error(); as message) {
+      <hx-message severity="error" role="alert">{{ message }}</hx-message>
+    }
+  </form>
+
+  <button
+    hxDialogFooter
+    hx-button
+    type="button"
+    variant="text"
+    severity="secondary"
+    [disabled]="vault.creating()"
+    (click)="vault.close()"
+  >
+    <ng-container i18n="@@newVault.cancel">Cancel</ng-container>
+  </button>
+  <button
+    hxDialogFooter
+    hx-button
+    type="submit"
+    form="new-vault-form"
+    [disabled]="!vault.canCreate()"
+    [loading]="vault.creating()"
+  >
+    <ng-container i18n="@@newVault.create">Create vault</ng-container>
+  </button>
+</hx-dialog>
