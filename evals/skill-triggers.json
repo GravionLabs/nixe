@@ -124,7 +124,8 @@
     "skill": "school-exam",
     "shouldTrigger": [
       "I have a maths exam on 12 December, prepare a study plan and a mock exam",
-      "Create an exam note and a mock exam for my history test"
+      "Create an exam note and a mock exam for my history test",
+      "prepare me for my maths exam"
     ],
     "shouldNotTrigger": ["Create flashcards for my vocabulary list", "Write a summary of the topic"]
   },
@@ -170,6 +171,17 @@
     "shouldNotTrigger": [
       "Give me exercises to practise for my test",
       "Prepare tomorrow's lesson on the simple past for 7b"
+    ]
+  },
+  {
+    "skill": "teach-exam",
+    "shouldTrigger": [
+      "Set a 45 minute class test on linear functions for 8a",
+      "Make a test with a marking scheme and a version B for my year 9 class"
+    ],
+    "shouldNotTrigger": [
+      "Prepare me for my maths exam",
+      "Make a worksheet on Ohm's law at two levels"
     ]
   }
 ]
