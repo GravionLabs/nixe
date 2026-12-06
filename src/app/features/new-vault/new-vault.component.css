@@ -1,17 +1,7 @@
 form {
   display: flex;
   flex-direction: column;
-  gap: var(--h-space-4);
-}
-
-.profiles {
-  display: flex;
-  flex-direction: column;
-  gap: var(--h-space-2);
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
+  gap: var(--h-space-6);
 }
 
 h3 {
@@ -24,7 +14,7 @@ h3 {
   padding: 0 0 0 var(--h-space-4);
   max-height: 12rem;
   overflow-y: auto;
-  font-family: var(--h-font-mono, monospace);
+  font-family: var(--nixe-font-mono);
   font-size: var(--h-font-size-sm);
   overflow-wrap: anywhere;
 }

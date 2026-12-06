@@ -4,6 +4,7 @@ import {
   HxCheckbox,
   HxDialog,
   HxField,
+  HxFieldset,
   HxInput,
   HxInputGroup,
   HxMessage,
@@ -25,7 +26,17 @@ function languageLabel(code: string): string {
   selector: "app-new-vault",
   templateUrl: "./new-vault.component.html",
   styleUrl: "./new-vault.component.css",
-  imports: [HxButton, HxCheckbox, HxDialog, HxField, HxInput, HxInputGroup, HxMessage, HxSelect],
+  imports: [
+    HxButton,
+    HxCheckbox,
+    HxDialog,
+    HxField,
+    HxFieldset,
+    HxInput,
+    HxInputGroup,
+    HxMessage,
+    HxSelect,
+  ],
 })
 export class NewVaultComponent {
   protected readonly vault = inject(NewVaultService);

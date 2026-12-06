@@ -39,8 +39,7 @@
       </hx-input-group>
     </hx-field>
 
-    <fieldset class="profiles">
-      <legend i18n="@@newVault.profiles">Type of vault</legend>
+    <hx-fieldset class="profiles" legend="Type of vault" i18n-legend="@@newVault.profiles">
       @for (row of rows(); track row.id) {
         <hx-field class="profile" [label]="row.name" [hint]="row.description">
           <input
@@ -52,7 +51,7 @@
           />
         </hx-field>
       }
-    </fieldset>
+    </hx-fieldset>
 
     <hx-field label="Language" i18n-label="@@newVault.language">
       <hx-select
