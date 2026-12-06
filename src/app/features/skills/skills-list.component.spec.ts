@@ -53,6 +53,8 @@ const skillAgent = signal("claude");
 const lockAvailable = signal(false);
 const terminal = { supported: true, openSkill: vi.fn() };
 let answer: () => Promise<SkillInfo[]>;
+let examplesText = "";
+const EXAMPLES_FILE = ".agents/skills/vault-clip/EXAMPLES.md";
 
 beforeAll(() => {
   TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -72,6 +74,7 @@ beforeEach(() => {
         { id: "claude", label: "Claude Code", program: "claude", installHint: "", skillPrefix: "/", available: true },
         { id: "codex", label: "Codex CLI", program: "codex", installHint: "", skillPrefix: "$", available: true },
       ];
+    if (command === "read_text_file") return examplesText;
     return undefined;
   });
   TestBed.resetTestingModule();
@@ -199,5 +202,112 @@ describe("SkillsListComponent", () => {
     await settle(fixture);
     expect(el.querySelectorAll("li")).toHaveLength(3);
     expect(TestBed.inject(SkillsService).listFailed()).toBe(false);
+  });
+
+  describe("examples (#1124)", () => {
+    const text = [
+      "## Clip a page",
+      "",
+      "```",
+      "/vault-clip https://example.org --summary",
+      "```",
+      "",
+      "Saves it.",
+      "",
+      "## Another skill",
+      "",
+      "```",
+      "/weekly",
+      "```",
+      "",
+      "## Plain",
+      "",
+      "```",
+      "vault-clip x",
+      "```",
+      "",
+      "<script>alert(1)</script>",
+    ].join("\n");
+
+    beforeEach(() => {
+      examplesText = text;
+      answer = async () => [
+        skill({ examples: EXAMPLES_FILE }),
+        skill({
+          name: "weekly",
+          file: ".claude/skills/weekly/SKILL.md",
+          source: null,
+        }),
+      ];
+    });
+
+    const expand = async () => {
+      const result = await list();
+      result.row("vault-clip").querySelector<HTMLButtonElement>("button.toggle-examples")!.click();
+      await settle(result.fixture);
+      return result;
+    };
+
+    it("has an expand control only for a skill with EXAMPLES.md", async () => {
+      const { row } = await list();
+      expect(row("vault-clip").querySelector("button.toggle-examples")).not.toBeNull();
+      expect(row("weekly").querySelector("button.toggle-examples")).toBeNull();
+    });
+
+    it("reads the examples lazily and renders them sanitized", async () => {
+      const open = await expand();
+      expect(invoke).toHaveBeenCalledWith("read_text_file", { path: `/v/${EXAMPLES_FILE}` });
+      const region = open.row("vault-clip").querySelector(".examples")!;
+      expect(region.querySelector("h2")?.textContent).toBe("Clip a page");
+      expect(region.innerHTML).not.toContain("<script");
+    });
+
+    it("reads nothing before the row is expanded", async () => {
+      await list();
+      expect(invoke).not.toHaveBeenCalledWith("read_text_file", expect.anything());
+    });
+
+    it("gives Copy and Run only to the call lines of the skill", async () => {
+      const { row } = await expand();
+      expect(row("vault-clip").querySelectorAll("button.example-copy")).toHaveLength(1);
+      expect(row("vault-clip").querySelectorAll("button.example-run")).toHaveLength(1);
+    });
+
+    it("copies in the syntax of the chosen agent and runs with the arguments", async () => {
+      const writeText = vi.fn(async (_text: string) => undefined);
+      Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+      const { fixture, row } = await expand();
+      const copy = () => row("vault-clip").querySelector<HTMLButtonElement>("button.example-copy")!.click();
+      copy();
+      expect(writeText).toHaveBeenLastCalledWith("/vault-clip https://example.org --summary");
+      skillAgent.set("codex");
+      fixture.detectChanges();
+      copy();
+      expect(writeText).toHaveBeenLastCalledWith("$vault-clip https://example.org --summary");
+      row("vault-clip").querySelector<HTMLButtonElement>("button.example-run")!.click();
+      const service = TestBed.inject(SkillsService);
+      expect(service.runRequest()?.name).toBe("vault-clip");
+      expect(service.runArgs()).toBe("https://example.org --summary");
+    });
+
+    it("shows a change of EXAMPLES.md in the open row", async () => {
+      const { fixture, row } = await expand();
+      examplesText = "## New example\n\n```\n/vault-clip other\n```\n";
+      await TestBed.inject(SkillsService).onVaultChanged([
+        { path: EXAMPLES_FILE, kind: "modified" } as never,
+      ]);
+      await settle(fixture);
+      expect(row("vault-clip").querySelector(".examples h2")?.textContent).toBe("New example");
+    });
+
+    it("says why the examples cannot be read", async () => {
+      invoke.mockImplementation(async (command: string) => {
+        if (command === "skills_list") return answer();
+        if (command === "read_text_file") throw new Error("gone");
+        return [];
+      });
+      const { row } = await expand();
+      expect(row("vault-clip").querySelector(".examples .reason")).not.toBeNull();
+    });
   });
 });

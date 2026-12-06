@@ -20,7 +20,7 @@ export class SkillRunDialogComponent {
   protected readonly skill = this.skills.runRequest()!;
   /** The agent of this run; the setting is not changed. */
   protected readonly agent = signal(this.settings.skillAgent());
-  protected readonly args = signal("");
+  protected readonly args = signal(this.skills.runArgs());
   protected readonly error = signal("");
   protected readonly running = signal(false);
   protected readonly header = $localize`:@@skills.run.header:Run /${this.skill.name}:name:`;

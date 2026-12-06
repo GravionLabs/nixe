@@ -34,6 +34,7 @@ const AGENTS: SkillAgentInfo[] = [
 ];
 
 const runRequest = signal<SkillInfo | null>(null);
+const runArgs = signal("");
 const agents = signal<SkillAgentInfo[]>(AGENTS);
 const skillAgent = signal("claude");
 const run = vi.fn(async (_skill: SkillInfo, _args: string, _agent: string): Promise<string | null> => null);
@@ -43,13 +44,14 @@ beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowse
 beforeEach(() => {
   document.body.innerHTML = "";
   runRequest.set(SKILL);
+  runArgs.set("");
   agents.set(AGENTS);
   skillAgent.set("claude");
   run.mockReset().mockResolvedValue(null);
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
-      { provide: SkillsService, useValue: { runRequest, agents, run } },
+      { provide: SkillsService, useValue: { runRequest, runArgs, agents, run } },
       { provide: SettingsService, useValue: { skillAgent } },
     ],
   });
@@ -90,6 +92,14 @@ describe("SkillRunDialogComponent", () => {
     type(args, "; rm -rf ~ $(id)");
     await submit();
     expect(run).toHaveBeenCalledWith(SKILL, "; rm -rf ~ $(id)", "claude");
+  });
+
+  it("starts with the arguments of an example (#1124)", async () => {
+    runArgs.set("https://example.org --summary");
+    const { args, submit } = await open();
+    expect(args.value).toBe("https://example.org --summary");
+    await submit();
+    expect(run).toHaveBeenCalledWith(SKILL, "https://example.org --summary", "claude");
   });
 
   it("runs without arguments", async () => {
