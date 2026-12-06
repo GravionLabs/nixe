@@ -24,12 +24,12 @@ WebView with the full access of the app; there is no sandbox.
 | `Plugin` with `app`, `manifest`, `onload` | as in Obsidian |
 | `Plugin.addCommand` with `callback` or `checkCallback` | a command `<plugin id>:<id>` in the `CommandRegistry`, titled `<plugin name>: <name>`, group Other. `checkCallback(true)` decides whether the palette shows it; a check that throws hides it |
 | `Plugin.addCommand` with `editorCallback` or `editorCheckCallback` | the same command, but only available while an editor holds the open note; the palette hides it otherwise. The callbacks get the `Editor` and the `MarkdownView` |
-| `Editor`: `getValue`, `setValue`, `getLine`, `lineCount`, `getCursor`, `setCursor`, `getSelection`, `replaceSelection`, `replaceRange` | `EditorFacade` (`editor-facade.ts`) over the CodeMirror view; positions are 0-based `{ line, ch }` and moved into the note. Everything one command changes is applied as one transaction: one undo step. A call outside a command (a timer) is a step of its own |
+| `Editor`: `getValue`, `setValue`, `getLine`, `lineCount`, `getCursor`, `setCursor`, `getSelection`, `replaceSelection`, `replaceRange` | `EditorFacade` (`editor-facade.ts`) over the CodeMirror view; positions are 0-based `{ line, ch }` and moved into the note. Everything one command changes (of any of the four callbacks, also through `MarkdownView.editor`) is applied as one transaction: one undo step. A call outside a command (a timer, or after an `await` of an async callback) is a step of its own |
 | `MarkdownView`, `app.workspace.getActiveViewOfType(MarkdownView)` | a view with `file.path` while a Markdown note is open, else `null` |
 
 Any other member of the module or of `app` is a stub: it can be extended, called and read further, and it is
 added to `PluginHost.unmapped(id)`. `loadData` answers `null`; `saveData`, `addSettingTab` and
-`registerInterval` do nothing; `MarkdownView.editor` is the `Editor` while an editor shows the note, else `undefined`. These are on the list too.
+`registerInterval` do nothing; `MarkdownView.editor` is the `Editor` while an editor shows the note, else `undefined`.
 
 ## Number Headings
 

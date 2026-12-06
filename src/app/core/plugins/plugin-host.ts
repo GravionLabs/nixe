@@ -94,6 +94,12 @@ export class PluginHost {
       return view ? facade.run((editor) => use(editor, view))?.value : undefined;
     };
 
+    // A plugin without an editor argument edits through MarkdownView.editor: batch it as well.
+    const batched = <T>(command: () => T): T => {
+      const result = facade.run(command);
+      return result ? result.value : command();
+    };
+
     let when: (() => boolean) | undefined;
     let run: () => unknown;
     if (editorCheckCallback) {
@@ -105,10 +111,10 @@ export class PluginHost {
       when = editorOpen;
       run = () => withEditor((e, v) => editorCallback(e, v));
     } else if (checkCallback) {
-      when = () => canRun(checkCallback);
-      run = () => checkCallback(false);
+      when = () => canRun((checking) => batched(() => checkCallback(checking)));
+      run = () => batched(() => checkCallback(false));
     } else if (callback) {
-      run = callback;
+      run = () => batched(() => callback());
     } else {
       return () => {};
     }

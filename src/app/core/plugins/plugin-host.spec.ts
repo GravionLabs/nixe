@@ -189,6 +189,26 @@ describe("PluginHost", () => {
       expect(view!.state.doc.toString()).toBe("a\nb");
     });
 
+    it("makes the edits of callback and checkCallback one undo step", async () => {
+      await host.load(
+        DEMO,
+        plugin(`const edit = () => {
+          const editor = this.app.workspace.getActiveViewOfType(o.MarkdownView).editor;
+          editor.replaceRange("x", { line: 0, ch: 0 });
+          editor.replaceRange("y", { line: 1, ch: 0 });
+        };
+        this.addCommand({ id: "cb", name: "Cb", callback: edit });
+        this.addCommand({ id: "ck", name: "Ck", checkCallback: (checking) => { if (!checking) edit(); return true; } });`),
+      );
+      for (const id of ["demo:cb", "demo:ck"]) {
+        open("a\nb");
+        registry.execute(id);
+        expect(view!.state.doc.toString()).toBe("xa\nyb");
+        undo(view!);
+        expect(view!.state.doc.toString()).toBe("a\nb");
+      }
+    });
+
     it("hides editor commands when no editor is active", async () => {
       await host.load(
         DEMO,
