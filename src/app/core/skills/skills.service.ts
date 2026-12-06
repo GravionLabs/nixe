@@ -1,18 +1,20 @@
-import { Injectable, effect, inject, signal, untracked } from "@angular/core";
+import { Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
 
-import type { SkillInfo, VaultChange } from "../file/backend";
+import type { SkillAgentInfo, SkillInfo, VaultChange } from "../file/backend";
 import { backend } from "../file/backend";
 import { commandErrorMessage } from "../i18n/command-error";
 import { scriptsSupported } from "../scripts/scripts-platform";
+import { SettingsService } from "../settings/settings.service";
 import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
-import { touchesSkills } from "./skills-core";
+import { skillCall, touchesSkills } from "./skills-core";
 
 /** The skills of the open vault (#1121): the list of the Skills view and opening a `SKILL.md`. Desktop only. */
 @Injectable({ providedIn: "root" })
 export class SkillsService {
   private readonly workspace = inject(WorkspaceService);
   private readonly tabs = inject(TabsService);
+  private readonly settings = inject(SettingsService);
 
   /** Like the scripts: iOS has no Skills view. */
   readonly supported = scriptsSupported();
@@ -28,10 +30,20 @@ export class SkillsService {
   /** A message for the toast; the app clears it. */
   readonly notice = signal<string | null>(null);
 
+  /** The agents of the table in the core, with whether each is installed (#1122); empty until read. */
+  readonly agents = signal<SkillAgentInfo[]>([]);
+  /** The reference to a skill in the syntax of the chosen agent: a function of the skill name. */
+  readonly call = computed(() => {
+    const agents = this.agents();
+    const agent = this.settings.skillAgent();
+    return (name: string) => skillCall(agents, agent, name);
+  });
+
   private listing = 0;
 
   constructor() {
     if (!this.supported) return;
+    void this.loadAgents();
     effect(() => {
       this.workspace.vaultRoot();
       untracked(() => {
@@ -41,6 +53,27 @@ export class SkillsService {
         void this.refresh();
       });
     });
+  }
+
+  /** Reads the table of the agents; a failure leaves it empty, so a call uses `/`. */
+  async loadAgents(): Promise<void> {
+    if (!this.supported) return;
+    try {
+      this.agents.set(await backend.skillAgents());
+    } catch (err) {
+      console.warn("the agents for skills cannot be listed", err);
+    }
+  }
+
+  /** Puts the reference to the skill in the syntax of the chosen agent on the clipboard. */
+  async copyCall(name: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(this.call()(name));
+    } catch (err) {
+      this.notice.set(
+        $localize`:@@skills.copyFailed:The call could not be copied: ${commandErrorMessage(err)}:error:`,
+      );
+    }
   }
 
   /** Reads the list of the open vault again; a failure keeps no skill. */

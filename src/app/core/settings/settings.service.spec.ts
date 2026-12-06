@@ -47,6 +47,18 @@ describe("SettingsService storage", () => {
     expect(settings.zoom()).toBe(130);
   });
 
+  it("keeps the agent for skills across a restart and defaults to claude (#1122)", async () => {
+    read.mockResolvedValue(JSON.stringify({}));
+    const first = TestBed.inject(SettingsService);
+    await first.load();
+    expect(first.skillAgent()).toBe("claude");
+    read.mockResolvedValue(JSON.stringify({ skillAgent: "opencode" }));
+    TestBed.resetTestingModule();
+    const second = TestBed.inject(SettingsService);
+    await second.load();
+    expect(second.skillAgent()).toBe("opencode");
+  });
+
   it("keeps the zoom of this device and starts at 100 % on a device without one", async () => {
     read.mockResolvedValue(JSON.stringify({ zoom: 130 }));
     const settings = TestBed.inject(SettingsService);

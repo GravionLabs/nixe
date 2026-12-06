@@ -26,6 +26,10 @@ export class SkillsListComponent {
     return $localize`:@@skills.open.aria:Open /${name}:name:`;
   }
 
+  protected copyLabel(name: string): string {
+    return $localize`:@@skills.copy.aria:Copy the call of ${name}:name:`;
+  }
+
   protected update(): void {
     void this.vaultSkills.update();
   }

@@ -216,6 +216,9 @@ export class SettingsService {
   readonly terminalHeight = signal<number>(this.stored.terminalHeight);
   readonly terminalMainAgent = signal<string>(this.stored.terminalMainAgent);
 
+  /** The agent that runs the skills of the vault (#1122). */
+  readonly skillAgent = signal<string>(this.stored.skillAgent);
+
   /**
    * Whether dark mode is shown. HxTheme owns the one switch (`.app-dark` on <html>) that the tokens, the
    * Markdown and the code styles follow; `provideHxSettings` sets its mode from `appearanceStore`.
@@ -320,6 +323,7 @@ export class SettingsService {
       terminalVisible: this.terminalVisible(),
       terminalHeight: this.terminalHeight(),
       terminalMainAgent: this.terminalMainAgent(),
+      skillAgent: this.skillAgent(),
     };
   }
 
@@ -394,6 +398,7 @@ export class SettingsService {
     this.terminalVisible.set(s.terminalVisible);
     this.terminalHeight.set(s.terminalHeight);
     this.terminalMainAgent.set(s.terminalMainAgent);
+    this.skillAgent.set(s.skillAgent);
   }
 
   /** True once the settings file is known to be readable; only then it is written. */
