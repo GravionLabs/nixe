@@ -17,6 +17,7 @@ import { ShellService } from "../shell/shell.service";
 import { TabsService } from "../tabs/tabs.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
 import { WorkspaceService } from "../workspace/workspace.service";
+import { WorkspacesService } from "../workspace/workspaces.service";
 import { PluginHost } from "./plugin-host";
 import type { NoteLeaf } from "./plugin-workspace";
 import type { TFile } from "./vault-files";
@@ -40,6 +41,8 @@ interface Workspace {
   getActiveFile(): TFile | null;
   openLinkText(link: string, source: string, newLeaf?: unknown): Promise<void>;
   getLeaf(newLeaf?: unknown): NoteLeaf;
+  getUnpinnedLeaf(): NoteLeaf;
+  splitActiveLeaf(): NoteLeaf;
   getLeavesOfType(type: string): NoteLeaf[];
   on(name: string, cb: (...args: never[]) => unknown): unknown;
   offref(ref: unknown): void;
@@ -51,6 +54,10 @@ describe("plugin workspace", () => {
   const openPreview = vi.fn<(path: string, options: unknown) => Promise<void>>();
   const openInNewTab = vi.fn<(path: string, options: unknown) => Promise<void>>();
   const activate = vi.fn();
+  const openPdf = vi.fn<(path: string) => Promise<void>>();
+  const openEpub = vi.fn<(path: string) => Promise<void>>();
+  const resolveLink = vi.fn<(t: string, n: string | null) => Promise<string | null | undefined>>();
+  let emit: (changes: unknown) => void = () => {};
   let tabs: FakeTab[];
   let host: PluginHost;
 
@@ -66,13 +73,25 @@ describe("plugin workspace", () => {
   beforeEach(async () => {
     vi.spyOn(console, "info").mockImplementation(() => {});
     disk.clear();
-    for (const path of ["Home.md", "a/Note.md", "b/Note.md", "Daily/2026-01-02.md", "pic.png"])
+    for (const path of [
+      "Home.md",
+      "a/Note.md",
+      "b/Note.md",
+      "Daily/2026-01-02.md",
+      "pic.png",
+      "Book.epub",
+      "Doc.pdf",
+      "Only/Solo.md",
+    ])
       disk.set(`/v/${path}`, "");
     tabs = [fakeTab(1), fakeTab(2, "/v/Home.md")];
     active.set(tabs[0]);
     openPreview.mockReset().mockResolvedValue();
     openInNewTab.mockReset().mockResolvedValue();
     activate.mockReset();
+    openPdf.mockReset().mockResolvedValue();
+    openEpub.mockReset().mockResolvedValue();
+    resolveLink.mockReset().mockResolvedValue(undefined);
     vi.mocked(invoke).mockReset();
     vi.mocked(invoke).mockImplementation((command: string, args?: unknown) => {
       if (command === "index_status")
@@ -81,7 +100,11 @@ describe("plugin workspace", () => {
         return Promise.resolve(disk.get((args as { path: string }).path) ?? "");
       return Promise.resolve();
     });
-    vi.mocked(listen).mockResolvedValue(() => {});
+    vi.mocked(listen).mockImplementation((name, handler) => {
+      if (name === "vault-changed")
+        emit = (changes) => handler({ event: name, id: 0, payload: changes as never });
+      return Promise.resolve(() => {});
+    });
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
@@ -98,8 +121,11 @@ describe("plugin workspace", () => {
             openPreview,
             openInNewTab,
             activate,
+            openPdf,
+            openEpub,
           },
         },
+        { provide: WorkspacesService, useValue: { resolveLink } },
         { provide: VaultOpsService, useValue: {} },
         {
           provide: WorkspaceService,
@@ -181,14 +207,35 @@ describe("plugin workspace", () => {
   });
 
   describe("openLinkText", () => {
-    it("resolves a name as the editor does: the unique basename, else the note's folder", async () => {
+    it("resolves a unique name of the vault, with its folder", async () => {
       await workspace().openLinkText("Home", "");
       expect(openPreview).toHaveBeenLastCalledWith("/v/Home.md", { anchor: null });
-      // Two notes named Note: the one beside the source wins.
-      await workspace().openLinkText("Note", "b/x.md");
-      expect(openPreview).toHaveBeenLastCalledWith("/v/b/Note.md", { anchor: null });
       await workspace().openLinkText("Daily/2026-01-02", "Home.md");
       expect(openPreview).toHaveBeenLastCalledWith("/v/Daily/2026-01-02.md", { anchor: null });
+      await workspace().openLinkText("Solo", "Home.md");
+      expect(openPreview).toHaveBeenLastCalledWith("/v/Only/Solo.md", { anchor: null });
+    });
+
+    it("opens nothing for an ambiguous name, as the editor", async () => {
+      await workspace().openLinkText("Note", "b/x.md");
+      expect(openPreview).not.toHaveBeenCalled();
+      expect(openInNewTab).not.toHaveBeenCalled();
+    });
+
+    it("asks the workspace first: a link with a root name leads into another root", async () => {
+      resolveLink.mockResolvedValue("/other/Note.md");
+      await workspace().openLinkText("Other:Note", "Home.md");
+      expect(resolveLink).toHaveBeenCalledWith("Other:Note", "/v/Home.md");
+      expect(openPreview).toHaveBeenCalledWith("/other/Note.md", { anchor: null });
+    });
+
+    it("opens a PDF and a book in the reader, and ignores any other file", async () => {
+      await workspace().openLinkText("Doc.pdf", "");
+      expect(openPdf).toHaveBeenCalledWith("/v/Doc.pdf");
+      await workspace().openLinkText("Book.epub", "");
+      expect(openEpub).toHaveBeenCalledWith("/v/Book.epub");
+      await workspace().openLinkText("pic.png", "");
+      expect(openPreview).not.toHaveBeenCalled();
     });
 
     it("passes the heading as the anchor and opens a new tab for a new leaf", async () => {
@@ -202,6 +249,31 @@ describe("plugin workspace", () => {
       expect(openPreview).not.toHaveBeenCalled();
       expect(openInNewTab).not.toHaveBeenCalled();
     });
+  });
+
+  it("fires file-open for a note when the vault learns of it after the tab", () => {
+    const opened: (string | null)[] = [];
+    workspace().on("file-open", (f: TFile | null) => void opened.push(f?.path ?? null));
+    TestBed.tick();
+    show("a/Created.md");
+    TestBed.tick();
+    // Not in the vault yet: no event with null.
+    expect(opened).toEqual([]);
+    emit([{ path: "a/Created.md", kind: "create" }]);
+    return vi.waitFor(() => {
+      TestBed.tick();
+      expect(opened).toEqual(["a/Created.md"]);
+    });
+  });
+
+  it("gives Calendar's leaves: the active tab and a new tab", async () => {
+    const file = (
+      demo().plugin.app as unknown as { vault: { getAbstractFileByPath(p: string): TFile } }
+    ).vault.getAbstractFileByPath("Daily/2026-01-02.md");
+    await workspace().getUnpinnedLeaf().openFile(file);
+    expect(openPreview).toHaveBeenCalledWith("/v/Daily/2026-01-02.md", { anchor: null });
+    await workspace().splitActiveLeaf().openFile(file);
+    expect(openInNewTab).toHaveBeenCalledWith("/v/Daily/2026-01-02.md", { anchor: null });
   });
 
   describe("getLeaf", () => {

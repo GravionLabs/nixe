@@ -242,6 +242,8 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
     openLinkText: (linktext: string, sourcePath: string, newLeaf?: unknown) =>
       bridge.workspace.openLinkText(linktext, sourcePath, newLeaf),
     getLeaf: (newLeaf?: unknown) => bridge.workspace.getLeaf(newLeaf),
+    getUnpinnedLeaf: () => bridge.workspace.getUnpinnedLeaf(),
+    splitActiveLeaf: (direction?: unknown) => bridge.workspace.splitActiveLeaf(direction),
     on: (name: string, callback: (...args: never[]) => unknown, ctx?: unknown) =>
       bridge.workspace.on(name, callback, ctx),
     offref: (ref: PluginEventRef) => bridge.workspace.offref(ref),

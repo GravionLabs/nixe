@@ -1,7 +1,10 @@
 import { Injectable, Injector, effect, inject, untracked } from "@angular/core";
 
 import { type Tab, TabsService } from "../tabs/tabs.service";
-import { parseWikilinkTarget } from "../markdown/wikilink-resolver";
+import { isMarkdownPath, isPdfPath, isReaderPath, joinPath } from "../markdown/paths";
+import { parseWikilinkTarget, resolveWikilink } from "../markdown/wikilink-resolver";
+import { WorkspaceService } from "../workspace/workspace.service";
+import { WorkspacesService } from "../workspace/workspaces.service";
 import { type PluginEventRef, PluginEvents } from "./plugin-events";
 import { PluginVault } from "./plugin-vault";
 import type { TFile } from "./vault-files";
@@ -22,6 +25,10 @@ export interface ObsidianWorkspaceNotes {
   openLinkText(linktext: string, sourcePath: string, newLeaf?: unknown): Promise<void>;
   /** A leaf of the active tab; of a new tab with `true`, `"tab"`, `"split"` or `"window"`. */
   getLeaf(newLeaf?: unknown): NoteLeaf;
+  /** The leaf of the active tab (a pinned tab is not mapped). */
+  getUnpinnedLeaf(): NoteLeaf;
+  /** A leaf of a new tab (a split is not mapped). */
+  splitActiveLeaf(direction?: unknown): NoteLeaf;
   getLeavesOfType(type: string): NoteLeaf[] | null;
   on(name: string, callback: Handler, ctx?: unknown): PluginEventRef;
   offref(ref: PluginEventRef): void;
@@ -36,6 +43,7 @@ export interface ObsidianWorkspaceNotes {
 export class PluginWorkspace {
   private readonly tabs = inject(TabsService);
   private readonly vault = inject(PluginVault);
+  private readonly workspace = inject(WorkspaceService);
   private readonly injector = inject(Injector);
   private readonly events = new PluginEvents();
   private readonly leaves = new WeakMap<Tab, NoteLeaf>();
@@ -48,6 +56,8 @@ export class PluginWorkspace {
       openLinkText: (linktext, sourcePath, newLeaf) =>
         this.openLinkText(linktext, sourcePath, newLeaf),
       getLeaf: (newLeaf) => (isNew(newLeaf) ? this.newLeaf() : this.leafOf(this.tabs.activeTab())),
+      getUnpinnedLeaf: () => this.leafOf(this.tabs.activeTab()),
+      splitActiveLeaf: () => this.newLeaf(),
       getLeavesOfType: (type) =>
         type === "markdown"
           ? this.tabs
@@ -98,6 +108,18 @@ export class PluginWorkspace {
     return path !== null && tab.view() === null ? this.vault.fileAt(path) : null;
   }
 
+  /** The tab shows a note of the vault that the vault does not know yet. */
+  private pending(tab: Tab): boolean {
+    const path = tab.doc.path();
+    return (
+      path !== null &&
+      tab.view() === null &&
+      isMarkdownPath(path) &&
+      this.vault.holds(path) &&
+      this.vault.fileAt(path) === null
+    );
+  }
+
   private activeFile(): TFile | null {
     return this.fileOf(this.tabs.activeTab());
   }
@@ -112,16 +134,41 @@ export class PluginWorkspace {
     } else await this.tabs.openInNewTab(path, { anchor });
   }
 
-  /** Opens the note a link leads to, as the editor does; a link that leads nowhere opens nothing. */
+  /**
+   * Opens what a link leads to, as the editor does (`openWikilink`): a `[[Root name:Note]]` link
+   * or one of a further root through the workspace, else the unique name of the vault. A note
+   * opens in a tab, a PDF or an EPUB book in the reader; any other file, an ambiguous name and a
+   * link that leads nowhere open nothing.
+   */
   private async openLinkText(
     linktext: string,
     sourcePath: string,
     newLeaf: unknown,
   ): Promise<void> {
-    const { heading } = parseWikilinkTarget(String(linktext));
-    const file = this.vault.resolveLink(String(linktext), String(sourcePath ?? ""));
-    if (!file) return;
-    await this.show(file, isNew(newLeaf) ? null : this.tabs.activeTab(), heading);
+    const value = String(linktext);
+    // The source text still has the alias or the size of an embed: `[[x.pdf|Title]]`.
+    const bare = value.split("|")[0]!;
+    const target = isPdfPath(parseWikilinkTarget(bare).note) ? bare : value;
+    const { note, heading } = parseWikilinkTarget(target);
+    if (!note) return;
+    const root = this.workspace.vaultRoot();
+    const source = sourcePath && root ? joinPath(root, String(sourcePath)) : null;
+    let path =
+      // Looked up when needed: the workspaces start with the app, not with a plugin.
+      (await this.injector.get(WorkspacesService).resolveLink(target, source)) ?? null;
+    if (path === null) {
+      const files = this.workspace.vaultFiles();
+      const rel = root && files ? resolveWikilink(target, files) : null;
+      path = rel && root ? joinPath(root, rel) : null;
+    }
+    if (path === null) return;
+    if (isReaderPath(path)) {
+      await (isPdfPath(path) ? this.tabs.openPdf(path) : this.tabs.openEpub(path));
+    } else if (isMarkdownPath(path)) {
+      const anchor = heading ?? null;
+      if (isNew(newLeaf)) await this.tabs.openInNewTab(path, { anchor });
+      else await this.tabs.openPreview(path, { anchor });
+    }
   }
 
   // --- events ---
@@ -132,7 +179,10 @@ export class PluginWorkspace {
     let path: string | null | undefined;
     const ref = effect(
       () => {
+        this.vault.revision();
         const active = this.tabs.activeTab();
+        // A note that is just created is not in the vault yet: the revision brings it.
+        if (this.pending(active)) return;
         const current = this.fileOf(active)?.path ?? null;
         untracked(() => {
           const first = path === undefined;
