@@ -1,0 +1,20 @@
+<header>
+  <span class="title">{{ panel.label }}</span>
+  <button
+    hx-button
+    type="button"
+    class="close"
+    variant="text"
+    severity="secondary"
+    size="small"
+    iconOnly
+    aria-label="Close view"
+    i18n-aria-label="Label of the button that closes the view of a plugin@@plugins.view.close"
+    hx-tooltip="Close view"
+    i18n-hx-tooltip="@@plugins.view.close"
+    (click)="close()"
+  >
+    <span class="hx-button-icon" aria-hidden="true">✕</span>
+  </button>
+</header>
+<div #body class="body"></div>

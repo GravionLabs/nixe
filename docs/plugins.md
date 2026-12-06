@@ -68,6 +68,8 @@ The plugin list shows it; the plugin can still be switched.
 | `Plugin.loadData`, `saveData` | `.nixe/plugins/<id>/data.json` of the vault. `loadData` answers `null` without the file (and rejects when it is no JSON); `saveData` writes the JSON text, the saves of one plugin in order. The core refuses ids with a path, a link on the way and a file over 1 MiB (`plugins.rs`) |
 | `Plugin.addSettingTab` with a `PluginSettingTab`, `Setting` | a page with the name of the plugin in the settings group **Plugins**, until the plugin is disabled; every tab is a section of it |
 | `Setting.setName`, `setDesc`, `addText`, `addToggle`, `addDropdown`, `addSlider`, `addButton` | a row of the page: a text field, a switch, a select, a number field (`setLimits`) and a button (`setCta`, `setWarning`); `onChange` and `onClick` run as in Obsidian. The tab builds no DOM: `containerEl` only collects the settings, and its other members are stubs |
+| `Plugin.registerView` with an `ItemView` (`app`, `leaf`, `containerEl`, `contentEl`, `getViewType`, `getDisplayText`, `onOpen`, `onClose`) | a view of the sidebar, see [Views](#views). A type that is already registered is an error |
+| `app.workspace.getRightLeaf`, `getLeftLeaf`, `getLeavesOfType`, `detachLeavesOfType`, `revealLeaf`; `WorkspaceLeaf.view`, `setViewState`, `detach` | a leaf holds one view of the sidebar, whichever side the plugin asks for |
 | `Notice(text, duration?)` with `setMessage`, `hide` | a toast of 5 s, `duration` ms, or until the user closes it with `0`; closed when the plugin is disabled |
 
 Any other member of the module or of `app` is a stub: it can be extended, called and read further, and it is
@@ -76,6 +78,24 @@ added to `PluginHost.unmapped(id)`. `MarkdownView.editor` is the `Editor` while 
 The settings tab is built by `plugin-settings.ts`: the tab runs `display()` once, when its page is first shown, and
 the items live on until the plugin is disabled. `Setting` controls beyond the list above, `Modal` and
 `FuzzySuggestModal` are not mapped.
+
+## Views
+
+`PluginViewRegistry` (`plugin-views.ts`) holds the registered types and the open views, at most one for each type.
+
+- `leaf.setViewState({ type })` creates the view and runs `onOpen`; its entry, titled `getDisplayText()`, joins the
+  activity bar. A second leaf of the same type joins the open view. `revealLeaf` shows the view in the sidebar
+  (`app-plugin-view` in `src/app/features/sidebar/`).
+- The view closes with its **Close view** button, `detach`, `detachLeavesOfType`, or when the plugin is disabled:
+  `onClose` runs once, the entry and the `containerEl` go, and the sidebar falls back to the files. Nothing waits for
+  a pending `onOpen` or `onClose`.
+- Choosing another view or collapsing the sidebar only hides the view; it stays open, as in Obsidian.
+- A view whose `onOpen` fails is closed and `setViewState` rejects. The plugin is marked failed, also after an
+  `onClose` that fails.
+
+The views use the sidebar, not the right panel, which belongs to the open note. The phone layout shows none. Not
+mapped: tabs and splits, the `register…` methods of a view, and Obsidian's DOM helpers (`empty`, `createEl`, …) on
+its elements.
 
 ## Number Headings
 

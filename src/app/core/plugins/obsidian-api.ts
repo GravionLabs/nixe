@@ -2,6 +2,7 @@ import type { HxSettingItem } from "@gravionlabs/helix-desktop";
 
 import type { ObsidianEditor } from "./editor-facade";
 import { type PluginSettingTabLike, createSettingsApi } from "./plugin-settings";
+import type { PluginLeaf, PluginView, PluginViewCreator } from "./plugin-views";
 
 /** A toast the plugin can change or close. */
 export interface NoticeHandle {
@@ -55,6 +56,14 @@ export interface ObsidianBridge {
   addSettingTab(tab: PluginSettingTabLike): void;
   /** Shows a toast; `duration` in ms, 0 until the user closes it, undefined: the default. */
   notice(text: string, duration: number | undefined): NoticeHandle;
+  /** Registers a type of view until the plugin is disabled. */
+  registerView(type: string, creator: PluginViewCreator): void;
+  /** A new, empty leaf of the sidebar. */
+  createLeaf(): PluginLeaf;
+  leavesOfType(type: string): PluginLeaf[];
+  detachLeavesOfType(type: string): void;
+  /** Shows the view of the leaf in the sidebar. */
+  revealLeaf(leaf: PluginLeaf): void;
   /** A plugin touched `api` (`app.fileManager.processFrontMatter`), which Nixe does not map. */
   unmapped(api: string): void;
 }
@@ -148,6 +157,10 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
       bridge.addSettingTab(tab);
     }
 
+    registerView(type: string, creator: PluginViewCreator): void {
+      bridge.registerView(type, creator);
+    }
+
     /** Clears the interval on disable. */
     registerInterval(id: number): number {
       bridge.onDisable(() => clearInterval(id));
@@ -177,6 +190,34 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
     }
   }
 
+  /** The base class of the views of a plugin. */
+  class ItemView implements PluginView {
+    readonly app: object = app;
+    readonly containerEl = document.createElement("div");
+    readonly contentEl = document.createElement("div");
+
+    constructor(readonly leaf: PluginLeaf) {
+      // As in Obsidian: plugins take the content as `containerEl.children[1]`, after the header.
+      this.containerEl.append(document.createElement("div"), this.contentEl);
+    }
+
+    getViewType(): string {
+      return "";
+    }
+
+    getDisplayText(): string {
+      return "";
+    }
+
+    onOpen(): unknown {
+      return undefined;
+    }
+
+    onClose(): unknown {
+      return undefined;
+    }
+  }
+
   const activeView = (): MarkdownView | null => {
     const path = bridge.activeNote();
     return path === null ? null : new MarkdownView({ path });
@@ -186,10 +227,16 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
     getActiveViewOfType(type: unknown): MarkdownView | null {
       return type === MarkdownView ? activeView() : null;
     },
+    // Both sides are the sidebar: the right panel belongs to the open note.
+    getLeftLeaf: (): PluginLeaf => bridge.createLeaf(),
+    getRightLeaf: (): PluginLeaf => bridge.createLeaf(),
+    getLeavesOfType: (type: string): PluginLeaf[] => bridge.leavesOfType(type),
+    detachLeavesOfType: (type: string): void => bridge.detachLeavesOfType(type),
+    revealLeaf: async (leaf: PluginLeaf): Promise<void> => bridge.revealLeaf(leaf),
   };
 
   const report = bridge.unmapped.bind(bridge);
-  const app = withStubs(
+  const app: object = withStubs(
     { workspace: withStubs(workspace, "app.workspace", report) },
     "app",
     report,
@@ -199,6 +246,7 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
       {
         Plugin,
         MarkdownView,
+        ItemView,
         Notice,
         PluginSettingTab: settings.PluginSettingTab,
         Setting: settings.Setting,
