@@ -42,6 +42,8 @@ export const FAKE_VAULT: Record<string, unknown> = {
   scripts_list: [],
   skills_list: [],
   plugins_list: { vault: "/fake", plugins: [] },
+  plugin_data_load: null,
+  plugin_data_save: null,
   skill_agents: [
     {
       id: "claude",

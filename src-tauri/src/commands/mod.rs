@@ -180,6 +180,8 @@ macro_rules! command_handler {
             commands::vault_git::git_vault_sync,
             plugins::plugins_list,
             plugins::plugin_set_enabled,
+            plugins::plugin_data_load,
+            plugins::plugin_data_save,
             logging::log_command_error,
             logging::log_write,
             logging::log_path,
