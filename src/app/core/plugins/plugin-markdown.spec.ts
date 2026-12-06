@@ -9,7 +9,7 @@ import { PluginMarkdown } from "./plugin-markdown";
 import { createObsidianApi } from "./obsidian-api";
 
 const TEXT = "# T\n\n```chart\ntype: bar\n```\n\nafter\n\n```js\nx\n```\n";
-const source = { sourcePath: "Note.md", text: TEXT };
+const source = { path: "/v/Note.md", vaultRoot: "/v", text: TEXT };
 
 /** The parts of the bridge `createObsidianApi` reads at once. */
 const stubBridge = () => ({ vault: {}, metadataCache: {}, unmapped: vi.fn() });
@@ -40,6 +40,20 @@ describe("PluginMarkdown", () => {
     expect(root.querySelector(".plugin-block-chart")?.textContent).toBe("type: bar in Note.md");
     expect(root.querySelector("code.language-chart")).toBeNull();
     expect(root.querySelector("code.language-js")).not.toBeNull();
+  });
+
+  it.each([
+    ["/v/sub/Note.md", "/v", "sub/Note.md"],
+    ["C:\\v\\sub\\Note.md", "C:\\v", "sub/Note.md"],
+    ["/elsewhere/Note.md", "/v", "/elsewhere/Note.md"],
+    ["/v/Note.md", null, "/v/Note.md"],
+  ])("names %s in the vault %s as %s", async (path, vaultRoot, expected) => {
+    let sourcePath = "";
+    markdown.addPostProcessor("p", (_el, ctx) => {
+      sourcePath = ctx.sourcePath;
+    });
+    await markdown.process(render(), { path, vaultRoot, text: TEXT });
+    expect(sourcePath).toBe(expected);
   });
 
   it("runs a post-processor once for each rendered note", async () => {
@@ -78,22 +92,22 @@ describe("PluginMarkdown", () => {
       markdown.addCodeBlockProcessor("p", "chart", (src, el, ctx) => {
         seen[src.trim()] = { path: ctx.sourcePath, info: ctx.getSectionInfo(el) };
       });
-      await markdown.process(root, { sourcePath: "/v/A.md", text: a });
+      await markdown.process(root, { path: "/v/A.md", vaultRoot: "/v", text: a });
       return seen;
     }
 
     it("takes the lines of a block from the open note only", async () => {
       const a = "```chart\na\nb\nc\nd\n```\n\n![[B]]\n";
       expect(await charts(a, "x\n\ny\n")).toEqual({
-        "a\nb\nc\nd": { path: "/v/A.md", info: { text: a, lineStart: 0, lineEnd: 5 } },
+        "a\nb\nc\nd": { path: "A.md", info: { text: a, lineStart: 0, lineEnd: 5 } },
       });
     });
 
     it("gives a block of the embedded note that note's path and no section", async () => {
       const a = "![[B]]\n\none\n\ntwo\n\n```chart\nhost\n```\n\n```js\nx\n```\n";
       expect(await charts(a, "x\n\ny\n\n```chart\nembedded\n```\n")).toEqual({
-        embedded: { path: "/v/B.md", info: null },
-        host: { path: "/v/A.md", info: { text: a, lineStart: 6, lineEnd: 8 } },
+        embedded: { path: "B.md", info: null },
+        host: { path: "A.md", info: { text: a, lineStart: 6, lineEnd: 8 } },
       });
     });
   });
@@ -106,7 +120,7 @@ describe("PluginMarkdown", () => {
     markdown.addPostProcessor("p", (el, ctx) => {
       info = ctx.getSectionInfo(el.querySelectorAll("li")[0]!);
     });
-    await markdown.process(root, { sourcePath: "N.md", text });
+    await markdown.process(root, { path: "/v/N.md", vaultRoot: "/v", text });
     expect(info).toEqual({ text, lineStart: 0, lineEnd: 1 });
   });
 

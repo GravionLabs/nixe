@@ -626,11 +626,11 @@ describe("PluginHost markdown processors", () => {
     );
     const root = document.createElement("div");
     root.innerHTML = '<pre><code class="language-chart">x</code></pre>';
-    await markdown.process(root, { sourcePath: "N.md", text: "" });
+    await markdown.process(root, { path: "N.md", vaultRoot: null, text: "" });
     expect(root.textContent).toBe("drawn");
     await host.disable("demo");
     expect(root.querySelector("code.language-chart")).not.toBeNull();
-    await markdown.process(root, { sourcePath: "N.md", text: "" });
+    await markdown.process(root, { path: "N.md", vaultRoot: null, text: "" });
     expect(root.textContent).toBe("x");
   });
 });

@@ -1,5 +1,7 @@
 import { Injectable, signal } from "@angular/core";
 
+import { relativeTo } from "../git/history.service";
+
 /** The part of the note a block came from, as `MarkdownPostProcessorContext.getSectionInfo` returns it. */
 export interface MarkdownSectionInfo {
   text: string;
@@ -16,6 +18,7 @@ export interface MarkdownChild {
 }
 
 export interface MarkdownPostProcessorContext {
+  /** Relative to the vault; absolute only for a note outside it. */
   sourcePath: string;
   /** Ties `child` to the output: it loads now and unloads when the note renders anew or the plugin is disabled. */
   addChild(child: MarkdownChild): void;
@@ -32,7 +35,9 @@ export type MarkdownCodeBlockProcessor = (
 
 /** The note being rendered. */
 export interface MarkdownSource {
-  sourcePath: string;
+  /** The absolute path of the note; empty for none. */
+  path: string;
+  vaultRoot: string | null;
   text: string;
 }
 
@@ -106,9 +111,13 @@ export class PluginMarkdown {
     const outputs: Output[] = [];
     this.outputs.set(root, outputs);
 
+    // As a plugin names files everywhere else (`MarkdownView.file`).
+    const pluginPath = (path: string): string =>
+      (source.vaultRoot === null ? null : relativeTo(source.vaultRoot, path)) ?? path;
+
     const context = (output: Output, target: HTMLElement): MarkdownPostProcessorContext => ({
       // A block of an embedded note belongs to that note.
-      sourcePath: embedOf(root, target)?.dataset["sourcePath"] ?? source.sourcePath,
+      sourcePath: pluginPath(embedOf(root, target)?.dataset["sourcePath"] ?? source.path),
       addChild: (child) => {
         if (output.released) {
           // The output is gone (disabled, rendered anew): the child never lives.

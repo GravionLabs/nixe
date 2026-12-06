@@ -122,6 +122,13 @@ describe("the plugin processors of the viewer", () => {
     expect(child.unload).toHaveBeenCalledOnce();
   });
 
+  it("get the path of the note relative to the vault", async () => {
+    const { run, release, settle } = setup();
+    release();
+    await settle();
+    expect(run.mock.calls[0]?.[1]).toMatchObject({ sourcePath: "Note.md" });
+  });
+
   it("do not run when the viewer closes while the render is pending", async () => {
     const { fixture, child, run, expandEmbeds, release, settle } = setup();
     expect(expandEmbeds).toHaveBeenCalledOnce();

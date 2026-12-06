@@ -251,7 +251,8 @@ export class ViewerComponent {
           .then(() =>
             token === this.renderToken && noteRoot && noteRoot.innerHTML !== ""
               ? this.pluginMarkdown.process(noteRoot, {
-                  sourcePath: path ?? "",
+                  path: path ?? "",
+                  vaultRoot: this.workspace.vaultRoot(),
                   text: this.doc.content(),
                 })
               : undefined,
