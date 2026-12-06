@@ -105,6 +105,30 @@ describe("SkillsService agents (#1122)", () => {
     expect(writeText).toHaveBeenCalledWith("$vault-clip ");
   });
 
+  it("copies an example with its arguments in the syntax of the agent", async () => {
+    const writeText = vi.fn(async (_text: string) => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const service = create();
+    await settle();
+    await service.copyExample("vault-clip", "https://x.y");
+    expect(writeText).toHaveBeenLastCalledWith("/vault-clip https://x.y");
+    skillAgent.set("codex");
+    await service.copyExample("vault-clip", "");
+    expect(writeText).toHaveBeenLastCalledWith("$vault-clip");
+  });
+
+  it("counts the changes of the skill files", async () => {
+    const service = create();
+    await settle();
+    const before = service.revision();
+    await service.onVaultChanged([{ path: "Note.md", kind: "modified" } as never]);
+    expect(service.revision()).toBe(before);
+    await service.onVaultChanged([
+      { path: ".agents/skills/a/EXAMPLES.md", kind: "modified" } as never,
+    ]);
+    expect(service.revision()).toBe(before + 1);
+  });
+
   it("falls back to a slash when the table cannot be read", async () => {
     invoke.mockReset().mockRejectedValue("no");
     skillAgent.set("codex");

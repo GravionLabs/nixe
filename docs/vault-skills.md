@@ -15,6 +15,7 @@ One row per skill:
 - the message of a skill whose frontmatter cannot be used (`error`)
 - *Run…* opens the run dialog of the skill ([Running a skill](#running-a-skill-1123)); only where the terminal exists (not on iOS)
 - *Copy call* copies the reference to the skill in the syntax of the chosen agent (`/vault-clip ` for Claude, `$vault-clip ` for Codex), with a trailing space for the arguments
+- *Examples* (only for a skill with an `EXAMPLES.md`) expands the row, see [Examples](#examples-1124)
 - *Open* opens its `SKILL.md` in the editor (a tab of its own)
 
 A filter field narrows the rows by name and description (case is ignored; `/` before the name is optional).
@@ -37,6 +38,17 @@ The table is `SKILL_AGENTS` in `src-tauri/src/skills.rs` (data, like `terminal::
 | `copilot` | `copilot -i <prompt>` | `/<name> <args>` | `copilot --help` of GitHub Copilot CLI 1.0.121 (`-i, --interactive <prompt>`) |
 | `opencode` | `opencode --prompt <prompt>` | `/<name> <args>` | `opencode --help` of OpenCode 1.18.3 (`--prompt`) |
 | `codex` | `codex <prompt>` | `$<name> <args>` | OpenAI Codex CLI docs (`codex [PROMPT]`, skills called with `$`); **not** checked against an installed CLI (none was at hand for #1123) |
+
+## Examples (#1124)
+
+A skill may carry an `EXAMPLES.md` next to its `SKILL.md` ([skills/vault.md](skills/vault.md#arguments-and-examples)); `SkillInfo.examples` holds its path. A row with one has the button *Examples*; without the file there is no control. Expanding the row reads the file with `read_text_file` (lazily, never before) and renders it with the `MarkdownService`, the same sanitizing pipeline as a note: the `##` headings are the titles of the examples, no script of the vault runs.
+
+`parseExamples(markdown, name)` (`core/skills/skill-examples.ts`, a pure function) splits the text at the fenced blocks that hold a call of this skill: a line `/<name>` followed by nothing or by white space and the arguments. Each such line gets two buttons:
+
+- *Copy* puts the line on the clipboard in the syntax of the agent of the setting (`/vault setup` for Claude, `$vault setup` for Codex); the examples are written with `/`, Nixe converts them
+- *Run* opens the run dialog with the arguments of the line in the field (`SkillsService.ask(skill, args)`); only where the terminal exists
+
+A block with the call of another skill (`/other x`), or a line without `/`, stays plain text with no buttons. A change under the skill folders (`SkillsService.revision`) reads the examples of every open row again.
 
 ## Running a skill (#1123)
 

@@ -11,7 +11,7 @@ import { DemoGit } from "./git";
 import { DemoHighlights } from "./highlights";
 import { DEMO_PDF } from "./pdf";
 import { DemoScripts, SCRIPT_FILES } from "./scripts";
-import { DEMO_SKILLS, DEMO_SKILL_AGENTS } from "./skills";
+import { DEMO_EXAMPLES, DEMO_SKILLS, DEMO_SKILL_AGENTS } from "./skills";
 import { DemoVault } from "./vault";
 
 const num = (args: Record<string, unknown> | undefined, key: string): number => {
@@ -237,7 +237,11 @@ export function createNixeDemo(): NixeDemo {
     list_dir: (a) => vault.listDir(str(a, "path")),
     list_folders: (a) => vault.listFolders(str(a, "path")),
     list_vault_files: () => vault.relativeFiles(),
-    read_text_file: (a) => vault.read(str(a, "path")),
+    read_text_file: (a) => {
+      const path = str(a, "path");
+      const demo = Object.entries(DEMO_EXAMPLES).find(([rel]) => path.endsWith(`/${rel}`));
+      return demo ? demo[1] : vault.read(path);
+    },
     // No book is stored in the demo vault; the answer keeps the refusals of the Rust command
     // (extension, root) and returns the bytes of the sample book for any other path.
     // The demo has no network: a link to a book on the web "downloads" the sample book.

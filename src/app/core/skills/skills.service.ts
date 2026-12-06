@@ -46,8 +46,18 @@ export class SkillsService {
     return (name: string) => skillCall(agents, agent, name);
   });
 
+  /** The open vault, for the path of a file a skill names. */
+  vaultRoot(): string | null {
+    return this.workspace.vaultRoot();
+  }
+
   /** The skill whose run dialog is open (#1123), or null. */
   readonly runRequest = signal<SkillInfo | null>(null);
+
+  /** The arguments the run dialog starts with: filled in by an example (#1124), else empty. */
+  readonly runArgs = signal("");
+  /** Counts the changes under the skill folders: an open row reads its examples again. */
+  readonly revision = signal(0);
 
   private listing = 0;
 
@@ -65,6 +75,7 @@ export class SkillsService {
       this.workspace.vaultRoot();
       untracked(() => {
         this.runRequest.set(null);
+        this.runArgs.set("");
         this.skills.set([]);
         this.listed.set(false);
         this.listFailed.set(false);
@@ -85,8 +96,12 @@ export class SkillsService {
 
   /** Puts the reference to the skill in the syntax of the chosen agent on the clipboard. */
   async copyCall(name: string): Promise<void> {
+    await this.copyText(this.call()(name));
+  }
+
+  private async copyText(text: string): Promise<void> {
     try {
-      await navigator.clipboard.writeText(this.call()(name));
+      await navigator.clipboard.writeText(text);
     } catch (err) {
       this.notice.set(
         $localize`:@@skills.copyFailed:The call could not be copied: ${commandErrorMessage(err)}:error:`,
@@ -103,9 +118,22 @@ export class SkillsService {
     );
   }
 
-  /** Opens the run dialog of `skill`; the table of the agents is read again, an agent may be installed now. */
-  ask(skill: SkillInfo): void {
+  /** Puts `args` after the call of `name` on the clipboard, in the syntax of the chosen agent. */
+  async copyExample(name: string, args: string): Promise<void> {
+    await this.copyText(`${this.call()(name)}${args}`.trimEnd());
+  }
+
+  /** The text of the `EXAMPLES.md` of `skill`; read when its row is expanded. Rejects when unreadable. */
+  async readExamples(skill: SkillInfo): Promise<string | null> {
+    const vault = this.workspace.vaultRoot();
+    if (!this.supported || vault === null || skill.examples === null) return null;
+    return backend.readTextFile(`${vault}/${skill.examples}`);
+  }
+
+  /** Opens the run dialog of `skill`, with `args` in the field; the table of the agents is read again, an agent may be installed now. */
+  ask(skill: SkillInfo, args = ""): void {
     if (!this.supported || !this.terminal.supported) return;
+    this.runArgs.set(args);
     this.runRequest.set(skill);
     void this.loadAgents();
   }
@@ -155,7 +183,9 @@ export class SkillsService {
     const touched = changes.some(
       (c) => touchesSkills(c.path) || (c.from !== undefined && touchesSkills(c.from)),
     );
-    if (touched) await this.refresh();
+    if (!touched) return;
+    this.revision.update((n) => n + 1);
+    await this.refresh();
   }
 
   /** Opens the `SKILL.md` of a skill in the editor. */

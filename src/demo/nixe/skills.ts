@@ -41,3 +41,25 @@ export const DEMO_SKILL_AGENTS: SkillAgentInfo[] = [
     available: false,
   },
 ];
+
+/** The `EXAMPLES.md` of the demo skill `vault` (#1124), by vault-relative path. */
+export const DEMO_EXAMPLES: Record<string, string> = {
+  ".agents/skills/vault/EXAMPLES.md": [
+    "## Set up a vault",
+    "",
+    "```",
+    "/vault setup",
+    "```",
+    "",
+    "Creates the folders and the notes a vault needs.",
+    "",
+    "## Update the skills",
+    "",
+    "```",
+    "/vault update",
+    "```",
+    "",
+    "Brings the vault skills to the current version.",
+    "",
+  ].join("\n"),
+};
