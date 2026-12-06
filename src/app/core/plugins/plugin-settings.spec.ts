@@ -100,8 +100,8 @@ describe("plugin data, settings tab and notices", () => {
           TabsService,
           TemplateService,
           VaultOpsService,
-          WorkspaceService,
         ].map((provide) => ({ provide, useValue: {} })),
+        { provide: WorkspaceService, useValue: { vaultRoot: () => null, vaultFiles: () => null } },
       ],
     });
     host = TestBed.inject(PluginHost);

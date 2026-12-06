@@ -21,6 +21,7 @@ import { PLUGIN_MANIFEST } from "./plugin-discovery";
 import { PluginFailures } from "./plugin-failures";
 import { PluginRegistrations } from "./plugin-registrations";
 import { type PluginSettingTabLike, domSink } from "./plugin-settings";
+import { PluginVault } from "./plugin-vault";
 
 /** The group of the settings that holds one page for every enabled plugin with a settings tab. */
 const SETTINGS_GROUP = "plugins";
@@ -45,6 +46,7 @@ export class PluginHost {
   private readonly editorService = inject(EditorService);
   private readonly facade = new EditorFacade(() => this.editorService.handle?.view?.() ?? null);
 
+  private readonly vault = inject(PluginVault);
   private readonly failures = inject(PluginFailures);
   private readonly settings = inject(HxSettingsRegistry);
   private readonly messages = inject(HxMessageService);
@@ -74,6 +76,7 @@ export class PluginHost {
     const { id } = parsed;
     if (this.running.has(id)) throw new Error(`The plugin "${id}" is already enabled`);
     const registrations = new PluginRegistrations();
+    registrations.add(this.vault.attach());
     const plugin: RunningPlugin = { registrations, instance: null };
     this.running.set(id, plugin);
     this.failures.clear(id);
@@ -92,8 +95,9 @@ export class PluginHost {
       editor: () => (this.facade.active() ? this.facade : null),
       activeNote: () => {
         const path = this.doc.path();
-        return path !== null && isMarkdownPath(path) ? path : null;
+        return path !== null && isMarkdownPath(path) ? (this.vault.fileAt(path) ?? { path }) : null;
       },
+      ...this.vault.api((undo) => registrations.add(undo)),
       unmapped: (name) => touched.add(name),
       loadData: () => this.loadData(id),
       saveData: (data) => this.saveData(id, data),
