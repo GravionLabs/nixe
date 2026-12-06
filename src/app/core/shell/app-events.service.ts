@@ -18,6 +18,7 @@ import {
 import { IndexService } from "../index/index.service";
 import { missingMessage, RecentPickerService } from "../workspace/recent-picker.service";
 import { ScriptsService } from "../scripts/scripts.service";
+import { SkillsService } from "../skills/skills.service";
 import { SettingsService } from "../settings/settings.service";
 import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
@@ -35,6 +36,7 @@ export class AppEventsService {
   private readonly workspace = inject(WorkspaceService);
   private readonly workspaces = inject(WorkspacesService);
   private readonly scripts = inject(ScriptsService);
+  private readonly skills = inject(SkillsService);
   private readonly index = inject(IndexService);
   private readonly bookmarks = inject(BookmarksService);
   private readonly autoSync = inject(AutoSyncService);
@@ -70,6 +72,7 @@ export class AppEventsService {
       await listen<VaultChange[]>(VAULT_CHANGED_EVENT, (e) => {
         void this.workspace.onVaultChanged(e.payload ?? []);
         void this.scripts.onVaultChanged(e.payload ?? []);
+        void this.skills.onVaultChanged(e.payload ?? []);
       });
       await this.index.init();
       await this.bookmarks.init();

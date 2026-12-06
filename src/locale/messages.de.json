@@ -1290,6 +1290,22 @@
     "base.completion.fileField": "Dateifeld",
     "base.diagnostic.unsupportedKey": "`{$key}` wird gelesen, aber noch nicht angewendet",
     "base.diagnostic.unknownFunction": "Unbekannte Funktion `{$name}` in `{$expression}`",
-    "base.diagnostic.unknownField": "Spalte des unbekannten Felds `{$field}` wird gelesen, aber nicht angewendet"
+    "base.diagnostic.unknownField": "Spalte des unbekannten Felds `{$field}` wird gelesen, aber nicht angewendet",
+    "command.showSkills": "Skills zeigen",
+    "shell.view.skills": "Skills",
+    "skills.openFailed": "Der Skill konnte nicht geöffnet werden: {$error}",
+    "skills.title": "Skills",
+    "skills.failed": "Die Skills konnten nicht aufgelistet werden.",
+    "skills.retry": "Erneut versuchen",
+    "skills.loading": "Skills werden geladen",
+    "skills.empty": "Noch keine Skills in {$START_TAG_CODE}.agents/skills/{$CLOSE_TAG_CODE} oder {$START_TAG_CODE}.claude/skills/{$CLOSE_TAG_CODE}.",
+    "skills.update": "Vault-Skills aktualisieren",
+    "skills.filter": "Nach Name oder Beschreibung filtern",
+    "skills.filterLabel": "Skills filtern",
+    "skills.noMatch": "Kein Skill passt.",
+    "skills.list": "Skills",
+    "skills.local": "Lokal",
+    "skills.open": "Öffnen",
+    "skills.open.aria": "/{$name} öffnen"
   }
 }

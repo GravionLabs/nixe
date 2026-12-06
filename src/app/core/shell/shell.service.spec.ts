@@ -82,6 +82,31 @@ describe("ShellService", () => {
     });
   });
 
+  describe("vault skills", () => {
+    it("shows the Skills view with its command on the desktop", () => {
+      expect(shell.items().map((i) => i.id)).toContain("skills");
+      expect(commands.execute("show-skills")).toBe(true);
+      expect(shell.shownView()).toBe("skills");
+    });
+
+    it("has neither the view nor the command on iOS", () => {
+      platform.kind = "mobile";
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: SettingsService, useValue: { activeView, sidebarVisible, epubTocVisible } },
+          { provide: TabsService, useValue: { activeTab: () => ({ view }) } },
+          { provide: WorkspaceService, useValue: { vaultRoot, root } },
+          { provide: GitService, useValue: { available } },
+        ],
+      });
+      const ios = TestBed.inject(ShellService);
+      expect(ios.items().map((i) => i.id)).not.toContain("skills");
+      expect(TestBed.inject(CommandRegistry).get("show-skills")).toBeUndefined();
+      platform.kind = "desktop";
+    });
+  });
+
   describe("the view switch", () => {
     it("switches to another view and keeps the sidebar open", () => {
       shell.select("search");
@@ -132,6 +157,7 @@ describe("ShellService", () => {
         "git",
         "history",
         "scripts",
+        "skills",
         "daily-note",
         "health",
         "settings",
