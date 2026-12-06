@@ -16,6 +16,7 @@
 
 header,
 .examples,
+.instructions,
 .status {
   display: flex;
   flex-direction: column;

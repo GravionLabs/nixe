@@ -130,6 +130,13 @@ export class SkillsService {
     return backend.readTextFile(`${vault}/${skill.examples}`);
   }
 
+  /** The text of the `SKILL.md` of `skill`; read when its instructions are expanded. Rejects when unreadable. */
+  async readInstructions(skill: SkillInfo): Promise<string | null> {
+    const vault = this.workspace.vaultRoot();
+    if (!this.supported || vault === null) return null;
+    return backend.readTextFile(`${vault}/${skill.file}`);
+  }
+
   /** Opens the run dialog of `skill`, with `args` in the field; the table of the agents is read again, an agent may be installed now. */
   ask(skill: SkillInfo, args = ""): void {
     if (!this.supported || !this.terminal.supported) return;

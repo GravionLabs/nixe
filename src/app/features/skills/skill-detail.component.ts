@@ -33,13 +33,37 @@ export class SkillDetailComponent {
     return this.skills.skills().find((s) => s.file === file) ?? null;
   });
   protected readonly examples = signal<ExamplesState>(null);
+  /** Whether *How the skill works* is expanded; collapsed by default. */
+  protected readonly instructionsOpen = signal(false);
+  /** The rendered body of `SKILL.md`, or why it is not there; null while not read. */
+  protected readonly instructions = signal<{ html: string } | { error: string } | null>(null);
+  protected readonly instructionsId = `skill-instructions-${this.tab.id}`;
   /** Unique per tab: two panes may each show a skill. */
   protected readonly examplesTitleId = `skill-examples-${this.tab.id}`;
   protected readonly errorOf = errorOf;
+  protected readonly instructionsError = (
+    state: { html: string } | { error: string } | null,
+  ): string | null => (state !== null && "error" in state ? state.error : null);
+  protected readonly instructionsHtml = (
+    state: { html: string } | { error: string } | null,
+  ): string => (state !== null && "html" in state ? state.html : "");
   protected readonly partsOf = partsOf;
 
   constructor() {
     void this.skills.refresh();
+    // Reads SKILL.md while the section is expanded, and again when a skill file changes.
+    effect(() => {
+      const skill = this.skill();
+      const open = this.instructionsOpen();
+      this.skills.revision();
+      untracked(() => {
+        if (!open || skill === null) {
+          this.instructions.set(null);
+          return;
+        }
+        void this.loadInstructions(skill.file);
+      });
+    });
     // Reads the examples, and again when a file under the skill folders changes.
     effect(() => {
       const skill = this.skill();
@@ -52,6 +76,10 @@ export class SkillDetailComponent {
         void this.load(skill.file);
       });
     });
+  }
+
+  protected toggleInstructions(): void {
+    this.instructionsOpen.update((open) => !open);
   }
 
   /** Closes the tab of a skill that is gone. */
@@ -76,6 +104,26 @@ export class SkillDetailComponent {
       commandErrorMessage,
     );
     if (this.skill()?.file === file) this.examples.set(state);
+  }
+
+  private async loadInstructions(file: string): Promise<void> {
+    const skill = this.skill();
+    if (skill === null) return;
+    let state: { html: string } | { error: string };
+    try {
+      const text = (await this.skills.readInstructions(skill)) ?? "";
+      const base = this.skills.vaultRoot();
+      state = {
+        html: this.markdown.renderNote(text, {
+          filePath: base === null ? null : `${base}/${skill.file}`,
+          wikiRoot: null,
+          math: false,
+        }).body,
+      };
+    } catch (err) {
+      state = { error: commandErrorMessage(err) };
+    }
+    if (this.skill()?.file === file && this.instructionsOpen()) this.instructions.set(state);
   }
 
   protected retryExamples(file: string): void {
