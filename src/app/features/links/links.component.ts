@@ -50,6 +50,7 @@ import { LinkPasteService } from "./link-paste.service";
 import {
   archiveBadges,
   withStates,
+  withoutStoredDone,
   coverSource,
   imageFilePath,
   faviconAddress,
@@ -192,6 +193,8 @@ export class LinksComponent {
   /** The notes with reader text. */
   private readonly readers = signal<ReadonlySet<string>>(new Set());
   /** The formats the archive queue knows, by the path of the note. */
+  /** The `done` formats an event reported (`note\0format`) and the index revision it came at. */
+  private readonly doneByEvent = new Map<string, number>();
   private readonly archiveStates = signal<ReadonlyMap<string, NoteFormats>>(new Map());
 
   /** The paths of the selected links in the order they were selected; the last one is the active link. */
@@ -426,17 +429,30 @@ export class LinksComponent {
       if (root !== null) void this.readArchiveStates(root);
       return;
     }
+    for (const [format, f] of Object.entries(change.formats)) {
+      if (f.state === "done")
+        this.doneByEvent.set(`${change.note}\0${format}`, this.index.revision());
+    }
     this.archiveStates.update((all) => withStates(all, change.note, change.formats));
     if (Object.values(change.formats).some((format) => format.state === "done")) {
       void this.refresh();
     }
   }
 
+  /** A stored `done` shows only while an event of this session, not older than `revision`, says it. */
+  private setStoredStates(states: Record<string, NoteFormats>, revision = -1): void {
+    for (const [key, at] of this.doneByEvent) if (at < revision) this.doneByEvent.delete(key);
+    this.archiveStates.set(
+      withoutStoredDone(new Map(Object.entries(states)), (note, format) =>
+        this.doneByEvent.has(`${note}\0${format}`),
+      ),
+    );
+  }
+
   private async readArchiveStates(root: string): Promise<void> {
     try {
       const states = await backend.linkArchiveStates(root);
-      if (root === this.workspace.vaultRoot())
-        this.archiveStates.set(new Map(Object.entries(states)));
+      if (root === this.workspace.vaultRoot()) this.setStoredStates(states);
     } catch {
       // The command log has the failure already; the cards keep the states they have.
     }
@@ -478,6 +494,7 @@ export class LinksComponent {
       this.error.set(state === "error" ? "The vault index is not available." : null);
       return;
     }
+    const revision = this.index.revision();
     try {
       const [result, readers, states] = await Promise.all([
         backend.baseQuery(SOURCE),
@@ -489,7 +506,7 @@ export class LinksComponent {
       if (request !== this.request) return;
       this.failed.set(new Set());
       this.readers.set(new Set(readers));
-      this.archiveStates.set(new Map(Object.entries(states)));
+      this.setStoredStates(states, revision);
       this.result.set(result);
       // The result holds the stored values; those still being written stay as set.
       this.marked.update((marked) => new Map([...marked].filter(([, m]) => m.pending > 0)));

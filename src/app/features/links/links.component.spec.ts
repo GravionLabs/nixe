@@ -892,6 +892,20 @@ describe("LinksComponent", () => {
     expect(badge("screenshot")!.dataset["state"]).toBe("queued");
   });
 
+  it("shows no badge for a stored done without a file", async () => {
+    const answers = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (command: string, args?: unknown) =>
+      command === "link_archive_states"
+        ? { "Links/One.md": { pdf: { state: "done" }, html: { state: "queued" } } }
+        : answers(command, args),
+    );
+    const { el } = await shown();
+    const badge = (format: string) =>
+      el.querySelector<HTMLElement>(`.card .badge[data-format="${format}"]`);
+    expect(badge("pdf")).toBeNull();
+    expect(badge("html")!.dataset["state"]).toBe("queued");
+  });
+
   it("says why an archive file was not opened", async () => {
     readers = [];
     files = new Map([

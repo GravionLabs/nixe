@@ -59,6 +59,24 @@ export function archiveBadges(
     : files;
 }
 
+/**
+ * The stored states without the `done` ones that `keep` does not name. The queue keeps `done`
+ * for good, so one without a file in the list is only news while an event of this session says it.
+ */
+export function withoutStoredDone(
+  all: ReadonlyMap<string, NoteFormats>,
+  keep: (note: string, format: string) => boolean,
+): ReadonlyMap<string, NoteFormats> {
+  const result = new Map<string, NoteFormats>();
+  for (const [note, formats] of all) {
+    const kept = Object.fromEntries(
+      Object.entries(formats).filter(([format, f]) => f.state !== "done" || keep(note, format)),
+    ) as NoteFormats;
+    if (Object.keys(kept).length > 0) result.set(note, kept);
+  }
+  return result;
+}
+
 /** The note with the formats of a `link-archive-changed` event; the others stay as they were. */
 export function withStates(
   all: ReadonlyMap<string, NoteFormats>,

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { displayDate } from "../../core/date";
 import {
   archiveBadges,
+  withoutStoredDone,
   coverSource,
   faviconAddress,
   imageFilePath,
@@ -179,5 +180,20 @@ describe("withStates", () => {
     const after = withStates(before, "B.md", { html: { state: "queued" } });
     expect([...after.keys()]).toEqual(["A.md", "B.md"]);
     expect(before.size).toBe(1);
+  });
+});
+
+describe("withoutStoredDone", () => {
+  it("drops the done formats that are not kept and the notes left empty", () => {
+    const all = new Map([
+      ["A.md", { pdf: { state: "done" }, html: { state: "queued" } }],
+      ["B.md", { pdf: { state: "done" } }],
+    ] as const);
+    const kept = withoutStoredDone(all, (note, format) => note === "B.md" && format === "pdf");
+    expect([...kept]).toEqual([
+      ["A.md", { html: { state: "queued" } }],
+      ["B.md", { pdf: { state: "done" } }],
+    ]);
+    expect([...withoutStoredDone(all, () => false).keys()]).toEqual(["A.md"]);
   });
 });
