@@ -138,5 +138,16 @@
       "Summarize the topic Weimar Republic for my history exam from my school notes",
       "Write a study summary of this school topic"
     ]
+  },
+  {
+    "skill": "teach-unit",
+    "shouldTrigger": [
+      "Plan a unit on fractions for year 6",
+      "Plan the unit series on linear functions for my year 8 class, 10 lessons"
+    ],
+    "shouldNotTrigger": [
+      "Write the lesson plan for tomorrow's lesson on fractions",
+      "Plan my study schedule for the exam"
+    ]
   }
 ]

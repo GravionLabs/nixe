@@ -7,14 +7,14 @@ import { PwshWorker } from '../../helpers/pwsh-worker';
 const root = path.resolve(__dirname, '../../..');
 const dir = path.join(root, 'skills/teach');
 const rolesScript = path.join(root, 'skills/vault/vault-inbox/scripts/Get-VaultRoles.ps1');
-const names = ['teach-summary'];
+const names = ['teach-summary', 'teach-unit'];
 const roles = ['teaching', 'sources', 'assessments', 'curricula', 'classes', 'templates'];
 const read = (n: string) => fs.readFileSync(path.join(dir, n, 'SKILL.md'), 'utf-8');
 const ref = fs.readFileSync(path.join(dir, 'teach-summary/references/teach-vault.md'), 'utf-8');
 const asset = (lang: string, f: string) =>
   fs.readFileSync(path.join(dir, 'teach-summary/assets', lang, f), 'utf-8');
 
-describe('teach skills (#1074)', () => {
+describe('teach skills (#1074, #1077)', () => {
   it('are all in the group, named like their folder, within 100 lines', () => {
     expect(
       fs
@@ -76,6 +76,19 @@ describe('teach skills (#1074)', () => {
     expect(ref).toContain('two notes');
     expect(ref).toContain('Never delete or overwrite');
     expect(ref).toContain('Addition (not from the sources)');
+  });
+
+  it('teach-unit lists lessons with goal and source, handles a missing curriculum and the profile', () => {
+    const s = read('teach-unit');
+    expect(s).toContain('| No | Topic | Goal | Material (book, page) | Homework |');
+    expect(s).toContain('no curriculum note');
+    expect(s).toContain('school-internal plan wins');
+    expect(s).toContain('../teach-summary/references/teach-vault.md');
+    expect(s).toContain('Write the unit plan');
+    expect(s).toMatch(/two or three concrete variants/);
+    expect(s).toMatch(/second time[\s\S]*profile/);
+    expect(s).toContain('teach-lesson');
+    expect(ref).toContain('<Unit> - Unit plan.md');
   });
 
   it('ship the assets for English and German with the same roles', () => {
