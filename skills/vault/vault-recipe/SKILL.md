@@ -1,6 +1,7 @@
 ---
 name: vault-recipe
 description: 'Save a recipe from a URL, a photo, a file or dictated text as a structured recipe note with ingredients, steps, servings and source. Use when a recipe should be kept in the vault.'
+argument-hint: '<URL | file | title> [--servings N]'
 ---
 
 # vault-recipe

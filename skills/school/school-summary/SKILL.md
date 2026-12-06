@@ -1,6 +1,7 @@
 ---
 name: school-summary
 description: 'Write a study summary of a school topic from its transcriptions. Use when a pupil wants to revise a topic for an exam or says "summarize this topic".'
+argument-hint: '<topic>'
 ---
 
 # school-summary

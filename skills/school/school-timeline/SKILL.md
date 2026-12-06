@@ -1,6 +1,7 @@
 ---
 name: school-timeline
 description: 'Create a timeline of a school topic as Mermaid diagram plus event table. Use for history, politics, literary periods, biographies or any chronological sequence.'
+argument-hint: '<topic>'
 ---
 
 # school-timeline

@@ -1,6 +1,7 @@
 ---
 name: school-flashcards
 description: 'Create flashcards of a school topic in the format of the Obsidian plugin Spaced Repetition. Use for vocabulary, terms, dates, formulas and definitions.'
+argument-hint: '<topic>'
 ---
 
 # school-flashcards

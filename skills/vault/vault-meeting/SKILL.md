@@ -1,6 +1,7 @@
 ---
 name: vault-meeting
 description: 'Turn raw meeting notes, a transcript or a recording summary into a structured meeting note with decisions and action items. Use after a meeting or when meeting material lands in the inbox.'
+argument-hint: '<title> [<file with raw notes>]'
 ---
 
 # vault-meeting

@@ -1,6 +1,7 @@
 ---
 name: vault-clip
 description: 'Save the full text of a web page as a Markdown clipping with source, author and retrieval date. Use when a page should be kept verbatim for later reference, not just summarized.'
+argument-hint: '<URL> [<URL> ...] [--summary]'
 ---
 
 # vault-clip

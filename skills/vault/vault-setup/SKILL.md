@@ -1,6 +1,7 @@
 ---
 name: vault-setup
 description: 'Set up a notes vault as a PARA, school or teacher vault (folders, language, templates, skills), set folder roles, and update the skills and core rules. Use for "/vault-setup para", "/vault-setup school", "/vault-setup teacher", "/vault-setup role" or "/vault-setup update".'
+argument-hint: 'setup <profile> [-Language en|de] | role <name> <path> [description] | update'
 ---
 
 # vault-setup
