@@ -108,6 +108,19 @@ describe("vault-setup (#925)", () => {
     expect(c).toContain("file notes only into a folder with a role");
   });
 
+  it("the skill's core block is the core's block (#1145)", () => {
+    // the core (src-tauri, compiled into the app) is the source; the skill ships its own copy
+    const skillCopy = fs.readFileSync(path.join(dir, "assets/core/CLAUDE-core.md"), "utf-8");
+    const coreSource = fs.readFileSync(path.join(root, "src-tauri/profiles/_core/AGENTS-core.md"), "utf-8");
+    expect(skillCopy).toBe(coreSource);
+  });
+
+  it("the rules-file line names no file (#1145)", () => {
+    const c = fs.readFileSync(path.join(dir, "assets/core/CLAUDE-core.md"), "utf-8");
+    expect(c).toContain("The rules file (`AGENTS.md`, or `CLAUDE.md` in a vault that has not moved its rules) is read by every agent.");
+    expect(c).not.toContain("This file, `AGENTS.md`");
+  });
+
   describe("setup calls nixe (#1087)", () => {
     const setup = (v: string, env: NodeJS.ProcessEnv, ...args: string[]) =>
       worker.run(["setup", ...args, "-Vault", v], { cwd: tmp, env });
