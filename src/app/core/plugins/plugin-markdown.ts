@@ -42,6 +42,7 @@ export interface MarkdownSource {
 }
 
 interface Entry {
+  /** The name of the plugin, as its error box shows it. */
   readonly plugin: string;
   /** Null: a post-processor. */
   readonly language: string | null;
@@ -213,15 +214,32 @@ export class PluginMarkdown {
     } catch (err) {
       // Too late: the plugin is disabled, or `el` already shows another render.
       if (output.released) return;
-      const box = document.createElement("div");
-      box.className = "mermaid-error plugin-error";
-      box.setAttribute("role", "alert");
-      box.textContent = `Plugin ${output.entry.plugin}: ${err instanceof Error ? err.message : String(err)}`;
+      const block = el.classList.contains("plugin-block");
+      const box = errorBox(output.entry.plugin, block, err);
       // A block shows only the error; a post-processor works on the whole note, so it comes last.
-      if (el.classList.contains("plugin-block")) el.replaceChildren(box);
+      if (block) el.replaceChildren(box);
       else el.append(box);
     }
   }
+}
+
+/** What failed and what to do, in the words of the user; the exception text only as details. */
+function errorBox(plugin: string, block: boolean, err: unknown): HTMLElement {
+  const box = document.createElement("div");
+  box.className = "mermaid-error plugin-error";
+  box.setAttribute("role", "alert");
+  const message = document.createElement("div");
+  message.textContent = block
+    ? $localize`:@@plugins.markdown.blockFailed:The plugin "${plugin}:name:" could not show this block. Check the content of the block, or disable the plugin in Settings → Vault → Plugins.`
+    : $localize`:@@plugins.markdown.noteFailed:The plugin "${plugin}:name:" could not process this note. Reload the note, or disable the plugin in Settings → Vault → Plugins.`;
+  const details = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.textContent = $localize`:@@plugins.markdown.details:Details`;
+  const text = document.createElement("pre");
+  text.textContent = err instanceof Error ? err.message : String(err);
+  details.append(summary, text);
+  box.append(message, details);
+  return box;
 }
 
 function unload(children: MarkdownChild[]): void {

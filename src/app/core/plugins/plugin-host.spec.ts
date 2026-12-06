@@ -621,13 +621,19 @@ describe("PluginHost markdown processors", () => {
     await host.enable(
       DEMO,
       plugin(
-        `this.registerMarkdownCodeBlockProcessor("chart", (src, el) => { el.textContent = "drawn"; });`,
+        `this.registerMarkdownCodeBlockProcessor("chart", (src, el) => { el.textContent = "drawn"; });
+        this.registerMarkdownCodeBlockProcessor("broken", () => { throw new Error("boom"); });`,
       ),
     );
     const root = document.createElement("div");
     root.innerHTML = '<pre><code class="language-chart">x</code></pre>';
     await markdown.process(root, { path: "N.md", vaultRoot: null, text: "" });
     expect(root.textContent).toBe("drawn");
+    // An error names the plugin as the plugin list does, not by its id.
+    const broken = document.createElement("div");
+    broken.innerHTML = '<pre><code class="language-broken">x</code></pre>';
+    await markdown.process(broken, { path: "N.md", vaultRoot: null, text: "" });
+    expect(broken.querySelector(".plugin-error")?.textContent).toContain('The plugin "Demo" could');
     await host.disable("demo");
     expect(root.querySelector("code.language-chart")).not.toBeNull();
     await markdown.process(root, { path: "N.md", vaultRoot: null, text: "" });

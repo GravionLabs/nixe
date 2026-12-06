@@ -108,9 +108,9 @@ export class PluginHost {
         registrations.add(this.addCommand(parsed, command, () => activeView()));
       },
       addPostProcessor: (run, order) =>
-        registrations.add(this.markdown.addPostProcessor(id, run, order)),
+        registrations.add(this.markdown.addPostProcessor(parsed.name, run, order)),
       addCodeBlockProcessor: (language, run, order) =>
-        registrations.add(this.markdown.addCodeBlockProcessor(id, language, run, order)),
+        registrations.add(this.markdown.addCodeBlockProcessor(parsed.name, language, run, order)),
       onDisable: (undo) => registrations.add(undo),
       editor: () => (this.facade.active() ? this.facade : null),
       activeNote: () => {

@@ -82,8 +82,8 @@ The plugin list shows it; the plugin can still be switched.
 | `app.vault`: `getMarkdownFiles`, `getAbstractFileByPath`, `read`, `cachedRead`, `modify`, `create`, `delete`, `rename`, `on`, `offref`; `TAbstractFile`, `TFile`, `TFolder` | see [Vault and metadata](#vault-and-metadata) |
 | `app.metadataCache`: `getFileCache`, `getFirstLinkpathDest`, `on`, `offref` | see [Vault and metadata](#vault-and-metadata) |
 
-A processor that throws or rejects shows `Plugin <id>: <message>` in the place of its block (a post-processor: at the end of
-the note); the note and the other processors are not affected. Disabling a plugin removes its processors and
+A processor that throws or rejects shows an error in the place of its block (a post-processor: at the end of
+the note): the name of the plugin, what to do, and the text of the exception under "Details"; the note and the other processors are not affected. Disabling a plugin removes its processors and
 unloads its children; the preview renders the note again, so a block it replaced shows as a code block. Only the
 reading view runs processors: not the export, the link preview or the live-preview editor. A render that comes
 while an earlier one still waits for a processor replaces it (the earlier chain stops at its next step); a processor

@@ -20,6 +20,18 @@ function render(): HTMLElement {
   return root;
 }
 
+const blockFailed = (name: string): string =>
+  `The plugin "${name}" could not show this block. Check the content of the block, or disable the plugin in Settings → Vault → Plugins.`;
+
+/** The error box directly below `parent`: its message and the text under "Details". */
+function errorIn(parent: Element | null) {
+  const box = parent?.querySelector(":scope > .plugin-error");
+  return {
+    message: box?.querySelector(":scope > div")?.textContent,
+    details: box?.querySelector("details > pre")?.textContent,
+  };
+}
+
 describe("PluginMarkdown", () => {
   let markdown: PluginMarkdown;
 
@@ -139,9 +151,10 @@ describe("PluginMarkdown", () => {
     const root = render();
     await markdown.process(root, source);
     await Promise.resolve();
-    expect(root.querySelector(".plugin-block-chart .plugin-error")?.textContent).toBe(
-      "Plugin p: no chart",
-    );
+    expect(errorIn(root.querySelector(".plugin-block-chart"))).toEqual({
+      message: blockFailed("p"),
+      details: "no chart",
+    });
   });
 
   it("loads a child and unloads it on the next render", async () => {
@@ -164,10 +177,17 @@ describe("PluginMarkdown", () => {
     markdown.addPostProcessor("r", after);
     const root = render();
     await markdown.process(root, source);
-    expect(root.querySelector(".plugin-block-chart .plugin-error")?.textContent).toBe(
-      "Plugin p: boom",
-    );
-    expect(root.querySelector(":scope > .plugin-error")?.textContent).toBe("Plugin q: late");
+    expect(errorIn(root.querySelector(".plugin-block-chart"))).toEqual({
+      message: blockFailed("p"),
+      details: "boom",
+    });
+    expect(errorIn(root)).toEqual({
+      message:
+        'The plugin "q" could not process this note. Reload the note, or disable the plugin in Settings → Vault → Plugins.',
+      details: "late",
+    });
+    // The exception text stays folded away until asked for.
+    expect(root.querySelector<HTMLDetailsElement>(".plugin-error details")?.open).toBe(false);
     expect(after).toHaveBeenCalledOnce();
     expect(root.querySelector("h1")).not.toBeNull();
   });
