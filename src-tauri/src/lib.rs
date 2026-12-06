@@ -94,6 +94,8 @@ mod scripts;
 mod settings;
 mod site;
 #[cfg(desktop)]
+mod skills;
+#[cfg(desktop)]
 mod terminal;
 #[cfg(test)]
 mod test_dir;

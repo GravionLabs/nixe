@@ -207,10 +207,26 @@ export interface LinkSaved {
   archiving: boolean;
 }
 
+/** One skill of the open vault (#1120): `.agents/skills/*` and `.claude/skills/*`. */
+export interface SkillInfo {
+  name: string;
+  description: string | null;
+  argumentHint: string | null;
+  /** The `source` of `skills-lock.json`; null for a local skill. */
+  source: string | null;
+  /** Vault-relative path of `SKILL.md`. */
+  file: string;
+  /** Vault-relative path of `EXAMPLES.md`. */
+  examples: string | null;
+  /** Why the frontmatter cannot be used. */
+  error: string | null;
+}
+
 export const MENU_EVENT = "menu";
 
 export const appBackend = {
   scriptsList: () => invoke<ScriptInfo[]>("scripts_list"),
+  skillsList: () => invoke<SkillInfo[]>("skills_list"),
   /** Trusts the script only while it still has the hash the dialog showed. */
   scriptTrust: (file: string, sha256: string, grants: string[], trigger: boolean) =>
     invoke<void>("script_trust", { file, sha256, grants, trigger }),
