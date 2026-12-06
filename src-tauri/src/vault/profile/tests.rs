@@ -580,7 +580,7 @@ fn several_profiles_are_applied_in_turn_and_an_unknown_one_writes_nothing() {
     assert!(apply_all(&bad, None, &vault, false).is_err());
     assert_eq!(snapshot(&vault), before);
     let ids = ["para".to_string(), "school".to_string()];
-    let mut reports = apply_all(&ids, Some("en"), &vault, false).unwrap();
+    let reports = apply_all(&ids, Some("en"), &vault, false).unwrap();
     assert_eq!(reports.len(), 2);
     assert_eq!(reports[0].profile, "para");
     assert_eq!(reports[1].profile, "school");
@@ -642,7 +642,7 @@ fn the_skills_section_says_how_to_install_later_or_from_a_computer() {
     write_welcome(&ids, &mut reports, SkillsNote::Later, &dir, false).unwrap();
     let text = read(&dir, "Welcome.md");
     assert!(
-        text.contains("npx skills add GravionLabs/nixe --skill vault-setup vault-inbox vault-pdf teach-summary -y"),
+        text.contains("npx skills add GravionLabs/nixe --skill vault-setup vault-inbox vault-pdf teach-summary teach-unit teach-lesson teach-worksheet teach-exam -y"),
         "{text}"
     );
     let dir = TestDir::new("nixe-welcome-");
