@@ -124,7 +124,8 @@
     "skill": "school-exam",
     "shouldTrigger": [
       "I have a maths exam on 12 December, prepare a study plan and a mock exam",
-      "Create an exam note and a mock exam for my history test"
+      "Create an exam note and a mock exam for my history test",
+      "prepare me for my maths exam"
     ],
     "shouldNotTrigger": ["Create flashcards for my vocabulary list", "Write a summary of the topic"]
   },
