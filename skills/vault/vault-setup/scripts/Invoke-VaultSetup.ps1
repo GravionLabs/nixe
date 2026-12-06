@@ -1,11 +1,11 @@
 #Requires -Version 7
 <#
 .SYNOPSIS
-Sets up a vault (PARA or school), sets folder roles and updates the core rules of CLAUDE.md.
+Sets up a vault (PARA, school or teacher), sets folder roles and updates the core rules of CLAUDE.md.
 .DESCRIPTION
-setup <para|school> [-Language en|de]  folders, .nixe/config.json, templates, profile file, CLAUDE.md, skills
-                                       Both profiles share one vault: one language (another one is refused), and
-                                       school on a vault with the role areas puts subjects below it.
+setup <para|school|teacher> [-Language en|de]  folders, .nixe/config.json, templates, profile file, CLAUDE.md, skills
+                                       The profiles share one vault: one language (another one is refused), and
+                                       school (subjects) and teacher (teaching) on a vault with the role areas put the folder below it.
 role <name> <path> [description]       set or change a folder role; -List lists, -Remove <name> removes
 update                                 move vault and school skills from GravionLabs/skills to GravionLabs/nixe,
                                        npx skills check + update, then the core block of CLAUDE.md
@@ -39,7 +39,7 @@ $claudeFile = Join-Path $root 'CLAUDE.md'
 $startMark = '<!-- vault-core:start -->'
 $endMark = '<!-- vault-core:end -->'
 $ownHeading = '## Vault-specific rules'
-$standard = 'inbox', 'journal', 'templates', 'attachments', 'projects', 'areas', 'resources', 'archive', 'clippings', 'subjects', 'sources', 'exams'
+$standard = 'inbox', 'journal', 'templates', 'attachments', 'projects', 'areas', 'resources', 'archive', 'clippings', 'subjects', 'sources', 'exams', 'teaching', 'assessments', 'curricula', 'classes'
 $utf8 = [System.Text.UTF8Encoding]::new($false)
 $summary = [System.Collections.Generic.List[string]]::new()
 
@@ -129,9 +129,18 @@ function Find-SchoolAssets {
   throw 'school-summary assets not found: install the school skills first (npx skills add GravionLabs/nixe --skill school-summary)'
 }
 
+function Find-TeachAssets {
+  $cands = @(
+    (Join-Path $root '.claude/skills/teach-summary'), (Join-Path $root '.agents/skills/teach-summary'),
+    (Join-Path $skillDir '../teach-summary'), (Join-Path $skillDir '../../teach/teach-summary')
+  )
+  foreach ($c in $cands) { if (Test-Path -LiteralPath (Join-Path $c 'assets') -PathType Container) { return (Join-Path $c 'assets') } }
+  throw 'teach-summary assets not found: install the teach skills first (npx skills add GravionLabs/nixe --skill teach-summary)'
+}
+
 function Invoke-Setup {
   $kind = $Arg1
-  if ($kind -notin 'para', 'school') { throw "setup needs a profile: para or school (got '$kind')" }
+  if ($kind -notin 'para', 'school', 'teacher') { throw "setup needs a profile: para, school or teacher (got '$kind')" }
   # one vault has one language: without -Language the vault's language counts, another one is refused before anything is written
   $current = [string](Read-Config)['language']
   $lang = if ($Language) { $Language.ToLowerInvariant() } elseif ($current) { $current.ToLowerInvariant() } else { 'en' }
@@ -155,6 +164,9 @@ function Invoke-Setup {
   # 2. folders and templates source
   if ($kind -eq 'school') {
     $src = Join-Path (Find-SchoolAssets) $assetLang
+    $new = Read-Json (Join-Path $src 'folders.json')
+  } elseif ($kind -eq 'teacher') {
+    $src = Join-Path (Find-TeachAssets) $assetLang
     $new = Read-Json (Join-Path $src 'folders.json')
   } else {
     $src = Join-Path $assets $assetLang
@@ -180,6 +192,14 @@ function Invoke-Setup {
       $new.Remove('files')
       $summary.Add('kept files.profile of the existing config as the school profile')
     }
+  }
+  if ($kind -eq 'teacher' -and $cfg['folders'] -and $cfg['folders']['areas']) {
+    # in a PARA vault the teaching material is one area: teaching goes below areas
+    $v = $cfg['folders']['areas']
+    $areas = if ($v -is [string]) { $v } else { [string]$v['path'] }
+    $areas = ($areas -replace '\\', '/').TrimEnd('/')
+    $name = if ($assetLang -eq 'de') { 'Unterricht' } else { 'Teaching' }
+    $new['folders']['teaching'] = if ($areas -in '', '.') { $name } else { "$areas/$name" }
   }
   foreach ($k in 'folders', 'files', 'templates') {
     if (-not $new.ContainsKey($k)) { continue }
@@ -211,6 +231,15 @@ function Invoke-Setup {
   if ($kind -eq 'para') {
     foreach ($f in Get-ChildItem -LiteralPath (Join-Path $src 'templates') -File) { Add-NoteFile $f.FullName (Join-Path $root "$tplDir/$($f.Name)") }
     $section = Read-Text (Join-Path $src 'CLAUDE-para.md')
+  } elseif ($kind -eq 'teacher') {
+    foreach ($f in Get-ChildItem -LiteralPath $src -File -Filter '*.md') {
+      if ($f.Name -in 'Profile.md', 'CLAUDE-teacher.md') { continue }
+      Add-NoteFile $f.FullName (Join-Path $root "$tplDir/$($f.Name)")
+    }
+    $profName = [string]$cfg['files']['teacher-profile']
+    if (-not $profName) { $profName = 'Teacher.md' }
+    Add-NoteFile (Join-Path $src 'Profile.md') (Join-Path $root $profName)
+    $section = Read-Text (Join-Path $src 'CLAUDE-teacher.md')
   } else {
     $examName = if ($assetLang -eq 'de') { 'Prüfung.md' } else { 'Exam.md' }
     Add-NoteFile (Join-Path $src 'Exam.md') (Join-Path $root "$tplDir/$examName")

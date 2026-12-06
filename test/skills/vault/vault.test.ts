@@ -158,6 +158,11 @@ describe("Get-VaultRoles.ps1", () => {
     expect(j.language).toBe("en");
     expect(j.folders.inbox).toMatchObject({ path: "Inbox", exists: true, own: false });
     expect(j.folders.exams.path).toBe("Exams");
+    expect(j.folders.teaching.path).toBe("Teaching");
+    expect(j.folders.assessments.path).toBe("Assessments");
+    expect(j.folders.curricula.path).toBe("Curricula");
+    expect(j.folders.classes.path).toBe("Classes");
+    expect(j.files["teacher-profile"]).toBe("Teacher.md");
     expect(j.folders.clippings.path).toBe("Resources/Clippings");
     expect(j.folders.recipes).toBeUndefined();
     expect(j.templates).toEqual({ folder: "Templates", source: "role" });

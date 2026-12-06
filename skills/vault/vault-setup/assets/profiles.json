@@ -4,5 +4,8 @@
   },
   "school": {
     "skills": ["vault-setup", "vault-inbox", "vault-pdf", "school-summary", "school-timeline", "school-exercises", "school-flashcards", "school-exam"]
+  },
+  "teacher": {
+    "skills": ["vault-setup", "vault-inbox", "vault-pdf", "teach-summary"]
   }
 }
