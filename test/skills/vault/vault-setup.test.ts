@@ -523,13 +523,23 @@ describe("vault-setup (#925)", () => {
     const copy = (name: string, dirName = name) => ({
       [`.claude/skills/${dirName}/SKILL.md`]: `---\nname: ${name}\ndescription: old\n---\nold copy\n`,
     });
+    const gitIn = (v: string, ...a: string[]) =>
+      cp.execFileSync("git", ["-C", v, "-c", "user.name=t", "-c", "user.email=t@t", ...a], { encoding: "utf-8" });
+    const committed = (v: string) => {
+      gitIn(v, "init", "-q");
+      gitIn(v, "add", ".");
+      gitIn(v, "commit", "-q", "-m", "init");
+      return v;
+    };
     const legacy = () =>
-      vault({
-        ...copy("inbox"),
-        ...copy("klausur"),
-        ...copy("vault-pdf"),
-        ...copy("my-skill"),
-      });
+      committed(
+        vault({
+          ...copy("inbox"),
+          ...copy("klausur"),
+          ...copy("vault-pdf"),
+          ...copy("my-skill"),
+        }),
+      );
     const lock = (v: string) =>
       fs.existsSync(path.join(v, "skills-lock.json"))
         ? JSON.parse(fs.readFileSync(path.join(v, "skills-lock.json"), "utf-8")).skills
@@ -589,6 +599,56 @@ describe("vault-setup (#925)", () => {
       expect(Object.keys(lock(v)).sort()).toEqual(["vault-inbox", "vault-pdf"]);
     });
 
+    it("a vault without Git keeps every copy and reports it", async () => {
+      const v = vault({ ...copy("inbox") });
+      const { env } = fakeNpx();
+      const r = await worker.run(["update", "-Yes", "-Vault", v], { cwd: tmp, env });
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain("kept: not committed");
+      expect(r.stdout).not.toContain("replaced copy inbox");
+      expect(fs.readFileSync(path.join(v, ".claude/skills/inbox/SKILL.md"), "utf-8")).toContain("old copy");
+    });
+
+    it("a copy with an uncommitted change or an extra file stays", async () => {
+      const v = legacy();
+      fs.appendFileSync(path.join(v, ".claude/skills/inbox/SKILL.md"), "local edit\n");
+      fs.writeFileSync(path.join(v, ".claude/skills/klausur/extra.md"), "mine");
+      const { env } = fakeNpx();
+      const r = await worker.run(["update", "-Yes", "-Vault", v], { cwd: tmp, env });
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain("kept: not committed: inbox");
+      expect(r.stdout).toContain("kept: not committed: klausur");
+      expect(fs.readFileSync(path.join(v, ".claude/skills/inbox/SKILL.md"), "utf-8")).toContain("local edit");
+      expect(has(v, "klausur")).toBe(true);
+      expect(fs.existsSync(path.join(v, ".claude/skills/klausur/extra.md"))).toBe(true);
+    });
+
+    it("a copy in the folder of the new skill's name is not deleted after the install", async () => {
+      const v = committed(vault({ ...copy("inbox", "vault-inbox") }));
+      const { env } = fakeNpx();
+      const r = await worker.run(["update", "-Yes", "-Vault", v], { cwd: tmp, env });
+      expect(r.status).toBe(0);
+      expect(has(v, "vault-inbox")).toBe(true);
+      expect(fs.readFileSync(path.join(v, ".claude/skills/vault-inbox/SKILL.md"), "utf-8")).toContain("source: nixe");
+    });
+
+    it.skipIf(process.platform === "win32")("a failing removal is reported and update goes on", async () => {
+      const v = legacy();
+      // a read-only copy folder makes its removal fail (the install writes beside it)
+      const locked = ["inbox", "klausur"].map((n) => path.join(v, ".claude/skills", n));
+      const { env } = fakeNpx();
+      for (const d of locked) fs.chmodSync(d, 0o555);
+      try {
+        const r = await worker.run(["update", "-Yes", "-Vault", v], { cwd: tmp, env });
+        expect(r.status).toBe(0);
+        expect(r.stdout).toContain("not removed: inbox");
+        expect(r.stdout).toContain("not removed: klausur");
+        expect(r.stdout).toContain("rules file core block");
+      } finally {
+        for (const d of locked) fs.chmodSync(d, 0o755);
+      }
+    });
+
     it("a second update finds nothing", async () => {
       const v = legacy();
       const { env, log } = fakeNpx();
@@ -600,14 +660,14 @@ describe("vault-setup (#925)", () => {
     });
 
     it("never touches an unknown directory, a skill of the lock or a copy found by its name only", async () => {
-      const v = vault({
+      const v = committed(vault({
         ...copy("inbox", "mine"), // directory name differs: the name: counts
         ...copy("recipe"),
         ...copy("clip"),
         "skills-lock.json": JSON.stringify({ version: 2, skills: { recipe: { source: "somebody/else" } } }),
         ".claude/skills/notes/SKILL.md": "---\nname: notes\n---\n",
         ".agents/skills/zeitstrahl/SKILL.md": "---\nname: zeitstrahl\n---\n",
-      });
+      }));
       const { env } = fakeNpx();
       const r = await worker.run(["update", "-Yes", "-Vault", v], { cwd: tmp, env });
       expect(r.status).toBe(0);
