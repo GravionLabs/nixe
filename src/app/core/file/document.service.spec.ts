@@ -25,18 +25,6 @@ describe("DocumentService writing", () => {
     expect(doc.content()).toBe("new");
   });
 
-  it("tells the saved hook about a written file, not about a failed write", async () => {
-    const doc = await opened();
-    const saved = vi.fn();
-    doc.savedHook = saved;
-    await doc.write("/v/.nixe/config.json", "{}");
-    expect(saved).toHaveBeenCalledWith("/v/.nixe/config.json");
-    saved.mockClear();
-    invoke.mockRejectedValueOnce("denied");
-    await expect(doc.write("/v/a.md", "x")).rejects.toBeDefined();
-    expect(saved).not.toHaveBeenCalled();
-  });
-
   it("writes only while the disk holds the expected text when one is given", async () => {
     const doc = await opened();
     await doc.write("/v/a.md", "new", "old");

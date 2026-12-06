@@ -172,15 +172,6 @@ export class DocumentService {
     else await backend.replaceTextFile(path, expected, text);
     if (this.path() === path) this.content.set(text);
     this.tabsHook?.wrote(this, path, text);
-    this.saved(path);
-  }
-
-  /** Set by the vault operations: called after the editor wrote the file at `path`. */
-  savedHook: ((path: string) => void) | null = null;
-
-  /** The editor wrote the file at `path`. */
-  saved(path: string): void {
-    this.savedHook?.(path);
   }
 
   /** The back/forward list, for restoring the tab after a restart. */

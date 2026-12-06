@@ -46,7 +46,7 @@ export class VaultOpsService {
   private readonly tabs = inject(TabsService);
 
   constructor() {
-    this.doc.savedHook = (path) => void this.configSaved(path).catch(() => undefined);
+    this.tabs.savedHook = (path) => void this.configSaved(path).catch(() => undefined);
   }
 
   /**
@@ -65,6 +65,9 @@ export class VaultOpsService {
       await backend.renameRoleFolder(role, to, from, this.undo.author());
     } catch (err) {
       if (commandErrorMessage(err).includes("target-exists")) return "exists";
+      // The folder may have moved before the roles failed to follow: the UI catches up with the disk.
+      if (await backend.pathExists(target).catch(() => false)) await this.follow(abs, target);
+      await this.changed();
       throw err;
     }
     await this.follow(abs, target);
@@ -84,6 +87,8 @@ export class VaultOpsService {
     this.roleBaseline ??= this.roles.roles();
     clearTimeout(this.roleQuestion);
     await this.roles.reload();
+    // A save that overlapped this one may have set a timer while the roles reloaded.
+    clearTimeout(this.roleQuestion);
     this.roleQuestion = setTimeout(
       () => void this.askRoleRenames(vault).catch(() => undefined),
       ROLE_QUESTION_DELAY_MS,
@@ -110,7 +115,16 @@ export class VaultOpsService {
           okLabel: $localize`:@@workspace.relink.okRename:Rename`,
         },
       );
-      if (yes) await this.renameRoleFolder(role, to, from);
+      if (!yes) continue;
+      try {
+        await this.renameRoleFolder(role, to, from);
+      } catch (err) {
+        const message = commandErrorMessage(err);
+        console.error(`Renaming the folder of the role ${role} failed:`, message);
+        this.tabs.notice.set(
+          $localize`:@@workspace.roleRename.failed:Renaming the folder ${from}:from: to ${to}:to: failed: ${message}:error:`,
+        );
+      }
     }
   }
 

@@ -39,7 +39,12 @@ describe("VaultOpsService", () => {
     roles: vi.fn(() => [] as { role: string; path: string }[]),
     deleteWarning: vi.fn((p: string) => (p === "/v/In" ? "a role stays" : null)),
   };
-  const tabs = { flushBases: vi.fn(), renameBases: vi.fn() };
+  const tabs = {
+    flushBases: vi.fn(),
+    renameBases: vi.fn(),
+    notice: signal<string | null>(null),
+    savedHook: null as ((path: string) => void) | null,
+  };
   let ops: VaultOpsService;
 
   beforeAll(() => {
@@ -55,6 +60,7 @@ describe("VaultOpsService", () => {
     bookmarks.renamed.mockReset();
     tabs.flushBases = vi.fn().mockResolvedValue(undefined);
     tabs.renameBases = vi.fn();
+    tabs.notice.set(null);
     undo.offer = vi.fn().mockResolvedValue(undefined);
     editor.editing.set(false);
     vi.spyOn(backend, "newNoteLocation").mockResolvedValue({ location: "root", folder: "" });
@@ -519,7 +525,7 @@ describe("VaultOpsService", () => {
     const settle = () => vi.advanceTimersByTimeAsync(ROLE_QUESTION_DELAY_MS);
 
     it("asks after a save of the config that moved a role to a missing folder, and renames on yes", async () => {
-      doc.savedHook?.(config);
+      tabs.savedHook?.(config);
       await settle();
       expect(backend.renameRoleFolder).toHaveBeenCalled();
       expect(vi.mocked(ask).mock.calls[0][0]).toContain("Areas");
@@ -533,7 +539,7 @@ describe("VaultOpsService", () => {
 
     it("leaves the mapping on no", async () => {
       vi.mocked(ask).mockResolvedValue(false);
-      doc.savedHook?.(config);
+      tabs.savedHook?.(config);
       await settle();
       expect(ask).toHaveBeenCalled();
       expect(backend.renameRoleFolder).not.toHaveBeenCalled();
@@ -541,7 +547,7 @@ describe("VaultOpsService", () => {
 
     it("does not ask when the new folder exists or the old one is gone", async () => {
       vi.spyOn(backend, "pathExists").mockResolvedValue(true);
-      doc.savedHook?.(config);
+      tabs.savedHook?.(config);
       await settle();
       expect(ask).not.toHaveBeenCalled();
     });
@@ -550,9 +556,9 @@ describe("VaultOpsService", () => {
       roles.reload.mockImplementationOnce(async () => {
         current = [{ role: "areas", path: "Bere" }];
       });
-      doc.savedHook?.(config);
+      tabs.savedHook?.(config);
       await vi.advanceTimersByTimeAsync(1000);
-      doc.savedHook?.(config);
+      tabs.savedHook?.(config);
       await settle();
       expect(ask).toHaveBeenCalledTimes(1);
       expect(vi.mocked(ask).mock.calls[0][0]).toContain("Bereiche");
@@ -566,8 +572,30 @@ describe("VaultOpsService", () => {
 
     it("ignores the save of another file", () => {
       roles.reload.mockClear();
-      doc.savedHook?.("/v/a.md");
+      tabs.savedHook?.("/v/a.md");
       expect(roles.reload).not.toHaveBeenCalled();
+    });
+
+    it("shows and logs a confirmed rename that fails", async () => {
+      vi.spyOn(backend, "renameRoleFolder").mockRejectedValue("checkpoint failed");
+      const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      tabs.savedHook?.(config);
+      await settle();
+      expect(tabs.notice()).toContain("checkpoint failed");
+      expect(error).toHaveBeenCalled();
+      expect(doc.open).not.toHaveBeenCalled();
+    });
+
+    it("brings the tree and the open note along after a rename the roles could not follow", async () => {
+      path.set("/v/Areas/n.md");
+      vi.spyOn(backend, "renameRoleFolder").mockRejectedValue(
+        "renamed, but the folder roles could not follow",
+      );
+      vi.spyOn(backend, "pathExists").mockResolvedValue(true);
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      await expect(ops.renameRoleFolder("areas", "Bereiche", "Areas")).rejects.toBeDefined();
+      expect(doc.open).toHaveBeenCalledWith("/v/Bereiche/n.md", { addToHistory: false });
+      expect(workspace.reloadTree).toHaveBeenCalled();
     });
 
     it("reports a target that exists and changes nothing", async () => {

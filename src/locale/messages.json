@@ -488,6 +488,7 @@
     "workspace.roleRename.message": "Rename the folder {$from} to {$to}?",
     "workspace.roleRename.title": "Rename folder",
     "workspace.relink.okRename": "Rename",
+    "workspace.roleRename.failed": "Renaming the folder {$from} to {$to} failed: {$error}",
     "workspace.error.invalidName": "That is not a valid name.",
     "workspace.move.clashOne": "Not moved: {$names} already exists in {$folder}.",
     "workspace.move.clashMany": "Not moved: {$names} already exist in {$folder}.",
