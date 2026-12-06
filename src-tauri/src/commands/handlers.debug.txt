@@ -168,6 +168,7 @@ template_folder
 trash_path
 undo_vault_operation
 vault_layout
+validate_vault_config
 watch_file
 watch_roots
 workspace_add_root

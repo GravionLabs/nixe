@@ -1,0 +1,1 @@
+{ "schemaVersion": 1, "newNotes": { "folder": "Inbox" }, "templates": { "folder": "Templates" }, "daily": { "folder": "Journal", "format": "YYYY-MM-DD", "template": "Templates/Daily.md" }, "links": { "archive": ["html", "pdf"], "colors": { "Reading": "blue" } }, "inbox": { "convert": false } }

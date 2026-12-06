@@ -82,6 +82,7 @@ macro_rules! command_handler {
             commands::settings::set_menu_shortcuts,
             commands::settings::obsidian_settings,
             commands::vault_ops::vault_layout,
+            commands::vault_ops::validate_vault_config,
             commands::vault_ops::set_folder_role,
             commands::vault_ops::remove_folder_role,
             commands::vault_ops::rename_role_folder,

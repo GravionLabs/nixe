@@ -1,0 +1,52 @@
+# The schema of `.nixe/config.json`
+
+One description of the file ([ADR 0007](adr/0007-vault-configuration-in-nixe.md)) for the core and
+the frontend, so a JSON editor and a form cannot drift from what the core accepts (#1090).
+
+## Files
+
+| File | Role |
+|---|---|
+| `schemas/vault-config.schema.json` | the JSON Schema (draft 2020-12): titles and descriptions of every key, the standard folder roles as known keys of `folders`, an own role as any other key with `path` and a non-empty `description`, the role name pattern (letters, digits, `-`, `_`). Unknown keys are allowed, as the core keeps them. |
+| `schemas/fixtures/vault-config/` | the fixtures both sides run: `valid/` (schema accepts, core reads without loss), `invalid/` (schema rejects), `faults/` (schema accepts, the core rejects). |
+| `src-tauri/src/vault/config.rs` | `KNOWN_KEYS`, `STANDARD_FOLDER_ROLES`, `validate`, `validate_vault` and the agreement tests. |
+| `src/app/core/workspace/vault-config-schema.ts` | the Zod schema and `ConfigFault`. |
+
+## The agreement of core and schema
+
+The Rust side reads the file per key from a JSON map (unknown keys must survive a write), so there
+is no single Rust type the schema could be derived from. The tests in `config.rs` hold both together:
+
+- the keys of the schema are exactly `KNOWN_KEYS`, the keys of `folders` exactly
+  `STANDARD_FOLDER_ROLES`: a key added to the core only fails the test until the schema has it;
+- every fixture of `valid/` validates against the schema (`jsonschema`, a dev-dependency) and the
+  core reads it without loss (language, roles, paths, descriptions, sections);
+- every fixture of `invalid/` is rejected by the schema, every one of `faults/` is accepted by the
+  schema and has a fault in the core.
+
+When a key is added: the reading code, `KNOWN_KEYS`, the schema, the Zod schema and a fixture.
+
+## Zod: tested against the fixtures, not generated
+
+The Zod schema is written by hand and `vault-config-schema.spec.ts` runs it over the same fixtures
+and compares the key lists with the JSON Schema. Generating it would add a build step and a
+dependency (a JSON Schema to Zod converter) for one small file; the fixtures catch a drift the same
+way and the Zod schema can use `looseObject` and an own-role rule that reads better by hand.
+
+## Rules the schema does not carry
+
+The command `validate_vault_config(text?)` (read-only; `backend.validateVaultConfig`) returns
+`{ path, message }` for each fault, `path` being the JSON path (`folders.journal`). Without `text`
+it reads the file of the vault; with `text` it checks what an editor holds.
+
+- one role per folder: the fault sits on the **second** role (file order); `attachments` and `inbox`
+  on one folder report that they cannot share it;
+- a path outside the vault (`..`, a drive, a UNC path) or the vault root as a role;
+- text that is no JSON object: one fault at `$`.
+
+## No `$schema` key
+
+Nixe writes no `$schema` key into a vault. An older Nixe would keep it as an unknown key, but a key
+that points at a file of this repository is a promise nobody keeps (the URL changes with the
+branch, the file is not offline) and a diff in every vault for no gain. An editor that wants the
+schema gets it from the app, not from the file.

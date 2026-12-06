@@ -1,0 +1,176 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/GravionLabs/nixe/schemas/vault-config.schema.json",
+  "title": "Nixe vault configuration",
+  "description": "The file .nixe/config.json of a vault (ADR 0007). Unknown keys are allowed and kept by Nixe. Rules a schema cannot carry (one role per folder, a path inside the vault, attachments is not the inbox) are checked by the core: the command validate_vault_config.",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "title": "Schema version",
+      "description": "The version of this file. Nixe does not write a file with a newer version than it knows.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "language": {
+      "title": "Language",
+      "description": "The language of the notes the agents write (BCP 47, for example en or de). lang in the frontmatter of a note wins.",
+      "type": "string"
+    },
+    "folders": {
+      "title": "Folder roles",
+      "description": "The folders of the vault by role. A standard role is a known key; every other key is an own role and needs a description.",
+      "type": "object",
+      "properties": {
+        "inbox": {
+          "$ref": "#/$defs/folderEntry",
+          "description": "Where new notes and captures land."
+        },
+        "journal": { "$ref": "#/$defs/folderEntry", "description": "The daily notes." },
+        "templates": { "$ref": "#/$defs/folderEntry", "description": "The note templates." },
+        "attachments": {
+          "$ref": "#/$defs/folderEntry",
+          "description": "Images and files that notes embed. Not the inbox."
+        },
+        "projects": { "$ref": "#/$defs/folderEntry", "description": "Notes of projects." },
+        "areas": {
+          "$ref": "#/$defs/folderEntry",
+          "description": "Notes of areas of responsibility."
+        },
+        "resources": { "$ref": "#/$defs/folderEntry", "description": "Reference material." },
+        "archive": { "$ref": "#/$defs/folderEntry", "description": "Finished notes." },
+        "clippings": { "$ref": "#/$defs/folderEntry", "description": "Web clippings." },
+        "subjects": { "$ref": "#/$defs/folderEntry", "description": "Notes by school subject." },
+        "sources": { "$ref": "#/$defs/folderEntry", "description": "Sources and literature." },
+        "exams": { "$ref": "#/$defs/folderEntry", "description": "Exams and their preparation." },
+        "links": { "$ref": "#/$defs/folderEntry", "description": "The link library." }
+      },
+      "propertyNames": { "pattern": "^[\\p{L}\\p{N}_-]+$" },
+      "additionalProperties": { "$ref": "#/$defs/ownRole" }
+    },
+    "files": {
+      "title": "File roles",
+      "description": "Single files of the vault by role.",
+      "type": "object",
+      "properties": {
+        "profile": { "$ref": "#/$defs/entry", "description": "The profile note of the vault." }
+      },
+      "propertyNames": { "pattern": "^[\\p{L}\\p{N}_-]+$" },
+      "additionalProperties": { "$ref": "#/$defs/entry" }
+    },
+    "newNotes": {
+      "title": "New notes",
+      "type": "object",
+      "properties": {
+        "folder": {
+          "title": "Folder",
+          "description": "The vault-relative folder of new notes; without it the role inbox decides.",
+          "type": "string"
+        }
+      }
+    },
+    "templates": {
+      "title": "Templates",
+      "type": "object",
+      "properties": {
+        "folder": {
+          "title": "Folder",
+          "description": "The vault-relative template folder; without it the role templates decides.",
+          "type": "string"
+        }
+      }
+    },
+    "daily": {
+      "title": "Daily notes",
+      "type": "object",
+      "properties": {
+        "folder": {
+          "title": "Folder",
+          "description": "The vault-relative folder of daily notes; without it the role journal decides.",
+          "type": "string"
+        },
+        "format": {
+          "title": "Format",
+          "description": "The date format of the file name of a daily note.",
+          "type": "string"
+        },
+        "template": {
+          "title": "Template",
+          "description": "The vault-relative path of the template of a daily note.",
+          "type": "string"
+        }
+      }
+    },
+    "links": {
+      "title": "Links",
+      "type": "object",
+      "properties": {
+        "archive": {
+          "title": "Archive formats",
+          "description": "What a new link note archives besides the Markdown: html, screenshot, pdf.",
+          "type": "array",
+          "items": { "enum": ["html", "screenshot", "pdf"] }
+        },
+        "colors": {
+          "title": "Colors",
+          "description": "The color of a collection by its path below the links folder.",
+          "type": "object",
+          "additionalProperties": {
+            "enum": ["red", "orange", "amber", "green", "teal", "blue", "violet", "pink"]
+          }
+        }
+      }
+    },
+    "inbox": {
+      "title": "Inbox",
+      "type": "object",
+      "properties": {
+        "convert": {
+          "title": "Convert",
+          "description": "Whether photos and scans written into the inbox are shrunk. Default true.",
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "entry": {
+      "title": "Entry",
+      "description": "A vault-relative path, or an object with path and an optional description.",
+      "oneOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "properties": {
+            "path": {
+              "title": "Path",
+              "description": "The vault-relative path.",
+              "type": "string"
+            },
+            "description": {
+              "title": "Description",
+              "description": "What belongs there.",
+              "type": "string"
+            }
+          },
+          "required": ["path"]
+        }
+      ]
+    },
+    "folderEntry": { "$ref": "#/$defs/entry" },
+    "ownRole": {
+      "title": "Own role",
+      "description": "An own folder role: a path and a description that says what belongs into the folder.",
+      "type": "object",
+      "properties": {
+        "path": { "title": "Path", "description": "The vault-relative path.", "type": "string" },
+        "description": {
+          "title": "Description",
+          "description": "What belongs into the folder, so a skill can file into it.",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["path", "description"]
+    }
+  }
+}

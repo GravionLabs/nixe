@@ -147,6 +147,7 @@ export function createNixeDemo(): NixeDemo {
     read_folds: () => folds,
     write_folds: (a) => void (folds = str(a, "content")),
     vault_layout: () => layout(),
+    validate_vault_config: () => [],
     set_folder_role: (a) => {
       const [path, role] = [str(a, "path"), str(a, "role")];
       const taken = [...roles].find(([name, e]) => name === role && e.path !== path);

@@ -243,6 +243,19 @@ pub(crate) fn vault_layout(
     Ok(vault::config::layout(&vault_root_of(&state)?))
 }
 
+/// The faults of `.nixe/config.json` that its JSON Schema cannot carry (#1090), each with its JSON
+/// path. `text` is the content of an editor; without it the file of the vault is read. Read-only.
+#[tauri::command]
+pub(crate) fn validate_vault_config(
+    state: State<'_, AppState>,
+    text: Option<String>,
+) -> Result<Vec<vault::config::Fault>, CommandError> {
+    match text {
+        Some(text) => Ok(vault::config::validate(&text)),
+        None => Ok(vault::config::validate_vault(&vault_root_of(&state)?)?),
+    }
+}
+
 /// Sets the folder role `role` on the folder `path` (vault-relative) in `.nixe/config.json` (#446).
 #[tauri::command]
 pub(crate) fn set_folder_role(
