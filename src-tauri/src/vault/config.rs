@@ -1416,6 +1416,42 @@ mod tests {
         v
     }
 
+    /// The top-level keys the reading code names as string literals: the first argument of
+    /// `section(…)` / `section_path(…)` and the key of `json.get(…)`, outside the tests.
+    fn top_level_keys_read_by_the_core() -> std::collections::BTreeSet<String> {
+        let source = include_str!("config.rs");
+        let code = source.split("#[cfg(test)]").next().unwrap();
+        let mut keys = std::collections::BTreeSet::new();
+        for prefix in ["section(\"", "section_path(\"", "json.get(\""] {
+            for (at, _) in code.match_indices(prefix) {
+                let rest = &code[at + prefix.len()..];
+                keys.insert(rest[..rest.find('"').unwrap()].to_string());
+            }
+        }
+        keys
+    }
+
+    #[test]
+    fn every_top_level_key_the_core_reads_is_known_and_in_the_schema() {
+        let read = top_level_keys_read_by_the_core();
+        // The scan finds the keys at all (a guard against a renamed helper).
+        assert!(
+            read.contains("daily") && read.contains("language"),
+            "{read:?}"
+        );
+        let schema = schema();
+        for key in &read {
+            assert!(
+                KNOWN_KEYS.contains(&key.as_str()),
+                "{key} is read but not in KNOWN_KEYS"
+            );
+            assert!(
+                schema["properties"].get(key).is_some(),
+                "{key} is read but not in the schema"
+            );
+        }
+    }
+
     #[test]
     fn the_schema_names_the_keys_and_roles_of_the_core() {
         let schema = schema();
