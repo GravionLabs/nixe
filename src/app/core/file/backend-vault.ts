@@ -5,6 +5,24 @@ import { loggedInvoke as invoke } from "../log/logged-invoke";
 import type { GitAuthor } from "./backend-git";
 import type { IndexedLink } from "./backend-index";
 
+/** Where a format stands in the archive queue (`link-archive-changed`, `link_archive_states`). */
+export type FormatState =
+  | { state: "queued" }
+  | { state: "done" }
+  | { state: "unavailable"; reason: string };
+
+/** The formats of one note by name (`html`, `screenshot`, `pdf`). */
+export type NoteFormats = Readonly<Record<string, FormatState>>;
+
+/** The payload of the event `link-archive-changed`. */
+export interface LinkArchiveChanged {
+  root: string;
+  note: string;
+  formats: NoteFormats;
+}
+
+export const LINK_ARCHIVE_EVENT = "link-archive-changed";
+
 export interface DirEntry {
   name: string;
   path: string;
@@ -520,6 +538,9 @@ export const vaultBackend = {
   /** Opens an archive file of a link note with the application of the system. */
   openLinkArchive: (root: string, note: string, file: string) =>
     invoke<void>("open_link_archive", { root, note, file }),
+  /** The archive state of the formats per note (below the vault), kept by the archive queue. */
+  linkArchiveStates: (root: string) =>
+    invoke<Record<string, Record<string, FormatState>>>("link_archive_states", { root }),
   isUtf8File: (path: string) => invoke<boolean>("is_utf8_file", { path }),
   isFile: (path: string) => invoke<boolean>("is_file", { path }),
   /** Whether anything is at `path`, also what the file tree hides. */

@@ -801,6 +801,25 @@ pub fn start(app: &tauri::AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// The formats of every note of the vault at `root` that has an archive state, by the note below
+/// the root: the initial read of the cards, which then follow [`EVENT`].
+#[tauri::command]
+pub fn link_archive_states(
+    queue: tauri::State<'_, std::sync::Arc<Queue>>,
+    root: String,
+) -> Result<BTreeMap<String, BTreeMap<String, FormatState>>, crate::command_error::CommandError> {
+    let root = dunce::canonicalize(&root).map_err(|e| format!("{root}: {e}"))?;
+    Ok(archive_states(&queue, &root))
+}
+
+fn archive_states(queue: &Queue, root: &Path) -> BTreeMap<String, BTreeMap<String, FormatState>> {
+    queue
+        .states(root)
+        .into_iter()
+        .map(|(note, entry)| (note, entry.formats))
+        .collect()
+}
+
 /// Hands the copies of a saved note to the queue of the app. Without a queue (it did not start)
 /// the note stays without copies and the result says so.
 pub fn hand_over(app: &tauri::AppHandle, saved: &mut super::LinkSaved, deferred: Option<Deferred>) {
@@ -1206,6 +1225,15 @@ mod tests {
                 "formats": {"html": {"state": "queued"}},
             })
         );
+    }
+
+    #[test]
+    fn the_command_lists_the_formats_per_note() {
+        let f = fixture(r#"["html"]"#);
+        f.save("https://example.com/a");
+        let states = archive_states(&f.queue, &f.root);
+        assert_eq!(states.len(), 1);
+        assert_eq!(states["Links/Page title.md"]["html"], FormatState::Queued);
     }
 
     #[test]

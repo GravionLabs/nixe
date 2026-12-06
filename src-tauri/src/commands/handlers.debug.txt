@@ -24,6 +24,7 @@ desktop links::manage::restore_link_archive
 desktop links::batch::move_links_batch
 desktop links::batch::trash_links_batch
 desktop links::batch::restore_links_batch
+desktop links::queue::link_archive_states
 desktop links::render::clip_link
 desktop links::queue::archive_link_again
 desktop print_export_pdf
