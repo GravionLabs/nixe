@@ -51,6 +51,8 @@ export class LinksNavigationComponent {
   protected readonly pasteKeys = pasteKeys();
   /** The entries of the context menu of the collection or tag it was opened on. */
   protected readonly menuItems = signal<HxMenuItem[]>([]);
+  /** The accessible name of the shared menu: what it acts on (a collection or a tag). */
+  protected readonly menuLabel = signal("Collection actions");
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly editInput = viewChild<ElementRef<HTMLInputElement>>("editInput");
 
@@ -151,6 +153,7 @@ export class LinksNavigationComponent {
     menu: HxMenu,
   ): void {
     this.menuItems.set(collectionMenu(row.path, this.actions));
+    this.menuLabel.set("Collection actions");
     menu.showAt(point, entry);
   }
 
@@ -195,6 +198,7 @@ export class LinksNavigationComponent {
     menu: HxMenu,
   ): void {
     this.menuItems.set(tagMenu(tag, this.tagActions, () => this.links));
+    this.menuLabel.set("Tag actions");
     menu.showAt(point, entry);
   }
 
