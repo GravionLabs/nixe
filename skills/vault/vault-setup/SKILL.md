@@ -36,9 +36,10 @@ Never overwrites an existing note: existing files are reported as `kept`.
 
 ## update
 
-1. `npx skills check`, then `npx skills update`.
-2. Replaces the core block of `CLAUDE.md` from `assets/core/CLAUDE-core.md`: a missing block is inserted at the top, a changed one replaced, the text outside the markers (the vault's own "Vault-specific rules") stays unchanged.
-3. Summarize what changed. No commit: the user (or Nixe's Git sync) commits.
+1. Moves the source (GravionLabs/nixe#1069): reads `skills-lock.json`; every skill of `assets/profiles.json` (groups `vault` and `school`) whose source is `GravionLabs/skills` is installed again with `npx skills add GravionLabs/nixe --skill <name> -y`, one skill per call, and listed as `moved skill <name>`. A skill the new source lacks is reported (`not moved`) and stays installed. Other skills and sources stay as they are. The step finds nothing to do once the lock has no old entry, so a second `update` says nothing about it. Without `npx` it is skipped with the usual warning. See [references/source-move.md](references/source-move.md).
+2. `npx skills check`, then `npx skills update`.
+3. Replaces the core block of `CLAUDE.md` from `assets/core/CLAUDE-core.md`: a missing block is inserted at the top, a changed one replaced, the text outside the markers (the vault's own "Vault-specific rules") stays unchanged.
+4. Summarize what changed. No commit: the user (or Nixe's Git sync) commits.
 
 ## Rules
 
