@@ -623,6 +623,19 @@ describe("vault-setup (#925)", () => {
       expect(fs.existsSync(path.join(v, ".claude/skills/klausur/extra.md"))).toBe(true);
     });
 
+    it("a copy under a gitignored path, or with an ignored extra file, stays", async () => {
+      const v = vault({ ...copy("inbox"), ...copy("klausur"), ".gitignore": ".claude/skills/inbox/\n*.secret\n" });
+      committed(v);
+      fs.writeFileSync(path.join(v, ".claude/skills/klausur/notes.secret"), "mine");
+      const { env } = fakeNpx();
+      const r = await worker.run(["update", "-Yes", "-Vault", v], { cwd: tmp, env });
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain("kept: not committed: inbox");
+      expect(r.stdout).toContain("kept: not committed: klausur");
+      expect(fs.existsSync(path.join(v, ".claude/skills/inbox/SKILL.md"))).toBe(true);
+      expect(fs.existsSync(path.join(v, ".claude/skills/klausur/notes.secret"))).toBe(true);
+    });
+
     it("a copy in the folder of the new skill's name is not deleted after the install", async () => {
       const v = committed(vault({ ...copy("inbox", "vault-inbox") }));
       const { env } = fakeNpx();

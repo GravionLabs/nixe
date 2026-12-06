@@ -274,7 +274,11 @@ function Test-CopyCommitted($dir) {
   if (-not (Get-Command git -ErrorAction SilentlyContinue)) { return $false }
   & git -C $root rev-parse --is-inside-work-tree *> $null
   if ($LASTEXITCODE -ne 0) { return $false }
-  $st = & git -C $root status --porcelain -- $dir 2>$null
+  # tracked: an untracked copy (also one under a gitignored path) is not in Git
+  $tracked = & git -C $root ls-files -- $dir 2>$null
+  if ($LASTEXITCODE -ne 0 -or -not ($tracked | Where-Object { $_ })) { return $false }
+  # --ignored: an ignored extra file in the copy is lost with it too
+  $st = & git -C $root status --porcelain --ignored -- $dir 2>$null
   if ($LASTEXITCODE -ne 0) { return $false }
   -not ($st | Where-Object { $_ })
 }
