@@ -7,6 +7,7 @@ The recurring terms of `src/locale/messages.de.json`. A new German text uses the
 | vault | Vault | not translated; compounds: Vault-Zustand, Vault-Skills |
 | note | Notiz | daily note: Tagesnotiz |
 | version | Version | |
+| skill | Skill | not translated; the call is `/name`; the view: „Skills“ |
 | sync, to sync | Sync, synchronisieren | |
 | suggestion | Vorschlag | a branch of an agent that waits for review |
 | review | Prüfung | to finish a review: „Prüfung abschließen“ |

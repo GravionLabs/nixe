@@ -91,6 +91,8 @@ import { ScriptInputsDialogComponent } from "./features/scripts/script-inputs-di
 import { ScriptNameDialogComponent } from "./features/scripts/script-name-dialog.component";
 import { HighlightCommentDialogComponent } from "./features/highlights/highlight-comment-dialog.component";
 import { ScriptsListComponent } from "./features/scripts/scripts-list.component";
+import { SkillsListComponent } from "./features/skills/skills-list.component";
+import { SkillsService } from "./core/skills/skills.service";
 import { ScriptResultComponent } from "./features/scripts/script-result.component";
 import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dialog.component";
 
@@ -138,6 +140,7 @@ import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dial
     HighlightCommentDialogComponent,
     ScriptResultComponent,
     ScriptsListComponent,
+    SkillsListComponent,
     ScriptTrustDialogComponent,
     ScriptOfferedDialogComponent,
     HxButton,
@@ -181,6 +184,8 @@ export class AppComponent {
   protected readonly scripts = inject(ScriptsService);
   /** Follows the folder triggers of the agent scripts from the start. */
   protected readonly scriptTriggers = inject(ScriptTriggersService);
+  /** The skills of the vault; its notice shows as a toast. */
+  protected readonly skills = inject(SkillsService);
 
   protected readonly gitSpike = isDevMode();
   private readonly messages = inject(HxMessageService);
@@ -280,6 +285,15 @@ export class AppComponent {
       untracked(() => {
         this.showToast(notice);
         this.terminal.notice.set(null);
+      });
+    });
+
+    effect(() => {
+      const notice = this.skills.notice();
+      if (notice === null) return;
+      untracked(() => {
+        this.showToast(notice);
+        this.skills.notice.set(null);
       });
     });
 
