@@ -22,11 +22,6 @@
 <div class="content" (pointerdown)="drag.press($event)" (dragstart)="$event.preventDefault()">
   <header>
     <h1 class="name">{{ title() }}</h1>
-    @if (chosen().length > 1) {
-      <span class="selection-count" role="status" i18n="@@links.selection.count"
-        >{{ chosen().length }} selected</span
-      >
-    }
     @if (view.page() !== "dashboard") {
       @if (view.page() === "links") {
         <hx-select-button
@@ -78,6 +73,106 @@
       />
     }
   </header>
+
+  @if (chosen().length > 1) {
+    <div class="bulk-bar" role="toolbar" aria-label="Actions on the selected links">
+      <span class="selection-count" role="status" i18n="@@links.selection.count"
+        >{{ chosen().length }} selected</span
+      >
+      <button
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        type="button"
+        (click)="bulkStatus('read')"
+      >
+        Mark read
+      </button>
+      <button
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        type="button"
+        (click)="bulkStatus('unread')"
+      >
+        Mark unread
+      </button>
+      <button
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        type="button"
+        (click)="bulkPin(true)"
+      >
+        Pin
+      </button>
+      <button
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        type="button"
+        (click)="bulkPin(false)"
+      >
+        Unpin
+      </button>
+      <input
+        hx-input
+        type="text"
+        class="bulk-tag"
+        list="bulk-tags"
+        autocomplete="off"
+        spellcheck="false"
+        aria-label="Tag to add"
+        placeholder="Tag"
+        [value]="bulkTags.text()"
+        (input)="bulkTags.text.set($any($event.target).value)"
+        (keydown.enter)="bulkAddTag(); $event.preventDefault()"
+      />
+      <datalist id="bulk-tags">
+        @for (tag of bulkTags.suggestions(); track tag) {
+          <option [value]="tag"></option>
+        }
+      </datalist>
+      <button
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        type="button"
+        [disabled]="!bulkTags.text().trim()"
+        (click)="bulkAddTag()"
+      >
+        Add tag
+      </button>
+      <button
+        hx-button
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        type="button"
+        aria-haspopup="menu"
+        (click)="bulkMoveMenu.toggle($event)"
+      >
+        Move to collection
+      </button>
+      <hx-menu #bulkMoveMenu popup ariaLabel="Move the selected links" [model]="bulkMoveItems()" />
+      <button
+        hx-button
+        variant="outlined"
+        severity="danger"
+        size="small"
+        type="button"
+        class="bulk-delete"
+        (click)="bulkDelete()"
+      >
+        Delete
+      </button>
+    </div>
+  }
 
   @if (hiddenCount() > 0 && links()) {
     <p class="hidden-links" role="status">
@@ -198,7 +293,11 @@
     [style.left.px]="link.x + 12"
     [style.top.px]="link.y + 12"
   >
-    {{ link.title }}
+    @if (link.count > 1) {
+      {{ link.count }} links
+    } @else {
+      {{ link.title }}
+    }
   </div>
 }
 
@@ -213,6 +312,7 @@
     [attr.data-link-path]="link.path"
     [attr.data-link-title]="link.title"
     (pointerdown)="select(link, $event)"
+    (pointerup)="release(link)"
   >
     <div class="cover">
       @if (cover(link); as source) {

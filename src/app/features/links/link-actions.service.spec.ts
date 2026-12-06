@@ -46,6 +46,9 @@ describe("LinkActionsService", () => {
     trashRestorable: vi.fn(),
     restore: vi.fn(),
     relocate: vi.fn(),
+    moveLinks: vi.fn(),
+    trashLinks: vi.fn(),
+    restoreLinks: vi.fn(),
   };
   const undo = {
     notice: signal<{ text: string; undo: boolean; run?: () => unknown } | null>(null),
@@ -239,6 +242,207 @@ describe("LinkActionsService", () => {
     await service().setPinned(item, true);
     expect(files.get("/v/Links/Old.md")).toContain("status: read\n");
     expect(files.get("/v/Links/Old.md")).toContain("pinned: true\n");
+  });
+
+  describe("several links", () => {
+    const two = async () => {
+      files.set(
+        "/v/Links/B.md",
+        NOTE.replace("title: Old", "title: B").replace("tags: []", "tags: [x]"),
+      );
+      return [await link(), (await service().read("Links/B.md")).link];
+    };
+
+    it("adds a tag once and keeps the other tags", async () => {
+      const items = await two();
+      await expect(service().addTagTo(items, "x")).resolves.toEqual([]);
+      await service().addTagTo(items, "y");
+      expect(files.get("/v/Links/B.md")).toContain("tags: [x, y]");
+      expect(files.get("/v/Links/Old.md")).toMatch(/tags:[\s\S]*x[\s\S]*y/);
+    });
+
+    it("names the note that cannot be written and changes the others", async () => {
+      const items = await two();
+      const answers = vi.mocked(invoke).getMockImplementation()!;
+      vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+        if (
+          command === "replace_text_file" &&
+          (args as { path: string }).path === "/v/Links/Old.md"
+        )
+          throw new Error("changed on disk");
+        return answers(command, args as never);
+      });
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      await expect(service().setStatusOf(items, "read")).resolves.toEqual(["Links/Old.md"]);
+      expect(files.get("/v/Links/B.md")).toContain("status: read\n");
+      expect(tabs.notice()).toBe("Not marked read: Old (changed on disk)");
+    });
+
+    it("pins and unpins", async () => {
+      const items = await two();
+      await service().setPinnedOf(items, true);
+      expect(files.get("/v/Links/B.md")).toContain("pinned: true\n");
+      await service().setPinnedOf(items, false);
+      expect(files.get("/v/Links/B.md")).not.toContain("pinned");
+    });
+  });
+
+  describe("moving and deleting several links (#1028)", () => {
+    const names = ["A", "B", "C", "D", "E"];
+    const five = async () => {
+      for (const name of names) {
+        files.set(
+          `/v/Links/${name}.md`,
+          NOTE.replace("title: Old", `title: ${name}`).replace("Old.html", `${name}.html`),
+        );
+      }
+      return Promise.all(
+        names.map(async (name) => (await service().read(`Links/${name}.md`)).link),
+      );
+    };
+    const movedAll = (except: string[] = []) => ({
+      moved: names
+        .filter((n) => !except.includes(n))
+        .map((n) => ({
+          from: `Links/${n}.md`,
+          to: `Links/Dev/${n}.md`,
+          archive: [`.archive/${n}.html`],
+        })),
+      failed: except.map((n) => ({ path: `Links/${n}.md`, reason: "locked" })),
+      relinked: [],
+      warnings: [],
+    });
+
+    it("moves five links in one operation and one Undo brings them back", async () => {
+      const items = await five();
+      ops.moveLinks.mockResolvedValue(movedAll());
+      await expect(service().moveAll(items, "Links/Dev")).resolves.toEqual([]);
+      expect(ops.moveLinks).toHaveBeenCalledTimes(1);
+      expect(ops.moveLinks).toHaveBeenCalledWith(
+        names.map((n) => ({
+          from: `Links/${n}.md`,
+          folder: "Links/Dev",
+          archive: [`.archive/${n}.html`],
+        })),
+      );
+      expect(undo.notice()).toMatchObject({ text: "Moved 5 links to “Dev”", undo: true });
+      ops.moveLinks.mockResolvedValue({ ...movedAll(), moved: movedAll().moved.slice(0, 5) });
+      await undo.notice()!.run!();
+      expect(ops.moveLinks).toHaveBeenCalledTimes(2);
+      expect(ops.moveLinks).toHaveBeenLastCalledWith(
+        names.map((n) => ({
+          from: `Links/Dev/${n}.md`,
+          to: `Links/${n}.md`,
+          archive: [`.archive/${n}.html`],
+        })),
+        false,
+      );
+      expect(undo.notice()).toMatchObject({ text: "Moved back 5 links", undo: false });
+    });
+
+    it("names the link that fails and Undo takes back only the moved ones", async () => {
+      const items = await five();
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      ops.moveLinks.mockResolvedValue(movedAll(["C"]));
+      await expect(service().moveAll(items, "Links/Dev")).resolves.toEqual(["Links/C.md"]);
+      expect(tabs.notice()).toBe("Not moved: C (locked).");
+      expect(undo.notice()).toMatchObject({ text: "Moved 4 links to “Dev”" });
+      await undo.notice()!.run!();
+      const back = ops.moveLinks.mock.calls.at(-1)![0] as { from: string }[];
+      expect(back.map(({ from }) => from)).toEqual(
+        ["A", "B", "D", "E"].map((n) => `Links/Dev/${n}.md`),
+      );
+    });
+
+    it("names a link that cannot be read and moves the others", async () => {
+      const items = await five();
+      files.delete("/v/Links/B.md");
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      ops.moveLinks.mockResolvedValue({ ...movedAll(["B"]), failed: [] });
+      const failed = await service().moveAll(items, "Links/Dev");
+      expect(failed).toEqual(["Links/B.md"]);
+      const asked = ops.moveLinks.mock.calls[0]![0] as { from: string }[];
+      expect(asked.map(({ from }) => from)).not.toContain("Links/B.md");
+      expect(tabs.notice()).toMatch(/^Not moved: B \(/);
+    });
+
+    it("changes nothing when the update of the links is declined", async () => {
+      const items = await five();
+      ops.moveLinks.mockResolvedValue(null);
+      await expect(service().moveAll(items, "Links/Dev")).resolves.toEqual([]);
+      expect(undo.notice()).toBeNull();
+      expect(tabs.notice()).toBeNull();
+    });
+
+    it("leaves a link that is in the folder already", async () => {
+      const items = await five();
+      await expect(service().moveAll(items, "Links")).resolves.toEqual([]);
+      expect(ops.moveLinks).not.toHaveBeenCalled();
+      expect(undo.notice()).toBeNull();
+    });
+
+    const trashedAll = (except: string[] = []) => ({
+      trashed: names
+        .filter((n) => !except.includes(n))
+        .map((n) => ({
+          path: `Links/${n}.md`,
+          trashed: `.trash/${n}.md`,
+          files: [{ file: `.archive/${n}.html`, name: `${n}.html` }],
+        })),
+      failed: except.map((n) => ({ path: `Links/${n}.md`, reason: "locked" })),
+      warnings: [],
+    });
+
+    it("deletes five links after one confirmation and one Undo restores them with their archive files", async () => {
+      const items = await five();
+      vi.mocked(ask).mockResolvedValue(true);
+      ops.trashLinks.mockResolvedValue(trashedAll());
+      await expect(service().deleteAll(items)).resolves.toEqual([]);
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(ask).mock.calls[0]![0]).toContain("Delete 5 links?");
+      expect(ops.trashLinks).toHaveBeenCalledWith(
+        names.map((n) => ({ path: `Links/${n}.md`, archive: [`.archive/${n}.html`] })),
+      );
+      expect(undo.notice()).toMatchObject({ text: "Deleted 5 links", undo: true });
+      ops.restoreLinks.mockResolvedValue({
+        restored: names.map((n) => `Links/${n}.md`),
+        failed: [],
+        warnings: [],
+      });
+      await undo.notice()!.run!();
+      expect(ops.restoreLinks).toHaveBeenCalledWith(trashedAll().trashed);
+      expect(undo.notice()).toMatchObject({ text: "Restored 5 links", undo: false });
+    });
+
+    it("deletes nothing when the confirmation is declined", async () => {
+      const items = await five();
+      vi.mocked(ask).mockResolvedValue(false);
+      await expect(service().deleteAll(items)).resolves.toEqual([]);
+      expect(ops.trashLinks).not.toHaveBeenCalled();
+      expect(undo.notice()).toBeNull();
+    });
+
+    it("names a link that cannot be deleted, deletes the others and Undo restores only those", async () => {
+      const items = await five();
+      vi.mocked(ask).mockResolvedValue(true);
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      ops.trashLinks.mockResolvedValue(trashedAll(["D"]));
+      await expect(service().deleteAll(items)).resolves.toEqual(["Links/D.md"]);
+      expect(tabs.notice()).toBe("Not deleted: D (locked).");
+      ops.restoreLinks.mockResolvedValue({ restored: [], failed: [], warnings: [] });
+      await undo.notice()!.run!();
+      expect(ops.restoreLinks).toHaveBeenCalledWith(trashedAll(["D"]).trashed);
+    });
+
+    it("Undo of a batch does nothing in another vault", async () => {
+      const items = await five();
+      vi.mocked(ask).mockResolvedValue(true);
+      ops.trashLinks.mockResolvedValue(trashedAll());
+      await service().deleteAll(items);
+      vaultRoot.set("/other");
+      await undo.notice()!.run!();
+      expect(ops.restoreLinks).not.toHaveBeenCalled();
+    });
   });
 
   it("opens the original page and copies the URL", async () => {

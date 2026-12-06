@@ -6,6 +6,8 @@
 
 #[cfg(desktop)]
 pub mod archive;
+#[cfg(desktop)]
+pub mod batch;
 pub mod cards;
 #[cfg(desktop)]
 pub mod collections;

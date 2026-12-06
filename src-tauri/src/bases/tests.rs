@@ -452,6 +452,41 @@ fn operators_and_literals() {
     );
 }
 
+/// Every expression the filter bar writes (`base-filter.ts`) evaluates, for each type it offers.
+#[test]
+fn the_conditions_of_the_filter_bar_evaluate() {
+    let (_dir, conn) = library();
+    assert_matches(
+        &conn,
+        &[
+            // Text
+            ("status == \"read\"", &[DUNE]),
+            ("status != \"read\"", &[HOME, EMMA, SHOP, COVER]),
+            ("status.contains(\"pe\")", &[EMMA]),
+            ("status.isEmpty()", &[HOME, SHOP, COVER]),
+            ("!status.isEmpty()", &[DUNE, EMMA]),
+            // Number, also of mixed types
+            ("rating >= 4", &[DUNE]),
+            ("rating < 4", &[EMMA]),
+            ("rating.isEmpty()", &[SHOP, COVER]),
+            ("note[\"my price\"] <= 12", &[DUNE]),
+            ("!file.size.isEmpty()", &ALL),
+            // Date
+            ("finished < date(\"2026-01-03\")", &[DUNE]),
+            ("finished >= date(\"2026-01-03\")", &[]),
+            ("finished.isEmpty()", &[HOME, EMMA, SHOP, COVER]),
+            ("file.mtime > date(\"2000-01-01\")", &ALL),
+            // Checkbox: no `isEmpty()`, an error on a boolean
+            ("owned == true", &[DUNE]),
+            ("owned != true", &[HOME, EMMA, SHOP, COVER]),
+            // List
+            ("tags.contains(\"book\")", &[EMMA]),
+            ("tags.isEmpty()", &[HOME, DUNE, SHOP, COVER]),
+            ("!file.tags.isEmpty()", &[HOME, DUNE, EMMA]),
+        ],
+    );
+}
+
 #[test]
 fn file_fields() {
     let (_dir, conn) = library();

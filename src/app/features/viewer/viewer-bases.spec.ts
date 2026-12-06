@@ -34,6 +34,7 @@ import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
 import { BaseCellComponent } from "../bases/base-cell.component";
+import { BaseFilterBarComponent } from "../bases/base-filter-bar.component";
 import { BaseSourceComponent } from "../bases/base-source.component";
 import { BaseComponent } from "../bases/base.component";
 import { ViewerComponent } from "./viewer.component";
@@ -157,6 +158,7 @@ function render(
     [BaseComponent, "base"],
     [BaseCellComponent, "base-cell"],
     [BaseSourceComponent, "base-source"],
+    [BaseFilterBarComponent, "base-filter-bar"],
   ] as const) {
     TestBed.overrideComponent(component, {
       set: {

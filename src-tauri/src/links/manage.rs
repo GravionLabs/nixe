@@ -14,7 +14,7 @@ use super::host_of;
 use super::{note, ARCHIVE_DIR};
 
 /// The archive folder of deleted link notes, below the vault root.
-const TRASH_ARCHIVE_DIR: &str = ".trash/.archive";
+pub(super) const TRASH_ARCHIVE_DIR: &str = ".trash/.archive";
 
 /// What moving the archive files did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -43,7 +43,7 @@ pub struct TrashedFile {
     pub name: String,
 }
 
-fn folder_of(path: &str) -> &str {
+pub(super) fn folder_of(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(dir, _)| dir)
 }
 

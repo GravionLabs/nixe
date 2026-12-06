@@ -11,3 +11,12 @@
   flex: 1;
   min-height: 0;
 }
+
+.problem {
+  border-top: 1px solid var(--h-content-border-color);
+  padding: var(--h-space-1) var(--h-space-3);
+}
+
+.line {
+  font-family: var(--nixe-font-mono);
+}

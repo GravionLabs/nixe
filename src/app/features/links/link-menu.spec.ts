@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { LinkActionsService } from "./link-actions.service";
 import type { CollectionRow, LinkItem } from "./link-list";
-import { linkMenu, moveChoices, moveMenu } from "./link-menu";
+import { linkMenu, moveAllMenu, moveChoices, moveMenu } from "./link-menu";
 
 const row = (path: string, hasChildren = false): CollectionRow => ({
   path,
@@ -51,6 +51,17 @@ describe("link menu", () => {
     expect(actions.move).toHaveBeenCalledWith(expect.anything(), "Links/Dev/Rust");
     items[0]!.command!({} as never);
     expect(actions.move).toHaveBeenCalledWith(expect.anything(), "Links");
+  });
+
+  it("moves several links with the places of the submenu of one link", () => {
+    const move = vi.fn();
+    const items = moveAllMenu([link("Food"), link("")], move, "Links", collections);
+    expect(items.map((i) => i.label)).toEqual(["Links", "Dev", "Food"]);
+    items[1]!.items![1]!.command!({} as never);
+    expect(move).toHaveBeenCalledWith("Links/Dev/Rust");
+    // The collection all of them are in is off.
+    const same = moveAllMenu([link("Food"), link("Food")], move, "Links", collections);
+    expect(same[2]).toMatchObject({ label: "✓ Food", disabled: true });
   });
 
   it("ends with New collection…, which opens the dialog of the link in that mode", () => {

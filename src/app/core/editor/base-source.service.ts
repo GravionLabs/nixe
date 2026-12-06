@@ -47,6 +47,14 @@ export class BaseSourceService {
     this.newNoteRequests.update((n) => n + 1);
   }
 
+  /** Counts the requests to show or hide the filter bar (#1017); the base view of the tab toggles it. */
+  readonly filterToggleRequests = signal(0);
+
+  /** Asks the base view of the tab to show or hide its filter bar. */
+  requestFilterToggle(): void {
+    this.filterToggleRequests.update((n) => n + 1);
+  }
+
   private session: Session | null = null;
 
   /** The path of the file that is open, or null. */

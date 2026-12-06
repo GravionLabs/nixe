@@ -162,6 +162,23 @@ describe("VaultOpsService", () => {
     expect(backend.replaceTextFile).toHaveBeenCalledTimes(1);
   });
 
+  it("duplicates a base to <Name> copy.base beside it, numbered if taken (#1022)", async () => {
+    vi.spyOn(backend, "readTextFile").mockResolvedValue("views: []\n");
+    vi.spyOn(backend, "replaceTextFile").mockResolvedValue(undefined);
+    vi.spyOn(backend, "listDir").mockResolvedValue([
+      { name: "Books.base", path: "/v/d/Books.base", isDir: false, hasOrder: false },
+      { name: "Books copy.base", path: "/v/d/Books copy.base", isDir: false, hasOrder: false },
+    ]);
+    await expect(ops.duplicateBase("/v/d/Books.base")).resolves.toBe("/v/d/Books copy 1.base");
+    expect(backend.createFile).toHaveBeenCalledWith("/v/d/Books copy 1.base");
+    expect(backend.replaceTextFile).toHaveBeenCalledWith(
+      "/v/d/Books copy 1.base",
+      "",
+      "views: []\n",
+    );
+    expect(workspace.reloadTree).toHaveBeenCalled();
+  });
+
   it("creates the base of a folder with its five most used properties, numbered (#1020)", async () => {
     const props = ["a", "b", "c", "d", "e", "f"].map((name) => ({ name, count: 1, type: "text" }));
     const spy = vi.spyOn(backend, "properties").mockResolvedValue(props as never);
@@ -355,6 +372,85 @@ describe("VaultOpsService", () => {
       expect(before).not.toHaveBeenCalled();
       expect(backend.renamePath).not.toHaveBeenCalled();
       expect(vi.mocked(ask).mock.calls[0]![1]).toMatchObject({ okLabel: "Move" });
+    });
+  });
+
+  describe("link batches (#1028)", () => {
+    const moved = {
+      moved: [
+        { from: "Links/A.md", to: "Links/R/A.md", archive: [] },
+        { from: "Links/B.md", to: "Links/R/B.md", archive: [] },
+      ],
+      failed: [],
+      relinked: [],
+      warnings: [],
+    };
+    const moves = [
+      { from: "Links/A.md", folder: "Links/R", archive: [] },
+      { from: "Links/B.md", folder: "Links/R", archive: [] },
+    ];
+
+    it("lists the notes whose links change once for all links and moves them in one call", async () => {
+      vi.spyOn(backend, "relinkPreview").mockImplementation(async (from) =>
+        from === "/v/Links/A.md"
+          ? [{ path: "Index.md", links: 1 }]
+          : [
+              { path: "Index.md", links: 1 },
+              { path: "Other.md", links: 2 },
+            ],
+      );
+      const batch = vi.spyOn(backend, "moveLinks").mockResolvedValue(moved);
+      path.set("/v/Links/B.md");
+      await expect(ops.moveLinks(moves)).resolves.toEqual(moved);
+      expect(ask).toHaveBeenCalledTimes(1);
+      const [text] = vi.mocked(ask).mock.calls[0]!;
+      expect(text).toContain("Index.md (2)");
+      expect(text).toContain("Other.md (2)");
+      expect(backend.relinkPreview).toHaveBeenCalledWith("/v/Links/A.md", "/v/Links/R/A.md");
+      expect(batch).toHaveBeenCalledTimes(1);
+      expect(batch).toHaveBeenCalledWith(moves, undo.author());
+      expect(bookmarks.renamed).toHaveBeenCalledWith("Links/A.md", "Links/R/A.md");
+      expect(doc.open).toHaveBeenCalledWith("/v/Links/R/B.md", { addToHistory: false });
+      expect(workspace.reloadTree).toHaveBeenCalled();
+    });
+
+    it("moves nothing when the user declines, and asks nothing for Undo", async () => {
+      vi.spyOn(backend, "relinkPreview").mockResolvedValue([{ path: "Index.md", links: 1 }]);
+      const batch = vi.spyOn(backend, "moveLinks").mockResolvedValue(moved);
+      vi.mocked(ask).mockResolvedValue(false);
+      await expect(ops.moveLinks(moves)).resolves.toBeNull();
+      expect(batch).not.toHaveBeenCalled();
+      vi.mocked(ask).mockClear();
+      await ops.moveLinks([{ from: "Links/R/A.md", to: "Links/A.md", archive: [] }], false);
+      expect(ask).not.toHaveBeenCalled();
+      expect(batch).toHaveBeenCalledTimes(1);
+    });
+
+    it("closes the open note when it is deleted with the others", async () => {
+      path.set("/v/Links/A.md");
+      vi.spyOn(backend, "trashLinks").mockResolvedValue({
+        trashed: [{ path: "Links/A.md", trashed: ".trash/A.md", files: [] }],
+        failed: [],
+        warnings: [],
+      });
+      await ops.trashLinks([
+        { path: "Links/A.md", archive: [] },
+        { path: "Links/B.md", archive: [] },
+      ]);
+      expect(backend.trashLinks).toHaveBeenCalledTimes(1);
+      expect(doc.close).toHaveBeenCalled();
+      expect(undo.offer).not.toHaveBeenCalled();
+      expect(workspace.reloadTree).toHaveBeenCalled();
+    });
+
+    it("restores in one call", async () => {
+      const notes = [{ path: "Links/A.md", trashed: ".trash/A.md", files: [] }];
+      const restore = vi
+        .spyOn(backend, "restoreLinks")
+        .mockResolvedValue({ restored: ["Links/A.md"], failed: [], warnings: [] });
+      await ops.restoreLinks(notes);
+      expect(restore).toHaveBeenCalledWith(notes, undo.author());
+      expect(workspace.reloadTree).toHaveBeenCalled();
     });
   });
 

@@ -20,7 +20,19 @@ lists every `.base` file of the vault by name, with its folder next to it, sorte
 follows the vault: a base created, renamed or deleted elsewhere shows up or goes away. A click opens
 the base in its tab; the row of the base in the active tab is marked. The button **+** in the header
 does what the command *New base* does (see [Creating a base](#creating-a-base)); a vault without bases
-shows a hint with that button. Deleting and reordering are left to the file tree.
+shows a hint with that button. Reordering is left to the file tree.
+
+A row shows two buttons on hover and keyboard focus (always on a touch screen): **✎** (*Edit base*,
+the YAML) and **…**, which opens the menu of the row; the menu also opens by right click and the menu
+key. Its entries (#1022):
+
+- **Edit base**, **Rename** (also **F2**, see [Renaming a base](#renaming-a-base)).
+- **Duplicate** copies the file to `<Name> copy.base` beside it (numbered if taken) and opens the
+  copy in the inline rename.
+- **Reveal in file tree** switches the sidebar to the file tree and expands the folders of the base.
+- **Delete** (also the **Delete** key on the row) moves the base to the trash of the vault, as the
+  file tree does, and the toast offers Undo. Notes that embed the base are listed first and a
+  refusal keeps it.
 
 ## Renaming a base
 
@@ -36,7 +48,7 @@ the new name (the typed YAML of the tab is written before the file moves).
 - A taken or invalid name (empty, or with `/ \ : * ? " < > |`) is refused inline with the reason; the
   field stays open and nothing is renamed. The name is edited without `.base`, which is added.
 
-Moving a base to another folder and deleting it stay with the file tree.
+Moving a base to another folder stays with the file tree.
 
 ## Creating a base
 
@@ -76,8 +88,22 @@ shown as pressed while the YAML is open. The editor can also be reached from els
 the base in its tab already in the YAML mode (the mode is not stored: the tab is not restored in it):
 the command *Edit base* of the palette (only in a base tab), the action **Edit base** of an embedded
 `.base` file in a note (reading view and live preview) and the hover action **Edit base** of a row of
-the [Bases view](#the-bases-view); the click on the row still opens the view. There is no completion and no validation
-while typing.
+the [Bases view](#the-bases-view); the click on the row still opens the view.
+
+While typing, the editor completes and checks the YAML (`features/bases/base-completion.ts`):
+
+- Completion (after a character, or Ctrl+Space) offers the keys of a base and of a view (`filters`,
+  `formulas`, `properties`, `views`, `type`, `name`, `order`, `sort`, `groupBy`, …), the values of `type`, the property
+  names of the vault and the `file.` fields in `order` and in expressions, and the functions with their signature
+  (`file.hasTag("a", "b")`, `if(condition, then, [else])`, and after a dot the functions of a value). In an
+  expression a name with spaces is inserted as `note["name"]`. Nothing is offered inside a comment or for the name of a formula.
+- A moment after typing stops, invalid YAML and an unknown function in `filters` or `formulas` are underlined as errors at
+  their place, with the message on hover. The first problem, an error before a warning, is also written with its line
+  below the editor.
+- Parts that are read but not applied ([Not supported yet](#not-supported-yet)) are underlined as a warning:
+  `summaries` and a column of an unknown `file.` field. Other [errors](#errors) of the view, such as a syntax error inside
+  an expression, show only in the view.
+- The check does not change the text: what is typed is saved as typed.
 
 Saving works as for a note:
 
@@ -105,9 +131,10 @@ its tab; a `base` block has no file and is edited in the note.
 ## Extending a base
 
 A new base shows only the column `file.name`: its view has no `order`. The tab then shows a hint
-below the header that names the **+** of the table header and the button **Edit base** that
-[opens the YAML](#editing-the-yaml). The **+** [adds a column](#adding-a-column); everything else,
-filters, sorting and views, is set in the YAML, and the tab shows the result once the file is saved.
+below the header that names the **+** of the table header, **Filter** and the button **Edit base**
+that [opens the YAML](#editing-the-yaml). The **+** [adds a column](#adding-a-column), **Filter**
+[adds folder, tag and property conditions](#adding-a-filter) and the header [sorts](#adding-a-sort); other
+filters and views are set in the YAML, and the tab shows the result once the file is saved.
 The hint is not shown in a [`base` block](#bases-in-notes), an embed, or while the YAML is edited.
 
 ### Adding a column
@@ -147,10 +174,92 @@ views:
     order: [file.name, rating, status]
 ```
 
+### Hiding and moving columns
+
+The menu of a column header (the **⋮** button, a right click or the menu key on the header) has
+**Hide column**, **Move left** and **Move right**; each changes the `order` of the shown view through
+the writer above: the entry is taken out or moved, every other entry keeps its text (quoting), and
+the lines around `order` stay. A header can also be dragged to another header with the pointer
+(pointer events, as the drag of a link, because HTML5 drag and drop does not work on Windows while the
+window takes dropped files); the release moves the column there, Escape ends the drag. The menu is
+the way with the keyboard only. The last column cannot be hidden (the entry is disabled, the writer
+refuses it); a hidden column is added again with the **+**. A view without `order` shows only
+`file.name`, so there is nothing to hide or move until a column is added. A list with a comment
+inside is refused as a whole, with the message and **Edit base** of the other writes. None of this is
+offered in a cards view, a `base` block or an embed.
+
 ### Adding a filter
 
-A `filters` of the view keeps only the rows that match it; a `filters` at the top of the file applies
-to every view. Both have to match (see [Filters](#filters)):
+The header of a base tab has **Filter** with the number of conditions of the shown view (also the
+command *Toggle filters of the base* of the palette, not while the YAML is edited). It opens a
+bar below the header with one row per condition and **Add condition**:
+
+- **Folder** *is* / *is not* a folder of the vault (`list_folders`), written
+  `file.inFolder("…")` or `!file.inFolder("…")`;
+- **Tag** *has* / *has not* a tag of the vault (`tags`), written `file.hasTag("…")` or
+  `!file.hasTag("…")`;
+- **Property**: a property of the notes or a `file.` field (the list of the [column
+  picker](#adding-a-column): the command `properties`, then `file.name` … `file.backlinks`;
+  `file.properties` is left out), an operator by its type and a value:
+
+  | Type | Operators | Value field |
+  | --- | --- | --- |
+  | Text (also a property of mixed types) | *is*, *is not*, *contains*, *is empty*, *is not empty* | Text with the values of the property |
+  | List (`tags`, `file.tags`, `file.links`, …) | *contains*, *is*, *is not*, *is empty*, *is not empty* | Text with the values of the property |
+  | Number (`file.size`) | *is*, *is not*, <, ≤, >, ≥, *is empty*, *is not empty* | Number |
+  | Date (`file.ctime`, `file.mtime`) | *is*, *is not*, <, ≤, >, ≥, *is empty*, *is not empty* | Date picker (a day) |
+  | Checkbox | *is checked*, *is not checked* (no *is empty*: `isEmpty()` is an error on a `true` or `false`) | None |
+
+  The text field lists the values of the property from the index (`propertyValues`, most used
+  first; the tags of the vault for `file.tags`, its folders for `file.folder`), filtered by what is
+  typed. The rows are written as:
+
+  | Row | Expression |
+  | --- | --- |
+  | `status` *is* / *is not* `reading` | `status == "reading"`, `status != "reading"` |
+  | `tags` *contains* `book` | `tags.contains("book")` |
+  | `author` *is empty* / *is not empty* | `author.isEmpty()`, `!author.isEmpty()` |
+  | `rating` ≥ `4` | `rating >= 4` (also `<`, `<=`, `>`, `==`, `!=`) |
+  | `due` < 10 June 2026 | `due < date("2026-06-10")` |
+  | `done` *is checked* / *is not checked* | `done == true`, `done != true` (a note without `done` is not checked) |
+  | `my status` *is* `a` | `note["my status"] == "a"`: a name that is no plain word (or is `file`, `note`, `formula`, `this`, `true`, `false`) is written in brackets |
+
+The rows are joined with **and** and written as the `filters` of the shown view, through the writer of
+[Adding a column](#adding-a-column) (`src/app/features/bases/base-filter.ts` turns the rows into
+expressions and back): one row as an expression, several as an `and` group, and removing the last
+row removes the key. A `"` or `\` of a folder or tag is escaped with `\` in the expression, and the
+expression is quoted for YAML:
+
+```yaml
+views:
+  - type: table
+    filters:
+      and:
+        - 'file.inFolder("Books")'
+        - '!file.hasTag("done")'
+```
+
+A new row is written once its folder or tag is chosen; a row whose kind changes from Folder to Tag
+(or back) leaves the file until its new value is chosen. A Property row is written once its property
+and, for an operator that takes one, its value are chosen: a typed text or number when the field is
+left or with Enter, a value of the list and a day of the date picker at once. Another property keeps
+the operator when its type has it and asks for the value again; *is empty* and the checkbox
+operators drop the value. The bar is used with the keyboard: Tab moves
+through the selects, ArrowDown opens one, and its filter field, the arrows and Enter choose. The
+filters of the whole base are shown read-only above the rows; they are changed in the YAML.
+
+The bar reads a `filters` of the view that is one such condition or an `and` of them; it also reads
+`note.status` and `note["status"]` as `status`, single quotes, spaces, `date( "…" )` and a text that
+names a date (`due > "2026-06-10"`, read as a text value), and writes them in the form above. Any other
+`filters` (an `or`, a `not`, a group in a group, another function such as `status.lower() == "a"`, a
+comparison of two properties, `x == false`, a date with a time, a number with an exponent) is shown as its text
+with **Edit base**, without rows and without **Add condition**: the bar never rewrites it, and the
+writer refuses to replace a `filters` it cannot read back. **Filter** is not offered in a
+[`base` block](#bases-in-notes), an embed, or while the YAML is edited. A write that is refused or
+fails shows a message with **Edit base**, as for a column.
+
+In the YAML a `filters` of the view keeps only the rows that match it; a `filters` at the top of the
+file applies to every view. Both have to match (see [Filters](#filters)):
 
 ```yaml
 filters: file.inFolder("Books")
@@ -193,6 +302,31 @@ views:
   - type: cards
     name: Cards
 ```
+
+In the tab of a `.base` file the switcher is also the editor of the list (not in a base in a note):
+
+- **+** at its end adds a table view named `View 2` (the next free number) with the `order` of the
+  shown view, shows it and opens its name for rename. A base without `views` gets its implicit view
+  first, so the new one is the second.
+- The menu of a view (right click on it, the menu key or Shift+F10 on the switcher, or **…** after
+  it, which belongs to the shown view) has **Rename**, **Duplicate** (a copy after the view, named
+  `<name> 2`, in rename), **Show as table** / **Show as cards** (the `type` of the view) and
+  **Delete**. The last view cannot be deleted.
+- Rename takes Enter or leaving the field, Escape cancels; an empty name and the name of another
+  view are refused with the reason, the field stays open.
+
+Every change goes through the writer of the file (`src/app/features/bases/base-edit.ts`): only the
+lines of that view change, comments and unknown keys stay, and the result is read again and must be
+the old base with exactly that change. A base written in a form the writer cannot change (`views`
+as a flow list, an anchor) is refused with a message that points to **Edit base**.
+
+**Embeds follow a renamed view.** `![[Name.base#View]]` and `[[Name.base#View]]` name the view. When a
+view that notes name is renamed, the notes are listed in a confirmation as for a renamed base, and
+after it the name is rewritten in them (the index gives the notes and lines; an alias stays; a link to
+another base on the same line is not touched). Declining changes nothing. A note whose write fails
+(it changed in between) is told in a notice, the others are written. A name that cannot follow `#` in
+a link (`[`, `]`, `|`, `#`, or a leading `^`) is refused for a view that is named. Deleting a view that
+notes name lists them first and asks; the embeds then show *View not found*.
 
 ## Bases in notes
 
@@ -369,9 +503,18 @@ automatic order (without `groupOrder`) that gets no row does not show.
 - A formula that fails for a note in the `sort` or `groupBy` of the view is an [error](#errors).
 
 A click on a column header sorts by that column: ascending, a second click descending, a third one
-returns to the sort of the view, which also decides between equal rows meanwhile. `limit` applies
-to the rows in this order. A formula that fails sorts like a missing value here. This sort belongs
-to the tab: switching the view drops it, and nothing is written to the file.
+removes it from the sort. `limit` applies to the rows in this order. A formula that fails sorts like
+a missing value here.
+
+In the tab of a `.base` file the sort chosen in a header is written as `sort` of the shown view
+(`property` and `direction`), through the same writer as [adding a column](#adding-a-column): only
+the lines of the key change, the other keys of the view stay as they are. A click replaces the
+entries; a click with Shift adds the column as a further entry (or changes its direction). The
+**⋮** menu of a header has **Sort ascending**, **Sort descending** and **Remove sort**; the last
+deletes the column's entry, and the `sort` key with its last entry. The sort survives closing and
+opening the base. A base written in a form the writer cannot change safely, or with invalid YAML,
+gets a message and stays as it is. In a [`base` block](#bases-in-notes) and an embed the sort stays
+a choice of the moment: it is not written, and switching the view drops it.
 
 ## Editing cells
 
@@ -784,6 +927,6 @@ The YAML of a base tab lives in the `BaseSourceService` of the tab (`core/editor
 one per tab like its document and editor services): it reads the file, saves with the `AutoSaver` and
 `ExternalChangeTracker` of the note editor (`core/editor/editor-core.ts`) and writes with
 `replace_text_file`. `BaseSourceComponent` (`features/bases/base-source.component.ts`) is the
-CodeMirror editor. A vault change makes the tab read the file again (`checkDisk`). The write
+CodeMirror editor, with the completion and the linter of `base-completion.ts` (pure functions over the text; the property names come from the command `properties`). A vault change makes the tab read the file again (`checkDisk`). The write
 commands accept a `.base` file only below the vault root (`editor_write_root` in
 `src-tauri/src/write.rs`); the other writers (CLI, capture, daily notes) still write notes only.
