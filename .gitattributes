@@ -1,0 +1,2 @@
+# Third-party files, byte for byte as released (no line ending conversion).
+fixtures/plugins/** -text
