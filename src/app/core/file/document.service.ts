@@ -172,6 +172,7 @@ export class DocumentService {
     else await backend.replaceTextFile(path, expected, text);
     if (this.path() === path) this.content.set(text);
     this.tabsHook?.wrote(this, path, text);
+    this.saved(path);
   }
 
   /** Set by the vault operations: called after the editor wrote the file at `path`. */
