@@ -50,6 +50,8 @@ pub mod cli_export;
 #[cfg(desktop)]
 mod cli_install;
 #[cfg(desktop)]
+mod cli_vault;
+#[cfg(desktop)]
 mod cli_write;
 mod command_error;
 #[macro_use]
