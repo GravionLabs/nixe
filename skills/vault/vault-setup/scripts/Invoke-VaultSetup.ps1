@@ -269,6 +269,19 @@ function Read-LockNames {
   }
   , $names
 }
+# A copy is removed only when the vault is a Git repository and the copy is committed and clean (nothing else keeps a local edit).
+function Test-CopyCommitted($dir) {
+  if (-not (Get-Command git -ErrorAction SilentlyContinue)) { return $false }
+  & git -C $root rev-parse --is-inside-work-tree *> $null
+  if ($LASTEXITCODE -ne 0) { return $false }
+  # tracked: an untracked copy (also one under a gitignored path) is not in Git
+  $tracked = & git -C $root ls-files -- $dir 2>$null
+  if ($LASTEXITCODE -ne 0 -or -not ($tracked | Where-Object { $_ })) { return $false }
+  # --ignored: an ignored extra file in the copy is lost with it too
+  $st = & git -C $root status --porcelain --ignored -- $dir 2>$null
+  if ($LASTEXITCODE -ne 0) { return $false }
+  -not ($st | Where-Object { $_ })
+}
 function Move-LegacyCopies {
   $map = Read-Json (Join-Path $assets 'legacy-copies.json')
   $locked = Read-LockNames
@@ -282,18 +295,28 @@ function Move-LegacyCopies {
     }
   }
   if ($found.Count -eq 0) { return }
-  foreach ($f in $found) { $summary.Add("copy $($f.old) → $($f.new) ($($f.rel))") }
+  foreach ($f in $found) {
+    $f.committed = Test-CopyCommitted $f.dir
+    $summary.Add("copy $($f.old) → $($f.new) ($($f.rel))" + $(if ($f.committed) { '' } else { ' kept: not committed' }))
+  }
   if (-not $Yes) { $summary.Add('copies not replaced: no answer. Ask the user once, then run update -Yes (nothing was installed or removed)'); return }
   if ($SkipInstall) { $summary.Add("skipped npx skills (replace of $($found.Count) copies)"); return }
   if (-not (Get-Command npx -ErrorAction SilentlyContinue)) { Write-Warning 'npx not found: copies not replaced'; $summary.Add('npx missing: copies not replaced'); return }
   Push-Location $root
   try {
     foreach ($f in $found) {
+      # a copy that is not committed in the folder of the new skill's name would be overwritten by the install: neither installed nor removed
+      if (-not $f.committed -and (Split-Path -Leaf $f.dir) -ieq $f.new) { $summary.Add("kept: not committed: $($f.old) ($($f.rel); $($f.new) not installed, the install would replace the copy)"); continue }
       & npx skills add GravionLabs/nixe --skill $f.new -y
       $ok = $LASTEXITCODE -eq 0 -and (Read-LockNames).Contains($f.new)
       if (-not $ok) { Write-Warning "skill $($f.new) not installed: copy $($f.old) kept"; $summary.Add("not replaced: $($f.old) (install of $($f.new) failed, copy kept)"); continue }
-      # the same name (vault-pdf): the install has replaced the copy, there is nothing to remove
-      if ($f.new -ne $f.old -and (Test-Path -LiteralPath $f.dir)) { Remove-Item -LiteralPath $f.dir -Recurse -Force }
+      if (-not $f.committed) { $summary.Add("kept: not committed: $($f.old) ($($f.rel); $($f.new) installed beside it)"); continue }
+      # a copy in the folder of the new skill's name (vault-pdf, or vault-inbox with name: inbox) is the folder the install wrote: never removed
+      if ((Split-Path -Leaf $f.dir) -ieq $f.new) { $summary.Add("replaced copy $($f.old) with $($f.new)"); continue }
+      if (Test-Path -LiteralPath $f.dir) {
+        try { Remove-Item -LiteralPath $f.dir -Recurse -Force -ErrorAction Stop }
+        catch { Write-Warning "copy $($f.old) not removed: $_"; $summary.Add("not removed: $($f.old) ($($f.rel): $($_.Exception.Message))"); continue }
+      }
       $summary.Add("replaced copy $($f.old) with $($f.new)")
     }
   } finally { Pop-Location }
