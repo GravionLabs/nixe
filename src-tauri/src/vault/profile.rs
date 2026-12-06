@@ -1,0 +1,737 @@
+//! Vault profiles (ADR 0019, #1086): the built-in profiles of `src-tauri/profiles/`, embedded in
+//! the binary, and `apply`, which sets one up in a folder. A profile adds what the vault lacks and
+//! never replaces or deletes anything: an existing folder, file, configuration entry or rules
+//! section is kept. `.nixe/config.json` is written once, last, through the writer of `config.rs`.
+//! The module starts no process and uses nothing desktop-only, so it is part of the iOS build.
+//! Installing the skills of a profile is the caller's step.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::Write as _;
+use std::path::Path;
+use std::sync::OnceLock;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use super::config::{self, Entry, STANDARD_FOLDER_ROLES};
+
+include!(concat!(env!("OUT_DIR"), "/profiles.rs"));
+
+/// The definition of a manifest; every built-in one is validated against it when loaded.
+const SCHEMA: &str = include_str!("../../../schemas/vault-profile.schema.json");
+
+/// The markers of the core block of the rules file.
+pub const CORE_START: &str = "<!-- vault-core:start -->";
+pub const CORE_END: &str = "<!-- vault-core:end -->";
+/// The heading under which the user writes the rules of the vault.
+const OWN_HEADING: &str = "## Vault-specific rules";
+/// The rules file of a new vault, and the import that makes Claude Code read it.
+const AGENTS_FILE: &str = "AGENTS.md";
+const CLAUDE_FILE: &str = "CLAUDE.md";
+const IMPORT: &str = "@AGENTS.md";
+
+/// A text per language; English is always there.
+pub type Texts = BTreeMap<String, String>;
+
+fn text_in<'a>(texts: &'a Texts, language: &str) -> &'a str {
+    texts
+        .get(language)
+        .or_else(|| texts.get("en"))
+        .map(String::as_str)
+        .unwrap_or_default()
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BelowIfPresent {
+    role: String,
+    path: Texts,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Role {
+    path: Texts,
+    description: Option<Texts>,
+    below: Option<String>,
+    below_if_present: Option<BelowIfPresent>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct AssetFile {
+    asset: String,
+    name: Texts,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct Agents {
+    asset: String,
+    headings: Vec<String>,
+}
+
+/// `profile.json` as read; the maps stay JSON so the order of the roles is the manifest's.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Manifest {
+    id: String,
+    version: u32,
+    name: Texts,
+    description: Texts,
+    languages: Vec<String>,
+    roles: Map<String, Value>,
+    #[serde(default)]
+    files: Map<String, Value>,
+    #[serde(default)]
+    templates: Vec<AssetFile>,
+    agents: Option<Agents>,
+    welcome: Option<AssetFile>,
+    #[serde(default)]
+    skills: Vec<String>,
+}
+
+/// A loaded profile.
+#[derive(Debug, Clone)]
+pub struct Profile {
+    pub id: String,
+    pub version: u32,
+    pub name: Texts,
+    pub description: Texts,
+    pub languages: Vec<String>,
+    pub skills: Vec<String>,
+    roles: Vec<(String, Role)>,
+    files: Vec<(String, AssetFile)>,
+    templates: Vec<AssetFile>,
+    agents: Option<Agents>,
+    welcome: Option<AssetFile>,
+}
+
+/// What the list of profiles shows: id, names, languages and skills.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ProfileInfo {
+    pub id: String,
+    pub version: u32,
+    pub name: Texts,
+    pub description: Texts,
+    pub languages: Vec<String>,
+    pub skills: Vec<String>,
+}
+
+fn embedded(path: &str) -> Option<&'static str> {
+    PROFILE_FILES
+        .iter()
+        .find(|(p, _)| *p == path)
+        .map(|(_, text)| *text)
+}
+
+impl Profile {
+    /// The text of an asset in `language` (`assets/<language>/<asset>`).
+    fn asset(&self, language: &str, asset: &str) -> Result<&'static str, String> {
+        embedded(&format!("{}/assets/{language}/{asset}", self.id))
+            .ok_or_else(|| format!("profile {}: asset {language}/{asset} is missing", self.id))
+    }
+
+    pub fn info(&self) -> ProfileInfo {
+        ProfileInfo {
+            id: self.id.clone(),
+            version: self.version,
+            name: self.name.clone(),
+            description: self.description.clone(),
+            languages: self.languages.clone(),
+            skills: self.skills.clone(),
+        }
+    }
+}
+
+/// The entries of a map of the manifest, in its order.
+fn entries<T: serde::de::DeserializeOwned>(
+    at: &str,
+    map: Map<String, Value>,
+) -> Result<Vec<(String, T)>, String> {
+    map.into_iter()
+        .map(|(k, v)| {
+            Ok((
+                k,
+                serde_json::from_value(v).map_err(|e| format!("{at}: {e}"))?,
+            ))
+        })
+        .collect()
+}
+
+/// Reads one manifest: valid against the schema, its id the folder's, every asset there in every
+/// language it names.
+fn load(folder: &str, text: &str, validator: &jsonschema::Validator) -> Result<Profile, String> {
+    let at = format!("profile {folder}");
+    let json: Value = serde_json::from_str(text).map_err(|e| format!("{at}: {e}"))?;
+    if let Some(error) = validator.iter_errors(&json).next() {
+        return Err(format!("{at}: {} ({})", error, error.instance_path()));
+    }
+    let manifest: Manifest = serde_json::from_value(json).map_err(|e| format!("{at}: {e}"))?;
+    if manifest.id != folder {
+        return Err(format!("{at}: the id is {}", manifest.id));
+    }
+    let roles: Vec<(String, Role)> = entries(&at, manifest.roles)?;
+    for (key, role) in &roles {
+        let standard = STANDARD_FOLDER_ROLES.contains(&key.as_str());
+        if !standard && role.description.is_none() {
+            return Err(format!("{at}: the own role {key} needs a description"));
+        }
+    }
+    let profile = Profile {
+        id: manifest.id,
+        version: manifest.version,
+        name: manifest.name,
+        description: manifest.description,
+        languages: manifest.languages,
+        skills: manifest.skills,
+        roles,
+        files: entries(&at, manifest.files)?,
+        templates: manifest.templates,
+        agents: manifest.agents,
+        welcome: manifest.welcome,
+    };
+    let mut assets: Vec<&str> = profile
+        .files
+        .iter()
+        .map(|(_, f)| f.asset.as_str())
+        .chain(profile.templates.iter().map(|t| t.asset.as_str()))
+        .chain(profile.welcome.iter().map(|w| w.asset.as_str()))
+        .chain(profile.agents.iter().map(|a| a.asset.as_str()))
+        .collect();
+    assets.dedup();
+    for language in &profile.languages {
+        for asset in &assets {
+            profile.asset(language, asset)?;
+        }
+    }
+    Ok(profile)
+}
+
+fn load_builtin() -> Result<Vec<Profile>, String> {
+    let schema: Value = serde_json::from_str(SCHEMA).map_err(|e| e.to_string())?;
+    let validator = jsonschema::validator_for(&schema).map_err(|e| e.to_string())?;
+    embedded("_core/AGENTS-core.md").ok_or("the core block _core/AGENTS-core.md is missing")?;
+    PROFILE_FILES
+        .iter()
+        .filter_map(|(path, text)| Some((path.strip_suffix("/profile.json")?, *text)))
+        .filter(|(folder, _)| !folder.contains('/'))
+        .map(|(folder, text)| load(folder, text, &validator))
+        .collect()
+}
+
+/// The built-in profiles, loaded and validated once.
+pub fn builtin() -> Result<&'static [Profile], String> {
+    static PROFILES: OnceLock<Result<Vec<Profile>, String>> = OnceLock::new();
+    PROFILES
+        .get_or_init(load_builtin)
+        .as_ref()
+        .map(Vec::as_slice)
+        .map_err(Clone::clone)
+}
+
+/// The list of the built-in profiles.
+pub fn list() -> Result<Vec<ProfileInfo>, String> {
+    Ok(builtin()?.iter().map(Profile::info).collect())
+}
+
+/// The built-in profile `id`.
+pub fn find(id: &str) -> Result<&'static Profile, String> {
+    builtin()?
+        .iter()
+        .find(|p| p.id == id)
+        .ok_or_else(|| format!("unknown profile: {id}"))
+}
+
+/// What `apply` did with a path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    /// It did not exist and was created.
+    Created,
+    /// It existed and was left as it was.
+    Kept,
+    /// It existed and something was added to it: only the rules file and `.nixe/config.json`,
+    /// which are merged into, never replaced.
+    Updated,
+}
+
+/// One path of the report: vault-relative, a folder with a trailing `/`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Change {
+    pub path: String,
+    pub status: Status,
+}
+
+/// The report of `apply`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Report {
+    pub profile: String,
+    pub version: u32,
+    /// The language of the vault after the apply.
+    pub language: String,
+    pub paths: Vec<Change>,
+    /// What the user should know: a fallback to English, a kept entry, the rules file in use.
+    pub notices: Vec<String>,
+}
+
+impl Report {
+    pub fn status(&self, path: &str) -> Option<Status> {
+        self.paths.iter().find(|c| c.path == path).map(|c| c.status)
+    }
+}
+
+/// `parent/name`; `.` and an empty parent are the vault root.
+fn join(parent: &str, name: &str) -> String {
+    match (parent, name) {
+        ("" | ".", _) => name.to_string(),
+        (_, "." | "") => parent.to_string(),
+        _ => format!("{parent}/{name}"),
+    }
+}
+
+/// The path of a `folders` or `files` entry, checked to lie inside the vault.
+fn entry_path(value: &Value) -> Option<String> {
+    let entry = Entry::from_value(value)?;
+    match config::vault_path(&entry.path) {
+        Ok(Some(path)) => Some(path),
+        Ok(None) => Some(".".into()),
+        Err(()) => None,
+    }
+}
+
+/// A section of the configuration that must be an object; a missing one is created empty.
+fn section<'a>(
+    json: &'a mut Map<String, Value>,
+    key: &str,
+) -> Result<&'a mut Map<String, Value>, String> {
+    json.entry(key)
+        .or_insert_with(|| Value::Object(Map::new()))
+        .as_object_mut()
+        .ok_or_else(|| {
+            format!(
+                "{}: {key} is not an object; nothing changed",
+                config::SOURCE
+            )
+        })
+}
+
+/// A vault-relative path of the profile, refused when it leaves the vault.
+fn inside(path: &str) -> Result<String, String> {
+    match config::vault_path(path) {
+        Ok(Some(p)) => Ok(p),
+        Ok(None) => Ok(".".into()),
+        Err(()) => Err(format!("{path} is outside the vault; nothing changed")),
+    }
+}
+
+/// A file `apply` writes unless it exists.
+struct NewFile {
+    path: String,
+    text: &'static str,
+}
+
+/// The rules file after the apply: the text to write when it changed.
+struct Rules {
+    file: &'static str,
+    text: Option<String>,
+    status: Status,
+    import: Option<Status>,
+}
+
+/// Applies `profile` to the vault `root` in `language` (`None`: the vault's, else English).
+///
+/// It merges the roles, file roles and the template folder into `.nixe/config.json` (an existing
+/// entry is kept, a missing one added) and records the profile under `profiles`; it creates the
+/// folders of the roles, copies the templates and the profile files, and writes the rules file:
+/// the core block between [`CORE_START`] and [`CORE_END`], then the profile section unless one of
+/// its headings exists. Every check runs before the first write: another language than the
+/// vault's, a role on the folder of another role (so `attachments` never shares the inbox), a
+/// path outside the vault, a file where a folder belongs. No existing file is replaced.
+pub fn apply(profile: &Profile, language: Option<&str>, root: &Path) -> Result<Report, String> {
+    let config_existed = root.join(config::SOURCE).is_file();
+    let mut json = config::load_for_write(root)?;
+    let before = json.clone();
+    let mut notices = Vec::new();
+
+    // One vault has one language: another one is refused before anything is written.
+    let current = json
+        .get("language")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(str::to_string);
+    let asked = language
+        .map(|l| l.trim().to_lowercase())
+        .filter(|l| !l.is_empty());
+    if let (Some(current), Some(asked)) = (&current, &asked) {
+        if !current.eq_ignore_ascii_case(asked) {
+            return Err(format!(
+                "refused, nothing changed: the vault's language is {current}, not {asked}; all profiles of a vault share one language"
+            ));
+        }
+    }
+    let language = current
+        .clone()
+        .or(asked)
+        .unwrap_or_else(|| "en".to_string());
+    let lang = if profile
+        .languages
+        .iter()
+        .any(|l| l.eq_ignore_ascii_case(&language))
+    {
+        language.to_lowercase()
+    } else {
+        notices.push(format!(
+            "The profile {} has no names for the language {language}: English folder names and templates are used, notes are written in {language}.",
+            profile.id
+        ));
+        "en".to_string()
+    };
+
+    if json.is_empty() {
+        json.insert("schemaVersion".into(), Value::from(1));
+    }
+    if current.is_none() {
+        json.insert("language".into(), Value::String(language.clone()));
+    }
+
+    // Folder roles: an existing role is kept; a new one may not share the folder of another role.
+    let folders = section(&mut json, "folders")?;
+    let mut role_paths: Vec<String> = Vec::new();
+    for (key, role) in &profile.roles {
+        if let Some(value) = folders.get(key) {
+            let path = entry_path(value).ok_or_else(|| {
+                format!(
+                    "{}: folders.{key} is invalid; nothing changed",
+                    config::SOURCE
+                )
+            })?;
+            notices.push(format!(
+                "kept folders.{key} of the existing configuration ({path})"
+            ));
+            role_paths.push(path);
+            continue;
+        }
+        let name = text_in(&role.path, &lang);
+        let parent = |role: &str| folders.get(role).and_then(entry_path);
+        let path = if let Some(below) = &role.below {
+            join(&parent(below).unwrap_or_default(), name)
+        } else if let Some(bip) = &role.below_if_present {
+            match parent(&bip.role) {
+                Some(p) => join(&p, text_in(&bip.path, &lang)),
+                None => name.to_string(),
+            }
+        } else {
+            name.to_string()
+        };
+        let path = inside(&path)?;
+        let taken = folders
+            .iter()
+            .find(|(_, v)| entry_path(v).as_deref() == Some(path.as_str()));
+        if let Some((other, _)) = taken {
+            let pair = [other.as_str(), key.as_str()];
+            return Err(
+                if pair.contains(&"inbox") && pair.contains(&"attachments") {
+                    "refused, nothing changed: the role attachments cannot share the folder of the role inbox (the import empties the inbox)".to_string()
+                } else {
+                    format!("refused, nothing changed: the folder {path} has the role {other} already; one role per folder (role {key})")
+                },
+            );
+        }
+        let value = match &role.description {
+            Some(d) => serde_json::json!({ "path": path, "description": text_in(d, &lang) }),
+            None => Value::String(path.clone()),
+        };
+        folders.insert(key.clone(), value);
+        role_paths.push(path);
+    }
+    let templates_role = folders.get("templates").and_then(entry_path);
+
+    // File roles. An older school vault names its profile `files.profile`: it is used, no second key.
+    let files = section(&mut json, "files")?;
+    let mut new_files: Vec<NewFile> = Vec::new();
+    for (key, file) in &profile.files {
+        let path = if let Some(value) = files.get(key) {
+            let path = entry_path(value).ok_or_else(|| {
+                format!(
+                    "{}: files.{key} is invalid; nothing changed",
+                    config::SOURCE
+                )
+            })?;
+            notices.push(format!(
+                "kept files.{key} of the existing configuration ({path})"
+            ));
+            path
+        } else if let Some(old) = (key == "school-profile")
+            .then(|| files.get("profile").and_then(entry_path))
+            .flatten()
+        {
+            notices.push(format!(
+                "kept files.profile of the existing configuration as the school profile ({old})"
+            ));
+            old
+        } else {
+            let path = inside(text_in(&file.name, &lang))?;
+            files.insert(key.clone(), Value::String(path.clone()));
+            path
+        };
+        new_files.push(NewFile {
+            path,
+            text: profile.asset(&lang, &file.asset)?,
+        });
+    }
+    if files.is_empty() && !before.contains_key("files") {
+        json.shift_remove("files");
+    }
+
+    // The template folder: `templates.folder`, set to the folder of the role when missing.
+    let template_folder = {
+        let templates = section(&mut json, "templates")?;
+        match templates.get("folder").and_then(Value::as_str) {
+            Some(folder) => Some(inside(folder)?),
+            None => {
+                if let Some(path) = &templates_role {
+                    templates.insert("folder".into(), Value::String(path.clone()));
+                }
+                templates_role.clone()
+            }
+        }
+    };
+    if json
+        .get("templates")
+        .and_then(Value::as_object)
+        .is_some_and(Map::is_empty)
+        && !before.contains_key("templates")
+    {
+        json.shift_remove("templates");
+    }
+    let mut folders_to_make = role_paths;
+    if !profile.templates.is_empty() {
+        let folder = template_folder.clone().ok_or_else(|| {
+            format!(
+                "the profile {} has templates but the vault has no template folder",
+                profile.id
+            )
+        })?;
+        if !folders_to_make.contains(&folder) {
+            folders_to_make.push(folder.clone());
+        }
+        for template in &profile.templates {
+            let path = inside(&join(&folder, text_in(&template.name, &lang)))?;
+            new_files.push(NewFile {
+                path,
+                text: profile.asset(&lang, &template.asset)?,
+            });
+        }
+    }
+    if let Some(welcome) = &profile.welcome {
+        new_files.push(NewFile {
+            path: inside(text_in(&welcome.name, &lang))?,
+            text: profile.asset(&lang, &welcome.asset)?,
+        });
+    }
+
+    // The applied profile and its version; a newer one recorded already stays.
+    let profiles = section(&mut json, "profiles")?;
+    let recorded = profiles.get(&profile.id).and_then(Value::as_u64);
+    if recorded.is_none_or(|v| v < u64::from(profile.version)) {
+        profiles.insert(profile.id.clone(), Value::from(profile.version));
+    }
+
+    let rules = rules_file(profile, &lang, root, &mut notices)?;
+
+    // Every check is done; a path that exists as the wrong kind is the last one.
+    folders_to_make.retain(|f| f != ".");
+    for folder in &folders_to_make {
+        if root.join(folder).exists() && !root.join(folder).is_dir() {
+            return Err(format!(
+                "refused, nothing changed: {folder} is a file, not a folder"
+            ));
+        }
+    }
+    for file in &new_files {
+        if root.join(&file.path).is_dir() {
+            return Err(format!(
+                "refused, nothing changed: {} is a folder, not a file",
+                file.path
+            ));
+        }
+    }
+
+    let mut paths = Vec::new();
+    for folder in &folders_to_make {
+        let full = root.join(folder);
+        let status = if full.is_dir() {
+            Status::Kept
+        } else {
+            fs::create_dir_all(&full).map_err(|e| format!("{folder}: {e}"))?;
+            Status::Created
+        };
+        paths.push(Change {
+            path: format!("{folder}/"),
+            status,
+        });
+    }
+    for file in &new_files {
+        let status = create_file(root, &file.path, file.text)?;
+        if status == Status::Kept {
+            let same = fs::read_to_string(root.join(&file.path))
+                .is_ok_and(|t| t.replace("\r\n", "\n") == file.text.replace("\r\n", "\n"));
+            if !same {
+                notices.push(format!("{} exists with other content; kept", file.path));
+            }
+        }
+        paths.push(Change {
+            path: file.path.clone(),
+            status,
+        });
+    }
+    if let Some(text) = &rules.text {
+        crate::write::write_text_file(root, &root.join(rules.file), text)?;
+    }
+    paths.push(Change {
+        path: rules.file.to_string(),
+        status: rules.status,
+    });
+    if let Some(status) = rules.import {
+        if status == Status::Created {
+            create_file(root, CLAUDE_FILE, "@AGENTS.md\n")?;
+        }
+        paths.push(Change {
+            path: CLAUDE_FILE.to_string(),
+            status,
+        });
+    }
+
+    let status = if json == before {
+        Status::Kept
+    } else {
+        config::write_merged(root, json)?;
+        if config_existed {
+            Status::Updated
+        } else {
+            Status::Created
+        }
+    };
+    paths.push(Change {
+        path: config::SOURCE.to_string(),
+        status,
+    });
+    Ok(Report {
+        profile: profile.id.clone(),
+        version: profile.version,
+        language,
+        paths,
+        notices,
+    })
+}
+
+/// Creates `path` with `text` unless it exists; an existing file is never touched.
+fn create_file(root: &Path, path: &str, text: &str) -> Result<Status, String> {
+    let full = root.join(path);
+    if full.exists() {
+        return Ok(Status::Kept);
+    }
+    if let Some(parent) = full.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("{path}: {e}"))?;
+    }
+    let mut file = match fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&full)
+    {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Ok(Status::Kept),
+        Err(e) => return Err(format!("{path}: {e}")),
+    };
+    file.write_all(text.as_bytes())
+        .map_err(|e| format!("{path}: {e}"))?;
+    Ok(Status::Created)
+}
+
+/// The core block with its markers.
+fn core_block() -> String {
+    let core = embedded("_core/AGENTS-core.md").unwrap_or_default().trim();
+    format!("{CORE_START}\n{core}\n{CORE_END}")
+}
+
+/// Whether `text` has a line that is `heading` (trailing spaces allowed).
+fn has_line(text: &str, line: &str) -> bool {
+    text.lines().any(|l| l.trim_end() == line)
+}
+
+/// The rules file (ADR 0019): `AGENTS.md`, or `CLAUDE.md` in a vault that has only that one. A new
+/// vault also gets `CLAUDE.md` with the import `@AGENTS.md`. The core block is added when its
+/// markers are missing (an existing block is left; `/vault-setup update` renews it), the profile
+/// section when none of its headings is there.
+fn rules_file(
+    profile: &Profile,
+    lang: &str,
+    root: &Path,
+    notices: &mut Vec<String>,
+) -> Result<Rules, String> {
+    let agents = root.join(AGENTS_FILE);
+    let claude = root.join(CLAUDE_FILE);
+    let (file, import) = match (agents.exists(), claude.exists()) {
+        (false, false) => (AGENTS_FILE, Some(Status::Created)),
+        (true, false) => (AGENTS_FILE, None),
+        (true, true) => {
+            let text = fs::read_to_string(&claude).map_err(|e| format!("{CLAUDE_FILE}: {e}"))?;
+            if !has_line(text.trim_start_matches('\u{feff}'), IMPORT) {
+                notices.push(format!(
+                    "{CLAUDE_FILE} does not import {AGENTS_FILE} (a line {IMPORT}): Claude Code does not read the rules; {CLAUDE_FILE} was left as it is"
+                ));
+            }
+            (AGENTS_FILE, Some(Status::Kept))
+        }
+        (false, true) => {
+            notices.push(format!(
+                "The rules are written to {CLAUDE_FILE}, which this vault has instead of {AGENTS_FILE}; nothing was moved"
+            ));
+            (CLAUDE_FILE, None)
+        }
+    };
+    let original = match fs::read_to_string(root.join(file)) {
+        Ok(text) => Some(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(format!("{file}: {e}")),
+    };
+    let crlf = original.as_deref().is_some_and(|t| t.contains("\r\n"));
+    let mut text = match &original {
+        None => format!("# Vault\n\n{}\n\n{OWN_HEADING}\n", core_block()),
+        Some(t) => t.replace("\r\n", "\n"),
+    };
+    if !(text.contains(CORE_START) && text.contains(CORE_END)) {
+        // After the first heading line, else at the top.
+        let mut lines: Vec<String> = text.split('\n').map(str::to_string).collect();
+        let at = usize::from(lines.first().is_some_and(|l| l.starts_with("# ")));
+        lines.insert(at, format!("\n{}\n", core_block()));
+        text = format!("{}\n", lines.join("\n").trim_end());
+    }
+    if let Some(agents) = &profile.agents {
+        if !agents.headings.iter().any(|h| has_line(&text, h)) {
+            if !text.contains(OWN_HEADING) {
+                text = format!("{}\n\n{OWN_HEADING}\n", text.trim_end());
+            }
+            let section = profile.asset(lang, &agents.asset)?.replace("\r\n", "\n");
+            text = format!("{}\n\n{}\n", text.trim_end(), section.trim());
+        }
+    }
+    if crlf {
+        text = text.replace('\n', "\r\n");
+    }
+    let (text, status) = match &original {
+        None => (Some(text), Status::Created),
+        Some(o) if *o == text => (None, Status::Kept),
+        Some(_) => (Some(text), Status::Updated),
+    };
+    Ok(Rules {
+        file,
+        text,
+        status,
+        import,
+    })
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,13 @@
+.nixe/
+.nixe/config.json
+CLAUDE.md
+Lehrkraft.md
+Lehrpläne/
+Leistungsnachweise/
+Lerngruppen/
+Quellen/
+Unterricht/
+Vorlagen/
+Vorlagen/Lesson.md
+Vorlagen/Test.md
+Vorlagen/Worksheet.md

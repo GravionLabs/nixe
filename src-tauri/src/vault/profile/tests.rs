@@ -1,0 +1,524 @@
+use super::*;
+use crate::test_dir::TestDir;
+use std::path::PathBuf;
+
+fn fixtures() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/vault-profiles")
+}
+
+fn normalized(text: &str) -> String {
+    text.replace("\r\n", "\n")
+}
+
+fn read(root: &Path, rel: &str) -> String {
+    normalized(&fs::read_to_string(root.join(rel)).unwrap())
+}
+
+fn write(root: &Path, rel: &str, text: &str) {
+    let path = root.join(rel);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+/// Every folder (with a trailing `/`) and file below `root`, vault-relative and sorted.
+fn tree(root: &Path) -> Vec<String> {
+    fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            let rel = path
+                .strip_prefix(root)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
+            if path.is_dir() {
+                out.push(format!("{rel}/"));
+                walk(root, &path, out);
+            } else {
+                out.push(rel);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(root, root, &mut out);
+    out.sort();
+    out
+}
+
+/// Every path below `root` with the content of the files, to prove that nothing changed.
+fn snapshot(root: &Path) -> BTreeMap<String, Option<Vec<u8>>> {
+    tree(root)
+        .into_iter()
+        .map(|rel| {
+            let content = (!rel.ends_with('/')).then(|| fs::read(root.join(&rel)).unwrap());
+            (rel, content)
+        })
+        .collect()
+}
+
+fn config_json(root: &Path) -> Value {
+    serde_json::from_str(&read(root, config::SOURCE)).unwrap()
+}
+
+fn apply_id(id: &str, language: Option<&str>, root: &Path) -> Result<Report, String> {
+    apply(find(id).unwrap(), language, root)
+}
+
+/// A `folders` or `files` entry as its path: the script writes no descriptions.
+fn paths_only(section: &Value) -> Value {
+    Value::Object(
+        section
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(k, v)| (k.clone(), Value::String(entry_path(v).unwrap())))
+            .collect(),
+    )
+}
+
+/// The script's `CLAUDE.md` with its core block replaced by the engine's: the core text of the
+/// script still names a `.claude` path (#1085); the rest must be equal.
+fn with_engine_core(text: &str) -> String {
+    let start = text.find(CORE_START).expect("core start");
+    let end = text.find(CORE_END).expect("core end") + CORE_END.len();
+    format!("{}{}{}", &text[..start], core_block(), &text[end..])
+}
+
+/// The golden vaults of `fixtures/vault-profiles/` were made by `Invoke-VaultSetup.ps1`
+/// (`Update-GoldenVaults.ps1`). The engine makes the same folders and files with the same
+/// content, except: the rules go to `AGENTS.md` (the script's `CLAUDE.md` text) with the import
+/// file `CLAUDE.md`; the configuration also has `schemaVersion` (every writer of `config.rs` sets
+/// it), `profiles`, and the descriptions of own roles (the vault schema requires them).
+#[test]
+fn every_profile_and_language_makes_the_vault_of_the_script() {
+    let mut cases: Vec<PathBuf> = fs::read_dir(fixtures())
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.is_dir())
+        .collect();
+    cases.sort();
+    assert_eq!(cases.len(), 10, "{cases:?}");
+    let vault_schema: Value =
+        serde_json::from_str(include_str!("../../../../schemas/vault-config.schema.json")).unwrap();
+    let vault_validator = jsonschema::validator_for(&vault_schema).unwrap();
+    for case in cases {
+        let name = case.file_name().unwrap().to_string_lossy().into_owned();
+        let (ids, lang) = name.rsplit_once('-').unwrap();
+        let ids: Vec<&str> = ids.split('-').collect();
+        let golden = case.join("vault");
+        let vault = TestDir::new("nixe-profile-golden-");
+        for id in &ids {
+            apply_id(id, Some(lang), &vault).unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
+
+        // tree.txt is sorted by PowerShell (culture order); the comparison sorts both the same way.
+        let mut expected: Vec<String> =
+            normalized(&fs::read_to_string(case.join("tree.txt")).unwrap())
+                .lines()
+                .map(str::to_string)
+                .collect();
+        expected.sort();
+        let mut actual: Vec<String> = tree(&vault)
+            .into_iter()
+            .filter(|p| p != CLAUDE_FILE)
+            .map(|p| {
+                if p == AGENTS_FILE {
+                    CLAUDE_FILE.into()
+                } else {
+                    p
+                }
+            })
+            .collect();
+        actual.sort();
+        assert_eq!(actual, expected, "{name}: the tree");
+
+        for rel in expected.iter().filter(|p| !p.ends_with('/')) {
+            let want = read(&golden, rel);
+            match rel.as_str() {
+                CLAUDE_FILE => assert_eq!(
+                    read(&vault, AGENTS_FILE),
+                    with_engine_core(&want),
+                    "{name}: AGENTS.md"
+                ),
+                config::SOURCE => {
+                    let mut got = config_json(&vault);
+                    assert!(vault_validator.is_valid(&got), "{name}: the vault schema");
+                    assert!(config::validate(&read(&vault, rel)).is_empty(), "{name}");
+                    let object = got.as_object_mut().unwrap();
+                    assert_eq!(object.remove("schemaVersion"), Some(Value::from(1)));
+                    let recorded = object.remove("profiles").unwrap();
+                    let applied: Map<String, Value> = ids
+                        .iter()
+                        .map(|id| (id.to_string(), Value::from(1)))
+                        .collect();
+                    assert_eq!(recorded, Value::Object(applied), "{name}: profiles");
+                    for key in ["folders", "files"] {
+                        if let Some(section) = object.get(key).cloned() {
+                            object.insert(key.into(), paths_only(&section));
+                        }
+                    }
+                    let want: Value = serde_json::from_str(&want).unwrap();
+                    assert_eq!(got, want, "{name}: .nixe/config.json");
+                }
+                _ => assert_eq!(read(&vault, rel), want, "{name}: {rel}"),
+            }
+        }
+        assert_eq!(read(&vault, CLAUDE_FILE), "@AGENTS.md\n", "{name}");
+    }
+}
+
+#[test]
+fn the_built_in_profiles_load_and_are_listed() {
+    let list = list().unwrap();
+    let ids: Vec<&str> = list.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(ids, ["para", "school", "teacher"]);
+    for info in &list {
+        assert_eq!(info.languages, ["en", "de"], "{}", info.id);
+        assert!(info.name.contains_key("de") && info.name.contains_key("en"));
+        assert!(
+            info.skills.contains(&"vault-setup".to_string()),
+            "{}",
+            info.id
+        );
+    }
+    assert_eq!(find("school").unwrap().info().name["de"], "Schule");
+    assert!(find("nope").unwrap_err().contains("unknown profile"));
+}
+
+#[test]
+fn a_manifest_that_breaks_the_schema_is_refused() {
+    let schema: Value = serde_json::from_str(SCHEMA).unwrap();
+    let validator = jsonschema::validator_for(&schema).unwrap();
+    let dir =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../schemas/fixtures/vault-profile/invalid");
+    let mut count = 0;
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let text = fs::read_to_string(&path).unwrap();
+        let id = serde_json::from_str::<Value>(&text).unwrap()["id"]
+            .as_str()
+            .unwrap_or("x")
+            .to_string();
+        assert!(load(&id, &text, &validator).is_err(), "{}", path.display());
+        count += 1;
+    }
+    assert!(count >= 6);
+    // A valid manifest in the wrong folder, and one whose asset is missing.
+    let para = embedded("para/profile.json").unwrap();
+    assert!(load("other", para, &validator).unwrap_err().contains("id"));
+    let missing = para.replace("templates/Note.md", "templates/Gone.md");
+    assert!(load("para", &missing, &validator)
+        .unwrap_err()
+        .contains("Gone.md"));
+}
+
+#[test]
+fn a_second_apply_keeps_every_path_and_changes_nothing() {
+    for ids in [
+        vec!["para"],
+        vec!["school"],
+        vec!["teacher"],
+        vec!["para", "school"],
+    ] {
+        for lang in ["en", "de"] {
+            let vault = TestDir::new("nixe-profile-again-");
+            for id in &ids {
+                apply_id(id, Some(lang), &vault).unwrap();
+            }
+            let before = snapshot(&vault);
+            for id in &ids {
+                let report = apply_id(id, None, &vault).unwrap();
+                for change in &report.paths {
+                    assert_eq!(change.status, Status::Kept, "{ids:?} {lang}: {change:?}");
+                }
+                assert!(report.paths.len() > 5);
+            }
+            assert_eq!(snapshot(&vault), before, "{ids:?} {lang}");
+        }
+    }
+}
+
+#[test]
+fn the_first_apply_reports_what_it_created() {
+    let vault = TestDir::new("nixe-profile-report-");
+    let report = apply_id("para", None, &vault).unwrap();
+    assert_eq!(report.language, "en");
+    assert_eq!(report.status("Inbox/"), Some(Status::Created));
+    assert_eq!(report.status("Resources/Clippings/"), Some(Status::Created));
+    assert_eq!(report.status("Templates/Note.md"), Some(Status::Created));
+    assert_eq!(report.status(AGENTS_FILE), Some(Status::Created));
+    assert_eq!(report.status(CLAUDE_FILE), Some(Status::Created));
+    assert_eq!(report.status(config::SOURCE), Some(Status::Created));
+    assert!(report.notices.is_empty(), "{:?}", report.notices);
+    let json = config_json(&vault);
+    let keys: Vec<&str> = json
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "schemaVersion",
+            "language",
+            "folders",
+            "templates",
+            "profiles"
+        ]
+    );
+    // The next profile adds to the configuration.
+    let report = apply_id("school", None, &vault).unwrap();
+    assert_eq!(report.status(config::SOURCE), Some(Status::Updated));
+    assert_eq!(report.status(AGENTS_FILE), Some(Status::Updated));
+    assert_eq!(report.status("Areas/School/"), Some(Status::Created));
+    assert_eq!(report.status("Templates/"), Some(Status::Kept));
+    assert!(report
+        .notices
+        .iter()
+        .any(|n| n.contains("kept folders.inbox")));
+}
+
+#[test]
+fn another_language_than_the_vaults_is_refused_and_nothing_is_written() {
+    let vault = TestDir::new("nixe-profile-lang-");
+    apply_id("para", Some("en"), &vault).unwrap();
+    let before = snapshot(&vault);
+    let error = apply_id("school", Some("de"), &vault).unwrap_err();
+    assert!(error.contains("language is en, not de"), "{error}");
+    assert_eq!(snapshot(&vault), before);
+    // Without a language the vault's counts.
+    let report = apply_id("school", None, &vault).unwrap();
+    assert_eq!(report.language, "en");
+
+    let fresh = TestDir::new("nixe-profile-lang-");
+    write(&fresh, config::SOURCE, "{\"language\": \"de\"}\n");
+    let before = snapshot(&fresh);
+    assert!(apply_id("para", Some("en"), &fresh).is_err());
+    assert_eq!(snapshot(&fresh), before);
+}
+
+#[test]
+fn a_language_without_names_falls_back_to_english() {
+    let vault = TestDir::new("nixe-profile-fr-");
+    let report = apply_id("para", Some("fr"), &vault).unwrap();
+    assert_eq!(report.language, "fr");
+    assert!(report.notices.iter().any(|n| n.contains("language fr")));
+    assert!(vault.join("Inbox").is_dir());
+    assert_eq!(config_json(&vault)["language"], "fr");
+}
+
+#[test]
+fn a_file_that_exists_with_other_content_is_kept_and_reported() {
+    let vault = TestDir::new("nixe-profile-kept-");
+    write(&vault, "Templates/Note.md", "my own note template\n");
+    write(&vault, "Profile.md", "me\n");
+    let report = apply_id("para", None, &vault).unwrap();
+    assert_eq!(report.status("Templates/Note.md"), Some(Status::Kept));
+    assert_eq!(report.status("Templates/Meeting.md"), Some(Status::Created));
+    assert!(report
+        .notices
+        .iter()
+        .any(|n| n == "Templates/Note.md exists with other content; kept"));
+    assert_eq!(read(&vault, "Templates/Note.md"), "my own note template\n");
+    let report = apply_id("school", None, &vault).unwrap();
+    assert_eq!(report.status("Profile.md"), Some(Status::Kept));
+    assert_eq!(read(&vault, "Profile.md"), "me\n");
+}
+
+#[test]
+fn an_existing_entry_of_the_configuration_is_kept() {
+    let vault = TestDir::new("nixe-profile-entry-");
+    let text = "{\n  \"folders\": {\"inbox\": \"In\", \"own\": {\"path\": \"Own\", \"description\": \"Mine\", \"x\": 1}},\n  \"extra\": true\n}\n";
+    write(&vault, config::SOURCE, text);
+    let report = apply_id("para", None, &vault).unwrap();
+    assert_eq!(report.status("In/"), Some(Status::Created));
+    assert_eq!(report.status(config::SOURCE), Some(Status::Updated));
+    let json = config_json(&vault);
+    assert_eq!(json["folders"]["inbox"], "In");
+    assert_eq!(json["folders"]["own"]["x"], 1);
+    assert_eq!(json["extra"], true);
+    assert_eq!(json["profiles"]["para"], 1);
+    let keys: Vec<&str> = json
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "folders",
+            "extra",
+            "language",
+            "templates",
+            "profiles",
+            "schemaVersion"
+        ]
+    );
+}
+
+#[test]
+fn a_role_on_the_folder_of_another_role_is_refused_before_any_write() {
+    let vault = TestDir::new("nixe-profile-clash-");
+    write(
+        &vault,
+        config::SOURCE,
+        "{\"folders\": {\"inbox\": \"Attachments\"}}\n",
+    );
+    let before = snapshot(&vault);
+    let error = apply_id("para", None, &vault).unwrap_err();
+    assert!(error.contains("attachments cannot share"), "{error}");
+    assert_eq!(snapshot(&vault), before);
+
+    let vault = TestDir::new("nixe-profile-clash-");
+    write(
+        &vault,
+        config::SOURCE,
+        "{\"folders\": {\"projects\": \"Journal\"}}\n",
+    );
+    let error = apply_id("para", None, &vault).unwrap_err();
+    assert!(error.contains("has the role projects already"), "{error}");
+    assert!(!vault.join("Inbox").exists());
+}
+
+#[test]
+fn a_config_that_cannot_be_merged_stays_as_it_was() {
+    for text in ["not json", "{\"schemaVersion\": 99}", "{\"folders\": []}"] {
+        let vault = TestDir::new("nixe-profile-bad-");
+        write(&vault, config::SOURCE, text);
+        let before = snapshot(&vault);
+        assert!(apply_id("para", None, &vault).is_err(), "{text}");
+        assert_eq!(snapshot(&vault), before, "{text}");
+    }
+    // A file where a folder of a role belongs.
+    let vault = TestDir::new("nixe-profile-bad-");
+    write(&vault, "Inbox", "a file");
+    let before = snapshot(&vault);
+    assert!(apply_id("para", None, &vault)
+        .unwrap_err()
+        .contains("Inbox is a file"));
+    assert_eq!(snapshot(&vault), before);
+}
+
+#[test]
+fn an_older_school_vault_keeps_its_files_profile() {
+    let vault = TestDir::new("nixe-profile-old-");
+    write(
+        &vault,
+        config::SOURCE,
+        "{\"files\": {\"profile\": \"Me.md\"}}\n",
+    );
+    let report = apply_id("school", None, &vault).unwrap();
+    assert_eq!(report.status("Me.md"), Some(Status::Created));
+    let json = config_json(&vault);
+    assert!(json["files"].get("school-profile").is_none());
+    assert!(!vault.join("Profile.md").exists());
+}
+
+#[test]
+fn a_newer_recorded_version_of_a_profile_stays() {
+    let vault = TestDir::new("nixe-profile-version-");
+    write(
+        &vault,
+        config::SOURCE,
+        "{\"profiles\": {\"para\": 7, \"own\": 2}}\n",
+    );
+    apply_id("para", None, &vault).unwrap();
+    let json = config_json(&vault);
+    assert_eq!(json["profiles"], serde_json::json!({ "para": 7, "own": 2 }));
+}
+
+#[test]
+fn a_new_vault_gets_agents_md_and_the_import() {
+    let vault = TestDir::new("nixe-profile-rules-");
+    apply_id("para", None, &vault).unwrap();
+    let text = read(&vault, AGENTS_FILE);
+    assert!(text.starts_with(&format!(
+        "# Vault\n\n{}\n\n## Vault-specific rules\n\n## PARA vault\n",
+        core_block()
+    )));
+    assert_eq!(read(&vault, CLAUDE_FILE), "@AGENTS.md\n");
+    // The second profile adds its section once.
+    apply_id("school", None, &vault).unwrap();
+    apply_id("school", None, &vault).unwrap();
+    let text = read(&vault, AGENTS_FILE);
+    assert_eq!(text.matches("## School area").count(), 1);
+    assert_eq!(text.matches(CORE_START).count(), 1);
+}
+
+#[test]
+fn a_vault_with_agents_md_is_written_there_and_its_claude_md_left_alone() {
+    let vault = TestDir::new("nixe-profile-rules-");
+    write(&vault, AGENTS_FILE, "# My rules\n\nBe brief.\n");
+    write(&vault, CLAUDE_FILE, "# Claude\n\nOwn text.\n");
+    let report = apply_id("para", None, &vault).unwrap();
+    assert_eq!(report.status(AGENTS_FILE), Some(Status::Updated));
+    assert_eq!(report.status(CLAUDE_FILE), Some(Status::Kept));
+    assert!(report
+        .notices
+        .iter()
+        .any(|n| n.contains("does not import AGENTS.md")));
+    assert_eq!(read(&vault, CLAUDE_FILE), "# Claude\n\nOwn text.\n");
+    let text = read(&vault, AGENTS_FILE);
+    let expected = format!(
+        "# My rules\n\n{}\n\n\nBe brief.\n\n## Vault-specific rules\n\n{}\n",
+        core_block(),
+        find("para")
+            .unwrap()
+            .asset("en", "AGENTS.md")
+            .unwrap()
+            .trim()
+    );
+    assert_eq!(text, expected);
+
+    // With the import there is no notice; without a CLAUDE.md none is created.
+    let vault = TestDir::new("nixe-profile-rules-");
+    write(&vault, AGENTS_FILE, "# My rules\n");
+    write(&vault, CLAUDE_FILE, "@AGENTS.md\n\nMore.\n");
+    let report = apply_id("para", None, &vault).unwrap();
+    assert!(
+        !report.notices.iter().any(|n| n.contains("import")),
+        "{:?}",
+        report.notices
+    );
+    let vault = TestDir::new("nixe-profile-rules-");
+    write(&vault, AGENTS_FILE, "# My rules\n");
+    let report = apply_id("para", None, &vault).unwrap();
+    assert_eq!(report.status(CLAUDE_FILE), None);
+    assert!(!vault.join(CLAUDE_FILE).exists());
+}
+
+#[test]
+fn a_vault_with_only_claude_md_is_written_there_and_nothing_is_moved() {
+    let vault = TestDir::new("nixe-profile-rules-");
+    let own = format!(
+        "# Vault\n\n{CORE_START}\nold core\n{CORE_END}\n\n## Vault-specific rules\n\nMine.\n"
+    );
+    write(&vault, CLAUDE_FILE, &own.replace('\n', "\r\n"));
+    let report = apply_id("para", None, &vault).unwrap();
+    assert_eq!(report.status(CLAUDE_FILE), Some(Status::Updated));
+    assert_eq!(report.status(AGENTS_FILE), None);
+    assert!(!vault.join(AGENTS_FILE).exists());
+    assert!(report
+        .notices
+        .iter()
+        .any(|n| n.contains("written to CLAUDE.md")));
+    let raw = fs::read_to_string(vault.join(CLAUDE_FILE)).unwrap();
+    // The existing block and the user's text stay; the line endings of the file too.
+    assert!(raw.starts_with(&own.replace('\n', "\r\n")), "{raw}");
+    assert!(!raw.replace("\r\n", "").contains('\n'));
+    assert!(normalized(&raw).contains("\n## PARA vault\n"));
+    let again = apply_id("para", None, &vault).unwrap();
+    assert_eq!(again.status(CLAUDE_FILE), Some(Status::Kept));
+}
+
+#[test]
+fn every_embedded_file_is_a_file_of_the_profiles_folder() {
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("profiles");
+    let on_disk: Vec<String> = tree(&base)
+        .into_iter()
+        .filter(|p| !p.ends_with('/'))
+        .collect();
+    let embedded: Vec<String> = PROFILE_FILES.iter().map(|(p, _)| p.to_string()).collect();
+    assert_eq!(embedded, on_disk);
+}

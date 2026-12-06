@@ -52,12 +52,14 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png"]
 lopdf = { version = "0.48", default-features = false }
 # Links (#499, #946): the HTTP client of the clip; rustls with bundled roots, so it builds on iOS too.
 ureq = "3"
+# Vault profiles (#1086, ADR 0019): each built-in manifest is validated against its schema when
+# loaded; without default features it fetches nothing and builds on iOS too.
+jsonschema = { version = "0.63", default-features = false }
 
 [dev-dependencies]
 tempfile = "3"
 rmcp = { version = "3.10", default-features = false, features = ["client", "transport-child-process"] }
 tokio = { version = "1", features = ["rt", "macros", "process"] }
-jsonschema = { version = "0.63", default-features = false }
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-clipboard-manager = "2.5"

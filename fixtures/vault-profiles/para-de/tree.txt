@@ -1,0 +1,16 @@
+.nixe/
+.nixe/config.json
+Anhänge/
+Archiv/
+Bereiche/
+CLAUDE.md
+Posteingang/
+Projekte/
+Ressourcen/
+Ressourcen/Ausschnitte/
+Tagebuch/
+Vorlagen/
+Vorlagen/Besprechung.md
+Vorlagen/Entscheidung.md
+Vorlagen/Notiz.md
+Vorlagen/Rezept.md

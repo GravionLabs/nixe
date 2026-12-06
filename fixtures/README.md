@@ -48,3 +48,9 @@ export function greet(name: string): string {
 
 `web/` has saved pages for the tests of `nixe clip` ([docs/links.md](../docs/links.md)): `article.html`,
 `no-article.html` (no readable content), `no-title.html` and `latin1.html` (ISO-8859-1, not UTF-8).
+
+## Vault profiles
+
+`vault-profiles/` has the golden vaults of the profile engine: each `<profiles>-<language>/` is what
+the script of `vault-setup` makes (`Update-GoldenVaults.ps1` regenerates them), compared with
+`vault::profile::apply` in a Rust test ([docs/backend/vault-profiles.md](../docs/backend/vault-profiles.md)).

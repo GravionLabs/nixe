@@ -1,0 +1,25 @@
+{
+  "language": "en",
+  "folders": {
+    "archive": "Archive",
+    "attachments": "Attachments",
+    "projects": "Projects",
+    "clippings": "Resources/Clippings",
+    "areas": "Areas",
+    "templates": "Templates",
+    "resources": "Resources",
+    "journal": "Journal",
+    "inbox": "Inbox",
+    "teaching": "Areas/Teaching",
+    "sources": "Sources",
+    "assessments": "Assessments",
+    "curricula": "Curricula",
+    "classes": "Classes"
+  },
+  "files": {
+    "teacher-profile": "Teacher.md"
+  },
+  "templates": {
+    "folder": "Templates"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "language": "en",
+  "folders": {
+    "exams": "Exams",
+    "inbox": "Inbox",
+    "subjects": "Subjects",
+    "sources": "Sources",
+    "templates": "Templates"
+  },
+  "files": {
+    "school-profile": "Profile.md"
+  },
+  "templates": {
+    "folder": "Templates"
+  }
+}

@@ -1,0 +1,10 @@
+.nixe/
+.nixe/config.json
+CLAUDE.md
+Exams/
+Inbox/
+Profile.md
+Sources/
+Subjects/
+Templates/
+Templates/Exam.md

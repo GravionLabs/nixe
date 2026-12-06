@@ -1,0 +1,16 @@
+{
+  "language": "de",
+  "folders": {
+    "templates": "Vorlagen",
+    "subjects": ".",
+    "exams": "Klausuren",
+    "inbox": "Inbox",
+    "sources": "Quellen"
+  },
+  "files": {
+    "school-profile": "Profil.md"
+  },
+  "templates": {
+    "folder": "Vorlagen"
+  }
+}

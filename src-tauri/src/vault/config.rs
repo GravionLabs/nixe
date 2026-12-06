@@ -26,7 +26,7 @@ pub struct Entry {
 }
 
 impl Entry {
-    fn from_value(value: &Value) -> Option<Entry> {
+    pub(crate) fn from_value(value: &Value) -> Option<Entry> {
         match value {
             Value::String(path) => Some(Entry {
                 path: path.clone(),
@@ -104,7 +104,7 @@ pub struct Config {
 
 /// A vault-relative path with forward slashes and without outer slashes. `None` for an empty one;
 /// `Err` for one that leaves the vault (`..`, a drive or an absolute path).
-fn vault_path(raw: &str) -> Result<Option<String>, ()> {
+pub(crate) fn vault_path(raw: &str) -> Result<Option<String>, ()> {
     let path = raw.trim().replace('\\', "/");
     let trimmed = path.trim_matches('/');
     if trimmed.is_empty() {
@@ -441,7 +441,7 @@ const SCHEMA_VERSION: i64 = 1;
 
 /// Reads the file for a write: a missing file is an empty object, an invalid or newer one an error
 /// (it is never overwritten).
-fn load_for_write(root: &Path) -> Result<Map<String, Value>, String> {
+pub(crate) fn load_for_write(root: &Path) -> Result<Map<String, Value>, String> {
     let text = match fs::read_to_string(root.join(SOURCE)) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Map::new()),
@@ -703,6 +703,13 @@ pub fn set_folder_role(
     entry.description = description.map(str::to_string);
     folders.insert(role.into(), entry.to_value());
     json.insert("folders".into(), Value::Object(folders));
+    ensure_schema_version(&mut json);
+    save(root, json)
+}
+
+/// Writes a configuration that a caller merged into what [`load_for_write`] gave (the profile
+/// engine, #1086): the same write as every other writer, with `schemaVersion` set when missing.
+pub(crate) fn write_merged(root: &Path, mut json: Map<String, Value>) -> Result<(), String> {
     ensure_schema_version(&mut json);
     save(root, json)
 }
