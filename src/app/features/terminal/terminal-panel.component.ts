@@ -25,8 +25,13 @@ import {
   heightAfterKey,
   maxTerminalHeight,
 } from "../../core/terminal/terminal-height";
+import { TERMINAL_ICON_PATHS } from "../../core/terminal/terminal-icons";
 import { terminalLook } from "../../core/terminal/terminal-look";
-import { TERMINAL_PRESETS, sanitizeMainAgent } from "../../core/terminal/terminal-presets";
+import {
+  TERMINAL_PRESETS,
+  sanitizeMainAgent,
+  type TerminalPreset,
+} from "../../core/terminal/terminal-presets";
 import { TerminalService } from "../../core/terminal/terminal.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { commandErrorMessage } from "../../core/i18n/command-error";
@@ -43,6 +48,11 @@ interface Run {
   /** The skill call of the tab has started once; a restart opens the shell instead of running it again. */
   skillStarted: boolean;
   unlisten: (() => void)[];
+}
+
+/** The icon class of a preset's agent; the split button and its menu take icon classes only. */
+function agentIconClass(preset: TerminalPreset): string | undefined {
+  return preset.icon ? `nixe-icon-${preset.icon}` : undefined;
 }
 
 /**
@@ -82,10 +92,21 @@ export class TerminalPanelComponent {
   protected readonly agentMenu = computed<HxMenuItem[]>(() =>
     TERMINAL_PRESETS.filter((p) => p !== this.mainAgent()).map((p) => ({
       label: p.title,
+      icon: agentIconClass(p),
       ariaLabel: p.commandTitle,
       command: () => void this.terminal.openPreset(p),
     })),
   );
+  /** The path data of an icon of a tab, `[]` for a name without an icon. */
+  protected iconPaths(name: string): readonly string[] {
+    return TERMINAL_ICON_PATHS[name] ?? [];
+  }
+
+  /** The icon class of an agent on the split button and in its menu: `agentIconClass` in `styles.scss`. */
+  protected agentIconClass(preset: TerminalPreset): string | undefined {
+    return agentIconClass(preset);
+  }
+
   protected readonly min = MIN_TERMINAL_HEIGHT;
 
   private readonly windowHeight = signal(window.innerHeight);
