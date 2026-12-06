@@ -1,0 +1,13 @@
+{
+  "language": "en",
+  "folders": {
+    "teaching": "Teaching",
+    "sources": "Sources",
+    "assessments": "Assessments",
+    "curricula": "Curricula",
+    "classes": "Classes",
+    "templates": "Templates"
+  },
+  "files": { "teacher-profile": "Teacher.md" },
+  "templates": { "folder": "Templates" }
+}
