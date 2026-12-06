@@ -35,6 +35,7 @@ Notes are written in the vault's `language` (a note's `lang` frontmatter wins). 
 | worksheet solution| `<Unit> - Worksheet <n> - Solution.md` | `<Einheit> – Arbeitsblatt <n> – Lösung.md` |
 | test              | `<yyyy-mm-dd> <Subject> <Year> - Test.md` | `<JJJJ-MM-TT> <Fach> <Jahrgang> – Klassenarbeit.md` |
 | test solution     | `<yyyy-mm-dd> <Subject> <Year> - Test - Solution.md` | `<JJJJ-MM-TT> <Fach> <Jahrgang> – Klassenarbeit – Erwartungshorizont.md` |
+| grade scale       | `<yyyy-mm-dd> <Subject> <Year> - Test - Grade scale.md` | `<JJJJ-MM-TT> <Fach> <Jahrgang> – Klassenarbeit – Notenschlüssel.md` |
 
 Other languages: the English words translated, same separators. Names already used in the unit win. The unit is always in the file name so wikilinks stay unique.
 

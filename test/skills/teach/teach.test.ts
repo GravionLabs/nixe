@@ -7,14 +7,14 @@ import { PwshWorker } from '../../helpers/pwsh-worker';
 const root = path.resolve(__dirname, '../../..');
 const dir = path.join(root, 'skills/teach');
 const rolesScript = path.join(root, 'skills/vault/vault-inbox/scripts/Get-VaultRoles.ps1');
-const names = ['teach-summary', 'teach-unit', 'teach-lesson', 'teach-worksheet'];
+const names = ['teach-summary', 'teach-unit', 'teach-lesson', 'teach-worksheet', 'teach-exam'];
 const roles = ['teaching', 'sources', 'assessments', 'curricula', 'classes', 'templates'];
 const read = (n: string) => fs.readFileSync(path.join(dir, n, 'SKILL.md'), 'utf-8');
 const ref = fs.readFileSync(path.join(dir, 'teach-summary/references/teach-vault.md'), 'utf-8');
 const asset = (lang: string, f: string) =>
   fs.readFileSync(path.join(dir, 'teach-summary/assets', lang, f), 'utf-8');
 
-describe('teach skills (#1074, #1077, #1078, #1079)', () => {
+describe('teach skills (#1074, #1077, #1078, #1079, #1080)', () => {
   it('are all in the group, named like their folder, within 100 lines', () => {
     expect(
       fs
@@ -120,6 +120,26 @@ describe('teach skills (#1074, #1077, #1078, #1079)', () => {
     expect(s).toContain('`school-exercises`');
     expect(s).not.toMatch(/\b(Teaching|Unterricht)\//);
     expect(ref).toContain('<Unit> - Worksheet <n> - Solution.md');
+  });
+
+  it('teach-exam writes test, marking scheme and grade scale apart, with variants', () => {
+    const s = read('teach-exam');
+    expect(s).toContain('`Test.md`');
+    expect(s).toContain('../teach-summary/references/teach-vault.md');
+    expect(s).toContain('Get-VaultRoles.ps1');
+    expect(s).toContain('`assessments`');
+    expect(s).toMatch(/three notes/);
+    expect(s).toMatch(/no solution/);
+    expect(s).toMatch(/add up to the total/);
+    expect(s).toMatch(/time estimate/);
+    expect(s).toMatch(/Recompute every solution/);
+    expect(s).toContain('version B');
+    expect(s).toMatch(/own marking scheme/);
+    expect(s).toContain('`status: draft`');
+    expect(s).toMatch(/remote must be private/);
+    expect(s).toContain('`school-exam`');
+    expect(s).not.toMatch(/\b(Teaching|Unterricht)\//);
+    expect(ref).toContain('- Test - Grade scale.md');
   });
 
   it('ship the assets for English and German with the same roles', () => {
