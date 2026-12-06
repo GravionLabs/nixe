@@ -118,6 +118,17 @@ describe("vault skills (#924)", () => {
     expect(fs.existsSync(path.join(dir, "vault-pdf/scripts"))).toBe(false);
   });
 
+  it("vault-pdf prints a teacher vault in two sets by the teach-vault names (#1081)", () => {
+    const s = read("vault-pdf");
+    expect(s).toContain("teach/teach-summary/references/teach-vault.md");
+    expect(s).toContain("For pupils");
+    expect(s).toContain("For the teacher");
+    expect(s).toContain("Erwartungshorizont");
+    expect(s).toContain("\"for pupils\" and \"for the teacher\"");
+    expect(s).toContain("'* - Summary.md'");
+    expect(s.split("\n").length).toBeLessThanOrEqual(100);
+  });
+
   it("vault-recipe uses the role recipes and points to vault-setup when missing", () => {
     const s = read("vault-recipe");
     expect(s).toContain("`recipes`");
