@@ -29,6 +29,11 @@ const skill = (over: Partial<SkillInfo> = {}): SkillInfo => ({
 });
 
 const terminal = { supported: true, openSkill: vi.fn() };
+const tabsStub = {
+  openPinned: vi.fn(),
+  closeTab: vi.fn(),
+  panes: () => [{ id: "p1", tabs: [{ id: "t1" }] }],
+};
 let list: SkillInfo[];
 let examplesText = "";
 const file = signal<string | null>(FILE);
@@ -52,10 +57,10 @@ beforeEach(() => {
   TestBed.configureTestingModule({
     providers: [
       { provide: WorkspaceService, useValue: { vaultRoot: signal("/v") } },
-      { provide: TabsService, useValue: { openPinned: vi.fn() } },
+      { provide: TabsService, useValue: tabsStub },
       { provide: SettingsService, useValue: { skillAgent: signal("claude") } },
       { provide: TerminalService, useValue: terminal },
-      { provide: CURRENT_TAB, useValue: { skill: file } },
+      { provide: CURRENT_TAB, useValue: { id: "t1", skill: file } },
     ],
   });
 });
@@ -126,6 +131,8 @@ describe("SkillDetailComponent", () => {
     await settle(fixture);
     expect(el.querySelector(".gone")).not.toBeNull();
     expect(el.querySelector(".call")).toBeNull();
+    (el.querySelector(".gone-close") as HTMLButtonElement).click();
+    expect(tabsStub.closeTab).toHaveBeenCalledWith("p1", "t1");
   });
 
   it("shows an error with a retry, not the gone message, when the list cannot be read", async () => {

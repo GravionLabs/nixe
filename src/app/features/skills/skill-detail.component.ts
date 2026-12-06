@@ -10,7 +10,7 @@ import {
   type ExamplesState,
 } from "../../core/skills/skill-examples";
 import { SkillsService } from "../../core/skills/skills.service";
-import { CURRENT_TAB } from "../../core/tabs/tabs.service";
+import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
 
 /** The tab of one skill: its call, origin, description, actions and examples (#1159). */
@@ -25,6 +25,7 @@ export class SkillDetailComponent {
   protected readonly terminal = inject(TerminalService);
   private readonly markdown = inject(MarkdownService);
   private readonly tab = inject(CURRENT_TAB);
+  private readonly tabs = inject(TabsService);
 
   /** The skill the tab shows; null when it is gone (or the list is not read yet). */
   protected readonly skill = computed(() => {
@@ -49,6 +50,12 @@ export class SkillDetailComponent {
         void this.load(skill.file);
       });
     });
+  }
+
+  /** Closes the tab of a skill that is gone. */
+  protected close(): void {
+    const pane = this.tabs.panes().find((p) => p.tabs.some((t) => t.id === this.tab.id));
+    if (pane) this.tabs.closeTab(pane.id, this.tab.id);
   }
 
   private async load(file: string): Promise<void> {

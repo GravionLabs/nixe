@@ -154,4 +154,16 @@
   <hx-message class="gone" severity="warn" i18n="A skill of a tab no longer exists@@skills.detail.gone"
     >This skill no longer exists.</hx-message
   >
+  <button
+    hx-button
+    type="button"
+    variant="filled"
+    severity="secondary"
+    class="gone-close"
+    (click)="close()"
+  >
+    <ng-container i18n="Button that closes the tab of a removed skill@@skills.detail.close"
+      >Close tab</ng-container
+    >
+  </button>
 }

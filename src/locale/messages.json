@@ -1179,6 +1179,7 @@
     "skills.failed": "The skills could not be listed.",
     "skills.loading": "Loading skills",
     "skills.detail.gone": "This skill no longer exists.",
+    "skills.detail.close": "Close tab",
     "skills.example.copy.aria": "Copy {$line}",
     "skills.example.run.aria": "Run {$line}",
     "skills.run.agent": "Agent",

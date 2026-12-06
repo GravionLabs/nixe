@@ -1311,6 +1311,7 @@
     "skills.detail.open": "SKILL.md öffnen",
     "skills.detail.examples": "Beispiele",
     "skills.detail.gone": "Diesen Skill gibt es nicht mehr.",
+    "skills.detail.close": "Tab schließen",
     "skills.detail.aria": "/{$name} in einem Tab zeigen",
     "skills.open": "Öffnen",
     "skills.copy": "Aufruf kopieren",
