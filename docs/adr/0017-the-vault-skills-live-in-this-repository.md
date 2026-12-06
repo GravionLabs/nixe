@@ -1,6 +1,6 @@
 # ADR 0017: The vault skills live in this repository
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-06)
 - Date: 2026-12-06
 - Issues: #1067 (Feature #1066)
 - Supersedes: the decision "skills are distributed with `npx skills` from `GravionLabs/skills`" of
