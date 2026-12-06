@@ -70,6 +70,11 @@ export class PluginMarkdown {
   /** Changes with every registration and every undo. */
   readonly version = this.versionSignal.asReadonly();
 
+  /** Whether a processor is registered: the preview then gives each render its own element. */
+  active(): boolean {
+    return this.entries.length > 0;
+  }
+
   /** Registers a post-processor of `plugin`; the result undoes it and removes what it rendered. */
   addPostProcessor(plugin: string, run: MarkdownPostProcessor, order = 0): () => void {
     return this.add({ plugin, language: null, order, run: run as Entry["run"] });
@@ -85,7 +90,11 @@ export class PluginMarkdown {
     return this.add({ plugin, language, order, run: run as Entry["run"] });
   }
 
-  /** Runs the code block processors, then the post-processors, on the rendered `root`. */
+  /**
+   * Runs the code block processors, then the post-processors, on the rendered `root`. Post-processors
+   * get `root` itself and may change it (classes, listeners, late output), so it belongs to this one
+   * render: the caller drops it with the render.
+   */
   async process(root: HTMLElement, source: MarkdownSource): Promise<void> {
     this.clear(root);
     const token = ++this.renders;

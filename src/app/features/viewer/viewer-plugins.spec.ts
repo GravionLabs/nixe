@@ -38,17 +38,21 @@ Input({ isSignal: true } as Input)(ViewerComponent.prototype, "html");
 ViewChild("content", { isSignal: true } as ViewChild)(ViewerComponent.prototype, "content");
 
 /** A viewer whose render waits in `expandEmbeds` until `release`. */
-function setup() {
+function setup(
+  processor?: (el: HTMLElement) => unknown,
+  { html = "<p>text</p>", folded = [] as number[] } = {},
+) {
   let release: () => void = () => {};
   const gate = new Promise<void>((resolve) => (release = resolve));
   const expandEmbeds = vi.fn(() => gate);
+  const path = signal("/vault/Note.md");
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
       {
         provide: DocumentService,
         useValue: {
-          path: signal("/vault/Note.md"),
+          path,
           content: signal("text\n"),
           wikiRoot: signal(null),
           pendingAnchor: signal(null),
@@ -67,7 +71,7 @@ function setup() {
       },
       { provide: SettingsService, useValue: { math: signal(false), zoom: signal(100) } },
       { provide: OutlineService, useValue: { topLine: signal(null) } },
-      { provide: FoldStateService, useValue: { peek: () => [], set: () => undefined } },
+      { provide: FoldStateService, useValue: { peek: () => folded, set: () => undefined } },
       { provide: HighlightsNoteService, useValue: {} },
       { provide: LinkPreviewService, useValue: {} },
       { provide: ShellService, useValue: {} },
@@ -88,12 +92,19 @@ function setup() {
   const run = vi.fn((_el: HTMLElement, ctx: { addChild(c: typeof child): void }) =>
     ctx.addChild(child),
   );
-  TestBed.inject(PluginMarkdown).addPostProcessor("p", run);
+  const plugins = TestBed.inject(PluginMarkdown);
+  const undo = plugins.addPostProcessor("p", processor ?? run);
   const fixture = TestBed.createComponent(ViewerComponent);
-  fixture.componentRef.setInput("html", "<p>text</p>");
+  fixture.componentRef.setInput("html", html);
   fixture.detectChanges();
+  const article = (fixture.nativeElement as HTMLElement).querySelector("article")!;
+  const openOther = () => {
+    path.set("/vault/Other.md");
+    fixture.componentRef.setInput("html", "<p>other</p>");
+    fixture.detectChanges();
+  };
   const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
-  return { fixture, child, run, expandEmbeds, release, settle };
+  return { fixture, article, child, run, expandEmbeds, release, settle, undo, openOther };
 }
 
 describe("the plugin processors of the viewer", () => {
@@ -119,5 +130,53 @@ describe("the plugin processors of the viewer", () => {
     await settle();
     expect(run).not.toHaveBeenCalled();
     expect(child.load).not.toHaveBeenCalled();
+  });
+
+  it.each(["disable", "another note"] as const)(
+    "leave no class, listener or late output behind after %s",
+    async (how) => {
+      let finish: () => void = () => {};
+      const gate = new Promise<void>((resolve) => (finish = resolve));
+      const click = vi.fn();
+      let first = true;
+      const { fixture, article, release, settle, undo, openOther } = setup(async (el) => {
+        if (!first) return;
+        first = false;
+        el.classList.add("from-plugin");
+        el.addEventListener("click", click);
+        await gate;
+        el.append("late output");
+      });
+      release();
+      await settle();
+      expect(article.querySelector(".from-plugin")).not.toBeNull();
+      if (how === "disable") {
+        undo();
+        fixture.detectChanges();
+      } else openOther();
+      finish();
+      await settle();
+      article.querySelector("p")!.click();
+      article.click();
+      expect(click).not.toHaveBeenCalled();
+      expect(article.classList.contains("from-plugin")).toBe(false);
+      expect(article.querySelector(".from-plugin")).toBeNull();
+      expect(article.textContent).not.toContain("late output");
+    },
+  );
+
+  it("keep the blocks of the note foldable and drop their element with the last one", async () => {
+    const { fixture, article, release, settle, undo } = setup(undefined, {
+      html: `<h1 data-line="0">T</h1><p data-line="2">text</p>`,
+      folded: [1],
+    });
+    release();
+    await settle();
+    expect(article.querySelector(".note-render > p.fold-hidden")).not.toBeNull();
+    undo();
+    fixture.detectChanges();
+    await settle();
+    expect(article.querySelector(".note-render")).toBeNull();
+    expect(article.querySelector(":scope > p.fold-hidden")).not.toBeNull();
   });
 });
