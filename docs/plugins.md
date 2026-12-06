@@ -70,6 +70,7 @@ The plugin list shows it; the plugin can still be switched.
 | `Setting.setName`, `setDesc`, `addText`, `addToggle`, `addDropdown`, `addSlider`, `addButton` | a row of the page: a text field, a switch, a select, a number field (`setLimits`) and a button (`setCta`, `setWarning`); `onChange` and `onClick` run as in Obsidian. The tab builds no DOM: `containerEl` only collects the settings, and its other members are stubs |
 | `Plugin.registerView` with an `ItemView` (`app`, `leaf`, `containerEl`, `contentEl`, `getViewType`, `getDisplayText`, `onOpen`, `onClose`) | a view of the sidebar, see [Views](#views). A type that is already registered is an error |
 | `app.workspace.getRightLeaf`, `getLeftLeaf`, `getLeavesOfType`, `detachLeavesOfType`, `revealLeaf`; `WorkspaceLeaf.view`, `setViewState`, `detach` | a leaf holds one view of the sidebar, whichever side the plugin asks for |
+| `app.workspace.getActiveFile`, `openLinkText(linktext, sourcePath, newLeaf?)`, `getLeaf(newLeaf?)` with `openFile`, `getLeavesOfType("markdown")`, `on`, `offref` | the notes of the tabs (`plugin-workspace.ts`). `getActiveFile` is the `TFile` of the note of the active tab; null for a view, a note outside the vault or no note. `openLinkText` resolves the link like `getFirstLinkpathDest` (a unique name, else the folder of `sourcePath`), scrolls to a `#heading` and opens nothing for a link that leads nowhere. `getLeaf()` is the active tab, `getLeaf(true)` (or `"tab"`, `"split"`, `"window"`) a new tab; `leaf.view.file` is the note it shows. The events `file-open` (the `TFile`, or null) and `active-leaf-change` (the leaf) fire when the active note or tab changes, not at start; the tabs are watched only while a plugin listens. Not mapped: splits, pinned leaves, layout persistence |
 | `Notice(text, duration?)` with `setMessage`, `hide` | a toast of 5 s, `duration` ms, or until the user closes it with `0`; closed when the plugin is disabled |
 | `app.vault`: `getMarkdownFiles`, `getAbstractFileByPath`, `read`, `cachedRead`, `modify`, `create`, `delete`, `rename`, `on`, `offref`; `TAbstractFile`, `TFile`, `TFolder` | see [Vault and metadata](#vault-and-metadata) |
 | `app.metadataCache`: `getFileCache`, `getFirstLinkpathDest`, `on`, `offref` | see [Vault and metadata](#vault-and-metadata) |
@@ -131,7 +132,7 @@ index reports (`IndexService.onChanges`) and starts over when another vault open
 nothing: what its numbering needs beyond the metadata cache is not all mapped. Not mapped (the first group found at run time, all of it checked by
 reading `main.js`):
 
-- To load and show the commands: `Modal`, `app.workspace.getActiveFile`
+- To load and show the commands: `Modal`
 - To number headings: `parseFrontMatterEntry`; `String.prototype.contains`, which Obsidian adds
 - To save its settings in a note: `app.fileManager.processFrontMatter`
 - For its settings and dialog: `Setting.setTooltip` (reported, ignored); the DOM helpers `createEl`,

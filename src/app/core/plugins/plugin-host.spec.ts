@@ -67,10 +67,13 @@ describe("PluginHost", () => {
           SearchService,
           ShellService,
           SwitcherService,
-          TabsService,
           TemplateService,
           VaultOpsService,
         ].map((provide) => ({ provide, useValue: {} })),
+        {
+          provide: TabsService,
+          useValue: { activeTab: () => ({ doc: { path }, view: () => null }) },
+        },
         { provide: WorkspaceService, useValue: { vaultRoot: () => null, vaultFiles: () => null } },
       ],
     });
@@ -126,10 +129,7 @@ describe("PluginHost", () => {
     it("lists the API it touched that is not mapped", () => {
       path.set("/v/Note.md");
       for (const { id } of registry.all()) registry.execute(id);
-      expect(host.unmapped("number-headings-obsidian")).toEqual([
-        "app.workspace.getActiveFile",
-        "obsidian.Modal",
-      ]);
+      expect(host.unmapped("number-headings-obsidian")).toEqual(["obsidian.Modal"]);
     });
   });
 

@@ -3,6 +3,8 @@ import type { HxSettingItem } from "@gravionlabs/helix-desktop";
 import type { ObsidianEditor } from "./editor-facade";
 import { type PluginSettingTabLike, createSettingsApi } from "./plugin-settings";
 import type { PluginLeaf, PluginView, PluginViewCreator } from "./plugin-views";
+import type { PluginEventRef } from "./plugin-events";
+import type { ObsidianWorkspaceNotes } from "./plugin-workspace";
 import { TAbstractFile, TFile, TFolder } from "./vault-files";
 
 /** A toast the plugin can change or close. */
@@ -51,6 +53,8 @@ export interface ObsidianBridge {
   /** What `app.vault` and `app.metadataCache` map. */
   readonly vault: object;
   readonly metadataCache: object;
+  /** The notes part of `app.workspace`. */
+  readonly workspace: ObsidianWorkspaceNotes;
   /** The editor of the open note; null when none is active. */
   editor(): ObsidianEditor | null;
   /** The saved data of the plugin (`data.json`); null when there is none. */
@@ -234,7 +238,15 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
     // Both sides are the sidebar: the right panel belongs to the open note.
     getLeftLeaf: (): PluginLeaf => bridge.createLeaf(),
     getRightLeaf: (): PluginLeaf => bridge.createLeaf(),
-    getLeavesOfType: (type: string): PluginLeaf[] => bridge.leavesOfType(type),
+    getActiveFile: () => bridge.workspace.getActiveFile(),
+    openLinkText: (linktext: string, sourcePath: string, newLeaf?: unknown) =>
+      bridge.workspace.openLinkText(linktext, sourcePath, newLeaf),
+    getLeaf: (newLeaf?: unknown) => bridge.workspace.getLeaf(newLeaf),
+    on: (name: string, callback: (...args: never[]) => unknown, ctx?: unknown) =>
+      bridge.workspace.on(name, callback, ctx),
+    offref: (ref: PluginEventRef) => bridge.workspace.offref(ref),
+    getLeavesOfType: (type: string): unknown[] =>
+      bridge.workspace.getLeavesOfType(type) ?? bridge.leavesOfType(type),
     detachLeavesOfType: (type: string): void => bridge.detachLeavesOfType(type),
     revealLeaf: async (leaf: PluginLeaf): Promise<void> => bridge.revealLeaf(leaf),
   };

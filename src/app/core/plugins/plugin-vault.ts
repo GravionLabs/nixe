@@ -169,6 +169,20 @@ export class PluginVault {
     return entry instanceof TFile ? entry : null;
   }
 
+  /** The absolute path of a file of the vault; null when none is open or the path is none of it. */
+  absolutePath(file: TFile): string | null {
+    try {
+      return this.absolute(file?.path);
+    } catch {
+      return null;
+    }
+  }
+
+  /** The file a link of the note `sourcePath` leads to, as the editor resolves it. */
+  resolveLink(linkpath: string, sourcePath: string): TFile | null {
+    return this.linkDest(linkpath, sourcePath);
+  }
+
   // --- vault ---
 
   private markdownFiles(): TFile[] {

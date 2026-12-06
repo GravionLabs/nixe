@@ -23,6 +23,7 @@ import { PluginFailures } from "./plugin-failures";
 import { PluginRegistrations } from "./plugin-registrations";
 import { type PluginSettingTabLike, domSink } from "./plugin-settings";
 import { PluginVault } from "./plugin-vault";
+import { PluginWorkspace } from "./plugin-workspace";
 import { PluginViewRegistry } from "./plugin-views";
 
 /** The group of the settings that holds one page for every enabled plugin with a settings tab. */
@@ -53,6 +54,7 @@ export class PluginHost {
   private readonly settings = inject(HxSettingsRegistry);
   private readonly messages = inject(HxMessageService);
   private readonly views = inject(PluginViewRegistry);
+  private readonly notes = inject(PluginWorkspace);
   private readonly shell = inject(ShellService);
   /** The last write of the data of a plugin: the next one waits for it, so they land in order. */
   private readonly saving = new Map<string, Promise<unknown>>();
@@ -102,6 +104,7 @@ export class PluginHost {
         return path !== null && isMarkdownPath(path) ? (this.vault.fileAt(path) ?? { path }) : null;
       },
       ...this.vault.api((undo) => registrations.add(undo)),
+      workspace: this.notes.api((undo) => registrations.add(undo)),
       unmapped: (name) => touched.add(name),
       loadData: () => this.loadData(id),
       saveData: (data) => this.saveData(id, data),
