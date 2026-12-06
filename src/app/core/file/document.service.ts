@@ -174,6 +174,14 @@ export class DocumentService {
     this.tabsHook?.wrote(this, path, text);
   }
 
+  /** Set by the vault operations: called after the editor wrote the file at `path`. */
+  savedHook: ((path: string) => void) | null = null;
+
+  /** The editor wrote the file at `path`. */
+  saved(path: string): void {
+    this.savedHook?.(path);
+  }
+
   /** The back/forward list, for restoring the tab after a restart. */
   historyState(): { history: HistoryEntry[]; index: number } {
     return this.snapshot();

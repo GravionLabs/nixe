@@ -2,6 +2,7 @@ import { Injectable, inject, signal } from "@angular/core";
 
 import { backend } from "../file/backend";
 import { toSlashes } from "../markdown/paths";
+import { DocumentService } from "../file/document.service";
 import { AutoSaver, ExternalChangeTracker, toCrlf } from "./editor-core";
 import { EditorService } from "./editor.service";
 import { commandErrorMessage } from "../i18n/command-error";
@@ -28,6 +29,7 @@ interface Session {
 export class BaseSourceService {
   /** The tab marks unsaved edits through it, as for a note. */
   private readonly editor = inject(EditorService);
+  private readonly doc = inject(DocumentService);
 
   /** The tab shows the YAML instead of the view. */
   readonly editing = signal(false);
@@ -251,6 +253,7 @@ export class BaseSourceService {
     }
     session.tracker.written(out);
     session.disk = out;
+    this.doc.saved(session.path);
     if (this.session !== session) return;
     this.failure.set(null);
     this.saved.update((n) => n + 1);

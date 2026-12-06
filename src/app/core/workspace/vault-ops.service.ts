@@ -11,6 +11,7 @@ import type {
 } from "../file/backend";
 import { backend } from "../file/backend";
 import { EditorService } from "../editor/editor.service";
+import { commandErrorMessage } from "../i18n/command-error";
 import { DocumentService } from "../file/document.service";
 import { BookmarksService } from "../bookmarks/bookmarks.service";
 import { basename, dirname, joinPath } from "../markdown/paths";
@@ -23,7 +24,7 @@ import {
   uniqueName,
 } from "./file-ops";
 import { TabsService } from "../tabs/tabs.service";
-import { FolderRolesService } from "./folder-roles.service";
+import { FolderRolesService, roleMoves } from "./folder-roles.service";
 import { VaultUndoService } from "./vault-undo.service";
 import { WorkspaceService } from "./workspace.service";
 
@@ -40,6 +41,60 @@ export class VaultOpsService {
   private readonly undo = inject(VaultUndoService);
   private readonly roles = inject(FolderRolesService);
   private readonly tabs = inject(TabsService);
+
+  constructor() {
+    this.doc.savedHook = (path) => void this.configSaved(path).catch(() => undefined);
+  }
+
+  /**
+   * Changes the folder of `role` to the vault-relative `to` by renaming the folder, with its
+   * roles and links (#1092). `from` is the folder to rename when the config names `to` already.
+   * `exists`: `to` exists, nothing changed; the role can be mapped to it with `FolderRolesService.set`.
+   */
+  async renameRoleFolder(role: string, to: string, from?: string): Promise<"renamed" | "exists"> {
+    const vault = this.workspace.vaultRoot();
+    const old = from ?? this.roles.roles().find((r) => r.role === role)?.path;
+    if (!vault || old === undefined)
+      throw new Error($localize`:@@workspace.error.noVault:No vault is open.`);
+    const [abs, target] = [joinPath(vault, old), joinPath(vault, to)];
+    await this.tabs.flushBases(abs);
+    try {
+      await backend.renameRoleFolder(role, to, from, this.undo.author());
+    } catch (err) {
+      if (commandErrorMessage(err).includes("target-exists")) return "exists";
+      throw err;
+    }
+    await this.follow(abs, target);
+    await this.changed();
+    return "renamed";
+  }
+
+  /**
+   * After the editor saved `.nixe/config.json`: a role whose folder changed to one that does not
+   * exist while the old one does gets the question to rename the folder (the JSON editor does not).
+   */
+  private async configSaved(path: string): Promise<void> {
+    const vault = this.workspace.vaultRoot();
+    if (!vault || path !== `${vault}/.nixe/config.json`) return;
+    const before = this.roles.roles();
+    await this.roles.reload();
+    for (const { role, from, to } of roleMoves(before, this.roles.roles())) {
+      // Checked one by one: the rename of a parent folder may have moved the next one already.
+      const [oldHere, newHere] = await Promise.all([
+        backend.pathExists(joinPath(vault, from)),
+        backend.pathExists(joinPath(vault, to)),
+      ]);
+      if (!oldHere || newHere) continue;
+      const yes = await ask(
+        $localize`:@@workspace.roleRename.message:Rename the folder ${from}:from: to ${to}:to:?`,
+        {
+          title: $localize`:@@workspace.roleRename.title:Rename folder`,
+          okLabel: $localize`:@@workspace.relink.okRename:Rename`,
+        },
+      );
+      if (yes) await this.renameRoleFolder(role, to, from);
+    }
+  }
 
   /** The folder a new note goes to: `.obsidian/app.json`, else the vault root. */
   async newNoteFolder(): Promise<string> {

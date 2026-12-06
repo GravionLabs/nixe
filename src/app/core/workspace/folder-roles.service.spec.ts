@@ -10,7 +10,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import type { VaultLayout } from "../file/backend";
 import { backend } from "../file/backend";
-import { FolderRolesService } from "./folder-roles.service";
+import { FolderRolesService, roleMoves } from "./folder-roles.service";
 import { WorkspaceService } from "./workspace.service";
 
 const layout = (folders: VaultLayout["folders"]): VaultLayout => ({
@@ -141,5 +141,17 @@ describe("FolderRolesService", () => {
     expect(roles.deleteWarning("/v/Work")).toContain("exams (Work/Ex)");
     expect(roles.deleteWarning("/v/Work/Ex")).toContain("stays in .nixe/config.json");
     expect(roles.deleteWarning("/v/Wor")).toBeNull();
+  });
+});
+
+describe("roleMoves", () => {
+  it("lists the roles that have another path, not new or removed ones", () => {
+    const f = (role: string, path: string) => ({ role, path, description: null, missing: false });
+    expect(
+      roleMoves(
+        [f("areas", "Areas"), f("inbox", "In"), f("gone", "G")],
+        [f("areas", "Bereiche"), f("inbox", "In"), f("new", "N")],
+      ),
+    ).toEqual([{ role: "areas", from: "Areas", to: "Bereiche" }]);
   });
 });

@@ -36,6 +36,7 @@ describe("VaultOpsService", () => {
   };
   const roles = {
     reload: vi.fn(),
+    roles: vi.fn(() => [] as { role: string; path: string }[]),
     deleteWarning: vi.fn((p: string) => (p === "/v/In" ? "a role stays" : null)),
   };
   const tabs = { flushBases: vi.fn(), renameBases: vi.fn() };
@@ -496,6 +497,59 @@ describe("VaultOpsService", () => {
     it("does nothing for an entry already in the folder", async () => {
       await expect(ops.move(["/v/d/a.md"], "/v/d")).resolves.toEqual([]);
       expect(backend.renamePath).not.toHaveBeenCalled();
+    });
+  });
+  describe("the folder of a role (#1092)", () => {
+    const config = "/v/.nixe/config.json";
+    let current: { role: string; path: string }[];
+
+    beforeEach(() => {
+      current = [{ role: "areas", path: "Areas" }];
+      roles.roles.mockImplementation(() => current);
+      roles.reload.mockImplementation(async () => {
+        current = [{ role: "areas", path: "Bereiche" }];
+      });
+      vi.spyOn(backend, "renameRoleFolder").mockResolvedValue({} as never);
+      vi.spyOn(backend, "pathExists").mockImplementation(async (p) => p === "/v/Areas");
+    });
+
+    it("asks after a save of the config that moved a role to a missing folder, and renames on yes", async () => {
+      doc.savedHook?.(config);
+      await vi.waitFor(() => expect(backend.renameRoleFolder).toHaveBeenCalled());
+      expect(vi.mocked(ask).mock.calls[0][0]).toContain("Areas");
+      expect(backend.renameRoleFolder).toHaveBeenCalledWith(
+        "areas",
+        "Bereiche",
+        "Areas",
+        undo.author(),
+      );
+    });
+
+    it("leaves the mapping on no", async () => {
+      vi.mocked(ask).mockResolvedValue(false);
+      doc.savedHook?.(config);
+      await vi.waitFor(() => expect(ask).toHaveBeenCalled());
+      expect(backend.renameRoleFolder).not.toHaveBeenCalled();
+    });
+
+    it("does not ask when the new folder exists or the old one is gone", async () => {
+      vi.spyOn(backend, "pathExists").mockResolvedValue(true);
+      doc.savedHook?.(config);
+      await vi.waitFor(() => expect(roles.reload).toHaveBeenCalled());
+      await Promise.resolve();
+      expect(ask).not.toHaveBeenCalled();
+    });
+
+    it("ignores the save of another file", () => {
+      roles.reload.mockClear();
+      doc.savedHook?.("/v/a.md");
+      expect(roles.reload).not.toHaveBeenCalled();
+    });
+
+    it("reports a target that exists and changes nothing", async () => {
+      vi.spyOn(backend, "renameRoleFolder").mockRejectedValue("target-exists: Bereiche");
+      await expect(ops.renameRoleFolder("areas", "Bereiche")).resolves.toBe("exists");
+      expect(workspace.reloadTree).not.toHaveBeenCalled();
     });
   });
 });

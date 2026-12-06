@@ -336,6 +336,13 @@ export const vaultBackend = {
   /** Sets the folder role `role` on the vault-relative folder `path`; returns the new layout. */
   setFolderRole: (path: string, role: string, description: string | null, replace = false) =>
     invoke<VaultLayout>("set_folder_role", { path, role, description, replace }),
+  /**
+   * Renames the folder of `role` to the vault-relative `path` (roles below it and links follow);
+   * `from` is the folder to rename when the config names `path` already. Rejects with
+   * `target-exists: <path>` when `path` exists. Returns the new layout.
+   */
+  renameRoleFolder: (role: string, path: string, from?: string, author?: GitAuthor) =>
+    invoke<VaultLayout>("rename_role_folder", { role, path, from: from ?? null, ...author }),
   /** Removes the role of the vault-relative folder `path`; returns the new layout. */
   removeFolderRole: (path: string) => invoke<VaultLayout>("remove_folder_role", { path }),
   /** Writes `inbox.convert` of `.nixe/config.json` (#949); returns the new layout. */

@@ -99,6 +99,59 @@ pub fn rename(
     )
 }
 
+/// The error of [`rename_role_folder`] when the target folder exists already; the app then offers
+/// to map the role to it without a rename.
+pub const TARGET_EXISTS: &str = "target-exists";
+
+/// Changes the folder of the role `role` to `to` (vault-relative) by renaming the folder, with
+/// the existing [`rename`]: the roles below it and the links follow, and in a Git vault it is one
+/// operation. `from` is the folder to rename; without it the folder the role points to now (the
+/// JSON editor has changed the role already, so it passes the old one). Refused, with nothing
+/// changed, when `to` exists already (error `target-exists: <to>`) or `from` is missing.
+pub fn rename_role_folder(
+    root: &Path,
+    role: &str,
+    to: &str,
+    from: Option<&str>,
+    fallback: Option<&Identity>,
+    referrers: impl Fn(&[String]) -> Option<Vec<String>>,
+) -> Result<Vec<relink::Change>, String> {
+    let clean = |p: &str| p.trim().trim_matches('/').to_owned();
+    let to = clean(to);
+    let safe = |p: &str| {
+        !p.is_empty()
+            && !p.starts_with(".nixe")
+            && p.split('/').all(|c| !c.is_empty() && c != "." && c != "..")
+            && !p.contains('\\')
+            && !p.contains(':')
+    };
+    if !safe(&to) {
+        return Err(format!("`{to}` is not a folder of the vault"));
+    }
+    let from = match from {
+        Some(f) => clean(f),
+        None => config::Config::load(root)
+            .role_folder(role)
+            .ok_or_else(|| format!("the role `{role}` has no folder"))?,
+    };
+    if !safe(&from) || !root.join(&from).is_dir() {
+        return Err(format!("the folder `{from}` does not exist"));
+    }
+    if from == to {
+        return Ok(Vec::new());
+    }
+    if root.join(&to).exists() && !from.eq_ignore_ascii_case(&to) {
+        return Err(format!("{TARGET_EXISTS}: {to}"));
+    }
+    rename(
+        root,
+        &root.join(&from),
+        &root.join(&to),
+        fallback,
+        referrers,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -263,6 +316,79 @@ mod tests {
         assert_eq!(h[0].operation.as_deref(), Some("rename"));
         assert_eq!(h[0].message, "rename: a.md -> b.md");
         assert_eq!(h[1].operation, None);
+    }
+
+    fn role_vault(name: &str) -> TestDir {
+        use crate::vault::config;
+        let root = repo(name);
+        fs::create_dir_all(root.join("Areas/Clip")).unwrap();
+        fs::write(root.join("Areas/a.md"), "one").unwrap();
+        fs::write(root.join("Areas/Clip/c.md"), "clip").unwrap();
+        fs::write(root.join("n.md"), "see [[Areas/a]]").unwrap();
+        fs::create_dir_all(root.join(".nixe")).unwrap();
+        fs::write(
+            root.join(config::SOURCE),
+            r#"{"folders": {"resources": "Areas", "clippings": "Areas/Clip"}}"#,
+        )
+        .unwrap();
+        root
+    }
+
+    #[test]
+    fn renaming_the_folder_of_a_role_moves_the_roles_below_it_and_the_links() {
+        use crate::vault::config;
+        let root = role_vault("role-rename");
+        let none = |_: &[String]| Some(vec!["n.md".to_owned()]);
+        rename_role_folder(&root, "resources", "Bereiche", None, None, none).unwrap();
+        assert!(root.join("Bereiche/a.md").exists() && !root.join("Areas").exists());
+        let cfg = config::Config::load(&root);
+        assert_eq!(cfg.role_folder("resources").as_deref(), Some("Bereiche"));
+        assert_eq!(
+            cfg.role_folder("clippings").as_deref(),
+            Some("Bereiche/Clip")
+        );
+        let note = fs::read_to_string(root.join("n.md")).unwrap();
+        assert!(!note.contains("Areas") && note.contains("[["), "{note}");
+    }
+
+    #[test]
+    fn the_folder_to_rename_can_be_given_after_the_role_changed() {
+        use crate::vault::config;
+        let root = role_vault("role-from");
+        fs::write(
+            root.join(config::SOURCE),
+            r#"{"folders": {"resources": "Bereiche", "clippings": "Areas/Clip"}}"#,
+        )
+        .unwrap();
+        rename_role_folder(&root, "resources", "Bereiche", Some("Areas"), None, |_| {
+            None
+        })
+        .unwrap();
+        assert!(root.join("Bereiche/a.md").exists());
+        let cfg = config::Config::load(&root);
+        assert_eq!(cfg.role_folder("resources").as_deref(), Some("Bereiche"));
+        assert_eq!(
+            cfg.role_folder("clippings").as_deref(),
+            Some("Bereiche/Clip")
+        );
+    }
+
+    #[test]
+    fn a_rename_onto_an_existing_folder_is_refused_and_changes_nothing() {
+        use crate::vault::config;
+        let root = role_vault("role-exists");
+        fs::create_dir_all(root.join("Bereiche")).unwrap();
+        let before = fs::read_to_string(root.join(config::SOURCE)).unwrap();
+        let err =
+            rename_role_folder(&root, "resources", "Bereiche", None, None, |_| None).unwrap_err();
+        assert!(err.starts_with(TARGET_EXISTS), "{err}");
+        assert!(root.join("Areas/a.md").exists());
+        assert_eq!(
+            fs::read_to_string(root.join(config::SOURCE)).unwrap(),
+            before
+        );
+        assert!(rename_role_folder(&root, "resources", "../x", None, None, |_| None).is_err());
+        assert!(rename_role_folder(&root, "nope", "X", None, None, |_| None).is_err());
     }
 
     #[test]

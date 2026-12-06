@@ -494,6 +494,8 @@
     "workspace.relink.titleRenameNote": "Notiz umbenennen",
     "workspace.relink.okMove": "Verschieben",
     "workspace.relink.okRename": "Umbenennen",
+    "workspace.roleRename.message": "Den Ordner {$from} in {$to} umbenennen?",
+    "workspace.roleRename.title": "Ordner umbenennen",
     "workspace.skills.offer": "Die Skills sind aktualisiert. Die Kernregeln von CLAUDE.md aktualisiert „/vault-setup update“. Jetzt mit Claude in einem neuen Terminal-Tab starten?",
     "workspace.skills.title": "Vault-Skills aktualisieren",
     "workspace.skills.ok": "Claude starten",
