@@ -1,9 +1,16 @@
 import { Injectable, inject } from "@angular/core";
 
 import { CommandRegistry } from "../commands/command-registry";
+import { EditorService } from "../editor/editor.service";
 import { DocumentService } from "../file/document.service";
 import { isMarkdownPath } from "../markdown/paths";
-import { type ObsidianCommand, type PluginManifest, createObsidianApi } from "./obsidian-api";
+import { EditorFacade, type ObsidianEditor } from "./editor-facade";
+import {
+  type MarkdownViewLike,
+  type ObsidianCommand,
+  type PluginManifest,
+  createObsidianApi,
+} from "./obsidian-api";
 import { PLUGIN_MANIFEST } from "./plugin-discovery";
 
 /**
@@ -14,6 +21,8 @@ import { PLUGIN_MANIFEST } from "./plugin-discovery";
 export class PluginHost {
   private readonly registry = inject(CommandRegistry);
   private readonly doc = inject(DocumentService);
+  private readonly editorService = inject(EditorService);
+  private readonly facade = new EditorFacade(() => this.editorService.handle?.view?.() ?? null);
 
   private readonly loaded = new Set<string>();
   private readonly touched = new Map<string, Set<string>>();
@@ -31,14 +40,18 @@ export class PluginHost {
     this.touched.set(id, touched);
     const removers: (() => void)[] = [];
 
+    // Set below: a command reads the view when it runs, after the api exists.
+    let activeView: () => MarkdownViewLike | null = () => null;
     const api = createObsidianApi({
-      addCommand: (command) => removers.push(this.addCommand(parsed, command, touched)),
+      addCommand: (command) => removers.push(this.addCommand(parsed, command, () => activeView())),
+      editor: () => (this.facade.active() ? this.facade : null),
       activeNote: () => {
         const path = this.doc.path();
         return path !== null && isMarkdownPath(path) ? path : null;
       },
       unmapped: (name) => touched.add(name),
     });
+    activeView = () => api.activeView();
     try {
       const main = evaluate(mainJs, api.module);
       if (typeof main !== "function" || !(main.prototype instanceof api.Plugin))
@@ -61,19 +74,49 @@ export class PluginHost {
   private addCommand(
     plugin: PluginManifest,
     command: ObsidianCommand,
-    touched: Set<string>,
+    activeView: () => MarkdownViewLike | null,
   ): () => void {
-    const { callback, checkCallback } = command;
-    if (!callback && !checkCallback) {
-      touched.add("Plugin.addCommand (editorCallback, editorCheckCallback)");
+    const { callback, checkCallback, editorCallback, editorCheckCallback } = command;
+    const facade = this.facade;
+    // An editor command needs the open note and an editor that shows it.
+    const editorOpen = () => activeView() !== null && facade.active();
+    const withEditor = <T>(
+      use: (editor: ObsidianEditor, view: MarkdownViewLike) => T,
+    ): T | undefined => {
+      const view = activeView();
+      return view ? facade.run((editor) => use(editor, view))?.value : undefined;
+    };
+
+    // A plugin without an editor argument edits through MarkdownView.editor: batch it as well.
+    const batched = <T>(command: () => T): T => {
+      const result = facade.run(command);
+      return result ? result.value : command();
+    };
+
+    let when: (() => boolean) | undefined;
+    let run: () => unknown;
+    if (editorCheckCallback) {
+      when = () =>
+        editorOpen() &&
+        canRun((checking) => withEditor((e, v) => editorCheckCallback(checking, e, v)));
+      run = () => withEditor((e, v) => editorCheckCallback(false, e, v));
+    } else if (editorCallback) {
+      when = editorOpen;
+      run = () => withEditor((e, v) => editorCallback(e, v));
+    } else if (checkCallback) {
+      when = () => canRun((checking) => batched(() => checkCallback(checking)));
+      run = () => batched(() => checkCallback(false));
+    } else if (callback) {
+      run = () => batched(() => callback());
+    } else {
       return () => {};
     }
     return this.registry.register({
       id: `${plugin.id}:${command.id}`,
       title: `${plugin.name}: ${command.name}`,
       group: "Other",
-      when: checkCallback && (() => canRun(checkCallback)),
-      run: () => (checkCallback ? checkCallback(false) : callback?.()),
+      when,
+      run,
     });
   }
 }

@@ -1,3 +1,5 @@
+import type { ObsidianEditor } from "./editor-facade";
+
 /** The part of Obsidian's `manifest.json` the host uses. */
 export interface PluginManifest {
   id: string;
@@ -12,6 +14,20 @@ export interface ObsidianCommand {
   callback?: () => unknown;
   /** With `true`: can the command run now? With `false`: run it. */
   checkCallback?: (checking: boolean) => boolean | void;
+  /** Runs with the editor of the open note; the command is hidden without one. */
+  editorCallback?: (editor: ObsidianEditor, view: MarkdownViewLike) => unknown;
+  /** Like `checkCallback`, with the editor of the open note; hidden without one. */
+  editorCheckCallback?: (
+    checking: boolean,
+    editor: ObsidianEditor,
+    view: MarkdownViewLike,
+  ) => boolean | void;
+}
+
+/** The view a plugin gets: the open note and its editor. */
+export interface MarkdownViewLike {
+  file: { path: string };
+  editor: ObsidianEditor | undefined;
 }
 
 /** What the module asks of Nixe. */
@@ -19,6 +35,8 @@ export interface ObsidianBridge {
   addCommand(command: ObsidianCommand): void;
   /** The path of the open note; null when no note is open. */
   activeNote(): string | null;
+  /** The editor of the open note; null when none is active. */
+  editor(): ObsidianEditor | null;
   /** A plugin touched `api` (`app.fileManager.processFrontMatter`), which Nixe does not map. */
   unmapped(api: string): void;
 }
@@ -33,6 +51,8 @@ export interface ObsidianApi {
   app: object;
   /** The class the main export of every plugin extends. */
   Plugin: new (app: object, manifest: PluginManifest) => PluginInstance;
+  /** The view of the open note; null when no Markdown note is open. */
+  activeView(): MarkdownViewLike | null;
 }
 
 /**
@@ -44,10 +64,9 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
   class MarkdownView {
     constructor(readonly file: { path: string }) {}
 
-    /** Not mapped: plugins take a view without an editor as "nothing to edit". */
-    get editor(): undefined {
-      bridge.unmapped("MarkdownView.editor");
-      return undefined;
+    /** The editor of the open note; `undefined` once no editor shows it. */
+    get editor(): ObsidianEditor | undefined {
+      return bridge.editor() ?? undefined;
     }
   }
 
@@ -88,11 +107,14 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
     }
   }
 
+  const activeView = (): MarkdownView | null => {
+    const path = bridge.activeNote();
+    return path === null ? null : new MarkdownView({ path });
+  };
+
   const workspace = {
     getActiveViewOfType(type: unknown): MarkdownView | null {
-      if (type !== MarkdownView) return null;
-      const path = bridge.activeNote();
-      return path === null ? null : new MarkdownView({ path });
+      return type === MarkdownView ? activeView() : null;
     },
   };
 
@@ -102,7 +124,12 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
     "app",
     report,
   );
-  return { module: withStubs({ Plugin, MarkdownView }, "obsidian", report), app, Plugin };
+  return {
+    module: withStubs({ Plugin, MarkdownView }, "obsidian", report),
+    app,
+    Plugin,
+    activeView,
+  };
 }
 
 /** `target`, whose missing members report their path and are stubs themselves. */

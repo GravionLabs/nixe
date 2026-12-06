@@ -154,6 +154,7 @@ export class EditorComponent implements OnDestroy {
       fold: (action) => this.fold(action),
       selection: () => this.selection(),
       headingLine: () => this.headingLine(),
+      view: () => (this.holdsNote() ? (this.view ?? null) : null),
     };
     this.doc.editorHook = (path, text) => this.onWatched(path, text);
     this.doc.remoteHook = (text, saved) => this.onRemote(text, saved);
