@@ -19,7 +19,7 @@ export interface MarkdownPostProcessorContext {
   sourcePath: string;
   /** Ties `child` to the output: it loads now and unloads when the note renders anew or the plugin is disabled. */
   addChild(child: MarkdownChild): void;
-  /** Null for an element that is no block of the note. */
+  /** Null for an element that is no block of the note, also for one inside an embedded note. */
   getSectionInfo(el: HTMLElement): MarkdownSectionInfo | null;
 }
 
@@ -97,8 +97,9 @@ export class PluginMarkdown {
     const outputs: Output[] = [];
     this.outputs.set(root, outputs);
 
-    const context = (output: Output): MarkdownPostProcessorContext => ({
-      sourcePath: source.sourcePath,
+    const context = (output: Output, target: HTMLElement): MarkdownPostProcessorContext => ({
+      // A block of an embedded note belongs to that note.
+      sourcePath: embedOf(root, target)?.dataset["sourcePath"] ?? source.sourcePath,
       addChild: (child) => {
         if (output.released) {
           // The output is gone (disabled, rendered anew): the child never lives.
@@ -106,11 +107,8 @@ export class PluginMarkdown {
           return;
         }
         output.children.push(child);
-        try {
-          void Promise.resolve(child.load()).catch(() => undefined);
-        } catch {
-          // A child that fails to load shows nothing; the processor keeps running.
-        }
+        // A child that fails to load shows its error; the processor keeps running.
+        void this.guard(output, target, () => child.load());
       },
       getSectionInfo: (el) => sectionInfo(root, el, source.text),
     });
@@ -138,7 +136,7 @@ export class PluginMarkdown {
       };
       outputs.push(output);
       await this.guard(output, el, () =>
-        (entry.run as MarkdownCodeBlockProcessor)(code.textContent ?? "", el, context(output)),
+        (entry.run as MarkdownCodeBlockProcessor)(code.textContent ?? "", el, context(output, el)),
       );
     }
 
@@ -150,7 +148,7 @@ export class PluginMarkdown {
       outputs.push(output);
       // One failing processor shows its error at the end of the note; the rest still run.
       await this.guard(output, root, () =>
-        (entry.run as MarkdownPostProcessor)(root, context(output)),
+        (entry.run as MarkdownPostProcessor)(root, context(output, root)),
       );
     }
   }
@@ -223,14 +221,30 @@ function languageOf(code: HTMLElement): string | null {
   return cls ? cls.slice("language-".length) : null;
 }
 
-/** The lines of the top-level block that holds `el`, from the `data-line` of the blocks of `root`. */
+/** The body of the embedded note below `root` that holds `el`. */
+function embedOf(root: HTMLElement, el: HTMLElement): HTMLElement | null {
+  const body = el.closest<HTMLElement>(".embed-body");
+  return body && body !== root && root.contains(body) ? body : null;
+}
+
+/**
+ * The lines of the top-level block that holds `el`, from the `data-line` of the blocks of `root`.
+ * The `data-line` of an embedded note counts the lines of that note, so it is left out.
+ */
 function sectionInfo(root: HTMLElement, el: HTMLElement, text: string): MarkdownSectionInfo | null {
-  const lines = text.split("\n");
-  const blocks = Array.from(root.querySelectorAll<HTMLElement>("[data-line]"));
-  const own = el.closest<HTMLElement>("[data-line]");
-  if (!own || !root.contains(own)) return null;
+  if (embedOf(root, el)) return null;
+  // Only the outermost: a task item inside a list has a line too. Not just the children of `root`:
+  // the line of a code block is on its `<code>`.
+  const blocks = Array.from(root.querySelectorAll<HTMLElement>("[data-line]")).filter((b) => {
+    const outer = b.parentElement?.closest("[data-line]");
+    return !embedOf(root, b) && !(outer && outer !== root && root.contains(outer));
+  });
+  const pre = el.closest("pre");
+  const own = blocks.find((b) => b.contains(el) || (pre !== null && b.parentElement === pre));
+  if (!own) return null;
   const lineStart = Number(own.dataset["line"]);
   if (!Number.isFinite(lineStart)) return null;
+  const lines = text.split("\n");
   const next = blocks
     .map((b) => Number(b.dataset["line"]))
     .filter((n) => Number.isFinite(n) && n > lineStart)

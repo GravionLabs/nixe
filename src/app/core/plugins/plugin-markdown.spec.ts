@@ -3,6 +3,7 @@ import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { expandEmbeds } from "../markdown/embed-expander";
 import { createMarkdownRenderer } from "../markdown/markdown-renderer";
 import { PluginMarkdown } from "./plugin-markdown";
 import { createObsidianApi } from "./obsidian-api";
@@ -55,6 +56,75 @@ describe("PluginMarkdown", () => {
     });
     await markdown.process(render(), source);
     expect(info).toEqual({ text: TEXT, lineStart: 2, lineEnd: 4 });
+  });
+
+  describe("in a note with an embed", () => {
+    /** Runs a `chart` processor on note A, which embeds B; gives what it saw by block source. */
+    async function charts(a: string, b: string) {
+      const md = createMarkdownRenderer({ math: false });
+      const root = document.createElement("div");
+      root.innerHTML = md.render(a);
+      const deps = {
+        vaultRoot: "/v",
+        vaultFiles: ["A.md", "B.md"],
+        read: () => Promise.resolve(b),
+        render: (text: string) => md.render(text),
+      };
+      await expandEmbeds(root, deps, ["A.md"]);
+      const seen: Record<string, unknown> = {};
+      markdown.addCodeBlockProcessor("p", "chart", (src, el, ctx) => {
+        seen[src.trim()] = { path: ctx.sourcePath, info: ctx.getSectionInfo(el) };
+      });
+      await markdown.process(root, { sourcePath: "/v/A.md", text: a });
+      return seen;
+    }
+
+    it("takes the lines of a block from the open note only", async () => {
+      const a = "```chart\na\nb\nc\nd\n```\n\n![[B]]\n";
+      expect(await charts(a, "x\n\ny\n")).toEqual({
+        "a\nb\nc\nd": { path: "/v/A.md", info: { text: a, lineStart: 0, lineEnd: 5 } },
+      });
+    });
+
+    it("gives a block of the embedded note that note's path and no section", async () => {
+      const a = "![[B]]\n\none\n\ntwo\n\n```chart\nhost\n```\n\n```js\nx\n```\n";
+      expect(await charts(a, "x\n\ny\n\n```chart\nembedded\n```\n")).toEqual({
+        embedded: { path: "/v/B.md", info: null },
+        host: { path: "/v/A.md", info: { text: a, lineStart: 6, lineEnd: 8 } },
+      });
+    });
+  });
+
+  it("gives the whole list as the section of a task item", async () => {
+    const text = "- [ ] a\n- [ ] b\n\nafter\n";
+    const root = document.createElement("div");
+    root.innerHTML = createMarkdownRenderer({ math: false }).render(text);
+    let info: unknown;
+    markdown.addPostProcessor("p", (el, ctx) => {
+      info = ctx.getSectionInfo(el.querySelectorAll("li")[0]!);
+    });
+    await markdown.process(root, { sourcePath: "N.md", text });
+    expect(info).toEqual({ text, lineStart: 0, lineEnd: 1 });
+  });
+
+  it.each([
+    [
+      "throws",
+      () => {
+        throw new Error("no chart");
+      },
+    ],
+    ["rejects", () => Promise.reject(new Error("no chart"))],
+  ])("shows the error of a child whose load %s", async (_how, load) => {
+    markdown.addCodeBlockProcessor("p", "chart", (_s, _el, ctx) =>
+      ctx.addChild({ load, unload: () => undefined }),
+    );
+    const root = render();
+    await markdown.process(root, source);
+    await Promise.resolve();
+    expect(root.querySelector(".plugin-block-chart .plugin-error")?.textContent).toBe(
+      "Plugin p: no chart",
+    );
   });
 
   it("loads a child and unloads it on the next render", async () => {
