@@ -9,6 +9,7 @@ const NETWORK = "needs a network, a remote and the GitHub CLI; the browser build
 
 export const EXCLUDED: Readonly<Record<string, string>> = {
   rename_path: REWRITE,
+  rename_role_folder: REWRITE,
   trash_path: REWRITE,
   link_target: REWRITE,
   move_link_archive: REWRITE,
