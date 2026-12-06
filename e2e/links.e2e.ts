@@ -233,7 +233,7 @@ test("a collection of the demo: new, color from the keyboard menu and a drag tar
 
   await collection("Travel").focus();
   await page.keyboard.press("Shift+F10");
-  const menu = page.getByRole("menu", { name: "Collection actions" });
+  const menu = page.getByRole("menu", { name: "Actions" });
   await expect(menu.getByRole("menuitem", { name: "Rename" })).toBeFocused();
   // Down to "Color", Right into its submenu.
   await page.keyboard.press("ArrowDown");
