@@ -18,6 +18,7 @@ import { ConfigEditorComponent } from "../config-editor/config-editor.component"
 import { LogComponent } from "../log/log.component";
 import { HealthComponent } from "../health/health.component";
 import { LinksComponent } from "../links/links.component";
+import { SkillDetailComponent } from "../skills/skill-detail.component";
 import { StartComponent } from "../start/start.component";
 import { SettingsComponent } from "../settings/settings.component";
 import { ViewerComponent } from "../viewer/viewer.component";
@@ -30,6 +31,7 @@ import { ViewerComponent } from "../viewer/viewer.component";
   selector: "app-pane",
   imports: [
     BaseComponent,
+    SkillDetailComponent,
     CompareComponent,
     LogComponent,
     ConfigEditorComponent,

@@ -50,6 +50,10 @@ A skill may carry an `EXAMPLES.md` next to its `SKILL.md` ([skills/vault.md](ski
 
 A block with the call of another skill (`/other x`), or a line without `/`, stays plain text with no buttons. A change under the skill folders (`SkillsService.revision`) reads the examples of every open row again.
 
+## The skill tab (#1159)
+
+Clicking the call (`/name`) of a row opens the skill in its own tab (`TabsService.openSkill(file)`, `file` the vault-relative path of the `SKILL.md`, like the view `base`; opening it again focuses the tab in any pane). The view `skill` is not in `TAB_VIEWS`, so a restart does not restore it. The tab (`features/skills/skill-detail.component.ts`) shows the call, the argument hint, the origin and the error of the skill, the actions *Run…* (only where the terminal exists), *Copy call* and *Open SKILL.md*, the full description and, when the skill has an `EXAMPLES.md`, its examples directly with *Copy* and *Run* per call. The title is `/<name>`, the tooltip the file. A change under the skill folders updates the tab; a skill that is gone shows a message. Opening a note in the tab turns it into a note tab. The reading and rendering of the examples (`readExamplesState`) is shared with the sidebar rows (`core/skills/skill-examples.ts`).
+
 ## Running a skill (#1123)
 
 *Run…* of a row, or the palette command *Run skill…* (group *Vault*; it lists the skills of the vault as `/name` and the chosen one opens the same dialog), opens the run dialog (`features/skills/skill-run-dialog.component.ts`, hosted by `app.component` while `SkillsService.runRequest` holds a skill):

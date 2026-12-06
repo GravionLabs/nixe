@@ -3,21 +3,18 @@ import { HxButton, HxInput, HxList, HxMessage, HxSkeleton } from "@gravionlabs/h
 
 import { commandErrorMessage } from "../../core/i18n/command-error";
 import { MarkdownService } from "../../core/markdown/markdown.service";
-import { parseExamples, type ExampleCall, type ExampleSegment } from "../../core/skills/skill-examples";
+import {
+  errorOf,
+  partsOf,
+  readExamplesState,
+  type ExamplesState,
+} from "../../core/skills/skill-examples";
 import type { SkillInfo } from "../../core/file/backend";
 import { filterSkills } from "../../core/skills/skills-core";
 import { SkillsService } from "../../core/skills/skills.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
+import { TabsService } from "../../core/tabs/tabs.service";
 import { VaultSkillsService } from "../../core/workspace/vault-skills.service";
-
-/** An example segment with its rendered HTML (sanitized by the `MarkdownService`). */
-export interface ExamplePart {
-  html: string;
-  calls: ExampleCall[];
-}
-
-/** The examples of a row: the parts, or why they are not there. */
-type ExamplesState = { parts: ExamplePart[] } | { error: string } | null;
 
 /** Sidebar: the skills of the vault with what each does and how it is called. */
 @Component({
@@ -30,6 +27,7 @@ export class SkillsListComponent {
   protected readonly skills = inject(SkillsService);
   protected readonly vaultSkills = inject(VaultSkillsService);
   protected readonly terminal = inject(TerminalService);
+  protected readonly tabs = inject(TabsService);
   protected readonly filter = signal("");
   protected readonly rows = computed(() => filterSkills(this.skills.skills(), this.filter()));
 
@@ -61,23 +59,18 @@ export class SkillsListComponent {
   }
 
   private async load(skill: SkillInfo): Promise<void> {
-    let state: ExamplesState;
-    try {
-      const text = (await this.skills.readExamples(skill)) ?? "";
-      const base = this.skills.vaultRoot();
-      state = {
-        parts: parseExamples(text, skill.name).map((segment: ExampleSegment) => ({
-          html: this.markdown.render(segment.text, {
-            filePath: base === null || skill.examples === null ? null : `${base}/${skill.examples}`,
-            wikiRoot: null,
-            math: false,
-          }),
-          calls: segment.kind === "calls" ? segment.calls : [],
-        })),
-      };
-    } catch (err) {
-      state = { error: commandErrorMessage(err) };
-    }
+    const base = this.skills.vaultRoot();
+    const state = await readExamplesState(
+      skill.name,
+      () => this.skills.readExamples(skill),
+      (text) =>
+        this.markdown.render(text, {
+          filePath: base === null || skill.examples === null ? null : `${base}/${skill.examples}`,
+          wikiRoot: null,
+          math: false,
+        }),
+      commandErrorMessage,
+    );
     if (this.expanded().has(skill.file)) this.examples.update((all) => ({ ...all, [skill.file]: state }));
   }
 
@@ -85,13 +78,8 @@ export class SkillsListComponent {
     return this.examples()[skill.file] ?? null;
   }
 
-  protected errorOf(state: ExamplesState): string | null {
-    return state !== null && "error" in state ? state.error : null;
-  }
-
-  protected partsOf(state: ExamplesState): ExamplePart[] {
-    return state !== null && "parts" in state ? state.parts : [];
-  }
+  protected readonly errorOf = errorOf;
+  protected readonly partsOf = partsOf;
 
   protected exampleLabel(name: string): string {
     return $localize`:@@skills.examples.aria:Examples of ${name}:name:`;
@@ -103,6 +91,10 @@ export class SkillsListComponent {
 
   protected runExampleLabel(line: string): string {
     return $localize`:@@skills.example.run.aria:Run ${line}:line:`;
+  }
+
+  protected detailLabel(name: string): string {
+    return $localize`:@@skills.detail.aria:Show /${name}:name: in a tab`;
   }
 
   protected openLabel(name: string): string {

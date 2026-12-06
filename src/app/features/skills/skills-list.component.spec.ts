@@ -48,6 +48,7 @@ const SKILLS: SkillInfo[] = [
 ];
 
 const openPinned = vi.fn(async (_path: string) => undefined);
+const openSkill = vi.fn();
 const update = vi.fn();
 const skillAgent = signal("claude");
 const lockAvailable = signal(false);
@@ -81,7 +82,7 @@ beforeEach(() => {
   TestBed.configureTestingModule({
     providers: [
       { provide: WorkspaceService, useValue: { vaultRoot: signal("/v") } },
-      { provide: TabsService, useValue: { openPinned } },
+      { provide: TabsService, useValue: { openPinned, openSkill } },
       { provide: SettingsService, useValue: { skillAgent } },
       { provide: VaultSkillsService, useValue: { available: lockAvailable, update } },
       { provide: TerminalService, useValue: terminal },
@@ -115,6 +116,12 @@ describe("SkillsListComponent", () => {
     expect(row("vault-clip").querySelector(".origin")?.textContent).toContain("GravionLabs/nixe");
     expect(row("weekly").querySelector(".hint")).toBeNull();
     expect(row("weekly").querySelector(".origin")?.textContent).toContain("Local");
+  });
+
+  it("opens the tab of a skill from its call (#1159)", async () => {
+    const { row } = await list();
+    row("weekly").querySelector<HTMLButtonElement>("button.call")!.click();
+    expect(openSkill).toHaveBeenCalledWith(".claude/skills/weekly/SKILL.md");
   });
 
   it("shows the error of a skill", async () => {

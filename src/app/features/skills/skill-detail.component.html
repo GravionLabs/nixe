@@ -1,0 +1,169 @@
+@if (skill(); as s) {
+  <header>
+    <div class="name">
+      <h1 class="call">/{{ s.name }}</h1>
+      @if (s.argumentHint) {
+        <span class="hint">{{ s.argumentHint }}</span>
+      }
+    </div>
+    <div class="origin">
+      @if (s.source) {
+        {{ s.source }}
+      } @else {
+        <ng-container i18n="Origin of a skill that is not installed from a source@@skills.local"
+          >Local</ng-container
+        >
+      }
+    </div>
+    @if (s.error) {
+      <hx-message class="reason" severity="error">{{ s.error }}</hx-message>
+    }
+    <div class="actions">
+      @if (terminal.supported) {
+        <button hx-button type="button" class="run" size="small" (click)="skills.ask(s)">
+          <ng-container i18n="Button that opens the run dialog of a skill@@skills.run"
+            >Run…</ng-container
+          >
+        </button>
+      }
+      <button
+        hx-button
+        type="button"
+        class="copy"
+        severity="secondary"
+        size="small"
+        (click)="skills.copyCall(s.name)"
+      >
+        <ng-container i18n="Button that copies the call of a skill@@skills.copy"
+          >Copy call</ng-container
+        >
+      </button>
+      <button
+        hx-button
+        type="button"
+        class="open"
+        severity="secondary"
+        size="small"
+        (click)="skills.open(s.file)"
+      >
+        <ng-container i18n="Button that opens SKILL.md in the skill tab@@skills.detail.open"
+          >Open SKILL.md</ng-container
+        >
+      </button>
+    </div>
+  </header>
+  @if (s.description) {
+    <p class="description">{{ s.description }}</p>
+  }
+  @if (s.examples) {
+    <section class="examples" [attr.aria-labelledby]="examplesTitleId">
+      <h2 [id]="examplesTitleId" i18n="Title of the examples of a skill@@skills.detail.examples">
+        Examples
+      </h2>
+      @let state = examples();
+      @if (errorOf(state); as reason) {
+        <hx-message class="reason" severity="error">{{ reason }}</hx-message>
+        <div class="actions">
+          <button
+            hx-button
+            type="button"
+            class="examples-retry"
+            severity="secondary"
+            size="small"
+            (click)="retryExamples(s.file)"
+          >
+            <ng-container i18n="Button that reads the skills again@@skills.retry">Retry</ng-container>
+          </button>
+        </div>
+      } @else if (state === null) {
+        <hx-skeleton />
+      } @else {
+        @for (part of partsOf(state); track $index) {
+          <div class="md" [innerHTML]="part.html"></div>
+          @for (call of part.calls; track $index) {
+            <div class="example-call">
+              @if (part.calls.length > 1) {
+                <code>{{ call.line }}</code>
+              }
+              <button
+                hx-button
+                type="button"
+                class="example-copy"
+                severity="secondary"
+                size="small"
+                [attr.aria-label]="copyExampleLabel(call.line)"
+                (click)="skills.copyExample(s.name, call.args)"
+              >
+                <ng-container i18n="Button that copies an example call@@skills.example.copy"
+                  >Copy</ng-container
+                >
+              </button>
+              @if (terminal.supported) {
+                <button
+                  hx-button
+                  type="button"
+                  class="example-run"
+                  severity="secondary"
+                  size="small"
+                  [attr.aria-label]="runExampleLabel(call.line)"
+                  (click)="skills.ask(s, call.args)"
+                >
+                  <ng-container i18n="Button that runs an example call@@skills.example.run"
+                    >Run</ng-container
+                  >
+                </button>
+              }
+            </div>
+          }
+        }
+      }
+    </section>
+  }
+} @else if (skills.listFailed()) {
+  <div class="status">
+    <hx-message severity="error" i18n="Error of the skills sidebar@@skills.failed"
+      >The skills could not be listed.</hx-message
+    >
+    <div class="actions">
+      <button
+        hx-button
+        type="button"
+        class="retry"
+        severity="secondary"
+        size="small"
+        [loading]="skills.loading()"
+        (click)="skills.refresh()"
+      >
+        <ng-container i18n="Button that reads the skills again@@skills.retry">Retry</ng-container>
+      </button>
+    </div>
+  </div>
+} @else if (!skills.listed()) {
+  <div
+    class="status"
+    role="status"
+    aria-label="Loading skills"
+    i18n-aria-label="Label of the placeholders while the skills are read@@skills.loading"
+  >
+    <hx-skeleton width="60%" />
+    <hx-skeleton />
+  </div>
+} @else {
+  <hx-message class="gone" severity="warn" i18n="A skill of a tab no longer exists@@skills.detail.gone"
+    >This skill no longer exists.</hx-message
+  >
+  <div class="actions">
+    <button
+      hx-button
+      type="button"
+      variant="text"
+      severity="secondary"
+      class="gone-close"
+      (click)="close()"
+    >
+      <ng-container i18n="Button that closes the tab of a removed skill@@skills.detail.close"
+        >Close tab</ng-container
+      >
+    </button>
+  </div>
+}

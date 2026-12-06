@@ -75,3 +75,45 @@ export function parseExamples(markdown: string, name: string): ExampleSegment[] 
   flush();
   return segments;
 }
+
+/** An example segment with its rendered HTML (sanitized by the `MarkdownService`). */
+export interface ExamplePart {
+  html: string;
+  calls: ExampleCall[];
+}
+
+/** The examples of a skill: the parts, or why they are not there; null while not read. */
+export type ExamplesState = { parts: ExamplePart[] } | { error: string } | null;
+
+/** The error of an examples state, or null. */
+export function errorOf(state: ExamplesState): string | null {
+  return state !== null && "error" in state ? state.error : null;
+}
+
+/** The parts of an examples state; none while it is not read or failed. */
+export function partsOf(state: ExamplesState): ExamplePart[] {
+  return state !== null && "parts" in state ? state.parts : [];
+}
+
+/**
+ * Reads and renders the `EXAMPLES.md` of a skill: `read` gives its text, `render` turns a segment
+ * into HTML. A failing read gives the `error` state with `describe` of the cause.
+ */
+export async function readExamplesState(
+  name: string,
+  read: () => Promise<string | null>,
+  render: (markdown: string) => string,
+  describe: (err: unknown) => string,
+): Promise<ExamplesState> {
+  try {
+    const text = (await read()) ?? "";
+    return {
+      parts: parseExamples(text, name).map((segment) => ({
+        html: render(segment.text),
+        calls: segment.kind === "calls" ? segment.calls : [],
+      })),
+    };
+  } catch (err) {
+    return { error: describe(err) };
+  }
+}

@@ -903,6 +903,22 @@ describe("TabsService", () => {
       expect(tabs.openBase("/v/Other.base")).not.toBe(tab);
     });
 
+    it("opens a tab with the view skill and focuses it when the skill is opened again (#1159)", async () => {
+      const file = ".agents/skills/weekly/SKILL.md";
+      const tab = tabs.openSkill(file);
+
+      expect(tab.view()).toBe("skill");
+      expect(tab.skill()).toBe(file);
+      expect(tabs.activeTab()).toBe(tab);
+
+      await tabs.openInNewTab("/v/a.md");
+      expect(tabs.openSkill(file)).toBe(tab);
+      expect(tabs.activeTab()).toBe(tab);
+      expect(tabs.panes()[0].tabs.length).toBe(3);
+
+      expect(tabs.openSkill(".claude/skills/other/SKILL.md")).not.toBe(tab);
+    });
+
     it("follows a renamed base, also one in a renamed folder (#969)", () => {
       const a = tabs.openBase("/v/Library.base");
       const b = tabs.openBase("/v/d/Other.base");
