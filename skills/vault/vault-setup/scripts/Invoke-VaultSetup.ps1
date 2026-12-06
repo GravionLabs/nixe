@@ -8,12 +8,15 @@ setup <para|school|teacher> [-Language en|de]  folders, .nixe/config.json, templ
                                        school (subjects) and teacher (teaching) on a vault with the role areas put the folder below it.
 role <name> <path> [description]       set or change a folder role; -List lists, -Remove <name> removes
 update                                 move vault and school skills from GravionLabs/skills to GravionLabs/nixe,
-                                       npx skills check + update, then the core block of CLAUDE.md
+                                       and replace committed copies of the old template skills (after a question: without -Yes
+                                       it only lists them), npx skills check + update, then the core block of CLAUDE.md
 Never overwrites an existing note, never commits. Prints a summary.
 The roles attachments and inbox never share a folder: setup and role refuse it, a vault that
 already has it gets a warning.
 .PARAMETER SkipInstall
 Do not run npx skills (tests, offline).
+.PARAMETER Yes
+Answers the question of update (replace the committed copies of the old template skills) with yes. Without it nothing is removed.
 .EXAMPLE
 pwsh scripts/Invoke-VaultSetup.ps1 setup school -Language de -Vault ~/vault
 #>
@@ -27,7 +30,8 @@ param(
   [string]$Language = '',
   [switch]$List,
   [string]$Remove = '',
-  [switch]$SkipInstall
+  [switch]$SkipInstall,
+  [switch]$Yes
 )
 
 $ErrorActionPreference = 'Stop'
@@ -342,8 +346,60 @@ function Move-OldSourceSkills {
   } finally { Pop-Location }
 }
 
+# Vaults made from the old template repositories carry their skills as committed copies (.claude/skills/<name>/, no lock entry).
+# A copy is found by the name: of its SKILL.md in the fixed map of assets/legacy-copies.json and by a missing lock entry. It is replaced
+# by the skill of GravionLabs/nixe, one `npx skills add` per skill, and removed only after that skill is installed. -Yes is the answer
+# to the question; without it the copies are only listed. Directories of other names and skills of the lock are never touched.
+function Get-SkillName($dir) {
+  $f = Join-Path $dir 'SKILL.md'
+  if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { return $null }
+  $m = [regex]::Match((Read-Text $f), '(?s)\A\s*---\r?\n(.*?)\r?\n---')
+  if (-not $m.Success) { return $null }
+  $n = [regex]::Match($m.Groups[1].Value, '(?m)^name:\s*[''"]?([^''"\r\n]+?)[''"]?\s*$')
+  if ($n.Success) { $n.Groups[1].Value } else { $null }
+}
+function Read-LockNames {
+  $lockFile = Join-Path $root 'skills-lock.json'
+  $names = [System.Collections.Generic.HashSet[string]]::new()
+  if (Test-Path -LiteralPath $lockFile) {
+    $lock = try { Read-Json $lockFile } catch { Write-Warning "skills-lock.json not readable: $_"; $null }
+    if ($lock -and $lock['skills'] -is [System.Collections.IDictionary]) { foreach ($k in $lock['skills'].Keys) { [void]$names.Add([string]$k) } }
+  }
+  , $names
+}
+function Move-LegacyCopies {
+  $map = Read-Json (Join-Path $assets 'legacy-copies.json')
+  $locked = Read-LockNames
+  $found = [System.Collections.Generic.List[object]]::new()
+  foreach ($base in '.claude/skills', '.agents/skills') {
+    $d = Join-Path $root $base
+    if (-not (Test-Path -LiteralPath $d -PathType Container)) { continue }
+    foreach ($c in Get-ChildItem -LiteralPath $d -Directory) {
+      $name = Get-SkillName $c.FullName
+      if ($name -and $map.ContainsKey($name) -and -not $locked.Contains($name)) { $found.Add(@{ old = $name; new = $map[$name]; dir = $c.FullName; rel = "$base/$($c.Name)" }) }
+    }
+  }
+  if ($found.Count -eq 0) { return }
+  foreach ($f in $found) { $summary.Add("copy $($f.old) → $($f.new) ($($f.rel))") }
+  if (-not $Yes) { $summary.Add('copies not replaced: no answer. Ask the user once, then run update -Yes (nothing was installed or removed)'); return }
+  if ($SkipInstall) { $summary.Add("skipped npx skills (replace of $($found.Count) copies)"); return }
+  if (-not (Get-Command npx -ErrorAction SilentlyContinue)) { Write-Warning 'npx not found: copies not replaced'; $summary.Add('npx missing: copies not replaced'); return }
+  Push-Location $root
+  try {
+    foreach ($f in $found) {
+      & npx skills add GravionLabs/nixe --skill $f.new -y
+      $ok = $LASTEXITCODE -eq 0 -and (Read-LockNames).Contains($f.new)
+      if (-not $ok) { Write-Warning "skill $($f.new) not installed: copy $($f.old) kept"; $summary.Add("not replaced: $($f.old) (install of $($f.new) failed, copy kept)"); continue }
+      # the same name (vault-pdf): the install has replaced the copy, there is nothing to remove
+      if ($f.new -ne $f.old -and (Test-Path -LiteralPath $f.dir)) { Remove-Item -LiteralPath $f.dir -Recurse -Force }
+      $summary.Add("replaced copy $($f.old) with $($f.new)")
+    }
+  } finally { Pop-Location }
+}
+
 function Invoke-Update {
   Move-OldSourceSkills
+  Move-LegacyCopies
   Invoke-Skills @('check') 'check'
   Invoke-Skills @('update', '-y') 'update'
   $r = Set-CoreBlock

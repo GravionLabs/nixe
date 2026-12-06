@@ -1,0 +1,15 @@
+{
+  "clip": "vault-clip",
+  "decision": "vault-decision",
+  "inbox": "vault-inbox",
+  "meeting": "vault-meeting",
+  "recipe": "vault-recipe",
+  "summarize": "vault-summarize",
+  "weekly-review": "vault-weekly-review",
+  "vault-pdf": "vault-pdf",
+  "karteikarten": "school-flashcards",
+  "klausur": "school-exam",
+  "uebung": "school-exercises",
+  "zeitstrahl": "school-timeline",
+  "zusammenfassung": "school-summary"
+}
