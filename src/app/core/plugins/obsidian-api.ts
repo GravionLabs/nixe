@@ -155,9 +155,7 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
     }
   }
 
-  const settings = createSettingsApi(bridge.unmapped.bind(bridge), (t, path) =>
-    withStubs(t, path, bridge.unmapped.bind(bridge)),
-  );
+  const settings = createSettingsApi(bridge.unmapped.bind(bridge));
 
   class Notice {
     private readonly handle: NoticeHandle;
@@ -204,6 +202,7 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
         Notice,
         PluginSettingTab: settings.PluginSettingTab,
         Setting: settings.Setting,
+        TextComponent: settings.TextComponent,
       },
       "obsidian",
       report,

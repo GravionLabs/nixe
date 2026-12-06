@@ -38,11 +38,32 @@ function chained<T extends object>(target: T, path: string, report: Report): T {
 }
 
 /**
+ * An element that takes any DOM call and answers with itself (`createEl`, `addClass`, `appendChild`,
+ * a read of `inputEl`): the page of a tab is built from items, not from elements, so what a plugin
+ * puts into the DOM is dropped. `own` are members that do something.
+ */
+// oxlint-disable-next-line typescript/no-explicit-any -- a plugin calls any DOM member of it
+export function domSink(own: Record<string, unknown> = {}): any {
+  const sink: object = new Proxy(function () {}, {
+    get(_target, key): unknown {
+      if (key in own) return own[key as string];
+      // `then` stays missing so that `await` does not take it for a promise.
+      if (key === "then") return undefined;
+      if (key === "toString" || key === "valueOf" || key === Symbol.toPrimitive) return () => "";
+      if (typeof key === "symbol") return undefined;
+      return sink;
+    },
+    apply: () => sink,
+  });
+  return sink;
+}
+
+/**
  * The classes `PluginSettingTab` and `Setting` of the `obsidian` module for one plugin. A `Setting`
  * builds no DOM: its name, description and controls become items of the settings registry
  * (docs/plugins.md). The tab shows them as a section of the plugin's page.
  */
-export function createSettingsApi(report: Report, stub: <T extends object>(t: T, p: string) => T) {
+export function createSettingsApi(report: Report) {
   /** The rows each container collected; a container is the `containerEl` of a tab. */
   const rows = new WeakMap<object, Row[]>();
   /** Bumped by a change of a control, so that the page reads its value again. */
@@ -56,7 +77,7 @@ export function createSettingsApi(report: Report, stub: <T extends object>(t: T,
       readonly plugin: object,
     ) {
       const own: Row[] = [];
-      const containerEl = stub({ empty: () => (own.length = 0) }, "PluginSettingTab.containerEl");
+      const containerEl = domSink({ empty: () => (own.length = 0) });
       rows.set(containerEl, own);
       this.containerEl = containerEl;
     }
@@ -73,9 +94,31 @@ export function createSettingsApi(report: Report, stub: <T extends object>(t: T,
   class Setting {
     private readonly row: Row = { name: "", desc: "", controls: [] };
 
+    /** The elements of the row; a plugin reads them to add to them, which is dropped. */
+    readonly settingEl = domSink();
+    readonly infoEl = domSink();
+    readonly nameEl = domSink();
+    readonly descEl = domSink();
+    readonly controlEl = domSink();
+
     constructor(containerEl: object) {
       rows.get(containerEl)?.push(this.row);
       return chained(this, "Setting", report);
+    }
+
+    setClass(): this {
+      return this;
+    }
+
+    /** Runs `callback` with the setting; a callback that needs a real DOM does not stop the tab. */
+    // oxlint-disable-next-line unicorn/no-thenable -- `Setting.then` is part of the Obsidian API
+    then(callback: (setting: this) => unknown): this {
+      try {
+        callback(this);
+      } catch (err) {
+        report(`Setting.then: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      return this;
     }
 
     setName(name: string | DocumentFragment): this {
@@ -159,7 +202,10 @@ export function createSettingsApi(report: Report, stub: <T extends object>(t: T,
   class TextComponent extends ValueComponent<string> implements Control {
     private placeholder: string | undefined;
 
-    constructor() {
+    /** The input; a plugin that builds its own row reads it, which is dropped. */
+    readonly inputEl = domSink();
+
+    constructor(_containerEl?: object) {
       super("");
     }
 
@@ -326,7 +372,10 @@ export function createSettingsApi(report: Report, stub: <T extends object>(t: T,
     try {
       tab.display();
     } catch (err) {
-      return [failed(err)];
+      // What was built before the error still shows: a tab that needs a real DOM late in its
+      // display (a color picker, a sortable list) keeps its first controls.
+      if (!own?.some((row) => row.controls.length)) return [failed(err)];
+      report(`PluginSettingTab.display: ${err instanceof Error ? err.message : String(err)}`);
     }
     const items: HxSettingItem[] = [];
     own?.forEach((row, r) =>
@@ -337,7 +386,7 @@ export function createSettingsApi(report: Report, stub: <T extends object>(t: T,
     return items;
   }
 
-  return { PluginSettingTab, Setting, itemsOf };
+  return { PluginSettingTab, Setting, TextComponent, itemsOf };
 }
 
 function text(value: string | DocumentFragment): string {

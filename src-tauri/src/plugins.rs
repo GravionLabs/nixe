@@ -302,6 +302,11 @@ pub fn data_save_with(vault: &Path, id: &str, text: &str) -> Result<(), String> 
     }
     let value: serde_json::Value =
         serde_json::from_str(text).map_err(|e| format!("the data is no JSON: {e}"))?;
+    // The file is written pretty-printed, so the limit applies to that size.
+    let written = serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?;
+    if written.len() as u64 > MAX_BYTES {
+        return Err("the data of the plugin is too large".to_string());
+    }
     write_json(&plugin_dir(vault, id)?, DATA_FILE, &value)
 }
 
@@ -408,6 +413,11 @@ mod tests {
         assert!(data_save_with(&vault, "../demo", "{}").is_err());
         assert!(data_load_with(&vault, "").is_err());
         assert!(data_save_with(&vault, "demo", "{nope").is_err());
+        // Under the limit compact, over it pretty-printed.
+        let compact = format!("[{}0]", "1,".repeat(MAX_BYTES as usize / 4));
+        assert!((compact.len() as u64) < MAX_BYTES);
+        assert!(data_save_with(&vault, "demo", &compact).is_err());
+        assert_eq!(data_load_with(&vault, "demo").unwrap(), None);
         assert!(data_save_with(&vault, "ghost", "{}").is_err());
         assert!(!vault.join(".nixe/plugins/ghost").exists());
         assert_eq!(data_load_with(&vault, "demo").unwrap(), None);

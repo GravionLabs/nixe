@@ -20,7 +20,7 @@ import {
 import { PLUGIN_MANIFEST } from "./plugin-discovery";
 import { PluginFailures } from "./plugin-failures";
 import { PluginRegistrations } from "./plugin-registrations";
-import type { PluginSettingTabLike } from "./plugin-settings";
+import { type PluginSettingTabLike, domSink } from "./plugin-settings";
 
 /** The group of the settings that holds one page for every enabled plugin with a settings tab. */
 const SETTINGS_GROUP = "plugins";
@@ -197,7 +197,6 @@ export class PluginHost {
     // A plugin that is disabled shows nothing more.
     const open = () => !registrations.closed;
     if (open()) show(text);
-    registrations.add(() => handle.hide());
     const handle: NoticeHandle = {
       setMessage: (next) => {
         if (open()) show(next);
@@ -207,6 +206,7 @@ export class PluginHost {
         key = null;
       },
     };
+    registrations.add(() => handle.hide());
     return handle;
   }
 
@@ -325,12 +325,18 @@ function evaluate(mainJs: string, obsidian: object): unknown {
     throw new Error(`The module "${name}" is not available to plugins`);
   };
   // oxlint-disable-next-line typescript/no-implied-eval -- running the plugin's code is the purpose
-  const run = new Function("module", "exports", "require", mainJs) as (
-    m: typeof module,
-    exports: unknown,
-    req: typeof require,
-  ) => void;
-  run(module, module.exports, require);
+  const run = new Function(
+    "module",
+    "exports",
+    "require",
+    "createEl",
+    "createDiv",
+    "createSpan",
+    mainJs,
+  ) as (m: typeof module, exports: unknown, req: typeof require, ...elements: unknown[]) => void;
+  // The global helpers of Obsidian make elements; a settings page has none (domSink).
+  const element = () => domSink();
+  run(module, module.exports, require, element, element, element);
   const { exports } = module;
   return typeof exports === "object" && exports !== null && "default" in exports
     ? exports.default

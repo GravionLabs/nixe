@@ -21,6 +21,7 @@ import { TemplateService } from "../templates/template.service";
 import { RecentPickerService } from "../workspace/recent-picker.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
 import { WorkspaceService } from "../workspace/workspace.service";
+import { PluginFailures } from "./plugin-failures";
 import { PluginHost } from "./plugin-host";
 
 const DEMO = { id: "highlightr", name: "Highlightr", version: "1.0.0" };
@@ -249,7 +250,66 @@ describe("plugin data, settings tab and notices", () => {
     expect(item?.kind === "readonly" && item.value()).toContain("broken tab");
   });
 
+  it("shows the controls of a tab that builds DOM like Highlightr does", async () => {
+    await host.enable(
+      DEMO,
+      `const o = require("obsidian");
+      class Tab extends o.PluginSettingTab {
+        display() {
+          const { containerEl } = this;
+          containerEl.empty();
+          containerEl.createEl("h1", { text: "Highlightr" });
+          containerEl.createEl("p", { text: "Created by " }).createEl("a", { text: "x", href: "y" });
+          new o.Setting(containerEl).setName("Method").addDropdown((d) =>
+            d.addOptions({ a: "a", b: "b" }).setValue("a").onChange((v) => {
+              this.plugin.saveData({ method: v }); try { this.display(); } catch {} }));
+          const styles = new o.Setting(containerEl);
+          styles.setName("Style").addDropdown((d) => d.addOption("c", "c"));
+          const demo = createEl("p");
+          demo.setAttribute("style", "x");
+          demo.innerHTML = "<span></span>";
+          styles.infoEl.appendChild(demo);
+          const colors = new o.Setting(containerEl);
+          const name = new o.TextComponent(colors.controlEl);
+          name.setPlaceholder("Color name");
+          name.inputEl.addClass("c");
+          colors.setName("Colors").setClass("k").addButton((b) => b.setClass("picker")).then(() => {
+            document.querySelector(".picker").parentNode.removeChild(null);
+          });
+          throw new Error("Sortable: el must be an HTMLElement");
+        }
+      }
+      module.exports = class extends o.Plugin {
+        onload() { this.addSettingTab(new Tab(this.app, this)); } };`,
+    );
+    const list = items();
+    expect(list.map((i) => [i.kind, i.label])).toEqual([
+      ["select", "Method"],
+      ["select", "Style"],
+      ["action", "Colors"],
+    ]);
+    const method = list[0]!;
+    if (method.kind !== "select") throw new Error("select expected");
+    await method.set("b");
+    await vi.waitFor(() => expect(stored.has("highlightr")).toBe(true));
+    expect(JSON.parse(stored.get("highlightr")!)).toEqual({ method: "b" });
+    expect(host.unmapped("highlightr").join()).toContain("PluginSettingTab.display");
+  });
+
   describe("Notice", () => {
+    it("shows a Notice of onunload and one after the plugin is disabled", async () => {
+      await host.enable(
+        DEMO,
+        `const o = require("obsidian"); module.exports = class extends o.Plugin {
+          onload() { globalThis.__later = () => new o.Notice("late"); }
+          onunload() { new o.Notice("bye"); } };`,
+      );
+      await host.disable("highlightr");
+      expect(TestBed.inject(PluginFailures).of("highlightr")).toBeNull();
+      expect(() => (globalThis as { __later?: () => void }).__later!()).not.toThrow();
+      expect(messages.messages()).toEqual([]);
+    });
+
     const notice = (args: string, body = "") =>
       host.enable(
         DEMO,
