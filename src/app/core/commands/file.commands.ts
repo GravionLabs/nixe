@@ -11,6 +11,7 @@ import { SettingsPageService } from "../settings/settings-page.service";
 import { HxUpdateService } from "@gravionlabs/helix-desktop/tauri";
 import { WorkspacesService } from "../workspace/workspaces.service";
 import { CloneService } from "../git/clone.service";
+import { NewVaultService } from "../workspace/new-vault.service";
 import { VaultUndoService } from "../workspace/vault-undo.service";
 import { LinkActionsService } from "../../features/links/link-actions.service";
 import { NewLinkService } from "../links/new-link.service";
@@ -33,6 +34,7 @@ export function fileCommands(): Command[] {
   const updater = inject(HxUpdateService);
   const workspaces = inject(WorkspacesService);
   const cloneVault = inject(CloneService);
+  const newVault = inject(NewVaultService);
   const vaultUndo = inject(VaultUndoService);
   const linkActions = inject(LinkActionsService);
   const newLink = inject(NewLinkService);
@@ -205,6 +207,12 @@ export function fileCommands(): Command[] {
       group: "File",
       title: $localize`:@@command.openRecentVault:Open recent vault…`,
       run: () => palette.open("~"),
+    },
+    {
+      id: "new-vault",
+      group: "File",
+      title: $localize`:@@command.newVault:New vault…`,
+      run: () => void newVault.open(),
     },
     {
       id: "clone-vault",

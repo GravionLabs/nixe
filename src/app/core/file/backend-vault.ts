@@ -394,6 +394,17 @@ export const vaultBackend = {
     language: string | null,
     dryRun: boolean,
   ) => invoke<ProfileReport[]>("vault_apply_profile", { folder, profiles, language, dryRun }),
+  /**
+   * "New vault" (#1088): applies `profiles` to a folder that does not exist or is empty; a refusal
+   * removes what the run created. `dryRun` plans and writes nothing.
+   */
+  vaultCreateFromProfiles: (
+    folder: string,
+    profiles: string[],
+    language: string | null,
+    dryRun: boolean,
+  ) =>
+    invoke<ProfileReport[]>("vault_create_from_profiles", { folder, profiles, language, dryRun }),
   /** Sets the folder role `role` on the vault-relative folder `path`; returns the new layout. */
   setFolderRole: (path: string, role: string, description: string | null, replace = false) =>
     invoke<VaultLayout>("set_folder_role", { path, role, description, replace }),

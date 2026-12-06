@@ -155,6 +155,7 @@ undo_vault_operation
 vault_layout
 vault_profiles
 vault_apply_profile
+vault_create_from_profiles
 validate_vault_config
 read_vault_config
 write_vault_config

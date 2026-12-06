@@ -198,6 +198,9 @@
   <app-composer (failed)="showError($event)" />
 }
 
+@if (newVault.visible()) {
+  <app-new-vault />
+}
 @if (cloneVault.visible()) {
   <app-clone />
 }

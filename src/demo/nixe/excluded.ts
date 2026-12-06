@@ -37,6 +37,7 @@ export const EXCLUDED: Readonly<Record<string, string>> = {
   vault_profiles:
     "lists the built-in vault profiles of the Rust core; the screen for them (#758) is not in the demo yet",
   vault_apply_profile: DISK,
+  vault_create_from_profiles: DISK,
   save_attachment: DISK,
   import_attachment: DISK,
   write_export_file: DISK,

@@ -37,6 +37,11 @@ const noVaultActions = (): readonly StartAction[] => [
     icon: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
   },
   {
+    id: "new-vault",
+    label: $localize`:@@start.newVault:New vault`,
+    icon: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10v6M9 13h6",
+  },
+  {
     id: "clone-vault",
     label: $localize`:@@start.cloneVault:Clone vault`,
     icon: "M12 3v12m0 0-4-4m4 4 4-4M4 21h16",
