@@ -371,6 +371,8 @@ export function createNixeDemo(): NixeDemo {
       if (saved.created) backend.emit("vault-changed", [{ path: saved.path, kind: "create" }]);
       return { ...saved, warning: null, fetchError: null, archiving: false };
     },
+    // The demo makes no archive copies.
+    archive_link_again: () => [],
     capture_hide: () => null,
     capture_apply: () => null,
     capture_link_title: () => null,

@@ -152,6 +152,8 @@ macro_rules! command_handler {
             index::commands::check_dead_links,
             #[cfg(desktop)]
             links::render::clip_link,
+            #[cfg(desktop)]
+            links::queue::archive_link_again,
             commands::watch::watch_file,
             commands::watch::watch_roots,
             commands::vault_git::git_vault_status,

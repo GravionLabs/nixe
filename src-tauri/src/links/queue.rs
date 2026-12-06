@@ -7,6 +7,10 @@
 //! vault in the app data directory (`vault/<vault hash>/link-archive.json`) and sent to the
 //! frontend as [`EVENT`]. Work that is still `queued` when the app quits is taken up again at the
 //! next start ([`Queue::resume`]). A format that failed is `unavailable` and is not retried.
+//!
+//! **Archive again** ([`Queue::again`], #927) queues the copies of a saved note once more. An old
+//! copy is replaced by rename, only when the new one is complete; one that fails keeps the old
+//! copy and stays `done`.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::panic::{self, AssertUnwindSafe};
@@ -18,12 +22,15 @@ use serde::{Deserialize, Serialize};
 use serde_yaml_ng::{Mapping, Value as Yaml};
 
 use super::archive::{self, ARCHIVE_DIR};
+use super::cards::has_reader_text;
 use super::clip_impl::{archive_dir, write_archive_bytes, Deferred};
 use super::fetch::{self, Fetcher};
+use super::manage::suffix_of;
+use super::note;
 use super::render::{Format, Renderer};
 use super::url;
 use crate::index::vault_hash;
-use crate::vault::{frontmatter, meta::split_frontmatter};
+use crate::vault::{config::Config, frontmatter, meta::split_frontmatter};
 use crate::write;
 
 /// The event that carries a [`Changed`] to the frontend.
@@ -32,6 +39,10 @@ pub const EVENT: &str = "link-archive-changed";
 pub const STATE_FILE: &str = "link-archive.json";
 /// The reason of a note that is not where it was queued (renamed, moved or deleted).
 pub const MOVED: &str = "the note was moved or deleted before the copy was made";
+/// The format of the reader text under `## Archive`, beside those of `links.archive`.
+pub const READER: &str = "reader";
+/// The reason of a link to a PDF or an image whose address answers with a page now.
+const WAS_FILE: &str = "the link is a file, but its address answers with a page now";
 /// How often a frontmatter write is tried again when the note changed in between.
 const WRITE_ATTEMPTS: usize = 3;
 
@@ -81,7 +92,7 @@ pub type Notify = Box<dyn Fn(&Changed) + Send + Sync>;
 
 /// What the worker makes the copies with.
 pub struct Worker<'a> {
-    /// Fetches the page for the HTML copy when the job does not hold it (after a restart).
+    /// Fetches the page when the job does not hold it (archive again, after a restart).
     pub fetcher: Fetcher<'a>,
     /// Without one (tests) a screenshot or PDF is `unavailable`.
     pub renderer: Option<&'a dyn Renderer>,
@@ -95,6 +106,16 @@ struct Job {
     url: String,
     formats: Vec<String>,
     html: Option<String>,
+}
+
+/// What the address of a job answers with.
+enum Answer {
+    Page(String),
+    /// A PDF or an image, which is the page itself; `suffix` as in `<stem>.<suffix>`.
+    File {
+        bytes: Vec<u8>,
+        suffix: String,
+    },
 }
 
 /// The queue of the app: one per process, its worker takes one note at a time.
@@ -151,6 +172,38 @@ impl Queue {
             }
         });
         self.push(job);
+    }
+
+    /// Archives the link note `note` (below the canonical `root`) again: queues the formats of
+    /// `links.archive`, and the reader text when the note has none. Returns what it queued.
+    pub fn again(&self, root: &Path, note: &str) -> Result<Vec<String>, String> {
+        let plain = Path::new(note)
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)));
+        if !plain {
+            return Err(format!("not a note of the vault: {note}"));
+        }
+        let path = root.join(note);
+        write::write_root(Some(root), None, &path)?;
+        let text = std::fs::read_to_string(&path).map_err(|e| format!("{note}: {e}"))?;
+        let url = frontmatter_of(&text)
+            .and_then(|m| m.get("url").and_then(Yaml::as_str).map(url::normalize))
+            .filter(|u| url::is_url(u))
+            .ok_or_else(|| format!("{note} has no web address"))?;
+        let mut formats = Config::load(root).links_archive();
+        if !has_reader_text(&text) {
+            formats.push(READER.into());
+        }
+        if !formats.is_empty() {
+            self.enqueue(Deferred {
+                root: root.to_path_buf(),
+                note: note.to_string(),
+                url,
+                formats: formats.clone(),
+                html: None,
+            });
+        }
+        Ok(formats)
     }
 
     /// Takes up the `queued` formats of every vault that an earlier run left, the oldest note
@@ -278,15 +331,22 @@ impl Queue {
 
     fn make(&self, job: &Job, worker: &Worker) {
         // A note that is gone gets nothing: no fetch, no render, no file.
-        if let Err(why) = note_in_place(job) {
-            for format in &job.formats {
-                self.set(job, format, Err(why.clone()));
-            }
-            return;
+        // Nor does a page that does not answer: the webview would render its error page over the
+        // old copy.
+        let answer = note_in_place(job).and_then(|(_, text)| answer(job, &text, worker.fetcher));
+        let html = match answer {
+            Ok(Answer::Page(html)) => html,
+            Ok(Answer::File { bytes, suffix }) => return self.keep_file(job, &suffix, &bytes),
+            Err(why) => return self.fail(job, &why),
+        };
+        if job.formats.iter().any(|f| f == READER) {
+            let result = note::reader_markdown(&html, &job.url)
+                .and_then(|markdown| add_reader_text(job, &markdown));
+            self.set(job, READER, result);
         }
         if job.formats.iter().any(|f| f == archive::HTML) {
-            let copy = self.html_copy(job, worker.fetcher);
-            let result = copy.and_then(|bytes| store(job, "html", bytes.as_bytes()));
+            let result = archive::inline_page(&html, &job.url, worker.fetcher)
+                .and_then(|copy| store(job, "html", copy.as_bytes()));
             self.set(job, archive::HTML, result);
         }
         let rendered: Vec<Format> = job
@@ -316,22 +376,38 @@ impl Queue {
         }
     }
 
-    /// The page as one HTML file; the page of the clip, else (after a restart) fetched again.
-    fn html_copy(&self, job: &Job, fetcher: Fetcher) -> Result<String, String> {
-        let html = match &job.html {
-            Some(html) => html.clone(),
-            None => {
-                let page = fetcher(&job.url)?;
-                fetch::decode(&page.bytes, page.content_type.as_deref())
-            }
-        };
-        archive::inline_page(&html, &job.url, fetcher)
+    /// No format of the job could be made.
+    fn fail(&self, job: &Job, why: &str) {
+        for format in &job.formats {
+            self.set(job, format, Err(why.to_string()));
+        }
     }
 
-    /// Records the outcome of one format, logs a failure and tells the frontend.
+    /// The address is a PDF or an image: the file is the only copy, as in a clip, and the formats
+    /// of a page do not apply.
+    fn keep_file(&self, job: &Job, suffix: &str, bytes: &[u8]) {
+        if let Err(why) = store(job, suffix, bytes) {
+            return self.fail(job, &why);
+        }
+        self.update(&job.root, &job.note, |notes| {
+            if let Some(entry) = notes.get_mut(&job.note) {
+                entry.formats.retain(|f, _| !job.formats.contains(f));
+            }
+        });
+    }
+
+    /// Records the outcome of one format, logs a failure and tells the frontend. A format that
+    /// failed but has an old copy is still `done`.
     fn set(&self, job: &Job, format: &str, result: Result<(), String>) {
         let state = match result {
             Ok(()) => FormatState::Done,
+            Err(reason) if has_old_copy(job, format) => {
+                log::warn!(
+                    "link archive: {}: {format} kept as it was: {reason}",
+                    job.note
+                );
+                FormatState::Done
+            }
             Err(reason) => {
                 log::warn!("link archive: {}: {format} unavailable: {reason}", job.note);
                 FormatState::Unavailable { reason }
@@ -417,52 +493,197 @@ fn note_in_place(job: &Job) -> Result<(PathBuf, String), String> {
     Ok((path, text))
 }
 
-/// Writes the copy (temp file and rename), then names it in `archive` of the note. A note that
-/// is not where it was gets no file; a frontmatter write that fails takes the file back.
-fn store(job: &Job, extension: &str, bytes: &[u8]) -> Result<(), String> {
-    let (path, _) = note_in_place(job)?;
-    let stem = path
-        .file_stem()
+/// The page of the clip, else what the address answers with now. `text` is the note.
+fn answer(job: &Job, text: &str, fetcher: Fetcher) -> Result<Answer, String> {
+    if let Some(html) = &job.html {
+        return Ok(Answer::Page(html.clone()));
+    }
+    let page = fetcher(&job.url)?;
+    if let Some(extension) = fetch::file_extension(page.content_type.as_deref()) {
+        if page.bytes.len() as u64 > fetch::MAX_FILE_BYTES {
+            return Err(format!(
+                "the file is larger than {} MiB",
+                fetch::MAX_FILE_BYTES / (1024 * 1024)
+            ));
+        }
+        return Ok(Answer::File {
+            bytes: page.bytes,
+            suffix: match extension {
+                "pdf" => "pdf".into(),
+                other => format!("file.{other}"),
+            },
+        });
+    }
+    if is_file_link(text) {
+        return Err(WAS_FILE.into());
+    }
+    let html = fetch::decode(&page.bytes, page.content_type.as_deref());
+    if html.trim().is_empty() {
+        return Err("the page is empty".into());
+    }
+    Ok(Answer::Page(html))
+}
+
+/// The file names in `archive` of the note; an error when it is no list of them.
+fn archive_list(text: &str) -> Result<Vec<String>, String> {
+    match frontmatter_of(text).and_then(|m| m.get("archive").cloned()) {
+        None | Some(Yaml::Null) => Ok(Vec::new()),
+        Some(Yaml::Sequence(items)) => items
+            .iter()
+            .map(|i| i.as_str().map(str::to_string))
+            .collect::<Option<_>>()
+            .ok_or_else(|| "archive of the note is not a list of file names".into()),
+        Some(_) => Err("archive of the note is not a list".into()),
+    }
+}
+
+/// Whether the note is the clip of a PDF or an image. A PDF is told from the print of a page by
+/// the empty `## Archive` that only the clip of a file writes.
+fn is_file_link(text: &str) -> bool {
+    let empty_heading =
+        text.lines().any(|l| l.trim_end() == "## Archive") && !has_reader_text(text);
+    archive_list(text)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|entry| suffix_of(entry))
+        .any(|suffix| suffix.starts_with("file.") || (suffix == "pdf" && empty_heading))
+}
+
+/// The name (in `.archive/`) of the copy `<name>.<suffix>` that the note lists; it may carry an
+/// older name of the note.
+fn listed_copy(text: &str, stem: &str, suffix: &str) -> Option<String> {
+    let own = format!("{stem}.{suffix}");
+    let names: Vec<String> = archive_list(text)
+        .ok()?
+        .into_iter()
+        .filter_map(|entry| {
+            let name = entry.strip_prefix(ARCHIVE_DIR)?.strip_prefix('/')?;
+            let plain = !name.contains(['/', '\\']);
+            let matches = name == own || suffix_of(&entry).as_deref() == Some(suffix);
+            (plain && matches).then(|| name.to_string())
+        })
+        .collect();
+    names
+        .iter()
+        .find(|name| **name == own)
+        .or(names.first())
+        .cloned()
+}
+
+fn stem_of(path: &Path) -> Result<&str, String> {
+    path.file_stem()
         .and_then(|s| s.to_str())
-        .ok_or("the note has no name")?;
-    let name = format!("{stem}.{extension}");
+        .ok_or_else(|| "the note has no name".into())
+}
+
+/// Whether the note still has an earlier copy of `format` on this device.
+fn has_old_copy(job: &Job, format: &str) -> bool {
+    let Ok((path, text)) = note_in_place(job) else {
+        return false;
+    };
+    let suffix = match (format, Format::from_setting(format)) {
+        (READER, _) => return has_reader_text(&text),
+        (archive::HTML, _) => "html",
+        (_, Some(format)) => format.extension(),
+        _ => return false,
+    };
+    let (Ok(stem), Some(dir)) = (stem_of(&path), path.parent()) else {
+        return false;
+    };
+    listed_copy(&text, stem, suffix).is_some_and(|name| dir.join(ARCHIVE_DIR).join(name).is_file())
+}
+
+/// Stores the copy `<stem>.<suffix>` (temp file and rename). A copy the note lists is replaced in
+/// place; else the file takes a free name, so that it never replaces the copy of another note, and
+/// is named in `archive`. A note that is not where it was gets no file; a frontmatter write that
+/// fails takes the new file back.
+fn store(job: &Job, suffix: &str, bytes: &[u8]) -> Result<(), String> {
+    if bytes.is_empty() {
+        return Err("the copy is empty".into());
+    }
+    let (path, text) = note_in_place(job)?;
+    let stem = stem_of(&path)?;
     let dir = archive_dir(&job.root, &path)?;
+    let listed = listed_copy(&text, stem, suffix);
+    if let Some(name) = &listed {
+        // Listed under an older name of the note, which another note has now: it may be theirs.
+        let other = name
+            .strip_suffix(&format!(".{suffix}"))
+            .filter(|s| *s != stem)
+            .is_some_and(|s| path.with_file_name(format!("{s}.md")).exists());
+        if !other {
+            return write_archive_bytes(&dir.join(name), bytes);
+        }
+    }
+    let name = std::iter::once(format!("{stem}.{suffix}"))
+        .chain((2..).map(|n| format!("{stem} {n}.{suffix}")))
+        .find(|name| !dir.join(name).exists())
+        .ok_or("no free name for the copy")?;
     let file = dir.join(&name);
     write_archive_bytes(&file, bytes)?;
     let entry = format!("{ARCHIVE_DIR}/{name}");
-    add_to_archive(job, &path, &entry).inspect_err(|_| {
+    let replaces = listed.map(|name| format!("{ARCHIVE_DIR}/{name}"));
+    add_to_archive(job, &entry, replaces.as_deref()).inspect_err(|_| {
         let _ = std::fs::remove_file(&file);
     })
 }
 
-/// Adds `entry` to `archive` of the note; every other byte of the note stays. A note that
-/// changed between the read and the write (an edit in the app) is read again.
-fn add_to_archive(job: &Job, path: &Path, entry: &str) -> Result<(), String> {
-    let write_root = write::write_root(Some(&job.root), None, path)?;
+/// Adds `entry` to `archive` of the note, in place of `replaces`.
+fn add_to_archive(job: &Job, entry: &str, replaces: Option<&str>) -> Result<(), String> {
+    edit_note(job, |text| {
+        let mut files = archive_list(text)?;
+        if files.iter().any(|f| f == entry) {
+            return Ok(None);
+        }
+        files.retain(|f| Some(f.as_str()) != replaces);
+        files.push(entry.to_string());
+        frontmatter::set_property(text, "archive", &serde_json::json!(files)).map(Some)
+    })
+}
+
+/// Writes the reader text under `## Archive` unless the note has got one meanwhile.
+fn add_reader_text(job: &Job, markdown: &str) -> Result<(), String> {
+    edit_note(job, |text| Ok(note::with_reader_text(text, markdown)))
+}
+
+/// Writes what `edit` makes of the note; `None` leaves it. A note that changed between the read
+/// and the write (an edit in the app) is read again.
+fn edit_note(
+    job: &Job,
+    edit: impl Fn(&str) -> Result<Option<String>, String>,
+) -> Result<(), String> {
     let mut last = String::new();
     for _ in 0..WRITE_ATTEMPTS {
-        let (_, text) = note_in_place(job)?;
-        let mut files: Vec<String> =
-            match frontmatter_of(&text).and_then(|m| m.get("archive").cloned()) {
-                None | Some(Yaml::Null) => Vec::new(),
-                Some(Yaml::Sequence(items)) => items
-                    .iter()
-                    .map(|i| i.as_str().map(str::to_string))
-                    .collect::<Option<_>>()
-                    .ok_or("archive of the note is not a list of file names")?,
-                Some(_) => return Err("archive of the note is not a list".into()),
-            };
-        if files.iter().any(|f| f == entry) {
+        let (path, text) = note_in_place(job)?;
+        let Some(next) = edit(&text)? else {
             return Ok(());
-        }
-        files.push(entry.to_string());
-        let next = frontmatter::set_property(&text, "archive", &serde_json::json!(files))?;
-        match write::replace_text_file(&write_root, path, &text, &next) {
+        };
+        let write_root = write::write_root(Some(&job.root), None, &path)?;
+        match write::replace_text_file(&write_root, &path, &text, &next) {
             Ok(()) => return Ok(()),
             Err(e) => last = e,
         }
     }
     Err(last)
+}
+
+/// Archives the link note `note` of the open vault again; returns the formats that were queued
+/// (`reader` for the reader text), none when there is nothing to make.
+#[tauri::command]
+pub async fn archive_link_again(
+    app: tauri::AppHandle,
+    note: String,
+) -> Result<Vec<String>, crate::command_error::CommandError> {
+    use tauri::Manager;
+    let root = crate::commands::files::vault_root_of(&app.state::<crate::AppState>())?;
+    crate::command_error::blocking(move || {
+        let queue = app
+            .try_state::<std::sync::Arc<Queue>>()
+            .ok_or("the archive queue is not running")?;
+        let root = dunce::canonicalize(&root).map_err(|e| format!("{}: {e}", root.display()))?;
+        queue.again(&root, &note)
+    })
+    .await
 }
 
 /// Creates the queue of the app, takes up what the last run left and starts its worker thread.
@@ -917,6 +1138,247 @@ mod tests {
         assert_eq!(
             f.state("Links/Page title.md")["screenshot"],
             unavailable("the archive worker failed")
+        );
+    }
+
+    const GONE: &str = "http status: 404";
+
+    fn gone(_: &str) -> Result<Page, String> {
+        Err(GONE.into())
+    }
+
+    fn pdf(_: &str) -> Result<Page, String> {
+        Ok(Page {
+            bytes: b"%PDF new".to_vec(),
+            content_type: Some("application/pdf".into()),
+        })
+    }
+
+    const OLD_NOTE: &str = "Links/Old.md";
+
+    /// A saved link with the given `archive` files, each with the text `old`, and the body.
+    fn old_note(f: &Fixture, archive: &[&str], body: &str) -> PathBuf {
+        let dir = f.root.join("Links/.archive");
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut text = String::from("---\ntype: link\nurl: https://example.com/a\n");
+        if !archive.is_empty() {
+            text.push_str("archive:\n");
+        }
+        for name in archive {
+            std::fs::write(dir.join(name), "old").unwrap();
+            text.push_str(&format!("  - .archive/{name}\n"));
+        }
+        text.push_str(&format!("---\n\n{body}"));
+        let path = f.root.join(OLD_NOTE);
+        std::fs::write(&path, text).unwrap();
+        path
+    }
+
+    fn copy(f: &Fixture, name: &str) -> String {
+        std::fs::read_to_string(f.root.join("Links/.archive").join(name)).unwrap()
+    }
+
+    /// The names in `.archive/`, sorted: also shows a temp file that stayed.
+    fn copies(f: &Fixture) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(f.root.join("Links/.archive"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn again(f: &Fixture, fetcher: Fetcher, renderer: &dyn Renderer) -> Vec<String> {
+        let formats = f.queue.again(&f.root, OLD_NOTE).unwrap();
+        f.queue.run_until_idle(&Worker {
+            fetcher,
+            renderer: Some(renderer),
+        });
+        formats
+    }
+
+    #[test]
+    fn again_of_a_page_that_is_gone_keeps_every_copy_and_the_reader_text() {
+        let f = fixture(r#"["html","screenshot","pdf"]"#);
+        let body = "## Notes\n\nMine.\n\n## Archive\n\nThe old text.\n";
+        let note = old_note(&f, &["Old.html", "Old.png"], body);
+        let before = std::fs::read_to_string(&note).unwrap();
+        let renderer = FakeRenderer::new();
+        assert_eq!(again(&f, &gone, &renderer), ["html", "screenshot", "pdf"]);
+        assert_eq!(std::fs::read_to_string(&note).unwrap(), before);
+        assert_eq!(copy(&f, "Old.html"), "old");
+        assert_eq!(copy(&f, "Old.png"), "old");
+        assert_eq!(copies(&f), ["Old.html", "Old.png"]);
+        // The webview would have made a screenshot of the error page.
+        assert!(renderer.calls.borrow().is_empty());
+        let state = f.state(OLD_NOTE);
+        assert_eq!(state["html"], FormatState::Done);
+        assert_eq!(state["screenshot"], FormatState::Done);
+        assert_eq!(state["pdf"], unavailable(GONE));
+    }
+
+    #[test]
+    fn again_after_a_restart_keeps_the_copies_of_a_page_that_is_gone() {
+        let f = fixture(r#"["screenshot"]"#);
+        old_note(&f, &["Old.png"], "## Archive\n\nText.\n");
+        f.queue.again(&f.root, OLD_NOTE).unwrap();
+        let queue = Queue::new(f.data.clone(), clock(), Box::new(|_| {}));
+        assert_eq!(queue.resume(), 1);
+        queue.run_until_idle(&Worker {
+            fetcher: &gone,
+            renderer: Some(&FakeRenderer::new()),
+        });
+        assert_eq!(copy(&f, "Old.png"), "old");
+        assert_eq!(f.state(OLD_NOTE)["screenshot"], FormatState::Done);
+    }
+
+    #[test]
+    fn again_makes_the_copies_and_the_reader_text_of_a_link_without_them() {
+        let f = fixture(r#"["html","screenshot"]"#);
+        let note = old_note(&f, &[], "## Notes\n\nMine.\n");
+        let highlight = f.root.join(".nixe/highlights/h1.md");
+        std::fs::create_dir_all(highlight.parent().unwrap()).unwrap();
+        std::fs::write(&highlight, "highlight").unwrap();
+        let formats = again(&f, &page, &FakeRenderer::new());
+        assert_eq!(formats, ["html", "screenshot", "reader"]);
+        let text = std::fs::read_to_string(&note).unwrap();
+        assert!(
+            text.contains("archive:\n  - .archive/Old.html\n  - .archive/Old.png\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("## Notes\n\nMine.\n\n## Archive\n\nHello there"),
+            "{text}"
+        );
+        assert!(copy(&f, "Old.html").contains("Hello there"));
+        assert_eq!(copy(&f, "Old.png"), "screenshot");
+        assert!(f.state(OLD_NOTE).values().all(|s| *s == FormatState::Done));
+        assert_eq!(std::fs::read_to_string(&highlight).unwrap(), "highlight");
+    }
+
+    #[test]
+    fn again_replaces_the_copies_and_leaves_the_note_as_it_is() {
+        let f = fixture(r#"["html","screenshot"]"#);
+        let body = "## Notes\n\nMine.\n\n## Archive\n\nThe old text.\n";
+        // The HTML copy still has an older name of the note.
+        let note = old_note(&f, &["Before.html", "Old.file.png", "Old.png"], body);
+        let before = std::fs::read_to_string(&note).unwrap();
+        let renderer = FakeRenderer::new();
+        f.queue.again(&f.root, OLD_NOTE).unwrap();
+        // Not a file link for this test: the job holds its page.
+        f.queue.jobs.lock().unwrap()[0].html = Some(PAGE.into());
+        f.queue.run_until_idle(&Worker {
+            fetcher: &down,
+            renderer: Some(&renderer),
+        });
+        assert_eq!(std::fs::read_to_string(&note).unwrap(), before);
+        assert!(copy(&f, "Before.html").contains("Hello there"));
+        assert_eq!(copy(&f, "Old.png"), "screenshot");
+        assert_eq!(copy(&f, "Old.file.png"), "old");
+        assert_eq!(copies(&f), ["Before.html", "Old.file.png", "Old.png"]);
+    }
+
+    #[test]
+    fn again_with_a_format_that_fails_keeps_its_old_copy() {
+        let f = fixture(r#"["screenshot","pdf"]"#);
+        old_note(&f, &["Old.png", "Old.pdf"], "## Archive\n\nText.\n");
+        let mut renderer = FakeRenderer::new();
+        renderer.unsupported = vec![Format::Pdf];
+        again(&f, &page, &renderer);
+        assert_eq!(copy(&f, "Old.png"), "screenshot");
+        assert_eq!(copy(&f, "Old.pdf"), "old");
+        assert_eq!(f.state(OLD_NOTE)["pdf"], FormatState::Done);
+    }
+
+    #[test]
+    fn again_never_writes_over_the_copy_of_another_note() {
+        let f = fixture(r#"["html"]"#);
+        let note = old_note(&f, &[], "## Archive\n\nText.\n");
+        // `Other.md` was called `Old.md` when it was clipped.
+        std::fs::write(f.root.join("Links/.archive/Old.html"), "of another").unwrap();
+        again(&f, &page, &FakeRenderer::new());
+        assert_eq!(copy(&f, "Old.html"), "of another");
+        assert!(copy(&f, "Old 2.html").contains("Hello there"));
+        let text = std::fs::read_to_string(&note).unwrap();
+        assert!(text.contains("  - .archive/Old 2.html\n"), "{text}");
+    }
+
+    #[test]
+    fn again_leaves_a_copy_under_a_name_that_another_note_took() {
+        let f = fixture(r#"["html"]"#);
+        let note = old_note(&f, &["Before.html"], "## Archive\n\nText.\n");
+        std::fs::write(f.root.join("Links/Before.md"), "").unwrap();
+        again(&f, &page, &FakeRenderer::new());
+        assert_eq!(copy(&f, "Before.html"), "old");
+        let text = std::fs::read_to_string(&note).unwrap();
+        assert!(text.contains("archive:\n  - .archive/Old.html\n"), "{text}");
+        assert!(!text.contains("Before.html"), "{text}");
+    }
+
+    #[test]
+    fn again_of_a_pdf_link_keeps_the_file_and_makes_no_print_of_it() {
+        let f = fixture(r#"["html","pdf"]"#);
+        let body = "## Notes\n\n## Archive\n\n\n";
+        let note = old_note(&f, &["Old.pdf"], body);
+        let before = std::fs::read_to_string(&note).unwrap();
+        let renderer = FakeRenderer::new();
+        again(&f, &pdf, &renderer);
+        assert_eq!(copy(&f, "Old.pdf"), "%PDF new");
+        assert!(f.state(OLD_NOTE).is_empty());
+        // A sign-in page under the address of the file.
+        again(&f, &page, &renderer);
+        assert_eq!(copy(&f, "Old.pdf"), "%PDF new");
+        assert_eq!(std::fs::read_to_string(&note).unwrap(), before);
+        assert_eq!(f.state(OLD_NOTE)["html"], unavailable(WAS_FILE));
+        assert!(renderer.calls.borrow().is_empty());
+    }
+
+    #[test]
+    fn again_with_a_page_without_text_leaves_the_note() {
+        let f = fixture("[]");
+        let note = old_note(&f, &[], "## Notes\n\n## Archive\n");
+        let before = std::fs::read_to_string(&note).unwrap();
+        let empty = |_: &str| {
+            Ok(Page {
+                bytes: b"<html><body></body></html>".to_vec(),
+                content_type: Some("text/html".into()),
+            })
+        };
+        assert_eq!(again(&f, &empty, &FakeRenderer::new()), ["reader"]);
+        assert_eq!(std::fs::read_to_string(&note).unwrap(), before);
+        assert!(matches!(
+            f.state(OLD_NOTE)["reader"],
+            FormatState::Unavailable { .. }
+        ));
+    }
+
+    #[test]
+    fn again_does_not_replace_reader_text_written_while_queued() {
+        let f = fixture("[]");
+        let note = old_note(&f, &[], "## Notes\n");
+        f.queue.again(&f.root, OLD_NOTE).unwrap();
+        let text = std::fs::read_to_string(&note).unwrap() + "\n## Archive\n\nBy hand.\n";
+        std::fs::write(&note, &text).unwrap();
+        f.queue.run_until_idle(&Worker {
+            fetcher: &page,
+            renderer: None,
+        });
+        assert_eq!(std::fs::read_to_string(&note).unwrap(), text);
+        assert_eq!(f.state(OLD_NOTE)["reader"], FormatState::Done);
+    }
+
+    #[test]
+    fn again_queues_nothing_without_work_and_refuses_what_is_no_link() {
+        let f = fixture("[]");
+        let note = old_note(&f, &[], "## Archive\n\nText.\n");
+        assert_eq!(f.queue.again(&f.root, OLD_NOTE), Ok(Vec::new()));
+        assert!(f.queue.states(&f.root).is_empty());
+        assert!(f.queue.again(&f.root, "../Old.md").is_err());
+        assert!(f.queue.again(&f.root, "Links/None.md").is_err());
+        std::fs::write(&note, "---\nurl: file:///etc/passwd\n---\n").unwrap();
+        assert_eq!(
+            f.queue.again(&f.root, OLD_NOTE),
+            Err("Links/Old.md has no web address".into())
         );
     }
 }
