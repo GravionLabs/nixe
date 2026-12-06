@@ -35,6 +35,7 @@ links and Mermaid rendering all at once.
 - [No web tab](adr/0014-web-pages-open-in-the-system-browser-no-web-tab.md) — web links open in the system browser; why a child webview was dropped
 - [highlights.md](highlights.md) — highlights of books, links and PDFs: one Markdown file each in `.nixe/highlights/`, anchors, the passage link ([ADR 0015](adr/0015-highlights-one-markdown-file-each-in-the-vault.md))
 - [ADR 0016: i18n](adr/0016-i18n-with-angular-localize-and-translations-at-startup.md) — `@angular/localize`, translations loaded at startup, the id scheme and the missing-translation check
+- [ADR 0017: vault skills](adr/0017-the-vault-skills-live-in-this-repository.md) — the groups `vault`, `school` and `teach` in `skills/`, the release channel, their checks, moving a vault from the old source
 - [adr/](adr/) — architecture decisions
 - [backend/README.md](backend/README.md) — the Rust core (`src-tauri/`)
   - [backend/tauri-commands.md](backend/tauri-commands.md) — the command surface
