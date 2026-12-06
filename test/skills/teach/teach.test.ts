@@ -7,14 +7,14 @@ import { PwshWorker } from '../../helpers/pwsh-worker';
 const root = path.resolve(__dirname, '../../..');
 const dir = path.join(root, 'skills/teach');
 const rolesScript = path.join(root, 'skills/vault/vault-inbox/scripts/Get-VaultRoles.ps1');
-const names = ['teach-summary', 'teach-unit', 'teach-lesson'];
+const names = ['teach-summary', 'teach-unit', 'teach-lesson', 'teach-worksheet'];
 const roles = ['teaching', 'sources', 'assessments', 'curricula', 'classes', 'templates'];
 const read = (n: string) => fs.readFileSync(path.join(dir, n, 'SKILL.md'), 'utf-8');
 const ref = fs.readFileSync(path.join(dir, 'teach-summary/references/teach-vault.md'), 'utf-8');
 const asset = (lang: string, f: string) =>
   fs.readFileSync(path.join(dir, 'teach-summary/assets', lang, f), 'utf-8');
 
-describe('teach skills (#1074, #1077, #1078)', () => {
+describe('teach skills (#1074, #1077, #1078, #1079)', () => {
   it('are all in the group, named like their folder, within 100 lines', () => {
     expect(
       fs
@@ -103,6 +103,23 @@ describe('teach skills (#1074, #1077, #1078)', () => {
     expect(s).toMatch(/log of that class in `classes`/);
     expect(s).toContain('`Lesson.md`');
     expect(ref).toContain('<Unit> - Lesson <n>.md');
+  });
+
+  it('teach-worksheet keeps solutions apart, levels, operators and recomputes', () => {
+    const s = read('teach-worksheet');
+    expect(s).toContain('`Worksheet.md`');
+    expect(s).toContain('../teach-summary/references/teach-vault.md');
+    expect(s).toContain('Get-VaultRoles.ps1');
+    expect(s).toContain('one worksheet per level');
+    expect(s).toMatch(/A worksheet never holds a solution/);
+    expect(s).toMatch(/starts with an operator/);
+    expect(s).toMatch(/Recompute every solution/);
+    expect(s).toContain('Write the notes only after the teacher chose');
+    expect(s).toMatch(/second time[\s\S]*profile[\s\S]*Say what was saved/);
+    expect(s).toContain('`… 2`');
+    expect(s).toContain('`school-exercises`');
+    expect(s).not.toMatch(/\b(Teaching|Unterricht)\//);
+    expect(ref).toContain('<Unit> - Worksheet <n> - Solution.md');
   });
 
   it('ship the assets for English and German with the same roles', () => {

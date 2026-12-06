@@ -160,5 +160,16 @@
       "Plan a unit on fractions for year 6",
       "Write a test for year 8 on linear functions"
     ]
+  },
+  {
+    "skill": "teach-worksheet",
+    "shouldTrigger": [
+      "Make a worksheet on Ohm's law at two levels",
+      "Create a worksheet with a solution sheet on fractions for my year 6 class"
+    ],
+    "shouldNotTrigger": [
+      "Give me exercises to practise for my test",
+      "Prepare tomorrow's lesson on the simple past for 7b"
+    ]
   }
 ]
