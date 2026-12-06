@@ -8,10 +8,20 @@ import { EditorFacade, type ObsidianEditor } from "./editor-facade";
 import {
   type MarkdownViewLike,
   type ObsidianCommand,
+  type PluginInstance,
   type PluginManifest,
   createObsidianApi,
 } from "./obsidian-api";
 import { PLUGIN_MANIFEST } from "./plugin-discovery";
+import { PluginFailures } from "./plugin-failures";
+import { PluginRegistrations } from "./plugin-registrations";
+
+/** One run of a plugin, from `enable` to `disable`. */
+interface RunningPlugin {
+  readonly registrations: PluginRegistrations;
+  /** Null until `main.js` ran. */
+  instance: PluginInstance | null;
+}
 
 /**
  * Loads plugins written for Obsidian (docs/plugins.md). A plugin runs with the full access of the
@@ -24,26 +34,36 @@ export class PluginHost {
   private readonly editorService = inject(EditorService);
   private readonly facade = new EditorFacade(() => this.editorService.handle?.view?.() ?? null);
 
-  private readonly loaded = new Set<string>();
+  private readonly failures = inject(PluginFailures);
+
+  /** The enabled plugins by id, also while their `onload` is pending. */
+  private readonly running = new Map<string, RunningPlugin>();
   private readonly touched = new Map<string, Set<string>>();
 
   /**
    * Runs a plugin: `manifest` is its parsed `manifest.json`, `mainJs` the text of its `main.js`.
-   * Rejects when one of them is invalid or `onload` fails; the plugin's commands are gone then.
+   * Rejects when one of them is invalid, `onload` fails or the plugin is disabled meanwhile;
+   * nothing it registered is left then.
    */
-  async load(manifest: unknown, mainJs: string): Promise<void> {
+  async enable(manifest: unknown, mainJs: string): Promise<void> {
     const parsed = PLUGIN_MANIFEST.parse(manifest);
     const { id } = parsed;
-    if (this.loaded.has(id)) throw new Error(`The plugin "${id}" is already loaded`);
-    this.loaded.add(id);
+    if (this.running.has(id)) throw new Error(`The plugin "${id}" is already enabled`);
+    const registrations = new PluginRegistrations();
+    const plugin: RunningPlugin = { registrations, instance: null };
+    this.running.set(id, plugin);
+    this.failures.clear(id);
     const touched = new Set<string>();
     this.touched.set(id, touched);
-    const removers: (() => void)[] = [];
 
     // Set below: a command reads the view when it runs, after the api exists.
     let activeView: () => MarkdownViewLike | null = () => null;
     const api = createObsidianApi({
-      addCommand: (command) => removers.push(this.addCommand(parsed, command, () => activeView())),
+      addCommand: (command) => {
+        if (registrations.closed) return;
+        registrations.add(this.addCommand(parsed, command, () => activeView()));
+      },
+      onDisable: (undo) => registrations.add(undo),
       editor: () => (this.facade.active() ? this.facade : null),
       activeNote: () => {
         const path = this.doc.path();
@@ -56,13 +76,45 @@ export class PluginHost {
       const main = evaluate(mainJs, api.module);
       if (typeof main !== "function" || !(main.prototype instanceof api.Plugin))
         throw new Error(`The main.js of the plugin "${id}" exports no Plugin class`);
-      const instance = new (main as typeof api.Plugin)(api.app, parsed);
-      await instance.onload();
+      plugin.instance = new (main as typeof api.Plugin)(api.app, parsed);
+      await plugin.instance.onload();
     } catch (err) {
-      for (const remove of removers) remove();
-      this.loaded.delete(id);
+      // Disabled meanwhile: nothing is left to undo, and the id can belong to the next run.
+      if (!registrations.closed) {
+        this.running.delete(id);
+        registrations.close();
+        this.failures.set(id, err);
+      }
       throw err;
     }
+    if (registrations.closed) throw new Error(`The plugin "${id}" was disabled while it loaded`);
+  }
+
+  /**
+   * Stops a plugin: undoes everything it registered, then runs its `onunload`. Never rejects: a
+   * plugin that fails here is disabled too and marked failed. Also forgets an earlier failure.
+   */
+  async disable(id: string): Promise<void> {
+    const plugin = this.running.get(id);
+    this.running.delete(id);
+    this.touched.delete(id);
+    this.failures.clear(id);
+    if (!plugin) return;
+    // Before onunload and without waiting: a plugin that hangs keeps nothing.
+    const errors = plugin.registrations.close();
+    try {
+      await plugin.instance?.onunload();
+    } catch (err) {
+      errors.unshift(err);
+    }
+    // Enabled again meanwhile: the failure is not one of the new run.
+    if (errors.length > 0 && !this.running.has(id)) this.failures.set(id, errors[0]);
+  }
+
+  /** Disables the plugin and enables it with the given files; rejects like `enable`. */
+  async reload(manifest: unknown, mainJs: string): Promise<void> {
+    await this.disable(PLUGIN_MANIFEST.parse(manifest).id);
+    await this.enable(manifest, mainJs);
   }
 
   /** The Obsidian API a plugin touched so far that Nixe does not map, sorted. */

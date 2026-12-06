@@ -33,6 +33,8 @@ export interface MarkdownViewLike {
 /** What the module asks of Nixe. */
 export interface ObsidianBridge {
   addCommand(command: ObsidianCommand): void;
+  /** `undo` runs when the plugin is disabled. */
+  onDisable(undo: () => unknown): void;
   /** The path of the open note; null when no note is open. */
   activeNote(): string | null;
   /** The editor of the open note; null when none is active. */
@@ -41,8 +43,14 @@ export interface ObsidianBridge {
   unmapped(api: string): void;
 }
 
+/** What `on` of an Obsidian event source returns; `e` is the source. */
+export interface ObsidianEventRef {
+  e?: { offref?(ref: ObsidianEventRef): void };
+}
+
 export interface PluginInstance {
   onload(): unknown;
+  onunload(): unknown;
 }
 
 export interface ObsidianApi {
@@ -80,6 +88,30 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
       return undefined;
     }
 
+    onunload(): unknown {
+      return undefined;
+    }
+
+    /** `undo` runs when the plugin is disabled. */
+    register(undo: () => unknown): void {
+      bridge.onDisable(undo);
+    }
+
+    /** Detaches the handler on disable; a stub of an event source that is not mapped has no ref. */
+    registerEvent(ref: ObsidianEventRef | undefined): void {
+      bridge.onDisable(() => ref?.e?.offref?.(ref));
+    }
+
+    registerDomEvent(
+      target: EventTarget,
+      type: string,
+      handler: EventListener,
+      options?: boolean | AddEventListenerOptions,
+    ): void {
+      target.addEventListener(type, handler, options);
+      bridge.onDisable(() => target.removeEventListener(type, handler, options));
+    }
+
     addCommand(command: ObsidianCommand): ObsidianCommand {
       bridge.addCommand(command);
       return command;
@@ -100,9 +132,9 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
       bridge.unmapped("Plugin.addSettingTab");
     }
 
-    /** The interval runs, but nothing clears it: plugins cannot be unloaded yet. */
+    /** Clears the interval on disable. */
     registerInterval(id: number): number {
-      bridge.unmapped("Plugin.registerInterval");
+      bridge.onDisable(() => clearInterval(id));
       return id;
     }
   }

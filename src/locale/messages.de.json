@@ -429,6 +429,7 @@
     "settings.plugins.page": "Plugins",
     "settings.plugins.description": "Die Plugins in `.nixe/plugins/` dieses Vaults. Ein Plugin ist deaktiviert, bis du es auf diesem Gerät aktivierst. Diese Version von Nixe führt noch keine Plugins aus.",
     "settings.plugins.none": "Keine Plugins",
+    "settings.plugins.failed": "Das Plugin ist fehlgeschlagen: {$error}",
     "plugins.error.link": "Der Ordner ist ein Link; Links wird nicht gefolgt.",
     "plugins.error.missing": "Der Ordner hat keine manifest.json.",
     "plugins.error.unreadable": "manifest.json kann nicht gelesen werden.",

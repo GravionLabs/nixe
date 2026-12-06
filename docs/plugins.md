@@ -25,13 +25,12 @@ The core reads and writes the state (`src-tauri/src/plugins.rs`); `plugin-discov
 
 ## The plugin host
 
-`PluginHost` (`src/app/core/plugins/plugin-host.ts`) loads plugins written for Obsidian, unchanged. It is a
-spike (#909): only its tests call it, with the fixture in `fixtures/plugins/`. No part of the app loads a
-plugin yet.
+`PluginHost` (`src/app/core/plugins/plugin-host.ts`) loads plugins written for Obsidian, unchanged. Only
+its tests call it, with the fixture in `fixtures/plugins/`. No part of the app loads a plugin yet.
 
 ## Loading
 
-`PluginHost.load(manifest, mainJs)` takes the parsed `manifest.json` and the text of `main.js`:
+`PluginHost.enable(manifest, mainJs)` takes the parsed `manifest.json` and the text of `main.js`:
 
 1. The manifest needs `id` (letters, digits, `-`, `_`), `name` and `version`.
 2. `main.js` runs as a CommonJS module. `require("obsidian")` returns the module of `obsidian-api.ts`; any
@@ -39,22 +38,37 @@ plugin yet.
 3. The main export (`module.exports` or its `default`) must extend `Plugin`. The host creates it and awaits
    `onload`.
 
-When a step fails, `load` rejects and the commands registered so far are removed. The plugin runs in the
-WebView with the full access of the app; there is no sandbox.
+The plugin runs in the WebView with the full access of the app; there is no sandbox.
+
+## Lifecycle
+
+`PluginRegistrations` (`plugin-registrations.ts`) holds one undo function for everything a run of a plugin
+registered. A new registry hooks in by handing its undo function to it (`onDisable` of the `ObsidianBridge`).
+
+- `enable` rejects when a step of [Loading](#loading) fails: everything registered so far is undone, and the
+  plugin is marked failed. `onunload` does not run then.
+- `disable(id)` undoes every registration, the last one first, then runs `onunload`. It never rejects: a plugin
+  whose `onunload` or undo function fails is disabled too and marked failed. Disabling a plugin whose `onload` is
+  still pending works the same; what it registers later is undone at once, and its `enable` rejects.
+- `reload(manifest, mainJs)` is `disable`, then `enable` with a new instance.
+
+`PluginFailures` (`plugin-failures.ts`) keeps the error of a failed plugin until it is enabled or disabled again.
+The plugin list shows it; the plugin can still be switched.
 
 ## Supported API
 
 | Obsidian | In Nixe |
 |---|---|
-| `Plugin` with `app`, `manifest`, `onload` | as in Obsidian |
+| `Plugin` with `app`, `manifest`, `onload`, `onunload` | as in Obsidian |
+| `Plugin.register`, `registerEvent`, `registerDomEvent`, `registerInterval` | undone when the plugin is disabled. No event source of Nixe is mapped yet: `registerEvent` takes the stub's answer and does nothing |
 | `Plugin.addCommand` with `callback` or `checkCallback` | a command `<plugin id>:<id>` in the `CommandRegistry`, titled `<plugin name>: <name>`, group Other. `checkCallback(true)` decides whether the palette shows it; a check that throws hides it |
 | `Plugin.addCommand` with `editorCallback` or `editorCheckCallback` | the same command, but only available while an editor holds the open note; the palette hides it otherwise. The callbacks get the `Editor` and the `MarkdownView` |
 | `Editor`: `getValue`, `setValue`, `getLine`, `lineCount`, `getCursor`, `setCursor`, `getSelection`, `replaceSelection`, `replaceRange`, `getRange`, `lastLine`, `transaction` | `EditorFacade` (`editor-facade.ts`) over the CodeMirror view; positions are 0-based `{ line, ch }` and moved into the note; the changes of one `transaction` all refer to the text before it. Everything one command changes (of any of the four callbacks, also through `MarkdownView.editor`) is applied as one transaction: one undo step. A call outside a command (a timer, or after an `await` of an async callback) is a step of its own |
 | `MarkdownView`, `app.workspace.getActiveViewOfType(MarkdownView)` | a view with `file.path` while a Markdown note is open, else `null` |
 
 Any other member of the module or of `app` is a stub: it can be extended, called and read further, and it is
-added to `PluginHost.unmapped(id)`. `loadData` answers `null`; `saveData`, `addSettingTab` and
-`registerInterval` do nothing; `MarkdownView.editor` is the `Editor` while an editor shows the note, else `undefined`.
+added to `PluginHost.unmapped(id)`. `loadData` answers `null`; `saveData` and
+`addSettingTab` do nothing; `MarkdownView.editor` is the `Editor` while an editor shows the note, else `undefined`.
 
 ## Number Headings
 
@@ -62,7 +76,7 @@ added to `PluginHost.unmapped(id)`. `loadData` answers `null`; `saveData`, `addS
 nothing: its numbering also needs the metadata cache (#915). `MarkdownView.editor` is mapped now. Not mapped (the first group found at run time, all of it checked by
 reading `main.js`):
 
-- To load and show the commands: `Plugin.loadData`, `Plugin.addSettingTab`, `Plugin.registerInterval`,
+- To load and show the commands: `Plugin.loadData`, `Plugin.addSettingTab`,
   `PluginSettingTab`, `Modal`, `app.metadataCache.getFileCache`, `app.workspace.getActiveFile`
 - To number headings: `CachedMetadata.headings`
   (`heading`, `level`, `position.start.line`) and `frontmatter`; `parseFrontMatterEntry`;

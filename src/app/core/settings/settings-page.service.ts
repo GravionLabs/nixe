@@ -11,6 +11,7 @@ import { SkillsService } from "../skills/skills.service";
 import { VaultSkillsService } from "../workspace/vault-skills.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { LogActionsService } from "../log/log-actions.service";
+import { PluginFailures } from "../plugins/plugin-failures";
 import { PluginState } from "../plugins/plugin-state";
 import { scriptsSupported } from "../scripts/scripts-platform";
 import { TerminalService } from "../terminal/terminal.service";
@@ -32,6 +33,7 @@ export class SettingsPageService {
   private readonly workspace = inject(WorkspaceService);
   private readonly locations: LocationsService;
   private readonly plugins = inject(PluginState);
+  private readonly pluginFailures = inject(PluginFailures);
 
   /** The id of the page `hx-settings-view` shows; a deep link sets it. */
   readonly page = signal<string>(HX_SETTINGS_PAGE_APPEARANCE);
@@ -86,6 +88,7 @@ export class SettingsPageService {
         plugins: {
           list: () => this.plugins.plugins(),
           error: () => this.plugins.error(),
+          failure: (id) => this.pluginFailures.of(id),
           setEnabled: (id, on) => this.plugins.setEnabled(id, on),
         },
         terminal: terminal.supported ? { setEnabled: (v) => terminal.setEnabled(v) } : undefined,

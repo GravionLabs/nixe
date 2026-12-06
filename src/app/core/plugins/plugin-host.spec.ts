@@ -26,6 +26,7 @@ import { TemplateService } from "../templates/template.service";
 import { RecentPickerService } from "../workspace/recent-picker.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
 import { WorkspaceService } from "../workspace/workspace.service";
+import { PluginFailures } from "./plugin-failures";
 import { PluginHost } from "./plugin-host";
 
 const FIXTURE = "fixtures/plugins/number-headings-obsidian";
@@ -84,7 +85,7 @@ describe("PluginHost", () => {
   });
 
   describe("Number Headings, unchanged", () => {
-    beforeEach(() => host.load(manifest, mainJs));
+    beforeEach(() => host.enable(manifest, mainJs));
 
     const paletteTitles = () => {
       const palette = TestBed.inject(PaletteService);
@@ -128,7 +129,6 @@ describe("PluginHost", () => {
       expect(host.unmapped("number-headings-obsidian")).toEqual([
         "Plugin.addSettingTab",
         "Plugin.loadData",
-        "Plugin.registerInterval",
         "app.metadataCache",
         "app.metadataCache.getFileCache",
         "app.workspace.getActiveFile",
@@ -139,7 +139,7 @@ describe("PluginHost", () => {
   });
 
   it("runs a command with a plain callback", async () => {
-    await host.load(
+    await host.enable(
       DEMO,
       plugin(`globalThis.demoRuns = 0;
         this.addCommand({ id: "run", name: "Run", callback: () => { globalThis.demoRuns++; } });`),
@@ -149,7 +149,7 @@ describe("PluginHost", () => {
   });
 
   it("takes the default export of an ES module build", async () => {
-    await host.load(
+    await host.enable(
       DEMO,
       `const o = require("obsidian"); exports.default = class extends o.Plugin {
         onload() { this.addCommand({ id: "run", name: "Run", callback() {} }); } };`,
@@ -158,7 +158,7 @@ describe("PluginHost", () => {
   });
 
   it("hides a command whose check fails", async () => {
-    await host.load(
+    await host.enable(
       DEMO,
       plugin(
         `this.addCommand({ id: "bad", name: "Bad", checkCallback() { throw new Error("no"); } });`,
@@ -175,7 +175,7 @@ describe("PluginHost", () => {
     const ids = () => registry.available().map((c) => c.id);
 
     it("runs editorCallback with the editor and the view, as one undo step", async () => {
-      await host.load(
+      await host.enable(
         DEMO,
         plugin(`this.addCommand({ id: "e", name: "E", editorCallback: (editor, view) => {
           editor.replaceRange(view.file.path, { line: 0, ch: 0 });
@@ -190,7 +190,7 @@ describe("PluginHost", () => {
     });
 
     it("reads with getLine, getRange and lastLine and changes with replaceRange and transaction", async () => {
-      await host.load(
+      await host.enable(
         DEMO,
         plugin(`this.addCommand({ id: "t", name: "T", editorCallback: (editor) => {
           const last = editor.lastLine();
@@ -211,7 +211,7 @@ describe("PluginHost", () => {
     });
 
     it("makes the edits of callback and checkCallback one undo step", async () => {
-      await host.load(
+      await host.enable(
         DEMO,
         plugin(`const edit = () => {
           const editor = this.app.workspace.getActiveViewOfType(o.MarkdownView).editor;
@@ -231,7 +231,7 @@ describe("PluginHost", () => {
     });
 
     it("hides editor commands when no editor is active", async () => {
-      await host.load(
+      await host.enable(
         DEMO,
         plugin(`this.addCommand({ id: "e", name: "E", editorCallback() {} });
           this.addCommand({ id: "c", name: "C", editorCheckCallback: () => true });
@@ -248,7 +248,7 @@ describe("PluginHost", () => {
     });
 
     it("asks editorCheckCallback and runs it with checking false", async () => {
-      await host.load(
+      await host.enable(
         DEMO,
         plugin(`this.addCommand({ id: "c", name: "C", editorCheckCallback: (checking, editor) => {
           if (editor.getValue() === "") return false;
@@ -266,7 +266,7 @@ describe("PluginHost", () => {
     });
 
     it("gives MarkdownView.editor to a plugin that asks the workspace", async () => {
-      await host.load(
+      await host.enable(
         DEMO,
         plugin(`this.addCommand({ id: "w", name: "W", callback: () => {
           const view = this.app.workspace.getActiveViewOfType(o.MarkdownView);
@@ -279,33 +279,269 @@ describe("PluginHost", () => {
     });
   });
 
-  it("removes the commands of a plugin whose onload fails, which can be loaded again", async () => {
+  it("removes the commands of a plugin whose onload fails, which can be enabled again", async () => {
     const add = `this.addCommand({ id: "run", name: "Run", callback() {} });`;
-    await expect(host.load(DEMO, plugin(`${add} throw new Error("boom");`))).rejects.toThrow(
+    await expect(host.enable(DEMO, plugin(`${add} throw new Error("boom");`))).rejects.toThrow(
       "boom",
     );
     expect(registry.all()).toEqual([]);
-    await host.load(DEMO, plugin(add));
+    await host.enable(DEMO, plugin(add));
     expect(registry.all()).toHaveLength(1);
   });
 
-  it("refuses a plugin that is already loaded", async () => {
-    await host.load(DEMO, plugin(""));
-    await expect(host.load(DEMO, plugin(""))).rejects.toThrow("already loaded");
+  describe("lifecycle", () => {
+    /** What the plugin under test reports, with `log(...)`. */
+    let calls: string[];
+    let failures: PluginFailures;
+    let target: EventTarget;
+    const globals = globalThis as { log?: (entry: string) => void; hooks?: unknown };
+
+    const COMMAND = `this.addCommand({ id: "run", name: "Run", callback() {} });`;
+    /** Registers with every registration method; each handler logs its name. */
+    const EVERYTHING = `${COMMAND}
+      this.register(() => log("undo"));
+      this.registerInterval(setInterval(() => log("interval"), 1000));
+      this.registerDomEvent(hooks.target, "ping", () => log("dom"));
+      this.registerEvent(hooks.events.on(() => log("event")));
+      this.registerEvent(this.app.workspace.on("file-open", () => {}));`;
+    const lifecycle = (onload: string, onunload: string) =>
+      `const o = require("obsidian"); module.exports = class extends o.Plugin {
+        async onload() { ${onload} }
+        onunload() { ${onunload} } };`;
+
+    /** An event source with the event refs of Obsidian. */
+    const events = {
+      handlers: new Set<{ e: unknown; fn: () => void }>(),
+      on(fn: () => void) {
+        const ref = { e: events, fn };
+        events.handlers.add(ref);
+        return ref;
+      },
+      offref(ref: { e: unknown; fn: () => void }) {
+        events.handlers.delete(ref);
+      },
+    };
+    /** What still reacts, after everything a plugin can listen to happened once. */
+    const reactions = () => {
+      calls = [];
+      vi.advanceTimersByTime(1000);
+      target.dispatchEvent(new Event("ping"));
+      for (const { fn } of events.handlers) fn();
+      return calls;
+    };
+    const expectNothingLeft = () => {
+      expect(reactions()).toEqual([]);
+      expect(registry.all()).toEqual([]);
+      expect(vi.getTimerCount()).toBe(0);
+    };
+
+    beforeEach(() => {
+      calls = [];
+      globals.log = (entry) => void calls.push(entry);
+      target = new EventTarget();
+      globals.hooks = { target, events };
+      events.handlers.clear();
+      failures = TestBed.inject(PluginFailures);
+    });
+
+    afterEach(() => {
+      delete globals.log;
+      delete globals.hooks;
+    });
+
+    it("removes the commands and event handlers on disable", async () => {
+      await host.enable(DEMO, lifecycle(EVERYTHING, `log("onunload");`));
+      expect(reactions()).toEqual(["interval", "dom", "event"]);
+      expect(registry.all()).toHaveLength(1);
+      calls = [];
+      await host.disable("demo");
+      expect(calls).toEqual(["undo", "onunload"]);
+      expectNothingLeft();
+      expect(failures.of("demo")).toBeNull();
+      expect(host.unmapped("demo")).toEqual([]);
+    });
+
+    it("leaves the other plugins alone", async () => {
+      await host.enable(DEMO, plugin(COMMAND));
+      await host.enable({ ...DEMO, id: "other" }, plugin(COMMAND));
+      await host.disable("demo");
+      expect(registry.all().map((c) => c.id)).toEqual(["other:run"]);
+    });
+
+    it("runs onunload once, also when disabled twice", async () => {
+      await host.enable(DEMO, lifecycle("", `log("onunload");`));
+      await host.disable("demo");
+      await host.disable("demo");
+      await host.disable("unknown");
+      expect(calls).toEqual(["onunload"]);
+    });
+
+    it("clears the interval of Number Headings on disable", async () => {
+      await host.enable(manifest, mainJs);
+      expect(vi.getTimerCount()).toBe(1);
+      await host.disable("number-headings-obsidian");
+      expectNothingLeft();
+    });
+
+    it("reloads: onunload, then onload of a new instance, with nothing registered twice", async () => {
+      const code = lifecycle(
+        `log("onload " + this.seen); this.seen = true; ${EVERYTHING}`,
+        `log("onunload");`,
+      );
+      await host.enable(DEMO, code);
+      await host.reload(DEMO, code);
+      expect(calls).toEqual(["onload undefined", "undo", "onunload", "onload undefined"]);
+      expect(reactions()).toEqual(["interval", "dom", "event"]);
+      expect(registry.all().map((c) => c.id)).toEqual(["demo:run"]);
+    });
+
+    it("reloads with the new files: a command that is gone does not stay", async () => {
+      await host.enable(DEMO, plugin(COMMAND));
+      await host.reload(DEMO, plugin(COMMAND.replace('"run"', '"new"')));
+      expect(registry.all().map((c) => c.id)).toEqual(["demo:new"]);
+    });
+
+    it("is disabled and failed when the reloaded code fails", async () => {
+      await host.enable(DEMO, plugin(EVERYTHING));
+      const bad = plugin(`${EVERYTHING} throw new Error("boom");`);
+      await expect(host.reload(DEMO, bad)).rejects.toThrow("boom");
+      expectNothingLeft();
+      expect(failures.of("demo")).toBe("boom");
+    });
+
+    it("awaits an async onunload before onload runs again", async () => {
+      const code = lifecycle(
+        `log("onload");`,
+        `return Promise.resolve().then(() => log("onunload"));`,
+      );
+      await host.enable(DEMO, code);
+      await host.reload(DEMO, code);
+      expect(calls).toEqual(["onload", "onunload", "onload"]);
+    });
+
+    it.each([
+      ["sync", ""],
+      ["after an await", "await null;"],
+    ])(
+      "marks a plugin failed whose onload throws %s and removes what it registered",
+      async (_, wait) => {
+        await expect(
+          host.enable(DEMO, plugin(`${EVERYTHING} ${wait} throw new Error("boom");`)),
+        ).rejects.toThrow("boom");
+        expectNothingLeft();
+        expect(failures.of("demo")).toBe("boom");
+
+        await host.enable(DEMO, plugin(COMMAND));
+        expect(failures.of("demo")).toBeNull();
+        expect(registry.all()).toHaveLength(1);
+      },
+    );
+
+    it("marks a plugin failed whose main.js cannot run; disable forgets it", async () => {
+      await expect(host.enable(DEMO, "not js")).rejects.toThrow("Unexpected");
+      expect(failures.of("demo")).not.toBeNull();
+      await host.disable("demo");
+      expect(failures.of("demo")).toBeNull();
+    });
+
+    it.each([
+      ["throws", `throw new Error("boom");`],
+      ["rejects", `return Promise.reject(new Error("boom"));`],
+    ])("disables a plugin whose onunload %s and marks it failed", async (_, onunload) => {
+      await host.enable(DEMO, lifecycle(EVERYTHING, onunload));
+      await host.disable("demo");
+      expectNothingLeft();
+      expect(failures.of("demo")).toBe("boom");
+
+      await host.enable(DEMO, plugin(COMMAND));
+      expect(failures.of("demo")).toBeNull();
+    });
+
+    it("undoes the rest when one undo function throws", async () => {
+      await host.enable(
+        DEMO,
+        lifecycle(
+          `${EVERYTHING} this.register(() => { throw new Error("undo"); });`,
+          `log("onunload");`,
+        ),
+      );
+      await host.disable("demo");
+      expect(calls).toEqual(["undo", "onunload"]);
+      expectNothingLeft();
+      expect(failures.of("demo")).toBe("undo");
+    });
+
+    it("keeps nothing of a plugin whose onunload never ends", async () => {
+      await host.enable(DEMO, lifecycle(EVERYTHING, `return new Promise(() => {});`));
+      void host.disable("demo");
+      expectNothingLeft();
+      expect(failures.of("demo")).toBeNull();
+    });
+
+    it("marks a plugin failed that throws a value without text", async () => {
+      await expect(
+        host.enable(DEMO, plugin(`${EVERYTHING} throw Object.create(null);`)),
+      ).rejects.toBeDefined();
+      expectNothingLeft();
+      expect(failures.of("demo")).toBe("unknown error");
+    });
+
+    describe("disabled while onload is pending", () => {
+      it.each([
+        ["registers more", EVERYTHING, "disabled while it loaded"],
+        ["throws", `throw new Error("late");`, "late"],
+      ])("keeps nothing when onload then %s", async (_, late, error) => {
+        const enabling = host.enable(
+          DEMO,
+          lifecycle(
+            `${EVERYTHING} await new Promise((r) => { hooks.go = r; }); ${late}`,
+            `log("onunload");`,
+          ),
+        );
+        const outcome = enabling.catch(String);
+        await host.disable("demo");
+        expect(calls).toEqual(["undo", "onunload"]);
+        expectNothingLeft();
+        (globals.hooks as { go: () => void }).go();
+        expect(await outcome).toContain(error);
+        expectNothingLeft();
+        expect(failures.of("demo")).toBeNull();
+      });
+
+      it("does not touch the next run when the old onload throws", async () => {
+        const enabling = host.enable(
+          DEMO,
+          plugin(`await new Promise((r) => { hooks.go = r; }); throw new Error("late");`),
+        );
+        const outcome = enabling.catch(String);
+        await host.reload(DEMO, plugin(COMMAND));
+        (globals.hooks as { go: () => void }).go();
+        expect(await outcome).toContain("late");
+        expect(registry.all()).toHaveLength(1);
+        expect(failures.of("demo")).toBeNull();
+        await host.disable("demo");
+        expectNothingLeft();
+      });
+    });
+  });
+
+  it("refuses a plugin that is already enabled", async () => {
+    await host.enable(DEMO, plugin(""));
+    await expect(host.enable(DEMO, plugin(""))).rejects.toThrow("already enabled");
   });
 
   it.each([{}, { ...DEMO, id: "a:b" }, { ...DEMO, name: "" }])(
     "refuses the manifest %j",
     async (bad) => {
-      await expect(host.load(bad, plugin(""))).rejects.toThrow('"path"');
+      await expect(host.enable(bad, plugin(""))).rejects.toThrow('"path"');
     },
   );
 
   it("refuses other modules than obsidian", async () => {
-    await expect(host.load(DEMO, `require("fs");`)).rejects.toThrow('"fs" is not available');
+    await expect(host.enable(DEMO, `require("fs");`)).rejects.toThrow('"fs" is not available');
   });
 
   it("refuses a main.js without a Plugin class", async () => {
-    await expect(host.load(DEMO, `module.exports = {};`)).rejects.toThrow("exports no Plugin");
+    await expect(host.enable(DEMO, `module.exports = {};`)).rejects.toThrow("exports no Plugin");
   });
 });
