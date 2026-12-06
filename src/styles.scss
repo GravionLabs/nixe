@@ -454,6 +454,16 @@ body {
 // ---------------------------------------------------------------------------
 // KaTeX: long formulas scroll instead of overflowing
 // ---------------------------------------------------------------------------
+// The element of one render of the preview, with plugin processors only: the first and the last block
+// keep the margins github-markdown-css gives those of `.markdown-body`.
+.markdown-body > .note-render > :first-child {
+  margin-top: 0 !important;
+}
+
+.markdown-body > .note-render > :last-child {
+  margin-bottom: 0 !important;
+}
+
 .markdown-body .katex-display {
   overflow-x: auto;
   overflow-y: hidden;

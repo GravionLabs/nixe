@@ -1,7 +1,13 @@
+import { parse as parseYamlText } from "yaml";
 import type { HxSettingItem } from "@gravionlabs/helix-desktop";
 
 import type { DailyConfig } from "../daily/daily-core";
 import type { ObsidianEditor } from "./editor-facade";
+import type {
+  MarkdownChild,
+  MarkdownCodeBlockProcessor,
+  MarkdownPostProcessor,
+} from "./plugin-markdown";
 import { type PluginSettingTabLike, createSettingsApi } from "./plugin-settings";
 import type { PluginLeaf, PluginView, PluginViewCreator } from "./plugin-views";
 import type { PluginEventRef } from "./plugin-events";
@@ -67,6 +73,10 @@ export interface ObsidianBridge {
   addSettingTab(tab: PluginSettingTabLike): void;
   /** Shows a toast; `duration` in ms, 0 until the user closes it, undefined: the default. */
   notice(text: string, duration: number | undefined): NoticeHandle;
+  /** Registers a post-processor of rendered notes; the plugin's disable undoes it. */
+  addPostProcessor(run: MarkdownPostProcessor, order?: number): void;
+  /** Registers a processor of the code blocks of `language`; the plugin's disable undoes it. */
+  addCodeBlockProcessor(language: string, run: MarkdownCodeBlockProcessor, order?: number): void;
   /** Registers a type of view until the plugin is disabled. */
   registerView(type: string, creator: PluginViewCreator): void;
   /** A new, empty leaf of the sidebar. */
@@ -107,12 +117,59 @@ export interface ObsidianApi {
  * loads although the API is incomplete.
  */
 export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
+  installDomHelpers();
   class MarkdownView {
     constructor(readonly file: { path: string }) {}
 
     /** The editor of the open note; `undefined` once no editor shows it. */
     get editor(): ObsidianEditor | undefined {
       return bridge.editor() ?? undefined;
+    }
+  }
+
+  /** What a processor adds with `ctx.addChild`: `onload` and `onunload` of a subclass run with it. */
+  class MarkdownRenderChild implements MarkdownChild {
+    private readonly children: MarkdownChild[] = [];
+    private readonly undos: (() => unknown)[] = [];
+
+    constructor(readonly containerEl: HTMLElement) {}
+
+    onload(): unknown {
+      return undefined;
+    }
+
+    onunload(): unknown {
+      return undefined;
+    }
+
+    load(): unknown {
+      return this.onload();
+    }
+
+    unload(): unknown {
+      for (const child of this.children.splice(0).reverse()) void child.unload();
+      for (const undo of this.undos.splice(0).reverse()) undo();
+      return this.onunload();
+    }
+
+    addChild<T extends MarkdownChild>(child: T): T {
+      this.children.push(child);
+      void child.load();
+      return child;
+    }
+
+    register(undo: () => unknown): void {
+      this.undos.push(undo);
+    }
+
+    registerDomEvent(
+      target: EventTarget,
+      type: string,
+      handler: EventListener,
+      options?: boolean | AddEventListenerOptions,
+    ): void {
+      target.addEventListener(type, handler, options);
+      this.undos.push(() => target.removeEventListener(type, handler, options));
     }
   }
 
@@ -166,6 +223,25 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
 
     addSettingTab(tab: PluginSettingTabLike): void {
       bridge.addSettingTab(tab);
+    }
+
+    /** Runs on every rendered note; `sortOrder` as in Obsidian: lower runs first. */
+    registerMarkdownPostProcessor(
+      postProcessor: MarkdownPostProcessor,
+      sortOrder?: number,
+    ): MarkdownPostProcessor {
+      bridge.addPostProcessor(postProcessor, sortOrder);
+      return postProcessor;
+    }
+
+    /** Renders the ```` ```language ```` blocks of notes: `el` replaces the block. */
+    registerMarkdownCodeBlockProcessor(
+      language: string,
+      handler: MarkdownCodeBlockProcessor,
+      sortOrder?: number,
+    ): MarkdownCodeBlockProcessor {
+      bridge.addCodeBlockProcessor(language, handler, sortOrder);
+      return handler;
     }
 
     registerView(type: string, creator: PluginViewCreator): void {
@@ -259,6 +335,10 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
   };
 
   const workspace = {
+    /** The layout of a note preview is ready at once. */
+    onLayoutReady(callback: () => unknown): void {
+      void callback();
+    },
     getActiveViewOfType(type: unknown): MarkdownView | null {
       return type === MarkdownView ? activeView() : null;
     },
@@ -299,22 +379,42 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
     "app",
     report,
   );
+  // Own properties: esbuild's import helper copies `Object.getOwnPropertyNames(require("obsidian"))`,
+  // which the proxy's `get` trap alone does not list. A name a plugin imports is listed here.
+  // Getters, so that reading one still reports the name as unmapped.
+  const stubs: object = Object.defineProperties(
+    {},
+    Object.fromEntries(
+      STUBBED_EXPORTS.map((name) => [
+        name,
+        {
+          enumerable: true,
+          get: () => {
+            report(`obsidian.${name}`);
+            return withStubs(function () {}, `obsidian.${name}`, report);
+          },
+        },
+      ]),
+    ),
+  );
   return {
     module: withStubs(
-      {
-        Plugin,
-        MarkdownView,
-        ItemView,
-        Notice,
-        PluginSettingTab: settings.PluginSettingTab,
-        Setting: settings.Setting,
-        TextComponent: settings.TextComponent,
-        TAbstractFile,
-        TFile,
-        TFolder,
-        Vault,
-        normalizePath,
-      },
+      Object.defineProperties(stubs, {
+        Plugin: { value: Plugin, enumerable: true },
+        MarkdownView: { value: MarkdownView, enumerable: true },
+        MarkdownRenderChild: { value: MarkdownRenderChild, enumerable: true },
+        parseYaml: { value: parseYamlText, enumerable: true },
+        ItemView: { value: ItemView, enumerable: true },
+        Notice: { value: Notice, enumerable: true },
+        PluginSettingTab: { value: settings.PluginSettingTab, enumerable: true },
+        Setting: { value: settings.Setting, enumerable: true },
+        TextComponent: { value: settings.TextComponent, enumerable: true },
+        TAbstractFile: { value: TAbstractFile, enumerable: true },
+        TFile: { value: TFile, enumerable: true },
+        TFolder: { value: TFolder, enumerable: true },
+        Vault: { value: Vault, enumerable: true },
+        normalizePath: { value: normalizePath, enumerable: true },
+      }),
       "obsidian",
       report,
     ),
@@ -324,6 +424,19 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
     settingItems: settings.itemsOf,
   };
 }
+
+/** Exports of `obsidian` that are stubs: classes plugins extend and functions they call at load. */
+const STUBBED_EXPORTS = [
+  "Component",
+  "Modal",
+  "SuggestModal",
+  "FuzzySuggestModal",
+  "addIcon",
+  "setIcon",
+  "debounce",
+  "requestUrl",
+  "sanitizeHTMLToDom",
+];
 
 /** Only the static part: the vault itself is `app.vault`. */
 const Vault = {
@@ -358,4 +471,89 @@ function withStubs<T extends object>(target: T, path: string, report: (api: stri
       return withStubs(function () {}, api, report);
     },
   });
+}
+
+interface ElOptions {
+  cls?: string | string[];
+  text?: string;
+  attr?: Record<string, string | number | boolean | null>;
+  title?: string;
+  parent?: Node;
+  value?: string;
+  type?: string;
+  href?: string;
+  placeholder?: string;
+}
+
+function createElement(tag: string, options?: string | ElOptions, callback?: (el: never) => void) {
+  const el = document.createElement(tag);
+  const o: ElOptions = typeof options === "string" ? { cls: options } : (options ?? {});
+  if (o.cls) el.classList.add(...(Array.isArray(o.cls) ? o.cls : o.cls.split(" ")).filter(Boolean));
+  if (o.text !== undefined) el.textContent = o.text;
+  if (o.title !== undefined) el.title = o.title;
+  for (const key of ["value", "type", "href", "placeholder"] as const) {
+    if (o[key] !== undefined) el.setAttribute(key, o[key]);
+  }
+  for (const [name, value] of Object.entries(o.attr ?? {})) {
+    if (value !== null) el.setAttribute(name, String(value));
+  }
+  o.parent?.appendChild(el);
+  callback?.(el as never);
+  return el;
+}
+
+/**
+ * The helpers Obsidian puts on every element (`createEl`, `createDiv`, `empty` …) that plugins
+ * call on the elements they get; added once, and never over a member that exists.
+ */
+function installDomHelpers(): void {
+  if (typeof HTMLElement === "undefined") return;
+  const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
+  if (typeof proto["createEl"] === "function") return;
+  const helpers: Record<string, unknown> = {
+    createEl(
+      this: HTMLElement,
+      tag: string,
+      options?: string | ElOptions,
+      cb?: (el: never) => void,
+    ) {
+      const el = createElement(tag, options, cb);
+      if (!(typeof options === "object" && options.parent)) this.appendChild(el);
+      return el;
+    },
+    createDiv(this: HTMLElement, options?: string | ElOptions, cb?: (el: never) => void) {
+      return (this as never as { createEl: Function }).createEl("div", options, cb);
+    },
+    createSpan(this: HTMLElement, options?: string | ElOptions, cb?: (el: never) => void) {
+      return (this as never as { createEl: Function }).createEl("span", options, cb);
+    },
+    empty(this: HTMLElement) {
+      this.replaceChildren();
+    },
+    setText(this: HTMLElement, text: string) {
+      this.textContent = text;
+    },
+    addClass(this: HTMLElement, ...classes: string[]) {
+      this.classList.add(...classes);
+    },
+    addClasses(this: HTMLElement, classes: string[]) {
+      this.classList.add(...classes);
+    },
+    removeClass(this: HTMLElement, ...classes: string[]) {
+      this.classList.remove(...classes);
+    },
+    toggleClass(this: HTMLElement, cls: string, value?: boolean) {
+      this.classList.toggle(cls, value);
+    },
+    hasClass(this: HTMLElement, cls: string) {
+      return this.classList.contains(cls);
+    },
+    setAttr(this: HTMLElement, name: string, value: string | number | boolean | null) {
+      if (value === null) this.removeAttribute(name);
+      else this.setAttribute(name, String(value));
+    },
+  };
+  for (const [name, fn] of Object.entries(helpers)) {
+    if (!(name in proto)) Object.defineProperty(proto, name, { value: fn, configurable: true });
+  }
 }

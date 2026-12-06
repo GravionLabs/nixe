@@ -23,6 +23,7 @@ import {
 } from "./obsidian-api";
 import { PLUGIN_MANIFEST } from "./plugin-discovery";
 import { PluginFailures } from "./plugin-failures";
+import { PluginMarkdown } from "./plugin-markdown";
 import { PluginRegistrations } from "./plugin-registrations";
 import { type PluginSettingTabLike, domSink } from "./plugin-settings";
 import { PluginVault } from "./plugin-vault";
@@ -54,6 +55,7 @@ export class PluginHost {
 
   private readonly vault = inject(PluginVault);
   private readonly failures = inject(PluginFailures);
+  private readonly markdown = inject(PluginMarkdown);
   private readonly settings = inject(HxSettingsRegistry);
   private readonly messages = inject(HxMessageService);
   private readonly views = inject(PluginViewRegistry);
@@ -105,6 +107,10 @@ export class PluginHost {
         if (registrations.closed) return;
         registrations.add(this.addCommand(parsed, command, () => activeView()));
       },
+      addPostProcessor: (run, order) =>
+        registrations.add(this.markdown.addPostProcessor(parsed.name, run, order)),
+      addCodeBlockProcessor: (language, run, order) =>
+        registrations.add(this.markdown.addCodeBlockProcessor(parsed.name, language, run, order)),
       onDisable: (undo) => registrations.add(undo),
       editor: () => (this.facade.active() ? this.facade : null),
       activeNote: () => {

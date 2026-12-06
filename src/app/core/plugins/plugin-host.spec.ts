@@ -29,6 +29,7 @@ import { VaultOpsService } from "../workspace/vault-ops.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { PluginFailures } from "./plugin-failures";
 import { PluginHost } from "./plugin-host";
+import { PluginMarkdown } from "./plugin-markdown";
 
 const FIXTURE = "fixtures/plugins/number-headings-obsidian";
 const manifest: unknown = JSON.parse(readFileSync(`${FIXTURE}/manifest.json`, "utf8"));
@@ -590,5 +591,52 @@ describe("PluginHost", () => {
 
   it("refuses a main.js without a Plugin class", async () => {
     await expect(host.enable(DEMO, `module.exports = {};`)).rejects.toThrow("exports no Plugin");
+  });
+});
+
+describe("PluginHost markdown processors", () => {
+  it("registers a code block processor and removes it when the plugin is disabled", async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: DocumentService, useValue: { path: signal(null) } },
+        { provide: EditorService, useValue: { handle: null } },
+        ...[
+          LinkPasteService,
+          NewLinkService,
+          OutlineService,
+          RecentPickerService,
+          SearchService,
+          ShellService,
+          SwitcherService,
+          TabsService,
+          TemplateService,
+          VaultOpsService,
+          WorkspaceService,
+        ].map((provide) => ({ provide, useValue: {} })),
+      ],
+    });
+    const host = TestBed.inject(PluginHost);
+    const markdown = TestBed.inject(PluginMarkdown);
+    await host.enable(
+      DEMO,
+      plugin(
+        `this.registerMarkdownCodeBlockProcessor("chart", (src, el) => { el.textContent = "drawn"; });
+        this.registerMarkdownCodeBlockProcessor("broken", () => { throw new Error("boom"); });`,
+      ),
+    );
+    const root = document.createElement("div");
+    root.innerHTML = '<pre><code class="language-chart">x</code></pre>';
+    await markdown.process(root, { path: "N.md", vaultRoot: null, text: "" });
+    expect(root.textContent).toBe("drawn");
+    // An error names the plugin as the plugin list does, not by its id.
+    const broken = document.createElement("div");
+    broken.innerHTML = '<pre><code class="language-broken">x</code></pre>';
+    await markdown.process(broken, { path: "N.md", vaultRoot: null, text: "" });
+    expect(broken.querySelector(".plugin-error")?.textContent).toContain('The plugin "Demo" could');
+    await host.disable("demo");
+    expect(root.querySelector("code.language-chart")).not.toBeNull();
+    await markdown.process(root, { path: "N.md", vaultRoot: null, text: "" });
+    expect(root.textContent).toBe("x");
   });
 });

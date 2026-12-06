@@ -64,6 +64,10 @@ The plugin list shows it; the plugin can still be switched.
 | `Plugin.addCommand` with `callback` or `checkCallback` | a command `<plugin id>:<id>` in the `CommandRegistry`, titled `<plugin name>: <name>`, group Other. `checkCallback(true)` decides whether the palette shows it; a check that throws hides it |
 | `Plugin.addCommand` with `editorCallback` or `editorCheckCallback` | the same command, but only available while an editor holds the open note; the palette hides it otherwise. The callbacks get the `Editor` and the `MarkdownView` |
 | `Editor`: `getValue`, `setValue`, `getLine`, `lineCount`, `getCursor`, `setCursor`, `getSelection`, `replaceSelection`, `replaceRange`, `getRange`, `lastLine`, `transaction` | `EditorFacade` (`editor-facade.ts`) over the CodeMirror view; positions are 0-based `{ line, ch }` and moved into the note; the changes of one `transaction` all refer to the text before it. Everything one command changes (of any of the four callbacks, also through `MarkdownView.editor`) is applied as one transaction: one undo step. A call outside a command (a timer, or after an `await` of an async callback) is a step of its own |
+| `Plugin.registerMarkdownCodeBlockProcessor(language, handler, sortOrder)` | `PluginMarkdown` (`plugin-markdown.ts`): the preview replaces each ```` ```language ```` block by an element `el` that `handler(source, el, ctx)` fills. A handler of another plugin for the same language is not asked; the first by `sortOrder` wins |
+| `Plugin.registerMarkdownPostProcessor(processor, sortOrder)` | runs once for each rendered note in the preview, after embeds and diagrams, with an element of the whole note (not one section as in Obsidian) |
+| `MarkdownPostProcessorContext` | `sourcePath`, relative to the vault, absolute only for a note outside it (for a code block of an embedded note the path of that note); `addChild(child)` loads a `MarkdownRenderChild` (or any object with `load` and `unload`) that unloads when the note renders again or the plugin is disabled; `getSectionInfo(el)` gives `{ text, lineStart, lineEnd }` of the top-level block that holds `el`, or `null` (also for an element inside an embedded note) |
+| `parseYaml(text)`, element helpers (`createEl`, `createDiv`, `createSpan`, `empty`, `setText`, `addClass`, `removeClass`, `toggleClass`, `hasClass`, `setAttr`) | `parseYaml` is the `yaml` parser; the helpers are added once to `HTMLElement.prototype`, never over an existing member (Obsidian Charts needs both) |
 | `MarkdownView`, `app.workspace.getActiveViewOfType(MarkdownView)` | a view while a Markdown note is open, else `null`. Its `file` is the `TFile` of the note; of a note outside the vault it has only the absolute `path` |
 | `Plugin.loadData`, `saveData` | `.nixe/plugins/<id>/data.json` of the vault. `loadData` answers `null` without the file (and rejects when it is no JSON); `saveData` writes the JSON text, the saves of one plugin in order. The core refuses ids with a path, a link on the way and a file over 1 MiB (`plugins.rs`) |
 | `Plugin.addSettingTab` with a `PluginSettingTab`, `Setting` | a page with the name of the plugin in the settings group **Plugins**, until the plugin is disabled; every tab is a section of it |
@@ -77,6 +81,16 @@ The plugin list shows it; the plugin can still be switched.
 | `Notice(text, duration?)` with `setMessage`, `hide` | a toast of 5 s, `duration` ms, or until the user closes it with `0`; closed when the plugin is disabled |
 | `app.vault`: `getMarkdownFiles`, `getAbstractFileByPath`, `read`, `cachedRead`, `modify`, `create`, `delete`, `rename`, `on`, `offref`; `TAbstractFile`, `TFile`, `TFolder` | see [Vault and metadata](#vault-and-metadata) |
 | `app.metadataCache`: `getFileCache`, `getFirstLinkpathDest`, `on`, `offref` | see [Vault and metadata](#vault-and-metadata) |
+
+A processor that throws or rejects shows an error in the place of its block (a post-processor: at the end of
+the note): the name of the plugin, what to do, and the text of the exception under "Details"; the note and the other processors are not affected. Disabling a plugin removes its processors and
+unloads its children; the preview renders the note again, so a block it replaced shows as a code block. Only the
+reading view runs processors: not the export, the link preview or the live-preview editor. A render that comes
+while an earlier one still waits for a processor replaces it (the earlier chain stops at its next step); a processor
+disabled meanwhile is skipped, and a child it adds afterwards unloads at once. The preview clears the output of
+a note before it renders it again and when it closes. While a processor is registered, each render has its own element
+(`div.note-render` below the article): what a post-processor does to it (classes, styles, listeners, output after an
+`await`) goes with that render.
 
 Any other member of the module or of `app` is a stub: it can be extended, called and read further, and it is
 added to `PluginHost.unmapped(id)`. `MarkdownView.editor` is the `Editor` while an editor shows the note, else `undefined`.
