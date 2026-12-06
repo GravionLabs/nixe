@@ -476,7 +476,7 @@
       [loading]="badge.state === 'queued'"
       [attr.data-format]="badge.format"
       [attr.data-state]="badge.state"
-      [attr.aria-disabled]="badge.state !== 'done' ? true : null"
+      [disabled]="badge.state !== 'done'"
       [attr.title]="badge.state === 'unavailable' ? badge.reason : null"
       [attr.aria-label]="badgeLabel(badge, link)"
       (click)="openFormat(link, badge, $event)"

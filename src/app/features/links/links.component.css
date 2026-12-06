@@ -179,7 +179,7 @@ td.selected {
   gap: var(--h-space-1);
 }
 
-/* The muted look of a copy that is being made comes from `aria-disabled` on the hx-button. */
+/* The muted look of a copy that is being made or unavailable comes from `disabled` on the hx-button. */
 .badge.unavailable {
   text-decoration: line-through;
 }

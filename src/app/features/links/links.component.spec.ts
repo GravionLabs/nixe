@@ -863,6 +863,8 @@ describe("LinksComponent", () => {
     expect(badge("screenshot")!.dataset["state"]).toBe("queued");
     expect(badge("pdf")!.dataset["state"]).toBe("unavailable");
     expect(badge("pdf")!.title).toBe("no renderer");
+    expect(badge("screenshot")!.matches(":disabled")).toBe(true);
+    expect(badge("pdf")!.matches(":disabled")).toBe(true);
     badge("pdf")!.click();
     await settle();
     expect(invokeMock).not.toHaveBeenCalledWith("open_link_archive", expect.anything());
