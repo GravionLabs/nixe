@@ -222,6 +222,10 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
   };
 
   const workspace = {
+    /** The layout of a note preview is ready at once. */
+    onLayoutReady(callback: () => unknown): void {
+      void callback();
+    },
     getActiveViewOfType(type: unknown): MarkdownView | null {
       return type === MarkdownView ? activeView() : null;
     },
@@ -233,9 +237,32 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
     "app",
     report,
   );
+  // Own properties: esbuild's import helper copies `Object.getOwnPropertyNames(require("obsidian"))`,
+  // which the proxy's `get` trap alone does not list. A name a plugin imports is listed here.
+  // Getters, so that reading one still reports the name as unmapped.
+  const stubs: object = Object.defineProperties(
+    {},
+    Object.fromEntries(
+      STUBBED_EXPORTS.map((name) => [
+        name,
+        {
+          enumerable: true,
+          get: () => {
+            report(`obsidian.${name}`);
+            return withStubs(function () {}, `obsidian.${name}`, report);
+          },
+        },
+      ]),
+    ),
+  );
   return {
     module: withStubs(
-      { Plugin, MarkdownView, MarkdownRenderChild, parseYaml: parseYamlText },
+      Object.defineProperties(stubs, {
+        Plugin: { value: Plugin, enumerable: true },
+        MarkdownView: { value: MarkdownView, enumerable: true },
+        MarkdownRenderChild: { value: MarkdownRenderChild, enumerable: true },
+        parseYaml: { value: parseYamlText, enumerable: true },
+      }),
       "obsidian",
       report,
     ),
@@ -244,6 +271,26 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
     activeView,
   };
 }
+
+/** Exports of `obsidian` that are stubs: classes plugins extend and functions they call at load. */
+const STUBBED_EXPORTS = [
+  "Component",
+  "ItemView",
+  "Modal",
+  "Notice",
+  "PluginSettingTab",
+  "Setting",
+  "SuggestModal",
+  "FuzzySuggestModal",
+  "TFile",
+  "TFolder",
+  "addIcon",
+  "setIcon",
+  "debounce",
+  "normalizePath",
+  "requestUrl",
+  "sanitizeHTMLToDom",
+];
 
 /** `target`, whose missing members report their path and are stubs themselves. */
 function withStubs<T extends object>(target: T, path: string, report: (api: string) => void): T {

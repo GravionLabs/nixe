@@ -221,3 +221,28 @@ describe("the helpers of a chart plugin", () => {
     expect(canvas.getAttribute("width")).toBe("10");
   });
 });
+
+describe("the module of a bundled plugin", () => {
+  it("lists what plugins import as own properties, as esbuild's import helper copies them", () => {
+    const api = createObsidianApi({ unmapped: vi.fn() } as never);
+    const names = Object.getOwnPropertyNames(api.module);
+    for (const name of ["PluginSettingTab", "Modal", "addIcon", "Plugin", "parseYaml"]) {
+      expect(names).toContain(name);
+    }
+    const copy = Object.fromEntries(
+      Object.getOwnPropertyNames(api.module).map((n) => [
+        n,
+        (api.module as Record<string, unknown>)[n],
+      ]),
+    );
+    class Tab extends (copy["PluginSettingTab"] as new () => object) {}
+    expect(new Tab()).toBeDefined();
+  });
+
+  it("runs the callback of onLayoutReady at once", () => {
+    const api = createObsidianApi({ unmapped: vi.fn() } as never);
+    const run = vi.fn();
+    (api.app as { workspace: { onLayoutReady(f: () => void): void } }).workspace.onLayoutReady(run);
+    expect(run).toHaveBeenCalledOnce();
+  });
+});

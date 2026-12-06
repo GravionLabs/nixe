@@ -109,6 +109,8 @@ export class ViewerComponent {
     inject(Injector),
   );
   private renderedPath: string | null = null;
+  /** Counts the renders: a chain of an older render stops before it touches the new DOM. */
+  private renderToken = 0;
   /** True once the render of the shown note is final (embeds and diagrams done). */
   private settled = false;
   private readonly changes = inject(ChangeDetectorRef);
@@ -198,6 +200,7 @@ export class ViewerComponent {
         if (skip) return;
         this.bases.clear();
         this.settled = false;
+        const token = ++this.renderToken;
         // Also for a note without HTML: what the plugins made of the old render goes first.
         this.pluginMarkdown.clear(el);
         el.innerHTML = html; // already sanitized with DOMPurify
@@ -234,7 +237,7 @@ export class ViewerComponent {
           .then(() => this.mermaid.render(el, dark))
           // A render that came meanwhile shows another note: its blocks are not this one's.
           .then(() =>
-            this.renderedPath === path && el.innerHTML !== ""
+            token === this.renderToken && el.innerHTML !== ""
               ? this.pluginMarkdown.process(el, {
                   sourcePath: path ?? "",
                   text: this.doc.content(),
