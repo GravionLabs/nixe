@@ -9,7 +9,7 @@
 ## Context
 
 A vault has a type: PARA, school, teacher. The type decides the folder roles and their names, the
-templates, a profile file, a section of `CLAUDE.md` and the skills. [ADR 0007](0007-vault-configuration-in-nixe.md)
+templates, a profile file, the rules for agents and the skills. [ADR 0007](0007-vault-configuration-in-nixe.md)
 defines the result, `.nixe/config.json`. Nothing defines the type itself.
 
 Today the knowledge of a type is spread over five places: `vault-setup/assets/profiles.json`
@@ -17,6 +17,9 @@ Today the knowledge of a type is spread over five places: `vault-setup/assets/pr
 of `school-summary`, and code of `Invoke-VaultSetup.ps1` (for example "school on a vault with the
 role `areas` puts `subjects` below it"). Only that PowerShell script can set a type up. The app
 cannot, and iOS cannot run the script at all.
+
+The rules for agents are written to `CLAUDE.md` today. That file is read by Claude Code only. A
+vault is worked on with other agents too (Copilot, OpenCode, Codex), and they read `AGENTS.md`.
 
 The owner decided on 2026-12-06 that Nixe creates a vault of a type itself ("New vault", #758),
 that the vault template repositories are retired (#1071), and that vault types are to become
@@ -31,9 +34,9 @@ profiles live in `src-tauri/profiles/`:
 
 ```text
 src-tauri/profiles/
-  _core/CLAUDE-core.md            the core block of CLAUDE.md, shared by all profiles
+  _core/AGENTS-core.md            the core block of the rules file, shared by all profiles
   para/profile.json
-  para/assets/en/CLAUDE.md        the profile section of CLAUDE.md
+  para/assets/en/AGENTS.md        the profile section of the rules file
   para/assets/en/Welcome.md
   para/assets/en/templates/Note.md …
   para/assets/de/…
@@ -81,8 +84,8 @@ name in the vault.
     { "asset": "templates/Decision.md", "name": { "en": "Decision.md", "de": "Entscheidung.md" } },
     { "asset": "templates/Recipe.md", "name": { "en": "Recipe.md", "de": "Rezept.md" } }
   ],
-  "claude": {
-    "asset": "CLAUDE.md",
+  "agents": {
+    "asset": "AGENTS.md",
     "headings": ["## PARA vault", "## PARA-Vault"]
   },
   "welcome": { "asset": "Welcome.md", "name": { "en": "Welcome.md", "de": "Willkommen.md" } },
@@ -121,8 +124,9 @@ name in the vault.
   same with `teaching`.
 - `files`: file roles (`school-profile`, `teacher-profile`) with `asset` and `name` per language.
 - `templates`: copied into the template folder of the vault under `name`.
-- `claude.headings` are all headings the profile section ever had, so an existing section is found
-  and not added twice.
+- `agents` is the profile section of the rules file (next section). No key of the manifest names an
+  agent or a harness. `agents.headings` are all headings the section ever had, so an existing
+  section is found and not added twice.
 - `welcome` is the note a new vault opens on (#1100). It is optional.
 - `skills` are installed by the caller, never by the engine.
 - A language that `languages` lacks: the English names and assets are used, `language` of the vault
@@ -130,6 +134,23 @@ name in the vault.
 
 The JSON Schema `schemas/vault-profile.schema.json` is the definition. Every built-in manifest
 validates against it in a test.
+
+### The rules file is `AGENTS.md`
+
+The rules for agents are independent of the harness: they go to `AGENTS.md` in the vault root.
+
+- **A new vault** gets `AGENTS.md` with the core block between `<!-- vault-core:start -->` and
+  `<!-- vault-core:end -->`, then the profile sections, then the heading "Vault-specific rules" for
+  the user's own text. It also gets a `CLAUDE.md` that holds one line, the import `@AGENTS.md`, so
+  Claude Code reads the same rules. No rule text is ever written twice.
+- **A vault that has `AGENTS.md`**: the block and the sections are written there. An existing
+  `CLAUDE.md` is left as it is; when it lacks the import, the report says so.
+- **A vault that has only `CLAUDE.md`** (set up before this ADR): the engine keeps writing there
+  and moves nothing, because the file holds the user's own rules. The report names the file.
+  Moving its content to `AGENTS.md` and leaving the import behind is a step the user starts
+  (`/vault-setup update` offers it); it is its own piece of work, not part of `apply`.
+- The texts of the core block and the sections name no agent. Where a path differs by harness (the
+  folder of the installed skills), the text names the skill, not the path.
 
 ### Where the profiles come from
 
@@ -149,8 +170,8 @@ A module of the core (`src-tauri/src/vault/profile.rs`) loads the profiles and a
 
 - It creates the folders of the roles, merges `folders`, `files` and `templates.folder` into
   `.nixe/config.json` through the writer of `config.rs`, copies the templates, the profile file and
-  the welcome note, and writes `CLAUDE.md`: the core block between `<!-- vault-core:start -->` and
-  `<!-- vault-core:end -->`, then the profile section unless one of `claude.headings` exists.
+  the welcome note, and writes the rules file (`AGENTS.md`, see above): the core block between its
+  markers, then the profile section unless one of `agents.headings` exists.
 - **Nothing that exists is replaced.** An existing config entry, folder, file or section is kept.
   Each path is reported as `created` or `kept`.
 - The rules of the vault stay code, because they hold for every profile: one language per vault
@@ -203,6 +224,9 @@ Until #1087 is merged the script keeps its own assets. A test keeps them equal t
 ## Consequences
 
 - A new vault type is a folder of data and needs no code.
+- A vault works with every agent that reads `AGENTS.md`; Claude Code reads it through the import.
+- Old vaults keep their rules in `CLAUDE.md` until their owner moves them, so for a while there are
+  two layouts and the skills must find the rules file in either.
 - The app can create a vault of a type on every platform, without PowerShell and without a
   terminal.
 - The vault template repositories have no task left and are retired.
@@ -232,6 +256,10 @@ Until #1087 is merged the script keeps its own assets. A test keeps them equal t
 - **GitHub template repositories, one per type.** One click to a ready vault. Each is a snapshot
   that goes stale, a template cannot combine types or choose a language, and it does not help in
   the app. Not taken (owner, 2026-12-06).
+- **Keep the rules in `CLAUDE.md`.** No change for existing vaults. Agents other than Claude Code
+  do not read the file, and the manifest would name one harness. Not taken.
+- **Write the rules to both files.** Every agent finds its file without an import. Two copies that
+  the user edits drift apart. Not taken; the one-line import does the same without a copy.
 - **YAML or TOML for the manifest.** Easier to write by hand. JSON matches `.nixe/config.json`, has
   the schema tooling already planned for the configuration editor (#1090), and the same editor can
   serve both. Not taken.
