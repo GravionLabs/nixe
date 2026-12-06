@@ -189,6 +189,27 @@ describe("PluginHost", () => {
       expect(view!.state.doc.toString()).toBe("a\nb");
     });
 
+    it("reads with getLine, getRange and lastLine and changes with replaceRange and transaction", async () => {
+      await host.load(
+        DEMO,
+        plugin(`this.addCommand({ id: "t", name: "T", editorCallback: (editor) => {
+          const last = editor.lastLine();
+          const tail = editor.getLine(last);
+          const head = editor.getRange({ line: 0, ch: 0 }, { line: 0, ch: 5 });
+          editor.replaceRange(head.toUpperCase(), { line: 0, ch: 0 }, { line: 0, ch: 5 });
+          editor.transaction({ changes: [
+            { from: { line: last, ch: 0 }, to: { line: last, ch: tail.length }, text: "end" },
+            { from: { line: 1, ch: 0 }, text: "- " },
+          ] });
+        } });`),
+      );
+      open("hello\nmid\ntail");
+      registry.execute("demo:t");
+      expect(view!.state.doc.toString()).toBe("HELLO\n- mid\nend");
+      undo(view!);
+      expect(view!.state.doc.toString()).toBe("hello\nmid\ntail");
+    });
+
     it("makes the edits of callback and checkCallback one undo step", async () => {
       await host.load(
         DEMO,

@@ -1,5 +1,30 @@
 # Plugins
 
+The settings list the plugins of the vault and enable them ([The plugin list](#the-plugin-list)). Enabling
+does not run a plugin yet: nothing calls the host below.
+
+## The plugin list
+
+**Settings → Vault → Plugins** (#910) lists the folders of `.nixe/plugins/<id>/`. Every plugin is disabled.
+Enabling asks first, with the warning that a plugin runs with the full access of the app; disabling does not ask.
+
+A folder is listed with its error and cannot be enabled when it is a link, when its `manifest.json` is missing,
+unreadable or no valid manifest (see [Loading](#loading)), or when the `id` in it is not the name of the folder.
+Hidden folders are not listed.
+
+The enabled ids are in `.nixe/local/plugins.json` (`{ "enabled": ["<id>"] }`). In a Git repository, enabling adds
+`.nixe/local/` to `.gitignore` when Git does not ignore it yet. A vault can still bring the file along (committed,
+or copied by another sync), so it alone enables nothing: an id counts only when `plugins-confirmed.json` in the app
+data directory of this machine lists it for the path of the vault too. On a second machine, in another clone and
+after `.nixe/local/` was deleted, a plugin is disabled.
+
+The confirmation is for the id, not for the code: a changed `main.js`, for example after a Git pull, stays enabled.
+
+The core reads and writes the state (`src-tauri/src/plugins.rs`); `plugin-discovery.ts` validates the manifest and
+`PluginState` (`plugin-state.ts`) asks and keeps the list, both in `src/app/core/plugins/`.
+
+## The plugin host
+
 `PluginHost` (`src/app/core/plugins/plugin-host.ts`) loads plugins written for Obsidian, unchanged. It is a
 spike (#909): only its tests call it, with the fixture in `fixtures/plugins/`. No part of the app loads a
 plugin yet.
@@ -24,7 +49,7 @@ WebView with the full access of the app; there is no sandbox.
 | `Plugin` with `app`, `manifest`, `onload` | as in Obsidian |
 | `Plugin.addCommand` with `callback` or `checkCallback` | a command `<plugin id>:<id>` in the `CommandRegistry`, titled `<plugin name>: <name>`, group Other. `checkCallback(true)` decides whether the palette shows it; a check that throws hides it |
 | `Plugin.addCommand` with `editorCallback` or `editorCheckCallback` | the same command, but only available while an editor holds the open note; the palette hides it otherwise. The callbacks get the `Editor` and the `MarkdownView` |
-| `Editor`: `getValue`, `setValue`, `getLine`, `lineCount`, `getCursor`, `setCursor`, `getSelection`, `replaceSelection`, `replaceRange` | `EditorFacade` (`editor-facade.ts`) over the CodeMirror view; positions are 0-based `{ line, ch }` and moved into the note. Everything one command changes (of any of the four callbacks, also through `MarkdownView.editor`) is applied as one transaction: one undo step. A call outside a command (a timer, or after an `await` of an async callback) is a step of its own |
+| `Editor`: `getValue`, `setValue`, `getLine`, `lineCount`, `getCursor`, `setCursor`, `getSelection`, `replaceSelection`, `replaceRange`, `getRange`, `lastLine`, `transaction` | `EditorFacade` (`editor-facade.ts`) over the CodeMirror view; positions are 0-based `{ line, ch }` and moved into the note; the changes of one `transaction` all refer to the text before it. Everything one command changes (of any of the four callbacks, also through `MarkdownView.editor`) is applied as one transaction: one undo step. A call outside a command (a timer, or after an `await` of an async callback) is a step of its own |
 | `MarkdownView`, `app.workspace.getActiveViewOfType(MarkdownView)` | a view with `file.path` while a Markdown note is open, else `null` |
 
 Any other member of the module or of `app` is a stub: it can be extended, called and read further, and it is
@@ -34,13 +59,12 @@ added to `PluginHost.unmapped(id)`. `loadData` answers `null`; `saveData`, `addS
 ## Number Headings
 
 1.16.0 loads unchanged and its four commands show in the palette while a note is open. They still change
-nothing: its numbering also needs the metadata cache and `Editor` methods beyond the list above (#912 maps
-only that list). `MarkdownView.editor` is mapped now. Not mapped (the first group found at run time, all of it checked by
+nothing: its numbering also needs the metadata cache (#915). `MarkdownView.editor` is mapped now. Not mapped (the first group found at run time, all of it checked by
 reading `main.js`):
 
 - To load and show the commands: `Plugin.loadData`, `Plugin.addSettingTab`, `Plugin.registerInterval`,
   `PluginSettingTab`, `Modal`, `app.metadataCache.getFileCache`, `app.workspace.getActiveFile`
-- To number headings: `Editor.getRange`, `lastLine`, `transaction`; `CachedMetadata.headings`
+- To number headings: `CachedMetadata.headings`
   (`heading`, `level`, `position.start.line`) and `frontmatter`; `parseFrontMatterEntry`;
   `String.prototype.contains`, which Obsidian adds
 - To save its settings in a note: `app.fileManager.processFrontMatter`

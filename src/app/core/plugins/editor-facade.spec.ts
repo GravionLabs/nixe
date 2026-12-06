@@ -62,6 +62,42 @@ describe("EditorFacade", () => {
     expect(text()).toBe("> HELLO there");
   });
 
+  it("reads a range and the last line", () => {
+    const editor = open("# One\n\ntext");
+    expect(editor.lastLine()).toBe(2);
+    expect(editor.getRange({ line: 0, ch: 2 }, { line: 2, ch: 2 })).toBe("One\n\nte");
+    expect(editor.getRange({ line: 2, ch: 2 }, { line: 0, ch: 2 })).toBe("One\n\nte");
+    expect(editor.getRange({ line: 0, ch: 0 }, { line: 9, ch: 9 })).toBe("# One\n\ntext");
+  });
+
+  it("applies the changes of a transaction relative to the text before it", () => {
+    const editor = open("aaa\nbbb\nccc");
+    editor.transaction({
+      changes: [
+        { from: { line: 0, ch: 0 }, text: "1" },
+        { from: { line: 1, ch: 0 }, to: { line: 1, ch: 3 }, text: "B" },
+        { from: { line: 2, ch: 3 }, text: "!" },
+      ],
+      selection: { from: { line: 2, ch: 0 } },
+    });
+    expect(text()).toBe("1aaa\nB\nccc!");
+    expect(editor.getCursor()).toEqual({ line: 2, ch: 0 });
+    editor.transaction({ selection: { from: { line: 0, ch: 0 }, to: { line: 0, ch: 2 } } });
+    expect(editor.getSelection()).toBe("1a");
+  });
+
+  it("makes a transaction in a run one undo step with the other edits", () => {
+    const editor = open("a\nb");
+    editor.run((e) => {
+      e.replaceRange("x", { line: 0, ch: 0 });
+      e.transaction({ changes: [{ from: { line: 1, ch: 0 }, text: "y" }] });
+      expect(e.getRange({ line: 0, ch: 0 }, { line: 1, ch: 2 })).toBe("xa\nyb");
+    });
+    expect(text()).toBe("xa\nyb");
+    undo(view!);
+    expect(text()).toBe("a\nb");
+  });
+
   it("sets the whole text", () => {
     const editor = open("a\nb\nc", 4);
     editor.setValue("a\nB\nc");
@@ -90,6 +126,8 @@ describe("EditorFacade", () => {
     editor.replaceRange("x", { line: 0, ch: 0 });
     editor.replaceRange("y", { line: 0, ch: 3 });
     expect(text()).toBe("xa yb");
+    undo(view!);
+    expect(text()).toBe("xa b");
   });
 
   it("applies what a run did before it threw, and rethrows", () => {

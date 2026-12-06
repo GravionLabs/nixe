@@ -9,6 +9,19 @@ export interface EditorPosition {
   ch: number;
 }
 
+/** One change of `Editor.transaction`: replaces `from` to `to` (default `from`) with `text`. */
+export interface EditorChange {
+  from: EditorPosition;
+  to?: EditorPosition;
+  text: string;
+}
+
+/** The argument of `Editor.transaction`; every position is relative to the text before it. */
+export interface EditorTransaction {
+  changes?: EditorChange[];
+  selection?: { from: EditorPosition; to?: EditorPosition };
+}
+
 /** The part of Obsidian's `Editor` that Nixe maps. */
 export interface ObsidianEditor {
   getValue(): string;
@@ -20,6 +33,9 @@ export interface ObsidianEditor {
   getSelection(): string;
   replaceSelection(text: string): void;
   replaceRange(text: string, from: EditorPosition, to?: EditorPosition): void;
+  getRange(from: EditorPosition, to: EditorPosition): string;
+  lastLine(): number;
+  transaction(tx: EditorTransaction, origin?: string): void;
 }
 
 /** The edits of one command, applied to a working copy until the command ends. */
@@ -110,6 +126,35 @@ export class EditorFacade implements ObsidianEditor {
     const start = this.offset(state, from);
     const end = this.offset(state, to);
     this.apply({ changes: { from: Math.min(start, end), to: Math.max(start, end), insert: text } });
+  }
+
+  getRange(from: EditorPosition, to: EditorPosition): string {
+    const state = this.state();
+    const start = this.offset(state, from);
+    const end = this.offset(state, to);
+    return state.sliceDoc(Math.min(start, end), Math.max(start, end));
+  }
+
+  lastLine(): number {
+    return this.state().doc.lines - 1;
+  }
+
+  /** All changes apply at once: their positions are those of the text before the call. */
+  transaction(tx: EditorTransaction, _origin?: string): void {
+    const state = this.state();
+    const changes = (tx.changes ?? []).map((change) => {
+      const start = this.offset(state, change.from);
+      const end = this.offset(state, change.to ?? change.from);
+      return { from: Math.min(start, end), to: Math.max(start, end), insert: change.text };
+    });
+    const spec: TransactionSpec = { changes };
+    if (tx.selection) {
+      const mapper = state.changes(changes);
+      const anchor = mapper.mapPos(this.offset(state, tx.selection.from), 1);
+      const head = tx.selection.to ? mapper.mapPos(this.offset(state, tx.selection.to), 1) : anchor;
+      spec.selection = { anchor, head };
+    }
+    this.apply(spec);
   }
 
   private state(): EditorState {
