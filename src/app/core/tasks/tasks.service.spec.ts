@@ -9,8 +9,10 @@ const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 import type { IndexStatus, TaskRow } from "../file/backend";
+import { NoteEditService } from "../file/note-edit.service";
 import { IndexService } from "../index/index.service";
 import { WorkspaceService } from "../workspace/workspace.service";
+import { TabsService } from "../tabs/tabs.service";
 import { TasksService } from "./tasks.service";
 
 const row = (text: string): TaskRow => ({
@@ -34,6 +36,10 @@ const status = (state: IndexStatus["state"]): IndexStatus => ({
 const vaultRoot = signal<string | null>("/v");
 const indexStatus = signal(status("ready"));
 const revision = signal(0);
+let note = "";
+const editText = vi.fn(async (_path: string, apply: (text: string) => string) => {
+  note = apply(note);
+});
 
 beforeAll(() => {
   TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -43,12 +49,15 @@ beforeEach(() => {
   vaultRoot.set("/v");
   indexStatus.set(status("ready"));
   revision.set(0);
+  note = "- [ ] one\n";
+  editText.mockClear();
   invoke.mockReset().mockResolvedValue([row("one")]);
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
       { provide: WorkspaceService, useValue: { vaultRoot } },
       { provide: IndexService, useValue: { status: indexStatus, revision } },
+      { provide: NoteEditService, useValue: { editText } },
     ],
   });
 });
@@ -122,11 +131,13 @@ describe("TasksService", () => {
     const seen = new Set([service.key()]);
     revision.set(1);
     seen.add(service.key());
+    service.showDone.set(true);
+    seen.add(service.key());
     indexStatus.set(status("scanning"));
     seen.add(service.key());
     vaultRoot.set("/w");
     seen.add(service.key());
-    expect(seen.size).toBe(4);
+    expect(seen.size).toBe(5);
   });
 
   it("does not show the tasks of the previous vault", async () => {
@@ -134,5 +145,59 @@ describe("TasksService", () => {
     await service.refresh();
     vaultRoot.set("/w");
     expect(service.state()).toBe("loading");
+  });
+
+  it("asks for the done tasks too when they are shown", async () => {
+    const service = TestBed.inject(TasksService);
+    expect(service.showDone()).toBe(false);
+    service.showDone.set(true);
+    await service.refresh();
+    expect(invoke).toHaveBeenCalledWith("tasks", { filter: { done: true } });
+  });
+
+  it("checks a task off in its note, is pending meanwhile and opens it again", async () => {
+    const service = TestBed.inject(TasksService);
+    await service.refresh();
+    const edit = service.setDone(service.rows()[0]!, true);
+    expect([...service.pending()]).toEqual(["A.md:1"]);
+    await edit;
+    expect(editText).toHaveBeenCalledWith("/v/A.md", expect.any(Function));
+    expect(note).toBe("- [x] one\n");
+    expect(service.pending().size).toBe(0);
+    expect(service.rows()[0]).toMatchObject({ done: true, source: "- [x] one" });
+    await service.setDone(service.rows()[0]!, false);
+    expect(note).toBe("- [ ] one\n");
+  });
+
+  it("keeps the row and is no longer pending when the edit fails", async () => {
+    const service = TestBed.inject(TasksService);
+    await service.refresh();
+    note = "something else\n";
+    await expect(service.setDone(service.rows()[0]!, true)).rejects.toThrow("not found");
+    expect(note).toBe("something else\n");
+    expect(service.rows()[0]!.done).toBe(false);
+    expect(service.pending().size).toBe(0);
+  });
+
+  it("writes two quick clicks on tasks of one note, both and in order", async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: WorkspaceService, useValue: { vaultRoot } },
+        { provide: IndexService, useValue: { status: indexStatus, revision } },
+        { provide: TabsService, useValue: { tabsOf: () => [] } },
+      ],
+    });
+    let disk = "- [ ] one\r\n- [ ] two\r\n";
+    invoke.mockImplementation(async (command: string, args: { content: string }) => {
+      if (command === "replace_text_file") disk = args.content;
+      return command === "read_text_file" ? disk : undefined;
+    });
+    const service = TestBed.inject(TasksService);
+    await Promise.all([
+      service.setDone(row("one"), true),
+      service.setDone({ ...row("two"), line: 2 }, true),
+    ]);
+    expect(disk).toBe("- [x] one\r\n- [x] two\r\n");
   });
 });

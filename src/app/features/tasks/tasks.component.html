@@ -1,11 +1,21 @@
 <header>
   <span i18n="Heading of the tasks sidebar@@tasks.title">Tasks</span>
   @if (tasks.state() === "ready") {
-    <span class="count" role="status" [attr.aria-label]="countLabel()">{{
-      tasks.rows().length
-    }}</span>
+    <span class="count" role="status" [attr.aria-label]="countLabel()">{{ openCount() }}</span>
   }
 </header>
+<hx-field
+  class="show-done"
+  label="Show done tasks"
+  i18n-label="Switch of the tasks sidebar@@tasks.showDone"
+>
+  <input
+    type="checkbox"
+    hx-switch
+    [checked]="tasks.showDone()"
+    (change)="tasks.showDone.set($any($event.target).checked)"
+  />
+</hx-field>
 @switch (tasks.state()) {
   @case ("loading") {
     <div class="status" role="status">
@@ -36,14 +46,17 @@
   }
   @case ("ready") {
     @if (tasks.rows().length === 0) {
-      <p class="status" i18n="Empty state of the tasks sidebar@@tasks.empty">
-        No open tasks. Write <code>- [ ]</code> in a note to add one.
-      </p>
+      @if (tasks.showDone()) {
+        <p class="status" i18n="Empty state with done tasks shown@@tasks.empty.all">
+          No tasks. Write <code>- [ ]</code> in a note to add one.
+        </p>
+      } @else {
+        <p class="status" i18n="Empty state of the tasks sidebar@@tasks.empty">
+          No open tasks. Write <code>- [ ]</code> in a note to add one.
+        </p>
+      }
     } @else {
-      <hx-list
-        aria-label="Open tasks"
-        i18n-aria-label="Label of the list of tasks@@tasks.list.aria"
-      >
+      <hx-list [attr.aria-label]="listLabel()">
         @for (note of notes(); track note.path) {
           <div class="note" role="group" [attr.aria-label]="note.path">
             <div class="note-head">
@@ -57,16 +70,28 @@
                 <div class="heading">{{ section.heading }}</div>
               }
               @for (task of section.tasks; track task.line) {
-                <button
-                  hx-list-row
-                  type="button"
-                  class="task"
-                  (click)="open(task)"
-                  (dblclick)="open(task, true)"
-                >
-                  <span class="mark hx-list-row-icon" aria-hidden="true">☐</span>
-                  <span class="text hx-list-row-label">{{ task.text || task.source }}</span>
-                </button>
+                @let busy = tasks.pending().has(key(task));
+                <div class="item">
+                  <input
+                    #box
+                    type="checkbox"
+                    hx-checkbox
+                    [attr.aria-label]="task.text || task.source"
+                    [checked]="task.done"
+                    [disabled]="busy"
+                    (change)="check(task, box)"
+                  />
+                  <button
+                    hx-list-row
+                    type="button"
+                    class="task"
+                    [disabled]="busy"
+                    (click)="open(task)"
+                    (dblclick)="open(task, true)"
+                  >
+                    <span class="text hx-list-row-label">{{ task.text || task.source }}</span>
+                  </button>
+                </div>
               }
             }
           </div>

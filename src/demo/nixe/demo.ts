@@ -1,4 +1,4 @@
-import type { BaseSort } from "../../app/core/file/backend";
+import type { BaseSort, TaskFilter } from "../../app/core/file/backend";
 // The answers of the demo backend (#400, #403): the commands the app calls when it starts, opens a
 // vault, shows a note and edits it, and those of the Git views, the workspaces and the terminal. A command that is not answered here fails the run with its name
 // (`kit/backend.ts`), so a new feature shows up as a red e2e test, not as a silent empty panel.
@@ -349,7 +349,7 @@ export function createNixeDemo(): NixeDemo {
         (a?.["sort"] as BaseSort | null | undefined) ?? null,
       ),
     link_reader_notes: () => vault.linkReaderNotes(),
-    tasks: () => vault.tasks(),
+    tasks: (a) => vault.tasks((a?.["filter"] as TaskFilter | undefined)?.done),
     // The demo makes no archive copies.
     link_archive_states: () => ({}),
     // The demo rewrites no links (the Rust core does), so there is nothing to ask about.
