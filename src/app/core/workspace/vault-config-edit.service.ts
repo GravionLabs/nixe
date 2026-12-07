@@ -4,8 +4,8 @@ import { backend } from "../file/backend";
 import { errorDetail } from "../i18n/command-error";
 import { IndexService } from "../index/index.service";
 import { SettingsPageService } from "../settings/settings-page.service";
-import { FolderRolesService } from "./folder-roles.service";
 import { configDiagnostics, firstFault } from "./vault-config-text";
+import { VaultOpsService } from "./vault-ops.service";
 import { WorkspaceService } from "./workspace.service";
 
 /**
@@ -18,7 +18,7 @@ import { WorkspaceService } from "./workspace.service";
 export class VaultConfigEditService {
   private readonly workspace = inject(WorkspaceService);
   private readonly index = inject(IndexService);
-  private readonly roles = inject(FolderRolesService);
+  private readonly ops = inject(VaultOpsService);
   private readonly settingsPage = inject(SettingsPageService);
 
   /** The text in the editor, with unsaved edits; null until the file is read. */
@@ -164,7 +164,12 @@ export class VaultConfigEditService {
       // The file is written in the form of the writer: the editor shows it.
       const read = await backend.readVaultConfig();
       this.fill(read.text, read.exists ? read.text : null, read.exists);
-      await Promise.all([this.roles.reload(), this.settingsPage.refreshObsidian()]);
+      // Reads the folder roles again and offers to rename the folder of a moved role (#1092).
+      const root = this.workspace.vaultRoot();
+      await Promise.all([
+        this.ops.configSaved(`${root}/.nixe/config.json`, 0),
+        this.settingsPage.refreshObsidian(),
+      ]);
       return true;
     } finally {
       this.saving.set(false);

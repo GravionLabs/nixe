@@ -52,10 +52,18 @@ export interface NixeDemo {
   vault: DemoVault;
 }
 
+declare global {
+  interface Window {
+    /** Empty folders (vault-relative) a test adds to the demo vault before the app starts. */
+    __demoDirs?: string[];
+  }
+}
+
 export function createNixeDemo(): NixeDemo {
   const backend = new DemoBackend();
   const vault = new DemoVault(VAULT, { ...NOTES, ...SCRIPT_FILES }, Date.parse(TIME));
   const git = new DemoGit(vault, Date.parse(TIME));
+  for (const dir of globalThis.window?.__demoDirs ?? []) vault.makeDir(`${VAULT}/${dir}`);
   const scripts = new DemoScripts();
   const workspaces = new Map<string, Workspace>();
   let vaultWorkspace: Workspace | null = null;

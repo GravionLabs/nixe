@@ -54,7 +54,7 @@ links and Mermaid rendering all at once.
 - [frontend/README.md](frontend/README.md) — the Angular app (`src/`)
   - [frontend/markdown-pipeline.md](frontend/markdown-pipeline.md) — Markdown → HTML
   - [frontend/editor.md](frontend/editor.md) — CodeMirror editor and saving
-  - [frontend/vault-config.md](frontend/vault-config.md) — editing `.nixe/config.json` as JSON in a tab: marks, completion, save and conflicts
+  - [frontend/vault-config.md](frontend/vault-config.md) — editing `.nixe/config.json` in a tab: the form of the folder roles, JSON with marks and completion, save and conflicts
   - [frontend/new-vault.md](frontend/new-vault.md) — "New vault…": folder, profiles, language, preview and creation
   - [frontend/bookmarks.md](frontend/bookmarks.md) — bookmarks of notes, headings and searches
   - [frontend/state-management.md](frontend/state-management.md) — signals & navigation

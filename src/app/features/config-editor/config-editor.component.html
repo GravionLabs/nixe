@@ -3,6 +3,17 @@
   @if (!edit.exists()) {
     <span i18n="@@vaultConfig.new">Not created yet: the first save creates the file.</span>
   }
+  <hx-select-button
+    size="small"
+    ariaLabel="Editor"
+    i18n-ariaLabel="@@vaultConfig.mode"
+    optionLabel="label"
+    optionValue="value"
+    [options]="modes"
+    [allowEmpty]="false"
+    [value]="mode()"
+    (valueChange)="show($event)"
+  />
   <button
     hx-button
     type="button"
@@ -58,8 +69,15 @@
     >
   </hx-message>
 }
-<div class="host"></div>
-@if (problem(); as p) {
+@if (mode() === "form") {
+  <app-config-roles
+    (editJson)="show('json')"
+    (keydown.control.s)="saveKey($event)"
+    (keydown.meta.s)="saveKey($event)"
+  />
+}
+<div class="host" [hidden]="mode() !== 'json'"></div>
+@if (mode() === "json" && problem(); as p) {
   <hx-message class="problem" severity="error" variant="simple" size="small" role="status">
     <span class="line">{{ p.line }}</span> {{ p.message }}
   </hx-message>

@@ -10,14 +10,14 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 import { backend } from "../file/backend";
 import { IndexService } from "../index/index.service";
 import { SettingsPageService } from "../settings/settings-page.service";
-import { FolderRolesService } from "./folder-roles.service";
 import { VaultConfigEditService } from "./vault-config-edit.service";
+import { VaultOpsService } from "./vault-ops.service";
 import { WorkspaceService } from "./workspace.service";
 
 const FILE = '{\n  "folders": {\n    "areas": "Areas"\n  }\n}\n';
 
 describe("VaultConfigEditService", () => {
-  const roles = { reload: vi.fn().mockResolvedValue(undefined) };
+  const ops = { configSaved: vi.fn().mockResolvedValue(undefined) };
   const page = { refreshObsidian: vi.fn().mockResolvedValue(undefined) };
   const revision = signal(0);
   const root = signal<string | null>("/v");
@@ -32,7 +32,7 @@ describe("VaultConfigEditService", () => {
     vi.restoreAllMocks();
     disk = FILE;
     root.set("/v");
-    roles.reload.mockClear();
+    ops.configSaved.mockClear();
     page.refreshObsidian.mockClear();
     vi.spyOn(backend, "readVaultConfig").mockImplementation(() =>
       Promise.resolve(
@@ -50,7 +50,7 @@ describe("VaultConfigEditService", () => {
       providers: [
         { provide: WorkspaceService, useValue: { vaultRoot: root } },
         { provide: IndexService, useValue: { revision } },
-        { provide: FolderRolesService, useValue: roles },
+        { provide: VaultOpsService, useValue: ops },
         { provide: SettingsPageService, useValue: page },
       ],
     });
@@ -74,7 +74,7 @@ describe("VaultConfigEditService", () => {
       FILE,
     );
     expect(service.dirty()).toBe(false);
-    expect(roles.reload).toHaveBeenCalled();
+    expect(ops.configSaved).toHaveBeenCalledWith("/v/.nixe/config.json", 0);
     expect(page.refreshObsidian).toHaveBeenCalled();
   });
 
