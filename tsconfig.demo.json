@@ -2,7 +2,7 @@
 {
   "extends": "./tsconfig.app.json",
   "include": ["src/**/*.ts"],
-  "exclude": ["src/**/*.spec.ts", "src/testing/lint-probe/**"],
+  "exclude": ["src/**/*.spec.ts", "src/**/*.worker.ts", "src/testing/lint-probe/**"],
   "compilerOptions": {
     "paths": {
       "@tauri-apps/api/core": ["./src/demo/tauri/core.ts"],
