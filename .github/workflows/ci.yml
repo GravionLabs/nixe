@@ -127,12 +127,15 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: 0
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
       # Reads the pinned toolchain of rust-toolchain.toml. Pull requests only restore the cargo cache: their own copies
       # pushed those of release/next out of the 10 GB of the repository (#1203).
       - uses: GravionLabs/ci/rust/setup@v1
         with:
           workspaces: src-tauri
-          tauri-linux-deps: "true"
           cache-save: ${{ github.ref == 'refs/heads/release/next' }}
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
       - run: cargo test --manifest-path src-tauri/Cargo.toml --locked
