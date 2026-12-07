@@ -373,6 +373,8 @@
     "settings.vault.config.description": "Die Ordnerrollen und die übrigen Einstellungen dieses Vaults stehen in `.nixe/config.json`. Bearbeite sie in einem Formular oder als JSON; eine Datei mit Fehlern wird nicht gespeichert.",
     "settings.vault.config.button": "Vault-Konfiguration bearbeiten…",
     "vaultConfig.error.fault": "Nicht gespeichert. Zeile {$line}: {$message}",
+    "vaultConfig.error.read": "Die Vault-Konfiguration konnte nicht gelesen werden: {$detail}",
+    "vaultConfig.error.write": "Die Vault-Konfiguration konnte nicht gespeichert werden: {$detail}",
     "vaultConfig.mode": "Editor",
     "vaultConfig.mode.form": "Formular",
     "vaultConfig.form.table": "Ordnerrollen",

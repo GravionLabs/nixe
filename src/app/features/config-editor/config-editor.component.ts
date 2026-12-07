@@ -17,7 +17,7 @@ import type { Diagnostic } from "@codemirror/lint";
 import { linter } from "@codemirror/lint";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, drawSelection, keymap } from "@codemirror/view";
-import { HxButton, HxMessage, HxSelectButton } from "@gravionlabs/helix-ui";
+import { HxButton, HxMessage, HxSelectButton, hxShortcut } from "@gravionlabs/helix-ui";
 
 import { changedRange } from "../../core/editor/editor-core";
 import { backend } from "../../core/file/backend";
@@ -79,6 +79,7 @@ export class ConfigEditorComponent implements OnDestroy {
   private readonly theme = new Compartment();
   private view: EditorView | undefined;
   private readonly injector = inject(Injector);
+  protected readonly saveShortcut = hxShortcut("Mod+S");
   protected readonly mode = signal<Mode>("form");
   protected readonly modes = [
     { value: "form", label: $localize`:@@vaultConfig.mode.form:Form` },
@@ -149,7 +150,8 @@ export class ConfigEditorComponent implements OnDestroy {
   }
 
   /** `Mod+S` in the form; the code editor has its own key for it. */
-  protected saveKey(event: Event): void {
+  protected saveKey(event: KeyboardEvent): void {
+    if (!this.saveShortcut.matches(event)) return;
     event.preventDefault();
     event.stopPropagation();
     this.save();

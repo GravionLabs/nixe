@@ -82,7 +82,7 @@ export class VaultConfigEditService {
       this.fill(read.text, read.exists ? read.text : null, read.exists);
       this.failure.set(null);
     } catch (err) {
-      this.failure.set(errorDetail(err));
+      this.failure.set(readFailure(err));
     } finally {
       this.reading.set(false);
     }
@@ -132,7 +132,7 @@ export class VaultConfigEditService {
         this.exists.set(read.exists);
         this.conflict.set(null);
       })
-      .catch((err: unknown) => this.failure.set(errorDetail(err)));
+      .catch((err: unknown) => this.failure.set(readFailure(err)));
   }
 
   /**
@@ -161,7 +161,9 @@ export class VaultConfigEditService {
           this.failure.set(null);
           await this.checkConflict();
         } else {
-          this.failure.set(detail);
+          this.failure.set(
+            $localize`:@@vaultConfig.error.write:The vault configuration could not be saved: ${detail}:detail:`,
+          );
         }
         return false;
       }
@@ -185,4 +187,9 @@ export class VaultConfigEditService {
     const read = await backend.readVaultConfig();
     this.conflict.set(read.text);
   }
+}
+
+/** What failed, then the text of the core as detail. */
+function readFailure(err: unknown): string {
+  return $localize`:@@vaultConfig.error.read:The vault configuration could not be read: ${errorDetail(err)}:detail:`;
 }

@@ -161,6 +161,17 @@ describe("VaultConfigEditService", () => {
     vi.mocked(backend.writeVaultConfig).mockRejectedValueOnce("folders.x: outside the vault");
     service.edit('{"folders": {"inbox": "../x"}}');
     expect(await service.save()).toBe(false);
-    expect(service.failure()).toBe("folders.x: outside the vault");
+    expect(service.failure()).toBe(
+      "The vault configuration could not be saved: folders.x: outside the vault",
+    );
+  });
+
+  it("says that the file could not be read, until a retry works", async () => {
+    vi.mocked(backend.readVaultConfig).mockRejectedValueOnce("os error 13");
+    await service.open();
+    expect(service.failure()).toBe("The vault configuration could not be read: os error 13");
+    expect(service.text()).toBeNull();
+    await service.reload();
+    expect([service.failure(), service.text()]).toEqual([null, FILE]);
   });
 });

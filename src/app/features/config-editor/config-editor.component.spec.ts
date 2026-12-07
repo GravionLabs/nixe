@@ -282,8 +282,17 @@ describe("ConfigEditorComponent", () => {
   it("saves from the keyboard in the form", async () => {
     const el = await render();
     input(el, "Folder of areas").dispatchEvent(
-      new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true }),
+      new KeyboardEvent("keydown", { key: "s", metaKey: true, bubbles: true }),
     );
-    expect(edit.save).toHaveBeenCalled();
+    expect(edit.save).not.toHaveBeenCalled();
+    const event = new KeyboardEvent("keydown", {
+      key: "s",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    input(el, "Folder of areas").dispatchEvent(event);
+    expect(edit.save).toHaveBeenCalledOnce();
+    expect(event.defaultPrevented).toBe(true);
   });
 });

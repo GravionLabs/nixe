@@ -56,6 +56,7 @@
 @container (max-width: 40rem) {
   .row {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--h-space-2);
+    gap: var(--h-space-4);
+    padding: var(--h-space-3) 0;
   }
 }

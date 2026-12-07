@@ -522,6 +522,8 @@
     "workspace.sort.modifiedDesc": "Modified time (new to old)",
     "workspace.sort.modifiedAsc": "Modified time (old to new)",
     "vaultConfig.error.fault": "Not saved. Line {$line}: {$message}",
+    "vaultConfig.error.write": "The vault configuration could not be saved: {$detail}",
+    "vaultConfig.error.read": "The vault configuration could not be read: {$detail}",
     "workspace.error.noVault": "No vault is open.",
     "workspace.roleRename.message": "Rename the folder {$from} to {$to}?",
     "workspace.roleRename.title": "Rename folder",

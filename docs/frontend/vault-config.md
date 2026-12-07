@@ -13,7 +13,7 @@ The switch *Form | JSON* of the toolbar changes the view; the tab opens on *Form
 - **Faults** of the schema and of the core (`validate_vault_config`) show at the folder or description of their role (two roles on one folder: at the second one in the file), the others above the table.
 - **Text** (`core/workspace/vault-config-form.ts`, pure: JSON text in, changed JSON text out): an edit replaces only the value it names, so unknown keys (also inside a role entry) and the order of the file stay.
 - A draft that is no valid JSON, or whose `folders` is no object, shows a message with a button to the JSON view.
-- While the file is read the form shows placeholders; a failed read shows why, with *Retry*.
+- While the file is read the form shows placeholders; a failed read says that the configuration could not be read, with the text of the core as detail and *Retry*.
 
 ## The JSON editor
 
