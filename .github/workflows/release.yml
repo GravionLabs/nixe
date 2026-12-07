@@ -43,6 +43,8 @@ jobs:
       - uses: GravionLabs/ci/rust/setup@v1
         with:
           workspaces: src-tauri
+          # A pull request only restores the cache (#1203).
+          cache-save: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo test --manifest-path src-tauri/Cargo.toml
 
   # Push to main (the merge of the release PR): git-cliff writes CHANGELOG.md and commits it to main ([skip ci]),
@@ -156,6 +158,8 @@ jobs:
       - uses: GravionLabs/ci/rust/setup@v1
         with:
           workspaces: src-tauri
+          # A pull request only restores the cache (#1203).
+          cache-save: ${{ github.ref == 'refs/heads/main' }}
           targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - name: Install Linux dependencies
         if: matrix.platform == 'ubuntu-24.04'

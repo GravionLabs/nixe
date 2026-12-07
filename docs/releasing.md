@@ -15,6 +15,14 @@ There is no build provenance attestation: the repository is private.
 The release build also signs the update packages and uploads `latest.json` for the in-app updater; see
 [updater.md](updater.md).
 
+## The check `ci` of the release pull request
+
+Every push to `release/next` is checked once, by the push. The release pull request runs none of these jobs again
+(it cannot read the build caches of `release/next`): its required check `ci` waits for the run of the same commit on
+`release/next` and takes over the result. When that run is red or was cancelled, rerun it and then the `ci` job of the
+pull request. When there is none, start the workflow CI by hand on `release/next` first. The installers of
+`release.yml` are still built for the pull request.
+
 ## Back-merge of `main` into `release/next`
 
 After a hotfix on `main`, merge `main` back into `release/next` through a pull request, with a **merge commit**. A
