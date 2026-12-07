@@ -64,7 +64,7 @@ All tools are read-only (`readOnlyHint`), except `clip_link`, which exists only 
 | `notes_by_property` | `key`, optional `value` | `[{path, title, value}]`: notes having the frontmatter property, optionally equal to (or, for a list, containing) `value`; case-insensitive. |
 | `read_note` | `note` | `{path, content}`: the Markdown text. |
 | `resolve_link` | `target` | `{path}`: the note a wikilink target names, or `null`. |
-| `tasks` | optional `text`, `path`, `tags` (a list), `done`, `root` | `[{path, title, line, text, done, heading}]`, as `nixe tasks --json`: without arguments all open tasks. `text` is a part of the task text, `path` a folder or path prefix, `tags` must all match (on the line or in the frontmatter), `done: true` adds the done tasks. Notes in the template folder are left out. |
+| `tasks` | optional `text`, `path`, `tags` (a list), `done`, `root` | `[{path, title, line, text, done, heading, source}]`, as `nixe tasks --json`: without arguments all open tasks. `text` is a part of the task text, `path` a folder or path prefix, `tags` must all match (on the line or in the frontmatter), `done: true` adds the done tasks. Notes in the template folder are left out. |
 
 `note` is a vault-relative path (with or without `.md`) or a unique note name. Every path in
 an argument or a result is vault-relative. An absolute path, a path containing `..` or a note

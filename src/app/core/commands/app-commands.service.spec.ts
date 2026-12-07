@@ -124,6 +124,7 @@ describe("the commands of the app by topic", () => {
       "bookmark-search",
       "show-bookmarks",
       "show-bases",
+      "show-tasks",
       "show-links",
       "extract-selection",
       "extract-heading",

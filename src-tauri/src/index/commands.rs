@@ -16,11 +16,13 @@ use super::health::{self, HealthReport};
 use super::mind_map::{self, MindMap, Start};
 use super::read::{self, IndexStatus, UnlinkedMention};
 use super::search;
+use super::tasks::{self, TaskFilter, TaskRow};
 use super::{
     index_path, open, scan, Backlink, NoteRecord, NoteSummary, RelatedNote, SearchHit, TagCount,
 };
 use crate::bases::{self, BaseResult, BaseView, SortKey};
 use crate::links::dead::{self, DeadLink};
+use crate::AppState;
 
 /// Event carrying the `IndexStatus` whenever it changes.
 pub const INDEX_EVENT: &str = "index-status";
@@ -277,6 +279,22 @@ pub async fn link_reader_notes(state: State<'_, IndexState>) -> Result<Vec<Strin
     let conn = state.conn()?;
     crate::command_error::blocking(move || {
         crate::links::cards::reader_notes(&conn).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// The tasks of the vault that `filter` lets through (#1218), without those of the template folder.
+#[tauri::command]
+pub async fn tasks(
+    state: State<'_, IndexState>,
+    app_state: State<'_, AppState>,
+    filter: TaskFilter,
+) -> Result<Vec<TaskRow>, CommandError> {
+    let conn = state.conn()?;
+    let root = crate::commands::files::vault_root_of(&app_state).ok();
+    crate::command_error::blocking(move || {
+        let templates = root.and_then(|r| crate::fileops::template_folder(&r));
+        tasks::tasks(&conn, &filter, templates.as_deref()).map_err(|e| e.to_string())
     })
     .await
 }

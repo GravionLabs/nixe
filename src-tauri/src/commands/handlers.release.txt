@@ -95,6 +95,7 @@ index::commands::check_dead_links
 index::commands::index_start
 index::commands::index_status
 index::commands::link_reader_notes
+index::commands::tasks
 index::commands::note_meta
 index::commands::notes
 index::commands::notes_by_property

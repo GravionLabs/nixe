@@ -38,6 +38,18 @@ describe("EditorService", () => {
     expect(service.startLine()).toBe(12);
   });
 
+  it("opens at the line that was asked for, also when it is taken meanwhile", async () => {
+    const { service, doc } = make("/v/a.md");
+    doc.pendingLine.set(40);
+    invoke.mockImplementation(async () => {
+      doc.pendingLine.set(null); // the reading view that shows during the wait
+      return true;
+    });
+    await service.toggle(null);
+    expect(service.startLine()).toBe(40);
+    expect(doc.pendingLine()).toBeNull();
+  });
+
   it("does nothing without an open note", async () => {
     const { service } = make(null);
     await service.toggle(1);

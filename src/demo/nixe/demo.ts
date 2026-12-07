@@ -349,6 +349,7 @@ export function createNixeDemo(): NixeDemo {
         (a?.["sort"] as BaseSort | null | undefined) ?? null,
       ),
     link_reader_notes: () => vault.linkReaderNotes(),
+    tasks: () => vault.tasks(),
     // The demo makes no archive copies.
     link_archive_states: () => ({}),
     // The demo rewrites no links (the Rust core does), so there is nothing to ask about.

@@ -333,12 +333,14 @@ in place of the file is replaced, not followed.
     "line": 9,
     "text": "Call back #urgent",
     "done": false,
-    "heading": "Later"
+    "heading": "Later",
+    "source": "- [ ] Call back #urgent"
   }
 ]
 ```
 
-`heading` is the nearest heading above the task, `null` before the first one.
+`heading` is the nearest heading above the task, `null` before the first one; `source` is the line as
+it is in the note.
 
 ### `props`
 

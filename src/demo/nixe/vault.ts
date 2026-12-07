@@ -23,6 +23,7 @@ import type {
   PropertyValueCount,
   SearchHit,
   TagCount,
+  TaskRow,
 } from "../../app/core/file/backend";
 
 const WIKILINK = /(!?)\[\[([^\]|#^]+)(?:#([^\]|^]*))?(?:\^([^\]|]*))?(?:\|([^\]]*))?\]\]/g;
@@ -402,6 +403,28 @@ export class DemoVault {
       });
     }
     return { root, truncated: false };
+  }
+
+  /** The open tasks, as `tasks` answers without a filter. */
+  tasks(): TaskRow[] {
+    const out: TaskRow[] = [];
+    for (const path of this.notePaths()) {
+      let heading: string | null = null;
+      let fenced = false;
+      this.read(`${this.root}/${path}`)
+        .split("\n")
+        .forEach((source, i) => {
+          if (source.startsWith("```")) fenced = !fenced;
+          if (fenced) return;
+          heading = /^#{1,6}\s+(.+)$/.exec(source)?.[1]?.trim() ?? heading;
+          const task = /^\s*[-*+] \[ \]\s+(.*)$/.exec(source);
+          if (!task) return;
+          const title = this.title(path);
+          const text = task[1]!.trim();
+          out.push({ path, title, line: i + 1, text, done: false, heading, source });
+        });
+    }
+    return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.line - b.line));
   }
 
   tags(): TagCount[] {
