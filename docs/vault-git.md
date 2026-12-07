@@ -11,6 +11,7 @@ vault and what does not, and gives the `.gitignore` block that keeps the rest ou
 | notes (`*.md`) and attachments | the content |
 | `.nixe/config.json` | the vault layout, the same on every machine |
 | `.nixe/bookmarks.json` | the bookmarks of the vault |
+| `.nixe/searches.json` | the saved searches ([frontend/saved-searches.md](frontend/saved-searches.md)) |
 | `.nixe/workspace.json` | the folders added to the vault ([workspaces.md](workspaces.md)) |
 | `.nixe/epub/` | the reading positions of EPUB books, so they travel to the other machines ([frontend/epub.md](frontend/epub.md#reading-position)) |
 | `.nixe/pdf/` | the reading positions of PDFs, likewise ([frontend/pdf.md](frontend/pdf.md#reading-position)) |

@@ -1,5 +1,13 @@
 import type { ElementRef } from "@angular/core";
-import { HxButton, HxCheckbox, HxInput, HxList, HxListRow, HxSelect } from "@gravionlabs/helix-ui";
+import {
+  HxButton,
+  HxCheckbox,
+  HxField,
+  HxInput,
+  HxList,
+  HxListRow,
+  HxSelect,
+} from "@gravionlabs/helix-ui";
 import {
   Component,
   computed,
@@ -17,6 +25,8 @@ import type { SearchHit, SearchSnippet } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { ReplaceService } from "../../core/index/replace.service";
+import type { SavedSearch } from "../../core/index/saved-searches.service";
+import { SavedSearchesService } from "../../core/index/saved-searches.service";
 import type { SearchSort } from "../../core/index/search.service";
 import {
   SEARCH_SORTS,
@@ -81,7 +91,7 @@ function sortLabel(sort: SearchSort): string {
 /** Left-hand search panel: results grouped by note, with highlighted snippets. */
 @Component({
   selector: "app-search",
-  imports: [HxList, HxListRow, HxButton, HxCheckbox, HxInput, HxSelect],
+  imports: [HxList, HxListRow, HxButton, HxCheckbox, HxField, HxInput, HxSelect],
   templateUrl: "./search.component.html",
   styleUrl: "./search.component.css",
 })
@@ -91,12 +101,23 @@ export class SearchComponent {
   private readonly workspace = inject(WorkspaceService);
   protected readonly replace = inject(ReplaceService);
   private readonly bookmarks = inject(BookmarksService);
+  protected readonly saved = inject(SavedSearchesService);
   private readonly workspaces = inject(WorkspacesService);
   private readonly doc = inject(DocumentService);
 
   readonly failed = output<string>();
   protected readonly segments = segments;
   private readonly input = viewChild<ElementRef<HTMLInputElement>>("input");
+  private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>("searchName");
+  /** True while the name field of *Save search* is shown. */
+  protected readonly naming = computed(
+    () => this.saved.naming() && this.search.query().trim() !== "",
+  );
+  /** What the name field starts with: the query at that time. */
+  protected readonly initialName = computed(() =>
+    this.naming() ? untracked(this.search.query) : "",
+  );
+  protected readonly nameError = signal<string | null>(null);
   protected readonly operators = computed(() =>
     this.workspaces.searchRoots() ? [...searchOperators(), rootOperator()] : searchOperators(),
   );
@@ -136,6 +157,16 @@ export class SearchComponent {
     effect(() => {
       const el = this.input()?.nativeElement;
       if (el) el.focus();
+    });
+    // The name field opens with the query, selected, so that typing replaces it.
+    effect(() => {
+      const el = this.nameInput()?.nativeElement;
+      if (!el) return;
+      untracked(() => {
+        this.nameError.set(null);
+        el.focus();
+        el.select();
+      });
     });
   }
 
@@ -193,6 +224,39 @@ export class SearchComponent {
     this.bookmarks.bookmarkSearch();
   }
 
+  protected toggleNaming(): void {
+    if (this.naming()) this.cancelNaming();
+    else this.saved.askName();
+  }
+
+  protected saveSearch(event: Event, name: string): void {
+    // Enter that ends an input method composition does not save.
+    if ((event as KeyboardEvent).isComposing) return;
+    event.preventDefault();
+    if (!name.trim()) {
+      this.nameError.set(
+        $localize`:Error of the name field of a saved search@@search.saved.nameEmpty:Enter a name.`,
+      );
+      return;
+    }
+    this.cancelNaming();
+    void this.saved.save(name, this.search.query());
+  }
+
+  protected cancelNaming(event?: Event): void {
+    // Escape only closes the name field, not what is around it (the drawer of the phone).
+    event?.stopPropagation();
+    event?.preventDefault();
+    this.saved.naming.set(false);
+    this.input()?.nativeElement.focus();
+  }
+
+  protected runSaved(search: SavedSearch): void {
+    this.saved.run(search);
+    // The list goes away with the empty field: the focus must not go with it.
+    this.input()?.nativeElement.focus();
+  }
+
   protected onReplacement(event: Event): void {
     this.replace.replacement.set((event.target as HTMLInputElement).value);
   }
@@ -206,7 +270,9 @@ export class SearchComponent {
   }
 
   protected onInput(event: Event): void {
-    void this.search.setQuery((event.target as HTMLInputElement).value);
+    const query = (event.target as HTMLInputElement).value;
+    if (!query.trim()) this.saved.naming.set(false);
+    void this.search.setQuery(query);
   }
 
   /** The result of the open note. */

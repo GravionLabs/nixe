@@ -5,6 +5,7 @@ import { DocumentService } from "../file/document.service";
 import { TabsService } from "../tabs/tabs.service";
 import { EditorService } from "../editor/editor.service";
 import { BookmarksService } from "../bookmarks/bookmarks.service";
+import { SavedSearchesService } from "../index/saved-searches.service";
 import { ShellService } from "../shell/shell.service";
 import { ComposerService } from "../composer/composer.service";
 import { AppActionsService } from "../shell/app-actions.service";
@@ -18,6 +19,7 @@ export function noteCommands(): Command[] {
   const tabs = inject(TabsService);
   const editor = inject(EditorService);
   const bookmarks = inject(BookmarksService);
+  const savedSearches = inject(SavedSearchesService);
   const shell = inject(ShellService);
   const composer = inject(ComposerService);
   const actions = inject(AppActionsService);
@@ -75,6 +77,17 @@ export function noteCommands(): Command[] {
         void (
           bookmarks.bookmarkSearch() ||
           showToast($localize`:@@command.bookmark.emptySearch:The search is empty.`)
+        ),
+    },
+    {
+      id: "save-search",
+      group: "Navigate",
+      title: $localize`:@@command.saveSearch:Save search`,
+      when: inVault,
+      run: () =>
+        void (
+          savedSearches.askName() ||
+          showToast($localize`:@@command.saveSearch.empty:The search is empty.`)
         ),
     },
     {

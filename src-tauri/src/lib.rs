@@ -15,6 +15,7 @@ mod bookmarks;
 mod capture;
 #[cfg(desktop)]
 mod capture_app;
+mod searches;
 /// Mobile has no global shortcut or capture window; the commands exist so the handler list is shared.
 #[cfg(not(desktop))]
 mod capture_app {

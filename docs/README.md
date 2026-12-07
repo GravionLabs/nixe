@@ -59,6 +59,7 @@ links and Mermaid rendering all at once.
   - [frontend/vault-config.md](frontend/vault-config.md) — editing `.nixe/config.json` in a tab: the form of the folder roles, JSON with marks and completion, save and conflicts
   - [frontend/new-vault.md](frontend/new-vault.md) — "New vault…": folder, profiles, language, preview and creation
   - [frontend/bookmarks.md](frontend/bookmarks.md) — bookmarks of notes, headings and searches
+  - [frontend/saved-searches.md](frontend/saved-searches.md) — searches saved under a name in `.nixe/searches.json`
   - [frontend/state-management.md](frontend/state-management.md) — signals & navigation
   - [frontend/epub.md](frontend/epub.md) — the EPUB reader tab
   - [frontend/pdf.md](frontend/pdf.md) — the PDF tab and PDF.js: page navigation, keys, links, the loader, its bundled files and the CSP

@@ -18,6 +18,8 @@ import { backend } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { ReplaceService } from "../../core/index/replace.service";
+import type { SavedSearch } from "../../core/index/saved-searches.service";
+import { SavedSearchesService } from "../../core/index/saved-searches.service";
 import type { SearchState } from "../../core/index/search.service";
 import { SearchService, segments } from "../../core/index/search.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
@@ -67,6 +69,8 @@ function render(
   replace = replaceMock(false),
   roots: { path: string; name: string }[] | null = null,
   openPath: string | null = null,
+  text = "quick",
+  savedSearches: SavedSearch[] = [],
 ) {
   const open = vi.fn().mockResolvedValue(undefined);
   const openPinned = vi.fn().mockResolvedValue(undefined);
@@ -75,6 +79,18 @@ function render(
   const setQuery = vi.fn();
   const close = vi.fn();
   const bookmarkSearch = vi.fn();
+  const query = signal(text);
+  const naming = signal(false);
+  const saved = {
+    searches: signal(savedSearches),
+    naming,
+    askName: vi.fn(() => {
+      naming.set(true);
+      return true;
+    }),
+    save: vi.fn().mockResolvedValue(undefined),
+    run: vi.fn(),
+  };
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -83,7 +99,7 @@ function render(
         useValue: {
           state: signal(state),
           hits: signal(hits),
-          query: signal("quick"),
+          query,
           visible: signal(true),
           key: signal("k"),
           refresh: vi.fn(),
@@ -94,6 +110,7 @@ function render(
       { provide: ReplaceService, useValue: replace },
       { provide: DocumentService, useValue: { path: signal(openPath) } },
       { provide: TabsService, useValue: { openPreview: open, openPinned, openEpub, openPdf } },
+      { provide: SavedSearchesService, useValue: saved },
       { provide: BookmarksService, useValue: { bookmarkSearch } },
       {
         provide: WorkspaceService,
@@ -124,6 +141,8 @@ function render(
     setQuery,
     close,
     bookmarkSearch,
+    query,
+    saved,
   };
 }
 
@@ -416,5 +435,101 @@ describe("SearchComponent", () => {
       ).not.toContain("root:");
       expect(single.el.querySelector("button.note .root")).toBeNull();
     });
+  });
+});
+
+describe("SearchComponent: saved searches", () => {
+  const entries: SavedSearch[] = [
+    { name: "Open", query: "tag:#open" },
+    { name: "Work", query: 'path:work/ "a b"' },
+  ];
+  const withQuery = (text: string, saved = entries, state: SearchState = "idle", replace = false) =>
+    render(state, [], replaceMock(replace), null, null, text, saved);
+  const rows = (el: HTMLElement) => [...el.querySelectorAll<HTMLButtonElement>(".saved button")];
+  const nameField = (el: HTMLElement) => el.querySelector<HTMLInputElement>(".save-name input");
+
+  function openName(view: ReturnType<typeof withQuery>): HTMLInputElement {
+    view.el.querySelector<HTMLButtonElement>(".save-search")!.click();
+    view.fixture.detectChanges();
+    tick();
+    return nameField(view.el)!;
+  }
+
+  function press(field: HTMLInputElement, key: string): KeyboardEvent {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    field.dispatchEvent(event);
+    return event;
+  }
+
+  it("lists them while the field is empty, also with the replace form", () => {
+    for (const replace of [false, true]) {
+      const { el } = withQuery("", entries, "idle", replace);
+      expect(rows(el).map((r) => r.textContent?.trim())).toEqual(["Open", "Work"]);
+      expect(el.querySelector("h2")?.textContent).toBe("Saved searches");
+    }
+  });
+
+  it("lists nothing with a query or without saved searches", () => {
+    expect(withQuery("x", entries, "ready").el.querySelector(".saved, h2")).toBeNull();
+    expect(withQuery("", []).el.querySelector(".saved, h2")).toBeNull();
+  });
+
+  it("runs the clicked one", () => {
+    const { el, saved } = withQuery("");
+    rows(el)[1].click();
+    expect(saved.run).toHaveBeenCalledWith(entries[1]);
+  });
+
+  it("disables the button while the field is empty", () => {
+    const disabled = (text: string) =>
+      withQuery(text).el.querySelector<HTMLButtonElement>(".save-search")!.disabled;
+    expect(disabled(" ")).toBe(true);
+    expect(disabled("x")).toBe(false);
+  });
+
+  it("opens the name field with the query; Enter saves", () => {
+    const view = withQuery("tag:#x y", entries, "ready");
+    expect(nameField(view.el)).toBeNull();
+    const field = openName(view);
+    expect(field.value).toBe("tag:#x y");
+    field.value = "Mine";
+    press(field, "Enter");
+    view.fixture.detectChanges();
+    expect(view.saved.save).toHaveBeenCalledExactlyOnceWith("Mine", "tag:#x y");
+    expect(nameField(view.el)).toBeNull();
+  });
+
+  it("cancels with Escape, which goes no further", () => {
+    const view = withQuery("x", entries, "ready");
+    const outside = vi.fn();
+    view.el.addEventListener("keydown", outside);
+    press(openName(view), "Escape");
+    view.fixture.detectChanges();
+    expect(view.saved.save).not.toHaveBeenCalled();
+    expect(outside).not.toHaveBeenCalled();
+    expect(nameField(view.el)).toBeNull();
+  });
+
+  it("refuses an empty name", () => {
+    const view = withQuery("x", entries, "ready");
+    const field = openName(view);
+    field.value = "  ";
+    press(field, "Enter");
+    view.fixture.detectChanges();
+    tick();
+    expect(view.saved.save).not.toHaveBeenCalled();
+    expect(nameField(view.el)).not.toBeNull();
+    expect(view.el.querySelector(".save-name")?.textContent).toContain("Enter a name.");
+  });
+
+  it("closes the name field when the search is cleared", () => {
+    const view = withQuery("x", entries, "ready");
+    openName(view);
+    const input = view.el.querySelector<HTMLInputElement>(".query")!;
+    input.value = "";
+    input.dispatchEvent(new Event("input"));
+    view.fixture.detectChanges();
+    expect(view.saved.naming()).toBe(false);
+    expect(nameField(view.el)).toBeNull();
   });
 });

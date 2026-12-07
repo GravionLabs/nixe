@@ -30,6 +30,8 @@ export const FAKE_VAULT: Record<string, unknown> = {
   write_vault_workspace: null,
   read_vault_bookmarks: null,
   write_vault_bookmarks: null,
+  read_vault_searches: null,
+  write_vault_searches: null,
   appearance_dir: "/fake/config",
   read_appearance: [],
   take_pending_file: null,

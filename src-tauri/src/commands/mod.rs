@@ -78,6 +78,8 @@ macro_rules! command_handler {
             commands::settings::write_vault_workspace,
             commands::settings::read_vault_bookmarks,
             commands::settings::write_vault_bookmarks,
+            commands::settings::read_vault_searches,
+            commands::settings::write_vault_searches,
             commands::settings::read_app_bookmarks,
             commands::settings::write_app_bookmarks,
             commands::settings::set_menu_shortcuts,

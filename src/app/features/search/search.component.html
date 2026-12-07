@@ -41,6 +41,24 @@
     <button
       hx-button
       variant="text"
+      [severity]="naming() ? 'primary' : 'secondary'"
+      size="small"
+      iconOnly
+      type="button"
+      class="save-search"
+      [attr.aria-expanded]="naming()"
+      [disabled]="!search.query().trim()"
+      (click)="toggleNaming()"
+      title="Save search"
+      i18n-title="Tooltip of the button that saves the search under a name@@search.save"
+      aria-label="Save search"
+      i18n-aria-label="Label of the button that saves the search under a name@@search.save.aria"
+    >
+      +
+    </button>
+    <button
+      hx-button
+      variant="text"
       severity="secondary"
       size="small"
       iconOnly
@@ -72,6 +90,28 @@
   [value]="search.query()"
   (input)="onInput($event)"
 />
+
+@if (naming()) {
+  <hx-field
+    class="save-name"
+    label="Name of the search"
+    i18n-label="Label of the field that names a saved search@@search.saved.name"
+    [error]="nameError()"
+  >
+    <input
+      #searchName
+      hx-input
+      fluid
+      size="small"
+      type="text"
+      autocomplete="off"
+      [value]="initialName()"
+      (input)="nameError.set(null)"
+      (keydown.enter)="saveSearch($event, searchName.value)"
+      (keydown.escape)="cancelNaming($event)"
+    />
+  </hx-field>
+}
 
 @if (helpOpen()) {
   <hx-list
@@ -313,4 +353,19 @@
       }
     }
   }
+}
+
+@if (!search.query().trim() && saved.searches().length > 0) {
+  <h2 i18n="Heading of the list of saved searches@@search.saved.title">Saved searches</h2>
+  <hx-list
+    class="saved"
+    aria-label="Saved searches"
+    i18n-aria-label="Label of the list of saved searches@@search.saved.aria"
+  >
+    @for (entry of saved.searches(); track $index) {
+      <button hx-list-row type="button" [title]="entry.query" (click)="runSaved(entry)">
+        <span class="hx-list-row-label">{{ entry.name }}</span>
+      </button>
+    }
+  </hx-list>
 }
