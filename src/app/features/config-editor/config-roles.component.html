@@ -1,4 +1,33 @@
-@if (rows(); as list) {
+@if (edit.text() === null) {
+  @if (edit.failure(); as failure) {
+    <hx-message severity="error" role="alert">
+      <span class="stack">
+        <span>{{ failure }}</span>
+        <button
+          hx-button
+          type="button"
+          variant="outlined"
+          severity="secondary"
+          size="small"
+          (click)="edit.reload()"
+        >
+          <ng-container i18n="@@vaultConfig.form.retry">Retry</ng-container>
+        </button>
+      </span>
+    </hx-message>
+  } @else {
+    <div
+      class="loading"
+      role="status"
+      aria-label="Loading folder roles"
+      i18n-aria-label="@@vaultConfig.form.loading"
+    >
+      <hx-skeleton width="60%" />
+      <hx-skeleton />
+      <hx-skeleton width="80%" />
+    </div>
+  }
+} @else if (rows(); as list) {
   @for (fault of faults().other; track fault) {
     <hx-message severity="error" variant="simple" size="small">{{ fault }}</hx-message>
   }
@@ -20,6 +49,7 @@
             <hx-auto-complete
               dropdown
               fluid
+              size="small"
               [ariaLabel]="folderLabel(row.role)"
               emptyMessage="No such folder"
               i18n-emptyMessage="@@vaultConfig.form.noFolder"
@@ -41,6 +71,7 @@
             <input
               hx-input
               type="text"
+              size="small"
               autocomplete="off"
               [attr.aria-label]="descriptionLabel(row.role)"
               [value]="row.description"
@@ -57,7 +88,7 @@
               severity="danger"
               size="small"
               [attr.aria-label]="removeLabel(row.role)"
-              (click)="remove(row, i)"
+              (click)="remove(row, i, $event)"
             >
               <ng-container i18n="@@vaultConfig.form.remove">Remove</ng-container>
             </button>
@@ -66,7 +97,7 @@
       </div>
     }
   </div>
-  <form class="add" (submit)="add($event)">
+  <form hxForm class="add" (submit)="add($event)">
     <hx-field label="New role" i18n-label="@@vaultConfig.form.newRole" [error]="nameFault()">
       <input
         hx-input
@@ -77,13 +108,13 @@
         (input)="typeName($event)"
       />
     </hx-field>
-    <button hx-button type="submit" severity="secondary" size="small">
+    <button hx-button type="submit" severity="secondary">
       <ng-container i18n="@@vaultConfig.form.add">Add role</ng-container>
     </button>
   </form>
 } @else {
   <hx-message severity="error" role="alert">
-    <span class="invalid">
+    <span class="stack">
       <span i18n="@@vaultConfig.form.invalid"
         >The form cannot show this draft: it is no valid JSON, or “folders” is no object.</span
       >

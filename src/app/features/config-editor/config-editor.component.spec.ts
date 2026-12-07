@@ -219,6 +219,33 @@ describe("ConfigEditorComponent", () => {
     expect(edit.text()).toBe('{"folders": {"areas": "FromDisk"}}');
   });
 
+  it("shows a loading state until the file is read", async () => {
+    edit.text.set(null);
+    const el = await render();
+    expect(el.querySelector('[role="status"] hx-skeleton')).not.toBeNull();
+    expect(el.querySelector('[role="table"]')).toBeNull();
+    expect(el.querySelector(".add")).toBeNull();
+  });
+
+  it("shows a failed read once, with a retry, instead of the table", async () => {
+    edit.text.set(null);
+    edit.failure.set("no access");
+    const el = await render();
+    expect(el.textContent?.split("no access")).toHaveLength(2);
+    expect(el.querySelector('[role="table"]')).toBeNull();
+    await click(el, "Retry");
+    expect(edit.reload).toHaveBeenCalled();
+  });
+
+  it("keeps the focus in the form after a role is removed", async () => {
+    edit.text.set('{"folders": {"recipes": {"path": "R", "description": "d"}}}');
+    const el = await render();
+    document.body.appendChild(el);
+    await click(el, "Remove role recipes");
+    expect(document.activeElement?.closest("app-config-roles")).not.toBeNull();
+    el.remove();
+  });
+
   it("saves from the keyboard in the form", async () => {
     const el = await render();
     input(el, "Folder of areas").dispatchEvent(

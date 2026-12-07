@@ -11,7 +11,15 @@ import {
   signal,
   untracked,
 } from "@angular/core";
-import { HxAutoComplete, HxButton, HxField, HxInput, HxMessage } from "@gravionlabs/helix-ui";
+import {
+  HxAutoComplete,
+  HxButton,
+  HxField,
+  HxForm,
+  HxInput,
+  HxMessage,
+  HxSkeleton,
+} from "@gravionlabs/helix-ui";
 
 import { backend } from "../../core/file/backend";
 import { VaultConfigEditService } from "../../core/workspace/vault-config-edit.service";
@@ -37,18 +45,18 @@ const NO_FAULTS: RoleFaults = {};
  */
 @Component({
   selector: "app-config-roles",
-  imports: [HxAutoComplete, HxButton, HxField, HxInput, HxMessage],
+  imports: [HxAutoComplete, HxButton, HxField, HxForm, HxInput, HxMessage, HxSkeleton],
   templateUrl: "./config-roles.component.html",
   styleUrl: "./config-roles.component.css",
 })
 export class ConfigRolesComponent {
-  private readonly edit = inject(VaultConfigEditService);
+  protected readonly edit = inject(VaultConfigEditService);
   private readonly workspace = inject(WorkspaceService);
   /** The draft cannot be shown as a table and the user asks for the text. */
   // `@Output` and `@ViewChildren` (not the signal forms) so they also work in the JIT-compiled tests.
   @Output() readonly editJson = new EventEmitter<void>();
 
-  /** Null: the draft is no valid JSON. */
+  /** Null: the draft is no valid JSON. Empty while the file is not read. */
   protected readonly rows = computed<RoleRow[] | null>(() => {
     const text = this.edit.text();
     return text === null ? [] : readRoles(text);
@@ -152,7 +160,11 @@ export class ConfigRolesComponent {
     this.change((text) => dropEmptyRole(text, role));
   }
 
-  protected remove(row: RoleRow, index: number): void {
+  protected remove(row: RoleRow, index: number, event: Event): void {
+    // The button goes away: the focus stays in the form, so the keyboard and `Mod+S` still work.
+    const element = (event.target as HTMLElement).closest(".row");
+    const next = element?.nextElementSibling ?? element?.previousElementSibling;
+    (row.standard ? element : next)?.querySelector("input")?.focus();
     this.change((text) => removeRole(text, row.role));
     // A standard role stays as an empty row.
     const picker = this.pickers?.get(index);

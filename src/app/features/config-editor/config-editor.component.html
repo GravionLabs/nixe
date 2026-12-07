@@ -59,7 +59,8 @@
     </span>
   </hx-message>
 }
-@if (edit.failure(); as failure) {
+<!-- A failed read shows in the form itself, with its retry. -->
+@if (!(mode() === "form" && edit.text() === null) && edit.failure(); as failure) {
   <hx-message severity="error" class="source-message" role="alert">{{ failure }}</hx-message>
 }
 @for (role of missing(); track role.role) {
