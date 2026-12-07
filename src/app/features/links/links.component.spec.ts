@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
@@ -1865,5 +1867,21 @@ describe("LinksComponent", () => {
         expect(marked(el, "cards")).toEqual([]);
       });
     });
+  });
+});
+
+describe("the selected row of the Links navigation", () => {
+  it("takes the fill of the selected sidebar row through the shared token, not a copy of it", () => {
+    const nav = readFileSync(resolve(__dirname, "links-navigation.component.css"), "utf8");
+    const sidebar = readFileSync(resolve(__dirname, "../sidebar/sidebar.component.css"), "utf8");
+    const styles = readFileSync(resolve(__dirname, "../../../styles.scss"), "utf8");
+    expect(nav).toContain("--h-list-row-current-background: var(--nixe-selected-row-background)");
+    expect(nav).not.toMatch(/color-mix\(/);
+    expect(sidebar).toMatch(
+      /\.row\.selected \{\s*background: var\(--nixe-selected-row-background\);/,
+    );
+    expect(styles).toContain(
+      "--nixe-selected-row-background: color-mix(in srgb, var(--h-primary-color) 30%, transparent)",
+    );
   });
 });

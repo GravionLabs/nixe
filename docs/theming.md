@@ -50,6 +50,7 @@ Set them on `:root`:
 | `--nixe-link-color` | `var(--nixe-accent)` | Links in the note. |
 | `--nixe-selection-background` | accent at 30% | Selected text. |
 | `--nixe-active-background` | accent at 12% | Background of the active entry of a list (file tree, Bases, Links, Bookmarks, Git, History), as in the activity bar. |
+| `--nixe-selected-row-background` | accent at 30% | Background of the selected row of the file tree and of the selected page, collection and tag of Links. |
 | `--nixe-active-indicator-color` | `var(--h-primary-color)` | Color of the bar at the leading edge of the active entry. |
 | `--nixe-active-indicator-width` | `3px` | Width of that bar. |
 | `--nixe-highlight-color` | amber 400 (`--h-amber-400`) | A highlight in a book, drawn at 50 % opacity over the text (`--overlayer-highlight-opacity` of `epub.component.css`), and in the reader text of a link note (`mark.nixe-highlight` of `viewer.component.css`), and in a PDF, at 50 % opacity under the text layer (`src/pdf-viewer.css`) ([highlights.md](highlights.md)). |
