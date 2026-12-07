@@ -293,6 +293,13 @@ pub fn run() {
     // takes the capture shortcut and tray of it.
     #[cfg(desktop)]
     let alone = cli_export::runs_alone(cli_export::REQUEST.get());
+    // The render of `scripts/link-archive-e2e.mjs`, only in a debug build: it runs alone as well.
+    #[cfg(all(desktop, debug_assertions))]
+    let render_e2e = links::render::e2e::Request::from_env();
+    #[cfg(all(desktop, debug_assertions))]
+    let alone = alone || render_e2e.is_some();
+    #[cfg(all(desktop, debug_assertions))]
+    let renders_only = render_e2e.is_some();
 
     #[cfg(desktop)]
     if !alone {
@@ -401,6 +408,10 @@ pub fn run() {
         if let Some(path) = path_from_args(&args, &cwd, piped.as_deref()) {
             *app.state::<AppState>().pending_file.lock().unwrap() = Some(path);
         }
+        #[cfg(all(desktop, debug_assertions))]
+        if let Some(request) = render_e2e.clone() {
+            links::render::e2e::start(app.handle(), request);
+        }
         // The archive copies of the links saved in the app; what the last run left is taken up.
         #[cfg(desktop)]
         if !alone {
@@ -456,11 +467,27 @@ pub fn run() {
     #[cfg(not(any(debug_assertions, mobile)))]
     let builder = builder.invoke_handler(command_handler![]);
 
-    let app = builder
-        .build(tauri::generate_context!())
-        .expect("error while building nixe");
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    // The command line render has no main window.
+    #[cfg(all(desktop, debug_assertions))]
+    if renders_only {
+        context.config_mut().app.windows.clear();
+    }
+
+    let app = builder.build(context).expect("error while building nixe");
 
     app.run(move |_app, _event| {
+        // Without a main window the app would end with the first render window; the render ends it.
+        #[cfg(all(desktop, debug_assertions))]
+        if let tauri::RunEvent::ExitRequested {
+            code: None, api, ..
+        } = &_event
+        {
+            if renders_only {
+                api.prevent_exit();
+            }
+        }
         // No child process outlives the app.
         #[cfg(desktop)]
         if let tauri::RunEvent::Exit = &_event {

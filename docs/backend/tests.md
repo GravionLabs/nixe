@@ -9,3 +9,12 @@ A test that needs a directory uses a guard that removes it when it drops, also w
 - A fixed path of the product (`piped::file_path()`) is not written by a test: the code under test takes the path, and the test passes one below its `TestDir`.
 
 `pnpm check:temp-dirs` (`scripts/check-test-temp-dirs.mjs`, in the `frontend` CI job) fails for a tracked Rust file under `src-tauri` whose test code names `env::temp_dir()`, creates files, and has neither a guard (`TestDir`, `TempDir`, `tempdir(`, `tempfile::`) nor a `remove_dir_all` after use. It is a per-file heuristic: it does not replace the review of the guard's lifetime above. To check a run, set `TMPDIR` to an empty directory, run `cargo test` and list it.
+
+## End to end in a real web view
+
+The unit tests use a fake renderer. The web views are checked with a built app by the `pdf-export` job of `ci.yml` (`pnpm tauri build --debug --no-bundle`, then `node scripts/pdf-export-e2e.mjs src-tauri/target/debug/nixe [folder for the PDFs]`; on Linux with `xvfb-run -a`):
+
+- `scripts/pdf-export-e2e.mjs`: the silent PDF of `nixe export`, on Linux, macOS and Windows.
+- `scripts/link-archive-e2e.mjs`, run by the former: the PDF of a saved link (`AppRenderer` of `links/render.rs`), on Linux and macOS. It serves a page longer than one screen on `127.0.0.1` and checks that the files are PDFs with at least two pages.
+
+A debug build renders from the command line for it: with `NIXE_RENDER_E2E=<url>` and `NIXE_RENDER_E2E_OUT=<folder>` it starts without its main window, renders the page twice in one process (`page.pdf`, `page-2.pdf`) and ends, with exit code 1 and the reason on stderr when a render failed. The code is behind `cfg(debug_assertions)`: a release build ignores both variables.
