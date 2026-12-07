@@ -350,6 +350,23 @@ export function createNixeDemo(): NixeDemo {
     link_reader_notes: () => vault.linkReaderNotes(),
     // The demo makes no archive copies.
     link_archive_states: () => ({}),
+    // The demo rewrites no links (the Rust core does), so there is nothing to ask about.
+    relink_preview: () => [],
+    rename_path: (a) => {
+      const [from, to] = [str(a, "from"), str(a, "to")];
+      vault.rename(from, to);
+      // The colors of the collections follow, as `rename_roles` does.
+      const links = `${vault.root}/Links/`;
+      if (from.startsWith(links) && to.startsWith(links)) {
+        const [old, next] = [from.slice(links.length), to.slice(links.length)];
+        for (const [collection, color] of Array.from(linkColors)) {
+          if (collection !== old && !collection.startsWith(`${old}/`)) continue;
+          linkColors.delete(collection);
+          linkColors.set(next + collection.slice(old.length), color);
+        }
+      }
+      return [];
+    },
     link_colors: () => Object.fromEntries(linkColors),
     set_link_color: (a) => {
       const [collection, color] = [str(a, "collection"), strOrNull(a, "color")];

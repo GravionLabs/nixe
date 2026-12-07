@@ -1,0 +1,49 @@
+<hx-dialog
+  [visible]="true"
+  (hidden)="close()"
+  [header]="header"
+  position="top"
+  size="md"
+  [closable]="!busy()"
+  [closeOnEscape]="!busy()"
+>
+  <form id="collection-move-form" novalidate (submit)="submit($event)">
+    <hx-field [label]="label">
+      <hx-select
+        class="target"
+        [ariaLabel]="label"
+        optionLabel="label"
+        optionValue="value"
+        [options]="options()"
+        [disabled]="busy()"
+        [value]="target()"
+        (valueChange)="target.set($any($event))"
+      />
+    </hx-field>
+    @if (error()) {
+      <hx-message severity="error">{{ error() }}</hx-message>
+    }
+  </form>
+
+  <button
+    hxDialogFooter
+    hx-button
+    type="button"
+    variant="text"
+    severity="secondary"
+    [disabled]="busy()"
+    (click)="close()"
+  >
+    <ng-container i18n="@@links.collection.moveCancel">Cancel</ng-container>
+  </button>
+  <button
+    hxDialogFooter
+    hx-button
+    type="submit"
+    form="collection-move-form"
+    [disabled]="!changes()"
+    [loading]="busy()"
+  >
+    <ng-container i18n="@@links.collection.moveSubmit">Move</ng-container>
+  </button>
+</hx-dialog>

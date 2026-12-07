@@ -333,8 +333,6 @@ describe("the commands of the app", () => {
 
   it("fails an excluded command with its name", async () => {
     const { backend } = createNixeDemo();
-    await expect(backend.invoke("rename_path", { from: "a", to: "b" })).rejects.toThrow(
-      "rename_path",
-    );
+    await expect(backend.invoke("trash_path", { path: "a" })).rejects.toThrow("trash_path");
   });
 });

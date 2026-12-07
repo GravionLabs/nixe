@@ -32,7 +32,7 @@
       }
     </button>
   }
-  <div class="section-head">
+  <div class="section-head" data-drop-top [class.drop-target]="collectionDropTarget === ''">
     <h2 class="section">Collections</h2>
     <button
       hx-button
@@ -104,7 +104,8 @@
           [attr.aria-expanded]="row.hasChildren ? !view.collapsed().has(row.path) : null"
           aria-haspopup="menu"
           [attr.data-drop-collection]="row.path"
-          [class.drop-target]="dropTarget === row.path"
+          [attr.data-drag-collection]="row.path"
+          [class.drop-target]="dropTarget === row.path || collectionDropTarget === row.path"
           (click)="view.openCollection(row.path)"
           (dblclick)="actions.beginRename(row.path)"
           (contextmenu)="context(row, $event, collectionContext)"

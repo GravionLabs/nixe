@@ -8,7 +8,6 @@ const DISK = "writes to a disk the browser does not have";
 const NETWORK = "needs a network, a remote and the GitHub CLI; the browser build has none";
 
 export const EXCLUDED: Readonly<Record<string, string>> = {
-  rename_path: REWRITE,
   rename_role_folder: REWRITE,
   trash_path: REWRITE,
   link_target: REWRITE,
@@ -21,7 +20,6 @@ export const EXCLUDED: Readonly<Record<string, string>> = {
   collection_contents: "asked before a delete of a collection, which the demo does not do",
   dissolve_collection: REWRITE,
   export_links: "writes a file the user chose with the save dialog; the demo has no file system",
-  relink_preview: REWRITE,
   extract_preview: REWRITE,
   extract_text: REWRITE,
   merge_preview: REWRITE,
@@ -29,7 +27,7 @@ export const EXCLUDED: Readonly<Record<string, string>> = {
   replace_preview: "the find-and-replace over the vault runs in the Rust core",
   replace_apply: "the find-and-replace over the vault runs in the Rust core",
   link_mention: REWRITE,
-  undo_vault_operation: "the vault operations above are not answered, so there is none to undo",
+  undo_vault_operation: "the demo has no Git history of vault operations, so there is none to undo",
   git_restore_note: "restores a note from a Git object store the demo does not have",
   git_discard_note: "restores a note from a Git object store the demo does not have",
   git_checkpoint: "commits to a Git repository the demo does not have",
