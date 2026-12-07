@@ -20,6 +20,7 @@ import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { ScriptsService } from "./scripts.service";
 import { scriptTemplate } from "./scripts-core";
+import { mindMapTemplate } from "./templates/mind-map";
 import { script } from "./scripts.testing";
 
 const NOTE = "# Note\n\nold words\n";
@@ -226,6 +227,25 @@ describe("ScriptsService", () => {
         "edit",
       ]);
     });
+
+    it("is created from the mind map template when that is chosen", async () => {
+      editing = false;
+      const service = await create();
+      await expect(service.create("mind-map", "mind-map")).resolves.toBeNull();
+      expect(calls("replace_text_file")[0]![1]).toMatchObject({
+        content: mindMapTemplate("mind-map"),
+      });
+    });
+
+    it.each(["empty", "mind-map"] as const)(
+      "refuses a name that exists, with the template %s",
+      async (template) => {
+        const service = await create();
+        await expect(service.create("summarize", template)).resolves.toContain("already exists");
+        for (const command of ["create_file", "replace_text_file"])
+          expect(calls(command), command).toHaveLength(0);
+      },
+    );
 
     it.each(["", "Translate", "a b", "../x", "-a"])(
       "creates nothing for the name %j",
