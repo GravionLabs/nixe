@@ -21,6 +21,7 @@ links and Mermaid rendering all at once.
 - [Vault configuration](adr/0007-vault-configuration-in-nixe.md) — `.nixe/config.json`, `.nixe/bookmarks.json`, `.nixe/local/`, the import from `.obsidian/`
 - [vault-config-schema.md](vault-config-schema.md) — the JSON Schema of `.nixe/config.json`, the Zod schema, the agreement tests, the command `validate_vault_config`
 - [Vault profiles](adr/0019-vault-profiles-a-manifest-that-the-core-applies.md) — a vault type as a manifest in `src-tauri/profiles/`, the engine of the core, `nixe vault setup`, the key `profiles`
+- [Fetched vault profiles](adr/0020-what-a-profile-from-a-git-repository-may-bring.md) — what a profile from a Git repository may bring: the allowed fields, the guards for the agent rules and the skills, the pinned commit (Proposed)
 - [vault-profiles.md](vault-profiles.md) — the built-in manifests `para`, `school`, `teacher`, their schema and the tests that keep them equal to the old assets
 - [vault-git.md](vault-git.md) — what a vault commits and what not, the `.gitignore` block
 - [cutover.md](cutover.md) — the checklist for replacing Obsidian
