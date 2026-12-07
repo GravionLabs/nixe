@@ -4,6 +4,7 @@
 
 pub mod commands;
 pub mod health;
+pub mod mind_map;
 pub mod read;
 mod scan;
 pub mod search;

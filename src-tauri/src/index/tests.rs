@@ -1433,3 +1433,230 @@ mod tasks_of_the_vault {
         assert_eq!(count(&conn), 1);
     }
 }
+
+mod mind_map_tree {
+    use super::*;
+    use crate::index::mind_map::{build, MindMap, Node, NodeKind, Start};
+    use crate::index::search::SearchRoot;
+
+    fn indexed(name: &str, files: &[(&str, &str)]) -> (Vault, Connection) {
+        let (root, mut conn) = setup(name);
+        for (path, text) in files {
+            write(&root, path, text);
+        }
+        run(&mut conn, &root);
+        (root, conn)
+    }
+
+    fn roots(conn: &Connection) -> [SearchRoot<'_>; 1] {
+        [SearchRoot {
+            name: "Notes",
+            path: "/notes",
+            conn,
+        }]
+    }
+
+    fn note(path: &str) -> Start {
+        Start::Note {
+            root: "/notes".into(),
+            path: path.into(),
+        }
+    }
+
+    fn tree(conn: &Connection, start: Start, depth: u32) -> MindMap {
+        build(&roots(conn), &start, depth).unwrap()
+    }
+
+    /// `label(child,child)`; a heading carries a `#`.
+    fn shape(node: &Node) -> String {
+        let mark = if node.kind == NodeKind::Heading {
+            "#"
+        } else {
+            ""
+        };
+        let children: Vec<String> = node.children.iter().map(shape).collect();
+        if children.is_empty() {
+            format!("{mark}{}", node.label)
+        } else {
+            format!("{mark}{}({})", node.label, children.join(","))
+        }
+    }
+
+    fn count(node: &Node) -> usize {
+        1 + node.children.iter().map(count).sum::<usize>()
+    }
+
+    const CYCLE: &[(&str, &str)] = &[
+        (
+            "Start.md",
+            "# One\n\n## Two\n\n### Three\n\n#### Four\n\n## Five\n\n\
+             [[Out]] ![[image.png]] [[Nowhere]] [[Out]] [[Start]]\n",
+        ),
+        ("Out.md", "# Not shown\n\n[[Far]]"),
+        ("Back.md", "[[Start]]"),
+        ("Far.md", "[[Farther]]"),
+        // Closes the cycle Start -> Out -> Far -> Farther -> Start.
+        ("Farther.md", "text"),
+        ("image.png", "png"),
+        (".nixe/highlights/h1.md", "[[Start]]"),
+    ];
+
+    #[test]
+    fn grows_from_a_note_level_by_level_and_the_same_on_every_call() {
+        let (_root, conn) = indexed("mm-cycle", CYCLE);
+        let headings = "#One(#Two(#Three),#Five)";
+        for (depth, notes) in [
+            (1, "Out,Back"),
+            (2, "Out(Far),Back"),
+            (3, "Out(Far(Farther)),Back"),
+        ] {
+            let map = tree(&conn, note("Start.md"), depth);
+            assert_eq!(shape(&map.root), format!("Start({headings},{notes})"));
+            assert!(!map.truncated);
+            assert_eq!(map, tree(&conn, note("Start.md"), depth));
+        }
+    }
+
+    #[test]
+    fn a_node_names_its_note_and_heading() {
+        let (_root, conn) = indexed("mm-fields", CYCLE);
+        let json = serde_json::to_value(tree(&conn, note("Start.md"), 1)).unwrap();
+        assert_eq!(json["truncated"], false);
+        assert_eq!(json["root"]["kind"], "note");
+        assert_eq!(json["root"]["rootPath"], "/notes");
+        assert_eq!(json["root"]["path"], "Start.md");
+        assert_eq!(json["root"]["heading"], serde_json::Value::Null);
+        let heading = &json["root"]["children"][0];
+        assert_eq!(heading["kind"], "heading");
+        assert_eq!(heading["heading"], "One");
+        assert_eq!(heading["path"], "Start.md");
+        let start: Start =
+            serde_json::from_str(r#"{"note":{"root":"/notes","path":"a.md"}}"#).unwrap();
+        assert_eq!(start, note("a.md"));
+        let start: Start = serde_json::from_str(r##"{"query":"tag:#x"}"##).unwrap();
+        assert_eq!(start, Start::Query("tag:#x".into()));
+    }
+
+    #[test]
+    fn a_note_appears_once_at_its_smaller_depth() {
+        let (_root, conn) = indexed(
+            "mm-twice",
+            &[
+                ("a.md", "[[b]] [[c]]"),
+                ("b.md", "[[d]] [[c]]"),
+                ("c.md", "text"),
+                ("d.md", "[[c]]"),
+            ],
+        );
+        assert_eq!(shape(&tree(&conn, note("a.md"), 3).root), "a(b(d),c)");
+    }
+
+    #[test]
+    fn a_query_is_the_topic_of_its_hits() {
+        let (_root, conn) = indexed(
+            "mm-query",
+            &[
+                ("a.md", "#x [[other]]"),
+                ("b.md", "#x [[a]]"),
+                ("other.md", "text"),
+                (".nixe/highlights/h1.md", "#x"),
+            ],
+        );
+        let map = tree(&conn, Start::Query("tag:#x".into()), 1);
+        assert_eq!(shape(&map.root), "tag:#x(a,b)");
+        assert_eq!(map.root.kind, NodeKind::Topic);
+        assert_eq!(map.root.path, None);
+        let map = tree(&conn, Start::Query("tag:#x".into()), 2);
+        assert_eq!(shape(&map.root), "tag:#x(a(other),b)");
+
+        let map = tree(&conn, Start::Query("nothing".into()), 4);
+        assert_eq!(shape(&map.root), "nothing");
+        assert!(!map.truncated);
+    }
+
+    #[test]
+    fn a_node_takes_20_notes() {
+        let links: String = (0..21).map(|i| format!("[[n{i:02}]] ")).collect();
+        let mut files = vec![("hub.md".to_string(), links)];
+        files.extend((0..21).map(|i| (format!("n{i:02}.md"), "[[n20]]".to_string())));
+        let files: Vec<(&str, &str)> = files.iter().map(|(p, t)| (&**p, &**t)).collect();
+        let (_root, conn) = indexed("mm-wide", &files);
+
+        // `n20` is left out at depth 1 and does not come back below `n00`.
+        let map = tree(&conn, note("hub.md"), 2);
+        assert!(map.truncated);
+        assert_eq!(map.root.children.len(), 20);
+        assert_eq!(count(&map.root), 21);
+    }
+
+    #[test]
+    fn a_tree_takes_200_nodes() {
+        let mut files = vec![(
+            "hub.md".to_string(),
+            (0..15).map(|i| format!("[[m{i:02}]] ")).collect(),
+        )];
+        for i in 0..15 {
+            let links = (0..15).map(|j| format!("[[l{i:02}-{j:02}]] ")).collect();
+            files.push((format!("m{i:02}.md"), links));
+            files.extend((0..15).map(|j| (format!("l{i:02}-{j:02}.md"), String::new())));
+        }
+        let files: Vec<(&str, &str)> = files.iter().map(|(p, t)| (&**p, &**t)).collect();
+        let (_root, conn) = indexed("mm-full", &files);
+
+        assert!(!tree(&conn, note("hub.md"), 1).truncated);
+        let map = tree(&conn, note("hub.md"), 2);
+        assert!(map.truncated);
+        assert_eq!(count(&map.root), 200);
+    }
+
+    #[test]
+    fn in_a_workspace_a_note_stays_in_its_root_and_a_query_covers_all() {
+        let (_a, first) = indexed("mm-ws-a", &[("a.md", "shared [[b]]"), ("b.md", "text")]);
+        let (_b, second) = indexed("mm-ws-b", &[("a.md", "shared [[c]]"), ("c.md", "text")]);
+        let roots = [
+            SearchRoot {
+                name: "A",
+                path: "/a",
+                conn: &first,
+            },
+            SearchRoot {
+                name: "B",
+                path: "/b",
+                conn: &second,
+            },
+        ];
+        let start = Start::Note {
+            root: "/b".into(),
+            path: "a.md".into(),
+        };
+        let map = build(&roots, &start, 4).unwrap();
+        assert_eq!(shape(&map.root), "a(c)");
+        assert_eq!(map.root.children[0].root_path.as_deref(), Some("/b"));
+
+        let map = build(&roots, &Start::Query("shared".into()), 2).unwrap();
+        let hits: Vec<(&str, String)> = map
+            .root
+            .children
+            .iter()
+            .map(|n| (n.root_path.as_deref().unwrap(), shape(n)))
+            .collect();
+        assert_eq!(hits, [("/a", "a(b)".into()), ("/b", "a(c)".into())]);
+    }
+
+    #[test]
+    fn an_unknown_note_root_or_depth_is_an_error() {
+        let (_root, conn) = indexed("mm-unknown", CYCLE);
+        let roots = roots(&conn);
+        for path in ["Nope.md", "image.png", ".nixe/highlights/h1.md"] {
+            let error = build(&roots, &note(path), 1).unwrap_err();
+            assert!(error.contains("no such note"), "{error}");
+        }
+        let elsewhere = Start::Note {
+            root: "/other".into(),
+            path: "Start.md".into(),
+        };
+        assert!(build(&roots, &elsewhere, 1).is_err());
+        assert!(build(&roots, &note("Start.md"), 0).is_err());
+        assert!(build(&roots, &note("Start.md"), 5).is_err());
+    }
+}
