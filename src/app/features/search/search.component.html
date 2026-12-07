@@ -49,12 +49,12 @@
       [attr.aria-expanded]="naming()"
       [disabled]="!search.query().trim()"
       (click)="toggleNaming()"
-      title="Save search"
-      i18n-title="Tooltip of the button that saves the search under a name@@search.save"
+      hx-tooltip="Save search"
+      i18n-hx-tooltip="Tooltip of the button that saves the search under a name@@search.save"
       aria-label="Save search"
       i18n-aria-label="Label of the button that saves the search under a name@@search.save.aria"
     >
-      +
+      <span class="hx-button-icon" aria-hidden="true">+</span>
     </button>
     <button
       hx-button

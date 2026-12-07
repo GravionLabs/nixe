@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { ApplicationRef, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
-import { HxSelect } from "@gravionlabs/helix-ui";
+import { HxSelect, HxTooltip } from "@gravionlabs/helix-ui";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -485,6 +485,16 @@ describe("SearchComponent: saved searches", () => {
       withQuery(text).el.querySelector<HTMLButtonElement>(".save-search")!.disabled;
     expect(disabled(" ")).toBe(true);
     expect(disabled("x")).toBe(false);
+  });
+
+  it("names the button with a tooltip and hides its icon from a screen reader", () => {
+    const { fixture, el } = withQuery("x");
+    const button = el.querySelector(".save-search")!;
+    const tooltip = fixture.debugElement.query(By.css(".save-search")).injector.get(HxTooltip);
+    expect(tooltip.text()).toBe("Save search");
+    expect(button.getAttribute("aria-label")).toBe("Save search");
+    expect(button.hasAttribute("title")).toBe(false);
+    expect(button.querySelector(".hx-button-icon")!.getAttribute("aria-hidden")).toBe("true");
   });
 
   it("opens the name field with the query; Enter saves", () => {

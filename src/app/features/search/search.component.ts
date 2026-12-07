@@ -7,6 +7,7 @@ import {
   HxList,
   HxListRow,
   HxSelect,
+  HxTooltip,
 } from "@gravionlabs/helix-ui";
 import {
   Component,
@@ -91,7 +92,7 @@ function sortLabel(sort: SearchSort): string {
 /** Left-hand search panel: results grouped by note, with highlighted snippets. */
 @Component({
   selector: "app-search",
-  imports: [HxList, HxListRow, HxButton, HxCheckbox, HxField, HxInput, HxSelect],
+  imports: [HxList, HxListRow, HxButton, HxCheckbox, HxField, HxInput, HxSelect, HxTooltip],
   templateUrl: "./search.component.html",
   styleUrl: "./search.component.css",
 })
