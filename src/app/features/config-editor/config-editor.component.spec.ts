@@ -244,7 +244,9 @@ describe("ConfigEditorComponent", () => {
     expect(edit.reload).toHaveBeenCalled();
     edit.reading.set(true);
     await TestBed.inject(ApplicationRef).whenStable();
-    expect(el.querySelector("app-config-roles button")?.getAttribute("aria-disabled")).toBe("true");
+    expect(button(el, "Retry").getAttribute("aria-busy")).toBe("true");
+    await click(el, "Retry");
+    expect(edit.reload).toHaveBeenCalledOnce();
   });
 
   it.each(["recipes", "areas"])("offers Undo for the removed role %s", async (role) => {
