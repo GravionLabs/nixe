@@ -4,8 +4,8 @@ import { backend } from "../file/backend";
 import { errorDetail } from "../i18n/command-error";
 import { IndexService } from "../index/index.service";
 import { SettingsPageService } from "../settings/settings-page.service";
-import { FolderRolesService } from "./folder-roles.service";
 import { configDiagnostics, firstFault } from "./vault-config-text";
+import { VaultOpsService } from "./vault-ops.service";
 import { WorkspaceService } from "./workspace.service";
 
 /**
@@ -18,7 +18,7 @@ import { WorkspaceService } from "./workspace.service";
 export class VaultConfigEditService {
   private readonly workspace = inject(WorkspaceService);
   private readonly index = inject(IndexService);
-  private readonly roles = inject(FolderRolesService);
+  private readonly ops = inject(VaultOpsService);
   private readonly settingsPage = inject(SettingsPageService);
 
   /** The text in the editor, with unsaved edits; null until the file is read. */
@@ -34,6 +34,8 @@ export class VaultConfigEditService {
   /** Why the last read or save failed; null after one that worked. */
   readonly failure = signal<string | null>(null);
   readonly saving = signal(false);
+  /** A read of the file for the editor is running. */
+  readonly reading = signal(false);
   /** Counts the texts put into the editor from outside (a read, a reload, a save). */
   readonly revision = signal(0);
 
@@ -74,12 +76,15 @@ export class VaultConfigEditService {
 
   /** Reads the file again and puts it into the editor; unsaved edits are discarded. */
   async reload(): Promise<void> {
+    this.reading.set(true);
     try {
       const read = await backend.readVaultConfig();
       this.fill(read.text, read.exists ? read.text : null, read.exists);
       this.failure.set(null);
     } catch (err) {
-      this.failure.set(errorDetail(err));
+      this.failure.set(readFailure(err));
+    } finally {
+      this.reading.set(false);
     }
   }
 
@@ -127,7 +132,7 @@ export class VaultConfigEditService {
         this.exists.set(read.exists);
         this.conflict.set(null);
       })
-      .catch((err: unknown) => this.failure.set(errorDetail(err)));
+      .catch((err: unknown) => this.failure.set(readFailure(err)));
   }
 
   /**
@@ -156,7 +161,9 @@ export class VaultConfigEditService {
           this.failure.set(null);
           await this.checkConflict();
         } else {
-          this.failure.set(detail);
+          this.failure.set(
+            $localize`:@@vaultConfig.error.write:The vault configuration could not be saved: ${detail}:detail:`,
+          );
         }
         return false;
       }
@@ -164,7 +171,12 @@ export class VaultConfigEditService {
       // The file is written in the form of the writer: the editor shows it.
       const read = await backend.readVaultConfig();
       this.fill(read.text, read.exists ? read.text : null, read.exists);
-      await Promise.all([this.roles.reload(), this.settingsPage.refreshObsidian()]);
+      // Reads the folder roles again and offers to rename the folder of a moved role (#1092).
+      const root = this.workspace.vaultRoot();
+      await Promise.all([
+        this.ops.configSaved(`${root}/.nixe/config.json`, 0),
+        this.settingsPage.refreshObsidian(),
+      ]);
       return true;
     } finally {
       this.saving.set(false);
@@ -175,4 +187,9 @@ export class VaultConfigEditService {
     const read = await backend.readVaultConfig();
     this.conflict.set(read.text);
   }
+}
+
+/** What failed, then the text of the core as detail. */
+function readFailure(err: unknown): string {
+  return $localize`:@@vaultConfig.error.read:The vault configuration could not be read: ${errorDetail(err)}:detail:`;
 }

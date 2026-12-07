@@ -3,10 +3,22 @@
   @if (!edit.exists()) {
     <span i18n="@@vaultConfig.new">Not created yet: the first save creates the file.</span>
   }
+  <hx-select-button
+    size="small"
+    ariaLabel="Editor"
+    i18n-ariaLabel="@@vaultConfig.mode"
+    optionLabel="label"
+    optionValue="value"
+    [options]="modes"
+    [allowEmpty]="false"
+    [value]="mode()"
+    (valueChange)="show($event)"
+  />
   <button
     hx-button
     type="button"
     size="small"
+    [attr.aria-keyshortcuts]="saveShortcut.aria"
     [disabled]="edit.saving() || (!edit.dirty() && edit.exists())"
     (click)="save()"
   >
@@ -48,7 +60,8 @@
     </span>
   </hx-message>
 }
-@if (edit.failure(); as failure) {
+<!-- A failed read shows in the form itself, with its retry. -->
+@if (!(mode() === "form" && edit.text() === null) && edit.failure(); as failure) {
   <hx-message severity="error" class="source-message" role="alert">{{ failure }}</hx-message>
 }
 @for (role of missing(); track role.role) {
@@ -58,8 +71,11 @@
     >
   </hx-message>
 }
-<div class="host"></div>
-@if (problem(); as p) {
+@if (mode() === "form") {
+  <app-config-roles (editJson)="show('json')" (keydown)="saveKey($event)" />
+}
+<div class="host" [hidden]="mode() !== 'json'"></div>
+@if (mode() === "json" && problem(); as p) {
   <hx-message class="problem" severity="error" variant="simple" size="small" role="status">
     <span class="line">{{ p.line }}</span> {{ p.message }}
   </hx-message>

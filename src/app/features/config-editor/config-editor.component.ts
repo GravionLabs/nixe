@@ -2,6 +2,7 @@ import type { OnDestroy } from "@angular/core";
 import {
   Component,
   ElementRef,
+  Injector,
   afterNextRender,
   computed,
   effect,
@@ -16,7 +17,7 @@ import type { Diagnostic } from "@codemirror/lint";
 import { linter } from "@codemirror/lint";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, drawSelection, keymap } from "@codemirror/view";
-import { HxButton, HxMessage } from "@gravionlabs/helix-ui";
+import { HxButton, HxMessage, HxSelectButton, hxShortcut } from "@gravionlabs/helix-ui";
 
 import { changedRange } from "../../core/editor/editor-core";
 import { backend } from "../../core/file/backend";
@@ -29,6 +30,7 @@ import {
   firstFault,
 } from "../../core/workspace/vault-config-text";
 import { editorTheme } from "../editor/editor-extensions";
+import { ConfigRolesComponent } from "./config-roles.component";
 
 /** The pause after typing before the text is checked. */
 const LINT_DELAY_MS = 400;
@@ -53,15 +55,17 @@ interface Problem {
   message: string;
 }
 
+type Mode = "form" | "json";
+
 /**
- * `.nixe/config.json` of the open vault as JSON in the code editor of the app (#1091): faults are
- * marked at their place while typing, known keys and the standard roles are completed, and a save
- * goes through the config writer of the core. The text and its saving belong to
- * `VaultConfigEditService`.
+ * `.nixe/config.json` of the open vault: its folder roles in a form (#1094), or the whole file as
+ * JSON in the code editor of the app (#1091), where faults are marked at their place while typing
+ * and known keys and the standard roles are completed. A save goes through the config writer of the
+ * core. The text and its saving belong to `VaultConfigEditService`.
  */
 @Component({
   selector: "app-config-editor",
-  imports: [HxButton, HxMessage],
+  imports: [ConfigRolesComponent, HxButton, HxMessage, HxSelectButton],
   templateUrl: "./config-editor.component.html",
   styleUrl: "./config-editor.component.css",
 })
@@ -74,6 +78,13 @@ export class ConfigEditorComponent implements OnDestroy {
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly theme = new Compartment();
   private view: EditorView | undefined;
+  private readonly injector = inject(Injector);
+  protected readonly saveShortcut = hxShortcut("Mod+S");
+  protected readonly mode = signal<Mode>("form");
+  protected readonly modes = [
+    { value: "form", label: $localize`:@@vaultConfig.mode.form:Form` },
+    { value: "json", label: "JSON" },
+  ];
   /** The first fault of the text, shown below the editor; null when there is none. */
   protected readonly problem = signal<Problem | null>(null);
 
@@ -131,7 +142,19 @@ export class ConfigEditorComponent implements OnDestroy {
         ],
       }),
     });
-    this.view.focus();
+  }
+
+  protected show(mode: unknown): void {
+    this.mode.set(mode === "json" ? "json" : "form");
+    if (mode === "json") afterNextRender(() => this.view?.focus(), { injector: this.injector });
+  }
+
+  /** `Mod+S` in the form; the code editor has its own key for it. */
+  protected saveKey(event: KeyboardEvent): void {
+    if (!this.saveShortcut.matches(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.save();
   }
 
   /** The syntax, the schema and the rules of the core, as marks in the text. */

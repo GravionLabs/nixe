@@ -1,0 +1,128 @@
+@if (edit.text() === null) {
+  @if (edit.failure(); as failure) {
+    <hx-message severity="error" role="alert">
+      <span class="stack">
+        <span>{{ failure }}</span>
+        <button
+          hx-button
+          type="button"
+          severity="secondary"
+          size="small"
+          [loading]="edit.reading()"
+          (click)="edit.reload()"
+        >
+          <ng-container i18n="@@vaultConfig.form.retry">Retry</ng-container>
+        </button>
+      </span>
+    </hx-message>
+  } @else {
+    <div
+      class="loading"
+      role="status"
+      aria-label="Loading folder roles"
+      i18n-aria-label="@@vaultConfig.form.loading"
+    >
+      <hx-skeleton width="60%" />
+      <hx-skeleton />
+      <hx-skeleton width="80%" />
+    </div>
+  }
+} @else if (rows(); as list) {
+  @for (fault of faults().other; track fault) {
+    <hx-message severity="error" variant="simple" size="small">{{ fault }}</hx-message>
+  }
+  <div
+    class="table"
+    role="table"
+    aria-label="Folder roles"
+    i18n-aria-label="@@vaultConfig.form.table"
+  >
+    @for (row of list; track row.role; let i = $index) {
+      <div class="row" role="row" [attr.data-role]="row.role">
+        <div class="name" role="rowheader">{{ row.role }}</div>
+        <div role="cell">
+          <hx-field
+            label="Folder"
+            i18n-label="@@vaultConfig.form.folder"
+            [error]="faultsOf(row.role).folder"
+            [required]="!row.standard"
+          >
+            <hx-auto-complete
+              dropdown
+              fluid
+              size="small"
+              [ariaLabel]="folderLabel(row.role)"
+              emptyMessage="No such folder"
+              i18n-emptyMessage="@@vaultConfig.form.noFolder"
+              [suggestions]="suggestions()"
+              [value]="row.path || null"
+              (complete)="search($event.query)"
+              (valueChange)="setFolder(row.role, $event)"
+              (touch)="leaveFolder(row.role)"
+            />
+          </hx-field>
+        </div>
+        <div role="cell">
+          <hx-field
+            label="Description"
+            i18n-label="@@vaultConfig.form.description"
+            [error]="faultsOf(row.role).description"
+            [required]="!row.standard"
+          >
+            <input
+              hx-input
+              type="text"
+              size="small"
+              autocomplete="off"
+              [attr.aria-label]="descriptionLabel(row.role)"
+              [value]="row.description"
+              (input)="setDescription(row.role, $event)"
+              (blur)="dropEmpty(row.role)"
+            />
+          </hx-field>
+        </div>
+        <div class="actions" role="cell">
+          @if (row.set) {
+            <button
+              hx-button
+              type="button"
+              variant="text"
+              severity="danger"
+              size="small"
+              [attr.aria-label]="removeLabel(row.role)"
+              (click)="remove(row, i, $event)"
+            >
+              <ng-container i18n="@@vaultConfig.form.remove">Remove</ng-container>
+            </button>
+          }
+        </div>
+      </div>
+    }
+  </div>
+  <form hxForm class="add" (submit)="add($event)">
+    <hx-field label="New role" i18n-label="@@vaultConfig.form.newRole" [error]="nameFault()">
+      <input
+        hx-input
+        type="text"
+        autocomplete="off"
+        spellcheck="false"
+        [value]="name()"
+        (input)="typeName($event)"
+      />
+    </hx-field>
+    <button hx-button type="submit" severity="secondary">
+      <ng-container i18n="@@vaultConfig.form.add">Add role</ng-container>
+    </button>
+  </form>
+} @else {
+  <hx-message severity="error" role="alert">
+    <span class="stack">
+      <span i18n="@@vaultConfig.form.invalid"
+        >The form cannot show this draft: it is no valid JSON, or “folders” is no object.</span
+      >
+      <button hx-button type="button" severity="secondary" size="small" (click)="editJson.emit()">
+        <ng-container i18n="@@vaultConfig.form.editJson">Edit as JSON</ng-container>
+      </button>
+    </span>
+  </hx-message>
+}
