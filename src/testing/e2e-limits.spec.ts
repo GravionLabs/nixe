@@ -15,6 +15,20 @@ describe("limits of the e2e run", () => {
     expect(ci).toMatch(/e2e:[\s\S]*?timeout-minutes: 10/);
   });
 
+  // #1199: the jobs of the matrix name their projects, so a project without a job would never run.
+  it("every Playwright project runs in a job of the CI, with all its shards", () => {
+    const projects = [...config.matchAll(/\{ name: "(\w+)"/g)].map((m) => m[1]!);
+    expect(projects).toEqual(["light", "dark", "webkit"]);
+    const tests = [...ci.matchAll(/^ +tests: (--project.*)$/gm)].map((m) => m[1]!);
+    for (const project of projects) {
+      const shards = tests
+        .filter((t) => t.split(" ").includes(`--project=${project}`))
+        .map((t) => /--shard=(\S+)/.exec(t)?.[1] ?? "1/1");
+      const total = Number(shards[0]?.split("/")[1]);
+      expect(shards).toEqual(Array.from({ length: total }, (_, i) => `${i + 1}/${total}`));
+    }
+  });
+
   it("the web server is stopped with SIGTERM", () => {
     expect(config).toContain('gracefulShutdown: { signal: "SIGTERM"');
   });

@@ -69,9 +69,27 @@ jobs:
 
   # Advisory (#401): not in `needs` of the `ci` job, so a red run does not block a merge.
   e2e:
-    name: e2e (Playwright, Chromium and WebKit)
+    name: e2e (${{ matrix.name }})
     runs-on: ubuntu-24.04
     continue-on-error: true
+    # One job for all tests ran into its time limit (#1199). The runner image has what Chromium needs; only
+    # WebKit installs system packages (about 50 s).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Chromium 1/2
+            id: chromium-1
+            install: chromium
+            tests: --project=light --project=dark --shard=1/2
+          - name: Chromium 2/2
+            id: chromium-2
+            install: chromium
+            tests: --project=light --project=dark --shard=2/2
+          - name: WebKit
+            id: webkit
+            install: --with-deps webkit
+            tests: --project=webkit
     # A hang is red after 10 minutes; `globalTimeout` of playwright.config.ts (8) names the test first.
     timeout-minutes: 10
     steps:
@@ -82,13 +100,13 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium webkit
-      - run: pnpm e2e
+      - run: pnpm exec playwright install ${{ matrix.install }}
+      - run: pnpm e2e ${{ matrix.tests }}
       - name: Upload report and traces
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.id }}
           path: |
             playwright-report/
             test-results/
