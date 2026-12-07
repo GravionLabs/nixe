@@ -521,9 +521,16 @@ The menu of a collection opens with a right click, the menu key, Shift+F10 or th
 | Entry | Does |
 |---|---|
 | Rename | renames the folder; the links to its notes are rewritten as for a rename in the file tree, which lists them first, and the colors of the collection and its sub collections stay with them |
+| Move… | opens a dialog that starts with the folder the collection is in (**Move** then only says so on the field); the targets are the links folder and every collection but this one and its sub collections, see [Moving a collection](#moving-a-collection). When the collections cannot be listed, the dialog says so and offers **Retry** |
 | Color | a submenu: **Default** or a color of the palette; the current one is marked |
 | New subcollection | **New collection** in this one |
 | Delete | removes the collection, see below |
+
+#### Moving a collection
+
+A collection moves into another one or to the top level with **Move…** of its menu, or by dragging its row (with the mouse or a pen; a touch scrolls) onto another collection, or onto the heading **Collections** for the top level. A drop on itself, on one of its sub collections or on the folder it is in already does nothing. The move is the one of a folder in the file tree (`VaultOpsService.move`): the links to its notes are rewritten after the usual question, which can be declined; the colors of the collection and its sub collections, the chosen collection and the collapsed ones follow; in a Git vault it is one commit and **Undo** is offered. When the target has an entry of the same name, nothing moves and the message names it. Collections have no order of their own, and none leaves the links folder.
+
+#### Deleting a collection
 
 **Delete** on an empty collection (an empty `.archive/` counts as empty, and so does a `.DS_Store`)
 moves the folder to the trash of the vault. On another one it asks first. On confirm all notes, sub

@@ -90,6 +90,26 @@ export class DemoVault {
     for (let dir = path; dir.length >= this.root.length; dir = dirname(dir)) this.dirs.add(dir);
   }
 
+  /** Moves a file or a folder with everything in it; links in notes are not rewritten. */
+  rename(from: string, to: string): void {
+    if (!this.exists(from)) throw `No such file: ${from}`;
+    if (this.exists(to)) throw `Exists already: ${to}`;
+    const moved = (path: string): string | null =>
+      path === from || path.startsWith(`${from}/`) ? to + path.slice(from.length) : null;
+    for (const dir of Array.from(this.dirs)) {
+      const next = moved(dir);
+      if (next === null) continue;
+      this.dirs.delete(dir);
+      this.makeDir(next);
+    }
+    for (const [path, text] of Array.from(this.files)) {
+      const next = moved(path);
+      if (next === null) continue;
+      this.files.delete(path);
+      this.write(next, text);
+    }
+  }
+
   /** The vault-relative paths of all files. */
   relativeFiles(): string[] {
     return [...this.files.keys()].map((p) => p.slice(this.root.length + 1)).sort();

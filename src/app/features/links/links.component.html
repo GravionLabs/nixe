@@ -8,6 +8,9 @@
   [tag]="tag()"
   [pinnedCount]="pinned().length"
   [dropTarget]="drag.over()"
+  [collectionDropTarget]="collectionDrag.over()"
+  (pointerdown)="collectionDrag.press($event)"
+  (dragstart)="$event.preventDefault()"
   (searchText)="searchNotes($event)"
   (addLink)="newLink.openCollection(collection())"
 />
@@ -293,7 +296,11 @@
 
 <hx-menu #cardMenu popup ariaLabel="Link actions" [model]="menuItems()" />
 
-@if (drag.dragged(); as link) {
+@if (collectionActions.moving() !== null) {
+  <app-collection-move-dialog />
+}
+
+@if (drag.dragged() ?? collectionDrag.dragged(); as link) {
   <div
     class="drag-label"
     aria-hidden="true"
