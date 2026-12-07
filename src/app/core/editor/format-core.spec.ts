@@ -58,11 +58,28 @@ describe("bold and italic", () => {
     ["**bo«ld»**", "italic", "**bo*«ld»***"],
     ["- ¦", "bold", "- **¦**"],
     ["¦- item", "bold", "¦- **item**"],
+    ["¦- **item**", "bold", "¦- item"],
+    ["-¦ **item**", "bold", "-¦ item"],
+    ["¦- ", "bold", "- **¦**"],
+    ["¦- (a)", "bold", "- **¦**(a)"],
+    ["- **¦**(a)", "bold", "- ¦(a)"],
+    ["¦**bold**", "bold", "¦bold"],
+    ["**bold**¦", "bold", "bold¦"],
+    ["**foo*¦*", "italic", "***foo**¦*"],
     ["snake_ca¦se", "italic", "*snake_ca¦se*"],
     ["`a*b` «c*»", "italic", "`a*b` *«c*»*"],
   ])("%s with %s", (input, action, expected) => {
     expect(run(input, action)).toBe(expected);
   });
+
+  it.each(["- item", "# Title", "> quote", "- [ ] do it"])(
+    "takes the format back when run twice from the start of %s",
+    (line) => {
+      for (const action of ["bold", "italic"] as const) {
+        expect(run(run(`¦${line}`, action), action)).toBe(`¦${line}`);
+      }
+    },
+  );
 
   it("wraps each selected line behind its block marker", () => {
     expect(run("«- one\n\n> two»", "bold")).toBe("«- **one**\n\n> **two»**");
@@ -133,6 +150,7 @@ describe("activeFormats", () => {
     expect(active("> - [ ] ***wo¦rd***")).toEqual(["bold", "italic", "quote", "task"]);
     expect(active("## Ti¦tle")).toEqual(["heading-2"]);
     expect(active("«- a\n- **b**»")).toEqual(["bullet-list"]);
+    expect(active("¦- **item**")).toEqual(["bold", "bullet-list"]);
     expect(active("plain ¦")).toEqual([]);
   });
 });

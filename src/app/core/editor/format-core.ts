@@ -200,6 +200,18 @@ function wordAt(line: string, at: number): [number, number] | null {
   return null;
 }
 
+/** What a cursor at `at` of the line means: a cursor on emphasis marks counts for the text inside. */
+function cursorTarget(line: string, spans: Span[], at: number) {
+  for (let moved = true; moved;) {
+    moved = false;
+    for (const s of spans) {
+      if (at >= s.openFrom && at < s.openTo) [at, moved] = [s.openTo, true];
+      else if (at > s.closeFrom && at <= s.closeTo) [at, moved] = [s.closeFrom, true];
+    }
+  }
+  return { at, word: wordAt(line, at) };
+}
+
 /** The selected part of each line that has text, without block markers and outer blanks. */
 function segments(lines: Line[], from: number, to: number) {
   return lines.flatMap(({ from: start, text }) => {
@@ -211,20 +223,26 @@ function segments(lines: Line[], from: number, to: number) {
   });
 }
 
-function inlineEdits(lines: Line[], from: number, to: number, kind: InlineAction): Edit[] {
+interface InlineResult {
+  edits: Edit[];
+  /** Where the cursor goes, when mapping it through the edits would not do. */
+  cursor?: number;
+}
+
+function inlineEdits(lines: Line[], from: number, to: number, kind: InlineAction): InlineResult {
   const shifted = (start: number, edits: Edit[]) =>
     edits.map((e) => ({ ...e, from: e.from + start, to: e.to + start }));
 
   if (from === to) {
     const line = lines[0];
-    if (!line) return [];
+    if (!line) return { edits: [] };
     const { from: start, text } = line;
-    const at = Math.max(from - start, contentStart(text));
     const spans = emphasisSpans(text);
-    const word = wordAt(text, at);
+    // A cursor in front of the text of a list, heading or quote line counts for its start.
+    const { at, word } = cursorTarget(text, spans, Math.max(from - start, contentStart(text)));
     const span = enclosing(spans, kind, ...(word ?? [at, at]));
-    if (span) return shifted(start, removeSpan(span));
-    if (word) return shifted(start, wrap(spans, kind, ...word));
+    if (span) return { edits: shifted(start, removeSpan(span)) };
+    if (word) return { edits: shifted(start, wrap(spans, kind, ...word)) };
     // An empty pair around the cursor, as the command inserted it before.
     const stars = Math.min(
       /\**$/.exec(text.slice(0, at))![0].length,
@@ -232,17 +250,21 @@ function inlineEdits(lines: Line[], from: number, to: number, kind: InlineAction
     );
     const width = kind === "bold" ? 2 : 1;
     if (kind === "bold" ? stars >= 2 : stars % 2 === 1) {
-      return shifted(start, [
-        { from: at - width, to: at, insert: "" },
-        { from: at, to: at + width, insert: "" },
-      ]);
+      return {
+        edits: shifted(start, [
+          { from: at - width, to: at, insert: "" },
+          { from: at, to: at + width, insert: "" },
+        ]),
+      };
     }
     const mark = "*".repeat(width);
-    // The cursor stays between the two insertions.
-    return shifted(start, [
-      { from: at, to: at, insert: mark },
-      { from: at, to: at, insert: mark, stays: true },
-    ]);
+    return {
+      edits: shifted(start, [
+        { from: at, to: at, insert: mark },
+        { from: at, to: at, insert: mark, stays: true },
+      ]),
+      cursor: start + at + width,
+    };
   }
 
   const parts = segments(lines, from, to).map((part) => ({
@@ -250,10 +272,11 @@ function inlineEdits(lines: Line[], from: number, to: number, kind: InlineAction
     span: enclosing(part.spans, kind, part.a, part.b),
   }));
   const remove = parts.every((p) => p.span);
-  return parts.flatMap((p) => {
+  const edits = parts.flatMap((p) => {
     if (remove) return shifted(p.start, removeSpan(p.span!));
     return p.span ? [] : shifted(p.start, wrap(p.spans, kind, p.a, p.b));
   });
+  return { edits };
 }
 
 // Headings, lists and quotes
@@ -341,13 +364,16 @@ export function applyFormat(
   action: FormatAction,
 ): FormatResult {
   const lines = selectedLines(text, from, to);
-  const edits =
+  const { edits, cursor }: InlineResult =
     action === "bold" || action === "italic"
       ? inlineEdits(lines, from, to, action)
-      : blockEdits(lines, action);
+      : { edits: blockEdits(lines, action) };
   return {
     changes: edits.map(({ from, to, insert }) => ({ from, to, insert })),
-    selection: { from: mapPosition(edits, from), to: mapPosition(edits, to) },
+    selection: {
+      from: cursor ?? mapPosition(edits, from),
+      to: cursor ?? mapPosition(edits, to),
+    },
   };
 }
 
@@ -377,9 +403,10 @@ export function activeFormats(text: string, from: number, to: number): Set<Forma
     let parts = segments(lines, from, to);
     if (from === to) {
       parts = lines.slice(0, 1).map(({ from: start, text }) => {
-        const at = Math.max(from - start, contentStart(text));
-        const [a, b] = wordAt(text, at) ?? [at, at];
-        return { start, spans: emphasisSpans(text), a, b };
+        const spans = emphasisSpans(text);
+        const { at, word } = cursorTarget(text, spans, Math.max(from - start, contentStart(text)));
+        const [a, b] = word ?? [at, at];
+        return { start, spans, a, b };
       });
     }
     if (parts.length > 0 && parts.every((p) => enclosing(p.spans, kind, p.a, p.b))) {
