@@ -49,7 +49,7 @@ Set them on `:root`:
 | `--nixe-accent` | `var(--h-primary-500)` | Accent color. The setting *Accent color* sets it and the `--h-primary-400` to `--h-primary-700` shades. |
 | `--nixe-link-color` | `var(--nixe-accent)` | Links in the note. |
 | `--nixe-selection-background` | accent at 30% | Selected text. |
-| `--nixe-active-background` | accent at 12% | Background of the active entry of a list (file tree, Bases, Links, Bookmarks, Git, History), as in the activity bar. |
+| `--nixe-active-background` | accent at 12% | Background of the active entry of a list (file tree, Bases, Links, Bookmarks, Git, History), as in the activity bar; not the selected page, collection and tag of Links, which take `--nixe-selected-row-background`. |
 | `--nixe-selected-row-background` | accent at 30% | Background of the selected row of the file tree and of the selected page, collection and tag of Links. |
 | `--nixe-active-indicator-color` | `var(--h-primary-color)` | Color of the bar at the leading edge of the active entry. |
 | `--nixe-active-indicator-width` | `3px` | Width of that bar. |
