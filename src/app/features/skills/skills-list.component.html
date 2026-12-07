@@ -47,10 +47,11 @@
   <div class="filter-row">
     <input
       hx-input
+      fluid
       size="small"
       type="search"
       class="filter"
-      placeholder="Filter by name or description"
+      placeholder="Filter skills"
       i18n-placeholder="Placeholder of the skills filter@@skills.filter"
       aria-label="Filter the skills"
       i18n-aria-label="Label of the skills filter@@skills.filterLabel"
@@ -64,146 +65,42 @@
   <hx-list>
     <ul aria-label="Skills" i18n-aria-label="Label of the list of skills@@skills.list">
       @for (skill of rows(); track skill.file) {
-        <li [attr.data-file]="skill.file">
-          <div class="name">
-            <span class="call">/{{ skill.name }}</span>
-            @if (skill.argumentHint) {
-              <span class="hint">{{ skill.argumentHint }}</span>
-            }
-          </div>
-          @if (skill.description) {
-            <div class="description">{{ skill.description }}</div>
-          }
-          <div class="origin">
-            @if (skill.source) {
-              {{ skill.source }}
-            } @else {
-              <ng-container i18n="Origin of a skill that is not installed from a source@@skills.local"
-                >Local</ng-container
-              >
-            }
-          </div>
+        <li [attr.data-file]="skill.file" [class.selected]="isSelected(skill)">
+          <button
+            hx-list-row
+            type="button"
+            class="call"
+            [current]="isSelected(skill)"
+            [hx-tooltip]="skill.description ?? ''"
+            (click)="tabs.openSkill(skill.file)"
+          >
+            <span class="hx-list-row-label">/{{ skill.name }}</span>
+          </button>
           @if (skill.error) {
-            <div class="reason">{{ skill.error }}</div>
+            <span
+              class="warning"
+              role="img"
+              aria-label="This skill has an error"
+              i18n-aria-label="Label of the warning icon of a broken skill@@skills.error.aria"
+              >⚠</span
+            >
           }
-          @if (skill.examples) {
-            <div class="actions">
-              <button
-                hx-button
-                type="button"
-                class="toggle-examples"
-                variant="text"
-                severity="secondary"
-                size="small"
-                [attr.aria-expanded]="expanded().has(skill.file)"
-                [attr.aria-label]="exampleLabel(skill.name)"
-                (click)="toggle(skill)"
-              >
-                @if (expanded().has(skill.file)) {
-                  <ng-container i18n="Button that hides the examples of a skill@@skills.examples.hide"
-                    >Hide examples</ng-container
-                  >
-                } @else {
-                  <ng-container i18n="Button that shows the examples of a skill@@skills.examples.show"
-                    >Examples</ng-container
-                  >
-                }
-              </button>
-            </div>
-            @if (expanded().has(skill.file)) {
-              @let state = examplesOf(skill);
-              <div class="examples" role="region" [attr.aria-label]="exampleLabel(skill.name)">
-                @if (errorOf(state); as reason) {
-                  <div class="reason">{{ reason }}</div>
-                } @else if (state === null) {
-                  <hx-skeleton />
-                } @else {
-                  @for (part of partsOf(state); track $index) {
-                    <div class="md" [innerHTML]="part.html"></div>
-                    @for (call of part.calls; track $index) {
-                      <div class="example-call">
-                        @if (part.calls.length > 1) {
-                          <code>{{ call.line }}</code>
-                        }
-                        <button
-                          hx-button
-                          type="button"
-                          class="example-copy"
-                          variant="outlined"
-                          severity="secondary"
-                          size="small"
-                          [attr.aria-label]="copyExampleLabel(call.line)"
-                          (click)="skills.copyExample(skill.name, call.args)"
-                        >
-                          <ng-container i18n="Button that copies an example call@@skills.example.copy"
-                            >Copy</ng-container
-                          >
-                        </button>
-                        @if (terminal.supported) {
-                          <button
-                            hx-button
-                            type="button"
-                            class="example-run"
-                            size="small"
-                            [attr.aria-label]="runExampleLabel(call.line)"
-                            (click)="skills.ask(skill, call.args)"
-                          >
-                            <ng-container i18n="Button that runs an example call@@skills.example.run"
-                              >Run</ng-container
-                            >
-                          </button>
-                        }
-                      </div>
-                    }
-                  }
-                }
-              </div>
-            }
-          }
-          <div class="actions">
-            @if (terminal.supported) {
-              <button
-                hx-button
-                type="button"
-                class="run"
-                size="small"
-                [attr.aria-label]="runLabel(skill.name)"
-                (click)="skills.ask(skill)"
-              >
-                <ng-container i18n="Button that opens the run dialog of a skill@@skills.run"
-                  >Run…</ng-container
-                >
-              </button>
-            }
+          @if (terminal.supported) {
             <button
               hx-button
               type="button"
-              class="copy"
-              variant="outlined"
+              class="run"
+              variant="text"
               severity="secondary"
               size="small"
-              [attr.aria-label]="copyLabel(skill.name)"
-              (click)="skills.copyCall(skill.name)"
+              iconOnly
+              [attr.aria-label]="runLabel(skill.name)"
+              [hx-tooltip]="runLabel(skill.name)"
+              (click)="skills.ask(skill)"
             >
-              <ng-container i18n="Button that copies the call of a skill@@skills.copy"
-                >Copy call</ng-container
-              >
+              <span class="hx-button-icon" aria-hidden="true">▶</span>
             </button>
-            <button
-              hx-button
-              type="button"
-              class="open"
-              variant="outlined"
-              severity="secondary"
-              size="small"
-              [attr.aria-label]="openLabel(skill.name)"
-              (click)="skills.open(skill.file)"
-            >
-              <ng-container i18n="Button that opens SKILL.md of a skill@@skills.open"
-                >Open</ng-container
-              >
-            </button>
-          </div>
+          }
         </li>
       }
     </ul>

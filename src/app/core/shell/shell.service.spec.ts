@@ -7,6 +7,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CommandRegistry } from "../commands/command-registry";
 import { GitService } from "../git/git.service";
+import { PluginViewRegistry } from "../plugins/plugin-views";
 import { SettingsService } from "../settings/settings.service";
 import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
@@ -167,6 +168,55 @@ describe("ShellService", () => {
       expect(shell.items().map((i) => i.id)).not.toContain("git");
       vaultRoot.set(null);
       expect(shell.items().map((i) => i.id)).toEqual(["files", "settings"]);
+    });
+  });
+
+  describe("the views of plugins", () => {
+    const id = "plugin-view:cal";
+    const containerEl = document.createElement("div");
+    let unregister: () => void;
+
+    beforeEach(async () => {
+      const views = TestBed.inject(PluginViewRegistry);
+      unregister = views.register(
+        "cal",
+        () => ({
+          containerEl,
+          getViewType: () => "cal",
+          getDisplayText: () => "Calendar",
+          onOpen: () => {},
+          onClose: () => {},
+        }),
+        () => {},
+      );
+      await views.createLeaf().setViewState({ type: "cal" });
+    });
+
+    it("are items of the activity bar that fill the sidebar", () => {
+      expect(shell.items().find((i) => i.id === id)).toMatchObject({
+        label: "Calendar",
+        position: "top",
+        kind: "view",
+      });
+      expect(shell.shownPluginView()).toBeNull();
+      shell.select(id);
+      expect(shell.shownView()).toBe(id);
+      expect(shell.shownPluginView()?.containerEl).toBe(containerEl);
+      shell.select(id);
+      expect(shell.shownPluginView()).toBeNull();
+      shell.show(id);
+      expect(shell.shownPluginView()).not.toBeNull();
+    });
+
+    it("leave the files behind and lose their item when they close", () => {
+      shell.show(id);
+      unregister();
+      expect(shell.shownView()).toBe("files");
+      expect(shell.shownPluginView()).toBeNull();
+      expect(shell.items().map((i) => i.id)).not.toContain(id);
+      activeView.set("search");
+      shell.show(id);
+      expect(shell.activeView()).toBe("search");
     });
   });
 

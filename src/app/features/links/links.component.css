@@ -173,6 +173,17 @@ td.selected {
   gap: var(--h-space-1);
 }
 
+.archive-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--h-space-1);
+}
+
+/* The muted look of a copy that is being made or unavailable comes from `disabled` on the hx-button. */
+.badge.unavailable {
+  text-decoration: line-through;
+}
+
 .heading {
   display: flex;
   align-items: flex-start;

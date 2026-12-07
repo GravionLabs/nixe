@@ -233,11 +233,34 @@ export interface SkillAgentInfo {
   available: boolean;
 }
 
+/** One folder of `.nixe/plugins/` (#910); `manifest` is the text of its `manifest.json`. */
+export interface PluginFolder {
+  id: string;
+  manifest: string | null;
+  /** Why the manifest was not read. */
+  fault: "missing" | "link" | "unreadable" | null;
+  enabled: boolean;
+}
+
+/** The plugin folders of the vault `vault`, the key `pluginSetEnabled` wants back. */
+export interface PluginList {
+  vault: string;
+  plugins: PluginFolder[];
+}
+
 export const MENU_EVENT = "menu";
 
 export const appBackend = {
   scriptsList: () => invoke<ScriptInfo[]>("scripts_list"),
   skillsList: () => invoke<SkillInfo[]>("skills_list"),
+  pluginsList: () => invoke<PluginList>("plugins_list"),
+  /** Enables a plugin on this machine; rejects when `vault` is no longer the open one. */
+  pluginSetEnabled: (vault: string, id: string, enabled: boolean) =>
+    invoke<void>("plugin_set_enabled", { vault, id, enabled }),
+  /** The text of `.nixe/plugins/<id>/data.json`; null when the plugin has no data yet. */
+  pluginDataLoad: (id: string) => invoke<string | null>("plugin_data_load", { id }),
+  /** Replaces `data.json` of the plugin; `text` must be JSON. */
+  pluginDataSave: (id: string, text: string) => invoke<void>("plugin_data_save", { id, text }),
   skillAgents: () => invoke<SkillAgentInfo[]>("skill_agents"),
   /** Trusts the script only while it still has the hash the dialog showed. */
   scriptTrust: (file: string, sha256: string, grants: string[], trigger: boolean) =>

@@ -5,6 +5,8 @@ import {
   HxList,
   HxListRow,
   HxMenu,
+  HxSelectButton,
+  HxSelectButtonOption,
   HxToggleButton,
   HxTooltip,
 } from "@gravionlabs/helix-ui";
@@ -82,6 +84,8 @@ interface BookSelection {
     HxList,
     HxListRow,
     HxMenu,
+    HxSelectButton,
+    HxSelectButtonOption,
     HxToggleButton,
     HxTooltip,
     PanelResizerComponent,
@@ -272,8 +276,13 @@ export class EpubComponent implements OnDestroy, EpubReaderHandle {
     }
   }
 
-  protected setFlow(flow: EpubFlow): void {
-    this.epub.setFlow(flow);
+  protected readonly flowOptions = [
+    { label: "Paged", value: "paginated" },
+    { label: "Scrolled", value: "scrolled" },
+  ] satisfies { label: string; value: EpubFlow }[];
+
+  protected setFlow(flow: unknown): void {
+    this.epub.setFlow(flow as EpubFlow);
   }
 
   protected toggle(node: TocNode): void {

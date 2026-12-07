@@ -26,9 +26,9 @@ the version, the OS and the config, data and log directories.
   the uncaught errors that `provideBrowserGlobalErrorListeners` hands to Angular) and the toast of an error
   (`showError`) to `log_write { level, message }`; they appear as `frontend: …`. Without Tauri nothing is
   written; the demo build prints the line with `console.info`.
-- **Sign-in through `gh`:** each step is logged (`gh` found, token taken over, web login started,
+- **Sign-in (`gh` or device flow):** each step is logged (the strategy used, token taken over, web login started,
   cancelled, stored) and the failure reason.
-- **Never in the log:** a token, a password, the one-time code, the text of a note. Tests in `credentials.rs`,
+- **Never in the log:** a token, a password, the one-time code, the device code or OAuth client id of a sign-in, the text of a note. Tests in `credentials.rs`,
   `gitprovider.rs` and `logging.rs` capture the log and check this.
 - **Not changed:** the CLI (`nixe search`, …), the MCP server and the headless `nixe export` write to
   stdout and stderr as before; they start no logger.

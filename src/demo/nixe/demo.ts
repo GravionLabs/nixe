@@ -4,7 +4,12 @@ import type { BaseSort } from "../../app/core/file/backend";
 // (`kit/backend.ts`), so a new feature shows up as a red e2e test, not as a silent empty panel.
 import { DemoBackend } from "../kit/backend";
 import { openPath } from "../tauri/opener";
-import type { NewHighlight, OwnLocations, Workspace } from "../../app/core/file/backend";
+import type {
+  NewHighlight,
+  OwnLocations,
+  PluginList,
+  Workspace,
+} from "../../app/core/file/backend";
 import { DEMO_BOOK } from "./book";
 import { NOTES, TIME, VAULT } from "./data";
 import { DemoGit } from "./git";
@@ -121,6 +126,27 @@ export function createNixeDemo(): NixeDemo {
       null,
       2,
     )}\n`;
+  // The plugins of the demo vault (#910): one valid, one with an invalid manifest; enabled in memory.
+  const enabledPlugins = new Set<string>();
+  const pluginData = new Map<string, string>();
+  const pluginList = (): PluginList => ({
+    vault: VAULT,
+    plugins: [
+      {
+        id: "broken-plugin",
+        manifest: '{ "id": "broken-plugin", "name": "Broken plugin" }',
+        fault: null,
+        enabled: false,
+      },
+      {
+        id: "number-headings-obsidian",
+        manifest:
+          '{ "id": "number-headings-obsidian", "name": "Number Headings", "version": "1.16.0" }',
+        fault: null,
+        enabled: enabledPlugins.has("number-headings-obsidian"),
+      },
+    ],
+  });
   // `links.colors` of `.nixe/config.json`, in memory (#681).
   const linkColors = new Map<string, string>([
     ["Reading", "blue"],
@@ -160,6 +186,13 @@ export function createNixeDemo(): NixeDemo {
   backend.answer({
     scripts_list: () => scripts.list(),
     skills_list: () => DEMO_SKILLS,
+    plugins_list: () => pluginList(),
+    plugin_set_enabled: (a) => {
+      if (a?.["enabled"] === true) enabledPlugins.add(str(a, "id"));
+      else enabledPlugins.delete(str(a, "id"));
+    },
+    plugin_data_load: (a) => pluginData.get(str(a, "id")) ?? null,
+    plugin_data_save: (a) => void pluginData.set(str(a, "id"), str(a, "text")),
     skill_agents: () => DEMO_SKILL_AGENTS,
     script_trust: (a) => {
       const file = str(a, "file");
@@ -242,6 +275,11 @@ export function createNixeDemo(): NixeDemo {
       const demo = Object.entries(DEMO_EXAMPLES).find(([rel]) => path.endsWith(`/${rel}`));
       return demo ? demo[1] : vault.read(path);
     },
+    read_vault_file: (a) => {
+      const path = str(a, "path");
+      if (!path.startsWith(`${vault.root}/`)) throw `outside the vault: ${path}`;
+      return vault.read(path);
+    },
     // No book is stored in the demo vault; the answer keeps the refusals of the Rust command
     // (extension, root) and returns the bytes of the sample book for any other path.
     // The demo has no network: a link to a book on the web "downloads" the sample book.
@@ -302,6 +340,8 @@ export function createNixeDemo(): NixeDemo {
         (a?.["sort"] as BaseSort | null | undefined) ?? null,
       ),
     link_reader_notes: () => vault.linkReaderNotes(),
+    // The demo makes no archive copies.
+    link_archive_states: () => ({}),
     link_colors: () => Object.fromEntries(linkColors),
     set_link_color: (a) => {
       const [collection, color] = [str(a, "collection"), strOrNull(a, "color")];
@@ -341,6 +381,8 @@ export function createNixeDemo(): NixeDemo {
       if (saved.created) backend.emit("vault-changed", [{ path: saved.path, kind: "create" }]);
       return { ...saved, warning: null, fetchError: null, archiving: false };
     },
+    // The demo makes no archive copies.
+    archive_link_again: () => [],
     capture_hide: () => null,
     capture_apply: () => null,
     capture_link_title: () => null,

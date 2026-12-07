@@ -58,14 +58,36 @@ pub fn detect_shell(env_shell: Option<&str>, windows: bool, found: impl Fn(&str)
     }
 }
 
+/// The file suffixes a bare program name is tried with. Windows: `.exe`, `.cmd`, `.bat` in that
+/// order; an extensionless file (npm's sh shim next to `name.cmd`) is never a program there, because
+/// `CreateProcessW` cannot start it. Unix: unchanged, the name as it is, then the same suffixes.
+pub fn program_suffixes(windows: bool) -> &'static [&'static str] {
+    if windows {
+        &[".exe", ".cmd", ".bat"]
+    } else {
+        &["", ".exe", ".cmd", ".bat"]
+    }
+}
+
 /// The file `name` (with the Windows executable suffixes) in a directory of `path`, if any.
 pub fn find_program(name: &str, path: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
+    find_program_in(name, path, cfg!(windows), is_executable)
+}
+
+/// `find_program` with the platform and the executable check passed in, so the order is tested on
+/// every platform. The first `PATH` directory with a match wins; within a directory the first suffix.
+pub fn find_program_in(
+    name: &str,
+    path: Option<&std::ffi::OsStr>,
+    windows: bool,
+    is_exec: impl Fn(&Path) -> bool,
+) -> Option<PathBuf> {
     let path = path?;
     std::env::split_paths(path).find_map(|dir| {
-        ["", ".exe", ".cmd", ".bat"]
+        program_suffixes(windows)
             .iter()
             .map(|ext| dir.join(format!("{name}{ext}")))
-            .find(|p| is_executable(p))
+            .find(|p| is_exec(p))
     })
 }
 
@@ -639,6 +661,70 @@ mod tests {
         assert_eq!(
             detect_shell(Some("/bin/zsh"), true, |_| false).program,
             "cmd"
+        );
+    }
+
+    #[test]
+    fn program_suffixes_by_platform() {
+        assert_eq!(program_suffixes(false), &["", ".exe", ".cmd", ".bat"]);
+        assert_eq!(program_suffixes(true), &[".exe", ".cmd", ".bat"]);
+    }
+
+    #[test]
+    fn windows_prefers_cmd_over_the_extensionless_npm_shim() {
+        let dir = TestDir::new("nixe-term-win-shim-");
+        std::fs::write(dir.join("copilot"), "#!/bin/sh\n").unwrap();
+        std::fs::write(dir.join("copilot.cmd"), "@echo off\r\n").unwrap();
+        let path = std::env::join_paths([dir.as_ref()]).unwrap();
+        let found = find_program_in("copilot", Some(&path), true, |p| p.is_file());
+        assert_eq!(found, Some(dir.join("copilot.cmd")));
+    }
+
+    #[test]
+    fn windows_never_picks_a_file_without_suffix() {
+        let dir = TestDir::new("nixe-term-win-bare-");
+        std::fs::write(dir.join("copilot"), "#!/bin/sh\n").unwrap();
+        let path = std::env::join_paths([dir.as_ref()]).unwrap();
+        assert_eq!(
+            find_program_in("copilot", Some(&path), true, |p| p.is_file()),
+            None
+        );
+    }
+
+    #[test]
+    fn windows_exe_wins_over_cmd_and_the_first_directory_wins() {
+        let first = TestDir::new("nixe-term-win-first-");
+        let second = TestDir::new("nixe-term-win-second-");
+        std::fs::write(first.join("agent.cmd"), "").unwrap();
+        std::fs::write(second.join("agent.exe"), "").unwrap();
+        std::fs::write(second.join("agent.cmd"), "").unwrap();
+        let path = std::env::join_paths([first.as_ref(), second.as_ref()]).unwrap();
+        // The first directory has only `.cmd`, so it wins over the `.exe` of the second.
+        assert_eq!(
+            find_program_in("agent", Some(&path), true, |p| p.is_file()),
+            Some(first.join("agent.cmd"))
+        );
+        std::fs::write(first.join("agent.exe"), "").unwrap();
+        assert_eq!(
+            find_program_in("agent", Some(&path), true, |p| p.is_file()),
+            Some(first.join("agent.exe"))
+        );
+    }
+
+    #[test]
+    fn unix_resolution_is_unchanged() {
+        let dir = TestDir::new("nixe-term-unix-");
+        std::fs::write(dir.join("tool.cmd"), "").unwrap();
+        let path = std::env::join_paths([dir.as_ref()]).unwrap();
+        assert_eq!(
+            find_program_in("tool", Some(&path), false, |p| p.is_file()),
+            Some(dir.join("tool.cmd"))
+        );
+        // The bare name still comes before the suffixed files.
+        std::fs::write(dir.join("tool"), "").unwrap();
+        assert_eq!(
+            find_program_in("tool", Some(&path), false, |p| p.is_file()),
+            Some(dir.join("tool"))
         );
     }
 

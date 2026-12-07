@@ -503,6 +503,63 @@ describe("LinkActionsService", () => {
     });
   });
 
+  describe("archive again", () => {
+    const answer = (result: () => unknown) => {
+      const before = vi.mocked(invoke).getMockImplementation()!;
+      vi.mocked(invoke).mockImplementation(async (command, args) =>
+        command === "archive_link_again" ? result() : before(command, args),
+      );
+    };
+
+    it("flushes the open editor, then queues the note", async () => {
+      const old = await link();
+      const order: string[] = [];
+      const flush = async () => void order.push("flush");
+      tabs.tabsOf.mockReturnValueOnce([{ editor: { handle: { flush } } }]);
+      answer(() => {
+        order.push("queue");
+        return ["html", "reader"];
+      });
+      await service().archiveAgain(old);
+      expect(order).toEqual(["flush", "queue"]);
+      expect(calls("archive_link_again")).toEqual([{ note: "Links/Old.md" }]);
+      expect(tabs.notice()).toBe("Archiving “Old” again…");
+      expect(files.get("/v/Links/Old.md")).toBe(NOTE);
+    });
+
+    it("says when there is nothing to make", async () => {
+      answer(() => []);
+      await service().archiveAgain(await link());
+      expect(tabs.notice()).toContain("Nothing to archive");
+    });
+
+    it("reports a failure as a notice", async () => {
+      answer(() => {
+        throw new Error("the archive queue is not running");
+      });
+      await service().archiveAgain(await link());
+      expect(tabs.notice()).toBe("Old was not archived again: the archive queue is not running");
+    });
+
+    it("asks for a web address", async () => {
+      await service().archiveAgain({ ...(await link()), url: null });
+      expect(calls("archive_link_again")).toEqual([]);
+      expect(tabs.notice()).toBe("Old has no web address.");
+    });
+
+    it("is a command of the palette for a link with a web address", async () => {
+      answer(() => ["html"]);
+      path.set("/v/Links/Old.md");
+      content.set(NOTE);
+      const command = linkCommands(service()).find((c) => c.id === "archive-link-again")!;
+      expect(command.title).toBe("Archive link again");
+      await command.run();
+      expect(calls("archive_link_again")).toEqual([{ note: "Links/Old.md" }]);
+      content.set(NOTE.replace("url: https://example.com/a\n", ""));
+      expect(command.when!()).toBe(false);
+    });
+  });
+
   describe("commands", () => {
     const offered = () =>
       linkCommands(service())
@@ -532,6 +589,7 @@ describe("LinkActionsService", () => {
         "move-link",
         "open-link-original",
         "copy-link-url",
+        "archive-link-again",
         "delete-link",
       ]);
       openNote(NOTE.replace("status: unread", "status: read\npinned: true"));

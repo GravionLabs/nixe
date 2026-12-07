@@ -3,7 +3,12 @@ import { listen } from "@tauri-apps/api/event";
 
 import type { GitStatus, RepoSize, SyncReport } from "../file/backend";
 import { GIT_PROVIDER_CODE_EVENT, backend } from "../file/backend";
-import { commandErrorOf, errorDetail, type CommandError } from "../i18n/command-error";
+import {
+  commandErrorMessage,
+  commandErrorOf,
+  errorDetail,
+  type CommandError,
+} from "../i18n/command-error";
 import { pluralForm } from "../i18n/ui-locale";
 import { IndexService } from "../index/index.service";
 import { SettingsService } from "../settings/settings.service";
@@ -12,7 +17,7 @@ import { WorkspaceService } from "../workspace/workspace.service";
 /** Remotes are GitHub over HTTPS; the token is keyed by this host. */
 export const GIT_HOST = "github.com";
 
-/** How long the result of a `gh` sign-in stays visible. */
+/** How long the result of a sign-in stays visible. */
 const GH_NOTICE_MS = 6000;
 
 /** The backend wants a token: none is stored (`required`) or the server refused it (`failed`). */
@@ -96,15 +101,15 @@ export class GitService {
   readonly largeRepo = signal<RepoSize | null>(null);
   /** Whether a token is stored for `GIT_HOST`. The token itself is never read into the frontend. */
   readonly tokenStored = signal(false);
-  /** Whether the GitHub CLI (`gh`) is installed; the sign-in button shows only then. */
+  /** Whether a sign-in is possible (`gh` or the device flow); the sign-in button shows only then. */
   readonly ghAvailable = signal(false);
-  /** The one-time code of a running `gh` web login; null when none runs. */
+  /** The one-time code of a running web login; null when none runs. */
   readonly ghCode = signal<string | null>(null);
-  /** True while `gh` signs in. */
+  /** True while a sign-in runs. */
   readonly ghSigningIn = signal(false);
-  /** Why the last `gh` sign-in did not work; empty after a success or a cancel. */
+  /** Why the last sign-in did not work; empty after a success or a cancel. */
   readonly ghError = signal("");
-  /** The result of the last `gh` sign-in, shown for a few seconds; empty otherwise. */
+  /** The result of the last sign-in, shown for a few seconds; empty otherwise. */
   readonly ghNotice = signal("");
   private ghNoticeTimer: ReturnType<typeof setTimeout> | undefined;
   /** Hosts that can be signed in to: github.com and the configured Enterprise host. */
@@ -152,15 +157,16 @@ export class GitService {
     // The backend sends a token only to github.com and the configured Enterprise host.
     effect(() => {
       const extra = this.hosts().slice(1);
-      untracked(() => void this.sendHosts(extra));
+      const clientId = this.settings.gitEnterpriseClientId().trim();
+      untracked(() => void this.sendHosts(extra, clientId));
     });
     void this.refreshToken();
     void this.refreshGh();
   }
 
-  private async sendHosts(extra: string[]): Promise<void> {
+  private async sendHosts(extra: string[], clientId: string): Promise<void> {
     try {
-      await backend.gitSetHosts(extra);
+      await backend.gitSetHosts(extra, clientId);
     } catch {
       // Without the list the backend allows github.com only.
     }
@@ -175,7 +181,7 @@ export class GitService {
   }
 
   /**
-   * Signs in through the GitHub CLI. The backend stores the token in the keychain; this side
+   * Signs in through the GitHub CLI or the device flow. The backend stores the token in the keychain; this side
    * only learns that it worked. Answers a waiting prompt. `cancelled` is no error.
    */
   async signInWithGh(host: string = this.tokenPrompt()?.host ?? GIT_HOST): Promise<void> {
@@ -196,12 +202,16 @@ export class GitService {
       this.showGhNotice(
         outcome === "taken-over"
           ? $localize`:Notice after the sign-in with the GitHub CLI reused its token; the host is a name like github.com@@git.gh.takenOver:Signed in with the GitHub CLI: the token of gh was taken over for ${host}:host:.`
-          : $localize`:Notice after a sign-in with the GitHub CLI; the host is a name like github.com@@git.gh.signedIn:Signed in to ${host}:host: with the GitHub CLI.`,
+          : $localize`:Notice after a sign-in; the host is a name like github.com@@git.gh.signedIn:Signed in to ${host}:host:.`,
       );
       this.answerPrompt("");
     } catch (err) {
-      const message = String(err instanceof Error ? err.message : err).replace(/^Error: /, "");
-      if (message !== "cancelled") this.ghError.set(message);
+      if (errorDetail(err) !== "cancelled") this.ghError.set(commandErrorMessage(err));
+      // The token typed instead must go to this host: without a prompt it is stored for github.com.
+      if (commandErrorOf(err)?.code === "client-id-missing" && this.tokenPrompt()?.host !== host) {
+        this.cancelTokenPrompt();
+        this.tokenPrompt.set({ reason: "required", host });
+      }
     } finally {
       unlisten?.();
       this.ghCode.set(null);
@@ -215,7 +225,7 @@ export class GitService {
     if (text) this.ghNoticeTimer = setTimeout(() => this.ghNotice.set(""), GH_NOTICE_MS);
   }
 
-  /** Gives up the running `gh` sign-in; nothing is stored. */
+  /** Gives up the running sign-in; nothing is stored. */
   async cancelGhSignIn(): Promise<void> {
     await backend.gitProviderCancel().catch(() => undefined);
   }

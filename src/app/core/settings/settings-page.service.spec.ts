@@ -29,6 +29,9 @@ import { builtinSettings, parseList } from "./builtin-sections";
 import { LocationsService } from "./locations.service";
 import { SettingsPageService } from "./settings-page.service";
 import { FolderRolesService } from "../workspace/folder-roles.service";
+import type { PluginEntry } from "../plugins/plugin-discovery";
+import { PluginFailures } from "../plugins/plugin-failures";
+import { PluginState } from "../plugins/plugin-state";
 import { SkillsService } from "../skills/skills.service";
 import type { SkillAgentInfo } from "../file/backend";
 import { VaultSkillsService } from "../workspace/vault-skills.service";
@@ -119,7 +122,7 @@ describe("settings page", () => {
     ).toEqual([
       ["Appearance & Behavior", ["appearance", "panels", "shortcuts"]],
       ["Editor", ["editor", "export"]],
-      ["Vault", ["files", "vault", "capture", "locations"]],
+      ["Vault", ["files", "vault", "capture", "locations", "plugins"]],
       ["Sync & Tools", ["sync", "terminal", "agent-scripts"]],
       ["General", ["language", "about"]],
     ]);
@@ -262,7 +265,16 @@ describe("settings page", () => {
   it("splits Sync into GitHub, Automatic sync and Review; the interval is off while auto sync is (#730)", () => {
     const sync = pages().find((p) => p.id === "sync")!;
     expect(sync.sections().map((s) => [s.title, s.items.map((i) => i.id)])).toEqual([
-      ["GitHub", ["git-token", "git-enterprise-host", "git-author-name", "git-author-email"]],
+      [
+        "GitHub",
+        [
+          "git-token",
+          "git-enterprise-host",
+          "git-enterprise-client-id",
+          "git-author-name",
+          "git-author-email",
+        ],
+      ],
       [
         "Automatic sync",
         [
@@ -620,6 +632,77 @@ describe("settings page", () => {
     await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
     await Promise.resolve();
     expect(settings.terminalEnabled()).toBe(false);
+  });
+
+  it("lists the plugins, an invalid one with its error and not to be enabled (#910)", () => {
+    const setEnabled = vi.fn(async () => undefined);
+    const error = signal<string | null>(null);
+    const failure = vi.fn((_id: string): string | null => null);
+    const list = signal<PluginEntry[]>([]);
+    const section = () =>
+      builtinSettings(
+        {
+          settings,
+          obsidian: () => null,
+          commands: () => [],
+          version: () => "",
+          plugins: { list, error, failure, setEnabled },
+        },
+        () => ROWS,
+      )
+        .pages.find((p) => p.id === "plugins")!
+        .sections()[0];
+    expect(section().items.map((i) => i.id)).toEqual(["plugins-none"]);
+
+    list.set([
+      { id: "broken", name: "broken", version: "", error: "No manifest", enabled: false },
+      { id: "demo", name: "Demo", version: "1.0.0", error: null, enabled: false },
+    ]);
+    const [broken, demo] = section().items;
+    if (broken.kind !== "toggle" || demo.kind !== "toggle") throw new Error("toggle expected");
+    expect([broken.description, broken.disabled?.(), broken.get()]).toEqual([
+      "No manifest",
+      true,
+      false,
+    ]);
+    expect([demo.label, demo.description, demo.disabled?.(), demo.get()]).toEqual([
+      "Demo",
+      "demo 1.0.0",
+      false,
+      false,
+    ]);
+    void demo.set(true);
+    expect(setEnabled).toHaveBeenCalledWith("demo", true);
+
+    error.set("disk full");
+    expect(section().description).toBe("disk full");
+  });
+
+  it("shows the error of a plugin that failed and lets it be switched (#911)", async () => {
+    vi.spyOn(backend, "pluginsList").mockResolvedValue({
+      vault: "/v",
+      plugins: [
+        {
+          id: "demo",
+          manifest: JSON.stringify({ id: "demo", name: "Demo", version: "1.0.0" }),
+          fault: null,
+          enabled: true,
+        },
+      ],
+    });
+    vaultRoot.set("/v");
+    await TestBed.inject(PluginState).refresh();
+    const toggle = () => {
+      const demo = item("plugin-demo");
+      if (demo.kind !== "toggle") throw new Error("toggle expected");
+      return demo;
+    };
+    const failures = TestBed.inject(PluginFailures);
+    failures.set("demo", new Error("boom"));
+    expect(toggle().description).toBe("The plugin failed: boom");
+    expect(toggle().disabled?.()).toBe(false);
+    failures.clear("demo");
+    expect(toggle().description).toBe("demo 1.0.0");
   });
 
   it("has no Terminal page without a terminal (iOS) and no Locations page without locations (#730)", () => {

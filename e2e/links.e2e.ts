@@ -57,6 +57,7 @@ test("the navigation, the unread inbox, the table, mark as read and opening a li
       link_colors: {},
       search_notes: [],
       link_reader_notes: [],
+      link_archive_states: {},
     },
   });
   await page.locator('hx-activity-bar [data-id="links"]').click();
@@ -111,6 +112,7 @@ test("the navigation, the unread inbox, the table, mark as read and opening a li
     "Site",
     "Tags",
     "Saved",
+    "Archive",
     "Status",
     "Actions",
   ]);
@@ -146,6 +148,7 @@ test("Enter in the search field of the column opens the vault search", async ({ 
       link_colors: {},
       search_notes: [],
       link_reader_notes: [],
+      link_archive_states: {},
     },
   });
   await page.locator('hx-activity-bar [data-id="links"]').click();

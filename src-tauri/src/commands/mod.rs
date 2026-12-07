@@ -26,6 +26,7 @@ macro_rules! command_handler {
             commands::reader::read_data_uri,
             commands::reader::read_bundled_data_uri,
             commands::files::read_text_file,
+            commands::files::read_vault_file,
             commands::reader::read_epub,
             commands::reader::read_pdf,
             commands::reader::download_epub,
@@ -121,6 +122,8 @@ macro_rules! command_handler {
             index::commands::link_reader_notes,
             links::cards::open_link_archive,
             #[cfg(desktop)]
+            links::queue::link_archive_states,
+            #[cfg(desktop)]
             links::manage::link_target,
             #[cfg(desktop)]
             links::manage::move_link_archive,
@@ -152,6 +155,8 @@ macro_rules! command_handler {
             index::commands::check_dead_links,
             #[cfg(desktop)]
             links::render::clip_link,
+            #[cfg(desktop)]
+            links::queue::archive_link_again,
             commands::watch::watch_file,
             commands::watch::watch_roots,
             commands::vault_git::git_vault_status,
@@ -178,6 +183,10 @@ macro_rules! command_handler {
             commands::vault_git::git_review_state_load,
             commands::vault_git::git_review_state_save,
             commands::vault_git::git_vault_sync,
+            plugins::plugins_list,
+            plugins::plugin_set_enabled,
+            plugins::plugin_data_load,
+            plugins::plugin_data_save,
             logging::log_command_error,
             logging::log_write,
             logging::log_path,

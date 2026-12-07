@@ -1,0 +1,63 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--h-space-3);
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  padding: var(--h-space-4);
+  background: var(--h-surface-frame);
+  color: var(--h-text-color);
+  font-size: var(--h-font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+header,
+.examples,
+.instructions,
+.status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--h-space-2);
+}
+
+.name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--h-space-2);
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: var(--h-font-size-lg);
+}
+
+h2 {
+  font-size: var(--h-font-size-md);
+}
+
+.hint,
+.origin,
+.description {
+  color: var(--h-text-muted-color);
+}
+
+.actions,
+.example-call {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--h-space-2);
+}
+
+.example-call code {
+  flex: 1 1 100%;
+}

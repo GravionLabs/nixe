@@ -24,7 +24,9 @@ desktop links::manage::restore_link_archive
 desktop links::batch::move_links_batch
 desktop links::batch::trash_links_batch
 desktop links::batch::restore_links_batch
+desktop links::queue::link_archive_states
 desktop links::render::clip_link
+desktop links::queue::archive_link_again
 desktop print_export_pdf
 desktop scripts::script_run
 desktop scripts::script_stop
@@ -152,6 +154,7 @@ read_pdf
 read_pdf_position
 read_text_file
 read_vault_bookmarks
+read_vault_file
 read_vault_workspace
 relink_preview
 remove_folder_role
@@ -198,3 +201,7 @@ write_pdf_position
 write_text_file
 write_vault_bookmarks
 write_vault_workspace
+plugins::plugin_data_load
+plugins::plugin_data_save
+plugins::plugin_set_enabled
+plugins::plugins_list

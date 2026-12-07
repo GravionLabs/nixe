@@ -8,15 +8,15 @@ The skills of a vault (`.agents/skills/*` and `.claude/skills/*`, installed by `
 
 An entry of the activity bar (`id: "skills"` in `core/shell/views.ts`), opened by the command *Show skills*. It needs an open vault and does not exist on iOS (desktop only, like Scripts; `supported` of `SkillsService` is `scriptsSupported()`).
 
-One row per skill:
+One slim row per skill (#1161), an `hx-list` row for roving focus like the Bookmarks:
 
-- the call (`/vault-clip`), the description and the argument hint (`<URL> [--summary]`) when the skill has one
-- the origin: the `source` of `skills-lock.json` (`GravionLabs/nixe`), or *Local*
-- the message of a skill whose frontmatter cannot be used (`error`)
-- *Run…* opens the run dialog of the skill ([Running a skill](#running-a-skill-1123)); only where the terminal exists (not on iOS)
-- *Copy call* copies the reference to the skill in the syntax of the chosen agent (`/vault-clip ` for Claude, `$vault-clip ` for Codex), with a trailing space for the arguments
-- *Examples* (only for a skill with an `EXAMPLES.md`) expands the row, see [Examples](#examples-1124)
-- *Open* opens its `SKILL.md` in the editor (a tab of its own)
+- the call (`/vault-clip`) only; the description is the tooltip of the row (`hx-tooltip`)
+- a warning icon (⚠) for a skill whose frontmatter cannot be used; the message is in the skill tab
+- the icon button ▶ *Run* at the end of the row opens the run dialog of the skill ([Running a skill](#running-a-skill-1123)); only where the terminal exists (not on iOS). It shows on hover and focus of the row and always on the selected row; it stays reachable with Tab
+- a click or Enter on the row opens the skill tab ([The skill tab](#the-skill-tab-1159)); the row of the skill in the active tab is selected
+- the arrow keys move between the rows
+
+*Copy call*, *Open SKILL.md*, the origin, the argument hint and the examples are in the tab, not in the sidebar.
 
 A filter field narrows the rows by name and description (case is ignored; `/` before the name is optional).
 
@@ -41,18 +41,22 @@ The table is `SKILL_AGENTS` in `src-tauri/src/skills.rs` (data, like `terminal::
 
 ## Examples (#1124)
 
-A skill may carry an `EXAMPLES.md` next to its `SKILL.md` ([skills/vault.md](skills/vault.md#arguments-and-examples)); `SkillInfo.examples` holds its path. A row with one has the button *Examples*; without the file there is no control. Expanding the row reads the file with `read_text_file` (lazily, never before) and renders it with the `MarkdownService`, the same sanitizing pipeline as a note: the `##` headings are the titles of the examples, no script of the vault runs.
+A skill may carry an `EXAMPLES.md` next to its `SKILL.md` ([skills/vault.md](skills/vault.md#arguments-and-examples)); `SkillInfo.examples` holds its path. The skill tab shows them directly. It reads the file with `read_text_file` (lazily, never before) and renders it with the `MarkdownService`, the same sanitizing pipeline as a note: the `##` headings are the titles of the examples, no script of the vault runs.
 
 `parseExamples(markdown, name)` (`core/skills/skill-examples.ts`, a pure function) splits the text at the fenced blocks that hold a call of this skill: a line `/<name>` followed by nothing or by white space and the arguments. Each such line gets two buttons:
 
 - *Copy* puts the line on the clipboard in the syntax of the agent of the setting (`/vault setup` for Claude, `$vault setup` for Codex); the examples are written with `/`, Nixe converts them
 - *Run* opens the run dialog with the arguments of the line in the field (`SkillsService.ask(skill, args)`); only where the terminal exists
 
-A block with the call of another skill (`/other x`), or a line without `/`, stays plain text with no buttons. A change under the skill folders (`SkillsService.revision`) reads the examples of every open row again.
+A block with the call of another skill (`/other x`), or a line without `/`, stays plain text with no buttons. A change under the skill folders (`SkillsService.revision`) reads the examples again.
+
+## The skill tab (#1159)
+
+Clicking a row (`/name`) opens the skill in its own tab (`TabsService.openSkill(file)`, `file` the vault-relative path of the `SKILL.md`, like the view `base`; opening it again focuses the tab in any pane). The view `skill` is not in `TAB_VIEWS`, so a restart does not restore it. The tab (`features/skills/skill-detail.component.ts`) shows the call, the argument hint, the origin and the error of the skill, the actions *Run…* (only where the terminal exists), *Copy call* and *Open SKILL.md*, the full description and, when the skill has an `EXAMPLES.md`, its examples directly with *Copy* and *Run* per call. Below the examples the collapsed section *How the skill works* (button with `aria-expanded`) shows, once expanded, the body of `SKILL.md` without its frontmatter, rendered through the `MarkdownService` (sanitized, like `EXAMPLES.md`; relative links do not resolve). The file is read when the section is expanded and again when a skill file changes while it is expanded; a read error shows a message in the section. The title is `/<name>`, the tooltip the file. A change under the skill folders updates the tab; a skill that is gone shows a message. Opening a note in the tab turns it into a note tab. The reading and rendering of the examples (`readExamplesState`) lives in `core/skills/skill-examples.ts`.
 
 ## Running a skill (#1123)
 
-*Run…* of a row, or the palette command *Run skill…* (group *Vault*; it lists the skills of the vault as `/name` and the chosen one opens the same dialog), opens the run dialog (`features/skills/skill-run-dialog.component.ts`, hosted by `app.component` while `SkillsService.runRequest` holds a skill):
+*Run* of a row, or the palette command *Run skill…* (group *Vault*; it lists the skills of the vault as `/name` and the chosen one opens the same dialog), opens the run dialog (`features/skills/skill-run-dialog.component.ts`, hosted by `app.component` while `SkillsService.runRequest` holds a skill):
 
 - **Agent:** the agent of the setting, changeable in a select for this run only; the setting stays. An agent whose program is not on the `PATH` shows its install hint below the select.
 - **Arguments:** one text field, the argument hint of the skill as placeholder; empty is allowed.
@@ -62,7 +66,7 @@ The start in the core is `terminal::skill_shell(agent, name, args, vault, path)`
 
 - the agent must be an entry of `SKILL_AGENTS`; program and arguments come from it, the frontend sends only the agent id, the skill name and the argument text, never a program or an argument list;
 - the name must match `[a-z0-9][a-z0-9-]{0,63}` and be the name of a skill of the vault (`skills::list_with`); another name is refused;
-- the program is the one found on the login `PATH` (`find_program`), else the install hint is the error;
+- the program is the one found on the login `PATH` (`find_program`), else the install hint is the error. On Windows a bare name resolves to `<name>.exe`, `.cmd`, `.bat` in that order, the first `PATH` directory with a match wins, and a file without suffix (npm's sh shim) is never chosen; on Unix the lookup is unchanged;
 - the arguments are `prompt_args` of the table followed by the prompt `skill_prompt(agent, name, args)` as **one** argv entry. No shell reads it: `; rm -rf ~`, `$(…)`, quotes and newlines reach the agent unchanged (tests in `terminal.rs` start a fake agent and read its argv back). The prompt starts with `/` or `$`, so it is never read as an option.
 - On Windows a program found as `.cmd` or `.bat` (an npm shim) runs through `cmd.exe`, which parses its arguments again; for such a program a prompt with one of `" % ! ^ & | < > ( )` or a line break is refused with a message instead.
 

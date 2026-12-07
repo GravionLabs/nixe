@@ -1,6 +1,7 @@
-//! Sign in to a Git host through its CLI (#353). `GitProvider` is the seam; `GitHubCli` is the
-//! one implementation and calls `gh`. The token is copied once into the keychain `TokenStore`.
-//! It never goes to a log, a settings file, an error text or the webview.
+//! Sign in to a Git host. `GitProvider` is the seam with two strategies: `GitHubCli` calls `gh`
+//! (#353) and is used first; `DeviceFlow` runs the OAuth device flow (#354) where `gh` is missing.
+//! The token is stored in the keychain `TokenStore`. It never goes to a log, a settings file, an
+//! error text or the webview.
 //!
 //! This module also holds the list of hosts that may receive a token: `github.com` plus the
 //! GitHub Enterprise Server host the user configured.
@@ -13,11 +14,18 @@ use std::sync::{mpsc, RwLock};
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter};
+use tauri_plugin_opener::OpenerExt;
 
 use crate::credentials::{self, KeyringStore, TokenStore};
 
+pub mod device;
+
+use device::{DeviceFlow, UreqHttp};
+
 /// The public GitHub host; always allowed.
 pub const GITHUB_HOST: &str = "github.com";
+/// The OAuth app of Nixe on github.com. It is public: the device flow has no secret.
+pub const GITHUB_CLIENT_ID: &str = "Ov23liTMtxWnxRevPpIj";
 /// Event with the one-time code of a running web login (payload: the code as string).
 pub const CODE_EVENT: &str = "git-provider-code";
 /// Error text of a login the user cancelled.
@@ -29,6 +37,8 @@ const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// Configured hosts besides `github.com`, lower-case.
 static EXTRA_HOSTS: RwLock<Vec<String>> = RwLock::new(Vec::new());
+/// The client id of the OAuth app on the configured Enterprise host; empty when none is set.
+static EXTRA_CLIENT_ID: RwLock<String> = RwLock::new(String::new());
 static CANCEL: AtomicBool = AtomicBool::new(false);
 
 /// A host name as typed: letters, digits, `.`, `-`, optional `:port`. No scheme, path or user.
@@ -57,6 +67,20 @@ pub fn set_extra_hosts(hosts: &[String]) {
     *EXTRA_HOSTS.write().unwrap() = list;
 }
 
+/// Replaces the client id of the configured Enterprise host.
+pub fn set_client_id(id: &str) {
+    *EXTRA_CLIENT_ID.write().unwrap() = id.trim().to_owned();
+}
+
+/// The OAuth client id to sign in to `host` with; `None` for an Enterprise host without one.
+pub fn client_id_for(host: &str) -> Option<String> {
+    if host == GITHUB_HOST {
+        return Some(GITHUB_CLIENT_ID.to_owned());
+    }
+    let id = EXTRA_CLIENT_ID.read().unwrap().clone();
+    (!id.is_empty()).then_some(id)
+}
+
 /// True when `host` is github.com or a configured host.
 pub fn host_allowed(host: &str) -> bool {
     host == GITHUB_HOST || EXTRA_HOSTS.read().unwrap().iter().any(|h| h == host)
@@ -76,19 +100,22 @@ pub fn is_allowed_https(url: &str) -> bool {
         && !url.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
-/// The hosts the webview may sign in to (command checks `host_allowed`).
+/// The hosts the webview may sign in to (command checks `host_allowed`) and the OAuth client id of
+/// the Enterprise host (empty when none is set).
 #[tauri::command]
-pub fn git_set_hosts(hosts: Vec<String>) {
+pub fn git_set_hosts(hosts: Vec<String>, client_id: String) {
     set_extra_hosts(&hosts);
+    set_client_id(&client_id);
 }
 
-/// A way to get a token for one host from a local tool.
+/// A way to get a token for one host.
 pub trait GitProvider {
-    // Part of the contract for providers added later; nothing reads it yet.
-    #[allow(dead_code)]
+    /// The name of the strategy, for the log.
     fn id(&self) -> &str;
     fn host(&self) -> &str;
     fn is_available(&self) -> bool;
+    /// The error text when the provider is not available.
+    fn unavailable_message(&self) -> String;
     /// Runs the interactive login; `on_code` gets the one-time code to show. `cancel` becomes true
     /// when the user gives up.
     fn login(&self, on_code: &mut dyn FnMut(&str), cancel: &AtomicBool) -> Result<(), String>;
@@ -128,6 +155,10 @@ fn find_code(line: &str) -> Option<String> {
 
 impl GhRunner for GhCommand {
     fn available(&self) -> bool {
+        // A mobile app cannot start another program.
+        if cfg!(mobile) {
+            return false;
+        }
         crate::login_path::command("gh")
             .arg("--version")
             .stdin(Stdio::null())
@@ -267,6 +298,10 @@ impl<R: GhRunner> GitProvider for GitHubCli<R> {
         self.runner.available()
     }
 
+    fn unavailable_message(&self) -> String {
+        MISSING.to_owned()
+    }
+
     fn login(&self, on_code: &mut dyn FnMut(&str), cancel: &AtomicBool) -> Result<(), String> {
         self.runner.auth_login(&self.host, on_code, cancel)
     }
@@ -314,23 +349,24 @@ fn sign_in_steps(
         return Err("this host is not configured".into());
     }
     if !provider.is_available() {
-        return Err(MISSING.into());
+        return Err(provider.unavailable_message());
     }
-    log::info!("sign-in: gh found");
+    let id = provider.id();
+    log::info!("sign-in: {id} is used");
     let (token, outcome) = match provider.token()? {
         Some(t) => {
-            log::info!("sign-in: token of gh taken over for {host}");
+            log::info!("sign-in: token of {id} taken over for {host}");
             (t, SignInOutcome::TakenOver)
         }
         None => {
-            log::info!("sign-in: gh is signed out, web login started for {host}");
+            log::info!("sign-in: {id} has no token, web login started for {host}");
             provider.login(on_code, cancel)?;
             if cancel.load(Ordering::SeqCst) {
                 return Err(CANCELLED.into());
             }
             let token = provider
                 .token()?
-                .ok_or("the GitHub CLI gave no token after the sign-in")?;
+                .ok_or_else(|| format!("{id} gave no token after the sign-in"))?;
             (token, SignInOutcome::LoggedIn)
         }
     };
@@ -338,16 +374,24 @@ fn sign_in_steps(
     Ok(outcome)
 }
 
-/// Whether `gh` is installed.
-#[tauri::command]
-pub async fn git_provider_available() -> bool {
-    tauri::async_runtime::spawn_blocking(|| GhCommand.available())
-        .await
-        .unwrap_or(false)
+/// `gh` when it is installed, the device flow otherwise.
+fn choose<'a>(gh: &'a dyn GitProvider, device: &'a dyn GitProvider) -> &'a dyn GitProvider {
+    if gh.is_available() {
+        gh
+    } else {
+        device
+    }
 }
 
-/// Signs in to `host` through `gh` and stores the token in the keychain. The one-time code of a
-/// web login comes as `CODE_EVENT`. Returns `taken-over` (the token of a signed-in `gh` was copied) or `logged-in`. Errors: `cancelled`, or a plain message.
+/// Whether the app can sign in. Always true: the device flow needs no other program. The demo
+/// answers false.
+#[tauri::command]
+pub fn git_provider_available() -> bool {
+    true
+}
+
+/// Signs in to `host` through `gh`, or the device flow where `gh` is missing, and stores the token
+/// in the keychain. The one-time code of a web login comes as `CODE_EVENT`. Returns `taken-over` (the token of a signed-in `gh` was copied) or `logged-in`. Errors: `cancelled`, or a plain message.
 #[tauri::command]
 pub async fn git_provider_login(
     app: AppHandle,
@@ -356,11 +400,17 @@ pub async fn git_provider_login(
     let host = clean_host(&host).ok_or("invalid host")?;
     CANCEL.store(false, Ordering::SeqCst);
     crate::command_error::blocking(move || {
-        let provider = GitHubCli::new(&host, GhCommand);
+        let gh = GitHubCli::new(&host, GhCommand);
+        let device = DeviceFlow::new(&host, client_id_for(&host), UreqHttp, |url: &str| {
+            // The code stays on screen, so the user can still open the page by hand.
+            if app.opener().open_url(url, None::<&str>).is_err() {
+                log::warn!("sign-in: the browser could not be opened");
+            }
+        });
         let mut emit = |code: &str| {
             let _ = app.emit(CODE_EVENT, code.to_owned());
         };
-        sign_in(&provider, &KeyringStore, &mut emit, &CANCEL)
+        sign_in(choose(&gh, &device), &KeyringStore, &mut emit, &CANCEL)
     })
     .await
 }
@@ -525,8 +575,12 @@ mod tests {
         let fake = Fake::new(true, Some("tok-t410-taken"), Err("unused"));
         let store = MemoryStore::default();
         run(&fake, &store).0.unwrap();
-        assert!(crate::logging::capture::contains("sign-in: gh found"));
-        assert!(crate::logging::capture::contains("token of gh taken over"));
+        assert!(crate::logging::capture::contains(
+            "sign-in: github-cli is used"
+        ));
+        assert!(crate::logging::capture::contains(
+            "token of github-cli taken over"
+        ));
         assert!(crate::logging::capture::contains(
             "token stored for github.com"
         ));

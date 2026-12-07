@@ -138,6 +138,7 @@ describe("LinksComponent", () => {
       if (command === "path_exists") return false;
       if (command === "collection_contents") return { empty: false, clashes: [] };
       if (command === "link_reader_notes") return readers;
+      if (command === "link_archive_states") return {};
       if (command === "read_text_file") return files.get(a["path"]!);
       if (command === "replace_text_file") files.set(a["path"]!, a["content"]!);
       return undefined;
@@ -543,6 +544,7 @@ describe("LinksComponent", () => {
       "Site",
       "Tags",
       "Saved",
+      "Archive",
       "Status",
       "Actions",
     ]);
@@ -837,6 +839,75 @@ describe("LinksComponent", () => {
     expect(tabs.openInNewTab).toHaveBeenCalledWith("/vault/Links/One.md", { anchor: "Archive" });
   });
 
+  it("shows queued and unavailable copies and follows the event", async () => {
+    const { listen } = await import("@tauri-apps/api/event");
+    let emit: (payload: unknown) => void = () => undefined;
+    vi.mocked(listen).mockImplementation(async (_event, handler) => {
+      emit = (payload) => (handler as (e: { payload: unknown }) => void)({ payload });
+      return () => undefined;
+    });
+    const answers = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (command: string, args?: unknown) =>
+      command === "link_archive_states"
+        ? {
+            "Links/One.md": {
+              screenshot: { state: "queued" },
+              pdf: { state: "unavailable", reason: "no renderer" },
+            },
+          }
+        : answers(command, args),
+    );
+    const { el, settle } = await shown();
+    const badge = (format: string) =>
+      el.querySelector<HTMLElement>(`.card .badge[data-format="${format}"]`);
+    expect(badge("screenshot")!.dataset["state"]).toBe("queued");
+    expect(badge("pdf")!.dataset["state"]).toBe("unavailable");
+    expect(badge("pdf")!.title).toBe("no renderer");
+    expect(badge("screenshot")!.matches(":disabled")).toBe(true);
+    expect(badge("pdf")!.matches(":disabled")).toBe(true);
+    badge("pdf")!.click();
+    await settle();
+    expect(invokeMock).not.toHaveBeenCalledWith("open_link_archive", expect.anything());
+    emit({
+      root: "/vault",
+      note: "Links/One.md",
+      formats: { screenshot: { state: "unavailable", reason: "timeout" } },
+    });
+    await settle();
+    expect(badge("screenshot")!.title).toBe("timeout");
+    expect(badge("pdf")).toBeNull();
+    // An event of the canonical root of a vault opened through a symlink still counts.
+    emit({
+      root: "/real/vault",
+      note: "Links/One.md",
+      formats: { screenshot: { state: "unavailable", reason: "timeout" } },
+    });
+    await settle();
+    expect(invokeMock).toHaveBeenCalledWith("link_archive_states", { root: "/vault" });
+    // Done without the file in the list: the badge stays, muted, until the list has it.
+    emit({
+      root: "/vault",
+      note: "Links/One.md",
+      formats: { screenshot: { state: "done" } },
+    });
+    await settle();
+    expect(badge("screenshot")!.dataset["state"]).toBe("queued");
+  });
+
+  it("shows no badge for a stored done without a file", async () => {
+    const answers = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (command: string, args?: unknown) =>
+      command === "link_archive_states"
+        ? { "Links/One.md": { pdf: { state: "done" }, html: { state: "queued" } } }
+        : answers(command, args),
+    );
+    const { el } = await shown();
+    const badge = (format: string) =>
+      el.querySelector<HTMLElement>(`.card .badge[data-format="${format}"]`);
+    expect(badge("pdf")).toBeNull();
+    expect(badge("html")!.dataset["state"]).toBe("queued");
+  });
+
   it("says why an archive file was not opened", async () => {
     readers = [];
     files = new Map([
@@ -889,6 +960,7 @@ describe("LinksComponent", () => {
       "New collection…",
       "Open original",
       "Copy URL",
+      "Archive again",
       "Delete",
     ]);
   });
@@ -897,7 +969,7 @@ describe("LinksComponent", () => {
     const { button, settle } = await shown("dashboard");
     button("Actions for One").click();
     await settle();
-    expect(menuLabels()).toHaveLength(10);
+    expect(menuLabels()).toHaveLength(11);
   });
 
   it("opens the dialogs from the menu", async () => {

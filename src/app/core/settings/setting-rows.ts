@@ -16,7 +16,7 @@ export interface GitTokenSetting {
   save: (token: string) => Promise<void>;
   remove: () => Promise<void>;
   cancelPrompt: () => void;
-  /** Sign-in through the GitHub CLI; absent when the app has no Git. */
+  /** Sign-in through the GitHub CLI or the device flow; absent when the app has no Git. */
   gh?: {
     available: () => boolean;
     /** The one-time code of a running web login. */

@@ -33,6 +33,7 @@ links and Mermaid rendering all at once.
 - [Links](links.md) — the bookmark library in the vault: the link note, the folder role `links`, the archive ([ADR 0010](adr/0010-links-a-bookmark-library-in-the-vault.md))
 - [bases.md](bases.md) — `.base` files, their embeds and `base` blocks as tables and cards of the notes
 - [agent-scripts.md](agent-scripts.md) — saved agent prompts in the vault: trust and grants, running on a note, output targets, folder triggers ([ADR 0011](adr/0011-agent-scripts-in-nixe.md))
+- [plugins.md](plugins.md) — the plugin list in the settings (disabled by default, the enable gate), the plugin host for Obsidian plugins: what it maps, the compatibility matrix of the four target plugins, Number Headings and Calendar, the CSP
 - [vault-skills.md](vault-skills.md) — the Skills view: the skills of the vault with call, description, argument hint and origin, opening `SKILL.md`, the filter, when the list is read again
 - [Teacher vault](adr/0018-the-teach-group-and-the-teacher-vault.md) — the group `teach`, the roles of a teacher vault, units by subject and year, no pupil data
 - [Textbook apps spike](spikes/textbook-publisher-apps.md) — may the textbooks of the publisher apps (BiBox, Klett, Cornelsen) be a source for the teach skills: terms, § 95a UrhG, recommendation

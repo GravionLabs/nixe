@@ -10,6 +10,8 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
+use crate::gitprovider::device;
+
 /// The codes of `CommandError`. The frontend has one message per code; a spec reads the names
 /// below and fails when one has none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -28,6 +30,9 @@ pub enum ErrorCode {
     TargetMissing,
     AlreadyExists,
     TokenEmpty,
+    ClientIdMissing,
+    SignInExpired,
+    SignInDenied,
     NotFound,
     NoPermission,
     OutsideVault,
@@ -40,7 +45,7 @@ pub enum ErrorCode {
 impl ErrorCode {
     /// Every code, for the tests.
     #[cfg(test)]
-    pub const ALL: [ErrorCode; 21] = [
+    pub const ALL: [ErrorCode; 24] = [
         ErrorCode::NoVault,
         ErrorCode::NotARepository,
         ErrorCode::NoRemote,
@@ -55,6 +60,9 @@ impl ErrorCode {
         ErrorCode::TargetMissing,
         ErrorCode::AlreadyExists,
         ErrorCode::TokenEmpty,
+        ErrorCode::ClientIdMissing,
+        ErrorCode::SignInExpired,
+        ErrorCode::SignInDenied,
         ErrorCode::NotFound,
         ErrorCode::NoPermission,
         ErrorCode::OutsideVault,
@@ -81,6 +89,9 @@ impl ErrorCode {
             ErrorCode::TargetMissing => "target-missing",
             ErrorCode::AlreadyExists => "already-exists",
             ErrorCode::TokenEmpty => "token-empty",
+            ErrorCode::ClientIdMissing => "client-id-missing",
+            ErrorCode::SignInExpired => "sign-in-expired",
+            ErrorCode::SignInDenied => "sign-in-denied",
             ErrorCode::NotFound => "not-found",
             ErrorCode::NoPermission => "no-permission",
             ErrorCode::OutsideVault => "outside-vault",
@@ -172,6 +183,7 @@ impl CommandError {
         for (prefix, code) in [
             ("auth-required:", ErrorCode::AuthRequired),
             ("auth-failed:", ErrorCode::AuthFailed),
+            (device::CLIENT_ID_MISSING, ErrorCode::ClientIdMissing),
         ] {
             if let Some(host) = text.strip_prefix(prefix) {
                 return Self::new(code, raw).with("host", host.trim());
@@ -181,6 +193,8 @@ impl CommandError {
             "cancelled" => ErrorCode::Cancelled,
             "no vault is open" => ErrorCode::NoVault,
             "nothing to commit" => ErrorCode::NothingToSave,
+            device::EXPIRED => ErrorCode::SignInExpired,
+            device::DENIED => ErrorCode::SignInDenied,
             "the token is empty" => ErrorCode::TokenEmpty,
             "the target folder does not exist" => ErrorCode::TargetMissing,
             "the vault is not a git repository" => ErrorCode::NotARepository,
@@ -397,6 +411,19 @@ mod tests {
         assert_eq!(
             code_of("config value 'user.name' was not found"),
             ErrorCode::NoAuthor
+        );
+    }
+
+    #[test]
+    fn sign_in_errors() {
+        let e = CommandError::classify("client-id-missing:ghe.example.com");
+        assert_eq!(e.code, ErrorCode::ClientIdMissing);
+        assert_eq!(e.params["host"], "ghe.example.com");
+        assert_eq!(code_of(device::EXPIRED), ErrorCode::SignInExpired);
+        assert_eq!(code_of(device::DENIED), ErrorCode::SignInDenied);
+        assert_eq!(
+            code_of("network error during the sign-in"),
+            ErrorCode::Network
         );
     }
 

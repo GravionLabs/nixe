@@ -90,7 +90,7 @@
                 [loading]="git.ghSigningIn()"
                 (click)="git.signInWithGh(prompt.host)"
               >
-                <ng-container i18n="@@clone.gh.signIn">Sign in with GitHub (gh)</ng-container>
+                <ng-container i18n="@@clone.gh.signIn">Sign in with GitHub</ng-container>
               </button>
             }
           </div>
@@ -102,7 +102,7 @@
                     >Enter this code in the browser: <strong>{{ code }}</strong></ng-container
                   >
                 } @else {
-                  <ng-container i18n="@@clone.gh.waiting">Waiting for the GitHub CLI…</ng-container>
+                  <ng-container i18n="@@clone.gh.waiting">Waiting for GitHub…</ng-container>
                 }
               </span>
               <button

@@ -388,7 +388,7 @@ describe("CloneComponent", () => {
   const signInButton = (el: HTMLElement) =>
     [...el.querySelectorAll("button")].find((b) => b.textContent?.includes("Sign in with GitHub"));
 
-  it("hides the gh sign-in without gh", () => {
+  it("hides the sign-in where none is possible", () => {
     const { el } = render(prompt);
     expect(signInButton(el)).toBeUndefined();
     expect(el.querySelector("input[type=password]")).not.toBeNull();
@@ -406,7 +406,7 @@ describe("CloneComponent", () => {
       signingIn: false,
       code: null,
     });
-    git.ghNotice.set("Signed in to ghe.example.com with the GitHub CLI.");
+    git.ghNotice.set("Signed in to ghe.example.com.");
     fixture.detectChanges();
     expect(el.querySelector("[role=status]")?.textContent).toContain("Signed in to");
   });

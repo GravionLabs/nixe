@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { ElementRef, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
@@ -11,6 +13,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import { SettingsService } from "../../core/settings/settings.service";
+import { SkillsService } from "../../core/skills/skills.service";
 import { ShortcutService } from "../../core/commands/shortcut.service";
 import type { Pane, Tab } from "../../core/tabs/tabs.service";
 import { ACTIVE_TAB_PROVIDERS, TabsService } from "../../core/tabs/tabs.service";
@@ -53,6 +56,7 @@ describe("WorkspaceComponent", () => {
       providers: [
         { provide: TabsService, useValue: tabsMock },
         { provide: SettingsService, useValue: { previewTabs: signal(true) } },
+        { provide: SkillsService, useValue: { skills: signal([]) } },
         { provide: ShortcutService, useValue: { display: () => "Ctrl+W" } },
         { provide: ElementRef, useValue: new ElementRef(document.createElement("div")) },
       ],
@@ -67,6 +71,7 @@ describe("WorkspaceComponent", () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: TabsService, useValue: tabsMock },
+        { provide: SkillsService, useValue: { skills: signal([]) } },
         { provide: SettingsService, useValue: { previewTabs: signal(true) } },
         {
           provide: ShortcutService,
@@ -99,6 +104,7 @@ describe("WorkspaceComponent", () => {
       TestBed.configureTestingModule({
         providers: [
           ...ACTIVE_TAB_PROVIDERS,
+          { provide: SkillsService, useValue: { skills: signal([]) } },
           { provide: ShortcutService, useValue: { display: () => "" } },
           { provide: SettingsService, useValue: { previewTabs: signal(false) } },
           { provide: ElementRef, useValue: new ElementRef(document.body) },
@@ -158,6 +164,7 @@ describe("WorkspaceComponent", () => {
     TestBed.configureTestingModule({
       providers: [
         ...ACTIVE_TAB_PROVIDERS,
+        { provide: SkillsService, useValue: { skills: signal([]) } },
         { provide: ShortcutService, useValue: { display: () => "" } },
         { provide: SettingsService, useValue: settings },
         { provide: ElementRef, useValue: new ElementRef(document.body) },
@@ -195,6 +202,7 @@ describe("WorkspaceComponent", () => {
     TestBed.configureTestingModule({
       providers: [
         ...ACTIVE_TAB_PROVIDERS,
+        { provide: SkillsService, useValue: { skills: signal([]) } },
         { provide: ShortcutService, useValue: { display: () => "Ctrl+W" } },
         { provide: SettingsService, useValue: { previewTabs: signal(true) } },
         { provide: ElementRef, useValue: new ElementRef(document.body) },
@@ -211,5 +219,12 @@ describe("WorkspaceComponent", () => {
     });
     active.doc.missing.set(true);
     expect((workspace as unknown as Items).items(pane)[0].missing).toBe(true);
+  });
+
+  it("opens the tooltip of the New tab button below it, the tab bar sits at the top edge", () => {
+    const html = readFileSync(join(__dirname, "workspace.component.html"), "utf8");
+    const button = html.match(/<button[^>]*aria-label="New tab"[^>]*>/)?.[0] ?? "";
+    expect(button).toContain('hx-tooltip="New tab"');
+    expect(button).toContain('hxTooltipPosition="bottom"');
   });
 });

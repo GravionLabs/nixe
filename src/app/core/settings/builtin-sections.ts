@@ -13,6 +13,7 @@ import type { Command } from "../commands/command-registry";
 import { PAGE_SIZES, sanitizePageSize } from "../export/export-core";
 import { clampMinutes } from "../git/auto-sync";
 import { BUILTIN_LOCATIONS } from "./locations.service";
+import type { PluginEntry } from "../plugins/plugin-discovery";
 import { sanitizeMode } from "../preview/preview-core";
 import { RUNS_PER_DAY_MAX, RUNS_PER_DAY_MIN, sanitizeRunsPerDay } from "../scripts/triggers-core";
 import { sanitizeSkillAgent } from "../skills/skills-core";
@@ -78,6 +79,15 @@ export interface SectionSources {
   };
   /** The terminal (#360); absent where there is none (iOS), so the setting is not shown. */
   terminal?: { setEnabled: (value: boolean) => Promise<boolean> };
+  /** The plugins of the open vault (#910); without them their page is not shown. */
+  plugins?: {
+    list: () => readonly PluginEntry[];
+    error: () => string | null;
+    /** The error of a plugin that failed while it ran; it can still be switched. */
+    failure: (id: string) => string | null;
+    /** Enabling asks the user first; resolves once the answer is saved or declined. */
+    setEnabled: (id: string, on: boolean) => Promise<void>;
+  };
   /** Agent scripts exist (desktop only): without them their page is not shown. */
   scripts?: boolean;
   /** The theme and snippet files and the folder they live in (#114); none without the appearance service. */
@@ -849,6 +859,58 @@ export function builtinSettings(
       ]
     : [];
 
+  const plugins = src.plugins;
+  const pluginFailure = (id: string): string | null => {
+    const error = plugins?.failure(id) ?? null;
+    return error === null
+      ? null
+      : $localize`:@@settings.plugins.failed:The plugin failed: ${error}:error:`;
+  };
+  const pluginItems = (list: readonly PluginEntry[]): HxSettingItem[] =>
+    list.map((p) => ({
+      kind: "toggle",
+      id: `plugin-${p.id}`,
+      label: p.name,
+      description: p.error ?? pluginFailure(p.id) ?? `${p.id} ${p.version}`,
+      keywords: ["plugin", "obsidian", "extension", p.id],
+      disabled: () => p.error !== null,
+      get: () => p.enabled,
+      set: (on) => plugins?.setEnabled(p.id, on),
+    }));
+  const pluginsPage: HxSettingsPage[] = plugins
+    ? [
+        {
+          id: "plugins",
+          group: "vault",
+          title: $localize`:@@settings.plugins.page:Plugins`,
+          order: 50,
+          sections: () => {
+            const list = plugins.list();
+            return [
+              {
+                id: "plugins",
+                description:
+                  plugins.error() ??
+                  $localize`:@@settings.plugins.description:The plugins in \`.nixe/plugins/\` of this vault. A plugin is disabled until you enable it on this device. This version of Nixe does not run plugins yet.`,
+                items:
+                  list.length > 0
+                    ? pluginItems(list)
+                    : [
+                        {
+                          kind: "readonly",
+                          id: "plugins-none",
+                          label: $localize`:@@settings.plugins.page:Plugins`,
+                          keywords: ["plugin", "obsidian", "extension"],
+                          value: () => $localize`:@@settings.plugins.none:No plugins`,
+                        },
+                      ],
+              },
+            ];
+          },
+        },
+      ]
+    : [];
+
   const git = src.git;
   const sync: HxSettingsPage = {
     id: "sync",
@@ -893,6 +955,14 @@ export function builtinSettings(
             $localize`:@@settings.sync.enterprise.description:Host of a GitHub Enterprise Server that may receive the token, for example ghe.example.com. Leave empty for github.com only.`,
             "ghe.example.com",
             ["git", "github", "enterprise", "ghe", "host", "server", "sync"],
+          ),
+          text(
+            "git-enterprise-client-id",
+            $localize`:@@settings.sync.clientId.label:GitHub Enterprise client ID`,
+            s.gitEnterpriseClientId,
+            $localize`:@@settings.sync.clientId.description:Client ID of the OAuth app registered on that server, with the device flow enabled. It is needed to sign in there without the GitHub CLI.`,
+            undefined,
+            ["git", "github", "enterprise", "ghe", "oauth", "client", "login", "sync"],
           ),
           text(
             "git-author-name",
@@ -1128,6 +1198,7 @@ export function builtinSettings(
       vault,
       capture,
       ...locations,
+      ...pluginsPage,
       sync,
       ...terminalPage,
       ...scriptsPage,

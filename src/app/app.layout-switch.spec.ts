@@ -19,6 +19,9 @@ describe("app.component layout switch", () => {
 
   it("shows no sidebar view on a phone", () => {
     expect(html).toContain("@switch (mobile() ? null : shell.shownView())");
+    expect(html).toMatch(
+      /@if \(mobile\(\) \? null : shell\.shownPluginView\(\); as panel\) \{\s*<app-plugin-view slot="sidebar"/,
+    );
   });
 
   it("collapses the shell sidebar on a phone", () => {

@@ -14,6 +14,16 @@ pub(crate) fn read_text_file(path: String) -> Result<String, CommandError> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
+/// `read_text_file` of a file of the open vault; any other path is refused, links resolved.
+#[tauri::command]
+pub(crate) async fn read_vault_file(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<String, CommandError> {
+    let root = vault_root_of(&state)?;
+    crate::command_error::blocking(move || fileops::read_file(&root, Path::new(&path))).await
+}
+
 /// Atomically writes a note or a base. The backend decides what may be written: a Markdown or
 /// `.base` file below the vault root, or a Markdown file in the folder of the open note. The
 /// caller cannot name the root.

@@ -138,6 +138,7 @@ export function linkMenu(
     },
     item("Open original", () => actions.openOriginal(link), !link.url, "O"),
     item("Copy URL", () => actions.copyUrl(link), !link.url, "C"),
+    item("Archive again", () => actions.archiveAgain(link), !link.url),
     item("Delete", () => actions.delete(link), false, "Del"),
   ];
 }

@@ -97,6 +97,8 @@ objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std"
 keyring = { version = "3", features = ["sync-secret-service", "crypto-rust", "vendored"] }
 # The screenshot and the PDF of a link note (#506) and the PDF export (#599): the same versions as the webview of Tauri.
 webkit2gtk = "=2.0.2"
+# Reads the DOM of the rendered page (#928); the version of webkit2gtk.
+javascriptcore-rs = "=1.1"
 gtk = "0.18"
 cairo-rs = { version = "0.18", features = ["png"] }
 

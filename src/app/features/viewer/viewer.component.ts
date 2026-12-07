@@ -32,6 +32,7 @@ import { splitFrontmatter } from "../../core/markdown/frontmatter";
 import { slugify } from "../../core/markdown/markdown-renderer";
 import { MarkdownService } from "../../core/markdown/markdown.service";
 import { decorateCodeBlocks, handleCopyClick } from "../../core/markdown/code-blocks";
+import { PluginMarkdown } from "../../core/plugins/plugin-markdown";
 import { MermaidRenderer } from "../../core/markdown/mermaid-renderer";
 import {
   assetFilePath,
@@ -94,6 +95,7 @@ export class ViewerComponent {
   private readonly search = inject(SearchService);
   protected readonly settings = inject(SettingsService);
   private readonly markdown = inject(MarkdownService);
+  private readonly pluginMarkdown = inject(PluginMarkdown);
   private readonly folds = inject(FoldStateService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly content = viewChild.required<ElementRef<HTMLElement>>("content");
@@ -107,13 +109,20 @@ export class ViewerComponent {
     inject(Injector),
   );
   private renderedPath: string | null = null;
+  /**
+   * The element of the current render that holds the blocks of the note, below the article. Only
+   * with plugin processors: what they do to it goes with the render (docs/plugins.md).
+   */
+  private noteRoot: HTMLElement | null = null;
+  /** Counts the renders: a chain of an older render stops before it touches the new DOM. */
+  private renderToken = 0;
   /** True once the render of the shown note is final (embeds and diagrams done). */
   private settled = false;
   private readonly changes = inject(ChangeDetectorRef);
   private readonly highlightsStore = inject(HighlightsService);
   /** The highlights of the reader text of a link note (#827); none for any other note. */
   readonly linkHighlights = new LinkHighlights({
-    content: () => this.content().nativeElement,
+    content: () => this.blocks(),
     path: () => this.doc.path(),
     text: () => this.doc.content(),
     locate: (path) => locateInRoots(path, this.workspace.vaultRoot(), this.workspace.extraRoots()),
@@ -177,11 +186,19 @@ export class ViewerComponent {
   private dialogNaturalSize: { width: number; height: number } | null = null;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.bases.dispose());
+    inject(DestroyRef).onDestroy(() => {
+      this.bases.dispose();
+      // A render that is still pending does not run the processors any more.
+      ++this.renderToken;
+      // The children of plugins (timers, listeners, charts) stop with the view.
+      if (this.noteRoot) this.pluginMarkdown.clear(this.noteRoot);
+    });
     effect(() => {
       const el = this.content().nativeElement;
       const html = this.html();
       const dark = this.dark();
+      // A processor that comes or goes renders the note anew.
+      this.pluginMarkdown.version();
       // Another note renders anew, also with the same HTML: its bases have another `this`.
       const path = this.doc.path();
       untracked(() => {
@@ -190,7 +207,14 @@ export class ViewerComponent {
         if (skip) return;
         this.bases.clear();
         this.settled = false;
-        el.innerHTML = html; // already sanitized with DOMPurify
+        const token = ++this.renderToken;
+        // Also for a note without HTML: what the plugins made of the old render goes first.
+        if (this.noteRoot) this.pluginMarkdown.clear(this.noteRoot);
+        this.noteRoot = this.pluginMarkdown.active() ? document.createElement("div") : null;
+        if (this.noteRoot) this.noteRoot.className = "note-render";
+        const noteRoot = this.noteRoot;
+        (noteRoot ?? el).innerHTML = html; // already sanitized with DOMPurify
+        if (noteRoot) el.replaceChildren(noteRoot);
         // A newly opened document starts at the top (external reloads keep the position).
         if (path !== this.renderedPath) {
           this.renderedPath = path;
@@ -222,6 +246,17 @@ export class ViewerComponent {
           })
           .catch(() => undefined)
           .then(() => this.mermaid.render(el, dark))
+          // A render that came meanwhile shows another note: its blocks are not this one's.
+          // Without `noteRoot` a processor registered meanwhile waits for the render it causes.
+          .then(() =>
+            token === this.renderToken && noteRoot && noteRoot.innerHTML !== ""
+              ? this.pluginMarkdown.process(noteRoot, {
+                  path: path ?? "",
+                  vaultRoot: this.workspace.vaultRoot(),
+                  text: this.doc.content(),
+                })
+              : undefined,
+          )
           .then(() => {
             decorateCodeBlocks(el);
             decorateImages(el);
@@ -276,6 +311,11 @@ export class ViewerComponent {
     });
   }
 
+  /** The element whose children are the top-level blocks of the note. */
+  private blocks(): HTMLElement {
+    return this.noteRoot ?? this.content().nativeElement;
+  }
+
   /** Headings of the shown note that can fold, after the last `syncFolds`. */
   private headings: HeadingFold[] = [];
   /** Folded source lines of the shown note (all kinds; the editor also folds lists and the frontmatter). */
@@ -292,14 +332,14 @@ export class ViewerComponent {
     } else {
       this.foldedLines = new Set();
     }
-    this.headings = applyHeadingFolds(this.content().nativeElement, this.foldedLines);
+    this.headings = applyHeadingFolds(this.blocks(), this.foldedLines);
   }
 
   private setFolded(change: (lines: Set<number>) => void): void {
     const path = this.doc.path();
     if (!path) return;
     change(this.foldedLines);
-    this.headings = applyHeadingFolds(this.content().nativeElement, this.foldedLines);
+    this.headings = applyHeadingFolds(this.blocks(), this.foldedLines);
     this.folds.set(path, [...this.foldedLines]);
     this.trackScroll();
   }
@@ -454,7 +494,7 @@ export class ViewerComponent {
   topLine(): number | null {
     const top = this.host.nativeElement.getBoundingClientRect().top;
     const blocks = Array.from(
-      this.content().nativeElement.querySelectorAll<HTMLElement>(":scope > [data-line]"),
+      this.blocks().querySelectorAll<HTMLElement>(":scope > [data-line]"),
     ).map((el) => {
       const rect = el.getBoundingClientRect();
       return { line: Number(el.dataset["line"]), top: rect.top - top, bottom: rect.bottom - top };
@@ -925,8 +965,7 @@ export class ViewerComponent {
 
   /** Scrolls to the last top-level block that starts at or before the 1-based source `line`. */
   private scrollToLine(line: number): boolean {
-    const blocks =
-      this.content().nativeElement.querySelectorAll<HTMLElement>(":scope > [data-line]");
+    const blocks = this.blocks().querySelectorAll<HTMLElement>(":scope > [data-line]");
     let best: HTMLElement | null = null;
     for (const block of Array.from(blocks)) {
       if (Number(block.dataset["line"]) <= line - 1) best = block;
