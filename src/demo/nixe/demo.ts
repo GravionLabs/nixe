@@ -5,6 +5,7 @@ import type { BaseSort } from "../../app/core/file/backend";
 import { DemoBackend } from "../kit/backend";
 import { openPath } from "../tauri/opener";
 import type {
+  MindMapStart,
   NewHighlight,
   OwnLocations,
   PluginList,
@@ -530,6 +531,11 @@ export function createNixeDemo(): NixeDemo {
       vault.notes().map((note) => ({ ...note, root: "Notes", rootPath: VAULT })),
     search_workspace: (a) =>
       vault.search(str(a, "query")).map((hit) => ({ ...hit, root: "Notes", rootPath: VAULT })),
+
+    mind_map: (a) => {
+      const start = a?.["start"] as MindMapStart;
+      return vault.mindMap(start, num(a, "depth"));
+    },
 
     // Terminal: a session that echoes what is typed and answers a command with a fixed line.
     terminal_open: () => {

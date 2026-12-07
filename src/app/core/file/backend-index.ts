@@ -250,6 +250,25 @@ export interface BaseResult {
   unsupported: string[];
 }
 
+/** Where a mind map starts: a note (`root` is the folder of its root) or a search query. */
+export type MindMapStart = { note: { root: string; path: string } } | { query: string };
+
+/** A node of a mind map; `rootPath` and `path` are null for the topic of a query. */
+export interface MindMapNode {
+  kind: "topic" | "note" | "heading";
+  label: string;
+  rootPath: string | null;
+  path: string | null;
+  heading: string | null;
+  children: MindMapNode[];
+}
+
+export interface MindMap {
+  root: MindMapNode;
+  /** Something was left out because of a limit. */
+  truncated: boolean;
+}
+
 /** Emitted with an `IndexStatus` while the vault index is built. */
 export const INDEX_EVENT = "index-status";
 
@@ -300,6 +319,9 @@ export const indexBackend = {
     invoke<SearchHit[]>("search_workspace", { roots, query }),
   /** The notes of all roots, for the quick switcher. */
   workspaceNotes: (roots: RootArg[]) => invoke<WorkspaceNote[]>("workspace_notes", { roots }),
+  /** The tree around a note or a search query, `depth` 1 to 4; rejects for an unknown note. */
+  mindMap: (roots: RootArg[], start: MindMapStart, depth: number) =>
+    invoke<MindMap>("mind_map", { roots, start, depth }),
   /** The views of the text of a `.base` file. */
   baseViews: (source: string) => invoke<BaseView[]>("base_views", { source }),
   /**

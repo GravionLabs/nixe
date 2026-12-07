@@ -112,6 +112,7 @@ index::commands::unlinked_mentions
 index::commands::vault_health
 index::commands::workspace_index
 index::commands::workspace_notes
+index::commands::mind_map
 is_dir
 is_file
 is_utf8_file

@@ -70,6 +70,26 @@ export const FAKE_VAULT: Record<string, unknown> = {
   tags: [],
   backlinks: [],
   note_meta: null,
+  mind_map: {
+    root: {
+      kind: "note",
+      label: "Home",
+      rootPath: VAULT,
+      path: "Home.md",
+      heading: null,
+      children: [
+        {
+          kind: "heading",
+          label: "Home",
+          rootPath: VAULT,
+          path: "Home.md",
+          heading: "Home",
+          children: [],
+        },
+      ],
+    },
+    truncated: false,
+  },
   base_views: [{ name: "All", type: "table" }],
   base_query: {
     view: "All",

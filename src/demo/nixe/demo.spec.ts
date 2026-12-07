@@ -57,6 +57,18 @@ describe("DemoVault", () => {
     expect(links[0]!.context).toContain("[[Projects/Helix]]");
   });
 
+  it("builds the mind map of a note and of a tag", () => {
+    const v = vault();
+    const map = v.mindMap({ note: { root: VAULT, path: "Home.md" } }, 1);
+    expect(map.root.children[0]).toMatchObject({ kind: "heading", heading: "Home" });
+    expect(map.root.children[0]!.children[0]).toMatchObject({ heading: "Contents" });
+    expect(map.root.children.slice(1).map((n) => n.path)).toContain("Projects/Nixe.md");
+    const topic = v.mindMap({ query: "tag:#project" }, 1).root;
+    expect(topic).toMatchObject({ kind: "topic", path: null });
+    expect(topic.children).toHaveLength(2);
+    expect(() => v.mindMap({ note: { root: VAULT, path: "Nope.md" } }, 1)).toThrow("no such note");
+  });
+
   it("resolves a link by name and by path", () => {
     const v = vault();
     expect(v.resolve("Home")).toBe("Home.md");

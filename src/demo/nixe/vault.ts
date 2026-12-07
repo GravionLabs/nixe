@@ -12,6 +12,9 @@ import type {
   BaseView,
   DirEntry,
   IndexedLink,
+  MindMap,
+  MindMapNode,
+  MindMapStart,
   NoteRecord,
   NoteSummary,
   PropertyCount,
@@ -339,6 +342,66 @@ export class DemoVault {
       }
     }
     return out;
+  }
+
+  /**
+   * The tree around a note or a query, as `mind_map` answers, without its limits: the demo vault is
+   * small. A query is `tag:#name` or a text to search.
+   */
+  mindMap(start: MindMapStart, depth: number): MindMap {
+    const node = (kind: MindMapNode["kind"], label: string, path: string | null): MindMapNode => ({
+      kind,
+      label,
+      rootPath: path === null ? null : this.root,
+      path,
+      heading: kind === "heading" ? label : null,
+      children: [],
+    });
+    const seen = new Set<string>();
+    const add = (parent: MindMapNode, path: string): MindMapNode[] => {
+      if (seen.has(path)) return [];
+      seen.add(path);
+      const child = node("note", this.title(path), path);
+      parent.children.push(child);
+      return [child];
+    };
+    let root: MindMapNode;
+    let level: MindMapNode[];
+    let levels = 0;
+    if ("note" in start) {
+      const { path } = start.note;
+      if (!this.notePaths().includes(path)) throw `${path}: no such note`;
+      root = node("note", this.title(path), path);
+      seen.add(path);
+      const open: [number, MindMapNode][] = [];
+      for (const m of this.read(`${this.root}/${path}`).matchAll(/^(#{1,3})\s+(.+)$/gm)) {
+        while (open.length && open.at(-1)![0] >= m[1]!.length) open.pop();
+        const heading = node("heading", m[2]!.trim(), path);
+        (open.at(-1)?.[1] ?? root).children.push(heading);
+        open.push([m[1]!.length, heading]);
+      }
+      level = [root];
+    } else {
+      root = node("topic", start.query, null);
+      const tag = /^tag:#?(.+)$/.exec(start.query)?.[1]?.toLowerCase();
+      const hits = tag
+        ? this.notePaths().filter((p) =>
+            [...this.read(`${this.root}/${p}`).matchAll(TAG)].some(
+              (m) => m[1]!.toLowerCase() === tag,
+            ),
+          )
+        : this.search(start.query).map((hit) => hit.path);
+      level = hits.flatMap((path) => add(root, path));
+      levels = 1;
+    }
+    for (; levels < depth; levels++) {
+      level = level.flatMap((parent) => {
+        const outgoing = this.links(parent.path!).flatMap((link) => link.resolved ?? []);
+        const incoming = this.backlinks(parent.path!).map((link) => link.source);
+        return [...outgoing, ...incoming].flatMap((path) => add(parent, path));
+      });
+    }
+    return { root, truncated: false };
   }
 
   tags(): TagCount[] {
