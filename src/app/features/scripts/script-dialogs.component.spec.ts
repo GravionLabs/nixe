@@ -8,11 +8,16 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { script } from "../../core/scripts/scripts.testing";
 import { ScriptTriggersService } from "../../core/scripts/script-triggers.service";
 import { ScriptsService } from "../../core/scripts/scripts.service";
+import { ScriptNameDialogComponent } from "./script-name-dialog.component";
 import { ScriptInputsDialogComponent } from "./script-inputs-dialog.component";
 import { ScriptOfferedDialogComponent } from "./script-offered-dialog.component";
 import { ScriptTrustDialogComponent } from "./script-trust-dialog.component";
 
-beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
+beforeAll(() => {
+  TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+  // jsdom has none; the list of an `hx-select` calls it.
+  Element.prototype.scrollIntoView = () => {};
+});
 
 function provide(requests: object): void {
   TestBed.resetTestingModule();
@@ -221,5 +226,49 @@ describe("ScriptOfferedDialogComponent", () => {
   it("says when no file waits", async () => {
     await open([]);
     expect(text()).toContain("No files are waiting.");
+  });
+});
+
+describe("ScriptNameDialogComponent templates", () => {
+  async function open() {
+    document.body.innerHTML = "";
+    const create = vi.fn().mockResolvedValue(null);
+    provide({ create, nameRequest: signal(true) });
+    TestBed.overrideComponent(ScriptNameDialogComponent, { set: { styleUrl: undefined } });
+    const fixture = TestBed.createComponent(ScriptNameDialogComponent);
+    fixture.autoDetectChanges();
+    await fixture.whenStable();
+    const choose = async (label: string) => {
+      click("hx-select [role=combobox]");
+      await fixture.whenStable();
+      [...document.querySelectorAll<HTMLElement>("[role=option]")]
+        .find((o) => o.textContent?.trim() === label)!
+        .click();
+      await fixture.whenStable();
+    };
+    const submit = () =>
+      document.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+    const name = () => document.querySelector<HTMLInputElement>("input[name=name]")!;
+    return { create, choose, submit, name };
+  }
+
+  it("offers a template and starts with Empty", async () => {
+    const { create, submit, name } = await open();
+    expect(text()).toContain("Template");
+    expect(text()).toContain("Empty");
+    expect(name().value).toBe("");
+    name().value = "translate";
+    name().dispatchEvent(new Event("input"));
+    submit();
+    expect(create).toHaveBeenCalledWith("translate", "empty");
+  });
+
+  it("fills in the name mind-map with the mind map template", async () => {
+    const { create, choose, submit, name } = await open();
+    await choose("Mind map of a topic");
+    expect(name().value).toBe("mind-map");
+    expect(text()).toContain("Mind map of a topic");
+    submit();
+    expect(create).toHaveBeenCalledWith("mind-map", "mind-map");
   });
 });

@@ -1403,6 +1403,9 @@
     "skills.run.submit": "Ausführen",
     "skills.run.header": "/{$name} ausführen",
     "skills.run": "Ausführen…",
-    "skills.run.aria": "{$name} ausführen"
+    "skills.run.aria": "{$name} ausführen",
+    "scripts.new.template.empty": "Leer",
+    "scripts.new.template.label": "Vorlage",
+    "scripts.new.template.mindMap": "Mindmap zu einem Thema"
   }
 }
