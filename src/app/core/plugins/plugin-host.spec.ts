@@ -11,6 +11,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
+import { invoke } from "@tauri-apps/api/core";
+
 import { LinkPasteService } from "../../features/links/link-paste.service";
 import { CommandRegistry } from "../commands/command-registry";
 import { PaletteService } from "../commands/palette.service";
@@ -42,6 +44,8 @@ const plugin = (body: string) =>
 
 describe("PluginHost", () => {
   const path = signal<string | null>(null);
+  const vaultRoot = signal<string | null>(null);
+  const vaultFiles = signal<readonly string[] | null>(null);
   let view: EditorView | null = null;
   let host: PluginHost;
   let registry: CommandRegistry;
@@ -80,7 +84,7 @@ describe("PluginHost", () => {
           provide: TabsService,
           useValue: { activeTab: () => ({ doc: { path }, view: () => null }) },
         },
-        { provide: WorkspaceService, useValue: { vaultRoot: () => null, vaultFiles: () => null } },
+        { provide: WorkspaceService, useValue: { vaultRoot, vaultFiles } },
       ],
     });
     host = TestBed.inject(PluginHost);
@@ -89,6 +93,8 @@ describe("PluginHost", () => {
 
   afterEach(() => {
     view?.destroy();
+    vaultRoot.set(null);
+    vaultFiles.set(null);
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
@@ -136,6 +142,47 @@ describe("PluginHost", () => {
       path.set("/v/Note.md");
       for (const { id } of registry.all()) registry.execute(id);
       expect(host.unmapped("number-headings-obsidian")).toEqual(["obsidian.Modal"]);
+    });
+  });
+
+  describe("Number Headings, numbering", () => {
+    /** Opens a note whose text the vault has on disk and in the editor, with its cache read. */
+    const open = async (doc: string) => {
+      vaultRoot.set("/v");
+      vaultFiles.set(["Note.md"]);
+      vi.mocked(invoke).mockImplementation(async (command: string) =>
+        command === "read_vault_file" ? doc : undefined,
+      );
+      path.set("/v/Note.md");
+      view = new EditorView({ state: EditorState.create({ doc, extensions: [history()] }) });
+      await host.enable(manifest, mainJs);
+      // The vault reads its notes in the background; the cache is warm when they are read.
+      TestBed.flushEffects();
+      for (let i = 0; i < 60; i++) await Promise.resolve();
+    };
+    const run = (id: string) => registry.execute(`number-headings-obsidian:${id}`);
+    const text = () => view?.state.doc.toString();
+
+    it("numbers the headings of the open note with the default settings", async () => {
+      await open("# A\n\n## B\n");
+      expect(run("number-headings")).toBe(true);
+      expect(text()).toBe("# 1 A\n\n## 1.1 B\n");
+      expect(host.unmapped("number-headings-obsidian")).not.toContain(
+        "obsidian.parseFrontMatterEntry",
+      );
+    });
+
+    it("removes the numbers again", async () => {
+      await open("# 1 A\n\n## 1.1 B\n");
+      expect(run("remove-number-headings")).toBe(true);
+      expect(text()).toBe("# A\n\n## B\n");
+    });
+
+    it("takes the settings of the front matter", async () => {
+      await open("---\nnumber headings: first-level 2\n---\n# A\n\n## B\n");
+      expect(run("number-headings")).toBe(true);
+      // The level-1 headings are left alone; the first numbered level is the second.
+      expect(text()).toBe("---\nnumber headings: first-level 2\n---\n# A\n\n## 1 B\n");
     });
   });
 

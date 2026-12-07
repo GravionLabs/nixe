@@ -362,6 +362,42 @@ describe("the helpers of a chart plugin", () => {
   });
 });
 
+describe("parseFrontMatterEntry and String.contains", () => {
+  it("returns the value of a key, null when the front matter or the key is missing", () => {
+    const api = createObsidianApi(stubBridge() as never);
+    const module = api.module as unknown as {
+      parseFrontMatterEntry(fm: unknown, key: string | RegExp): unknown;
+    };
+    const fm = { "number headings": "first-level 2", empty: undefined };
+    expect(module.parseFrontMatterEntry(fm, "number headings")).toBe("first-level 2");
+    expect(module.parseFrontMatterEntry(fm, "absent")).toBeNull();
+    expect(module.parseFrontMatterEntry(fm, "empty")).toBeNull();
+    expect(module.parseFrontMatterEntry(undefined, "number headings")).toBeNull();
+    expect(module.parseFrontMatterEntry(null, "number headings")).toBeNull();
+  });
+
+  it("takes the value of the first key that matches a RegExp", () => {
+    const api = createObsidianApi(stubBridge() as never);
+    const module = api.module as unknown as {
+      parseFrontMatterEntry(fm: unknown, key: string | RegExp): unknown;
+    };
+    const fm = { a: 1, "number-headings-max-level": 3, "number-headings-style-level-1": "x" };
+    expect(module.parseFrontMatterEntry(fm, /^number-headings-/)).toBe(3);
+    expect(module.parseFrontMatterEntry(fm, /^other/)).toBeNull();
+  });
+
+  it("adds contains as includes, and never over a member that exists", () => {
+    createObsidianApi(stubBridge() as never);
+    const contains = (String.prototype as unknown as { contains(s: string): boolean }).contains;
+    expect("# 1 A".contains("1 A")).toBe(true);
+    expect("# A".contains("B")).toBe(false);
+    expect(contains.call("abc", "b")).toBe(true);
+    const before = Object.getOwnPropertyDescriptor(String.prototype, "contains");
+    createObsidianApi(stubBridge() as never);
+    expect(Object.getOwnPropertyDescriptor(String.prototype, "contains")).toEqual(before);
+  });
+});
+
 describe("the module of a bundled plugin", () => {
   it("lists what plugins import as own properties, as esbuild's import helper copies them", () => {
     const api = createObsidianApi(stubBridge() as never);

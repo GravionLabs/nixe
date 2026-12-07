@@ -118,6 +118,7 @@ export interface ObsidianApi {
  */
 export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
   installDomHelpers();
+  installStringHelpers();
   class MarkdownView {
     constructor(readonly file: { path: string }) {}
 
@@ -404,6 +405,7 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
         MarkdownView: { value: MarkdownView, enumerable: true },
         MarkdownRenderChild: { value: MarkdownRenderChild, enumerable: true },
         parseYaml: { value: parseYamlText, enumerable: true },
+        parseFrontMatterEntry: { value: parseFrontMatterEntry, enumerable: true },
         ItemView: { value: ItemView, enumerable: true },
         Notice: { value: Notice, enumerable: true },
         PluginSettingTab: { value: settings.PluginSettingTab, enumerable: true },
@@ -448,6 +450,21 @@ const Vault = {
       else callback(child);
   },
 };
+
+/**
+ * `obsidian.parseFrontMatterEntry`: the value of `key` in the front matter, `null` when there is
+ * none or the key is missing. A `RegExp` key takes the value of the first key that matches it.
+ */
+function parseFrontMatterEntry(frontmatter: unknown, key: string | RegExp): unknown {
+  if (frontmatter === null || typeof frontmatter !== "object") return null;
+  const entries = frontmatter as Record<string, unknown>;
+  if (typeof key === "string") return Object.hasOwn(entries, key) ? (entries[key] ?? null) : null;
+  const match = Object.keys(entries).find((name) => {
+    key.lastIndex = 0;
+    return key.test(name);
+  });
+  return match === undefined ? null : (entries[match] ?? null);
+}
 
 /** The path as the vault has it: single `/`, none at the ends; `/` for the vault itself. */
 function normalizePath(path: string): string {
@@ -500,6 +517,22 @@ function createElement(tag: string, options?: string | ElOptions, callback?: (el
   o.parent?.appendChild(el);
   callback?.(el as never);
   return el;
+}
+
+/**
+ * `String.prototype.contains`, which Obsidian adds to every string and plugins call; the same as
+ * `includes`. Added once, and never over a member that exists.
+ */
+function installStringHelpers(): void {
+  const proto = String.prototype as unknown as Record<string, unknown>;
+  if ("contains" in proto) return;
+  Object.defineProperty(proto, "contains", {
+    value: function (this: string, text: string): boolean {
+      return this.includes(text);
+    },
+    configurable: true,
+    writable: true,
+  });
 }
 
 /**

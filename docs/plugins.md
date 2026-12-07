@@ -67,6 +67,8 @@ The plugin list shows it; the plugin can still be switched.
 | `Plugin.registerMarkdownCodeBlockProcessor(language, handler, sortOrder)` | `PluginMarkdown` (`plugin-markdown.ts`): the preview replaces each ```` ```language ```` block by an element `el` that `handler(source, el, ctx)` fills. A handler of another plugin for the same language is not asked; the first by `sortOrder` wins |
 | `Plugin.registerMarkdownPostProcessor(processor, sortOrder)` | runs once for each rendered note in the preview, after embeds and diagrams, with an element of the whole note (not one section as in Obsidian) |
 | `MarkdownPostProcessorContext` | `sourcePath`, relative to the vault, absolute only for a note outside it (for a code block of an embedded note the path of that note); `addChild(child)` loads a `MarkdownRenderChild` (or any object with `load` and `unload`) that unloads when the note renders again or the plugin is disabled; `getSectionInfo(el)` gives `{ text, lineStart, lineEnd }` of the top-level block that holds `el`, or `null` (also for an element inside an embedded note) |
+| `parseFrontMatterEntry(frontmatter, key)` | the value of `key` (a `RegExp` takes the first matching key), `null` when the front matter or the key is missing (Number Headings reads its settings with it) |
+| `String.prototype.contains(s)` | added while the plugin system is active, the same as `includes`; never over an existing member (Number Headings calls it) |
 | `parseYaml(text)`, element helpers (`createEl`, `createDiv`, `createSpan`, `empty`, `setText`, `addClass`, `removeClass`, `toggleClass`, `hasClass`, `setAttr`) | `parseYaml` is the `yaml` parser; the helpers are added once to `HTMLElement.prototype`, never over an existing member (Obsidian Charts needs both) |
 | `MarkdownView`, `app.workspace.getActiveViewOfType(MarkdownView)` | a view while a Markdown note is open, else `null`. Its `file` is the `TFile` of the note; of a note outside the vault it has only the absolute `path` |
 | `Plugin.loadData`, `saveData` | `.nixe/plugins/<id>/data.json` of the vault. `loadData` answers `null` without the file (and rejects when it is no JSON); `saveData` writes the JSON text, the saves of one plugin in order. The core refuses ids with a path, a link on the way and a file over 1 MiB (`plugins.rs`) |
@@ -145,12 +147,13 @@ index reports (`IndexService.onChanges`) and starts over when another vault open
 
 ## Number Headings
 
-1.16.0 loads unchanged and its four commands show in the palette while a note is open. They still change
-nothing: what its numbering needs beyond the metadata cache is not all mapped (tracked in #1185). Not mapped (the first group found at run time, all of it checked by
-reading `main.js`):
+1.16.0 loads unchanged and its four commands show in the palette while a note is open. The two numbering
+commands (**Number all headings in document**, **Remove numbering from all headings in document**) change the
+headings of the open note, with the settings of its front matter (`number headings: …` and the older
+`number-headings-*` keys). Not mapped yet (the first group found at run time, all of it checked by reading
+`main.js`; the rest is #1187):
 
 - To load and show the commands: `Modal`
-- To number headings: `parseFrontMatterEntry`; `String.prototype.contains`, which Obsidian adds
 - To save its settings in a note: `app.fileManager.processFrontMatter`
 - For its settings and dialog: `Setting.setTooltip` (reported, ignored); the DOM helpers `createEl`,
   `setText`, `onClickEvent` on `containerEl`; `app.workspace.activeLeaf`; `Modal` (`open`, `close`, `contentEl`,
@@ -176,7 +179,7 @@ test the API, not the plugin.
 
 | Plugin | Version | Fixture | Status | What works today (spec) |
 |---|---|---|---|---|
-| Number Headings | 1.16.0 | `fixtures/plugins/number-headings-obsidian/` (released build) | partial | loads and registers its four commands, shown in the palette while a note is open; they change nothing yet (`compat.spec.ts`, `plugin-host.spec.ts`). The numbering needs the API of #1185 (`Modal`, `processFrontMatter`, `parseFrontMatterEntry`, `String.prototype.contains`, `Setting.setTooltip`, DOM helpers) |
+| Number Headings | 1.16.0 | `fixtures/plugins/number-headings-obsidian/` (released build) | partial | loads and registers its four commands, shown in the palette while a note is open; the two numbering commands number and unnumber the headings of the open note (`plugin-host.spec.ts`, `plugin-markdown.spec.ts`). Missing: the dialog and saving settings to the front matter, which need `Modal`, `processFrontMatter`, `Setting.setTooltip` and the DOM helpers (#1187) |
 | Calendar | 1.5.10 | `fixtures/plugins/calendar/` (released build) | works | loads and registers its commands (`compat.spec.ts`); the view and the daily notes (`plugin-workspace.spec.ts`). Not mapped: see [Calendar](#calendar) |
 | Obsidian Charts | stand-in | `fixtures/plugins/obsidian-charts/` | stand-in | a `chart` code block in the preview and its insert command (`compat.spec.ts`) |
 | Highlightr | stand-in | `fixtures/plugins/highlightr/` | stand-in | a preview post-processor and an editor command (`compat.spec.ts`) |
