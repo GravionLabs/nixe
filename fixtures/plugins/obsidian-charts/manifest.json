@@ -1,0 +1,9 @@
+{
+  "id": "obsidian-charts",
+  "name": "Obsidian Charts (stand-in)",
+  "description": "Hand-written stand-in for the API calls of Obsidian Charts. Not the plugin: its license (AGPL-3.0) rules out vendoring.",
+  "version": "0.0.0-stand-in",
+  "author": "Nixe test fixture",
+  "isDesktopOnly": false,
+  "minAppVersion": "0.9.11"
+}

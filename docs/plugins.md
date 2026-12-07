@@ -146,7 +146,7 @@ index reports (`IndexService.onChanges`) and starts over when another vault open
 ## Number Headings
 
 1.16.0 loads unchanged and its four commands show in the palette while a note is open. They still change
-nothing: what its numbering needs beyond the metadata cache is not all mapped. Not mapped (the first group found at run time, all of it checked by
+nothing: what its numbering needs beyond the metadata cache is not all mapped (tracked in #1185). Not mapped (the first group found at run time, all of it checked by
 reading `main.js`):
 
 - To load and show the commands: `Modal`
@@ -165,6 +165,32 @@ click on a day opens the daily note of that day, with Ctrl in a new tab. Not map
   until **Confirm before creating new note** is off in its settings
 - `app.vault.createFolder`: a missing note is only created in a folder that exists
 - `FileView`, `app.workspace.activeLeaf`: the day of the open note is not highlighted; `Menu`: no context menu
+
+## Compatibility matrix
+
+Four plugins are the targets. `src/app/core/plugins/compat.spec.ts` loads a fixture of each with `PluginHost` and
+checks its main function. Obsidian Charts (AGPL-3.0) and Highlightr (MPL-2.0) are not vendored: their licenses rule
+out copying the released `main.js`. `fixtures/plugins/obsidian-charts/` and `fixtures/plugins/highlightr/` are
+hand-written stand-ins (a `manifest.json` and a `main.js` that make the same API calls as the real plugin); they
+test the API, not the plugin.
+
+| Plugin | Version | Fixture | Status | What works today (spec) |
+|---|---|---|---|---|
+| Number Headings | 1.16.0 | `fixtures/plugins/number-headings-obsidian/` (released build) | partial | loads and registers its four commands, shown in the palette while a note is open; they change nothing yet (`compat.spec.ts`, `plugin-host.spec.ts`). The numbering needs the API of #1185 (`Modal`, `processFrontMatter`, `parseFrontMatterEntry`, `String.prototype.contains`, `Setting.setTooltip`, DOM helpers) |
+| Calendar | 1.5.10 | `fixtures/plugins/calendar/` (released build) | works | loads and registers its commands (`compat.spec.ts`); the view and the daily notes (`plugin-workspace.spec.ts`). Not mapped: see [Calendar](#calendar) |
+| Obsidian Charts | stand-in | `fixtures/plugins/obsidian-charts/` | stand-in | a `chart` code block in the preview and its insert command (`compat.spec.ts`) |
+| Highlightr | stand-in | `fixtures/plugins/highlightr/` | stand-in | a preview post-processor and an editor command (`compat.spec.ts`) |
+
+Every row of [Supported API](#supported-api) has a spec: `editor-facade.spec.ts` (`Editor`), `plugin-markdown.spec.ts`
+(processors, `MarkdownPostProcessorContext`), `plugin-views.spec.ts` (views, leaves), `plugin-workspace.spec.ts`
+(workspace, events), `plugin-vault.spec.ts` (vault, metadata), `plugin-settings.spec.ts` (settings, `Setting`,
+`Notice`, `loadData`/`saveData`), `plugin-host.spec.ts` (lifecycle, commands, `window.moment`) and
+`compat.spec.ts` (daily notes, `isMobile`, `normalizePath`, `recurseChildren`, `toggleClass`).
+
+**Plugin folder:** `.nixe/plugins/<id>/` of the vault holds `manifest.json` and `main.js`; see
+[The plugin list](#the-plugin-list). **Trust model:** a plugin runs with the full access of the app, without a
+sandbox; the user confirms enabling it, and the confirmation is per id, not per code (see
+[The plugin list](#the-plugin-list) and [Loading](#loading)).
 
 ## Open: the CSP
 

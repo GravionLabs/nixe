@@ -1,0 +1,9 @@
+{
+  "id": "highlightr",
+  "name": "Highlightr (stand-in)",
+  "description": "Hand-written stand-in for the API calls of Highlightr. Not the plugin: its license (MPL-2.0) rules out vendoring.",
+  "version": "0.0.0-stand-in",
+  "author": "Nixe test fixture",
+  "isDesktopOnly": false,
+  "minAppVersion": "0.9.11"
+}
