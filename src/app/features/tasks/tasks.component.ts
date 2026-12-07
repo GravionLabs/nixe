@@ -12,9 +12,11 @@ import {
   HxButton,
   HxCheckbox,
   HxField,
+  HxInput,
   HxList,
   HxListRow,
   HxMessage,
+  HxSelect,
   HxSkeleton,
   HxSwitch,
 } from "@gravionlabs/helix-ui";
@@ -64,12 +66,32 @@ export function groupTasks(rows: readonly TaskRow[]): TaskNote[] {
   return notes;
 }
 
-/** Sidebar: the tasks of all notes of the vault (#1218), with their checkboxes (#1219). */
+/** The choices of a filter: *All* and `values`, with `chosen` even when it is gone. */
+function choices(values: readonly string[], chosen: string, label = (value: string) => value) {
+  const all = chosen && !values.includes(chosen) ? [chosen, ...values] : values;
+  return [
+    { value: "", label: $localize`:@@tasks.filter.all:All` },
+    ...all.map((value) => ({ value, label: label(value) })),
+  ];
+}
+
+/** Sidebar: the tasks of all notes of the vault (#1218), checkboxes (#1219), filters (#1220). */
 @Component({
   selector: "app-tasks",
   templateUrl: "./tasks.component.html",
   styleUrl: "./tasks.component.css",
-  imports: [HxButton, HxCheckbox, HxField, HxList, HxListRow, HxMessage, HxSkeleton, HxSwitch],
+  imports: [
+    HxButton,
+    HxCheckbox,
+    HxField,
+    HxInput,
+    HxList,
+    HxListRow,
+    HxMessage,
+    HxSelect,
+    HxSkeleton,
+    HxSwitch,
+  ],
 })
 export class TasksComponent {
   protected readonly tasks = inject(TasksService);
@@ -83,6 +105,12 @@ export class TasksComponent {
   protected readonly openCount = computed(
     () => this.tasks.rows().filter((task) => !task.done).length,
   );
+  protected readonly folderOptions = computed(() =>
+    choices(this.tasks.folders(), this.tasks.folder()),
+  );
+  protected readonly tagOptions = computed(() =>
+    choices(this.tasks.tags(), this.tasks.tag(), (tag) => `#${tag}`),
+  );
   protected readonly limit = TASK_LIMIT;
   protected readonly key = taskKey;
 
@@ -91,6 +119,10 @@ export class TasksComponent {
     effect(() => {
       this.tasks.key();
       untracked(() => void this.tasks.refresh());
+    });
+    effect(() => {
+      this.tasks.indexKey();
+      untracked(() => void this.tasks.loadTags());
     });
   }
 

@@ -1,6 +1,6 @@
 # Tasks
 
-The view *Tasks* of the activity bar lists the open tasks of all notes of the vault (#1218); a task is checked off there. It is
+The view *Tasks* of the activity bar lists the open tasks of all notes of the vault (#1218); a task is checked off there and the list can be filtered. It is
 below *Bases* in an open vault, on every platform with an activity bar (the phone layout has none);
 the command *Show tasks* (`show-tasks`) opens it.
 
@@ -18,6 +18,23 @@ listed.
   double click pins the tab.
 - The header shows the number of open tasks.
 - At most 500 tasks are listed; with more, a line below says how many there are.
+
+## Filters
+
+Above the list are a text field and the choices *Folder* and *Tag* (#1220). They combine with each
+other and with *Show done tasks*; the header counts the open tasks they let through.
+
+- The text field keeps the tasks whose text contains what is typed, regardless of case; the list
+  follows 150 ms after the last key.
+- *Folder* offers the folders of the vault that hold a file and covers the folders below.
+- *Tag* offers the tags of the index and covers nested tags (`#work` also finds `#work/next`). A tag
+  matches when it stands on the line of the task or in the frontmatter of its note, as with
+  [`nixe tasks --tag`](cli.md#tasks).
+- *All* turns a choice off. Without a match the view says so and offers *Clear filters*, which
+  empties the three and leaves *Show done tasks* as it is.
+
+The filters stay while the app runs, also while another view is shown, and are cleared when another
+vault opens.
 
 ## Checking off
 
@@ -51,6 +68,6 @@ again, otherwise it reads the tasks again, and it is disabled while that runs.
 ## How it is read
 
 `TasksService` (`core/tasks/`) asks the command `tasks` ([Tauri commands](backend/tauri-commands.md))
-while the view is shown: when it opens, when the switch changes, when the index is ready and after every batch of vault
+while the view is shown: when it opens, when the switch or a filter changes, when the index is ready and after every batch of vault
 changes the index applied (`IndexService.revision()`). The newest request wins. So a task that is
 added, changed or checked off in a note shows once the note is saved.

@@ -34,6 +34,7 @@ const status = (state: IndexStatus["state"]): IndexStatus => ({
 });
 
 const vaultRoot = signal<string | null>("/v");
+const vaultFiles = signal<string[]>([]);
 const indexStatus = signal(status("ready"));
 const revision = signal(0);
 let note = "";
@@ -47,6 +48,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   vaultRoot.set("/v");
+  vaultFiles.set([]);
   indexStatus.set(status("ready"));
   revision.set(0);
   note = "- [ ] one\n";
@@ -55,7 +57,7 @@ beforeEach(() => {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
-      { provide: WorkspaceService, useValue: { vaultRoot } },
+      { provide: WorkspaceService, useValue: { vaultRoot, vaultFiles } },
       { provide: IndexService, useValue: { status: indexStatus, revision } },
       { provide: NoteEditService, useValue: { editText } },
     ],
@@ -199,5 +201,76 @@ describe("TasksService", () => {
       service.setDone({ ...row("two"), line: 2 }, true),
     ]);
     expect(disk).toBe("- [x] one\r\n- [x] two\r\n");
+  });
+
+  it("asks the core for the combined filters, the text after 150 ms without a key", async () => {
+    vi.useFakeTimers();
+    try {
+      const service = TestBed.inject(TasksService);
+      service.folder.set("Work");
+      service.tag.set("next");
+      service.showDone.set(true);
+      const before = service.key();
+      service.setText("Ca");
+      vi.advanceTimersByTime(149);
+      service.setText("Call");
+      vi.advanceTimersByTime(149);
+      expect(service.key()).toBe(before);
+      vi.advanceTimersByTime(1);
+      expect(service.key()).not.toBe(before);
+      await service.refresh();
+      expect(invoke).toHaveBeenLastCalledWith("tasks", {
+        filter: { text: "Call", path: "Work/", tags: ["next"], done: true },
+      });
+      expect(service.filtered()).toBe(true);
+      service.clearFilters();
+      await service.refresh();
+      expect(invoke).toHaveBeenLastCalledWith("tasks", { filter: { done: true } });
+      expect(service.filtered()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("clears the filters when another vault opens, also a text that still waits", async () => {
+    vi.useFakeTimers();
+    try {
+      const service = TestBed.inject(TasksService);
+      service.folder.set("Work");
+      service.tag.set("next");
+      service.setText("call");
+      vaultRoot.set("/w");
+      vaultRoot.set("/v");
+      vi.advanceTimersByTime(150);
+      expect([service.text(), service.folder(), service.tag()]).toEqual(["", "", ""]);
+      await service.refresh();
+      expect(invoke).toHaveBeenLastCalledWith("tasks", { filter: {} });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("offers every folder of the vault, also those that only hold folders", () => {
+    vaultFiles.set(["Home.md", "Work/Sub/Deep/a.md", "Work/b.md", "Area/c.png"]);
+    expect(TestBed.inject(TasksService).folders()).toEqual([
+      "Area",
+      "Work",
+      "Work/Sub",
+      "Work/Sub/Deep",
+    ]);
+  });
+
+  it("offers the tags of the index by name, and none while it is built", async () => {
+    const service = TestBed.inject(TasksService);
+    invoke.mockResolvedValue([
+      { tag: "work", count: 3 },
+      { tag: "home", count: 1 },
+    ]);
+    await service.loadTags();
+    expect(invoke).toHaveBeenCalledWith("tags");
+    expect(service.tags()).toEqual(["home", "work"]);
+    indexStatus.set(status("scanning"));
+    await service.loadTags();
+    expect(service.tags()).toEqual([]);
   });
 });
