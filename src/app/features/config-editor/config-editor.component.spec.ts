@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { ApplicationRef, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { HxMessageService } from "@gravionlabs/helix-ui";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -23,6 +24,7 @@ describe("ConfigEditorComponent", () => {
     exists: signal(true),
     dirty: signal(false),
     saving: signal(false),
+    reading: signal(false),
     conflict: signal<string | null>(null),
     failure: signal<string | null>(null),
     open: vi.fn().mockResolvedValue(undefined),
@@ -32,6 +34,8 @@ describe("ConfigEditorComponent", () => {
     keepMine: vi.fn(),
   };
   const roles = signal([{ role: "areas", path: "Bereiche", description: null, missing: true }]);
+
+  const messages = { add: vi.fn() };
 
   const START = '{\n  "language": "de"\n}\n';
 
@@ -52,6 +56,8 @@ describe("ConfigEditorComponent", () => {
     edit.text.set(START);
     edit.conflict.set(null);
     edit.failure.set(null);
+    edit.reading.set(false);
+    messages.add.mockClear();
     edit.exists.set(true);
     edit.dirty.set(false);
     edit.save.mockClear();
@@ -61,6 +67,7 @@ describe("ConfigEditorComponent", () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: VaultConfigEditService, useValue: edit },
+        { provide: HxMessageService, useValue: messages },
         { provide: SettingsService, useValue: { dark: signal(false), zoom: signal(1) } },
         { provide: FolderRolesService, useValue: { roles } },
         { provide: WorkspaceService, useValue: { vaultRoot: signal("/v") } },
@@ -235,6 +242,30 @@ describe("ConfigEditorComponent", () => {
     expect(el.querySelector('[role="table"]')).toBeNull();
     await click(el, "Retry");
     expect(edit.reload).toHaveBeenCalled();
+    edit.reading.set(true);
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(el.querySelector("app-config-roles button")?.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it.each(["recipes", "areas"])("offers Undo for the removed role %s", async (role) => {
+    const text = `{"folders": {"${role}": {"path": "R", "description": "d", "color": "red"}}}`;
+    edit.text.set(text);
+    const el = await render();
+    await click(el, `Remove role ${role}`);
+    expect(edit.text()).toBe('{"folders": {}}');
+    const toast = messages.add.mock.calls[0]![0] as { action: { label: string; run(): void } };
+    expect(toast.action.label).toBe("Undo");
+    toast.action.run();
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(edit.text()).toBe(text);
+    expect(input(el, `Folder of ${role}`).value).toBe("R");
+  });
+
+  it("drops the empty entry of a standard role when its description is left", async () => {
+    edit.text.set('{"folders": {"areas": {"path": "", "description": ""}}}');
+    const el = await render();
+    input(el, "Description of areas").dispatchEvent(new Event("blur"));
+    expect(edit.text()).toBe('{"folders": {}}');
   });
 
   it("keeps the focus in the form after a role is removed", async () => {

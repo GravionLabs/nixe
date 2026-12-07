@@ -6,9 +6,9 @@
         <button
           hx-button
           type="button"
-          variant="outlined"
           severity="secondary"
           size="small"
+          [loading]="edit.reading()"
           (click)="edit.reload()"
         >
           <ng-container i18n="@@vaultConfig.form.retry">Retry</ng-container>
@@ -45,6 +45,7 @@
             label="Folder"
             i18n-label="@@vaultConfig.form.folder"
             [error]="faultsOf(row.role).folder"
+            [required]="!row.standard"
           >
             <hx-auto-complete
               dropdown
@@ -76,6 +77,7 @@
               [attr.aria-label]="descriptionLabel(row.role)"
               [value]="row.description"
               (input)="setDescription(row.role, $event)"
+              (blur)="dropEmpty(row.role)"
             />
           </hx-field>
         </div>
@@ -118,14 +120,7 @@
       <span i18n="@@vaultConfig.form.invalid"
         >The form cannot show this draft: it is no valid JSON, or “folders” is no object.</span
       >
-      <button
-        hx-button
-        type="button"
-        variant="outlined"
-        severity="secondary"
-        size="small"
-        (click)="editJson.emit()"
-      >
+      <button hx-button type="button" severity="secondary" size="small" (click)="editJson.emit()">
         <ng-container i18n="@@vaultConfig.form.editJson">Edit as JSON</ng-container>
       </button>
     </span>

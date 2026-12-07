@@ -9,7 +9,7 @@ The switch *Form | JSON* of the toolbar changes the view; the tab opens on *Form
 `ConfigRolesComponent` shows a table of the folder roles: every standard role, then the own roles in the order of the file, each with folder and description. Below 40rem width the cells of a row go below each other.
 
 - **Folder**: typed, or picked from the folders of the vault (`list_folders`). No system dialog, so it works on iOS.
-- **Roles**: *Add role* adds an own one (letters, digits, `-`, `_`), which needs a folder and a description; *Remove* takes the entry of a role out of the file. A standard role left without folder, description and other keys is removed too.
+- **Roles**: *Add role* adds an own one (letters, digits, `-`, `_`), which needs a folder and a description; *Remove* takes the entry of a role out of the file; the toast offers *Undo*, which puts it back as it was. A standard role left without folder, description and other keys is removed too.
 - **Faults** of the schema and of the core (`validate_vault_config`) show at the folder or description of their role (two roles on one folder: at the second one in the file), the others above the table.
 - **Text** (`core/workspace/vault-config-form.ts`, pure: JSON text in, changed JSON text out): an edit replaces only the value it names, so unknown keys (also inside a role entry) and the order of the file stay.
 - A draft that is no valid JSON, or whose `folders` is no object, shows a message with a button to the JSON view.

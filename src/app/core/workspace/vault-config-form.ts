@@ -200,6 +200,31 @@ export function removeRole(text: string, role: string): string {
   return at && at.folders !== null ? drop(text, at.folders, role) : text;
 }
 
+/**
+ * Puts the entry of `role` as `before` has it back into the draft, in front of the role that
+ * followed it. A draft that has the role (again) or cannot be edited stays as it is.
+ */
+export function restoreRole(text: string, before: string, role: string): string {
+  const old = locate(before);
+  const at = locate(text);
+  if (!old || old.folders === null || !at) return text;
+  const all = members(before, old.folders);
+  const i = all.map((m) => m.key).lastIndexOf(role);
+  const found = all[i];
+  if (!found) return text;
+  const json = before.slice(found.valueFrom, found.to);
+  if (at.folders === null) {
+    return put(text, at.root, "folders", `{${JSON.stringify(role)}: ${json}}`);
+  }
+  if (member(text, at.folders, role)) return text;
+  const later = new Set(all.slice(i + 1).map((m) => m.key));
+  const next = members(text, at.folders).find((m) => later.has(m.key));
+  if (!next) return put(text, at.folders, role, json);
+  const indent = /\n([ \t]*)$/.exec(text.slice(0, next.from))?.[1];
+  const separator = indent === undefined ? ", " : `,\n${indent}`;
+  return replace(text, next.from, next.from, `${JSON.stringify(role)}: ${json}${separator}`);
+}
+
 /** Removes the entry of a standard role that holds nothing: no folder, no other key. */
 export function dropEmptyRole(text: string, role: string): string {
   const at = locate(text);

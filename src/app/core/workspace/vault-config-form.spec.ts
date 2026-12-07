@@ -7,6 +7,7 @@ import {
   formFaults,
   readRoles,
   removeRole,
+  restoreRole,
   roleNameFault,
   setRoleDescription,
   setRoleFolder,
@@ -74,6 +75,21 @@ describe("edits", () => {
       expect(Object.keys(folders)).toHaveLength(2);
     }
     expect(removeRole('{"folders": { "areas": "A" }}', "areas")).toBe('{"folders": {}}');
+  });
+
+  it("put a removed role back where it was, with its unknown keys", () => {
+    for (const role of ["recipes", "areas", "2024"]) {
+      expect(restoreRole(removeRole(FILE, role), FILE, role)).toBe(FILE);
+    }
+    const only = '{"folders": {"areas": "A"}}';
+    expect(restoreRole(removeRole(only, "areas"), only, "areas")).toBe(only);
+    expect(JSON.parse(restoreRole("{}", only, "areas"))).toEqual({ folders: { areas: "A" } });
+  });
+
+  it("leave a draft that has the role again or is no JSON", () => {
+    const again = setRoleFolder(removeRole(FILE, "areas"), "areas", "New");
+    expect(restoreRole(again, FILE, "areas")).toBe(again);
+    expect(restoreRole("{", FILE, "areas")).toBe("{");
   });
 
   it("drop a standard entry that holds nothing, and no other", () => {

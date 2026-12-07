@@ -18,6 +18,7 @@ import {
   HxForm,
   HxInput,
   HxMessage,
+  HxMessageService,
   HxSkeleton,
 } from "@gravionlabs/helix-ui";
 
@@ -30,6 +31,7 @@ import {
   formFaults,
   readRoles,
   removeRole,
+  restoreRole,
   roleNameFault,
   setRoleDescription,
   setRoleFolder,
@@ -52,6 +54,7 @@ const NO_FAULTS: RoleFaults = {};
 export class ConfigRolesComponent {
   protected readonly edit = inject(VaultConfigEditService);
   private readonly workspace = inject(WorkspaceService);
+  private readonly messages = inject(HxMessageService);
   /** The draft cannot be shown as a table and the user asks for the text. */
   // `@Output` and `@ViewChildren` (not the signal forms) so they also work in the JIT-compiled tests.
   @Output() readonly editJson = new EventEmitter<void>();
@@ -157,6 +160,10 @@ export class ConfigRolesComponent {
 
   protected leaveFolder(role: string): void {
     this.query.set("");
+    this.dropEmpty(role);
+  }
+
+  protected dropEmpty(role: string): void {
     this.change((text) => dropEmptyRole(text, role));
   }
 
@@ -165,10 +172,29 @@ export class ConfigRolesComponent {
     const element = (event.target as HTMLElement).closest(".row");
     const next = element?.nextElementSibling ?? element?.previousElementSibling;
     (row.standard ? element : next)?.querySelector("input")?.focus();
+    const before = this.edit.text();
     this.change((text) => removeRole(text, row.role));
+    if (before !== null) this.offerUndo(before, row.role);
     // A standard role stays as an empty row.
     const picker = this.pickers?.get(index);
     if (row.standard && picker) this.write(picker, "");
+  }
+
+  /** The toast outlives the form, so Undo writes into the draft only (of the same vault). */
+  private offerUndo(before: string, role: string): void {
+    const root = this.workspace.vaultRoot();
+    this.messages.add({
+      severity: "info",
+      summary: $localize`:@@vaultConfig.form.removed:Role ${role}:role: removed.`,
+      life: 8000,
+      action: {
+        label: $localize`:@@app.undo:Undo`,
+        run: () => {
+          if (this.workspace.vaultRoot() !== root) return;
+          this.change((text) => restoreRole(text, before, role));
+        },
+      },
+    });
   }
 
   protected add(event: Event): void {

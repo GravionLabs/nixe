@@ -754,6 +754,7 @@
     "vaultConfig.form.folderOf": "Folder of {$role}",
     "vaultConfig.form.descriptionOf": "Description of {$role}",
     "vaultConfig.form.removeRole": "Remove role {$role}",
+    "vaultConfig.form.removed": "Role {$role} removed.",
     "vaultConfig.form.nameInvalid": "A role name has letters, digits, - and _ only.",
     "vaultConfig.form.nameTaken": "This role is in the table already.",
     "conflict.bar.isCopy": "This is your version from the sync conflict. {$START_LINK}{$INTERPOLATION}{$CLOSE_LINK}",

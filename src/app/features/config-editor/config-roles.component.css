@@ -20,7 +20,7 @@
   gap: var(--h-space-3);
   align-items: start;
   padding: var(--h-space-2) 0;
-  border-bottom: 1px solid var(--h-content-border-color);
+  border-bottom: 1px solid var(--h-border-divider);
 }
 
 .row > * {

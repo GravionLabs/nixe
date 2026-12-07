@@ -34,6 +34,8 @@ export class VaultConfigEditService {
   /** Why the last read or save failed; null after one that worked. */
   readonly failure = signal<string | null>(null);
   readonly saving = signal(false);
+  /** A read of the file for the editor is running. */
+  readonly reading = signal(false);
   /** Counts the texts put into the editor from outside (a read, a reload, a save). */
   readonly revision = signal(0);
 
@@ -74,12 +76,15 @@ export class VaultConfigEditService {
 
   /** Reads the file again and puts it into the editor; unsaved edits are discarded. */
   async reload(): Promise<void> {
+    this.reading.set(true);
     try {
       const read = await backend.readVaultConfig();
       this.fill(read.text, read.exists ? read.text : null, read.exists);
       this.failure.set(null);
     } catch (err) {
       this.failure.set(errorDetail(err));
+    } finally {
+      this.reading.set(false);
     }
   }
 
