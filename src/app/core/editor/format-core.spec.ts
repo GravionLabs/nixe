@@ -1,0 +1,138 @@
+import { describe, expect, it } from "vitest";
+
+import { activeFormats, applyFormat, type FormatAction } from "./format-core";
+
+/** `«…»` marks the selection, `¦` the cursor. */
+function parse(marked: string): { text: string; from: number; to: number } {
+  const open = marked.indexOf("«");
+  if (open >= 0) {
+    const text = marked.replace("«", "").replace("»", "");
+    return { text, from: open, to: marked.indexOf("»") - 1 };
+  }
+  const at = marked.indexOf("¦");
+  return { text: marked.replace("¦", ""), from: at, to: at };
+}
+
+/** The text after the command, with the selection marked the same way. */
+function run(marked: string, action: FormatAction): string {
+  const { text, from, to } = parse(marked);
+  const { changes, selection } = applyFormat(text, from, to, action);
+  let next = text;
+  for (const c of [...changes].reverse()) {
+    next = next.slice(0, c.from) + c.insert + next.slice(c.to);
+  }
+  const { from: a, to: b } = selection;
+  return a === b
+    ? `${next.slice(0, a)}¦${next.slice(a)}`
+    : `${next.slice(0, a)}«${next.slice(a, b)}»${next.slice(b)}`;
+}
+
+const active = (marked: string) => {
+  const { text, from, to } = parse(marked);
+  return [...activeFormats(text, from, to)].sort();
+};
+
+describe("bold and italic", () => {
+  it.each<[string, FormatAction, string]>([
+    ["a «word» b", "bold", "a **«word»** b"],
+    ["a **«word»** b", "bold", "a «word» b"],
+    ["a «**word**» b", "bold", "a «word» b"],
+    ["a «word » b", "italic", "a *«word* » b"],
+    ["a wo¦rd b", "bold", "a **wo¦rd** b"],
+    ["a **wo¦rd** b", "bold", "a wo¦rd b"],
+    ["a word¦ b", "italic", "a *word¦* b"],
+    ["a ¦ b", "bold", "a **¦** b"],
+    ["a **¦** b", "bold", "a ¦ b"],
+    ["a *¦* b", "italic", "a ¦ b"],
+    ["a **¦** b", "italic", "a ***¦*** b"],
+    ["**«text»**", "italic", "***«text»***"],
+    ["***«text»***", "italic", "**«text»**"],
+    ["***«text»***", "bold", "*«text»*"],
+    ["*«text»*", "bold", "***«text»***"],
+    ["_«text»_", "italic", "«text»"],
+    ["__«text»__", "bold", "«text»"],
+    ["**_«text»_**", "italic", "**«text»**"],
+    ["**two wo¦rds**", "bold", "two wo¦rds"],
+    ["«**a** and **b**»", "bold", "**«a and b»**"],
+    ["«a **bo»ld** x", "bold", "**«a bo»ld** x"],
+    ["**bo«ld»**", "italic", "**bo*«ld»***"],
+    ["- ¦", "bold", "- **¦**"],
+    ["¦- item", "bold", "¦- **item**"],
+    ["snake_ca¦se", "italic", "*snake_ca¦se*"],
+    ["`a*b` «c*»", "italic", "`a*b` *«c*»*"],
+  ])("%s with %s", (input, action, expected) => {
+    expect(run(input, action)).toBe(expected);
+  });
+
+  it("wraps each selected line behind its block marker", () => {
+    expect(run("«- one\n\n> two»", "bold")).toBe("«- **one**\n\n> **two»**");
+  });
+
+  it("takes the format back on every line when all have it", () => {
+    expect(run("«**one**\n**two**»", "bold")).toBe("«one\ntwo»");
+  });
+});
+
+describe("headings", () => {
+  it.each<[string, FormatAction, string]>([
+    ["Ti¦tle", "heading-1", "# Ti¦tle"],
+    ["# Ti¦tle", "heading-3", "### Ti¦tle"],
+    ["### Ti¦tle", "heading-3", "Ti¦tle"],
+    ["## Ti¦tle", "heading-none", "Ti¦tle"],
+    ["Ti¦tle", "heading-none", "Ti¦tle"],
+    ["¦", "heading-2", "## ¦"],
+    ["  - [ ] do¦ it", "heading-2", "## do¦ it"],
+    ["> qu¦ote", "heading-1", "> # qu¦ote"],
+    ["#ta¦g", "heading-1", "# #ta¦g"],
+    ["«one\n\n## two»", "heading-2", "## «one\n\n## two»"],
+    ["«## one\n## two»", "heading-2", "«one\ntwo»"],
+  ])("%s with %s", (input, action, expected) => {
+    expect(run(input, action)).toBe(expected);
+  });
+});
+
+describe("lists, tasks and quotes", () => {
+  it.each<[string, FormatAction, string]>([
+    ["it¦em", "bullet-list", "- it¦em"],
+    ["- it¦em", "bullet-list", "it¦em"],
+    ["  it¦em", "bullet-list", "  - it¦em"],
+    ["  3. it¦em", "bullet-list", "  - it¦em"],
+    ["- [x] it¦em", "bullet-list", "- it¦em"],
+    ["* it¦em", "task", "* [ ] it¦em"],
+    ["it¦em", "task", "- [ ] it¦em"],
+    ["1. it¦em", "task", "- [ ] it¦em"],
+    ["  - [x] it¦em", "task", "  it¦em"],
+    ["> it¦em", "bullet-list", "> - it¦em"],
+    ["¦", "bullet-list", "¦"],
+    ["«a\n\n- b»", "bullet-list", "- «a\n\n- b»"],
+    ["«- [x] a\nb»", "task", "«- [x] a\n- [ ] b»"],
+    ["«a\n\n  b»", "quote", "> «a\n\n>   b»"],
+    ["«> a\n> > b»", "quote", "«a\n> b»"],
+    ["«a\n»b", "quote", "> «a\n»b"],
+  ])("%s with %s", (input, action, expected) => {
+    expect(run(input, action)).toBe(expected);
+  });
+});
+
+describe("frontmatter", () => {
+  const note = "---\ntitle: a\n---\nbody";
+
+  it.each<FormatAction>(["bold", "italic", "heading-1", "bullet-list", "task", "quote"])(
+    "is never changed by %s",
+    (action) => {
+      expect(applyFormat(note, 6, 6, action).changes).toEqual([]);
+      const all = applyFormat(note, 0, note.length, action).changes;
+      expect(all.length).toBeGreaterThan(0);
+      expect(all.every((c) => c.from >= note.indexOf("body"))).toBe(true);
+    },
+  );
+});
+
+describe("activeFormats", () => {
+  it("names what the selection or the cursor has", () => {
+    expect(active("> - [ ] ***wo¦rd***")).toEqual(["bold", "italic", "quote", "task"]);
+    expect(active("## Ti¦tle")).toEqual(["heading-2"]);
+    expect(active("«- a\n- **b**»")).toEqual(["bullet-list"]);
+    expect(active("plain ¦")).toEqual([]);
+  });
+});

@@ -2,6 +2,7 @@ import { Injectable, inject } from "@angular/core";
 
 import { CommandRegistry } from "./command-registry";
 import { fileCommands } from "./file.commands";
+import { formatCommands } from "./format.commands";
 import { gitCommands } from "./git.commands";
 import { noteCommands } from "./note.commands";
 import { viewCommands } from "./view.commands";
@@ -17,7 +18,14 @@ export class AppCommandsService {
 
   /** Registers the commands by topic; call it once, in an injection context. */
   register(): void {
-    const topics = [fileCommands, noteCommands, windowCommands, gitCommands, viewCommands];
+    const topics = [
+      fileCommands,
+      noteCommands,
+      formatCommands,
+      windowCommands,
+      gitCommands,
+      viewCommands,
+    ];
     for (const topic of topics) for (const command of topic()) this.registry.register(command);
   }
 }

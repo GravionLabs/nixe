@@ -36,6 +36,26 @@ Code: `core/editor/live-preview-core.ts` (pure line analysis), `core/editor/tabl
 - **Missing file**: when the watcher reports the open note and it can no longer be read and `path_exists` is false, `DocumentService.missing` is set (per tab). The tab shows its name struck through with the tooltip "File not found" (`HxTabBarItem.missing`), the pane shows a bar with *Close* and, in the editor, *Save as copy* (writes the editor text to `<name> (unsaved copy …).md`). The autosave is paused meanwhile, so the note is not re-created behind the user's back. A file that returns clears the state and resumes saving.
 - **Scroll**: the viewer's top block (`data-line`) becomes the editor's first line and back.
 
+## Formatting commands
+
+While the note of the active tab is edited (live preview or source), the palette lists these commands in the group *Edit*. None has a default shortcut (`Mod+B` is *Toggle sidebar*); Settings → Shortcuts can assign one.
+
+| Command | Id | Effect |
+|---|---|---|
+| Bold, Italic | `format-bold`, `format-italic` | `**` or `*` around the selection or the word at the cursor |
+| Heading 1 to 6 | `format-heading-1` … `format-heading-6` | the level of each selected line |
+| Remove heading | `format-heading-none` | removes the `#` marks |
+| Bullet list | `format-bullet-list` | `- ` in front of each selected line |
+| Task | `format-task` | `- [ ] ` in front of each selected line |
+| Quote | `format-quote` | `> ` in front of each selected line |
+
+- Running a command again takes the format back. On several lines it is taken back only when all of them have it; else the others get it.
+- Bold and italic keep each other (`***text***`). `__` and `_` count as the same formats. Without a selection or word the marks are inserted with the cursor between them. A selection over several lines is wrapped line by line, behind the list, heading or quote marker.
+- Bullet list, task and quote skip empty lines. A bullet becomes a task and a task a bullet; an ordered number is replaced; the indentation stays. A heading takes the place of a list marker and its indentation.
+- One command is one undo step, the selection covers the same text afterwards and the focus is in the editor. Frontmatter lines are never changed.
+
+Code: `core/editor/format-core.ts` (pure: `applyFormat`, and `activeFormats` for a toolbox), `features/editor/format-view.ts` (the one CodeMirror transaction), `core/commands/format.commands.ts`.
+
 ## Folding
 
 Headings, list items and the frontmatter fold in the editor; headings also fold in the reading view.

@@ -32,6 +32,7 @@ import { AppCommandsService } from "./app-commands.service";
 import { CommandRegistry, type Command } from "./command-registry";
 import { canonicalBinding } from "./shortcuts-core";
 import { fileCommands } from "./file.commands";
+import { formatCommands } from "./format.commands";
 import { gitCommands } from "./git.commands";
 import { noteCommands } from "./note.commands";
 import { PaletteService } from "./palette.service";
@@ -161,9 +162,14 @@ describe("the commands of the app by topic", () => {
     const focus = registry.all().filter((c) => !before.has(c));
     expect(focus.map((c) => c.id)).toContain("filter-file-tree");
     const all = [
-      ...[fileCommands, noteCommands, viewCommands, windowCommands, gitCommands].flatMap((set) =>
-        TestBed.runInInjectionContext(set),
-      ),
+      ...[
+        fileCommands,
+        noteCommands,
+        formatCommands,
+        viewCommands,
+        windowCommands,
+        gitCommands,
+      ].flatMap((set) => TestBed.runInInjectionContext(set)),
       ...focus,
     ];
     const owners = new Map<string, Set<string>>();
@@ -186,6 +192,56 @@ describe("the commands of the app by topic", () => {
     const byId = new Map(all.map((c) => [c.id, c]));
     expect(byId.get("toggle-properties")?.shortcut).toBeUndefined();
     expect(byId.get("filter-file-tree")?.shortcut).not.toMatch(/Alt\+[PE]$/);
+  });
+
+  const FORMAT_IDS = [
+    "format-bold",
+    "format-italic",
+    "format-heading-1",
+    "format-heading-2",
+    "format-heading-3",
+    "format-heading-4",
+    "format-heading-5",
+    "format-heading-6",
+    "format-heading-none",
+    "format-bullet-list",
+    "format-task",
+    "format-quote",
+  ];
+
+  it("registers the formatting commands in the group Edit, without shortcuts", () => {
+    const commands = TestBed.runInInjectionContext(formatCommands);
+    expect(commands.map((c) => c.id)).toEqual(FORMAT_IDS);
+    for (const c of commands) {
+      expect(c.group).toBe("Edit");
+      expect(c.shortcut).toBeUndefined();
+      expect(c.keys).toBeUndefined();
+    }
+    const registry = TestBed.inject(CommandRegistry);
+    TestBed.runInInjectionContext(() => TestBed.inject(AppCommandsService).register());
+    expect(registry.all().map((c) => c.id)).toEqual(expect.arrayContaining(FORMAT_IDS));
+  });
+
+  it("offers the formatting commands only while the note is edited, and runs the editor", () => {
+    let path: string | null = null;
+    let editing = false;
+    const ran: string[] = [];
+    TestBed.overrideProvider(DocumentService, { useValue: { path: () => path } });
+    TestBed.overrideProvider(EditorService, {
+      useValue: {
+        editing: () => editing,
+        handle: { format: (action: string) => ran.push(action) },
+      },
+    });
+    const commands = TestBed.runInInjectionContext(formatCommands);
+    const offered = () => commands.filter((c) => c.when?.()).length;
+    expect(offered()).toBe(0);
+    path = "/vault/note.md";
+    expect(offered()).toBe(0);
+    editing = true;
+    expect(offered()).toBe(FORMAT_IDS.length);
+    void commands.find((c) => c.id === "format-heading-2")!.run();
+    expect(ran).toEqual(["heading-2"]);
   });
 
   it("registers the window commands", () => {

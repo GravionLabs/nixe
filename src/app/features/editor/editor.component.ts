@@ -21,6 +21,8 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 
 import { countText } from "../../core/editor/text-stats";
+import { formatView } from "./format-view";
+import type { FormatAction } from "../../core/editor/format-core";
 import { editAndSave, editsDone, watchedChange } from "../../core/editor/buffer-edit";
 import {
   AutoSaver,
@@ -147,6 +149,7 @@ export class EditorComponent implements OnDestroy {
       blocked: () => this.conflict() !== null,
       saveCopy: () => this.saveCopy(),
       insertTemplate: (template) => this.insertTemplate(template),
+      format: (action) => this.format(action),
       applyText: (text) => this.applyText(text),
       holdsNote: () => this.holdsNote(),
       editText: (change) => this.editText(change),
@@ -554,6 +557,10 @@ export class EditorComponent implements OnDestroy {
         $localize`:@@editor.note.copyNotSaved:The copy could not be saved: ${commandErrorMessage(error)}:reason:`,
       );
     }
+  }
+
+  private format(action: FormatAction): void {
+    if (this.view && this.holdsNote()) formatView(this.view, action);
   }
 
   private insertTemplate(template: string): void {
