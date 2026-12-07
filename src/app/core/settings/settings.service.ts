@@ -103,10 +103,13 @@ export class SettingsService {
 
   /** Opens the panel on `tab`; closes it when that tab is the open one. */
   togglePanelTab(tab: PanelTab): void {
-    if (this.panelOpen() && this.panelTab() === tab) {
-      this.outlineVisible.set(false);
-      this.backlinksVisible.set(false);
-    } else this.showPanelTab(tab);
+    if (this.panelOpen() && this.panelTab() === tab) this.closePanel();
+    else this.showPanelTab(tab);
+  }
+
+  closePanel(): void {
+    this.outlineVisible.set(false);
+    this.backlinksVisible.set(false);
   }
 
   /** Hover preview of links: with ⌘/Ctrl held, or always. */

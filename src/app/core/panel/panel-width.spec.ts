@@ -13,6 +13,8 @@ import {
   MIN_NOTE_WIDTH,
   MIN_PANEL_WIDTH,
   SHELL_CHROME,
+  OVERLAY_MARGIN,
+  RAIL_WIDTH,
   clampPanelWidth,
   maxPanelWidth,
   overlaysNote,
@@ -35,6 +37,12 @@ describe("panel width", () => {
     );
   });
 
+  it("counts the rail next to the note and the overlaying panel", () => {
+    expect(SHELL_CHROME - RAIL_WIDTH).toBe(72);
+    expect(maxPanelWidth(500, 260)).toBe(500 - OVERLAY_MARGIN);
+    expect(OVERLAY_MARGIN).toBeGreaterThan(RAIL_WIDTH);
+  });
+
   it("overlays the note in a window too narrow for both", () => {
     expect(overlaysNote(1400, 260)).toBe(false);
     expect(overlaysNote(260 + SHELL_CHROME + MIN_NOTE_WIDTH + MIN_PANEL_WIDTH - 1, 260)).toBe(true);
@@ -43,10 +51,10 @@ describe("panel width", () => {
   });
 
   it("keeps the stored width usable in an overlay-sized window", () => {
-    expect(maxPanelWidth(600, 260)).toBe(552);
+    expect(maxPanelWidth(600, 260)).toBe(512);
     expect(clampPanelWidth(500, 600, 260)).toBe(500);
-    expect(clampPanelWidth(9999, 600, 260)).toBe(552);
-    expect(clampPanelWidth(400, 200, 0)).toBe(152);
+    expect(clampPanelWidth(9999, 600, 260)).toBe(512);
+    expect(clampPanelWidth(400, 200, 0)).toBe(112);
   });
 
   it("reads a stored width defensively", () => {

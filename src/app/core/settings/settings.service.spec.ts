@@ -428,6 +428,17 @@ describe("SettingsService right panel tabs", () => {
     expect(settings.backlinksVisible()).toBe(false);
   });
 
+  it("closes the panel and keeps nothing open for the vault", () => {
+    const settings = TestBed.inject(SettingsService);
+    settings.showPanelTab("links");
+    settings.closePanel();
+    expect([settings.panelOpen(), settings.outlineVisible(), settings.backlinksVisible()]).toEqual([
+      false,
+      false,
+      false,
+    ]);
+  });
+
   it("toggles a tab: opens it, switches to it, closes it when it is the open one", () => {
     const settings = TestBed.inject(SettingsService);
     settings.togglePanelTab("outline");

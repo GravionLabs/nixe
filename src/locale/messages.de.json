@@ -1220,8 +1220,6 @@
     "toolbar.rename.tooltip": "Umbenennen",
     "toolbar.viewMode": "Ansichtsmodus",
     "toolbar.toggle.properties": "Eigenschaften im Dokument umschalten",
-    "toolbar.toggle.outline": "Gliederung umschalten",
-    "toolbar.toggle.backlinks": "Backlinks umschalten",
     "toolbar.toggle.terminal": "Terminal umschalten",
     "toolbar.mode.live": "Live-Vorschau",
     "toolbar.mode.source": "Quelle",

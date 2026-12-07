@@ -121,7 +121,8 @@ source next to the headings of a note: with a PDF tab active (`TabsService.activ
 `getOutline()` of PDF.js), read once per document.
 
 - **Show and hide:** the command *Toggle outline panel* (`toggle-outline`, Mod+Shift+L) and the
-  outline button of the toolbar work on a PDF tab as on a note. The panel then offers the outline
+  *Outline* icon of the right rail work on a PDF tab as on a note: they act on the view that is
+  shown, so one click closes the panel also when *Links* is stored. The panel then offers the outline
   only: no Properties, Links or Related (the stored tab is left alone and comes back with a note);
   the script *Result* tab stays where a result exists.
 - **List:** the nested entries as a tree, depth as level (at most 5000 entries), with the fold
@@ -358,8 +359,8 @@ PDF) with the system font of the same name (`useSystemFonts`), so such a page lo
   that open, the ones that do nothing, no navigation, no attachment, named destinations.
 - `core/pdf/pdf-outline.spec.ts`, `core/outline/outline.service.spec.ts` and
   `features/outline/outline.component.spec.ts`: reading, nesting and the current entry of the
-  outline, the click, the URL rule, the empty state, folds; `features/toolbar/toolbar.component.spec.ts`
-  the toolbar button.
+  outline, the click, the URL rule, the empty state, folds; `core/shell/panel-state.service.spec.ts`
+  the right rail.
 - `core/pdf/pdf-zoom.spec.ts` (the steps), `core/commands/zoom.commands.spec.ts` (the commands with
   and without an active PDF) and `features/status-bar/status-bar.component.spec.ts` (the zoom item).
 - `features/pdf/pdf.component.spec.ts`: the viewer options, fit to the width, the handle, unmount,

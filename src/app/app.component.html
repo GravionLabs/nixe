@@ -78,6 +78,11 @@
 ></ng-template>
 
 <hx-app-shell
+  #appShell
+  [panelId]="panelTab()"
+  (panelIdChange)="selectPanelTab($event)"
+  [panelOpen]="showPanel()"
+  (panelOpenChange)="setPanelOpen($event)"
   [sidebarWidth]="settings.sidebarWidth()"
   (sidebarWidthChange)="settings.sidebarWidth.set($event)"
   [collapsed]="mobile() || shell.shownView() === null"
@@ -174,30 +179,35 @@
         [sidebarWidth]="sidebarShown()"
         (widthChange)="settings.panelWidth.set($event)"
       />
-      <div class="panel-content">
-        <div class="panel-body" id="panel-body" role="region" [attr.aria-label]="panelLabel">
-          @if (panelTab() === "result") {
-            <app-script-result (failed)="showError($event)" (copied)="showToast($event)" />
-          } @else if (panelTab() === "outline") {
-            <app-outline />
-          } @else if (panelTab() === "properties") {
-            <app-properties-panel (failed)="showError($event)" />
-          } @else if (panelTab() === "related") {
-            <app-related (failed)="showError($event)" />
-          } @else {
-            <app-backlinks (failed)="showError($event)" />
-          }
-        </div>
-        <hx-activity-bar
-          class="panel-rail"
-          [label]="panelLabel"
-          [items]="panelItems()"
-          [activeId]="panelTab()"
-          [expanded]="true"
-          (selected)="selectPanelTab($event)"
-        />
+      <div class="panel-body" id="panel-body" role="region" [attr.aria-label]="panelLabel">
+        @if (panelTab() === "result") {
+          <app-script-result (failed)="showError($event)" (copied)="showToast($event)" />
+        } @else if (panelTab() === "outline") {
+          <app-outline />
+        } @else if (panelTab() === "properties") {
+          <app-properties-panel (failed)="showError($event)" />
+        } @else if (panelTab() === "related") {
+          <app-related (failed)="showError($event)" />
+        } @else {
+          <app-backlinks (failed)="showError($event)" />
+        }
       </div>
     </div>
+  }
+
+  <!-- The right rail stays at the window edge while the panel is closed (#1195). -->
+  @if (showRail() && !mobile()) {
+    <hx-activity-bar
+      slot="activity-end"
+      class="panel-rail"
+      side="right"
+      size="small"
+      [label]="panelLabel"
+      [items]="panelItems()"
+      [activeId]="panelTab()"
+      [expanded]="showPanel()"
+      (selected)="appShell.selectPanel($event)"
+    />
   }
 
   <app-status-bar slot="status" />

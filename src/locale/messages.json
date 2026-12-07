@@ -1286,8 +1286,6 @@
     "toolbar.rename.tooltip": "Rename",
     "toolbar.viewMode": "View mode",
     "toolbar.toggle.properties": "Toggle properties in document",
-    "toolbar.toggle.outline": "Toggle outline",
-    "toolbar.toggle.backlinks": "Toggle backlinks",
     "toolbar.toggle.terminal": "Toggle terminal",
     "toolbar.mode.live": "Live preview",
     "toolbar.mode.source": "Source",

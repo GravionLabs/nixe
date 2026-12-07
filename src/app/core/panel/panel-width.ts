@@ -5,10 +5,12 @@ export const MIN_PANEL_WIDTH = 180;
 export const MAX_PANEL_WIDTH = 640;
 /** The note keeps at least this much room. */
 export const MIN_NOTE_WIDTH = 320;
-/** Activity bar, frame gaps and borders around the note and the panels. */
-export const SHELL_CHROME = 72;
-/** Window width an overlaying panel leaves free. */
-export const OVERLAY_MARGIN = 48;
+/** The right rail (small activity bar of the shell) and its gap. */
+export const RAIL_WIDTH = 40;
+/** Activity bar, rail, frame gaps and borders around the note and the panels. */
+export const SHELL_CHROME = 72 + RAIL_WIDTH;
+/** Window width an overlaying panel leaves free: the rail and a strip of the window beside it. */
+export const OVERLAY_MARGIN = 48 + RAIL_WIDTH;
 
 /** Pixels the window leaves for the panel when the note keeps `MIN_NOTE_WIDTH`. */
 function room(windowWidth: number, sidebarWidth: number): number {
