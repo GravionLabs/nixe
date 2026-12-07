@@ -270,6 +270,15 @@ export const VIEWS = [
     },
   },
   {
+    name: "tasks",
+    run: async (page) => {
+      await ready(page);
+      await openView(page, "tasks");
+      await page.getByRole("button", { name: /A graph of the notes/ }).click();
+      await page.locator(".cm-content").waitFor();
+    },
+  },
+  {
     name: "script-trust",
     run: startScript,
   },

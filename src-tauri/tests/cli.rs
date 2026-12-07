@@ -1134,7 +1134,11 @@ fn tasks_json_shape() {
     let got: Value =
         serde_json::from_str(&tasks(&base, &["--path", "Work/", "--done", "--json"]).unwrap())
             .unwrap();
-    let row = |line: u32, text: &str, done: bool, heading: Value| json!({"path": "Work/Plan.md", "title": "Plan", "line": line, "text": text, "done": done, "heading": heading});
+    let row = |line: u32, text: &str, done: bool, heading: Value| {
+        let mark = if done { "x" } else { " " };
+        json!({"path": "Work/Plan.md", "title": "Plan", "line": line, "text": text, "done": done,
+            "heading": heading, "source": format!("- [{mark}] {text}")})
+    };
     assert_eq!(
         got,
         json!([

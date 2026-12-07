@@ -155,6 +155,7 @@ describe("ShellService", () => {
         "bookmarks",
         "links",
         "bases",
+        "tasks",
         "git",
         "history",
         "scripts",

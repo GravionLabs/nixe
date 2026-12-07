@@ -1,0 +1,81 @@
+<header>
+  <span i18n="Heading of the tasks sidebar@@tasks.title">Tasks</span>
+  @if (tasks.state() === "ready") {
+    <span class="count" role="status" [attr.aria-label]="countLabel()">{{
+      tasks.rows().length
+    }}</span>
+  }
+</header>
+@switch (tasks.state()) {
+  @case ("loading") {
+    <div class="status" role="status">
+      <p i18n="Shown while the index is built@@tasks.loading">Indexing the vault…</p>
+      <hx-skeleton width="60%" />
+      <hx-skeleton />
+      <hx-skeleton width="80%" />
+    </div>
+  }
+  @case ("error") {
+    <div class="status actionable">
+      <hx-message severity="error" i18n="Error of the tasks sidebar@@tasks.failed"
+        >The tasks could not be read.</hx-message
+      >
+      <button
+        hx-button
+        type="button"
+        class="retry"
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        (click)="tasks.refresh()"
+      >
+        <ng-container i18n="Button that reads the tasks again@@tasks.retry">Retry</ng-container>
+      </button>
+    </div>
+  }
+  @case ("ready") {
+    @if (tasks.rows().length === 0) {
+      <p class="status" i18n="Empty state of the tasks sidebar@@tasks.empty">
+        No open tasks. Write <code>- [ ]</code> in a note to add one.
+      </p>
+    } @else {
+      <hx-list
+        aria-label="Open tasks"
+        i18n-aria-label="Label of the list of tasks@@tasks.list.aria"
+      >
+        @for (note of notes(); track note.path) {
+          <div class="note" role="group" [attr.aria-label]="note.path">
+            <div class="note-head" [class.current]="isCurrent(note)">
+              <span class="name">{{ note.title }}</span>
+              @if (note.folder) {
+                <span class="folder">{{ note.folder }}</span>
+              }
+            </div>
+            @for (section of note.sections; track section.line) {
+              @if (section.heading) {
+                <div class="heading">{{ section.heading }}</div>
+              }
+              @for (task of section.tasks; track task.line) {
+                <button
+                  hx-list-row
+                  type="button"
+                  class="task"
+                  (click)="open(task)"
+                  (dblclick)="open(task, true)"
+                >
+                  <span class="mark" aria-hidden="true">☐</span>
+                  <span class="text">{{ task.text || task.source }}</span>
+                </button>
+              }
+            }
+          </div>
+        }
+      </hx-list>
+      @if (tasks.rows().length > limit) {
+        <p class="status limit" i18n="More tasks exist than are listed@@tasks.limit">
+          Showing {{ limit }} of {{ tasks.rows().length }} tasks.
+        </p>
+      }
+    }
+  }
+}

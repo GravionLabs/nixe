@@ -139,6 +139,33 @@ export interface DeadLink {
   checked: string;
 }
 
+/** Which tasks `tasks` lists; the default is every open task. */
+export interface TaskFilter {
+  /** Part of the task text, case-insensitive. */
+  text?: string;
+  /** Vault-relative path prefix of the note. */
+  path?: string;
+  /** Tags on the line of the task or in the frontmatter of its note; all must match. */
+  tags?: string[];
+  /** Also the done tasks. */
+  done?: boolean;
+}
+
+/** A task of a note (index/tasks.rs `TaskRow`). */
+export interface TaskRow {
+  /** Vault-relative path of the note. */
+  path: string;
+  title: string;
+  /** 1-based. */
+  line: number;
+  text: string;
+  done: boolean;
+  /** The nearest heading above the task. */
+  heading: string | null;
+  /** The line as it is in the note. */
+  source: string;
+}
+
 export interface TagCount {
   tag: string;
   count: number;
@@ -284,6 +311,8 @@ export const indexBackend = {
   /** The distinct values of a property with their counts, most used first (at most 200). */
   propertyValues: (name: string) =>
     invoke<PropertyValueCount[]>("properties", { folder: null, property: name }),
+  /** The tasks of the vault, sorted by path and line, without those of the template folder. */
+  tasks: (filter: TaskFilter = {}) => invoke<TaskRow[]>("tasks", { filter }),
   /** Starts the background scan of the vault index; returns at once. */
   indexStart: (root: string) => invoke<void>("index_start", { root }),
   indexStatus: () => invoke<IndexStatus>("index_status"),

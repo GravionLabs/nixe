@@ -68,6 +68,17 @@ export const FAKE_VAULT: Record<string, unknown> = {
   script_trigger_offered: [],
   notes: [],
   tags: [],
+  tasks: [
+    {
+      path: "Home.md",
+      title: "Home",
+      line: 3,
+      text: "Water the plants",
+      done: false,
+      heading: "Home",
+      source: "- [ ] Water the plants",
+    },
+  ],
   backlinks: [],
   note_meta: null,
   mind_map: {

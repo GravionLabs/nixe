@@ -96,6 +96,13 @@ export function noteCommands(): Command[] {
       run: () => shell.show("bases"),
     },
     {
+      id: "show-tasks",
+      group: "Navigate",
+      title: $localize`:@@command.showTasks:Show tasks`,
+      when: inVault,
+      run: () => shell.show("tasks"),
+    },
+    {
       id: "show-links",
       group: "Navigate",
       title: $localize`:@@command.showLinks:Show links`,
