@@ -44,6 +44,20 @@ version of the Swift code, `main.mm` and the entitlements equal to the core.
 The link note code (`links::note`, `KnownUrls`, `links::share`) builds for iOS; fetching and
 archiving a page (`links::clip_with`, the archive queue) stay desktop only.
 
+## Upload rules of App Store Connect
+
+`src-tauri/tests/ios_bundle.rs` (`cargo test`, also on Linux) checks them:
+
+- No PNG of `AppIcon.appiconset` has an alpha channel. They are `src-tauri/icons/icon-source.svg`
+  without the rounded corners (`rx`) of its background, saved as RGB: iOS rounds the corners
+  itself. `pnpm tauri icon` writes rounded RGBA files again; do not commit those.
+- App and extension each have a `PrivacyInfo.xcprivacy`: no tracking, no collected data. The app
+  declares file timestamps (`C617.1`) and system boot time (`35F9.1`), the extension no
+  required-reason API. Code that starts to use one adds it to the manifest of its target.
+- `ITSAppUsesNonExemptEncryption` is `false`: Nixe uses only standard encryption (TLS, Git over
+  HTTPS).
+- App and extension have the same `CFBundleShortVersionString` and `CFBundleVersion`.
+
 ## Checks
 
 - `cd src-tauri && cargo test` and `pnpm test` (desktop)
