@@ -1,0 +1,38 @@
+/** The part of `d3-force-3d` that the graph layout uses; the package ships no types. */
+declare module "d3-force-3d" {
+  export interface SimulationNode {
+    index?: number;
+    x: number;
+    y: number;
+    z: number;
+    vx: number;
+    vy: number;
+    vz: number;
+  }
+
+  export interface SimulationLink {
+    source: number | SimulationNode;
+    target: number | SimulationNode;
+  }
+
+  export interface Force {
+    initialize?(nodes: SimulationNode[], ...args: unknown[]): void;
+  }
+
+  export interface Simulation {
+    tick(iterations?: number): Simulation;
+    stop(): Simulation;
+    numDimensions(dimensions: number): Simulation;
+    alpha(): number;
+    alpha(alpha: number): Simulation;
+    alphaMin(): number;
+    force(name: string, force: Force | null): Simulation;
+  }
+
+  export function forceSimulation(nodes: SimulationNode[], numDimensions?: number): Simulation;
+  export function forceLink(links: SimulationLink[]): Force;
+  export function forceManyBody(): Force;
+  export function forceX(x?: number): Force;
+  export function forceY(y?: number): Force;
+  export function forceZ(z?: number): Force;
+}
