@@ -91,9 +91,42 @@ describe("bold and italic", () => {
     ["**two\n\nwo¦rds**", "bold", "**two\n\n**wo¦rds****"],
     ["- **two\n- wo¦rds**", "bold", "- **two\n- **wo¦rds****"],
     ["```\n**a\n```\nwo¦rd**", "bold", "```\n**a\n```\n**wo¦rd****"],
-    ["```\n```js\n**a\nwo¦rd**", "bold", "```\n```js\n**a\n**wo¦rd****"],
+    ["```\n```js\n**a\nwo¦rd**", "bold", "```\n```js\n**a\nwo¦rd**"],
   ])("emphasis within its paragraph: %j with %s", (input, action, expected) => {
     expect(run(input, action)).toBe(expected);
+  });
+
+  it.each<[string, FormatAction, string, string]>([
+    ["**foo**ba¦r", "bold", "**fooba¦r**", "fooba¦r"],
+    ["**foo**«bar»", "bold", "**foo«bar»**", "foo«bar»"],
+    ["«foo»**bar**", "bold", "**«foo»bar**", "«foo»bar"],
+    ["fo¦o**bar**", "bold", "**fo¦obar**", "fo¦obar"],
+    ["*foo*«bar»", "italic", "*foo«bar»*", "foo«bar»"],
+    ["«foo»*bar*", "italic", "*«foo»bar*", "«foo»bar"],
+    ["**a**«b»**c**", "bold", "**a«b»c**", "a«b»c"],
+    ["***foo***«bar»", "bold", "***foo*«bar»**", "*foo*«bar»"],
+    ["***foo***«bar»", "italic", "***foo**«bar»*", "**foo**«bar»"],
+    ["«bar»***foo***", "bold", "**«bar»*foo***", "«bar»*foo*"],
+    ["*foo***«bar» baz**", "italic", "*foo**«bar» baz***", "foo**«bar» baz**"],
+    ["*foo*«bar»", "bold", "*foo***«bar»**", "*foo*«bar»"],
+    ["**foo**«bar»", "italic", "**foo***«bar»*", "**foo**«bar»"],
+  ])("joins a touching span of the same kind: %s with %s", (input, action, once, twice) => {
+    expect(run(input, action)).toBe(once);
+    expect(run(once, action)).toBe(twice);
+  });
+
+  it.each<[string, string, string]>([
+    ["«a\n```js\nx\n```\nb»", "**«a**\n```js\nx\n```\n**b»**", "«a\n```js\nx\n```\nb»"],
+    ["«```js\nx\n```»", "«```js\nx\n```»", "«```js\nx\n```»"],
+    ["```\n«x»\n```", "```\n«x»\n```", "```\n«x»\n```"],
+    ["```\nx¦\n```", "```\nx¦\n```", "```\nx¦\n```"],
+    ["- ```js\n  x\n  ```\n«b»", "- ```js\n  x\n  ```\n**«b»**", "- ```js\n  x\n  ```\n«b»"],
+    ["> ```\n> x\n«b»", "> ```\n> x\n**«b»**", "> ```\n> x\n«b»"],
+    ["```\n> ```\n«x»\n```", "```\n> ```\n«x»\n```", "```\n> ```\n«x»\n```"],
+    ["```a```\n«b»", "```a```\n**«b»**", "```a```\n«b»"],
+  ])("leaves code blocks alone: %j", (input, once, twice) => {
+    expect(run(input, "bold")).toBe(once);
+    expect(run(once, "bold")).toBe(twice);
   });
 
   it.each(["- item", "# Title", "> quote", "- [ ] do it"])(

@@ -41,6 +41,8 @@ interface Line {
   text: string;
   /** The lines of its paragraph: emphasis marks pair across them. */
   paragraph: Line[];
+  /** A fence or a line of its code block: emphasis marks would be text there. */
+  code: boolean;
 }
 
 /** The parts of a line before its text; every part may be empty. */
@@ -67,7 +69,8 @@ function contentStart(line: string): number {
   return PREFIX.exec(line)![0].length;
 }
 
-const FENCE = /^[ \t]*(`{3,}|~{3,})/;
+/** Backticks with another backtick behind them are inline code. */
+const FENCE = /^[ \t]*(`{3,}(?!.*`)|~{3,})/;
 /** A table row, a thematic break or the underline of a setext heading. */
 const ALONE = /^[ \t]*(?:\||(?:=+|-+)[ \t]*$|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/;
 
@@ -86,24 +89,45 @@ function continues(paragraph: Line[], line: string): boolean {
   return p.quote === "" || quoteDepth(p) === quoteDepth(first);
 }
 
+interface Fence {
+  mark: string;
+  depth: number;
+}
+
+/** The fence that `line` opens, also behind a quote or list marker. */
+function fenceOpened(line: string): Fence | null {
+  const p = prefixOf(line);
+  const body = line.slice(p.quote.length + p.indent.length + p.marker.length);
+  const mark = FENCE.exec(body)?.[1];
+  return mark ? { mark, depth: quoteDepth(p) } : null;
+}
+
+function closesFence({ mark, depth }: Fence, line: string): boolean {
+  const body = depth > 0 ? line.slice(prefixOf(line).quote.length) : line;
+  const found = FENCE.exec(body)?.[1];
+  return !!found?.startsWith(mark) && body.trim() === found;
+}
+
 /** The lines the selection touches, without frontmatter. A selection ending at a line start leaves that line out. */
 function selectedLines(text: string, from: number, to: number): Line[] {
   const all = text.split("\n");
   const first = frontmatterEnd(all) ?? 0;
   const lines: Line[] = [];
   let paragraph: Line[] = [];
-  let fence = "";
+  let fence: Fence | null = null;
   let start = 0;
   for (let i = 0; i < all.length; i++) {
     const line = all[i]!;
     if (i >= first) {
-      const mark = FENCE.exec(line.slice(prefixOf(line).quote.length))?.[1] ?? "";
+      // The end of a quote also ends a code block in it.
+      if (fence && quoteDepth(prefixOf(line)) < fence.depth) fence = null;
+      const opened: Fence | null = fence ? null : fenceOpened(line);
       // A fence and the lines of its code block stand each for itself.
-      const code = fence !== "" || mark !== "";
-      if (!fence) fence = mark;
-      else if (mark.startsWith(fence) && line.trimEnd().endsWith(mark)) fence = "";
+      const code = fence !== null || opened !== null;
+      if (opened) fence = opened;
+      else if (fence && closesFence(fence, line)) fence = null;
       if (code || paragraph.length === 0 || !continues(paragraph, line)) paragraph = [];
-      const entry: Line = { from: start, text: line, paragraph };
+      const entry: Line = { from: start, text: line, paragraph, code };
       paragraph.push(entry);
       if (code) paragraph = [];
       const touched = from <= start + line.length && (to > start || from === to);
@@ -235,12 +259,39 @@ function removeSpan(span: Span): Edit[] {
   ];
 }
 
-/** What marks around `[from, to)` have to enclose. */
-function wrapRange({ spans, codes }: Inline, from: number, to: number): [number, number] {
+/**
+ * `[a, b)` with the spans of `kind` that touch it, also with only other marks between: a second
+ * pair right against the first would not be read as two.
+ */
+function joinTouching(spans: Span[], kind: InlineAction, a: number, b: number): [number, number] {
+  for (let at: number | undefined = a; at !== undefined;) {
+    const p: number = at;
+    const closed = spans.find((s) => s.closeTo === p);
+    if (closed?.kind === kind) return joinTouching(spans, kind, closed.openFrom, b);
+    at = closed?.closeFrom ?? spans.find((s) => s.openTo === p)?.openFrom;
+  }
+  for (let at: number | undefined = b; at !== undefined;) {
+    const p: number = at;
+    const opened = spans.find((s) => s.openFrom === p);
+    if (opened?.kind === kind) return joinTouching(spans, kind, a, opened.closeTo);
+    at = opened?.openTo ?? spans.find((s) => s.closeFrom === p)?.closeTo;
+  }
+  return [a, b];
+}
+
+/** What marks of `kind` around `[from, to)` have to enclose. */
+function wrapRange(
+  { spans, codes }: Inline,
+  kind: InlineAction,
+  from: number,
+  to: number,
+): [number, number] {
   let [a, b] = trimMarks(spans, from, to);
   // A span that is only partly selected is taken whole: marks must not cross, nor be inside code.
   for (let grown = true; grown;) {
-    grown = false;
+    const [start, end] = joinTouching(spans, kind, a, b);
+    grown = start < a || end > b;
+    [a, b] = [start, end];
     for (const s of spans) {
       const apart = b <= s.openFrom || s.closeTo <= a;
       const inside = s.openTo <= a && b <= s.closeFrom;
@@ -298,9 +349,10 @@ function cursorTarget(line: Line, { spans, codes }: Inline, cursor: number) {
   return { at, word };
 }
 
-/** The selected part of each line that has text, without block markers and outer blanks. */
+/** The selected part of each line that has text and is no code, without block markers and outer blanks. */
 function segments(lines: Line[], from: number, to: number) {
-  return lines.flatMap(({ from: start, text, paragraph }) => {
+  return lines.flatMap(({ from: start, text, paragraph, code }) => {
+    if (code) return [];
     let a = Math.max(from - start, contentStart(text));
     let b = Math.min(to - start, text.length);
     while (a < b && /\s/.test(text[a]!)) a++;
@@ -318,13 +370,13 @@ interface InlineResult {
 function inlineEdits(lines: Line[], from: number, to: number, kind: InlineAction): InlineResult {
   if (from === to) {
     const line = lines[0];
-    if (!line) return { edits: [] };
+    if (!line || line.code) return { edits: [] };
     const inline = inlineOf(line.paragraph);
     const { spans } = inline;
     const { at, word } = cursorTarget(line, inline, from);
     const span = enclosing(spans, kind, ...(word ?? [at, at]));
     if (span) return { edits: removeSpan(span) };
-    if (word) return { edits: wrap(spans, kind, wrapRange(inline, ...word)) };
+    if (word) return { edits: wrap(spans, kind, wrapRange(inline, kind, ...word)) };
     // An empty pair around the cursor, as the command inserted it before.
     const stars = Math.min(
       /\**$/.exec(line.text.slice(0, at - line.from))![0].length,
@@ -362,7 +414,7 @@ function inlineEdits(lines: Line[], from: number, to: number, kind: InlineAction
   const ranges: { spans: Span[]; range: [number, number] }[] = [];
   for (const { inline, a, b, span } of parts) {
     if (span) continue;
-    let range = wrapRange(inline, a, b);
+    let range = wrapRange(inline, kind, a, b);
     while (ranges.length > 0 && range[0] < ranges.at(-1)!.range[1]) {
       const other = ranges.pop()!.range;
       range = [Math.min(range[0], other[0]), Math.max(range[1], other[1])];
@@ -495,11 +547,12 @@ export function activeFormats(text: string, from: number, to: number): Set<Forma
   for (const kind of ["bold", "italic"] as const) {
     let parts = segments(lines, from, to);
     if (from === to) {
-      parts = lines.slice(0, 1).map((line) => {
+      parts = lines.slice(0, 1).flatMap((line) => {
+        if (line.code) return [];
         const inline = inlineOf(line.paragraph);
         const { at, word } = cursorTarget(line, inline, from);
         const [a, b] = word ?? [at, at];
-        return { inline, a, b };
+        return [{ inline, a, b }];
       });
     }
     if (parts.length > 0 && parts.every((p) => enclosing(p.inline.spans, kind, p.a, p.b))) {
