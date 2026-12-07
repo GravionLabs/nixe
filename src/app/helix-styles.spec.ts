@@ -43,10 +43,12 @@ describe("global styles in angular.json", () => {
 });
 
 describe("resize handle of the sidebar", () => {
-  const css = readFileSync(resolve(__dirname, "app.component.css"), "utf8");
+  const css = readFileSync(resolve(__dirname, "../styles.scss"), "utf8");
 
-  it("draws no gutter lines at rest", () => {
-    expect(css).toMatch(/^hx-app-shell \{[^}]*--h-splitter-gutter-background: transparent;/m);
+  it("draws no gutter lines at rest, the other splitters keep theirs", () => {
+    expect(css).toMatch(
+      /^\.hx-app-shell-resizer \{\s*--h-splitter-gutter-background: transparent;/m,
+    );
   });
 });
 

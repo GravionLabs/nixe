@@ -14,16 +14,3 @@
 .tabbar {
   flex: none;
 }
-
-.divider {
-  flex: none;
-  width: 5px;
-  cursor: col-resize;
-  background: var(--h-content-border-color);
-  touch-action: none;
-}
-
-.divider:hover,
-.divider:focus-visible {
-  background: var(--h-primary-color);
-}

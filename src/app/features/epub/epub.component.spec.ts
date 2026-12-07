@@ -1017,7 +1017,8 @@ describe("EpubComponent", () => {
     const toc = (el: HTMLElement) => el.querySelector<HTMLElement>(".toc");
     const toggle = (el: HTMLElement) =>
       el.querySelector<HTMLButtonElement>(".head .toc-toggle button")!;
-    const edge = (el: HTMLElement) => el.querySelector<HTMLElement>("app-panel-resizer");
+    const edge = (el: HTMLElement) =>
+      el.querySelector<HTMLElement>("app-panel-resizer hx-splitter");
 
     it("has the stored width and a resize edge before the book", async () => {
       epubTocWidth.set(300);
@@ -1026,8 +1027,8 @@ describe("EpubComponent", () => {
 
       expect(toc(el)!.style.width).toBe("300px");
       expect(edge(el)!.getAttribute("aria-label")).toBe("Resize table of contents");
-      expect(edge(el)!.previousElementSibling).toBe(toc(el));
-      expect(edge(el)!.nextElementSibling?.classList.contains("reader")).toBe(true);
+      expect(edge(el)!.parentElement!.previousElementSibling).toBe(toc(el));
+      expect(edge(el)!.parentElement!.nextElementSibling?.classList.contains("reader")).toBe(true);
     });
 
     it("keeps the width the edge sets, also for the next opening of the book", async () => {

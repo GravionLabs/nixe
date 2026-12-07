@@ -30,7 +30,9 @@ main {
   flex-shrink: 0;
   position: relative;
   height: 100%;
-  border-left: 1px solid var(--h-content-border-color);
+  box-sizing: border-box;
+  /* The room of the splitter at the left edge; its lines are the border of the panel. */
+  padding-inline-start: calc(var(--h-splitter-handle-size) / 3);
   background: var(--h-surface-frame);
 }
 
@@ -63,8 +65,6 @@ main {
 }
 
 hx-app-shell {
-  /* No lines in the gap beside the sidebar: the resize handle shows on hover and focus only. */
-  --h-splitter-gutter-background: transparent;
   position: relative;
   flex: 1;
   min-height: 0;

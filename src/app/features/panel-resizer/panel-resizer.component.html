@@ -1,1 +1,8 @@
-<!-- The host element is the separator; it has no content. -->
+<hx-splitter
+  [value]="width"
+  [min]="min()"
+  [max]="max()"
+  [inverse]="side === 'right'"
+  [label]="label"
+  (valueChange)="widthChange.emit($event)"
+/>

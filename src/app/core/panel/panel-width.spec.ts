@@ -9,7 +9,6 @@ import {
   clampTocWidth,
   maxTocWidth,
   sanitizeTocWidth,
-  tocWidthAfterKey,
   MAX_PANEL_WIDTH,
   MIN_NOTE_WIDTH,
   MIN_PANEL_WIDTH,
@@ -18,7 +17,6 @@ import {
   maxPanelWidth,
   overlaysNote,
   sanitizePanelWidth,
-  widthAfterKey,
 } from "./panel-width";
 
 describe("panel width", () => {
@@ -51,15 +49,6 @@ describe("panel width", () => {
     expect(clampPanelWidth(400, 200, 0)).toBe(152);
   });
 
-  it("moves by arrow keys, the panel growing to the left", () => {
-    expect(widthAfterKey("ArrowLeft", false, 280, 2000, 260)).toBe(296);
-    expect(widthAfterKey("ArrowRight", false, 280, 2000, 260)).toBe(264);
-    expect(widthAfterKey("ArrowLeft", true, 280, 2000, 260)).toBe(344);
-    expect(widthAfterKey("Home", false, 280, 2000, 260)).toBe(MIN_PANEL_WIDTH);
-    expect(widthAfterKey("End", false, 280, 4000, 260)).toBe(MAX_PANEL_WIDTH);
-    expect(widthAfterKey("a", false, 280, 2000, 260)).toBeNull();
-  });
-
   it("reads a stored width defensively", () => {
     expect(sanitizePanelWidth("x")).toBe(DEFAULT_PANEL_WIDTH);
     expect(sanitizePanelWidth(NaN)).toBe(DEFAULT_PANEL_WIDTH);
@@ -83,14 +72,6 @@ describe("width of the table of contents", () => {
 
   it("is not limited by a reader that is not laid out", () => {
     expect(maxTocWidth(0)).toBe(MAX_TOC_WIDTH);
-  });
-
-  it("grows to the right with the arrow keys", () => {
-    expect(tocWidthAfterKey("ArrowRight", false, 220, 2000)).toBe(236);
-    expect(tocWidthAfterKey("ArrowLeft", true, 220, 2000)).toBe(156);
-    expect(tocWidthAfterKey("Home", false, 220, 2000)).toBe(MIN_TOC_WIDTH);
-    expect(tocWidthAfterKey("End", false, 220, 600)).toBe(600 - MIN_BOOK_WIDTH);
-    expect(tocWidthAfterKey("x", false, 220, 2000)).toBeNull();
   });
 
   it("reads the stored width defensively", () => {
