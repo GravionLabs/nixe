@@ -57,7 +57,7 @@ async fn call(client: &Client, tool: &'static str, args: Value) -> Result<Value,
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn lists_the_seven_read_only_tools() {
+async fn lists_the_eight_read_only_tools() {
     let (_data, client) = start("list").await;
     let tools = client.list_all_tools().await.unwrap();
     let mut names: Vec<String> = tools.iter().map(|t| t.name.to_string()).collect();
@@ -71,7 +71,8 @@ async fn lists_the_seven_read_only_tools() {
             "read_note",
             "resolve_link",
             "search",
-            "tags"
+            "tags",
+            "tasks"
         ]
     );
     for tool in &tools {
@@ -248,6 +249,13 @@ async fn several_vaults_are_searched_together() {
     let tags = call(&client, "tags", json!({})).await.unwrap();
     assert_eq!(tags.as_array().unwrap().len(), 2);
 
+    let err = call(&client, "tasks", json!({})).await.unwrap_err();
+    assert!(err.contains("name the root"), "{err}");
+    let none = call(&client, "tasks", json!({"root": "beta"}))
+        .await
+        .unwrap();
+    assert_eq!(none, json!([]));
+
     // A tool about one note needs the root once there are several.
     let err = call(&client, "read_note", json!({"note": "One"}))
         .await
@@ -261,6 +269,57 @@ async fn several_vaults_are_searched_together() {
         .await
         .unwrap_err();
     assert!(err.contains("no such root"), "{err}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn tasks_filters_the_open_tasks_and_sees_new_ones() {
+    let (_base, client, vault) = start_clip("tasks", &[]).await;
+    std::fs::create_dir_all(vault.join(".obsidian")).unwrap();
+    std::fs::write(
+        vault.join(".obsidian/templates.json"),
+        r#"{"folder": "Templates"}"#,
+    )
+    .unwrap();
+    for dir in ["Templates", "Work"] {
+        std::fs::create_dir_all(vault.join(dir)).unwrap();
+    }
+    std::fs::write(vault.join("Templates/Todo.md"), "- [ ] from a template\n").unwrap();
+    assert_eq!(call(&client, "tasks", json!({})).await.unwrap(), json!([]));
+
+    // Written after the server started and answered once: the index follows.
+    std::fs::write(
+        vault.join("Work/Plan.md"),
+        "# Week\n- [ ] Call Ada #urgent\n- [x] Send report #urgent\n",
+    )
+    .unwrap();
+    std::fs::write(vault.join("Home.md"), "- [ ] water plants\n").unwrap();
+
+    let open = json!({"path": "Work/Plan.md", "title": "Plan", "line": 2,
+        "text": "Call Ada #urgent", "done": false, "heading": "Week"});
+    let all = call(&client, "tasks", json!({})).await.unwrap();
+    assert_eq!(all.as_array().unwrap().len(), 2, "{all}");
+    assert_eq!(all[0]["path"], "Home.md");
+    assert_eq!(all[0]["heading"], Value::Null);
+    assert_eq!(all[1], open);
+
+    for args in [
+        json!({"text": "ada"}),
+        json!({"path": "Work/"}),
+        json!({"tags": ["urgent"]}),
+    ] {
+        let found = call(&client, "tasks", args.clone()).await.unwrap();
+        assert_eq!(found, json!([open]), "{args}");
+    }
+    let done = call(&client, "tasks", json!({"tags": ["urgent"], "done": true}))
+        .await
+        .unwrap();
+    assert_eq!(done.as_array().unwrap().len(), 2, "{done}");
+    assert_eq!(done[1]["done"], true);
+
+    let err = call(&client, "tasks", json!({"path": "../x"}))
+        .await
+        .unwrap_err();
+    assert!(err.contains("outside the vault"), "{err}");
 }
 
 /// A temp vault and a server over it, with `extra` arguments after `mcp --vault`; bind the
@@ -331,7 +390,7 @@ async fn clip_link_exists_only_with_the_flag() {
     let ann = tool.annotations.as_ref().unwrap();
     assert_eq!(ann.read_only_hint, Some(false));
     assert_eq!(ann.destructive_hint, Some(false));
-    assert_eq!(tools.len(), 8);
+    assert_eq!(tools.len(), 9);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -419,7 +478,7 @@ async fn create_note_exists_only_with_the_flag() {
     let (_off, without, _) = start_clip("write-off", &["--allow-clip"]).await;
     let tools = without.list_all_tools().await.unwrap();
     assert!(tools.iter().all(|t| t.name != "create_note"));
-    assert_eq!(tools.len(), 8);
+    assert_eq!(tools.len(), 9);
     let err = call(&without, "create_note", json!({"title": "Nope"}))
         .await
         .unwrap_err();
@@ -429,7 +488,10 @@ async fn create_note_exists_only_with_the_flag() {
     let tools = with.list_all_tools().await.unwrap();
     let mut names: Vec<String> = tools.iter().map(|t| t.name.to_string()).collect();
     names.sort();
-    assert_eq!(names.len(), 10, "{names:?}");
+    assert_eq!(names.len(), 11, "{names:?}");
+    let listed = tools.iter().find(|t| t.name == "tasks").unwrap();
+    let hint = listed.annotations.as_ref().and_then(|a| a.read_only_hint);
+    assert_eq!(hint, Some(true));
     assert!(!names.contains(&"clip_link".to_string()), "{names:?}");
     let tool = tools.iter().find(|t| t.name == "create_note").unwrap();
     let ann = tool.annotations.as_ref().unwrap();
