@@ -527,7 +527,7 @@ describe("LinksComponent", () => {
 
   it("stores the width of the navigation column", async () => {
     const { el, settle } = await shown();
-    el.querySelector("app-panel-resizer")!.dispatchEvent(
+    el.querySelector("app-panel-resizer hx-splitter")!.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowRight" }),
     );
     await settle();

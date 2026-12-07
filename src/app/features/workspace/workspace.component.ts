@@ -1,7 +1,15 @@
 import { NgComponentOutlet } from "@angular/common";
-import { Component, ElementRef, computed, inject } from "@angular/core";
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+} from "@angular/core";
 import type { HxTabBarItem, HxTabBarMenuItem, HxTabBarReceive } from "@gravionlabs/helix-ui";
-import { HxButton, HxTabBar, HxTooltip } from "@gravionlabs/helix-ui";
+import { HxButton, HxSplitter, HxTabBar, HxTooltip } from "@gravionlabs/helix-ui";
 
 import { ShortcutService } from "../../core/commands/shortcut.service";
 import { basename, dirname } from "../../core/markdown/paths";
@@ -51,7 +59,7 @@ const viewTitles = (): Record<Exclude<TabView, UntitledView>, string> => ({
 /** The tab bars and panes: one pane, or two side by side with a draggable divider. */
 @Component({
   selector: "app-workspace",
-  imports: [NgComponentOutlet, HxButton, HxTabBar, HxTooltip],
+  imports: [NgComponentOutlet, HxButton, HxSplitter, HxTabBar, HxTooltip],
   templateUrl: "./workspace.component.html",
   styleUrl: "./workspace.component.css",
 })
@@ -87,8 +95,23 @@ export class WorkspaceComponent {
     })),
   ]);
   protected readonly paneType = PaneComponent;
-  protected readonly minPercent = MIN_RATIO * 100;
-  protected readonly maxPercent = MAX_RATIO * 100;
+  protected readonly minRatio = MIN_RATIO;
+  protected readonly maxRatio = MAX_RATIO;
+  protected readonly keyStep = KEY_STEP;
+  /** The width of both panes in px: the splitter works in px, the stored divider is a ratio. */
+  protected readonly width = signal(0);
+
+  constructor() {
+    const destroy = inject(DestroyRef);
+    afterNextRender(() => {
+      const measure = () => this.width.set(this.host.nativeElement.getBoundingClientRect().width);
+      measure();
+      if (typeof ResizeObserver === "undefined") return;
+      const observer = new ResizeObserver(measure);
+      observer.observe(this.host.nativeElement);
+      destroy.onDestroy(() => observer.disconnect());
+    });
+  }
 
   protected percent(): number {
     return Math.round(this.tabs.ratio() * 100);
@@ -180,23 +203,7 @@ export class WorkspaceComponent {
     }
   }
 
-  protected startDrag(event: PointerEvent): void {
-    const divider = event.currentTarget as HTMLElement;
-    divider.setPointerCapture(event.pointerId);
-    event.preventDefault();
-  }
-
-  protected drag(event: PointerEvent): void {
-    const divider = event.currentTarget as HTMLElement;
-    if (!divider.hasPointerCapture(event.pointerId)) return;
-    const rect = this.host.nativeElement.getBoundingClientRect();
-    if (rect.width > 0) this.tabs.setRatio((event.clientX - rect.left) / rect.width);
-  }
-
-  protected dividerKey(event: KeyboardEvent): void {
-    const step = event.key === "ArrowLeft" ? -KEY_STEP : event.key === "ArrowRight" ? KEY_STEP : 0;
-    if (step === 0) return;
-    event.preventDefault();
-    this.tabs.setRatio(this.tabs.ratio() + step);
+  protected resize(size: number): void {
+    if (this.width() > 0) this.tabs.setRatio(size / this.width());
   }
 }
