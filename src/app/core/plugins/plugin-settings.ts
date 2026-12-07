@@ -10,21 +10,28 @@ export interface PluginSettingTabLike {
 /** The members of a tab that are mapped; the rest is a stub. */
 type Report = (api: string) => void;
 
+/** The tooltip a plugin gave the row of `item`; the helix item has no field of its own for it. */
+export function tooltipOf(item: HxSettingItem): string | undefined {
+  return (item as { tooltip?: string }).tooltip;
+}
+
 /** What one `Setting` collected. */
 interface Row {
   name: string;
   desc: string;
+  tooltip: string;
   controls: Control[];
 }
 
 /** A control a plugin adds to a `Setting`, read by the settings page. */
 interface Control {
+  readonly tooltip: string;
   item(id: string, label: string, description: string): HxSettingItem;
 }
 
 /**
  * `target`, whose missing members report their path and answer with the object itself, so that a
- * chain like `setName().setTooltip().setDesc()` goes on.
+ * chain like `setName().setHeading().setDesc()` goes on.
  */
 function chained<T extends object>(target: T, path: string, report: Report): T {
   return new Proxy(target, {
@@ -92,7 +99,7 @@ export function createSettingsApi(report: Report) {
   }
 
   class Setting {
-    private readonly row: Row = { name: "", desc: "", controls: [] };
+    private readonly row: Row = { name: "", desc: "", tooltip: "", controls: [] };
 
     /** The elements of the row; a plugin reads them to add to them, which is dropped. */
     readonly settingEl = domSink();
@@ -131,6 +138,12 @@ export function createSettingsApi(report: Report) {
       return this;
     }
 
+    /** Shown on the name of the row. */
+    setTooltip(tooltip: string): this {
+      this.row.tooltip = tooltip;
+      return this;
+    }
+
     addText(callback: (component: TextComponent) => unknown): this {
       return this.add(new TextComponent(), callback);
     }
@@ -159,12 +172,19 @@ export function createSettingsApi(report: Report) {
   }
 
   abstract class ValueComponent<T> {
+    tooltip = "";
     protected value: T;
     protected handler: ((value: T) => unknown) | null = null;
     protected off = false;
 
     constructor(initial: T) {
       this.value = initial;
+    }
+
+    /** The tooltip of a control shows on the name of its row, as that of the row does. */
+    setTooltip(tooltip: string): this {
+      this.tooltip = tooltip;
+      return this;
     }
 
     getValue(): T {
@@ -322,10 +342,16 @@ export function createSettingsApi(report: Report) {
   }
 
   class ButtonComponent implements Control {
+    tooltip = "";
     private label = "";
     private click: (() => unknown) | null = null;
     private severity: "primary" | "danger" | undefined;
     private off = false;
+
+    setTooltip(tooltip: string): this {
+      this.tooltip = tooltip;
+      return this;
+    }
 
     setButtonText(label: string): this {
       this.label = label;
@@ -386,9 +412,12 @@ export function createSettingsApi(report: Report) {
     }
     const items: HxSettingItem[] = [];
     own?.forEach((row, r) =>
-      row.controls.forEach((control, c) =>
-        items.push(control.item(`row-${r}-${c}`, row.name, row.desc)),
-      ),
+      row.controls.forEach((control, c) => {
+        const item = control.item(`row-${r}-${c}`, row.name, row.desc);
+        const tooltip = row.tooltip || control.tooltip;
+        // Assigned to the item itself: its getters stay.
+        items.push(tooltip ? Object.assign(item, { tooltip }) : item);
+      }),
     );
     return items;
   }

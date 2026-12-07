@@ -62,6 +62,13 @@ export interface ObsidianBridge {
   readonly metadataCache: object;
   /** Where the daily notes are, as the core plugin `daily-notes` of Obsidian tells it. */
   readonly daily: DailyConfig;
+  /** What `app.fileManager` maps. */
+  readonly fileManager: object;
+  /**
+   * Shows `el` in a dialog over the app until the returned function runs; `close` is what Escape
+   * and the close button of the dialog call.
+   */
+  showModal(el: HTMLElement, close: () => void): () => void;
   /** The notes part of `app.workspace`. */
   readonly workspace: ObsidianWorkspaceNotes;
   /** The editor of the open note; null when none is active. */
@@ -330,6 +337,42 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
     }
   }
 
+  /** A dialog a plugin builds in `contentEl` and `titleEl`; its elements stay as it makes them. */
+  class Modal {
+    readonly containerEl = document.createElement("div");
+    readonly titleEl = document.createElement("div");
+    readonly contentEl = document.createElement("div");
+    /** Takes the dialog away; null while it is closed. */
+    #hide: (() => void) | null = null;
+
+    constructor(readonly app: object) {
+      this.containerEl.append(this.titleEl, this.contentEl);
+    }
+
+    open(): void {
+      if (this.#hide) return;
+      this.#hide = bridge.showModal(this.containerEl, () => this.close());
+      void this.onOpen();
+    }
+
+    close(): void {
+      const hide = this.#hide;
+      if (!hide) return;
+      // First, so that a close inside onClose does nothing.
+      this.#hide = null;
+      hide();
+      void this.onClose();
+    }
+
+    onOpen(): unknown {
+      return undefined;
+    }
+
+    onClose(): unknown {
+      return undefined;
+    }
+  }
+
   const activeView = (): MarkdownView | null => {
     const file = bridge.activeNote();
     return file === null ? null : new MarkdownView(file);
@@ -347,6 +390,9 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
     getLeftLeaf: (): PluginLeaf => bridge.createLeaf(),
     getRightLeaf: (): PluginLeaf => bridge.createLeaf(),
     getActiveFile: () => bridge.workspace.getActiveFile(),
+    get activeLeaf() {
+      return bridge.workspace.activeLeaf();
+    },
     openLinkText: (linktext: string, sourcePath: string, newLeaf?: unknown) =>
       bridge.workspace.openLinkText(linktext, sourcePath, newLeaf),
     getLeaf: (newLeaf?: unknown) => bridge.workspace.getLeaf(newLeaf),
@@ -373,6 +419,7 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
       workspace: withStubs(workspace, "app.workspace", report),
       vault: withStubs(bridge.vault, "app.vault", report),
       metadataCache: withStubs(bridge.metadataCache, "app.metadataCache", report),
+      fileManager: withStubs(bridge.fileManager, "app.fileManager", report),
       internalPlugins: withStubs(internalPlugins, "app.internalPlugins", report),
       // A stub would be true.
       isMobile: false,
@@ -407,6 +454,7 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
         parseYaml: { value: parseYamlText, enumerable: true },
         parseFrontMatterEntry: { value: parseFrontMatterEntry, enumerable: true },
         ItemView: { value: ItemView, enumerable: true },
+        Modal: { value: Modal, enumerable: true },
         Notice: { value: Notice, enumerable: true },
         PluginSettingTab: { value: settings.PluginSettingTab, enumerable: true },
         Setting: { value: settings.Setting, enumerable: true },
@@ -430,7 +478,6 @@ export function createObsidianApi(bridge: ObsidianBridge): ObsidianApi {
 /** Exports of `obsidian` that are stubs: classes plugins extend and functions they call at load. */
 const STUBBED_EXPORTS = [
   "Component",
-  "Modal",
   "SuggestModal",
   "FuzzySuggestModal",
   "addIcon",
@@ -580,6 +627,13 @@ function installDomHelpers(): void {
     },
     hasClass(this: HTMLElement, cls: string) {
       return this.classList.contains(cls);
+    },
+    onClickEvent(
+      this: HTMLElement,
+      listener: EventListener,
+      options?: boolean | AddEventListenerOptions,
+    ) {
+      this.addEventListener("click", listener, options);
     },
     setAttr(this: HTMLElement, name: string, value: string | number | boolean | null) {
       if (value === null) this.removeAttribute(name);

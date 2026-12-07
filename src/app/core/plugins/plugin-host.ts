@@ -24,8 +24,10 @@ import {
 import { PLUGIN_MANIFEST } from "./plugin-discovery";
 import { PluginFailures } from "./plugin-failures";
 import { PluginMarkdown } from "./plugin-markdown";
+import { PluginModals } from "./plugin-modals";
 import { PluginRegistrations } from "./plugin-registrations";
-import { type PluginSettingTabLike, domSink } from "./plugin-settings";
+import { type PluginSettingTabLike, domSink, tooltipOf } from "./plugin-settings";
+import { PluginTooltips } from "./plugin-tooltips";
 import { PluginVault } from "./plugin-vault";
 import { PluginWorkspace } from "./plugin-workspace";
 import { PluginViewRegistry } from "./plugin-views";
@@ -59,6 +61,8 @@ export class PluginHost {
   private readonly settings = inject(HxSettingsRegistry);
   private readonly messages = inject(HxMessageService);
   private readonly views = inject(PluginViewRegistry);
+  private readonly modals = inject(PluginModals);
+  private readonly tooltips = inject(PluginTooltips);
   private readonly notes = inject(PluginWorkspace);
   private readonly shell = inject(ShellService);
   private readonly injector = inject(Injector);
@@ -113,6 +117,13 @@ export class PluginHost {
         registrations.add(this.markdown.addCodeBlockProcessor(parsed.name, language, run, order)),
       onDisable: (undo) => registrations.add(undo),
       editor: () => (this.facade.active() ? this.facade : null),
+      showModal: (el, close) => {
+        if (registrations.closed) return () => {};
+        const hide = this.modals.show(el, close);
+        // Disabling the plugin closes its dialogs.
+        registrations.add(close);
+        return hide;
+      },
       activeNote: () => {
         const path = this.doc.path();
         return path !== null && isMarkdownPath(path) ? (this.vault.fileAt(path) ?? { path }) : null;
@@ -307,6 +318,10 @@ export class PluginHost {
           value: () => commandErrorMessage(err),
         }));
         built.set(t, items);
+        for (const item of items) {
+          const tooltip = tooltipOf(item);
+          if (tooltip) this.tooltips.set(id, item.label, tooltip);
+        }
       }
       return items;
     };
@@ -321,6 +336,7 @@ export class PluginHost {
     });
     return () => {
       unregister();
+      this.tooltips.remove(id);
       for (const t of tabs) t.hide?.();
     };
   }

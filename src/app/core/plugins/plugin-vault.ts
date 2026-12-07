@@ -2,6 +2,8 @@ import { Injectable, Injector, effect, inject, signal, untracked } from "@angula
 
 import { type VaultChange, backend } from "../file/backend";
 import { NoteEditService } from "../file/note-edit.service";
+import { splitFrontmatter } from "../markdown/frontmatter";
+import { editFrontmatter } from "../markdown/frontmatter-edit";
 import { IndexService } from "../index/index.service";
 import { dirname, isMarkdownPath, joinPath, toSlashes } from "../markdown/paths";
 import { resolveWikilink } from "../markdown/wikilink-resolver";
@@ -31,6 +33,14 @@ export interface ObsidianVault {
   rename(file: TAbstractFile, newPath: string): Promise<void>;
   on(name: string, callback: Handler, ctx?: unknown): PluginEventRef;
   offref(ref: PluginEventRef): void;
+}
+
+/** `app.fileManager` of a plugin. */
+export interface ObsidianFileManager {
+  processFrontMatter(
+    file: TFile,
+    fn: (frontmatter: Record<string, unknown>) => void,
+  ): Promise<void>;
 }
 
 /** `app.metadataCache` of a plugin. */
@@ -129,10 +139,11 @@ export class PluginVault {
     };
   }
 
-  /** `app.vault` and `app.metadataCache` of one plugin; `onDisable` gets what detaches its handlers. */
+  /** `app.vault`, `app.metadataCache` and `app.fileManager` of one plugin; `onDisable` gets what detaches its handlers. */
   api(onDisable: (undo: () => void) => void): {
     vault: ObsidianVault;
     metadataCache: ObsidianMetadataCache;
+    fileManager: ObsidianFileManager;
   } {
     const eventsOf = (events: PluginEvents) => ({
       on: (name: string, callback: Handler, ctx?: unknown) => {
@@ -143,6 +154,9 @@ export class PluginVault {
       offref: (ref: PluginEventRef) => events.offref(ref),
     });
     return {
+      fileManager: {
+        processFrontMatter: (file, fn) => this.processFrontMatter(file, fn),
+      },
       vault: {
         ...eventsOf(this.vaultEvents),
         getMarkdownFiles: () => this.markdownFiles(),
@@ -215,6 +229,20 @@ export class PluginVault {
     // an open note that is in no vault.
     await backend.readVaultFile(path);
     await this.notes.editText(path, () => text);
+  }
+
+  /**
+   * Like `modify`, but `fn` changes the front matter of the text as it is now (that of the editor,
+   * with its unsaved changes), so nothing else of the note is touched.
+   */
+  private async processFrontMatter(
+    file: TFile,
+    fn: (frontmatter: Record<string, unknown>) => void,
+  ): Promise<void> {
+    const path = this.absolute(file?.path);
+    if (!isMarkdownPath(path)) throw new Error(`Not a note: ${file.path}`);
+    await backend.readVaultFile(path);
+    await this.notes.editText(path, (text) => changeFrontMatter(text, fn));
   }
 
   private async create(path: string, data: string): Promise<TFile> {
@@ -526,6 +554,35 @@ export class PluginVault {
       folder = parent;
     }
   }
+}
+
+/**
+ * `text` with the keys `fn` added, changed or removed in its front matter, edited one by one: the
+ * other keys, their order and the body stay as they are. Throws, with nothing to write, when `fn`
+ * does, when the front matter is no valid mapping or when a key cannot be edited safely.
+ */
+function changeFrontMatter(
+  text: string,
+  fn: (frontmatter: Record<string, unknown>) => void,
+): string {
+  const { data: before, error } = splitFrontmatter(text);
+  if (error !== null) throw new Error(error);
+  // Parsed again: `fn` may change nested values in place.
+  const after = splitFrontmatter(text).data;
+  fn(after);
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  let next = text;
+  for (const key of Object.keys(before))
+    if (after[key] === undefined) next = editFrontmatter(next, { kind: "remove", key });
+  for (const [key, value] of Object.entries(after))
+    if (value !== undefined && !(Object.hasOwn(before, key) && same(before[key], value)))
+      next = editFrontmatter(next, { kind: "set", key, value });
+  // A removal can damage what is left (the last key of a block, an alias): such a text is not kept.
+  const written = splitFrontmatter(next);
+  const keys = new Set([...Object.keys(after), ...Object.keys(written.data)]);
+  if (written.error !== null || [...keys].some((k) => !same(written.data[k], after[k])))
+    throw new Error("The front matter cannot be changed without damaging it");
+  return next;
 }
 
 function textOf(data: unknown): string {

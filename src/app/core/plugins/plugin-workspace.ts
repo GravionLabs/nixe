@@ -23,6 +23,8 @@ export interface NoteLeaf {
 /** The notes part of `app.workspace` of a plugin. */
 export interface ObsidianWorkspaceNotes {
   getActiveFile(): TFile | null;
+  /** The leaf of the open note; null when the active tab shows none. */
+  activeLeaf(): NoteLeaf | null;
   openLinkText(linktext: string, sourcePath: string, newLeaf?: unknown): Promise<void>;
   /** A leaf of the active tab; of a new tab with `true`, `"tab"`, `"split"` or `"window"`. */
   getLeaf(newLeaf?: unknown): NoteLeaf;
@@ -54,6 +56,7 @@ export class PluginWorkspace {
   api(onDisable: (undo: () => void) => void): ObsidianWorkspaceNotes {
     return {
       getActiveFile: () => this.activeFile(),
+      activeLeaf: () => this.activeLeaf(),
       openLinkText: (linktext, sourcePath, newLeaf) =>
         this.openLinkText(linktext, sourcePath, newLeaf),
       getLeaf: (newLeaf) => (isNew(newLeaf) ? this.newLeaf() : this.leafOf(this.tabs.activeTab())),
@@ -123,6 +126,13 @@ export class PluginWorkspace {
 
   private activeFile(): TFile | null {
     return this.fileOf(this.tabs.activeTab());
+  }
+
+  /** Also of a note outside the vault, as `MarkdownView` is. */
+  private activeLeaf(): NoteLeaf | null {
+    const tab = this.tabs.activeTab();
+    const path = tab.doc.path();
+    return path !== null && tab.view() === null && isMarkdownPath(path) ? this.leafOf(tab) : null;
   }
 
   private async show(file: TFile, tab: Tab | null, anchor: string | null = null): Promise<void> {

@@ -69,11 +69,14 @@ The plugin list shows it; the plugin can still be switched.
 | `MarkdownPostProcessorContext` | `sourcePath`, relative to the vault, absolute only for a note outside it (for a code block of an embedded note the path of that note); `addChild(child)` loads a `MarkdownRenderChild` (or any object with `load` and `unload`) that unloads when the note renders again or the plugin is disabled; `getSectionInfo(el)` gives `{ text, lineStart, lineEnd }` of the top-level block that holds `el`, or `null` (also for an element inside an embedded note) |
 | `parseFrontMatterEntry(frontmatter, key)` | the value of `key` (a `RegExp` takes the first matching key), `null` when the front matter or the key is missing (Number Headings reads its settings with it) |
 | `String.prototype.contains(s)` | added while the plugin system is active, the same as `includes`; never over an existing member (Number Headings calls it) |
-| `parseYaml(text)`, element helpers (`createEl`, `createDiv`, `createSpan`, `empty`, `setText`, `addClass`, `removeClass`, `toggleClass`, `hasClass`, `setAttr`) | `parseYaml` is the `yaml` parser; the helpers are added once to `HTMLElement.prototype`, never over an existing member (Obsidian Charts needs both) |
+| `parseYaml(text)`, element helpers (`createEl`, `createDiv`, `createSpan`, `empty`, `setText`, `addClass`, `removeClass`, `toggleClass`, `hasClass`, `setAttr`, `onClickEvent`) | `parseYaml` is the `yaml` parser; the helpers are added once to `HTMLElement.prototype`, never over an existing member (Obsidian Charts needs both) |
+| `Modal` with `app`, `containerEl`, `titleEl`, `contentEl`, `open`, `close`, `onOpen`, `onClose` | `containerEl` shows in a dialog over the app (`plugin-modals.ts`, `app-plugin-modal`), named by the text of `titleEl`. Escape, the close button, `close` and disabling the plugin close it. The plugin's elements stay as it makes them, without Obsidian's styles |
+| `app.fileManager.processFrontMatter(file, fn)` | see [Vault and metadata](#vault-and-metadata) |
+| `app.workspace.activeLeaf` | the leaf of the note of the active tab, `null` when the tab shows no note |
 | `MarkdownView`, `app.workspace.getActiveViewOfType(MarkdownView)` | a view while a Markdown note is open, else `null`. Its `file` is the `TFile` of the note; of a note outside the vault it has only the absolute `path` |
 | `Plugin.loadData`, `saveData` | `.nixe/plugins/<id>/data.json` of the vault. `loadData` answers `null` without the file (and rejects when it is no JSON); `saveData` writes the JSON text, the saves of one plugin in order. The core refuses ids with a path, a link on the way and a file over 1 MiB (`plugins.rs`) |
 | `Plugin.addSettingTab` with a `PluginSettingTab`, `Setting` | a page with the name of the plugin in the settings group **Plugins**, until the plugin is disabled; every tab is a section of it |
-| `Setting.setName`, `setDesc`, `addText`, `addToggle`, `addDropdown`, `addSlider`, `addButton` | a row of the page: a text field, a switch, a select, a number field (`setLimits`) and a button (`setCta`, `setWarning`); `onChange` and `onClick` run as in Obsidian. The tab builds no DOM: `containerEl` only collects the settings, and its other members are stubs |
+| `Setting.setName`, `setDesc`, `addText`, `addToggle`, `addDropdown`, `addSlider`, `addButton` | a row of the page: a text field, a switch, a select, a number field (`setLimits`) and a button (`setCta`, `setWarning`); `onChange` and `onClick` run as in Obsidian. `setTooltip` of a `Setting` or one of its controls is the tooltip of the name of the row. The tab builds no DOM: `containerEl` only collects the settings, and its other members are stubs |
 | `Plugin.registerView` with an `ItemView` (`app`, `leaf`, `containerEl`, `contentEl`, `getViewType`, `getDisplayText`, `onOpen`, `onClose`) | a view of the sidebar, see [Views](#views). A type that is already registered is an error |
 | `app.workspace.getRightLeaf`, `getLeftLeaf`, `getLeavesOfType`, `detachLeavesOfType`, `revealLeaf`; `WorkspaceLeaf.view`, `setViewState`, `detach` | a leaf holds one view of the sidebar, whichever side the plugin asks for |
 | `app.workspace.getActiveFile`, `openLinkText(linktext, sourcePath, newLeaf?)`, `getLeaf(newLeaf?)` with `openFile`, `getLeavesOfType("markdown")`, `on`, `offref` | the notes of the tabs (`plugin-workspace.ts`). `getActiveFile` is the `TFile` of the note of the active tab; null for a view, a note outside the vault or no note. `openLinkText` resolves the link as the editor does: `[[Root name:Note]]` and links of a further root through the workspace, else the unique name of the vault (an ambiguous name opens nothing); a note opens in a tab and scrolls to a `#heading`, a PDF or an EPUB book in the reader (a `#highlight=<id>` passes on), a `[[#Heading]]` link scrolls the note `sourcePath` names, any other file and a link that leads nowhere open nothing. `getLeaf()` and `getUnpinnedLeaf()` are the active tab, `getLeaf(true)` and `splitActiveLeaf()` (or `"tab"`, `"split"`, `"window"`) a new tab; `leaf.view.file` is the note it shows. The events `file-open` (the `TFile`, or null) and `active-leaf-change` (the leaf) fire when the active note or tab changes, not at start (`file-open` waits for a note that was just created to reach the vault); the tabs are watched only while a plugin listens. Not mapped: splits, pinned leaves, layout persistence. `ItemView` has `registerEvent`, `registerDomEvent`, `registerInterval` and `register`. |
@@ -98,8 +101,9 @@ Any other member of the module or of `app` is a stub: it can be extended, called
 added to `PluginHost.unmapped(id)`. `MarkdownView.editor` is the `Editor` while an editor shows the note, else `undefined`.
 
 The settings tab is built by `plugin-settings.ts`: the tab runs `display()` once, when its page is first shown, and
-the items live on until the plugin is disabled. `Setting` controls beyond the list above, `Modal` and
-`FuzzySuggestModal` are not mapped.
+the items live on until the plugin is disabled. Helix has no tooltip for the name of a row: the settings tab puts it
+on the label of the page of the plugin (`plugin-tooltips.ts`), not in search results. `Setting` controls beyond the
+list above, `SuggestModal` and `FuzzySuggestModal` are not mapped.
 
 ## Views
 
@@ -133,6 +137,10 @@ index reports (`IndexService.onChanges`) and starts over when another vault open
 - `modify` of a note with an open editor changes the editor and saves it; any other note is written only while it
   holds what was read just before. `modify` and `create` take notes (`.md`, `.markdown`, `.mdown`, `.mkd`, `.txt`)
   and `.base` files.
+- `processFrontMatter(file, fn)` hands `fn` the front matter of the note as an object and writes back the keys it
+  added, changed or removed, one by one: the other keys, their order, comments and the body stay. A note without
+  front matter gets one. It works on the text of an open editor, with its unsaved changes. When `fn` throws, the
+  front matter is no valid mapping or a key cannot be changed safely, nothing is written and the promise rejects.
 - `delete` moves to `.trash/`. `rename` also rewrites the links to the file, unlike in Obsidian; when notes change
   by that, the user is asked, and `rename` rejects when they decline.
 - **Vault events** `create`, `modify`, `delete` and `rename` (with the old path) also come for changes made elsewhere.
@@ -147,27 +155,20 @@ index reports (`IndexService.onChanges`) and starts over when another vault open
 
 ## Number Headings
 
-1.16.0 loads unchanged and its four commands show in the palette while a note is open. The two numbering
-commands (**Number all headings in document**, **Remove numbering from all headings in document**) change the
-headings of the open note, with the settings of its front matter (`number headings: …` and the older
-`number-headings-*` keys). Not mapped yet (the first group found at run time, all of it checked by reading
-`main.js`; the rest is #1187):
-
-- To load and show the commands: `Modal`
-- To save its settings in a note: `app.fileManager.processFrontMatter`
-- For its settings and dialog: `Setting.setTooltip` (reported, ignored); the DOM helpers `createEl`,
-  `setText`, `onClickEvent` on `containerEl`; `app.workspace.activeLeaf`; `Modal` (`open`, `close`, `contentEl`,
-  `titleEl`)
+1.16.0 loads unchanged and works: its four commands show in the palette while a note is open. The two numbering
+commands change the headings of the open note, with the settings of its front matter (`number headings: …` and
+the older `number-headings-*` keys); **(and show options)** then shows its dialog, whose **Yes** buttons write the
+setting into the front matter, as **Save settings to front matter** does. Its settings tab shows its controls and
+tooltips; the explanatory text it builds above them is dropped, like all DOM of a settings tab.
 
 ## Calendar
 
 1.5.10 loads unchanged (`fixtures/plugins/calendar/`, `plugin-workspace.spec.ts`). Its view opens in the sidebar and a
-click on a day opens the daily note of that day, with Ctrl in a new tab. Not mapped:
+click on a day opens the daily note of that day, with Ctrl in a new tab. Its confirm dialog before it creates a
+missing note works (`Modal`). Not mapped:
 
-- `Modal`: Calendar asks in one before it creates a missing note, so a click on a day without a note does nothing
-  until **Confirm before creating new note** is off in its settings
 - `app.vault.createFolder`: a missing note is only created in a folder that exists
-- `FileView`, `app.workspace.activeLeaf`: the day of the open note is not highlighted; `Menu`: no context menu
+- `FileView`: the day of the open note is not highlighted; `Menu`: no context menu
 
 ## Compatibility matrix
 
@@ -179,7 +180,7 @@ test the API, not the plugin.
 
 | Plugin | Version | Fixture | Status | What works today (spec) |
 |---|---|---|---|---|
-| Number Headings | 1.16.0 | `fixtures/plugins/number-headings-obsidian/` (released build) | partial | loads and registers its four commands, shown in the palette while a note is open; the two numbering commands number and unnumber the headings of the open note (`plugin-host.spec.ts`, `plugin-markdown.spec.ts`). Missing: the dialog and saving settings to the front matter, which need `Modal`, `processFrontMatter`, `Setting.setTooltip` and the DOM helpers (#1187) |
+| Number Headings | 1.16.0 | `fixtures/plugins/number-headings-obsidian/` (released build) | works | loads and registers its four commands; numbers and unnumbers the headings of the open note, shows its dialog and saves its settings to the front matter (`plugin-host.spec.ts`, `plugin-markdown.spec.ts`). See [Number Headings](#number-headings) |
 | Calendar | 1.5.10 | `fixtures/plugins/calendar/` (released build) | works | loads and registers its commands (`compat.spec.ts`); the view and the daily notes (`plugin-workspace.spec.ts`). Not mapped: see [Calendar](#calendar) |
 | Obsidian Charts | stand-in | `fixtures/plugins/obsidian-charts/` | stand-in | a `chart` code block in the preview and its insert command (`compat.spec.ts`) |
 | Highlightr | stand-in | `fixtures/plugins/highlightr/` | stand-in | a preview post-processor and an editor command (`compat.spec.ts`) |

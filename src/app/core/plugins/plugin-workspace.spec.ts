@@ -22,6 +22,7 @@ import { VaultOpsService } from "../workspace/vault-ops.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
 import { PluginHost } from "./plugin-host";
+import { PluginModals } from "./plugin-modals";
 import { PluginViewRegistry } from "./plugin-views";
 import type { NoteLeaf } from "./plugin-workspace";
 import type { TFile } from "./vault-files";
@@ -166,6 +167,15 @@ describe("plugin workspace", () => {
     );
     active().view.set("settings");
     expect(workspace().getActiveFile()).toBeNull();
+  });
+
+  it("answers activeLeaf with the leaf of the open note, and null without one", () => {
+    const activeLeaf = () => (workspace() as unknown as { activeLeaf: unknown }).activeLeaf;
+    expect(activeLeaf()).toBeNull();
+    show("a/Note.md");
+    expect(activeLeaf()).toBe(workspace().getLeaf());
+    active().view.set("settings");
+    expect(activeLeaf()).toBeNull();
   });
 
   it("fires file-open when the active note changes, and active-leaf-change for a tab", () => {
@@ -345,6 +355,26 @@ describe("plugin workspace", () => {
       await vi.waitFor(() =>
         expect(openPreview).toHaveBeenCalledWith("/v/Daily/2026-01-02.md", { anchor: null }),
       );
+    });
+
+    it("asks in its dialog before it creates a missing note, then creates and opens it", async () => {
+      daily.folder = "Daily";
+      (await dayOf(3)).click();
+      const modals = TestBed.inject(PluginModals);
+      const dialog = await vi.waitFor(() => {
+        const open = modals.open()[0];
+        if (!open) throw new Error("no dialog");
+        return open.containerEl;
+      });
+      expect(dialog.textContent).toContain("New Daily Note");
+      Array.from(dialog.querySelectorAll("button"))
+        .find((button) => button.textContent === "Create")!
+        .click();
+      await vi.waitFor(() =>
+        expect(openPreview).toHaveBeenCalledWith("/v/Daily/2026-01-03.md", { anchor: null }),
+      );
+      expect(invoke).toHaveBeenCalledWith("create_file", { path: "/v/Daily/2026-01-03.md" });
+      expect(modals.open()).toEqual([]);
     });
 
     it("opens it in a new tab with Ctrl", async () => {
