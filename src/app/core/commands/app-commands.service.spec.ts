@@ -37,6 +37,7 @@ import { noteCommands } from "./note.commands";
 import { PaletteService } from "./palette.service";
 import { viewCommands } from "./view.commands";
 import { windowCommands } from "./window.commands";
+import { TOOLBAR_COMMANDS, TOOLBAR_MENU } from "../../features/toolbar/toolbar-commands";
 
 const STUBBED = [
   LinkActionsService,
@@ -186,6 +187,20 @@ describe("the commands of the app by topic", () => {
     const byId = new Map(all.map((c) => [c.id, c]));
     expect(byId.get("toggle-properties")?.shortcut).toBeUndefined();
     expect(byId.get("filter-file-tree")?.shortcut).not.toMatch(/Alt\+[PE]$/);
+  });
+
+  it("gives every command of the toolbar and its menu an icon", () => {
+    const own = [fileCommands, noteCommands, windowCommands].flatMap((set) =>
+      TestBed.runInInjectionContext(set),
+    );
+    const byId = new Map(own.map((c) => [c.id, c]));
+    // The other two are registered by the shell and the terminal service.
+    const elsewhere = ["note-history", "toggle-terminal"];
+    const ids = [...TOOLBAR_COMMANDS, ...TOOLBAR_MENU.flat()].filter(
+      (id) => !elsewhere.includes(id),
+    );
+    expect(ids.filter((id) => !byId.get(id)?.icon)).toEqual([]);
+    expect(byId.get("bookmark-note")?.active).toBeDefined();
   });
 
   it("registers the window commands", () => {

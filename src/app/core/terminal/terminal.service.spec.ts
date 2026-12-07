@@ -86,6 +86,8 @@ describe("TerminalService", () => {
     commands.execute("toggle-terminal");
     expect(terminalVisible()).toBe(true);
     expect(service.open()).toBe(true);
+    expect(commands.get("toggle-terminal")?.active?.()).toBe(true);
+    expect(commands.get("toggle-terminal")?.icon).toBeTruthy();
     commands.execute("toggle-terminal");
     expect(terminalVisible()).toBe(false);
     expect(service.open()).toBe(false);
