@@ -13,7 +13,6 @@
       "@tauri-apps/plugin-dialog": ["./src/demo/tauri/dialog.ts"],
       "@tauri-apps/plugin-opener": ["./src/demo/tauri/opener.ts"],
       "@tauri-apps/plugin-process": ["./src/demo/tauri/process.ts"],
-      "@tauri-apps/plugin-updater": ["./src/demo/tauri/updater.ts"],
       "@tauri-apps/plugin-clipboard-manager": ["./src/demo/tauri/clipboard-manager.ts"]
     }
   }

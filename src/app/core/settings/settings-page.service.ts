@@ -16,7 +16,7 @@ import { PluginState } from "../plugins/plugin-state";
 import { scriptsSupported } from "../scripts/scripts-platform";
 import { TerminalService } from "../terminal/terminal.service";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { HxUpdateService } from "@gravionlabs/helix-app/tauri";
+import { HxUpdateService } from "@gravionlabs/helix-app";
 import { LocationsService } from "./locations.service";
 import type { SettingRowTemplates } from "./builtin-sections";
 import { RETIRED_PAGES, builtinSettings } from "./builtin-sections";

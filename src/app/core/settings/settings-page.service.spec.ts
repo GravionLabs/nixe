@@ -15,7 +15,7 @@ import { AppearanceService } from "../appearance/appearance.service";
 import { CommandRegistry } from "../commands/command-registry";
 import { LogActionsService } from "../log/log-actions.service";
 import { backend } from "../file/backend";
-import { provideHxAppInfo } from "@gravionlabs/helix-app/tauri";
+import { provideHxAppInfo } from "@gravionlabs/helix-app";
 import type { HxSettingItem } from "@gravionlabs/helix-app";
 import { HxSettingsRegistry, hxFilterSettings, provideHxSettings } from "@gravionlabs/helix-app";
 import { provideHxTheme } from "@gravionlabs/helix-ui";

@@ -6,8 +6,8 @@ import {
   provideBrowserGlobalErrorListeners,
 } from "@angular/core";
 
-import { provideHxSettings } from "@gravionlabs/helix-app";
-import { HX_UPDATE_BEFORE_INSTALL } from "@gravionlabs/helix-app/tauri";
+import { HX_UPDATE_BEFORE_INSTALL, provideHxSettings } from "@gravionlabs/helix-app";
+import { provideTauriUpdater } from "@gravionlabs/helix-tauri";
 import { provideHxTheme } from "@gravionlabs/helix-ui";
 
 import { AppearanceService } from "./core/appearance/appearance.service";
@@ -29,6 +29,8 @@ export const appConfig: ApplicationConfig = {
     provideHxTheme({ storageKey: null }),
     // The helix Appearance page (mode, density, UI font) keeps its values in the settings file too (#728).
     provideHxSettings(HX_SETTINGS_OPTIONS),
+    // The update service calls the Rust plugin; without this it never finds an update and shows no error.
+    provideTauriUpdater(),
     // The open note is saved before an update is installed; the app version is provided in `main.ts`.
     { provide: HX_UPDATE_BEFORE_INSTALL, useFactory: saveBeforeInstall },
     // The demo build and `ng serve` (never the release build) offer the e2e tests and the

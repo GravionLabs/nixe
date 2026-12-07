@@ -2,8 +2,8 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { By } from "@angular/platform-browser";
-import { HX_UPDATE_BACKEND, provideHxAppInfo } from "@gravionlabs/helix-app/tauri";
-import type { HxUpdateBackend } from "@gravionlabs/helix-app/tauri";
+import { HX_UPDATE_BACKEND, provideHxAppInfo } from "@gravionlabs/helix-app";
+import type { HxUpdateBackend } from "@gravionlabs/helix-app";
 import { HxTooltip } from "@gravionlabs/helix-ui";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
