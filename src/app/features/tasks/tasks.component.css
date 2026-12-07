@@ -45,10 +45,6 @@ header {
   font-weight: 600;
 }
 
-.current .name {
-  color: var(--h-primary-color);
-}
-
 .folder,
 .heading {
   font-size: var(--h-font-size-xs);

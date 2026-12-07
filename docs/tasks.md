@@ -14,7 +14,6 @@ listed.
 
 - Grouped by note (title and folder), in the order of path and line.
 - A heading shows once above the tasks that follow it; tasks before the first heading have none.
-- The title of the note in the editor is highlighted.
 - A click on a task, or Enter on it, opens the note in the preview tab at the line of the task; a
   double click pins the tab.
 - The header shows the number of open tasks.
@@ -23,7 +22,8 @@ listed.
 ## States
 
 While the index is built the view says so. Without an open task it says how to write one. When the
-index failed or the tasks cannot be read it shows an error with *Retry*.
+index failed or the tasks cannot be read it shows an error with *Retry*: it starts a failed index
+again, otherwise it reads the tasks again, and it is disabled while that runs.
 
 ## How it is read
 

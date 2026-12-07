@@ -83,6 +83,28 @@ describe("TasksService", () => {
     expect(service.state()).toBe("ready");
   });
 
+  it("starts the index again on a retry after it failed", async () => {
+    const service = TestBed.inject(TasksService);
+    indexStatus.set(status("error"));
+    invoke.mockRejectedValueOnce(new Error("boom"));
+    await service.retry();
+    expect(invoke).toHaveBeenCalledWith("index_start", { root: "/v" });
+    expect(service.state()).toBe("error");
+    expect(service.busy()).toBe(false);
+  });
+
+  it("reads again on a retry after a failed reading and is busy meanwhile", async () => {
+    const service = TestBed.inject(TasksService);
+    invoke.mockRejectedValueOnce(new Error("boom"));
+    await service.refresh();
+    const retry = service.retry();
+    expect(service.busy()).toBe(true);
+    await retry;
+    expect(invoke).toHaveBeenLastCalledWith("tasks", { filter: {} });
+    expect(service.busy()).toBe(false);
+    expect(service.state()).toBe("ready");
+  });
+
   it("keeps the newest answer", async () => {
     const service = TestBed.inject(TasksService);
     let first!: (rows: TaskRow[]) => void;

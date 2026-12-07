@@ -2,7 +2,6 @@ import { Component, computed, effect, inject, output, untracked } from "@angular
 import { HxButton, HxList, HxListRow, HxMessage, HxSkeleton } from "@gravionlabs/helix-ui";
 
 import type { TaskRow } from "../../core/file/backend";
-import { DocumentService } from "../../core/file/document.service";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 import { pluralForm } from "../../core/i18n/ui-locale";
 import { joinPath } from "../../core/markdown/paths";
@@ -58,7 +57,6 @@ export class TasksComponent {
   protected readonly tasks = inject(TasksService);
   private readonly tabs = inject(TabsService);
   private readonly workspace = inject(WorkspaceService);
-  private readonly doc = inject(DocumentService);
 
   readonly failed = output<string>();
 
@@ -78,12 +76,6 @@ export class TasksComponent {
     return pluralForm(count) === "one"
       ? $localize`:@@tasks.count.one:${count}:count: open task`
       : $localize`:@@tasks.count.other:${count}:count: open tasks`;
-  }
-
-  /** The note of the group is the one in the editor. */
-  protected isCurrent(note: TaskNote): boolean {
-    const root = this.workspace.vaultRoot();
-    return !!root && this.doc.path() === joinPath(root, note.path);
   }
 
   protected async open(task: TaskRow, pin = false): Promise<void> {

@@ -19,6 +19,8 @@ export class TasksService {
   private readonly readFrom = signal<string | null>(null);
   private readonly failed = signal(false);
   private request = 0;
+  /** A read, or the new start of the index, is running. */
+  readonly busy = signal(false);
 
   readonly state = computed<TasksState>(() => {
     const status = this.index.status().state;
@@ -40,19 +42,37 @@ export class TasksService {
       this.rows.set([]);
       this.readFrom.set(null);
       this.failed.set(false);
+      this.busy.set(false);
       return;
     }
+    this.busy.set(true);
     try {
       const rows = await backend.tasks();
       if (request !== this.request) return;
       this.rows.set(rows);
       this.readFrom.set(root);
       this.failed.set(false);
+      this.busy.set(false);
     } catch {
       if (request !== this.request) return;
       this.rows.set([]);
       this.readFrom.set(null);
       this.failed.set(true);
+      this.busy.set(false);
+    }
+  }
+
+  /** After an error: starts a failed index again, otherwise reads the tasks again. */
+  async retry(): Promise<void> {
+    const root = this.workspace.vaultRoot();
+    if (!root || this.index.status().state !== "error") return this.refresh();
+    this.busy.set(true);
+    try {
+      await backend.indexStart(root);
+    } catch {
+      // The index stays failed, so the view keeps showing the error.
+    } finally {
+      this.busy.set(false);
     }
   }
 }

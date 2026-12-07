@@ -27,7 +27,8 @@
         variant="outlined"
         severity="secondary"
         size="small"
-        (click)="tasks.refresh()"
+        [loading]="tasks.busy()"
+        (click)="tasks.retry()"
       >
         <ng-container i18n="Button that reads the tasks again@@tasks.retry">Retry</ng-container>
       </button>
@@ -45,7 +46,7 @@
       >
         @for (note of notes(); track note.path) {
           <div class="note" role="group" [attr.aria-label]="note.path">
-            <div class="note-head" [class.current]="isCurrent(note)">
+            <div class="note-head">
               <span class="name">{{ note.title }}</span>
               @if (note.folder) {
                 <span class="folder">{{ note.folder }}</span>
@@ -63,8 +64,8 @@
                   (click)="open(task)"
                   (dblclick)="open(task, true)"
                 >
-                  <span class="mark" aria-hidden="true">☐</span>
-                  <span class="text">{{ task.text || task.source }}</span>
+                  <span class="mark hx-list-row-icon" aria-hidden="true">☐</span>
+                  <span class="text hx-list-row-label">{{ task.text || task.source }}</span>
                 </button>
               }
             }

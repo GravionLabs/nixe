@@ -9,7 +9,6 @@ const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 import type { IndexStatus, TaskRow } from "../../core/file/backend";
-import { DocumentService } from "../../core/file/document.service";
 import { IndexService } from "../../core/index/index.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
@@ -61,7 +60,6 @@ beforeEach(() => {
       { provide: WorkspaceService, useValue: { vaultRoot: signal("/v") } },
       { provide: IndexService, useValue: { status: indexStatus, revision } },
       { provide: TabsService, useValue: { openPreview, openPinned } },
-      { provide: DocumentService, useValue: { path: signal(null) } },
     ],
   });
 });
@@ -161,6 +159,23 @@ describe("TasksComponent", () => {
     el.querySelector<HTMLButtonElement>("button.retry")!.click();
     await settle();
     expect(el.textContent).toContain("No open tasks");
+  });
+
+  it("starts a failed index again and blocks Retry meanwhile", async () => {
+    indexStatus.set(status("error"));
+    const { el, settle } = await create();
+    let started!: () => void;
+    invoke.mockReturnValueOnce(new Promise<void>((resolve) => (started = resolve)));
+    const retry = () => el.querySelector<HTMLButtonElement>("button.retry")!;
+    retry().click();
+    await settle();
+    expect(invoke).toHaveBeenCalledWith("index_start", { root: "/v" });
+    expect(retry().getAttribute("aria-busy")).toBe("true");
+    retry().click();
+    expect(invoke.mock.calls.filter(([command]) => command === "index_start")).toHaveLength(1);
+    started();
+    await settle();
+    expect(retry().getAttribute("aria-busy")).toBeNull();
   });
 
   it("shows at most 500 tasks and says how many there are", async () => {
