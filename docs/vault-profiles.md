@@ -33,7 +33,8 @@ format: `profile.json` and `assets/<language>/…`.
 "New vault" and `nixe vault` offer it after the built-in ones. The id is the folder name; `para`,
 `school` and `teacher` are reserved, so a copy needs a new id. A faulty profile is not offered;
 `nixe vault profiles` says why ([rules](backend/vault-profiles.md#own-profiles-1241)). Try one
-without writing anything: `nixe vault setup <id> --dry-run`.
+without writing anything: `nixe vault setup <id> --dry-run`. The skill
+[`vault-profile`](skills/vault.md) writes one from a description.
 
 ## Tests
 
