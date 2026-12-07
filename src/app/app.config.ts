@@ -6,8 +6,8 @@ import {
   provideBrowserGlobalErrorListeners,
 } from "@angular/core";
 
-import { provideHxSettings } from "@gravionlabs/helix-desktop";
-import { HX_UPDATE_BEFORE_INSTALL } from "@gravionlabs/helix-desktop/tauri";
+import { provideHxSettings } from "@gravionlabs/helix-app";
+import { HX_UPDATE_BEFORE_INSTALL } from "@gravionlabs/helix-app/tauri";
 import { provideHxTheme } from "@gravionlabs/helix-ui";
 
 import { AppearanceService } from "./core/appearance/appearance.service";

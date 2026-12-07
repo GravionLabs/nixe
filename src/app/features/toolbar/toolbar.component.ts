@@ -1,6 +1,6 @@
 import type { ElementRef } from "@angular/core";
 import { Component, computed, effect, inject, output, signal, viewChild } from "@angular/core";
-import { HxAppToolbar } from "@gravionlabs/helix-desktop";
+import { HxAppToolbar } from "@gravionlabs/helix-app/frame";
 import { HxButton, HxInput, HxTooltip } from "@gravionlabs/helix-ui";
 
 import { CommandRegistry } from "../../core/commands/command-registry";

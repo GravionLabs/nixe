@@ -57,7 +57,7 @@ vi.mock("@xterm/xterm", () => {
   return { Terminal };
 });
 vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn() }));
-vi.mock("@gravionlabs/helix-desktop", () => ({
+vi.mock("@gravionlabs/helix-app", () => ({
   getHxPlatform: () => "desktop",
   getHxPlatformKind: (p: string) => p,
 }));

@@ -1,4 +1,4 @@
-import type { HelixView } from "@gravionlabs/helix-desktop";
+import type { HelixView } from "@gravionlabs/helix-app";
 
 /**
  * One entry of the activity bar. The registry is declared once so that the desktop shell and the iOS

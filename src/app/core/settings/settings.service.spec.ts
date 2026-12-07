@@ -8,7 +8,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 import { readFileSync } from "node:fs";
-import { HxSettingsRegistry, provideHxSettings } from "@gravionlabs/helix-desktop";
+import { HxSettingsRegistry, provideHxSettings } from "@gravionlabs/helix-app";
 import { HxTheme, provideHxTheme } from "@gravionlabs/helix-ui";
 
 import { appConfig } from "../../app.config";

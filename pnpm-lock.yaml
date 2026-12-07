@@ -214,9 +214,9 @@ importers:
       '@codemirror/view':
         specifier: ^6.43.15
         version: 6.43.15
-      '@gravionlabs/helix-desktop':
-        specifier: ^22.12.0
-        version: 22.12.0(a76424cdbdfa4b0ffdba89461c14a96f)
+      '@gravionlabs/helix-app':
+        specifier: ~22.20.0
+        version: 22.20.0(a76424cdbdfa4b0ffdba89461c14a96f)
       '@gravionlabs/helix-ui':
         specifier: ^22.13.0
         version: 22.20.0(1451c33af360edb798ee4acb841a85d1)
@@ -972,9 +972,8 @@ packages:
       '@noble/hashes':
         optional: true
 
-  '@gravionlabs/helix-desktop@22.12.0':
-    resolution: {integrity: sha512-8CZId7sJ1GU45NYmFiQIgoNqa01uCJL7QTNbM4HTQnIen0DX632oG/VLNhbh3o8NJAVTn/l1pcvQWn6vGjQy9g==}
-    deprecated: Renamed to @gravionlabs/helix-app, see docs/MIGRATION-helix-app.md
+  '@gravionlabs/helix-app@22.20.0':
+    resolution: {integrity: sha512-m/n9/iOn1bgnOqZHvmtmEQVlcrPNdqFq84Ehaxu3YJnFls71I5XX3tKZYICqIG6lepu4CB4wWuVOUgQM9SgRLQ==}
     peerDependencies:
       '@angular/cdk': '>=22'
       '@angular/common': '>=22'
@@ -4961,7 +4960,7 @@ snapshots:
 
   '@exodus/bytes@1.16.0': {}
 
-  '@gravionlabs/helix-desktop@22.12.0(a76424cdbdfa4b0ffdba89461c14a96f)':
+  '@gravionlabs/helix-app@22.20.0(a76424cdbdfa4b0ffdba89461c14a96f)':
     dependencies:
       '@angular/cdk': 22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/forms@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2)
       '@angular/common': 22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2)

@@ -24,11 +24,8 @@ import type {
   HxSettingsGroup,
   HxSettingsPage,
   HxSettingsSection,
-} from "@gravionlabs/helix-desktop";
-import {
-  HX_SETTINGS_GROUP_APPEARANCE,
-  HX_SETTINGS_GROUP_GENERAL,
-} from "@gravionlabs/helix-desktop";
+} from "@gravionlabs/helix-app";
+import { HX_SETTINGS_GROUP_APPEARANCE, HX_SETTINGS_GROUP_GENERAL } from "@gravionlabs/helix-app";
 import type { GitTokenSetting, LocationsSetting, ShortcutSetting } from "./setting-rows";
 import type { SettingsService } from "./settings.service";
 import { ZOOM_MAX, ZOOM_MIN } from "./settings.service";

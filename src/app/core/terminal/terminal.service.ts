@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
 import { ask } from "@tauri-apps/plugin-dialog";
-import { getHxPlatform, getHxPlatformKind } from "@gravionlabs/helix-desktop";
+import { getHxPlatform, getHxPlatformKind } from "@gravionlabs/helix-app";
 
 import { CommandRegistry } from "../commands/command-registry";
 import { SettingsService } from "../settings/settings.service";

@@ -1,5 +1,5 @@
 import { signal } from "@angular/core";
-import type { HxSettingItem } from "@gravionlabs/helix-desktop";
+import type { HxSettingItem } from "@gravionlabs/helix-app";
 
 /** The part of a `PluginSettingTab` the host reads. */
 export interface PluginSettingTabLike {

@@ -3,7 +3,7 @@ import localeDe from "@angular/common/locales/de";
 import { LOCALE_ID, mergeApplicationConfig, provideAppInitializer } from "@angular/core";
 import { loadTranslations } from "@angular/localize";
 import { bootstrapApplication } from "@angular/platform-browser";
-import { provideHxAppInfo, readTauriVersion } from "@gravionlabs/helix-desktop/tauri";
+import { provideHxAppInfo, readTauriVersion } from "@gravionlabs/helix-app/tauri";
 import { AppComponent } from "./app/app.component";
 import { appConfig } from "./app/app.config";
 import { errorDetail } from "./app/core/i18n/command-error";

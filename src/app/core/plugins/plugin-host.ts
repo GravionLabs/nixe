@@ -1,5 +1,5 @@
 import { Injectable, Injector, inject } from "@angular/core";
-import { HxSettingsRegistry, type HxSettingItem } from "@gravionlabs/helix-desktop";
+import { HxSettingsRegistry, type HxSettingItem } from "@gravionlabs/helix-app";
 import { HxMessageService } from "@gravionlabs/helix-ui";
 import moment from "moment";
 

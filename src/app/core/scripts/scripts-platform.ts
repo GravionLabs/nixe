@@ -1,4 +1,4 @@
-import { getHxPlatform, getHxPlatformKind } from "@gravionlabs/helix-desktop";
+import { getHxPlatform, getHxPlatformKind } from "@gravionlabs/helix-app";
 
 /** Agent scripts need processes, which iOS cannot start (ADR 0011): desktop only. */
 export function scriptsSupported(): boolean {

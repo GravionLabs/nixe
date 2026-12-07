@@ -1,5 +1,5 @@
 import { parse as parseYamlText } from "yaml";
-import type { HxSettingItem } from "@gravionlabs/helix-desktop";
+import type { HxSettingItem } from "@gravionlabs/helix-app";
 
 import type { DailyConfig } from "../daily/daily-core";
 import type { ObsidianEditor } from "./editor-facade";

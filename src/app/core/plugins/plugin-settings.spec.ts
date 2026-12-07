@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { HxSettingsRegistry } from "@gravionlabs/helix-desktop";
+import { HxSettingsRegistry } from "@gravionlabs/helix-app";
 import { HxMessageService } from "@gravionlabs/helix-ui";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
