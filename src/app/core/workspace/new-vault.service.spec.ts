@@ -25,6 +25,7 @@ const profile = (id: string, languages: string[], skills: string[] = []): Profil
   description: { en: "" },
   languages,
   skills,
+  source: "builtin",
 });
 const report = (paths: string[]): ProfileReport => ({
   profile: "para",

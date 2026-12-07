@@ -1,9 +1,9 @@
 # The profile engine (`vault/profile.rs`)
 
-The core loads the built-in vault profiles and applies one to a folder
+The core loads the vault profiles and applies one to a folder
 ([ADR 0019](../adr/0019-vault-profiles-a-manifest-that-the-core-applies.md), #1086). The manifests
-themselves: [vault-profiles.md](../vault-profiles.md). Nothing calls the engine yet; the command
-line (#1098) and the Tauri commands (#1099) build on it.
+themselves: [vault-profiles.md](../vault-profiles.md). The command line (#1098) and the Tauri
+commands (#1099) call the engine.
 
 ## Loading
 
@@ -12,7 +12,26 @@ line (#1098) and the Tauri commands (#1099) build on it.
 - `builtin()` loads each `<id>/profile.json` once: valid against `schemas/vault-profile.schema.json`
   (the crate `jsonschema`, embedded schema), the id is the folder name, an own role has a
   description, every asset exists in every language of `languages`.
-- `list()` gives id, version, names, descriptions, languages and skills; `find(id)` one profile.
+- `list(app_data)` gives id, version, names, descriptions, languages, skills and `source`
+  (`builtin` or `own`): the built-in profiles, then the own ones by id, and the faults of the own
+  ones. `find(app_data, id)` gives one profile.
+
+## Own profiles (#1241)
+
+A folder `<app data>/profiles/<id>/` has the layout of a built-in one. The caller passes the app data
+folder to `list`, `find`, `apply_all`, `skills_of` and `write_welcome` (the app:
+`app.path().app_data_dir()`, the command line: `cli::data_dir()`); `None` or a missing `profiles/`
+means no own profile. They are read at every call; only the built-in ones are kept in memory. Files
+and folders starting with `.` in `profiles/` are ignored.
+
+An own profile is left out with a `Fault` (its folder and the reason) when `profile.json` is invalid
+against the schema (the reason names the field), its id differs from the folder or is the id of a
+built-in profile, an own role has no description, an asset is missing in one of its `languages`, the
+path of an asset leaves the profile folder (`..`; the schema alone does not catch every one), or
+the folder, `profile.json`, an asset or a folder on the way to it is a symlink, is not UTF-8 or is
+larger than 1 MiB. Files the manifest does not name are not read. A fault never hides another
+profile; `find` of its id names it. A `name` of a file is checked to stay inside the vault, as for a
+built-in profile.
 
 ## `apply(profile, language, folder)`
 
@@ -53,7 +72,7 @@ same profile reports every path as `kept` and writes nothing. Skills are not ins
 ## Commands (#1099)
 
 `preview` is `apply` with every write left out: the same checks, the same `Report`, nothing on disk.
-`apply_all(ids, language, folder, dry_run)` looks every id up first and applies them in order. The
+`apply_all(app_data, ids, language, folder, dry_run)` looks every id up first and applies them in order. The
 commands `vault_profiles` and `vault_apply_profile` (`commands/vault_ops.rs`, `docs/backend/tauri-commands.md`)
 call these; `VaultProfilesService` is the frontend wrapper.
 
@@ -73,5 +92,6 @@ call these; `VaultProfilesService` is the frontend wrapper.
 - A second apply, another language, a kept file, the three cases of the rules file, conflicting
   roles, a configuration that cannot be merged, the invalid manifests of
   `schemas/fixtures/vault-profile/invalid/`.
+- Own profiles: listed and applied from a `TestDir` as app data folder, each fault, symlinks.
 - A dry run writes nothing, reports the same paths as the real run (empty folder, a vault with
   content, every profile and language) and gives the same refusals; several profiles in turn.

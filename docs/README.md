@@ -51,7 +51,7 @@ links and Mermaid rendering all at once.
   - [backend/logging.md](backend/logging.md) — the log file `nixe.log`
   - [backend/file-watching.md](backend/file-watching.md) — live reload
   - [backend/tests.md](backend/tests.md) — scratch directories in Rust tests
-  - [backend/vault-profiles.md](backend/vault-profiles.md) — the profile engine: loading the built-in profiles, `apply`, the golden vaults
+  - [backend/vault-profiles.md](backend/vault-profiles.md) — the profile engine: loading the built-in and own profiles, `apply`, the golden vaults
 - [frontend/README.md](frontend/README.md) — the Angular app (`src/`)
   - [frontend/markdown-pipeline.md](frontend/markdown-pipeline.md) — Markdown → HTML
   - [frontend/editor.md](frontend/editor.md) — CodeMirror editor and saving
