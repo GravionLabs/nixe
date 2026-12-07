@@ -29,8 +29,11 @@ normal edit, so it syncs with Git.
   is saved at once and can be undone there. (As with every edit, an editor saves a note with CRLF
   line endings with CRLF on every line.)
 - A note that is not open is read, changed and written only while the disk holds what was read.
-- When the note changed since the list was read, the task is found again if exactly one line is the
-  listed line. Otherwise nothing is written and a notice says that the note changed.
+- The listed line counts while it still holds that task, checked or not: if it already has the
+  wanted state, nothing is written, and a task of the same text elsewhere stays as it is.
+- When the note changed so that the listed line holds something else, the task is found again if
+  exactly one line is the listed one (or, when none is, exactly one differs from it only in the
+  checkbox). Otherwise nothing is written and a notice says that the note changed.
 - When the edit fails (a conflict, unsaved changes of a hidden tab, a missing file), the checkbox
   goes back and a notice shows the reason.
 - The row is disabled while its edit runs; then the list follows the index. Several clicks on tasks

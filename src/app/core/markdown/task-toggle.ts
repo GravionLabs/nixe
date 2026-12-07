@@ -27,9 +27,10 @@ export function taskShape(line: string): string {
 
 /**
  * Sets the task that was listed as `source` on the 0-based `line` to `checked`. The note may have
- * changed since: the line counts when it still is `source`, else the one line that is. A task that
- * somebody else already set to `checked` leaves the text as it is. Throws when the line cannot be
- * told for sure, so no other line is ever written.
+ * changed since: the listed line counts while it has the shape of `source`, also with another
+ * checkbox state, so a task of the same text elsewhere is not taken for it. Else the one line that is
+ * `source` counts, else the one line with its shape. A task that already has the wanted state leaves
+ * the text as it is. Throws when no line can be chosen.
  */
 export function checkTask(text: string, line: number, source: string, checked: boolean): string {
   // The index reads the first line without the byte order mark.
@@ -38,12 +39,11 @@ export function checkTask(text: string, line: number, source: string, checked: b
   const shape = taskShape(wanted);
   const only = (found: number[]) => (found.length === 1 ? found[0] : undefined);
   const where = (test: (l: string) => boolean) => lines.flatMap((l, i) => (test(l) ? [i] : []));
-  const same = where((l) => l === wanted);
-  let at = lines[line] === wanted ? line : only(same);
-  // No line is `source` any more: its checkbox may have been changed.
-  if (at === undefined && same.length === 0) {
-    const alike = where((l) => taskShape(l) === shape);
-    at = alike.includes(line) ? line : only(alike);
+  let at: number | undefined = line;
+  if (taskShape(lines[line] ?? "") !== shape) {
+    const same = where((l) => l === wanted);
+    // No line is `source` any more: its checkbox may have been changed.
+    at = only(same.length > 0 ? same : where((l) => taskShape(l) === shape));
   }
   if (at === undefined)
     throw new Error(

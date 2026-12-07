@@ -63,8 +63,10 @@ describe("checkTask", () => {
 
   it("finds a moved task again when one line has its source", () => {
     expect(checkTask("new\n- [ ] a\n", 0, "- [ ] a", true)).toBe("new\n- [x] a\n");
-    // A done task of the same text now stands on the listed line.
-    expect(checkTask("- [x] a\n- [ ] a\n", 0, "- [ ] a", true)).toBe("- [x] a\n- [x] a\n");
+    // Away from the listed line, the one line that is the source wins over a done one.
+    expect(checkTask("new\n- [x] a\n- [ ] a\n", 0, "- [ ] a", true)).toBe(
+      "new\n- [x] a\n- [x] a\n",
+    );
   });
 
   it("throws when the task is gone, was edited or cannot be told apart", () => {
@@ -77,5 +79,10 @@ describe("checkTask", () => {
   it("leaves a task that already has the wanted state", () => {
     expect(checkTask("- [x] a\n", 0, "- [ ] a", true)).toBe("- [x] a\n");
     expect(checkTask("new\n- [x] a\n", 0, "- [ ] a", true)).toBe("new\n- [x] a\n");
+  });
+
+  it("does not take another task of the same text for the listed one", () => {
+    expect(checkTask("- [x] a\n- [ ] a\n", 0, "- [ ] a", true)).toBe("- [x] a\n- [ ] a\n");
+    expect(checkTask("- [ ] a\n- [x] a\n", 0, "- [x] a", false)).toBe("- [ ] a\n- [x] a\n");
   });
 });
