@@ -978,6 +978,8 @@
     "palette.hint.newTab": "new tab",
     "palette.hint.run": "run",
     "palette.hint.insert": "insert",
+    "plugins.modal.close": "Close",
+    "plugins.modal.label": "Dialog of a plugin",
     "properties.invalidFrontmatter": "Invalid frontmatter: {$INTERPOLATION}",
     "properties.unfold.aria": "Unfold properties",
     "properties.panel.aria": "Properties",

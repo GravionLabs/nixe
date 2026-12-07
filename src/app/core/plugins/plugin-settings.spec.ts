@@ -24,6 +24,8 @@ import { VaultOpsService } from "../workspace/vault-ops.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { PluginFailures } from "./plugin-failures";
 import { PluginHost } from "./plugin-host";
+import { tooltipOf } from "./plugin-settings";
+import { PluginTooltips } from "./plugin-tooltips";
 
 const DEMO = { id: "highlightr", name: "Highlightr", version: "1.0.0" };
 
@@ -39,14 +41,14 @@ class Tab extends PluginSettingTab {
         this.plugin.settings.color = v;
         await this.plugin.saveData(this.plugin.settings);
       }));
-    new Setting(containerEl).setName("Bold").addToggle((t) =>
+    new Setting(containerEl).setName("Bold").setTooltip("Bold text").addToggle((t) =>
       t.setValue(this.plugin.settings.bold).onChange(async (v) => {
         this.plugin.settings.bold = v;
         await this.plugin.saveData(this.plugin.settings);
       }));
     new Setting(containerEl).setName("Style").addDropdown((d) =>
-      d.addOption("a", "Alpha").addOptions({ b: "Beta" }).setValue("a").onChange((v) => { this.plugin.style = v; }));
-    new Setting(containerEl).setName("Size").setTooltip("x").addSlider((s) =>
+      d.setTooltip("Pick one").addOption("a", "Alpha").addOptions({ b: "Beta" }).setValue("a").onChange((v) => { this.plugin.style = v; }));
+    new Setting(containerEl).setName("Size").setHeading().addSlider((s) =>
       s.setLimits(1, 9, 2).setValue(3).setDynamicTooltip().onChange((v) => { this.plugin.size = v; }));
     new Setting(containerEl).setName("Reset").addButton((b) =>
       b.setButtonText("Reset now").setWarning().onClick(() => { this.plugin.reset = true; new Notice("reset"); }));
@@ -179,7 +181,27 @@ describe("plugin data, settings tab and notices", () => {
       [1, 9, 2, 3],
     );
     // Unmapped members are reported, not fatal.
-    expect(host.unmapped("highlightr")).toContain("Setting.setTooltip");
+    expect(host.unmapped("highlightr")).toContain("Setting.setHeading");
+  });
+
+  it("puts the tooltips of setTooltip on the names of the rows", async () => {
+    await host.enable(DEMO, HIGHLIGHTR);
+    expect(items().map(tooltipOf)).toEqual([
+      undefined,
+      "Bold text",
+      "Pick one",
+      undefined,
+      undefined,
+    ]);
+    expect(host.unmapped("highlightr").filter((api) => api.includes("setTooltip"))).toEqual([]);
+    const view = document.createElement("div");
+    view.innerHTML = `<label class="hx-field-label"> Bold </label><label class="hx-field-label">Color</label>`;
+    const titles = () => Array.from(view.children, (label) => (label as HTMLElement).title);
+    const tooltips = TestBed.inject(PluginTooltips);
+    tooltips.apply("appearance", view);
+    expect(titles()).toEqual(["", ""]);
+    tooltips.apply("plugin-highlightr", view);
+    expect(titles()).toEqual(["Bold text", ""]);
   });
 
   it("persists a changed toggle and shows it again", async () => {

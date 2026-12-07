@@ -31,6 +31,7 @@ import { VaultOpsService } from "../workspace/vault-ops.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { PluginFailures } from "./plugin-failures";
 import { PluginHost } from "./plugin-host";
+import { PluginModals } from "./plugin-modals";
 import { PluginMarkdown } from "./plugin-markdown";
 
 const FIXTURE = "fixtures/plugins/number-headings-obsidian";
@@ -82,7 +83,7 @@ describe("PluginHost", () => {
         ].map((provide) => ({ provide, useValue: {} })),
         {
           provide: TabsService,
-          useValue: { activeTab: () => ({ doc: { path }, view: () => null }) },
+          useValue: { activeTab: () => ({ doc: { path }, view: () => null }), tabsOf: () => [] },
         },
         { provide: WorkspaceService, useValue: { vaultRoot, vaultFiles } },
       ],
@@ -138,10 +139,10 @@ describe("PluginHost", () => {
       expect(() => vi.advanceTimersByTime(30_000)).not.toThrow();
     });
 
-    it("lists the API it touched that is not mapped", () => {
+    it("touches no API that is not mapped", () => {
       path.set("/v/Note.md");
       for (const { id } of registry.all()) registry.execute(id);
-      expect(host.unmapped("number-headings-obsidian")).toEqual(["obsidian.Modal"]);
+      expect(host.unmapped("number-headings-obsidian")).toEqual([]);
     });
   });
 
@@ -184,6 +185,110 @@ describe("PluginHost", () => {
       // The level-1 headings are left alone; the first numbered level is the second.
       expect(text()).toBe("---\nnumber headings: first-level 2\n---\n# A\n\n## 1 B\n");
     });
+  });
+
+  describe("Number Headings, dialog and front matter", () => {
+    const NOTE = "---\ntitle: T # kept\n---\n# A\n\n## B\n";
+    const SETTING = "first-level 1, max 6, 1.1";
+    /** The note on disk; the editor has no handle for the app, so it is read and written there. */
+    let disk = "";
+
+    beforeEach(async () => {
+      disk = NOTE;
+      vaultRoot.set("/v");
+      vaultFiles.set(["Note.md"]);
+      vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+        if (command === "read_vault_file" || command === "read_text_file") return disk;
+        if (command === "replace_text_file") disk = (args as { content: string }).content;
+        return undefined;
+      });
+      path.set("/v/Note.md");
+      view = new EditorView({ state: EditorState.create({ doc: NOTE }) });
+      await host.enable(manifest, mainJs);
+      TestBed.flushEffects();
+      await settle();
+    });
+
+    const settle = async () => {
+      for (let i = 0; i < 60; i++) await Promise.resolve();
+    };
+    const run = (id: string) => registry.execute(`number-headings-obsidian:${id}`);
+    const modals = () => TestBed.inject(PluginModals).open();
+    const dialog = () => modals()[0]!.containerEl;
+    const click = async (label: string) => {
+      const button = Array.from(dialog().querySelectorAll("button")).find(
+        (b) => b.textContent === label,
+      );
+      button!.click();
+      await settle();
+    };
+
+    it("shows the done dialog with its title, text and three buttons", () => {
+      expect(run("number-headings-with-options")).toBe(true);
+      expect(modals()).toHaveLength(1);
+      expect(dialog().firstElementChild?.textContent).toBe(
+        "Number Headings - Successfully Completed",
+      );
+      expect(dialog().textContent).toContain("Successfully updated all heading numbers");
+      expect(Array.from(dialog().querySelectorAll("button"), (b) => b.textContent)).toEqual([
+        "No",
+        "Yes, save settings in document",
+        "Yes, save settings in document, and automatically number",
+      ]);
+    });
+
+    it("writes nothing for No", async () => {
+      run("number-headings-with-options");
+      await click("No");
+      expect(modals()).toEqual([]);
+      expect(disk).toBe(NOTE);
+    });
+
+    it.each([
+      ["Yes, save settings in document", SETTING],
+      ["Yes, save settings in document, and automatically number", `auto, ${SETTING}`],
+    ])("writes the setting into the front matter for %s", async (button, setting) => {
+      run("number-headings-with-options");
+      await click(button);
+      expect(modals()).toEqual([]);
+      expect(disk).toBe(NOTE.replace("# kept\n", `# kept\nnumber headings: ${setting}\n`));
+      expect(host.unmapped("number-headings-obsidian")).toEqual([]);
+    });
+
+    it("writes it with Save settings to front matter", async () => {
+      run("save-settings-to-front-matter");
+      await settle();
+      expect(disk).toBe(NOTE.replace("# kept\n", `# kept\nnumber headings: ${SETTING}\n`));
+    });
+
+    it("closes the dialog when the plugin is disabled", async () => {
+      run("number-headings-with-options");
+      await host.disable("number-headings-obsidian");
+      expect(modals()).toEqual([]);
+    });
+  });
+
+  it("opens and closes a Modal, which calls onOpen and onClose once", async () => {
+    await host.enable(
+      DEMO,
+      plugin(`const calls = (globalThis.demoCalls = []);
+        class M extends o.Modal { onOpen() { calls.push("open"); } onClose() { calls.push("close"); } }
+        const modal = (globalThis.demoModal = new M(this.app));
+        calls.push(modal.app === this.app);
+        modal.open(); modal.open();`),
+    );
+    const demo = globalThis as unknown as {
+      demoCalls: unknown[];
+      demoModal: { contentEl: HTMLElement; titleEl: HTMLElement; containerEl: HTMLElement };
+    };
+    const modals = TestBed.inject(PluginModals);
+    const { containerEl, titleEl, contentEl } = demo.demoModal;
+    expect(Array.from(containerEl.children)).toEqual([titleEl, contentEl]);
+    expect(modals.open()).toHaveLength(1);
+    modals.open()[0]!.close();
+    modals.show(containerEl, () => {})();
+    expect(modals.open()).toEqual([]);
+    expect(demo.demoCalls).toEqual([true, "open", "close"]);
   });
 
   it("runs a command with a plain callback", async () => {

@@ -449,6 +449,8 @@
     "plugins.markdown.noteFailed": "Das Plugin „{$name}“ konnte diese Notiz nicht verarbeiten. Lade die Notiz neu oder deaktiviere das Plugin unter Einstellungen → Vault → Plugins.",
     "plugins.markdown.details": "Details",
     "plugins.view.close": "Ansicht schließen",
+    "plugins.modal.close": "Schließen",
+    "plugins.modal.label": "Dialog eines Plugins",
     "settings.scripts.page": "Agent-Skripte",
     "settings.scripts.triggers.label": "Ordner-Trigger",
     "settings.scripts.triggers.description": "Vertrauenswürdige Skripte mit einem `watch`-Trigger laufen, wenn Dateien in ihrem Ordner eintreffen. Aus: Kein Skript läuft ohne dein Zutun.",

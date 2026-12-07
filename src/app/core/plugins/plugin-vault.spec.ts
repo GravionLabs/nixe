@@ -503,4 +503,61 @@ describe("plugin vault and metadata cache", () => {
     void (cache() as unknown as { resolvedLinks: unknown }).resolvedLinks;
     expect(host.unmapped("demo")).toEqual(["app.metadataCache.resolvedLinks", "app.vault.adapter"]);
   });
+
+  describe("processFrontMatter", () => {
+    type Fn = (fm: Record<string, unknown>) => void;
+    const NOTE = "---\nb: 1 # one\na: [x, y]\nc: 'z'\n---\n# Body\n\n---\n";
+    const process = async (fn: Fn, note = NOTE) => {
+      disk.set("/v/Home.md", note);
+      const { fileManager } = demo().plugin.app as unknown as {
+        fileManager: { processFrontMatter(f: TFile, fn: Fn): Promise<void> };
+      };
+      await fileManager.processFrontMatter(file("Home.md"), fn);
+      return disk.get("/v/Home.md");
+    };
+
+    it("adds a key after the others", async () => {
+      expect(await process((fm) => (fm["number headings"] = "auto"))).toBe(
+        NOTE.replace("c: 'z'\n", "c: 'z'\nnumber headings: auto\n"),
+      );
+    });
+
+    it("changes a key, also a value changed in place, and keeps the rest", async () => {
+      expect(
+        await process((fm) => {
+          fm["b"] = 2;
+          (fm["a"] as string[]).push("w");
+        }),
+      ).toBe(NOTE.replace("b: 1", "b: 2").replace("[x, y]", "[x, y, w]"));
+    });
+
+    it("removes a key", async () => {
+      expect(await process((fm) => delete fm["a"])).toBe(NOTE.replace("a: [x, y]\n", ""));
+    });
+
+    it("gives a note without front matter one", async () => {
+      expect(await process((fm) => (fm["k"] = "v"), "# Body\n")).toBe("---\nk: v\n---\n# Body\n");
+    });
+
+    it("writes nothing when nothing changes", async () => {
+      expect(await process(() => {})).toBe(NOTE);
+      expect(called("replace_text_file")).toBe(0);
+    });
+
+    it("writes nothing and rejects when fn throws", async () => {
+      await expect(
+        process((fm) => {
+          fm["b"] = 2;
+          throw new Error("no");
+        }),
+      ).rejects.toThrow("no");
+      expect(disk.get("/v/Home.md")).toBe(NOTE);
+    });
+
+    it("writes nothing into front matter that is no valid YAML", async () => {
+      const broken = "---\na: [\n---\n";
+      await expect(process((fm) => (fm["k"] = 1), broken)).rejects.toThrow(/flow|\]/i);
+      expect(disk.get("/v/Home.md")).toBe(broken);
+    });
+  });
 });

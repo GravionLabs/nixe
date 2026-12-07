@@ -58,6 +58,8 @@ import { SearchComponent } from "./features/search/search.component";
 import { ComposerComponent } from "./features/composer/composer.component";
 import { SidebarComponent } from "./features/sidebar/sidebar.component";
 import { PluginViewComponent } from "./features/sidebar/plugin-view.component";
+import { PluginModalComponent } from "./features/plugin-modal/plugin-modal.component";
+import { PluginModals } from "./core/plugins/plugin-modals";
 import { CloneComponent } from "./features/clone/clone.component";
 import { NewVaultComponent } from "./features/new-vault/new-vault.component";
 import { FolderRoleComponent } from "./features/folder-role/folder-role.component";
@@ -135,6 +137,7 @@ import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dial
     ToolbarComponent,
     SidebarComponent,
     PluginViewComponent,
+    PluginModalComponent,
     StartComponent,
     WorkspaceComponent,
     RootChoiceComponent,
@@ -168,6 +171,7 @@ export class AppComponent {
   protected readonly tabs = inject(TabsService);
   /** Registers the commands that select a view (toggle sidebar, search, files, Git). */
   protected readonly shell = inject(ShellService);
+  protected readonly pluginModals = inject(PluginModals);
   protected readonly git = inject(GitService);
   protected readonly cloneVault = inject(CloneService);
   protected readonly newVault = inject(NewVaultService);

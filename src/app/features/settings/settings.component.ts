@@ -1,7 +1,16 @@
 import type { TemplateRef } from "@angular/core";
-import { Component, ElementRef, afterNextRender, effect, inject, viewChild } from "@angular/core";
+import {
+  Component,
+  ElementRef,
+  afterEveryRender,
+  afterNextRender,
+  effect,
+  inject,
+  viewChild,
+} from "@angular/core";
 import { HxSettingsView } from "@gravionlabs/helix-desktop";
 
+import { PluginTooltips } from "../../core/plugins/plugin-tooltips";
 import type { CustomSettingRow } from "../../core/settings/builtin-sections";
 import type {
   GitTokenSetting,
@@ -50,6 +59,9 @@ export class SettingsComponent {
     // Opening the tab puts the cursor into the search field, as before (#544).
     const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
     afterNextRender(() => host.querySelector<HTMLInputElement>('input[type="search"]')?.focus());
+    // Helix has no tooltip for the name of a setting: it is put on the labels of a plugin's page.
+    const tooltips = inject(PluginTooltips);
+    afterEveryRender(() => tooltips.apply(this.page.page(), host));
   }
 
   /** The data of a custom row: the template only gets the helix item. */

@@ -263,5 +263,9 @@
 
 <app-link-preview />
 
+@for (modal of pluginModals.open(); track modal) {
+  <app-plugin-modal [modal]="modal" />
+}
+
 <hx-toast position="bottom-center" />
 <hx-confirm-dialog />

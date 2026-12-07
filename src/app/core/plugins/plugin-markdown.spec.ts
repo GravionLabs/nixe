@@ -12,7 +12,7 @@ const TEXT = "# T\n\n```chart\ntype: bar\n```\n\nafter\n\n```js\nx\n```\n";
 const source = { path: "/v/Note.md", vaultRoot: "/v", text: TEXT };
 
 /** The parts of the bridge `createObsidianApi` reads at once. */
-const stubBridge = () => ({ vault: {}, metadataCache: {}, unmapped: vi.fn() });
+const stubBridge = () => ({ vault: {}, metadataCache: {}, fileManager: {}, unmapped: vi.fn() });
 
 function render(): HTMLElement {
   const root = document.createElement("div");
