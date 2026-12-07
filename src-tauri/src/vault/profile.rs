@@ -10,7 +10,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{Read as _, Write as _};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
@@ -284,12 +284,21 @@ fn load(folder: &str, text: &str, validator: &jsonschema::Validator) -> Result<P
     Ok(profile)
 }
 
-/// The text of the file `path` (with forward slashes) of the own profile in `folder`. No part of
-/// the path may be a symlink; the file is UTF-8 and at most [`OWN_FILE_LIMIT`] bytes.
+/// The text of the file `path` (with forward slashes) of the own profile in `folder`. Every part
+/// of the path is a plain name (the schema alone does not keep `..` out) and no symlink; the file
+/// is UTF-8 and at most [`OWN_FILE_LIMIT`] bytes.
 fn own_file(folder: &Path, path: &str) -> Result<String, String> {
     let mut full = folder.to_path_buf();
     let mut meta = None;
     for part in path.split('/').filter(|p| !p.is_empty() && *p != ".") {
+        // `..`, and on Windows a `\` or a drive prefix, would leave the folder.
+        let mut components = Path::new(part).components();
+        if !matches!(
+            (components.next(), components.next()),
+            (Some(Component::Normal(name)), None) if name == part
+        ) {
+            return Err(format!("{path}: the path leaves the profile folder"));
+        }
         full.push(part);
         let found = fs::symlink_metadata(&full).map_err(|e| match e.kind() {
             std::io::ErrorKind::NotFound => format!("{path} is missing"),

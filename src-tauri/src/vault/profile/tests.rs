@@ -893,3 +893,38 @@ fn a_symlink_is_refused() {
         "{faults:?}"
     );
 }
+
+#[test]
+fn a_path_of_an_own_file_never_leaves_the_folder() {
+    let app = TestDir::new("nixe-own-dotdot-");
+    write(&app, "secret.txt", "secret");
+    let folder = own_profile(&app, "mine");
+    let error = own_file(&folder, "assets/../../../secret.txt").unwrap_err();
+    assert!(error.contains("leaves the profile folder"), "{error}");
+    #[cfg(windows)]
+    for path in [r"assets\..\..\..\secret.txt", "C:/secret.txt"] {
+        let error = own_file(&folder, path).unwrap_err();
+        assert!(error.contains("leaves the profile folder"), "{error}");
+    }
+}
+
+/// The schema's `.` does not match a newline, so such an asset passes it.
+#[cfg(unix)]
+#[test]
+fn an_asset_that_climbs_out_behind_a_newline_is_refused() {
+    let app = TestDir::new("nixe-own-newline-");
+    write(&app, "secret.txt", "secret");
+    let folder = own_profile(&app, "evil");
+    fs::create_dir(folder.join("assets/en/x\n")).unwrap();
+    let mut manifest = own_manifest("evil");
+    manifest["welcome"]["asset"] = "x\n/../../../../../secret.txt".into();
+    write(&folder, "profile.json", &manifest.to_string());
+
+    let (found, faults) = list(Some(&app)).unwrap();
+    assert_eq!(ids_of(&found), BUILTIN);
+    assert_eq!(faults.len(), 1, "{faults:?}");
+    assert!(
+        faults[0].reason.contains("leaves the profile folder"),
+        "{faults:?}"
+    );
+}

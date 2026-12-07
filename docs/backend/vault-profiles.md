@@ -26,7 +26,8 @@ and folders starting with `.` in `profiles/` are ignored.
 
 An own profile is left out with a `Fault` (its folder and the reason) when `profile.json` is invalid
 against the schema (the reason names the field), its id differs from the folder or is the id of a
-built-in profile, an own role has no description, an asset is missing in one of its `languages`, or
+built-in profile, an own role has no description, an asset is missing in one of its `languages`, the
+path of an asset leaves the profile folder (`..`; the schema alone does not catch every one), or
 the folder, `profile.json`, an asset or a folder on the way to it is a symlink, is not UTF-8 or is
 larger than 1 MiB. Files the manifest does not name are not read. A fault never hides another
 profile; `find` of its id names it. A `name` of a file is checked to stay inside the vault, as for a
