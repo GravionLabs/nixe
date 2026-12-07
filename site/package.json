@@ -1,0 +1,23 @@
+{
+  "name": "nixe-site",
+  "private": true,
+  "version": "0.0.0",
+  "description": "The public site of Nixe (GitHub Pages), built with VitePress. Self-contained: not part of the app's pnpm setup.",
+  "type": "module",
+  "scripts": {
+    "dev": "vitepress dev",
+    "build": "vitepress build",
+    "preview": "vitepress preview",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitepress": "1.6.4",
+    "vitest": "5.1.0",
+    "vue": "3.5.45"
+  },
+  "overrides": {
+    "vitepress": {
+      "vite": "6.4.6"
+    }
+  }
+}

@@ -21,6 +21,7 @@
     ".claude",
     "docs",
     "fixtures",
+    "site",
     "*.md",
     "pnpm-lock.yaml",
     "skills-lock.json",

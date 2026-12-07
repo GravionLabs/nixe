@@ -1,0 +1,27 @@
+name: Pages
+
+# The public site on GitHub Pages (https://gravionlabs.github.io/nixe/): site/ (VitePress, self-contained with its
+# own package.json and npm lockfile). docs/ stays in the repository and is not published.
+# Pull requests to main or release/** that touch the site build it as a dry run, so a dead link fails before
+# the merge; a push to main deploys it (Settings -> Pages -> Source must be "GitHub Actions"). A manual run is a
+# dry run too. Build, deploy and concurrency live in GravionLabs/ci; its input `deploy` (default true) is the switch.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main, "release/**"]
+    paths:
+      - "site/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  pages:
+    uses: GravionLabs/ci/.github/workflows/vitepress-pages.yml@v1
+    with:
+      site-path: site
