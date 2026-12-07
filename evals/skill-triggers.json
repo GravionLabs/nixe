@@ -73,6 +73,17 @@
     ]
   },
   {
+    "skill": "vault-profile",
+    "shouldTrigger": [
+      "Make a vault profile for a music school with pupils, pieces and concerts",
+      "I want my own vault type for New vault in Nixe, for my allotment garden"
+    ],
+    "shouldNotTrigger": [
+      "Set up my notes vault as a school vault",
+      "Add a folder role recipes to my vault"
+    ]
+  },
+  {
     "skill": "vault-setup",
     "shouldTrigger": [
       "Set up my notes vault as a school vault in German",
