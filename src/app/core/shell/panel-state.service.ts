@@ -7,7 +7,7 @@ import { TabsService } from "../tabs/tabs.service";
 import { DocumentService } from "../file/document.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 
-/** Which panel tab is shown, and whether the panel shows at all. */
+/** Which panel tab is shown, and whether the panel and its rail show at all. */
 @Injectable({ providedIn: "root" })
 export class PanelStateService {
   private readonly doc = inject(DocumentService);
@@ -22,11 +22,16 @@ export class PanelStateService {
   /** A PDF tab is active: the panel offers its outline only (#840). */
   readonly pdfActive = computed(() => this.tabs.activePdf() !== null);
 
+  /** A note or a PDF is in front. */
+  private readonly noteShown = computed(
+    () => this.tabs.showWorkspace() && (this.doc.path() !== null || this.pdfActive()),
+  );
+
   /** The panel belongs to the open note; the result of a script shows without one too. */
   readonly showPanel = computed(() => {
     if (!this.settings.panelOpen()) return false;
     if (this.panelTab() === "result") return true;
-    return this.tabs.showWorkspace() && (this.doc.path() !== null || this.pdfActive());
+    return this.noteShown();
   });
 
   readonly panelTab = computed<PanelTab>(() => {
@@ -39,12 +44,20 @@ export class PanelStateService {
     return tab === "properties" || (tab !== "outline" && this.linksAvailable()) ? tab : "outline";
   });
 
+  /** The rail shows, with and without the panel, while it has a view to offer. */
+  readonly showRail = computed(() => this.views().length > 0);
+
   /** The views of the right rail: what the panel offers for the active tab and vault. */
   readonly views = computed<PanelView[]>(() => {
-    const views: PanelView[] = [
-      { id: "outline", label: $localize`:@@app.panel.tab.outline:Outline`, icon: "outline" },
-    ];
-    if (!this.pdfActive()) {
+    const views: PanelView[] = [];
+    const note = this.noteShown();
+    if (note)
+      views.push({
+        id: "outline",
+        label: $localize`:@@app.panel.tab.outline:Outline`,
+        icon: "outline",
+      });
+    if (note && !this.pdfActive()) {
       views.push({
         id: "properties",
         label: $localize`:@@app.panel.tab.properties:Properties`,

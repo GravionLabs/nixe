@@ -25,7 +25,7 @@ export async function openFolder(page, name) {
 
 /** Opens a view of the activity bar by its id ("files", "search", …). */
 export async function openView(page, id) {
-  await page.locator(`hx-activity-bar [data-id="${id}"]`).click();
+  await page.locator(`hx-activity-bar:not(.panel-rail) [data-id="${id}"]`).click();
 }
 
 /** Types `query` into the vault search and waits for the first result. */
@@ -58,7 +58,7 @@ export async function selectText(page, text) {
 
 /** Shows the backlinks panel of the open note. */
 export async function showBacklinks(page) {
-  await page.getByRole("button", { name: "Toggle backlinks" }).click();
+  await page.locator(".panel-rail").getByRole("button", { name: "Links" }).click();
   await page.getByRole("region", { name: "Backlinks" }).waitFor();
 }
 

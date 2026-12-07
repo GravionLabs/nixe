@@ -17,12 +17,7 @@ test.describe("layout of the toolbar end", () => {
       const modes = page.getByRole("group", { name: "View mode" });
       await expect(toggle(page)).toBeVisible();
 
-      const items: Locator[] = [
-        modes,
-        toggle(page),
-        page.getByRole("button", { name: "Toggle outline" }),
-        page.getByRole("button", { name: "Toggle backlinks" }),
-      ];
+      const items: Locator[] = [modes, toggle(page)];
       const boxes: { x: number; y: number; width: number; height: number }[] = [];
       for (const item of items) {
         await expect(item).toBeVisible();
@@ -56,6 +51,32 @@ test.describe("layout of the toolbar end", () => {
   }
 });
 
+test.describe("right rail", () => {
+  test("opens, switches and closes the panel", async ({ page }) => {
+    await ready(page);
+    const rail = page.locator(".panel-rail");
+    const panel = page.getByRole("region", { name: "Note panel" });
+    const outline = rail.getByRole("button", { name: "Outline" });
+    const links = rail.getByRole("button", { name: "Links" });
+    await expect(rail).toBeVisible();
+    await expect(panel).toHaveCount(0);
+    await expect(rail.locator(".hx-activity-bar-active")).toHaveCount(0);
+
+    await links.click();
+    await expect(panel.getByRole("region", { name: "Backlinks" })).toBeVisible();
+    await expect(links).toHaveClass(/hx-activity-bar-active/);
+
+    await outline.click();
+    await expect(outline).toHaveClass(/hx-activity-bar-active/);
+    await expect(panel.getByRole("region", { name: "Backlinks" })).toHaveCount(0);
+
+    await outline.click();
+    await expect(panel).toHaveCount(0);
+    await expect(rail).toBeVisible();
+    await expect(rail.locator(".hx-activity-bar-active")).toHaveCount(0);
+  });
+});
+
 test.describe("properties toggle", () => {
   test.beforeEach(async ({ page }) => {
     await ready(page);
@@ -66,8 +87,7 @@ test.describe("properties toggle", () => {
     await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
     await expect(folded(page)).toHaveCount(0);
     await expect(page.locator(".cm-content .properties-panel")).toHaveCount(0);
-    // The right rail (#959) shows with the panel: one button per view.
-    await page.getByRole("button", { name: "Toggle backlinks" }).click();
+    // The right rail (#959) shows with and without the panel: one button per view.
     await page.locator(".panel-rail").getByRole("button", { name: "Properties" }).click();
     const panel = page.getByRole("region", { name: "Note panel" }).getByRole("region", {
       name: "Properties",

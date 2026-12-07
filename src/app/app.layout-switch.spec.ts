@@ -32,6 +32,15 @@ describe("app.component layout switch", () => {
     expect(html).toContain("@if (showPanel() && !mobile())");
   });
 
+  it("puts the right rail beside the panel, only on the desktop layout", () => {
+    expect(html).toMatch(
+      /@if \(showRail\(\) && !mobile\(\)\) \{\s*<hx-activity-bar\s+slot="activity-end"/,
+    );
+    expect(html).toContain('[expanded]="showPanel()"');
+    expect(html).toContain('(selected)="appShell.selectPanel($event)"');
+    expect(rule(".panel.overlay")).toContain("inset-inline-end: 44px");
+  });
+
   it("renders the bottom bar and the drawer together on a phone", () => {
     expect(html).toMatch(/@if \(mobile\(\)\) \{\s*<app-mobile-bar \/>\s*<app-mobile-drawer/);
   });

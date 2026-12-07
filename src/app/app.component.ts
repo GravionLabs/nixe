@@ -250,11 +250,19 @@ export class AppComponent {
   protected readonly linksAvailable = this.panelState.linksAvailable;
   protected readonly pdfActive = this.panelState.pdfActive;
   protected readonly showPanel = this.panelState.showPanel;
+  protected readonly showRail = this.panelState.showRail;
   protected readonly panelTab = this.panelState.panelTab;
 
-  protected selectPanelTab(id: string): void {
+  /** The shell selected a view of the right panel. */
+  protected selectPanelTab(id: string | null): void {
     const view = this.panelState.views().find((v) => v.id === id);
     if (view) this.settings.showPanelTab(view.id);
+  }
+
+  /** The shell opened or closed the right panel; it opens on the view that is shown. */
+  protected setPanelOpen(open: boolean): void {
+    if (open) this.settings.showPanelTab(this.panelTab());
+    else this.settings.closePanel();
   }
 
   constructor() {

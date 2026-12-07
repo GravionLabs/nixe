@@ -60,7 +60,7 @@ test("the navigation, the unread inbox, the table, mark as read and opening a li
       link_archive_states: {},
     },
   });
-  await page.locator('hx-activity-bar [data-id="links"]').click();
+  await page.locator('hx-activity-bar:not(.panel-rail) [data-id="links"]').click();
   await expect(page.getByRole("tab", { name: "Links", selected: true })).toBeVisible();
 
   // The Dashboard is the default page of the navigation column.
@@ -151,7 +151,7 @@ test("Enter in the search field of the column opens the vault search", async ({ 
       link_archive_states: {},
     },
   });
-  await page.locator('hx-activity-bar [data-id="links"]').click();
+  await page.locator('hx-activity-bar:not(.panel-rail) [data-id="links"]').click();
   const field = page.getByRole("searchbox", { name: "Search for Links" });
   await field.fill("reader text");
   await takeCalls(page);
@@ -175,7 +175,7 @@ async function favicons(page: Page): Promise<void> {
 test("the Dashboard of the demo vault: tiles, rows and View All", async ({ page }, testInfo) => {
   await favicons(page);
   await ready(page);
-  await page.locator('hx-activity-bar [data-id="links"]').click();
+  await page.locator('hx-activity-bar:not(.panel-rail) [data-id="links"]').click();
   const dashboard = page.locator("app-links-dashboard");
   await expect(dashboard.locator(".tile")).toHaveText([
     /5\s*Links/,
@@ -214,7 +214,7 @@ test("a collection of the demo: new, color from the keyboard menu and a drag tar
 }) => {
   await favicons(page);
   await ready(page);
-  await page.locator('hx-activity-bar [data-id="links"]').click();
+  await page.locator('hx-activity-bar:not(.panel-rail) [data-id="links"]').click();
   const navigation = page.locator("app-links-navigation");
   const collection = (path: string) => navigation.locator(`button.collection[title="${path}"]`);
   await expect(collection("Recipes").locator(".color")).toHaveAttribute("data-color", "orange");
@@ -267,7 +267,7 @@ test("a collection of the demo: new, color from the keyboard menu and a drag tar
 test("New Link saves a URL in the demo, shows its card and finds it again", async ({ page }) => {
   await favicons(page);
   await ready(page);
-  await page.locator('hx-activity-bar [data-id="links"]').click();
+  await page.locator('hx-activity-bar:not(.panel-rail) [data-id="links"]').click();
   const navigation = page.locator("app-links-navigation");
   await navigation.getByRole("button", { name: "New Link" }).click();
   const dialog = page.getByRole("dialog", { name: "New link" });

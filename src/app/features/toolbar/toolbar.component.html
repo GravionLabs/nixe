@@ -160,48 +160,6 @@
   >
     <svg viewBox="0 0 24 24"><path d="M4 7h3M11 7h9M4 12h9M17 12h3M4 17h5M13 17h7" /></svg>
   </button>
-  <button
-    hx-button
-    slot="end"
-    type="button"
-    [variant]="settings.outlineVisible() ? 'outlined' : 'text'"
-    severity="secondary"
-    size="small"
-    iconOnly
-    [attr.aria-pressed]="settings.outlineVisible()"
-    [disabled]="doc.path() === null && tabs.activePdf() === null"
-    (click)="run('toggle-outline')"
-    hx-tooltip="Toggle outline"
-    i18n-hx-tooltip="@@toolbar.toggle.outline"
-    [hxTooltipShortcut]="shortcuts.keys('toggle-outline')"
-    aria-label="Toggle outline"
-    i18n-aria-label="@@toolbar.toggle.outline"
-  >
-    <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h13" /></svg>
-  </button>
-  <button
-    hx-button
-    slot="end"
-    type="button"
-    [variant]="settings.backlinksVisible() ? 'outlined' : 'text'"
-    severity="secondary"
-    size="small"
-    iconOnly
-    [attr.aria-pressed]="settings.backlinksVisible()"
-    [disabled]="workspace.vaultRoot() === null || doc.path() === null"
-    (click)="run('toggle-backlinks')"
-    hx-tooltip="Toggle backlinks"
-    i18n-hx-tooltip="@@toolbar.toggle.backlinks"
-    [hxTooltipShortcut]="shortcuts.keys('toggle-backlinks')"
-    aria-label="Toggle backlinks"
-    i18n-aria-label="@@toolbar.toggle.backlinks"
-  >
-    <svg viewBox="0 0 24 24">
-      <path
-        d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1"
-      />
-    </svg>
-  </button>
   @if (terminal.available()) {
     <button
       hx-button

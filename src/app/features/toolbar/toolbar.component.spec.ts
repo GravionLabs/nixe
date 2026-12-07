@@ -17,7 +17,6 @@ import { EditorService } from "../../core/editor/editor.service";
 import { DocumentService } from "../../core/file/document.service";
 import { ScriptsService } from "../../core/scripts/scripts.service";
 import { script } from "../../core/scripts/scripts.testing";
-import { TabsService } from "../../core/tabs/tabs.service";
 import { ShellService } from "../../core/shell/shell.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
 import { ShortcutService } from "../../core/commands/shortcut.service";
@@ -33,7 +32,6 @@ function render(opts: {
   vault?: boolean;
   mode?: "live" | "source" | "reading";
   terminal?: boolean;
-  pdf?: boolean;
   pinned?: ReturnType<typeof script>[];
 }) {
   const start = vi.fn();
@@ -54,7 +52,6 @@ function render(opts: {
     providers: [
       { provide: ScriptsService, useValue: { pinned: signal(opts.pinned ?? []), start } },
       { provide: CommandRegistry, useValue: { execute } },
-      { provide: TabsService, useValue: { activePdf: signal(opts.pdf ? {} : null) } },
       {
         provide: TerminalService,
         useValue: { available: terminalAvailable, open: terminalOpen },
@@ -87,8 +84,6 @@ function render(opts: {
       {
         provide: SettingsService,
         useValue: {
-          outlineVisible: signal(true),
-          backlinksVisible: signal(false),
           propertiesDisplay,
         },
       },
@@ -231,7 +226,7 @@ describe("ToolbarComponent content", () => {
       (b) => b.getAttribute("aria-label") ?? b.textContent?.trim(),
     );
 
-  it("keeps only back, forward, title, the modes, properties, outline and backlinks", () => {
+  it("keeps only back, forward, title, the modes and properties", () => {
     const { el } = render({ path: "/n.md", editing: false });
     expect(labels(el)).toEqual([
       "Back",
@@ -241,8 +236,6 @@ describe("ToolbarComponent content", () => {
       "Source",
       "Reading",
       "Toggle properties in document",
-      "Toggle outline",
-      "Toggle backlinks",
     ]);
     expect(el.querySelector(".note")?.textContent?.trim()).toBe("n.md");
     expect(el.querySelector("hx-app-toolbar")).not.toBeNull();
@@ -255,42 +248,6 @@ describe("ToolbarComponent content", () => {
     forwardButton.click();
     expect(forward).toHaveBeenCalled();
     expect(back).not.toHaveBeenCalled();
-  });
-
-  it("toggles outline and backlinks through their commands", () => {
-    const { el, execute } = render({ path: "/n.md", editing: false });
-    const outline = el.querySelector<HTMLButtonElement>("[aria-label='Toggle outline']")!;
-    const backlinks = el.querySelector<HTMLButtonElement>("[aria-label='Toggle backlinks']")!;
-    expect(outline.getAttribute("aria-pressed")).toBe("true");
-    expect(backlinks.getAttribute("aria-pressed")).toBe("false");
-    outline.click();
-    backlinks.click();
-    expect(execute).toHaveBeenCalledWith("toggle-outline");
-    expect(execute).toHaveBeenCalledWith("toggle-backlinks");
-  });
-
-  it("enables the outline toggle on a PDF tab, which has no note path", () => {
-    const { el } = render({ path: null, editing: false, pdf: true });
-    expect(el.querySelector<HTMLButtonElement>("[aria-label='Toggle outline']")!.disabled).toBe(
-      false,
-    );
-    expect(el.querySelector<HTMLButtonElement>("[aria-label='Toggle backlinks']")!.disabled).toBe(
-      true,
-    );
-  });
-
-  it("disables outline and backlinks without a note, backlinks also without a vault", () => {
-    const none = render({ path: null, editing: false }).el;
-    expect(none.querySelector<HTMLButtonElement>("[aria-label='Toggle outline']")!.disabled).toBe(
-      true,
-    );
-    const noVault = render({ path: "/n.md", editing: false, vault: false }).el;
-    expect(
-      noVault.querySelector<HTMLButtonElement>("[aria-label='Toggle outline']")!.disabled,
-    ).toBe(false);
-    expect(
-      noVault.querySelector<HTMLButtonElement>("[aria-label='Toggle backlinks']")!.disabled,
-    ).toBe(true);
   });
 });
 

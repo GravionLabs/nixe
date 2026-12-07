@@ -126,6 +126,28 @@ describe("FocusService", () => {
     expect(document.activeElement?.id).toBe("links");
   });
 
+  it("waits for the mark when the rail was there before the panel opened", async () => {
+    vi.useFakeTimers();
+    const links = document.querySelector("#links")!;
+    links.classList.remove("hx-activity-bar-active");
+    panelOpen.set(false);
+    const done = focus.focusPanel();
+    links.classList.add("hx-activity-bar-active");
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await done).toBe(true);
+    expect(document.activeElement?.id).toBe("links");
+  });
+
+  it("returns from the rail to the note with Escape while the panel is closed", async () => {
+    document.body.append(document.querySelector(".panel-rail")!);
+    document.querySelector(".panel")!.remove();
+    const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true });
+    document.querySelector("#links")!.dispatchEvent(event);
+    expect(focus.handleEscape(event)).toBe(true);
+    await Promise.resolve();
+    expect(document.activeElement?.id).toBe("viewer");
+  });
+
   it("gives up when the region never appears", async () => {
     vi.useFakeTimers();
     document.querySelector(".panel")!.remove();

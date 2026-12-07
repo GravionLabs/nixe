@@ -84,6 +84,10 @@ A click on an image in the reading view opens it in the zoom dialog that Mermaid
 See [state-management.md](state-management.md) for how these interact when the user
 clicks a link or expands a tree node.
 
+## Right rail
+
+The rail of the right panel (`.panel-rail`) is an `hx-activity-bar` in `slot="activity-end"` of `hx-app-shell`, so it stays while the panel is closed. `PanelStateService.views` lists its views (without an open note or PDF only a script *Result*) and `showRail` hides it when there is none. A click calls `selectPanel` of the shell, bound to the shown view (`panelTab`) and `showPanel`: it opens the panel, switches, or closes it on the shown view. The state is written back through `SettingsService.showPanelTab` and `closePanel`, so open or closed and *Outline* or *Links* are remembered per vault. The arrow keys move in the rail, *Focus panel* (⌘⇧I) opens the panel and focuses its icon, Escape returns to the note. The toolbar has no buttons for the panel; the commands, shortcuts and palette entries remain. The phone layout has no rail.
+
 ## Splitters
 
 Every resizable area has the Helix splitter (`hx-splitter`): a gutter of 8px with a line on each side and a grip of three squares, which shows on hover, keyboard focus and while dragging. It is a `role="separator"`: drag it, or use the arrow keys along its axis (Shift for a step four times as large), Home and End. The component that uses it gives the size, the limits and the stored value.

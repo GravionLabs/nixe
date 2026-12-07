@@ -129,14 +129,9 @@ export function viewCommands(): Command[] {
       when: outlineAvailable,
       run: () => {
         // On a PDF tab the panel shows the outline whatever tab is stored: hide it then.
-        if (
-          panelState.pdfActive() &&
-          panelState.showPanel() &&
-          panelState.panelTab() === "outline"
-        ) {
-          settings.outlineVisible.set(false);
-          settings.backlinksVisible.set(false);
-        } else settings.togglePanelTab("outline");
+        if (panelState.pdfActive() && panelState.showPanel() && panelState.panelTab() === "outline")
+          settings.closePanel();
+        else settings.togglePanelTab("outline");
       },
     },
     {
