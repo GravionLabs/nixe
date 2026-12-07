@@ -311,7 +311,7 @@ is restored with the layout. The list is a [base](bases.md) answered from the in
 
 ### Navigation column
 
-The column is resized at its right edge like the table of contents of a book (drag it, or the arrow
+The column is resized by the [splitter](frontend/README.md#splitters) at its right edge like the table of contents of a book (drag it, or the arrow
 keys, Home and End on the separator; 140 to 480 px, default 220, kept per vault as `linksNavWidth`).
 
 - **New Link** opens the dialog [New link](#new-link-app) with the chosen collection.

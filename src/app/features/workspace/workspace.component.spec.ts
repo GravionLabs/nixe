@@ -12,6 +12,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
+import { clampRatio, MAX_RATIO, MIN_RATIO } from "../../core/tabs/layout";
 import { SettingsService } from "../../core/settings/settings.service";
 import { SkillsService } from "../../core/skills/skills.service";
 import { ShortcutService } from "../../core/commands/shortcut.service";
@@ -226,5 +227,76 @@ describe("WorkspaceComponent", () => {
     const button = html.match(/<button[^>]*aria-label="New tab"[^>]*>/)?.[0] ?? "";
     expect(button).toContain('hx-tooltip="New tab"');
     expect(button).toContain('hxTooltipPosition="bottom"');
+  });
+
+  it("resizes the panes with a Helix splitter and stores the divider as a ratio", async () => {
+    TestBed.resetTestingModule();
+    const ratio = signal(0.5);
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: TabsService,
+          useValue: {
+            panes: signal([
+              { id: 1, tabs: [], activeId: 0 },
+              { id: 2, tabs: [], activeId: 0 },
+            ]),
+            split: () => true,
+            focusedPane: () => ({ id: 1 }),
+            ratio,
+            setRatio: (value: number) => ratio.set(clampRatio(value)),
+          },
+        },
+        { provide: SettingsService, useValue: { previewTabs: signal(false) } },
+        { provide: SkillsService, useValue: { skills: signal([]) } },
+        { provide: ShortcutService, useValue: { display: () => "", keys: () => [] } },
+      ],
+    });
+    // The panes themselves are not the subject; only the splitter between them is.
+    TestBed.overrideComponent(WorkspaceComponent, {
+      set: {
+        templateUrl: undefined,
+        styleUrl: undefined,
+        styles: [],
+        template: readFileSync(join(__dirname, "workspace.component.html"), "utf8").replace(
+          /<section[\s\S]*<\/section>/,
+          "",
+        ),
+      },
+    });
+    const rect = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue({ width: 1000 } as DOMRect);
+    try {
+      const fixture = TestBed.createComponent(WorkspaceComponent);
+      fixture.autoDetectChanges();
+      await fixture.whenStable();
+      const el = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>("hx-splitter")!;
+      const key = async (name: string) => {
+        el.dispatchEvent(new KeyboardEvent("keydown", { key: name, cancelable: true }));
+        await fixture.whenStable();
+      };
+      const pointer = (type: string, clientX: number) => {
+        const e = new Event(type, { bubbles: true, cancelable: true });
+        Object.assign(e, { clientX, button: 0, pointerId: 1 });
+        el.dispatchEvent(e);
+      };
+
+      expect(el.getAttribute("aria-valuetext")).toBe("50%");
+      await key("ArrowRight");
+      expect(ratio()).toBeCloseTo(0.52);
+      await key("ArrowLeft");
+      expect(ratio()).toBeCloseTo(0.5);
+      pointer("pointerdown", 500);
+      pointer("pointermove", 600);
+      expect(ratio()).toBeCloseTo(0.6);
+      pointer("pointermove", 5000);
+      expect(ratio()).toBe(MAX_RATIO);
+      pointer("pointermove", -5000);
+      expect(ratio()).toBe(MIN_RATIO);
+      pointer("pointerup", -5000);
+    } finally {
+      rect.mockRestore();
+    }
   });
 });

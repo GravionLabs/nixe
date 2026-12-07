@@ -7,10 +7,8 @@ export const MAX_PANEL_WIDTH = 640;
 export const MIN_NOTE_WIDTH = 320;
 /** Activity bar, frame gaps and borders around the note and the panels. */
 export const SHELL_CHROME = 72;
-/** Width of the grab area of the edge. */
 /** Window width an overlaying panel leaves free. */
 export const OVERLAY_MARGIN = 48;
-export const GRAB_WIDTH = 6;
 
 /** Pixels the window leaves for the panel when the note keeps `MIN_NOTE_WIDTH`. */
 function room(windowWidth: number, sidebarWidth: number): number {
@@ -40,37 +38,6 @@ export function overlaysNote(windowWidth: number, sidebarWidth: number): boolean
 /** Where a panel lies of its resize edge: it grows away from that side of the window. */
 export type PanelSide = "left" | "right";
 
-/** The width a key on the separator asks for, before it is clamped; null for a key it ignores. */
-function keyedWidth(
-  key: string,
-  shift: boolean,
-  width: number,
-  side: PanelSide,
-  min: number,
-  max: number,
-): number | null {
-  const step = shift ? 64 : 16;
-  const grow = side === "right" ? "ArrowLeft" : "ArrowRight";
-  const shrink = side === "right" ? "ArrowRight" : "ArrowLeft";
-  if (key === grow) return width + step;
-  if (key === shrink) return width - step;
-  if (key === "Home") return min;
-  if (key === "End") return max;
-  return null;
-}
-
-/** The width after a key on the separator (the panel grows to the left), or null for a key it ignores. */
-export function widthAfterKey(
-  key: string,
-  shift: boolean,
-  width: number,
-  windowWidth: number,
-  sidebarWidth: number,
-): number | null {
-  const next = keyedWidth(key, shift, width, "right", MIN_PANEL_WIDTH, MAX_PANEL_WIDTH);
-  return next === null ? null : clampPanelWidth(next, windowWidth, sidebarWidth);
-}
-
 /** Reads a stored width defensively. */
 export function sanitizePanelWidth(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value)
@@ -95,17 +62,6 @@ export function maxTocWidth(readerWidth: number): number {
 
 export function clampTocWidth(width: number, readerWidth: number): number {
   return Math.round(Math.min(maxTocWidth(readerWidth), Math.max(MIN_TOC_WIDTH, width)));
-}
-
-/** The width after a key on the separator (the table grows to the right), or null for a key it ignores. */
-export function tocWidthAfterKey(
-  key: string,
-  shift: boolean,
-  width: number,
-  readerWidth: number,
-): number | null {
-  const next = keyedWidth(key, shift, width, "left", MIN_TOC_WIDTH, MAX_TOC_WIDTH);
-  return next === null ? null : clampTocWidth(next, readerWidth);
 }
 
 /** Reads a stored width of the table of contents defensively. */

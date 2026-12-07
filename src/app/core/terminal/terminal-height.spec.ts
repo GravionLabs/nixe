@@ -4,7 +4,6 @@ import {
   DEFAULT_TERMINAL_HEIGHT,
   MIN_TERMINAL_HEIGHT,
   clampTerminalHeight,
-  heightAfterKey,
   maxTerminalHeight,
   sanitizeTerminalHeight,
 } from "./terminal-height";
@@ -19,14 +18,6 @@ describe("terminal height", () => {
     expect(clampTerminalHeight(10, 1000)).toBe(MIN_TERMINAL_HEIGHT);
     expect(clampTerminalHeight(5000, 1000)).toBe(768);
     expect(clampTerminalHeight(300.4, 1000)).toBe(300);
-  });
-
-  it("grows upwards with the arrow keys", () => {
-    expect(heightAfterKey("ArrowUp", false, 240, 1000)).toBe(256);
-    expect(heightAfterKey("ArrowDown", true, 240, 1000)).toBe(176);
-    expect(heightAfterKey("Home", false, 240, 1000)).toBe(MIN_TERMINAL_HEIGHT);
-    expect(heightAfterKey("End", false, 240, 1000)).toBe(768);
-    expect(heightAfterKey("x", false, 240, 1000)).toBeNull();
   });
 
   it("reads a stored height defensively", () => {

@@ -10,7 +10,13 @@ import {
   untracked,
   ViewChild,
 } from "@angular/core";
-import { HxButton, HxSplitButton, HxTooltip, type HxMenuItem } from "@gravionlabs/helix-ui";
+import {
+  HxButton,
+  HxSplitButton,
+  HxSplitter,
+  HxTooltip,
+  type HxMenuItem,
+} from "@gravionlabs/helix-ui";
 import { FitAddon } from "@xterm/addon-fit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebglAddon } from "@xterm/addon-webgl";
@@ -22,7 +28,6 @@ import { TerminalBackend } from "../../core/terminal/terminal-backend";
 import {
   MIN_TERMINAL_HEIGHT,
   clampTerminalHeight,
-  heightAfterKey,
   maxTerminalHeight,
 } from "../../core/terminal/terminal-height";
 import { TERMINAL_ICON_PATHS } from "../../core/terminal/terminal-icons";
@@ -62,7 +67,7 @@ function agentIconClass(preset: TerminalPreset): string | undefined {
  */
 @Component({
   selector: "app-terminal-panel",
-  imports: [HxButton, HxSplitButton, HxTooltip],
+  imports: [HxButton, HxSplitButton, HxSplitter, HxTooltip],
   templateUrl: "./terminal-panel.component.html",
   styleUrl: "./terminal-panel.component.css",
   host: {
@@ -74,7 +79,7 @@ function agentIconClass(preset: TerminalPreset): string | undefined {
 export class TerminalPanelComponent {
   protected readonly terminal = inject(TerminalService);
   protected readonly shortcuts = inject(ShortcutService);
-  private readonly settings = inject(SettingsService);
+  protected readonly settings = inject(SettingsService);
   private readonly workspace = inject(WorkspaceService);
   private readonly backend = inject(TerminalBackend);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -119,7 +124,6 @@ export class TerminalPanelComponent {
   private observer: ResizeObserver | null = null;
   private lookObserver: MutationObserver | null = null;
   private look = terminalLook();
-  private drag: { y: number; height: number } | null = null;
   private root: string | null = null;
 
   constructor() {
@@ -361,33 +365,5 @@ export class TerminalPanelComponent {
   protected onWindowResize(): void {
     this.windowHeight.set(window.innerHeight);
     this.refit();
-  }
-
-  protected dragStart(event: PointerEvent): void {
-    if (event.button !== 0) return;
-    this.drag = { y: event.clientY, height: this.height() };
-    (event.target as HTMLElement).setPointerCapture?.(event.pointerId);
-    (event.target as HTMLElement).classList.add("dragging");
-    event.preventDefault();
-  }
-
-  protected dragMove(event: PointerEvent): void {
-    if (!this.drag) return;
-    // The panel sits at the bottom: dragging up makes it taller.
-    this.settings.terminalHeight.set(
-      clampTerminalHeight(this.drag.height + (this.drag.y - event.clientY), this.windowHeight()),
-    );
-  }
-
-  protected dragEnd(event: PointerEvent): void {
-    this.drag = null;
-    (event.target as HTMLElement).classList.remove("dragging");
-  }
-
-  protected key(event: KeyboardEvent): void {
-    const next = heightAfterKey(event.key, event.shiftKey, this.height(), this.windowHeight());
-    if (next === null) return;
-    event.preventDefault();
-    this.settings.terminalHeight.set(next);
   }
 }

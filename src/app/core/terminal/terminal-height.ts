@@ -18,23 +18,6 @@ export function clampTerminalHeight(height: number, windowHeight: number): numbe
   );
 }
 
-/** The height after a key on the separator (the panel grows upwards), or null for a key it ignores. */
-export function heightAfterKey(
-  key: string,
-  shift: boolean,
-  height: number,
-  windowHeight: number,
-): number | null {
-  const step = shift ? 64 : 16;
-  let next: number;
-  if (key === "ArrowUp") next = height + step;
-  else if (key === "ArrowDown") next = height - step;
-  else if (key === "Home") next = MIN_TERMINAL_HEIGHT;
-  else if (key === "End") next = maxTerminalHeight(windowHeight);
-  else return null;
-  return clampTerminalHeight(next, windowHeight);
-}
-
 /** Reads a stored height defensively. */
 export function sanitizeTerminalHeight(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value)

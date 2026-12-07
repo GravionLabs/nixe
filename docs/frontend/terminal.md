@@ -14,8 +14,8 @@ The PTY lives in the Rust core (`terminal_open`, `terminal_open_skill`, `termina
 | `core/terminal/terminal.service.ts` | The commands `toggle-terminal` (shortcut `Mod+\``), `new-terminal-tab` and `close-terminal-tab` (need an open vault), the tab state (`tabs`, `activeKey`), the opt-in and its dialogs, the `available` and `open` signals, `hide()`, a `notice` for the toast. |
 | `core/terminal/terminal-backend.ts` | `invoke` and `listen` wrappers for the commands (also `terminal_skill_check` and `terminal_open_skill` of a skill run) and the events `terminal-output-<id>` (base64 bytes) and `terminal-exit-<id>`. A spec replaces it by a fake. |
 | `core/terminal/terminal-look.ts` | The font and colors of a terminal, read from the CSS variables ([Look](#look)). |
-| `core/terminal/terminal-height.ts` | Pure height rules: default 240, minimum 80, the note keeps 160px, keys and sanitising. |
-| `features/terminal/terminal-panel.component.ts` | The panel: the tab strip, one xterm with its addons and session per tab, the drag handle (a horizontal separator on the top edge). |
+| `core/terminal/terminal-height.ts` | Pure height rules: default 240, minimum 80, the note keeps 160px, sanitising. |
+| `features/terminal/terminal-panel.component.ts` | The panel: the tab strip, one xterm with its addons and session per tab, the splitter on the top edge (`hx-splitter`, [Splitters](README.md#splitters)): drag it, or ↑/↓ (Shift for larger steps), Home and End. |
 
 ## Look
 
