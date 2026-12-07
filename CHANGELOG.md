@@ -5,6 +5,47 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.27.0] — 2026-12-07
+
+### Bug Fixes
+- **terminal**: On Windows the program lookup picks the npm sh shim instead of the .cmd (#1155) (#1163)
+- **bases**: Choosing a folder, property or operator in the filter bar is not taken over (#1162)
+- **skills**: The filter of the Skills view fills the width of the sidebar (#1158) (#1165)
+- Tooltip of the New tab button is cut off at the top, open it below (#921) (#1172)
+- Plugin compatibility matrix and a test per target plugin (#918) (#1186)
+- Links e2e expects the table with the Archive column (#1190) (#1191)
+
+
+### Documentation
+- Plugin compatibility matrix and a test per target plugin (#918) (#1186)
+
+
+### Features
+- **skills**: A skill opens in its own tab with help, examples and actions (#1159) (#1166)
+- **skills**: The Skills sidebar is a slim list that opens the skill tab (#1161) (#1168)
+- **skills**: The skill tab shows the SKILL.md instructions, collapsed (#1160) (#1167)
+- Spike, load Number Headings unchanged (#909) (#1169)
+- Plugin list in the settings, disabled by default (#910) (#1171)
+- Plugin commands and editor API (#912) (#1170)
+- **terminal**: Agent icons of poimen for Claude and Copilot in the terminal panel (#994) (#1174)
+- Plugin lifecycle, enable, disable and reload undo everything registered (#911) (#1176)
+- **links**: Archive a link again and keep the old copy until the new one is made (#927) (#1177)
+- **links**: The reader text comes from the rendered page when the fetched one has none (#928) (#1180)
+- Plugin data, settings tab and notices (#914) (#1179)
+- Plugin vault and metadata cache API (#915) (#1181)
+- Plugin views in a side panel (#916) (#1182)
+- Plugin workspace API (#917) (#1183)
+- **links**: Cards show archive copies that are being made or unavailable (#926) (#1175)
+- Plugin markdown post-processors and code block processors (#913) (#1178)
+- **git**: Sign in to GitHub with the OAuth device flow on all platforms (#354) (#1184)
+- Number headings with parseFrontMatterEntry and String.contains (#1185) (#1188)
+- Modal and processFrontMatter for the Number Headings dialog (#1187) (#1189)
+
+
+### Refactoring
+- **epub**: Build the reading-mode switch with hx-select-button (#783) (#1173)
+
+
 ## [1.26.0] — 2026-12-06
 
 ### Bug Fixes
@@ -20,6 +61,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **spike**: Can the textbooks of the publisher apps be used as a source? (#1082) (#1106)
 - **spike**: Can HelixDynamicForm carry the vault configuration? (#1093) (#1108)
 - **settings**: Edit .nixe/config.json as JSON with validation (#1091) (#1113)
+- Update CHANGELOG.md for v1.26.0 [skip ci]
 
 
 ### Features
