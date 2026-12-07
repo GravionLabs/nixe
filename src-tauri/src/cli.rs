@@ -1,5 +1,5 @@
 //! Read-only vault queries from the command line: `nixe search`, `backlinks`, `links`, `tags`,
-//! `notes` and `props`. They open no window: `try_run` answers before Tauri starts.
+//! `notes`, `tasks` and `props`. They open no window: `try_run` answers before Tauri starts.
 //! The index is the one the app uses; it is brought up to date (incremental scan) first.
 
 use std::io::Write;
@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::index::{self, read, scan, search};
+use crate::index::{self, read, scan, search, tasks};
 use crate::vault::{find_vault_root, resolve::resolve_link};
 use crate::workspace::WorkspaceRoot;
 use crate::APP_IDENTIFIER;
@@ -18,6 +18,7 @@ const SUBCOMMANDS: &[&str] = &[
     "links",
     "tags",
     "notes",
+    "tasks",
     "props",
     "check",
     "new",
@@ -39,6 +40,7 @@ usage: nixe <path>|-                       open the viewer
        nixe links <note> [--vault <dir>] [--json]
        nixe tags [--vault <dir>] [--json]
        nixe notes [--tag <tag>]... [--path <prefix>] [--vault <dir>] [--json]
+       nixe tasks [text] [--path <prefix>] [--tag <tag>]... [--done] [--vault <dir>] [--json]   open tasks; --done also the done ones
        nixe props <note> [--vault <dir>] [--json]
        nixe check [--exclude <dir>]... [--links [--force]] [--vault <dir>] [--json]   exit 1 on broken or dead links
        nixe new <title> [--folder <dir>] [--open] [--vault <dir>]
@@ -292,6 +294,7 @@ pub(crate) struct Parsed {
     exclude: Vec<String>,
     include: Vec<String>,
     links: bool,
+    done: bool,
     force: bool,
     fetch: bool,
     path: String,
@@ -327,6 +330,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Parsed, CliError> {
             "--json" => p.json = true,
             "--open" => p.open = true,
             "--links" => p.links = true,
+            "--done" => p.done = true,
             "--force" => p.force = true,
             "--fetch" => p.fetch = true,
             "--inbox" => p.inbox = true,
@@ -686,8 +690,9 @@ pub fn execute_with(
     }
     let needs_note = matches!(command, "backlinks" | "links" | "props");
     let needs_text = command == "search";
+    let takes_text = needs_text || command == "tasks";
     let expected = usize::from(needs_note);
-    if (needs_text && p.positional.is_empty()) || (!needs_text && p.positional.len() != expected) {
+    if (needs_text && p.positional.is_empty()) || (!takes_text && p.positional.len() != expected) {
         return Err(CliError::Usage(format!(
             "wrong number of arguments for `{command}`"
         )));
@@ -740,6 +745,20 @@ pub fn execute_with(
             &read::notes_filtered(&conn, &p.tags, &p.path)?,
             |n| format!("{}  {}\n", n.path, n.title),
         ),
+        "tasks" => {
+            let filter = tasks::TaskFilter {
+                text: p.positional.join(" "),
+                path: p.path,
+                tags: p.tags,
+                done: p.done,
+            };
+            let templates = crate::fileops::template_folder(&root);
+            let rows = tasks::tasks(&conn, &filter, templates.as_deref())?;
+            emit(out, p.json, &rows, |t| {
+                let mark = if t.done { 'x' } else { ' ' };
+                format!("{}:{}  [{mark}] {}\n", t.path, t.line, t.text)
+            })
+        }
         _ => {
             let record = note_record(&conn, &p.positional[0])?;
             emit(out, p.json, &record.properties, |pr| {
@@ -984,6 +1003,9 @@ mod tests {
     fn only_a_leading_subcommand_name_skips_the_viewer() {
         assert!(is_subcommand(&args(&["search", "x"])));
         assert!(is_subcommand(&args(&["tags"])));
+        assert!(is_subcommand(&args(&["tasks"])));
+        assert!(!is_subcommand(&args(&["./tasks"])));
+        assert!(USAGE.contains("nixe tasks [text]"));
         assert!(is_subcommand(&args(&["vault", "profiles"])));
         assert!(!is_subcommand(&args(&["./vault"])));
         assert!(USAGE.contains("nixe vault setup <profile>"));

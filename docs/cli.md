@@ -14,7 +14,24 @@ named `search`.
 | `nixe links <note>` | Links, embeds and Markdown links inside the note, with their resolved target. |
 | `nixe tags` | Every tag with the number of notes using it, most used first. |
 | `nixe notes [--tag <tag>]… [--path <prefix>]` | Notes carrying every given tag (nested tags match) below the vault-relative path prefix, sorted by path. |
+| `nixe tasks [text] [--path <prefix>] [--tag <tag>]… [--done]` | The open tasks as `path:line  [ ] text`, sorted by path and line; see [Tasks](#tasks). |
 | `nixe props <note>` | The typed frontmatter properties of the note. |
+
+## Tasks
+
+`nixe tasks` lists the task lines of the notes: a list item (`-`, `*`, `+`, `1.`, `1)`), also
+indented or in a quote, followed by `[ ]` (open) or `[x]` / `[X]` (done). Other marks such as `[/]`
+are no tasks. Frontmatter, fenced code, `%%comments%%`, highlights and the notes of the template
+folder are left out.
+
+- `text`: a part of the task text, case-insensitive. Several words are one text with spaces.
+- `--path <prefix>`: only notes below the vault-relative path prefix.
+- `--tag <tag>` (repeatable, all must match): a tag on the line of the task or in the frontmatter
+  of its note; nested tags match, case does not matter. An inline tag elsewhere in the note does
+  not count.
+- `--done`: also the done tasks (`[x]`).
+
+No task prints nothing (`[]` with `--json`) and exits with `0`.
 
 ## Version
 
@@ -305,6 +322,23 @@ in place of the file is replaced, not followed.
 ```json
 [{ "path": "folder/Deep.md", "title": "Deep", "aliases": [] }]
 ```
+
+### `tasks`
+
+```json
+[
+  {
+    "path": "folder/Plan.md",
+    "title": "Plan",
+    "line": 9,
+    "text": "Call back #urgent",
+    "done": false,
+    "heading": "Later"
+  }
+]
+```
+
+`heading` is the nearest heading above the task, `null` before the first one.
 
 ### `props`
 

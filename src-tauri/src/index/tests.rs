@@ -70,6 +70,7 @@ fn creates_the_versioned_schema() {
         "links",
         "tags",
         "headings",
+        "tasks",
         "properties",
         "notes_fts",
     ] {
@@ -1314,4 +1315,121 @@ fn property_values_stop_at_200() {
     }
     run(&mut conn, &root);
     assert_eq!(read::property_values(&conn, "k", None).unwrap().len(), 200);
+}
+
+mod tasks_of_the_vault {
+    use super::*;
+    use crate::index::tasks::{tasks, TaskFilter};
+    use crate::index::watch::{apply_changes, ChangeKind, VaultChange};
+
+    fn all(conn: &Connection) -> Vec<String> {
+        let filter = TaskFilter {
+            done: true,
+            ..Default::default()
+        };
+        tasks(conn, &filter, None)
+            .unwrap()
+            .into_iter()
+            .map(|t| format!("{}:{} {}", t.path, t.line, t.text))
+            .collect()
+    }
+
+    /// Rows of the table itself, also those that a list would not show.
+    fn count(conn: &Connection) -> i64 {
+        conn.query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get(0))
+            .unwrap()
+    }
+
+    #[test]
+    fn a_note_that_changes_moves_or_goes_updates_its_tasks() {
+        let (root, mut conn) = setup("tasks-scan");
+        write(&root, "a.md", "- [ ] one\n- [x] two");
+        run(&mut conn, &root);
+        assert_eq!(all(&conn), ["a.md:1 one", "a.md:2 two"]);
+        write(&root, "a.md", "# New\n\n- [ ] three and more");
+        run(&mut conn, &root);
+        assert_eq!(all(&conn), ["a.md:3 three and more"]);
+        fs::create_dir(root.join("b")).unwrap();
+        fs::rename(root.join("a.md"), root.join("b/c.md")).unwrap();
+        run(&mut conn, &root);
+        assert_eq!(all(&conn), ["b/c.md:3 three and more"]);
+        fs::remove_file(root.join("b/c.md")).unwrap();
+        run(&mut conn, &root);
+        assert_eq!(count(&conn), 0);
+    }
+
+    #[test]
+    fn the_watcher_updates_the_tasks() {
+        let (root, mut conn) = setup("tasks-watch");
+        write(&root, "a.md", "- [ ] one");
+        run(&mut conn, &root);
+        let mut apply = |kind, path: &str, from: Option<&str>| {
+            let change = VaultChange {
+                kind,
+                path: path.into(),
+                from: from.map(Into::into),
+            };
+            apply_changes(&mut conn, &root, &[change]).unwrap();
+            assert_eq!(count(&conn) as usize, all(&conn).len());
+            all(&conn)
+        };
+        write(&root, "a.md", "- [ ] two");
+        assert_eq!(apply(ChangeKind::Modify, "a.md", None), ["a.md:1 two"]);
+        fs::rename(root.join("a.md"), root.join("b.md")).unwrap();
+        assert_eq!(
+            apply(ChangeKind::Rename, "b.md", Some("a.md")),
+            ["b.md:1 two"]
+        );
+        fs::remove_file(root.join("b.md")).unwrap();
+        assert!(apply(ChangeKind::Remove, "b.md", None).is_empty());
+    }
+
+    #[test]
+    fn an_index_of_the_old_schema_gets_its_tasks() {
+        let base = temp_dir("tasks-old");
+        let root = base.join("vault");
+        write(&root, "a.md", "- [ ] one");
+        let db = base.join("index/v.sqlite");
+        {
+            let mut conn = open(&db).unwrap();
+            run(&mut conn, &root);
+            conn.execute_batch("DROP TABLE tasks").unwrap();
+            conn.pragma_update(None, "user_version", 4).unwrap();
+        }
+        let mut conn = open(&db).unwrap();
+        run(&mut conn, &root);
+        assert_eq!(all(&conn), ["a.md:1 one"]);
+    }
+
+    #[test]
+    fn a_failed_scan_leaves_notes_and_tasks_as_they_were() {
+        let (root, mut conn) = setup("tasks-atomic");
+        write(&root, "a.md", "- [ ] one");
+        run(&mut conn, &root);
+        conn.execute_batch(
+            "CREATE TRIGGER fail BEFORE INSERT ON tasks WHEN NEW.text = 'bad'
+             BEGIN SELECT RAISE(ABORT, 'no'); END",
+        )
+        .unwrap();
+        write(&root, "a.md", "- [ ] changed\n- [ ] bad");
+        write(&root, "b.md", "- [ ] new\n- [ ] bad");
+        assert!(scan(&mut conn, &root, |_| {}).is_err());
+        assert_eq!(all(&conn), ["a.md:1 one"]);
+        assert_eq!(count(&conn), 1);
+        assert_eq!(read::notes(&conn).unwrap().len(), 1);
+        conn.execute_batch("DROP TRIGGER fail").unwrap();
+        run(&mut conn, &root);
+        assert_eq!(count(&conn), 4);
+    }
+
+    #[test]
+    fn highlight_files_hold_no_tasks() {
+        let (root, mut conn) = setup("tasks-highlights");
+        write(&root, ".nixe/highlights/a.md", "- [ ] no");
+        write(&root, "a.md", "- [ ] yes");
+        run(&mut conn, &root);
+        let highlight = read::note_meta(&conn, ".nixe/highlights/a.md").unwrap();
+        assert!(highlight.is_some(), "the file is indexed");
+        assert_eq!(count(&conn), 1);
+    }
 }
