@@ -15,8 +15,6 @@ import { ScriptTrustDialogComponent } from "./script-trust-dialog.component";
 
 beforeAll(() => {
   TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
-  // jsdom has none; the list of an `hx-select` calls it.
-  Element.prototype.scrollIntoView = () => {};
 });
 
 function provide(requests: object): void {
@@ -238,24 +236,27 @@ describe("ScriptNameDialogComponent templates", () => {
     const fixture = TestBed.createComponent(ScriptNameDialogComponent);
     fixture.autoDetectChanges();
     await fixture.whenStable();
+    const radios = () =>
+      Array.from(document.querySelectorAll<HTMLInputElement>("input[type=radio][name=template]"));
     const choose = async (label: string) => {
-      click("hx-select [role=combobox]");
-      await fixture.whenStable();
-      [...document.querySelectorAll<HTMLElement>("[role=option]")]
-        .find((o) => o.textContent?.trim() === label)!
+      radios()
+        .find((r) => r.labels?.[0]?.textContent?.trim() === label)!
         .click();
       await fixture.whenStable();
     };
     const submit = () =>
       document.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
     const name = () => document.querySelector<HTMLInputElement>("input[name=name]")!;
-    return { create, choose, submit, name };
+    return { create, choose, submit, name, radios };
   }
 
   it("offers a template and starts with Empty", async () => {
-    const { create, submit, name } = await open();
+    const { create, submit, name, radios } = await open();
     expect(text()).toContain("Template");
-    expect(text()).toContain("Empty");
+    expect(radios().map((r) => [r.labels?.[0]?.textContent?.trim(), r.checked])).toEqual([
+      ["Empty", true],
+      ["Mind map of a topic", false],
+    ]);
     expect(name().value).toBe("");
     name().value = "translate";
     name().dispatchEvent(new Event("input"));
@@ -267,7 +268,6 @@ describe("ScriptNameDialogComponent templates", () => {
     const { create, choose, submit, name } = await open();
     await choose("Mind map of a topic");
     expect(name().value).toBe("mind-map");
-    expect(text()).toContain("Mind map of a topic");
     submit();
     expect(create).toHaveBeenCalledWith("mind-map", "mind-map");
   });

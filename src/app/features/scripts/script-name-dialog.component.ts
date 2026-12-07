@@ -1,5 +1,5 @@
 import { Component, inject, signal } from "@angular/core";
-import { HxButton, HxDialog, HxField, HxInput, HxSelect } from "@gravionlabs/helix-ui";
+import { HxButton, HxDialog, HxField, HxFieldset, HxInput, HxRadio } from "@gravionlabs/helix-ui";
 
 import { NAME_RULE, type ScriptTemplate } from "../../core/scripts/scripts-core";
 import { ScriptsService } from "../../core/scripts/scripts.service";
@@ -9,8 +9,8 @@ import { MIND_MAP_NAME } from "../../core/scripts/templates/mind-map";
 @Component({
   selector: "app-script-name-dialog",
   templateUrl: "./script-name-dialog.component.html",
-  styleUrl: "./script-inputs-dialog.component.css",
-  imports: [HxButton, HxDialog, HxField, HxInput, HxSelect],
+  styleUrl: "./script-name-dialog.component.css",
+  imports: [HxButton, HxDialog, HxField, HxFieldset, HxInput, HxRadio],
 })
 export class ScriptNameDialogComponent {
   private readonly scripts = inject(ScriptsService);

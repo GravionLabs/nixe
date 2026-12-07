@@ -1,17 +1,24 @@
 <hx-dialog [visible]="true" (hidden)="cancel()" header="New agent script" position="top" size="md">
   <!-- novalidate: the dialog says itself what is wrong. -->
   <form id="script-name-form" novalidate (submit)="submit($event)">
-    <hx-field
-      label="Template"
-      i18n-label="Choice of what a new script is written from@@scripts.new.template.label"
+    <hx-fieldset
+      legend="Template"
+      i18n-legend="Choice of what a new script is written from@@scripts.new.template.label"
     >
-      <hx-select
-        class="template"
-        [options]="templates"
-        [value]="template()"
-        (valueChange)="choose($any($event))"
-      />
-    </hx-field>
+      @for (option of templates; track option.value) {
+        <label class="template">
+          <input
+            type="radio"
+            hx-radio
+            name="template"
+            [value]="option.value"
+            [checked]="template() === option.value"
+            (change)="choose(option.value)"
+          />
+          {{ option.label }}
+        </label>
+      }
+    </hx-fieldset>
     <hx-field label="Name" [hint]="rule" [error]="error() || null" required>
       <input
         hx-input
