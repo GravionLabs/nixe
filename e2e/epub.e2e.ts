@@ -96,6 +96,7 @@ test("a script in the book does not run", async ({ page }) => {
 test("the book follows the theme and the zoom of the app and keeps its place", async ({ page }) => {
   await ready(page);
   await openBook(page, BOOK);
+  await bookFrame(page, "This is chapter 1");
   const toc = page.getByRole("navigation", { name: "Table of contents" });
   await toc.getByRole("button", { name: "Chapter 2" }).click();
   await bookFrame(page, "This is chapter 2");

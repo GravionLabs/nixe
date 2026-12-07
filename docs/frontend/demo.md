@@ -87,9 +87,10 @@ await expect
 `pnpm start:demo` or reuses a running one) in Chromium, in a light and a dark project, with reduced
 motion. `e2e/epub.e2e.ts` and `e2e/pdf.e2e.ts` also run in a `webkit` project (the engine of the app
 on Linux and macOS, see [epub.md](epub.md) "Keys" and [pdf.md](pdf.md) "Tests"). The first run needs
-`pnpm exec playwright install chromium webkit`. CI runs the `e2e` job on pull
-requests as advisory (it is not part of the `needs` of `ci`); a failed run uploads the report and the
-traces.
+`pnpm exec playwright install chromium webkit`. CI runs the tests in three
+parallel `e2e` jobs (Chromium 1/2, Chromium 2/2, WebKit; a matrix in `.github/workflows/ci.yml`), so that
+each stays well below the 8 minutes of `globalTimeout`. A new Playwright project needs an entry there.
+The jobs are advisory (not part of the `needs` of `ci`); a failed one uploads its report and traces.
 
 ## Screenshots
 
