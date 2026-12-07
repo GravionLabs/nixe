@@ -19,6 +19,21 @@ describe("DemoVault", () => {
   /** A vault without the link notes of the demo. */
   const emptyVault = () => new DemoVault(VAULT, {}, Date.parse(TIME));
 
+  it("filters the tasks by text, folder and tag, as the core does", () => {
+    const v = new DemoVault(
+      VAULT,
+      {
+        "Work/Plan.md": "---\ntags: [job]\n---\n- [ ] Call Ann #next/soon\n- [x] call Bo\n",
+        "Home.md": "- [ ] call home\n",
+      },
+      Date.parse(TIME),
+    );
+    const texts = (filter: Parameters<DemoVault["tasks"]>[0]) => v.tasks(filter).map((t) => t.text);
+    expect(texts({ text: "CALL", path: "Work/" })).toEqual(["Call Ann #next/soon"]);
+    expect(texts({ tags: ["next"] })).toEqual(["Call Ann #next/soon"]);
+    expect(texts({ tags: ["job"], done: true })).toEqual(["Call Ann #next/soon", "call Bo"]);
+  });
+
   it("lists a folder with a fixed modification time", () => {
     const entries = vault().listDir(VAULT);
     expect(entries.map((e) => e.name).sort()).toEqual([

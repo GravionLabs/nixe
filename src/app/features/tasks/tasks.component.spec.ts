@@ -2,17 +2,23 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { HxSelect } from "@gravionlabs/helix-ui";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const invoke = vi.hoisted(() => vi.fn());
-vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+// The tags are answered apart, so that `invoke` stands for the other commands.
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: (command: string, args?: unknown) =>
+    command === "tags" ? Promise.resolve([{ tag: "next", count: 1 }]) : invoke(command, args),
+}));
 
 import type { IndexStatus, TaskRow } from "../../core/file/backend";
 import { NoteEditService } from "../../core/file/note-edit.service";
 import { IndexService } from "../../core/index/index.service";
 import { TabsService } from "../../core/tabs/tabs.service";
-import { TasksService } from "../../core/tasks/tasks.service";
+import { TEXT_DEBOUNCE_MS, TasksService } from "../../core/tasks/tasks.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { TasksComponent, groupTasks } from "./tasks.component";
 
@@ -61,7 +67,10 @@ beforeEach(() => {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
-      { provide: WorkspaceService, useValue: { vaultRoot: signal("/v") } },
+      {
+        provide: WorkspaceService,
+        useValue: { vaultRoot: signal("/v"), vaultFiles: signal(["Work/Plan.md"]) },
+      },
       { provide: IndexService, useValue: { status: indexStatus, revision } },
       { provide: TabsService, useValue: { openPreview, openPinned } },
       { provide: NoteEditService, useValue: { editText } },
@@ -253,5 +262,73 @@ describe("TasksComponent", () => {
     await settle();
     const apply = editText.mock.calls[0]![1];
     expect(apply("# H\n- [ ] water\n- [x] bread\n")).toBe("# H\n- [ ] water\n- [ ] bread\n");
+  });
+
+  it("narrows the list as you type and with the folder and tag choices", async () => {
+    const { fixture, el, tasks, settle } = await create();
+    const input = el.querySelector<HTMLInputElement>("input.text-filter")!;
+    expect(input.getAttribute("aria-label")).toBe("Filter tasks by text");
+    invoke.mockResolvedValue([ROWS[1]]);
+    input.value = "cal";
+    input.dispatchEvent(new Event("input"));
+    await new Promise((resolve) => setTimeout(resolve, TEXT_DEBOUNCE_MS));
+    await settle();
+    expect(invoke).toHaveBeenLastCalledWith("tasks", { filter: { text: "cal" } });
+    expect(tasks()).toHaveLength(1);
+    expect(el.querySelector("header .count")!.textContent.trim()).toBe("1");
+
+    const selects = fixture.debugElement.queryAll(By.directive(HxSelect));
+    const [folder, tag] = selects.map((s) => s.componentInstance as HxSelect<string>);
+    expect(folder!.options()).toEqual([
+      { value: "", label: "All" },
+      { value: "Work", label: "Work" },
+    ]);
+    expect(tag!.options()).toEqual([
+      { value: "", label: "All" },
+      { value: "next", label: "#next" },
+    ]);
+    folder!.value.set("Work");
+    tag!.value.set("next");
+    await settle();
+    expect(invoke).toHaveBeenLastCalledWith("tasks", {
+      filter: { text: "cal", path: "Work/", tags: ["next"] },
+    });
+  });
+
+  it("names the folder and tag choices with their visible labels", async () => {
+    const { el } = await create();
+    for (const [selector, name] of [
+      [".folder-filter", "Folder"],
+      [".tag-filter", "Tag"],
+    ]) {
+      const label = el.querySelector<HTMLLabelElement>(`${selector} label`)!;
+      expect(label.textContent.trim()).toBe(name);
+      expect(el.querySelector(`${selector} [role="combobox"]`)!.id).toBe(label.htmlFor);
+    }
+  });
+
+  it("says that nothing matches and clears the filters", async () => {
+    const { el, tasks, settle } = await create();
+    invoke.mockResolvedValue([]);
+    TestBed.inject(TasksService).folder.set("Work");
+    await settle();
+    expect(el.textContent).toContain("No tasks match the filters.");
+    invoke.mockResolvedValue(structuredClone(ROWS));
+    el.querySelector<HTMLButtonElement>("button.clear")!.click();
+    await settle();
+    expect(invoke).toHaveBeenLastCalledWith("tasks", { filter: {} });
+    expect(tasks()).toHaveLength(4);
+    expect(el.querySelector(".no-match")).toBeNull();
+  });
+
+  it("keeps the filters when the view is shown again", async () => {
+    const first = await create();
+    TestBed.inject(TasksService).setText("call");
+    first.fixture.destroy();
+    const again = TestBed.createComponent(TasksComponent);
+    again.detectChanges();
+    await again.whenStable();
+    const el = again.nativeElement as HTMLElement;
+    expect(el.querySelector<HTMLInputElement>("input.text-filter")!.value).toBe("call");
   });
 });

@@ -57,6 +57,14 @@ header {
   overflow-wrap: anywhere;
 }
 
+.filters {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: var(--h-space-2);
+  margin: var(--h-space-2) var(--h-space-3) 0;
+}
+
 .show-done {
   flex-shrink: 0;
   margin: var(--h-space-2) var(--h-space-3) 0;

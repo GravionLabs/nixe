@@ -4,6 +4,49 @@
     <span class="count" role="status" [attr.aria-label]="countLabel()">{{ openCount() }}</span>
   }
 </header>
+<div class="filters">
+  <input
+    hx-input
+    fluid
+    size="small"
+    type="search"
+    class="text-filter"
+    placeholder="Filter tasks"
+    i18n-placeholder="Placeholder of the text filter of the tasks@@tasks.filter.text"
+    aria-label="Filter tasks by text"
+    i18n-aria-label="Label of the text filter of the tasks@@tasks.filter.text.aria"
+    [value]="tasks.text()"
+    (input)="tasks.setText($any($event.target).value)"
+  />
+  <hx-field
+    class="folder-filter"
+    label="Folder"
+    i18n-label="Label of the folder filter of the tasks@@tasks.filter.folder"
+  >
+    <hx-select
+      fluid
+      filter
+      size="small"
+      [options]="folderOptions()"
+      [value]="tasks.folder()"
+      (valueChange)="tasks.folder.set($any($event) ?? '')"
+    />
+  </hx-field>
+  <hx-field
+    class="tag-filter"
+    label="Tag"
+    i18n-label="Label of the tag filter of the tasks@@tasks.filter.tag"
+  >
+    <hx-select
+      fluid
+      filter
+      size="small"
+      [options]="tagOptions()"
+      [value]="tasks.tag()"
+      (valueChange)="tasks.tag.set($any($event) ?? '')"
+    />
+  </hx-field>
+</div>
 <hx-field
   class="show-done"
   label="Show done tasks"
@@ -46,7 +89,26 @@
   }
   @case ("ready") {
     @if (tasks.rows().length === 0) {
-      @if (tasks.showDone()) {
+      @if (tasks.filtered()) {
+        <div class="status actionable no-match">
+          <p role="status" i18n="No task matches the filters@@tasks.filter.none">
+            No tasks match the filters.
+          </p>
+          <button
+            hx-button
+            type="button"
+            class="clear"
+            variant="outlined"
+            severity="secondary"
+            size="small"
+            (click)="tasks.clearFilters()"
+          >
+            <ng-container i18n="Button that empties the task filters@@tasks.filter.clear"
+              >Clear filters</ng-container
+            >
+          </button>
+        </div>
+      } @else if (tasks.showDone()) {
         <p class="status" i18n="Empty state with done tasks shown@@tasks.empty.all">
           No tasks. Write <code>- [ ]</code> in a note to add one.
         </p>
