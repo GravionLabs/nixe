@@ -1,9 +1,9 @@
 //! Commands of the vault operations: relink, extract, merge, replace, folder roles, attachments.
 
 use crate::command_error::CommandError;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 use super::files::vault_root_of;
 use super::vault_git::identity_of;
@@ -395,11 +395,27 @@ pub(crate) fn link_format(
     Ok(vault::relink::link_format(&vault_root_of(&state)?))
 }
 
-/// The built-in vault profiles (ADR 0019, #1099): names and descriptions per language, the
-/// languages and the skills of each. Any profiles combine; `vault_apply_profile` applies them in turn.
+/// The app data folder, where the own profiles lie (#1241); `None` when the system has none.
+fn app_data_of(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_data_dir().ok()
+}
+
+/// The vault profiles (ADR 0019, #1099), built-in and own: names and descriptions per language, the
+/// languages, the skills and the source of each. A faulty own profile is left out and logged. Any
+/// profiles combine; `vault_apply_profile` applies them in turn.
 #[tauri::command]
-pub(crate) fn vault_profiles() -> Result<Vec<vault::profile::ProfileInfo>, CommandError> {
-    vault::profile::list().map_err(CommandError::from)
+pub(crate) fn vault_profiles(
+    app: AppHandle,
+) -> Result<Vec<vault::profile::ProfileInfo>, CommandError> {
+    profile_list(app_data_of(&app).as_deref()).map_err(CommandError::from)
+}
+
+fn profile_list(app_data: Option<&Path>) -> Result<Vec<vault::profile::ProfileInfo>, String> {
+    let (list, faults) = vault::profile::list(app_data)?;
+    for fault in faults {
+        log::warn!("{fault}");
+    }
+    Ok(list)
 }
 
 /// Sets the profiles `profiles` up in `folder` in `language` (`None`: the vault's, else English)
@@ -407,6 +423,17 @@ pub(crate) fn vault_profiles() -> Result<Vec<vault::profile::ProfileInfo>, Comma
 /// would be created and writes nothing (#1099). The folder need not be a vault yet.
 #[tauri::command]
 pub(crate) async fn vault_apply_profile(
+    app: AppHandle,
+    folder: String,
+    profiles: Vec<String>,
+    language: Option<String>,
+    dry_run: Option<bool>,
+) -> Result<Vec<vault::profile::Report>, CommandError> {
+    apply_profiles(app_data_of(&app), folder, profiles, language, dry_run).await
+}
+
+async fn apply_profiles(
+    app_data: Option<PathBuf>,
     folder: String,
     profiles: Vec<String>,
     language: Option<String>,
@@ -414,7 +441,13 @@ pub(crate) async fn vault_apply_profile(
 ) -> Result<Vec<vault::profile::Report>, CommandError> {
     let dry_run = dry_run.unwrap_or(false);
     crate::command_error::blocking(move || {
-        vault::profile::apply_all(&profiles, language.as_deref(), Path::new(&folder), dry_run)
+        vault::profile::apply_all(
+            app_data.as_deref(),
+            &profiles,
+            language.as_deref(),
+            Path::new(&folder),
+            dry_run,
+        )
     })
     .await
 }
@@ -425,6 +458,7 @@ pub(crate) async fn vault_apply_profile(
 /// was empty), so no half vault stays.
 #[tauri::command]
 pub(crate) async fn vault_create_from_profiles(
+    app: AppHandle,
     folder: String,
     profiles: Vec<String>,
     language: Option<String>,
@@ -432,9 +466,11 @@ pub(crate) async fn vault_create_from_profiles(
     skills_note: Option<String>,
 ) -> Result<Vec<vault::profile::Report>, CommandError> {
     let dry_run = dry_run.unwrap_or(false);
+    let app_data = app_data_of(&app);
     crate::command_error::blocking(move || {
         let note = vault::profile::SkillsNote::parse(skills_note.as_deref())?;
         create_from_profiles(
+            app_data.as_deref(),
             Path::new(&folder),
             &profiles,
             language.as_deref(),
@@ -468,6 +504,7 @@ pub(crate) async fn vault_init_git(
 }
 
 fn create_from_profiles(
+    app_data: Option<&Path>,
     folder: &Path,
     profiles: &[String],
     language: Option<&str>,
@@ -489,18 +526,26 @@ fn create_from_profiles(
     }
     if dry_run {
         // Planned against an empty folder; a folder that is not there yet is planned the same.
-        let mut reports = vault::profile::apply_all(profiles, language, folder, true)?;
-        vault::profile::write_welcome(profiles, &mut reports, skills_note, folder, true)?;
+        let mut reports = vault::profile::apply_all(app_data, profiles, language, folder, true)?;
+        vault::profile::write_welcome(app_data, profiles, &mut reports, skills_note, folder, true)?;
         return Ok(reports);
     }
     if !existed {
         std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     }
-    let result =
-        vault::profile::apply_all(profiles, language, folder, false).and_then(|mut reports| {
-            vault::profile::write_welcome(profiles, &mut reports, skills_note, folder, false)?;
+    let result = vault::profile::apply_all(app_data, profiles, language, folder, false).and_then(
+        |mut reports| {
+            vault::profile::write_welcome(
+                app_data,
+                profiles,
+                &mut reports,
+                skills_note,
+                folder,
+                false,
+            )?;
             Ok(reports)
-        });
+        },
+    );
     if result.is_err() {
         if existed {
             if let Ok(entries) = std::fs::read_dir(folder) {
@@ -527,7 +572,7 @@ mod profile_tests {
 
     #[test]
     fn vault_profiles_returns_the_three_built_in_profiles() {
-        let list = vault_profiles().unwrap();
+        let list = profile_list(None).unwrap();
         let ids: Vec<&str> = list.iter().map(|p| p.id.as_str()).collect();
         assert_eq!(ids, ["para", "school", "teacher"]);
     }
@@ -537,11 +582,11 @@ mod profile_tests {
         let dir = TestDir::new("nixe-cmd-profile-");
         let folder = dir.to_string_lossy().to_string();
         let ids = vec!["school".to_string()];
-        let planned = vault_apply_profile(folder.clone(), ids.clone(), None, Some(true))
+        let planned = apply_profiles(None, folder.clone(), ids.clone(), None, Some(true))
             .await
             .unwrap();
         assert_eq!(std::fs::read_dir(&*dir).unwrap().count(), 0);
-        let real = vault_apply_profile(folder.clone(), ids, None, None)
+        let real = apply_profiles(None, folder.clone(), ids, None, None)
             .await
             .unwrap();
         assert_eq!(
@@ -549,7 +594,7 @@ mod profile_tests {
             serde_json::to_value(&real).unwrap()
         );
         assert!(dir.join(".nixe/config.json").is_file());
-        let err = vault_apply_profile(folder, vec!["nope".into()], None, None)
+        let err = apply_profiles(None, folder, vec!["nope".into()], None, None)
             .await
             .unwrap_err();
         assert!(serde_json::to_string(&err).unwrap().contains("nope"));
@@ -560,6 +605,7 @@ mod profile_tests {
         let dir = TestDir::new("nixe-cmd-create-full-");
         std::fs::write(dir.join("note.md"), "x").unwrap();
         let err = create_from_profiles(
+            None,
             &dir,
             &["para".into()],
             None,
@@ -569,6 +615,7 @@ mod profile_tests {
         .unwrap_err();
         assert!(err.contains("not empty"));
         assert!(create_from_profiles(
+            None,
             &dir,
             &["para".into()],
             None,
@@ -585,6 +632,7 @@ mod profile_tests {
         let target = dir.join("made/vault");
         let ids = vec!["school".to_string()];
         let planned = create_from_profiles(
+            None,
             &target,
             &ids,
             Some("de"),
@@ -594,6 +642,7 @@ mod profile_tests {
         .unwrap();
         assert!(!target.exists());
         let real = create_from_profiles(
+            None,
             &target,
             &ids,
             Some("de"),
@@ -606,7 +655,7 @@ mod profile_tests {
             serde_json::to_value(&real).unwrap()
         );
         let other = TestDir::new("nixe-cmd-create-ref-");
-        let reference = vault::profile::apply_all(&ids, Some("de"), &other, false).unwrap();
+        let reference = vault::profile::apply_all(None, &ids, Some("de"), &other, false).unwrap();
         // The same, plus the welcome note that only a new vault gets.
         let mut with_welcome = real.clone();
         let paths = &mut with_welcome[0].paths;
@@ -625,6 +674,7 @@ mod profile_tests {
         // An unknown second id fails after the first profile wrote: the new folder goes.
         let target = dir.join("new");
         let err = create_from_profiles(
+            None,
             &target,
             &["para".into(), "nope".into()],
             None,
@@ -636,6 +686,7 @@ mod profile_tests {
         let empty = dir.join("empty");
         std::fs::create_dir(&empty).unwrap();
         assert!(create_from_profiles(
+            None,
             &empty,
             &["nope".into()],
             None,

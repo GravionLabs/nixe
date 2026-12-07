@@ -96,7 +96,7 @@ export interface VaultConfigText {
 }
 
 /** `language`, `folders` and `files` of `.nixe/config.json`; empty without the file. */
-/** A built-in vault profile as the list shows it (`vault_profiles`). */
+/** A vault profile as the list shows it (`vault_profiles`). */
 export interface ProfileInfo {
   id: string;
   version: number;
@@ -105,6 +105,8 @@ export interface ProfileInfo {
   description: Record<string, string>;
   languages: string[];
   skills: string[];
+  /** `own`: a folder of `<app data>/profiles/` (#1241). */
+  source: "builtin" | "own";
 }
 
 /** One path of the report of an apply: a folder has a trailing `/`. */
@@ -406,7 +408,7 @@ export const vaultBackend = {
    */
   writeVaultConfig: (text: string, expected: string | null) =>
     invoke<VaultLayout>("write_vault_config", { text, expected }),
-  /** The built-in vault profiles (#1099): texts per language, languages and skills. */
+  /** The vault profiles, built-in and own (#1099, #1241): texts per language, languages, skills. */
   vaultProfiles: () => invoke<ProfileInfo[]>("vault_profiles"),
   /**
    * Sets the profiles `profiles` up in the folder `folder` in `language` (null: the vault's, else

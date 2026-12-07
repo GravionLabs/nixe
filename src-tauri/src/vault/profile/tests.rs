@@ -60,7 +60,7 @@ fn config_json(root: &Path) -> Value {
 }
 
 fn apply_id(id: &str, language: Option<&str>, root: &Path) -> Result<Report, String> {
-    apply(find(id).unwrap(), language, root)
+    apply(&find(None, id).unwrap(), language, root)
 }
 
 /// A `folders` or `files` entry as its path: the script writes no descriptions.
@@ -168,7 +168,8 @@ fn every_profile_and_language_makes_the_vault_of_the_script() {
 
 #[test]
 fn the_built_in_profiles_load_and_are_listed() {
-    let list = list().unwrap();
+    let (list, faults) = list(None).unwrap();
+    assert!(faults.is_empty());
     let ids: Vec<&str> = list.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(ids, ["para", "school", "teacher"]);
     for info in &list {
@@ -180,8 +181,8 @@ fn the_built_in_profiles_load_and_are_listed() {
             info.id
         );
     }
-    assert_eq!(find("school").unwrap().info().name["de"], "Schule");
-    assert!(find("nope").unwrap_err().contains("unknown profile"));
+    assert_eq!(find(None, "school").unwrap().info().name["de"], "Schule");
+    assert!(find(None, "nope").unwrap_err().contains("unknown profile"));
 }
 
 #[test]
@@ -463,7 +464,7 @@ fn a_vault_with_agents_md_is_written_there_and_its_claude_md_left_alone() {
     let expected = format!(
         "# My rules\n\n{}\n\n\nBe brief.\n\n## Vault-specific rules\n\n{}\n",
         core_block(),
-        find("para")
+        find(None, "para")
             .unwrap()
             .asset("en", "AGENTS.md")
             .unwrap()
@@ -530,9 +531,9 @@ fn a_dry_run_writes_nothing_and_reports_what_a_real_run_creates() {
             let vault = TestDir::new("nixe-profile-dry-");
             let ids = [id.to_string()];
             let empty = snapshot(&vault);
-            let planned = apply_all(&ids, Some(lang), &vault, true).unwrap();
+            let planned = apply_all(None, &ids, Some(lang), &vault, true).unwrap();
             assert_eq!(snapshot(&vault), empty, "{id} {lang}: the dry run wrote");
-            let real = apply_all(&ids, Some(lang), &vault, false).unwrap();
+            let real = apply_all(None, &ids, Some(lang), &vault, false).unwrap();
             assert_eq!(planned, real, "{id} {lang}");
             assert!(planned[0].paths.iter().all(|c| c.status == Status::Created));
         }
@@ -551,10 +552,10 @@ fn a_dry_run_in_a_vault_with_content_changes_nothing_and_matches_the_real_run() 
     );
     let ids = ["para".to_string()];
     let before = snapshot(&vault);
-    let planned = apply_all(&ids, None, &vault, true).unwrap();
+    let planned = apply_all(None, &ids, None, &vault, true).unwrap();
     assert_eq!(snapshot(&vault), before);
     assert_eq!(planned[0].status(AGENTS_FILE), Some(Status::Updated));
-    assert_eq!(planned, apply_all(&ids, None, &vault, false).unwrap());
+    assert_eq!(planned, apply_all(None, &ids, None, &vault, false).unwrap());
 }
 
 #[test]
@@ -563,13 +564,13 @@ fn a_dry_run_gives_the_refusal_of_a_real_run() {
     write(&vault, ".nixe/config.json", r#"{"language":"de"}"#);
     let before = snapshot(&vault);
     let ids = ["para".to_string()];
-    let err = apply_all(&ids, Some("en"), &vault, true).unwrap_err();
+    let err = apply_all(None, &ids, Some("en"), &vault, true).unwrap_err();
     assert!(err.contains("refused"), "{err}");
     assert_eq!(snapshot(&vault), before);
-    assert!(apply_all(&["nope".to_string()], None, &vault, true)
+    assert!(apply_all(None, &["nope".to_string()], None, &vault, true)
         .unwrap_err()
         .contains("unknown profile"));
-    assert!(apply_all(&[], None, &vault, true).is_err());
+    assert!(apply_all(None, &[], None, &vault, true).is_err());
 }
 
 #[test]
@@ -577,10 +578,10 @@ fn several_profiles_are_applied_in_turn_and_an_unknown_one_writes_nothing() {
     let vault = TestDir::new("nixe-profile-many-");
     let before = snapshot(&vault);
     let bad = ["para".to_string(), "nope".to_string()];
-    assert!(apply_all(&bad, None, &vault, false).is_err());
+    assert!(apply_all(None, &bad, None, &vault, false).is_err());
     assert_eq!(snapshot(&vault), before);
     let ids = ["para".to_string(), "school".to_string()];
-    let reports = apply_all(&ids, Some("en"), &vault, false).unwrap();
+    let reports = apply_all(None, &ids, Some("en"), &vault, false).unwrap();
     assert_eq!(reports.len(), 2);
     assert_eq!(reports[0].profile, "para");
     assert_eq!(reports[1].profile, "school");
@@ -602,11 +603,18 @@ fn a_welcome_note_is_written_per_profile_and_language() {
     ] {
         let dir = TestDir::new("nixe-welcome-");
         let ids = skills_ids(&[id]);
-        let mut reports = apply_all(&ids, Some(language), &dir, false).unwrap();
+        let mut reports = apply_all(None, &ids, Some(language), &dir, false).unwrap();
         assert_eq!(reports[0].welcome.as_deref(), Some(name));
-        let path = write_welcome(&ids, &mut reports, SkillsNote::Installing, &dir, false)
-            .unwrap()
-            .unwrap();
+        let path = write_welcome(
+            None,
+            &ids,
+            &mut reports,
+            SkillsNote::Installing,
+            &dir,
+            false,
+        )
+        .unwrap()
+        .unwrap();
         let text = read(&dir, &path);
         assert!(text.starts_with("# "), "{text}");
         assert!(text.contains("/vault-inbox"), "{text}");
@@ -618,8 +626,16 @@ fn a_welcome_note_is_written_per_profile_and_language() {
 fn several_profiles_make_one_welcome_note_with_a_section_each() {
     let dir = TestDir::new("nixe-welcome-");
     let ids = skills_ids(&["school", "teacher"]);
-    let mut reports = apply_all(&ids, Some("en"), &dir, false).unwrap();
-    write_welcome(&ids, &mut reports, SkillsNote::Installing, &dir, false).unwrap();
+    let mut reports = apply_all(None, &ids, Some("en"), &dir, false).unwrap();
+    write_welcome(
+        None,
+        &ids,
+        &mut reports,
+        SkillsNote::Installing,
+        &dir,
+        false,
+    )
+    .unwrap();
     let text = read(&dir, "Welcome.md");
     assert_eq!(
         text.matches("\n# ").count() + usize::from(text.starts_with("# ")),
@@ -638,16 +654,16 @@ fn several_profiles_make_one_welcome_note_with_a_section_each() {
 fn the_skills_section_says_how_to_install_later_or_from_a_computer() {
     let dir = TestDir::new("nixe-welcome-");
     let ids = skills_ids(&["teacher"]);
-    let mut reports = apply_all(&ids, Some("en"), &dir, false).unwrap();
-    write_welcome(&ids, &mut reports, SkillsNote::Later, &dir, false).unwrap();
+    let mut reports = apply_all(None, &ids, Some("en"), &dir, false).unwrap();
+    write_welcome(None, &ids, &mut reports, SkillsNote::Later, &dir, false).unwrap();
     let text = read(&dir, "Welcome.md");
     assert!(
         text.contains("npx skills add GravionLabs/nixe --skill vault-setup vault-inbox vault-pdf teach-summary teach-unit teach-lesson teach-worksheet teach-exam -y"),
         "{text}"
     );
     let dir = TestDir::new("nixe-welcome-");
-    let mut reports = apply_all(&ids, Some("de"), &dir, false).unwrap();
-    write_welcome(&ids, &mut reports, SkillsNote::Computer, &dir, false).unwrap();
+    let mut reports = apply_all(None, &ids, Some("de"), &dir, false).unwrap();
+    write_welcome(None, &ids, &mut reports, SkillsNote::Computer, &dir, false).unwrap();
     assert!(read(&dir, "Willkommen.md").contains("von einem Computer aus"));
 }
 
@@ -655,4 +671,225 @@ fn the_skills_section_says_how_to_install_later_or_from_a_computer() {
 fn an_unknown_skills_note_is_refused() {
     assert!(SkillsNote::parse(Some("later")).is_ok());
     assert!(SkillsNote::parse(Some("x")).is_err());
+}
+
+// Own profiles (#1241).
+
+/// A manifest of an own profile with one asset of each kind.
+fn own_manifest(id: &str) -> Value {
+    serde_json::json!({
+        "schemaVersion": 1,
+        "id": id,
+        "version": 2,
+        "name": { "en": "Mine" },
+        "description": { "en": "My vault." },
+        "languages": ["en"],
+        "roles": {
+            "inbox": { "path": { "en": "In" } },
+            "templates": { "path": { "en": "Forms" } }
+        },
+        "templates": [{ "asset": "templates/Idea.md", "name": { "en": "Idea.md" } }],
+        "agents": { "asset": "AGENTS.md", "headings": ["## My vault"] },
+        "welcome": { "asset": "Welcome.md", "name": { "en": "Start.md" } },
+        "skills": ["vault-inbox"]
+    })
+}
+
+/// Writes the own profile `id` below the app data folder and returns its folder.
+fn own_profile(app_data: &Path, id: &str) -> PathBuf {
+    let folder = app_data.join("profiles").join(id);
+    write(&folder, "profile.json", &own_manifest(id).to_string());
+    write(&folder, "assets/en/templates/Idea.md", "# Idea\n");
+    write(&folder, "assets/en/AGENTS.md", "## My vault\n\nMine.\n");
+    write(&folder, "assets/en/Welcome.md", "# Hello\n");
+    folder
+}
+
+fn ids_of(list: &[ProfileInfo]) -> Vec<(&str, Source)> {
+    list.iter().map(|p| (p.id.as_str(), p.source)).collect()
+}
+
+const BUILTIN: [(&str, Source); 3] = [
+    ("para", Source::Builtin),
+    ("school", Source::Builtin),
+    ("teacher", Source::Builtin),
+];
+
+#[test]
+fn without_the_folder_only_the_built_in_profiles_are_listed() {
+    let app = TestDir::new("nixe-own-none-");
+    let (found, faults) = list(Some(&app)).unwrap();
+    assert_eq!(ids_of(&found), BUILTIN);
+    assert!(faults.is_empty());
+    assert!(!app.join("profiles").exists());
+}
+
+#[test]
+fn own_profiles_follow_the_built_in_ones_by_id_and_apply() {
+    let app = TestDir::new("nixe-own-apply-");
+    own_profile(&app, "zeta");
+    own_profile(&app, "alpha");
+    write(&app, "profiles/.DS_Store", "x");
+    write(&app, "profiles/readme.txt", "x");
+    let (found, faults) = list(Some(&app)).unwrap();
+    assert_eq!(faults, []);
+    assert_eq!(
+        ids_of(&found)[3..],
+        [("alpha", Source::Own), ("zeta", Source::Own)]
+    );
+
+    let vault = TestDir::new("nixe-own-vault-");
+    let ids = vec!["alpha".to_string()];
+    let mut reports = apply_all(Some(&app), &ids, None, &vault, false).unwrap();
+    write_welcome(
+        Some(&app),
+        &ids,
+        &mut reports,
+        SkillsNote::Later,
+        &vault,
+        false,
+    )
+    .unwrap();
+    assert!(vault.join("In").is_dir());
+    assert_eq!(read(&vault, "Forms/Idea.md"), "# Idea\n");
+    assert!(read(&vault, "AGENTS.md").contains("## My vault\n\nMine."));
+    assert!(read(&vault, "Start.md").starts_with("# Hello\n"));
+    assert!(read(&vault, "Start.md").contains("--skill vault-inbox"));
+    assert_eq!(config_json(&vault)["profiles"]["alpha"], 2);
+    assert_eq!(skills_of(Some(&app), &ids).unwrap(), ["vault-inbox"]);
+}
+
+#[test]
+fn a_language_with_a_region_finds_its_assets() {
+    let app = TestDir::new("nixe-own-region-");
+    let folder = own_profile(&app, "mine");
+    let mut manifest = own_manifest("mine");
+    manifest["languages"] = serde_json::json!(["en", "de-CH"]);
+    write(&folder, "profile.json", &manifest.to_string());
+    write(&folder, "assets/de-CH/templates/Idea.md", "# Idee\n");
+    write(&folder, "assets/de-CH/AGENTS.md", "## My vault\n");
+    write(&folder, "assets/de-CH/Welcome.md", "# Gruezi\n");
+    let vault = TestDir::new("nixe-own-region-vault-");
+    let ids = vec!["mine".to_string()];
+    apply_all(Some(&app), &ids, Some("de-CH"), &vault, false).unwrap();
+    assert_eq!(read(&vault, "Forms/Idea.md"), "# Idee\n");
+}
+
+#[test]
+fn a_faulty_own_profile_is_reported_and_hides_no_other() {
+    let app = TestDir::new("nixe-own-fault-");
+    own_profile(&app, "good");
+    // The schema: a field of the wrong type and a missing one.
+    let mut manifest = own_manifest("wrong-type");
+    manifest["version"] = "two".into();
+    write(
+        &own_profile(&app, "wrong-type"),
+        "profile.json",
+        &manifest.to_string(),
+    );
+    let mut manifest = own_manifest("no-name");
+    manifest.as_object_mut().unwrap().remove("name");
+    write(
+        &own_profile(&app, "no-name"),
+        "profile.json",
+        &manifest.to_string(),
+    );
+    write(&app, "profiles/no-json/profile.json", "{");
+    fs::create_dir_all(app.join("profiles/empty")).unwrap();
+    write(
+        &own_profile(&app, "other"),
+        "profile.json",
+        &own_manifest("renamed").to_string(),
+    );
+    write(
+        &own_profile(&app, "para"),
+        "profile.json",
+        &own_manifest("para").to_string(),
+    );
+    fs::remove_file(own_profile(&app, "gone").join("assets/en/Welcome.md")).unwrap();
+    fs::write(
+        own_profile(&app, "binary").join("assets/en/Welcome.md"),
+        [0xff, 0xfe],
+    )
+    .unwrap();
+    fs::write(
+        own_profile(&app, "huge").join("assets/en/Welcome.md"),
+        vec![b'a'; OWN_FILE_LIMIT as usize + 1],
+    )
+    .unwrap();
+
+    let (found, faults) = list(Some(&app)).unwrap();
+    let mut expected = BUILTIN.to_vec();
+    expected.push(("good", Source::Own));
+    assert_eq!(ids_of(&found), expected);
+
+    let expected = [
+        ("binary", "assets/en/Welcome.md is not UTF-8"),
+        ("empty", "profile.json is missing"),
+        ("gone", "assets/en/Welcome.md is missing"),
+        ("huge", "assets/en/Welcome.md is larger than 1 MiB"),
+        ("no-json", "EOF"),
+        ("no-name", "\"name\" is a required property"),
+        ("other", "the id is renamed"),
+        ("para", "the id para is reserved"),
+        ("wrong-type", "/version"),
+    ];
+    assert_eq!(faults.len(), expected.len(), "{faults:?}");
+    for (fault, (folder, reason)) in faults.iter().zip(expected) {
+        assert_eq!(fault.folder, app.join("profiles").join(folder));
+        assert!(fault.reason.contains(reason), "{fault}");
+    }
+
+    // The built-in profile keeps its id; asking for a faulty one says why.
+    assert_eq!(
+        find(Some(&app), "para").unwrap().info().source,
+        Source::Builtin
+    );
+    assert!(find(Some(&app), "gone")
+        .unwrap_err()
+        .contains("Welcome.md is missing"));
+    let vault = TestDir::new("nixe-own-fault-vault-");
+    let ids = vec!["good".to_string(), "gone".to_string()];
+    assert!(apply_all(Some(&app), &ids, None, &vault, false).is_err());
+    assert!(tree(&vault).is_empty());
+}
+
+#[test]
+fn an_asset_name_outside_the_vault_is_refused() {
+    let app = TestDir::new("nixe-own-outside-");
+    let folder = own_profile(&app, "mine");
+    let mut manifest = own_manifest("mine");
+    manifest["templates"][0]["name"]["en"] = "../out.md".into();
+    write(&folder, "profile.json", &manifest.to_string());
+    let (_, faults) = list(Some(&app)).unwrap();
+    assert!(faults[0].reason.contains("/templates/0/name"), "{faults:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlink_is_refused() {
+    use std::os::unix::fs::symlink;
+    let app = TestDir::new("nixe-own-link-");
+    let outside = TestDir::new("nixe-own-link-target-");
+    write(&outside, "secret.md", "secret");
+
+    let asset = own_profile(&app, "asset").join("assets/en/Welcome.md");
+    fs::remove_file(&asset).unwrap();
+    symlink(outside.join("secret.md"), &asset).unwrap();
+
+    let folder = own_profile(&app, "folder").join("assets/en/templates");
+    fs::remove_dir_all(&folder).unwrap();
+    write(&outside, "templates/Idea.md", "x");
+    symlink(outside.join("templates"), &folder).unwrap();
+
+    let real = own_profile(&outside, "linked");
+    symlink(real, app.join("profiles/linked")).unwrap();
+
+    let (found, faults) = list(Some(&app)).unwrap();
+    assert_eq!(ids_of(&found), BUILTIN);
+    assert_eq!(faults.len(), 3, "{faults:?}");
+    assert!(
+        faults.iter().all(|f| f.reason.contains("symlink")),
+        "{faults:?}"
+    );
 }

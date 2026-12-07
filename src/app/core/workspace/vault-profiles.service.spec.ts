@@ -17,6 +17,7 @@ const info: ProfileInfo = {
   description: { en: "For pupils" },
   languages: ["en", "de"],
   skills: ["vault-setup"],
+  source: "builtin",
 };
 
 const report: ProfileReport = {
