@@ -110,6 +110,17 @@ runs the commands that declare `keys`, and the palette (⌘/Ctrl+P, the `>` mode
 `when` holds, ranked by fuzzy match on the title, with their shortcuts; the ones run last come first. Plugins will register
 into the same registry.
 
+A command may have an `icon` (the `d` of a path in a 24×24 view box, drawn as a stroke) and, when it
+has a state, `active()`. The buttons at the end of the toolbar are commands: `TOOLBAR_COMMANDS`
+(`features/toolbar/toolbar-commands.ts`: `new-note`, `daily-note`, `bookmark-note`,
+`toggle-terminal`). A button takes the title of its command as accessible name and, with the
+shortcut (also the user's own), as tooltip; it is disabled while `when` does not hold, and a command
+with `active` has `aria-pressed` (the bookmark star is also filled). The terminal toggle is only
+there while the terminal is available. The *More actions* (…) button at the end opens a menu of
+`TOOLBAR_MENU`, groups separated by lines: new link, base and folder; export as HTML and PDF and
+print; note history; split to the right; extract and merge; reveal in the file tree; undo the last
+vault operation. The menu is built when it opens; an entry whose `when` does not hold is disabled.
+
 Default shortcuts of the daily views (`shortcut` and `keys`, handled by the webview, no item of the native menu): New link `Mod+Alt+N`, Show links `Mod+Alt+L`, Show bases `Mod+Alt+B`, Show bookmarks `Mod+Alt+M`; New base has none. No default key is used by two commands (a test over all registered commands fails otherwise): Print keeps `Mod+Alt+P`, Toggle reading view `Mod+Alt+E`, Filter file tree `Mod+Alt+F`; Toggle properties has none, and Settings → Shortcuts can give it one. The palette, the tooltips of the activity bar and Settings → Shortcuts show them. With `Mod+Alt` an AltGr letter (AltGr+M on a German keyboard) runs the command and types nothing.
 
 Every command can get a shortcut of the user's choice (Settings → Shortcuts). `ShortcutService`

@@ -48,6 +48,8 @@ export function noteCommands(): Command[] {
     },
     {
       id: "bookmark-note",
+      icon: "M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9z",
+      active: () => bookmarks.noteBookmarked(),
       group: "Navigate",
       title: $localize`:@@command.bookmarkTheNoteOrRemoveIt:Bookmark the note (or remove it)`,
       when: noteOpen,
@@ -104,6 +106,7 @@ export function noteCommands(): Command[] {
     },
     {
       id: "extract-selection",
+      icon: "M4 8V4h4M16 4h4v4M4 16v4h4M12 16h9M17 12l4 4-4 4",
       group: "Edit",
       title: $localize`:@@command.extractSelectionToANote:Extract selection to a note`,
       when: () => noteOpen() && editor.editing(),
@@ -111,6 +114,7 @@ export function noteCommands(): Command[] {
     },
     {
       id: "extract-heading",
+      icon: "M5 5v14M13 5v14M5 12h8M16 12h5M18 9l3 3-3 3",
       group: "Edit",
       title: $localize`:@@command.extractHeadingToANote:Extract heading to a note`,
       when: () => noteOpen() && editor.editing(),
@@ -118,6 +122,7 @@ export function noteCommands(): Command[] {
     },
     {
       id: "merge-into",
+      icon: "M6 3v6l6 6v6M18 3v6l-6 6",
       group: "Edit",
       title: $localize`:@@command.mergeInto:Merge into…`,
       when: noteOpen,
