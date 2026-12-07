@@ -17,7 +17,8 @@ export default defineConfig({
   outputDir: "test-results",
   use: {
     baseURL: URL,
-    trace: "retain-on-failure",
+    // A trace of every test costs about a quarter of the run: in CI only the retry of a failed test records one.
+    trace: process.env["CI"] ? "on-first-retry" : "retain-on-failure",
     reducedMotion: "reduce",
     viewport: { width: 1280, height: 800 },
   },

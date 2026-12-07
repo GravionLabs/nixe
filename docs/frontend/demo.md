@@ -91,6 +91,7 @@ on Linux and macOS, see [epub.md](epub.md) "Keys" and [pdf.md](pdf.md) "Tests").
 parallel `e2e` jobs (Chromium 1/2, Chromium 2/2, WebKit; a matrix in `.github/workflows/ci.yml`), so that
 each stays well below the 8 minutes of `globalTimeout`. A new Playwright project needs an entry there.
 The jobs are advisory (not part of the `needs` of `ci`); a failed one uploads its report and traces.
+In CI only the retry of a failed test records a trace.
 
 ## Screenshots
 
