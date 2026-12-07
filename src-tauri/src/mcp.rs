@@ -1,6 +1,6 @@
 //! `nixe mcp`: a read-only MCP server over stdio. Agents ask the vault index instead of
 //! scanning files. Tools: `search`, `backlinks`, `outgoing_links`, `tags`, `notes_by_property`,
-//! `read_note` and `resolve_link`. Nothing writes, except `clip_link` (#508) that only exists
+//! `read_note`, `resolve_link` and `tasks`. Nothing writes, except `clip_link` (#508) that only exists
 //! with `--allow-clip` and only creates new notes in the links folder, and the write tools of
 //! `mcp_write` (`create_note`, #789; `append_note`, #790; `set_property`, #791) that only exist
 //! with `--allow-write` (with `--review-branch`, #795, they commit to a review branch instead of
@@ -17,7 +17,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use crate::cli::{note_path, select_roots, CliError};
-use crate::index::{self, read, scan, search};
+use crate::index::{self, read, scan, search, tasks};
 use crate::vault::resolve::resolve_link;
 use crate::workspace::WorkspaceRoot;
 
@@ -174,6 +174,20 @@ struct PropertyArgs {
 struct ResolveArgs {
     /// A wikilink target such as `Note`, `folder/Deep` or `Note.md`.
     target: String,
+    /// Name of the root, when the server covers several.
+    root: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+struct TasksArgs {
+    /// Only tasks whose text contains this (case-insensitive).
+    text: Option<String>,
+    /// Only notes below this vault-relative path prefix.
+    path: Option<String>,
+    /// Only tasks with all of these tags, on their line or in the frontmatter of their note.
+    tags: Option<Vec<String>>,
+    /// Also the done tasks.
+    done: Option<bool>,
     /// Name of the root, when the server covers several.
     root: Option<String>,
 }
@@ -426,6 +440,23 @@ impl VaultServer {
                 path: resolve_link(target, &paths),
             })
         })
+    }
+
+    #[tool(
+        description = "The open tasks (`- [ ]` lines) of the notes, sorted by path and line, with line and heading. Templates are left out.",
+        annotations(read_only_hint = true)
+    )]
+    fn tasks(&self, Parameters(a): Parameters<TasksArgs>) -> Result<String, String> {
+        let filter = tasks::TaskFilter {
+            text: a.text.unwrap_or_default(),
+            path: a.path.unwrap_or_default(),
+            tags: a.tags.unwrap_or_default(),
+            done: a.done.unwrap_or_default(),
+        };
+        refuse_outside(&filter.path)?;
+        let root = self.pick(a.root.as_deref())?;
+        let templates = crate::fileops::template_folder(&root.path);
+        Self::with_root(root, |c| db(tasks::tasks(c, &filter, templates.as_deref())))
     }
 }
 
