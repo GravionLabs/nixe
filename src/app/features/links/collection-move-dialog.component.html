@@ -7,7 +7,7 @@
   [closable]="!busy()"
   [closeOnEscape]="!busy()"
 >
-  <form id="collection-move-form" novalidate (submit)="submit($event)">
+  <form hxForm id="collection-move-form" novalidate (submit)="submit($event)">
     <hx-field [label]="label">
       <hx-select
         class="target"
@@ -15,9 +15,8 @@
         optionLabel="label"
         optionValue="value"
         [options]="options()"
-        [disabled]="busy()"
-        [value]="target()"
-        (valueChange)="target.set($any($event))"
+        [filter]="options().length >= 10"
+        [formField]="targetField"
       />
     </hx-field>
     @if (error()) {
@@ -36,14 +35,7 @@
   >
     <ng-container i18n="@@links.collection.moveCancel">Cancel</ng-container>
   </button>
-  <button
-    hxDialogFooter
-    hx-button
-    type="submit"
-    form="collection-move-form"
-    [disabled]="!changes()"
-    [loading]="busy()"
-  >
+  <button hxDialogFooter hx-button type="submit" form="collection-move-form" [loading]="busy()">
     <ng-container i18n="@@links.collection.moveSubmit">Move</ng-container>
   </button>
 </hx-dialog>

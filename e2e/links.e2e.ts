@@ -277,7 +277,8 @@ test("a collection of the demo moves by its menu and by a drag, with its color",
   await navigation.getByRole("button", { name: "Actions of Recipes" }).click();
   await page.getByRole("menuitem", { name: "Move…" }).click();
   const dialog = page.getByRole("dialog", { name: "Move “Recipes”" });
-  await expect(dialog.getByRole("button", { name: "Move", exact: true })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(dialog).toContainText("The collection is in this folder already");
   await dialog.getByRole("combobox", { name: "Move into" }).click();
   await page.getByRole("option", { name: "Links/Reading" }).click();
   await dialog.getByRole("button", { name: "Move", exact: true }).click();

@@ -919,6 +919,7 @@
     "links.collection.moveSubmit": "Move",
     "links.collection.moveHeader": "Move “{$name}”",
     "links.collection.moveTarget": "Move into",
+    "links.collection.moveSame": "The collection is in this folder already. Choose another one.",
     "links.paste.empty": "Or paste a URL with",
     "links.paste.hint": "or paste a URL with",
     "links.selection.count": "{$INTERPOLATION} selected",

@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from "@angular/core";
-import { HxButton, HxDialog, HxField, HxMessage, HxSelect } from "@gravionlabs/helix-ui";
+import { FormField, disabled, form, validate } from "@angular/forms/signals";
+import { HxButton, HxDialog, HxField, HxForm, HxMessage, HxSelect } from "@gravionlabs/helix-ui";
 
 import { backend } from "../../core/file/backend";
 import { commandErrorMessage } from "../../core/i18n/command-error";
@@ -16,7 +17,7 @@ import type { CollectionOption } from "./collection-choice";
 @Component({
   selector: "app-collection-move-dialog",
   templateUrl: "./collection-move-dialog.component.html",
-  imports: [HxButton, HxDialog, HxField, HxMessage, HxSelect],
+  imports: [FormField, HxButton, HxDialog, HxField, HxForm, HxMessage, HxSelect],
 })
 export class CollectionMoveDialogComponent {
   private readonly actions = inject(CollectionActionsService);
@@ -44,8 +45,18 @@ export class CollectionMoveDialogComponent {
         value: folder,
       })),
   );
-  protected readonly changes = computed(() => canMoveInto(this.collection, this.target()));
   protected readonly busy = signal(false);
+  protected readonly targetField = form(this.target, (target) => {
+    disabled(target, () => this.busy());
+    validate(target, ({ value }) =>
+      canMoveInto(this.collection, value())
+        ? undefined
+        : {
+            kind: "sameFolder",
+            message: $localize`:@@links.collection.moveSame:The collection is in this folder already. Choose another one.`,
+          },
+    );
+  });
   protected readonly error = signal("");
 
   constructor() {
@@ -67,7 +78,8 @@ export class CollectionMoveDialogComponent {
 
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();
-    if (this.busy() || !this.changes()) return;
+    // The field shows why nothing moves.
+    if (this.busy() || this.targetField().invalid()) return;
     if (this.workspace.vaultRoot() !== this.root) return this.close();
     this.error.set("");
     this.busy.set(true);

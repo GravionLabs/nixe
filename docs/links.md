@@ -521,7 +521,7 @@ The menu of a collection opens with a right click, the menu key, Shift+F10 or th
 | Entry | Does |
 |---|---|
 | Rename | renames the folder; the links to its notes are rewritten as for a rename in the file tree, which lists them first, and the colors of the collection and its sub collections stay with them |
-| Move… | opens a dialog that starts with the folder the collection is in; the targets are the links folder and every collection but this one and its sub collections, see [Moving a collection](#moving-a-collection) |
+| Move… | opens a dialog that starts with the folder the collection is in (**Move** then only says so on the field); the targets are the links folder and every collection but this one and its sub collections, see [Moving a collection](#moving-a-collection) |
 | Color | a submenu: **Default** or a color of the palette; the current one is marked |
 | New subcollection | **New collection** in this one |
 | Delete | removes the collection, see below |

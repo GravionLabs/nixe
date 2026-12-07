@@ -53,7 +53,6 @@ describe("CollectionMoveDialogComponent", () => {
     const dialog = fixture.componentInstance as unknown as {
       options(): { label: string; value: string }[];
       target: { (): string; set(value: string): void };
-      changes(): boolean;
       error(): string;
       submit(event: Event): Promise<void>;
     };
@@ -61,7 +60,15 @@ describe("CollectionMoveDialogComponent", () => {
       await dialog.submit(new Event("submit"));
       await settle();
     };
-    return { dialog, submit };
+    const element = fixture.nativeElement as HTMLElement;
+    const button = () =>
+      document.body.querySelector<HTMLButtonElement>('button[form="collection-move-form"]')!;
+    const press = async () => {
+      button().click();
+      await settle();
+    };
+    const text = () => `${element.textContent} ${document.body.textContent}`;
+    return { dialog, submit, button, press, text };
   }
 
   it("offers the links folder and the collections without itself and its sub collections", async () => {
@@ -76,9 +83,22 @@ describe("CollectionMoveDialogComponent", () => {
   it("starts with the parent, which moves nothing", async () => {
     const { dialog, submit } = await shown();
     expect(dialog.target()).toBe("Bank");
-    expect(dialog.changes()).toBe(false);
     await submit();
     expect(move).not.toHaveBeenCalled();
+  });
+
+  it("keeps Move enabled and says on the field why the parent moves nothing", async () => {
+    const { dialog, button, press, text } = await shown();
+    const reason = "The collection is in this folder already";
+    expect(button().disabled).toBe(false);
+    expect(text()).not.toContain(reason);
+    await press();
+    expect(text()).toContain(reason);
+    expect(move).not.toHaveBeenCalled();
+    dialog.target.set("Work");
+    await press();
+    expect(text()).not.toContain(reason);
+    expect(move).toHaveBeenCalledExactlyOnceWith("Bank/Email", "Work");
   });
 
   it("moves into the chosen target and closes", async () => {
