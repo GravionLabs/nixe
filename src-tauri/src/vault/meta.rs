@@ -309,47 +309,98 @@ static TASK_LINE: LazyLock<Regex> = LazyLock::new(|| {
 struct NestedFence {
     fence: Fence,
     quotes: usize,
-    indent: usize,
+    /// A line with a smaller indent is no longer in the list item.
+    min_indent: usize,
 }
 
-/// The number of quote markers before the content of a line, its indent and the content.
-fn unnest(line: &str) -> (usize, usize, &str) {
-    let mut rest = line;
-    let mut quotes = 0;
-    while let Some(inner) = rest.trim_start().strip_prefix('>') {
-        quotes += 1;
-        rest = inner.strip_prefix(' ').unwrap_or(inner);
-    }
-    let content = rest.trim_start();
-    let indent = rest[..rest.len() - content.len()]
-        .chars()
-        .map(|c| if c == '\t' { 4 } else { 1 })
-        .sum();
-    (quotes, indent, content)
+/// Where a line stands relative to an open `NestedFence`.
+enum NestedLine {
+    Inside,
+    Closes,
+    Outside,
 }
 
-/// Whether `line` belongs to a fence in a quote or a list item; `open` carries it across lines.
-/// The fence ends at its closing line, or where the quote or the list item ends.
-fn in_nested_fence(line: &str, open: &mut Option<NestedFence>) -> bool {
-    let (quotes, indent, content) = unnest(line);
-    if let Some(nested) = open {
-        let left = quotes < nested.quotes || (!content.is_empty() && indent + 3 < nested.indent);
-        if !left {
-            if quotes == nested.quotes && closes_fence(content, &nested.fence) {
-                *open = None;
+impl NestedFence {
+    /// The fence that `line` opens after its quote and list markers.
+    fn open(line: &str) -> Option<Self> {
+        let mut rest = line;
+        let mut quotes = 0;
+        let mut column = 0;
+        let mut after_marker = false;
+        loop {
+            let content = rest.trim_start();
+            if let Some(inner) = content.strip_prefix('>') {
+                quotes += 1;
+                rest = inner.strip_prefix(' ').unwrap_or(inner);
+                column = 0;
+                after_marker = false;
+                continue;
             }
-            return true;
+            let before = column;
+            column = indent_to(column, &rest[..rest.len() - content.len()]);
+            // Five columns after a list marker start indented code.
+            if after_marker && column > before + 4 {
+                return None;
+            }
+            let Some(len) = list_marker(content) else {
+                let fence = opens_fence(content)?;
+                // The opening line of a continued item may be indented by up to 3 more than it.
+                let min_indent = if after_marker {
+                    column
+                } else {
+                    column.saturating_sub(3)
+                };
+                return Some(Self {
+                    fence,
+                    quotes,
+                    min_indent,
+                });
+            };
+            column += len;
+            rest = &content[len..];
+            after_marker = true;
         }
-        *open = None;
     }
-    if let Some(fence) = opens_fence(content) {
-        *open = Some(NestedFence {
-            fence,
-            quotes,
-            indent,
-        });
+
+    /// The fence ends at its closing line, or where the quote or the list item ends.
+    fn place(&self, line: &str) -> NestedLine {
+        let mut rest = line;
+        // A `>` beyond the quotes of the fence belongs to the code.
+        for _ in 0..self.quotes {
+            let Some(inner) = rest.trim_start().strip_prefix('>') else {
+                return NestedLine::Outside;
+            };
+            rest = inner.strip_prefix(' ').unwrap_or(inner);
+        }
+        let content = rest.trim_start();
+        let indent = indent_to(0, &rest[..rest.len() - content.len()]);
+        if !content.is_empty() && indent < self.min_indent {
+            NestedLine::Outside
+        } else if closes_fence(content, &self.fence) {
+            NestedLine::Closes
+        } else {
+            NestedLine::Inside
+        }
     }
-    open.is_some()
+}
+
+/// The column after `whitespace` that starts at `column`, with tab stops of 4.
+fn indent_to(column: usize, whitespace: &str) -> usize {
+    whitespace.chars().fold(column, |at, c| match c {
+        '\t' => (at / 4 + 1) * 4,
+        _ => at + 1,
+    })
+}
+
+/// The length of the list marker that `content` starts with, when whitespace follows it.
+fn list_marker(content: &str) -> Option<usize> {
+    let digits = content.bytes().take_while(u8::is_ascii_digit).count();
+    let marker = content.as_bytes().get(digits)?;
+    let matches = match digits {
+        0 => matches!(marker, b'-' | b'*' | b'+'),
+        _ => matches!(marker, b'.' | b')'),
+    };
+    (matches && content[digits + 1..].starts_with([' ', '\t'])).then_some(digits + 1)
 }
 
 fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
@@ -367,17 +418,33 @@ fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
             }
             continue;
         }
-        if !in_comment {
-            if let Some(open) = opens_fence(line) {
-                fence = Some(open);
-                nested_fence = None;
-                continue;
+        let commented = in_comment;
+        let mut in_code = false;
+        if !commented {
+            match nested_fence.as_ref().map(|open| open.place(line)) {
+                Some(NestedLine::Inside) => in_code = true,
+                Some(NestedLine::Closes) => {
+                    in_code = true;
+                    nested_fence = None;
+                }
+                Some(NestedLine::Outside) | None => {
+                    nested_fence = None;
+                    if let Some(open) = opens_fence(line) {
+                        fence = Some(open);
+                        continue;
+                    }
+                    nested_fence = NestedFence::open(line);
+                    in_code = nested_fence.is_some();
+                }
             }
         }
-        let commented = in_comment;
-        let in_code = !commented && in_nested_fence(line, &mut nested_fence);
-        let (text, plain) = mask(line, &mut in_comment);
-        if let Some(heading) = heading(&text) {
+        // A `%%` in code, such as a Mermaid comment, opens no comment for the lines below.
+        let (text, plain) = if in_code {
+            mask(line, &mut false)
+        } else {
+            mask(line, &mut in_comment)
+        };
+        if let Some(heading) = heading(&text).filter(|_| !in_code) {
             meta.headings.push(heading);
         }
         if let Some(id) = block_id(&text) {
@@ -1106,6 +1173,39 @@ mod task_tests {
                     1. item\n\n    ```md\n    - [ ] no\n\n    - [ ] no\n    ```\n    - [ ] nested\n\
                     - x\n    ```\n    - [ ] no\n- [ ] last";
         assert_eq!(texts(note), ["quote", "after", "nested", "last"]);
+    }
+
+    #[test]
+    fn a_fence_on_the_line_of_a_list_marker_holds_no_tasks() {
+        for body in [
+            "- ```sh\n  # no heading\n  - [ ] code\n  > - [ ] code\n  ```\n\n- [ ] real\n- [ ] real2",
+            "1. ```bash\n   - [ ] code\n   ```\n- [ ] real\n- [ ] real2",
+            "- a\n  - ~~~\n    - [ ] code\n    ~~~\n- [ ] real\n- [ ] real2",
+            "- - ```\n    - [ ] code\n    ```\n- [ ] real\n- [ ] real2",
+            "-\t```\n\t- [ ] code\n\t```\n- [ ] real\n- [ ] real2",
+            "> - ```\n>   - [ ] code\n>   ```\n> - [ ] real\n\n- [ ] real2",
+            "- > ```\n  > - [ ] code\n  > ```\n- [ ] real\n- [ ] real2",
+            // Never closed: the fence ends with the list item.
+            "- ```\n  - [ ] code\n- [ ] real\n- [ ] real2",
+        ] {
+            let meta = extract(body);
+            let texts: Vec<_> = meta.tasks.iter().map(|t| t.text.as_str()).collect();
+            assert_eq!(texts, ["real", "real2"], "{body}");
+            assert!(meta.headings.is_empty(), "{body}");
+        }
+    }
+
+    #[test]
+    fn a_percent_comment_in_nested_code_hides_no_tasks() {
+        for body in [
+            "> ```mermaid\n> %% c\n> ```\n\n- [ ] real",
+            "- a\n\n    ```mermaid\n    %% c\n    ```\n\n- [ ] real",
+            "- ```mermaid\n  %% c\n  ```\n- [ ] real",
+        ] {
+            let meta = extract(body);
+            let texts: Vec<_> = meta.tasks.iter().map(|t| t.text.as_str()).collect();
+            assert_eq!(texts, ["real"], "{body}");
+        }
     }
 
     #[test]
