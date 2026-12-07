@@ -18,7 +18,7 @@ header {
   justify-content: space-between;
   height: 34px;
   padding: 0 var(--h-space-3);
-  border-bottom: 1px solid var(--h-content-border-color);
+  border-bottom: 1px solid var(--h-border-divider);
   font-size: var(--h-font-size-xs);
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -28,7 +28,7 @@ header {
 
 .note {
   padding-bottom: var(--h-space-1);
-  border-bottom: 1px solid var(--h-content-border-color);
+  border-bottom: 1px solid var(--h-border-divider);
 }
 
 .note-head {
