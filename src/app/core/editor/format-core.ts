@@ -39,6 +39,8 @@ interface Edit extends FormatChange {
 interface Line {
   from: number;
   text: string;
+  /** The lines of its paragraph: emphasis marks pair across them. */
+  paragraph: Line[];
 }
 
 /** The parts of a line before its text; every part may be empty. */
@@ -65,16 +67,50 @@ function contentStart(line: string): number {
   return PREFIX.exec(line)![0].length;
 }
 
+const FENCE = /^[ \t]*(`{3,}|~{3,})/;
+/** A table row, a thematic break or the underline of a setext heading. */
+const ALONE = /^[ \t]*(?:\||(?:=+|-+)[ \t]*$|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/;
+
+const quoteDepth = (prefix: Prefix) => prefix.quote.replace(/[^>]/g, "").length;
+
+/** Whether the line goes on with the paragraph before it. */
+function continues(paragraph: Line[], line: string): boolean {
+  const first = prefixOf(paragraph[0]!.text);
+  const last = paragraph.at(-1)!.text;
+  const p = prefixOf(line);
+  const rest = line.slice(p.quote.length);
+  const lastRest = last.slice(prefixOf(last).quote.length);
+  if (rest.trim() === "" || lastRest.trim() === "" || prefixOf(last).heading) return false;
+  if (p.marker || p.heading || ALONE.test(rest) || ALONE.test(lastRest)) return false;
+  // A quote line without its `>` still belongs to the quoted paragraph; a deeper one does not.
+  return p.quote === "" || quoteDepth(p) === quoteDepth(first);
+}
+
 /** The lines the selection touches, without frontmatter. A selection ending at a line start leaves that line out. */
 function selectedLines(text: string, from: number, to: number): Line[] {
   const all = text.split("\n");
   const first = frontmatterEnd(all) ?? 0;
   const lines: Line[] = [];
+  let paragraph: Line[] = [];
+  let fence = "";
   let start = 0;
-  for (let i = 0; i < all.length && start <= to; i++) {
+  for (let i = 0; i < all.length; i++) {
     const line = all[i]!;
-    const touched = from <= start + line.length && (to > start || from === to);
-    if (i >= first && touched) lines.push({ from: start, text: line });
+    if (i >= first) {
+      const mark = FENCE.exec(line.slice(prefixOf(line).quote.length))?.[1] ?? "";
+      // A fence and the lines of its code block stand each for itself.
+      const code = fence !== "" || mark !== "";
+      if (!fence) fence = mark;
+      else if (mark.startsWith(fence)) fence = "";
+      if (code || paragraph.length === 0 || !continues(paragraph, line)) paragraph = [];
+      const entry: Line = { from: start, text: line, paragraph };
+      paragraph.push(entry);
+      if (code) paragraph = [];
+      const touched = from <= start + line.length && (to > start || from === to);
+      if (touched && start <= to) lines.push(entry);
+      // The paragraph of the last touched line may go on behind the selection.
+      if (start > to && entry.paragraph.length === 1) break;
+    }
     start += line.length + 1;
   }
   return lines;
@@ -82,7 +118,7 @@ function selectedLines(text: string, from: number, to: number): Line[] {
 
 // Bold and italic
 
-/** A pair of emphasis marks of one line; offsets are those of the line. */
+/** A pair of emphasis marks; offsets are those of the text. */
 interface Span {
   kind: InlineAction;
   openFrom: number;
@@ -93,43 +129,63 @@ interface Span {
 
 const WORD_CHAR = /[\p{L}\p{M}\p{N}]/u;
 
-function emphasisSpans(line: string): Span[] {
-  // Code spans and escaped characters hold no marks.
-  const masked = line
-    .replace(/\\./g, "xx")
-    .replace(/(`+)(?!`).+?(?<!`)\1(?!`)/g, (code) => "x".repeat(code.length));
+const PUNCTUATION = /[\p{P}\p{S}]/u;
+
+/** Whether a delimiter run can both open and close, as CommonMark reads its neighbors. */
+function bothWays(char: string, before: string, after: string): boolean {
+  const flanks = (inner: string, outer: string) =>
+    !/\s/.test(inner) && (!PUNCTUATION.test(inner) || /\s/.test(outer) || PUNCTUATION.test(outer));
+  if (!flanks(after, before) || !flanks(before, after)) return false;
+  return char === "*" || (PUNCTUATION.test(before) && PUNCTUATION.test(after));
+}
+
+/** The emphasis of a paragraph. */
+function emphasisSpans(paragraph: Line[]): Span[] {
+  const offset = paragraph[0]!.from;
+  // Block markers, code spans and escaped characters hold no marks.
+  const masked = paragraph
+    .map(({ text }) => " ".repeat(contentStart(text)) + text.slice(contentStart(text)))
+    .join("\n")
+    .replace(/\\[!-/:-@[-`{-~]/g, "..")
+    .replace(/(`+)(?!`)[^]+?(?<!`)\1(?!`)/g, (code) => code.replace(/[^`\n]/g, "x"));
   const spans: Span[] = [];
-  const open: { char: string; from: number; left: number }[] = [];
-  const runs = /\*+|_+/g;
-  runs.lastIndex = contentStart(line);
-  for (let run = runs.exec(masked); run; run = runs.exec(masked)) {
+  const open: { char: string; from: number; left: number; length: number; both: boolean }[] = [];
+  for (const run of masked.matchAll(/\*+|_+/g)) {
     const char = run[0][0]!;
+    const length = run[0].length;
     let from = run.index;
-    let left = run[0].length;
+    let left = length;
     const before = masked[from - 1] ?? " ";
     const after = masked[from + left] ?? " ";
     // `_` inside a word is part of the word.
     const opens = !/\s/.test(after) && !(char === "_" && WORD_CHAR.test(before));
     const closes = !/\s/.test(before) && !(char === "_" && WORD_CHAR.test(after));
+    const both = bothWays(char, before, after);
     while (closes && left > 0) {
       let at = open.length - 1;
-      while (at >= 0 && open[at]!.char !== char) at--;
+      // CommonMark's rule of three: such a pair does not match, as the lone `*` in `**5*3**`.
+      const threes = (o: (typeof open)[number]) =>
+        (both || o.both) &&
+        (o.length + length) % 3 === 0 &&
+        (o.length % 3 !== 0 || length % 3 !== 0);
+      while (at >= 0 && (open[at]!.char !== char || threes(open[at]!))) at--;
       if (at < 0) break;
       const opener = open[at]!;
       const width = left >= 2 && opener.left >= 2 ? 2 : 1;
       opener.left -= width;
+      const openFrom = offset + opener.from + opener.left;
       spans.push({
         kind: width === 2 ? "bold" : "italic",
-        openFrom: opener.from + opener.left,
-        openTo: opener.from + opener.left + width,
-        closeFrom: from,
-        closeTo: from + width,
+        openFrom,
+        openTo: openFrom + width,
+        closeFrom: offset + from,
+        closeTo: offset + from + width,
       });
       from += width;
       left -= width;
       open.length = opener.left > 0 ? at + 1 : at;
     }
-    if (opens && left > 0) open.push({ char, from, left });
+    if (opens && left > 0) open.push({ char, from, left, length, both });
   }
   return spans;
 }
@@ -165,9 +221,8 @@ function removeSpan(span: Span): Edit[] {
   ];
 }
 
-/** Marks around `[from, to)`; marks of the same kind inside are taken into them. */
-function wrap(spans: Span[], kind: InlineAction, from: number, to: number): Edit[] {
-  const mark = kind === "bold" ? "**" : "*";
+/** What marks around `[from, to)` have to enclose. */
+function wrapRange(spans: Span[], from: number, to: number): [number, number] {
   let [a, b] = trimMarks(spans, from, to);
   // A span that is only partly selected is taken whole: marks must not cross.
   for (let grown = true; grown;) {
@@ -181,6 +236,12 @@ function wrap(spans: Span[], kind: InlineAction, from: number, to: number): Edit
       grown = true;
     }
   }
+  return [a, b];
+}
+
+/** Marks around `[a, b)`; marks of the same kind inside are taken into them. */
+function wrap(spans: Span[], kind: InlineAction, [a, b]: [number, number]): Edit[] {
+  const mark = kind === "bold" ? "**" : "*";
   const inner = spans
     .filter((s) => s.kind === kind && a <= s.openFrom && s.closeTo <= b)
     .flatMap(removeSpan)
@@ -200,8 +261,10 @@ function wordAt(line: string, at: number): [number, number] | null {
   return null;
 }
 
-/** What a cursor at `at` of the line means: a cursor on emphasis marks counts for the text inside. */
-function cursorTarget(line: string, spans: Span[], at: number) {
+/** What a cursor means: one on emphasis marks counts for the text inside. */
+function cursorTarget(line: Line, spans: Span[], cursor: number) {
+  // A cursor in front of the text of a list, heading or quote line counts for its start.
+  let at = Math.max(cursor, line.from + contentStart(line.text));
   for (let moved = true; moved;) {
     moved = false;
     for (const s of spans) {
@@ -209,17 +272,19 @@ function cursorTarget(line: string, spans: Span[], at: number) {
       else if (at > s.closeFrom && at <= s.closeTo) [at, moved] = [s.closeFrom, true];
     }
   }
-  return { at, word: wordAt(line, at) };
+  const found = wordAt(line.text, at - line.from);
+  const word: [number, number] | null = found && [line.from + found[0], line.from + found[1]];
+  return { at, word };
 }
 
 /** The selected part of each line that has text, without block markers and outer blanks. */
 function segments(lines: Line[], from: number, to: number) {
-  return lines.flatMap(({ from: start, text }) => {
+  return lines.flatMap(({ from: start, text, paragraph }) => {
     let a = Math.max(from - start, contentStart(text));
     let b = Math.min(to - start, text.length);
     while (a < b && /\s/.test(text[a]!)) a++;
     while (b > a && /\s/.test(text[b - 1]!)) b--;
-    return a < b ? [{ start, spans: emphasisSpans(text), a, b }] : [];
+    return a < b ? [{ spans: emphasisSpans(paragraph), a: start + a, b: start + b }] : [];
   });
 }
 
@@ -230,40 +295,35 @@ interface InlineResult {
 }
 
 function inlineEdits(lines: Line[], from: number, to: number, kind: InlineAction): InlineResult {
-  const shifted = (start: number, edits: Edit[]) =>
-    edits.map((e) => ({ ...e, from: e.from + start, to: e.to + start }));
-
   if (from === to) {
     const line = lines[0];
     if (!line) return { edits: [] };
-    const { from: start, text } = line;
-    const spans = emphasisSpans(text);
-    // A cursor in front of the text of a list, heading or quote line counts for its start.
-    const { at, word } = cursorTarget(text, spans, Math.max(from - start, contentStart(text)));
+    const spans = emphasisSpans(line.paragraph);
+    const { at, word } = cursorTarget(line, spans, from);
     const span = enclosing(spans, kind, ...(word ?? [at, at]));
-    if (span) return { edits: shifted(start, removeSpan(span)) };
-    if (word) return { edits: shifted(start, wrap(spans, kind, ...word)) };
+    if (span) return { edits: removeSpan(span) };
+    if (word) return { edits: wrap(spans, kind, wrapRange(spans, ...word)) };
     // An empty pair around the cursor, as the command inserted it before.
     const stars = Math.min(
-      /\**$/.exec(text.slice(0, at))![0].length,
-      /^\**/.exec(text.slice(at))![0].length,
+      /\**$/.exec(line.text.slice(0, at - line.from))![0].length,
+      /^\**/.exec(line.text.slice(at - line.from))![0].length,
     );
     const width = kind === "bold" ? 2 : 1;
     if (kind === "bold" ? stars >= 2 : stars % 2 === 1) {
       return {
-        edits: shifted(start, [
+        edits: [
           { from: at - width, to: at, insert: "" },
           { from: at, to: at + width, insert: "" },
-        ]),
+        ],
       };
     }
     const mark = "*".repeat(width);
     return {
-      edits: shifted(start, [
+      edits: [
         { from: at, to: at, insert: mark },
         { from: at, to: at, insert: mark, stays: true },
-      ]),
-      cursor: start + at + width,
+      ],
+      cursor: at + width,
     };
   }
 
@@ -271,12 +331,23 @@ function inlineEdits(lines: Line[], from: number, to: number, kind: InlineAction
     ...part,
     span: enclosing(part.spans, kind, part.a, part.b),
   }));
-  const remove = parts.every((p) => p.span);
-  const edits = parts.flatMap((p) => {
-    if (remove) return shifted(p.start, removeSpan(p.span!));
-    return p.span ? [] : shifted(p.start, wrap(p.spans, kind, p.a, p.b));
-  });
-  return { edits };
+  if (parts.every((p) => p.span)) {
+    // Lines of one paragraph may share a span.
+    const spans = new Map(parts.map((p) => [p.span!.openFrom, p.span!]));
+    return { edits: [...spans.values()].flatMap(removeSpan).sort((x, y) => x.from - y.from) };
+  }
+  // A span over several lines can make the ranges of two lines overlap: they get one pair.
+  const ranges: { spans: Span[]; range: [number, number] }[] = [];
+  for (const { spans, a, b, span } of parts) {
+    if (span) continue;
+    let range = wrapRange(spans, a, b);
+    while (ranges.length > 0 && range[0] < ranges.at(-1)!.range[1]) {
+      const other = ranges.pop()!.range;
+      range = [Math.min(range[0], other[0]), Math.max(range[1], other[1])];
+    }
+    ranges.push({ spans, range });
+  }
+  return { edits: ranges.flatMap(({ spans, range }) => wrap(spans, kind, range)) };
 }
 
 // Headings, lists and quotes
@@ -402,11 +473,11 @@ export function activeFormats(text: string, from: number, to: number): Set<Forma
   for (const kind of ["bold", "italic"] as const) {
     let parts = segments(lines, from, to);
     if (from === to) {
-      parts = lines.slice(0, 1).map(({ from: start, text }) => {
-        const spans = emphasisSpans(text);
-        const { at, word } = cursorTarget(text, spans, Math.max(from - start, contentStart(text)));
+      parts = lines.slice(0, 1).map((line) => {
+        const spans = emphasisSpans(line.paragraph);
+        const { at, word } = cursorTarget(line, spans, from);
         const [a, b] = word ?? [at, at];
-        return { start, spans, a, b };
+        return { spans, a, b };
       });
     }
     if (parts.length > 0 && parts.every((p) => enclosing(p.spans, kind, p.a, p.b))) {

@@ -72,6 +72,29 @@ describe("bold and italic", () => {
     expect(run(input, action)).toBe(expected);
   });
 
+  it.each<[string, FormatAction, string]>([
+    ["**«5*3»**", "bold", "«5*3»"],
+    ["**«count(*)»**", "bold", "«count(*)»"],
+    ["**two wo¦rds 5*3**", "bold", "two wo¦rds 5*3"],
+    ["(**«5*3»**)", "bold", "(«5*3»)"],
+    ["«**two\nwords**»", "bold", "«two\nwords»"],
+    ["**two\nwo¦rds**", "bold", "two\nwo¦rds"],
+    ["**tw¦o\nwords**", "bold", "tw¦o\nwords"],
+    ["*two\nwo¦rds*", "italic", "two\nwo¦rds"],
+    ["> **two\n> wo¦rds**", "bold", "> two\n> wo¦rds"],
+    ["- **two\n  wo¦rds**", "bold", "- two\n  wo¦rds"],
+    ["**two\n«words**»", "bold", "two\n«words»"],
+    ["«**two\nwords**»", "italic", "«***two*\n*words***»"],
+    ["«***two*\n*words***»", "italic", "«**two\nwords**»"],
+    ["«a **two\nwords** b»", "bold", "**«a two\nwords b»**"],
+    ["x «y **two\nwor»ds**", "italic", "x *«y **two\nwor»ds***"],
+    ["**two\n\nwo¦rds**", "bold", "**two\n\n**wo¦rds****"],
+    ["- **two\n- wo¦rds**", "bold", "- **two\n- **wo¦rds****"],
+    ["```\n**a\n```\nwo¦rd**", "bold", "```\n**a\n```\n**wo¦rd****"],
+  ])("emphasis within its paragraph: %j with %s", (input, action, expected) => {
+    expect(run(input, action)).toBe(expected);
+  });
+
   it.each(["- item", "# Title", "> quote", "- [ ] do it"])(
     "takes the format back when run twice from the start of %s",
     (line) => {

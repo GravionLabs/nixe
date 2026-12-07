@@ -50,7 +50,7 @@ While the note of the active tab is edited (live preview or source), the palette
 | Quote | `format-quote` | `> ` in front of each selected line |
 
 - Running a command again takes the format back. On several lines it is taken back only when all of them have it; else the others get it.
-- Bold and italic keep each other (`***text***`). `__` and `_` count as the same formats. Without a selection or word the marks are inserted with the cursor between them. A selection over several lines is wrapped line by line, behind the list, heading or quote marker.
+- Bold and italic keep each other (`***text***`). `__` and `_` count as the same formats. Without a selection or word the marks are inserted with the cursor between them. A selection over several lines is wrapped line by line, behind the list, heading or quote marker. Marks that pair across the lines of one paragraph are taken back as one.
 - Bullet list, task and quote skip empty lines. A bullet becomes a task and a task a bullet; an ordered number is replaced; the indentation stays. A heading takes the place of a list marker and its indentation.
 - One command is one undo step, the selection covers the same text afterwards and the focus is in the editor. Frontmatter lines are never changed.
 
