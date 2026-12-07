@@ -253,6 +253,8 @@ describe("ScriptNameDialogComponent templates", () => {
   it("offers a template and starts with Empty", async () => {
     const { create, submit, name, radios } = await open();
     expect(text()).toContain("Template");
+    expect(radios().every((r) => r.closest("hx-field[group]") !== null)).toBe(true);
+    expect(document.querySelector("fieldset")).toBeNull();
     expect(radios().map((r) => [r.labels?.[0]?.textContent?.trim(), r.checked])).toEqual([
       ["Empty", true],
       ["Mind map of a topic", false],
