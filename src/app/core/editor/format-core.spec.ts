@@ -91,6 +91,7 @@ describe("bold and italic", () => {
     ["**two\n\nwo¦rds**", "bold", "**two\n\n**wo¦rds****"],
     ["- **two\n- wo¦rds**", "bold", "- **two\n- **wo¦rds****"],
     ["```\n**a\n```\nwo¦rd**", "bold", "```\n**a\n```\n**wo¦rd****"],
+    ["```\n```js\n**a\nwo¦rd**", "bold", "```\n```js\n**a\n**wo¦rd****"],
   ])("emphasis within its paragraph: %j with %s", (input, action, expected) => {
     expect(run(input, action)).toBe(expected);
   });
@@ -103,6 +104,34 @@ describe("bold and italic", () => {
       }
     },
   );
+
+  it.each<[string, string]>([
+    ["a `co¦de` b", "a @`co¦de`@ b"],
+    ["a `two ¦ words` b", "a @`two ¦ words`@ b"],
+    ["a `code¦` b", "a @`code¦`@ b"],
+    ["a `«code»` b", "a @`«code»`@ b"],
+    ["a «`code`» b", "a @«`code`»@ b"],
+    ["a «b `co»de` c", "a @«b `co»de`@ c"],
+    ["a ``co`¦de`` b", "a @``co`¦de``@ b"],
+    ["`a\\` b `co¦de`", "`a\\` b @`co¦de`@"],
+    ["a `**co¦de**` b", "a @`**co¦de**`@ b"],
+    ["a `«two\nlines»` b", "a @`«two\nlines»`@ b"],
+  ])("goes around inline code and back: %j", (plain, wrapped) => {
+    for (const [action, mark] of [
+      ["bold", "**"],
+      ["italic", "*"],
+    ] as const) {
+      const formatted = wrapped.replaceAll("@", mark);
+      expect(run(plain, action)).toBe(formatted);
+      expect(active(formatted)).toContain(action);
+      expect(run(formatted, action)).toBe(plain);
+    }
+  });
+
+  it("keeps bold and italic around inline code apart", () => {
+    expect(run("**`co¦de`**", "italic")).toBe("***`co¦de`***");
+    expect(run("***`co¦de`***", "bold")).toBe("*`co¦de`*");
+  });
 
   it("wraps each selected line behind its block marker", () => {
     expect(run("«- one\n\n> two»", "bold")).toBe("«- **one**\n\n> **two»**");

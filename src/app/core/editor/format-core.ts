@@ -101,7 +101,7 @@ function selectedLines(text: string, from: number, to: number): Line[] {
       // A fence and the lines of its code block stand each for itself.
       const code = fence !== "" || mark !== "";
       if (!fence) fence = mark;
-      else if (mark.startsWith(fence)) fence = "";
+      else if (mark.startsWith(fence) && line.trimEnd().endsWith(mark)) fence = "";
       if (code || paragraph.length === 0 || !continues(paragraph, line)) paragraph = [];
       const entry: Line = { from: start, text: line, paragraph };
       paragraph.push(entry);
@@ -127,6 +127,13 @@ interface Span {
   closeTo: number;
 }
 
+/** The inline formats of a paragraph. */
+interface Inline {
+  spans: Span[];
+  /** The code spans with their backticks: marks inside are text, so they go around the whole span. */
+  codes: [number, number][];
+}
+
 const WORD_CHAR = /[\p{L}\p{M}\p{N}]/u;
 
 const PUNCTUATION = /[\p{P}\p{S}]/u;
@@ -139,15 +146,22 @@ function bothWays(char: string, before: string, after: string): boolean {
   return char === "*" || (PUNCTUATION.test(before) && PUNCTUATION.test(after));
 }
 
-/** The emphasis of a paragraph. */
-function emphasisSpans(paragraph: Line[]): Span[] {
+/** An escaped character, a code span, or a run of backticks that opens none. */
+const ESCAPE_OR_CODE = /\\[!-/:-@[-`{-~]|(`+)(?!`)([^]+?(?<!`)\1(?!`))?/g;
+
+/** The emphasis and the code spans of a paragraph. */
+function inlineOf(paragraph: Line[]): Inline {
   const offset = paragraph[0]!.from;
+  const codes: Inline["codes"] = [];
   // Block markers, code spans and escaped characters hold no marks.
   const masked = paragraph
     .map(({ text }) => " ".repeat(contentStart(text)) + text.slice(contentStart(text)))
     .join("\n")
-    .replace(/\\[!-/:-@[-`{-~]/g, "..")
-    .replace(/(`+)(?!`)[^]+?(?<!`)\1(?!`)/g, (code) => code.replace(/[^`\n]/g, "x"));
+    .replace(ESCAPE_OR_CODE, (found, ticks?: string, rest?: string, at = 0) => {
+      if (!ticks) return "..";
+      if (rest) codes.push([offset + at, offset + at + found.length]);
+      return found.replace(/[^`\n]/g, "x");
+    });
   const spans: Span[] = [];
   const open: { char: string; from: number; left: number; length: number; both: boolean }[] = [];
   for (const run of masked.matchAll(/\*+|_+/g)) {
@@ -187,7 +201,7 @@ function emphasisSpans(paragraph: Line[]): Span[] {
     }
     if (opens && left > 0) open.push({ char, from, left, length, both });
   }
-  return spans;
+  return { spans, codes };
 }
 
 /** `[from, to)` without the emphasis marks at its ends. */
@@ -222,9 +236,9 @@ function removeSpan(span: Span): Edit[] {
 }
 
 /** What marks around `[from, to)` have to enclose. */
-function wrapRange(spans: Span[], from: number, to: number): [number, number] {
+function wrapRange({ spans, codes }: Inline, from: number, to: number): [number, number] {
   let [a, b] = trimMarks(spans, from, to);
-  // A span that is only partly selected is taken whole: marks must not cross.
+  // A span that is only partly selected is taken whole: marks must not cross, nor be inside code.
   for (let grown = true; grown;) {
     grown = false;
     for (const s of spans) {
@@ -233,6 +247,11 @@ function wrapRange(spans: Span[], from: number, to: number): [number, number] {
       const around = a <= s.openFrom && s.closeTo <= b;
       if (apart || inside || around) continue;
       [a, b] = [Math.min(a, s.openFrom), Math.max(b, s.closeTo)];
+      grown = true;
+    }
+    for (const [start, end] of codes) {
+      if (b <= start || end <= a || (a <= start && end <= b)) continue;
+      [a, b] = [Math.min(a, start), Math.max(b, end)];
       grown = true;
     }
   }
@@ -261,8 +280,8 @@ function wordAt(line: string, at: number): [number, number] | null {
   return null;
 }
 
-/** What a cursor means: one on emphasis marks counts for the text inside. */
-function cursorTarget(line: Line, spans: Span[], cursor: number) {
+/** What a cursor means: one on emphasis marks counts for the text inside, one in code for all of it. */
+function cursorTarget(line: Line, { spans, codes }: Inline, cursor: number) {
   // A cursor in front of the text of a list, heading or quote line counts for its start.
   let at = Math.max(cursor, line.from + contentStart(line.text));
   for (let moved = true; moved;) {
@@ -272,6 +291,8 @@ function cursorTarget(line: Line, spans: Span[], cursor: number) {
       else if (at > s.closeFrom && at <= s.closeTo) [at, moved] = [s.closeFrom, true];
     }
   }
+  const code = codes.find(([start, end]) => start < at && at < end);
+  if (code) return { at, word: code };
   const found = wordAt(line.text, at - line.from);
   const word: [number, number] | null = found && [line.from + found[0], line.from + found[1]];
   return { at, word };
@@ -284,7 +305,7 @@ function segments(lines: Line[], from: number, to: number) {
     let b = Math.min(to - start, text.length);
     while (a < b && /\s/.test(text[a]!)) a++;
     while (b > a && /\s/.test(text[b - 1]!)) b--;
-    return a < b ? [{ spans: emphasisSpans(paragraph), a: start + a, b: start + b }] : [];
+    return a < b ? [{ inline: inlineOf(paragraph), a: start + a, b: start + b }] : [];
   });
 }
 
@@ -298,11 +319,12 @@ function inlineEdits(lines: Line[], from: number, to: number, kind: InlineAction
   if (from === to) {
     const line = lines[0];
     if (!line) return { edits: [] };
-    const spans = emphasisSpans(line.paragraph);
-    const { at, word } = cursorTarget(line, spans, from);
+    const inline = inlineOf(line.paragraph);
+    const { spans } = inline;
+    const { at, word } = cursorTarget(line, inline, from);
     const span = enclosing(spans, kind, ...(word ?? [at, at]));
     if (span) return { edits: removeSpan(span) };
-    if (word) return { edits: wrap(spans, kind, wrapRange(spans, ...word)) };
+    if (word) return { edits: wrap(spans, kind, wrapRange(inline, ...word)) };
     // An empty pair around the cursor, as the command inserted it before.
     const stars = Math.min(
       /\**$/.exec(line.text.slice(0, at - line.from))![0].length,
@@ -329,7 +351,7 @@ function inlineEdits(lines: Line[], from: number, to: number, kind: InlineAction
 
   const parts = segments(lines, from, to).map((part) => ({
     ...part,
-    span: enclosing(part.spans, kind, part.a, part.b),
+    span: enclosing(part.inline.spans, kind, part.a, part.b),
   }));
   if (parts.every((p) => p.span)) {
     // Lines of one paragraph may share a span.
@@ -338,14 +360,14 @@ function inlineEdits(lines: Line[], from: number, to: number, kind: InlineAction
   }
   // A span over several lines can make the ranges of two lines overlap: they get one pair.
   const ranges: { spans: Span[]; range: [number, number] }[] = [];
-  for (const { spans, a, b, span } of parts) {
+  for (const { inline, a, b, span } of parts) {
     if (span) continue;
-    let range = wrapRange(spans, a, b);
+    let range = wrapRange(inline, a, b);
     while (ranges.length > 0 && range[0] < ranges.at(-1)!.range[1]) {
       const other = ranges.pop()!.range;
       range = [Math.min(range[0], other[0]), Math.max(range[1], other[1])];
     }
-    ranges.push({ spans, range });
+    ranges.push({ spans: inline.spans, range });
   }
   return { edits: ranges.flatMap(({ spans, range }) => wrap(spans, kind, range)) };
 }
@@ -474,13 +496,13 @@ export function activeFormats(text: string, from: number, to: number): Set<Forma
     let parts = segments(lines, from, to);
     if (from === to) {
       parts = lines.slice(0, 1).map((line) => {
-        const spans = emphasisSpans(line.paragraph);
-        const { at, word } = cursorTarget(line, spans, from);
+        const inline = inlineOf(line.paragraph);
+        const { at, word } = cursorTarget(line, inline, from);
         const [a, b] = word ?? [at, at];
-        return { spans, a, b };
+        return { inline, a, b };
       });
     }
-    if (parts.length > 0 && parts.every((p) => enclosing(p.spans, kind, p.a, p.b))) {
+    if (parts.length > 0 && parts.every((p) => enclosing(p.inline.spans, kind, p.a, p.b))) {
       active.add(kind);
     }
   }
