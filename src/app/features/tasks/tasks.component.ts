@@ -1,12 +1,30 @@
-import { Component, computed, effect, inject, output, untracked } from "@angular/core";
-import { HxButton, HxList, HxListRow, HxMessage, HxSkeleton } from "@gravionlabs/helix-ui";
+import {
+  Component,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  output,
+  untracked,
+} from "@angular/core";
+import {
+  HxButton,
+  HxCheckbox,
+  HxField,
+  HxList,
+  HxListRow,
+  HxMessage,
+  HxSkeleton,
+  HxSwitch,
+} from "@gravionlabs/helix-ui";
 
 import type { TaskRow } from "../../core/file/backend";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 import { pluralForm } from "../../core/i18n/ui-locale";
 import { joinPath } from "../../core/markdown/paths";
 import { TabsService } from "../../core/tabs/tabs.service";
-import { TasksService } from "../../core/tasks/tasks.service";
+import { TasksService, taskKey } from "../../core/tasks/tasks.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 
 /** The most tasks the view renders; the header counts all of them. */
@@ -46,22 +64,27 @@ export function groupTasks(rows: readonly TaskRow[]): TaskNote[] {
   return notes;
 }
 
-/** Sidebar: the open tasks of all notes of the vault (#1218). */
+/** Sidebar: the tasks of all notes of the vault (#1218), with their checkboxes (#1219). */
 @Component({
   selector: "app-tasks",
   templateUrl: "./tasks.component.html",
   styleUrl: "./tasks.component.css",
-  imports: [HxButton, HxList, HxListRow, HxMessage, HxSkeleton],
+  imports: [HxButton, HxCheckbox, HxField, HxList, HxListRow, HxMessage, HxSkeleton, HxSwitch],
 })
 export class TasksComponent {
   protected readonly tasks = inject(TasksService);
   private readonly tabs = inject(TabsService);
   private readonly workspace = inject(WorkspaceService);
+  private readonly injector = inject(Injector);
 
   readonly failed = output<string>();
 
   protected readonly notes = computed(() => groupTasks(this.tasks.rows().slice(0, TASK_LIMIT)));
+  protected readonly openCount = computed(
+    () => this.tasks.rows().filter((task) => !task.done).length,
+  );
   protected readonly limit = TASK_LIMIT;
+  protected readonly key = taskKey;
 
   constructor() {
     // The list follows the vault while the view is shown.
@@ -72,10 +95,36 @@ export class TasksComponent {
   }
 
   protected countLabel(): string {
-    const count = this.tasks.rows().length;
+    const count = this.openCount();
     return pluralForm(count) === "one"
       ? $localize`:@@tasks.count.one:${count}:count: open task`
       : $localize`:@@tasks.count.other:${count}:count: open tasks`;
+  }
+
+  protected listLabel(): string {
+    return this.tasks.showDone()
+      ? $localize`:@@tasks.list.all:All tasks`
+      : $localize`:@@tasks.list.aria:Open tasks`;
+  }
+
+  /** Writes the state of the box to the note; a box whose edit failed goes back. */
+  protected async check(task: TaskRow, box: HTMLInputElement): Promise<void> {
+    const done = box.checked;
+    const focused = document.activeElement === box;
+    try {
+      await this.tasks.setDone(task, done);
+    } catch (err) {
+      box.checked = !done;
+      this.failed.emit(commandErrorMessage(err));
+    }
+    if (!focused) return;
+    // A control that was disabled lost the focus.
+    afterNextRender(
+      () => {
+        if (document.activeElement === document.body) box.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   protected async open(task: TaskRow, pin = false): Promise<void> {

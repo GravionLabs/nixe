@@ -9,8 +9,10 @@ const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 import type { IndexStatus, TaskRow } from "../../core/file/backend";
+import { NoteEditService } from "../../core/file/note-edit.service";
 import { IndexService } from "../../core/index/index.service";
 import { TabsService } from "../../core/tabs/tabs.service";
+import { TasksService } from "../../core/tasks/tasks.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { TasksComponent, groupTasks } from "./tasks.component";
 
@@ -43,6 +45,7 @@ const openPreview = vi.fn(async (_path: string, _at: unknown) => undefined);
 const openPinned = vi.fn(async (_path: string, _at: unknown) => undefined);
 const indexStatus = signal(status("ready"));
 const revision = signal(0);
+const editText = vi.fn(async (_path: string, _apply: (text: string) => string) => undefined);
 
 beforeAll(() => {
   TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -51,6 +54,7 @@ beforeAll(() => {
 beforeEach(() => {
   openPreview.mockClear();
   openPinned.mockClear();
+  editText.mockReset().mockResolvedValue(undefined);
   indexStatus.set(status("ready"));
   revision.set(0);
   invoke.mockReset().mockResolvedValue(structuredClone(ROWS));
@@ -60,6 +64,7 @@ beforeEach(() => {
       { provide: WorkspaceService, useValue: { vaultRoot: signal("/v") } },
       { provide: IndexService, useValue: { status: indexStatus, revision } },
       { provide: TabsService, useValue: { openPreview, openPinned } },
+      { provide: NoteEditService, useValue: { editText } },
     ],
   });
 });
@@ -78,7 +83,8 @@ async function create() {
   const all = (selector: string) =>
     Array.from(el.querySelectorAll(selector), (e) => e.textContent.trim());
   const tasks = () => Array.from(el.querySelectorAll<HTMLButtonElement>("button.task"));
-  return { fixture, el, all, tasks, settle };
+  const boxes = () => Array.from(el.querySelectorAll<HTMLInputElement>(".item input"));
+  return { fixture, el, all, tasks, boxes, settle };
 }
 
 describe("groupTasks", () => {
@@ -186,5 +192,66 @@ describe("TasksComponent", () => {
     expect(tasks()).toHaveLength(500);
     expect(el.querySelector(".limit")!.textContent).toContain("Showing 500 of 501 tasks.");
     expect(el.querySelector("header .count")!.textContent.trim()).toBe("501");
+  });
+
+  it("gives each task a checkbox with its text as name and writes a click to the note", async () => {
+    const { boxes, tasks, settle } = await create();
+    // A native checkbox, so Space toggles it.
+    expect(boxes().map((b) => [b.type, b.getAttribute("aria-label"), b.checked])).toEqual([
+      ["checkbox", "water", false],
+      ["checkbox", "call", false],
+      ["checkbox", "write", false],
+      ["checkbox", "read", false],
+    ]);
+    let finish!: () => void;
+    editText.mockReturnValueOnce(new Promise<undefined>((r) => (finish = () => r(undefined))));
+    boxes()[1]!.click();
+    await settle();
+    expect(editText).toHaveBeenCalledWith("/v/Work/Plan.md", expect.any(Function));
+    expect([boxes()[1]!.disabled, tasks()[1]!.disabled, boxes()[2]!.disabled]).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    expect(openPreview).not.toHaveBeenCalled();
+    finish();
+    await settle();
+    expect([boxes()[1]!.checked, boxes()[1]!.disabled, tasks()[1]!.disabled]).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  it("puts the box back and says why when the edit fails", async () => {
+    const { fixture, el, boxes, settle } = await create();
+    const failed: string[] = [];
+    fixture.componentInstance.failed.subscribe((m) => failed.push(m));
+    editText.mockRejectedValueOnce(new Error("The file of the note was not found."));
+    boxes()[0]!.click();
+    await settle();
+    expect([boxes()[0]!.checked, boxes()[0]!.disabled]).toEqual([false, false]);
+    expect(failed).toEqual(["The file of the note was not found."]);
+    expect(el.querySelector("header .count")!.textContent.trim()).toBe("4");
+  });
+
+  it("lists the done tasks too, checked, while the switch is on", async () => {
+    const { el, boxes, settle } = await create();
+    const showDone = el.querySelector<HTMLInputElement>(".show-done input")!;
+    expect(showDone.checked).toBe(false);
+    invoke.mockResolvedValue([
+      row("Home.md", 2, "water", null),
+      { ...row("Home.md", 3, "bread", null), done: true, source: "- [x] bread" },
+    ]);
+    showDone.click();
+    await settle();
+    expect(TestBed.inject(TasksService).showDone()).toBe(true);
+    expect(invoke).toHaveBeenLastCalledWith("tasks", { filter: { done: true } });
+    expect(boxes().map((b) => b.checked)).toEqual([false, true]);
+    expect(el.querySelector("header .count")!.textContent.trim()).toBe("1");
+    boxes()[1]!.click();
+    await settle();
+    const apply = editText.mock.calls[0]![1];
+    expect(apply("# H\n- [ ] water\n- [x] bread\n")).toBe("# H\n- [ ] water\n- [ ] bread\n");
   });
 });

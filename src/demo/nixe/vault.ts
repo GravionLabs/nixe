@@ -405,8 +405,8 @@ export class DemoVault {
     return { root, truncated: false };
   }
 
-  /** The open tasks, as `tasks` answers without a filter. */
-  tasks(): TaskRow[] {
+  /** The open tasks, as `tasks` answers, with the done ones when `withDone`. */
+  tasks(withDone = false): TaskRow[] {
     const out: TaskRow[] = [];
     for (const path of this.notePaths()) {
       let heading: string | null = null;
@@ -417,11 +417,13 @@ export class DemoVault {
           if (source.startsWith("```")) fenced = !fenced;
           if (fenced) return;
           heading = /^#{1,6}\s+(.+)$/.exec(source)?.[1]?.trim() ?? heading;
-          const task = /^\s*[-*+] \[ \]\s+(.*)$/.exec(source);
+          const task = /^\s*[-*+] \[([ xX])\]\s+(.*)$/.exec(source);
           if (!task) return;
+          const done = task[1] !== " ";
+          if (done && !withDone) return;
           const title = this.title(path);
-          const text = task[1]!.trim();
-          out.push({ path, title, line: i + 1, text, done: false, heading, source });
+          const text = task[2]!.trim();
+          out.push({ path, title, line: i + 1, text, done, heading, source });
         });
     }
     return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.line - b.line));

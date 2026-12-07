@@ -57,8 +57,20 @@ header {
   overflow-wrap: anywhere;
 }
 
-.mark {
-  color: var(--h-text-muted-color);
+.show-done {
+  flex-shrink: 0;
+  margin: var(--h-space-2) var(--h-space-3) 0;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  padding-inline-start: var(--h-space-3);
+}
+
+.task {
+  flex: 1;
+  min-width: 0;
 }
 
 .text {
