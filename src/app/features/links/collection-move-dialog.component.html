@@ -7,7 +7,7 @@
   [closable]="!busy()"
   [closeOnEscape]="!busy()"
 >
-  <form hxForm id="collection-move-form" novalidate (submit)="submit($event)">
+  <form hxForm id="collection-move-form" class="form" novalidate (submit)="submit($event)">
     <hx-field [label]="label">
       <hx-select
         class="target"
@@ -19,6 +19,24 @@
         [formField]="targetField"
       />
     </hx-field>
+    @if (loadError()) {
+      <hx-message severity="error" role="alert">
+        <span class="stack">
+          <span>{{ loadError() }}</span>
+          <button
+            hx-button
+            type="button"
+            class="retry"
+            severity="secondary"
+            size="small"
+            [loading]="loading()"
+            (click)="loadFolders()"
+          >
+            <ng-container i18n="@@links.collection.moveRetry">Retry</ng-container>
+          </button>
+        </span>
+      </hx-message>
+    }
     @if (error()) {
       <hx-message severity="error">{{ error() }}</hx-message>
     }

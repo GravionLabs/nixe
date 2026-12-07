@@ -1336,6 +1336,8 @@
     "links.collection.moveCancel": "Abbrechen",
     "links.collection.moveSubmit": "Verschieben",
     "links.collection.moveSame": "Die Sammlung liegt bereits in diesem Ordner. Wähle einen anderen.",
+    "links.collection.moveLoadFailed": "Die Sammlungen konnten nicht geladen werden: {$reason}",
+    "links.collection.moveRetry": "Erneut versuchen",
     "links.selection.count": "{$INTERPOLATION} ausgewählt",
     "links.paste.hint": "oder eine URL einfügen mit",
     "links.paste.empty": "Oder eine URL einfügen mit",

@@ -1,5 +1,5 @@
 import { Component, computed, inject, signal } from "@angular/core";
-import { FormField, disabled, form, validate } from "@angular/forms/signals";
+import { FormField, disabled, form, submit, validate } from "@angular/forms/signals";
 import { HxButton, HxDialog, HxField, HxForm, HxMessage, HxSelect } from "@gravionlabs/helix-ui";
 
 import { backend } from "../../core/file/backend";
@@ -17,6 +17,7 @@ import type { CollectionOption } from "./collection-choice";
 @Component({
   selector: "app-collection-move-dialog",
   templateUrl: "./collection-move-dialog.component.html",
+  styleUrl: "./collection-move-dialog.component.css",
   imports: [FormField, HxButton, HxDialog, HxField, HxForm, HxMessage, HxSelect],
 })
 export class CollectionMoveDialogComponent {
@@ -58,17 +59,27 @@ export class CollectionMoveDialogComponent {
     );
   });
   protected readonly error = signal("");
+  /** Why the collections could not be listed; `""` when they could. */
+  protected readonly loadError = signal("");
+  protected readonly loading = signal(false);
 
   constructor() {
     void this.loadFolders();
   }
 
-  private async loadFolders(): Promise<void> {
+  protected async loadFolders(): Promise<void> {
     if (!this.root) return;
+    this.loading.set(true);
     try {
       this.folders.set(await backend.listFolders(joinPath(this.root, this.links)));
+      this.loadError.set("");
     } catch (err) {
-      this.error.set(commandErrorMessage(err));
+      const reason = commandErrorMessage(err).replace(/^Error: /, "");
+      this.loadError.set(
+        $localize`:@@links.collection.moveLoadFailed:The collections could not be loaded: ${reason}:reason:`,
+      );
+    } finally {
+      this.loading.set(false);
     }
   }
 
@@ -78,8 +89,12 @@ export class CollectionMoveDialogComponent {
 
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();
-    // The field shows why nothing moves.
-    if (this.busy() || this.targetField().invalid()) return;
+    if (this.busy()) return;
+    // Marks the field as touched; an invalid one shows why nothing moves.
+    await submit(this.targetField, async () => this.move());
+  }
+
+  private async move(): Promise<void> {
     if (this.workspace.vaultRoot() !== this.root) return this.close();
     this.error.set("");
     this.busy.set(true);

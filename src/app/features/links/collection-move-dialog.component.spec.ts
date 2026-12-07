@@ -31,6 +31,7 @@ describe("CollectionMoveDialogComponent", () => {
       command === "list_folders" ? ["Bank", "Bank/Email", "Bank/Email/Old", "Work"] : undefined,
     );
     TestBed.resetTestingModule();
+    TestBed.overrideComponent(CollectionMoveDialogComponent, { set: { styleUrl: undefined } });
     TestBed.configureTestingModule({
       providers: [
         { provide: CollectionActionsService, useValue: { moving, move } },
@@ -63,8 +64,8 @@ describe("CollectionMoveDialogComponent", () => {
     const element = fixture.nativeElement as HTMLElement;
     const button = () =>
       document.body.querySelector<HTMLButtonElement>('button[form="collection-move-form"]')!;
-    const press = async () => {
-      button().click();
+    const press = async (selector?: string) => {
+      (selector ? document.body.querySelector<HTMLButtonElement>(selector)! : button()).click();
       await settle();
     };
     const text = () => `${element.textContent} ${document.body.textContent}`;
@@ -99,6 +100,17 @@ describe("CollectionMoveDialogComponent", () => {
     await press();
     expect(text()).not.toContain(reason);
     expect(move).toHaveBeenCalledExactlyOnceWith("Bank/Email", "Work");
+  });
+
+  it("says that the collections could not be loaded and loads them again on Retry", async () => {
+    vi.mocked(invoke).mockRejectedValueOnce(new Error("no access"));
+    const { dialog, press, text } = await shown();
+    const failure = "The collections could not be loaded: no access";
+    expect(text()).toContain(failure);
+    expect(dialog.options()).toEqual([{ label: "Links", value: "" }]);
+    await press("button.retry");
+    expect(text()).not.toContain(failure);
+    expect(dialog.options()).toHaveLength(3);
   });
 
   it("moves into the chosen target and closes", async () => {

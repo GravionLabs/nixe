@@ -35,6 +35,7 @@ import { LinkPasteService } from "./link-paste.service";
 import { LinksDashboardComponent } from "./links-dashboard.component";
 import { LinksNavigationComponent } from "./links-navigation.component";
 import { LinksViewService } from "./links-view.service";
+import { CollectionMoveDialogComponent } from "./collection-move-dialog.component";
 import { LinksComponent } from "./links.component";
 
 const invokeMock = vi.mocked(invoke);
@@ -162,7 +163,12 @@ describe("LinksComponent", () => {
         { provide: WorkspaceService, useValue: { vaultRoot: signal("/vault"), vaultFiles } },
       ],
     });
-    for (const component of [LinksComponent, LinksDashboardComponent, LinksNavigationComponent])
+    for (const component of [
+      CollectionMoveDialogComponent,
+      LinksComponent,
+      LinksDashboardComponent,
+      LinksNavigationComponent,
+    ])
       TestBed.overrideComponent(component, { set: { styleUrl: undefined } });
   });
 
