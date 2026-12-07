@@ -45,6 +45,14 @@ hx-list {
   padding-inline-end: var(--h-space-2);
 }
 
+/* The selected page, collection or tag takes the fill of the selected row of the sidebar tree (`.row.selected`); Helix's current fill is a surface, too close to the rows around it. The accent bar and the weight stay. */
+.page[aria-current="page"]:not(.drop-target),
+.collection[aria-current="page"]:not(.drop-target),
+.tag[aria-current="page"]:not(.drop-target) {
+  background: color-mix(in srgb, var(--h-primary-color) 30%, transparent);
+  color: var(--h-text-color);
+}
+
 /* Where a dragged link would go. */
 .drop-target {
   background: var(--h-highlight-background);

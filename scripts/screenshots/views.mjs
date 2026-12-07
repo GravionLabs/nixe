@@ -306,6 +306,16 @@ export const VIEWS = [
     },
   },
   {
+    name: "links-selected-collection",
+    run: async (page) => {
+      await ready(page);
+      await openView(page, "links");
+      await page.getByRole("group", { name: "Recent Links" }).waitFor();
+      await page.locator('button.collection[title="Recipes"]').click();
+      await page.locator('button.collection[title="Recipes"][aria-current="page"]').waitFor();
+    },
+  },
+  {
     name: "search",
     run: async (page) => {
       await ready(page);
