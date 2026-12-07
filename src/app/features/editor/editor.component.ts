@@ -173,6 +173,19 @@ export class EditorComponent implements OnDestroy {
       untracked(() => void this.openNote(path, host));
     });
 
+    // A line of the note that is already open (a task, a search hit): nothing loads, so scroll here.
+    effect(() => {
+      const line = this.doc.pendingLine();
+      // Leaving the editor asks the viewer for a line; that one is not the editor's.
+      if (line === null || !this.editor.editing()) return;
+      untracked(() => {
+        if (!this.holdsNote()) return; // `openNote` takes it once the note is there.
+        this.doc.pendingLine.set(null);
+        this.scrollToLine(line);
+        this.view?.focus();
+      });
+    });
+
     // The live preview and the plain source mode (Mod+E) swap without reloading the note.
     // Hiding the properties changes the decorations; folding them is the block's own business.
     const propertiesHidden = computed(() => this.settings.propertiesDisplay() === "hidden");
@@ -324,8 +337,10 @@ export class EditorComponent implements OnDestroy {
     this.updateStats();
     void this.restoreFolds(session);
 
-    const line = this.editor.startLine();
+    // A requested line wins over the position the tab was left at.
+    const line = this.doc.pendingLine() ?? this.editor.startLine();
     this.editor.startLine.set(null);
+    this.doc.pendingLine.set(null);
     if (line !== null) this.scrollToLine(line);
     else this.applyPendingAnchor();
     this.outline.topLine.set(this.topLine());

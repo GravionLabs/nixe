@@ -128,12 +128,15 @@ export class EditorService {
     if (!this.editing()) {
       const path = this.doc.path();
       if (!path) return;
+      // Read before the wait: the reading view that shows meanwhile consumes the requested line.
+      const asked = this.doc.pendingLine();
       if (!(await backend.isUtf8File(path))) {
         throw new Error(
           $localize`:@@editor.service.notUtf8:This note is not valid UTF-8; editing it would damage it.`,
         );
       }
-      this.startLine.set(viewerLine);
+      this.startLine.set(viewerLine ?? asked);
+      this.doc.pendingLine.set(null);
       this.reading.set(false);
       this.editing.set(true);
       return;
