@@ -8,7 +8,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 const ask = vi.hoisted(() => vi.fn());
 const platform = vi.hoisted(() => ({ kind: "desktop" }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ ask }));
-vi.mock("@gravionlabs/helix-desktop", () => ({
+vi.mock("@gravionlabs/helix-app", () => ({
   getHxPlatform: () => platform.kind,
   getHxPlatformKind: (p: string) => p,
 }));

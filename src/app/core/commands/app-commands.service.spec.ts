@@ -2,7 +2,7 @@
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { HxUpdateService } from "@gravionlabs/helix-desktop/tauri";
+import { HxUpdateService } from "@gravionlabs/helix-app/tauri";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { LinkActionsService } from "../../features/links/link-actions.service";

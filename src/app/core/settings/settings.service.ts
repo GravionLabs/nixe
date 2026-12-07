@@ -4,7 +4,7 @@ import type {
   HxAppearanceStore,
   HxSettingsOptions,
   HxSettingsSection,
-} from "@gravionlabs/helix-desktop";
+} from "@gravionlabs/helix-app";
 import type { HxDensity } from "@gravionlabs/helix-ui";
 import { HxTheme } from "@gravionlabs/helix-ui";
 

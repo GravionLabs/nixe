@@ -1,5 +1,5 @@
 import { inject } from "@angular/core";
-import type { HxUpdateBeforeInstall } from "@gravionlabs/helix-desktop/tauri";
+import type { HxUpdateBeforeInstall } from "@gravionlabs/helix-app/tauri";
 
 import { EditorService } from "../editor/editor.service";
 

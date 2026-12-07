@@ -1,5 +1,5 @@
 import { Injectable, inject } from "@angular/core";
-import { getHxPlatform, getHxPlatformKind } from "@gravionlabs/helix-desktop";
+import { getHxPlatform, getHxPlatformKind } from "@gravionlabs/helix-app";
 import { openPath } from "@tauri-apps/plugin-opener";
 
 import { backend } from "../file/backend";

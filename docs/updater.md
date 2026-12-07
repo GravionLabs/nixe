@@ -2,7 +2,7 @@
 
 Nixe updates itself with [`tauri-plugin-updater`](https://v2.tauri.app/plugin/updater/) from the latest GitHub release.
 The plugin and the restart (`tauri-plugin-process`) are desktop only. The UI and the state machine are `HxUpdateService` and
-`HxStatusUpdate` of `@gravionlabs/helix-desktop/tauri`; Nixe only saves the open note before the install
+`HxStatusUpdate` of `@gravionlabs/helix-app/tauri`; Nixe only saves the open note before the install
 (`core/updater/save-before-install.ts`, the `HX_UPDATE_BEFORE_INSTALL` hook).
 
 ## Use
