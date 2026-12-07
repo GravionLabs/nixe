@@ -9,7 +9,7 @@ import {
   viewChildren,
 } from "@angular/core";
 import { HxActivityBar, HxAppShell, type HxActivityBarItem } from "@gravionlabs/helix-app/frame";
-import { HxUpdateService } from "@gravionlabs/helix-app/tauri";
+import { HxUpdateService } from "@gravionlabs/helix-app";
 import {
   HxButton,
   HxConfirmDialog,

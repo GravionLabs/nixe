@@ -8,7 +8,7 @@ import { TabsService } from "../tabs/tabs.service";
 import { EditorService } from "../editor/editor.service";
 import { DailyService } from "../daily/daily.service";
 import { SettingsPageService } from "../settings/settings-page.service";
-import { HxUpdateService } from "@gravionlabs/helix-app/tauri";
+import { HxUpdateService } from "@gravionlabs/helix-app";
 import { WorkspacesService } from "../workspace/workspaces.service";
 import { CloneService } from "../git/clone.service";
 import { NewVaultService } from "../workspace/new-vault.service";

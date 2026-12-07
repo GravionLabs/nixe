@@ -10,8 +10,13 @@ import {
   untracked,
 } from "@angular/core";
 import { getHxPlatform, getHxPlatformKind } from "@gravionlabs/helix-app";
-import { HxStatusBar, HxStatusItem, HxStatusZoom } from "@gravionlabs/helix-app/frame";
-import { HxStatusAppVersion, HxStatusUpdate } from "@gravionlabs/helix-app/tauri";
+import {
+  HxStatusAppVersion,
+  HxStatusBar,
+  HxStatusItem,
+  HxStatusUpdate,
+  HxStatusZoom,
+} from "@gravionlabs/helix-app/frame";
 import { HxTooltip } from "@gravionlabs/helix-ui";
 
 import { DocumentService } from "../../core/file/document.service";

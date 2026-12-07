@@ -335,11 +335,12 @@ pub fn run() {
             .manage(scripts::Scripts::default());
     }
 
-    // The updater checks only when the user asks (frontend `check()`); nothing runs at startup.
+    // The helix plugin registers the updater itself (twice is an error). It checks only when the user
+    // asks (frontend `check()`); nothing runs at startup.
     #[cfg(desktop)]
     {
         builder = builder
-            .plugin(tauri_plugin_updater::Builder::new().build())
+            .plugin(tauri_plugin_helix::init())
             .plugin(tauri_plugin_process::init())
             .plugin(tauri_plugin_clipboard_manager::init());
     }
