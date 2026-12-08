@@ -3,11 +3,12 @@ import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxUpdateService } from "@gravionlabs/helix-app";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LinkActionsService } from "../../features/links/link-actions.service";
 import { LinksViewService } from "../../features/links/links-view.service";
 import { BookmarksService } from "../bookmarks/bookmarks.service";
+import { SavedSearchesService } from "../index/saved-searches.service";
 import { ComposerService } from "../composer/composer.service";
 import { DailyService } from "../daily/daily.service";
 import { EditorService } from "../editor/editor.service";
@@ -43,6 +44,7 @@ const STUBBED = [
   LinkActionsService,
   LinksViewService,
   BookmarksService,
+  SavedSearchesService,
   ComposerService,
   DailyService,
   EditorService,
@@ -116,12 +118,33 @@ describe("the commands of the app by topic", () => {
     expect(found.filter((id) => id.startsWith("sort-file-tree-")).length).toBeGreaterThan(0);
   });
 
+  it("saves the search, only in a vault, and says when it is empty", () => {
+    let vault: string | null = null;
+    const askName = vi.fn().mockReturnValueOnce(true).mockReturnValueOnce(false);
+    const showToast = vi.fn();
+    TestBed.overrideProvider(SavedSearchesService, { useValue: { askName } });
+    TestBed.overrideProvider(AppActionsService, { useValue: { showToast } });
+    TestBed.overrideProvider(WorkspaceService, { useValue: { vaultRoot: () => vault } });
+    const command = TestBed.runInInjectionContext(noteCommands).find(
+      (c) => c.id === "save-search",
+    )!;
+    expect(command.when?.()).toBe(false);
+    vault = "/v";
+    expect(command.when?.()).toBe(true);
+    void command.run();
+    expect(askName).toHaveBeenCalledOnce();
+    expect(showToast).not.toHaveBeenCalled();
+    void command.run();
+    expect(showToast).toHaveBeenCalledWith("The search is empty.");
+  });
+
   it("registers the note commands", () => {
     expect(ids(noteCommands)).toEqual([
       "quick-switcher",
       "bookmark-note",
       "bookmark-heading",
       "bookmark-search",
+      "save-search",
       "show-bookmarks",
       "show-bases",
       "show-tasks",

@@ -168,6 +168,7 @@ vault_create_from_profiles
 vault_init_git
 validate_vault_config
 read_vault_config
+read_vault_searches
 write_vault_config
 watch_file
 watch_roots
@@ -187,6 +188,7 @@ write_folds
 write_pdf_position
 write_text_file
 write_vault_bookmarks
+write_vault_searches
 write_vault_workspace
 plugins::plugin_data_load
 plugins::plugin_data_save

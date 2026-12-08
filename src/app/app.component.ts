@@ -26,6 +26,7 @@ import { PaletteService } from "./core/commands/palette.service";
 import { ShortcutService } from "./core/commands/shortcut.service";
 import { DocumentService } from "./core/file/document.service";
 import { BookmarksService } from "./core/bookmarks/bookmarks.service";
+import { SavedSearchesService } from "./core/index/saved-searches.service";
 import { HighlightsService } from "./core/highlights/highlights.service";
 import { CloneService } from "./core/git/clone.service";
 import { NewVaultService } from "./core/workspace/new-vault.service";
@@ -184,6 +185,7 @@ export class AppComponent {
   protected readonly switcher = inject(SwitcherService);
   protected readonly composer = inject(ComposerService);
   private readonly bookmarks = inject(BookmarksService);
+  private readonly savedSearches = inject(SavedSearchesService);
   protected readonly highlights = inject(HighlightsService);
   private readonly vaultUndo = inject(VaultUndoService);
   protected readonly palette = inject(PaletteService);
@@ -339,6 +341,15 @@ export class AppComponent {
       untracked(() => {
         this.showToast(notice);
         this.bookmarks.notice.set(null);
+      });
+    });
+
+    effect(() => {
+      const notice = this.savedSearches.notice();
+      if (notice === null) return;
+      untracked(() => {
+        this.showToast(notice);
+        this.savedSearches.notice.set(null);
       });
     });
 
