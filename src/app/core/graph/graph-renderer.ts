@@ -1,7 +1,7 @@
 import { InjectionToken } from "@angular/core";
 
 import type { GraphCamera, Size } from "./graph-camera";
-import type { GraphEdge } from "./graph-layout-core";
+import type { GraphDimensions, GraphEdge } from "./graph-layout-core";
 
 /** CSS colors as the browser computed them. */
 export interface GraphColors {
@@ -10,13 +10,33 @@ export interface GraphColors {
   readonly edge: string;
 }
 
+/** Where the 3D camera is and what it looks at, in layout units. */
+export interface GraphView {
+  readonly position: readonly [number, number, number];
+  readonly target: readonly [number, number, number];
+}
+
 /** Draws one graph into a canvas. Nothing shows before `resize`. */
 export interface GraphRenderer {
   /** A new graph: one node per radius (layout units), one line per edge. */
   setGraph(radii: Float32Array, edges: readonly GraphEdge[]): void;
   /** x, y, z per node of the graph. */
   setPositions(positions: Float32Array): void;
+  /**
+   * 2D: the camera of `setCamera`, flat. 3D: a perspective camera that the pointer on the canvas
+   * orbits (drag), pans (right button) and zooms (wheel); with `animate` it glides on after a drag.
+   */
+  setDimensions(dimensions: GraphDimensions, animate: boolean): void;
+  /** The 2D camera. */
   setCamera(camera: GraphCamera): void;
+  /** 3D: shows every node, seen from the direction the camera has. */
+  fitView(): void;
+  /** The 3D camera; null in 2D. */
+  view(): GraphView | null;
+  /** Puts the 3D camera back where `view` was. */
+  setView(view: GraphView): void;
+  /** 3D: the node under the pixel `x`, `y` that is nearest to the camera, or null. */
+  pick(x: number, y: number): number | null;
   setColors(colors: GraphColors): void;
   resize(size: Size, pixelRatio: number): void;
   /** Frees the WebGL context; the renderer and its canvas are not used again. */

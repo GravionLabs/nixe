@@ -65,3 +65,89 @@ describe("createThreeRenderer", () => {
     expect(gl.forceContextLoss).toHaveBeenCalledOnce();
   });
 });
+
+describe("the 3D camera (#1228)", () => {
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+  function scene() {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const element = canvas({});
+    const renderer = createThreeRenderer(element);
+    // Node 1 is in front of node 0, both on the axis; node 2 is far to the right.
+    renderer.setGraph(Float32Array.from([8, 8, 8]), []);
+    renderer.setPositions(Float32Array.from([0, 0, -40, 0, 0, 40, 200, 0, 0]));
+    renderer.resize({ width: 400, height: 400 }, 1);
+    return { renderer, element };
+  }
+
+  it("is a perspective camera in 3D and the flat one in 2D", async () => {
+    const { renderer } = scene();
+    gl.render.mockClear();
+    renderer.setDimensions(3, false);
+    await vi.waitFor(() => expect(gl.render).toHaveBeenCalled());
+    const [drawn, camera] = gl.render.mock.lastCall!;
+    expect(camera.isPerspectiveCamera).toBe(true);
+    const lines = drawn.children[0];
+    expect(lines.geometry.getAttribute("position")).toBeDefined();
+
+    gl.render.mockClear();
+    renderer.setDimensions(2, false);
+    await vi.waitFor(() => expect(gl.render).toHaveBeenCalled());
+    expect(gl.render.mock.lastCall![1].isOrthographicCamera).toBe(true);
+    expect(renderer.view()).toBeNull();
+    renderer.dispose();
+  });
+
+  it("picks the node under the pointer that is nearest to the camera", () => {
+    const { renderer } = scene();
+    renderer.setDimensions(3, false);
+    renderer.setView({ position: [0, 0, 500], target: [0, 0, 0] });
+    expect(renderer.pick(200, 200)).toBe(1);
+    expect(renderer.pick(200, 100)).toBeNull();
+    // From behind, the other one is in front.
+    renderer.setView({ position: [0, 0, -500], target: [0, 0, 0] });
+    expect(renderer.pick(200, 200)).toBe(0);
+    renderer.dispose();
+  });
+
+  it("fits every node into the picture", () => {
+    const { renderer } = scene();
+    renderer.setDimensions(3, false);
+    renderer.fitView();
+    const view = renderer.view()!;
+    expect(view.target).toEqual([100, 0, 0]);
+    expect(view.position[2]).toBeGreaterThan(200);
+    renderer.dispose();
+  });
+
+  it.each([
+    [true, true],
+    [false, false],
+  ])("glides on after a drag only when it may animate (%s)", async (animate, glides) => {
+    const { renderer, element } = scene();
+    // jsdom has no pointer capture.
+    element.setPointerCapture = element.releasePointerCapture = () => undefined;
+    Object.defineProperty(element, "clientHeight", { value: 400 });
+    document.body.append(element);
+    renderer.setDimensions(3, animate);
+    const pointer = (type: string, x: number) => {
+      const event = new MouseEvent(type, { clientX: x, clientY: 100, button: 0, bubbles: true });
+      Object.defineProperties(event, {
+        pointerId: { value: 1 },
+        pointerType: { value: "mouse" },
+        pageX: { value: x },
+        pageY: { value: 100 },
+      });
+      element.dispatchEvent(event);
+    };
+    pointer("pointerdown", 100);
+    pointer("pointermove", 160);
+    pointer("pointerup", 160);
+    const released = renderer.view()!.position;
+    await flush();
+    const later = renderer.view()!.position;
+    expect(Math.abs(later[0] - released[0]) > 0.001).toBe(glides);
+    renderer.dispose();
+    element.remove();
+  });
+});

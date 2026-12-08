@@ -77,6 +77,29 @@ describe("SettingsService storage", () => {
     expect(second.formattingToolbox()).toBe(false);
   });
 
+  it("keeps the dimension of the graph across a restart (#1228)", async () => {
+    read.mockResolvedValue(JSON.stringify({}));
+    const first = TestBed.inject(SettingsService);
+    await first.load();
+    expect(first.graphDimensions()).toBe(2);
+    first.graphDimensions.set(3);
+    TestBed.tick();
+    await vi.waitFor(() => expect(write.mock.calls.at(-1)?.[0]).toMatch(/"graphDimensions":\s*3/));
+    read.mockResolvedValue(write.mock.calls.at(-1)![0]);
+    TestBed.resetTestingModule();
+    localStorage.clear();
+    const second = TestBed.inject(SettingsService);
+    await second.load();
+    expect(second.graphDimensions()).toBe(3);
+  });
+
+  it.each([4, "3", null])("reads a graph dimension of %j as 2D (#1228)", async (stored) => {
+    read.mockResolvedValue(JSON.stringify({ graphDimensions: stored }));
+    const settings = TestBed.inject(SettingsService);
+    await settings.load();
+    expect(settings.graphDimensions()).toBe(2);
+  });
+
   it("keeps the toolbar buttons across a restart, also an empty list (#1213)", async () => {
     read.mockResolvedValue(JSON.stringify({}));
     const first = TestBed.inject(SettingsService);

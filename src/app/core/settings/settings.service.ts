@@ -73,6 +73,8 @@ export class SettingsService {
   /** Width and visibility of the table of contents of a book; kept per vault (#626). */
   readonly epubTocWidth = signal<number>(this.stored.epubTocWidth);
   readonly epubTocVisible = signal<boolean>(this.stored.epubTocVisible);
+  /** 2D or 3D, as last chosen in the Graph tab; kept for the app, not per vault. */
+  readonly graphDimensions = signal<2 | 3>(this.stored.graphDimensions);
   /** Width of the navigation column of the Links view; kept per vault. */
   readonly linksNavWidth = signal<number>(this.stored.linksNavWidth);
   /** The status filter of the Links page; kept for the app, not per vault. */
@@ -278,6 +280,7 @@ export class SettingsService {
       linksNavWidth: this.linksNavWidth(),
       linksStatus: this.linksStatus(),
       epubTocVisible: this.epubTocVisible(),
+      graphDimensions: this.graphDimensions(),
       linkPreview: this.linkPreview(),
       lastFolder: this.lastFolder(),
       recentVaults: this.recentVaults(),
@@ -355,6 +358,7 @@ export class SettingsService {
     this.linksNavWidth.set(s.linksNavWidth);
     this.linksStatus.set(s.linksStatus);
     this.epubTocVisible.set(s.epubTocVisible);
+    this.graphDimensions.set(s.graphDimensions);
     this.linkPreview.set(s.linkPreview);
     this.lastFolder.set(s.lastFolder);
     this.recentVaults.set(s.recentVaults);

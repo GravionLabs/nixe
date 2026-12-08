@@ -19,6 +19,7 @@ import {
   type GraphRenderer,
 } from "../../core/graph/graph-renderer";
 import { IndexService } from "../../core/index/index.service";
+import { SettingsService } from "../../core/settings/settings.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
@@ -66,7 +67,12 @@ class FakeThread {
 const renderer = {
   setGraph: vi.fn(),
   setPositions: vi.fn(),
+  setDimensions: vi.fn(),
   setCamera: vi.fn(),
+  fitView: vi.fn(),
+  view: vi.fn(),
+  setView: vi.fn(),
+  pick: vi.fn(),
   setColors: vi.fn(),
   resize: vi.fn(),
   dispose: vi.fn(),
@@ -74,6 +80,7 @@ const renderer = {
 
 const status = signal<IndexStatus>({ state: "ready", done: 0, total: 0, notes: 0, error: null });
 const revision = signal(0);
+const graphDimensions = signal<2 | 3>(2);
 const openInNewTab = vi.fn();
 const notice = signal<string | null>(null);
 let thread: FakeThread;
@@ -90,6 +97,11 @@ beforeEach(() => {
   vi.clearAllMocks();
   status.set({ state: "ready", done: 0, total: 0, notes: 0, error: null });
   thread = new FakeThread();
+  graphDimensions.set(2);
+  renderer.view.mockReturnValue(null);
+  renderer.pick.mockReturnValue(null);
+  vi.unstubAllGlobals();
+  delete (window as { matchMedia?: unknown }).matchMedia;
   createRenderer = vi.fn().mockResolvedValue(renderer);
   answer = async () => vault(["a.md", "d/b.md"], [[0, 1]]);
   invoke.mockReset().mockImplementation(async (command: string) => {
@@ -108,6 +120,7 @@ beforeEach(() => {
       { provide: GRAPH_RENDERER, useFactory: () => createRenderer },
       { provide: GRAPH_LAYOUT, useValue: () => new GraphLayout(thread.factory) },
       { provide: IndexService, useValue: { status, revision } },
+      { provide: SettingsService, useValue: { graphDimensions } },
       { provide: TabsService, useValue: { openInNewTab, notice } },
       { provide: WorkspaceService, useValue: { vaultRoot: () => "/v" } },
       {
@@ -135,12 +148,19 @@ async function render() {
   });
   await settle();
   const canvas = element.querySelector("canvas")!;
-  const pointer = (type: string, x: number, y: number) => {
-    const event = new MouseEvent(type, { clientX: x, clientY: y, button: 0 });
+  const pointer = (type: string, x: number, y: number, button = 0) => {
+    const event = new MouseEvent(type, { clientX: x, clientY: y, button });
     Object.defineProperty(event, "pointerId", { value: 1 });
     canvas.dispatchEvent(event);
   };
-  return { fixture, element, settle, canvas, pointer, text: () => element.textContent!.trim() };
+  const choose = async (label: "2D" | "3D") => {
+    const buttons = [...element.querySelectorAll<HTMLButtonElement>("hx-select-button button")];
+    buttons.find((button) => button.textContent!.trim() === label)!.click();
+    await settle();
+  };
+  // Without the header, whose switch is there in every state.
+  const text = () => element.querySelector(".stage")!.textContent!.trim();
+  return { fixture, element, settle, canvas, pointer, choose, text };
 }
 
 describe("GraphComponent", () => {
@@ -258,7 +278,7 @@ describe("GraphComponent", () => {
     expect(text()).toContain("The graph could not be read.");
 
     answer = async () => vault(["a.md"]);
-    element.querySelector("button")!.click();
+    element.querySelector<HTMLButtonElement>(".stage button")!.click();
     await settle();
     expect(text()).toBe("Fit");
     expect(error).not.toHaveBeenCalled();
@@ -301,5 +321,87 @@ describe("GraphComponent", () => {
     await settle().catch(() => undefined);
     expect(renderer.dispose).toHaveBeenCalledOnce();
     expect(thread.open).toBe(0);
+  });
+});
+
+describe("GraphComponent 2D/3D switch (#1228)", () => {
+  it("lays out in 3 dimensions with the 3D camera, and back", async () => {
+    const { choose } = await render();
+    thread.answer([-20, 0, 0, 20, 0, 0]);
+
+    await choose("3D");
+    expect(renderer.setDimensions).toHaveBeenLastCalledWith(3, true);
+    // The same simulation goes on, so from the current positions.
+    expect(thread.commands.at(-1)).toMatchObject({ type: "dimensions", dimensions: 3 });
+    expect(renderer.fitView).toHaveBeenCalled();
+    expect(graphDimensions()).toBe(3);
+
+    await choose("2D");
+    expect(renderer.setDimensions).toHaveBeenLastCalledWith(2, true);
+    expect(thread.commands.at(-1)).toMatchObject({ type: "dimensions", dimensions: 2 });
+    expect(graphDimensions()).toBe(2);
+    expect(thread.commands.filter((command) => command.type === "start")).toHaveLength(1);
+  });
+
+  it("starts with the last choice", async () => {
+    graphDimensions.set(3);
+    await render();
+    expect(renderer.setDimensions).toHaveBeenCalledExactlyOnceWith(3, true);
+    expect(thread.last.dimensions).toBe(3);
+  });
+
+  it("opens the node the 3D camera finds; an orbit and a right click open nothing", async () => {
+    graphDimensions.set(3);
+    const { pointer } = await render();
+    thread.answer([-20, 0, 5, 20, 0, -5]);
+    renderer.pick.mockReturnValue(1);
+    renderer.setCamera.mockClear();
+
+    pointer("pointerdown", 60, 40);
+    pointer("pointermove", 90, 40);
+    pointer("pointerup", 90, 40);
+    pointer("pointerdown", 60, 40, 2);
+    pointer("pointerup", 60, 40, 2);
+    expect(openInNewTab).not.toHaveBeenCalled();
+    expect(renderer.setCamera).not.toHaveBeenCalled();
+
+    pointer("pointerdown", 60, 40);
+    pointer("pointerup", 60, 40);
+    expect(renderer.pick).toHaveBeenCalledExactlyOnceWith(60, 40);
+    expect(openInNewTab).toHaveBeenCalledExactlyOnceWith("/v/d/b.md");
+  });
+
+  it("follows the layout in 3D until the user turns the wheel, and again after Fit", async () => {
+    graphDimensions.set(3);
+    const { canvas, element } = await render();
+    canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 500, cancelable: true }));
+    renderer.fitView.mockClear();
+    thread.answer([-20, 0, 5, 20, 0, -5]);
+    expect(renderer.fitView).not.toHaveBeenCalled();
+    element.querySelector<HTMLButtonElement>("button.fit")!.click();
+    expect(renderer.fitView).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the 3D places and camera for the next Graph tab", async () => {
+    graphDimensions.set(3);
+    const view = { position: [1, 2, 3], target: [0, 0, 0] } as const;
+    renderer.view.mockReturnValue(view);
+    const first = await render();
+    thread.answer([-20, 0, 5, 20, 0, -5]);
+    first.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 5, cancelable: true }));
+    first.fixture.destroy();
+
+    await render();
+    expect(renderer.setView).toHaveBeenCalledWith(view);
+    expect(Array.from(thread.last.placed!.positions)).toEqual([-20, 0, 5, 20, 0, -5]);
+  });
+
+  it("does not animate the camera with reduced motion", async () => {
+    window.matchMedia = ((query: string) => ({
+      matches: query === "(prefers-reduced-motion: reduce)",
+    })) as typeof window.matchMedia;
+    const { choose } = await render();
+    await choose("3D");
+    expect(renderer.setDimensions).toHaveBeenLastCalledWith(3, false);
   });
 });

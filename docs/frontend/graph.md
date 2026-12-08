@@ -1,6 +1,6 @@
 # Graph tab (`features/graph/`)
 
-All notes of the vault and the links between them in 2D (#1227). Desktop only. The command *Show graph*
+All notes of the vault and the links between them in 2D (#1227) or 3D (#1228). Desktop only. The command *Show graph*
 and the entry *Graph* of the activity bar open it; there is one Graph tab, and a second call focuses it
 in whichever pane it is. The tab is not restored after a restart.
 
@@ -8,11 +8,13 @@ in whichever pane it is. The tab is not restored after a restart.
 
 - One circle per note and one line per link between two notes, over all folders of a workspace.
   Attachments and unresolved links are left out. A circle grows with its number of links.
-- Drag pans, the wheel zooms around the pointer, *Fit* shows everything. Until the first drag or wheel
-  turn the picture follows the layout.
+- In 2D a drag pans and the wheel zooms around the pointer; in 3D a drag orbits, the right button pans
+  and the wheel zooms. *Fit* shows everything (in 3D from the direction the camera looks). Until the
+  first drag or wheel turn the picture follows the layout.
 - A click on a node opens its note in a new tab; the Graph tab stays. A pointer that moved more than
-  4 px is a drag and opens nothing.
-- Pan, zoom and opening a node need a pointer; from the keyboard a note opens with the *Quick switcher*
+  4 px is a drag (or an orbit) and opens nothing. In 3D, of the nodes under the pointer the one
+  nearest to the camera opens.
+- Pan, orbit, zoom and opening a node need a pointer; from the keyboard a note opens with the *Quick switcher*
   ([deviation](../STYLEGUIDE.md#deviations)).
 - Instead of the graph: a placeholder while the index is built, a message for a vault without notes,
   *Retry* after a failed read and a message in a WebView without WebGL 2.
@@ -21,21 +23,31 @@ The graph is read again when the index changed. The layout only starts again whe
 changed; notes that were there keep their place. Positions and the camera are kept in memory while the
 vault is open, so they survive a switch to another tab; nothing is saved.
 
+## 2D and 3D
+
+The switch in the header changes the dimension of the open graph. The layout goes on from the current
+positions (in 3D the notes leave the plane, in 2D they return to it), and the camera shows everything
+again. The last choice is the app setting `graphDimensions` (`2` or `3`), with which the next Graph tab
+starts; a missing or any other stored value is 2D. It has no entry on the settings page.
+
+After a drag the 3D camera glides to its place (damping of `OrbitControls`); with reduced motion
+(`prefers-reduced-motion`, read when the dimension is applied) it stops with the pointer.
+
 ## Parts
 
 | File (`core/graph/`) | Role |
 |---|---|
 | `graph.service.ts` | reads `vault_graph`; the newest request wins |
 | `graph-model.ts` | the notes and links of the answer, node sizes |
-| `graph-camera.ts` | fit, pan, zoom and the node under the pointer |
+| `graph-camera.ts` | fit, pan, zoom and the node under the pointer in 2D |
 | `graph-renderer.ts` | the `GraphRenderer` interface and its injection token `GRAPH_RENDERER` |
-| `graph-scene.ts` | the three.js renderer |
+| `graph-scene.ts` | the three.js renderer: an orthographic camera in 2D; in 3D a perspective camera with `OrbitControls`, its fit and picking |
 | `graph-colors.ts` | the computed values of the `--nixe-graph-*` variables |
 
 The positions come from the [force layout](graph-layout.md); a tab owns one and stops it when it closes,
 and disposes the renderer, which gives up the WebGL context.
 
-- [three.js](https://threejs.org) (MIT) is imported by `graph-scene.ts` only, which is loaded with
+- [three.js](https://threejs.org) (MIT) is imported by `graph-scene.ts` only (`OrbitControls` of `three/addons` too), which is loaded with
   `import()` when the first Graph tab opens, so it is not in the initial bundle.
 - All nodes are one instanced mesh and all edges one `LineSegments`: two draw calls. A frame is drawn
   only after a change.

@@ -7,15 +7,18 @@ import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
 import type { GraphCamera } from "./graph-camera";
 import { noteGraph, type NoteGraph } from "./graph-model";
+import type { GraphView } from "./graph-renderer";
 
 /** Where the Graph tab was left, kept in memory while the vault is open. */
 export interface GraphPlaces {
-  /** x and y of each note, by its key. */
-  readonly positions: ReadonlyMap<string, readonly [number, number]>;
+  /** x, y and z of each note, by its key. */
+  readonly positions: ReadonlyMap<string, readonly [number, number, number]>;
   /** True when the layout stood still, so the notes can stay exactly there. */
   readonly settled: boolean;
-  /** The camera of the user; null while the picture follows the layout. */
+  /** The 2D camera of the user; null while the picture follows the layout, and in 3D. */
   readonly camera: GraphCamera | null;
+  /** The same for the 3D camera. */
+  readonly view: GraphView | null;
 }
 
 /** The notes of the vault and their links, read from the vault index. */
