@@ -19,7 +19,7 @@
     <div
       class="loading"
       role="status"
-      aria-label="Loading folder roles"
+      aria-label="Loading vault configuration"
       i18n-aria-label="@@vaultConfig.form.loading"
     >
       <hx-skeleton width="60%" />
@@ -31,6 +31,7 @@
   @for (fault of faults().other; track fault) {
     <hx-message severity="error" variant="simple" size="small">{{ fault }}</hx-message>
   }
+  <h3 i18n="@@vaultConfig.form.table">Folder roles</h3>
   <div
     class="table"
     role="table"
@@ -114,11 +115,16 @@
       <ng-container i18n="@@vaultConfig.form.add">Add role</ng-container>
     </button>
   </form>
+  <app-config-fields
+    [faults]="faults()"
+    [suggestions]="suggestions()"
+    (searchFolders)="search($event)"
+  />
 } @else {
   <hx-message severity="error" role="alert">
     <span class="stack">
       <span i18n="@@vaultConfig.form.invalid"
-        >The form cannot show this draft: it is no valid JSON, or “folders” is no object.</span
+        >The form cannot show this draft: it is no valid JSON, or a section is no object.</span
       >
       <button hx-button type="button" severity="secondary" size="small" (click)="editJson.emit()">
         <ng-container i18n="@@vaultConfig.form.editJson">Edit as JSON</ng-container>

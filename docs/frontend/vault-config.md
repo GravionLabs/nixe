@@ -1,18 +1,22 @@
 # Editing the vault configuration
 
-`.nixe/config.json` of the open vault ([ADR 0007](../adr/0007-vault-configuration-in-nixe.md)) is edited in a tab, its folder roles in a form (#1094) and the whole file as JSON (#1091). It opens from the button *Edit vault configuration…* of the settings page *Vault* and from the command `edit-vault-config` (group Vault, palette). The tab is the view `config` (`TabView`, not stored with the layout; `ConfigEditorComponent` in `features/config-editor/`).
+`.nixe/config.json` of the open vault ([ADR 0007](../adr/0007-vault-configuration-in-nixe.md)) is edited in a tab, in a form (#1094, #1240) or the whole file as JSON (#1091). It opens from the button *Edit vault configuration…* of the settings page *Vault* and from the command `edit-vault-config` (group Vault, palette). The tab is the view `config` (`TabView`, not stored with the layout; `ConfigEditorComponent` in `features/config-editor/`).
 
 The switch *Form | JSON* of the toolbar changes the view; the tab opens on *Form*. Both edit the same draft, so validation, save and conflict are the same.
 
 ## The form
 
+The form has the folder roles, the file roles, and the fields of language and notes. `links` and `inbox` are not in it: they have their own places in the app.
+
 `ConfigRolesComponent` shows a table of the folder roles: every standard role, then the own roles in the order of the file, each with folder and description. Below 40rem width the cells of a row go below each other.
 
 - **Folder**: typed, or picked from the folders of the vault (`list_folders`). No system dialog, so it works on iOS.
 - **Roles**: *Add role* adds an own one (letters, digits, `-`, `_`), which needs a folder and a description; *Remove* takes the entry of a role out of the file; the toast offers *Undo*, which puts it back as it was. A standard role left without folder, description and other keys is removed too.
-- **Faults** of the schema and of the core (`validate_vault_config`) show at the folder or description of their role (two roles on one folder: at the second one in the file), the others above the table.
+- **File roles** (`ConfigFieldsComponent`): name, file and description. *Add file role* adds one, which needs a file; *Remove* takes it out, with *Undo*; `files` goes with its last role. An empty description removes its key.
+- **Fields**: `language`, `newNotes.folder`, `templates.folder`, `daily.folder`, `daily.format`, `daily.template`. The folders are typed or picked like those of the roles. An empty field removes its key, and a section that becomes empty is removed; the other keys of a section stay.
+- **Faults** of the schema and of the core (`validate_vault_config`) show at the field they name (two roles on one folder: at the second one in the file; a path outside the vault: at its field), the others above the table. A draft with faults is not saved.
 - **Text** (`core/workspace/vault-config-form.ts`, pure: JSON text in, changed JSON text out): an edit replaces only the value it names, so unknown keys (also inside a role entry) and the order of the file stay.
-- A draft that is no valid JSON, or whose `folders` is no object, shows a message with a button to the JSON view.
+- A draft that is no valid JSON, or whose `folders`, `files`, `newNotes`, `templates` or `daily` is no object, shows a message with a button to the JSON view.
 - While the file is read the form shows placeholders; a failed read says that the configuration could not be read, with the text of the core as detail and *Retry*.
 
 ## The JSON editor
