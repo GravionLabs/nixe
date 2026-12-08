@@ -63,6 +63,91 @@ test.describe("layout of the toolbar end", () => {
   }
 });
 
+/** Adds buttons in Settings → Appearance → Toolbar until `count` are chosen, then goes back to `Home`. */
+async function chooseButtons(page: Page, count: number): Promise<void> {
+  await page.keyboard.press("ControlOrMeta+,");
+  await page.getByRole("searchbox", { name: "Search settings" }).fill("Toolbar");
+  await page
+    .getByRole("tree", { name: "Settings" })
+    .getByRole("treeitem", { name: "Appearance", exact: true })
+    .click();
+  const chosen = page.getByRole("list", { name: "Buttons of the toolbar" }).getByRole("listitem");
+  const others = page.getByRole("list", { name: "Other commands" });
+  while ((await chosen.count()) < count) {
+    await others.getByRole("button", { name: /^Add/ }).first().click();
+  }
+  await page.getByRole("tab", { name: "Home" }).click();
+}
+
+/** The buttons of the toolbar that reach out of the window or over each other. */
+async function misplaced(page: Page): Promise<string[]> {
+  return page.locator("hx-app-toolbar").evaluate((bar) => {
+    const boxes = [...bar.querySelectorAll("button")].map((button) => ({
+      name: button.getAttribute("aria-label") ?? button.textContent?.trim() ?? "",
+      box: button.getBoundingClientRect(),
+    }));
+    const end = bar.getBoundingClientRect().right + 0.5;
+    return boxes.flatMap(({ name, box }, i) => [
+      ...(box.left < -0.5 || box.right > end ? [`${name} is cut off`] : []),
+      ...boxes
+        .slice(i + 1)
+        .filter((o) => box.left < o.box.right - 0.5 && o.box.left < box.right - 0.5)
+        .map((o) => `${name} overlaps ${o.name}`),
+    ]);
+  });
+}
+
+test.describe("a narrow window (#1214)", () => {
+  const commands = (page: Page): Locator => page.locator("hx-app-toolbar button.command");
+  const names = (page: Page): Promise<(string | null)[]> =>
+    commands(page).evaluateAll((all) => all.map((b) => b.getAttribute("aria-label")));
+  const resize = async (page: Page, width: number): Promise<void> => {
+    await page.setViewportSize({ width, height: 800 });
+  };
+
+  for (const count of [4, 12]) {
+    test(`no button is cut off or overlaps with ${count} chosen buttons`, async ({ page }) => {
+      await resize(page, 1800);
+      await ready(page);
+      await chooseButtons(page, count);
+      const all = await names(page);
+      for (const width of [1280, 900, 720, 600]) {
+        await resize(page, width);
+        await expect.poll(() => misplaced(page), `at ${width} px`).toEqual([]);
+        // The buttons that stay are the first of the list.
+        const shown = await names(page);
+        expect(shown).toEqual(all.slice(0, shown.length));
+        await expect(more(page)).toBeVisible();
+        await expect(toggle(page)).toBeVisible();
+      }
+      await resize(page, 1800);
+      await expect(commands(page)).toHaveCount(all.length);
+    });
+  }
+
+  test("moves the buttons into the menu and keeps the note name", async ({ page }) => {
+    await resize(page, 1800);
+    await ready(page);
+    await chooseButtons(page, 12);
+    const all = await names(page);
+    await resize(page, 600);
+    await expect.poll(() => commands(page).count()).toBeLessThan(all.length);
+    const left = all.slice(await commands(page).count());
+
+    const note = page.locator("hx-app-toolbar .crumb.note");
+    const room = await note.evaluate((button) => ({
+      label: button.querySelector(".label")!.getBoundingClientRect().width,
+      text: button.querySelector(".label")!.scrollWidth,
+      twelve: button.querySelector(".probe")!.getBoundingClientRect().width,
+    }));
+    expect(room.label).toBeGreaterThanOrEqual(Math.min(room.text, room.twelve) - 0.5);
+
+    await more(page).click();
+    const items = page.getByRole("menu", { name: "More actions" }).getByRole("menuitem");
+    for (const [i, name] of left.entries()) await expect(items.nth(i)).toContainText(name!);
+  });
+});
+
 test.describe("note actions", () => {
   test.beforeEach(async ({ page }) => {
     await ready(page);
