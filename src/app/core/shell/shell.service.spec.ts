@@ -14,7 +14,7 @@ import { WorkspaceService } from "../workspace/workspace.service";
 import { ShellService } from "./shell.service";
 
 const platform = vi.hoisted(() => ({ kind: "desktop" }));
-vi.mock("@gravionlabs/helix-desktop", () => ({
+vi.mock("@gravionlabs/helix-app", () => ({
   getHxPlatform: () => platform.kind,
   getHxPlatformKind: (p: string) => p,
 }));
@@ -155,6 +155,7 @@ describe("ShellService", () => {
         "bookmarks",
         "links",
         "bases",
+        "tasks",
         "git",
         "history",
         "scripts",

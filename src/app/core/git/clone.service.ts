@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from "@angular/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 
+import { isIos } from "../appearance/appearance-core";
 import type { CloneProgress } from "../file/backend";
 import { CLONE_PROGRESS_EVENT, backend } from "../file/backend";
 import { commandErrorMessage, commandErrorOf } from "../i18n/command-error";
@@ -20,13 +21,18 @@ export function isCloneUrl(url: string, extraHost = ""): boolean {
   return host === "github.com" || (extraHost !== "" && host === extraHost.trim().toLowerCase());
 }
 
-/** "Clone vault": asks for a URL and a folder, clones with progress and opens the new vault. */
+/**
+ * "Clone vault": asks for a URL and a folder, clones with progress and opens the new vault. On iOS
+ * it asks for the URL only: the core clones into the Documents folder of the app.
+ */
 @Injectable({ providedIn: "root" })
 export class CloneService {
   private readonly git = inject(GitService);
   private readonly workspace = inject(WorkspaceService);
   private readonly settings = inject(SettingsService);
 
+  /** False on iOS, which has no folder picker. */
+  readonly picksFolder = !isIos();
   readonly visible = signal(false);
   readonly url = signal("");
   /** The folder the repository is cloned into (as a subfolder named after it). */
@@ -43,7 +49,7 @@ export class CloneService {
     () =>
       !this.cloning() &&
       isCloneUrl(this.url(), this.settings.gitEnterpriseHost()) &&
-      this.parent() !== "",
+      (!this.picksFolder || this.parent() !== ""),
   );
 
   open(): void {
@@ -75,7 +81,7 @@ export class CloneService {
   async start(): Promise<void> {
     if (!this.canStart()) return;
     const url = this.url().trim();
-    const parent = this.parent();
+    const parent = this.picksFolder ? this.parent() : null;
     this.cloning.set(true);
     this.error.set("");
     this.progress.set(null);

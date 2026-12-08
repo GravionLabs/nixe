@@ -160,68 +160,57 @@
   >
     <svg viewBox="0 0 24 24"><path d="M4 7h3M11 7h9M4 12h9M17 12h3M4 17h5M13 17h7" /></svg>
   </button>
-  <button
-    hx-button
-    slot="end"
-    type="button"
-    [variant]="settings.outlineVisible() ? 'outlined' : 'text'"
-    severity="secondary"
-    size="small"
-    iconOnly
-    [attr.aria-pressed]="settings.outlineVisible()"
-    [disabled]="doc.path() === null && tabs.activePdf() === null"
-    (click)="run('toggle-outline')"
-    hx-tooltip="Toggle outline"
-    i18n-hx-tooltip="@@toolbar.toggle.outline"
-    [hxTooltipShortcut]="shortcuts.keys('toggle-outline')"
-    aria-label="Toggle outline"
-    i18n-aria-label="@@toolbar.toggle.outline"
-  >
-    <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h13" /></svg>
-  </button>
-  <button
-    hx-button
-    slot="end"
-    type="button"
-    [variant]="settings.backlinksVisible() ? 'outlined' : 'text'"
-    severity="secondary"
-    size="small"
-    iconOnly
-    [attr.aria-pressed]="settings.backlinksVisible()"
-    [disabled]="workspace.vaultRoot() === null || doc.path() === null"
-    (click)="run('toggle-backlinks')"
-    hx-tooltip="Toggle backlinks"
-    i18n-hx-tooltip="@@toolbar.toggle.backlinks"
-    [hxTooltipShortcut]="shortcuts.keys('toggle-backlinks')"
-    aria-label="Toggle backlinks"
-    i18n-aria-label="@@toolbar.toggle.backlinks"
-  >
-    <svg viewBox="0 0 24 24">
-      <path
-        d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1"
-      />
-    </svg>
-  </button>
-  @if (terminal.available()) {
+  @for (command of buttons(); track command.id) {
     <button
       hx-button
       slot="end"
       type="button"
-      class="terminal-toggle"
-      [variant]="terminal.open() ? 'outlined' : 'text'"
+      class="command"
+      [class.terminal-toggle]="command.id === 'toggle-terminal'"
+      [class.bookmark-toggle]="command.id === 'bookmark-note'"
+      [variant]="command.active?.() ? 'outlined' : 'text'"
       severity="secondary"
       size="small"
       iconOnly
-      [attr.aria-pressed]="terminal.open()"
-      (click)="run('toggle-terminal')"
-      hx-tooltip="Toggle terminal"
-      i18n-hx-tooltip="@@toolbar.toggle.terminal"
-      [hxTooltipShortcut]="shortcuts.keys('toggle-terminal')"
-      [attr.aria-keyshortcuts]="shortcuts.aria('toggle-terminal')"
-      aria-label="Toggle terminal"
-      i18n-aria-label="@@toolbar.toggle.terminal"
+      [attr.aria-pressed]="command.active ? command.active() : null"
+      [attr.aria-label]="command.title"
+      [attr.aria-keyshortcuts]="shortcuts.aria(command.id)"
+      [disabled]="!available(command)"
+      (click)="run(command.id)"
+      [hx-tooltip]="command.title"
+      [hxTooltipShortcut]="shortcuts.keys(command.id)"
     >
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l5 5-5 5M12 18h8" /></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="command.icon" /></svg>
     </button>
   }
+  <button
+    hx-button
+    slot="end"
+    type="button"
+    class="more"
+    variant="text"
+    severity="secondary"
+    size="small"
+    iconOnly
+    aria-haspopup="menu"
+    [attr.aria-expanded]="moreMenu.open()"
+    aria-label="More actions"
+    i18n-aria-label="@@toolbar.more"
+    hx-tooltip="More actions"
+    i18n-hx-tooltip="@@toolbar.more"
+    (click)="toggleMenu(moreMenu, $event)"
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d="M5 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2zM12 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2zM19 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2z"
+      />
+    </svg>
+  </button>
 </hx-app-toolbar>
+<hx-menu
+  #moreMenu
+  popup
+  ariaLabel="More actions"
+  i18n-ariaLabel="@@toolbar.more"
+  [model]="menuItems()"
+/>

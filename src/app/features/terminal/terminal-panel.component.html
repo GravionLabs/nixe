@@ -1,18 +1,12 @@
-<div
-  class="resizer"
-  role="separator"
-  aria-orientation="horizontal"
-  aria-label="Resize terminal"
-  tabindex="0"
-  [attr.aria-valuenow]="height()"
-  [attr.aria-valuemin]="min"
-  [attr.aria-valuemax]="max()"
-  (pointerdown)="dragStart($event)"
-  (pointermove)="dragMove($event)"
-  (pointerup)="dragEnd($event)"
-  (pointercancel)="dragEnd($event)"
-  (keydown)="key($event)"
-></div>
+<hx-splitter
+  orientation="horizontal"
+  inverse
+  label="Resize terminal"
+  [value]="height()"
+  [min]="min"
+  [max]="max()"
+  (valueChange)="settings.terminalHeight.set($event)"
+/>
 <div class="bar">
   <div class="tabs" role="tablist" aria-label="Terminals">
     @for (tab of terminal.tabs(); track tab.key) {

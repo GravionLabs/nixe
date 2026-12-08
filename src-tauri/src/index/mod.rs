@@ -1,12 +1,14 @@
-//! The persistent vault index: notes, links, tags, headings, typed properties and full text in
+//! The persistent vault index: notes, links, tags, headings, tasks, typed properties and full text in
 //! one SQLite file below the app data directory. Derived data only: it is rebuilt from the
 //! vault when missing or when `SCHEMA_VERSION` changes, and nothing is ever written into the vault.
 
 pub mod commands;
 pub mod health;
+pub mod mind_map;
 pub mod read;
 mod scan;
 pub mod search;
+pub mod tasks;
 pub mod watch;
 
 use std::path::{Path, PathBuf};
@@ -31,7 +33,8 @@ pub(crate) const NOT_HIGHLIGHT: &str = "n.path NOT LIKE '.nixe/highlights/%'";
 
 /// Bump on every schema change; a different version on disk means "drop and rebuild".
 /// 4: highlight files carry no links, tags or properties; an older index still holds them.
-pub const SCHEMA_VERSION: i32 = 4;
+/// 5: the table `tasks`.
+pub const SCHEMA_VERSION: i32 = 5;
 
 const SCHEMA: &str = "
 CREATE TABLE files (
@@ -74,6 +77,16 @@ CREATE TABLE headings (
     text TEXT NOT NULL
 );
 CREATE INDEX headings_note ON headings(note_id);
+CREATE TABLE tasks (
+    note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    line INTEGER NOT NULL,
+    done INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    source TEXT NOT NULL,
+    heading TEXT,
+    tags TEXT NOT NULL
+);
+CREATE INDEX tasks_note ON tasks(note_id);
 CREATE TABLE properties (
     note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
     key TEXT NOT NULL,

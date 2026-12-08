@@ -61,7 +61,7 @@ Continue with [tauri-commands.md](tauri-commands.md) for the full IPC surface, o
 
 `vault/meta.rs` turns the text of one note into `NoteMeta` (`extract`): wikilinks and embeds
 (target, heading, block, alias), Markdown links to notes, inline and frontmatter tags, headings,
-block ids, typed frontmatter properties (text, number, checkbox, date, list) and aliases. Code
+block ids, tasks (the line rule of `task-toggle.ts`), typed frontmatter properties (text, number, checkbox, date, list) and aliases. Code
 spans, fences and `%%comments%%` are skipped. Invalid frontmatter gives a note without
 properties and the warning `invalid-frontmatter`, never an error. `vault/resolve.rs` resolves a
 link target to a file (exact path, then unique basename, case-insensitive) like
@@ -71,7 +71,7 @@ link target to a file (exact path, then unique basename, case-insensitive) like
 
 A SQLite file per vault at `<app-data>/index/<vault-hash>.sqlite` (`rusqlite`, bundled). It holds
 `files` (scan state, size, modification and creation time), `notes`, `links` (target, resolved path, kind `link`/`embed`/`markdown`),
-`tags`, `headings`, typed `properties` and the FTS5 table `notes_fts` (rowid = note id). The
+`tags`, `headings`, `tasks` (line, state, text, source line, heading, tags as JSON; `index/tasks.rs` lists them), typed `properties` and the FTS5 table `notes_fts` (rowid = note id). The
 schema version is `PRAGMA user_version`; a different version, or a file that is not a database,
 is deleted and rebuilt. The index is derived data and is never written into the vault.
 

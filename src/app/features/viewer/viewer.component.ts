@@ -767,6 +767,7 @@ export class ViewerComponent {
       if (name) {
         this.shell.show("search");
         this.search.openWith(`tag:#${name}`);
+        this.search.remember(`tag:#${name}`);
       }
       return;
     }

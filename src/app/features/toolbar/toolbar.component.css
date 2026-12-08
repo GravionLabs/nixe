@@ -83,6 +83,11 @@ svg {
   stroke-linejoin: round;
 }
 
+/* A bookmarked note has a filled star, not only a pressed button. */
+.bookmark-toggle[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
 .modes {
   display: inline-flex;
   gap: 2px;

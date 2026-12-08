@@ -21,16 +21,18 @@ links and Mermaid rendering all at once.
 - [Vault configuration](adr/0007-vault-configuration-in-nixe.md) — `.nixe/config.json`, `.nixe/bookmarks.json`, `.nixe/local/`, the import from `.obsidian/`
 - [vault-config-schema.md](vault-config-schema.md) — the JSON Schema of `.nixe/config.json`, the Zod schema, the agreement tests, the command `validate_vault_config`
 - [Vault profiles](adr/0019-vault-profiles-a-manifest-that-the-core-applies.md) — a vault type as a manifest in `src-tauri/profiles/`, the engine of the core, `nixe vault setup`, the key `profiles`
+- [Fetched vault profiles](adr/0020-what-a-profile-from-a-git-repository-may-bring.md) — what a profile from a Git repository may bring: the allowed fields, the guards for the agent rules and the skills, the pinned commit (Proposed)
 - [vault-profiles.md](vault-profiles.md) — the built-in manifests `para`, `school`, `teacher`, their schema and the tests that keep them equal to the old assets
 - [vault-git.md](vault-git.md) — what a vault commits and what not, the `.gitignore` block
 - [cutover.md](cutover.md) — the checklist for replacing Obsidian
 - [roadmap.md](roadmap.md) — the milestones of the vault app, shipped and next
 - [ai-review.md](ai-review.md) — reviewing the changes of an agent on its own branch
 - [releasing.md](releasing.md) — the release workflow, signing and notarization
-- [ios.md](ios.md) — the iOS toolchain and the spike
+- [ios.md](ios.md) — vaults on the iPhone, the iOS toolchain, the scripts and the workflow for TestFlight
 - [Portable workspaces](adr/0008-location-variables-and-own-root-names-for-portable-workspaces.md) — location variables in root paths, own root names
 - [EPUB reader](adr/0009-epub-reader-foliate-js-sandbox-and-storage.md) — foliate-js, the sandboxed iframe, files through the Rust core, books outside git
 - [Links](links.md) — the bookmark library in the vault: the link note, the folder role `links`, the archive ([ADR 0010](adr/0010-links-a-bookmark-library-in-the-vault.md))
+- [tasks.md](tasks.md) — the Tasks view: the open tasks of all notes grouped by note and heading, opening a task at its line
 - [bases.md](bases.md) — `.base` files, their embeds and `base` blocks as tables and cards of the notes
 - [agent-scripts.md](agent-scripts.md) — saved agent prompts in the vault: trust and grants, running on a note, output targets, folder triggers ([ADR 0011](adr/0011-agent-scripts-in-nixe.md))
 - [plugins.md](plugins.md) — the plugin list in the settings (disabled by default, the enable gate), the plugin host for Obsidian plugins: what it maps, the compatibility matrix of the four target plugins, Number Headings and Calendar, the CSP
@@ -50,20 +52,24 @@ links and Mermaid rendering all at once.
   - [backend/logging.md](backend/logging.md) — the log file `nixe.log`
   - [backend/file-watching.md](backend/file-watching.md) — live reload
   - [backend/tests.md](backend/tests.md) — scratch directories in Rust tests
-  - [backend/vault-profiles.md](backend/vault-profiles.md) — the profile engine: loading the built-in profiles, `apply`, the golden vaults
+  - [backend/vault-profiles.md](backend/vault-profiles.md) — the profile engine: loading the built-in and own profiles, `apply`, the golden vaults
 - [frontend/README.md](frontend/README.md) — the Angular app (`src/`)
   - [frontend/markdown-pipeline.md](frontend/markdown-pipeline.md) — Markdown → HTML
   - [frontend/editor.md](frontend/editor.md) — CodeMirror editor and saving
-  - [frontend/vault-config.md](frontend/vault-config.md) — editing `.nixe/config.json` as JSON in a tab: marks, completion, save and conflicts
+  - [frontend/vault-config.md](frontend/vault-config.md) — editing `.nixe/config.json` in a tab: the form of the folder roles, JSON with marks and completion, save and conflicts
   - [frontend/new-vault.md](frontend/new-vault.md) — "New vault…": folder, profiles, language, preview and creation
+  - [frontend/vault-profiles.md](frontend/vault-profiles.md) — "Vault profiles…": copy a built-in profile, show and delete the own ones
   - [frontend/bookmarks.md](frontend/bookmarks.md) — bookmarks of notes, headings and searches
+  - [frontend/saved-searches.md](frontend/saved-searches.md) — searches saved under a name in `.nixe/searches.json`
   - [frontend/state-management.md](frontend/state-management.md) — signals & navigation
   - [frontend/epub.md](frontend/epub.md) — the EPUB reader tab
   - [frontend/pdf.md](frontend/pdf.md) — the PDF tab and PDF.js: page navigation, keys, links, the loader, its bundled files and the CSP
   - [frontend/i18n.md](frontend/i18n.md) — the language setting, the translation loaded at startup, extracting texts and the check of the German translation
   - [frontend/i18n-glossary.md](frontend/i18n-glossary.md) — the German words for the recurring terms
   - [frontend/terminal.md](frontend/terminal.md) — the terminal panel with xterm.js
+  - [frontend/graph-layout.md](frontend/graph-layout.md) — the force layout of a graph and its web worker
   - [frontend/demo.md](frontend/demo.md) — the demo build, e2e tests and screenshots
+- [site.md](site.md) — the public site on GitHub Pages (`site/`): pages, screenshots, downloads, build and deployment
 - [theming.md](theming.md) — themes, CSS snippets and the CSS variables
 - [STYLEGUIDE.md](STYLEGUIDE.md) — UI rules of Nixe and its deviations from the Helix base guide
 
@@ -108,11 +114,11 @@ The full description, with how to add the answer for a new command and a test, i
 
 `pnpm start:demo` serves the app in a plain browser on port 1422 (`ng serve --configuration demo`). `tsconfig.demo.json` replaces every `@tauri-apps/*` module with a stand-in in `src/demo/tauri/`; the commands are answered by `DemoBackend` (`src/demo/kit/`) from an in-memory vault with fixed notes and a fixed clock (`src/demo/nixe/`), a seeded Git history with open changes and a branch to review (`git.ts`), in-memory workspaces and a terminal that echoes. `src/demo/nixe/demo.spec.ts` fails when a command of `core/file/backend-*.ts` or `core/terminal/terminal-backend.ts` is neither answered nor listed with a reason in `excluded.ts`; the specs in `src/demo/e2e/` call the typed wrappers of the app against the demo backend per area (Git view, History, Settings). A command nobody answered is listed in `window.__demoFailures`; every call is recorded in `window.__demoCalls`. With `?backend=fake` the page uses the scripted variant instead (`src/demo/kit/fake.ts`, `createFakeBackend(answers)`): it answers only what an init script sets in `window.__demoScript` or a test sets at runtime with `window.__demo.answer(command, value)`, fails every other command by name, pushes events with `window.__demo.emit(event, payload)` and lists the calls with `window.__demo.calls(command?)`. The production build excludes `src/demo`.
 
-`pnpm e2e` runs the Playwright tests in `e2e/` (`playwright.config.ts`) against the demo dev server (`webServer` starts `pnpm start:demo`, or reuses a running one locally), in Chromium, in a light and a dark project, with reduced motion; `e2e/epub.e2e.ts` and `e2e/pdf.e2e.ts` run in a `webkit` project as well. `e2e/smoke.e2e.ts` runs on the demo variant, `e2e/interaction.e2e.ts` on the fake variant (`?backend=fake`, answers in `e2e/fake-vault.ts`) and asserts an action by its recorded call. `e2e/fixtures.ts` fails every test on a `pageerror`, a `console.error` or an entry of `window.__demoFailures`; `e2e/steps.ts` holds the steps (`ready`, `openNote`, `openPalette`, `takeCalls`, …) (`pnpm screenshots` keeps its own plain-JS step helpers in `scripts/screenshots/views.mjs`). Tests wait on conditions: the oxlint rule `nixe-e2e/no-wait-for-timeout` (`e2e/lint/plugin.mjs`, probe in `src/testing/lint-probe.spec.ts`) rejects `waitForTimeout`. CI runs the `e2e` job on pull requests as advisory (it is not part of `ci`'s `needs`); a failed run uploads the report and the traces. The first run needs `pnpm exec playwright install chromium webkit`.
+`pnpm e2e` runs the Playwright tests in `e2e/` (`playwright.config.ts`) against the demo dev server (`webServer` starts `pnpm start:demo`, or reuses a running one locally), in Chromium, in a light and a dark project, with reduced motion; `e2e/epub.e2e.ts` and `e2e/pdf.e2e.ts` run in a `webkit` project as well. `e2e/smoke.e2e.ts` runs on the demo variant, `e2e/interaction.e2e.ts` on the fake variant (`?backend=fake`, answers in `e2e/fake-vault.ts`) and asserts an action by its recorded call. `e2e/fixtures.ts` fails every test on a `pageerror`, a `console.error` or an entry of `window.__demoFailures`; `e2e/steps.ts` holds the steps (`ready`, `openNote`, `openPalette`, `takeCalls`, …) (`pnpm screenshots` keeps its own plain-JS step helpers in `scripts/screenshots/views.mjs`). Tests wait on conditions: the oxlint rule `nixe-e2e/no-wait-for-timeout` (`e2e/lint/plugin.mjs`, probe in `src/testing/lint-probe.spec.ts`) rejects `waitForTimeout`. CI runs them in three parallel `e2e` jobs (Chromium 1/2, Chromium 2/2, WebKit) as advisory (they are not part of `ci`'s `needs`); a failed job uploads its report and traces. The first run needs `pnpm exec playwright install chromium webkit`.
 
 ### Screenshots
 
-`pnpm screenshots [name...] [--out <dir>]` writes `<name>-light.png` and `<name>-dark.png` for the docs and the site (default folder `site/public/screenshots`). `scripts/browser/playwright.mjs` installs Chromium when it is missing, starts the demo server on port 1422 (or reuses the one that runs) and opens a page per theme with a fixed clock, no animation and a 1280×800 window, so two runs give the same images. `scripts/screenshots/views.mjs` lists the views (`editor`, `backlinks`, `settings-appearance`, `settings-locations`, `epub-reader`, `epub-highlight-menu`, `link-highlight-menu`, `pdf-reader`, `pdf-highlight-menu`, `clone`, `script-trust`, `script-result`, `links-dashboard`, `links-collection-menu`, `search`, `skills`) and the step helpers (`ready`, `openNote`, `searchFor`, …) that the e2e tests reuse. An unknown view name is an error (exit 2). A command the demo backend does not answer fails the run with its name; a view that fails leaves `tmp/shots/failed-<name>-<theme>.png` (git-ignored).
+`pnpm screenshots [name...] [--out <dir>]` writes `<name>-light.png` and `<name>-dark.png` for the docs and the site (default folder `site/public/screenshots`). `scripts/browser/playwright.mjs` installs Chromium when it is missing, starts the demo server on port 1422 (or reuses the one that runs) and opens a page per theme with a fixed clock, no animation and a 1280×800 window, so two runs give the same images. `scripts/screenshots/views.mjs` lists the views (`editor`, `backlinks`, `settings-appearance`, `settings-locations`, `epub-reader`, `epub-highlight-menu`, `link-highlight-menu`, `pdf-reader`, `pdf-highlight-menu`, `clone`, `script-trust`, `script-result`, `links-dashboard`, `links-collection-menu`, `search`, `skills`, `tasks`) and the step helpers (`ready`, `openNote`, `searchFor`, …) that the e2e tests reuse. The server on port 1422 is reused when one answers, also one of another checkout. An unknown view name is an error (exit 2). A command the demo backend does not answer fails the run with its name; a view that fails leaves `tmp/shots/failed-<name>-<theme>.png` (git-ignored).
 - [skills/vault.md](skills/vault.md) — the agent skills of the group `vault` in `skills/vault/`, what each does, how they install and are tested
 - [skills/school.md](skills/school.md) — the agent skills of the group `school` in `skills/school/`, what each does, how they install and are tested; the evals in `evals/`
 - [skills/teach.md](skills/teach.md) — the agent skills of the group `teach` in `skills/teach/`, what each does, how they install and are tested

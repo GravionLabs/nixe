@@ -7,8 +7,8 @@ import {
   HX_UPDATE_BEFORE_INSTALL,
   HxUpdateService,
   provideHxAppInfo,
-} from "@gravionlabs/helix-desktop/tauri";
-import type { HxUpdateBackend } from "@gravionlabs/helix-desktop/tauri";
+} from "@gravionlabs/helix-app";
+import type { HxUpdateBackend } from "@gravionlabs/helix-app";
 import type { Mock } from "vitest";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 

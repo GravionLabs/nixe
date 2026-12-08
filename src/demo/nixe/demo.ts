@@ -1,10 +1,11 @@
-import type { BaseSort } from "../../app/core/file/backend";
+import type { BaseSort, TaskFilter } from "../../app/core/file/backend";
 // The answers of the demo backend (#400, #403): the commands the app calls when it starts, opens a
 // vault, shows a note and edits it, and those of the Git views, the workspaces and the terminal. A command that is not answered here fails the run with its name
 // (`kit/backend.ts`), so a new feature shows up as a red e2e test, not as a silent empty panel.
 import { DemoBackend } from "../kit/backend";
 import { openPath } from "../tauri/opener";
 import type {
+  MindMapStart,
   NewHighlight,
   OwnLocations,
   PluginList,
@@ -52,10 +53,18 @@ export interface NixeDemo {
   vault: DemoVault;
 }
 
+declare global {
+  interface Window {
+    /** Empty folders (vault-relative) a test adds to the demo vault before the app starts. */
+    __demoDirs?: string[];
+  }
+}
+
 export function createNixeDemo(): NixeDemo {
   const backend = new DemoBackend();
   const vault = new DemoVault(VAULT, { ...NOTES, ...SCRIPT_FILES }, Date.parse(TIME));
   const git = new DemoGit(vault, Date.parse(TIME));
+  for (const dir of globalThis.window?.__demoDirs ?? []) vault.makeDir(`${VAULT}/${dir}`);
   const scripts = new DemoScripts();
   const workspaces = new Map<string, Workspace>();
   let vaultWorkspace: Workspace | null = null;
@@ -67,6 +76,7 @@ export function createNixeDemo(): NixeDemo {
   // Starts the app in the demo vault; the writes of the app stay in memory.
   let settings: string | null = JSON.stringify({ lastFolder: VAULT, recentVaults: [VAULT] });
   let bookmarks: string | null = null;
+  let searches: string | null = null;
   let folds: string | null = null;
   const positions = new Map<string, string>();
   const pdfPositions = new Map<string, string>();
@@ -214,6 +224,8 @@ export function createNixeDemo(): NixeDemo {
     write_app_settings: (a) => void (settings = str(a, "content")),
     read_app_bookmarks: () => bookmarks,
     write_app_bookmarks: (a) => void (bookmarks = str(a, "content")),
+    read_vault_searches: () => searches,
+    write_vault_searches: (a) => void (searches = str(a, "content")),
     read_epub_position: (a) => positions.get(str(a, "key")) ?? null,
     write_epub_position: (a) => void positions.set(str(a, "key"), str(a, "content")),
     read_pdf_position: (a) => pdfPositions.get(str(a, "key")) ?? null,
@@ -340,8 +352,26 @@ export function createNixeDemo(): NixeDemo {
         (a?.["sort"] as BaseSort | null | undefined) ?? null,
       ),
     link_reader_notes: () => vault.linkReaderNotes(),
+    tasks: (a) => vault.tasks(a?.["filter"] as TaskFilter | undefined),
     // The demo makes no archive copies.
     link_archive_states: () => ({}),
+    // The demo rewrites no links (the Rust core does), so there is nothing to ask about.
+    relink_preview: () => [],
+    rename_path: (a) => {
+      const [from, to] = [str(a, "from"), str(a, "to")];
+      vault.rename(from, to);
+      // The colors of the collections follow, as `rename_roles` does.
+      const links = `${vault.root}/Links/`;
+      if (from.startsWith(links) && to.startsWith(links)) {
+        const [old, next] = [from.slice(links.length), to.slice(links.length)];
+        for (const [collection, color] of Array.from(linkColors)) {
+          if (collection !== old && !collection.startsWith(`${old}/`)) continue;
+          linkColors.delete(collection);
+          linkColors.set(next + collection.slice(old.length), color);
+        }
+      }
+      return [];
+    },
     link_colors: () => Object.fromEntries(linkColors),
     set_link_color: (a) => {
       const [collection, color] = [str(a, "collection"), strOrNull(a, "color")];
@@ -357,8 +387,6 @@ export function createNixeDemo(): NixeDemo {
     },
     search_notes: (a) => vault.search(str(a, "query")),
     capture_note_names: () => vault.notes().map((n) => n.title),
-    // The spike editor lists the notes by name when the app starts (`editor-spike.component.ts`).
-    notes_list: () => vault.notes().map((n) => n.title),
     capture_save: (a) => {
       const path = `${VAULT}/Inbox.md`;
       const before = vault.isFile(path) ? vault.read(path) : "# Inbox\n";
@@ -505,6 +533,11 @@ export function createNixeDemo(): NixeDemo {
       vault.notes().map((note) => ({ ...note, root: "Notes", rootPath: VAULT })),
     search_workspace: (a) =>
       vault.search(str(a, "query")).map((hit) => ({ ...hit, root: "Notes", rootPath: VAULT })),
+
+    mind_map: (a) => {
+      const start = a?.["start"] as MindMapStart;
+      return vault.mindMap(start, num(a, "depth"));
+    },
 
     // Terminal: a session that echoes what is typed and answers a command with a fixed line.
     terminal_open: () => {

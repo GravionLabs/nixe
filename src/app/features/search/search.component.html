@@ -41,6 +41,24 @@
     <button
       hx-button
       variant="text"
+      [severity]="naming() ? 'primary' : 'secondary'"
+      size="small"
+      iconOnly
+      type="button"
+      class="save-search"
+      [attr.aria-expanded]="naming()"
+      [disabled]="!search.query().trim()"
+      (click)="toggleNaming()"
+      hx-tooltip="Save search"
+      i18n-hx-tooltip="Tooltip of the button that saves the search under a name@@search.save"
+      aria-label="Save search"
+      i18n-aria-label="Label of the button that saves the search under a name@@search.save.aria"
+    >
+      <span class="hx-button-icon" aria-hidden="true">+</span>
+    </button>
+    <button
+      hx-button
+      variant="text"
       severity="secondary"
       size="small"
       iconOnly
@@ -71,7 +89,30 @@
   i18n-aria-label="Label of the search field@@search.input.aria"
   [value]="search.query()"
   (input)="onInput($event)"
+  (keydown.enter)="onEnter($event)"
 />
+
+@if (naming()) {
+  <hx-field
+    class="save-name"
+    label="Name of the search"
+    i18n-label="Label of the field that names a saved search@@search.saved.name"
+    [error]="nameError()"
+  >
+    <input
+      #searchName
+      hx-input
+      fluid
+      size="small"
+      type="text"
+      autocomplete="off"
+      [value]="initialName()"
+      (input)="nameError.set(null)"
+      (keydown.enter)="saveSearch($event, searchName.value)"
+      (keydown.escape)="cancelNaming($event)"
+    />
+  </hx-field>
+}
 
 @if (helpOpen()) {
   <hx-list
@@ -314,3 +355,111 @@
     }
   }
 }
+
+@if (!search.query().trim() && saved.searches().length > 0) {
+  <h2 i18n="Heading of the list of saved searches@@search.saved.title">Saved searches</h2>
+  <hx-list
+    class="saved"
+    aria-label="Saved searches"
+    i18n-aria-label="Label of the list of saved searches@@search.saved.aria"
+  >
+    @for (entry of saved.searches(); track entry.name) {
+      @if (renaming() === entry.name) {
+        <hx-field
+          class="rename"
+          label="Name of the search"
+          i18n-label="Label of the field that names a saved search@@search.saved.name"
+          [error]="renameError()"
+        >
+          <input
+            #renameField
+            hx-input
+            fluid
+            size="small"
+            type="text"
+            autocomplete="off"
+            [value]="entry.name"
+            (input)="renameError.set(null)"
+            (keydown.enter)="commitRename(entry, renameField.value, $event)"
+            (keydown.escape)="escapeRename($event, entry)"
+            (blur)="commitRename(entry, renameField.value, $event)"
+          />
+        </hx-field>
+      } @else {
+        <div hxListItem class="saved-item">
+          <button
+            hx-list-row
+            type="button"
+            (click)="runSaved(entry)"
+            (keydown.f2)="beginRename(entry)"
+            (keydown.delete)="onDeleteKey($event, entry)"
+            (contextmenu)="openSavedMenu($event, entry, savedMenu)"
+          >
+            <span class="hx-list-row-label" [hx-tooltip]="entry.name" hxTooltipWhenTruncated>{{
+              entry.name
+            }}</span>
+          </button>
+          <button
+            #more
+            hx-button
+            hxListRowAction
+            type="button"
+            class="more"
+            variant="text"
+            severity="secondary"
+            size="small"
+            iconOnly
+            aria-haspopup="menu"
+            aria-label="Saved search actions"
+            i18n-aria-label="@@search.saved.menu"
+            hx-tooltip="Saved search actions"
+            i18n-hx-tooltip="@@search.saved.menu"
+            (click)="openSavedMenuFrom(more, entry, savedMenu)"
+          >
+            <span class="hx-button-icon" aria-hidden="true">…</span>
+          </button>
+        </div>
+      }
+    }
+  </hx-list>
+}
+@if (!search.query().trim() && search.recent().length > 0) {
+  <div class="recent-header">
+    <h2 i18n="Heading of the list of recent queries@@search.recent.title">Recent</h2>
+    <button
+      hx-button
+      variant="text"
+      severity="secondary"
+      size="small"
+      type="button"
+      class="clear-recent"
+      aria-label="Clear recent queries"
+      i18n-aria-label="
+        Label of the button that empties the recent queries@@search.recent.clear.aria"
+      (click)="clearRecent()"
+      i18n="Button that empties the list of recent queries@@search.recent.clear"
+    >
+      Clear
+    </button>
+  </div>
+  <hx-list
+    class="recent"
+    aria-label="Recent queries"
+    i18n-aria-label="Label of the list of recent queries@@search.recent.aria"
+  >
+    @for (query of search.recent(); track query) {
+      <button hx-list-row type="button" (click)="runRecent(query)">
+        <span class="hx-list-row-label" [hx-tooltip]="query" hxTooltipWhenTruncated>{{
+          query
+        }}</span>
+      </button>
+    }
+  </hx-list>
+}
+<hx-menu
+  #savedMenu
+  popup
+  ariaLabel="Saved search actions"
+  i18n-ariaLabel="@@search.saved.menu"
+  [model]="menuItems"
+/>

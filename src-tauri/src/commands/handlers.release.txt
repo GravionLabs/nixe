@@ -50,7 +50,7 @@ extract_preview
 extract_text
 find_vault_root
 find_wiki_root
-finish_export
+desktop finish_export
 git_changes_between
 git_deleted_notes
 git_discard_note
@@ -95,6 +95,7 @@ index::commands::check_dead_links
 index::commands::index_start
 index::commands::index_status
 index::commands::link_reader_notes
+index::commands::tasks
 index::commands::note_meta
 index::commands::notes
 index::commands::notes_by_property
@@ -107,6 +108,7 @@ index::commands::unlinked_mentions
 index::commands::vault_health
 index::commands::workspace_index
 index::commands::workspace_notes
+index::commands::mind_map
 is_dir
 is_file
 is_utf8_file
@@ -148,24 +150,33 @@ rename_role_folder
 replace_apply
 replace_preview
 replace_text_file
-report_export_note
+desktop report_export_note
 resolve_conflict
 save_attachment
 set_folder_role
 set_inbox_convert
 set_menu_shortcuts
-take_pending_export
+desktop take_pending_export
 take_pending_file
 template_folder
 trash_path
 undo_vault_operation
 vault_layout
 vault_profiles
+vault_own_profiles
+vault_profile_copy
+vault_profile_contents
+vault_profile_from_vault
+vault_profile_read
+vault_profile_validate
+vault_profile_write
+desktop vault_profile_delete
 vault_apply_profile
 vault_create_from_profiles
 vault_init_git
 validate_vault_config
 read_vault_config
+read_vault_searches
 write_vault_config
 watch_file
 watch_roots
@@ -185,8 +196,11 @@ write_folds
 write_pdf_position
 write_text_file
 write_vault_bookmarks
+write_vault_searches
 write_vault_workspace
 plugins::plugin_data_load
 plugins::plugin_data_save
 plugins::plugin_set_enabled
 plugins::plugins_list
+relocate_vault
+device_vaults

@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use git2::{build::RepoBuilder, FetchOptions};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::credentials::{KeyringStore, TokenStore};
 use crate::gitsync::{callbacks, is_github_https, with_auth};
@@ -36,6 +36,21 @@ pub fn repo_name(url: &str) -> Option<String> {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
     plain.then(|| name.to_owned())
+}
+
+/// The folder a clone goes into. On mobile the app has no folder picker: it is the Documents
+/// folder of the app, and what the webview names is ignored.
+pub fn target_folder(
+    mobile: bool,
+    parent: Option<String>,
+    documents: Option<PathBuf>,
+) -> Result<PathBuf, String> {
+    let folder = if mobile {
+        documents
+    } else {
+        parent.map(PathBuf::from)
+    };
+    folder.ok_or_else(|| "the target folder does not exist".into())
 }
 
 /// Clones `url` into `<parent>/<repo name>` and returns that folder. The folder must not exist
@@ -90,19 +105,21 @@ pub fn clone_vault(
     }
 }
 
-/// Clones a vault; returns the path of the new folder. A missing or rejected token gives
+/// Clones a vault into `parent` (on mobile into Documents, without a `parent`); returns the path of
+/// the new folder. A missing or rejected token gives
 /// `auth-required:<host>` / `auth-failed:<host>`, a cancel gives `cancelled`.
 #[tauri::command]
 pub async fn git_clone_vault(
     app: AppHandle,
     state: State<'_, crate::AppState>,
     url: String,
-    parent: String,
+    parent: Option<String>,
 ) -> Result<String, crate::command_error::CommandError> {
     let url = url.trim().to_owned();
     if !is_github_https(&url) {
         return Err("only https urls of github.com or a configured host, without credentials, are supported".into());
     }
+    let parent = target_folder(cfg!(mobile), parent, app.path().document_dir().ok())?;
     let cancel: Arc<AtomicBool> = state.clone_cancel.clone();
     cancel.store(false, Ordering::SeqCst);
     crate::command_error::blocking(move || {
@@ -115,7 +132,7 @@ pub async fn git_clone_vault(
                 let _ = app.emit(CLONE_PROGRESS_EVENT, p);
             }
         };
-        let dest = clone_vault(&url, Path::new(&parent), &KeyringStore, &cancel, &mut emit)?;
+        let dest = clone_vault(&url, &parent, &KeyringStore, &cancel, &mut emit)?;
         Ok(crate::path_to_string(&dest))
     })
     .await
@@ -174,6 +191,23 @@ mod tests {
         ] {
             assert_eq!(repo_name(url), None, "{url}");
         }
+    }
+
+    #[test]
+    fn on_mobile_the_clone_goes_into_documents() {
+        let documents = Some(PathBuf::from("/app/Documents"));
+        for parent in [None, Some("/elsewhere".to_owned())] {
+            assert_eq!(
+                target_folder(true, parent, documents.clone()),
+                Ok(PathBuf::from("/app/Documents"))
+            );
+        }
+        assert_eq!(
+            target_folder(false, Some("/home/me".into()), documents.clone()),
+            Ok(PathBuf::from("/home/me"))
+        );
+        assert!(target_folder(false, None, documents).is_err());
+        assert!(target_folder(true, None, None).is_err());
     }
 
     #[test]

@@ -9,14 +9,14 @@ import {
   signal,
   untracked,
 } from "@angular/core";
+import { getHxPlatform, getHxPlatformKind } from "@gravionlabs/helix-app";
 import {
+  HxStatusAppVersion,
   HxStatusBar,
   HxStatusItem,
+  HxStatusUpdate,
   HxStatusZoom,
-  getHxPlatform,
-  getHxPlatformKind,
-} from "@gravionlabs/helix-desktop";
-import { HxStatusAppVersion, HxStatusUpdate } from "@gravionlabs/helix-desktop/tauri";
+} from "@gravionlabs/helix-app/frame";
 import { HxTooltip } from "@gravionlabs/helix-ui";
 
 import { DocumentService } from "../../core/file/document.service";

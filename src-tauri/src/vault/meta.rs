@@ -1,7 +1,10 @@
-//! Metadata of one note: links, embeds, tags, headings, block ids and frontmatter.
+//! Metadata of one note: links, embeds, tags, headings, block ids, tasks and frontmatter.
 //! The second implementation of the Obsidian grammar next to the markdown-it plugins; both are
 //! tested against `fixtures/vault/`. Code spans, fences and `%%comments%%` are skipped.
 
+use std::sync::LazyLock;
+
+use regex::Regex;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -38,6 +41,22 @@ pub struct Heading {
     pub text: String,
 }
 
+/// A task line: `- [ ] text` (open) or `- [x] text` (done).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Task {
+    /// 1-based line in the whole note (frontmatter included).
+    pub line: usize,
+    pub done: bool,
+    /// The text after the checkbox, without `%%comments%%`.
+    pub text: String,
+    /// The line as it stands in the note.
+    pub source: String,
+    /// The nearest heading above the task.
+    pub heading: Option<String>,
+    /// The tags of the line, then those of the frontmatter; without `#`, no duplicates.
+    pub tags: Vec<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PropertyType {
@@ -72,6 +91,9 @@ pub struct NoteMeta {
     pub blocks: Vec<String>,
     pub properties: Vec<Property>,
     pub aliases: Vec<String>,
+    /// Open and done tasks in document order. Not part of the shared fixtures.
+    #[serde(skip)]
+    pub tasks: Vec<Task>,
     /// Codes of problems that did not stop the extraction: `invalid-frontmatter`.
     pub warnings: Vec<String>,
 }
@@ -278,10 +300,116 @@ pub(super) struct Fence {
     len: usize,
 }
 
+/// A task list item, the rule of `TASK_LINE` in `src/app/core/markdown/task-toggle.ts`.
+static TASK_LINE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(?:\s*>)*\s*(?:[-*+]|[0-9]+[.)])\s+\[([ xX])\]").expect("a valid pattern")
+});
+
+/// A fence inside a quote or a list item, which `opens_fence` does not see.
+struct NestedFence {
+    fence: Fence,
+    quotes: usize,
+    /// A line with a smaller indent is no longer in the list item.
+    min_indent: usize,
+}
+
+/// Where a line stands relative to an open `NestedFence`.
+enum NestedLine {
+    Inside,
+    Closes,
+    Outside,
+}
+
+impl NestedFence {
+    /// The fence that `line` opens after its quote and list markers.
+    fn open(line: &str) -> Option<Self> {
+        let mut rest = line;
+        let mut quotes = 0;
+        let mut column = 0;
+        let mut after_marker = false;
+        loop {
+            let content = rest.trim_start();
+            if let Some(inner) = content.strip_prefix('>') {
+                quotes += 1;
+                rest = inner.strip_prefix(' ').unwrap_or(inner);
+                column = 0;
+                after_marker = false;
+                continue;
+            }
+            let before = column;
+            column = indent_to(column, &rest[..rest.len() - content.len()]);
+            // Five columns after a list marker start indented code.
+            if after_marker && column > before + 4 {
+                return None;
+            }
+            let Some(len) = list_marker(content) else {
+                let fence = opens_fence(content)?;
+                // The opening line of a continued item may be indented by up to 3 more than it.
+                let min_indent = if after_marker {
+                    column
+                } else {
+                    column.saturating_sub(3)
+                };
+                return Some(Self {
+                    fence,
+                    quotes,
+                    min_indent,
+                });
+            };
+            column += len;
+            rest = &content[len..];
+            after_marker = true;
+        }
+    }
+
+    /// The fence ends at its closing line, or where the quote or the list item ends.
+    fn place(&self, line: &str) -> NestedLine {
+        let mut rest = line;
+        // A `>` beyond the quotes of the fence belongs to the code.
+        for _ in 0..self.quotes {
+            let Some(inner) = rest.trim_start().strip_prefix('>') else {
+                return NestedLine::Outside;
+            };
+            rest = inner.strip_prefix(' ').unwrap_or(inner);
+        }
+        let content = rest.trim_start();
+        let indent = indent_to(0, &rest[..rest.len() - content.len()]);
+        if !content.is_empty() && indent < self.min_indent {
+            NestedLine::Outside
+        } else if closes_fence(content, &self.fence) {
+            NestedLine::Closes
+        } else {
+            NestedLine::Inside
+        }
+    }
+}
+
+/// The column after `whitespace` that starts at `column`, with tab stops of 4.
+fn indent_to(column: usize, whitespace: &str) -> usize {
+    whitespace.chars().fold(column, |at, c| match c {
+        '\t' => (at / 4 + 1) * 4,
+        _ => at + 1,
+    })
+}
+
+/// The length of the list marker that `content` starts with, when whitespace follows it.
+fn list_marker(content: &str) -> Option<usize> {
+    let digits = content.bytes().take_while(u8::is_ascii_digit).count();
+    let marker = content.as_bytes().get(digits)?;
+    let matches = match digits {
+        0 => matches!(marker, b'-' | b'*' | b'+'),
+        _ => matches!(marker, b'.' | b')'),
+    };
+    (matches && content[digits + 1..].starts_with([' ', '\t'])).then_some(digits + 1)
+}
+
 fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
     let mut fence: Option<Fence> = None;
     let mut in_comment = false;
     let mut inline_tags = Vec::new();
+    let mut nested_fence: Option<NestedFence> = None;
+    // The inline tags are merged at the end, so these are the ones of the frontmatter.
+    let frontmatter_tags = meta.tags.clone();
 
     for (offset, line) in body.lines().enumerate() {
         if let Some(open) = &fence {
@@ -290,14 +418,33 @@ fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
             }
             continue;
         }
-        if !in_comment {
-            if let Some(open) = opens_fence(line) {
-                fence = Some(open);
-                continue;
+        let commented = in_comment;
+        let mut in_code = false;
+        if !commented {
+            match nested_fence.as_ref().map(|open| open.place(line)) {
+                Some(NestedLine::Inside) => in_code = true,
+                Some(NestedLine::Closes) => {
+                    in_code = true;
+                    nested_fence = None;
+                }
+                Some(NestedLine::Outside) | None => {
+                    nested_fence = None;
+                    if let Some(open) = opens_fence(line) {
+                        fence = Some(open);
+                        continue;
+                    }
+                    nested_fence = NestedFence::open(line);
+                    in_code = nested_fence.is_some();
+                }
             }
         }
-        let (text, plain) = mask(line, &mut in_comment);
-        if let Some(heading) = heading(&text) {
+        // A `%%` in code, such as a Mermaid comment, opens no comment for the lines below.
+        let (text, plain) = if in_code {
+            mask(line, &mut false)
+        } else {
+            mask(line, &mut in_comment)
+        };
+        if let Some(heading) = heading(&text).filter(|_| !in_code) {
             meta.headings.push(heading);
         }
         if let Some(id) = block_id(&text) {
@@ -310,7 +457,26 @@ fn scan_body(body: &str, first_line: usize, meta: &mut NoteMeta) {
         meta.markdown_links[markdown_links..]
             .iter_mut()
             .for_each(|l| l.line = number);
+        let first_tag = inline_tags.len();
         scan_tags(&rest, &mut inline_tags);
+        if commented || in_code {
+            continue;
+        }
+        if let Some(found) = TASK_LINE.captures(line) {
+            let mut tags = Vec::new();
+            for tag in inline_tags[first_tag..].iter().chain(&frontmatter_tags) {
+                push_unique(&mut tags, tag.clone());
+            }
+            meta.tasks.push(Task {
+                line: number,
+                done: &found[1] != " ",
+                // Nothing in the marker is masked: `text` starts with it as well.
+                text: text[found[0].len()..].trim().to_string(),
+                source: line.to_string(),
+                heading: meta.headings.last().map(|h| h.text.clone()),
+                tags,
+            });
+        }
     }
     for tag in inline_tags {
         push_unique(&mut meta.tags, tag);
@@ -962,5 +1128,110 @@ mod line_tests {
         );
         assert_eq!(meta.markdown_links[0].line, 9);
         assert_eq!(extract("[[A]]").links[0].line, 1);
+    }
+}
+
+#[cfg(test)]
+mod task_tests {
+    use super::*;
+
+    fn texts(note: &str) -> Vec<String> {
+        extract(note).tasks.into_iter().map(|t| t.text).collect()
+    }
+
+    #[test]
+    fn every_list_marker_indent_and_quote_makes_a_task() {
+        let note = "- [ ] a\n* [ ] b\n+ [ ] c\n1. [ ] d\n12) [ ] e\n    - [ ] f\n\t- [ ] g\n\
+                    > - [ ] h\n> > 1. [ ] i\n- [ ]";
+        assert_eq!(
+            texts(note),
+            ["a", "b", "c", "d", "e", "f", "g", "h", "i", ""]
+        );
+    }
+
+    #[test]
+    fn only_a_blank_or_an_x_in_the_box_is_a_task() {
+        let tasks = extract(
+            "- [ ] open\n- [x] done\n- [X] done too\n- [/] half\n- [-] dropped\n- [] none\n\
+             -[ ] no space\n[ ] no list\n- text [ ] later\n- `[ ]` code",
+        )
+        .tasks;
+        let got: Vec<(&str, bool)> = tasks.iter().map(|t| (t.text.as_str(), t.done)).collect();
+        assert_eq!(got, [("open", false), ("done", true), ("done too", true)]);
+    }
+
+    #[test]
+    fn frontmatter_code_and_comments_hold_no_tasks() {
+        let note = "---\nlist:\n  - [ ]\n---\n```\n- [ ] no\n```\n~~~\n- [ ] no\n~~~\n\
+                    %%\n- [ ] no\n%%\n%% - [ ] no %%\n%%\n- [ ] no %% - [ ] no\n- [ ] yes %% no %%";
+        assert_eq!(texts(note), ["yes"]);
+    }
+
+    #[test]
+    fn code_in_a_quote_or_a_list_item_holds_no_tasks() {
+        let note = "> ```\n> - [ ] no\n> ```\n> - [ ] quote\n\n> ```\n> - [ ] no\n\n- [ ] after\n\
+                    1. item\n\n    ```md\n    - [ ] no\n\n    - [ ] no\n    ```\n    - [ ] nested\n\
+                    - x\n    ```\n    - [ ] no\n- [ ] last";
+        assert_eq!(texts(note), ["quote", "after", "nested", "last"]);
+    }
+
+    #[test]
+    fn a_fence_on_the_line_of_a_list_marker_holds_no_tasks() {
+        for body in [
+            "- ```sh\n  # no heading\n  - [ ] code\n  > - [ ] code\n  ```\n\n- [ ] real\n- [ ] real2",
+            "1. ```bash\n   - [ ] code\n   ```\n- [ ] real\n- [ ] real2",
+            "- a\n  - ~~~\n    - [ ] code\n    ~~~\n- [ ] real\n- [ ] real2",
+            "- - ```\n    - [ ] code\n    ```\n- [ ] real\n- [ ] real2",
+            "-\t```\n\t- [ ] code\n\t```\n- [ ] real\n- [ ] real2",
+            "> - ```\n>   - [ ] code\n>   ```\n> - [ ] real\n\n- [ ] real2",
+            "- > ```\n  > - [ ] code\n  > ```\n- [ ] real\n- [ ] real2",
+            // Never closed: the fence ends with the list item.
+            "- ```\n  - [ ] code\n- [ ] real\n- [ ] real2",
+        ] {
+            let meta = extract(body);
+            let texts: Vec<_> = meta.tasks.iter().map(|t| t.text.as_str()).collect();
+            assert_eq!(texts, ["real", "real2"], "{body}");
+            assert!(meta.headings.is_empty(), "{body}");
+        }
+    }
+
+    #[test]
+    fn a_percent_comment_in_nested_code_hides_no_tasks() {
+        for body in [
+            "> ```mermaid\n> %% c\n> ```\n\n- [ ] real",
+            "- a\n\n    ```mermaid\n    %% c\n    ```\n\n- [ ] real",
+            "- ```mermaid\n  %% c\n  ```\n- [ ] real",
+        ] {
+            let meta = extract(body);
+            let texts: Vec<_> = meta.tasks.iter().map(|t| t.text.as_str()).collect();
+            assert_eq!(texts, ["real"], "{body}");
+        }
+    }
+
+    #[test]
+    fn a_task_knows_its_line_heading_source_and_tags() {
+        let note = "---\r\ntags: [work, home]\r\n---\r\n- [ ] first\r\n# One #inline\r\n## Two\r\n\
+                    text #elsewhere\r\n  - [x] second #Work/a and #home [[N#x]]\r\n";
+        assert_eq!(
+            extract(note).tasks,
+            [
+                Task {
+                    line: 4,
+                    done: false,
+                    text: "first".into(),
+                    source: "- [ ] first".into(),
+                    heading: None,
+                    tags: vec!["work".into(), "home".into()],
+                },
+                Task {
+                    line: 8,
+                    done: true,
+                    text: "second #Work/a and #home [[N#x]]".into(),
+                    source: "  - [x] second #Work/a and #home [[N#x]]".into(),
+                    heading: Some("Two".into()),
+                    tags: vec!["Work/a".into(), "home".into(), "work".into()],
+                },
+            ]
+        );
     }
 }

@@ -8,7 +8,7 @@ import {
   inject,
   viewChild,
 } from "@angular/core";
-import { HxSettingsView } from "@gravionlabs/helix-desktop";
+import { HxSettingsView } from "@gravionlabs/helix-app";
 
 import { PluginTooltips } from "../../core/plugins/plugin-tooltips";
 import type { CustomSettingRow } from "../../core/settings/builtin-sections";

@@ -73,6 +73,7 @@ editor did not wait for it.
 | M011 | Agent scripts on the open note and on new files ([ADR 0011](adr/0011-agent-scripts-in-nixe.md)) | #295 |
 | M012 | Bases editor, further views and the rest of Obsidian's Bases | #640 |
 | M013 | Plugin system, shaped like Obsidian's with partial compatibility | #57 |
+| M016 | Helix app frame: `@gravionlabs/helix-app` replaces `@gravionlabs/helix-desktop` | #1192 |
 
 The Features and their sub-issues are on the Epic. Within a milestone a PBI starts when its
 blockers are done; the PBIs of a Feature are created with the planner when its milestone comes up.

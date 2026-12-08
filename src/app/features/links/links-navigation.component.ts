@@ -78,6 +78,8 @@ export class LinksNavigationComponent {
   @Input() pinnedCount = 0;
   /** The drop target under a dragged link: a collection, `""` for the Links page entry. */
   @Input() dropTarget: string | null = null;
+  /** The drop target under a dragged collection: a collection, `""` for the heading. */
+  @Input() collectionDropTarget: string | null = null;
   /** Enter in the search field: search the text of the notes. */
   @Output() readonly searchText = new EventEmitter<string>();
   /** The button "New Link". */

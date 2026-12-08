@@ -8,7 +8,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 import { readFileSync } from "node:fs";
-import { HxSettingsRegistry, provideHxSettings } from "@gravionlabs/helix-desktop";
+import { HxSettingsRegistry, provideHxSettings } from "@gravionlabs/helix-app";
 import { HxTheme, provideHxTheme } from "@gravionlabs/helix-ui";
 
 import { appConfig } from "../../app.config";
@@ -426,6 +426,17 @@ describe("SettingsService right panel tabs", () => {
     settings.showPanelTab("outline");
     expect(settings.panelTab()).toBe("outline");
     expect(settings.backlinksVisible()).toBe(false);
+  });
+
+  it("closes the panel and keeps nothing open for the vault", () => {
+    const settings = TestBed.inject(SettingsService);
+    settings.showPanelTab("links");
+    settings.closePanel();
+    expect([settings.panelOpen(), settings.outlineVisible(), settings.backlinksVisible()]).toEqual([
+      false,
+      false,
+      false,
+    ]);
   });
 
   it("toggles a tab: opens it, switches to it, closes it when it is the open one", () => {

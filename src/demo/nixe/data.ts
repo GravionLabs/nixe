@@ -31,6 +31,10 @@ Welcome to the demo vault. Start with [[Projects/Nixe]] or read the [[Daily/2026
 - [x] Backlinks in the side panel
 - [ ] Share a note as a link
 
+## Writing
+
+- [ ] A template for meeting notes
+
 See [[Projects/Nixe]] for the plan. #idea
 `,
   "Projects/Nixe.md": `---
@@ -61,6 +65,10 @@ Back to [[Home]]. #project
 The design system of Nixe. Used by [[Projects/Nixe]].
 
 Inline math: $e^{i\\pi} + 1 = 0$
+
+## Next
+
+- [ ] Check the contrast of the dark theme
 
 #project #design
 `,

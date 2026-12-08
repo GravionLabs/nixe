@@ -45,6 +45,7 @@
             "browser": "src/main.ts",
             "polyfills": ["@angular/localize/init"],
             "tsConfig": "tsconfig.app.json",
+            "webWorkerTsConfig": "tsconfig.worker.json",
             "inlineStyleLanguage": "css",
             "assets": [
               {
@@ -86,7 +87,8 @@
             "styles": [
               "node_modules/@gravionlabs/helix-ui/tokens.css",
               "node_modules/@gravionlabs/helix-ui/styles.css",
-              "node_modules/@gravionlabs/helix-desktop/styles.css",
+              "node_modules/@gravionlabs/helix-app/styles.css",
+              "node_modules/@gravionlabs/helix-app/frame.css",
               "node_modules/katex/dist/katex.min.css",
               "node_modules/@xterm/xterm/css/xterm.css",
               "src/styles.scss",

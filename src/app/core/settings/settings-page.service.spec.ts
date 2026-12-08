@@ -15,13 +15,9 @@ import { AppearanceService } from "../appearance/appearance.service";
 import { CommandRegistry } from "../commands/command-registry";
 import { LogActionsService } from "../log/log-actions.service";
 import { backend } from "../file/backend";
-import { provideHxAppInfo } from "@gravionlabs/helix-desktop/tauri";
-import type { HxSettingItem } from "@gravionlabs/helix-desktop";
-import {
-  HxSettingsRegistry,
-  hxFilterSettings,
-  provideHxSettings,
-} from "@gravionlabs/helix-desktop";
+import { provideHxAppInfo } from "@gravionlabs/helix-app";
+import type { HxSettingItem } from "@gravionlabs/helix-app";
+import { HxSettingsRegistry, hxFilterSettings, provideHxSettings } from "@gravionlabs/helix-app";
 import { provideHxTheme } from "@gravionlabs/helix-ui";
 import { WorkspaceService } from "../workspace/workspace.service";
 import type { CustomSettingRow, SectionSources } from "./builtin-sections";
@@ -549,6 +545,18 @@ describe("settings page", () => {
       ].map(([label, id]) => [label, "custom", id]),
     );
     expect(rows[0].template).toBe(ROWS.shortcut);
+  });
+
+  it("leaves the commands of the saved searches off the Shortcuts page (#1223)", () => {
+    TestBed.inject(CommandRegistry).register({
+      id: "saved-search:Open work",
+      group: "Navigate",
+      title: "Search: Open work",
+      run: () => undefined,
+    });
+    const ids = items("shortcuts").map((i) => i.id);
+    expect(ids).toContain("shortcut-a");
+    expect(ids).not.toContain("shortcut-saved-search:Open work");
   });
 
   it("lists the fixed keys of the Links view below the commands", () => {

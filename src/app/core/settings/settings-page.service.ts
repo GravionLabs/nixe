@@ -1,5 +1,5 @@
 import { Injectable, inject, signal } from "@angular/core";
-import { HX_SETTINGS_PAGE_APPEARANCE, HxSettingsRegistry } from "@gravionlabs/helix-desktop";
+import { HX_SETTINGS_PAGE_APPEARANCE, HxSettingsRegistry } from "@gravionlabs/helix-app";
 
 import { AppearanceService } from "../appearance/appearance.service";
 import { CommandRegistry } from "../commands/command-registry";
@@ -16,7 +16,7 @@ import { PluginState } from "../plugins/plugin-state";
 import { scriptsSupported } from "../scripts/scripts-platform";
 import { TerminalService } from "../terminal/terminal.service";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { HxUpdateService } from "@gravionlabs/helix-desktop/tauri";
+import { HxUpdateService } from "@gravionlabs/helix-app";
 import { LocationsService } from "./locations.service";
 import type { SettingRowTemplates } from "./builtin-sections";
 import { RETIRED_PAGES, builtinSettings } from "./builtin-sections";

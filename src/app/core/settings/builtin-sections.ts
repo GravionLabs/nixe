@@ -10,6 +10,7 @@ import { LANGUAGE_SETTINGS, sanitizeLanguageSetting } from "../i18n/language";
 import { LOG_LEVELS, sanitizeLogLevel } from "../log/log-level";
 import type { ObsidianSetting } from "../file/backend";
 import type { Command } from "../commands/command-registry";
+import { SAVED_SEARCH_COMMAND_PREFIX } from "../index/saved-search-commands.service";
 import { PAGE_SIZES, sanitizePageSize } from "../export/export-core";
 import { clampMinutes } from "../git/auto-sync";
 import { BUILTIN_LOCATIONS } from "./locations.service";
@@ -24,11 +25,8 @@ import type {
   HxSettingsGroup,
   HxSettingsPage,
   HxSettingsSection,
-} from "@gravionlabs/helix-desktop";
-import {
-  HX_SETTINGS_GROUP_APPEARANCE,
-  HX_SETTINGS_GROUP_GENERAL,
-} from "@gravionlabs/helix-desktop";
+} from "@gravionlabs/helix-app";
+import { HX_SETTINGS_GROUP_APPEARANCE, HX_SETTINGS_GROUP_GENERAL } from "@gravionlabs/helix-app";
 import type { GitTokenSetting, LocationsSetting, ShortcutSetting } from "./setting-rows";
 import type { SettingsService } from "./settings.service";
 import { ZOOM_MAX, ZOOM_MIN } from "./settings.service";
@@ -395,7 +393,8 @@ export function builtinSettings(
         id: "shortcuts",
         items: src
           .commands()
-          .slice()
+          // The commands of the saved searches differ per vault: no shortcut for them.
+          .filter((c) => !c.id.startsWith(SAVED_SEARCH_COMMAND_PREFIX))
           .sort((a, b) => a.title.localeCompare(b.title))
           .flatMap((c) =>
             custom<ShortcutSetting>((t) => t.shortcut, {
@@ -736,7 +735,7 @@ export function builtinSettings(
               kind: "action",
               id: "vault-config-edit",
               label: $localize`:@@settings.vault.config.label:Vault configuration`,
-              description: $localize`:@@settings.vault.config.description:The folder roles and the other settings of this vault are stored in \`.nixe/config.json\`. Edit the file as JSON; faults are marked while you type and a file with faults is not saved.`,
+              description: $localize`:@@settings.vault.config.description:The folder roles and the other settings of this vault are stored in \`.nixe/config.json\`. Edit it in a form; a file with faults is not saved.`,
               keywords: ["nixe", "config", "json", "folders", "roles", "edit", "configuration"],
               buttonLabel: $localize`:@@settings.vault.config.button:Edit vault configuration…`,
               severity: "secondary",

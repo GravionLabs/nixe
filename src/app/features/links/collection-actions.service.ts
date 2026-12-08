@@ -38,10 +38,18 @@ export function collectionName(typed: string): string {
 const parentOf = (collection: string): string =>
   collection.slice(0, Math.max(collection.lastIndexOf("/"), 0));
 
+/** Whether `target` is neither the collection itself nor one of its sub collections. */
+export const isOutside = (collection: string, target: string): boolean =>
+  target !== collection && !target.startsWith(`${collection}/`);
+
+/** Whether a move of `collection` into `target` (`""`: the links folder) changes anything. */
+export const canMoveInto = (collection: string, target: string): boolean =>
+  isOutside(collection, target) && parentOf(collection) !== target;
+
 const below = (parent: string, name: string): string => (parent ? `${parent}/${name}` : name);
 
 /**
- * The actions on the collections of the Links view (#681): their colors, create, rename and delete,
+ * The actions on the collections of the Links view (#681): their colors, create, rename, move and delete,
  * and the drop of a link on one. A collection is named by its path below the links folder.
  */
 @Injectable({ providedIn: "root" })
@@ -59,6 +67,8 @@ export class CollectionActionsService {
   readonly editing = signal<CollectionEdit | null>(null);
   /** Why the typed name was refused; empty while it is not. */
   readonly editError = signal("");
+  /** The collection the dialog "Move collection" is open for, or null. */
+  readonly moving = signal<string | null>(null);
   private committing = false;
   /** Counts the reads and writes of the colors: only the newest answer is kept. */
   private request = 0;
@@ -174,6 +184,33 @@ export class CollectionActionsService {
     this.view.relocate(collection, below(parent, name));
     await this.loadColors();
     return true;
+  }
+
+  /**
+   * Moves a collection into `target` (`""`: the links folder) like a folder of the file tree: the
+   * links to its notes are rewritten, and the colors and the view follow. Nothing happens for the
+   * own parent, the collection itself or one of its sub collections. False when the user declines;
+   * rejects when it cannot be moved, e.g. a name is taken in the target.
+   */
+  async move(collection: string, target: string): Promise<boolean> {
+    if (!canMoveInto(collection, target)) return true;
+    const moved = await this.ops.move([this.absolute(collection)], this.absolute(target));
+    if (!moved.length) return false;
+    this.view.relocate(collection, below(target, basename(collection)));
+    await this.loadColors();
+    return true;
+  }
+
+  /** The drop of a collection on another one or on the heading; says why it did not move. */
+  async dropCollection(collection: string, target: string): Promise<void> {
+    try {
+      await this.move(collection, target);
+    } catch (err) {
+      // The message of a taken name says itself that nothing was moved.
+      const message = reasonOf(err).replace(/^Error: /, "");
+      console.error(message);
+      this.tabs.notice.set(message);
+    }
   }
 
   /**

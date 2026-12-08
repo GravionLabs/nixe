@@ -1,9 +1,16 @@
 # Auto update
 
-Nixe updates itself with [`tauri-plugin-updater`](https://v2.tauri.app/plugin/updater/) from the latest GitHub release.
-The plugin and the restart (`tauri-plugin-process`) are desktop only. The UI and the state machine are `HxUpdateService` and
-`HxStatusUpdate` of `@gravionlabs/helix-desktop/tauri`; Nixe only saves the open note before the install
-(`core/updater/save-before-install.ts`, the `HX_UPDATE_BEFORE_INSTALL` hook).
+Nixe updates itself from the latest GitHub release. Everything here is desktop only.
+
+| Part | What it does |
+| --- | --- |
+| `HxUpdateService` (`@gravionlabs/helix-app`), `HxStatusUpdate` (its `/frame` entry) | The state machine and the item in the status bar. |
+| `provideTauriUpdater()` (`@gravionlabs/helix-tauri`), in `src/app/app.config.ts` | Connects the service to the Rust commands. **Without it no update is ever found and no error is shown**; `app.config.spec.ts` guards it. In a browser (the demo build) it does nothing. |
+| `tauri-plugin-helix` (Rust crate), registered in `src-tauri/src/lib.rs` | The commands `update_check` and `update_install` (download, verify, install, restart). It sets [`tauri-plugin-updater`](https://v2.tauri.app/plugin/updater/) up itself, so Nixe must not register that plugin too. |
+| `core/updater/save-before-install.ts` (`HX_UPDATE_BEFORE_INSTALL`) | Saves the open note before the install. |
+
+The crate is a Git dependency by tag. `helix-app`, `helix-tauri` and the tag in `src-tauri/Cargo.toml` always have the same
+version; raise them together (`src-tauri/tests/updater.rs` fails otherwise).
 
 ## Use
 
@@ -16,10 +23,11 @@ The plugin and the restart (`tauri-plugin-process`) are desktop only. The UI and
   the editor is written to disk before the installer starts, and the install is refused when it could not be saved (Windows quits the app when the installer runs).
 - An error names the failed step ("Check for updates failed", "Update failed"). After a failed install the update
   stays known, so the update item (`Update failed, retry`) installs again without a new check.
-- An RC build (`1.2.0-rc011`) shows the `RC` badge at its version and makes no automatic check; the manual check stays.
+- An RC build (`1.2.0-rc011`) shows the `RC` badge at its version and makes no automatic check; the manual check stays. The crate turns
+  the updater off when the bundle identifier ends in `.rc`; the one of Nixe (`dev.nixe.app`) is the same in every build.
 - On iOS the status bar is not rendered; the version is on the About page of the settings (group General).
 - Pre-releases (`1.2.0-rc011`) are not offered to a stable install: the endpoint is `releases/latest`, which GitHub
-  resolves to the newest non-pre-release, and the app also ignores a pre-release answer when it runs a stable version.
+  resolves to the newest non-pre-release.
 
 ## Configuration
 
@@ -34,7 +42,9 @@ The plugin and the restart (`tauri-plugin-process`) are desktop only. The UI and
 }
 ```
 
-`src-tauri/capabilities/desktop.json` grants `updater:default` and `process:allow-restart` on macOS, Windows and Linux.
+`src-tauri/capabilities/desktop.json` grants `helix:allow-update-check` and `helix:allow-update-install` on macOS,
+Windows and Linux. It does not grant `helix:default`, which also allows the storage commands of the crate.
+`process:allow-restart` is for the restart after a language change; the updater restarts the app in Rust.
 
 ## Signing
 
@@ -56,6 +66,30 @@ signed packages (`*.sig`) and `latest.json` with the installers to the release.
 Installed apps trust the old public key only. After a change of `pubkey` they cannot verify a new release, so
 rotate it only together with a release that every user installs by hand, or keep the old key.
 
-## Test of the first release
+## Manual test of an update
 
-Install an older build on macOS and Windows, publish a release with the updater, and update through the dialog.
+CI cannot run a real update, and a broken updater cannot be repaired by an update. So test before a release that changes
+the updater, `tauri-plugin-helix` or the helix packages, on macOS, Windows and Linux. An update is run by the **installed**
+version: the test needs an installed build that has the change and a release that is newer than it.
+
+Build the app under test from the branch with a version below the latest release:
+
+```sh
+pnpm tauri build --config '{"version":"0.0.1"}'
+```
+
+(PowerShell: put `{"version":"0.0.1"}` into a file and pass its path.) It needs no signing key: the key signs the packages
+of the release, and the public key in `tauri.conf.json` verifies them. It replaces an installed Nixe and uses its settings.
+
+1. Install the build: macOS the `.app` from the `.dmg` into **Applications**, Windows the NSIS installer, Linux the `.AppImage`
+   in a folder you can write to. Start it. The status bar shows `0.0.1`, and no check runs by itself.
+2. Run **Check for Updates…**. The item shows `Update <version>`, its popover the release notes.
+3. Disconnect from the network and choose **Install and restart**: the item shows `Update failed, retry`. Connect again.
+4. Type into a note and at once choose the item again: the download runs, Nixe restarts by itself, the status bar
+   shows the new version and the note has the typed text.
+5. Per platform: macOS shows one Dock icon after the restart, not two; on Windows the installer closes the app and starts it
+   again; on Linux the `.AppImage` file itself was replaced.
+
+The update installs the latest release, which may still have the old updater. It is the build `0.0.1` that was tested.
+For the RC build, repeat steps 1 and 2 with `{"version":"0.0.1-rc001"}` (Windows: `--bundles nsis`): the `RC` badge shows, and the manual check finds the
+release.

@@ -22,6 +22,10 @@ export function collectionMenu(
   });
   const entries: HxMenuItem[] = [
     { label: "Rename", command: () => later(() => actions.beginRename(collection)) },
+    {
+      label: $localize`:@@links.collection.move:Move…`,
+      command: () => later(() => actions.moving.set(collection)),
+    },
     { label: "Color", items: [null, ...COLLECTION_COLORS].map(choice) },
     { label: "New subcollection", command: () => later(() => actions.beginNew(collection)) },
     { label: "Export as bookmarks…", command: () => void actions.exportCollection(collection) },

@@ -139,6 +139,33 @@ export interface DeadLink {
   checked: string;
 }
 
+/** Which tasks `tasks` lists; the default is every open task. */
+export interface TaskFilter {
+  /** Part of the task text, case-insensitive. */
+  text?: string;
+  /** Vault-relative path prefix of the note. */
+  path?: string;
+  /** Tags on the line of the task or in the frontmatter of its note; all must match. */
+  tags?: string[];
+  /** Also the done tasks. */
+  done?: boolean;
+}
+
+/** A task of a note (index/tasks.rs `TaskRow`). */
+export interface TaskRow {
+  /** Vault-relative path of the note. */
+  path: string;
+  title: string;
+  /** 1-based. */
+  line: number;
+  text: string;
+  done: boolean;
+  /** The nearest heading above the task. */
+  heading: string | null;
+  /** The line as it is in the note. */
+  source: string;
+}
+
 export interface TagCount {
   tag: string;
   count: number;
@@ -250,6 +277,25 @@ export interface BaseResult {
   unsupported: string[];
 }
 
+/** Where a mind map starts: a note (`root` is the folder of its root) or a search query. */
+export type MindMapStart = { note: { root: string; path: string } } | { query: string };
+
+/** A node of a mind map; `rootPath` and `path` are null for the topic of a query. */
+export interface MindMapNode {
+  kind: "topic" | "note" | "heading";
+  label: string;
+  rootPath: string | null;
+  path: string | null;
+  heading: string | null;
+  children: MindMapNode[];
+}
+
+export interface MindMap {
+  root: MindMapNode;
+  /** Something was left out because of a limit. */
+  truncated: boolean;
+}
+
 /** Emitted with an `IndexStatus` while the vault index is built. */
 export const INDEX_EVENT = "index-status";
 
@@ -265,6 +311,8 @@ export const indexBackend = {
   /** The distinct values of a property with their counts, most used first (at most 200). */
   propertyValues: (name: string) =>
     invoke<PropertyValueCount[]>("properties", { folder: null, property: name }),
+  /** The tasks of the vault, sorted by path and line, without those of the template folder. */
+  tasks: (filter: TaskFilter = {}) => invoke<TaskRow[]>("tasks", { filter }),
   /** Starts the background scan of the vault index; returns at once. */
   indexStart: (root: string) => invoke<void>("index_start", { root }),
   indexStatus: () => invoke<IndexStatus>("index_status"),
@@ -300,6 +348,9 @@ export const indexBackend = {
     invoke<SearchHit[]>("search_workspace", { roots, query }),
   /** The notes of all roots, for the quick switcher. */
   workspaceNotes: (roots: RootArg[]) => invoke<WorkspaceNote[]>("workspace_notes", { roots }),
+  /** The tree around a note or a search query, `depth` 1 to 4; rejects for an unknown note. */
+  mindMap: (roots: RootArg[], start: MindMapStart, depth: number) =>
+    invoke<MindMap>("mind_map", { roots, start, depth }),
   /** The views of the text of a `.base` file. */
   baseViews: (source: string) => invoke<BaseView[]>("base_views", { source }),
   /**

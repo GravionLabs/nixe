@@ -84,6 +84,29 @@ describe("CloneService", () => {
     expect(clone.canStart()).toBe(false);
   });
 
+  it("on iOS clones with a URL alone and passes no folder", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
+    );
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: GitService, useValue: { runRemote, cancelTokenPrompt } },
+        { provide: WorkspaceService, useValue: { openFolder } },
+        { provide: SettingsService, useValue: { gitEnterpriseHost: () => "" } },
+      ],
+    });
+    const onIos = TestBed.inject(CloneService);
+    onIos.url.set("https://github.com/a/notes.git");
+    expect(onIos.picksFolder).toBe(false);
+    expect(onIos.canStart()).toBe(true);
+    const run = vi.spyOn(backend, "gitCloneVault").mockResolvedValue("/app/Documents/notes");
+    await onIos.start();
+    expect(run).toHaveBeenCalledWith("https://github.com/a/notes.git", null);
+    expect(openFolder).toHaveBeenCalledWith("/app/Documents/notes");
+    vi.restoreAllMocks();
+  });
+
   it("takes the folder from the dialog", async () => {
     vi.mocked(open).mockResolvedValue("/chosen");
     await clone.chooseFolder();

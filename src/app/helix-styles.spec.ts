@@ -8,15 +8,22 @@ describe("global styles in angular.json", () => {
   const angular = JSON.parse(readFileSync(resolve(__dirname, "../../angular.json"), "utf8"));
   const styles: string[] = angular.projects.nixe.architect.build.options.styles;
 
-  it("loads the helix tokens, the helix-ui components and the desktop frame", () => {
+  it("loads the helix tokens, the helix-ui components and the app frame", () => {
     expect(styles).toContain("node_modules/@gravionlabs/helix-ui/tokens.css");
     expect(styles).toContain("node_modules/@gravionlabs/helix-ui/styles.css");
-    expect(styles).toContain("node_modules/@gravionlabs/helix-desktop/styles.css");
+    expect(styles).toContain("node_modules/@gravionlabs/helix-app/styles.css");
+    expect(styles).toContain("node_modules/@gravionlabs/helix-app/frame.css");
   });
 
   it("loads the tokens before the components", () => {
     expect(styles.indexOf("node_modules/@gravionlabs/helix-ui/tokens.css")).toBeLessThan(
       styles.indexOf("node_modules/@gravionlabs/helix-ui/styles.css"),
+    );
+  });
+
+  it("loads the app styles before the frame", () => {
+    expect(styles.indexOf("node_modules/@gravionlabs/helix-app/styles.css")).toBeLessThan(
+      styles.indexOf("node_modules/@gravionlabs/helix-app/frame.css"),
     );
   });
 
@@ -32,6 +39,16 @@ describe("global styles in angular.json", () => {
   // A rule is the class followed by its block: `.hx-field-label {` alone does not count for `.hx-field`.
   it.each([".hx-field", ".hx-list-row"])("ships a stylesheet with the %s rule", (selector) => {
     expect(helixUiCss).toMatch(new RegExp(`^\\s*\\${selector}\\s*\\{`, "m"));
+  });
+});
+
+describe("resize handle of the sidebar", () => {
+  const css = readFileSync(resolve(__dirname, "../styles.scss"), "utf8");
+
+  it("draws no gutter lines at rest, the other splitters keep theirs", () => {
+    expect(css).toMatch(
+      /^\.hx-app-shell-resizer \{\s*--h-splitter-gutter-background: transparent;/m,
+    );
   });
 });
 

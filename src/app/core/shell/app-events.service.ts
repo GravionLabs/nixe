@@ -77,7 +77,9 @@ export class AppEventsService {
       await this.index.init();
       await this.bookmarks.init();
       await this.workspaces.refreshSaved();
-      await this.autoSync.listenWindow();
+      await this.autoSync
+        .listenWindow()
+        .catch((err: unknown) => console.warn("window events unavailable", err));
       await listen<string>(MENU_EVENT, (e) => this.commands.execute(e.payload));
 
       await getCurrentWebview().onDragDropEvent((event) => {

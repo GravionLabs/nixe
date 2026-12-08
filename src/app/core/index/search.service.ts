@@ -1,11 +1,15 @@
-import { Injectable, computed, inject, signal } from "@angular/core";
+import { Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
 
 import type { SearchHit } from "../file/backend";
 import { backend } from "../file/backend";
+import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
 import { IndexService } from "./index.service";
 
 export type SearchState = "idle" | "loading" | "error" | "ready";
+
+/** How many queries of the session are kept. */
+const RECENT_LIMIT = 10;
 
 /** Vault-wide search over the index; one query at a time, the newest one wins. */
 @Injectable({ providedIn: "root" })
@@ -17,6 +21,8 @@ export class SearchService {
   readonly hits = signal<SearchHit[]>([]);
   private readonly failed = signal(false);
   private request = 0;
+  /** The queries of the session, newest first (#1224); in memory only. */
+  readonly recent = signal<readonly string[]>([]);
 
   readonly state = computed<SearchState>(() => {
     const status = this.index.status().state;
@@ -34,6 +40,29 @@ export class SearchService {
       this.workspaces.searchRoots()?.length ?? 0,
     ].join("|"),
   );
+
+  constructor() {
+    const workspace = inject(WorkspaceService);
+    let root = untracked(workspace.vaultRoot);
+    // The recent queries belong to the vault they ran in.
+    effect(() => {
+      const next = workspace.vaultRoot();
+      if (next === root) return;
+      root = next;
+      untracked(() => this.clearRecent());
+    });
+  }
+
+  /** Puts a query at the top of the recent ones; an empty one is ignored. */
+  remember(query = this.query()): void {
+    const text = query.trim();
+    if (!text) return;
+    this.recent.update((all) => [text, ...all.filter((q) => q !== text)].slice(0, RECENT_LIMIT));
+  }
+
+  clearRecent(): void {
+    this.recent.set([]);
+  }
 
   /** Sets the query to run, when there is one. */
   openWith(query?: string): void {

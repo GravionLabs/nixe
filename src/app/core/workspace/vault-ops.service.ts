@@ -76,12 +76,13 @@ export class VaultOpsService {
   }
 
   /**
-   * After the editor saved `.nixe/config.json`: a role whose folder changed to one that does not
-   * exist while the old one does gets the question to rename the folder (the JSON editor does not).
+   * After the editor or the config editor saved `.nixe/config.json`: a role whose folder changed
+   * to one that does not exist while the old one does gets the question to rename the folder.
    * The editor autosaves while the path is typed, so the question waits until the saves stop and
-   * compares with the roles from before the first of them, not with the previous save.
+   * compares with the roles from before the first of them, not with the previous save. A save the
+   * user asked for passes a `delay` of 0.
    */
-  private async configSaved(path: string): Promise<void> {
+  async configSaved(path: string, delay = ROLE_QUESTION_DELAY_MS): Promise<void> {
     const vault = this.workspace.vaultRoot();
     if (!vault || path !== `${vault}/.nixe/config.json`) return;
     this.roleBaseline ??= this.roles.roles();
@@ -91,7 +92,7 @@ export class VaultOpsService {
     clearTimeout(this.roleQuestion);
     this.roleQuestion = setTimeout(
       () => void this.askRoleRenames(vault).catch(() => undefined),
-      ROLE_QUESTION_DELAY_MS,
+      delay,
     );
   }
 

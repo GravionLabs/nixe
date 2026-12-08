@@ -4,8 +4,8 @@ import { readFileSync } from "node:fs";
 import { Input, ViewChild, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { HxSettingsRegistry, provideHxSettings } from "@gravionlabs/helix-desktop";
-import { provideHxAppInfo } from "@gravionlabs/helix-desktop/tauri";
+import { HxSettingsRegistry, provideHxSettings } from "@gravionlabs/helix-app";
+import { provideHxAppInfo } from "@gravionlabs/helix-app";
 import { provideHxTheme } from "@gravionlabs/helix-ui";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 

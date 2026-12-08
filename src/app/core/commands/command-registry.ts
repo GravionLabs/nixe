@@ -50,6 +50,10 @@ export interface Command {
   shortcut?: string;
   /** Extra key bindings the webview handles itself (the native menu covers the others). */
   keys?: readonly string[];
+  /** The `d` of a path in a 24×24 view box, drawn as a stroke: the icon of a button of the command. */
+  icon?: string;
+  /** The state of a command that has one (a toggle): its button is pressed while this returns true. */
+  active?: () => boolean;
   /** The command is available only while this returns true. Absent means always. */
   when?: () => boolean;
   run: () => unknown;
@@ -204,6 +208,7 @@ export class CommandRegistry {
   }
 }
 
-function isAvailable(command: Command): boolean {
+/** True when the `when` condition of the command holds now. */
+export function isAvailable(command: Command): boolean {
   return command.when?.() ?? true;
 }

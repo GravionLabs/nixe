@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
 import { ask } from "@tauri-apps/plugin-dialog";
-import { getHxPlatform, getHxPlatformKind } from "@gravionlabs/helix-desktop";
+import { getHxPlatform, getHxPlatformKind } from "@gravionlabs/helix-app";
 
 import { CommandRegistry } from "../commands/command-registry";
 import { SettingsService } from "../settings/settings.service";
@@ -87,8 +87,10 @@ export class TerminalService {
     });
     this.commands.register({
       id: "toggle-terminal",
+      icon: "M4 7l5 5-5 5M12 18h8",
+      active: () => this.open(),
       group: "View",
-      title: "Toggle terminal",
+      title: $localize`:@@command.toggleTerminal:Toggle terminal`,
       shortcut: "Mod+`",
       keys: ["Mod+`"],
       when: () => this.workspace.vaultRoot() !== null,

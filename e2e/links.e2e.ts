@@ -60,7 +60,7 @@ test("the navigation, the unread inbox, the table, mark as read and opening a li
       link_archive_states: {},
     },
   });
-  await page.locator('hx-activity-bar [data-id="links"]').click();
+  await page.locator('hx-activity-bar:not(.panel-rail) [data-id="links"]').click();
   await expect(page.getByRole("tab", { name: "Links", selected: true })).toBeVisible();
 
   // The Dashboard is the default page of the navigation column.
@@ -151,7 +151,7 @@ test("Enter in the search field of the column opens the vault search", async ({ 
       link_archive_states: {},
     },
   });
-  await page.locator('hx-activity-bar [data-id="links"]').click();
+  await page.locator('hx-activity-bar:not(.panel-rail) [data-id="links"]').click();
   const field = page.getByRole("searchbox", { name: "Search for Links" });
   await field.fill("reader text");
   await takeCalls(page);
@@ -175,7 +175,7 @@ async function favicons(page: Page): Promise<void> {
 test("the Dashboard of the demo vault: tiles, rows and View All", async ({ page }, testInfo) => {
   await favicons(page);
   await ready(page);
-  await page.locator('hx-activity-bar [data-id="links"]').click();
+  await page.locator('hx-activity-bar:not(.panel-rail) [data-id="links"]').click();
   const dashboard = page.locator("app-links-dashboard");
   await expect(dashboard.locator(".tile")).toHaveText([
     /5\s*Links/,
@@ -214,7 +214,7 @@ test("a collection of the demo: new, color from the keyboard menu and a drag tar
 }) => {
   await favicons(page);
   await ready(page);
-  await page.locator('hx-activity-bar [data-id="links"]').click();
+  await page.locator('hx-activity-bar:not(.panel-rail) [data-id="links"]').click();
   const navigation = page.locator("app-links-navigation");
   const collection = (path: string) => navigation.locator(`button.collection[title="${path}"]`);
   await expect(collection("Recipes").locator(".color")).toHaveAttribute("data-color", "orange");
@@ -240,6 +240,7 @@ test("a collection of the demo: new, color from the keyboard menu and a drag tar
   await expect(menu.getByRole("menuitem", { name: "Rename" })).toBeFocused();
   // Down to "Color", Right into its submenu.
   await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowRight");
   const teal = page.getByRole("menuitem", { name: "Teal" });
   await expect(teal).toBeInViewport();
@@ -264,10 +265,42 @@ test("a collection of the demo: new, color from the keyboard menu and a drag tar
   await expect(page.getByRole("tab", { name: "Links", selected: true })).toBeVisible();
 });
 
+test("a collection of the demo moves by its menu and by a drag, with its color", async ({
+  page,
+}) => {
+  await favicons(page);
+  await ready(page);
+  await page.locator('hx-activity-bar:not(.panel-rail) [data-id="links"]').click();
+  const navigation = page.locator("app-links-navigation");
+  const collection = (path: string) => navigation.locator(`button.collection[title="${path}"]`);
+
+  await navigation.getByRole("button", { name: "Actions of Recipes" }).click();
+  await page.getByRole("menuitem", { name: "Move…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Move “Recipes”" });
+  await dialog.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(dialog).toContainText("The collection is in this folder already");
+  await dialog.getByRole("combobox", { name: "Move into" }).click();
+  await page.getByRole("option", { name: "Links/Reading" }).click();
+  await dialog.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  const moved = collection("Reading/Recipes");
+  await expect(moved.locator(".color")).toHaveAttribute("data-color", "orange");
+
+  const from = (await moved.boundingBox())!;
+  const to = (await navigation.locator(".section-head h2").boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 5 });
+  await expect(navigation.locator(".section-head")).toHaveClass(/drop-target/);
+  await page.mouse.up();
+  await expect(collection("Recipes").locator(".color")).toHaveAttribute("data-color", "orange");
+  await expect(moved).toHaveCount(0);
+});
+
 test("New Link saves a URL in the demo, shows its card and finds it again", async ({ page }) => {
   await favicons(page);
   await ready(page);
-  await page.locator('hx-activity-bar [data-id="links"]').click();
+  await page.locator('hx-activity-bar:not(.panel-rail) [data-id="links"]').click();
   const navigation = page.locator("app-links-navigation");
   await navigation.getByRole("button", { name: "New Link" }).click();
   const dialog = page.getByRole("dialog", { name: "New link" });

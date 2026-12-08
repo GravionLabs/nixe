@@ -180,7 +180,7 @@ that does not load within 30 s or a file that cannot be written is logged and be
 | Platform | Engine | Screenshot | PDF |
 |---|---|---|---|
 | Linux | WebKitGTK | `webkit_web_view_get_snapshot`, full document | GTK print operation to a file |
-| macOS | WKWebView | not wired yet (`takeSnapshot`) | not wired yet (`createPDF`) |
+| macOS | WKWebView | `takeSnapshot` of the web view at the height of the page, in a window shown outside the screen without focus (a hidden one is drawn only one viewport high); a page higher than 16384 CSS pixels is cut there | the silent print of the [PDF export](export.md) into a temporary file: A4, 18 mm margins, no dialog |
 | Windows | WebView2 | not wired yet (`CapturePreview`) | not wired yet (`PrintToPdf`) |
 
 ### Archive queue (app)
@@ -311,7 +311,7 @@ is restored with the layout. The list is a [base](bases.md) answered from the in
 
 ### Navigation column
 
-The column is resized at its right edge like the table of contents of a book (drag it, or the arrow
+The column is resized by the [splitter](frontend/README.md#splitters) at its right edge like the table of contents of a book (drag it, or the arrow
 keys, Home and End on the separator; 140 to 480 px, default 220, kept per vault as `linksNavWidth`).
 
 - **New Link** opens the dialog [New link](#new-link-app) with the chosen collection.
@@ -521,9 +521,16 @@ The menu of a collection opens with a right click, the menu key, Shift+F10 or th
 | Entry | Does |
 |---|---|
 | Rename | renames the folder; the links to its notes are rewritten as for a rename in the file tree, which lists them first, and the colors of the collection and its sub collections stay with them |
+| Move… | opens a dialog that starts with the folder the collection is in (**Move** then only says so on the field); the targets are the links folder and every collection but this one and its sub collections, see [Moving a collection](#moving-a-collection). When the collections cannot be listed, the dialog says so and offers **Retry** |
 | Color | a submenu: **Default** or a color of the palette; the current one is marked |
 | New subcollection | **New collection** in this one |
 | Delete | removes the collection, see below |
+
+#### Moving a collection
+
+A collection moves into another one or to the top level with **Move…** of its menu, or by dragging its row (with the mouse or a pen; a touch scrolls) onto another collection, or onto the heading **Collections** for the top level. A drop on itself, on one of its sub collections or on the folder it is in already does nothing. The move is the one of a folder in the file tree (`VaultOpsService.move`): the links to its notes are rewritten after the usual question, which can be declined; the colors of the collection and its sub collections, the chosen collection and the collapsed ones follow; in a Git vault it is one commit and **Undo** is offered. When the target has an entry of the same name, nothing moves and the message names it. Collections have no order of their own, and none leaves the links folder.
+
+#### Deleting a collection
 
 **Delete** on an empty collection (an empty `.archive/` counts as empty, and so does a `.DS_Store`)
 moves the folder to the trash of the vault. On another one it asks first. On confirm all notes, sub
@@ -653,8 +660,7 @@ entitlements; the queue is the folder `share-queue/` in its container.
   title (else the host), no reader text and the reason as a warning in the log. `saved` comes from
   `shared` (else now), `status` is `unread`. A URL saved
   already ([One note per URL](#one-note-per-url)) gives the existing note and no second one.
-  Afterwards the note of the last entry opens. Without an open vault (the bundled document of the
-  spike is none) the entries wait.
+  Afterwards the note of the last entry opens. Without an open vault the entries wait.
 - **Removal:** an entry is removed only after its note is saved or found. An entry that cannot be
   read, has another or no `version`, or has no `http(s)` URL is skipped with a warning in the log
   and stays in the folder (an app of a later version may read it); the others are saved. A note

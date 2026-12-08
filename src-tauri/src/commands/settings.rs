@@ -1,4 +1,4 @@
-//! Commands of the settings, the appearance, the folds, the bookmarks and the menu shortcuts.
+//! Commands of the settings, the appearance, the folds, the bookmarks, the saved searches and the menu shortcuts.
 
 use crate::command_error::CommandError;
 use tauri::{AppHandle, Manager, State};
@@ -67,6 +67,27 @@ pub(crate) fn write_vault_bookmarks(
     content: String,
 ) -> Result<(), CommandError> {
     (bookmarks::write_vault(&vault_root_of(&state)?, &content)).map_err(CommandError::from)
+}
+
+/// `.nixe/searches.json` of the open vault, which must be `root`; `None` when it has none.
+#[tauri::command]
+pub(crate) fn read_vault_searches(
+    state: State<'_, AppState>,
+    root: String,
+) -> Result<Option<String>, CommandError> {
+    let vault = searches::same_vault(vault_root_of(&state)?, Path::new(&root))?;
+    (searches::read(&vault)).map_err(CommandError::read)
+}
+
+/// Replaces `.nixe/searches.json` of the open vault, which must be `root` (`.nixe/` is created when missing).
+#[tauri::command]
+pub(crate) fn write_vault_searches(
+    state: State<'_, AppState>,
+    root: String,
+    content: String,
+) -> Result<(), CommandError> {
+    let vault = searches::same_vault(vault_root_of(&state)?, Path::new(&root))?;
+    (searches::write(&vault, &content)).map_err(CommandError::from)
 }
 
 /// The folders added to the open vault (`.nixe/workspace.json`); `None` when it stores none.

@@ -1,0 +1,98 @@
+name: iOS
+
+# Unsigned debug build of the iPhone app for the simulator, started once (#1247). No Apple account, no secret.
+# Advisory: not part of the `ci` check of ci.yml and not a required check.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main, "release/**"]
+    paths:
+      - "src-tauri/**"
+      - package.json
+      - pnpm-lock.yaml
+      - rust-toolchain.toml
+      - .github/workflows/ios.yml
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    name: ios (simulator build and start)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: 0
+      # Smaller caches (about 60 %) and a faster build; a backtrace has no line numbers.
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      # Reads the pinned toolchain of rust-toolchain.toml.
+      - uses: GravionLabs/ci/rust/setup@v1
+        with:
+          workspaces: src-tauri
+          targets: aarch64-apple-ios-sim
+          cache-save: ${{ github.ref == 'refs/heads/release/next' }}
+      - run: pnpm install --frozen-lockfile
+      # The Xcode project copies the folder `assets` into the app; it is empty, so git does not have it.
+      - run: mkdir -p src-tauri/gen/apple/assets
+      - run: pnpm tauri ios build --debug --target aarch64-sim --ci
+      - name: Check the share extension
+        run: |
+          appex=src-tauri/gen/apple/build/arm64-sim/Nixe.app/PlugIns/ShareExtension.appex
+          if [ ! -d "$appex" ]; then
+            echo "::error::$appex is missing"
+            exit 1
+          fi
+      - name: Boot an iPhone simulator
+        id: boot
+        run: |
+          # The first iPhone of the newest iOS runtime of the image.
+          udid=$(xcrun simctl list devices available -j | jq -r '
+            [.devices | to_entries[]
+              | select(.key | test("SimRuntime\\.iOS-"))
+              | {version: (.key | split("iOS-")[1] | split("-") | map(tonumber)),
+                 phone: (.value | map(select(.name | startswith("iPhone"))) | first)}
+              | select(.phone != null)]
+            | sort_by(.version) | last | .phone.udid // empty')
+          if [ -z "$udid" ]; then
+            echo "::error::no available iPhone simulator"
+            xcrun simctl list devices available
+            exit 1
+          fi
+          xcrun simctl bootstatus "$udid" -b
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+      - name: Start the app and check that it keeps running
+        env:
+          UDID: ${{ steps.boot.outputs.udid }}
+        run: |
+          xcrun simctl install "$UDID" src-tauri/gen/apple/build/arm64-sim/Nixe.app
+          # Prints "dev.nixe.app: <pid>"; a simulator app is a process of the Mac.
+          started=$(xcrun simctl launch "$UDID" dev.nixe.app)
+          echo "$started"
+          pid=${started##*: }
+          sleep 20
+          # Before the check, so that a failed run has the picture too.
+          xcrun simctl io "$UDID" screenshot ios-simulator.png
+          if ! kill -0 "$pid"; then
+            echo "::error::dev.nixe.app is no longer running 20 s after the start"
+            exit 1
+          fi
+      - name: Upload the screenshot
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ios-simulator-screenshot
+          path: ios-simulator.png
+          retention-days: 7

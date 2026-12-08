@@ -40,6 +40,11 @@
     <rect x="3" y="4" width="18" height="16" rx="2" />
     <path d="M3 9h18M3 14h18M9 9v11" /></svg
 ></ng-template>
+<ng-template appNavIcon="task"
+  ><svg viewBox="0 0 24 24">
+    <rect x="4" y="4" width="16" height="16" rx="2" />
+    <path d="M8 12l3 3 5-6" /></svg
+></ng-template>
 <ng-template appNavIcon="git"
   ><svg viewBox="0 0 24 24">
     <circle cx="6" cy="6" r="2.5" />
@@ -78,6 +83,11 @@
 ></ng-template>
 
 <hx-app-shell
+  #appShell
+  [panelId]="panelTab()"
+  (panelIdChange)="selectPanelTab($event)"
+  [panelOpen]="showPanel()"
+  (panelOpenChange)="setPanelOpen($event)"
   [sidebarWidth]="settings.sidebarWidth()"
   (sidebarWidthChange)="settings.sidebarWidth.set($event)"
   [collapsed]="mobile() || shell.shownView() === null"
@@ -118,6 +128,9 @@
     @case ("bases") {
       <app-bases slot="sidebar" (failed)="showError($event)" />
     }
+    @case ("tasks") {
+      <app-tasks slot="sidebar" (failed)="showError($event)" />
+    }
     @case ("scripts") {
       <app-scripts slot="sidebar" />
     }
@@ -137,13 +150,6 @@
   }
 
   <div class="content">
-    @if (gitSpike) {
-      @defer {
-        <app-git-spike />
-        <app-editor-spike />
-      }
-    }
-
     @if (doc.path()) {
       <app-conflict-bar (failed)="showError($event)" />
     }
@@ -174,30 +180,35 @@
         [sidebarWidth]="sidebarShown()"
         (widthChange)="settings.panelWidth.set($event)"
       />
-      <div class="panel-content">
-        <div class="panel-body" id="panel-body" role="region" [attr.aria-label]="panelLabel">
-          @if (panelTab() === "result") {
-            <app-script-result (failed)="showError($event)" (copied)="showToast($event)" />
-          } @else if (panelTab() === "outline") {
-            <app-outline />
-          } @else if (panelTab() === "properties") {
-            <app-properties-panel (failed)="showError($event)" />
-          } @else if (panelTab() === "related") {
-            <app-related (failed)="showError($event)" />
-          } @else {
-            <app-backlinks (failed)="showError($event)" />
-          }
-        </div>
-        <hx-activity-bar
-          class="panel-rail"
-          [label]="panelLabel"
-          [items]="panelItems()"
-          [activeId]="panelTab()"
-          [expanded]="true"
-          (selected)="selectPanelTab($event)"
-        />
+      <div class="panel-body" id="panel-body" role="region" [attr.aria-label]="panelLabel">
+        @if (panelTab() === "result") {
+          <app-script-result (failed)="showError($event)" (copied)="showToast($event)" />
+        } @else if (panelTab() === "outline") {
+          <app-outline />
+        } @else if (panelTab() === "properties") {
+          <app-properties-panel (failed)="showError($event)" />
+        } @else if (panelTab() === "related") {
+          <app-related (failed)="showError($event)" />
+        } @else {
+          <app-backlinks (failed)="showError($event)" />
+        }
       </div>
     </div>
+  }
+
+  <!-- The right rail stays at the window edge while the panel is closed (#1195). -->
+  @if (showRail() && !mobile()) {
+    <hx-activity-bar
+      slot="activity-end"
+      class="panel-rail"
+      side="right"
+      size="small"
+      [label]="panelLabel"
+      [items]="panelItems()"
+      [activeId]="panelTab()"
+      [expanded]="showPanel()"
+      (selected)="appShell.selectPanel($event)"
+    />
   }
 
   <app-status-bar slot="status" />
@@ -214,6 +225,12 @@
 
 @if (newVault.visible()) {
   <app-new-vault />
+}
+@if (vaultProfiles.saving()) {
+  <app-save-vault-profile />
+}
+@if (vaultProfiles.visible()) {
+  <app-vault-profiles />
 }
 @if (cloneVault.visible()) {
   <app-clone />

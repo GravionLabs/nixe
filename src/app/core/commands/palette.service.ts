@@ -365,11 +365,15 @@ export class PaletteService {
         else this.doc.pendingLine.set(item.heading.line);
         return;
       }
-      case "tag":
+      case "tag": {
         this.close();
         this.shell.show("search");
-        await this.search.setQuery(`tag:#${item.tag.tag.replace(/^#/, "")}`);
+        const query = `tag:#${item.tag.tag.replace(/^#/, "")}`;
+        const run = this.search.setQuery(query);
+        this.search.remember(query);
+        await run;
         return;
+      }
       case "template":
         this.close();
         this.usedTemplates.update((u) =>

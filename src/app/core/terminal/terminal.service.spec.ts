@@ -8,7 +8,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 const ask = vi.hoisted(() => vi.fn());
 const platform = vi.hoisted(() => ({ kind: "desktop" }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ ask }));
-vi.mock("@gravionlabs/helix-desktop", () => ({
+vi.mock("@gravionlabs/helix-app", () => ({
   getHxPlatform: () => platform.kind,
   getHxPlatformKind: (p: string) => p,
 }));
@@ -86,6 +86,8 @@ describe("TerminalService", () => {
     commands.execute("toggle-terminal");
     expect(terminalVisible()).toBe(true);
     expect(service.open()).toBe(true);
+    expect(commands.get("toggle-terminal")?.active?.()).toBe(true);
+    expect(commands.get("toggle-terminal")?.icon).toBeTruthy();
     commands.execute("toggle-terminal");
     expect(terminalVisible()).toBe(false);
     expect(service.open()).toBe(false);

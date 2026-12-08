@@ -1,4 +1,4 @@
-import type { HelixView } from "@gravionlabs/helix-desktop";
+import type { HelixView } from "@gravionlabs/helix-app";
 
 /**
  * One entry of the activity bar. The registry is declared once so that the desktop shell and the iOS
@@ -78,6 +78,18 @@ export const VIEWS: readonly NixeView[] = [
       return $localize`:@@shell.view.bases:Bases`;
     },
     icon: "base",
+    placement: "sidebar",
+    position: "top",
+    kind: "view",
+    needsVault: true,
+  },
+  {
+    id: "tasks",
+    shortcutCommand: "show-tasks",
+    get label() {
+      return $localize`:@@shell.view.tasks:Tasks`;
+    },
+    icon: "task",
     placement: "sidebar",
     position: "top",
     kind: "view",

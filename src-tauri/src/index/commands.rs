@@ -13,13 +13,16 @@ use super::watch::{apply_changes, known_files, map_events};
 use crate::watcher::{self, Watch};
 
 use super::health::{self, HealthReport};
+use super::mind_map::{self, MindMap, Start};
 use super::read::{self, IndexStatus, UnlinkedMention};
 use super::search;
+use super::tasks::{self, TaskFilter, TaskRow};
 use super::{
     index_path, open, scan, Backlink, NoteRecord, NoteSummary, RelatedNote, SearchHit, TagCount,
 };
 use crate::bases::{self, BaseResult, BaseView, SortKey};
 use crate::links::dead::{self, DeadLink};
+use crate::AppState;
 
 /// Event carrying the `IndexStatus` whenever it changes.
 pub const INDEX_EVENT: &str = "index-status";
@@ -280,6 +283,22 @@ pub async fn link_reader_notes(state: State<'_, IndexState>) -> Result<Vec<Strin
     .await
 }
 
+/// The tasks of the vault that `filter` lets through (#1218), without those of the template folder.
+#[tauri::command]
+pub async fn tasks(
+    state: State<'_, IndexState>,
+    app_state: State<'_, AppState>,
+    filter: TaskFilter,
+) -> Result<Vec<TaskRow>, CommandError> {
+    let conn = state.conn()?;
+    let root = crate::commands::files::vault_root_of(&app_state).ok();
+    crate::command_error::blocking(move || {
+        let templates = root.and_then(|r| crate::fileops::template_folder(&r));
+        tasks::tasks(&conn, &filter, templates.as_deref()).map_err(|e| e.to_string())
+    })
+    .await
+}
+
 /// The notes with the frontmatter property `key`; with `value` only those whose value equals it
 /// (case-insensitive) or, for a list, contains it (#826: the note of the highlights of a source).
 #[tauri::command]
@@ -401,22 +420,45 @@ pub async fn workspace_notes(
     .await
 }
 
+/// The tree around a note or a search query (#1233), `depth` 1 to 4; see `mind_map::build`.
+#[tauri::command]
+pub async fn mind_map(
+    app: AppHandle,
+    roots: Vec<RootArg>,
+    start: Start,
+    depth: u32,
+) -> Result<MindMap, CommandError> {
+    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    crate::command_error::blocking(move || {
+        let conns = open_roots(&data_dir, &roots).map_err(|e| e.to_string())?;
+        mind_map::build(&search_roots_of(&roots, &conns), &start, depth)
+    })
+    .await
+}
+
 pub(crate) fn search_workspace_in(
     data_dir: &Path,
     roots: &[RootArg],
     query: &str,
 ) -> rusqlite::Result<Vec<SearchHit>> {
     let conns = open_roots(data_dir, roots)?;
-    let list: Vec<search::SearchRoot> = roots
+    search::search_roots(&search_roots_of(roots, &conns), query)
+}
+
+/// Each root with its connection, as the search reads them.
+fn search_roots_of<'a>(
+    roots: &'a [RootArg],
+    conns: &'a [rusqlite::Connection],
+) -> Vec<search::SearchRoot<'a>> {
+    roots
         .iter()
-        .zip(&conns)
+        .zip(conns)
         .map(|(r, conn)| search::SearchRoot {
             name: &r.name,
             path: &r.path,
             conn,
         })
-        .collect();
-    search::search_roots(&list, query)
+        .collect()
 }
 
 pub(crate) fn workspace_notes_in(

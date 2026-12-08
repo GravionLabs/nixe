@@ -5,8 +5,13 @@
 //!
 //! The webview follows the security rule of the web tab (#461): its label matches no capability
 //! file, so the page has no IPC, and it has its own data store (a private session), so it shares
-//! no cookies or storage with the app. Platforms: WebKitGTK (Linux) renders both; WKWebView and
-//! WebView2 are not wired yet, a format that a platform cannot render is logged and skipped.
+//! no cookies or storage with the app. Platforms: WebKitGTK (Linux) renders both; WKWebView
+//! (macOS) makes the screenshot with `takeSnapshot` and the PDF with the silent print of
+//! `pdf_print`; the rest is not wired yet, a format that a platform cannot render is logged and
+//! skipped.
+//!
+//! A debug build can render one page from the command line, for `scripts/link-archive-e2e.mjs`
+//! ([`e2e`]).
 
 use crate::command_error::CommandError;
 use std::fmt;
@@ -26,6 +31,17 @@ const VIEWPORT_HEIGHT: f64 = 800.0;
 const SETTLE: Duration = Duration::from_millis(1500);
 const LOAD_TIMEOUT: Duration = Duration::from_secs(30);
 const CAPTURE_TIMEOUT: Duration = Duration::from_secs(60);
+/// The screenshot of macOS cuts a higher page here, so the web view stays within what it can draw.
+#[cfg(any(target_os = "macos", test))]
+const MAX_SNAPSHOT_HEIGHT: f64 = 16384.0;
+/// Time for the layout after the web view got the height of the page, also for images that load
+/// only when they come into view.
+#[cfg(target_os = "macos")]
+const RELAYOUT: Duration = Duration::from_millis(1000);
+/// Where the window of a screenshot is on macOS: outside every screen. WKWebView draws no more
+/// than the first viewport of a hidden window, also after the view got the height of the page.
+#[cfg(target_os = "macos")]
+const OFF_SCREEN: f64 = -30000.0;
 /// The label prefix of the render windows; no capability file names it.
 pub const WINDOW_PREFIX: &str = "link-render";
 
@@ -101,7 +117,8 @@ impl AppRenderer {
         Self { app }
     }
 
-    fn load(&self, url: &str) -> Result<tauri::WebviewWindow, RenderError> {
+    /// `screenshot`: the window is for a screenshot, which on macOS needs it to be drawn.
+    fn load(&self, url: &str, screenshot: bool) -> Result<tauri::WebviewWindow, RenderError> {
         use std::sync::atomic::{AtomicU32, Ordering};
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let parsed: tauri::Url = url
@@ -109,7 +126,7 @@ impl AppRenderer {
             .map_err(|e| RenderError::Failed(format!("{url}: {e}")))?;
         let label = format!("{WINDOW_PREFIX}-{}", NEXT.fetch_add(1, Ordering::Relaxed));
         let (tx, rx) = mpsc::channel();
-        let window = WebviewWindowBuilder::new(&self.app, label, WebviewUrl::External(parsed))
+        let builder = WebviewWindowBuilder::new(&self.app, label, WebviewUrl::External(parsed))
             .title("Nixe link render")
             // A private session: no cookies or storage shared with the app or earlier renders.
             .incognito(true)
@@ -122,7 +139,22 @@ impl AppRenderer {
                 if payload.event() == PageLoadEvent::Finished {
                     let _ = tx.send(());
                 }
-            })
+            });
+        // Shown, but outside the screen and without focus. Without decorations macOS leaves the
+        // window there and lets it be higher than the screen.
+        #[cfg(target_os = "macos")]
+        let builder = if screenshot {
+            builder
+                .visible(true)
+                .decorations(false)
+                .shadow(false)
+                .position(OFF_SCREEN, OFF_SCREEN)
+        } else {
+            builder
+        };
+        #[cfg(not(target_os = "macos"))]
+        let _ = screenshot;
+        let window = builder
             .build()
             .map_err(|e| RenderError::Failed(e.to_string()))?;
         match rx.recv_timeout(LOAD_TIMEOUT) {
@@ -146,7 +178,7 @@ impl Renderer for AppRenderer {
         if formats.is_empty() && !dom {
             return Rendered::default();
         }
-        let window = match self.load(url) {
+        let window = match self.load(url, formats.contains(&Format::Screenshot)) {
             Ok(w) => w,
             Err(e) => {
                 return Rendered {
@@ -156,33 +188,160 @@ impl Renderer for AppRenderer {
             }
         };
         // The DOM first: a print can change the page.
-        let dom = dom.then(|| {
-            let (tx, rx) = mpsc::channel();
-            match window.with_webview(move |webview| platform::capture_dom(webview, tx)) {
-                Err(e) => Err(RenderError::Failed(e.to_string())),
-                Ok(()) => rx
-                    .recv_timeout(CAPTURE_TIMEOUT)
-                    .unwrap_or_else(|_| Err(RenderError::Failed("timed out".into()))),
-            }
-        });
+        let dom = dom.then(|| ask(&window, platform::capture_dom));
         let files = formats
             .iter()
-            .map(|format| {
-                let (tx, rx) = mpsc::channel();
-                let format = *format;
-                let queued =
-                    window.with_webview(move |webview| platform::capture(webview, format, tx));
-                let result = match queued {
-                    Err(e) => Err(RenderError::Failed(e.to_string())),
-                    Ok(()) => rx
-                        .recv_timeout(CAPTURE_TIMEOUT)
-                        .unwrap_or_else(|_| Err(RenderError::Failed("timed out".into()))),
-                };
-                (format, result)
-            })
+            .map(|format| (*format, capture(&window, *format)))
             .collect();
         let _ = window.destroy();
         Rendered { files, dom }
+    }
+}
+
+/// One format of the loaded page. Blocks, so it must not run on the main thread.
+fn capture(window: &tauri::WebviewWindow, format: Format) -> Result<Vec<u8>, RenderError> {
+    // Both take more than one step on macOS: the silent print of the export answers by itself and
+    // prints into a file, the snapshot needs the height of the page first.
+    #[cfg(target_os = "macos")]
+    {
+        match format {
+            Format::Screenshot => full_page_png(window),
+            Format::Pdf => printed_pdf(window),
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        ask(window, move |webview, reply| {
+            platform::capture(webview, format, reply)
+        })
+    }
+}
+
+/// Runs `start` on the main thread and waits for what it sends back.
+fn ask<T: Send + 'static>(
+    window: &tauri::WebviewWindow,
+    start: impl FnOnce(tauri::webview::PlatformWebview, mpsc::Sender<Result<T, RenderError>>)
+        + Send
+        + 'static,
+) -> Result<T, RenderError> {
+    let (tx, rx) = mpsc::channel();
+    window
+        .with_webview(move |webview| start(webview, tx))
+        .map_err(|e| RenderError::Failed(e.to_string()))?;
+    rx.recv_timeout(CAPTURE_TIMEOUT)
+        .unwrap_or_else(|_| Err(RenderError::Failed("timed out".into())))
+}
+
+/// The height of the web view for the screenshot: the whole page, at least the viewport and at
+/// most [`MAX_SNAPSHOT_HEIGHT`].
+#[cfg(any(target_os = "macos", test))]
+fn snapshot_height(document: f64) -> f64 {
+    document.ceil().clamp(VIEWPORT_HEIGHT, MAX_SNAPSHOT_HEIGHT)
+}
+
+/// The PNG of the whole page: `takeSnapshot` draws what the view covers, so the window and the
+/// view get the height of the page for it. The PDF of the same render sees the viewport again.
+#[cfg(target_os = "macos")]
+fn full_page_png(window: &tauri::WebviewWindow) -> Result<Vec<u8>, RenderError> {
+    let height = snapshot_height(ask(window, platform::document_height)?);
+    let resize = |height: f64| {
+        ask(window, move |webview, reply| {
+            platform::set_height(webview, height, reply)
+        })
+    };
+    resize(height)?;
+    std::thread::sleep(RELAYOUT);
+    let png = ask(window, platform::snapshot);
+    resize(VIEWPORT_HEIGHT)?;
+    png
+}
+
+/// The A4 PDF of the page through a temporary file: the archive queue wants the bytes.
+#[cfg(target_os = "macos")]
+fn printed_pdf(window: &tauri::WebviewWindow) -> Result<Vec<u8>, RenderError> {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let file = std::env::temp_dir().join(format!(
+        "nixe-render-{}-{}.pdf",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    let bytes = crate::pdf_print::print_window(window, &file, "A4")
+        .and_then(|()| std::fs::read(&file).map_err(|e| e.to_string()));
+    let _ = std::fs::remove_file(&file);
+    bytes.map_err(RenderError::Failed)
+}
+
+/// The render from the command line of a debug build, for the end-to-end check of the screenshot
+/// and the PDF in a real web view (`scripts/link-archive-e2e.mjs`). A release build does not have it.
+#[cfg(debug_assertions)]
+pub mod e2e {
+    use std::ffi::OsString;
+    use std::path::{Path, PathBuf};
+
+    use tauri::AppHandle;
+
+    use super::{AppRenderer, Format, Renderer};
+
+    /// The page to render and the folder for the files.
+    pub const URL_ENV: &str = "NIXE_RENDER_E2E";
+    pub const OUT_ENV: &str = "NIXE_RENDER_E2E_OUT";
+    /// Two renders in one process, as the queue does them: the first must not disturb the second.
+    const FILES: [&str; 2] = ["page", "page-2"];
+    /// The screenshot first: the PDF must not see what it did to the web view. Not on Linux, where
+    /// WebKitGTK makes no snapshot of the hidden window under Xvfb.
+    pub const FORMATS: &[Format] = if cfg!(target_os = "macos") {
+        &[Format::Screenshot, Format::Pdf]
+    } else {
+        &[Format::Pdf]
+    };
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Request {
+        pub url: String,
+        pub out: PathBuf,
+    }
+
+    impl Request {
+        /// `None` unless both variables are set.
+        pub fn new(url: Option<OsString>, out: Option<OsString>) -> Option<Request> {
+            let url = url?.into_string().ok().filter(|u| !u.is_empty())?;
+            let out = out.filter(|o| !o.is_empty())?.into();
+            Some(Request { url, out })
+        }
+
+        pub fn from_env() -> Option<Request> {
+            Request::new(std::env::var_os(URL_ENV), std::env::var_os(OUT_ENV))
+        }
+    }
+
+    /// Writes the [`FORMATS`] of each render into the folder; an error is the first thing that failed.
+    pub fn write(renderer: &dyn Renderer, url: &str, out: &Path) -> Result<(), String> {
+        std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
+        for name in FILES {
+            for (format, result) in renderer.render(url, FORMATS, false).files {
+                let bytes = result.map_err(|e| format!("{}: {e}", format.name()))?;
+                let file = out.join(format!("{name}.{}", format.extension()));
+                std::fs::write(file, bytes).map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Renders on a thread of its own (the render blocks) and ends the app with the result.
+    pub fn start(app: &AppHandle, request: Request) {
+        let app = app.clone();
+        std::thread::spawn(move || {
+            let renderer = AppRenderer::new(app.clone());
+            let code = match write(&renderer, &request.url, &request.out) {
+                Ok(()) => 0,
+                Err(e) => {
+                    eprintln!("nixe: render failed: {e}");
+                    1
+                }
+            };
+            app.exit(code);
+        });
     }
 }
 
@@ -234,6 +393,7 @@ pub async fn clip_link(
     .await
 }
 
+#[cfg(not(target_os = "macos"))]
 type Reply = mpsc::Sender<Result<Vec<u8>, RenderError>>;
 type DomReply = mpsc::Sender<Result<String, RenderError>>;
 
@@ -308,6 +468,9 @@ mod platform {
         ));
         let path = path.to_string_lossy().replace(' ', "_");
         let settings = gtk::PrintSettings::new();
+        // Without a printer WebKit takes the default printer of the system, and fails without one.
+        // The name of the printer of the file backend is translated by GTK.
+        settings.set_printer(&gtk::glib::dgettext(Some("gtk30"), "Print to File"));
         settings.set("output-uri", Some(&format!("file://{path}")));
         settings.set("output-file-format", Some("pdf"));
         settings.set_paper_size(&gtk::PaperSize::new(Some("iso_a4")));
@@ -327,7 +490,120 @@ mod platform {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
+mod platform {
+    use std::sync::mpsc::Sender;
+
+    use block2::RcBlock;
+    use objc2::runtime::AnyObject;
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage, NSWindow};
+    use objc2_foundation::{NSDictionary, NSError, NSNumber, NSSize, NSString};
+    use objc2_web_kit::{WKSnapshotConfiguration, WKWebView};
+
+    use super::{DomReply, RenderError, VIEWPORT_WIDTH};
+
+    const HEIGHT_SCRIPT: &str =
+        "Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight ?? 0)";
+
+    pub fn capture_dom(_: tauri::webview::PlatformWebview, reply: DomReply) {
+        let _ = reply.send(Err(RenderError::Unsupported(
+            "the rendered page is not available on this platform yet".into(),
+        )));
+    }
+
+    /// Runs on the main thread: the height of the page in CSS pixels.
+    pub fn document_height(
+        webview: tauri::webview::PlatformWebview,
+        reply: Sender<Result<f64, RenderError>>,
+    ) {
+        let done = RcBlock::new(move |value: *mut AnyObject, error: *mut NSError| {
+            // SAFETY: WebKit passes the result and the error, each valid or null, for this call.
+            let (value, error) = unsafe { (value.as_ref(), error.as_ref()) };
+            let height = value
+                .and_then(|v| v.downcast_ref::<NSNumber>())
+                .map(NSNumber::doubleValue);
+            let _ = reply.send(height.ok_or_else(|| failed(error, "the page has no height")));
+        });
+        // SAFETY: the pointer is the WKWebView of the live web view, used on the main thread.
+        unsafe {
+            let view: &WKWebView = &*webview.inner().cast();
+            view.evaluateJavaScript_completionHandler(
+                &NSString::from_str(HEIGHT_SCRIPT),
+                Some(&done),
+            );
+        }
+    }
+
+    /// Runs on the main thread: gives the window and the web view this height. Both in one step,
+    /// the window first: the view grows with its window, so a window resized later (as
+    /// `Window::set_size` does it) adds its growth to the height the view already has.
+    pub fn set_height(
+        webview: tauri::webview::PlatformWebview,
+        height: f64,
+        reply: Sender<Result<(), RenderError>>,
+    ) {
+        // SAFETY: the pointers are the NSWindow and the WKWebView of the live web view, used on
+        // the main thread.
+        let (window, view): (&NSWindow, &WKWebView) =
+            unsafe { (&*webview.ns_window().cast(), &*webview.inner().cast()) };
+        window.setContentSize(NSSize::new(VIEWPORT_WIDTH, height));
+        view.setFrameSize(NSSize::new(VIEWPORT_WIDTH, height));
+        let _ = reply.send(Ok(()));
+    }
+
+    /// Runs on the main thread: the PNG of what the web view covers, [`VIEWPORT_WIDTH`] points
+    /// wide.
+    pub fn snapshot(
+        webview: tauri::webview::PlatformWebview,
+        reply: Sender<Result<Vec<u8>, RenderError>>,
+    ) {
+        let Some(mtm) = MainThreadMarker::new() else {
+            let _ = reply.send(Err(RenderError::Failed("not on the main thread".into())));
+            return;
+        };
+        let done = RcBlock::new(move |image: *mut NSImage, error: *mut NSError| {
+            // SAFETY: WebKit passes the image and the error, each valid or null, for this call.
+            let (image, error) = unsafe { (image.as_ref(), error.as_ref()) };
+            let _ = reply.send(match image {
+                Some(image) => png(image),
+                None => Err(failed(error, "WKWebView made no snapshot")),
+            });
+        });
+        // SAFETY: as in `document_height`.
+        unsafe {
+            let view: &WKWebView = &*webview.inner().cast();
+            let configuration = WKSnapshotConfiguration::new(mtm);
+            configuration.setSnapshotWidth(Some(&NSNumber::numberWithDouble(VIEWPORT_WIDTH)));
+            view.takeSnapshotWithConfiguration_completionHandler(Some(&configuration), &done);
+        }
+    }
+
+    fn png(image: &NSImage) -> Result<Vec<u8>, RenderError> {
+        let bitmap = image
+            .TIFFRepresentation()
+            .and_then(|tiff| NSBitmapImageRep::imageRepWithData(&tiff))
+            .ok_or_else(|| RenderError::Failed("the snapshot is empty".into()))?;
+        // SAFETY: an empty dictionary has no value of a wrong type.
+        let data = unsafe {
+            bitmap.representationUsingType_properties(
+                NSBitmapImageFileType::PNG,
+                &NSDictionary::new(),
+            )
+        };
+        data.map(|data| data.to_vec())
+            .ok_or_else(|| RenderError::Failed("the snapshot is not a PNG".into()))
+    }
+
+    fn failed(error: Option<&NSError>, otherwise: &str) -> RenderError {
+        RenderError::Failed(error.map_or_else(
+            || otherwise.into(),
+            |e| e.localizedDescription().to_string(),
+        ))
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 mod platform {
     use super::{DomReply, Format, RenderError, Reply};
 
@@ -337,8 +613,8 @@ mod platform {
         )));
     }
 
-    /// WKWebView (`takeSnapshot`, `createPDF`) and WebView2 (`CapturePreview`, `PrintToPdf`) are
-    /// not wired yet: the format is `unavailable` with this reason (`links::queue`).
+    /// Both formats of WebView2 (`CapturePreview`, `PrintToPdf`) are not wired yet: the format is
+    /// `unavailable` with this reason (`links::queue`).
     pub fn capture(_: tauri::webview::PlatformWebview, format: Format, reply: Reply) {
         let _ = reply.send(Err(RenderError::Unsupported(format!(
             "{} is not available on this platform yet",
@@ -438,6 +714,51 @@ mod tests {
         assert!(!root.join("Links").exists());
     }
 
+    /// Answers every render with the same result.
+    #[cfg(debug_assertions)]
+    struct Fixed(Result<Vec<u8>, RenderError>);
+
+    #[cfg(debug_assertions)]
+    impl Renderer for Fixed {
+        fn render(&self, _: &str, formats: &[Format], _: bool) -> Rendered {
+            Rendered {
+                files: formats.iter().map(|f| (*f, self.0.clone())).collect(),
+                dom: None,
+            }
+        }
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn the_command_line_render_needs_the_url_and_the_folder() {
+        let value = |v: &str| Some(std::ffi::OsString::from(v));
+        let request = e2e::Request::new(value("http://127.0.0.1:1/"), value("out")).unwrap();
+        assert_eq!(request.url, "http://127.0.0.1:1/");
+        assert_eq!(request.out, std::path::PathBuf::from("out"));
+        assert_eq!(e2e::Request::new(value("http://x/"), None), None);
+        assert_eq!(e2e::Request::new(None, value("out")), None);
+        assert_eq!(e2e::Request::new(value(""), value("out")), None);
+        assert_eq!(e2e::Request::new(value("http://x/"), value("")), None);
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn the_command_line_render_writes_the_files_of_both_renders() {
+        let dir = TestDir::new("nixe-render-e2e-");
+        let out = dir.join("out");
+        e2e::write(&Fixed(Ok(b"%PDF-x".to_vec())), "http://x/", &out).unwrap();
+        for name in ["page", "page-2"] {
+            for format in e2e::FORMATS {
+                let file = out.join(format!("{name}.{}", format.extension()));
+                assert_eq!(std::fs::read(file).unwrap(), b"%PDF-x");
+            }
+        }
+        let failed = Fixed(Err(RenderError::Failed("no page".into())));
+        let error = e2e::write(&failed, "http://x/", &dir.join("none")).unwrap_err();
+        let first = e2e::FORMATS[0].name();
+        assert_eq!(error, format!("{first}: no page"));
+    }
+
     #[test]
     fn the_settings_name_their_formats() {
         assert_eq!(Format::from_setting("screenshot"), Some(Format::Screenshot));
@@ -445,6 +766,14 @@ mod tests {
         assert_eq!(Format::from_setting("html"), None);
         assert_eq!(Format::Screenshot.extension(), "png");
         assert_eq!(Format::Pdf.extension(), "pdf");
+    }
+
+    #[test]
+    fn the_snapshot_covers_the_page_up_to_its_limit() {
+        assert_eq!(snapshot_height(3000.0), 3000.0);
+        assert_eq!(snapshot_height(3000.2), 3001.0);
+        assert_eq!(snapshot_height(120.0), VIEWPORT_HEIGHT);
+        assert_eq!(snapshot_height(100_000.0), 16384.0);
     }
 
     /// The render window has no IPC: no capability file may name its label (#461).

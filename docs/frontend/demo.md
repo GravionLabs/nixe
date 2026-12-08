@@ -87,9 +87,11 @@ await expect
 `pnpm start:demo` or reuses a running one) in Chromium, in a light and a dark project, with reduced
 motion. `e2e/epub.e2e.ts` and `e2e/pdf.e2e.ts` also run in a `webkit` project (the engine of the app
 on Linux and macOS, see [epub.md](epub.md) "Keys" and [pdf.md](pdf.md) "Tests"). The first run needs
-`pnpm exec playwright install chromium webkit`. CI runs the `e2e` job on pull
-requests as advisory (it is not part of the `needs` of `ci`); a failed run uploads the report and the
-traces.
+`pnpm exec playwright install chromium webkit`. CI runs the tests in three
+parallel `e2e` jobs (Chromium 1/2, Chromium 2/2, WebKit; a matrix in `.github/workflows/ci.yml`), so that
+each stays well below the 8 minutes of `globalTimeout`. A new Playwright project needs an entry there.
+The jobs are advisory (not part of the `needs` of `ci`); a failed one uploads its report and traces.
+In CI only the retry of a failed test records a trace.
 
 ## Screenshots
 
@@ -98,7 +100,7 @@ traces.
 it is missing, starts the demo server (or reuses the running one) and opens a page per theme with a
 fixed clock, no animation and a 1280×800 window, so two runs give the same images.
 `scripts/screenshots/views.mjs` lists the views (`editor`, `backlinks`, `settings-appearance`, `settings-locations`, `epub-reader`, `epub-highlight-menu`, `link-highlight-menu`, `pdf-reader`, `pdf-highlight-menu`, `clone`,
-`links-dashboard`, `links-collection-menu`, `search`) and has its own
+`links-dashboard`, `links-collection-menu`, `links-selected-collection`, `search`) and has its own
 step helpers in plain JavaScript; they are not the TypeScript steps of `e2e/steps.ts`, so a renamed
 label is fixed in both places. To add a view, add an entry there with the steps a user would take.
 An unknown view name is an error (exit 2); a command the demo does not answer fails the run with its

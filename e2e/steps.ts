@@ -49,9 +49,9 @@ export async function openSearch(page: Page): Promise<void> {
   await page.getByRole("searchbox", { name: "Search the vault" }).waitFor();
 }
 
-/** Toggles the backlinks panel with its toolbar button. */
+/** Toggles the backlinks panel with its icon in the right rail. */
 export async function toggleBacklinks(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Toggle backlinks" }).click();
+  await page.locator(".panel-rail").getByRole("button", { name: "Links" }).click();
 }
 
 /** The calls the backend recorded since the last read; reading clears them. */

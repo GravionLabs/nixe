@@ -72,7 +72,8 @@ import {
   type LinkStatus,
 } from "./link-list";
 import { TagInput } from "./tag-input";
-import { LinkDrag } from "./link-drag";
+import { CollectionMoveDialogComponent } from "./collection-move-dialog.component";
+import { COLLECTION_RULES, LinkDrag } from "./link-drag";
 import { linkMenu, moveAllMenu } from "./link-menu";
 import base from "./links-base.json";
 import { LinksDashboardComponent } from "./links-dashboard.component";
@@ -116,6 +117,7 @@ interface Marked {
 @Component({
   selector: "app-links",
   imports: [
+    CollectionMoveDialogComponent,
     HxBadge,
     HxButton,
     HxDataTable,
@@ -134,7 +136,7 @@ interface Marked {
   templateUrl: "./links.component.html",
   styleUrl: "./links.component.css",
   host: {
-    "[class.dragging]": "drag.dragged() !== null",
+    "[class.dragging]": "drag.dragged() !== null || collectionDrag.dragged() !== null",
     "(document:paste)": "onPaste($event)",
     "(document:keydown)": "onKey($event)",
   },
@@ -149,6 +151,12 @@ export class LinksComponent {
   protected readonly drag = new LinkDrag(
     (path, collection) => void this.dropOn(path, collection),
     (path) => this.dragCount(path),
+  );
+  /** A collection on its way into another one. */
+  protected readonly collectionDrag = new LinkDrag(
+    (from, to) => void this.collectionActions.dropCollection(from, to),
+    () => 1,
+    COLLECTION_RULES,
   );
   private readonly index = inject(IndexService);
   private readonly notes = inject(NoteEditService);
@@ -376,6 +384,7 @@ export class LinksComponent {
       resizes?.disconnect();
       this.clearOpen();
       this.drag.cancel();
+      this.collectionDrag.cancel();
     });
     effect(() => {
       const path = this.selected()?.path;
