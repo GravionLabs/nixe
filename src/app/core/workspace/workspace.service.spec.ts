@@ -3,7 +3,7 @@ import "@angular/compiler";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
@@ -138,6 +138,45 @@ describe("recent vaults in WorkspaceService", () => {
 
     expect(settings.epubTocWidth()).toBe(320);
     expect(settings.epubTocVisible()).toBe(false);
+  });
+
+  describe("a vault whose app container moved (iOS)", () => {
+    const old = "/old/Documents/notes";
+
+    beforeEach(() => {
+      dirs.add("/new/Documents/notes");
+      settings.recentVaults.set([old]);
+      settings.lastFolder.set(old);
+      settings.vaultStates.set({
+        [old]: { note: `${old}/other.md`, sidebar: false, backlinks: false, outline: false },
+      });
+      vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone)");
+    });
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it("opens the folder in the current Documents, with its state", async () => {
+      vi.spyOn(backend, "relocateVault").mockResolvedValue("/new/Documents/notes");
+      files.add("/new/Documents/notes/other.md");
+      expect(await workspace.openRecent(old)).toBe(true);
+      expect(workspace.root()).toBe("/new/Documents/notes");
+      expect(settings.lastFolder()).toBe("/new/Documents/notes");
+      expect(settings.recentVaults()).toEqual(["/new/Documents/notes"]);
+      expect(doc.open).toHaveBeenCalledWith("/new/Documents/notes/other.md");
+    });
+
+    it("keeps the moved vault when the recent list is pruned", async () => {
+      vi.spyOn(backend, "relocateVault").mockResolvedValue("/new/Documents/notes");
+      expect(await workspace.pruneMissingRecent()).toEqual([]);
+      expect(settings.recentVaults()).toEqual(["/new/Documents/notes"]);
+    });
+
+    it("forgets a vault that is not in Documents either", async () => {
+      vi.spyOn(backend, "relocateVault").mockResolvedValue(null);
+      expect(await workspace.openRecent(old)).toBe(false);
+      expect(settings.recentVaults()).toEqual([]);
+      expect(settings.lastFolder()).toBeNull();
+    });
   });
 
   describe("tabs of a vault", () => {

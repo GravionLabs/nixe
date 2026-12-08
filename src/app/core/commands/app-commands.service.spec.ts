@@ -121,6 +121,21 @@ describe("the commands of the app by topic", () => {
     expect(found.filter((id) => id.startsWith("sort-file-tree-")).length).toBeGreaterThan(0);
   });
 
+  it("offers no command with a folder picker on iOS", () => {
+    TestBed.overrideProvider(WorkspaceService, {
+      useValue: { vaultRoot: () => "/v", root: () => "/v" },
+    });
+    const commands = TestBed.runInInjectionContext(fileCommands);
+    const offered = () =>
+      ["open-folder", "new-vault", "add-folder-to-workspace", "export-site"].filter(
+        (id) => commands.find((c) => c.id === id)?.when?.() ?? true,
+      );
+    expect(offered()).toHaveLength(4);
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone)");
+    expect(offered()).toEqual([]);
+    vi.restoreAllMocks();
+  });
+
   it("saves the search, only in a vault, and says when it is empty", () => {
     let vault: string | null = null;
     const askName = vi.fn().mockReturnValueOnce(true).mockReturnValueOnce(false);

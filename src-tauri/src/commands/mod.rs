@@ -64,6 +64,8 @@ macro_rules! command_handler {
             commands::settings::write_app_settings,
             commands::settings::read_appearance,
             commands::settings::appearance_dir,
+            commands::workspace::relocate_vault,
+            commands::workspace::device_vaults,
             commands::workspace::workspace_list,
             commands::workspace::workspace_load,
             commands::workspace::workspace_save,

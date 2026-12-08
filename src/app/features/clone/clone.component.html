@@ -13,38 +13,40 @@
     <hx-field label="Repository URL" i18n-label="@@clone.url.label" [hint]="urlHint()" required>
       <input hx-input type="url" autocomplete="off" spellcheck="false" [formField]="urlField" />
     </hx-field>
-    <div class="path-picker">
-      <hx-field label="Target folder" i18n-label="@@clone.folder.label" required>
-        <hx-input-group>
-          <input
-            hx-input
-            type="text"
-            readonly
-            placeholder="No target folder chosen"
-            i18n-placeholder="@@clone.folder.placeholder"
-            [value]="clone.parent()"
-            [title]="clone.parent()"
-            [attr.aria-invalid]="folderError() ? 'true' : null"
-            [attr.aria-describedby]="folderError() ? 'clone-folder-error' : null"
-          />
-          <button
-            hx-button
-            type="button"
-            variant="outlined"
-            severity="secondary"
-            [disabled]="clone.cloning()"
-            (click)="chooseFolder()"
-          >
-            <ng-container i18n="@@clone.folder.choose">Choose folder…</ng-container>
-          </button>
-        </hx-input-group>
-      </hx-field>
-      @if (folderError(); as error) {
-        <hx-message id="clone-folder-error" severity="error" variant="simple" size="small">
-          {{ error }}
-        </hx-message>
-      }
-    </div>
+    @if (clone.picksFolder) {
+      <div class="path-picker">
+        <hx-field label="Target folder" i18n-label="@@clone.folder.label" required>
+          <hx-input-group>
+            <input
+              hx-input
+              type="text"
+              readonly
+              placeholder="No target folder chosen"
+              i18n-placeholder="@@clone.folder.placeholder"
+              [value]="clone.parent()"
+              [title]="clone.parent()"
+              [attr.aria-invalid]="folderError() ? 'true' : null"
+              [attr.aria-describedby]="folderError() ? 'clone-folder-error' : null"
+            />
+            <button
+              hx-button
+              type="button"
+              variant="outlined"
+              severity="secondary"
+              [disabled]="clone.cloning()"
+              (click)="chooseFolder()"
+            >
+              <ng-container i18n="@@clone.folder.choose">Choose folder…</ng-container>
+            </button>
+          </hx-input-group>
+        </hx-field>
+        @if (folderError(); as error) {
+          <hx-message id="clone-folder-error" severity="error" variant="simple" size="small">
+            {{ error }}
+          </hx-message>
+        }
+      </div>
+    }
 
     @if (git.tokenPrompt(); as prompt) {
       <hx-message severity="error">

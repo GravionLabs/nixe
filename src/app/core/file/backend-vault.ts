@@ -593,6 +593,10 @@ export const vaultBackend = {
   /** Whether anything is at `path`, also what the file tree hides. */
   pathExists: (path: string) => invoke<boolean>("path_exists", { path }),
   isDir: (path: string) => invoke<boolean>("is_dir", { path }),
+  /** Where a remembered vault is now, after iOS moved the app container; null when it is gone. */
+  relocateVault: (path: string) => invoke<string | null>("relocate_vault", { path }),
+  /** The vaults in the Documents folder of the app (iOS). */
+  deviceVaults: () => invoke<string[]>("device_vaults"),
   /** One folder level; without `filter` no file is left out by its name. */
   listDir: (path: string, filter?: { hidden: string[]; showAll: boolean }) =>
     invoke<DirEntry[]>("list_dir", { path, ...filter }),

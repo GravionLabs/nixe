@@ -202,3 +202,5 @@ plugins::plugin_data_load
 plugins::plugin_data_save
 plugins::plugin_set_enabled
 plugins::plugins_list
+relocate_vault
+device_vaults
