@@ -8,7 +8,7 @@ A vault on the iPhone is a folder in the Documents folder of the app, visible in
 
 - iOS has no folder picker (`open({ directory: true })` answers `FolderPickerNotImplemented`), so `Open folder`, `New vault`, `Add folder to workspace` and `Export folder as site` are not offered (`isIos` in `core/appearance/appearance-core.ts`).
 - `Clone vault` asks for the URL only; the core clones into `<Documents>/<repository name>`.
-- The start page offers `Clone vault`, `Open file` and the vaults in Documents (`device_vaults`).
+- The start page offers `Clone vault`, `Open file` and the vaults in Documents (`device_vaults`). While they are listed it shows a skeleton; without one it names `Clone vault` as the next step, and a failed listing shows the error with `Retry`.
 - The app starts with the last vault, else with the start page.
 - iOS may move the app container with an update. A remembered vault below an old `Documents` folder is looked for below the current one (`relocate_vault`); the recent vaults and the tabs of the vault follow.
 - A vault outside the app folder (iCloud Drive) needs native code ([ADR 0004](adr/0004-tauri-on-ios-go-git2-for-git-sync-native-swift-only-for-file-access-outside-the-sandbox.md)).

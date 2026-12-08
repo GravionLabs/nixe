@@ -1,5 +1,5 @@
 import { Component, computed, inject, output, signal } from "@angular/core";
-import { HxButton, HxKbd, HxList, HxListRow } from "@gravionlabs/helix-ui";
+import { HxButton, HxKbd, HxList, HxListRow, HxMessage, HxSkeleton } from "@gravionlabs/helix-ui";
 
 import { isIos } from "../../core/appearance/appearance-core";
 import { CommandRegistry } from "../../core/commands/command-registry";
@@ -93,7 +93,7 @@ function dayInWords(date: Date): string {
  */
 @Component({
   selector: "app-start",
-  imports: [HxButton, HxKbd, HxList, HxListRow],
+  imports: [HxButton, HxKbd, HxList, HxListRow, HxMessage, HxSkeleton],
   templateUrl: "./start.component.html",
   styleUrl: "./start.component.css",
 })
@@ -109,7 +109,10 @@ export class StartComponent {
   readonly failed = output<string>();
 
   protected readonly onIos = isIos();
-  private readonly deviceVaults = signal<string[]>([]);
+  /** The vaults in Documents; `null` until they were listed once. */
+  protected readonly deviceVaults = signal<string[] | null>(null);
+  protected readonly loading = signal(false);
+  protected readonly loadError = signal<string | null>(null);
 
   protected readonly inVault = computed(() => this.workspace.vaultRoot() !== null);
 
@@ -142,20 +145,25 @@ export class StartComponent {
   );
 
   protected readonly vaults = computed(() =>
-    (this.onIos ? this.deviceVaults() : this.settings.recentVaults().slice(0, MAX_VAULTS)).map(
-      (path) => ({ path, name: basename(path) }),
-    ),
+    (this.onIos
+      ? (this.deviceVaults() ?? [])
+      : this.settings.recentVaults().slice(0, MAX_VAULTS)
+    ).map((path) => ({ path, name: basename(path) })),
   );
 
   constructor() {
     if (this.onIos) void this.loadDeviceVaults();
   }
 
-  private async loadDeviceVaults(): Promise<void> {
+  protected async loadDeviceVaults(): Promise<void> {
+    this.loading.set(true);
     try {
       this.deviceVaults.set(await backend.deviceVaults());
+      this.loadError.set(null);
     } catch (err) {
-      this.failed.emit(commandErrorMessage(err));
+      this.loadError.set(commandErrorMessage(err));
+    } finally {
+      this.loading.set(false);
     }
   }
 

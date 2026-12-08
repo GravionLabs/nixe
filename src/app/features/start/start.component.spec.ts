@@ -98,6 +98,46 @@ describe("StartComponent", () => {
     vi.restoreAllMocks();
   });
 
+  it("on iOS shows a skeleton, then an empty state that names the next action", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone)");
+    vi.spyOn(backend, "deviceVaults").mockResolvedValue([]);
+    const { el, fixture } = render();
+    expect(el.querySelector('[role="status"] hx-skeleton')).not.toBeNull();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.textContent).toContain("Clone a vault to start");
+    });
+    expect(el.querySelector("hx-skeleton")).toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it("on iOS shows a failed listing with a retry that loads the vaults", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone)");
+    const list = vi
+      .spyOn(backend, "deviceVaults")
+      .mockRejectedValueOnce("no Documents folder")
+      .mockResolvedValue(["/app/Documents/notes"]);
+    const { el, buttons, errors, fixture } = render();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelector('hx-message[severity="error"]')?.textContent).toContain(
+        "no Documents folder",
+      );
+    });
+    expect(el.querySelector("hx-skeleton")).toBeNull();
+    expect(errors).toEqual([]);
+    buttons()
+      .find((b) => b.textContent!.trim() === "Retry")!
+      .click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(buttons().map((b) => b.textContent!.trim())).toContain("notes");
+    });
+    expect(el.querySelector("hx-message")).toBeNull();
+    expect(list).toHaveBeenCalledTimes(2);
+    vi.restoreAllMocks();
+  });
+
   it("shows today in the language of the UI", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 11, 5, 12));
