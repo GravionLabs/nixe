@@ -864,15 +864,9 @@ html .cm-editor.cm-focused {
 }
 
 // The colors of the Graph tab (docs/frontend/graph.md). WebGL paints them, so `graph-colors.ts` reads
-// the computed values. `.app-dark` comes after `:root`, as for the terminal.
+// the computed values. The roles follow the color scheme.
 :root {
-  --nixe-graph-background: var(--h-surface-0);
-  --nixe-graph-node: var(--h-surface-500);
-  --nixe-graph-edge: var(--h-surface-300);
-}
-
-.app-dark {
-  --nixe-graph-background: var(--h-surface-900);
-  --nixe-graph-node: var(--h-surface-300);
-  --nixe-graph-edge: var(--h-surface-600);
+  --nixe-graph-background: var(--h-content-background);
+  --nixe-graph-node: var(--h-text-muted-color);
+  --nixe-graph-edge: color-mix(in srgb, var(--h-text-muted-color) 40%, var(--h-content-background));
 }

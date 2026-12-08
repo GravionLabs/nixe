@@ -236,7 +236,7 @@ describe("GraphComponent", () => {
   });
 
   it("shows a placeholder while the index is built", async () => {
-    status.set({ state: "indexing", done: 0, total: 1, notes: 0, error: null });
+    status.set({ state: "scanning", done: 0, total: 1, notes: 0, error: null });
     const { text } = await render();
     expect(text()).toContain("Indexing the vault…");
     expect(invoke).not.toHaveBeenCalledWith("vault_graph", expect.anything());

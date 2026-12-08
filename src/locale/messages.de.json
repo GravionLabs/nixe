@@ -1077,7 +1077,7 @@
     "graph.empty": "Noch keine Notizen. Lege eine Notiz an, um sie hier zu sehen.",
     "graph.error": "Der Graph konnte nicht gelesen werden.",
     "graph.retry": "Erneut versuchen",
-    "graph.noWebGl": "Der Graph braucht WebGL, das dieses System nicht bietet.",
+    "graph.noWebGl": "Der Graph braucht WebGL, das dieses System nicht bietet. Aktualisiere das System und den Grafiktreiber und starte Nixe dann neu.",
     "related.section.aria": "Ähnliche Notizen",
     "related.heading": "Ähnliche Notizen",
     "related.none": "Keine ähnlichen Notizen",

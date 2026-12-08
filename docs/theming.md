@@ -58,9 +58,9 @@ Set them on `:root`:
 | `--nixe-added-color` | `#2da44e` | Added lines and files in history. |
 | `--nixe-removed-color` | `#cf222e` | Removed lines and files in history. |
 | `--nixe-danger-color` | `#c0392b` | Destructive and error text in settings. |
-| `--nixe-graph-background` | `--h-surface-0`, dark: `--h-surface-900` | Background of the Graph tab ([graph.md](frontend/graph.md)). |
-| `--nixe-graph-node` | `--h-surface-500`, dark: `--h-surface-300` | The notes of the graph. |
-| `--nixe-graph-edge` | `--h-surface-300`, dark: `--h-surface-600` | The links of the graph. Set the graph colors on `:root` and `.app-dark`, as the [colors](#colors) below. |
+| `--nixe-graph-background` | `--h-content-background` | Background of the Graph tab ([graph.md](frontend/graph.md)). |
+| `--nixe-graph-node` | `--h-text-muted-color` | The notes of the graph. |
+| `--nixe-graph-edge` | 40 % `--h-text-muted-color` on `--h-content-background` | The links of the graph. The defaults follow the color scheme; to set other colors per scheme, use `:root` and `.app-dark`, as the [colors](#colors) below. |
 | `--nixe-term-bg`, `--nixe-term-fg` | off-white / dark gray, swapped in the dark scheme | Background and text of the terminal. |
 | `--nixe-term-cursor` | the text color | Cursor of the terminal. |
 | `--nixe-term-selection-bg`, `--nixe-term-selection-fg` | blue / the text color | Selected text of the terminal. |

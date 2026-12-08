@@ -12,6 +12,8 @@ in whichever pane it is. The tab is not restored after a restart.
   turn the picture follows the layout.
 - A click on a node opens its note in a new tab; the Graph tab stays. A pointer that moved more than
   4 px is a drag and opens nothing.
+- Pan, zoom and opening a node need a pointer; from the keyboard a note opens with the *Quick switcher*
+  ([deviation](../STYLEGUIDE.md#deviations)).
 - Instead of the graph: a placeholder while the index is built, a message for a vault without notes,
   *Retry* after a failed read and a message in a WebView without WebGL 2.
 

@@ -15,15 +15,7 @@
 
   @switch (state()) {
     @case ("ready") {
-      <button
-        hx-button
-        class="fit"
-        type="button"
-        variant="outlined"
-        severity="secondary"
-        size="small"
-        (click)="fit()"
-      >
+      <button hx-button class="fit" type="button" severity="secondary" size="small" (click)="fit()">
         <ng-container i18n="Button that shows the whole graph@@graph.fit">Fit</ng-container>
       </button>
     }
@@ -43,20 +35,25 @@
     @case ("error") {
       <div class="overlay">
         <hx-message severity="error">
-          <span i18n="Shown when the graph could not be read@@graph.error"
-            >The graph could not be read.</span
-          >
+          <span class="message-body">
+            <span i18n="Shown when the graph could not be read@@graph.error"
+              >The graph could not be read.</span
+            >
+            <button hx-button type="button" severity="secondary" size="small" (click)="retry()">
+              <ng-container i18n="Button that reads the graph again@@graph.retry"
+                >Retry</ng-container
+              >
+            </button>
+          </span>
         </hx-message>
-        <button hx-button type="button" variant="outlined" size="small" (click)="retry()">
-          <ng-container i18n="Button that reads the graph again@@graph.retry">Retry</ng-container>
-        </button>
       </div>
     }
     @case ("unsupported") {
       <div class="overlay">
         <hx-message severity="warn">
           <span i18n="Shown when the WebView cannot draw with WebGL@@graph.noWebGl"
-            >The graph needs WebGL, which this system does not offer.</span
+            >The graph needs WebGL, which this system does not offer. Update the system and its
+            graphics driver, then restart Nixe.</span
           >
         </hx-message>
       </div>
