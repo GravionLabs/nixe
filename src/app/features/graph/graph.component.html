@@ -24,11 +24,28 @@
     (pointermove)="move($event)"
     (pointerup)="up($event)"
     (pointercancel)="cancel()"
+    (pointerleave)="unhover()"
+    (contextmenu)="contextMenu($event)"
     (wheel)="wheel($event)"
   ></canvas>
+  <hx-menu
+    #menu
+    popup
+    ariaLabel="Actions of the note"
+    i18n-ariaLabel="Label of the menu of a node of the graph@@graph.menu.aria"
+    [model]="menuItems"
+  />
 
   @switch (state()) {
     @case ("ready") {
+      <!-- Only for the eyes: the nodes they name are pixels of the canvas. -->
+      <div class="names" aria-hidden="true">
+        @for (name of names(); track name.key) {
+          <span class="name" [style.left.px]="name.x" [style.top.px]="name.y">{{
+            name.title
+          }}</span>
+        }
+      </div>
       <button hx-button class="fit" type="button" severity="secondary" size="small" (click)="fit()">
         <ng-container i18n="Button that shows the whole graph@@graph.fit">Fit</ng-container>
       </button>

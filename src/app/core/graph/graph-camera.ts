@@ -62,6 +62,19 @@ export function zoomCamera(
   };
 }
 
+/** The pixel from the top left at which node `index` is drawn. */
+export function screenOf(
+  positions: Float32Array,
+  index: number,
+  camera: GraphCamera,
+  size: Size,
+): { x: number; y: number } {
+  return {
+    x: size.width / 2 + (positions[index * 3]! - camera.x) * camera.zoom,
+    y: size.height / 2 - (positions[index * 3 + 1]! - camera.y) * camera.zoom,
+  };
+}
+
 /** The node under the pixel `px`, `py`: the one with the nearest center, or null. */
 export function nodeAt(
   positions: Float32Array,

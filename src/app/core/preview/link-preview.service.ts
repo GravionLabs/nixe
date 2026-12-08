@@ -45,9 +45,12 @@ export class LinkPreviewService {
   private key: string | null = null;
   private seq = 0;
 
-  /** The pointer is on a link to `target`. `modifier`: ⌘/Ctrl is held. */
-  hover(target: string, anchor: Anchor, modifier: boolean): void {
-    const key = `${target}@${Math.round(anchor.left)},${Math.round(anchor.top)}`;
+  /**
+   * The pointer is on a link to `target`. `modifier`: ⌘/Ctrl is held. With `root`, `target` is not a
+   * link but the path of a note below that folder (`render`).
+   */
+  hover(target: string, anchor: Anchor, modifier: boolean, root?: string): void {
+    const key = `${root ?? ""}\0${target}@${Math.round(anchor.left)},${Math.round(anchor.top)}`;
     if (key === this.key) {
       this.cancelHide();
       return;
@@ -62,7 +65,7 @@ export class LinkPreviewService {
     this.cancelHide();
     this.key = key;
     clearTimeout(this.showTimer);
-    this.showTimer = setTimeout(() => void this.load(target, anchor, key), PREVIEW_DELAY_MS);
+    this.showTimer = setTimeout(() => void this.load(target, anchor, key, root), PREVIEW_DELAY_MS);
   }
 
   /** The pointer left the link or the popover. The popover closes shortly, unless the pointer is back. */
@@ -87,15 +90,21 @@ export class LinkPreviewService {
     this.shown.set(null);
   }
 
-  /** Renders the part of the note `target` names, from the cache when the note is unchanged. */
-  async render(target: string): Promise<{ html: string; path: string } | null> {
+  /**
+   * Renders the part of the note `target` names, from the cache when the note is unchanged. With
+   * `root` (a folder of the workspace), `target` is the path of the note below it and nothing is
+   * resolved, so a `#` in the file name is part of the name.
+   */
+  async render(target: string, noteRoot?: string): Promise<{ html: string; path: string } | null> {
     const root = this.workspace.vaultRoot();
     const files = this.workspace.vaultFiles();
     if (!root || !files) return null;
-    const { note } = parseWikilinkTarget(target);
-    const rel = note ? resolveWikilink(target, files) : null;
+    const note = noteRoot === undefined ? parseWikilinkTarget(target).note : target;
+    const rel = noteRoot !== undefined ? target : note ? resolveWikilink(target, files) : null;
     if (!rel || !isMarkdownPath(rel)) return null;
-    const path = joinPath(root, rel);
+    const path = joinPath(noteRoot ?? root, rel);
+    /** The heading or block of a link; empty for the whole note. */
+    const fragment = target.slice(note.length);
     let text: string;
     try {
       text = await backend.readTextFile(path);
@@ -103,10 +112,10 @@ export class LinkPreviewService {
       return null;
     }
     const math = this.settings.math();
-    const key = `${path}\0${target.slice(note.length)}\0${math}`;
+    const key = `${path}\0${fragment}\0${math}`;
     const cached = this.cache.get(key, text, files);
     if (cached !== undefined) return { html: cached, path };
-    const part = notePart(text, target);
+    const part = notePart(text, fragment);
     if (part === null) return null;
     const ctx: RenderContext = {
       filePath: path,
@@ -121,9 +130,9 @@ export class LinkPreviewService {
     return { html, path };
   }
 
-  private async load(target: string, anchor: Anchor, key: string): Promise<void> {
+  private async load(target: string, anchor: Anchor, key: string, root?: string): Promise<void> {
     const seq = ++this.seq;
-    const rendered = await this.render(target).catch(() => null);
+    const rendered = await this.render(target, root).catch(() => null);
     if (seq !== this.seq || key !== this.key || !rendered) return;
     this.shown.set({ html: rendered.html, target, path: rendered.path, anchor });
   }

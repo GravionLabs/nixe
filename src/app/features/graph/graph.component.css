@@ -38,6 +38,25 @@ canvas:active {
   cursor: grabbing;
 }
 
+.names {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.name {
+  position: absolute;
+  max-width: 16rem;
+  overflow: hidden;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--h-font-size-xs);
+  /* Readable over edges. */
+  text-shadow: 0 0 var(--h-space-1) var(--nixe-graph-background);
+}
+
 .invisible {
   visibility: hidden;
 }

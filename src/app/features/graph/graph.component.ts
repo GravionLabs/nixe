@@ -11,27 +11,39 @@ import {
   ViewChild,
   type ElementRef,
 } from "@angular/core";
-import { HxButton, HxMessage, HxSelectButton, HxSkeleton } from "@gravionlabs/helix-ui";
+import {
+  HxButton,
+  HxMenu,
+  HxMessage,
+  HxSelectButton,
+  HxSkeleton,
+  type HxMenuItem,
+} from "@gravionlabs/helix-ui";
 
 import {
+  MIN_HIT_RADIUS,
   fitCamera,
   nodeAt,
   panCamera,
+  screenOf,
   zoomCamera,
   type GraphCamera,
   type Size,
 } from "../../core/graph/graph-camera";
 import { graphColors } from "../../core/graph/graph-colors";
+import { byLinks, neighborsOf } from "../../core/graph/graph-core";
 import { GraphLayout, type GraphDimensions } from "../../core/graph/graph-layout";
-import { nodeRadius, sameShape, type NoteGraph } from "../../core/graph/graph-model";
+import { nodeRadius, sameShape, type NoteGraph, type NoteNode } from "../../core/graph/graph-model";
 import {
   GRAPH_RENDERER,
   WebGlUnavailableError,
   type GraphRenderer,
+  type ScreenNode,
 } from "../../core/graph/graph-renderer";
 import { GraphService } from "../../core/graph/graph.service";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 import { joinPath } from "../../core/markdown/paths";
+import { LinkPreviewService } from "../../core/preview/link-preview.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 
@@ -43,10 +55,26 @@ export const GRAPH_LAYOUT = new InjectionToken<() => GraphLayout>("graph layout"
 /** A pointer that moved further than this many pixels drags instead of clicking. */
 const DRAG_THRESHOLD = 4;
 const WHEEL_SPEED = 0.0015;
+/** From this many pixels per layout unit the graph is zoomed in and names the best linked notes. */
+export const NAME_ZOOM = 1.5;
+/** At most this many names at the best linked notes in view. */
+export const MAX_NAMES = 40;
+/** At most this many names at the hovered note and its neighbors. */
+export const MAX_HOVER_NAMES = 30;
+/** Room for a name below its node, in pixels; the preview opens under it. */
+const NAME_HEIGHT = 20;
+
+/** The name of a note, placed below its node. */
+interface NodeName {
+  readonly key: string;
+  readonly title: string;
+  readonly x: number;
+  readonly y: number;
+}
 
 interface Press {
   readonly id: number;
-  readonly button: number;
+  button: number;
   x: number;
   y: number;
   dragged: boolean;
@@ -59,13 +87,14 @@ const motionAllowed = () =>
 /** The Graph tab: all notes of the vault and their links in 2D or 3D. */
 @Component({
   selector: "app-graph",
-  imports: [HxButton, HxMessage, HxSelectButton, HxSkeleton],
+  imports: [HxButton, HxMenu, HxMessage, HxSelectButton, HxSkeleton],
   templateUrl: "./graph.component.html",
   styleUrl: "./graph.component.css",
 })
 export class GraphComponent {
   protected readonly service = inject(GraphService);
   private readonly tabs = inject(TabsService);
+  private readonly preview = inject(LinkPreviewService);
   private readonly createRenderer = inject(GRAPH_RENDERER);
   private readonly layout = inject(GRAPH_LAYOUT)();
   protected readonly dimensions = inject(SettingsService).graphDimensions;
@@ -77,9 +106,31 @@ export class GraphComponent {
     },
   ];
 
+  /** The note the menu was opened on. */
+  private menuNote: NoteNode | null = null;
+  protected readonly menuItems: HxMenuItem[] = [
+    {
+      label: $localize`:Menu entry of a node of the graph@@graph.menu.open:Open`,
+      command: () => void this.open(this.menuNote, false),
+    },
+    {
+      label: $localize`:Menu entry of a node of the graph@@graph.menu.openInNewTab:Open in new tab`,
+      command: () => void this.open(this.menuNote, true),
+    },
+  ];
+
   // Decorator queries: the specs compile with JIT, which does not see signal queries.
   @ViewChild("stage", { static: true }) private stage!: ElementRef<HTMLElement>;
   @ViewChild("canvas", { static: true }) private canvas!: ElementRef<HTMLCanvasElement>;
+  @ViewChild("menu", { static: true }) private menu!: HxMenu;
+
+  protected readonly names = signal<readonly NodeName[]>([]);
+  /** The node under the pointer. */
+  private hovered: number | null = null;
+  /** True when ⌘/Ctrl was held at the last move over a node. */
+  private modifier = false;
+  /** The nodes of `shown`, the best linked first. */
+  private ranked: readonly number[] = [];
 
   private readonly renderer = signal<GraphRenderer | null>(null);
   /** Why there is no renderer; null while it loads and once it is there. */
@@ -115,6 +166,7 @@ export class GraphComponent {
       this.positions = this.layout.positions;
       this.renderer()?.setPositions(this.positions);
       if (!this.moved) this.frame();
+      this.placeNames();
     });
 
     effect(() => {
@@ -147,6 +199,7 @@ export class GraphComponent {
 
     destroy.onDestroy(() => {
       this.destroyed = true;
+      this.preview.close();
       this.keepPlaces();
       stopListening();
       this.layout.stop();
@@ -159,6 +212,7 @@ export class GraphComponent {
   protected fit(): void {
     this.moved = false;
     this.frame();
+    this.placeNames();
   }
 
   /** Changes the dimension of the open graph; the layout goes on from where the notes are. */
@@ -166,6 +220,7 @@ export class GraphComponent {
     if (dimensions === this.dimensions()) return;
     this.dimensions.set(dimensions);
     this.press = null;
+    this.unhover();
     this.moved = false;
     const renderer = this.renderer();
     if (!renderer) return;
@@ -175,6 +230,7 @@ export class GraphComponent {
       this.layout.setDimensions(dimensions);
     }
     this.frame();
+    this.placeNames();
   }
 
   protected retry(): void {
@@ -186,9 +242,8 @@ export class GraphComponent {
   }
 
   protected down(event: PointerEvent): void {
-    // In 3D the right button pans.
-    const pans = this.dimensions() === 3 && event.button === 2;
-    if (event.button !== 0 && !pans) return;
+    // The right button opens the menu; in 3D a drag with it pans.
+    if (event.button !== 0 && event.button !== 2) return;
     this.press = {
       id: event.pointerId,
       button: event.button,
@@ -202,29 +257,52 @@ export class GraphComponent {
 
   protected move(event: PointerEvent): void {
     const press = this.press;
-    if (!press || press.id !== event.pointerId) return;
+    if (!press) {
+      this.hover(event);
+      return;
+    }
+    if (press.id !== event.pointerId) return;
     const dx = event.clientX - press.x;
     const dy = event.clientY - press.y;
     if (!press.dragged && Math.hypot(dx, dy) <= DRAG_THRESHOLD) return;
     press.dragged = true;
     press.x = event.clientX;
     press.y = event.clientY;
-    this.moved = true;
+    this.unhover();
     // In 3D the controls of the renderer move the camera.
-    if (this.dimensions() === 2) this.show(panCamera(this.camera, dx, dy));
+    if (this.dimensions() === 3) {
+      this.moved = true;
+    } else if (press.button === 0) {
+      this.moved = true;
+      this.show(panCamera(this.camera, dx, dy));
+    }
   }
 
   protected up(event: PointerEvent): void {
     const press = this.press;
     if (!press || press.id !== event.pointerId) return;
     this.press = null;
-    if (press.dragged || press.button !== 0 || !this.shown) return;
+    if (press.dragged || !this.shown) return;
     const { x, y } = this.pointOf(event);
-    const hit =
-      this.dimensions() === 3
-        ? (this.renderer()?.pick(x, y) ?? null)
-        : nodeAt(this.positions, this.radii, this.camera, x, y, this.size);
-    if (hit !== null) void this.open(hit);
+    const hit = this.hit(x, y);
+    const note = hit === null ? null : this.shown.nodes[hit]!;
+    // A menu that is open closes, or moves to the other node.
+    this.menu.hide(false);
+    if (!note) return;
+    this.preview.close();
+    if (press.button === 0) {
+      void this.open(note, true);
+    } else {
+      this.menuNote = note;
+      this.menu.showAt({ x: event.clientX, y: event.clientY }, this.canvas.nativeElement);
+    }
+  }
+
+  /** The menu of the system never shows; ours opens when the button is released. */
+  protected contextMenu(event: Event): void {
+    event.preventDefault();
+    // On macOS a click with Ctrl is a right click.
+    if (this.press) this.press.button = 2;
   }
 
   protected cancel(): void {
@@ -234,11 +312,102 @@ export class GraphComponent {
   protected wheel(event: WheelEvent): void {
     event.preventDefault();
     this.moved = true;
-    if (this.dimensions() === 3) return;
+    if (this.dimensions() === 3) {
+      this.unhover();
+      return;
+    }
     // Firefox and some mice report lines instead of pixels.
     const delta = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
     const { x, y } = this.pointOf(event);
     this.show(zoomCamera(this.camera, Math.exp(-delta * WHEEL_SPEED), x, y, this.size));
+    // Another node may be under the pointer now.
+    this.hover(event);
+  }
+
+  /** Emphasizes the node under the pointer and asks for its preview; off a node, ends both. */
+  private hover(event: MouseEvent): void {
+    const { x, y } = this.pointOf(event);
+    const hit = this.shown ? this.hit(x, y) : null;
+    if (hit === null) {
+      this.unhover();
+      return;
+    }
+    const modifier = event.metaKey || event.ctrlKey;
+    const entered = hit !== this.hovered;
+    if (entered) {
+      this.hovered = hit;
+      this.renderer()?.setEmphasis(neighborsOf(this.shown!.edges, hit));
+      this.placeNames();
+    }
+    // Once per node, and again when ⌘/Ctrl is pressed on it: each call restarts the preview.
+    if (entered || (modifier && !this.modifier)) this.askPreview(hit, modifier);
+    this.modifier = modifier;
+  }
+
+  private askPreview(index: number, modifier: boolean): void {
+    const note = this.shown!.nodes[index]!;
+    const at = this.screen(index);
+    if (!at) return;
+    const box = this.canvas.nativeElement.getBoundingClientRect();
+    const anchor = {
+      left: box.left + at.x,
+      top: box.top + at.y - at.radius,
+      bottom: box.top + at.y + at.radius + NAME_HEIGHT,
+    };
+    this.preview.hover(note.path, anchor, modifier, note.root);
+  }
+
+  protected unhover(): void {
+    if (this.hovered === null) return;
+    this.hovered = null;
+    this.modifier = false;
+    this.renderer()?.setEmphasis(null);
+    this.preview.leave();
+    this.placeNames();
+  }
+
+  private hit(x: number, y: number): number | null {
+    return this.dimensions() === 3
+      ? (this.renderer()?.pick(x, y) ?? null)
+      : nodeAt(this.positions, this.radii, this.camera, x, y, this.size);
+  }
+
+  private screen(index: number): ScreenNode | null {
+    if (this.dimensions() === 3) return this.renderer()?.project(index) ?? null;
+    return {
+      ...screenOf(this.positions, index, this.camera, this.size),
+      radius: Math.max(this.radii[index]! * this.camera.zoom, MIN_HIT_RADIUS),
+    };
+  }
+
+  /**
+   * Names the hovered node and its neighbors; without a hovered node, the best linked notes in view
+   * once the graph is zoomed in.
+   */
+  private placeNames(): void {
+    const graph = this.shown;
+    const names: NodeName[] = [];
+    if (graph && this.laidOut) {
+      let wanted: readonly number[] = [];
+      let most = MAX_NAMES;
+      if (this.hovered !== null) {
+        const [node, ...neighbors] = neighborsOf(graph.edges, this.hovered).nodes;
+        wanted = [node!, ...byLinks(graph.nodes, neighbors)];
+        most = MAX_HOVER_NAMES;
+      } else {
+        const zoom = this.dimensions() === 3 ? (this.renderer()?.scale() ?? 0) : this.camera.zoom;
+        if (zoom >= NAME_ZOOM) wanted = this.ranked;
+      }
+      const { width, height } = this.size;
+      for (const index of wanted) {
+        if (names.length === most) break;
+        const at = this.screen(index);
+        if (!at || at.x < 0 || at.y < 0 || at.x > width || at.y > height) continue;
+        const { key, title } = graph.nodes[index]!;
+        names.push({ key, title, x: at.x, y: at.y + at.radius });
+      }
+    }
+    if (names.length > 0 || this.names().length > 0) this.names.set(names);
   }
 
   private pointOf(event: MouseEvent): { x: number; y: number } {
@@ -246,11 +415,12 @@ export class GraphComponent {
     return { x: event.clientX - box.left, y: event.clientY - box.top };
   }
 
-  private async open(index: number): Promise<void> {
-    const note = this.shown?.nodes[index];
+  private async open(note: NoteNode | null, newTab: boolean): Promise<void> {
     if (!note) return;
+    const path = joinPath(note.root, note.path);
     try {
-      await this.tabs.openInNewTab(joinPath(note.root, note.path));
+      if (newTab) await this.tabs.openInNewTab(path);
+      else await this.tabs.openPreview(path);
     } catch (err) {
       this.tabs.notice.set(commandErrorMessage(err));
     }
@@ -265,6 +435,7 @@ export class GraphComponent {
         return;
       }
       renderer.setColors(graphColors(this.stage.nativeElement));
+      renderer.onViewChange(() => this.placeNames());
       renderer.setDimensions(this.dimensions(), motionAllowed());
       this.renderer.set(renderer);
       this.resize();
@@ -277,8 +448,11 @@ export class GraphComponent {
   private draw(renderer: GraphRenderer, graph: NoteGraph): void {
     if (this.shown && sameShape(this.shown, graph)) {
       this.shown = graph;
+      this.placeNames();
       return;
     }
+    // The indices of the nodes change.
+    this.unhover();
     this.keepPlaces();
     const places = this.service.places;
     const dimensions = this.dimensions();
@@ -295,6 +469,7 @@ export class GraphComponent {
       if (at) placed.set(at, i * 3);
     });
     this.shown = graph;
+    this.ranked = byLinks(graph.nodes);
     this.laidOut = false;
     this.settled = false;
     this.radii = Float32Array.from(graph.nodes, (node) => nodeRadius(node.links));
@@ -306,13 +481,16 @@ export class GraphComponent {
       positions: placed,
       fixed: places?.settled ?? false,
     });
+    this.placeNames();
   }
 
   /** Nothing to show: no layout runs. */
   private clear(): void {
+    this.unhover();
     this.keepPlaces();
     this.layout.stop();
     this.shown = null;
+    this.placeNames();
   }
 
   private keepPlaces(): void {
@@ -340,6 +518,7 @@ export class GraphComponent {
   private show(camera: GraphCamera): void {
     this.camera = camera;
     this.renderer()?.setCamera(camera);
+    this.placeNames();
   }
 
   private resize(): void {
@@ -347,6 +526,7 @@ export class GraphComponent {
     this.size = { width, height };
     this.renderer()?.resize(this.size, window.devicePixelRatio || 1);
     if (!this.moved) this.frame();
+    this.placeNames();
   }
 
   private recolor(): void {

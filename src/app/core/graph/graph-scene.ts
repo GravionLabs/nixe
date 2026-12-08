@@ -21,12 +21,14 @@ import {
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
 import { MAX_FIT_ZOOM, MIN_HIT_RADIUS, type GraphCamera, type Size } from "./graph-camera";
+import type { Emphasis } from "./graph-core";
 import type { GraphDimensions, GraphEdge } from "./graph-layout-core";
 import {
   WebGlUnavailableError,
   type GraphColors,
   type GraphRenderer,
   type GraphView,
+  type ScreenNode,
 } from "./graph-renderer";
 
 const SEGMENTS = 20;
@@ -39,6 +41,8 @@ const FAR = 100_000;
 /** Room around the graph after a 3D fit. */
 const FIT_ROOM = 1.1;
 const DAMPING = 0.15;
+/** How much of its color a faded node or edge keeps over the background. */
+const FADED = 0.15;
 
 export function createThreeRenderer(canvas: HTMLCanvasElement): GraphRenderer {
   // Asked first: three.js writes an error to the console when it gets no context.
@@ -74,7 +78,12 @@ class ThreeGraphRenderer implements GraphRenderer {
   private controls: OrbitControls | null = null;
   private readonly nodeMaterial = new MeshBasicMaterial();
   private readonly edgeGeometry = new BufferGeometry();
-  private readonly edgeMaterial = new LineBasicMaterial();
+  private readonly edgeMaterial = new LineBasicMaterial({ vertexColors: true });
+  /** The materials are white: nodes and edges have these colors one by one, so some can fade. */
+  private readonly nodeColor = new Color();
+  private readonly edgeColor = new Color();
+  private emphasis: Emphasis | null = null;
+  private viewChanged: () => void = () => undefined;
   private readonly lines = new LineSegments(this.edgeGeometry, this.edgeMaterial);
   private readonly background = new Color();
   private readonly convert = colorConverter();
@@ -100,6 +109,7 @@ class ThreeGraphRenderer implements GraphRenderer {
   setGraph(radii: Float32Array, edges: readonly GraphEdge[]): void {
     this.radii = radii;
     this.edges = edges;
+    this.emphasis = null;
     this.positions = new Float32Array(radii.length * 3);
     this.removeNodes();
     const shape = this.dimensions === 3 ? this.sphere : this.circle;
@@ -112,6 +122,9 @@ class ThreeGraphRenderer implements GraphRenderer {
     const ends = new BufferAttribute(new Float32Array(edges.length * 6), 3);
     this.edgeGeometry.dispose();
     this.edgeGeometry.setAttribute("position", ends.setUsage(DynamicDrawUsage));
+    const tints = new BufferAttribute(new Float32Array(edges.length * 6), 3);
+    this.edgeGeometry.setAttribute("color", tints);
+    this.paint();
     this.placeNodes();
     this.placeEdges();
   }
@@ -133,7 +146,10 @@ class ThreeGraphRenderer implements GraphRenderer {
       this.controls.dampingFactor = DAMPING;
       this.controls.minDistance = 10;
       this.controls.maxDistance = FAR / 2;
-      this.controls.addEventListener("change", () => this.draw());
+      this.controls.addEventListener("change", () => {
+        this.draw();
+        this.viewChanged();
+      });
     }
     if (this.nodes) this.nodes.geometry = dimensions === 3 ? this.sphere : this.circle;
     this.placeNodes();
@@ -187,45 +203,59 @@ class ThreeGraphRenderer implements GraphRenderer {
   pick(x: number, y: number): number | null {
     if (this.dimensions !== 3) return null;
     this.perspective.updateMatrixWorld();
-    const { width, height } = this.size;
-    const point = new Vector3();
     let found: number | null = null;
     let nearest = Infinity;
     for (let i = 0; i < this.radii.length; i++) {
-      point.fromArray(this.positions, i * 3).applyMatrix4(this.perspective.matrixWorldInverse);
-      const depth = -point.z;
-      if (depth <= NEAR || depth >= nearest) continue;
-      point.applyMatrix4(this.perspective.projectionMatrix);
-      const distance = Math.hypot(
-        ((point.x + 1) / 2) * width - x,
-        ((1 - point.y) / 2) * height - y,
-      );
-      const radius = (this.radii[i]! * height) / 2 / (this.tangent() * depth);
-      if (distance > Math.max(radius, MIN_HIT_RADIUS)) continue;
+      const at = this.screen(i);
+      if (!at || at.depth >= nearest) continue;
+      if (Math.hypot(at.x - x, at.y - y) > Math.max(at.radius, MIN_HIT_RADIUS)) continue;
       found = i;
-      nearest = depth;
+      nearest = at.depth;
     }
     return found;
+  }
+
+  project(node: number): ScreenNode | null {
+    if (this.dimensions !== 3 || node >= this.radii.length) return null;
+    this.perspective.updateMatrixWorld();
+    return this.screen(node);
+  }
+
+  scale(): number {
+    if (!this.controls) return this.flatCamera.zoom;
+    const distance = this.perspective.position.distanceTo(this.controls.target);
+    return this.size.height / 2 / (this.tangent() * distance);
+  }
+
+  onViewChange(listener: () => void): void {
+    this.viewChanged = listener;
+  }
+
+  setEmphasis(emphasis: Emphasis | null): void {
+    this.emphasis = emphasis;
+    this.paint();
+    this.draw();
   }
 
   setCamera(camera: GraphCamera): void {
     const scaled = camera.zoom !== this.flatCamera.zoom;
     this.flatCamera = camera;
-    this.project();
+    this.projectFlat();
     if (scaled) this.placeNodes();
     else this.draw();
   }
 
   setColors(colors: GraphColors): void {
     this.convert(colors.background, this.background);
-    for (const [css, material] of [
-      [colors.node, this.nodeMaterial],
-      [colors.edge, this.edgeMaterial],
+    for (const [css, color, material] of [
+      [colors.node, this.nodeColor, this.nodeMaterial],
+      [colors.edge, this.edgeColor, this.edgeMaterial],
     ] as const) {
-      material.opacity = this.convert(css, material.color);
+      material.opacity = this.convert(css, color);
       material.transparent = material.opacity < 1;
       material.needsUpdate = true;
     }
+    this.paint();
     this.draw();
   }
 
@@ -233,7 +263,7 @@ class ThreeGraphRenderer implements GraphRenderer {
     this.size = size;
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(size.width, size.height, false);
-    this.project();
+    this.projectFlat();
     this.perspective.aspect = size.width / size.height || 1;
     this.perspective.updateProjectionMatrix();
     this.draw();
@@ -261,6 +291,46 @@ class ThreeGraphRenderer implements GraphRenderer {
     this.canvas.style.cursor = "";
   }
 
+  /** `node` as the 3D camera sees it; `updateMatrixWorld` comes first. */
+  private screen(node: number): (ScreenNode & { depth: number }) | null {
+    const { width, height } = this.size;
+    const point = new Vector3()
+      .fromArray(this.positions, node * 3)
+      .applyMatrix4(this.perspective.matrixWorldInverse);
+    const depth = -point.z;
+    if (depth <= NEAR) return null;
+    point.applyMatrix4(this.perspective.projectionMatrix);
+    return {
+      x: ((point.x + 1) / 2) * width,
+      y: ((1 - point.y) / 2) * height,
+      radius: (this.radii[node]! * height) / 2 / (this.tangent() * depth),
+      depth,
+    };
+  }
+
+  /** Gives every node and edge its color: faded when it is not part of the emphasis. */
+  private paint(): void {
+    const nodes = this.emphasis && new Set(this.emphasis.nodes);
+    const edges = this.emphasis && new Set(this.emphasis.edges);
+    const fadedNode = this.background.clone().lerp(this.nodeColor, FADED);
+    const fadedEdge = this.background.clone().lerp(this.edgeColor, FADED);
+    if (this.nodes) {
+      for (let i = 0; i < this.radii.length; i++) {
+        this.nodes.setColorAt(i, !nodes || nodes.has(i) ? this.nodeColor : fadedNode);
+      }
+      if (this.nodes.instanceColor) this.nodes.instanceColor.needsUpdate = true;
+    }
+    const tints = this.edgeGeometry.getAttribute("color") as BufferAttribute | undefined;
+    if (!tints) return;
+    for (let i = 0; i < this.edges.length; i++) {
+      // An emphasized edge is as strong as a node.
+      const color = !edges ? this.edgeColor : edges.has(i) ? this.nodeColor : fadedEdge;
+      tints.setXYZ(i * 2, color.r, color.g, color.b);
+      tints.setXYZ(i * 2 + 1, color.r, color.g, color.b);
+    }
+    tints.needsUpdate = true;
+  }
+
   /** The tangent of half the vertical field of view. */
   private tangent(): number {
     return Math.tan((this.perspective.fov * Math.PI) / 360);
@@ -278,7 +348,7 @@ class ThreeGraphRenderer implements GraphRenderer {
     this.nodes = null;
   }
 
-  private project(): void {
+  private projectFlat(): void {
     const { x, y, zoom } = this.flatCamera;
     const width = this.size.width / 2 / zoom;
     const height = this.size.height / 2 / zoom;

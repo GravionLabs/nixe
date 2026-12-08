@@ -19,6 +19,7 @@ import {
   type GraphRenderer,
 } from "../../core/graph/graph-renderer";
 import { IndexService } from "../../core/index/index.service";
+import { LinkPreviewService } from "../../core/preview/link-preview.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
@@ -85,6 +86,10 @@ const renderer = {
   view: vi.fn(),
   setView: vi.fn(),
   pick: vi.fn(),
+  project: vi.fn(),
+  scale: vi.fn(),
+  onViewChange: vi.fn(),
+  setEmphasis: vi.fn(),
   setColors: vi.fn(),
   resize: vi.fn(),
   dispose: vi.fn(),
@@ -94,6 +99,8 @@ const status = signal<IndexStatus>({ state: "ready", done: 0, total: 0, notes: 0
 const revision = signal(0);
 const graphDimensions = signal<2 | 3>(2);
 const openInNewTab = vi.fn();
+const openPreview = vi.fn();
+const preview = { hover: vi.fn(), leave: vi.fn(), close: vi.fn() };
 const reduceMotion = () => {
   window.matchMedia = ((query: string) => ({
     matches: query === "(prefers-reduced-motion: reduce)",
@@ -117,6 +124,8 @@ beforeEach(() => {
   graphDimensions.set(2);
   renderer.view.mockReturnValue(null);
   renderer.pick.mockReturnValue(null);
+  renderer.project.mockReturnValue(null);
+  renderer.scale.mockReturnValue(0);
   vi.unstubAllGlobals();
   delete (window as { matchMedia?: unknown }).matchMedia;
   createRenderer = vi.fn().mockResolvedValue(renderer);
@@ -138,7 +147,8 @@ beforeEach(() => {
       { provide: GRAPH_LAYOUT, useValue: () => new GraphLayout(thread.factory) },
       { provide: IndexService, useValue: { status, revision } },
       { provide: SettingsService, useValue: { graphDimensions } },
-      { provide: TabsService, useValue: { openInNewTab, notice } },
+      { provide: TabsService, useValue: { openInNewTab, openPreview, notice } },
+      { provide: LinkPreviewService, useValue: preview },
       { provide: WorkspaceService, useValue: { vaultRoot: () => "/v" } },
       {
         provide: WorkspacesService,
@@ -165,8 +175,8 @@ async function render() {
   });
   await settle();
   const canvas = element.querySelector("canvas")!;
-  const pointer = (type: string, x: number, y: number, button = 0) => {
-    const event = new MouseEvent(type, { clientX: x, clientY: y, button });
+  const pointer = (type: string, x: number, y: number, button = 0, ctrlKey = false) => {
+    const event = new MouseEvent(type, { clientX: x, clientY: y, button, ctrlKey });
     Object.defineProperty(event, "pointerId", { value: 1 });
     canvas.dispatchEvent(event);
   };
@@ -384,7 +394,7 @@ describe("GraphComponent 2D/3D switch (#1228)", () => {
 
     pointer("pointerdown", 60, 40);
     pointer("pointerup", 60, 40);
-    expect(renderer.pick).toHaveBeenCalledExactlyOnceWith(60, 40);
+    expect(renderer.pick).toHaveBeenLastCalledWith(60, 40);
     expect(openInNewTab).toHaveBeenCalledExactlyOnceWith("/v/d/b.md");
   });
 
@@ -463,5 +473,220 @@ describe("GraphComponent 2D/3D switch (#1228)", () => {
       new Float32Array([-30, 0, 5, 30, 0, -5]),
     );
     expect(renderer.fitView).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("GraphComponent hover and menu (#1229)", () => {
+  /** a → hub, hub → b, c is on its own. Four notes in a row, 20 layout units apart. */
+  const paths = ["a.md", "hub.md", "b.md", "c.md"];
+  const row = [-30, 0, 0, -10, 0, 0, 10, 0, 0, 30, 0, 0];
+
+  async function hovering(
+    graph = () =>
+      vault(paths, [
+        [0, 1],
+        [1, 2],
+      ]),
+  ) {
+    answer = async () => graph();
+    const view = await render();
+    thread.answer(row);
+    await view.settle();
+    const { x: cameraX, zoom } = renderer.setCamera.mock.calls.at(-1)![0];
+    /** The pixel of node `i`. */
+    const at = (i: number) => 100 + (row[i * 3]! - cameraX) * zoom;
+    const over = (i: number, ctrlKey = false) => view.pointer("pointermove", at(i), 50, 0, ctrlKey);
+    const names = () =>
+      [...view.element.querySelectorAll(".name")].map((name) => name.textContent!.trim());
+    const entries = () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
+    return { ...view, at, over, names, entries };
+  }
+
+  it("emphasizes the node, its neighbors of both directions and the edges to them", async () => {
+    const { over, pointer } = await hovering();
+    over(1);
+    expect(renderer.setEmphasis).toHaveBeenCalledExactlyOnceWith({
+      nodes: [1, 0, 2],
+      edges: [0, 1],
+    });
+
+    pointer("pointermove", 100, 5);
+    expect(renderer.setEmphasis).toHaveBeenLastCalledWith(null);
+  });
+
+  it("restores everything when the pointer leaves the canvas", async () => {
+    const { over, canvas } = await hovering();
+    over(3);
+    expect(renderer.setEmphasis).toHaveBeenLastCalledWith({ nodes: [3], edges: [] });
+    canvas.dispatchEvent(new MouseEvent("pointerleave"));
+    expect(renderer.setEmphasis).toHaveBeenLastCalledWith(null);
+    expect(preview.leave).toHaveBeenCalledOnce();
+  });
+
+  it("asks for the preview of the hovered note below its root", async () => {
+    // Two folders of a workspace with a note at the same path.
+    const { over } = await hovering(() => ({
+      roots: [
+        { path: "/v", name: "v" },
+        { path: "/w", name: "w" },
+      ],
+      nodes: [note("a.md"), { ...note("a.md"), root: 1 }, note("b.md"), note("c.md")],
+      edges: [],
+    }));
+    over(1);
+    expect(preview.hover).toHaveBeenCalledExactlyOnceWith("a.md", expect.anything(), false, "/w");
+    over(0, true);
+    expect(preview.hover).toHaveBeenLastCalledWith("a.md", expect.anything(), true, "/v");
+  });
+
+  it("asks once per node, and again when ⌘/Ctrl is pressed on it", async () => {
+    const { over } = await hovering();
+    over(1);
+    over(1);
+    expect(preview.hover).toHaveBeenCalledOnce();
+    over(1, true);
+    over(1, true);
+    expect(preview.hover).toHaveBeenCalledTimes(2);
+  });
+
+  it("has no node, so no preview, for an attachment or an unresolved link", async () => {
+    answer = async () => ({
+      roots: [{ path: "/v", name: "v" }],
+      nodes: [
+        note("a.md"),
+        { ...note("p.png"), kind: "attachment" as const },
+        { ...note("missing"), kind: "unresolved" as const, path: null },
+      ],
+      edges: [
+        [0, 1],
+        [0, 2],
+      ],
+    });
+    await render();
+    expect(renderer.setGraph.mock.calls.at(-1)![0]).toHaveLength(1);
+  });
+
+  it("closes the preview when the tab closes", async () => {
+    const { over, fixture } = await hovering();
+    over(1);
+    fixture.destroy();
+    expect(preview.close).toHaveBeenCalled();
+  });
+
+  it("names the hovered node and its neighbors as plain text", async () => {
+    const { names, settle, element, canvas, pointer } = await hovering(() => {
+      const graph = vault(paths, [
+        [0, 1],
+        [1, 2],
+      ]);
+      const nodes = graph.nodes.map((n, i) => (i === 1 ? { ...n, title: "<b>hub</b>" } : n));
+      return { ...graph, nodes };
+    });
+    // Far out, so only hovering names notes. The wheel hovers what is under the pointer, so leave.
+    canvas.dispatchEvent(
+      new WheelEvent("wheel", { deltaY: 2000, clientX: 100, clientY: 50, cancelable: true }),
+    );
+    canvas.dispatchEvent(new MouseEvent("pointerleave"));
+    await settle();
+    expect(names()).toEqual([]);
+
+    const camera = renderer.setCamera.mock.calls.at(-1)![0];
+    pointer("pointermove", 100 + (-10 - camera.x) * camera.zoom, 50);
+    await settle();
+    expect(names()).toEqual(["<b>hub</b>", "a.md", "b.md"]);
+    expect(element.querySelector(".name b")).toBeNull();
+  });
+
+  it("names at most 30 notes around a hovered node", async () => {
+    const many = Array.from({ length: 50 }, (_, i) => `${i}.md`);
+    answer = async () =>
+      vault(
+        many,
+        many.slice(1).map((_, i) => [0, i + 1]),
+      );
+    const { pointer, element, settle } = await render();
+    // The hub at the center, the others on top of each other beside it.
+    thread.answer(many.flatMap((_, i) => [i === 0 ? 0 : 20, 0, 0]));
+    const camera = renderer.setCamera.mock.calls.at(-1)![0];
+    pointer("pointermove", 100 - camera.x * camera.zoom, 50);
+    await settle();
+    expect(element.querySelectorAll(".name")).toHaveLength(30);
+  });
+
+  it("names at most 40 notes, the best linked first, only when zoomed in", async () => {
+    const many = Array.from({ length: 50 }, (_, i) => `${i}.md`);
+    answer = async () => vault(many, [[49, 48]]);
+    const { element, settle, canvas } = await render();
+    thread.answer(many.flatMap(() => [0, 0, 0]));
+    await settle();
+    const names = element.querySelectorAll(".name");
+    expect(names).toHaveLength(40);
+    expect([names[0]!.textContent!.trim(), names[1]!.textContent!.trim()]).toEqual([
+      "48.md",
+      "49.md",
+    ]);
+
+    canvas.dispatchEvent(
+      new WheelEvent("wheel", { deltaY: 2000, clientX: 5, clientY: 5, cancelable: true }),
+    );
+    canvas.dispatchEvent(new MouseEvent("pointerleave"));
+    await settle();
+    expect(element.querySelectorAll(".name")).toHaveLength(0);
+  });
+
+  it("opens a menu on a node only; Open and Open in new tab open its note", async () => {
+    const { pointer, at, entries, settle } = await hovering();
+    pointer("pointerdown", 100, 5, 2);
+    pointer("pointerup", 100, 5, 2);
+    await settle();
+    expect(entries()).toHaveLength(0);
+
+    const rightClick = async () => {
+      pointer("pointerdown", at(2), 50, 2);
+      pointer("pointerup", at(2), 50, 2);
+      await settle();
+    };
+    await rightClick();
+    expect(entries().map((entry) => entry.textContent!.trim())).toEqual([
+      "Open",
+      "Open in new tab",
+    ]);
+    expect(openInNewTab).not.toHaveBeenCalled();
+    entries()[0]!.click();
+    await settle();
+    expect(openPreview).toHaveBeenCalledExactlyOnceWith("/v/b.md");
+
+    await rightClick();
+    entries()[1]!.click();
+    expect(openInNewTab).toHaveBeenCalledExactlyOnceWith("/v/b.md");
+  });
+
+  it("neither pans nor opens a menu for a drag with the right button in 2D", async () => {
+    const { pointer, at, entries, settle } = await hovering();
+    renderer.setCamera.mockClear();
+    pointer("pointerdown", at(2), 50, 2);
+    pointer("pointermove", at(2) + 30, 50, 2);
+    pointer("pointerup", at(2), 50, 2);
+    await settle();
+    expect(renderer.setCamera).not.toHaveBeenCalled();
+    expect(entries()).toHaveLength(0);
+  });
+
+  it("places names and the preview from the projection of the renderer in 3D", async () => {
+    graphDimensions.set(3);
+    renderer.pick.mockReturnValue(1);
+    renderer.project.mockImplementation((i: number) => ({ x: 10 * i, y: 20, radius: 4 }));
+    const { pointer, element, settle } = await render();
+    thread.answer([-20, 0, 5, 20, 0, -5]);
+    pointer("pointermove", 10, 20);
+    await settle();
+    const name = [...element.querySelectorAll<HTMLElement>(".name")].at(0)!;
+    expect([name.style.left, name.style.top]).toEqual(["10px", "24px"]);
+    expect(preview.hover).toHaveBeenCalledWith(
+      "d/b.md",
+      { left: 10, top: 16, bottom: 44 },
+      false,
+      "/v",
+    );
   });
 });

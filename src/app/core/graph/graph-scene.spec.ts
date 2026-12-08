@@ -151,3 +151,51 @@ describe("the 3D camera (#1228)", () => {
     element.remove();
   });
 });
+
+describe("emphasis and projection (#1229)", () => {
+  it("fades all but the emphasized nodes and edges, and restores them", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const renderer = createThreeRenderer(canvas({}));
+    renderer.setGraph(Float32Array.from([4, 4, 4]), [
+      { source: 0, target: 1 },
+      { source: 1, target: 2 },
+    ]);
+    // Without a 2D context the colors stay as they are; give nodes and edges something to differ.
+    renderer.setColors({ background: "", node: "", edge: "" });
+    gl.render.mockClear();
+    renderer.resize({ width: 100, height: 100 }, 1);
+    await vi.waitFor(() => expect(gl.render).toHaveBeenCalled());
+    const [lines, nodes] = gl.render.mock.lastCall![0].children;
+    const nodeTints = () => Array.from(nodes.instanceColor.array as Float32Array);
+    const edgeTints = () => Array.from(lines.geometry.getAttribute("color").array as Float32Array);
+    const [allNodes, allEdges] = [nodeTints(), edgeTints()];
+
+    lines.parent.background.setRGB(1, 0, 0);
+    renderer.setEmphasis({ nodes: [0, 1], edges: [0] });
+    expect(nodeTints().slice(0, 6)).toEqual(allNodes.slice(0, 6));
+    expect(nodeTints().slice(6)).not.toEqual(allNodes.slice(6));
+    expect(edgeTints().slice(6)).not.toEqual(allEdges.slice(6));
+
+    renderer.setEmphasis(null);
+    expect(nodeTints()).toEqual(allNodes);
+    expect(edgeTints()).toEqual(allEdges);
+    renderer.dispose();
+  });
+
+  it("says where a node is drawn in 3D and tells when the camera moved", () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const renderer = createThreeRenderer(canvas({}));
+    renderer.setGraph(Float32Array.from([8]), []);
+    renderer.resize({ width: 400, height: 400 }, 1);
+    expect(renderer.project(0)).toBeNull();
+    const moved = vi.fn();
+    renderer.onViewChange(moved);
+    renderer.setDimensions(3, false);
+    renderer.setView({ position: [0, 0, 400], target: [0, 0, 0] });
+    expect(moved).toHaveBeenCalled();
+    const at = renderer.project(0)!;
+    expect([at.x, at.y]).toEqual([200, 200]);
+    expect(at.radius).toBeCloseTo(renderer.scale() * 8);
+    renderer.dispose();
+  });
+});
