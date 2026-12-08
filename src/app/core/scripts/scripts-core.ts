@@ -17,7 +17,10 @@ export function scriptFile(name: string): string {
   return `${SCRIPTS_FOLDER}/${name}.md`;
 }
 
-/** The content of a new script. */
+/** What a new script is written from. */
+export type ScriptTemplate = "empty" | "mind-map";
+
+/** The content of a new empty script. */
 export function scriptTemplate(name: string): string {
   // Quoted where YAML would read the name as a number or a boolean.
   const written = stringify({ name }).trimEnd();

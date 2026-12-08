@@ -35,6 +35,11 @@ export function detectPlatform(userAgent: string): Platform {
   return "linux";
 }
 
+/** True on the iPhone and iPad, where the app has no folder picker. */
+export function isIos(userAgent = navigator.userAgent): boolean {
+  return detectPlatform(userAgent) === "ios";
+}
+
 /**
  * The default size of the note text, in px. The three desktop systems render the system font at
  * the same CSS size, so they share one value; the phone (#153) returns its own value here.

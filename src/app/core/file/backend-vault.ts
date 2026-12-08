@@ -96,7 +96,7 @@ export interface VaultConfigText {
 }
 
 /** `language`, `folders` and `files` of `.nixe/config.json`; empty without the file. */
-/** A built-in vault profile as the list shows it (`vault_profiles`). */
+/** A vault profile as the list shows it (`vault_profiles`). */
 export interface ProfileInfo {
   id: string;
   version: number;
@@ -105,6 +105,29 @@ export interface ProfileInfo {
   description: Record<string, string>;
   languages: string[];
   skills: string[];
+  /** `own`: a folder of `<app data>/profiles/` (#1241). */
+  source: "builtin" | "own";
+}
+
+/** The folder of the own profiles and those that are left out (`vault_own_profiles`, #1242). */
+export interface OwnProfiles {
+  /** Null when the system has no app data folder. */
+  folder: string | null;
+  /** `id` is the name of the folder; null: the folder of the own profiles cannot be read. */
+  faults: { id: string | null; reason: string }[];
+}
+
+/** What the open vault saved as a profile would hold (`vault_profile_contents`, #1244). */
+export interface VaultProfileContents {
+  language: string;
+  roles: { role: string; path: string; description: string | null }[];
+  /** The file roles; each file is created empty. */
+  files: { role: string; path: string }[];
+  templateFolder: string | null;
+  /** Relative to `templateFolder`. */
+  templates: string[];
+  /** The text below the heading of the vault's rules. */
+  rules: string | null;
 }
 
 /** One path of the report of an apply: a folder has a trailing `/`. */
@@ -406,8 +429,32 @@ export const vaultBackend = {
    */
   writeVaultConfig: (text: string, expected: string | null) =>
     invoke<VaultLayout>("write_vault_config", { text, expected }),
-  /** The built-in vault profiles (#1099): texts per language, languages and skills. */
+  /** The vault profiles, built-in and own (#1099, #1241): texts per language, languages, skills. */
   vaultProfiles: () => invoke<ProfileInfo[]>("vault_profiles"),
+  /** Where the own profiles lie and the faults of the ones `vaultProfiles` leaves out (#1242). */
+  vaultOwnProfiles: () => invoke<OwnProfiles>("vault_own_profiles"),
+  /** Copies the built-in profile `from` to the own profile `id` named `name` (#1242). */
+  vaultProfileCopy: (from: string, id: string, name: string) =>
+    invoke<void>("vault_profile_copy", { from, id, name }),
+  /** What the open vault saved as a profile would hold; writes nothing (#1244). */
+  vaultProfileContents: () => invoke<VaultProfileContents>("vault_profile_contents"),
+  /**
+   * Saves the open vault as the own profile `id` (#1244). `expected` is what was listed; rejects
+   * with `changed-on-disk` when the vault holds something else now.
+   */
+  vaultProfileFromVault: (id: string, name: string, expected: VaultProfileContents) =>
+    invoke<void>("vault_profile_from_vault", { id, name, expected }),
+  /** The `profile.json` of the own profile `id` (#1243). */
+  vaultProfileRead: (id: string) =>
+    invoke<{ text: string; exists: boolean }>("vault_profile_read", { id }),
+  /** The faults `text` would have as the manifest of the own profile `id`, as JSON paths (#1243). */
+  vaultProfileValidate: (id: string, text: string) =>
+    invoke<{ path: string; message: string }[]>("vault_profile_validate", { id, text }),
+  /** Writes the manifest of `id`; rejects with `changed-on-disk` or the first fault (#1243). */
+  vaultProfileWrite: (id: string, text: string, expected: string | null) =>
+    invoke<void>("vault_profile_write", { id, text, expected }),
+  /** Moves the folder of the own profile `id` to the trash of the system; desktop only (#1242). */
+  vaultProfileDelete: (id: string) => invoke<void>("vault_profile_delete", { id }),
   /**
    * Sets the profiles `profiles` up in the folder `folder` in `language` (null: the vault's, else
    * English) and returns one report per profile. `dryRun` writes nothing (#1099). Rejects with the
@@ -546,6 +593,10 @@ export const vaultBackend = {
   /** Whether anything is at `path`, also what the file tree hides. */
   pathExists: (path: string) => invoke<boolean>("path_exists", { path }),
   isDir: (path: string) => invoke<boolean>("is_dir", { path }),
+  /** Where a remembered vault is now, after iOS moved the app container; null when it is gone. */
+  relocateVault: (path: string) => invoke<string | null>("relocate_vault", { path }),
+  /** The vaults in the Documents folder of the app (iOS). */
+  deviceVaults: () => invoke<string[]>("device_vaults"),
   /** One folder level; without `filter` no file is left out by its name. */
   listDir: (path: string, filter?: { hidden: string[]; showAll: boolean }) =>
     invoke<DirEntry[]>("list_dir", { path, ...filter }),

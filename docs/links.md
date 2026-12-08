@@ -180,7 +180,7 @@ that does not load within 30 s or a file that cannot be written is logged and be
 | Platform | Engine | Screenshot | PDF |
 |---|---|---|---|
 | Linux | WebKitGTK | `webkit_web_view_get_snapshot`, full document | GTK print operation to a file |
-| macOS | WKWebView | not wired yet (`takeSnapshot`) | not wired yet (`createPDF`) |
+| macOS | WKWebView | not wired yet (`takeSnapshot`) | the silent print of the [PDF export](export.md) into a temporary file: A4, 18 mm margins, no dialog |
 | Windows | WebView2 | not wired yet (`CapturePreview`) | not wired yet (`PrintToPdf`) |
 
 ### Archive queue (app)
@@ -660,8 +660,7 @@ entitlements; the queue is the folder `share-queue/` in its container.
   title (else the host), no reader text and the reason as a warning in the log. `saved` comes from
   `shared` (else now), `status` is `unread`. A URL saved
   already ([One note per URL](#one-note-per-url)) gives the existing note and no second one.
-  Afterwards the note of the last entry opens. Without an open vault (the bundled document of the
-  spike is none) the entries wait.
+  Afterwards the note of the last entry opens. Without an open vault the entries wait.
 - **Removal:** an entry is removed only after its note is saved or found. An entry that cannot be
   read, has another or no `version`, or has no `http(s)` URL is skipped with a warning in the log
   and stays in the folder (an app of a later version may read it); the others are saved. A note

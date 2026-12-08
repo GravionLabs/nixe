@@ -1,14 +1,16 @@
 //! Vault profiles (ADR 0019, #1086): the built-in profiles of `src-tauri/profiles/`, embedded in
-//! the binary, and `apply`, which sets one up in a folder. A profile adds what the vault lacks and
+//! the binary, the user's own ones of `<app data>/profiles/` (#1241), and `apply`, which sets one up
+//! in a folder. A profile adds what the vault lacks and
 //! never replaces or deletes anything: an existing folder, file, configuration entry or rules
 //! section is kept. `.nixe/config.json` is written once, last, through the writer of `config.rs`.
 //! The module starts no process and uses nothing desktop-only, so it is part of the iOS build.
 //! Installing the skills of a profile is the caller's step.
 
-use std::collections::BTreeMap;
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::Write as _;
-use std::path::Path;
+use std::io::{Read as _, Write as _};
+use std::path::{Component, Path, PathBuf};
 use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
@@ -16,9 +18,17 @@ use serde_json::{Map, Value};
 
 use super::config::{self, Entry, STANDARD_FOLDER_ROLES};
 
+mod copy;
+mod edit;
+mod from_vault;
+#[cfg_attr(mobile, allow(unused_imports))]
+pub use self::copy::{copy, delete, own, Own};
+pub use self::edit::{read, validate, write};
+pub use self::from_vault::{contents, save, Contents};
+
 include!(concat!(env!("OUT_DIR"), "/profiles.rs"));
 
-/// The definition of a manifest; every built-in one is validated against it when loaded.
+/// The definition of a manifest; every one is validated against it when loaded.
 const SCHEMA: &str = include_str!("../../../schemas/vault-profile.schema.json");
 
 /// The markers of the core block of the rules file.
@@ -30,6 +40,10 @@ const OWN_HEADING: &str = "## Vault-specific rules";
 const AGENTS_FILE: &str = "AGENTS.md";
 const CLAUDE_FILE: &str = "CLAUDE.md";
 const IMPORT: &str = "@AGENTS.md";
+/// The folder of the own profiles below the app data folder.
+const OWN_FOLDER: &str = "profiles";
+/// The largest manifest or asset of an own profile.
+const OWN_FILE_LIMIT: u64 = 1024 * 1024;
 
 /// A text per language; English is always there.
 pub type Texts = BTreeMap<String, String>;
@@ -104,9 +118,39 @@ pub struct Profile {
     templates: Vec<AssetFile>,
     agents: Option<Agents>,
     welcome: Option<AssetFile>,
+    /// The asset texts of an own profile by `<language>/<asset>`; `None`: a built-in one.
+    own: Option<BTreeMap<String, String>>,
 }
 
-/// What the list of profiles shows: id, names, languages and skills.
+/// Where a profile comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Source {
+    /// Embedded in the binary.
+    Builtin,
+    /// A folder of `<app data>/profiles/`.
+    Own,
+}
+
+/// An own profile that was left out: its folder and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fault {
+    pub folder: PathBuf,
+    pub reason: String,
+}
+
+impl std::fmt::Display for Fault {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "left out the profile in {}: {}",
+            self.folder.display(),
+            self.reason
+        )
+    }
+}
+
+/// What the list of profiles shows: id, names, languages, skills and the source.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ProfileInfo {
     pub id: String,
@@ -115,6 +159,7 @@ pub struct ProfileInfo {
     pub description: Texts,
     pub languages: Vec<String>,
     pub skills: Vec<String>,
+    pub source: Source,
 }
 
 fn embedded(path: &str) -> Option<&'static str> {
@@ -126,9 +171,53 @@ fn embedded(path: &str) -> Option<&'static str> {
 
 impl Profile {
     /// The text of an asset in `language` (`assets/<language>/<asset>`).
-    fn asset(&self, language: &str, asset: &str) -> Result<&'static str, String> {
-        embedded(&format!("{}/assets/{language}/{asset}", self.id))
-            .ok_or_else(|| format!("profile {}: asset {language}/{asset} is missing", self.id))
+    fn asset(&self, language: &str, asset: &str) -> Result<&str, String> {
+        match &self.own {
+            Some(assets) => assets
+                .get(&format!("{language}/{asset}"))
+                .map(String::as_str),
+            None => embedded(&format!("{}/assets/{language}/{asset}", self.id)),
+        }
+        .ok_or_else(|| format!("profile {}: asset {language}/{asset} is missing", self.id))
+    }
+
+    /// The language of the profile that is `wanted`, as the manifest writes it, else English.
+    fn language(&self, wanted: &str) -> Option<&str> {
+        self.languages
+            .iter()
+            .find(|l| l.eq_ignore_ascii_case(wanted))
+            .map(String::as_str)
+    }
+
+    /// Every place of the manifest that names an asset (as a JSON path) with the asset.
+    fn asset_uses(&self) -> Vec<(String, &str)> {
+        let files = self
+            .files
+            .iter()
+            .map(|(k, f)| (format!("files.{k}.asset"), f.asset.as_str()));
+        let templates = self
+            .templates
+            .iter()
+            .enumerate()
+            .map(|(i, t)| (format!("templates.{i}.asset"), t.asset.as_str()));
+        let welcome = self
+            .welcome
+            .iter()
+            .map(|w| ("welcome.asset".to_string(), w.asset.as_str()));
+        let agents = self
+            .agents
+            .iter()
+            .map(|a| ("agents.asset".to_string(), a.asset.as_str()));
+        files
+            .chain(templates)
+            .chain(welcome)
+            .chain(agents)
+            .collect()
+    }
+
+    /// Every asset the manifest names, each once.
+    fn asset_names(&self) -> BTreeSet<&str> {
+        self.asset_uses().into_iter().map(|(_, a)| a).collect()
     }
 
     pub fn info(&self) -> ProfileInfo {
@@ -139,6 +228,11 @@ impl Profile {
             description: self.description.clone(),
             languages: self.languages.clone(),
             skills: self.skills.clone(),
+            source: if self.own.is_some() {
+                Source::Own
+            } else {
+                Source::Builtin
+            },
         }
     }
 }
@@ -158,26 +252,88 @@ fn entries<T: serde::de::DeserializeOwned>(
         .collect()
 }
 
-/// Reads one manifest: valid against the schema, its id the folder's, every asset there in every
-/// language it names.
-fn load(folder: &str, text: &str, validator: &jsonschema::Validator) -> Result<Profile, String> {
-    let at = format!("profile {folder}");
-    let json: Value = serde_json::from_str(text).map_err(|e| format!("{at}: {e}"))?;
-    if let Some(error) = validator.iter_errors(&json).next() {
-        return Err(format!("{at}: {} ({})", error, error.instance_path()));
+/// A fault of a manifest at `path`, a JSON path (`roles.inbox`); `$` is the whole file.
+fn fault_at(path: impl Into<String>, message: impl Into<String>) -> config::Fault {
+    config::Fault {
+        path: path.into(),
+        message: message.into(),
     }
-    let manifest: Manifest = serde_json::from_value(json).map_err(|e| format!("{at}: {e}"))?;
+}
+
+/// The place of a schema error as a JSON path; for an unknown key, the key itself.
+fn schema_path(error: &jsonschema::ValidationError<'_>) -> String {
+    let pointer = error.instance_path().to_string();
+    let mut parts: Vec<String> = pointer
+        .split('/')
+        .skip(1)
+        .map(|p| p.replace("~1", "/").replace("~0", "~"))
+        .collect();
+    if let jsonschema::error::ValidationErrorKind::AdditionalProperties { unexpected } =
+        error.kind()
+    {
+        parts.extend(unexpected.first().cloned());
+    }
+    if parts.is_empty() {
+        "$".to_string()
+    } else {
+        parts.join(".")
+    }
+}
+
+/// Reads one manifest: valid against the schema, its id the folder's and none of `reserved`, an
+/// own role with a description. A refusal lists the faults (at least one) with their places. The
+/// assets are checked by the caller.
+fn parse(
+    folder: &str,
+    text: &str,
+    validator: &jsonschema::Validator,
+    reserved: &[&str],
+) -> Result<Profile, Vec<config::Fault>> {
+    let whole = |message: String| vec![fault_at("$", message)];
+    let json: Value = serde_json::from_str(text).map_err(|e| whole(e.to_string()))?;
+    let faults: Vec<config::Fault> = validator
+        .iter_errors(&json)
+        .map(|error| {
+            fault_at(
+                schema_path(&error),
+                format!("{} ({})", error, error.instance_path()),
+            )
+        })
+        .collect();
+    if !faults.is_empty() {
+        return Err(faults);
+    }
+    let manifest: Manifest = serde_json::from_value(json).map_err(|e| whole(e.to_string()))?;
+    if reserved.contains(&manifest.id.as_str()) {
+        return Err(vec![fault_at(
+            "id",
+            format!("the id {} is reserved by a built-in profile", manifest.id),
+        )]);
+    }
     if manifest.id != folder {
-        return Err(format!("{at}: the id is {}", manifest.id));
+        return Err(vec![fault_at(
+            "id",
+            format!("the id is {}, not the name of the folder", manifest.id),
+        )]);
     }
-    let roles: Vec<(String, Role)> = entries(&at, manifest.roles)?;
-    for (key, role) in &roles {
-        let standard = STANDARD_FOLDER_ROLES.contains(&key.as_str());
-        if !standard && role.description.is_none() {
-            return Err(format!("{at}: the own role {key} needs a description"));
-        }
+    let roles: Vec<(String, Role)> =
+        entries("roles", manifest.roles).map_err(|e| vec![fault_at("roles", e)])?;
+    let faults: Vec<config::Fault> = roles
+        .iter()
+        .filter(|(key, role)| {
+            !STANDARD_FOLDER_ROLES.contains(&key.as_str()) && role.description.is_none()
+        })
+        .map(|(key, _)| {
+            fault_at(
+                format!("roles.{key}"),
+                format!("the own role {key} needs a description"),
+            )
+        })
+        .collect();
+    if !faults.is_empty() {
+        return Err(faults);
     }
-    let profile = Profile {
+    Ok(Profile {
         id: manifest.id,
         version: manifest.version,
         name: manifest.name,
@@ -185,31 +341,138 @@ fn load(folder: &str, text: &str, validator: &jsonschema::Validator) -> Result<P
         languages: manifest.languages,
         skills: manifest.skills,
         roles,
-        files: entries(&at, manifest.files)?,
+        files: entries("files", manifest.files).map_err(|e| vec![fault_at("files", e)])?,
         templates: manifest.templates,
         agents: manifest.agents,
         welcome: manifest.welcome,
-    };
-    let mut assets: Vec<&str> = profile
-        .files
-        .iter()
-        .map(|(_, f)| f.asset.as_str())
-        .chain(profile.templates.iter().map(|t| t.asset.as_str()))
-        .chain(profile.welcome.iter().map(|w| w.asset.as_str()))
-        .chain(profile.agents.iter().map(|a| a.asset.as_str()))
-        .collect();
-    assets.dedup();
+        own: None,
+    })
+}
+
+/// Reads one built-in manifest: [`parse`], and every asset there in every language it names.
+fn load(folder: &str, text: &str, validator: &jsonschema::Validator) -> Result<Profile, String> {
+    let profile = parse(folder, text, validator, &[])
+        .map_err(|f| format!("profile {folder}: {}", f[0].message))?;
     for language in &profile.languages {
-        for asset in &assets {
+        for asset in profile.asset_names() {
             profile.asset(language, asset)?;
         }
     }
     Ok(profile)
 }
 
-fn load_builtin() -> Result<Vec<Profile>, String> {
+/// The text of the file `path` (with forward slashes) of the own profile in `folder`. Every part
+/// of the path is a plain name (the schema alone does not keep `..` out) and no symlink; the file
+/// is UTF-8 and at most [`OWN_FILE_LIMIT`] bytes.
+fn own_file(folder: &Path, path: &str) -> Result<String, String> {
+    let mut full = folder.to_path_buf();
+    let mut meta = None;
+    for part in path.split('/').filter(|p| !p.is_empty() && *p != ".") {
+        // `..`, and on Windows a `\` or a drive prefix, would leave the folder.
+        let mut components = Path::new(part).components();
+        if !matches!(
+            (components.next(), components.next()),
+            (Some(Component::Normal(name)), None) if name == part
+        ) {
+            return Err(format!("{path}: the path leaves the profile folder"));
+        }
+        full.push(part);
+        let found = fs::symlink_metadata(&full).map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => format!("{path} is missing"),
+            _ => format!("{path}: {e}"),
+        })?;
+        if found.file_type().is_symlink() {
+            return Err(format!("{path}: a symlink is not read"));
+        }
+        meta = Some(found);
+    }
+    if !meta.is_some_and(|m| m.is_file()) {
+        return Err(format!("{path} is not a file"));
+    }
+    let mut bytes = Vec::new();
+    fs::File::open(&full)
+        .and_then(|f| f.take(OWN_FILE_LIMIT + 1).read_to_end(&mut bytes))
+        .map_err(|e| format!("{path}: {e}"))?;
+    if bytes.len() as u64 > OWN_FILE_LIMIT {
+        return Err(format!("{path} is larger than 1 MiB"));
+    }
+    String::from_utf8(bytes).map_err(|_| format!("{path} is not UTF-8"))
+}
+
+/// Reads the own profile in `folder` with its assets.
+fn load_own(
+    folder: &Path,
+    validator: &jsonschema::Validator,
+    reserved: &[&str],
+) -> Result<Profile, String> {
+    let meta = fs::symlink_metadata(folder).map_err(|e| e.to_string())?;
+    if meta.file_type().is_symlink() {
+        return Err("a symlink is not read".to_string());
+    }
+    let name = folder
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or("the folder name is not UTF-8")?;
+    let text = own_file(folder, "profile.json")?;
+    let mut profile = parse(name, &text, validator, reserved).map_err(|f| f[0].message.clone())?;
+    let mut assets = BTreeMap::new();
+    for language in &profile.languages {
+        for asset in profile.asset_names() {
+            let text = own_file(folder, &format!("assets/{language}/{asset}"))?;
+            assets.insert(format!("{language}/{asset}"), text);
+        }
+    }
+    profile.own = Some(assets);
+    Ok(profile)
+}
+
+fn validator() -> Result<jsonschema::Validator, String> {
     let schema: Value = serde_json::from_str(SCHEMA).map_err(|e| e.to_string())?;
-    let validator = jsonschema::validator_for(&schema).map_err(|e| e.to_string())?;
+    jsonschema::validator_for(&schema).map_err(|e| e.to_string())
+}
+
+/// The own profiles of `<app data>/profiles/` by id, and the faulty ones. Read at every call; a
+/// missing folder (or no app data folder) has none. Files and hidden folders there are ignored.
+fn own_profiles(app_data: Option<&Path>) -> Result<(Vec<Profile>, Vec<Fault>), String> {
+    let (mut profiles, mut faults) = (Vec::new(), Vec::new());
+    let Some(base) = app_data.map(|d| d.join(OWN_FOLDER)) else {
+        return Ok((profiles, faults));
+    };
+    let listing = fs::read_dir(&base).and_then(|d| d.collect::<Result<Vec<_>, _>>());
+    let mut folders: Vec<PathBuf> = match listing {
+        Ok(entries) => entries
+            .into_iter()
+            .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
+            .filter(|e| !e.file_type().is_ok_and(|t| t.is_file()))
+            .map(|e| e.path())
+            .collect(),
+        Err(e) => {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                faults.push(Fault {
+                    folder: base,
+                    reason: e.to_string(),
+                });
+            }
+            return Ok((profiles, faults));
+        }
+    };
+    if folders.is_empty() {
+        return Ok((profiles, faults));
+    }
+    folders.sort();
+    let validator = validator()?;
+    let reserved: Vec<&str> = builtin()?.iter().map(|p| p.id.as_str()).collect();
+    for folder in folders {
+        match load_own(&folder, &validator, &reserved) {
+            Ok(profile) => profiles.push(profile),
+            Err(reason) => faults.push(Fault { folder, reason }),
+        }
+    }
+    Ok((profiles, faults))
+}
+
+fn load_builtin() -> Result<Vec<Profile>, String> {
+    let validator = validator()?;
     embedded("_core/AGENTS-core.md").ok_or("the core block _core/AGENTS-core.md is missing")?;
     PROFILE_FILES
         .iter()
@@ -229,17 +492,30 @@ pub fn builtin() -> Result<&'static [Profile], String> {
         .map_err(Clone::clone)
 }
 
-/// The list of the built-in profiles.
-pub fn list() -> Result<Vec<ProfileInfo>, String> {
-    Ok(builtin()?.iter().map(Profile::info).collect())
+/// The built-in profiles, then the own ones of the app data folder by id, and the faults of the
+/// own ones that were left out.
+pub fn list(app_data: Option<&Path>) -> Result<(Vec<ProfileInfo>, Vec<Fault>), String> {
+    let (own, faults) = own_profiles(app_data)?;
+    let list = builtin()?.iter().chain(&own).map(Profile::info).collect();
+    Ok((list, faults))
 }
 
-/// The built-in profile `id`.
-pub fn find(id: &str) -> Result<&'static Profile, String> {
-    builtin()?
+/// The profile `id`: a built-in one, else an own one of the app data folder.
+pub fn find(app_data: Option<&Path>, id: &str) -> Result<Cow<'static, Profile>, String> {
+    if let Some(profile) = builtin()?.iter().find(|p| p.id == id) {
+        return Ok(Cow::Borrowed(profile));
+    }
+    let (own, faults) = own_profiles(app_data)?;
+    if let Some(profile) = own.into_iter().find(|p| p.id == id) {
+        return Ok(Cow::Owned(profile));
+    }
+    let fault = faults
         .iter()
-        .find(|p| p.id == id)
-        .ok_or_else(|| format!("unknown profile: {id}"))
+        .find(|f| f.folder.file_name().is_some_and(|n| n == id));
+    Err(match fault {
+        Some(fault) => format!("unknown profile: {id}; {fault}"),
+        None => format!("unknown profile: {id}"),
+    })
 }
 
 /// Applies the profiles `ids` one after the other to the folder `root` (ADR 0019: profiles combine
@@ -248,6 +524,7 @@ pub fn find(id: &str) -> Result<&'static Profile, String> {
 /// planned against the folder as it is, so a path that an earlier profile would create shows as
 /// created again in a later one.
 pub fn apply_all(
+    app_data: Option<&Path>,
     ids: &[String],
     language: Option<&str>,
     root: &Path,
@@ -258,11 +535,11 @@ pub fn apply_all(
     }
     let profiles = ids
         .iter()
-        .map(|id| find(id))
+        .map(|id| find(app_data, id))
         .collect::<Result<Vec<_>, _>>()?;
     profiles
         .into_iter()
-        .map(|p| apply_with(p, language, root, dry_run))
+        .map(|p| apply_with(&p, language, root, dry_run))
         .collect()
 }
 
@@ -352,9 +629,9 @@ fn inside(path: &str) -> Result<String, String> {
 }
 
 /// A file `apply` writes unless it exists.
-struct NewFile {
+struct NewFile<'a> {
     path: String,
-    text: &'static str,
+    text: &'a str,
 }
 
 /// The rules file after the apply: the text to write when it changed.
@@ -415,18 +692,15 @@ fn apply_with(
         .clone()
         .or(asked)
         .unwrap_or_else(|| "en".to_string());
-    let lang = if profile
-        .languages
-        .iter()
-        .any(|l| l.eq_ignore_ascii_case(&language))
-    {
-        language.to_lowercase()
-    } else {
-        notices.push(format!(
-            "The profile {} has no names for the language {language}: English folder names and templates are used, notes are written in {language}.",
-            profile.id
-        ));
-        "en".to_string()
+    let lang = match profile.language(&language) {
+        Some(lang) => lang.to_string(),
+        None => {
+            notices.push(format!(
+                "The profile {} has no names for the language {language}: English folder names and templates are used, notes are written in {language}.",
+                profile.id
+            ));
+            "en".to_string()
+        }
     };
 
     if json.is_empty() {
@@ -702,10 +976,10 @@ impl SkillsNote {
 }
 
 /// The skills of the profiles `ids`, each once, in the order of the profiles.
-pub fn skills_of(ids: &[String]) -> Result<Vec<String>, String> {
+pub fn skills_of(app_data: Option<&Path>, ids: &[String]) -> Result<Vec<String>, String> {
     let mut skills: Vec<String> = Vec::new();
     for id in ids {
-        for skill in &find(id)?.skills {
+        for skill in &find(app_data, id)?.skills {
             if !skills.contains(skill) {
                 skills.push(skill.clone());
             }
@@ -765,6 +1039,7 @@ fn skills_section(language: &str, note: SkillsNote, skills: &[String]) -> Option
 /// lists it; unless `dry_run` the file is written, and only when it does not exist. Returns its
 /// path. The vault must be new.
 pub fn write_welcome(
+    app_data: Option<&Path>,
     ids: &[String],
     reports: &mut [Report],
     note: SkillsNote,
@@ -786,24 +1061,16 @@ pub fn write_welcome(
     let language = reports.first().map(|r| r.language.as_str()).unwrap_or("en");
     let profiles = ids
         .iter()
-        .map(|id| find(id))
+        .map(|id| find(app_data, id))
         .collect::<Result<Vec<_>, _>>()?;
     let mut notes = Vec::new();
     for profile in profiles {
         if let Some(welcome) = &profile.welcome {
-            let lang = if profile
-                .languages
-                .iter()
-                .any(|l| l.eq_ignore_ascii_case(language))
-            {
-                language.to_lowercase()
-            } else {
-                "en".to_string()
-            };
-            let name = text_in(&profile.name, &lang).to_string();
+            let lang = profile.language(language).unwrap_or("en");
+            let name = text_in(&profile.name, lang).to_string();
             notes.push((
                 name,
-                profile.asset(&lang, &welcome.asset)?.trim().to_string(),
+                profile.asset(lang, &welcome.asset)?.trim().to_string(),
             ));
         }
     }
@@ -822,7 +1089,7 @@ pub fn write_welcome(
         text
     };
     text.push('\n');
-    if let Some(section) = skills_section(language, note, &skills_of(ids)?) {
+    if let Some(section) = skills_section(language, note, &skills_of(app_data, ids)?) {
         text.push('\n');
         text.push_str(&section);
     }

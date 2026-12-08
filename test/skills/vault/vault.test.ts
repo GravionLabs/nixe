@@ -21,7 +21,7 @@ const read = (n: string) => fs.readFileSync(path.join(dir, n, "SKILL.md"), "utf-
 
 describe("vault skills (#924)", () => {
   it("every skill has argument-hint and EXAMPLES.md with calls of its own name, not linked from SKILL.md (#1125)", () => {
-    for (const n of [...names, "vault-setup"]) {
+    for (const n of [...names, "vault-setup", "vault-profile"]) {
       const s = read(n);
       expect(s).toMatch(/^argument-hint: .+$/m);
       expect(s).not.toContain("EXAMPLES");
@@ -46,7 +46,7 @@ describe("vault skills (#924)", () => {
         .filter((e) => e.isDirectory())
         .map((e) => e.name)
         .sort(),
-    ).toEqual([...names, "vault-setup"].sort());
+    ).toEqual([...names, "vault-setup", "vault-profile"].sort());
     for (const n of names) {
       const s = read(n);
       expect(s).toMatch(new RegExp(`^---\\nname: ${n}\\n`));

@@ -84,6 +84,18 @@ export const VIEWS: readonly NixeView[] = [
     needsVault: true,
   },
   {
+    id: "tasks",
+    shortcutCommand: "show-tasks",
+    get label() {
+      return $localize`:@@shell.view.tasks:Tasks`;
+    },
+    icon: "task",
+    placement: "sidebar",
+    position: "top",
+    kind: "view",
+    needsVault: true,
+  },
+  {
     id: "git",
     shortcutCommand: "git-changes",
     get label() {

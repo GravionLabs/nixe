@@ -138,6 +138,17 @@ h2 {
   margin-top: auto;
 }
 
+.loading,
+.failure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--h-space-2);
+}
+
+.failure {
+  align-items: flex-start;
+}
+
 .recent {
   margin: 0;
   padding: 0;

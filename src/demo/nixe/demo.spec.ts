@@ -19,6 +19,21 @@ describe("DemoVault", () => {
   /** A vault without the link notes of the demo. */
   const emptyVault = () => new DemoVault(VAULT, {}, Date.parse(TIME));
 
+  it("filters the tasks by text, folder and tag, as the core does", () => {
+    const v = new DemoVault(
+      VAULT,
+      {
+        "Work/Plan.md": "---\ntags: [job]\n---\n- [ ] Call Ann #next/soon\n- [x] call Bo\n",
+        "Home.md": "- [ ] call home\n",
+      },
+      Date.parse(TIME),
+    );
+    const texts = (filter: Parameters<DemoVault["tasks"]>[0]) => v.tasks(filter).map((t) => t.text);
+    expect(texts({ text: "CALL", path: "Work/" })).toEqual(["Call Ann #next/soon"]);
+    expect(texts({ tags: ["next"] })).toEqual(["Call Ann #next/soon"]);
+    expect(texts({ tags: ["job"], done: true })).toEqual(["Call Ann #next/soon", "call Bo"]);
+  });
+
   it("lists a folder with a fixed modification time", () => {
     const entries = vault().listDir(VAULT);
     expect(entries.map((e) => e.name).sort()).toEqual([
@@ -55,6 +70,18 @@ describe("DemoVault", () => {
     const links = vault().backlinks("Projects/Helix.md");
     expect(links.map((l) => l.source).sort()).toEqual(["Home.md", "Projects/Nixe.md"]);
     expect(links[0]!.context).toContain("[[Projects/Helix]]");
+  });
+
+  it("builds the mind map of a note and of a tag", () => {
+    const v = vault();
+    const map = v.mindMap({ note: { root: VAULT, path: "Home.md" } }, 1);
+    expect(map.root.children[0]).toMatchObject({ kind: "heading", heading: "Home" });
+    expect(map.root.children[0]!.children[0]).toMatchObject({ heading: "Contents" });
+    expect(map.root.children.slice(1).map((n) => n.path)).toContain("Projects/Nixe.md");
+    const topic = v.mindMap({ query: "tag:#project" }, 1).root;
+    expect(topic).toMatchObject({ kind: "topic", path: null });
+    expect(topic.children).toHaveLength(2);
+    expect(() => v.mindMap({ note: { root: VAULT, path: "Nope.md" } }, 1)).toThrow("no such note");
   });
 
   it("resolves a link by name and by path", () => {
@@ -219,7 +246,6 @@ describe("the demo backend of Nixe", () => {
   it("answers the commands the editor asks for on start", async () => {
     const { backend } = createNixeDemo();
     expect(await backend.invoke("conflict_pair", { path: HOME_NOTE })).toBeNull();
-    expect(await backend.invoke<string[]>("notes_list")).toContain("Home");
     expect(window.__demoFailures).toBeUndefined();
   });
 

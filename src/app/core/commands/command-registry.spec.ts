@@ -9,6 +9,7 @@ import {
   CommandRegistry,
   ariaShortcut,
   formatShortcut,
+  isAvailable,
   matchesBinding,
   shortcutKeys,
 } from "./command-registry";
@@ -130,5 +131,28 @@ describe("matchesBinding on other layouts", () => {
   it("does not match a letter by position when the key shows another letter", () => {
     expect(matchesBinding({ ...key("w", { ctrlKey: true }), code: "KeyZ" }, "Mod+Z")).toBe(false);
     expect(matchesBinding({ ...key("z", { ctrlKey: true }), code: "KeyW" }, "Mod+Z")).toBe(true);
+  });
+});
+
+describe("a command with an icon and a state", () => {
+  it("keeps both and is available while its condition holds", () => {
+    const registry = TestBed.inject(CommandRegistry);
+    let on = false;
+    registry.register({
+      id: "toggle-x",
+      group: "View",
+      title: "Toggle x",
+      icon: "M4 4h16",
+      active: () => on,
+      when: () => on,
+      run: () => undefined,
+    });
+    const command = registry.get("toggle-x")!;
+    expect(command.icon).toBe("M4 4h16");
+    expect(command.active!()).toBe(false);
+    expect(isAvailable(command)).toBe(false);
+    on = true;
+    expect(command.active!()).toBe(true);
+    expect(isAvailable(command)).toBe(true);
   });
 });

@@ -53,8 +53,8 @@ usage: nixe <path>|-                       open the viewer
        nixe export <note> --format html|pdf [--out <file>] [--dark|--light] [--page-size A4] [--vault <dir>]
        nixe export <folder> --format pdf --out <dir> [--include <glob>]... [--exclude <dir>]... [--dark|--light] [--page-size A4] [--vault <dir>]   one PDF per note
        nixe export <folder> --site <out> [--exclude <dir>]... [--vault <dir>]   a folder as a static website
-       nixe vault profiles [--json]               list the built-in vault profiles
-       nixe vault setup <profile> [--language <code>] [--vault <dir>] [--json]   apply a profile to a vault (exit 3: refused)
+       nixe vault profiles [--json]               list the vault profiles, built-in and own
+       nixe vault setup <profile> [--language <code>] [--vault <dir>] [--dry-run] [--json]   apply a profile to a vault (exit 3: refused)
        nixe version [--json]                      print the version of Nixe
        nixe native-host                           Native Messaging host of the browser extension (started by the browser)
        nixe mcp [--vault <dir>]... [--allow-clip] [--allow-write [--review-branch <name>]]   MCP server over stdio (read-only; --allow-write adds create_note, append_note, set_property; --review-branch commits them to a review branch)
@@ -81,6 +81,7 @@ pub fn try_run() -> Option<i32> {
         return Some(crate::cli_vault::run(
             &args[1..],
             &cwd,
+            app_data_dir().as_deref(),
             &mut std::io::stdout().lock(),
             &mut std::io::stderr().lock(),
         ));

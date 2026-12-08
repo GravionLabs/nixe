@@ -97,6 +97,7 @@ export function windowCommands(): Command[] {
     },
     {
       id: "split-right",
+      icon: "M4 5h16v14H4zM12 5v14",
       group: "Navigate",
       title: $localize`:@@command.splitTabToTheRight:Split tab to the right`,
       when: noteOpen,

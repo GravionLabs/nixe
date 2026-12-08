@@ -23,6 +23,7 @@ function render(
   state = { error: "", canStart: !cloning },
 ) {
   const clone = {
+    picksFolder: true,
     visible: signal(true),
     url: signal("https://github.com/a/b"),
     parent: signal(""),
@@ -244,6 +245,15 @@ describe("CloneComponent", () => {
     expect(urlError(el)).toBe("Enter an HTTPS URL of github.com");
     expect(folderError(el)).toBeNull();
     expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("asks for the URL only on iOS", () => {
+    const agent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone)");
+    const { el } = renderWithService();
+    expect(el.textContent).toContain("Repository URL");
+    expect(el.textContent).not.toContain("Target folder");
+    expect(el.textContent).not.toContain("Choose folder");
+    agent.mockRestore();
   });
 
   it("starts the clone of a valid form", async () => {

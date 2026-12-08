@@ -30,6 +30,43 @@ header {
   margin: var(--h-space-2) var(--h-space-3);
 }
 
+.save-name {
+  margin: 0 var(--h-space-3) var(--h-space-2);
+}
+
+.rename {
+  margin: 0 var(--h-space-3);
+}
+
+/* The action shows on hover and focus; a touch screen has no hover, so it stays there. */
+.more {
+  opacity: 0;
+}
+
+.saved-item:hover .more,
+.saved-item:focus-within .more {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .more {
+    opacity: 1;
+  }
+}
+
+h2 {
+  margin: var(--h-space-2) var(--h-space-3) var(--h-space-1);
+  font-size: var(--h-font-size-sm);
+  font-weight: 600;
+}
+
+.recent-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: var(--h-space-3);
+}
+
 ul {
   margin: 0;
   padding: 0;

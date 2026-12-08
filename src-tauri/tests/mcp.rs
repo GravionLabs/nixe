@@ -295,7 +295,8 @@ async fn tasks_filters_the_open_tasks_and_sees_new_ones() {
     std::fs::write(vault.join("Home.md"), "- [ ] water plants\n").unwrap();
 
     let open = json!({"path": "Work/Plan.md", "title": "Plan", "line": 2,
-        "text": "Call Ada #urgent", "done": false, "heading": "Week"});
+        "text": "Call Ada #urgent", "done": false, "heading": "Week",
+        "source": "- [ ] Call Ada #urgent"});
     let all = call(&client, "tasks", json!({})).await.unwrap();
     assert_eq!(all.as_array().unwrap().len(), 2, "{all}");
     assert_eq!(all[0]["path"], "Home.md");

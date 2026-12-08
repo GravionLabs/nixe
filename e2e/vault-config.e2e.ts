@@ -1,5 +1,5 @@
 // Edit `.nixe/config.json` in the app: as JSON (#1091: the command, the marks of faults, the save
-// and the new folder of a role on the settings page) and its folder roles in the form (#1094).
+// and the new folder of a role on the settings page) and in the form (#1094, #1240).
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { openPalette, ready } from "./steps";
@@ -135,6 +135,17 @@ test("unknown keys stay after a save from the form", async ({ page }) => {
   await expect(editor).toContainText('"later"');
   await expect(editor).toContainText('"color": "red"');
   await expect(editor).toContainText('"path": "B"');
+});
+
+test("the language is changed in the form and is in the saved file", async ({ page }) => {
+  await ready(page);
+  await openForm(page);
+  await page.getByRole("textbox", { name: "Language", exact: true }).fill("de");
+  await save(page).click();
+  await expect(save(page)).toBeDisabled();
+  await page.getByRole("button", { name: "JSON", exact: true }).click();
+  const editor = page.getByRole("textbox", { name: "JSON of .nixe/config.json" });
+  await expect(editor).toContainText('"language": "de"');
 });
 
 test("at 400 px the form does not scroll sideways and works with the keyboard", async ({

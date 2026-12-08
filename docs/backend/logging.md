@@ -21,7 +21,7 @@ the version, the OS and the config, data and log directories.
   to `log_command_error` and rethrows the original error. The arguments are not sent. Tauri's own `invoke` is
   not replaced (`__TAURI_INTERNALS__.invoke` is read-only in Tauri 2, #520; a spec fails when a module assigns to
   it). `log_command_error` itself is never reported, and `LogService` keeps the plain `invoke`, so a failing log
-  does not log again. Calls of the spike views (`git-spike`, `editor-spike`) use the plain `invoke` and are not logged.
+  does not log again.
 - **Frontend lines:** `LogService` (`core/log/log.service.ts`) forwards `console.error`, `console.warn` (and so
   the uncaught errors that `provideBrowserGlobalErrorListeners` hands to Angular) and the toast of an error
   (`showError`) to `log_write { level, message }`; they appear as `frontend: …`. Without Tauri nothing is

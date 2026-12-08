@@ -1,0 +1,57 @@
+<hx-toolbar>
+  <span hxToolbarStart class="path">profiles/{{ draft.id }}/profile.json</span>
+  <button
+    hxToolbarEnd
+    hx-button
+    type="button"
+    size="small"
+    [attr.aria-keyshortcuts]="saveShortcut.aria"
+    [disabled]="draft.saving() || draft.text() === null || (!draft.dirty() && draft.exists())"
+    (click)="save()"
+  >
+    <ng-container i18n="@@vaultConfig.save">Save</ng-container>
+  </button>
+</hx-toolbar>
+@if (draft.conflict() !== null) {
+  <app-edit-conflict (reload)="draft.reload()" (keep)="draft.keepMine()" />
+}
+@if (draft.text() === null) {
+  <div class="unread">
+    @if (draft.failure(); as failure) {
+      <hx-message severity="error" role="alert">
+        <span class="stack">
+          <span>{{ failure }}</span>
+          <button
+            hx-button
+            type="button"
+            severity="secondary"
+            size="small"
+            [loading]="draft.reading()"
+            (click)="draft.reload()"
+          >
+            <ng-container i18n="@@vaultConfig.form.retry">Retry</ng-container>
+          </button>
+        </span>
+      </hx-message>
+    } @else {
+      <div
+        class="loading"
+        role="status"
+        aria-label="Loading profile"
+        i18n-aria-label="@@vaultProfiles.edit.loading"
+      >
+        <hx-skeleton width="60%" />
+        <hx-skeleton />
+        <hx-skeleton width="80%" />
+      </div>
+    }
+  </div>
+} @else if (draft.failure(); as failure) {
+  <hx-message severity="error" class="source-message" role="alert">{{ failure }}</hx-message>
+}
+<div class="host" [hidden]="draft.text() === null"></div>
+@if (draft.text() !== null && problem(); as p) {
+  <hx-message class="problem" severity="error" variant="simple" size="small" role="status">
+    <span class="line">{{ p.line }}</span> {{ p.message }}
+  </hx-message>
+}

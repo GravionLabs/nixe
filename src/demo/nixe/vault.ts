@@ -12,6 +12,9 @@ import type {
   BaseView,
   DirEntry,
   IndexedLink,
+  MindMap,
+  MindMapNode,
+  MindMapStart,
   NoteRecord,
   NoteSummary,
   PropertyCount,
@@ -20,6 +23,8 @@ import type {
   PropertyValueCount,
   SearchHit,
   TagCount,
+  TaskFilter,
+  TaskRow,
 } from "../../app/core/file/backend";
 
 const WIKILINK = /(!?)\[\[([^\]|#^]+)(?:#([^\]|^]*))?(?:\^([^\]|]*))?(?:\|([^\]]*))?\]\]/g;
@@ -339,6 +344,102 @@ export class DemoVault {
       }
     }
     return out;
+  }
+
+  /**
+   * The tree around a note or a query, as `mind_map` answers, without its limits: the demo vault is
+   * small. A query is `tag:#name` or a text to search.
+   */
+  mindMap(start: MindMapStart, depth: number): MindMap {
+    const node = (kind: MindMapNode["kind"], label: string, path: string | null): MindMapNode => ({
+      kind,
+      label,
+      rootPath: path === null ? null : this.root,
+      path,
+      heading: kind === "heading" ? label : null,
+      children: [],
+    });
+    const seen = new Set<string>();
+    const add = (parent: MindMapNode, path: string): MindMapNode[] => {
+      if (seen.has(path)) return [];
+      seen.add(path);
+      const child = node("note", this.title(path), path);
+      parent.children.push(child);
+      return [child];
+    };
+    let root: MindMapNode;
+    let level: MindMapNode[];
+    let levels = 0;
+    if ("note" in start) {
+      const { path } = start.note;
+      if (!this.notePaths().includes(path)) throw `${path}: no such note`;
+      root = node("note", this.title(path), path);
+      seen.add(path);
+      const open: [number, MindMapNode][] = [];
+      for (const m of this.read(`${this.root}/${path}`).matchAll(/^(#{1,3})\s+(.+)$/gm)) {
+        while (open.length && open.at(-1)![0] >= m[1]!.length) open.pop();
+        const heading = node("heading", m[2]!.trim(), path);
+        (open.at(-1)?.[1] ?? root).children.push(heading);
+        open.push([m[1]!.length, heading]);
+      }
+      level = [root];
+    } else {
+      root = node("topic", start.query, null);
+      const tag = /^tag:#?(.+)$/.exec(start.query)?.[1]?.toLowerCase();
+      const hits = tag
+        ? this.notePaths().filter((p) =>
+            [...this.read(`${this.root}/${p}`).matchAll(TAG)].some(
+              (m) => m[1]!.toLowerCase() === tag,
+            ),
+          )
+        : this.search(start.query).map((hit) => hit.path);
+      level = hits.flatMap((path) => add(root, path));
+      levels = 1;
+    }
+    for (; levels < depth; levels++) {
+      level = level.flatMap((parent) => {
+        const outgoing = this.links(parent.path!).flatMap((link) => link.resolved ?? []);
+        const incoming = this.backlinks(parent.path!).map((link) => link.source);
+        return [...outgoing, ...incoming].flatMap((path) => add(parent, path));
+      });
+    }
+    return { root, truncated: false };
+  }
+
+  /** The tasks `filter` lets through, as `tasks` answers; the default is every open task. */
+  tasks(filter: TaskFilter = {}): TaskRow[] {
+    const out: TaskRow[] = [];
+    const wantedText = filter.text?.toLowerCase() ?? "";
+    const wantedTags = (filter.tags ?? []).map((tag) => tag.replace(/^#/, "").toLowerCase());
+    const noteTags = new Map(
+      this.frontmatters(null).map(([path, data]) => [path, [data["tags"] ?? []].flat()]),
+    );
+    for (const path of this.notePaths()) {
+      if (!path.startsWith(filter.path ?? "")) continue;
+      let heading: string | null = null;
+      let fenced = false;
+      this.read(`${this.root}/${path}`)
+        .split("\n")
+        .forEach((source, i) => {
+          if (source.startsWith("```")) fenced = !fenced;
+          if (fenced) return;
+          heading = /^#{1,6}\s+(.+)$/.exec(source)?.[1]?.trim() ?? heading;
+          const task = /^\s*[-*+] \[([ xX])\]\s+(.*)$/.exec(source);
+          if (!task) return;
+          const done = task[1] !== " ";
+          if (done && !filter.done) return;
+          const tags = [...source.matchAll(TAG)]
+            .map((m) => m[1]!)
+            .concat((noteTags.get(path) ?? []).map(String))
+            .map((tag) => tag.replace(/^#/, "").toLowerCase());
+          const tagged = wantedTags.every((w) => tags.some((t) => `${t}/`.startsWith(`${w}/`)));
+          if (!tagged || !task[2]!.toLowerCase().includes(wantedText)) return;
+          const title = this.title(path);
+          const text = task[2]!.trim();
+          out.push({ path, title, line: i + 1, text, done, heading, source });
+        });
+    }
+    return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.line - b.line));
   }
 
   tags(): TagCount[] {

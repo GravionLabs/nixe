@@ -9,6 +9,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import { NewVaultService } from "../../core/workspace/new-vault.service";
+import { VaultProfilesService } from "../../core/workspace/vault-profiles.service";
 import { NewVaultComponent } from "./new-vault.component";
 
 function render(canCreate = true, error = "") {
@@ -99,5 +100,11 @@ describe("NewVaultComponent", () => {
     expect(el.textContent).toContain("Install the skills of the profiles");
     box.click();
     expect(vault.installSkills()).toBe(false);
+  });
+
+  it("links to the vault profiles", () => {
+    const { el } = render();
+    button(el, "Vault profiles…").click();
+    expect(TestBed.inject(VaultProfilesService).visible()).toBe(true);
   });
 });

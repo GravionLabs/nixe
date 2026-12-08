@@ -46,6 +46,8 @@ function setup(
   const gate = new Promise<void>((resolve) => (release = resolve));
   const expandEmbeds = vi.fn(() => gate);
   const path = signal("/vault/Note.md");
+  const shell = { show: vi.fn() };
+  const search = { openWith: vi.fn(), remember: vi.fn() };
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -74,8 +76,8 @@ function setup(
       { provide: FoldStateService, useValue: { peek: () => folded, set: () => undefined } },
       { provide: HighlightsNoteService, useValue: {} },
       { provide: LinkPreviewService, useValue: {} },
-      { provide: ShellService, useValue: {} },
-      { provide: SearchService, useValue: {} },
+      { provide: ShellService, useValue: shell },
+      { provide: SearchService, useValue: search },
       { provide: VaultOpsService, useValue: {} },
       { provide: WorkspacesService, useValue: {} },
     ],
@@ -85,7 +87,7 @@ function setup(
       imports: [],
       templateUrl: undefined,
       styleUrl: undefined,
-      template: `<article #content class="markdown-body"></article>`,
+      template: `<article #content class="markdown-body" (click)="onClick($event)"></article>`,
     },
   });
   const child = { load: vi.fn(), unload: vi.fn() };
@@ -104,7 +106,18 @@ function setup(
     fixture.detectChanges();
   };
   const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
-  return { fixture, article, child, run, expandEmbeds, release, settle, undo, openOther };
+  return {
+    fixture,
+    article,
+    child,
+    run,
+    expandEmbeds,
+    release,
+    settle,
+    undo,
+    openOther,
+    search,
+  };
 }
 
 describe("the plugin processors of the viewer", () => {
@@ -185,5 +198,17 @@ describe("the plugin processors of the viewer", () => {
     await settle();
     expect(article.querySelector(".note-render")).toBeNull();
     expect(article.querySelector(":scope > p.fold-hidden")).not.toBeNull();
+  });
+
+  it("searches a clicked tag and remembers the query (#1224)", async () => {
+    const { article, release, settle, search } = setup(undefined, {
+      html: `<p><a class="tag" data-tag="idea">#idea</a></p>`,
+    });
+    release();
+    await settle();
+    article.querySelector<HTMLAnchorElement>("a.tag")!.click();
+    await settle();
+    expect(search.openWith).toHaveBeenCalledWith("tag:#idea");
+    expect(search.remember).toHaveBeenCalledWith("tag:#idea");
   });
 });

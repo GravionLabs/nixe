@@ -198,6 +198,25 @@ export function configDiagnostics(
   return out.sort((a, b) => a.from - b.from);
 }
 
+/**
+ * The faults of the text of a profile manifest (#1243): the JSON syntax, else `faults` of the core
+ * (`vault_profile_validate`), which checks the schema too. A syntax fault hides the rest.
+ */
+export function manifestDiagnostics(
+  text: string,
+  faults: readonly ConfigFault[] = [],
+): ConfigDiagnostic[] {
+  const parsed = parseJson(text);
+  if (!parsed.ok) return [{ ...parsed.at, severity: "error", message: parsed.message }];
+  return faults
+    .map((fault): ConfigDiagnostic => ({
+      ...spanOf(parsed.spans, fault.path === "$" ? [] : fault.path.split(".")),
+      severity: "error",
+      message: fault.message,
+    }))
+    .sort((a, b) => a.from - b.from);
+}
+
 /** The line and the message of the first error, for the line below the editor and a refused save. */
 export function firstFault(
   text: string,
