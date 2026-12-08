@@ -7,6 +7,7 @@ import { TabsService } from "../tabs/tabs.service";
 import { EditorService } from "../editor/editor.service";
 import { BookmarksService } from "../bookmarks/bookmarks.service";
 import { SavedSearchesService } from "../index/saved-searches.service";
+import { GraphService } from "../graph/graph.service";
 import { ShellService } from "../shell/shell.service";
 import { ComposerService } from "../composer/composer.service";
 import { AppActionsService } from "../shell/app-actions.service";
@@ -24,6 +25,8 @@ export function noteCommands(): Command[] {
   const shell = inject(ShellService);
   const composer = inject(ComposerService);
   const actions = inject(AppActionsService);
+  // Injected here, at app start, so the note of the local graph is followed from the first one on.
+  const graph = inject(GraphService);
   const run = (action: () => Promise<unknown>) => actions.run(action);
   const showToast = (message: string) => actions.showToast(message);
   const desktop = scriptsSupported();
@@ -132,6 +135,13 @@ export function noteCommands(): Command[] {
       title: $localize`:@@command.showGraph:Show graph`,
       when: () => desktop && inVault(),
       run: () => run(async () => void tabs.openView("graph")),
+    },
+    {
+      id: "show-local-graph",
+      group: "Navigate",
+      title: $localize`:@@command.showLocalGraph:Show local graph`,
+      when: () => desktop && inVault(),
+      run: () => run(async () => graph.showLocal(tabs.openView("graph"))),
     },
     {
       id: "extract-selection",

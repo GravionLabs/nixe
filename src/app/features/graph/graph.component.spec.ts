@@ -22,6 +22,7 @@ import {
   type GraphRenderer,
 } from "../../core/graph/graph-renderer";
 import { GraphService } from "../../core/graph/graph.service";
+import { LocalNoteService } from "../../core/graph/local-note.service";
 import { IndexService } from "../../core/index/index.service";
 import { LinkPreviewService } from "../../core/preview/link-preview.service";
 import { SettingsService } from "../../core/settings/settings.service";
@@ -107,6 +108,11 @@ const openInNewTab = vi.fn();
 const openPreview = vi.fn();
 const searchRoots = signal<{ path: string; name: string }[] | null>(null);
 let tab: object;
+const noteTab = (path: string | null, view: string | null = null) => ({
+  view: () => view,
+  doc: { path: () => path },
+});
+const activeTab = signal(noteTab(null));
 const preview = { hover: vi.fn(), leave: vi.fn(), close: vi.fn() };
 const reduceMotion = () => {
   window.matchMedia = ((query: string) => ({
@@ -131,6 +137,7 @@ beforeEach(() => {
   graphDimensions.set(2);
   searchRoots.set(null);
   tab = {};
+  activeTab.set(noteTab(null));
   renderer.view.mockReturnValue(null);
   renderer.pick.mockReturnValue(null);
   renderer.project.mockReturnValue(null);
@@ -156,7 +163,7 @@ beforeEach(() => {
       { provide: GRAPH_LAYOUT, useValue: () => new GraphLayout(thread.factory) },
       { provide: IndexService, useValue: { status, revision } },
       { provide: SettingsService, useValue: { graphDimensions } },
-      { provide: TabsService, useValue: { openInNewTab, openPreview, notice } },
+      { provide: TabsService, useValue: { openInNewTab, openPreview, notice, activeTab } },
       { provide: LinkPreviewService, useValue: preview },
       { provide: CURRENT_TAB, useFactory: () => tab },
       { provide: WorkspaceService, useValue: { vaultRoot: () => "/v" } },
@@ -972,5 +979,125 @@ describe("GraphComponent filters and colors (#1230)", () => {
     expect(renderer.setGraph.mock.calls.at(-1)![0]).toHaveLength(2);
     // Another tab starts with the defaults.
     expect(TestBed.inject(GraphService).choiceOf({})().filter.folder).toBe("");
+  });
+});
+
+describe("GraphComponent local graph (#1231)", () => {
+  // a → b → c, d → a; e has no link.
+  const paths = ["a.md", "b.md", "c.md", "d.md", "e.md"];
+  const links: [number, number][] = [
+    [0, 1],
+    [1, 2],
+    [3, 0],
+  ];
+
+  beforeEach(() => {
+    answer = async () => vault(paths, links);
+    activeTab.set(noteTab("/v/a.md"));
+  });
+
+  /** The number of nodes of the graph that was drawn last. */
+  const drawn = () => renderer.setGraph.mock.calls.at(-1)![0].length;
+
+  async function local() {
+    const view = await render();
+    const activate = async (path: string | null, kind: string | null = null) => {
+      activeTab.set(noteTab(path, kind));
+      await view.settle();
+    };
+    const toggle = async () => {
+      view.element.querySelector<HTMLInputElement>(".local-graph")!.click();
+      await view.settle();
+    };
+    await toggle();
+    const depth = async (value: number) => {
+      const select = view.fixture.debugElement.query(By.css(".depth")).injector.get(HxSelect);
+      select.value.set(value);
+      await view.settle();
+    };
+    return { ...view, activate, toggle, depth };
+  }
+
+  it("shows the note with its neighbors to the chosen depth, and everything when off", async () => {
+    const { depth, toggle } = await local();
+    expect(drawn()).toBe(3);
+    await depth(2);
+    expect(drawn()).toBe(4);
+    await toggle();
+    expect(drawn()).toBe(5);
+  });
+
+  it("follows the note of the other pane, not the Graph tab or a file outside", async () => {
+    const { activate } = await local();
+    await activate("/v/c.md");
+    expect(drawn()).toBe(2);
+    const calls = renderer.setGraph.mock.calls.length;
+    await activate(null, "graph");
+    await activate("/elsewhere/a.md");
+    await activate(null);
+    expect(renderer.setGraph).toHaveBeenCalledTimes(calls);
+  });
+
+  it("marks the note once the layout placed it, only in local mode", async () => {
+    const { element, settle, toggle } = await local();
+    thread.answer([0, 0, 0, 10, 0, 0, 20, 0, 0]);
+    await settle();
+    expect(element.querySelector(".current")).not.toBeNull();
+    await toggle();
+    expect(element.querySelector(".current")).toBeNull();
+  });
+
+  it("asks to open a note when there is none", async () => {
+    activeTab.set(noteTab(null));
+    const { text, activate } = await local();
+    expect(text()).toContain("Open a note to see its local graph.");
+    await activate("/v/e.md");
+    expect(drawn()).toBe(1);
+    expect(text()).not.toContain("Open a note");
+  });
+
+  it("follows a rename and says so when the note is gone", async () => {
+    const { settle, text } = await local();
+    answer = async () => vault(["z.md", "b.md", "c.md", "d.md", "e.md"], links);
+    TestBed.inject(LocalNoteService).renamed("/v/a.md", "/v/z.md");
+    revision.update((n) => n + 1);
+    await settle();
+    expect(drawn()).toBe(3);
+    answer = async () => vault(["b.md"]);
+    revision.update((n) => n + 1);
+    await settle();
+    expect(text()).toContain("Open a note to see its local graph.");
+  });
+
+  it("keeps the note when the filters hide it, and the mode on Reset", async () => {
+    const { settle, element } = await local();
+    const choice = TestBed.inject(GraphService).choiceOf(tab);
+    choice.update((c) => ({ ...c, panel: true, filter: { ...c.filter, folder: "x" } }));
+    await settle();
+    expect(drawn()).toBe(1);
+    element.querySelector<HTMLButtonElement>(".reset")!.click();
+    await settle();
+    expect(choice()).toMatchObject({ local: true, filter: { folder: "" } });
+    expect(drawn()).toBe(3);
+  });
+
+  it("switches an open tab to local mode for the command", async () => {
+    const view = await render();
+    TestBed.inject(GraphService).showLocal(tab);
+    await view.settle();
+    expect(view.element.querySelector<HTMLInputElement>(".local-graph")!.checked).toBe(true);
+    expect(drawn()).toBe(3);
+  });
+
+  it("leaves the places of the whole graph alone", async () => {
+    const { settle, toggle } = await local();
+    await toggle();
+    thread.answer(paths.flatMap((_, i) => [i * 10, 0, 0]));
+    await settle();
+    await toggle();
+    thread.answer([100, 100, 0, 110, 100, 0, 120, 100, 0]);
+    await settle();
+    await toggle();
+    expect(Array.from(thread.last.placed!.positions.slice(0, 3))).toEqual([0, 0, 0]);
   });
 });

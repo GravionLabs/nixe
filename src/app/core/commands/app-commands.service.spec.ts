@@ -19,6 +19,7 @@ import { NewVaultService } from "../workspace/new-vault.service";
 import { GitService } from "../git/git.service";
 import { NewLinkService } from "../links/new-link.service";
 import { LogActionsService } from "../log/log-actions.service";
+import { GraphService } from "../graph/graph.service";
 import { AppActionsService } from "../shell/app-actions.service";
 import { FocusService } from "../shell/focus.service";
 import { PanelStateService } from "../shell/panel-state.service";
@@ -50,6 +51,7 @@ vi.mock("@tauri-apps/plugin-dialog", async (original) => ({
 }));
 
 const STUBBED = [
+  GraphService,
   LinkActionsService,
   LinksViewService,
   BookmarksService,
@@ -164,6 +166,23 @@ describe("the commands of the app by topic", () => {
     expect(showToast).toHaveBeenCalledWith("The search is empty.");
   });
 
+  it("opens the Graph tab in local mode (#1231)", async () => {
+    const tab = {};
+    const openView = vi.fn().mockReturnValue(tab);
+    const showLocal = vi.fn();
+    TestBed.overrideProvider(TabsService, { useValue: { openView } });
+    TestBed.overrideProvider(GraphService, { useValue: { showLocal } });
+    TestBed.overrideProvider(AppActionsService, {
+      useValue: { run: (action: () => Promise<unknown>) => action() },
+    });
+    const command = TestBed.runInInjectionContext(noteCommands).find(
+      (c) => c.id === "show-local-graph",
+    )!;
+    await command.run();
+    expect(openView).toHaveBeenCalledWith("graph");
+    expect(showLocal).toHaveBeenCalledWith(tab);
+  });
+
   it("registers the note commands", () => {
     expect(ids(noteCommands)).toEqual([
       "quick-switcher",
@@ -176,6 +195,7 @@ describe("the commands of the app by topic", () => {
       "show-tasks",
       "show-links",
       "show-graph",
+      "show-local-graph",
       "extract-selection",
       "extract-heading",
       "merge-into",

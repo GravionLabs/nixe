@@ -15,6 +15,7 @@ import { BookmarksService } from "../bookmarks/bookmarks.service";
 import { EditorService } from "../editor/editor.service";
 import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
+import { LocalNoteService } from "../graph/local-note.service";
 import { TabsService } from "../tabs/tabs.service";
 import { FolderRolesService } from "./folder-roles.service";
 import { NEW_BASE, ROLE_QUESTION_DELAY_MS, VaultOpsService } from "./vault-ops.service";
@@ -51,6 +52,8 @@ describe("VaultOpsService", () => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
 
+  const localNote = { renamed: vi.fn() };
+
   beforeEach(() => {
     vi.restoreAllMocks();
     doc.open = vi.fn().mockResolvedValue(undefined);
@@ -58,6 +61,7 @@ describe("VaultOpsService", () => {
     workspace.reloadTree = vi.fn().mockResolvedValue(undefined);
     path.set(null);
     bookmarks.renamed.mockReset();
+    localNote.renamed.mockReset();
     tabs.flushBases = vi.fn().mockResolvedValue(undefined);
     tabs.renameBases = vi.fn();
     tabs.notice.set(null);
@@ -84,6 +88,7 @@ describe("VaultOpsService", () => {
         { provide: VaultUndoService, useValue: undo },
         { provide: FolderRolesService, useValue: roles },
         { provide: TabsService, useValue: tabs },
+        { provide: LocalNoteService, useValue: localNote },
       ],
     });
     ops = TestBed.inject(VaultOpsService);
@@ -258,6 +263,7 @@ describe("VaultOpsService", () => {
       vi.mocked(backend.renamePath).mock.invocationCallOrder[0],
     );
     expect(tabs.renameBases).toHaveBeenCalledWith("/v/Books.base", "/v/Reads.base");
+    expect(localNote.renamed).toHaveBeenCalledWith("/v/Books.base", "/v/Reads.base");
   });
 
   it("lists the notes a folder rename changes and renames after the user agrees", async () => {
