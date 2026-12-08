@@ -13,6 +13,7 @@ import {
   untracked,
   viewChild,
 } from "@angular/core";
+import { startCompletion } from "@codemirror/autocomplete";
 import type { Extension } from "@codemirror/state";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -22,7 +23,7 @@ import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 
 import { countText } from "../../core/editor/text-stats";
 import { formatView } from "./format-view";
-import type { FormatAction } from "../../core/editor/format-core";
+import { belowFrontmatter, type FormatAction } from "../../core/editor/format-core";
 import { editAndSave, editsDone, watchedChange } from "../../core/editor/buffer-edit";
 import {
   AutoSaver,
@@ -153,7 +154,7 @@ export class EditorComponent implements OnDestroy {
       applyText: (text) => this.applyText(text),
       holdsNote: () => this.holdsNote(),
       editText: (change) => this.editText(change),
-      attachPaths: (paths) => this.attachPaths(paths),
+      attachPaths: (paths, options) => this.attachPaths(paths, options),
       fold: (action) => this.fold(action),
       selection: () => this.selection(),
       headingLine: () => this.headingLine(),
@@ -575,7 +576,11 @@ export class EditorComponent implements OnDestroy {
   }
 
   private format(action: FormatAction): void {
-    if (this.view && this.holdsNote()) formatView(this.view, action);
+    const view = this.view;
+    if (!view || !this.holdsNote()) return;
+    formatView(view, action);
+    // The empty `[[]]` asks for a note at once.
+    if (action === "wikilink" && view.state.selection.main.empty) startCompletion(view);
   }
 
   private insertTemplate(template: string): void {
@@ -623,31 +628,40 @@ export class EditorComponent implements OnDestroy {
     await this.insertAttached(saved);
   }
 
-  private async attachPaths(paths: string[]): Promise<void> {
+  private async attachPaths(
+    paths: string[],
+    options: { belowFrontmatter?: boolean } = {},
+  ): Promise<void> {
     const note = this.session?.path;
     if (!note) return;
     const saved: Attached[] = [];
     for (const source of paths) saved.push(await backend.importAttachment(note, source));
-    await this.insertAttached(saved);
+    await this.insertAttached(saved, options.belowFrontmatter);
   }
 
   /** Embeds every written file; a failed conversion in the inbox is shown, its original is embedded (#949). */
-  private async insertAttached(results: readonly Attached[]): Promise<void> {
+  private async insertAttached(
+    results: readonly Attached[],
+    belowFrontmatter = false,
+  ): Promise<void> {
     const { paths, warnings } = collectAttached(results);
     for (const warning of warnings) this.failed.emit(warning);
-    await this.insertEmbeds(paths);
+    await this.insertEmbeds(paths, belowFrontmatter);
   }
 
-  private async insertEmbeds(relativePaths: string[]): Promise<void> {
+  private async insertEmbeds(relativePaths: string[], skipFrontmatter: boolean): Promise<void> {
     const view = this.view;
     if (!view) return;
     await this.workspace.reloadTree().catch(() => undefined);
     const files = this.workspace.vaultFiles() ?? [];
     const text = relativePaths.map((p) => embedFor(p, files)).join("\n");
     const { from, to } = view.state.selection.main;
+    const change = skipFrontmatter
+      ? belowFrontmatter(view.state.doc.toString(), from, to, text)
+      : { from, to, insert: text };
     view.dispatch({
-      changes: { from, to, insert: text },
-      selection: { anchor: from + text.length },
+      changes: change,
+      selection: { anchor: change.from + change.insert.length },
       scrollIntoView: true,
       userEvent: "input.paste",
     });

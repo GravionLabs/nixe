@@ -35,8 +35,11 @@ export interface EditorHandle {
   insertTemplate(template: string): void;
   /** Formats the selection or the line of the cursor as one undoable change and focuses the editor. */
   format?(action: FormatAction): void;
-  /** Brings dropped files into the vault and inserts `![[name]]` links at the cursor. */
-  attachPaths(paths: string[]): Promise<void>;
+  /**
+   * Brings dropped or chosen files into the vault and inserts `![[name]]` links at the cursor; with
+   * `belowFrontmatter` a cursor in the frontmatter inserts below it.
+   */
+  attachPaths(paths: string[], options?: { belowFrontmatter?: boolean }): Promise<void>;
   /** The selected text with its UTF-16 offsets; null when nothing is selected. */
   selection?(): { start: number; end: number; text: string } | null;
   /** 1-based line of the heading that holds the cursor; null before the first heading. */

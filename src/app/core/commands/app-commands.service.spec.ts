@@ -42,6 +42,12 @@ import { viewCommands } from "./view.commands";
 import { windowCommands } from "./window.commands";
 import { TOOLBAR_COMMANDS, TOOLBAR_MENU } from "../../features/toolbar/toolbar-commands";
 
+const dialog = vi.hoisted(() => ({ open: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", async (original) => ({
+  ...(await original<object>()),
+  open: dialog.open,
+}));
+
 const STUBBED = [
   LinkActionsService,
   LinksViewService,
@@ -250,6 +256,12 @@ describe("the commands of the app by topic", () => {
     "format-bullet-list",
     "format-task",
     "format-quote",
+    "insert-callout",
+    "insert-link",
+    "insert-wikilink",
+    "insert-attachment",
+    "insert-table",
+    "insert-code-block",
   ];
 
   it("registers the formatting commands in the group Edit, without shortcuts", () => {
@@ -285,6 +297,39 @@ describe("the commands of the app by topic", () => {
     expect(offered()).toBe(FORMAT_IDS.length);
     void commands.find((c) => c.id === "format-heading-2")!.run();
     expect(ran).toEqual(["heading-2"]);
+    void commands.find((c) => c.id === "insert-code-block")!.run();
+    expect(ran).toEqual(["heading-2", "code-block"]);
+  });
+
+  it("attaches the files of the dialog, nothing on cancel, and reports an error", async () => {
+    const attachPaths = vi.fn().mockResolvedValue(undefined);
+    const errors: unknown[] = [];
+    TestBed.overrideProvider(EditorService, { useValue: { handle: { attachPaths } } });
+    TestBed.overrideProvider(AppActionsService, {
+      useValue: {
+        run: (action: () => Promise<unknown>) => action().catch((e: unknown) => errors.push(e)),
+      },
+    });
+    const command = TestBed.runInInjectionContext(formatCommands).find(
+      (c) => c.id === "insert-attachment",
+    )!;
+
+    dialog.open.mockResolvedValueOnce(null);
+    await command.run();
+    expect(attachPaths).not.toHaveBeenCalled();
+
+    dialog.open.mockResolvedValueOnce(["/a.png", "/b.pdf"]);
+    await command.run();
+    expect(dialog.open).toHaveBeenLastCalledWith({ multiple: true, directory: false });
+    expect(attachPaths).toHaveBeenCalledExactlyOnceWith(["/a.png", "/b.pdf"], {
+      belowFrontmatter: true,
+    });
+
+    const failure = new Error("no space");
+    attachPaths.mockRejectedValueOnce(failure);
+    dialog.open.mockResolvedValueOnce(["/a.png"]);
+    await command.run();
+    expect(errors).toEqual([failure]);
   });
 
   it("gives every command of the toolbar and its menu an icon", () => {
