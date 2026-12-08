@@ -12,6 +12,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use super::watch::{apply_changes, known_files, map_events};
 use crate::watcher::{self, Watch};
 
+use super::graph::{self, VaultGraph};
 use super::health::{self, HealthReport};
 use super::mind_map::{self, MindMap, Start};
 use super::read::{self, IndexStatus, UnlinkedMention};
@@ -416,6 +417,32 @@ pub async fn workspace_notes(
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     crate::command_error::blocking(move || {
         workspace_notes_in(&data_dir, &roots).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// The notes of all `roots` with the links between them (#1225); see `graph::graph`.
+#[tauri::command]
+pub async fn vault_graph(app: AppHandle, roots: Vec<RootArg>) -> Result<VaultGraph, CommandError> {
+    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    crate::command_error::blocking(move || {
+        let conns = open_roots(&data_dir, &roots).map_err(|e| e.to_string())?;
+        graph::join(&search_roots_of(&roots, &conns)).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// Every note of all `roots` that matches `query` (#1225), for the filter of the graph.
+#[tauri::command]
+pub async fn graph_matches(
+    app: AppHandle,
+    roots: Vec<RootArg>,
+    query: String,
+) -> Result<Vec<search::GraphMatch>, CommandError> {
+    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    crate::command_error::blocking(move || {
+        let conns = open_roots(&data_dir, &roots).map_err(|e| e.to_string())?;
+        search::matching_notes(&search_roots_of(&roots, &conns), &query).map_err(|e| e.to_string())
     })
     .await
 }

@@ -169,6 +169,8 @@ macro_rules! command_handler {
             index::commands::search_workspace,
             index::commands::workspace_notes,
             index::commands::mind_map,
+            index::commands::vault_graph,
+            index::commands::graph_matches,
             index::commands::vault_health,
             index::commands::check_dead_links,
             #[cfg(desktop)]

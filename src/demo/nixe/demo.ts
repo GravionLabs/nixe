@@ -534,6 +534,9 @@ export function createNixeDemo(): NixeDemo {
     search_workspace: (a) =>
       vault.search(str(a, "query")).map((hit) => ({ ...hit, root: "Notes", rootPath: VAULT })),
 
+    vault_graph: () => ({ roots: [{ name: "Notes", path: VAULT }], ...vault.graph() }),
+    graph_matches: (a) => vault.matching(str(a, "query")).map((path) => ({ root: 0, path })),
+
     mind_map: (a) => {
       const start = a?.["start"] as MindMapStart;
       return vault.mindMap(start, num(a, "depth"));

@@ -102,6 +102,12 @@ export const FAKE_VAULT: Record<string, unknown> = {
     },
     truncated: false,
   },
+  vault_graph: {
+    roots: [{ name: "Notes", path: VAULT }],
+    nodes: [{ root: 0, path: "Home.md", title: "Home", kind: "note", tags: [] }],
+    edges: [],
+  },
+  graph_matches: [],
   base_views: [{ name: "All", type: "table" }],
   base_query: {
     view: "All",
