@@ -315,6 +315,18 @@ export const VIEWS = [
     },
   },
   {
+    name: "links-selected-collection",
+    run: async (page) => {
+      await ready(page);
+      await openView(page, "links");
+      await page.getByRole("group", { name: "Recent Links" }).waitFor();
+      await page.locator('button.collection[title="Recipes"]').click();
+      await page.locator('button.collection[title="Recipes"][aria-current="page"]').waitFor();
+      // Helix's hover fill would cover the selected fill while the pointer stays on the row.
+      await page.mouse.move(VIEWPORT.width - 4, VIEWPORT.height - 4);
+    },
+  },
+  {
     name: "search",
     run: async (page) => {
       await ready(page);

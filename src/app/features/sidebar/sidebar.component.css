@@ -71,7 +71,7 @@ svg {
 }
 
 .row.selected {
-  background: color-mix(in srgb, var(--h-primary-color) 30%, transparent);
+  background: var(--nixe-selected-row-background);
 }
 
 .row.drop-target {
