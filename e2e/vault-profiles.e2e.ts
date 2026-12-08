@@ -35,6 +35,7 @@ test("a copied profile appears in New vault", async ({ page }) => {
   const profiles = page.getByRole("dialog", { name: "Vault profiles" });
   await profiles.getByRole("button", { name: "Copy…" }).click();
   await profiles.getByRole("textbox", { name: "Id" }).fill("para");
+  await profiles.getByRole("button", { name: "Copy profile" }).click();
   await expect(profiles.getByText("A built-in profile has this id.")).toBeVisible();
   await profiles.getByRole("textbox", { name: "Id" }).fill("my-para");
   await profiles.getByRole("textbox", { name: "Name" }).fill("My PARA");

@@ -1469,6 +1469,8 @@
     "vaultProfiles.copy": "Kopieren…",
     "vaultProfiles.copy.cancel": "Abbrechen",
     "vaultProfiles.copy.submit": "Profil kopieren",
+    "vaultProfiles.retry": "Erneut versuchen",
+    "vaultProfiles.loading": "Profile werden geladen",
     "vaultProfiles.close": "Schließen",
     "vaultProfiles.id.invalid": "Nur Kleinbuchstaben a–z, Ziffern und Bindestriche, beginnend mit einem Buchstaben.",
     "vaultProfiles.id.reserved": "Ein mitgeliefertes Profil hat diese Id.",

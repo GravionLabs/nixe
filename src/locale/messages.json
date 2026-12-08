@@ -1381,6 +1381,8 @@
     "vaultProfiles.id.label": "Id",
     "vaultProfiles.id.hint": "The name of the folder, for example my-para",
     "vaultProfiles.name.label": "Name",
+    "vaultProfiles.retry": "Retry",
+    "vaultProfiles.loading": "Loading profiles",
     "vaultProfiles.own": "own",
     "vaultProfiles.builtin": "built-in",
     "vaultProfiles.reveal": "Show in folder",

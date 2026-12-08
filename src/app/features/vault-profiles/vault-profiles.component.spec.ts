@@ -21,8 +21,8 @@ const profile = (id: string, source: "builtin" | "own") => ({
   source,
 });
 
-async function render(confirmed = true) {
-  const service = {
+function fakeService() {
+  return {
     list: vi.fn().mockResolvedValue([profile("para", "builtin"), profile("mine", "own")]),
     own: vi.fn().mockResolvedValue({
       folder: "/data/profiles",
@@ -33,6 +33,13 @@ async function render(confirmed = true) {
     reveal: vi.fn().mockResolvedValue(undefined),
     close: vi.fn(),
   };
+}
+
+type Service = ReturnType<typeof fakeService>;
+
+async function render(confirmed = true, setup: (service: Service) => void = () => {}) {
+  const service = fakeService();
+  setup(service);
   const confirmation = { confirmAsync: vi.fn().mockResolvedValue(confirmed) };
   TestBed.resetTestingModule();
   document.body.innerHTML = "";
@@ -66,7 +73,7 @@ async function render(confirmed = true) {
     input.dispatchEvent(new Event("input"));
     await settle();
   };
-  return { service, confirmation, el, rows, row, buttons, click, type };
+  return { service, confirmation, el, rows, row, buttons, click, type, settle };
 }
 
 describe("VaultProfilesComponent", () => {
@@ -137,5 +144,68 @@ describe("VaultProfilesComponent", () => {
     const { service, row, click } = await render();
     await click(row("mine"), "Show in folder");
     expect(service.reveal).toHaveBeenCalledWith("/data/profiles", "mine");
+  });
+
+  it("shows an error of the id only after the first submit", async () => {
+    const { el, row, click, type } = await render();
+    await click(row("para"), "Copy…");
+    await type(0, "para");
+    expect(el.textContent).not.toContain("built-in profile has this id");
+    await click(el, "Copy profile");
+    expect(el.textContent).toContain("built-in profile has this id");
+
+    await click(el, "Cancel");
+    await click(row("para"), "Copy…");
+    expect(el.textContent).not.toContain("built-in profile has this id");
+    expect(el.textContent).not.toContain("Enter a name.");
+  });
+
+  it("shows at the id field that the core found the id taken", async () => {
+    const { el, row, click, type } = await render(true, (service) =>
+      service.copy.mockRejectedValue({
+        code: "already-exists",
+        params: { path: "my-para" },
+        detail: "already exists: my-para",
+      }),
+    );
+    await click(row("para"), "Copy…");
+    await type(0, "my-para");
+    await type(1, "Name");
+    await click(el, "Copy profile");
+    expect(el.querySelector("hx-field")!.textContent).toContain("my-para already exists");
+    expect(el.querySelector("hx-message")).toBeNull();
+  });
+
+  it("disables the actions of the rows while a delete runs", async () => {
+    let finish = () => {};
+    const { service, row, click, settle } = await render(true, (fake) =>
+      fake.remove.mockReturnValue(new Promise<void>((resolve) => (finish = resolve))),
+    );
+    await click(row("mine"), "Delete…");
+    const disabled = () => [...row("mine").querySelectorAll("button")].map((b) => b.disabled);
+    expect(disabled()).toEqual([true, true]);
+    finish();
+    await settle();
+    await click(row("mine"), "Show in folder");
+    expect(disabled()).toEqual([false, false]);
+    expect(service.reveal).toHaveBeenCalledOnce();
+  });
+
+  it("shows a loading state until the profiles are there", async () => {
+    const { el } = await render(true, (service) =>
+      service.list.mockReturnValue(new Promise(() => {})),
+    );
+    expect(el.querySelector('[role="status"] hx-skeleton')).not.toBeNull();
+  });
+
+  it("offers a retry when the profiles cannot be listed", async () => {
+    const { el, rows, click } = await render(true, (service) =>
+      service.list.mockRejectedValueOnce("no access"),
+    );
+    expect(el.textContent).toContain("no access");
+    expect(rows()).toHaveLength(0);
+    await click(el, "Retry");
+    expect(rows()).toHaveLength(3);
+    expect(el.textContent).not.toContain("no access");
   });
 });

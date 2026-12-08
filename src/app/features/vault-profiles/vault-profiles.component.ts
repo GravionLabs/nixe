@@ -1,16 +1,19 @@
 import { Component, type OnInit, computed, inject, signal } from "@angular/core";
+import { FormField, form, submit, validate } from "@angular/forms/signals";
 import {
   HxButton,
   HxConfirmationService,
   HxDialog,
   HxField,
+  HxForm,
   HxInput,
   HxMessage,
+  HxSkeleton,
 } from "@gravionlabs/helix-ui";
 
 import { detectPlatform } from "../../core/appearance/appearance-core";
 import type { OwnProfiles, ProfileInfo } from "../../core/file/backend";
-import { commandErrorMessage } from "../../core/i18n/command-error";
+import { commandErrorMessage, commandErrorOf } from "../../core/i18n/command-error";
 import { uiLocale } from "../../core/i18n/ui-locale";
 import {
   type ProfileIdProblem,
@@ -44,7 +47,7 @@ const PROBLEMS: Record<ProfileIdProblem, string> = {
   selector: "app-vault-profiles",
   templateUrl: "./vault-profiles.component.html",
   styleUrl: "./vault-profiles.component.css",
-  imports: [HxButton, HxDialog, HxField, HxInput, HxMessage],
+  imports: [FormField, HxButton, HxDialog, HxField, HxForm, HxInput, HxMessage, HxSkeleton],
 })
 export class VaultProfilesComponent implements OnInit {
   protected readonly service = inject(VaultProfilesService);
@@ -54,12 +57,14 @@ export class VaultProfilesComponent implements OnInit {
   private readonly profiles = signal<ProfileInfo[]>([]);
   private readonly own = signal<OwnProfiles>({ folder: null, faults: [] });
   protected readonly error = signal("");
+  protected readonly loading = signal(true);
+  /** Why the profiles could not be listed; `""` when they could. */
+  protected readonly loadError = signal("");
 
   /** The built-in profile that is being copied; null shows the list. */
   protected readonly source = signal<Row | null>(null);
-  protected readonly id = signal("");
-  protected readonly name = signal("");
-  protected readonly submitted = signal(false);
+  private readonly values = signal({ id: "", name: "" });
+  /** Whether a copy or a delete or the file manager is under way. */
   protected readonly busy = signal(false);
 
   protected readonly rows = computed<Row[]>(() => {
@@ -81,35 +86,35 @@ export class VaultProfilesComponent implements OnInit {
     return [...listed, ...faulty];
   });
 
-  private readonly idProblem = computed(() => {
-    const ids = (own: boolean) =>
-      this.rows().flatMap((row) => (row.own === own && row.id !== null ? [row.id] : []));
-    return profileIdProblem(this.id(), ids(false), ids(true));
+  protected readonly copyForm = form(this.values, (path) => {
+    validate(path.id, ({ value }) => {
+      const ids = (own: boolean) =>
+        this.rows().flatMap((row) => (row.own === own && row.id !== null ? [row.id] : []));
+      const problem = profileIdProblem(value(), ids(false), ids(true));
+      return problem === null ? undefined : { kind: problem, message: PROBLEMS[problem] };
+    });
+    validate(path.name, ({ value }) =>
+      value().trim() === ""
+        ? { kind: "required", message: $localize`:@@vaultProfiles.name.missing:Enter a name.` }
+        : undefined,
+    );
   });
-
-  /** The message at the id field, once something was typed or the form was sent. */
-  protected readonly idError = computed(() => {
-    const problem = this.idProblem();
-    return problem !== null && (this.submitted() || this.id() !== "") ? PROBLEMS[problem] : null;
-  });
-
-  protected readonly nameError = computed(() =>
-    this.submitted() && this.name().trim() === ""
-      ? $localize`:@@vaultProfiles.name.missing:Enter a name.`
-      : null,
-  );
 
   ngOnInit(): void {
     void this.load();
   }
 
-  private async load(): Promise<void> {
+  protected async load(): Promise<void> {
+    this.loading.set(true);
     try {
       const [profiles, own] = await Promise.all([this.service.list(), this.service.own()]);
       this.profiles.set(profiles);
       this.own.set(own);
+      this.loadError.set("");
     } catch (err) {
-      this.error.set(commandErrorMessage(err));
+      this.loadError.set(commandErrorMessage(err));
+    } finally {
+      this.loading.set(false);
     }
   }
 
@@ -118,9 +123,7 @@ export class VaultProfilesComponent implements OnInit {
   }
 
   protected startCopy(row: Row): void {
-    this.id.set("");
-    this.name.set("");
-    this.submitted.set(false);
+    this.copyForm().reset({ id: "", name: "" });
     this.error.set("");
     this.source.set(row);
   }
@@ -132,15 +135,38 @@ export class VaultProfilesComponent implements OnInit {
 
   protected async copy(event: Event): Promise<void> {
     event.preventDefault();
-    this.submitted.set(true);
     const from = this.source()?.id;
-    if (!from || this.busy() || this.idProblem() !== null || this.name().trim() === "") return;
+    if (!from || this.busy()) return;
+    // Marks the fields as touched; an invalid one shows why nothing is copied.
+    await submit(this.copyForm, async () => {
+      const { id, name } = this.values();
+      this.busy.set(true);
+      this.error.set("");
+      try {
+        await this.service.copy(from, id, name.trim());
+        await this.load();
+        this.source.set(null);
+      } catch (err) {
+        const message = commandErrorMessage(err);
+        // The core found something of that name that the list does not show.
+        if (commandErrorOf(err)?.code === "already-exists") {
+          return { kind: "taken", message, fieldTree: this.copyForm.id };
+        }
+        this.error.set(message);
+      } finally {
+        this.busy.set(false);
+      }
+      return undefined;
+    });
+  }
+
+  protected async reveal(row: Row): Promise<void> {
+    const folder = this.own().folder;
+    if (folder === null || row.id === null || this.busy()) return;
     this.busy.set(true);
     this.error.set("");
     try {
-      await this.service.copy(from, this.id(), this.name().trim());
-      await this.load();
-      this.source.set(null);
+      await this.service.reveal(folder, row.id);
     } catch (err) {
       this.error.set(commandErrorMessage(err));
     } finally {
@@ -148,19 +174,8 @@ export class VaultProfilesComponent implements OnInit {
     }
   }
 
-  protected async reveal(row: Row): Promise<void> {
-    const folder = this.own().folder;
-    if (folder === null || row.id === null) return;
-    this.error.set("");
-    try {
-      await this.service.reveal(folder, row.id);
-    } catch (err) {
-      this.error.set(commandErrorMessage(err));
-    }
-  }
-
   protected async remove(row: Row): Promise<void> {
-    if (row.id === null) return;
+    if (row.id === null || this.busy()) return;
     const confirmed = await this.confirmation.confirmAsync({
       header: $localize`:@@vaultProfiles.delete.header:Delete profile`,
       message: $localize`:@@vaultProfiles.delete.message:Move the profile “${row.name}:name:” to the trash? Vaults made from it stay as they are.`,
@@ -169,6 +184,7 @@ export class VaultProfilesComponent implements OnInit {
       rejectLabel: $localize`:@@common.cancel:Cancel`,
     });
     if (!confirmed) return;
+    this.busy.set(true);
     this.error.set("");
     try {
       await this.service.remove(row.id);
@@ -176,5 +192,6 @@ export class VaultProfilesComponent implements OnInit {
       this.error.set(commandErrorMessage(err));
     }
     await this.load();
+    this.busy.set(false);
   }
 }
