@@ -258,7 +258,7 @@ describe("GraphComponent", () => {
     await settle();
 
     expect(thread.last.nodeCount).toBe(2);
-    expect(thread.last.placed!.fixed).toBe(true);
+    expect(thread.last.placed!.fixed).toEqual([false, true]);
     expect(Array.from(thread.last.placed!.positions)).toEqual([NaN, NaN, NaN, 20, 6, 0]);
     expect(thread.open).toBe(1);
   });
@@ -819,11 +819,81 @@ describe("GraphComponent filters and colors (#1230)", () => {
     const { choose, click } = await filtering();
     thread.answer([1, 2, 0, 3, 4, 0, 5, 6, 0, 7, 8, 0]);
     await choose(".folder-filter", "work");
-    expect(thread.last.placed!.fixed).toBe(true);
+    expect(thread.last.placed!.fixed).toEqual([true, true]);
     expect(Array.from(thread.last.placed!.positions)).toEqual([1, 2, 0, 3, 4, 0]);
     thread.answer([1, 2, 0, 3, 4, 0]);
     await click("button.reset");
     expect(Array.from(thread.last.placed!.positions)).toEqual([1, 2, 0, 3, 4, 0, 5, 6, 0, 7, 8, 0]);
+  });
+
+  it("holds the nodes that were at rest when a filter changes while the layout runs", async () => {
+    answer = async () => ({
+      roots: [{ path: "/v", name: "v" }],
+      nodes: [
+        note("a.md"),
+        { ...note("p.png"), kind: "attachment" as const },
+        { ...note("missing"), kind: "unresolved" as const, path: null },
+      ],
+      edges: [
+        [0, 1],
+        [0, 2],
+      ],
+    });
+    const { click } = await filtering();
+    thread.answer([1, 2, 0]);
+    await click("input.attachments");
+    thread.tick([1, 2, 0, 3, 4, 0]);
+    await click("input.unresolved");
+    expect(thread.last.placed!.fixed).toEqual([true, false, false]);
+    // Also without any tick of the run before.
+    await click("input.attachments");
+    expect(thread.last.placed!.fixed).toEqual([true, false]);
+  });
+
+  it("does not hold a hidden node at a place the layout never finished", async () => {
+    const { choose, click } = await filtering();
+    thread.tick([1, 2, 0, 3, 4, 0, 5, 6, 0, 7, 8, 0]);
+    await choose(".folder-filter", "work");
+    thread.answer([1, 2, 0, 3, 4, 0]);
+    await click("button.reset");
+    expect(thread.last.placed!.fixed).toEqual([true, true, false, false]);
+    expect(Array.from(thread.last.placed!.positions)).toEqual([1, 2, 0, 3, 4, 0, 5, 6, 0, 7, 8, 0]);
+  });
+
+  it.each([
+    ["in 3D", ["3D"]],
+    ["back in 2D after a layout in 3D", ["3D", "2D"]],
+  ] as const)("does not hold a node hidden during a switch, shown %s", async (_, switches) => {
+    const { choose, click, element, settle } = await filtering();
+    thread.answer([1, 2, 0, 3, 4, 0, 5, 6, 0, 7, 8, 0]);
+    await choose(".folder-filter", "work");
+    thread.answer([1, 2, 0, 3, 4, 0]);
+    for (const label of switches) {
+      const buttons = [...element.querySelectorAll<HTMLButtonElement>("hx-select-button button")];
+      buttons.find((button) => button.textContent!.trim() === label)!.click();
+      await settle();
+      thread.answer([1, 2, 3, 4, 5, 6]);
+    }
+    await click("button.reset");
+    expect(thread.last.placed!.fixed).toEqual([true, true, false, false]);
+  });
+
+  it("offers Reset where nothing matches", async () => {
+    const { type, debounced, click, drawn } = await filtering();
+    await type("q");
+    await debounced();
+    await click("button.reset-filters");
+    expect(drawn()).toEqual([4, 2]);
+  });
+
+  it("asks a failed search again", async () => {
+    search = () => Promise.reject(new Error("broken"));
+    const { type, debounced, click, drawn } = await filtering();
+    await type("q");
+    await debounced();
+    search = async () => [{ root: 0, path: "d.md" }];
+    await click("button.search-again");
+    expect(drawn()).toEqual([1, 0]);
   });
 
   it("sends the query once typing stops; the newest answer wins", async () => {
@@ -887,8 +957,8 @@ describe("GraphComponent filters and colors (#1230)", () => {
 
   it("says in the legend that a ninth group has the shared color", async () => {
     answer = async () => vault(Array.from({ length: 9 }, (_, i) => `f${i}/n.md`));
-    const { choose, legend } = await filtering();
-    await choose(".color-by", "folder");
+    const { click, legend } = await filtering();
+    await click('.color-by input[value="folder"]');
     expect(renderer.setGroups).toHaveBeenLastCalledWith([0, 1, 2, 3, 4, 5, 6, 7, -1]);
     expect(legend()).toHaveLength(9);
     expect(legend().at(-1)).toBe("Other (without a color of their own: 1)");

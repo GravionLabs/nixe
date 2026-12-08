@@ -21,7 +21,7 @@ in whichever pane it is. The tab is not restored after a restart.
   *Retry* after a failed read and a message in a WebView without WebGL 2.
 
 The graph is read again when the index changed. The layout only starts again when notes or links
-changed; notes that were there keep their place. Positions and the camera are kept in memory while the
+changed; notes that were at rest keep their place. Positions and the camera are kept in memory while the
 vault is open, so they survive a switch to another tab; nothing is saved.
 
 ## Filter panel
@@ -40,9 +40,13 @@ another tab, closing the Graph tab forgets them, and nothing is saved. *Reset* r
 
 Search, folder and tag combine with AND. They apply to every node: a search finds notes only and only
 notes have tags, so with one of those two no attachment and no unresolved link shows; a folder keeps
-its attachments. A line shows when both its ends do. When nothing is left, or the search fails, a
-message stands in place of the graph. Nodes that stay keep their place; a node that returns goes back
-to where it was.
+its attachments. A line shows when both its ends do. When nothing is left, a message with *Reset*
+stands in place of the graph; when the search fails, a message with *Retry*.
+
+Nodes that stay keep their place, and a node that returns goes back to where it was. This is decided per
+node: it is held when the layout once stood still with it there. A node that was still moving only starts
+at its last place. A switch between 2D and 3D lays out anew, so no earlier place is held, also not that
+of a hidden node.
 
 *Color by* is *None*, *Folder* (the top-level folder), *Tag* (the first tag of the note that is among
 the eight with the most notes) or *Root* (the folder of the workspace). The default is *Root* with

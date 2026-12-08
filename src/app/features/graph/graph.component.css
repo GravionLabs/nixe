@@ -9,12 +9,7 @@
 }
 
 .head {
-  display: flex;
   flex-shrink: 0;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--h-space-1) var(--h-space-3);
-  border-bottom: 1px solid var(--h-content-border-color);
 }
 
 .body {
@@ -23,15 +18,35 @@
   min-height: 0;
 }
 
-.filters {
+.filters,
+.group {
   display: flex;
   flex-direction: column;
+}
+
+.group {
+  gap: var(--h-space-4);
+}
+
+.filters {
   flex-shrink: 0;
-  gap: var(--h-space-3);
+  gap: var(--h-space-6);
   width: 14rem;
   overflow-y: auto;
   padding: var(--h-space-3);
   border-right: 1px solid var(--h-content-border-color);
+}
+
+/* The column would squeeze the groups in a low window instead of scrolling. */
+.filters > * {
+  flex-shrink: 0;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: var(--h-space-2);
+  padding: var(--h-space-1) 0;
 }
 
 .legend {
@@ -60,7 +75,7 @@
   flex-shrink: 0;
   width: var(--h-space-2);
   height: var(--h-space-2);
-  border-radius: 50%;
+  border-radius: var(--h-border-radius-sm);
   background: var(--nixe-graph-node);
 }
 

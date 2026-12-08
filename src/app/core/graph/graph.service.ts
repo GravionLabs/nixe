@@ -7,6 +7,7 @@ import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
 import type { GraphCamera } from "./graph-camera";
 import { DEFAULT_FILTER, type ColorBy, type GraphFilter } from "./graph-core";
+import type { GraphDimensions } from "./graph-layout";
 import { noteGraph, type NoteGraph } from "./graph-model";
 import type { GraphView } from "./graph-renderer";
 
@@ -14,8 +15,10 @@ import type { GraphView } from "./graph-renderer";
 export interface GraphPlaces {
   /** x, y and z of each note, by its key. */
   readonly positions: ReadonlyMap<string, readonly [number, number, number]>;
-  /** True when the layout stood still, so the notes can stay exactly there. */
-  readonly settled: boolean;
+  /** The keys of the notes whose place stood still, so they can stay exactly there. */
+  readonly final: ReadonlySet<string>;
+  /** The dimensions the places of `final` were laid out in. */
+  readonly dimensions: GraphDimensions;
   /** The 2D camera of the user; null while the picture follows the layout, and in 3D. */
   readonly camera: GraphCamera | null;
   /** The same for the 3D camera. */

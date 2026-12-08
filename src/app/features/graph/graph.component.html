@@ -1,5 +1,6 @@
-<header class="head">
+<hx-toolbar class="head">
   <button
+    hxToolbarStart
     hx-button
     type="button"
     class="filters-toggle"
@@ -15,6 +16,7 @@
     >
   </button>
   <hx-select-button
+    hxToolbarEnd
     class="dimensions"
     size="small"
     ariaLabel="Dimensions of the graph"
@@ -26,7 +28,7 @@
     [value]="dimensions()"
     (valueChange)="choose($any($event))"
   />
-</header>
+</hx-toolbar>
 <div class="body">
   @if (choice().panel) {
     <aside
@@ -34,106 +36,118 @@
       aria-label="Filters of the graph"
       i18n-aria-label="Label of the filter panel of the graph@@graph.filter.aria"
     >
-      <hx-field
-        label="Search"
-        i18n-label="Label of the query filter of the graph@@graph.filter.query"
-      >
-        <input
-          hx-input
-          fluid
-          size="small"
-          type="search"
-          class="query"
-          [value]="filter().query"
-          (input)="narrow({ query: $any($event.target).value })"
-        />
-      </hx-field>
-      <hx-field
-        class="folder-filter"
-        label="Folder"
-        i18n-label="Label of the folder filter of the graph@@graph.filter.folder"
-      >
-        <hx-select
-          fluid
-          filter
-          size="small"
-          [options]="folderOptions()"
-          [value]="filter().folder"
-          (valueChange)="narrow({ folder: $any($event) ?? '' })"
-        />
-      </hx-field>
-      <hx-field
-        class="tag-filter"
-        label="Tag"
-        i18n-label="Label of the tag filter of the graph@@graph.filter.tag"
-      >
-        <hx-select
-          fluid
-          filter
-          size="small"
-          [options]="tagOptions()"
-          [value]="filter().tag"
-          (valueChange)="narrow({ tag: $any($event) ?? '' })"
-        />
-      </hx-field>
-      <hx-field
-        label="Orphans"
-        i18n-label="Switch that shows notes without links@@graph.filter.orphans"
-      >
-        <input
-          type="checkbox"
-          hx-switch
-          class="orphans"
-          [checked]="filter().orphans"
-          (change)="narrow({ orphans: $any($event.target).checked })"
-        />
-      </hx-field>
-      <hx-field
-        label="Attachments"
-        i18n-label="Switch that shows the linked files@@graph.filter.attachments"
-      >
-        <input
-          type="checkbox"
-          hx-switch
-          class="attachments"
-          [checked]="filter().attachments"
-          (change)="narrow({ attachments: $any($event.target).checked })"
-        />
-      </hx-field>
-      <hx-field
-        label="Unresolved links"
-        i18n-label="Switch that shows links without a target@@graph.filter.unresolved"
-      >
-        <input
-          type="checkbox"
-          hx-switch
-          class="unresolved"
-          [checked]="filter().unresolved"
-          (change)="narrow({ unresolved: $any($event.target).checked })"
-        />
-      </hx-field>
+      <div class="group">
+        <hx-field
+          label="Search"
+          i18n-label="Label of the query filter of the graph@@graph.filter.query"
+        >
+          <input
+            hx-input
+            fluid
+            type="search"
+            class="query"
+            [value]="filter().query"
+            (input)="narrow({ query: $any($event.target).value })"
+          />
+        </hx-field>
+        <hx-field
+          class="folder-filter"
+          label="Folder"
+          i18n-label="Label of the folder filter of the graph@@graph.filter.folder"
+        >
+          <hx-select
+            fluid
+            filter
+            filterPlaceholder="Search folders"
+            i18n-filterPlaceholder="
+              Field that narrows the folders of the graph filter@@graph.filter.folder.search"
+            emptyFilterMessage="No folders"
+            i18n-emptyFilterMessage="
+              Shown when no folder matches what was typed@@graph.filter.folder.none"
+            [options]="folderOptions()"
+            [value]="filter().folder"
+            (valueChange)="narrow({ folder: $any($event) ?? '' })"
+          />
+        </hx-field>
+        <hx-field
+          class="tag-filter"
+          label="Tag"
+          i18n-label="Label of the tag filter of the graph@@graph.filter.tag"
+        >
+          <hx-select
+            fluid
+            filter
+            filterPlaceholder="Search tags"
+            i18n-filterPlaceholder="
+              Field that narrows the tags of the graph filter@@graph.filter.tag.search"
+            emptyFilterMessage="No tags"
+            i18n-emptyFilterMessage="
+              Shown when no tag matches what was typed@@graph.filter.tag.none"
+            [options]="tagOptions()"
+            [value]="filter().tag"
+            (valueChange)="narrow({ tag: $any($event) ?? '' })"
+          />
+        </hx-field>
+      </div>
+      <div class="group">
+        <hx-field
+          label="Orphans"
+          i18n-label="Switch that shows notes without links@@graph.filter.orphans"
+        >
+          <input
+            type="checkbox"
+            hx-switch
+            class="orphans"
+            [checked]="filter().orphans"
+            (change)="narrow({ orphans: $any($event.target).checked })"
+          />
+        </hx-field>
+        <hx-field
+          label="Attachments"
+          i18n-label="Switch that shows the linked files@@graph.filter.attachments"
+        >
+          <input
+            type="checkbox"
+            hx-switch
+            class="attachments"
+            [checked]="filter().attachments"
+            (change)="narrow({ attachments: $any($event.target).checked })"
+          />
+        </hx-field>
+        <hx-field
+          label="Unresolved links"
+          i18n-label="Switch that shows links without a target@@graph.filter.unresolved"
+        >
+          <input
+            type="checkbox"
+            hx-switch
+            class="unresolved"
+            [checked]="filter().unresolved"
+            (change)="narrow({ unresolved: $any($event.target).checked })"
+          />
+        </hx-field>
+      </div>
       <hx-field
         class="color-by"
         label="Color by"
         i18n-label="Label of the choice of the colors of the graph@@graph.color.label"
+        group
       >
-        <hx-select
-          fluid
-          size="small"
-          [options]="colorOptions"
-          [value]="colorBy()"
-          (valueChange)="color($any($event))"
-        />
+        @for (option of colorOptions; track option.value) {
+          <label class="choice">
+            <input
+              type="radio"
+              hx-radio
+              name="graph-color-by"
+              [value]="option.value"
+              [checked]="colorBy() === option.value"
+              (change)="color(option.value)"
+            />
+            {{ option.label }}
+          </label>
+        }
       </hx-field>
-      <button
-        hx-button
-        type="button"
-        class="reset"
-        variant="outlined"
-        severity="secondary"
-        size="small"
-        (click)="reset()"
-      >
+      <button hx-button type="button" class="reset" severity="secondary" (click)="reset()">
         <ng-container i18n="Button that resets the filters of the graph@@graph.filter.reset"
           >Reset</ng-container
         >
@@ -226,16 +240,42 @@
       @case ("noMatch") {
         <div class="overlay" role="status">
           <p i18n="Shown when the filters of the graph leave nothing@@graph.filter.none">
-            Nothing matches the filters.
+            Nothing matches the filters. Change them or reset them.
           </p>
+          <button
+            hx-button
+            type="button"
+            class="reset-filters"
+            severity="secondary"
+            (click)="reset()"
+          >
+            <ng-container i18n="Button that resets the filters of the graph@@graph.filter.reset"
+              >Reset</ng-container
+            >
+          </button>
         </div>
       }
       @case ("queryFailed") {
         <div class="overlay">
           <hx-message severity="error">
-            <span i18n="Shown when the search query of the graph failed@@graph.filter.failed"
-              >The search failed. Change the query.</span
-            >
+            <span class="message-body">
+              <span i18n="Shown when the search query of the graph failed@@graph.filter.failed"
+                >The search failed. Try again or change the query.</span
+              >
+              <button
+                hx-button
+                type="button"
+                class="search-again"
+                severity="secondary"
+                size="small"
+                [loading]="searching()"
+                (click)="searchAgain()"
+              >
+                <ng-container i18n="Button that reads the graph again@@graph.retry"
+                  >Retry</ng-container
+                >
+              </button>
+            </span>
           </hx-message>
         </div>
       }

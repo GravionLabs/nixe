@@ -17,10 +17,12 @@ import {
   HxInput,
   HxMenu,
   HxMessage,
+  HxRadio,
   HxSelect,
   HxSelectButton,
   HxSkeleton,
   HxSwitch,
+  HxToolbar,
   type HxMenuItem,
 } from "@gravionlabs/helix-ui";
 
@@ -131,10 +133,12 @@ const options = (
     HxInput,
     HxMenu,
     HxMessage,
+    HxRadio,
     HxSelect,
     HxSelectButton,
     HxSkeleton,
     HxSwitch,
+    HxToolbar,
   ],
   templateUrl: "./graph.component.html",
   styleUrl: "./graph.component.css",
@@ -161,6 +165,8 @@ export class GraphComponent {
   /** The keys of the notes the query found; null until the first answer. */
   private readonly matches = signal<ReadonlySet<string> | "failed" | null>(null);
   private request = 0;
+  /** True while *Retry* asks again. */
+  protected readonly searching = signal(false);
 
   /** What passes the filters; `pending` while the first answer of a query is on its way. */
   private readonly filtered = computed<NoteGraph | "pending" | "failed" | null>(() => {
@@ -246,7 +252,10 @@ export class GraphComponent {
   private radii = new Float32Array(0);
   /** True once the layout reported positions of `shown`. */
   private laidOut = false;
+  /** True once the layout of `shown` stood still. */
   private settled = false;
+  /** Per node of `shown`: true when the layout holds it at its final place. */
+  private held: readonly boolean[] = [];
   private camera: GraphCamera = { x: 0, y: 0, zoom: 1 };
   /** True after the user panned or zoomed; until then the picture follows the layout. */
   private moved = false;
@@ -355,6 +364,13 @@ export class GraphComponent {
     return $localize`:Legend of the shared color when there are more groups than colors@@graph.legend.more:Other (without a color of their own\: ${more}:count:)`;
   }
 
+  /** Asks again after a failed search; the message stays until the answer is there. */
+  protected async searchAgain(): Promise<void> {
+    this.searching.set(true);
+    await this.search(this.query(), ++this.request);
+    this.searching.set(false);
+  }
+
   /** Asks the backend for the notes that match; the newest request wins. */
   private async search(query: string, request: number): Promise<void> {
     const roots = this.service.roots();
@@ -381,11 +397,11 @@ export class GraphComponent {
     this.press = null;
     this.unhover();
     this.moved = false;
+    this.releasePlaces();
     const renderer = this.renderer();
     if (!renderer) return;
     renderer.setDimensions(dimensions, motionAllowed());
     if (this.shown) {
-      this.settled = false;
       this.layout.setDimensions(dimensions);
     }
     this.frame();
@@ -631,6 +647,8 @@ export class GraphComponent {
       this.moved = true;
       renderer.setView(places.view);
     }
+    const final = places?.dimensions === dimensions ? places.final : null;
+    this.held = graph.nodes.map((node) => final?.has(node.key) ?? false);
     const placed = new Float32Array(graph.nodes.length * 3).fill(NaN);
     graph.nodes.forEach((node, i) => {
       const at = places?.positions.get(node.key);
@@ -647,7 +665,7 @@ export class GraphComponent {
     if (dimensions === 2) renderer.setCamera(this.camera);
     this.layout.start(graph.nodes.length, graph.edges, dimensions, {
       positions: placed,
-      fixed: places?.settled ?? false,
+      fixed: this.held,
     });
     this.placeNames();
   }
@@ -664,6 +682,13 @@ export class GraphComponent {
   private keepPlaces(): void {
     const graph = this.shown;
     if (!graph || !this.laidOut) return;
+    const dimensions = this.dimensions();
+    const places = this.service.places;
+    const final = new Set(places?.dimensions === dimensions ? places.final : []);
+    graph.nodes.forEach((node, i) => {
+      if (this.settled || this.held[i]) final.add(node.key);
+      else final.delete(node.key);
+    });
     this.service.places = {
       // Nodes a filter hides keep the place they had.
       positions: new Map([
@@ -680,10 +705,19 @@ export class GraphComponent {
             ] as const,
         ),
       ]),
-      settled: this.settled,
+      final,
+      dimensions,
       camera: this.moved && this.dimensions() === 2 ? this.camera : null,
       view: this.moved ? (this.renderer()?.view() ?? null) : null,
     };
+  }
+
+  /** The layout starts over: no place is final any more, also not that of a hidden node. */
+  private releasePlaces(): void {
+    this.settled = false;
+    this.held = [];
+    const places = this.service.places;
+    if (places) this.service.places = { ...places, final: new Set() };
   }
 
   /** Shows every node. */
