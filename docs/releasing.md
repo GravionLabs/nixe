@@ -30,6 +30,13 @@ squash drops the ancestry and the release pull request conflicts again. Before m
 GitHub proposes: it must not hold the skip-CI marker of the changelog commits (`skip ci` in square brackets, also
 when it only quotes a commit title), else no check runs on `release/next` and the release pull request is not updated.
 
+## iOS
+
+The iPhone app is not part of this workflow. Its builds go to TestFlight by the manual `testflight.yml`, and
+they are signed with the App Store Connect key and the team id, not with the Developer ID certificate above:
+the Developer ID Application certificate cannot sign iOS. The secrets of that workflow are listed in
+[ios.md](ios.md#owners-setup-at-apple-in-order).
+
 ## Browser extension
 
 The `extension` job of `release.yml` builds `extension/` with the version of the app and zips one package per browser:

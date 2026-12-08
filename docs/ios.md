@@ -1,17 +1,44 @@
-# iOS toolchain
+# iOS
 
-Nixe on an iPhone.
+Nixe on an iPhone: how to install the app, what happens at the first start, how it syncs, what it
+cannot do yet compared with the desktop app, how the build and the CI work, and what the owner
+sets up at Apple. The results of the iOS spikes are in [ADR 0004](adr/0004-tauri-on-ios-go-git2-for-git-sync-native-swift-only-for-file-access-outside-the-sandbox.md).
 
-## Vaults
+## Install
 
-A vault on the iPhone is a folder in the Documents folder of the app, visible in the Files app under "On My iPhone > Nixe" (#1249).
+The app reaches testers through TestFlight:
 
-- iOS has no folder picker (`open({ directory: true })` answers `FolderPickerNotImplemented`), so `Open folder`, `New vault`, `Add folder to workspace` and `Export folder as site` are not offered (`isIos` in `core/appearance/appearance-core.ts`).
-- `Clone vault` asks for the URL only; the core clones into `<Documents>/<repository name>`.
+1. The owner starts the TestFlight workflow (see [TestFlight workflow](#testflight-workflow)); the build appears in App Store Connect after processing.
+2. A tester installs the TestFlight app from the App Store and accepts the invitation to Nixe.
+
+## First start
+
 - The start page offers `Clone vault`, `Open file` and the vaults in Documents (`device_vaults`). While they are listed it shows a skeleton; without one it names `Clone vault` as the next step, and a failed listing shows the error with `Retry`.
+- `Clone vault` asks for the repository URL only; the core clones into `<Documents>/<repository name>`. A private repository needs a sign-in to GitHub first. On iOS the sign-in is the one-time code of the device flow, the token goes into the Keychain ([architecture](architecture.md#cross-cutting-concerns)).
 - The app starts with the last vault, else with the start page.
+- A vault is a folder in the Documents folder of the app, visible in the Files app under "On My iPhone > Nixe" ([#1249](https://github.com/GravionLabs/nixe/issues/1249)).
 - iOS may move the app container with an update. A remembered vault below an old `Documents` folder is looked for below the current one (`relocate_vault`); the recent vaults and the tabs of the vault follow.
-- A vault outside the app folder (iCloud Drive) needs native code ([ADR 0004](adr/0004-tauri-on-ios-go-git2-for-git-sync-native-swift-only-for-file-access-outside-the-sandbox.md)).
+
+## Sync
+
+Sync runs when the app comes to the front and when it goes to the background
+([vault-git.md](vault-git.md#sync-on-ios), `AutoSyncService`):
+
+- A vault opens, or the app becomes visible: a sync starts after 5 s without input (`autoSyncOnFocus`).
+- The app is hidden: the open notes are saved and one sync starts at once (`autoSyncOnQuit`).
+- Conflicts show as on the desktop: the remote version stays in the note and the local one is written next to it as a conflict copy.
+
+There is **no guaranteed background sync**. iOS gives a background app little time and may suspend it
+in the middle of a sync; no extra background time is asked for. The sync of the next open takes it up.
+Changes made on the phone reach the remote with the next sync that completes.
+
+## Limits against the desktop app
+
+- **No terminal and no agent scripts.** The terminal panel, the Scripts view and the Skills view are desktop only; the iOS build has no script commands and buttons ([agent-scripts.md](agent-scripts.md), [vault-skills.md](vault-skills.md)).
+- **No folder picker.** iOS has none (`open({ directory: true })` answers `FolderPickerNotImplemented`), so `Open folder`, `New vault`, `Add folder to workspace` and `Export folder as site` are not offered (`isIos` in `core/appearance/appearance-core.ts`).
+- **Vaults only in the app's Documents folder.** A vault in iCloud Drive or in the folder of another app needs native code ([ADR 0004](adr/0004-tauri-on-ios-go-git2-for-git-sync-native-swift-only-for-file-access-outside-the-sandbox.md)); it is not there yet.
+- **No link archive.** A saved link keeps its note and its reader text ([links.md](links.md#share-from-ios)); the screenshot, PDF and HTML copies of a page need the desktop.
+- **No guaranteed background sync** (see [Sync](#sync)).
 
 ## Setup
 
@@ -47,7 +74,7 @@ URL. App and extension share the app group `group.dev.nixe.app` (`nixe_iOS.entit
 `APPLE_DEVELOPMENT_TEAM` creates the App ID `dev.nixe.app.share` and the development profiles of
 both targets; the team id stays out of the repository. Keep `CFBundleVersion` and
 `CFBundleShortVersionString` of `ShareExtension/Info.plist` equal to those of the app. What the
-extension writes and how the app reads it: `docs/links.md`, "Share from iOS". A test
+extension writes and how the app reads it: [links.md](links.md), "Share from iOS". A test
 (`links::share`, `the_xcode_project_agrees_with_the_core`) keeps the app group, the folder and the
 version of the Swift code, `main.mm` and the entitlements equal to the core.
 
@@ -88,12 +115,24 @@ nothing; `src/testing/ios-release-scripts.spec.ts` (`pnpm test`) runs them with 
 removes. The output of the Apple tools is shown only after a failure, without these values and the
 archive path.
 
-| Variable              | Content                              |
-| --------------------- | ------------------------------------ |
-| `IOS_ASC_KEY_ID`      | ID of the App Store Connect key      |
-| `IOS_ASC_ISSUER_ID`   | issuer ID of the key                 |
-| `IOS_ASC_KEY_CONTENT` | content of the `AuthKey_<ID>.p8` file |
-| `APPLE_TEAM_ID`       | Apple team id                        |
+## Owner's setup at Apple, in order
+
+The owner does these steps once. Each step needs the access of the team of the Apple Developer Program.
+
+1. **Team id.** Find the team id in the Apple Developer membership page. It is the value of `APPLE_TEAM_ID`; it stays out of the repository.
+2. **App group and App IDs.** Register the app group `group.dev.nixe.app`, the App ID `dev.nixe.app` (the app) and `dev.nixe.app.share` (the share extension), with the app group enabled on both. Xcode's automatic signing with `APPLE_DEVELOPMENT_TEAM` creates the development profiles ([Share extension](#share-extension)).
+3. **App record.** In App Store Connect create the app Nixe with the bundle id `dev.nixe.app`.
+4. **API key.** In App Store Connect create an API key that may upload builds. Its ID is `IOS_ASC_KEY_ID`, the issuer ID shown on the same page is `IOS_ASC_ISSUER_ID`, and the content of the downloaded `AuthKey_<ID>.p8` file is `IOS_ASC_KEY_CONTENT`. Apple offers the file once; keep it in the password manager.
+5. **Repository secrets.** Set the four secrets of the table below on `GravionLabs/nixe`, with `gh secret set <NAME> --repo GravionLabs/nixe`, the values from the password manager and never from the shell history. The macOS secrets of `release.yml` are not used here ([releasing.md](releasing.md)).
+6. **First run.** Start the TestFlight workflow by hand (see below). The `upload` job first fails with the names of the secrets that are missing.
+7. **Testers.** In App Store Connect add the testers to the TestFlight group of the app; they install the build as in [Install](#install).
+
+| Secret                | Content                              | Read by                                  |
+| --------------------- | ------------------------------------ | ---------------------------------------- |
+| `IOS_ASC_KEY_ID`      | ID of the App Store Connect key      | `upload` (`export.sh`, `altool`)         |
+| `IOS_ASC_ISSUER_ID`   | issuer ID of the key                 | `upload` (`export.sh`, `altool`)         |
+| `IOS_ASC_KEY_CONTENT` | content of the `AuthKey_<ID>.p8` file | `upload` (`export.sh`, `altool`)         |
+| `APPLE_TEAM_ID`       | Apple team id                        | `upload` (`export.sh`)                   |
 
 ## TestFlight workflow
 
@@ -103,7 +142,7 @@ archive path.
 - `version` and `archive` need no secrets: the version comes from GitVersion, the build number is the run number, and
   the unsigned archive is kept for 7 days as the artifact `nixe-ios-archive`. A pull request that changes the
   workflow, `scripts/ios/` or `src-tauri/gen/apple/` runs only these two, as does a manual run on another branch.
-- `upload` signs, exports and uploads with `altool`. It needs the four variables above as repository secrets and
+- `upload` signs, exports and uploads with `altool`. It needs the four secrets of the table above and
   first fails with the names of the missing ones. The macOS secrets of `release.yml` are not used.
 
 A re-run keeps its build number, and App Store Connect takes each number once: re-run only a failed upload, else
