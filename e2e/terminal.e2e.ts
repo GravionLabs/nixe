@@ -9,7 +9,7 @@ const hide = (page: Page) => page.getByRole("button", { name: "Hide terminal" })
 
 test("the terminal has no buttons while it is not enabled", async ({ page }) => {
   await ready(page);
-  await expect(page.getByRole("button", { name: "Toggle outline" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Toggle properties in document" })).toBeVisible();
   await expect(toggle(page)).toHaveCount(0);
   await expect(show(page)).toHaveCount(0);
   await expect(hide(page)).toHaveCount(0);

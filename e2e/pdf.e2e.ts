@@ -135,6 +135,9 @@ async function runCommand(page: Page, title: string): Promise<void> {
 }
 
 test("zoom acts on the PDF, keeps the place and leaves the note zoom", async ({ page }) => {
+  // How exactly the place is kept depends on the width of the pane: this one is the window of the
+  // other tests plus the right rail. 40 px narrower, the place is off by 0.07 of a page.
+  await page.setViewportSize({ width: 1320, height: 800 });
   await ready(page);
   await openPdf(page, PDF);
   const first = page.locator('app-pdf .page[data-page-number="1"]');

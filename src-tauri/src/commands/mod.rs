@@ -10,7 +10,7 @@ pub(crate) mod watch;
 pub(crate) mod workspace;
 
 /// The command handler of the app: every command that is in each build, plus the `extra` ones of
-/// the build (the spike commands of a debug or mobile build). The only list of commands, so a
+/// the build (the own locations of a debug or mobile build). The only list of commands, so a
 /// command cannot be in one build and missing from the other. Paths are those seen from `lib.rs`.
 macro_rules! command_handler {
     ($($extra:tt)*) => {
@@ -64,6 +64,8 @@ macro_rules! command_handler {
             commands::settings::write_app_settings,
             commands::settings::read_appearance,
             commands::settings::appearance_dir,
+            commands::workspace::relocate_vault,
+            commands::workspace::device_vaults,
             commands::workspace::workspace_list,
             commands::workspace::workspace_load,
             commands::workspace::workspace_save,
@@ -78,6 +80,8 @@ macro_rules! command_handler {
             commands::settings::write_vault_workspace,
             commands::settings::read_vault_bookmarks,
             commands::settings::write_vault_bookmarks,
+            commands::settings::read_vault_searches,
+            commands::settings::write_vault_searches,
             commands::settings::read_app_bookmarks,
             commands::settings::write_app_bookmarks,
             commands::settings::set_menu_shortcuts,
@@ -88,6 +92,15 @@ macro_rules! command_handler {
             commands::vault_ops::write_vault_config,
             commands::vault_ops::set_folder_role,
             commands::vault_ops::vault_profiles,
+            commands::vault_ops::vault_own_profiles,
+            commands::vault_ops::vault_profile_copy,
+            commands::vault_ops::vault_profile_contents,
+            commands::vault_ops::vault_profile_from_vault,
+            commands::vault_ops::vault_profile_read,
+            commands::vault_ops::vault_profile_validate,
+            commands::vault_ops::vault_profile_write,
+            #[cfg(desktop)]
+            commands::vault_ops::vault_profile_delete,
             commands::vault_ops::vault_apply_profile,
             commands::vault_ops::vault_create_from_profiles,
             commands::vault_ops::vault_init_git,
@@ -120,6 +133,7 @@ macro_rules! command_handler {
             index::commands::base_views,
             index::commands::base_query,
             index::commands::link_reader_notes,
+            index::commands::tasks,
             links::cards::open_link_archive,
             #[cfg(desktop)]
             links::queue::link_archive_states,
@@ -151,6 +165,7 @@ macro_rules! command_handler {
             index::commands::workspace_index,
             index::commands::search_workspace,
             index::commands::workspace_notes,
+            index::commands::mind_map,
             index::commands::vault_health,
             index::commands::check_dead_links,
             #[cfg(desktop)]

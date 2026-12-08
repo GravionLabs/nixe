@@ -87,8 +87,10 @@ export class TerminalService {
     });
     this.commands.register({
       id: "toggle-terminal",
+      icon: "M4 7l5 5-5 5M12 18h8",
+      active: () => this.open(),
       group: "View",
-      title: "Toggle terminal",
+      title: $localize`:@@command.toggleTerminal:Toggle terminal`,
       shortcut: "Mod+`",
       keys: ["Mod+`"],
       when: () => this.workspace.vaultRoot() !== null,

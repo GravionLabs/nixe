@@ -5,8 +5,12 @@
 //!
 //! The webview follows the security rule of the web tab (#461): its label matches no capability
 //! file, so the page has no IPC, and it has its own data store (a private session), so it shares
-//! no cookies or storage with the app. Platforms: WebKitGTK (Linux) renders both; WKWebView and
-//! WebView2 are not wired yet, a format that a platform cannot render is logged and skipped.
+//! no cookies or storage with the app. Platforms: WebKitGTK (Linux) renders both; WKWebView
+//! (macOS) makes the PDF with the silent print of `pdf_print`; the rest is not wired yet, a format
+//! that a platform cannot render is logged and skipped.
+//!
+//! A debug build can render one page from the command line, for `scripts/link-archive-e2e.mjs`
+//! ([`e2e`]).
 
 use crate::command_error::CommandError;
 use std::fmt;
@@ -167,22 +171,107 @@ impl Renderer for AppRenderer {
         });
         let files = formats
             .iter()
-            .map(|format| {
-                let (tx, rx) = mpsc::channel();
-                let format = *format;
-                let queued =
-                    window.with_webview(move |webview| platform::capture(webview, format, tx));
-                let result = match queued {
-                    Err(e) => Err(RenderError::Failed(e.to_string())),
-                    Ok(()) => rx
-                        .recv_timeout(CAPTURE_TIMEOUT)
-                        .unwrap_or_else(|_| Err(RenderError::Failed("timed out".into()))),
-                };
-                (format, result)
-            })
+            .map(|format| (*format, capture(&window, *format)))
             .collect();
         let _ = window.destroy();
         Rendered { files, dom }
+    }
+}
+
+/// One format of the loaded page. Blocks, so it must not run on the main thread.
+fn capture(window: &tauri::WebviewWindow, format: Format) -> Result<Vec<u8>, RenderError> {
+    // The silent print of the export answers by itself; it prints into a file.
+    #[cfg(target_os = "macos")]
+    if format == Format::Pdf {
+        return printed_pdf(window);
+    }
+    let (tx, rx) = mpsc::channel();
+    window
+        .with_webview(move |webview| platform::capture(webview, format, tx))
+        .map_err(|e| RenderError::Failed(e.to_string()))?;
+    rx.recv_timeout(CAPTURE_TIMEOUT)
+        .unwrap_or_else(|_| Err(RenderError::Failed("timed out".into())))
+}
+
+/// The A4 PDF of the page through a temporary file: the archive queue wants the bytes.
+#[cfg(target_os = "macos")]
+fn printed_pdf(window: &tauri::WebviewWindow) -> Result<Vec<u8>, RenderError> {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let file = std::env::temp_dir().join(format!(
+        "nixe-render-{}-{}.pdf",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    let bytes = crate::pdf_print::print_window(window, &file, "A4")
+        .and_then(|()| std::fs::read(&file).map_err(|e| e.to_string()));
+    let _ = std::fs::remove_file(&file);
+    bytes.map_err(RenderError::Failed)
+}
+
+/// The render from the command line of a debug build, for the end-to-end check of the PDF in a
+/// real web view (`scripts/link-archive-e2e.mjs`). A release build does not have it.
+#[cfg(debug_assertions)]
+pub mod e2e {
+    use std::ffi::OsString;
+    use std::path::{Path, PathBuf};
+
+    use tauri::AppHandle;
+
+    use super::{AppRenderer, Format, Renderer};
+
+    /// The page to render and the folder for the files.
+    pub const URL_ENV: &str = "NIXE_RENDER_E2E";
+    pub const OUT_ENV: &str = "NIXE_RENDER_E2E_OUT";
+    /// Two renders in one process, as the queue does them: the first must not disturb the second.
+    const FILES: [&str; 2] = ["page", "page-2"];
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Request {
+        pub url: String,
+        pub out: PathBuf,
+    }
+
+    impl Request {
+        /// `None` unless both variables are set.
+        pub fn new(url: Option<OsString>, out: Option<OsString>) -> Option<Request> {
+            let url = url?.into_string().ok().filter(|u| !u.is_empty())?;
+            let out = out.filter(|o| !o.is_empty())?.into();
+            Some(Request { url, out })
+        }
+
+        pub fn from_env() -> Option<Request> {
+            Request::new(std::env::var_os(URL_ENV), std::env::var_os(OUT_ENV))
+        }
+    }
+
+    /// Writes the PDF of each render into the folder; an error is the first thing that failed.
+    pub fn write(renderer: &dyn Renderer, url: &str, out: &Path) -> Result<(), String> {
+        std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
+        for name in FILES {
+            for (format, result) in renderer.render(url, &[Format::Pdf], false).files {
+                let bytes = result.map_err(|e| format!("{}: {e}", format.name()))?;
+                let file = out.join(format!("{name}.{}", format.extension()));
+                std::fs::write(file, bytes).map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Renders on a thread of its own (the render blocks) and ends the app with the result.
+    pub fn start(app: &AppHandle, request: Request) {
+        let app = app.clone();
+        std::thread::spawn(move || {
+            let renderer = AppRenderer::new(app.clone());
+            let code = match write(&renderer, &request.url, &request.out) {
+                Ok(()) => 0,
+                Err(e) => {
+                    eprintln!("nixe: render failed: {e}");
+                    1
+                }
+            };
+            app.exit(code);
+        });
     }
 }
 
@@ -308,6 +397,9 @@ mod platform {
         ));
         let path = path.to_string_lossy().replace(' ', "_");
         let settings = gtk::PrintSettings::new();
+        // Without a printer WebKit takes the default printer of the system, and fails without one.
+        // The name of the printer of the file backend is translated by GTK.
+        settings.set_printer(&gtk::glib::dgettext(Some("gtk30"), "Print to File"));
         settings.set("output-uri", Some(&format!("file://{path}")));
         settings.set("output-file-format", Some("pdf"));
         settings.set_paper_size(&gtk::PaperSize::new(Some("iso_a4")));
@@ -337,8 +429,9 @@ mod platform {
         )));
     }
 
-    /// WKWebView (`takeSnapshot`, `createPDF`) and WebView2 (`CapturePreview`, `PrintToPdf`) are
-    /// not wired yet: the format is `unavailable` with this reason (`links::queue`).
+    /// The screenshot of WKWebView (`takeSnapshot`) and both formats of WebView2 (`CapturePreview`,
+    /// `PrintToPdf`) are not wired yet: the format is `unavailable` with this reason
+    /// (`links::queue`). The PDF of macOS does not come here (`printed_pdf`).
     pub fn capture(_: tauri::webview::PlatformWebview, format: Format, reply: Reply) {
         let _ = reply.send(Err(RenderError::Unsupported(format!(
             "{} is not available on this platform yet",
@@ -436,6 +529,47 @@ mod tests {
         let error = save(&root, request, &page).unwrap_err();
         assert!(matches!(error, ClipError::Url(_)));
         assert!(!root.join("Links").exists());
+    }
+
+    /// Answers every render with the same result.
+    #[cfg(debug_assertions)]
+    struct Fixed(Result<Vec<u8>, RenderError>);
+
+    #[cfg(debug_assertions)]
+    impl Renderer for Fixed {
+        fn render(&self, _: &str, formats: &[Format], _: bool) -> Rendered {
+            Rendered {
+                files: formats.iter().map(|f| (*f, self.0.clone())).collect(),
+                dom: None,
+            }
+        }
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn the_command_line_render_needs_the_url_and_the_folder() {
+        let value = |v: &str| Some(std::ffi::OsString::from(v));
+        let request = e2e::Request::new(value("http://127.0.0.1:1/"), value("out")).unwrap();
+        assert_eq!(request.url, "http://127.0.0.1:1/");
+        assert_eq!(request.out, std::path::PathBuf::from("out"));
+        assert_eq!(e2e::Request::new(value("http://x/"), None), None);
+        assert_eq!(e2e::Request::new(None, value("out")), None);
+        assert_eq!(e2e::Request::new(value(""), value("out")), None);
+        assert_eq!(e2e::Request::new(value("http://x/"), value("")), None);
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn the_command_line_render_writes_the_pdf_of_both_renders() {
+        let dir = TestDir::new("nixe-render-e2e-");
+        let out = dir.join("out");
+        e2e::write(&Fixed(Ok(b"%PDF-x".to_vec())), "http://x/", &out).unwrap();
+        for name in ["page.pdf", "page-2.pdf"] {
+            assert_eq!(std::fs::read(out.join(name)).unwrap(), b"%PDF-x");
+        }
+        let failed = Fixed(Err(RenderError::Failed("no page".into())));
+        let error = e2e::write(&failed, "http://x/", &dir.join("none")).unwrap_err();
+        assert_eq!(error, "pdf: no page");
     }
 
     #[test]

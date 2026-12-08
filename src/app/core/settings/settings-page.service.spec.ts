@@ -547,6 +547,18 @@ describe("settings page", () => {
     expect(rows[0].template).toBe(ROWS.shortcut);
   });
 
+  it("leaves the commands of the saved searches off the Shortcuts page (#1223)", () => {
+    TestBed.inject(CommandRegistry).register({
+      id: "saved-search:Open work",
+      group: "Navigate",
+      title: "Search: Open work",
+      run: () => undefined,
+    });
+    const ids = items("shortcuts").map((i) => i.id);
+    expect(ids).toContain("shortcut-a");
+    expect(ids).not.toContain("shortcut-saved-search:Open work");
+  });
+
   it("lists the fixed keys of the Links view below the commands", () => {
     const keys = items("shortcuts").filter((i) => i.kind === "readonly");
     expect(keys.map((i) => [i.id, (i as { value: () => string }).value()])).toEqual([

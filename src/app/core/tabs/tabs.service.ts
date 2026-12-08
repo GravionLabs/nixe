@@ -84,6 +84,8 @@ export interface Tab {
   readonly base: WritableSignal<string | null>;
   /** The vault-relative path of the `SKILL.md` the skill view of this tab shows; set with the view `skill`. */
   readonly skill: WritableSignal<string | null>;
+  /** The id of the own profile whose manifest this tab edits; set with the view `profile`. */
+  readonly profile: WritableSignal<string | null>;
   /** What was chosen in the base view of this tab; it is never written to the file. */
   readonly baseChoice: WritableSignal<BaseChoice>;
   /** A new base asks for its name: the base view starts its inline rename once, then clears it. */
@@ -445,6 +447,32 @@ export class TabsService {
     tab.view.set("skill");
     this.drawer.close();
     return tab;
+  }
+
+  /** Opens the manifest of the own profile `id` in its own tab; the tab that shows it already is focused. */
+  openProfile(id: string): Tab {
+    for (const pane of this.panes()) {
+      const found = pane.tabs.find((t) => t.view() === "profile" && t.profile() === id);
+      if (found) {
+        this.activate(pane.id, found.id);
+        this.drawer.close();
+        return found;
+      }
+    }
+    const tab = this.newTab();
+    tab.profile.set(id);
+    tab.view.set("profile");
+    this.drawer.close();
+    return tab;
+  }
+
+  /** Closes the tabs that edit the manifest of the profile `id`, which is gone. */
+  closeProfile(id: string): void {
+    for (const pane of this.panes()) {
+      for (const tab of pane.tabs) {
+        if (tab.view() === "profile" && tab.profile() === id) this.closeTab(pane.id, tab.id);
+      }
+    }
   }
 
   /** Opens a base that was just created, its name already in the inline rename field (#1014). */
@@ -1096,6 +1124,7 @@ export class TabsService {
       pdf: signal<PdfFile | null>(null),
       base: signal<string | null>(null),
       skill: signal<string | null>(null),
+      profile: signal<string | null>(null),
       baseChoice: signal<BaseChoice>({ view: null, sort: null }),
       baseNaming: signal(false),
       viewer: null,

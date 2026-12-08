@@ -203,4 +203,16 @@ describe("MobileDrawerComponent", () => {
     r.touch("touchend", 80, 300);
     expect(r.drawer.visible()).toBe(false);
   });
+
+  it("offers no folder picker on iOS", () => {
+    const desktop = render();
+    desktop.show();
+    expect(desktop.q(".open-folder")).not.toBeNull();
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone)");
+    const ios = render();
+    ios.show();
+    expect(ios.q(".open-file")).not.toBeNull();
+    expect(ios.q(".open-folder")).toBeNull();
+    vi.restoreAllMocks();
+  });
 });

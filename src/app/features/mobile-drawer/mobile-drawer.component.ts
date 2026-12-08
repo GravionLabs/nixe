@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, output, untracked } from "@angular/core";
 import { HxButton, HxDrawer, HxTooltip } from "@gravionlabs/helix-ui";
 
+import { isIos } from "../../core/appearance/appearance-core";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 import { DocumentService } from "../../core/file/document.service";
 import { MobileDrawerService, swipeAction } from "../../core/shell/mobile-drawer.service";
@@ -35,6 +36,9 @@ export class MobileDrawerComponent {
   readonly warned = output<string>();
 
   private touchStart: TouchPoint | null = null;
+
+  /** False on iOS, which has no folder picker. */
+  protected readonly picksFolder = !isIos();
 
   protected readonly inVault = computed(() => this.workspace.vaultRoot() !== null);
 

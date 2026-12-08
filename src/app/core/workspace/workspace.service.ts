@@ -3,6 +3,7 @@ import type { WritableSignal } from "@angular/core";
 import { Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
 import { open } from "@tauri-apps/plugin-dialog";
 
+import { isIos } from "../appearance/appearance-core";
 import type { VaultChange } from "../file/backend";
 import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
@@ -223,23 +224,36 @@ export class WorkspaceService {
   }
 
   /**
+   * The folder of a remembered vault: `path`, or on iOS the place it moved to with the app
+   * container (the settings follow). Null when it is gone.
+   */
+  private async locate(path: string): Promise<string | null> {
+    if (await backend.isDir(path)) return path;
+    if (!isIos()) return null;
+    const moved = await backend.relocateVault(path);
+    if (moved !== null) this.settings.moveVault(path, moved);
+    return moved;
+  }
+
+  /**
    * Opens a vault of the recent list. A folder that no longer exists is removed from the list and
    * false is returned.
    */
   async openRecent(path: string): Promise<boolean> {
-    if (!(await backend.isDir(path))) {
+    const found = await this.locate(path);
+    if (found === null) {
       this.settings.forgetVault(path);
       return false;
     }
-    await this.openFolder(path);
+    await this.openFolder(found);
     return true;
   }
 
   /** Removes the recent vaults whose folder is gone; returns them. */
   async pruneMissingRecent(): Promise<string[]> {
     const list = this.settings.recentVaults();
-    const present = await Promise.all(list.map((p) => backend.isDir(p).catch(() => true)));
-    const missing = list.filter((_, i) => !present[i]);
+    const found = await Promise.all(list.map((p) => this.locate(p).catch(() => p)));
+    const missing = list.filter((_, i) => found[i] === null);
     for (const path of missing) this.settings.forgetVault(path);
     return missing;
   }

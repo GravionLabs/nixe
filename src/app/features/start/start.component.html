@@ -56,8 +56,41 @@
       </hx-list>
     }
   } @else {
-    @if (vaults().length) {
+    @if (onIos) {
+      <h2 i18n="@@start.deviceVaults">Vaults in Documents</h2>
+      @if (loadError(); as message) {
+        <hx-message severity="error" role="alert">
+          <span class="failure">
+            <span>{{ message }}</span>
+            <button
+              hx-button
+              type="button"
+              severity="secondary"
+              size="small"
+              [loading]="loading()"
+              (click)="loadDeviceVaults()"
+            >
+              <ng-container i18n="@@start.retry">Retry</ng-container>
+            </button>
+          </span>
+        </hx-message>
+      } @else if (deviceVaults() === null) {
+        <div
+          class="loading"
+          role="status"
+          aria-label="Loading vaults"
+          i18n-aria-label="@@start.loadingVaults"
+        >
+          <hx-skeleton width="60%" />
+          <hx-skeleton width="40%" />
+        </div>
+      } @else if (vaults().length === 0) {
+        <p class="hint" i18n="@@start.noDeviceVaults">No vaults yet. Clone a vault to start.</p>
+      }
+    } @else if (vaults().length) {
       <h2 i18n="@@start.recentVaults">Recent vaults</h2>
+    }
+    @if (vaults().length) {
       <ul class="recent vaults">
         @for (vault of vaults(); track vault.path) {
           <li>
@@ -75,6 +108,8 @@
         }
       </ul>
     }
-    <p class="hint" i18n="@@start.drop">or drop a file or folder onto the window</p>
+    @if (!onIos) {
+      <p class="hint" i18n="@@start.drop">or drop a file or folder onto the window</p>
+    }
   }
 </section>

@@ -1,6 +1,7 @@
 //! The silent PDF of `nixe export --format pdf --out <file>` (#599): the hidden export window
 //! holds the finished document and the web view of the platform prints it into a file. No dialog,
 //! no header or footer. What each web view honours of `@page` is recorded in `docs/export.md`.
+//! On macOS the PDF of a link note is made the same way (`links::render`).
 
 use std::fs;
 use std::io::Read;
@@ -252,13 +253,18 @@ mod platform {
 
         impl PrintDelegate {
             #[unsafe(method(printOperationDidRun:success:contextInfo:))]
-            fn did_run(&self, _operation: &NSPrintOperation, success: Bool, _info: *mut c_void) {
+            fn did_run(&self, _operation: &NSPrintOperation, success: Bool, info: *mut c_void) {
                 if let Some(reply) = self.ivars().reply.take() {
                     let _ = reply.send(if success.as_bool() {
                         Ok(())
                     } else {
                         Err("WKWebView could not write the PDF".into())
                     });
+                }
+                // SAFETY: `info` is the delegate itself, retained by `print` for this one call.
+                if let Some(this) = unsafe { Retained::from_raw(info.cast::<PrintDelegate>()) } {
+                    // Released by the autorelease pool, after this method has returned.
+                    let _ = Retained::autorelease_ptr(this);
                 }
             }
         }
@@ -317,15 +323,16 @@ mod platform {
                 reply: Cell::new(Some(reply)),
             });
             let delegate: Retained<PrintDelegate> = msg_send![super(delegate), init];
+            // The operation does not retain its delegate: it holds its own reference, which
+            // `did_run` gets as the context and gives up. The app prints more than once.
+            let delegate = Retained::into_raw(delegate);
             // `runOperation` prints empty pages for a WKWebView: it must run for a window.
             operation.runOperationModalForWindow_delegate_didRunSelector_contextInfo(
                 window,
-                Some(&delegate),
+                Some(&*delegate),
                 Some(sel!(printOperationDidRun:success:contextInfo:)),
-                std::ptr::null_mut(),
+                delegate.cast(),
             );
-            // The operation does not retain its delegate; the process ends with the export.
-            std::mem::forget(delegate);
         }
     }
 }

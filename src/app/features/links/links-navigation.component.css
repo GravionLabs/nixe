@@ -51,6 +51,11 @@ hx-list {
   color: var(--h-highlight-color);
 }
 
+/* The heading has its own muted color; on the highlight it takes the one of its head. */
+.drop-target .section {
+  color: inherit;
+}
+
 /* The color of a collection; this is the default one, a stored one is set on the element. */
 .color {
   width: var(--h-space-2);

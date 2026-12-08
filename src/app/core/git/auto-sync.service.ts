@@ -1,24 +1,38 @@
 import { DOCUMENT } from "@angular/common";
-import { Injectable, effect, inject } from "@angular/core";
+import { Injectable, effect, inject, untracked } from "@angular/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
+import { isIos } from "../appearance/appearance-core";
 import { SettingsService } from "../settings/settings.service";
+import { TabsService } from "../tabs/tabs.service";
+import { WorkspaceService } from "../workspace/workspace.service";
 import { AUTO_SYNC_IDLE_MS, AutoSyncScheduler } from "./auto-sync";
 import { GitService } from "./git.service";
 
 /** Longest the app waits for the sync on quit before it closes anyway. */
 const QUIT_TIMEOUT_MS = 15_000;
 
-/** Runs `GitService.sync` on an interval and on focus, when the editor is idle; and on quit. */
+/**
+ * Runs `GitService.sync` on an interval and on focus, when the editor is idle; and on quit.
+ * iOS has no focus change and no close request: there the opening of a vault and the visibility
+ * of the document take their place (#1250).
+ */
 @Injectable({ providedIn: "root" })
 export class AutoSyncService {
   private readonly git = inject(GitService);
   private readonly settings = inject(SettingsService);
   private readonly document = inject(DOCUMENT);
+  private readonly tabs = inject(TabsService);
+  private readonly workspace = inject(WorkspaceService);
+  private readonly ios = isIos();
   private readonly scheduler = new AutoSyncScheduler(
-    () => this.git.sync({ auto: true }),
+    // On iOS a sync of the background may still run when the app opens again, cut off: the
+    // request of that open must not be dropped.
+    () => (this.ios ? this.syncNext() : this.git.sync({ auto: true })),
     AUTO_SYNC_IDLE_MS,
   );
+  /** The one sync that waits for the running one. */
+  private waiting: Promise<void> | null = null;
 
   constructor() {
     effect(() => {
@@ -30,6 +44,24 @@ export class AutoSyncService {
     for (const type of ["keydown", "input", "pointerdown"]) {
       this.document.addEventListener(type, () => this.scheduler.activity(), true);
     }
+    // After the effect above: the scheduler ignores a request before it is started.
+    if (this.ios) this.listenMobile();
+  }
+
+  private listenMobile(): void {
+    let opened: string | null = null;
+    effect(() => {
+      const root = this.workspace.vaultRoot();
+      if (root === null) opened = null;
+      else if (this.git.available() && root !== opened) {
+        opened = root;
+        untracked(() => this.onFocus());
+      }
+    });
+    this.document.addEventListener("visibilitychange", () => {
+      if (this.document.visibilityState === "visible") this.onFocus();
+      else void this.onHidden();
+    });
   }
 
   /** The window got focus. */
@@ -38,17 +70,47 @@ export class AutoSyncService {
       this.scheduler.request();
   }
 
-  /** Syncs once before the window closes (without waiting for idle). Never throws. */
-  async onQuit(): Promise<void> {
-    if (!this.settings.autoSync() || !this.settings.autoSyncOnQuit() || !this.git.available())
-      return;
-    const done = (async () => {
-      // A sync that is already running finishes first; `sync` ignores a second call.
+  /** The app went to the background: saves the open notes, then syncs at once. Never throws. */
+  private async onHidden(): Promise<void> {
+    if (!this.syncsOnQuit()) return;
+    const editors = this.tabs.panes().flatMap((pane) => pane.tabs.map((tab) => tab.editor));
+    await Promise.all(
+      editors.map(async (editor) => {
+        await editor.settling;
+        await editor.handle?.flush();
+      }),
+    );
+    // `flush` swallows a failed write and writes nothing while a conflict is open: then the
+    // note is not on disk and no sync starts.
+    if (editors.some((editor) => editor.handle?.dirty())) return;
+    await this.syncNext();
+  }
+
+  private syncsOnQuit(): boolean {
+    return this.settings.autoSync() && this.settings.autoSyncOnQuit() && this.git.available();
+  }
+
+  /**
+   * Syncs, after the running sync when there is one (`sync` ignores a call during one). Calls
+   * that wait meanwhile share one run.
+   */
+  private syncNext(): Promise<void> {
+    if (this.git.syncState().phase !== "syncing") return this.git.sync({ auto: true });
+    return (this.waiting ??= (async () => {
       while (this.git.syncState().phase === "syncing")
         await new Promise((resolve) => setTimeout(resolve, 100));
+      this.waiting = null;
       await this.git.sync({ auto: true });
-    })();
-    await Promise.race([done, new Promise((resolve) => setTimeout(resolve, QUIT_TIMEOUT_MS))]);
+    })());
+  }
+
+  /** Syncs once before the window closes (without waiting for idle). Never throws. */
+  async onQuit(): Promise<void> {
+    if (!this.syncsOnQuit()) return;
+    await Promise.race([
+      this.syncNext(),
+      new Promise((resolve) => setTimeout(resolve, QUIT_TIMEOUT_MS)),
+    ]);
   }
 
   /** Hooks the window events of the desktop app. */
@@ -58,8 +120,7 @@ export class AutoSyncService {
       if (e.payload) this.onFocus();
     });
     await win.onCloseRequested(async (event) => {
-      if (!this.settings.autoSync() || !this.settings.autoSyncOnQuit() || !this.git.available())
-        return;
+      if (!this.syncsOnQuit()) return;
       event.preventDefault();
       await this.onQuit();
       await win.destroy();

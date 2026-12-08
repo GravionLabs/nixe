@@ -35,6 +35,7 @@ import { LinkPasteService } from "./link-paste.service";
 import { LinksDashboardComponent } from "./links-dashboard.component";
 import { LinksNavigationComponent } from "./links-navigation.component";
 import { LinksViewService } from "./links-view.service";
+import { CollectionMoveDialogComponent } from "./collection-move-dialog.component";
 import { LinksComponent } from "./links.component";
 
 const invokeMock = vi.mocked(invoke);
@@ -77,6 +78,7 @@ describe("LinksComponent", () => {
   const ops = {
     createFolder: vi.fn(),
     rename: vi.fn(),
+    move: vi.fn(),
     trash: vi.fn(),
     dissolveCollection: vi.fn(),
   };
@@ -161,7 +163,12 @@ describe("LinksComponent", () => {
         { provide: WorkspaceService, useValue: { vaultRoot: signal("/vault"), vaultFiles } },
       ],
     });
-    for (const component of [LinksComponent, LinksDashboardComponent, LinksNavigationComponent])
+    for (const component of [
+      CollectionMoveDialogComponent,
+      LinksComponent,
+      LinksDashboardComponent,
+      LinksNavigationComponent,
+    ])
       TestBed.overrideComponent(component, { set: { styleUrl: undefined } });
   });
 
@@ -1109,13 +1116,14 @@ describe("LinksComponent", () => {
       // "Color" carries the mark of its submenu.
       expect(menuLabels().map((label) => label.replace(/\W+$/, ""))).toEqual([
         "Rename",
+        "Move",
         "Color",
         "New subcollection",
         "Export as bookmarks",
         "Delete",
       ]);
       await colorsMenu();
-      expect(menuLabels().slice(5)).toEqual([
+      expect(menuLabels().slice(6)).toEqual([
         "Default",
         "Red",
         "Orange",
@@ -1294,6 +1302,48 @@ describe("LinksComponent", () => {
     await drag(el.querySelector(".more")!, entry("collection", "Empty"), settle);
     expect(save).not.toHaveBeenCalled();
     el.remove();
+  });
+
+  describe("dragging a collection", () => {
+    async function tree() {
+      folders = ["Bank", "Bank/Email", "Work"];
+      ops.move.mockResolvedValue(["/vault/Links/moved"]);
+      const found = await shown();
+      document.body.append(found.el);
+      const row = (path: string) =>
+        found.el.querySelector<HTMLElement>(`button.collection[title="${path}"]`)!;
+      const heading = found.el.querySelector<HTMLElement>(".section-head")!;
+      return { ...found, row, heading };
+    }
+
+    it("moves it onto another collection and marks the target", async () => {
+      const { el, row, settle, view } = await tree();
+      const { highlighted, label } = await drag(row("Work"), row("Bank"), settle);
+      expect(highlighted).toBe(true);
+      expect(label?.textContent?.trim()).toBe("Work");
+      expect(ops.move).toHaveBeenCalledExactlyOnceWith(["/vault/Links/Work"], "/vault/Links/Bank");
+      // The release over the row it started on opens nothing.
+      expect(view.collection()).toBeNull();
+      el.remove();
+    });
+
+    it("moves it to the top level by a drop on the heading", async () => {
+      const { el, row, heading, settle } = await tree();
+      const { highlighted } = await drag(row("Bank/Email"), heading, settle);
+      expect(highlighted).toBe(true);
+      expect(ops.move).toHaveBeenCalledExactlyOnceWith(["/vault/Links/Bank/Email"], "/vault/Links");
+      el.remove();
+    });
+
+    it("does nothing for a drop on itself, a sub collection or the Links entry", async () => {
+      const { el, row, entry, settle } = await tree();
+      for (const target of [row("Bank"), row("Bank/Email"), entry("page", "Links")]) {
+        const { highlighted } = await drag(row("Bank"), target, settle);
+        expect(highlighted).toBe(false);
+      }
+      expect(ops.move).not.toHaveBeenCalled();
+      el.remove();
+    });
   });
 
   describe("pasting a URL", () => {

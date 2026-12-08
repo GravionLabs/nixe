@@ -39,22 +39,11 @@ main {
 .panel.overlay {
   position: absolute;
   inset-block: 40px 28px;
-  inset-inline-end: 4px;
+  /* Left of the rail: the gap of the frame, the small activity bar and the gap again. */
+  inset-inline-end: 44px;
   height: auto;
   z-index: 20;
   box-shadow: var(--h-overlay-popover-shadow);
-}
-
-.panel-content {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-}
-
-/* The right rail: one view of the panel at a time. */
-.panel-rail {
-  flex: none;
-  border-inline-start: 1px solid var(--h-content-border-color);
 }
 
 .panel-body {

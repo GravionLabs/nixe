@@ -49,6 +49,7 @@ describe("PaletteService", () => {
   const choose = vi.fn();
   const pendingLine = signal<number | null>(null);
   const searchQuery = vi.fn();
+  const searchRemember = vi.fn();
   const show = vi.fn();
   const headings = signal([
     { level: 1, text: "Intro", line: 1 },
@@ -105,7 +106,7 @@ describe("PaletteService", () => {
         { provide: EditorService, useValue: { editing: () => true, handle: { scrollToLine } } },
         { provide: TabsService, useValue: { openInNewTab: newTab, openPreview: docOpen, openPdf } },
         { provide: VaultOpsService, useValue: { createNoteForLink: vi.fn() } },
-        { provide: SearchService, useValue: { setQuery: searchQuery } },
+        { provide: SearchService, useValue: { setQuery: searchQuery, remember: searchRemember } },
         { provide: ShellService, useValue: { show } },
       ],
     });
@@ -247,6 +248,7 @@ describe("PaletteService", () => {
     await palette.run(palette.current()!);
     expect(show).toHaveBeenCalledWith("search");
     expect(searchQuery).toHaveBeenCalledWith("tag:#idea");
+    expect(searchRemember).toHaveBeenCalledWith("tag:#idea");
   });
 
   it("lists templates after / with the recently inserted first", async () => {

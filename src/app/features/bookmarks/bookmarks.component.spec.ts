@@ -57,6 +57,7 @@ describe("BookmarksComponent", () => {
     const addGroup = vi.fn();
     const remove = vi.fn();
     const renameGroup = vi.fn();
+    const search = { setQuery: vi.fn(), remember: vi.fn() };
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
@@ -73,8 +74,8 @@ describe("BookmarksComponent", () => {
           },
         },
         { provide: DocumentService, useValue: { path: signal(openPath) } },
-        { provide: SearchService, useValue: {} },
-        { provide: ShellService, useValue: {} },
+        { provide: SearchService, useValue: search },
+        { provide: ShellService, useValue: { show: vi.fn() } },
       ],
     });
     const fixture = TestBed.createComponent(BookmarksComponent);
@@ -85,7 +86,7 @@ describe("BookmarksComponent", () => {
       fixture.detectChanges();
     };
     const rows = el.querySelectorAll<HTMLButtonElement>("button[hx-list-row]");
-    return { el, tick, open, items, rows, addGroup, remove, renameGroup };
+    return { el, tick, open, items, rows, addGroup, remove, renameGroup, search };
   }
 
   it("marks the bookmark of the open note as current, not one of a heading in it", () => {
@@ -101,6 +102,14 @@ describe("BookmarksComponent", () => {
     rows[0].focus();
     pressArrow(rows[0], "ArrowDown");
     expect(document.activeElement).toBe(rows[1]);
+  });
+
+  it("runs a bookmarked search and remembers its query (#1224)", () => {
+    const { rows, open, search } = render(null, [{ type: "search", query: "q" }]);
+    open.mockImplementation(async (_item, run: (query: string) => void) => run("q"));
+    rows[0].click();
+    expect(search.setQuery).toHaveBeenCalledWith("q");
+    expect(search.remember).toHaveBeenCalledWith("q");
   });
 
   it("adds a group and removes a bookmark with their buttons", () => {

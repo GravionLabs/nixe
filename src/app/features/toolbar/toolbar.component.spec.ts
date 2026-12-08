@@ -12,12 +12,12 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
+import type { Command } from "../../core/commands/command-registry";
 import { CommandRegistry } from "../../core/commands/command-registry";
 import { EditorService } from "../../core/editor/editor.service";
 import { DocumentService } from "../../core/file/document.service";
 import { ScriptsService } from "../../core/scripts/scripts.service";
 import { script } from "../../core/scripts/scripts.testing";
-import { TabsService } from "../../core/tabs/tabs.service";
 import { ShellService } from "../../core/shell/shell.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
 import { ShortcutService } from "../../core/commands/shortcut.service";
@@ -25,6 +25,7 @@ import { SettingsService } from "../../core/settings/settings.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { ToolbarComponent } from "./toolbar.component";
+import { TOOLBAR_COMMANDS, TOOLBAR_MENU } from "./toolbar-commands";
 
 function render(opts: {
   path: string | null;
@@ -33,11 +34,10 @@ function render(opts: {
   vault?: boolean;
   mode?: "live" | "source" | "reading";
   terminal?: boolean;
-  pdf?: boolean;
   pinned?: ReturnType<typeof script>[];
+  unavailable?: string[];
 }) {
   const start = vi.fn();
-  const execute = vi.fn().mockReturnValue(true);
   const back = vi.fn();
   const forward = vi.fn();
   const show = vi.fn();
@@ -53,8 +53,6 @@ function render(opts: {
   TestBed.configureTestingModule({
     providers: [
       { provide: ScriptsService, useValue: { pinned: signal(opts.pinned ?? []), start } },
-      { provide: CommandRegistry, useValue: { execute } },
-      { provide: TabsService, useValue: { activePdf: signal(opts.pdf ? {} : null) } },
       {
         provide: TerminalService,
         useValue: { available: terminalAvailable, open: terminalOpen },
@@ -87,8 +85,6 @@ function render(opts: {
       {
         provide: SettingsService,
         useValue: {
-          outlineVisible: signal(true),
-          backlinksVisible: signal(false),
           propertiesDisplay,
         },
       },
@@ -101,6 +97,26 @@ function render(opts: {
       template: readFileSync("src/app/features/toolbar/toolbar.component.html", "utf8"),
     },
   });
+  const registry = TestBed.inject(CommandRegistry);
+  const execute = vi.spyOn(registry, "execute").mockReturnValue(true);
+  const unavailable = signal(opts.unavailable ?? []);
+  const bookmarked = signal(false);
+  const active: Record<string, () => boolean> = {
+    "bookmark-note": bookmarked,
+    "toggle-terminal": terminalOpen,
+  };
+  for (const id of [...TOOLBAR_COMMANDS, ...TOOLBAR_MENU.flat()]) {
+    const command: Command = {
+      id,
+      group: "File",
+      title: TITLES[id] ?? id,
+      icon: "M4 4h16",
+      active: active[id],
+      when: () => !unavailable().includes(id),
+      run: () => undefined,
+    };
+    registry.register(command);
+  }
   const fixture = TestBed.createComponent(ToolbarComponent);
   fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
@@ -125,8 +141,17 @@ function render(opts: {
     terminalAvailable,
     terminalOpen,
     start,
+    unavailable,
+    bookmarked,
   };
 }
+
+const TITLES: Record<string, string> = {
+  "new-note": "New note",
+  "daily-note": "Open today's daily note",
+  "bookmark-note": "Bookmark the note (or remove it)",
+  "toggle-terminal": "Toggle terminal",
+};
 
 const KEYS: Record<string, string[]> = {
   "new-note": ["Ctrl", "N"],
@@ -231,7 +256,7 @@ describe("ToolbarComponent content", () => {
       (b) => b.getAttribute("aria-label") ?? b.textContent?.trim(),
     );
 
-  it("keeps only back, forward, title, the modes, properties, outline and backlinks", () => {
+  it("has back, forward, title, the modes, properties, the commands and the menu", () => {
     const { el } = render({ path: "/n.md", editing: false });
     expect(labels(el)).toEqual([
       "Back",
@@ -241,8 +266,10 @@ describe("ToolbarComponent content", () => {
       "Source",
       "Reading",
       "Toggle properties in document",
-      "Toggle outline",
-      "Toggle backlinks",
+      "New note",
+      "Open today's daily note",
+      "Bookmark the note (or remove it)",
+      "More actions",
     ]);
     expect(el.querySelector(".note")?.textContent?.trim()).toBe("n.md");
     expect(el.querySelector("hx-app-toolbar")).not.toBeNull();
@@ -255,42 +282,6 @@ describe("ToolbarComponent content", () => {
     forwardButton.click();
     expect(forward).toHaveBeenCalled();
     expect(back).not.toHaveBeenCalled();
-  });
-
-  it("toggles outline and backlinks through their commands", () => {
-    const { el, execute } = render({ path: "/n.md", editing: false });
-    const outline = el.querySelector<HTMLButtonElement>("[aria-label='Toggle outline']")!;
-    const backlinks = el.querySelector<HTMLButtonElement>("[aria-label='Toggle backlinks']")!;
-    expect(outline.getAttribute("aria-pressed")).toBe("true");
-    expect(backlinks.getAttribute("aria-pressed")).toBe("false");
-    outline.click();
-    backlinks.click();
-    expect(execute).toHaveBeenCalledWith("toggle-outline");
-    expect(execute).toHaveBeenCalledWith("toggle-backlinks");
-  });
-
-  it("enables the outline toggle on a PDF tab, which has no note path", () => {
-    const { el } = render({ path: null, editing: false, pdf: true });
-    expect(el.querySelector<HTMLButtonElement>("[aria-label='Toggle outline']")!.disabled).toBe(
-      false,
-    );
-    expect(el.querySelector<HTMLButtonElement>("[aria-label='Toggle backlinks']")!.disabled).toBe(
-      true,
-    );
-  });
-
-  it("disables outline and backlinks without a note, backlinks also without a vault", () => {
-    const none = render({ path: null, editing: false }).el;
-    expect(none.querySelector<HTMLButtonElement>("[aria-label='Toggle outline']")!.disabled).toBe(
-      true,
-    );
-    const noVault = render({ path: "/n.md", editing: false, vault: false }).el;
-    expect(
-      noVault.querySelector<HTMLButtonElement>("[aria-label='Toggle outline']")!.disabled,
-    ).toBe(false);
-    expect(
-      noVault.querySelector<HTMLButtonElement>("[aria-label='Toggle backlinks']")!.disabled,
-    ).toBe(true);
   });
 });
 
@@ -376,5 +367,86 @@ describe("ToolbarComponent terminal toggle", () => {
     r.terminalAvailable.set(true);
     r.fixture.detectChanges();
     expect(button(r.el)).not.toBeNull();
+  });
+});
+
+describe("ToolbarComponent command buttons", () => {
+  const button = (el: HTMLElement, name: string) =>
+    el.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
+
+  it("takes the name, the tooltip and the shortcut from the command and runs it", () => {
+    const { fixture, execute, el } = render({ path: "/n.md", editing: true });
+    const newNote = button(el, "New note");
+    const tip = fixture.debugElement
+      .query(By.css('button[aria-label="New note"]'))
+      .injector.get(HxTooltip);
+    expect(tip.text()).toBe("New note");
+    expect(tip.shortcut()).toEqual(["Ctrl", "N"]);
+    expect(newNote.getAttribute("aria-pressed")).toBeNull();
+    expect(newNote.querySelector("svg path")!.getAttribute("d")).toBe("M4 4h16");
+    newNote.click();
+    expect(execute).toHaveBeenCalledWith("new-note");
+  });
+
+  it("disables a button whose command is not available now", () => {
+    const r = render({ path: null, editing: false, unavailable: ["bookmark-note"] });
+    const star = button(r.el, "Bookmark the note (or remove it)");
+    expect(star.disabled).toBe(true);
+    expect(button(r.el, "New note").disabled).toBe(false);
+    r.unavailable.set([]);
+    r.fixture.detectChanges();
+    expect(star.disabled).toBe(false);
+  });
+
+  it("presses and marks the star of a bookmarked note", () => {
+    const r = render({ path: "/n.md", editing: true });
+    const star = button(r.el, "Bookmark the note (or remove it)");
+    expect(star.getAttribute("aria-pressed")).toBe("false");
+    expect(star.classList.contains("bookmark-toggle")).toBe(true);
+    star.click();
+    expect(r.execute).toHaveBeenCalledWith("bookmark-note");
+    r.bookmarked.set(true);
+    r.fixture.detectChanges();
+    expect(star.getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
+describe("ToolbarComponent more actions menu", () => {
+  const more = (el: HTMLElement) =>
+    el.querySelector<HTMLButtonElement>('button[aria-label="More actions"]')!;
+  const menu = () => document.querySelector<HTMLElement>('[role="menu"]');
+  const items = () => [...menu()!.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+
+  async function open(r: ReturnType<typeof render>) {
+    document.body.appendChild(r.el);
+    more(r.el).click();
+    r.fixture.detectChanges();
+    await r.fixture.whenStable();
+  }
+
+  it("lists the groups with separators and disables what is not available", async () => {
+    const r = render({ path: "/n.md", editing: true, unavailable: ["note-history"] });
+    expect(more(r.el).getAttribute("aria-haspopup")).toBe("menu");
+    await open(r);
+    expect(more(r.el).getAttribute("aria-expanded")).toBe("true");
+    expect(items().map((i) => i.textContent?.trim())).toEqual(TOOLBAR_MENU.flat());
+    expect(menu()!.querySelectorAll('[role="separator"]')).toHaveLength(TOOLBAR_MENU.length - 1);
+    const history = items().find((i) => i.textContent?.trim() === "note-history")!;
+    expect(history.getAttribute("aria-disabled")).toBe("true");
+    items()[0].click();
+    expect(r.execute).toHaveBeenCalledWith("new-link");
+    r.fixture.destroy();
+    r.el.remove();
+  });
+
+  it("closes on Escape and returns the focus to the button", async () => {
+    const r = render({ path: "/n.md", editing: true });
+    await open(r);
+    items()[0].dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    r.fixture.detectChanges();
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(more(r.el));
+    r.fixture.destroy();
+    r.el.remove();
   });
 });

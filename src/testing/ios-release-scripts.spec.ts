@@ -1,0 +1,329 @@
+import { spawnSync } from "node:child_process";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { JSDOM } from "jsdom";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+/** #1252: the command lines of scripts/ios; the Apple tools are stubs, so no Mac is needed. */
+const root = resolve(__dirname, "../..");
+const APP_PLIST = "src-tauri/gen/apple/nixe_iOS/Info.plist";
+const EXTENSION_PLIST = "src-tauri/gen/apple/ShareExtension/Info.plist";
+const CONFIG = "src-tauri/tauri.conf.json";
+const FILES = [APP_PLIST, EXTENSION_PLIST, CONFIG];
+
+let dir: string;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "nixe-ios-"));
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+/** The strings and booleans of the root dict of an XML property list; throws when it is none. */
+function plist(file: string): Record<string, string> {
+  const xml = new JSDOM(readFileSync(file, "utf8"), { contentType: "text/xml" }).window.document;
+  const dict = xml.querySelector("plist > dict")!;
+  const entries: Record<string, string> = {};
+  for (const key of dict.querySelectorAll(":scope > key")) {
+    const value = key.nextElementSibling!;
+    entries[key.textContent] =
+      value.localName === "string" ? value.textContent : `<${value.localName}>`;
+  }
+  return entries;
+}
+
+describe("scripts/ios/set-version.mjs", () => {
+  beforeEach(() => {
+    for (const file of [...FILES, "scripts/ios/set-version.mjs"]) {
+      mkdirSync(dirname(join(dir, file)), { recursive: true });
+      cpSync(join(root, file), join(dir, file));
+    }
+  });
+
+  const read = (): string[] => FILES.map((file) => readFileSync(join(dir, file), "utf8"));
+  const setVersion = (...args: string[]) =>
+    spawnSync(process.execPath, [join(dir, "scripts/ios/set-version.mjs"), ...args], {
+      encoding: "utf8",
+    });
+
+  it.each([
+    ["1.30.0-beta.4", "17", "1.30.0"],
+    ["1.30.0", "1", "1.30.0"],
+    ["0.10.2-rc1+abc", "204", "0.10.2"],
+  ])("writes %s with the build %s", (semver, build, version) => {
+    const result = setVersion(semver, build);
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+    for (const file of [APP_PLIST, EXTENSION_PLIST]) {
+      const info = plist(join(dir, file));
+      expect(info["CFBundleShortVersionString"]).toBe(version);
+      expect(info["CFBundleVersion"]).toBe(build);
+    }
+    const config = JSON.parse(readFileSync(join(dir, CONFIG), "utf8"));
+    expect(config.bundle.iOS.bundleVersion).toBe(build);
+    expect(config.version).toBe(version);
+  });
+
+  it("changes nothing but the versions", () => {
+    const masked = (): string[] =>
+      read()
+        .slice(0, 2)
+        .map((text) => text.replace(/(Version(?:String)?<\/key>\s*<string>)[^<]*/g, "$1"));
+    const before = masked();
+    const config = JSON.parse(read()[2]);
+    setVersion("1.30.0", "17");
+    expect(masked()).toEqual(before);
+    config.version = "1.30.0";
+    config.bundle.iOS.bundleVersion = "17";
+    expect(JSON.parse(read()[2])).toEqual(config);
+  });
+
+  it.each([
+    [["1.30", "17"]],
+    [["1.30.0.1", "17"]],
+    [["v1.30.0", "17"]],
+    [["1.30.x", "17"]],
+    [["1.30.0-", "17"]],
+    [["", "17"]],
+    [["1.30.0", "0"]],
+    [["1.30.0", "-1"]],
+    [["1.30.0", "1.5"]],
+    [["1.30.0", "17a"]],
+    [["1.30.0", ""]],
+    [["1.30.0"]],
+    [["1.30.0", "17", "18"]],
+    [[]],
+  ])("exits 1 and changes nothing with %j", (args) => {
+    const before = read();
+    const result = setVersion(...args);
+    expect(result.status).toBe(1);
+    expect(result.stderr).not.toBe("");
+    expect(read()).toEqual(before);
+  });
+
+  it("exits 1 and changes nothing when the extension has no version", () => {
+    const file = join(dir, EXTENSION_PLIST);
+    writeFileSync(file, readFileSync(file, "utf8").replace("CFBundleVersion", "Other"));
+    const before = read();
+    expect(setVersion("1.30.0", "17").status).toBe(1);
+    expect(read()).toEqual(before);
+  });
+});
+
+describe("scripts/ios/export-options.mjs", () => {
+  const options = (...args: string[]) =>
+    spawnSync(process.execPath, [join(root, "scripts/ios/export-options.mjs"), ...args], {
+      encoding: "utf8",
+    });
+
+  it("writes a property list for App Store Connect that uploads nothing", () => {
+    const file = join(dir, "ExportOptions.plist");
+    expect(options("ABCDE12345", file).status).toBe(0);
+    expect(plist(file)).toEqual({
+      method: "app-store-connect",
+      destination: "export",
+      signingStyle: "automatic",
+      teamID: "ABCDE12345",
+      manageAppVersionAndBuildNumber: "<false>",
+    });
+  });
+
+  it.each(["", "abcde12345", "ABCDE1234", "<true/>&&&"])("refuses the team id %j", (team) => {
+    const file = join(dir, "ExportOptions.plist");
+    expect(options(team, file).status).toBe(1);
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it("exits 1 without a file", () => {
+    expect(options("ABCDE12345").status).toBe(1);
+  });
+});
+
+describe("scripts/ios/export.sh", () => {
+  const script = join(root, "scripts/ios/export.sh");
+  const SECRETS = {
+    IOS_ASC_KEY_ID: "KEYID67890",
+    IOS_ASC_ISSUER_ID: "11111111-2222-3333-4444-555555555555",
+    IOS_ASC_KEY_CONTENT: "-----BEGIN PRIVATE KEY-----\nMIGTsecretline\n-----END PRIVATE KEY-----",
+    APPLE_TEAM_ID: "ABCDE12345",
+  };
+  const ENTITLEMENTS = join(root, "src-tauri/gen/apple/nixe_iOS/nixe_iOS.entitlements");
+
+  /** Stubs of the Apple tools. Each logs its call; like the real ones they print what they got. */
+  const STUBS: Record<string, string> = {
+    codesign: `
+if [ "$1" = -d ]; then cat "\${@: -1}/entitlements"; else echo "\${@: -1}: replacing existing signature" >&2; fi`,
+    xcodebuild: `
+echo "Command line invocation: xcodebuild $*"
+env
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -exportPath) out="$2" ;;
+    -exportOptionsPlist) cp "$2" "$STUB_DIR/options.plist" ;;
+    -authenticationKeyPath) cat "$2"; cp "$2" "$STUB_DIR/key" ;;
+  esac
+  shift
+done
+[ -z "\${STUB_EXPORT_FAILS:-}" ] || exit 70
+touch "$out/Nixe.ipa"`,
+    unzip: `cp -R "$STUB_DIR/ipa" "$4"`,
+    plutil: `
+case "$3" in
+  raw) grep -A1 "<key>$2</key>" "$6" | sed -n 's/.*<string>\\(.*\\)<.*/\\1/p' ;;
+  *) grep -q application-groups "$6" && cp "$6" "$5" ;;
+esac`,
+  };
+
+  let archive: string;
+  let out: string;
+
+  function bundle(path: string, plistFile: string): void {
+    mkdirSync(path, { recursive: true });
+    cpSync(join(root, plistFile), join(path, "Info.plist"));
+    cpSync(ENTITLEMENTS, join(path, "entitlements"));
+  }
+
+  beforeEach(() => {
+    archive = join(dir, "private-archive-name.xcarchive");
+    out = join(dir, "out");
+    mkdirSync(join(dir, "bin"));
+    mkdirSync(join(dir, "tmp"));
+    for (const [name, body] of Object.entries(STUBS))
+      writeFileSync(
+        join(dir, "bin", name),
+        `#!/usr/bin/env bash\necho "${name} $*" >> "$STUB_DIR/calls"\n${body}\n`,
+        { mode: 0o755 },
+      );
+    for (const app of [
+      join(archive, "Products/Applications/Nixe.app"),
+      join(dir, "ipa/Payload/Nixe.app"),
+    ]) {
+      bundle(app, APP_PLIST);
+      bundle(join(app, "PlugIns/ShareExtension.appex"), EXTENSION_PLIST);
+    }
+  });
+
+  function run(env: Record<string, string> = {}, args = [archive, out]) {
+    const result = spawnSync("bash", [script, ...args], {
+      encoding: "utf8",
+      env: {
+        PATH: `${join(dir, "bin")}:${dirname(process.execPath)}:${process.env["PATH"]}`,
+        TMPDIR: join(dir, "tmp"),
+        STUB_DIR: dir,
+        ...SECRETS,
+        ...env,
+      },
+    });
+    return { status: result.status, output: result.stdout + result.stderr };
+  }
+  const calls = (): string[] =>
+    existsSync(join(dir, "calls"))
+      ? readFileSync(join(dir, "calls"), "utf8").trim().split("\n")
+      : [];
+  const ipaFile = (path: string): string => join(dir, "ipa/Payload/Nixe.app", path);
+
+  function expectNoSecrets(output: string): void {
+    expect(output).not.toContain(archive);
+    expect(output).not.toContain("private-archive-name");
+    expect(output).not.toContain("MIGTsecretline");
+    expect(output).not.toContain("AuthKey");
+    expect(output).not.toContain(SECRETS.IOS_ASC_KEY_ID);
+    expect(output).not.toContain(SECRETS.IOS_ASC_ISSUER_ID);
+    expect(output).not.toContain(SECRETS.APPLE_TEAM_ID);
+  }
+
+  it("is valid bash", () => {
+    expect(spawnSync("bash", ["-n", script]).status).toBe(0);
+  });
+
+  it("signs the extension, then the app, exports and checks the IPA", () => {
+    const { status, output } = run();
+    expect(output).toContain("Exported Nixe 0.1.0 (0.1.0)");
+    expect(status).toBe(0);
+    const [extension, app, xcodebuild] = calls();
+    expect(extension).toMatch(
+      /^codesign --force --sign - --entitlements \S+\/ShareExtension\.entitlements \S+\/ShareExtension\.appex$/,
+    );
+    expect(app).toMatch(
+      /^codesign --force --sign - --entitlements \S+\/nixe_iOS\.entitlements \S+\/Nixe\.app$/,
+    );
+    expect(xcodebuild).toMatch(/^xcodebuild -exportArchive /);
+    expect(xcodebuild).toContain(" -allowProvisioningUpdates ");
+    expect(xcodebuild).toContain(` -authenticationKeyID ${SECRETS.IOS_ASC_KEY_ID} `);
+    expect(xcodebuild).toContain(` -authenticationKeyIssuerID ${SECRETS.IOS_ASC_ISSUER_ID}`);
+    expect(readFileSync(join(dir, "key"), "utf8")).toBe(`${SECRETS.IOS_ASC_KEY_CONTENT}\n`);
+    expect(plist(join(dir, "options.plist"))["teamID"]).toBe(SECRETS.APPLE_TEAM_ID);
+    expectNoSecrets(output);
+    expect(readdirSync(join(dir, "tmp"))).toEqual([]);
+  });
+
+  it("shows the log of a failed export without the archive path and the key", () => {
+    const { status, output } = run({ STUB_EXPORT_FAILS: "1" });
+    expect(status).toBe(1);
+    expect(output).toContain("Command line invocation: xcodebuild -exportArchive -archivePath ***");
+    expect(output).not.toContain("IOS_ASC_KEY_CONTENT");
+    expectNoSecrets(output);
+    expect(readdirSync(join(dir, "tmp"))).toEqual([]);
+  });
+
+  it.each(Object.keys(SECRETS))("names the missing variable %s before any Apple tool", (name) => {
+    const { status, output } = run({ [name]: "" });
+    expect(status).toBe(1);
+    expect(output).toContain(name);
+    expect(calls()).toEqual([]);
+    expectNoSecrets(output);
+  });
+
+  it("exits 1 without an archive, naming no path", () => {
+    const { status, output } = run({}, [join(dir, "private-archive-name.none"), out]);
+    expect(status).toBe(1);
+    expect(calls()).toEqual([]);
+    expectNoSecrets(output);
+    expect(run({}, [archive]).status).toBe(1);
+  });
+
+  it("exits 1 when the output folder already holds an IPA", () => {
+    mkdirSync(out);
+    writeFileSync(join(out, "old.ipa"), "");
+    expect(run().status).toBe(1);
+    expect(calls()).toEqual([]);
+  });
+
+  it.each([
+    ["Nixe.app", "entitlements"],
+    ["ShareExtension.appex", "PlugIns/ShareExtension.appex/entitlements"],
+  ])("exits 1 when %s in the IPA lost its app group", (name, file) => {
+    writeFileSync(ipaFile(file), "<plist><dict/></plist>");
+    const { status, output } = run();
+    expect(status).toBe(1);
+    expect(output).toContain(`${name} in the IPA has no app group`);
+  });
+
+  it("exits 1 when a bundle has another app group", () => {
+    const file = ipaFile("entitlements");
+    writeFileSync(file, readFileSync(file, "utf8").replace("group.dev.nixe.app", "group.other"));
+    const { status, output } = run();
+    expect(status).toBe(1);
+    expect(output).toContain("does not have the app group group.dev.nixe.app");
+  });
+
+  it.each(["CFBundleShortVersionString", "CFBundleVersion"])(
+    "exits 1 when %s of app and extension differ",
+    (key) => {
+      const file = ipaFile("PlugIns/ShareExtension.appex/Info.plist");
+      const text = readFileSync(file, "utf8");
+      writeFileSync(file, text.replace(new RegExp(`(${key}</key>\\s*<string>)0.1.0`), "$19.9.9"));
+      const { status, output } = run();
+      expect(status).toBe(1);
+      expect(output).toContain("the versions differ");
+    },
+  );
+});

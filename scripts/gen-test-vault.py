@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates a throwaway vault of ~1000 Markdown notes for the git spike (#60).
+"""Generates a throwaway vault of ~1000 Markdown notes to measure Git operations.
 
 Usage: python3 scripts/gen-test-vault.py <empty-dir> [count=1000]
 Then, to seed the private test repo yourself (the script never pushes):

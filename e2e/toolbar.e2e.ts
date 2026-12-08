@@ -7,6 +7,9 @@ import { openPalette, ready } from "./steps";
 
 const toggle = (page: Page): Locator =>
   page.getByRole("button", { name: "Toggle properties in document" });
+const star = (page: Page): Locator =>
+  page.getByRole("button", { name: "Bookmark the note (or remove it)" });
+const more = (page: Page): Locator => page.getByRole("button", { name: "More actions" });
 const folded = (page: Page): Locator => page.locator(".cm-content .properties-summary");
 
 test.describe("layout of the toolbar end", () => {
@@ -18,10 +21,14 @@ test.describe("layout of the toolbar end", () => {
       await expect(toggle(page)).toBeVisible();
 
       const items: Locator[] = [
+        page.getByRole("button", { name: "Forward" }),
+        page.getByRole("navigation", { name: "Path of the note" }),
         modes,
         toggle(page),
-        page.getByRole("button", { name: "Toggle outline" }),
-        page.getByRole("button", { name: "Toggle backlinks" }),
+        page.locator("hx-app-toolbar").getByRole("button", { name: "New note" }),
+        page.locator("hx-app-toolbar").getByRole("button", { name: "Open today's daily note" }),
+        star(page),
+        more(page),
       ];
       const boxes: { x: number; y: number; width: number; height: number }[] = [];
       for (const item of items) {
@@ -56,6 +63,64 @@ test.describe("layout of the toolbar end", () => {
   }
 });
 
+test.describe("note actions", () => {
+  test.beforeEach(async ({ page }) => {
+    await ready(page);
+    await expect(page.locator(".cm-content")).toContainText("Welcome to the demo vault");
+  });
+
+  test("the star bookmarks the open note and removes it again", async ({ page }) => {
+    await expect(star(page)).toHaveAttribute("aria-pressed", "false");
+    await star(page).click();
+    await expect(star(page)).toHaveAttribute("aria-pressed", "true");
+    await star(page).click();
+    await expect(star(page)).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("the menu works with the keyboard", async ({ page }) => {
+    await more(page).focus();
+    await page.keyboard.press("Enter");
+    const menu = page.getByRole("menu", { name: "More actions" });
+    await expect(menu.getByRole("menuitem", { name: "New link" })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(menu.getByRole("menuitem", { name: "New base" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(more(page)).toBeFocused();
+
+    await page.keyboard.press("Enter");
+    await expect(menu.getByRole("menuitem", { name: "New link" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog", { name: "New link" })).toBeVisible();
+  });
+});
+
+test.describe("right rail", () => {
+  test("opens, switches and closes the panel", async ({ page }) => {
+    await ready(page);
+    const rail = page.locator(".panel-rail");
+    const panel = page.getByRole("region", { name: "Note panel" });
+    const outline = rail.getByRole("button", { name: "Outline" });
+    const links = rail.getByRole("button", { name: "Links" });
+    await expect(rail).toBeVisible();
+    await expect(panel).toHaveCount(0);
+    await expect(rail.locator(".hx-activity-bar-active")).toHaveCount(0);
+
+    await links.click();
+    await expect(panel.getByRole("region", { name: "Backlinks" })).toBeVisible();
+    await expect(links).toHaveClass(/hx-activity-bar-active/);
+
+    await outline.click();
+    await expect(outline).toHaveClass(/hx-activity-bar-active/);
+    await expect(panel.getByRole("region", { name: "Backlinks" })).toHaveCount(0);
+
+    await outline.click();
+    await expect(panel).toHaveCount(0);
+    await expect(rail).toBeVisible();
+    await expect(rail.locator(".hx-activity-bar-active")).toHaveCount(0);
+  });
+});
+
 test.describe("properties toggle", () => {
   test.beforeEach(async ({ page }) => {
     await ready(page);
@@ -66,8 +131,7 @@ test.describe("properties toggle", () => {
     await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
     await expect(folded(page)).toHaveCount(0);
     await expect(page.locator(".cm-content .properties-panel")).toHaveCount(0);
-    // The right rail (#959) shows with the panel: one button per view.
-    await page.getByRole("button", { name: "Toggle backlinks" }).click();
+    // The right rail (#959) shows with and without the panel: one button per view.
     await page.locator(".panel-rail").getByRole("button", { name: "Properties" }).click();
     const panel = page.getByRole("region", { name: "Note panel" }).getByRole("region", {
       name: "Properties",
