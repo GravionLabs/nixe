@@ -973,6 +973,7 @@
     "graph.color.root": "Root",
     "graph.menu.open": "Open",
     "graph.menu.openInNewTab": "Open in new tab",
+    "graph.menu.mindMap": "Mind map from here",
     "graph.legend.other": "Other",
     "graph.legend.more": "Other (without a color of their own: {$count})",
     "health.title": "Vault health",

@@ -243,9 +243,9 @@ export class GraphComponent {
     },
   ];
 
-  /** The note the menu was opened on. */
+  /** The node the menu was opened on. */
   private menuNote: NoteNode | null = null;
-  protected readonly menuItems: HxMenuItem[] = [
+  private readonly nodeEntries: HxMenuItem[] = [
     {
       label: $localize`:Menu entry of a node of the graph@@graph.menu.open:Open`,
       command: () => void this.open(this.menuNote, false),
@@ -255,6 +255,11 @@ export class GraphComponent {
       command: () => void this.open(this.menuNote, true),
     },
   ];
+  private readonly mindMapEntry: HxMenuItem = {
+    label: $localize`:Menu entry of a note of the graph@@graph.menu.mindMap:Mind map from here`,
+    command: () => this.openMindMap(this.menuNote),
+  };
+  protected readonly menuItems = signal<HxMenuItem[]>([]);
 
   // Decorator queries: the specs compile with JIT, which does not see signal queries.
   @ViewChild("stage", { static: true }) private stage!: ElementRef<HTMLElement>;
@@ -516,6 +521,10 @@ export class GraphComponent {
       void this.open(note, true);
     } else {
       this.menuNote = note;
+      // An attachment has no mind map.
+      this.menuItems.set(
+        note.kind === "note" ? [...this.nodeEntries, this.mindMapEntry] : this.nodeEntries,
+      );
       this.menu.showAt({ x: event.clientX, y: event.clientY }, this.canvas.nativeElement);
     }
   }
@@ -664,6 +673,11 @@ export class GraphComponent {
     } catch (err) {
       this.tabs.notice.set(commandErrorMessage(err));
     }
+  }
+
+  private openMindMap(note: NoteNode | null): void {
+    if (!note || note.path === null) return;
+    this.tabs.openMindMap({ note: { root: note.root, path: note.path } });
   }
 
   private async start(): Promise<void> {
