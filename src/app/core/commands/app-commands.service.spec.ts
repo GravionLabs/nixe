@@ -387,6 +387,7 @@ describe("the commands of the app by topic", () => {
         "toggle-outline",
         "show-properties-panel",
         "toggle-properties",
+        "toggle-formatting-toolbox",
         "toggle-link-preview",
         "toggle-math",
         "cycle-theme",

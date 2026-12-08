@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { history, undo } from "@codemirror/commands";
+import { markdown } from "@codemirror/lang-markdown";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { formatView } from "./format-view";
+import { formatView, formatsAt } from "./format-view";
 
 describe("formatView", () => {
   let view: EditorView;
@@ -52,5 +53,41 @@ describe("formatView", () => {
     expect(view.state.doc.toString()).toBe("text\n\n|  |  |\n| --- | --- |\n|  |  |");
     undo(view);
     expect(view.state.doc.toString()).toBe("text");
+  });
+});
+
+describe("formatsAt", () => {
+  const at = (marked: string) => {
+    const from = marked.indexOf("|");
+    const doc = marked.replace("|", "");
+    const state = EditorState.create({
+      doc,
+      selection: { anchor: from },
+      extensions: [markdown()],
+    });
+    return [...formatsAt(state)].sort();
+  };
+
+  it("reads the formats at the cursor", () => {
+    expect(at("intro\n\n## **bo|ld**")).toEqual(["bold", "heading-2"]);
+    expect(at("- [ ] ta|sk\n\ntext")).toEqual(["task"]);
+    expect(at("> quo|te")).toEqual(["quote"]);
+    expect(at("pl|ain")).toEqual([]);
+  });
+
+  it("pairs emphasis marks across the lines of a paragraph", () => {
+    expect(at("a\n\n**one\ntw|o\nthree**")).toEqual(["bold"]);
+  });
+
+  it("shows nothing in the frontmatter", () => {
+    expect(at("---\n- a|\n---\ntext")).toEqual([]);
+  });
+
+  it("does not take a thematic break for frontmatter", () => {
+    expect(at("text\n\n---\n- it|em\n---")).toEqual(["bullet-list"]);
+  });
+
+  it("knows that a code block opened above the blank line", () => {
+    expect(at("```\ncode\n\n**no|t bold**\n```")).toEqual([]);
   });
 });

@@ -70,7 +70,20 @@ Listed like the formatting commands, only while the note is edited.
 - Callout, code block and table stand on their own lines, with a blank line to text next to them.
 - Each text insert is one undo step. Nothing goes into the frontmatter: with the cursor there the insert goes below it.
 
-Code: `core/editor/format-core.ts` (pure: `applyFormat`, and `activeFormats` for a toolbox), `features/editor/format-view.ts` (the one CodeMirror transaction), `core/commands/format.commands.ts`.
+Code: `core/editor/format-core.ts` (pure: `applyFormat`, and `activeFormats` for the [toolbox](#formatting-toolbox)), `features/editor/format-view.ts` (the one CodeMirror transaction), `core/commands/format.commands.ts`.
+
+## Formatting toolbox
+
+While a note is edited (live preview and source, not the reading view), a floating bar stands centered 16 px above the bottom edge of its pane: bold, italic, heading, bullet list, task, quote, callout, link, wikilink, attachment, table, code block, insert template. It is not shown in the mobile layout or on iOS (`core/shell/mobile-layout.ts`).
+
+- Each button runs the command of the same name through `CommandRegistry`; the icon is `Command.icon`, the tooltip shows the title and the shortcut of the command. The heading button opens a menu: Heading 1 to 6 and Normal text (`format-heading-none`).
+- A press keeps the focus and the selection of the editor. In a split it focuses its pane first, so it acts on the note of that pane.
+- Bold, italic, heading, bullet list, task and quote are pressed (`aria-pressed`) when the format applies to the selection. `formatsAt` (`features/editor/format-view.ts`) reads only the lines of the selection up to the blank lines around them.
+- The editor adds the height of the toolbar to the padding below the text (`--nixe-format-toolbox-space`) and to the scroll margins of CodeMirror, so the last line and the line being typed stay above it. A `ResizeObserver` follows the height when the buttons wrap in a narrow pane.
+- `role="toolbar"` with one tab stop; arrow keys, Home and End move between the buttons, Escape returns to the editor.
+- Hide and show: *Formatting toolbox* on Settings → Appearance → Panels (`formattingToolbox`, default on) or the command *Toggle formatting toolbox* (`toggle-formatting-toolbox`).
+
+Code: `features/editor/format-toolbox.component.ts`.
 
 ## Folding
 

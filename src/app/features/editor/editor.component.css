@@ -6,6 +6,15 @@
   background: var(--h-content-background);
 }
 
+/* Holds the editor and the formatting toolbox that floats over its bottom edge (#1211). */
+.surface {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
 .host {
   flex: 1;
   min-height: 0;

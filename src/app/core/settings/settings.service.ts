@@ -196,6 +196,9 @@ export class SettingsService {
   readonly treeHidden = signal<string[]>(this.stored.treeHidden);
   readonly treeShowAll = signal<boolean>(this.stored.treeShowAll);
 
+  /** The editor shows the formatting toolbox at its bottom edge (#1211). */
+  readonly formattingToolbox = signal<boolean>(this.stored.formattingToolbox);
+
   /** The user's own shortcuts by command id; a command not listed keeps its default, "" is removed. */
   readonly shortcuts = signal<Record<string, string>>(this.stored.shortcuts);
 
@@ -314,6 +317,7 @@ export class SettingsService {
       treeGitStatus: this.treeGitStatus(),
       treeHidden: this.treeHidden(),
       treeShowAll: this.treeShowAll(),
+      formattingToolbox: this.formattingToolbox(),
       shortcuts: this.shortcuts(),
       scriptPins: this.scriptPins(),
       scriptTriggersEnabled: this.scriptTriggersEnabled(),
@@ -390,6 +394,7 @@ export class SettingsService {
     this.treeGitStatus.set(s.treeGitStatus);
     this.treeHidden.set(s.treeHidden);
     this.treeShowAll.set(s.treeShowAll);
+    this.formattingToolbox.set(s.formattingToolbox);
     this.shortcuts.set(s.shortcuts);
     this.scriptPins.set(s.scriptPins);
     this.scriptTriggersEnabled.set(s.scriptTriggersEnabled);

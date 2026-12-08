@@ -203,6 +203,7 @@ describe("settings page", () => {
       "tree-show-all",
       "backlinks",
       "outline",
+      "formatting-toolbox",
     ]);
     expect(items("editor").map((i) => i.id)).toEqual([
       "math",

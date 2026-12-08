@@ -59,6 +59,24 @@ describe("SettingsService storage", () => {
     expect(second.skillAgent()).toBe("opencode");
   });
 
+  it("shows the formatting toolbox by default and keeps it hidden across a restart (#1211)", async () => {
+    read.mockResolvedValue(JSON.stringify({}));
+    const first = TestBed.inject(SettingsService);
+    await first.load();
+    expect(first.formattingToolbox()).toBe(true);
+    first.formattingToolbox.set(false);
+    TestBed.tick();
+    await vi.waitFor(() =>
+      expect(write.mock.calls.at(-1)?.[0]).toMatch(/"formattingToolbox":\s*false/),
+    );
+    read.mockResolvedValue(write.mock.calls.at(-1)![0]);
+    TestBed.resetTestingModule();
+    localStorage.clear();
+    const second = TestBed.inject(SettingsService);
+    await second.load();
+    expect(second.formattingToolbox()).toBe(false);
+  });
+
   it("keeps the zoom of this device and starts at 100 % on a device without one", async () => {
     read.mockResolvedValue(JSON.stringify({ zoom: 130 }));
     const settings = TestBed.inject(SettingsService);

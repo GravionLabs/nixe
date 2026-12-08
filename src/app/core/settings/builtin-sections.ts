@@ -372,6 +372,13 @@ export function builtinSettings(
         $localize`:@@settings.panels.outline.description:The headings of the open note.`,
         ["headings", "toc"],
       ),
+      toggle(
+        "formatting-toolbox",
+        $localize`:@@settings.panels.formattingToolbox.label:Formatting toolbox`,
+        s.formattingToolbox,
+        $localize`:@@settings.panels.formattingToolbox.description:The formatting buttons at the bottom of the editor.`,
+        ["toolbar", "bold", "heading", "editor"],
+      ),
     ],
   );
 

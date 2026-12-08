@@ -7,6 +7,23 @@ import { DocumentService } from "../file/document.service";
 import { AppActionsService } from "../shell/app-actions.service";
 import type { Command } from "./command-registry";
 
+/** The icons of the commands that have a button in the formatting toolbox (#1211). */
+const ICONS: Readonly<Record<string, string>> = {
+  "format-bold": "M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z",
+  "format-italic": "M11 5h7M6 19h7M14.5 5l-5 14",
+  "format-bullet-list": "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
+  "format-task": "M4 5h14v14H4zM8 12l3 3 5-6",
+  "format-quote": "M5 5v14M10 8h9M10 12h9M10 16h6",
+  "insert-callout": "M4 4h16v16H4zM12 8v5M12 16h.01",
+  "insert-link":
+    "M10 14a4 4 0 0 0 6 0l3-3a4.2 4.2 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4.2 4.2 0 0 0 6 6l1-1",
+  "insert-wikilink": "M7 4H3v16h4M17 4h4v16h-4M10 8H8v8h2M14 8h2v8h-2",
+  "insert-attachment":
+    "M20 11l-8.5 8.5a5 5 0 0 1-7-7L13 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L14 7",
+  "insert-table": "M4 5h16v14H4zM4 10h16M12 10v9",
+  "insert-code-block": "M8 7l-5 5 5 5M16 7l5 5-5 5M14 5l-4 14",
+};
+
 /** The formatting and insert commands of the editor. They have no default shortcut (`Mod+B` is the sidebar). */
 export function formatCommands(): Command[] {
   const doc = inject(DocumentService);
@@ -15,6 +32,7 @@ export function formatCommands(): Command[] {
   const when = () => doc.path() !== null && editor.editing();
   const edit = (id: string, title: string, run: Command["run"]): Command => ({
     id,
+    icon: ICONS[id],
     group: "Edit",
     title,
     when,
