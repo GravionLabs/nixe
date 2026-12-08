@@ -362,12 +362,70 @@
     aria-label="Saved searches"
     i18n-aria-label="Label of the list of saved searches@@search.saved.aria"
   >
-    @for (entry of saved.searches(); track $index) {
-      <button hx-list-row type="button" (click)="runSaved(entry)">
-        <span class="hx-list-row-label" [hx-tooltip]="entry.name" hxTooltipWhenTruncated>{{
-          entry.name
-        }}</span>
-      </button>
+    @for (entry of saved.searches(); track entry.name) {
+      @if (renaming() === entry.name) {
+        <hx-field
+          class="rename"
+          label="Name of the search"
+          i18n-label="Label of the field that names a saved search@@search.saved.name"
+          [error]="renameError()"
+        >
+          <input
+            #renameField
+            hx-input
+            fluid
+            size="small"
+            type="text"
+            autocomplete="off"
+            [value]="entry.name"
+            (input)="renameError.set(null)"
+            (keydown.enter)="commitRename(entry, renameField.value, $event)"
+            (keydown.escape)="escapeRename($event, entry)"
+            (blur)="commitRename(entry, renameField.value, $event)"
+          />
+        </hx-field>
+      } @else {
+        <div hxListItem class="saved-item">
+          <button
+            hx-list-row
+            type="button"
+            (click)="runSaved(entry)"
+            (keydown.f2)="beginRename(entry)"
+            (keydown.delete)="onDeleteKey($event, entry)"
+            (contextmenu)="openSavedMenu($event, entry, savedMenu)"
+          >
+            <span class="hx-list-row-label" [hx-tooltip]="entry.name" hxTooltipWhenTruncated>{{
+              entry.name
+            }}</span>
+          </button>
+          <button
+            #more
+            hx-button
+            hxListRowAction
+            type="button"
+            class="more"
+            variant="text"
+            severity="secondary"
+            size="small"
+            iconOnly
+            aria-haspopup="menu"
+            aria-label="Saved search actions"
+            i18n-aria-label="@@search.saved.menu"
+            hx-tooltip="Saved search actions"
+            i18n-hx-tooltip="@@search.saved.menu"
+            (click)="openSavedMenuFrom(more, entry, savedMenu)"
+          >
+            <span class="hx-button-icon" aria-hidden="true">…</span>
+          </button>
+        </div>
+      }
     }
   </hx-list>
 }
+<hx-menu
+  #savedMenu
+  popup
+  ariaLabel="Saved search actions"
+  i18n-ariaLabel="@@search.saved.menu"
+  [model]="menuItems"
+/>
