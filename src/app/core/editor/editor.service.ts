@@ -6,6 +6,7 @@ import { SettingsService } from "../settings/settings.service";
 import type { ViewMode } from "../settings/settings-core";
 import { backend } from "../file/backend";
 import type { TextStats } from "./text-stats";
+import type { FormatAction } from "./format-core";
 
 /** What the open editor offers to the app. */
 export interface EditorHandle {
@@ -32,6 +33,8 @@ export interface EditorHandle {
   applyText?(text: string): void;
   /** Inserts an expanded template at the cursor and merges its frontmatter into the note's. */
   insertTemplate(template: string): void;
+  /** Formats the selection or the line of the cursor as one undoable change and focuses the editor. */
+  format?(action: FormatAction): void;
   /** Brings dropped files into the vault and inserts `![[name]]` links at the cursor. */
   attachPaths(paths: string[]): Promise<void>;
   /** The selected text with its UTF-16 offsets; null when nothing is selected. */
