@@ -96,6 +96,36 @@ describe("bold and italic", () => {
     expect(run(input, action)).toBe(expected);
   });
 
+  it.each<[string, FormatAction, string]>([
+    ["**«read (*Dune*) now»**", "bold", "«read (*Dune*) now»"],
+    ['**«read "*Dune*" now»**', "bold", '«read "*Dune*" now»'],
+    ["*re¦ad (**Dune**) now*", "italic", "re¦ad (**Dune**) now"],
+    ['*re¦ad "**Dune**" now*', "italic", 're¦ad "**Dune**" now'],
+    ["**re¦ad (*Dune*) now**", "bold", "re¦ad (*Dune*) now"],
+    ["__«read (_Dune_) now»__", "bold", "«read (_Dune_) now»"],
+    ["read (*Du¦ne*) now", "italic", "read (Du¦ne) now"],
+  ])(
+    "reads marks next to punctuation as CommonMark does: %s with %s",
+    (input, action, expected) => {
+      expect(run(input, action)).toBe(expected);
+    },
+  );
+
+  it.each<[string, FormatAction]>([
+    ["read (*Dune*) now", "bold"],
+    ["read (**Dune**) now", "italic"],
+    ["a«(b)»", "bold"],
+    ["«(b)»c", "italic"],
+    ["x **y** a«(b)» z", "bold"],
+    ["**a «(b)»c**", "italic"],
+    ["«read (»*Dune*) now", "bold"],
+  ])("takes its own marks back next to punctuation: %s with %s", (input, action) => {
+    const marked = input.includes("«") ? input : `«${input}»`;
+    const once = run(marked, action);
+    expect(once).not.toBe(marked);
+    expect(run(once, action)).toBe(marked);
+  });
+
   it.each<[string, FormatAction, string, string]>([
     ["**foo**ba¦r", "bold", "**fooba¦r**", "fooba¦r"],
     ["**foo**«bar»", "bold", "**foo«bar»**", "foo«bar»"],

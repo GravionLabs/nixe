@@ -162,12 +162,16 @@ const WORD_CHAR = /[\p{L}\p{M}\p{N}]/u;
 
 const PUNCTUATION = /[\p{P}\p{S}]/u;
 
-/** Whether a delimiter run can both open and close, as CommonMark reads its neighbors. */
-function bothWays(char: string, before: string, after: string): boolean {
+/** What a delimiter run can do, as CommonMark reads its neighbors (left and right flanking). */
+function flanking(char: string, before: string, after: string) {
   const flanks = (inner: string, outer: string) =>
     !/\s/.test(inner) && (!PUNCTUATION.test(inner) || /\s/.test(outer) || PUNCTUATION.test(outer));
-  if (!flanks(after, before) || !flanks(before, after)) return false;
-  return char === "*" || (PUNCTUATION.test(before) && PUNCTUATION.test(after));
+  const left = flanks(after, before);
+  const right = flanks(before, after);
+  return {
+    opens: left && (char === "*" || !right || PUNCTUATION.test(before)),
+    closes: right && (char === "*" || !left || PUNCTUATION.test(after)),
+  };
 }
 
 /** An escaped character, a code span, or a run of backticks that opens none. */
@@ -187,8 +191,17 @@ function inlineOf(paragraph: Line[]): Inline {
       return found.replace(/[^`\n]/g, "x");
     });
   const spans: Span[] = [];
-  const open: { char: string; from: number; left: number; length: number; both: boolean }[] = [];
-  for (const run of masked.matchAll(/\*+|_+/g)) {
+  const open: {
+    char: string;
+    from: number;
+    left: number;
+    length: number;
+    strict: ReturnType<typeof flanking>;
+  }[] = [];
+  const runs = [...masked.matchAll(/\*+|_+/g)];
+  const flankingOf = ({ 0: found, index }: RegExpExecArray) =>
+    flanking(found[0]!, masked[index - 1] ?? " ", masked[index + found.length] ?? " ");
+  for (const [i, run] of runs.entries()) {
     const char = run[0][0]!;
     const length = run[0].length;
     let from = run.index;
@@ -198,15 +211,23 @@ function inlineOf(paragraph: Line[]): Inline {
     // `_` inside a word is part of the word.
     const opens = !/\s/.test(after) && !(char === "_" && WORD_CHAR.test(before));
     const closes = !/\s/.test(before) && !(char === "_" && WORD_CHAR.test(after));
-    const both = bothWays(char, before, after);
+    const strict = flankingOf(run);
+    const both = strict.opens && strict.closes;
     while (closes && left > 0) {
       let at = open.length - 1;
       // CommonMark's rule of three: such a pair does not match, as the lone `*` in `**5*3**`.
       const threes = (o: (typeof open)[number]) =>
-        (both || o.both) &&
+        (both || (o.strict.opens && o.strict.closes)) &&
         (o.length + length) % 3 === 0 &&
         (o.length % 3 !== 0 || length % 3 !== 0);
-      while (at >= 0 && (open[at]!.char !== char || threes(open[at]!))) at--;
+      // The `*` of `(*Dune*)` opens a pair of its own: it takes no star of the `**` around it.
+      const opensOwn = (o: (typeof open)[number]) =>
+        o.length !== length &&
+        strict.opens &&
+        !strict.closes &&
+        runs.slice(i + 1).some((r) => r[0] === run[0] && flankingOf(r).closes);
+      const skips = (o: (typeof open)[number]) => o.char !== char || threes(o) || opensOwn(o);
+      while (at >= 0 && skips(open[at]!)) at--;
       if (at < 0) break;
       const opener = open[at]!;
       const width = left >= 2 && opener.left >= 2 ? 2 : 1;
@@ -223,7 +244,7 @@ function inlineOf(paragraph: Line[]): Inline {
       left -= width;
       open.length = opener.left > 0 ? at + 1 : at;
     }
-    if (opens && left > 0) open.push({ char, from, left, length, both });
+    if (opens && left > 0) open.push({ char, from, left, length, strict });
   }
   return { spans, codes };
 }
