@@ -108,6 +108,7 @@
     "command.newNoteInBase": "New note in this base",
     "command.toggleBaseFilters": "Toggle filters of the base",
     "command.editBase": "Edit base",
+    "command.saveMindMapAsNote": "Save mind map as note",
     "command.livePreview": "Live preview",
     "command.source": "Source",
     "command.reading": "Reading",

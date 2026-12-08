@@ -32,6 +32,18 @@ export class MindMapService {
     return choice;
   }
 
+  private readonly saves = new WeakMap<object, WritableSignal<number>>();
+
+  /** Counts the requests to save the mind map of `tab`; its view writes the note. */
+  saveRequestsOf(tab: object): WritableSignal<number> {
+    let requests = this.saves.get(tab);
+    if (!requests) {
+      requests = signal(0);
+      this.saves.set(tab, requests);
+    }
+    return requests;
+  }
+
   /** The folders a tree is read from; none without a vault. */
   roots(): RootArg[] {
     const vault = this.workspace.vaultRoot();

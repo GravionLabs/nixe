@@ -22,7 +22,7 @@ A click on a note opens it in a new tab, a click on a heading opens the note at 
 
 ## Save as note
 
-*Save as note* (in the toolbar of the tab) writes the tree into a new note and opens it in a new tab. The mind map tab stays.
+*Save as note* (in the toolbar of the tab, or the command *Save mind map as note* while the tab is active) writes the tree into a new note and opens it in a new tab. The mind map tab stays.
 
 - The file is `<topic> mind map.md` in the folder for new notes, with a number when the name is taken. Nothing is overwritten. The topic is the file name of the start note or the query, without the characters a file name cannot hold.
 - The note starts with a Mermaid `mindmap` block of the tree at the chosen depth, folded branches included. An empty heading is a blank node.

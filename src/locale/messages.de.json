@@ -1587,6 +1587,7 @@
     "vaultProfiles.discard.message": "Das Profil ist noch nicht kopiert.",
     "vaultProfiles.discard.keep": "Weiter bearbeiten",
     "command.createMindMap": "Mindmap dieser Notiz erstellen",
+    "command.saveMindMapAsNote": "Mindmap als Notiz speichern",
     "mindMap.depth.aria": "Tiefe der Mindmap",
     "mindMap.depth.option": "Tiefe {$depth}",
     "mindMap.truncated": "Diese Mindmap ist gekürzt: Nicht alle Notizen und Überschriften werden angezeigt.",

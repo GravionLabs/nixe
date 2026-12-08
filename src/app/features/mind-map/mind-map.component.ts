@@ -100,6 +100,15 @@ export class MindMapComponent {
       this.key();
       untracked(() => void this.read());
     });
+    // The command *Save mind map as note* asks the view of the tab.
+    const requests = this.service.saveRequestsOf(this.tab);
+    let seen = untracked(requests);
+    effect(() => {
+      const count = requests();
+      if (count === seen) return;
+      seen = count;
+      untracked(() => void this.save());
+    });
   }
 
   /** Reads the tree. A newer call wins over an older one still running. */
@@ -135,7 +144,7 @@ export class MindMapComponent {
   protected async save(): Promise<void> {
     const start = this.tab.mindMap();
     const map = this.map();
-    if (!start || !map || this.saving()) return;
+    if (this.state() !== "ready" || !start || !map || this.saving()) return;
     this.saving.set(true);
     try {
       await this.notes.save(startName(start), map.root);

@@ -20,6 +20,7 @@ import { GitService } from "../git/git.service";
 import { NewLinkService } from "../links/new-link.service";
 import { LogActionsService } from "../log/log-actions.service";
 import { GraphService } from "../graph/graph.service";
+import { MindMapService } from "../mind-map/mind-map.service";
 import { AppActionsService } from "../shell/app-actions.service";
 import { FocusService } from "../shell/focus.service";
 import { PanelStateService } from "../shell/panel-state.service";
@@ -203,6 +204,20 @@ describe("the commands of the app by topic", () => {
     expect(command.when?.()).toBe(true);
     await command.run();
     expect(openMindMap).toHaveBeenCalledWith({ note: { root: "/v", path: "d/a.md" } });
+  });
+
+  it("asks the active mind map tab to save, only on such a tab (#1235)", async () => {
+    let view = "note";
+    const tab = { view: () => view };
+    TestBed.overrideProvider(TabsService, { useValue: { activeTab: () => tab } });
+    const command = TestBed.runInInjectionContext(viewCommands).find(
+      (c) => c.id === "save-mind-map",
+    )!;
+    expect(command.when?.()).toBe(false);
+    view = "mind-map";
+    expect(command.when?.()).toBe(true);
+    await command.run();
+    expect(TestBed.inject(MindMapService).saveRequestsOf(tab)()).toBe(1);
   });
 
   it("registers the note commands", () => {
@@ -424,6 +439,7 @@ describe("the commands of the app by topic", () => {
         "edit-base",
         "new-note-in-base",
         "toggle-base-filters",
+        "save-mind-map",
         "view-live",
         "view-source",
         "view-reading",
