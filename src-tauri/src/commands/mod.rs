@@ -10,7 +10,7 @@ pub(crate) mod watch;
 pub(crate) mod workspace;
 
 /// The command handler of the app: every command that is in each build, plus the `extra` ones of
-/// the build (the spike commands of a debug or mobile build). The only list of commands, so a
+/// the build (the own locations of a debug or mobile build). The only list of commands, so a
 /// command cannot be in one build and missing from the other. Paths are those seen from `lib.rs`.
 macro_rules! command_handler {
     ($($extra:tt)*) => {
