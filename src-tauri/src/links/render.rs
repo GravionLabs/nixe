@@ -244,10 +244,7 @@ fn snapshot_height(document: f64) -> f64 {
 #[cfg(target_os = "macos")]
 fn full_page_png(window: &tauri::WebviewWindow) -> Result<Vec<u8>, RenderError> {
     let height = snapshot_height(ask(window, platform::document_height)?);
-    let resize = |height: f64| -> Result<(), RenderError> {
-        window
-            .set_size(tauri::LogicalSize::new(VIEWPORT_WIDTH, height))
-            .map_err(|e| RenderError::Failed(e.to_string()))?;
+    let resize = |height: f64| {
         ask(window, move |webview, reply| {
             platform::set_height(webview, height, reply)
         })
@@ -500,7 +497,7 @@ mod platform {
     use block2::RcBlock;
     use objc2::runtime::AnyObject;
     use objc2::MainThreadMarker;
-    use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage};
+    use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage, NSWindow};
     use objc2_foundation::{NSDictionary, NSError, NSNumber, NSSize, NSString};
     use objc2_web_kit::{WKSnapshotConfiguration, WKWebView};
 
@@ -538,15 +535,20 @@ mod platform {
         }
     }
 
-    /// Runs on the main thread: gives the web view this height.
+    /// Runs on the main thread: gives the window and the web view this height. Both in one step,
+    /// the window first: the view grows with its window, so a window resized later (as
+    /// `Window::set_size` does it) adds its growth to the height the view already has.
     pub fn set_height(
         webview: tauri::webview::PlatformWebview,
         height: f64,
         reply: Sender<Result<(), RenderError>>,
     ) {
-        // SAFETY: as in `document_height`.
-        let view: &WKWebView = unsafe { &*webview.inner().cast() };
-        view.setFrameSize(NSSize::new(view.frame().size.width, height));
+        // SAFETY: the pointers are the NSWindow and the WKWebView of the live web view, used on
+        // the main thread.
+        let (window, view): (&NSWindow, &WKWebView) =
+            unsafe { (&*webview.ns_window().cast(), &*webview.inner().cast()) };
+        window.setContentSize(NSSize::new(VIEWPORT_WIDTH, height));
+        view.setFrameSize(NSSize::new(VIEWPORT_WIDTH, height));
         let _ = reply.send(Ok(()));
     }
 
