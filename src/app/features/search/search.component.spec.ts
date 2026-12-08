@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { ApplicationRef, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
-import { HxSelect, HxTooltip } from "@gravionlabs/helix-ui";
+import { HxMenu, HxMessageService, HxSelect, HxTooltip } from "@gravionlabs/helix-ui";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -90,7 +90,16 @@ function render(
     }),
     save: vi.fn().mockResolvedValue(undefined),
     run: vi.fn(),
+    rename: vi.fn(async (name: string, next: string) => {
+      saved.searches.update((all) => all.map((s) => (s.name === name ? { ...s, name: next } : s)));
+      return "renamed" as "renamed" | "taken" | "failed";
+    }),
+    remove: vi.fn(async (name: string): Promise<(() => Promise<void>) | null> => {
+      saved.searches.update((all) => all.filter((s) => s.name !== name));
+      return undo;
+    }),
   };
+  const undo = vi.fn().mockResolvedValue(undefined);
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -143,6 +152,7 @@ function render(
     bookmarkSearch,
     query,
     saved,
+    undo,
   };
 }
 
@@ -445,7 +455,9 @@ describe("SearchComponent: saved searches", () => {
   ];
   const withQuery = (text: string, saved = entries, state: SearchState = "idle", replace = false) =>
     render(state, [], replaceMock(replace), null, null, text, saved);
-  const rows = (el: HTMLElement) => [...el.querySelectorAll<HTMLButtonElement>(".saved button")];
+  const rows = (el: HTMLElement) => [
+    ...el.querySelectorAll<HTMLButtonElement>(".saved button[hx-list-row]"),
+  ];
   const nameField = (el: HTMLElement) => el.querySelector<HTMLInputElement>(".save-name input");
 
   function openName(view: ReturnType<typeof withQuery>): HTMLInputElement {
@@ -551,5 +563,160 @@ describe("SearchComponent: saved searches", () => {
     view.fixture.detectChanges();
     expect(view.saved.naming()).toBe(false);
     expect(nameField(view.el)).toBeNull();
+  });
+});
+
+describe("SearchComponent: menu of a saved search", () => {
+  const entries: SavedSearch[] = [
+    { name: "Open", query: "tag:#open" },
+    { name: "Work", query: "path:work/" },
+  ];
+
+  function view() {
+    const rendered = render("idle", [], replaceMock(false), null, null, "", entries);
+    document.body.append(rendered.el);
+    tick();
+    return rendered;
+  }
+  type View = ReturnType<typeof view>;
+
+  const rows = (el: HTMLElement) => [
+    ...el.querySelectorAll<HTMLButtonElement>(".saved button[hx-list-row]"),
+  ];
+  const field = (el: HTMLElement) => el.querySelector<HTMLInputElement>(".rename input");
+  const toasts = () => TestBed.inject(HxMessageService).messages();
+
+  async function settle(v: View): Promise<void> {
+    await new Promise((done) => setTimeout(done));
+    v.fixture.detectChanges();
+    tick();
+  }
+
+  function press(target: HTMLElement, key: string, init: KeyboardEventInit = {}): KeyboardEvent {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+    target.dispatchEvent(event);
+    return event;
+  }
+
+  async function rename(v: View, index = 0): Promise<HTMLInputElement> {
+    press(rows(v.el)[index], "F2");
+    await settle(v);
+    return field(v.el)!;
+  }
+
+  function choose(v: View, label: string): void {
+    const menu = v.fixture.debugElement.query(By.directive(HxMenu)).componentInstance as HxMenu;
+    expect(menu.model().map((i) => i.label)).toEqual(["Rename", "Delete"]);
+    menu.model().find((i) => i.label === label)!.command!({} as never);
+  }
+
+  it("opens from the … button and by a right click", async () => {
+    const v = view();
+    const menu = v.fixture.debugElement.query(By.directive(HxMenu)).componentInstance as HxMenu;
+    const showAt = vi.spyOn(menu, "showAt").mockImplementation(() => undefined);
+
+    const more = v.el.querySelectorAll<HTMLButtonElement>(".saved .more")[1];
+    expect(more.getAttribute("aria-label")).toBe("Saved search actions");
+    more.click();
+    expect(showAt).toHaveBeenLastCalledWith(expect.anything(), more);
+    choose(v, "Rename");
+    await settle(v);
+    expect(field(v.el)!.value).toBe("Work");
+    press(field(v.el)!, "Escape");
+    await settle(v);
+
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    rows(v.el)[0].dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(showAt).toHaveBeenLastCalledWith({ x: 0, y: 0 }, rows(v.el)[0]);
+    choose(v, "Delete");
+    await settle(v);
+    expect(v.saved.remove).toHaveBeenCalledExactlyOnceWith("Open");
+  });
+
+  it("renames with Enter and focuses the row", async () => {
+    const v = view();
+    const input = await rename(v);
+    expect(document.activeElement).toBe(input);
+    input.value = " Zebra ";
+    expect(press(input, "Enter").defaultPrevented).toBe(true);
+    await settle(v);
+    expect(v.saved.rename).toHaveBeenCalledExactlyOnceWith("Open", "Zebra");
+    expect(field(v.el)).toBeNull();
+    expect(document.activeElement).toBe(rows(v.el)[0]);
+    expect(rows(v.el)[0].textContent?.trim()).toBe("Zebra");
+  });
+
+  it("renames when the field is left", async () => {
+    const v = view();
+    const input = await rename(v);
+    input.value = "Mine";
+    v.el.querySelector<HTMLInputElement>(".query")!.focus();
+    await settle(v);
+    expect(v.saved.rename).toHaveBeenCalledExactlyOnceWith("Open", "Mine");
+    expect(document.activeElement).toBe(v.el.querySelector(".query"));
+  });
+
+  it("cancels with Escape, which goes no further", async () => {
+    const v = view();
+    const outside = vi.fn();
+    const input = await rename(v, 1);
+    v.el.addEventListener("keydown", outside);
+    input.value = "Mine";
+    press(input, "Escape");
+    await settle(v);
+    expect(outside).not.toHaveBeenCalled();
+    expect(v.saved.rename).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(rows(v.el)[1]);
+  });
+
+  it("keeps the old name for an empty one", async () => {
+    const v = view();
+    const input = await rename(v);
+    input.value = "  ";
+    press(input, "Enter");
+    await settle(v);
+    expect(v.saved.rename).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(rows(v.el)[0]);
+  });
+
+  it("refuses a taken name with a message at the field", async () => {
+    const v = view();
+    v.saved.rename.mockResolvedValue("taken");
+    const input = await rename(v);
+    input.value = "Work";
+    press(input, "Enter");
+    await settle(v);
+    expect(field(v.el)).toBe(input);
+    expect(v.el.querySelector(".rename")?.textContent).toContain("Another search has this name.");
+  });
+
+  it("deletes with the Delete key, offers Undo and focuses the next row", async () => {
+    const v = view();
+    press(rows(v.el)[0], "Delete", { repeat: true });
+    expect(v.saved.remove).not.toHaveBeenCalled();
+    press(rows(v.el)[0], "Delete");
+    await settle(v);
+    expect(document.activeElement).toBe(rows(v.el)[0]);
+    expect(rows(v.el).map((r) => r.textContent?.trim())).toEqual(["Work"]);
+    expect(toasts().map((t) => t.summary)).toEqual(["Deleted “Open”"]);
+    expect(toasts()[0].action!.label).toBe("Undo");
+    toasts()[0].action!.run();
+    expect(v.undo).toHaveBeenCalledOnce();
+  });
+
+  it("focuses the search field after the last row is deleted", async () => {
+    const v = view();
+    press(rows(v.el)[1], "Delete");
+    await settle(v);
+    expect(document.activeElement).toBe(v.el.querySelector(".query"));
+  });
+
+  it("offers no Undo when nothing was deleted", async () => {
+    const v = view();
+    v.saved.remove.mockResolvedValue(null);
+    press(rows(v.el)[0], "Delete");
+    await settle(v);
+    expect(toasts()).toEqual([]);
   });
 });

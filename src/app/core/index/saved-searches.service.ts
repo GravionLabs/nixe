@@ -70,6 +70,23 @@ export function withSearch(file: SavedSearchFile, name: string, query: string): 
   };
 }
 
+/** The file with `name` renamed to `next`; null when another search has that name. */
+export function withRenamed(
+  file: SavedSearchFile,
+  name: string,
+  next: string,
+): SavedSearchFile | null {
+  const key = nameKey(next);
+  if (file.searches.some((s) => s.name !== name && nameKey(s.name) === key)) return null;
+  return {
+    ...file,
+    searches: file.searches.map((s) => (s.name === name ? { ...s, name: next.trim() } : s)),
+  };
+}
+
+/** How a rename ended; `failed` has shown its notice. */
+export type RenameResult = "renamed" | "taken" | "failed";
+
 function compare(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
@@ -99,7 +116,7 @@ export class SavedSearchesService {
   /** True while the Search view asks for the name of a search to save. */
   readonly naming = signal(false);
 
-  private saving: Promise<void> = Promise.resolve();
+  private saving: Promise<unknown> = Promise.resolve();
   private generation = 0;
 
   constructor() {
@@ -135,27 +152,99 @@ export class SavedSearchesService {
   }
 
   /** Saves a query under a name in the open vault; a failure shows as a notice. */
-  save(name: string, query: string): Promise<void> {
+  async save(name: string, query: string): Promise<void> {
     const root = this.workspace.vaultRoot();
-    if (!root || !name.trim() || !query.trim()) return Promise.resolve();
-    this.saving = this.saving.then(async () => {
+    if (!root || !name.trim() || !query.trim()) return;
+    await this.change(
+      root,
+      (file) => withSearch(file, name, query),
+      (error) => $localize`:@@searches.notice.notSaved:Search not saved: ${error}:error:`,
+    );
+  }
+
+  /** Renames the search `name`; a name another search has is refused. */
+  async rename(name: string, next: string): Promise<RenameResult> {
+    const root = this.workspace.vaultRoot();
+    if (!root || !next.trim()) return "failed";
+    let taken = false;
+    const done = await this.change(
+      root,
+      (file) => {
+        if (!file.searches.some((s) => s.name === name)) return null;
+        const renamed = withRenamed(file, name, next);
+        taken = renamed === null;
+        return renamed;
+      },
+      (error) => $localize`:@@searches.notice.notRenamed:Search not renamed: ${error}:error:`,
+    );
+    if (taken) return "taken";
+    return done ? "renamed" : "failed";
+  }
+
+  /** Deletes the search `name`; returns what puts it back, or null when nothing was deleted. */
+  async remove(name: string): Promise<(() => Promise<void>) | null> {
+    const root = this.workspace.vaultRoot();
+    if (!root) return null;
+    let removed: readonly SavedSearch[] = [];
+    const done = await this.change(
+      root,
+      (file) => {
+        removed = file.searches.filter((s) => s.name === name);
+        if (removed.length === 0) return null;
+        return { ...file, searches: file.searches.filter((s) => s.name !== name) };
+      },
+      (error) => $localize`:@@searches.notice.notDeleted:Search not deleted: ${error}:error:`,
+    );
+    return done && removed.length > 0 ? () => this.restore(root, removed) : null;
+  }
+
+  private async restore(root: string, removed: readonly SavedSearch[]): Promise<void> {
+    // Another vault may be open meanwhile: the entry does not belong there.
+    if (this.workspace.vaultRoot() !== root) return;
+    const keys = new Set(removed.map((s) => nameKey(s.name)));
+    await this.change(
+      root,
+      (file) => {
+        // A search saved under the name since then is not overwritten.
+        if (file.searches.some((s) => keys.has(nameKey(s.name))))
+          throw new Error(
+            $localize`:Why a deleted search is not put back@@searches.restore.taken:another search has the name now`,
+          );
+        return { ...file, searches: [...file.searches, ...removed] };
+      },
+      (error) => $localize`:@@searches.notice.notRestored:Search not restored: ${error}:error:`,
+    );
+  }
+
+  /**
+   * One change of the file after the ones before it. `edit` returns null to leave the file as it
+   * is. False when the change failed; the notice says why.
+   */
+  private change(
+    root: string,
+    edit: (file: SavedSearchFile) => SavedSearchFile | null,
+    failed: (error: string) => string,
+  ): Promise<boolean> {
+    const result = this.saving.then(async () => {
       try {
         // Read again: a Git sync may have brought entries the list does not have yet.
-        const text = await backend.readVaultSearches(root);
-        const file = withSearch(parseSearches(text), name, query);
-        await backend.writeVaultSearches(root, serializeSearches(file));
-        if (this.workspace.vaultRoot() !== root) return;
-        // A read that started before the write is out of date.
-        this.generation++;
-        this.show(file);
+        const file = parseSearches(await backend.readVaultSearches(root));
+        const next = edit(file);
+        if (next) await backend.writeVaultSearches(root, serializeSearches(next));
+        if (this.workspace.vaultRoot() === root) {
+          // A read that started before the write is out of date.
+          this.generation++;
+          this.show(next ?? file);
+        }
+        return true;
       } catch (err) {
-        console.warn("search not saved", err);
-        this.notice.set(
-          $localize`:@@searches.notice.notSaved:Search not saved: ${commandErrorMessage(err)}:error:`,
-        );
+        console.warn("saved searches not changed", err);
+        this.notice.set(failed(commandErrorMessage(err)));
+        return false;
       }
     });
-    return this.saving;
+    this.saving = result;
+    return result;
   }
 
   private async load(root: string | null): Promise<void> {

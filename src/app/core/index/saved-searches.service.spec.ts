@@ -285,6 +285,104 @@ describe("SavedSearchesService", () => {
     expect(files["/w"]).toBe(file("b"));
   });
 
+  const stored = JSON.stringify({
+    v: 2,
+    searches: [
+      { name: "a", query: "1", color: "red" },
+      { name: "b", query: "2", pinned: true },
+    ],
+  });
+
+  it("renames only its entry and keeps unknown keys", async () => {
+    files["/v"] = stored;
+    await start();
+    expect(await service.rename("a", " c ")).toBe("renamed");
+    expect(JSON.parse(files["/v"])).toEqual({
+      v: 2,
+      searches: [
+        { name: "b", query: "2", pinned: true },
+        { name: "c", query: "1", color: "red" },
+      ],
+    });
+    expect(names()).toEqual(["b", "c"]);
+  });
+
+  it("refuses the name of another search, but not another case of its own", async () => {
+    files["/v"] = stored;
+    await start();
+    expect(await service.rename("a", " B ")).toBe("taken");
+    expect(write).not.toHaveBeenCalled();
+    expect(service.notice()).toBeNull();
+    expect(await service.rename("a", "A")).toBe("renamed");
+    expect(names()).toEqual(["A", "b"]);
+  });
+
+  it("deletes only its entry, and puts it back with its keys", async () => {
+    files["/v"] = stored;
+    await start();
+    const undo = await service.remove("a");
+    expect(JSON.parse(files["/v"])).toEqual({
+      v: 2,
+      searches: [{ name: "b", query: "2", pinned: true }],
+    });
+    expect(names()).toEqual(["b"]);
+    await undo!();
+    expect(JSON.parse(files["/v"])).toEqual(JSON.parse(stored));
+    expect(names()).toEqual(["a", "b"]);
+  });
+
+  it("deletes after a save that is still running", async () => {
+    await start();
+    const saved = service.save("a", "1");
+    const removed = service.remove("a");
+    await saved;
+    expect(await removed).not.toBeNull();
+    expect(names()).toEqual([]);
+  });
+
+  it("does not undo over a search saved under the name since", async () => {
+    files["/v"] = stored;
+    await start();
+    const undo = await service.remove("a");
+    await service.save("A", "new");
+    write.mockClear();
+    await undo!();
+    expect(write).not.toHaveBeenCalled();
+    expect(service.notice()).toBe("Search not restored: another search has the name now");
+  });
+
+  it("does not undo in another vault", async () => {
+    files["/v"] = stored;
+    await start();
+    const undo = await service.remove("a");
+    vaultRoot.set("/w");
+    await settle();
+    write.mockClear();
+    await undo!();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("writes nothing for a search that is gone", async () => {
+    files["/v"] = stored;
+    await start();
+    files["/v"] = file("z");
+    expect(await service.remove("a")).toBeNull();
+    await service.rename("b", "c");
+    expect(write).not.toHaveBeenCalled();
+    expect(names()).toEqual(["z"]);
+  });
+
+  it("says why a rename or delete failed", async () => {
+    files["/v"] = stored;
+    await start();
+    write.mockRejectedValue({ code: "unknown", params: {}, detail: "disk full" });
+    expect(await service.rename("a", "c")).toBe("failed");
+    expect(service.notice()).toBe("Search not renamed: disk full");
+    expect(await service.remove("a")).toBeNull();
+    expect(service.notice()).toBe("Search not deleted: disk full");
+    expect(names()).toEqual(["a", "b"]);
+  });
+
   it("runs a search in the Search view", async () => {
     await start();
     service.run({ name: "a", query: "tag:#y" });
