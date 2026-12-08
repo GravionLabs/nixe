@@ -6,7 +6,8 @@
 
 It lists the built-in profiles and then the own ones with name, id and `built-in` or `own`. A broken own profile
 is listed with its folder name and the fault ([backend](../backend/vault-profiles.md#own-profiles-1241) names the
-faults). When the folder of the own profiles itself cannot be read, one row shows that fault without actions.
+faults). When the folder of the own profiles itself cannot be read, one row shows that fault with **Retry**.
+On iOS, where a row has no actions, every fault has **Retry**.
 
 - **Copy…** (built-in only) asks for an id and a name. After the first submit, the id is refused at its field when it is not
   `a–z`, digits and hyphens starting with a letter (at most 64 characters), is the id of a built-in profile, or is

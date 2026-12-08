@@ -258,4 +258,18 @@ describe("VaultProfilesComponent", () => {
     expect(rows()).toHaveLength(3);
     expect(el.textContent).not.toContain("no access");
   });
+
+  it("offers a retry when the folder of the own profiles cannot be read", async () => {
+    const { el, rows, buttons, click } = await render(true, (service) =>
+      service.own.mockResolvedValueOnce({
+        folder: "/data/profiles",
+        faults: [{ id: null, reason: "permission denied" }],
+      }),
+    );
+    const faulty = rows().find((li) => li.textContent?.includes("permission denied"))!;
+    expect(buttons(faulty)).toEqual(["Retry"]);
+    await click(faulty, "Retry");
+    expect(el.textContent).not.toContain("permission denied");
+    expect(rows()).toHaveLength(3);
+  });
 });

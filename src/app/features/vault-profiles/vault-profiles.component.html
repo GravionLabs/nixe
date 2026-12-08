@@ -74,7 +74,23 @@
               }
             </span>
             @if (row.fault; as fault) {
-              <hx-message severity="error">{{ fault }}</hx-message>
+              <hx-message severity="error">
+                <span class="failure">
+                  <span>{{ fault }}</span>
+                  @if (!canManage || row.id === null) {
+                    <button
+                      hx-button
+                      type="button"
+                      severity="secondary"
+                      size="small"
+                      [loading]="loading()"
+                      (click)="load()"
+                    >
+                      <ng-container i18n="@@vaultProfiles.retry">Retry</ng-container>
+                    </button>
+                  }
+                </span>
+              </hx-message>
             }
           </div>
           @if (canManage && row.id !== null) {
