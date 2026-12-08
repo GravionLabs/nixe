@@ -60,6 +60,13 @@ h2 {
   font-weight: 600;
 }
 
+.recent-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: var(--h-space-3);
+}
+
 ul {
   margin: 0;
   padding: 0;

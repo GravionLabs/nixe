@@ -143,6 +143,7 @@ export class BookmarksComponent {
         (query) => {
           this.shell.show("search");
           void this.search.setQuery(query);
+          this.search.remember(query);
         },
         pin,
       )

@@ -308,6 +308,23 @@ export class SearchComponent {
     this.input()?.nativeElement.focus();
   }
 
+  protected runRecent(query: string): void {
+    void this.search.setQuery(query);
+    this.search.remember(query);
+    // The list goes away with the empty field: the focus must not go with it.
+    this.input()?.nativeElement.focus();
+  }
+
+  protected clearRecent(): void {
+    this.search.clearRecent();
+    this.input()?.nativeElement.focus();
+  }
+
+  protected onEnter(event: Event): void {
+    // Enter that ends an input method composition does not run the query.
+    if (!(event as KeyboardEvent).isComposing) this.search.remember();
+  }
+
   protected openSavedMenu(event: MouseEvent, entry: SavedSearch, menu: HxMenu): void {
     event.preventDefault();
     this.menuEntry = entry;
@@ -429,6 +446,8 @@ export class SearchComponent {
   protected onInput(event: Event): void {
     const query = (event.target as HTMLInputElement).value;
     if (!query.trim()) this.saved.naming.set(false);
+    // Emptied in one step (clear button, select all and delete), not character by character.
+    if (!query && this.search.query().length >= 2) this.search.remember();
     void this.search.setQuery(query);
   }
 
@@ -439,6 +458,7 @@ export class SearchComponent {
   }
 
   protected openHit(hit: SearchHit, snippet?: SearchSnippet, pin = false): Promise<void> {
+    this.search.remember();
     if (hit.highlight) return this.openHighlight(hit, hit.highlight, pin);
     return this.open(hit.rootPath ?? null, hit.path, snippet?.line ?? null, pin);
   }
