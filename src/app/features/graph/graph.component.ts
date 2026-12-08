@@ -100,8 +100,12 @@ export class GraphComponent {
   constructor() {
     const destroy = inject(DestroyRef);
     const stopListening = this.layout.subscribe((event) => {
+      // With reduced motion the notes and the camera do not travel with the layout: only the first
+      // positions of a graph and those at rest are shown.
       if (event === "rest") {
         this.settled = true;
+        if (motionAllowed()) return;
+      } else if (this.laidOut && !motionAllowed()) {
         return;
       }
       this.laidOut = true;

@@ -58,9 +58,21 @@ class FakeThread {
   }
 
   answer(positions: number[]): void {
-    const run = this.last.run;
-    this.receive!({ type: "tick", run, positions: new Float32Array(positions) });
-    this.receive!({ type: "rest", run });
+    this.tick(positions);
+    this.rest();
+  }
+
+  tick(positions: number[]): void {
+    this.receive!({ type: "tick", run: this.run, positions: new Float32Array(positions) });
+  }
+
+  rest(): void {
+    this.receive!({ type: "rest", run: this.run });
+  }
+
+  /** The run of the newest command, which the layout listens to. */
+  private get run(): number {
+    return this.commands.at(-1)!.run;
   }
 }
 
@@ -82,6 +94,11 @@ const status = signal<IndexStatus>({ state: "ready", done: 0, total: 0, notes: 0
 const revision = signal(0);
 const graphDimensions = signal<2 | 3>(2);
 const openInNewTab = vi.fn();
+const reduceMotion = () => {
+  window.matchMedia = ((query: string) => ({
+    matches: query === "(prefers-reduced-motion: reduce)",
+  })) as typeof window.matchMedia;
+};
 const notice = signal<string | null>(null);
 let thread: FakeThread;
 let createRenderer: ReturnType<typeof vi.fn>;
@@ -397,11 +414,54 @@ describe("GraphComponent 2D/3D switch (#1228)", () => {
   });
 
   it("does not animate the camera with reduced motion", async () => {
-    window.matchMedia = ((query: string) => ({
-      matches: query === "(prefers-reduced-motion: reduce)",
-    })) as typeof window.matchMedia;
+    reduceMotion();
     const { choose } = await render();
     await choose("3D");
     expect(renderer.setDimensions).toHaveBeenLastCalledWith(3, false);
+  });
+
+  it("with reduced motion moves notes and camera once on a switch and once at rest", async () => {
+    reduceMotion();
+    const { choose } = await render();
+    thread.answer([-20, 0, 0, 20, 0, 0]);
+    for (const [label, camera] of [
+      ["3D", renderer.fitView],
+      ["2D", renderer.setCamera],
+    ] as const) {
+      renderer.setPositions.mockClear();
+      camera.mockClear();
+      await choose(label);
+      expect(camera).toHaveBeenCalledOnce();
+
+      thread.tick([-30, 0, 9, 30, 0, -9]);
+      thread.tick([-40, 0, 8, 40, 0, -8]);
+      expect(renderer.setPositions).not.toHaveBeenCalled();
+      expect(camera).toHaveBeenCalledOnce();
+
+      thread.rest();
+      expect(renderer.setPositions).toHaveBeenCalledExactlyOnceWith(
+        new Float32Array([-40, 0, 8, 40, 0, -8]),
+      );
+      expect(camera).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it("with reduced motion shows the first positions of a new graph and those at rest", async () => {
+    reduceMotion();
+    graphDimensions.set(3);
+    await render();
+    renderer.setPositions.mockClear();
+    renderer.fitView.mockClear();
+
+    thread.tick([-20, 0, 5, 20, 0, -5]);
+    thread.tick([-30, 0, 5, 30, 0, -5]);
+    expect(renderer.setPositions).toHaveBeenCalledOnce();
+    expect(renderer.fitView).toHaveBeenCalledOnce();
+
+    thread.rest();
+    expect(renderer.setPositions).toHaveBeenLastCalledWith(
+      new Float32Array([-30, 0, 5, 30, 0, -5]),
+    );
+    expect(renderer.fitView).toHaveBeenCalledTimes(2);
   });
 });

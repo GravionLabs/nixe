@@ -33,6 +33,10 @@ starts; a missing or any other stored value is 2D. It has no entry on the settin
 After a drag the 3D camera glides to its place (damping of `OrbitControls`); with reduced motion
 (`prefers-reduced-motion`, read when the dimension is applied) it stops with the pointer.
 
+With reduced motion the notes and the camera also do not travel while the layout runs. After a switch
+the camera shows the current positions once, and the new ones appear when the layout rests. A new graph
+shows its first positions, so there is something to see, and then those at rest.
+
 ## Parts
 
 | File (`core/graph/`) | Role |
