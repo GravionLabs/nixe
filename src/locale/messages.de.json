@@ -1468,6 +1468,7 @@
     "vaultProfiles.edit": "Bearbeiten…",
     "vaultProfiles.edit.error.read": "Das Profil konnte nicht gelesen werden: {$detail}",
     "vaultProfiles.edit.error.write": "Das Profil konnte nicht gespeichert werden: {$detail}",
+    "vaultProfiles.edit.loading": "Profil wird geladen",
     "vaultProfiles.reveal": "Im Ordner anzeigen",
     "vaultProfiles.delete": "Löschen…",
     "vaultProfiles.copy": "Kopieren…",

@@ -22,6 +22,7 @@ describe("ProfileEditorComponent", () => {
     exists: signal(true),
     dirty: signal(true),
     saving: signal(false),
+    reading: signal(false),
     conflict: signal<string | null>(null),
     failure: signal<string | null>(null),
     open: vi.fn().mockResolvedValue(undefined),
@@ -59,6 +60,7 @@ describe("ProfileEditorComponent", () => {
         set: {
           templateUrl: undefined,
           styleUrl: undefined,
+          styleUrls: [],
           styles: [],
           template: readFileSync(`src/app/features/config-editor/${name}.component.html`, "utf8"),
         },
@@ -94,5 +96,28 @@ describe("ProfileEditorComponent", () => {
     window.dispatchEvent(new Event("focus"));
     expect(draft.checkDisk).toHaveBeenCalled();
     draft.conflict.set(null);
+  });
+
+  it("shows a skeleton and no editor while the manifest is read", async () => {
+    const text = draft.text();
+    draft.text.set(null);
+    const el = await render();
+    expect(el.querySelector("hx-skeleton")).not.toBeNull();
+    expect(el.querySelector<HTMLElement>(".host")?.hidden).toBe(true);
+    draft.text.set(text);
+  });
+
+  it("shows a failed read with Retry instead of the editor", async () => {
+    const text = draft.text();
+    draft.text.set(null);
+    draft.failure.set("The profile could not be read: too large");
+    const el = await render();
+    expect(el.textContent).toContain("too large");
+    expect(el.querySelector("hx-skeleton")).toBeNull();
+    expect(el.querySelector<HTMLElement>(".host")?.hidden).toBe(true);
+    click(el, "Retry");
+    expect(draft.reload).toHaveBeenCalled();
+    draft.text.set(text);
+    draft.failure.set(null);
   });
 });

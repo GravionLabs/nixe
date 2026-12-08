@@ -2,7 +2,7 @@ import type { OnDestroy } from "@angular/core";
 import { Component, ElementRef, afterNextRender, effect, inject, signal } from "@angular/core";
 import { Compartment } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { HxButton, HxMessage, hxShortcut } from "@gravionlabs/helix-ui";
+import { HxButton, HxMessage, HxSkeleton, HxToolbar, hxShortcut } from "@gravionlabs/helix-ui";
 
 import { changedRange } from "../../core/editor/editor-core";
 import { SettingsService } from "../../core/settings/settings.service";
@@ -19,9 +19,9 @@ import { createJsonEditor, jsonTheme } from "./json-editor";
  */
 @Component({
   selector: "app-profile-editor",
-  imports: [EditConflictComponent, HxButton, HxMessage],
+  imports: [EditConflictComponent, HxButton, HxMessage, HxSkeleton, HxToolbar],
   templateUrl: "./profile-editor.component.html",
-  styleUrl: "./config-editor.component.css",
+  styleUrls: ["./config-editor.component.css", "./profile-editor.component.css"],
   host: { "(window:focus)": "draft.checkDisk()" },
 })
 export class ProfileEditorComponent implements OnDestroy {

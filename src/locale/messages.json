@@ -798,6 +798,7 @@
     "vaultConfig.conflict.hint": "{$START_BOLD_TEXT}Reload{$CLOSE_BOLD_TEXT} discards your unsaved edits. {$START_BOLD_TEXT}Keep mine{$CLOSE_BOLD_TEXT} replaces the version on disk with the next save.",
     "vaultConfig.conflict.reload": "Reload",
     "vaultConfig.conflict.keep": "Keep mine",
+    "vaultProfiles.edit.loading": "Loading profile",
     "conflict.bar.isCopy": "This is your version from the sync conflict. {$START_LINK}{$INTERPOLATION}{$CLOSE_LINK}",
     "conflict.bar.twoDevices": "This note changed on two devices. Your version is saved as {$START_LINK}{$INTERPOLATION}{$CLOSE_LINK}",
     "conflict.bar.merge": "Merge",
