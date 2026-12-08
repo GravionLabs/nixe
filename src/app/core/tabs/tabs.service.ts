@@ -1,3 +1,5 @@
+import type { MindMapStart } from "../file/backend";
+import { sameStart } from "../mind-map/mind-map-start";
 import type { Provider, WritableSignal } from "@angular/core";
 import {
   Injectable,
@@ -84,6 +86,8 @@ export interface Tab {
   readonly base: WritableSignal<string | null>;
   /** The vault-relative path of the `SKILL.md` the skill view of this tab shows; set with the view `skill`. */
   readonly skill: WritableSignal<string | null>;
+  /** Where the mind map of this tab starts; set with the view `mind-map`. */
+  readonly mindMap: WritableSignal<MindMapStart | null>;
   /** The id of the own profile whose manifest this tab edits; set with the view `profile`. */
   readonly profile: WritableSignal<string | null>;
   /** What was chosen in the base view of this tab; it is never written to the file. */
@@ -445,6 +449,23 @@ export class TabsService {
     const tab = this.newTab();
     tab.skill.set(file);
     tab.view.set("skill");
+    this.drawer.close();
+    return tab;
+  }
+
+  /** Opens the mind map of `start` in its own tab; the tab that shows that start already is focused. */
+  openMindMap(start: MindMapStart): Tab {
+    for (const pane of this.panes()) {
+      const found = pane.tabs.find((t) => t.view() === "mind-map" && sameStart(t.mindMap(), start));
+      if (found) {
+        this.activate(pane.id, found.id);
+        this.drawer.close();
+        return found;
+      }
+    }
+    const tab = this.newTab();
+    tab.mindMap.set(start);
+    tab.view.set("mind-map");
     this.drawer.close();
     return tab;
   }
@@ -1124,6 +1145,7 @@ export class TabsService {
       pdf: signal<PdfFile | null>(null),
       base: signal<string | null>(null),
       skill: signal<string | null>(null),
+      mindMap: signal<MindMapStart | null>(null),
       profile: signal<string | null>(null),
       baseChoice: signal<BaseChoice>({ view: null, sort: null }),
       baseNaming: signal(false),

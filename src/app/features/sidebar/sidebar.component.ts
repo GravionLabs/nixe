@@ -16,6 +16,8 @@ import { HxButton, HxInput, HxMenu, HxTooltip } from "@gravionlabs/helix-ui";
 import { isIos } from "../../core/appearance/appearance-core";
 import { DocumentService } from "../../core/file/document.service";
 import { BookmarksService } from "../../core/bookmarks/bookmarks.service";
+import { MindMapService } from "../../core/mind-map/mind-map.service";
+import { scriptsSupported } from "../../core/scripts/scripts-platform";
 import { ChangesService } from "../../core/git/changes.service";
 import { NewLinkService } from "../../core/links/new-link.service";
 import { GitService } from "../../core/git/git.service";
@@ -72,6 +74,7 @@ export class SidebarComponent {
   private readonly workspaces = inject(WorkspacesService);
   private readonly tabs = inject(TabsService);
   private readonly bookmarks = inject(BookmarksService);
+  private readonly mindMaps = inject(MindMapService);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly folderRoles = inject(FolderRolesService);
@@ -149,6 +152,7 @@ export class SidebarComponent {
       ...(node?.filePath
         ? [{ label: this.bookmarkLabel(node), command: () => this.bookmark(node) }]
         : []),
+      ...(node?.filePath ? this.mindMapItems(node.filePath) : []),
       ...(node?.dirPath ? this.roleItems(node) : []),
       ...(node && this.isExtraRoot(node)
         ? [
@@ -672,6 +676,17 @@ export class SidebarComponent {
             command: () => this.newLink.openFolder(dir),
           },
         ];
+  }
+
+  /** The context menu entry that draws the mind map of the note `file`; desktop only. */
+  private mindMapItems(file: string): HxMenuItem[] {
+    if (!scriptsSupported() || this.mindMaps.startOfNote(file) === null) return [];
+    return [
+      {
+        label: $localize`:@@sidebar.menu.mindMap:Create mind map`,
+        command: () => void this.attempt(async () => this.mindMaps.openNote(file)),
+      },
+    ];
   }
 
   /** The context menu entries for the folder role of `node`. */

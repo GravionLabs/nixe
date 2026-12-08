@@ -183,6 +183,28 @@ describe("the commands of the app by topic", () => {
     expect(showLocal).toHaveBeenCalledWith(tab);
   });
 
+  it("creates the mind map of the open note, only for a note of the vault (#1234)", async () => {
+    let path: string | null = null;
+    const openMindMap = vi.fn();
+    TestBed.overrideProvider(TabsService, { useValue: { openMindMap } });
+    TestBed.overrideProvider(DocumentService, { useValue: { path: () => path } });
+    TestBed.overrideProvider(WorkspaceService, { useValue: { vaultRoot: () => "/v" } });
+    TestBed.overrideProvider(WorkspacesService, {
+      useValue: { searchRoots: () => null, rootName: () => "v" },
+    });
+    TestBed.overrideProvider(AppActionsService, {
+      useValue: { run: (action: () => Promise<unknown>) => action() },
+    });
+    const command = TestBed.runInInjectionContext(noteCommands).find(
+      (c) => c.id === "create-mind-map",
+    )!;
+    expect(command.when?.()).toBe(false);
+    path = "/v/d/a.md";
+    expect(command.when?.()).toBe(true);
+    await command.run();
+    expect(openMindMap).toHaveBeenCalledWith({ note: { root: "/v", path: "d/a.md" } });
+  });
+
   it("registers the note commands", () => {
     expect(ids(noteCommands)).toEqual([
       "quick-switcher",
@@ -196,6 +218,7 @@ describe("the commands of the app by topic", () => {
       "show-links",
       "show-graph",
       "show-local-graph",
+      "create-mind-map",
       "extract-selection",
       "extract-heading",
       "merge-into",

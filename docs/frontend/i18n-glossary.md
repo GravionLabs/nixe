@@ -21,6 +21,7 @@ The recurring terms of `src/locale/messages.de.json`. A new German text uses the
 | file tree | Dateibaum | |
 | workspace | Arbeitsbereich | |
 | graph | Graph | the tab and view of notes and links |
+| mind map | Mindmap | the tab with the tree of a topic |
 | tab | Tab | |
 | panel, pane | Bereich, Ansicht | panel of the right side: Bereich; a split of the tabs: Ansicht |
 | sidebar | Seitenleiste | |

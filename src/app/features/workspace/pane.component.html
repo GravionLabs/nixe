@@ -43,6 +43,8 @@
   @defer (on immediate) {
     <app-graph class="view" />
   }
+} @else if (tab.view() === "mind-map") {
+  <app-mind-map class="view" />
 } @else if (tab.view() === "review") {
   <app-review-tab class="view" />
 } @else if (tab.view() === "config") {

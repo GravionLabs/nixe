@@ -45,6 +45,7 @@ import {
   withOperator,
 } from "../../core/index/search.service";
 import { joinPath } from "../../core/markdown/paths";
+import { scriptsSupported } from "../../core/scripts/scripts-platform";
 import { rootDirOf } from "../../core/workspace/reading-root";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
@@ -132,6 +133,8 @@ export class SearchComponent {
 
   readonly failed = output<string>();
   protected readonly segments = segments;
+  /** Mind maps are for the desktop. */
+  protected readonly desktop = scriptsSupported();
   private readonly input = viewChild<ElementRef<HTMLInputElement>>("input");
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>("searchName");
   /** True while the name field of *Save search* is shown. */
@@ -269,6 +272,17 @@ export class SearchComponent {
     return collapsed
       ? $localize`:@@search.note.expand:Expand ${path}:path:`
       : $localize`:@@search.note.collapse:Collapse ${path}:path:`;
+  }
+
+  protected createMindMap(): void {
+    const query = this.search.query().trim();
+    if (!query) return;
+    this.search.remember();
+    try {
+      this.tabs.openMindMap({ query });
+    } catch (err) {
+      this.failed.emit(commandErrorMessage(err));
+    }
   }
 
   protected bookmarkSearch(): void {

@@ -20,6 +20,7 @@ import { LogComponent } from "../log/log.component";
 import { GraphComponent } from "../graph/graph.component";
 import { HealthComponent } from "../health/health.component";
 import { LinksComponent } from "../links/links.component";
+import { MindMapComponent } from "../mind-map/mind-map.component";
 import { SkillDetailComponent } from "../skills/skill-detail.component";
 import { StartComponent } from "../start/start.component";
 import { SettingsComponent } from "../settings/settings.component";
@@ -46,6 +47,7 @@ import { ViewerComponent } from "../viewer/viewer.component";
     HealthComponent,
     HxButton,
     LinksComponent,
+    MindMapComponent,
     SettingsComponent,
     StartComponent,
     ViewerComponent,

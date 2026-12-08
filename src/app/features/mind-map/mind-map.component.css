@@ -1,0 +1,98 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--h-surface-panel);
+  color: var(--h-text-color);
+}
+
+.cut {
+  margin: var(--h-space-2) var(--h-space-3) 0;
+}
+
+.status {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--h-space-2);
+  padding: var(--h-space-4);
+  color: var(--h-text-muted-color);
+  text-align: center;
+}
+
+.status p {
+  max-inline-size: var(--h-measure-text);
+}
+
+.message-body {
+  display: flex;
+  align-items: center;
+  gap: var(--h-space-3);
+}
+
+.canvas {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+svg {
+  display: block;
+}
+
+.edge {
+  fill: none;
+  stroke: var(--h-text-muted-color);
+}
+
+.node {
+  cursor: pointer;
+}
+
+.node rect {
+  fill: var(--h-surface-card);
+  stroke: var(--h-border-panel);
+  rx: var(--h-border-radius-md);
+}
+
+.node:hover rect {
+  fill: var(--h-surface-hover);
+}
+
+/* Beside the ring of styles.scss, which not every engine draws around an SVG group. */
+.node:focus-visible > rect {
+  stroke: var(--h-focus-ring-color);
+  stroke-width: 2;
+}
+
+.node text {
+  fill: var(--h-text-color);
+  font-size: var(--h-font-size-sm);
+  dominant-baseline: central;
+}
+
+.node.topic text {
+  font-weight: 600;
+}
+
+.node.heading text {
+  fill: var(--h-text-muted-color);
+}
+
+.fold circle {
+  fill: var(--h-surface-card);
+  stroke: var(--h-text-muted-color);
+}
+
+/* The mark is smaller than a target may be: an unseen circle takes the click around it. */
+.fold .hit {
+  r: calc(var(--h-target-size-min) / 2);
+  fill: transparent;
+  stroke: none;
+}
+
+.fold path {
+  stroke: var(--h-text-color);
+}
