@@ -143,6 +143,17 @@ export const VIEWS = [
     },
   },
   {
+    // The Toolbar section of Appearance: the buttons of the toolbar and the other commands (#1213).
+    name: "settings-toolbar",
+    run: async (page) => {
+      await openSettings(page);
+      const heading = page.getByRole("heading", { name: "Toolbar", exact: true });
+      await heading.waitFor();
+      await heading.scrollIntoViewIfNeeded();
+      await page.getByRole("list", { name: "Buttons of the toolbar" }).waitFor();
+    },
+  },
+  {
     name: "settings-locations",
     run: async (page) => {
       await openSettings(page);
