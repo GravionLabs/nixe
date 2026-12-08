@@ -1,0 +1,10 @@
+.message-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--h-space-2);
+}
+
+.message-actions {
+  display: flex;
+  gap: var(--h-space-2);
+}

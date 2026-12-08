@@ -19,8 +19,10 @@ use serde_json::{Map, Value};
 use super::config::{self, Entry, STANDARD_FOLDER_ROLES};
 
 mod copy;
+mod edit;
 #[cfg_attr(mobile, allow(unused_imports))]
 pub use self::copy::{copy, delete, own, Own};
+pub use self::edit::{read, validate, write};
 
 include!(concat!(env!("OUT_DIR"), "/profiles.rs"));
 
@@ -185,15 +187,35 @@ impl Profile {
             .map(String::as_str)
     }
 
+    /// Every place of the manifest that names an asset (as a JSON path) with the asset.
+    fn asset_uses(&self) -> Vec<(String, &str)> {
+        let files = self
+            .files
+            .iter()
+            .map(|(k, f)| (format!("files.{k}.asset"), f.asset.as_str()));
+        let templates = self
+            .templates
+            .iter()
+            .enumerate()
+            .map(|(i, t)| (format!("templates.{i}.asset"), t.asset.as_str()));
+        let welcome = self
+            .welcome
+            .iter()
+            .map(|w| ("welcome.asset".to_string(), w.asset.as_str()));
+        let agents = self
+            .agents
+            .iter()
+            .map(|a| ("agents.asset".to_string(), a.asset.as_str()));
+        files
+            .chain(templates)
+            .chain(welcome)
+            .chain(agents)
+            .collect()
+    }
+
     /// Every asset the manifest names, each once.
     fn asset_names(&self) -> BTreeSet<&str> {
-        self.files
-            .iter()
-            .map(|(_, f)| f.asset.as_str())
-            .chain(self.templates.iter().map(|t| t.asset.as_str()))
-            .chain(self.welcome.iter().map(|w| w.asset.as_str()))
-            .chain(self.agents.iter().map(|a| a.asset.as_str()))
-            .collect()
+        self.asset_uses().into_iter().map(|(_, a)| a).collect()
     }
 
     pub fn info(&self) -> ProfileInfo {
@@ -228,37 +250,86 @@ fn entries<T: serde::de::DeserializeOwned>(
         .collect()
 }
 
+/// A fault of a manifest at `path`, a JSON path (`roles.inbox`); `$` is the whole file.
+fn fault_at(path: impl Into<String>, message: impl Into<String>) -> config::Fault {
+    config::Fault {
+        path: path.into(),
+        message: message.into(),
+    }
+}
+
+/// The place of a schema error as a JSON path; for an unknown key, the key itself.
+fn schema_path(error: &jsonschema::ValidationError<'_>) -> String {
+    let pointer = error.instance_path().to_string();
+    let mut parts: Vec<String> = pointer
+        .split('/')
+        .skip(1)
+        .map(|p| p.replace("~1", "/").replace("~0", "~"))
+        .collect();
+    if let jsonschema::error::ValidationErrorKind::AdditionalProperties { unexpected } =
+        error.kind()
+    {
+        parts.extend(unexpected.first().cloned());
+    }
+    if parts.is_empty() {
+        "$".to_string()
+    } else {
+        parts.join(".")
+    }
+}
+
 /// Reads one manifest: valid against the schema, its id the folder's and none of `reserved`, an
-/// own role with a description. The assets are checked by the caller.
+/// own role with a description. A refusal lists the faults (at least one) with their places. The
+/// assets are checked by the caller.
 fn parse(
     folder: &str,
     text: &str,
     validator: &jsonschema::Validator,
     reserved: &[&str],
-) -> Result<Profile, String> {
-    let json: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
-    if let Some(error) = validator.iter_errors(&json).next() {
-        return Err(format!("{} ({})", error, error.instance_path()));
+) -> Result<Profile, Vec<config::Fault>> {
+    let whole = |message: String| vec![fault_at("$", message)];
+    let json: Value = serde_json::from_str(text).map_err(|e| whole(e.to_string()))?;
+    let faults: Vec<config::Fault> = validator
+        .iter_errors(&json)
+        .map(|error| {
+            fault_at(
+                schema_path(&error),
+                format!("{} ({})", error, error.instance_path()),
+            )
+        })
+        .collect();
+    if !faults.is_empty() {
+        return Err(faults);
     }
-    let manifest: Manifest = serde_json::from_value(json).map_err(|e| e.to_string())?;
+    let manifest: Manifest = serde_json::from_value(json).map_err(|e| whole(e.to_string()))?;
     if reserved.contains(&manifest.id.as_str()) {
-        return Err(format!(
-            "the id {} is reserved by a built-in profile",
-            manifest.id
-        ));
+        return Err(vec![fault_at(
+            "id",
+            format!("the id {} is reserved by a built-in profile", manifest.id),
+        )]);
     }
     if manifest.id != folder {
-        return Err(format!(
-            "the id is {}, not the name of the folder",
-            manifest.id
-        ));
+        return Err(vec![fault_at(
+            "id",
+            format!("the id is {}, not the name of the folder", manifest.id),
+        )]);
     }
-    let roles: Vec<(String, Role)> = entries("roles", manifest.roles)?;
-    for (key, role) in &roles {
-        let standard = STANDARD_FOLDER_ROLES.contains(&key.as_str());
-        if !standard && role.description.is_none() {
-            return Err(format!("the own role {key} needs a description"));
-        }
+    let roles: Vec<(String, Role)> =
+        entries("roles", manifest.roles).map_err(|e| vec![fault_at("roles", e)])?;
+    let faults: Vec<config::Fault> = roles
+        .iter()
+        .filter(|(key, role)| {
+            !STANDARD_FOLDER_ROLES.contains(&key.as_str()) && role.description.is_none()
+        })
+        .map(|(key, _)| {
+            fault_at(
+                format!("roles.{key}"),
+                format!("the own role {key} needs a description"),
+            )
+        })
+        .collect();
+    if !faults.is_empty() {
+        return Err(faults);
     }
     Ok(Profile {
         id: manifest.id,
@@ -268,7 +339,7 @@ fn parse(
         languages: manifest.languages,
         skills: manifest.skills,
         roles,
-        files: entries("files", manifest.files)?,
+        files: entries("files", manifest.files).map_err(|e| vec![fault_at("files", e)])?,
         templates: manifest.templates,
         agents: manifest.agents,
         welcome: manifest.welcome,
@@ -278,8 +349,8 @@ fn parse(
 
 /// Reads one built-in manifest: [`parse`], and every asset there in every language it names.
 fn load(folder: &str, text: &str, validator: &jsonschema::Validator) -> Result<Profile, String> {
-    let profile =
-        parse(folder, text, validator, &[]).map_err(|e| format!("profile {folder}: {e}"))?;
+    let profile = parse(folder, text, validator, &[])
+        .map_err(|f| format!("profile {folder}: {}", f[0].message))?;
     for language in &profile.languages {
         for asset in profile.asset_names() {
             profile.asset(language, asset)?;
@@ -341,7 +412,7 @@ fn load_own(
         .and_then(|n| n.to_str())
         .ok_or("the folder name is not UTF-8")?;
     let text = own_file(folder, "profile.json")?;
-    let mut profile = parse(name, &text, validator, reserved)?;
+    let mut profile = parse(name, &text, validator, reserved).map_err(|f| f[0].message.clone())?;
     let mut assets = BTreeMap::new();
     for language in &profile.languages {
         for asset in profile.asset_names() {

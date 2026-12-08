@@ -14,7 +14,9 @@ On iOS, where a row has no actions, every fault has **Retry**.
   the folder of an own one; the core checks again, and its "already exists" shows at the field too. The copy gets the manifest and the assets, with the name in
   every language of the profile. The description stays.
   Once the id or the name was typed, Cancel, Escape and the close button ask before the entry is discarded.
-- **Show in folder** (own only) opens the file manager on the profile folder, where the manifest is edited.
+- **Edit…** (own only, a broken one too) closes the dialog (and "New vault") and opens `profile.json` in a tab
+  ([below](#the-manifest-editor-1243)).
+- **Show in folder** (own only) opens the file manager on the profile folder, where the assets lie as ordinary files.
 - **Delete…** (own only) asks first, then moves the folder to the trash of the system. When the system refuses,
   the error shows and the folder stays. No vault changes: a vault made from the profile keeps its files and its
   configuration.
@@ -22,8 +24,23 @@ On iOS, where a row has no actions, every fault has **Retry**.
 While the list is read, the dialog shows a skeleton; when it cannot be read, the error and **Retry**. The actions of
 the rows are disabled while one of them runs.
 
-A copy or a delete raises `VaultProfilesService.revision`; an open "New vault" dialog reads its profiles again and
+A copy, a delete or a saved manifest raises `VaultProfilesService.revision`; an open "New vault" dialog reads its profiles again and
 unticks a deleted one. On iOS the dialog only lists the profiles.
 
-Tests: `vault-profiles.component.spec.ts`, `vault-profiles.service.spec.ts`, `vault::profile::copy` (Rust) and
+## The manifest editor (#1243)
+
+The tab (`features/config-editor/profile-editor.component.ts`, one per profile) is the JSON editor of the
+[vault configuration](vault-config.md) without the form and the completion. The core checks the text with what
+loading a profile uses (`vault_profile_validate`): the schema, the id, the descriptions of own roles and every
+asset in every language of the profile. Each fault is marked at its place and the first one is named with its line
+below the editor. **Save** (`Mod+S`) writes only a manifest without faults, as typed.
+
+The draft of a profile (`core/workspace/vault-profile-edit.service.ts`) outlives its tab until the app quits.
+A file that changed on disk is a conflict with **Reload** and **Keep mine**, found by a save, when the tab is shown
+and when the window gets the focus (the folder of the profiles is not watched). Both editors share this in
+`core/workspace/json-file-draft.ts`. Deleting a profile closes its tab and drops the draft. A save raises
+`VaultProfilesService.revision`; the next preview of "New vault" uses the saved manifest.
+
+Tests: `vault-profile-edit.service.spec.ts`, `profile-editor.component.spec.ts`, `vault::profile::edit` (Rust),
+`vault-profiles.component.spec.ts`, `vault-profiles.service.spec.ts`, `vault::profile::copy` (Rust) and
 `e2e/vault-profiles.e2e.ts`.

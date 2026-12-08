@@ -423,6 +423,15 @@ export const vaultBackend = {
   /** Copies the built-in profile `from` to the own profile `id` named `name` (#1242). */
   vaultProfileCopy: (from: string, id: string, name: string) =>
     invoke<void>("vault_profile_copy", { from, id, name }),
+  /** The `profile.json` of the own profile `id` (#1243). */
+  vaultProfileRead: (id: string) =>
+    invoke<{ text: string; exists: boolean }>("vault_profile_read", { id }),
+  /** The faults `text` would have as the manifest of the own profile `id`, as JSON paths (#1243). */
+  vaultProfileValidate: (id: string, text: string) =>
+    invoke<{ path: string; message: string }[]>("vault_profile_validate", { id, text }),
+  /** Writes the manifest of `id`; rejects with `changed-on-disk` or the first fault (#1243). */
+  vaultProfileWrite: (id: string, text: string, expected: string | null) =>
+    invoke<void>("vault_profile_write", { id, text, expected }),
   /** Moves the folder of the own profile `id` to the trash of the system; desktop only (#1242). */
   vaultProfileDelete: (id: string) => invoke<void>("vault_profile_delete", { id }),
   /**

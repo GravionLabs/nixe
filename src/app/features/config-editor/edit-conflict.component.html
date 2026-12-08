@@ -1,0 +1,33 @@
+<hx-message severity="error" class="source-message">
+  <span class="message-body">
+    <span i18n="@@vaultConfig.conflict.title"
+      >This file changed on disk while you were editing.</span
+    >
+    <span i18n="@@vaultConfig.conflict.hint"
+      ><b>Reload</b> discards your unsaved edits. <b>Keep mine</b> replaces the version on disk with
+      the next save.</span
+    >
+    <span class="message-actions">
+      <button
+        hx-button
+        type="button"
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        (click)="reload.emit()"
+      >
+        <ng-container i18n="@@vaultConfig.conflict.reload">Reload</ng-container>
+      </button>
+      <button
+        hx-button
+        type="button"
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        (click)="keep.emit()"
+      >
+        <ng-container i18n="@@vaultConfig.conflict.keep">Keep mine</ng-container>
+      </button>
+    </span>
+  </span>
+</hx-message>

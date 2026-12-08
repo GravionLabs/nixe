@@ -8,6 +8,9 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn() }));
 
+import { TabsService } from "../../core/tabs/tabs.service";
+import { NewVaultService } from "../../core/workspace/new-vault.service";
+import { VaultProfileEditService } from "../../core/workspace/vault-profile-edit.service";
 import { VaultProfilesService } from "../../core/workspace/vault-profiles.service";
 import { VaultProfilesComponent } from "./vault-profiles.component";
 
@@ -41,12 +44,18 @@ async function render(confirmed = true, setup: (service: Service) => void = () =
   const service = fakeService();
   setup(service);
   const confirmation = { confirmAsync: vi.fn().mockResolvedValue(confirmed) };
+  const tabs = { openProfile: vi.fn(), closeProfile: vi.fn() };
+  const newVault = { close: vi.fn() };
+  const edits = { forget: vi.fn() };
   TestBed.resetTestingModule();
   document.body.innerHTML = "";
   TestBed.configureTestingModule({
     providers: [
       { provide: VaultProfilesService, useValue: service },
       { provide: HxConfirmationService, useValue: confirmation },
+      { provide: TabsService, useValue: tabs },
+      { provide: NewVaultService, useValue: newVault },
+      { provide: VaultProfileEditService, useValue: edits },
     ],
   });
   TestBed.overrideComponent(VaultProfilesComponent, { set: { styleUrl: undefined } });
@@ -73,7 +82,20 @@ async function render(confirmed = true, setup: (service: Service) => void = () =
     input.dispatchEvent(new Event("input"));
     await settle();
   };
-  return { service, confirmation, el, rows, row, buttons, click, type, settle };
+  return {
+    service,
+    confirmation,
+    tabs,
+    newVault,
+    edits,
+    el,
+    rows,
+    row,
+    buttons,
+    click,
+    type,
+    settle,
+  };
 }
 
 async function pressEscape() {
@@ -96,8 +118,8 @@ describe("VaultProfilesComponent", () => {
   it("offers Copy for a built-in profile and no delete, and the folder of an own one", async () => {
     const { row, buttons } = await render();
     expect(buttons(row("para"))).toEqual(["Copy…"]);
-    expect(buttons(row("mine"))).toEqual(["Show in folder", "Delete…"]);
-    expect(buttons(row("broken"))).toEqual(["Show in folder", "Delete…"]);
+    expect(buttons(row("mine"))).toEqual(["Edit…", "Show in folder", "Delete…"]);
+    expect(buttons(row("broken"))).toEqual(["Edit…", "Show in folder", "Delete…"]);
   });
 
   it.each([
@@ -144,6 +166,21 @@ describe("VaultProfilesComponent", () => {
     const accepted = await render();
     await accepted.click(accepted.row("mine"), "Delete…");
     expect(accepted.service.remove).toHaveBeenCalledWith("mine");
+  });
+
+  it("opens the manifest of an own profile in a tab and closes the dialogs", async () => {
+    const { service, tabs, newVault, row, click } = await render();
+    await click(row("mine"), "Edit…");
+    expect(tabs.openProfile).toHaveBeenCalledWith("mine");
+    expect(newVault.close).toHaveBeenCalled();
+    expect(service.close).toHaveBeenCalled();
+  });
+
+  it("closes the editor of a deleted profile and drops its draft", async () => {
+    const { tabs, edits, row, click } = await render();
+    await click(row("mine"), "Delete…");
+    expect(tabs.closeProfile).toHaveBeenCalledWith("mine");
+    expect(edits.forget).toHaveBeenCalledWith("mine");
   });
 
   it("shows the folder of an own profile", async () => {
@@ -233,11 +270,11 @@ describe("VaultProfilesComponent", () => {
     );
     await click(row("mine"), "Delete…");
     const disabled = () => [...row("mine").querySelectorAll("button")].map((b) => b.disabled);
-    expect(disabled()).toEqual([true, true]);
+    expect(disabled()).toEqual([true, true, true]);
     finish();
     await settle();
     await click(row("mine"), "Show in folder");
-    expect(disabled()).toEqual([false, false]);
+    expect(disabled()).toEqual([false, false, false]);
     expect(service.reveal).toHaveBeenCalledOnce();
   });
 
