@@ -180,6 +180,9 @@ vault_layout
 vault_profiles
 vault_own_profiles
 vault_profile_copy
+vault_profile_read
+vault_profile_validate
+vault_profile_write
 desktop vault_profile_delete
 vault_apply_profile
 vault_create_from_profiles

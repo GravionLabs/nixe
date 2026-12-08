@@ -102,6 +102,16 @@
                   variant="text"
                   severity="secondary"
                   [disabled]="busy()"
+                  (click)="editManifest(row)"
+                >
+                  <ng-container i18n="@@vaultProfiles.edit">Edit…</ng-container>
+                </button>
+                <button
+                  hx-button
+                  type="button"
+                  variant="text"
+                  severity="secondary"
+                  [disabled]="busy()"
                   (click)="reveal(row)"
                 >
                   <ng-container i18n="@@vaultProfiles.reveal">Show in folder</ng-container>

@@ -15,6 +15,9 @@ import { detectPlatform } from "../../core/appearance/appearance-core";
 import type { OwnProfiles, ProfileInfo } from "../../core/file/backend";
 import { commandErrorMessage, commandErrorOf } from "../../core/i18n/command-error";
 import { uiLocale } from "../../core/i18n/ui-locale";
+import { TabsService } from "../../core/tabs/tabs.service";
+import { NewVaultService } from "../../core/workspace/new-vault.service";
+import { VaultProfileEditService } from "../../core/workspace/vault-profile-edit.service";
 import {
   type ProfileIdProblem,
   VaultProfilesService,
@@ -40,8 +43,8 @@ const PROBLEMS: Record<ProfileIdProblem, string> = {
 
 /**
  * Dialog of `Vault profiles…` (#1242): the profiles with their source and the faults of the own
- * ones, the copy of a built-in one, and for an own one its folder and its removal. On iOS it only
- * lists them.
+ * ones, the copy of a built-in one, and for an own one its manifest (#1243), its folder and its
+ * removal. On iOS it only lists them.
  */
 @Component({
   selector: "app-vault-profiles",
@@ -52,6 +55,9 @@ const PROBLEMS: Record<ProfileIdProblem, string> = {
 export class VaultProfilesComponent implements OnInit {
   protected readonly service = inject(VaultProfilesService);
   private readonly confirmation = inject(HxConfirmationService);
+  private readonly tabs = inject(TabsService);
+  private readonly newVault = inject(NewVaultService);
+  private readonly edits = inject(VaultProfileEditService);
 
   protected readonly canManage = detectPlatform(navigator.userAgent) !== "ios";
   private readonly profiles = signal<ProfileInfo[]>([]);
@@ -173,6 +179,20 @@ export class VaultProfilesComponent implements OnInit {
     });
   }
 
+  /** Opens the manifest in a tab; the dialogs would lie over it. */
+  protected editManifest(row: Row): void {
+    if (row.id === null) return;
+    this.error.set("");
+    try {
+      this.tabs.openProfile(row.id);
+    } catch (err) {
+      this.error.set(commandErrorMessage(err));
+      return;
+    }
+    this.newVault.close();
+    this.service.close();
+  }
+
   protected async reveal(row: Row): Promise<void> {
     const folder = this.own().folder;
     if (folder === null || row.id === null || this.busy()) return;
@@ -201,6 +221,8 @@ export class VaultProfilesComponent implements OnInit {
     this.error.set("");
     try {
       await this.service.remove(row.id);
+      this.tabs.closeProfile(row.id);
+      this.edits.forget(row.id);
     } catch (err) {
       this.error.set(commandErrorMessage(err));
     }

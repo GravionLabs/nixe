@@ -17,6 +17,7 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { ConfigEditorComponent } from "./config-editor.component";
 import { ConfigFieldsComponent } from "./config-fields.component";
 import { ConfigRolesComponent } from "./config-roles.component";
+import { EditConflictComponent } from "./edit-conflict.component";
 
 describe("ConfigEditorComponent", () => {
   const edit = {
@@ -89,6 +90,17 @@ describe("ConfigEditorComponent", () => {
         styles: [],
         template: readFileSync(
           "src/app/features/config-editor/config-editor.component.html",
+          "utf8",
+        ),
+      },
+    });
+    TestBed.overrideComponent(EditConflictComponent, {
+      set: {
+        templateUrl: undefined,
+        styleUrl: undefined,
+        styles: [],
+        template: readFileSync(
+          "src/app/features/config-editor/edit-conflict.component.html",
           "utf8",
         ),
       },

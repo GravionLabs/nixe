@@ -442,6 +442,48 @@ pub(crate) async fn vault_profile_copy(
     .await
 }
 
+/// The `profile.json` of the own profile `id`, for the editor (#1243). Read-only.
+#[tauri::command]
+pub(crate) async fn vault_profile_read(
+    app: AppHandle,
+    id: String,
+) -> Result<vault::config::ConfigText, CommandError> {
+    let app_data = app_data_of(&app);
+    crate::command_error::blocking(move || vault::profile::read(app_data.as_deref(), &id)).await
+}
+
+/// The faults `text` would have as the manifest of the own profile `id`: of the schema, of the id,
+/// the own roles and the assets, each with its JSON path (#1243). Read-only.
+#[tauri::command]
+pub(crate) async fn vault_profile_validate(
+    app: AppHandle,
+    id: String,
+    text: String,
+) -> Result<Vec<vault::config::Fault>, CommandError> {
+    let app_data = app_data_of(&app);
+    crate::command_error::blocking(move || {
+        vault::profile::validate(app_data.as_deref(), &id, &text)
+    })
+    .await
+}
+
+/// Writes the manifest of the own profile `id` as typed (#1243); `expected` is the file as the
+/// editor read it (`null`: there was none). Refused with the first fault, or with
+/// `changed-on-disk` when the file differs now.
+#[tauri::command]
+pub(crate) async fn vault_profile_write(
+    app: AppHandle,
+    id: String,
+    text: String,
+    expected: Option<String>,
+) -> Result<(), CommandError> {
+    let app_data = app_data_of(&app);
+    crate::command_error::blocking(move || {
+        vault::profile::write(app_data.as_deref(), &id, &text, expected.as_deref())
+    })
+    .await
+}
+
 /// Moves the folder of the own profile `id` to the trash of the system (#1242).
 #[cfg(desktop)]
 #[tauri::command]

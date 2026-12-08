@@ -11,12 +11,8 @@ import {
 } from "@angular/core";
 import type { CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import { autocompletion } from "@codemirror/autocomplete";
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { StreamLanguage, defaultHighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import type { Diagnostic } from "@codemirror/lint";
-import { linter } from "@codemirror/lint";
-import { Compartment, EditorState } from "@codemirror/state";
-import { EditorView, drawSelection, keymap } from "@codemirror/view";
+import { Compartment } from "@codemirror/state";
+import type { EditorView } from "@codemirror/view";
 import { HxButton, HxMessage, HxSelectButton, hxShortcut } from "@gravionlabs/helix-ui";
 
 import { changedRange } from "../../core/editor/editor-core";
@@ -24,30 +20,15 @@ import { backend } from "../../core/file/backend";
 import { SettingsService } from "../../core/settings/settings.service";
 import { FolderRolesService } from "../../core/workspace/folder-roles.service";
 import { VaultConfigEditService } from "../../core/workspace/vault-config-edit.service";
+import type { ConfigDiagnostic } from "../../core/workspace/vault-config-text";
 import {
   configCompletions,
   configDiagnostics,
   firstFault,
 } from "../../core/workspace/vault-config-text";
-import { editorTheme } from "../editor/editor-extensions";
 import { ConfigRolesComponent } from "./config-roles.component";
-
-/** The pause after typing before the text is checked. */
-const LINT_DELAY_MS = 400;
-
-/** JSON as a stream language: strings (keys are marked by their colon), numbers and the keywords. */
-const json = StreamLanguage.define<{ key: boolean }>({
-  startState: () => ({ key: false }),
-  token(stream) {
-    if (stream.eatSpace()) return null;
-    if (stream.match(/^"(?:[^"\\]|\\.)*"?/))
-      return stream.match(/^\s*:/, false) ? "propertyName" : "string";
-    if (stream.match(/^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/)) return "number";
-    if (stream.match(/^(?:true|false|null)\b/)) return "atom";
-    stream.next();
-    return "punctuation";
-  },
-});
+import { EditConflictComponent } from "./edit-conflict.component";
+import { createJsonEditor, jsonTheme } from "./json-editor";
 
 /** The problem shown in the line below the editor. */
 interface Problem {
@@ -65,7 +46,7 @@ type Mode = "form" | "json";
  */
 @Component({
   selector: "app-config-editor",
-  imports: [ConfigRolesComponent, HxButton, HxMessage, HxSelectButton],
+  imports: [ConfigRolesComponent, EditConflictComponent, HxButton, HxMessage, HxSelectButton],
   templateUrl: "./config-editor.component.html",
   styleUrl: "./config-editor.component.css",
 })
@@ -104,43 +85,22 @@ export class ConfigEditorComponent implements OnDestroy {
       if (range) view.dispatch({ changes: range });
     });
     effect(() => {
-      const theme = editorTheme(this.settings.dark(), this.settings.zoom());
-      this.view?.dispatch({ effects: this.theme.reconfigure([theme, codeTheme]) });
+      const theme = jsonTheme(this.settings.dark(), this.settings.zoom());
+      this.view?.dispatch({ effects: this.theme.reconfigure(theme) });
     });
   }
 
   private create(host: HTMLElement): void {
-    this.view = new EditorView({
+    this.view = createJsonEditor({
       parent: host,
-      state: EditorState.create({
-        doc: this.edit.text() ?? "",
-        extensions: [
-          history(),
-          keymap.of([
-            {
-              key: "Mod-s",
-              preventDefault: true,
-              run: () => {
-                void this.edit.save();
-                return true;
-              },
-            },
-            ...defaultKeymap,
-            ...historyKeymap,
-          ]),
-          drawSelection(),
-          json,
-          syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
-          EditorView.lineWrapping,
-          EditorView.contentAttributes.of({ "aria-label": "JSON of .nixe/config.json" }),
-          EditorView.updateListener.of((update) => {
-            if (update.docChanged) this.edit.edit(update.state.doc.toString());
-          }),
-          autocompletion({ override: [completionSource] }),
-          linter((view) => this.lint(view), { delay: LINT_DELAY_MS }),
-          this.theme.of([editorTheme(this.settings.dark(), this.settings.zoom()), codeTheme]),
-        ],
-      }),
+      text: this.edit.text() ?? "",
+      ariaLabel: "JSON of .nixe/config.json",
+      theme: this.theme,
+      initialTheme: jsonTheme(this.settings.dark(), this.settings.zoom()),
+      changed: (text) => this.edit.edit(text),
+      save: () => this.save(),
+      diagnose: (text) => this.lint(text),
+      extensions: [autocompletion({ override: [completionSource] })],
     });
   }
 
@@ -157,19 +117,12 @@ export class ConfigEditorComponent implements OnDestroy {
     this.save();
   }
 
-  /** The syntax, the schema and the rules of the core, as marks in the text. */
-  private async lint(view: EditorView): Promise<Diagnostic[]> {
-    const text = view.state.doc.toString();
+  /** The syntax, the schema and the rules of the core. */
+  private async lint(text: string): Promise<ConfigDiagnostic[]> {
     const faults = await backend.validateVaultConfig(text).catch(() => []);
     const found = configDiagnostics(text, faults);
-    const first = firstFault(text, found);
-    this.problem.set(first);
-    return found.map((d) => ({
-      from: d.from,
-      to: Math.max(d.to, d.from),
-      severity: d.severity,
-      message: d.message,
-    }));
+    this.problem.set(firstFault(text, found));
+    return found;
   }
 
   protected save(): void {
@@ -191,9 +144,3 @@ function completionSource(context: CompletionContext): CompletionResult | null {
     validFor: /^[\w-]*$/,
   };
 }
-
-/** JSON is code: the monospace font of the app, and the full width of the tab. */
-const codeTheme = EditorView.theme({
-  "&.cm-editor .cm-scroller": { fontFamily: "var(--nixe-font-mono)" },
-  "&.cm-editor .cm-content": { maxWidth: "none", margin: "0", padding: "var(--h-space-3)" },
-});

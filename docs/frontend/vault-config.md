@@ -29,7 +29,7 @@ A CodeMirror 6 editor in JSON mode, the same set-up as the YAML of a base (`Base
 
 ## Save and conflicts
 
-`VaultConfigEditService` (`core/workspace/`) holds the draft, so switching the tab loses nothing; another vault drops it.
+`VaultConfigEditService` (`core/workspace/`) holds the draft, so switching the tab loses nothing; another vault drops it. Saving and conflicts are those of `json-file-draft.ts`, and the code editor is `features/config-editor/json-editor.ts`; the [manifest editor of a vault profile](vault-profiles.md#the-manifest-editor-1243) uses both.
 
 - **Save** checks the text like the marks do and refuses a file with faults (the message names the line of the first one). Then `write_vault_config` writes through the config writer of the core (`vault::config::write_text`): `schemaVersion` is set when missing, the order of the keys and the keys Nixe does not know (a newer Nixe wrote them) stay. The editor then shows the file as written, the folder roles and the settings page are read again; the other readers ask the core per call, so the new configuration applies without a restart.
 - **A moved role**: after a save that gives a role a folder that does not exist while the old one does, the app asks to rename the folder (`VaultOpsService.configSaved`, #1092).
