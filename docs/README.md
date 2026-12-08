@@ -67,6 +67,7 @@ links and Mermaid rendering all at once.
   - [frontend/i18n.md](frontend/i18n.md) — the language setting, the translation loaded at startup, extracting texts and the check of the German translation
   - [frontend/i18n-glossary.md](frontend/i18n-glossary.md) — the German words for the recurring terms
   - [frontend/terminal.md](frontend/terminal.md) — the terminal panel with xterm.js
+  - [frontend/graph.md](frontend/graph.md) — the Graph tab: the notes and links of the vault, drawn with three.js
   - [frontend/graph-layout.md](frontend/graph-layout.md) — the force layout of a graph and its web worker
   - [frontend/demo.md](frontend/demo.md) — the demo build, e2e tests and screenshots
 - [site.md](site.md) — the public site on GitHub Pages (`site/`): pages, screenshots, downloads, build and deployment

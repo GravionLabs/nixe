@@ -72,6 +72,19 @@ export const VIEWS: readonly NixeView[] = [
     needsVault: true,
   },
   {
+    id: "graph",
+    get label() {
+      return $localize`:@@shell.view.graph:Graph`;
+    },
+    icon: "graph",
+    placement: "tab",
+    position: "top",
+    kind: "view",
+    command: "show-graph",
+    needsVault: true,
+    desktopOnly: true,
+  },
+  {
     id: "bases",
     shortcutCommand: "show-bases",
     get label() {

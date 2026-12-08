@@ -1,5 +1,6 @@
 import { inject } from "@angular/core";
 import { PaletteService } from "./palette.service";
+import { scriptsSupported } from "../scripts/scripts-platform";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { DocumentService } from "../file/document.service";
 import { TabsService } from "../tabs/tabs.service";
@@ -25,6 +26,7 @@ export function noteCommands(): Command[] {
   const actions = inject(AppActionsService);
   const run = (action: () => Promise<unknown>) => actions.run(action);
   const showToast = (message: string) => actions.showToast(message);
+  const desktop = scriptsSupported();
   const inVault = () => workspace.vaultRoot() !== null;
   const noteOpen = () => doc.path() !== null;
   const pdfOpen = () => {
@@ -123,6 +125,13 @@ export function noteCommands(): Command[] {
       keys: ["Mod+Alt+L"],
       when: inVault,
       run: () => run(async () => void tabs.openView("links")),
+    },
+    {
+      id: "show-graph",
+      group: "Navigate",
+      title: $localize`:@@command.showGraph:Show graph`,
+      when: () => desktop && inVault(),
+      run: () => run(async () => void tabs.openView("graph")),
     },
     {
       id: "extract-selection",

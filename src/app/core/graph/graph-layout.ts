@@ -2,11 +2,12 @@ import {
   createLayoutHost,
   type GraphDimensions,
   type GraphEdge,
+  type GraphPlacement,
   type LayoutCommand,
   type LayoutMessage,
 } from "./graph-layout-core";
 
-export type { GraphDimensions, GraphEdge } from "./graph-layout-core";
+export type { GraphDimensions, GraphEdge, GraphPlacement } from "./graph-layout-core";
 
 /** `tick`: `positions` changed. `rest`: they stay as they are. */
 export type GraphLayoutEvent = "tick" | "rest";
@@ -51,11 +52,16 @@ export class GraphLayout {
   }
 
   /** Lays out a new graph; a running one is dropped. Edges name nodes by index. */
-  start(nodeCount: number, edges: readonly GraphEdge[], dimensions: GraphDimensions): void {
+  start(
+    nodeCount: number,
+    edges: readonly GraphEdge[],
+    dimensions: GraphDimensions,
+    placed?: GraphPlacement,
+  ): void {
     this.stop();
     this.current = new Float32Array(nodeCount * 3);
     this.port = this.open((message) => this.receive(message));
-    this.port.send({ type: "start", run: this.run, nodeCount, edges, dimensions });
+    this.port.send({ type: "start", run: this.run, nodeCount, edges, dimensions, placed });
   }
 
   /** Lays the started graph out again from where it is. Without effect after `stop`. */

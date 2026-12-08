@@ -19,6 +19,7 @@ describe("views registry", () => {
       "search",
       "bookmarks",
       "links",
+      "graph",
       "bases",
       "tasks",
       "git",
@@ -66,6 +67,16 @@ describe("views registry", () => {
     expect(
       availableViews({ vault: false, git: false, desktop: true }).map((v) => v.id),
     ).not.toContain("links");
+  });
+
+  it("opens the graph as a tab with its command, in a vault on the desktop only (#1227)", () => {
+    expect(findView("graph")).toMatchObject({ placement: "tab", command: "show-graph" });
+    expect(isSidebarView("graph")).toBe(false);
+    const ids = (vault: boolean, desktop: boolean) =>
+      availableViews({ vault, git: false, desktop }).map((v) => v.id);
+    expect(ids(true, true)).toContain("graph");
+    expect(ids(false, true)).not.toContain("graph");
+    expect(ids(true, false)).not.toContain("graph");
   });
 
   it("offers the tasks below the bases in a vault, on every platform", () => {

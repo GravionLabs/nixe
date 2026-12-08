@@ -175,6 +175,7 @@ describe("the commands of the app by topic", () => {
       "show-bases",
       "show-tasks",
       "show-links",
+      "show-graph",
       "extract-selection",
       "extract-heading",
       "merge-into",

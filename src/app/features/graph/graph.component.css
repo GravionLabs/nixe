@@ -1,0 +1,60 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  color: var(--h-text-color);
+  font-size: var(--h-font-size-sm);
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--nixe-graph-background);
+}
+
+canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+canvas:active {
+  cursor: grabbing;
+}
+
+.invisible {
+  visibility: hidden;
+}
+
+.fit {
+  position: absolute;
+  top: var(--h-space-3);
+  right: var(--h-space-3);
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--h-space-3);
+  padding: var(--h-space-3);
+  text-align: center;
+  color: var(--h-text-muted-color);
+}
+
+.message-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--h-space-2);
+}

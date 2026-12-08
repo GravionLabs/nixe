@@ -862,3 +862,11 @@ html .cm-editor.cm-focused {
 .hx-app-shell-resizer {
   --h-splitter-gutter-background: transparent;
 }
+
+// The colors of the Graph tab (docs/frontend/graph.md). WebGL paints them, so `graph-colors.ts` reads
+// the computed values. The roles follow the color scheme.
+:root {
+  --nixe-graph-background: var(--h-content-background);
+  --nixe-graph-node: var(--h-text-muted-color);
+  --nixe-graph-edge: color-mix(in srgb, var(--h-text-muted-color) 40%, var(--h-content-background));
+}

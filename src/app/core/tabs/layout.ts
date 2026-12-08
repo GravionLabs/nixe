@@ -4,7 +4,7 @@ import type { HistoryEntry } from "../file/document.service";
 export const TAB_VIEWS = ["settings", "health", "links"] as const;
 export type StoredView = (typeof TAB_VIEWS)[number];
 /**
- * The compare, review, log, epub, pdf, base, config and skill views are not stored: their content lives in memory
+ * The compare, review, log, epub, pdf, base, config, skill and graph views are not stored: their content lives in memory
  * only.
  */
 export type TabView =
@@ -17,7 +17,8 @@ export type TabView =
   | "base"
   | "config"
   | "profile"
-  | "skill";
+  | "skill"
+  | "graph";
 
 /** What a vault restores of its tabs: the panes, their tabs and the divider. */
 export interface TabState {
