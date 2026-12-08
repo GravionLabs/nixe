@@ -14,7 +14,7 @@ in whichever pane it is. The tab is not restored after a restart.
 - A click on a node opens its note in a new tab; the Graph tab stays. A pointer that moved more than
   4 px is a drag (or an orbit) and opens nothing. In 3D, of the nodes under the pointer the one
   nearest to the camera opens.
-- Pan, orbit, zoom and opening a node need a pointer; from the keyboard a note opens with the *Quick switcher*
+- Pan, orbit, zoom, hovering, the menu and opening a node need a pointer; from the keyboard a note opens with the *Quick switcher*
   ([deviation](../STYLEGUIDE.md#deviations)).
 - Instead of the graph: a placeholder while the index is built, a message for a vault without notes,
   *Retry* after a failed read and a message in a WebView without WebGL 2.
@@ -22,6 +22,20 @@ in whichever pane it is. The tab is not restored after a restart.
 The graph is read again when the index changed. The layout only starts again when notes or links
 changed; notes that were there keep their place. Positions and the camera are kept in memory while the
 vault is open, so they survive a switch to another tab; nothing is saved.
+
+## Pointer on a node
+
+- The node, its neighbors in both directions and the links between it and them stand out; all other
+  nodes and edges fade. Leaving the node, a drag and the wheel in 3D end it.
+- The [link preview](markdown-pipeline.md#link-preview-on-hover) of the note opens beside the node and follows its setting
+  *Link preview* (always, or only with ⌘/Ctrl held). It works for the notes of every folder of a
+  workspace; links and embeds inside it resolve in the first folder. Leaving the node and closing the
+  tab close it. Attachments and unresolved links have no node.
+- Names (plain text, in full on one line below the node) show at the hovered node and its neighbors, at most 30, the best
+  linked first. Without a hovered node, from 1.5 pixels per layout unit on (in 3D: at the point the
+  camera looks at) the best linked notes in view are named, at most 40.
+- A click with the right button on a node opens a menu: *Open* (like a click on a note in the file
+  tree, so in the preview tab) and *Open in new tab*. A drag with that button opens none.
 
 ## 2D and 3D
 
@@ -43,7 +57,8 @@ shows its first positions, so there is something to see, and then those at rest.
 |---|---|
 | `graph.service.ts` | reads `vault_graph`; the newest request wins |
 | `graph-model.ts` | the notes and links of the answer, node sizes |
-| `graph-camera.ts` | fit, pan, zoom and the node under the pointer in 2D |
+| `graph-core.ts` | the neighbors of a node, nodes ordered by their links |
+| `graph-camera.ts` | fit, pan, zoom, the pixel of a node and the node under the pointer in 2D |
 | `graph-renderer.ts` | the `GraphRenderer` interface and its injection token `GRAPH_RENDERER` |
 | `graph-scene.ts` | the three.js renderer: an orthographic camera in 2D; in 3D a perspective camera with `OrbitControls`, its fit and picking |
 | `graph-colors.ts` | the computed values of the `--nixe-graph-*` variables |

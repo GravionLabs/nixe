@@ -38,6 +38,23 @@ canvas:active {
   cursor: grabbing;
 }
 
+.names {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.name {
+  position: absolute;
+  transform: translateX(-50%);
+  /* In full on one line: the layer takes no pointer, so a cut name could get no tooltip. */
+  white-space: nowrap;
+  font-size: var(--h-font-size-xs);
+  /* Readable over edges. */
+  text-shadow: 0 0 var(--h-space-1) var(--nixe-graph-background);
+}
+
 .invisible {
   visibility: hidden;
 }

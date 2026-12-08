@@ -1,6 +1,7 @@
 import { InjectionToken } from "@angular/core";
 
 import type { GraphCamera, Size } from "./graph-camera";
+import type { Emphasis } from "./graph-core";
 import type { GraphDimensions, GraphEdge } from "./graph-layout-core";
 
 /** CSS colors as the browser computed them. */
@@ -14,6 +15,13 @@ export interface GraphColors {
 export interface GraphView {
   readonly position: readonly [number, number, number];
   readonly target: readonly [number, number, number];
+}
+
+/** Where a node is drawn: pixels from the top left of the canvas. */
+export interface ScreenNode {
+  readonly x: number;
+  readonly y: number;
+  readonly radius: number;
 }
 
 /** Draws one graph into a canvas. Nothing shows before `resize`. */
@@ -37,6 +45,14 @@ export interface GraphRenderer {
   setView(view: GraphView): void;
   /** 3D: the node under the pixel `x`, `y` that is nearest to the camera, or null. */
   pick(x: number, y: number): number | null;
+  /** 3D: where `node` is drawn; null behind the camera. */
+  project(node: number): ScreenNode | null;
+  /** 3D: the pixels per layout unit at the point the camera looks at. */
+  scale(): number;
+  /** Calls `listener` whenever the pointer moved the 3D camera. */
+  onViewChange(listener: () => void): void;
+  /** Fades every node and edge that is not in `emphasis`; null shows all alike. */
+  setEmphasis(emphasis: Emphasis | null): void;
   setColors(colors: GraphColors): void;
   resize(size: Size, pixelRatio: number): void;
   /** Frees the WebGL context; the renderer and its canvas are not used again. */
