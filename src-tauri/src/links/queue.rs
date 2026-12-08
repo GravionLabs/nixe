@@ -1039,6 +1039,33 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_snapshot_is_unavailable_with_its_reason_and_the_note_stays() {
+        struct NoSnapshot;
+        impl Renderer for NoSnapshot {
+            fn render(&self, _: &str, formats: &[Format], _: bool) -> Rendered {
+                let failed = || Err(RenderError::Failed("the snapshot is empty".into()));
+                Rendered {
+                    files: formats.iter().map(|f| (*f, failed())).collect(),
+                    dom: None,
+                }
+            }
+        }
+        let f = fixture(r#"["screenshot"]"#);
+        let note = f.save("https://example.com/a");
+        let before = std::fs::read_to_string(&note).unwrap();
+        f.queue.run_until_idle(&Worker {
+            fetcher: &down,
+            renderer: Some(&NoSnapshot),
+        });
+        assert_eq!(
+            f.state("Links/Page title.md")["screenshot"],
+            unavailable("the snapshot is empty")
+        );
+        assert_eq!(std::fs::read_to_string(&note).unwrap(), before);
+        assert!(!f.root.join("Links/.archive/Page title.png").exists());
+    }
+
+    #[test]
     fn a_note_renamed_while_queued_gets_no_copy_under_the_old_name() {
         let f = fixture(r#"["html","screenshot"]"#);
         let note = f.save("https://example.com/a");

@@ -180,7 +180,7 @@ that does not load within 30 s or a file that cannot be written is logged and be
 | Platform | Engine | Screenshot | PDF |
 |---|---|---|---|
 | Linux | WebKitGTK | `webkit_web_view_get_snapshot`, full document | GTK print operation to a file |
-| macOS | WKWebView | not wired yet (`takeSnapshot`) | the silent print of the [PDF export](export.md) into a temporary file: A4, 18 mm margins, no dialog |
+| macOS | WKWebView | `takeSnapshot` of the web view at the height of the page, in a window shown outside the screen without focus (a hidden one is drawn only one viewport high); a page higher than 16384 CSS pixels is cut there | the silent print of the [PDF export](export.md) into a temporary file: A4, 18 mm margins, no dialog |
 | Windows | WebView2 | not wired yet (`CapturePreview`) | not wired yet (`PrintToPdf`) |
 
 ### Archive queue (app)

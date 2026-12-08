@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// End-to-end check of the PDF of a saved link (#1238) with a debug build of the app: a local page
-// longer than one screen, rendered by `AppRenderer` in the real web view. Run by
+// End-to-end check of the screenshot and the PDF of a saved link (#1238, #1239) with a debug build
+// of the app (the screenshot on macOS only): a local page 3000 CSS pixels high, rendered by `AppRenderer` in the real web view. Run by
 // pdf-export-e2e.mjs, or alone:
 //
 //   pnpm tauri build --debug --no-bundle
-//   node scripts/link-archive-e2e.mjs src-tauri/target/debug/nixe [directory for the PDFs]
+//   node scripts/link-archive-e2e.mjs src-tauri/target/debug/nixe [directory for the files]
 //
-// On Linux it needs a display (`xvfb-run -a node ...`). Windows has no PDF of a link yet.
+// On Linux it needs a display (`xvfb-run -a node ...`). Windows has neither copy of a link yet.
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
@@ -14,23 +14,83 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { argv, env, exit, platform } from "node:process";
 import { pathToFileURL } from "node:url";
+import { inflateSync } from "node:zlib";
 
 import { pageCount } from "./pdf-info.mjs";
 
 const TIMEOUT_MS = 180_000;
 const PARAGRAPHS = Array.from(
-  { length: 120 },
+  { length: 60 },
   (_, i) => `<p>Paragraph ${i + 1} of a page that is much longer than one screen.</p>`,
 ).join("\n");
 const PAGE = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Long page</title></head>
-<body><h1>Long page</h1>
+<body style="margin:0;background:#fff">
+<div style="height:2800px;overflow:hidden"><h1 style="margin:0">Long page</h1>
 ${PARAGRAPHS}
+</div>
+<div style="height:200px;background:#f0f"></div>
 </body></html>
 `;
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
+}
+
+/** The Paeth predictor of the PNG filter 4. */
+function paeth(left, up, corner) {
+  const base = left + up - corner;
+  const [a, b, c] = [left, up, corner].map((value) => Math.abs(base - value));
+  if (a <= b && a <= c) return left;
+  return b <= c ? up : corner;
+}
+
+/** Size and pixels of a PNG as the web views write it: RGB or RGBA, 8 or 16 bit, not interlaced. */
+export function readPng(png) {
+  check(png.subarray(0, 8).toString("latin1") === "\x89PNG\r\n\x1a\n", "not a PNG");
+  const data = [];
+  let header;
+  for (let at = 8; at < png.length; at += png.readUInt32BE(at) + 12) {
+    const type = png.toString("latin1", at + 4, at + 8);
+    const body = png.subarray(at + 8, at + 8 + png.readUInt32BE(at));
+    if (type === "IHDR") header = body;
+    if (type === "IDAT") data.push(body);
+  }
+  const width = header.readUInt32BE(0);
+  const height = header.readUInt32BE(4);
+  const [depth, color, , , interlace] = header.subarray(8);
+  check(
+    (depth === 8 || depth === 16) && (color === 2 || color === 6) && interlace === 0,
+    `PNG of depth ${depth}, color type ${color}, interlace ${interlace}: not read`,
+  );
+  const step = ((color === 6 ? 4 : 3) * depth) / 8;
+  const line = width * step;
+  const raw = inflateSync(Buffer.concat(data));
+  const pixels = Buffer.alloc(line * height);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (line + 1)];
+    for (let x = 0; x < line; x++) {
+      const at = y * line + x;
+      const left = x >= step ? pixels[at - step] : 0;
+      const up = y > 0 ? pixels[at - line] : 0;
+      const corner = x >= step && y > 0 ? pixels[at - line - step] : 0;
+      const predicted = [0, left, up, (left + up) >> 1, paeth(left, up, corner)][filter];
+      pixels[at] = (raw[y * (line + 1) + 1 + x] + predicted) & 0xff;
+    }
+  }
+  /** Red, green and blue of a pixel, 0 to 255. */
+  const rgb = (x, y) =>
+    [0, 1, 2].map((channel) => pixels[y * line + x * step + (channel * depth) / 8]);
+  return { width, height, rgb };
+}
+
+/** True when the bottom tenth holds the magenta block; a color profile may shift it a little. */
+function hasBottomBlock({ width, height, rgb }) {
+  for (let y = Math.floor(height * 0.9); y < height; y++) {
+    const [red, green, blue] = rgb(width >> 1, y);
+    if (red > 180 && green < 100 && blue > 180) return true;
+  }
+  return false;
 }
 
 /** Runs the app without blocking this process, which serves the page. */
@@ -48,7 +108,7 @@ function render(binary, extra) {
 
 export async function main(binary, keep) {
   if (platform === "win32") {
-    console.log("link archive: skipped, no PDF of a link on Windows yet");
+    console.log("link archive: skipped, no copy of a link on Windows yet");
     return;
   }
   const work = mkdtempSync(join(tmpdir(), "nixe-link-e2e-"));
@@ -69,6 +129,14 @@ export async function main(binary, keep) {
       CUPS_SERVER: "127.0.0.1:1",
     });
     check(status === 0, `link archive: the render ended with ${status}`);
+    // WebKitGTK makes no snapshot of the hidden window under Xvfb: no screenshot on Linux.
+    for (const name of platform === "darwin" ? ["page.png", "page-2.png"] : []) {
+      const image = readPng(readFileSync(join(out, name)));
+      const size = `${image.width} x ${image.height}`;
+      console.log(`  link archive ${name}: ${size}`);
+      check(image.height >= 2 * image.width, `link archive ${name}: ${size}, not the full page`);
+      check(hasBottomBlock(image), `link archive ${name}: the block at the bottom is missing`);
+    }
     for (const name of ["page.pdf", "page-2.pdf"]) {
       const pdf = readFileSync(join(out, name));
       check(pdf.subarray(0, 5).toString() === "%PDF-", `link archive ${name}: not a PDF`);
@@ -87,7 +155,7 @@ if (import.meta.url === pathToFileURL(argv[1] ?? "").href) {
   const [binary, keep] = argv.slice(2);
   if (!binary) {
     console.error(
-      "usage: node scripts/link-archive-e2e.mjs <nixe binary> [directory for the PDFs]",
+      "usage: node scripts/link-archive-e2e.mjs <nixe binary> [directory for the files]",
     );
     exit(2);
   }
