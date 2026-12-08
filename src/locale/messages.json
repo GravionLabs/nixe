@@ -263,6 +263,7 @@
     "replace.confirm": "Replace {$replacements} in {$notes}?\n\nThe notes are rewritten; with Git, the open changes are committed first, so the replacement can be undone as a whole. Nothing in .obsidian/, .git/ or .trash/ is touched.",
     "replace.dialog.title": "Replace in the vault",
     "replace.dialog.ok": "Replace",
+    "command.savedSearch": "Search: {$name}",
     "searches.invalid.conflict": "the file has Git conflict markers",
     "searches.invalid.json": "the file is not valid JSON",
     "searches.invalid.shape": "the file is not a list of names and queries",
