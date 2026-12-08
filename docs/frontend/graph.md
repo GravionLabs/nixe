@@ -1,13 +1,14 @@
 # Graph tab (`features/graph/`)
 
-All notes of the vault and the links between them in 2D (#1227) or 3D (#1228). Desktop only. The command *Show graph*
+The notes of the vault and the links between them in 2D (#1227) or 3D (#1228). Desktop only. The command *Show graph*
 and the entry *Graph* of the activity bar open it; there is one Graph tab, and a second call focuses it
 in whichever pane it is. The tab is not restored after a restart.
 
 ## What it shows
 
 - One circle per note and one line per link between two notes, over all folders of a workspace.
-  Attachments and unresolved links are left out. A circle grows with its number of links.
+  Attachments and unresolved links show when the [filter panel](#filter-panel) says so. A circle grows
+  with its number of shown links.
 - In 2D a drag pans and the wheel zooms around the pointer; in 3D a drag orbits, the right button pans
   and the wheel zooms. *Fit* shows everything (in 3D from the direction the camera looks). Until the
   first drag or wheel turn the picture follows the layout.
@@ -20,8 +21,40 @@ in whichever pane it is. The tab is not restored after a restart.
   *Retry* after a failed read and a message in a WebView without WebGL 2.
 
 The graph is read again when the index changed. The layout only starts again when notes or links
-changed; notes that were there keep their place. Positions and the camera are kept in memory while the
+changed; notes that were at rest keep their place. Positions and the camera are kept in memory while the
 vault is open, so they survive a switch to another tab; nothing is saved.
+
+## Filter panel
+
+*Filters* in the header shows and hides it. Its choices live as long as the tab: they survive a switch to
+another tab, closing the Graph tab forgets them, and nothing is saved. *Reset* returns to the defaults.
+
+| Control | Shows | Default |
+|---|---|---|
+| *Search* | the notes that match, in the syntax of the Search view (`graph_matches`), asked 200 ms after the last key; the newest answer wins, and it is asked again when the index changed | empty |
+| *Folder* | what is in the folder or its sub folders; the path is relative to its folder of the workspace | all |
+| *Tag* | the notes with the tag or a nested one, in any spelling of case | all |
+| *Orphans* | off removes every node without a link to a shown node | on |
+| *Attachments* | the files notes link to or embed | off |
+| *Unresolved links* | the targets that name no file | off |
+
+Search, folder and tag combine with AND. They apply to every node: a search finds notes only and only
+notes have tags, so with one of those two no attachment and no unresolved link shows; a folder keeps
+its attachments. A line shows when both its ends do. When nothing is left, a message with *Reset*
+stands in place of the graph; when the search fails, a message with *Retry*.
+
+Nodes that stay keep their place, and a node that returns goes back to where it was. This is decided per
+node: it is held when the layout once stood still with it there. A node that was still moving only starts
+at its last place. A switch between 2D and 3D lays out anew, so no earlier place is held, also not that
+of a hidden node.
+
+*Color by* is *None*, *Folder* (the top-level folder), *Tag* (the first tag of the note that is among
+the eight with the most notes) or *Root* (the folder of the workspace). The default is *Root* with
+several folders, else *None*. At most eight groups have a color of their own
+(`--nixe-graph-group-1` to `-8`, [theming.md](../theming.md)): roots in their order, folders and tags
+by their number of notes in the whole vault, so a filter changes no color. All other nodes have the
+node color. The legend at the lower left names the shown groups and, as *Other*, the shared color with
+the number of shown groups that got none of their own.
 
 ## Pointer on a node
 
@@ -30,7 +63,9 @@ vault is open, so they survive a switch to another tab; nothing is saved.
 - The [link preview](markdown-pipeline.md#link-preview-on-hover) of the note opens beside the node and follows its setting
   *Link preview* (always, or only with ⌘/Ctrl held). It works for the notes of every folder of a
   workspace; links and embeds inside it resolve in the first folder. Leaving the node and closing the
-  tab close it. Attachments and unresolved links have no node.
+  tab close it. Attachments and unresolved links have no preview.
+- A click on an attachment opens it as the file tree does; an unresolved link opens nothing and has no
+  menu.
 - Names (plain text, in full on one line below the node) show at the hovered node and its neighbors, at most 30, the best
   linked first. Without a hovered node, from 1.5 pixels per layout unit on (in 3D: at the point the
   camera looks at) the best linked notes in view are named, at most 40.
@@ -56,8 +91,8 @@ shows its first positions, so there is something to see, and then those at rest.
 | File (`core/graph/`) | Role |
 |---|---|
 | `graph.service.ts` | reads `vault_graph`; the newest request wins |
-| `graph-model.ts` | the notes and links of the answer, node sizes |
-| `graph-core.ts` | the neighbors of a node, nodes ordered by their links |
+| `graph-model.ts` | the nodes and links of the answer, node sizes |
+| `graph-core.ts` | filtering, color groups, the neighbors of a node, nodes ordered by their links |
 | `graph-camera.ts` | fit, pan, zoom, the pixel of a node and the node under the pointer in 2D |
 | `graph-renderer.ts` | the `GraphRenderer` interface and its injection token `GRAPH_RENDERER` |
 | `graph-scene.ts` | the three.js renderer: an orthographic camera in 2D; in 3D a perspective camera with `OrbitControls`, its fit and picking |

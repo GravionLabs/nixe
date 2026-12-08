@@ -9,6 +9,8 @@ export interface GraphColors {
   readonly background: string;
   readonly node: string;
   readonly edge: string;
+  /** The colors of the groups, in their order. */
+  readonly groups: readonly string[];
 }
 
 /** Where the 3D camera is and what it looks at, in layout units. */
@@ -54,6 +56,11 @@ export interface GraphRenderer {
   /** Fades every node and edge that is not in `emphasis`; null shows all alike. */
   setEmphasis(emphasis: Emphasis | null): void;
   setColors(colors: GraphColors): void;
+  /**
+   * Per node the index of its color in `GraphColors.groups`, or -1 for the node color. `setGraph`
+   * gives every node the node color again.
+   */
+  setGroups(groups: readonly number[]): void;
   resize(size: Size, pixelRatio: number): void;
   /** Frees the WebGL context; the renderer and its canvas are not used again. */
   dispose(): void;

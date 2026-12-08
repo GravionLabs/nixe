@@ -1,46 +1,59 @@
-import type { RootArg, VaultGraph } from "../file/backend";
+import type { GraphNode, RootArg, VaultGraph } from "../file/backend";
 import type { GraphEdge } from "./graph-layout-core";
 
+/** A node of the graph: a note, an attachment or the target of an unresolved link. */
 export interface NoteNode {
   /** Unique over all roots and stable between two reads. */
   readonly key: string;
-  /** The folder of the note. */
+  /** The folder of the node. */
   readonly root: string;
-  /** Relative to `root`. */
-  readonly path: string;
+  /** Relative to `root`; null for an unresolved link, which has no file. */
+  readonly path: string | null;
   readonly title: string;
-  /** Number of links from and to the note. */
+  readonly kind: GraphNode["kind"];
+  readonly tags: readonly string[];
+  /** Number of links from and to the node. */
   readonly links: number;
 }
 
-/** What the Graph tab shows: the notes and the links between them. */
+/** Nodes and the links between them. */
 export interface NoteGraph {
+  /** The folders of the vault or workspace, in their order. */
+  readonly roots: readonly RootArg[];
   readonly nodes: readonly NoteNode[];
   readonly edges: readonly GraphEdge[];
 }
 
-/** Leaves out attachments, unresolved targets and the links to them. */
-export function noteGraph(graph: VaultGraph, roots: readonly RootArg[] = graph.roots): NoteGraph {
-  const kept = new Map<number, number>();
-  const notes = graph.nodes.flatMap((node, i) => {
-    if (node.kind !== "note" || node.path === null) return [];
-    kept.set(i, kept.size);
-    const root = roots[node.root]?.path ?? "";
-    return [{ key: `${root}\n${node.path}`, root, path: node.path, title: node.title }];
-  });
-  const links = Array.from({ length: notes.length }, () => 0);
-  const edges = graph.edges.flatMap(([from, to]) => {
-    const source = kept.get(from);
-    const target = kept.get(to);
-    if (source === undefined || target === undefined) return [];
-    links[source]!++;
-    links[target]!++;
-    return [{ source, target }];
-  });
-  return { nodes: notes.map((note, i) => ({ ...note, links: links[i]! })), edges };
+/** The key of a file below `root`; a path never starts with a line break. */
+export function nodeKey(root: string, path: string): string {
+  return `${root}\n${path}`;
 }
 
-/** True when both have the same notes in the same order with the same links. */
+/** `nodes` with the number of `edges` at each of them. */
+export function withLinks(
+  nodes: readonly Omit<NoteNode, "links">[],
+  edges: readonly GraphEdge[],
+): NoteNode[] {
+  const links = Array.from({ length: nodes.length }, () => 0);
+  for (const { source, target } of edges) {
+    links[source]!++;
+    links[target]!++;
+  }
+  return nodes.map((node, i) => ({ ...node, links: links[i]! }));
+}
+
+/** Everything the backend found; `filterGraph` decides what shows. */
+export function noteGraph(graph: VaultGraph): NoteGraph {
+  const nodes = graph.nodes.map(({ root: at, path, title, kind, tags }) => {
+    const root = graph.roots[at]?.path ?? "";
+    const key = path === null ? nodeKey(root, `\n${title}`) : nodeKey(root, path);
+    return { key, root, path, title, kind, tags };
+  });
+  const edges = graph.edges.map(([source, target]) => ({ source, target }));
+  return { roots: graph.roots, nodes: withLinks(nodes, edges), edges };
+}
+
+/** True when both have the same nodes in the same order with the same links. */
 export function sameShape(a: NoteGraph, b: NoteGraph): boolean {
   return (
     a.nodes.length === b.nodes.length &&

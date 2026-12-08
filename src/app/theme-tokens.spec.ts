@@ -187,3 +187,21 @@ describe("focus and motion rules", () => {
     ).not.toMatch(/gold|#[0-9a-f]{6}/i);
   });
 });
+
+describe("graph group colors", () => {
+  const stylesheet = readFileSync(resolve(root, "src/styles.scss"), "utf8");
+  const doc = readFileSync(resolve(root, "docs/theming.md"), "utf8");
+
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])(
+    "group %i has a light and a dark color and is documented",
+    (n) => {
+      const name = `--nixe-graph-group-${n}`;
+      const values = [
+        ...stylesheet.matchAll(new RegExp(`${name}: var\\((--h-[a-z]+-\\d+)\\);`, "g")),
+      ];
+      expect(values).toHaveLength(2);
+      expect(values[0]![1]).not.toBe(values[1]![1]);
+      expect(doc).toContain(`\`${name}\``);
+    },
+  );
+});

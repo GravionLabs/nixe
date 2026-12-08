@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import { byLinks, neighborsOf } from "./graph-core";
+import type { GraphNode } from "../file/backend";
+import {
+  DEFAULT_FILTER,
+  byLinks,
+  colorGroups,
+  filterGraph,
+  foldersOf,
+  neighborsOf,
+  tagsOf,
+  type GraphFilter,
+} from "./graph-core";
+import { nodeKey, noteGraph } from "./graph-model";
 
 const edge = (source: number, target: number) => ({ source, target });
 
@@ -22,5 +33,181 @@ describe("byLinks", () => {
   it("puts the best linked node first", () => {
     expect(byLinks(nodes)).toEqual([1, 3, 0, 2]);
     expect(byLinks(nodes, [2, 3])).toEqual([3, 2]);
+  });
+});
+
+const node = (path: string | null, tags: string[] = [], root = 0): GraphNode => ({
+  root,
+  path,
+  title: path ?? "missing",
+  kind: path === null ? "unresolved" : path.endsWith(".md") ? "note" : "attachment",
+  tags,
+});
+const roots = [
+  { path: "/v", name: "Vault" },
+  { path: "/w", name: "Wiki" },
+];
+
+describe("filterGraph", () => {
+  const graph = noteGraph({
+    roots,
+    nodes: [
+      node("work/a.md", ["Project/x"]), // 0
+      node("work/sub/b.md", ["project"]), // 1
+      node("workshop/c.md", ["projects"]), // 2
+      node("d.md"), // 3: no links
+      node("work/pic.png"), // 4
+      node(null), // 5
+    ],
+    edges: [
+      [0, 1],
+      [1, 2],
+      [0, 4],
+      [0, 5],
+      [2, 4],
+    ],
+  });
+  const filtered = (change: Partial<GraphFilter>, matches: string[] | null = null) => {
+    const result = filterGraph(
+      graph,
+      { ...DEFAULT_FILTER, ...change },
+      matches && new Set(matches.map((path) => nodeKey("/v", path))),
+    );
+    return {
+      nodes: result.nodes.map((n) => n.title),
+      edges: result.edges.map((e) => [
+        result.nodes[e.source]!.title,
+        result.nodes[e.target]!.title,
+      ]),
+    };
+  };
+  const [a, b, c, d] = ["work/a.md", "work/sub/b.md", "workshop/c.md", "d.md"];
+  const ab = [a, b];
+  const bc = [b, c];
+
+  it("shows the notes and their links by default", () => {
+    expect(filtered({})).toEqual({ nodes: [a, b, c, d], edges: [ab, bc] });
+  });
+
+  it("keeps a folder with its sub folders", () => {
+    expect(filtered({ folder: "work" })).toEqual({ nodes: [a, b], edges: [ab] });
+  });
+
+  it("keeps a tag with its nested tags, in any case", () => {
+    expect(filtered({ tag: "project" })).toEqual({ nodes: [a, b], edges: [ab] });
+  });
+
+  it("keeps the notes of the query", () => {
+    expect(filtered({}, [b!, c!, d!])).toEqual({ nodes: [b, c, d], edges: [bc] });
+  });
+
+  it("combines folder, tag and query with AND", () => {
+    expect(filtered({ folder: "work", tag: "project" }, [b!, c!])).toEqual({
+      nodes: [b],
+      edges: [],
+    });
+  });
+
+  it("removes a node without an edge to a shown node when orphans are off", () => {
+    expect(filtered({ orphans: false })).toEqual({ nodes: [a, b, c], edges: [ab, bc] });
+    // b has links, but none to a shown node.
+    expect(filtered({ orphans: false }, [b!, d!])).toEqual({ nodes: [], edges: [] });
+  });
+
+  it("adds attachments with their links", () => {
+    expect(filtered({ attachments: true })).toEqual({
+      nodes: [a, b, c, d, "work/pic.png"],
+      edges: [ab, bc, [a, "work/pic.png"], [c, "work/pic.png"]],
+    });
+  });
+
+  it("adds unresolved links", () => {
+    expect(filtered({ unresolved: true })).toEqual({
+      nodes: [a, b, c, d, "missing"],
+      edges: [ab, bc, [a, "missing"]],
+    });
+  });
+
+  it("counts the links of the shown nodes", () => {
+    const result = filterGraph(graph, { ...DEFAULT_FILTER, folder: "work" });
+    expect(result.nodes.map((n) => n.links)).toEqual([1, 1]);
+  });
+
+  it("lists folders and tags with their parents", () => {
+    expect(foldersOf(graph)).toEqual(["work", "work/sub", "workshop"]);
+    expect(tagsOf(graph)).toEqual(["Project", "Project/x", "projects"]);
+  });
+});
+
+describe("colorGroups", () => {
+  const vault = (nodes: GraphNode[]) => noteGraph({ roots, nodes, edges: [] });
+
+  it("colors nothing by none", () => {
+    const graph = vault([node("a/x.md"), node("y.md")]);
+    expect(colorGroups(graph, graph, "none")).toEqual({
+      groups: [-1, -1],
+      legend: [],
+      shared: false,
+      more: 0,
+    });
+  });
+
+  it("colors by root in the order of the roots, with their names", () => {
+    const graph = vault([node("x.md", [], 1), node("y.md"), node("z.md", [], 1)]);
+    expect(colorGroups(graph, graph, "root")).toEqual({
+      groups: [1, 0, 1],
+      legend: [
+        { color: 0, name: "Vault" },
+        { color: 1, name: "Wiki" },
+      ],
+      shared: false,
+      more: 0,
+    });
+  });
+
+  it("colors by top-level folder, the largest first; a note without folder is shared", () => {
+    const graph = vault([node("b/x.md"), node("a/y.md"), node("a/deep/z.md"), node("top.md")]);
+    expect(colorGroups(graph, graph, "folder")).toMatchObject({
+      groups: [1, 0, 0, -1],
+      legend: [
+        { color: 0, name: "a" },
+        { color: 1, name: "b" },
+      ],
+      shared: true,
+      more: 0,
+    });
+  });
+
+  it("gives the ninth group the shared color and counts it", () => {
+    const graph = vault(Array.from({ length: 9 }, (_, i) => node(`f${i}/n.md`)));
+    const result = colorGroups(graph, graph, "folder");
+    expect(result.groups).toEqual([0, 1, 2, 3, 4, 5, 6, 7, -1]);
+    expect(result.legend).toHaveLength(8);
+    expect(result).toMatchObject({ shared: true, more: 1 });
+  });
+
+  it("takes the first tag of a note that is among the most used", () => {
+    // t0 to t7 are on two notes each, `rare` on one.
+    const common = Array.from({ length: 8 }, (_, i) => node(`${i}.md`, [`t${i}`]));
+    const graph = vault([
+      ...common,
+      ...common.map((n, i) => ({ ...n, path: `again${i}.md` })),
+      node("mixed.md", ["rare", "t3", "t1"]),
+      node("only.md", ["lonely"]),
+    ]);
+    const result = colorGroups(graph, graph, "tag");
+    // t1 and t3 are on one note more, so they have the first two colors.
+    expect(result.groups.slice(-2)).toEqual([1, -1]);
+    expect(result.legend[1]).toEqual({ color: 1, name: "#t3" });
+    expect(result).toMatchObject({ shared: true, more: 1 });
+  });
+
+  it("keeps the colors of the whole graph when only a part shows", () => {
+    const graph = vault([node("a/x.md"), node("a/y.md"), node("b/z.md")]);
+    const shown = filterGraph(graph, { ...DEFAULT_FILTER, folder: "b" });
+    expect(colorGroups(graph, shown, "folder")).toMatchObject({
+      groups: [1],
+      legend: [{ color: 1, name: "b" }],
+    });
   });
 });

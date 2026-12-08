@@ -9,12 +9,74 @@
 }
 
 .head {
-  display: flex;
   flex-shrink: 0;
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.filters,
+.group {
+  display: flex;
+  flex-direction: column;
+}
+
+.group {
+  gap: var(--h-space-4);
+}
+
+.filters {
+  flex-shrink: 0;
+  gap: var(--h-space-6);
+  width: 14rem;
+  overflow-y: auto;
+  padding: var(--h-space-3);
+  border-right: 1px solid var(--h-content-border-color);
+}
+
+/* The column would squeeze the groups in a low window instead of scrolling. */
+.filters > * {
+  flex-shrink: 0;
+}
+
+.choice {
+  display: flex;
   align-items: center;
-  justify-content: flex-end;
-  padding: var(--h-space-1) var(--h-space-3);
-  border-bottom: 1px solid var(--h-content-border-color);
+  gap: var(--h-space-2);
+  padding: var(--h-space-1) 0;
+}
+
+.legend {
+  position: absolute;
+  bottom: var(--h-space-3);
+  left: var(--h-space-3);
+  max-width: 50%;
+  max-height: 50%;
+  overflow-y: auto;
+  margin: 0;
+  padding: var(--h-space-2);
+  list-style: none;
+  border: 1px solid var(--h-content-border-color);
+  background: var(--nixe-graph-background);
+  font-size: var(--h-font-size-xs);
+  overflow-wrap: anywhere;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--h-space-2);
+}
+
+.swatch {
+  flex-shrink: 0;
+  width: var(--h-space-2);
+  height: var(--h-space-2);
+  border-radius: var(--h-border-radius-sm);
+  background: var(--nixe-graph-node);
 }
 
 .stage {

@@ -12,7 +12,7 @@ The force layout of nodes and edges in 2 or 3 dimensions (#1226), computed by
 
 ## Use
 
-- `start(nodeCount, edges, dimensions)` lays out a new graph. Edges name their nodes by index; self-links and indexes out of range are ignored. An optional placement (x, y, z per node, `NaN` for none) says where nodes start; with `fixed` they stay there.
+- `start(nodeCount, edges, dimensions)` lays out a new graph. Edges name their nodes by index; self-links and indexes out of range are ignored. An optional placement (x, y, z per node, `NaN` for none) says where nodes start; a node whose entry of `fixed` is true stays there.
 - `positions` is a `Float32Array` with x, y, z per node (z is 0 in 2D), all 0 until the first batch.
 - `subscribe(listener)` reports `tick` after each batch of 5 ticks and `rest` once the layout stands still. It returns the function that removes the listener.
 - `setDimensions` lays out again from the current positions. `stop` ends the computation and the events.

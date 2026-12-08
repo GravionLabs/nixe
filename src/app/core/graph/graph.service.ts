@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from "@angular/core";
+import { Injectable, computed, inject, signal, type WritableSignal } from "@angular/core";
 
 import type { RootArg } from "../file/backend";
 import { backend } from "../file/backend";
@@ -6,6 +6,8 @@ import { IndexService } from "../index/index.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
 import type { GraphCamera } from "./graph-camera";
+import { DEFAULT_FILTER, type ColorBy, type GraphFilter } from "./graph-core";
+import type { GraphDimensions } from "./graph-layout";
 import { noteGraph, type NoteGraph } from "./graph-model";
 import type { GraphView } from "./graph-renderer";
 
@@ -13,13 +15,26 @@ import type { GraphView } from "./graph-renderer";
 export interface GraphPlaces {
   /** x, y and z of each note, by its key. */
   readonly positions: ReadonlyMap<string, readonly [number, number, number]>;
-  /** True when the layout stood still, so the notes can stay exactly there. */
-  readonly settled: boolean;
+  /** The keys of the notes whose place stood still, so they can stay exactly there. */
+  readonly final: ReadonlySet<string>;
+  /** The dimensions the places of `final` were laid out in. */
+  readonly dimensions: GraphDimensions;
   /** The 2D camera of the user; null while the picture follows the layout, and in 3D. */
   readonly camera: GraphCamera | null;
   /** The same for the 3D camera. */
   readonly view: GraphView | null;
 }
+
+/** What the user chose in the filter panel of a Graph tab. */
+export interface GraphChoice {
+  readonly filter: GraphFilter;
+  /** Null for the default: by root with several roots, else none. */
+  readonly colorBy: ColorBy | null;
+  /** True while the filter panel is open. */
+  readonly panel: boolean;
+}
+
+export const DEFAULT_CHOICE: GraphChoice = { filter: DEFAULT_FILTER, colorBy: null, panel: false };
 
 /** The notes of the vault and their links, read from the vault index. */
 @Injectable({ providedIn: "root" })
@@ -33,6 +48,26 @@ export class GraphService {
   private request = 0;
   private vault: string | null = null;
   places: GraphPlaces | null = null;
+  private readonly choices = new WeakMap<object, WritableSignal<GraphChoice>>();
+
+  /** The choice of the Graph tab `tab`; it lives as long as that object. */
+  choiceOf(tab: object): WritableSignal<GraphChoice> {
+    let choice = this.choices.get(tab);
+    if (!choice) {
+      choice = signal(DEFAULT_CHOICE);
+      this.choices.set(tab, choice);
+    }
+    return choice;
+  }
+
+  /** The folders the graph is read from; none without a vault. */
+  roots(): RootArg[] {
+    const vault = this.workspace.vaultRoot();
+    if (vault === null) return [];
+    return (
+      this.workspaces.searchRoots() ?? [{ path: vault, name: this.workspaces.rootName(vault) }]
+    );
+  }
 
   /** `loading` while the index is built and during the first read. */
   readonly state = computed<"loading" | "error" | "empty" | "ready">(() => {
@@ -67,11 +102,8 @@ export class GraphService {
       this.failed.set(false);
       return;
     }
-    const roots: RootArg[] = this.workspaces.searchRoots() ?? [
-      { path: vault, name: this.workspaces.rootName(vault) },
-    ];
     try {
-      const found = await backend.vaultGraph(roots);
+      const found = await backend.vaultGraph(this.roots());
       if (request !== this.request) return;
       this.graph.set(noteGraph(found));
       this.failed.set(false);

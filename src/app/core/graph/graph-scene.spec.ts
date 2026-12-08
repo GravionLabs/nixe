@@ -161,7 +161,7 @@ describe("emphasis and projection (#1229)", () => {
       { source: 1, target: 2 },
     ]);
     // Without a 2D context the colors stay as they are; give nodes and edges something to differ.
-    renderer.setColors({ background: "", node: "", edge: "" });
+    renderer.setColors({ background: "", node: "", edge: "", groups: [] });
     gl.render.mockClear();
     renderer.resize({ width: 100, height: 100 }, 1);
     await vi.waitFor(() => expect(gl.render).toHaveBeenCalled());
@@ -179,6 +179,26 @@ describe("emphasis and projection (#1229)", () => {
     renderer.setEmphasis(null);
     expect(nodeTints()).toEqual(allNodes);
     expect(edgeTints()).toEqual(allEdges);
+    renderer.dispose();
+  });
+
+  it("gives a node of a group its color, also after a fade", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const renderer = createThreeRenderer(canvas({}));
+    renderer.setGraph(Float32Array.from([4, 4]), []);
+    // Without a 2D context a group color stays white; the node color is set apart below.
+    renderer.setColors({ background: "", node: "", edge: "", groups: [""] });
+    gl.render.mockClear();
+    renderer.resize({ width: 100, height: 100 }, 1);
+    await vi.waitFor(() => expect(gl.render).toHaveBeenCalled());
+    const nodes = gl.render.mock.lastCall![0].children[1];
+    const tints = () => Array.from(nodes.instanceColor.array as Float32Array);
+    const own = (renderer as unknown as { nodeColor: Three.Color }).nodeColor.setRGB(1, 0, 0);
+
+    renderer.setGroups([0, -1]);
+    expect(tints()).toEqual([1, 1, 1, own.r, own.g, own.b]);
+    renderer.setEmphasis({ nodes: [0], edges: [] });
+    expect(tints().slice(0, 3)).toEqual([1, 1, 1]);
     renderer.dispose();
   });
 

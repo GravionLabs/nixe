@@ -13,10 +13,16 @@ import {
 } from "@angular/core";
 import {
   HxButton,
+  HxField,
+  HxInput,
   HxMenu,
   HxMessage,
+  HxRadio,
+  HxSelect,
   HxSelectButton,
   HxSkeleton,
+  HxSwitch,
+  HxToolbar,
   type HxMenuItem,
 } from "@gravionlabs/helix-ui";
 
@@ -31,21 +37,37 @@ import {
   type Size,
 } from "../../core/graph/graph-camera";
 import { graphColors } from "../../core/graph/graph-colors";
-import { byLinks, neighborsOf } from "../../core/graph/graph-core";
+import { backend } from "../../core/file/backend";
+import {
+  byLinks,
+  colorGroups,
+  filterGraph,
+  foldersOf,
+  neighborsOf,
+  tagsOf,
+  type ColorBy,
+  type GraphFilter,
+} from "../../core/graph/graph-core";
 import { GraphLayout, type GraphDimensions } from "../../core/graph/graph-layout";
-import { nodeRadius, sameShape, type NoteGraph, type NoteNode } from "../../core/graph/graph-model";
+import {
+  nodeKey,
+  nodeRadius,
+  sameShape,
+  type NoteGraph,
+  type NoteNode,
+} from "../../core/graph/graph-model";
 import {
   GRAPH_RENDERER,
   WebGlUnavailableError,
   type GraphRenderer,
   type ScreenNode,
 } from "../../core/graph/graph-renderer";
-import { GraphService } from "../../core/graph/graph.service";
+import { DEFAULT_CHOICE, GraphService } from "../../core/graph/graph.service";
 import { commandErrorMessage } from "../../core/i18n/command-error";
-import { joinPath } from "../../core/markdown/paths";
+import { isBasePath, isEpubPath, joinPath } from "../../core/markdown/paths";
 import { LinkPreviewService } from "../../core/preview/link-preview.service";
 import { SettingsService } from "../../core/settings/settings.service";
-import { TabsService } from "../../core/tabs/tabs.service";
+import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 
 export const GRAPH_LAYOUT = new InjectionToken<() => GraphLayout>("graph layout", {
   providedIn: "root",
@@ -63,6 +85,8 @@ export const MAX_NAMES = 40;
 export const MAX_HOVER_NAMES = 30;
 /** Room for a name below its node, in pixels; the preview opens under it. */
 const NAME_HEIGHT = 20;
+/** The query is sent this many milliseconds after the last key. */
+export const QUERY_DEBOUNCE = 200;
 
 /** The name of a note, placed below its node. */
 interface NodeName {
@@ -84,10 +108,38 @@ interface Press {
 const motionAllowed = () =>
   window.matchMedia?.("(prefers-reduced-motion: reduce)").matches !== true;
 
-/** The Graph tab: all notes of the vault and their links in 2D or 3D. */
+/** The first option of the folder and the tag filter, then one per value. */
+const options = (
+  chosen: string,
+  values: readonly string[],
+  label: (value: string) => string = (value) => value,
+) => {
+  const all = chosen && !values.includes(chosen) ? [chosen, ...values] : values;
+  return [
+    {
+      value: "",
+      label: $localize`:Option of a graph filter that filters nothing@@graph.filter.all:All`,
+    },
+    ...all.map((value) => ({ value, label: label(value) })),
+  ];
+};
+
+/** The Graph tab: the notes of the vault and their links in 2D or 3D. */
 @Component({
   selector: "app-graph",
-  imports: [HxButton, HxMenu, HxMessage, HxSelectButton, HxSkeleton],
+  imports: [
+    HxButton,
+    HxField,
+    HxInput,
+    HxMenu,
+    HxMessage,
+    HxRadio,
+    HxSelect,
+    HxSelectButton,
+    HxSkeleton,
+    HxSwitch,
+    HxToolbar,
+  ],
   templateUrl: "./graph.component.html",
   styleUrl: "./graph.component.css",
 })
@@ -103,6 +155,57 @@ export class GraphComponent {
     {
       label: $localize`:Option that draws the graph in space@@graph.dimensions.space:3D`,
       value: 3,
+    },
+  ];
+
+  /** The filters and colors of this tab; they are gone with it. */
+  protected readonly choice = this.service.choiceOf(inject(CURRENT_TAB, { optional: true }) ?? {});
+  protected readonly filter = computed(() => this.choice().filter);
+  private readonly query = computed(() => this.filter().query.trim());
+  /** The keys of the notes the query found; null until the first answer. */
+  private readonly matches = signal<ReadonlySet<string> | "failed" | null>(null);
+  private request = 0;
+  /** True while *Retry* asks again. */
+  protected readonly searching = signal(false);
+
+  /** What passes the filters; `pending` while the first answer of a query is on its way. */
+  private readonly filtered = computed<NoteGraph | "pending" | "failed" | null>(() => {
+    const graph = this.service.state() === "ready" ? this.service.graph() : null;
+    if (!graph) return null;
+    const matches = this.query() ? this.matches() : null;
+    if (this.query() && matches === null) return "pending";
+    if (matches === "failed") return "failed";
+    return filterGraph(graph, this.filter(), matches);
+  });
+
+  protected readonly colorBy = computed<ColorBy>(
+    () =>
+      this.choice().colorBy ?? ((this.service.graph()?.roots.length ?? 0) > 1 ? "root" : "none"),
+  );
+  protected readonly coloring = computed(() => {
+    const graph = this.service.graph();
+    const shown = this.filtered();
+    if (!graph || !shown || typeof shown === "string") return null;
+    return colorGroups(graph, shown, this.colorBy());
+  });
+  protected readonly folderOptions = computed(() => {
+    const graph = this.service.graph();
+    return options(this.filter().folder, graph ? foldersOf(graph) : []);
+  });
+  protected readonly tagOptions = computed(() => {
+    const graph = this.service.graph();
+    return options(this.filter().tag, graph ? tagsOf(graph) : [], (tag) => `#${tag}`);
+  });
+  protected readonly colorOptions: { value: ColorBy; label: string }[] = [
+    { value: "none", label: $localize`:Option that colors all nodes alike@@graph.color.none:None` },
+    {
+      value: "folder",
+      label: $localize`:Option that colors the graph by folder@@graph.color.folder:Folder`,
+    },
+    { value: "tag", label: $localize`:Option that colors the graph by tag@@graph.color.tag:Tag` },
+    {
+      value: "root",
+      label: $localize`:Option that colors the graph by folder of the workspace@@graph.color.root:Root`,
     },
   ];
 
@@ -135,7 +238,13 @@ export class GraphComponent {
   private readonly renderer = signal<GraphRenderer | null>(null);
   /** Why there is no renderer; null while it loads and once it is there. */
   private readonly broken = signal<"unsupported" | "error" | null>(null);
-  protected readonly state = computed(() => this.broken() ?? this.service.state());
+  protected readonly state = computed(() => {
+    const state = this.broken() ?? this.service.state();
+    if (state !== "ready") return state;
+    const shown = this.filtered();
+    if (shown === "failed") return "queryFailed";
+    return typeof shown === "object" && shown?.nodes.length === 0 ? "noMatch" : state;
+  });
 
   /** The graph the layout runs on. */
   private shown: NoteGraph | null = null;
@@ -143,7 +252,10 @@ export class GraphComponent {
   private radii = new Float32Array(0);
   /** True once the layout reported positions of `shown`. */
   private laidOut = false;
+  /** True once the layout of `shown` stood still. */
   private settled = false;
+  /** Per node of `shown`: true when the layout holds it at its final place. */
+  private held: readonly boolean[] = [];
   private camera: GraphCamera = { x: 0, y: 0, zoom: 1 };
   /** True after the user panned or zoomed; until then the picture follows the layout. */
   private moved = false;
@@ -173,11 +285,31 @@ export class GraphComponent {
       this.service.key();
       untracked(() => void this.service.refresh());
     });
+    // The query runs again when it or the index changed.
+    effect((onCleanup) => {
+      const query = this.query();
+      this.service.key();
+      const request = ++this.request;
+      if (!query) {
+        this.matches.set(null);
+        return;
+      }
+      const timer = setTimeout(() => void this.search(query, request), QUERY_DEBOUNCE);
+      onCleanup(() => clearTimeout(timer));
+    });
     effect(() => {
-      const graph = this.service.state() === "ready" ? this.service.graph() : null;
+      const shown = this.filtered();
+      const groups = this.coloring()?.groups;
       const renderer = this.renderer();
-      if (!renderer) return;
-      untracked(() => (graph ? this.draw(renderer, graph) : this.clear()));
+      if (!renderer || shown === "pending") return;
+      untracked(() => {
+        if (!shown || shown === "failed" || shown.nodes.length === 0) {
+          this.clear();
+          return;
+        }
+        this.draw(renderer, shown);
+        renderer.setGroups(groups ?? []);
+      });
     });
 
     let resizes: ResizeObserver | undefined;
@@ -209,6 +341,49 @@ export class GraphComponent {
     });
   }
 
+  protected togglePanel(): void {
+    this.choice.update((choice) => ({ ...choice, panel: !choice.panel }));
+  }
+
+  protected narrow(change: Partial<GraphFilter>): void {
+    this.choice.update((choice) => ({ ...choice, filter: { ...choice.filter, ...change } }));
+  }
+
+  protected color(colorBy: ColorBy): void {
+    this.choice.update((choice) => ({ ...choice, colorBy }));
+  }
+
+  /** Back to the defaults; the panel stays open. */
+  protected reset(): void {
+    this.choice.update(({ panel }) => ({ ...DEFAULT_CHOICE, panel }));
+  }
+
+  protected otherLabel(more: number): string {
+    if (more === 0)
+      return $localize`:Legend of the nodes without a color of their own@@graph.legend.other:Other`;
+    return $localize`:Legend of the shared color when there are more groups than colors@@graph.legend.more:Other (without a color of their own\: ${more}:count:)`;
+  }
+
+  /** Asks again after a failed search; the message stays until the answer is there. */
+  protected async searchAgain(): Promise<void> {
+    this.searching.set(true);
+    await this.search(this.query(), ++this.request);
+    this.searching.set(false);
+  }
+
+  /** Asks the backend for the notes that match; the newest request wins. */
+  private async search(query: string, request: number): Promise<void> {
+    const roots = this.service.roots();
+    try {
+      const found = await backend.graphMatches(roots, query);
+      if (request !== this.request) return;
+      this.matches.set(new Set(found.map((m) => nodeKey(roots[m.root]?.path ?? "", m.path))));
+    } catch {
+      if (request !== this.request) return;
+      this.matches.set("failed");
+    }
+  }
+
   protected fit(): void {
     this.moved = false;
     this.frame();
@@ -222,11 +397,11 @@ export class GraphComponent {
     this.press = null;
     this.unhover();
     this.moved = false;
+    this.releasePlaces();
     const renderer = this.renderer();
     if (!renderer) return;
     renderer.setDimensions(dimensions, motionAllowed());
     if (this.shown) {
-      this.settled = false;
       this.layout.setDimensions(dimensions);
     }
     this.frame();
@@ -288,7 +463,8 @@ export class GraphComponent {
     const note = hit === null ? null : this.shown.nodes[hit]!;
     // A menu that is open closes, or moves to the other node.
     this.menu.hide(false);
-    if (!note) return;
+    // An unresolved link has no file to open.
+    if (!note || note.path === null) return;
     this.preview.close();
     if (press.button === 0) {
       void this.open(note, true);
@@ -339,6 +515,11 @@ export class GraphComponent {
       this.renderer()?.setEmphasis(neighborsOf(this.shown!.edges, hit));
       this.placeNames();
     }
+    // Only notes have a preview.
+    if (this.shown!.nodes[hit]!.kind !== "note") {
+      if (entered) this.preview.leave();
+      return;
+    }
     // Once per node, and again when ⌘/Ctrl is pressed on it: each call restarts the preview.
     if (entered || (modifier && !this.modifier)) this.askPreview(hit, modifier);
     this.modifier = modifier;
@@ -354,7 +535,7 @@ export class GraphComponent {
       top: box.top + at.y - at.radius,
       bottom: box.top + at.y + at.radius + NAME_HEIGHT,
     };
-    this.preview.hover(note.path, anchor, modifier, note.root);
+    this.preview.hover(note.path!, anchor, modifier, note.root);
   }
 
   protected unhover(): void {
@@ -416,10 +597,13 @@ export class GraphComponent {
   }
 
   private async open(note: NoteNode | null, newTab: boolean): Promise<void> {
-    if (!note) return;
+    if (!note || note.path === null) return;
     const path = joinPath(note.root, note.path);
     try {
-      if (newTab) await this.tabs.openInNewTab(path);
+      // An attachment opens as in the file tree.
+      if (isEpubPath(path)) await this.tabs.openEpub(path);
+      else if (isBasePath(path)) this.tabs.openBase(path);
+      else if (newTab) await this.tabs.openInNewTab(path);
       else await this.tabs.openPreview(path);
     } catch (err) {
       this.tabs.notice.set(commandErrorMessage(err));
@@ -463,6 +647,8 @@ export class GraphComponent {
       this.moved = true;
       renderer.setView(places.view);
     }
+    const final = places?.dimensions === dimensions ? places.final : null;
+    this.held = graph.nodes.map((node) => final?.has(node.key) ?? false);
     const placed = new Float32Array(graph.nodes.length * 3).fill(NaN);
     graph.nodes.forEach((node, i) => {
       const at = places?.positions.get(node.key);
@@ -479,7 +665,7 @@ export class GraphComponent {
     if (dimensions === 2) renderer.setCamera(this.camera);
     this.layout.start(graph.nodes.length, graph.edges, dimensions, {
       positions: placed,
-      fixed: places?.settled ?? false,
+      fixed: this.held,
     });
     this.placeNames();
   }
@@ -496,17 +682,42 @@ export class GraphComponent {
   private keepPlaces(): void {
     const graph = this.shown;
     if (!graph || !this.laidOut) return;
+    const dimensions = this.dimensions();
+    const places = this.service.places;
+    const final = new Set(places?.dimensions === dimensions ? places.final : []);
+    graph.nodes.forEach((node, i) => {
+      if (this.settled || this.held[i]) final.add(node.key);
+      else final.delete(node.key);
+    });
     this.service.places = {
-      positions: new Map(
-        graph.nodes.map((node, i) => [
-          node.key,
-          [this.positions[i * 3]!, this.positions[i * 3 + 1]!, this.positions[i * 3 + 2]!] as const,
-        ]),
-      ),
-      settled: this.settled,
+      // Nodes a filter hides keep the place they had.
+      positions: new Map([
+        ...(this.service.places?.positions ?? []),
+        ...graph.nodes.map(
+          (node, i) =>
+            [
+              node.key,
+              [
+                this.positions[i * 3]!,
+                this.positions[i * 3 + 1]!,
+                this.positions[i * 3 + 2]!,
+              ] as const,
+            ] as const,
+        ),
+      ]),
+      final,
+      dimensions,
       camera: this.moved && this.dimensions() === 2 ? this.camera : null,
       view: this.moved ? (this.renderer()?.view() ?? null) : null,
     };
+  }
+
+  /** The layout starts over: no place is final any more, also not that of a hidden node. */
+  private releasePlaces(): void {
+    this.settled = false;
+    this.held = [];
+    const places = this.service.places;
+    if (places) this.service.places = { ...places, final: new Set() };
   }
 
   /** Shows every node. */

@@ -185,9 +185,10 @@ describe("GraphLayout with placed nodes (#1227)", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  async function laidOut(positions: number[], fixed: boolean): Promise<Float32Array> {
+  async function laidOut(positions: number[], hold: boolean): Promise<Float32Array> {
     const layout = new GraphLayout();
     const rest = untilRest(layout);
+    const fixed = Array.from({ length: positions.length / 3 }, () => hold);
     const placed = { positions: Float32Array.from(positions), fixed };
     layout.start(positions.length / 3, [{ source: 0, target: 1 }], 2, placed);
     await vi.runAllTimersAsync();

@@ -20,8 +20,8 @@ export interface GraphEdge {
 export interface GraphPlacement {
   /** x, y, z per node; `NaN` for a node without a place. */
   readonly positions: Float32Array;
-  /** True keeps the placed nodes where they are; else they only start there. */
-  readonly fixed: boolean;
+  /** Per node: true keeps a placed node where it is; else it only starts there. */
+  readonly fixed: readonly boolean[];
 }
 
 /** What `GraphLayout` sends to the thread that computes. `run` marks the answers. */
@@ -82,7 +82,7 @@ export function createSimulation(
     node.x = x;
     node.y = y;
     if (dimensions === 3) node.z = placed?.positions[i * 3 + 2] || node.z;
-    if (!placed?.fixed) return;
+    if (!placed?.fixed[i]) return;
     node.fx = node.x;
     node.fy = node.y;
     if (dimensions === 3) node.fz = node.z;
