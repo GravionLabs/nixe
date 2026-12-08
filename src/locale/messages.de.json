@@ -1585,6 +1585,20 @@
     "vaultProfiles.delete.message": "Das Profil „{$name}“ in den Papierkorb verschieben? Damit erstellte Vaults bleiben, wie sie sind.",
     "vaultProfiles.delete.accept": "Löschen",
     "vaultProfiles.discard.message": "Das Profil ist noch nicht kopiert.",
-    "vaultProfiles.discard.keep": "Weiter bearbeiten"
+    "vaultProfiles.discard.keep": "Weiter bearbeiten",
+    "command.createMindMap": "Mindmap dieser Notiz erstellen",
+    "mindMap.depth.aria": "Tiefe der Mindmap",
+    "mindMap.depth.option": "Tiefe {$depth}",
+    "mindMap.truncated": "Diese Mindmap ist gekürzt: Nicht alle Notizen und Überschriften werden angezeigt.",
+    "mindMap.loading": "Mindmap wird gelesen…",
+    "mindMap.error": "Die Mindmap konnte nicht gelesen werden.",
+    "mindMap.retry": "Erneut versuchen",
+    "mindMap.empty.query": "Keine Notiz passt zu dieser Suche. Ändere sie in der Suche und erstelle die Mindmap erneut.",
+    "mindMap.empty.note": "Diese Notiz hat keine Überschriften und keine verlinkten Notizen. Füge eine Überschrift oder einen Link hinzu, damit die Mindmap wächst.",
+    "mindMap.tree.aria": "Mindmap",
+    "search.mindMap": "Mindmap dieser Suche erstellen",
+    "search.mindMap.aria": "Mindmap dieser Suche erstellen",
+    "sidebar.menu.mindMap": "Mindmap erstellen",
+    "workspaces.tab.mindMap": "Mindmap zu {$name}"
   }
 }

@@ -33,6 +33,7 @@ links and Mermaid rendering all at once.
 - [EPUB reader](adr/0009-epub-reader-foliate-js-sandbox-and-storage.md) — foliate-js, the sandboxed iframe, files through the Rust core, books outside git
 - [Links](links.md) — the bookmark library in the vault: the link note, the folder role `links`, the archive ([ADR 0010](adr/0010-links-a-bookmark-library-in-the-vault.md))
 - [tasks.md](tasks.md) — the Tasks view: the open tasks of all notes grouped by note and heading, opening a task at its line
+- [mind-map.md](mind-map.md) — the mind map tab: the tree of a note, a tag or a search, its entry points, keys and limits
 - [bases.md](bases.md) — `.base` files, their embeds and `base` blocks as tables and cards of the notes
 - [agent-scripts.md](agent-scripts.md) — saved agent prompts in the vault: trust and grants, running on a note, output targets, folder triggers ([ADR 0011](adr/0011-agent-scripts-in-nixe.md))
 - [plugins.md](plugins.md) — the plugin list in the settings (disabled by default, the enable gate), the plugin host for Obsidian plugins: what it maps, the compatibility matrix of the four target plugins, Number Headings and Calendar, the CSP

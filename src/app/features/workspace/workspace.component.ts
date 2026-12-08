@@ -14,6 +14,7 @@ import { HxButton, HxSplitter, HxTabBar, HxTooltip } from "@gravionlabs/helix-ui
 import { ShortcutService } from "../../core/commands/shortcut.service";
 import { basename, dirname } from "../../core/markdown/paths";
 import { SkillsService } from "../../core/skills/skills.service";
+import { startName } from "../../core/mind-map/mind-map-start";
 import { SettingsService } from "../../core/settings/settings.service";
 import type { TabView } from "../../core/tabs/layout";
 import { MAX_RATIO, MIN_RATIO } from "../../core/tabs/layout";
@@ -58,7 +59,8 @@ type UntitledView =
   | "base"
   | "config"
   | "skill"
-  | "profile";
+  | "profile"
+  | "mind-map";
 const viewTitles = (): Record<Exclude<TabView, UntitledView>, string> => ({
   settings: $localize`:Title of the settings tab@@workspaces.tab.settings:Settings`,
   health: $localize`:Title of the vault health tab@@workspaces.tab.health:Vault health`,
@@ -140,6 +142,10 @@ export class WorkspaceComponent {
     if (view === "base") return basename(tab.base() ?? "").replace(/\.base$/i, "");
     if (view === "skill")
       return `/${this.skills.skills().find((s) => s.file === tab.skill())?.name ?? basename(dirname(tab.skill() ?? ""))}`;
+    if (view === "mind-map") {
+      const start = tab.mindMap();
+      return $localize`:Title of a mind map tab, with the name of the note or the search@@workspaces.tab.mindMap:Mind map of ${start ? startName(start) : ""}:name:`.trim();
+    }
     if (view === "review") return $localize`:@@workspaces.tab.review:Review a suggestion`;
     if (view === "config")
       return $localize`:Title of the vault configuration tab@@workspaces.tab.config:Vault configuration`;

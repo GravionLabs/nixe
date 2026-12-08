@@ -73,6 +73,34 @@
     >
       ☆
     </button>
+    @if (desktop) {
+      <button
+        hx-button
+        variant="text"
+        severity="secondary"
+        size="small"
+        iconOnly
+        type="button"
+        class="mind-map"
+        [disabled]="!search.query().trim()"
+        (click)="createMindMap()"
+        hx-tooltip="Create mind map of this search"
+        i18n-hx-tooltip="
+          Tooltip of the button that draws the mind map of the search@@search.mindMap"
+        aria-label="Create mind map of this search"
+        i18n-aria-label="
+          Label of the button that draws the mind map of the search@@search.mindMap.aria"
+      >
+        <svg class="hx-button-icon" aria-hidden="true" viewBox="0 0 16 16" width="14" height="14">
+          <path
+            d="M2 8h3M5 8c3 0 2-5 5-5h4M5 8h9M5 8c3 0 2 5 5 5h4"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+          />
+        </svg>
+      </button>
+    }
   </span>
 </header>
 

@@ -10,6 +10,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(), open: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn() }));
 
+import { MindMapService } from "../../core/mind-map/mind-map.service";
 import { BookmarksService } from "../../core/bookmarks/bookmarks.service";
 import { NewLinkService } from "../../core/links/new-link.service";
 import { DocumentService } from "../../core/file/document.service";
@@ -151,6 +152,10 @@ describe("SidebarComponent tree", () => {
         { provide: VaultOpsService, useValue: ops },
         { provide: FolderRolesService, useValue: roles },
         { provide: TabsService, useValue: tabs },
+        {
+          provide: MindMapService,
+          useValue: { startOfNote: () => ({ query: "" }), openNote: vi.fn() },
+        },
         { provide: BookmarksService, useValue: { relative: () => null, items: () => [] } },
         { provide: GitService, useValue: { status: gitStatus } },
         { provide: SettingsService, useValue: { treeGitStatus, treeShowAll } },
@@ -539,6 +544,15 @@ describe("SidebarComponent tree", () => {
       expect(items.find((i) => i.label === "New folder")?.badge).toBe("Ctrl+Shift+N");
     });
 
+    it("creates the mind map of a note (#1234)", async () => {
+      sidebar.menu.set({ node: rows[1] });
+      sidebar
+        .menuItems()
+        .find((i: { label?: string }) => i.label === "Create mind map")
+        .command();
+      expect(TestBed.inject(MindMapService).openNote).toHaveBeenCalledWith("/v/a.md");
+    });
+
     it("adds a folder from the empty area and removes a further root (#855)", () => {
       const run = (label: string) =>
         sidebar
@@ -562,6 +576,7 @@ describe("SidebarComponent tree", () => {
         "New note",
         "New folder",
         "Bookmark",
+        "Create mind map",
         "Rename",
         "Delete",
         sidebar.revealLabel,
