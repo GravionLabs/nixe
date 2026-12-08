@@ -11,7 +11,7 @@ import {
   ViewChild,
   type ElementRef,
 } from "@angular/core";
-import { HxButton, HxMessage, HxSkeleton } from "@gravionlabs/helix-ui";
+import { HxButton, HxMessage, HxSelectButton, HxSkeleton } from "@gravionlabs/helix-ui";
 
 import {
   fitCamera,
@@ -22,7 +22,7 @@ import {
   type Size,
 } from "../../core/graph/graph-camera";
 import { graphColors } from "../../core/graph/graph-colors";
-import { GraphLayout } from "../../core/graph/graph-layout";
+import { GraphLayout, type GraphDimensions } from "../../core/graph/graph-layout";
 import { nodeRadius, sameShape, type NoteGraph } from "../../core/graph/graph-model";
 import {
   GRAPH_RENDERER,
@@ -32,6 +32,7 @@ import {
 import { GraphService } from "../../core/graph/graph.service";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 import { joinPath } from "../../core/markdown/paths";
+import { SettingsService } from "../../core/settings/settings.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 
 export const GRAPH_LAYOUT = new InjectionToken<() => GraphLayout>("graph layout", {
@@ -45,15 +46,20 @@ const WHEEL_SPEED = 0.0015;
 
 interface Press {
   readonly id: number;
+  readonly button: number;
   x: number;
   y: number;
   dragged: boolean;
 }
 
-/** The Graph tab: all notes of the vault and their links in 2D. */
+/** False when the system asks for reduced motion. */
+const motionAllowed = () =>
+  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches !== true;
+
+/** The Graph tab: all notes of the vault and their links in 2D or 3D. */
 @Component({
   selector: "app-graph",
-  imports: [HxButton, HxMessage, HxSkeleton],
+  imports: [HxButton, HxMessage, HxSelectButton, HxSkeleton],
   templateUrl: "./graph.component.html",
   styleUrl: "./graph.component.css",
 })
@@ -62,6 +68,14 @@ export class GraphComponent {
   private readonly tabs = inject(TabsService);
   private readonly createRenderer = inject(GRAPH_RENDERER);
   private readonly layout = inject(GRAPH_LAYOUT)();
+  protected readonly dimensions = inject(SettingsService).graphDimensions;
+  protected readonly dimensionOptions = [
+    { label: $localize`:Option that draws the graph flat@@graph.dimensions.flat:2D`, value: 2 },
+    {
+      label: $localize`:Option that draws the graph in space@@graph.dimensions.space:3D`,
+      value: 3,
+    },
+  ];
 
   // Decorator queries: the specs compile with JIT, which does not see signal queries.
   @ViewChild("stage", { static: true }) private stage!: ElementRef<HTMLElement>;
@@ -89,14 +103,18 @@ export class GraphComponent {
   constructor() {
     const destroy = inject(DestroyRef);
     const stopListening = this.layout.subscribe((event) => {
+      // With reduced motion the notes and the camera do not travel with the layout: only the first
+      // positions of a graph and those at rest are shown.
       if (event === "rest") {
         this.settled = true;
+        if (motionAllowed()) return;
+      } else if (this.laidOut && !motionAllowed()) {
         return;
       }
       this.laidOut = true;
       this.positions = this.layout.positions;
       this.renderer()?.setPositions(this.positions);
-      if (!this.moved) this.show(fitCamera(this.positions, this.size));
+      if (!this.moved) this.frame();
     });
 
     effect(() => {
@@ -140,7 +158,23 @@ export class GraphComponent {
 
   protected fit(): void {
     this.moved = false;
-    this.show(fitCamera(this.positions, this.size));
+    this.frame();
+  }
+
+  /** Changes the dimension of the open graph; the layout goes on from where the notes are. */
+  protected choose(dimensions: GraphDimensions): void {
+    if (dimensions === this.dimensions()) return;
+    this.dimensions.set(dimensions);
+    this.press = null;
+    this.moved = false;
+    const renderer = this.renderer();
+    if (!renderer) return;
+    renderer.setDimensions(dimensions, motionAllowed());
+    if (this.shown) {
+      this.settled = false;
+      this.layout.setDimensions(dimensions);
+    }
+    this.frame();
   }
 
   protected retry(): void {
@@ -152,8 +186,16 @@ export class GraphComponent {
   }
 
   protected down(event: PointerEvent): void {
-    if (event.button !== 0) return;
-    this.press = { id: event.pointerId, x: event.clientX, y: event.clientY, dragged: false };
+    // In 3D the right button pans.
+    const pans = this.dimensions() === 3 && event.button === 2;
+    if (event.button !== 0 && !pans) return;
+    this.press = {
+      id: event.pointerId,
+      button: event.button,
+      x: event.clientX,
+      y: event.clientY,
+      dragged: false,
+    };
     // A drag goes on outside the canvas.
     this.canvas.nativeElement.setPointerCapture?.(event.pointerId);
   }
@@ -168,16 +210,20 @@ export class GraphComponent {
     press.x = event.clientX;
     press.y = event.clientY;
     this.moved = true;
-    this.show(panCamera(this.camera, dx, dy));
+    // In 3D the controls of the renderer move the camera.
+    if (this.dimensions() === 2) this.show(panCamera(this.camera, dx, dy));
   }
 
   protected up(event: PointerEvent): void {
     const press = this.press;
     if (!press || press.id !== event.pointerId) return;
     this.press = null;
-    if (press.dragged || !this.shown) return;
+    if (press.dragged || press.button !== 0 || !this.shown) return;
     const { x, y } = this.pointOf(event);
-    const hit = nodeAt(this.positions, this.radii, this.camera, x, y, this.size);
+    const hit =
+      this.dimensions() === 3
+        ? (this.renderer()?.pick(x, y) ?? null)
+        : nodeAt(this.positions, this.radii, this.camera, x, y, this.size);
     if (hit !== null) void this.open(hit);
   }
 
@@ -187,10 +233,11 @@ export class GraphComponent {
 
   protected wheel(event: WheelEvent): void {
     event.preventDefault();
+    this.moved = true;
+    if (this.dimensions() === 3) return;
     // Firefox and some mice report lines instead of pixels.
     const delta = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
     const { x, y } = this.pointOf(event);
-    this.moved = true;
     this.show(zoomCamera(this.camera, Math.exp(-delta * WHEEL_SPEED), x, y, this.size));
   }
 
@@ -218,6 +265,7 @@ export class GraphComponent {
         return;
       }
       renderer.setColors(graphColors(this.stage.nativeElement));
+      renderer.setDimensions(this.dimensions(), motionAllowed());
       this.renderer.set(renderer);
       this.resize();
     } catch (err) {
@@ -233,14 +281,18 @@ export class GraphComponent {
     }
     this.keepPlaces();
     const places = this.service.places;
-    if (!this.shown && places?.camera) {
+    const dimensions = this.dimensions();
+    if (!this.shown && dimensions === 2 && places?.camera) {
       this.moved = true;
       this.camera = places.camera;
+    } else if (!this.shown && dimensions === 3 && places?.view) {
+      this.moved = true;
+      renderer.setView(places.view);
     }
     const placed = new Float32Array(graph.nodes.length * 3).fill(NaN);
     graph.nodes.forEach((node, i) => {
       const at = places?.positions.get(node.key);
-      if (at) placed.set([at[0], at[1], 0], i * 3);
+      if (at) placed.set(at, i * 3);
     });
     this.shown = graph;
     this.laidOut = false;
@@ -249,8 +301,8 @@ export class GraphComponent {
     this.positions = placed.map((value) => (Number.isNaN(value) ? 0 : value));
     renderer.setGraph(this.radii, graph.edges);
     renderer.setPositions(this.positions);
-    renderer.setCamera(this.camera);
-    this.layout.start(graph.nodes.length, graph.edges, 2, {
+    if (dimensions === 2) renderer.setCamera(this.camera);
+    this.layout.start(graph.nodes.length, graph.edges, dimensions, {
       positions: placed,
       fixed: places?.settled ?? false,
     });
@@ -270,12 +322,19 @@ export class GraphComponent {
       positions: new Map(
         graph.nodes.map((node, i) => [
           node.key,
-          [this.positions[i * 3]!, this.positions[i * 3 + 1]!] as const,
+          [this.positions[i * 3]!, this.positions[i * 3 + 1]!, this.positions[i * 3 + 2]!] as const,
         ]),
       ),
       settled: this.settled,
-      camera: this.moved ? this.camera : null,
+      camera: this.moved && this.dimensions() === 2 ? this.camera : null,
+      view: this.moved ? (this.renderer()?.view() ?? null) : null,
     };
+  }
+
+  /** Shows every node. */
+  private frame(): void {
+    if (this.dimensions() === 3) this.renderer()?.fitView();
+    else this.show(fitCamera(this.positions, this.size));
   }
 
   private show(camera: GraphCamera): void {
@@ -287,7 +346,7 @@ export class GraphComponent {
     const { clientWidth: width, clientHeight: height } = this.stage.nativeElement;
     this.size = { width, height };
     this.renderer()?.resize(this.size, window.devicePixelRatio || 1);
-    if (!this.moved) this.show(fitCamera(this.positions, this.size));
+    if (!this.moved) this.frame();
   }
 
   private recolor(): void {

@@ -11,24 +11,40 @@ import {
   Matrix4,
   MeshBasicMaterial,
   OrthographicCamera,
+  PerspectiveCamera,
   Scene,
+  SphereGeometry,
   SRGBColorSpace,
+  Vector3,
   WebGLRenderer,
 } from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
-import type { GraphCamera, Size } from "./graph-camera";
-import type { GraphEdge } from "./graph-layout-core";
-import { WebGlUnavailableError, type GraphColors, type GraphRenderer } from "./graph-renderer";
+import { MAX_FIT_ZOOM, MIN_HIT_RADIUS, type GraphCamera, type Size } from "./graph-camera";
+import type { GraphDimensions, GraphEdge } from "./graph-layout-core";
+import {
+  WebGlUnavailableError,
+  type GraphColors,
+  type GraphRenderer,
+  type GraphView,
+} from "./graph-renderer";
 
 const SEGMENTS = 20;
 /** No node is drawn smaller than this radius in pixels. */
 const MIN_RADIUS = 1.5;
+/** Vertical field of view of the 3D camera, in degrees. */
+const FIELD_OF_VIEW = 50;
+const NEAR = 1;
+const FAR = 100_000;
+/** Room around the graph after a 3D fit. */
+const FIT_ROOM = 1.1;
+const DAMPING = 0.15;
 
 export function createThreeRenderer(canvas: HTMLCanvasElement): GraphRenderer {
   // Asked first: three.js writes an error to the console when it gets no context.
   const context = canvas.getContext("webgl2", { antialias: true });
   if (!context) throw new WebGlUnavailableError();
-  return new ThreeGraphRenderer(new WebGLRenderer({ canvas, context, antialias: true }));
+  return new ThreeGraphRenderer(new WebGLRenderer({ canvas, context, antialias: true }), canvas);
 }
 
 /** Any CSS color (`oklch()`, `color-mix()` …) as sRGB, by painting one pixel of it. */
@@ -49,7 +65,13 @@ function colorConverter(): (css: string, into: Color) => number {
 class ThreeGraphRenderer implements GraphRenderer {
   private readonly scene = new Scene();
   private readonly camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+  private readonly perspective = new PerspectiveCamera(FIELD_OF_VIEW, 1, NEAR, FAR);
   private readonly circle = new CircleGeometry(1, SEGMENTS);
+  /** Without light a sphere looks like a disc from every side. */
+  private readonly sphere = new SphereGeometry(1, SEGMENTS, SEGMENTS / 2);
+  private dimensions: GraphDimensions = 2;
+  /** Only in 3D: in 2D the canvas has no listeners of three.js. */
+  private controls: OrbitControls | null = null;
   private readonly nodeMaterial = new MeshBasicMaterial();
   private readonly edgeGeometry = new BufferGeometry();
   private readonly edgeMaterial = new LineBasicMaterial();
@@ -61,11 +83,14 @@ class ThreeGraphRenderer implements GraphRenderer {
   private radii: Float32Array = new Float32Array(0);
   private positions = new Float32Array(0);
   private edges: readonly GraphEdge[] = [];
-  private view: GraphCamera = { x: 0, y: 0, zoom: 1 };
+  private flatCamera: GraphCamera = { x: 0, y: 0, zoom: 1 };
   private size: Size = { width: 0, height: 0 };
   private frame = 0;
 
-  constructor(private readonly renderer: WebGLRenderer) {
+  constructor(
+    private readonly renderer: WebGLRenderer,
+    private readonly canvas: HTMLCanvasElement,
+  ) {
     this.camera.position.z = 10;
     this.scene.background = this.background;
     this.lines.frustumCulled = false;
@@ -77,7 +102,8 @@ class ThreeGraphRenderer implements GraphRenderer {
     this.edges = edges;
     this.positions = new Float32Array(radii.length * 3);
     this.removeNodes();
-    this.nodes = new InstancedMesh(this.circle, this.nodeMaterial, radii.length);
+    const shape = this.dimensions === 3 ? this.sphere : this.circle;
+    this.nodes = new InstancedMesh(shape, this.nodeMaterial, radii.length);
     this.nodes.instanceMatrix.setUsage(DynamicDrawUsage);
     this.nodes.frustumCulled = false;
     // The circles are drawn over the ends of their lines.
@@ -96,11 +122,97 @@ class ThreeGraphRenderer implements GraphRenderer {
     this.placeEdges();
   }
 
+  setDimensions(dimensions: GraphDimensions, animate: boolean): void {
+    this.removeControls();
+    this.dimensions = dimensions;
+    if (dimensions === 3) {
+      // From the front, so the first picture matches the flat one.
+      this.perspective.position.set(0, 0, 500);
+      this.controls = new OrbitControls(this.perspective, this.canvas);
+      this.controls.enableDamping = animate;
+      this.controls.dampingFactor = DAMPING;
+      this.controls.minDistance = 10;
+      this.controls.maxDistance = FAR / 2;
+      this.controls.addEventListener("change", () => this.draw());
+    }
+    if (this.nodes) this.nodes.geometry = dimensions === 3 ? this.sphere : this.circle;
+    this.placeNodes();
+    this.placeEdges();
+  }
+
+  fitView(): void {
+    if (!this.controls || this.radii.length === 0) return;
+    const low = new Vector3(Infinity, Infinity, Infinity);
+    const high = new Vector3(-Infinity, -Infinity, -Infinity);
+    const point = new Vector3();
+    for (let i = 0; i < this.radii.length; i++) {
+      point.fromArray(this.positions, i * 3);
+      low.min(point);
+      high.max(point);
+    }
+    const center = low.add(high).multiplyScalar(0.5);
+    let radius = 0;
+    for (let i = 0; i < this.radii.length; i++) {
+      point.fromArray(this.positions, i * 3);
+      radius = Math.max(radius, point.distanceTo(center) + this.radii[i]!);
+    }
+    // The narrower side of the picture decides how far the camera has to be.
+    const half = Math.atan(this.tangent() * Math.min(this.perspective.aspect, 1));
+    const direction = this.perspective.position.clone().sub(this.controls.target).normalize();
+    this.controls.target.copy(center);
+    // Like the 2D fit, a few notes are not blown up.
+    const closest = this.size.height / 2 / (this.tangent() * MAX_FIT_ZOOM);
+    const distance = Math.max((radius * FIT_ROOM) / Math.sin(half), closest);
+    this.perspective.position.copy(center).addScaledVector(direction, distance);
+    this.controls.update();
+    this.draw();
+  }
+
+  view(): GraphView | null {
+    if (!this.controls) return null;
+    return {
+      position: this.perspective.position.toArray(),
+      target: this.controls.target.toArray(),
+    };
+  }
+
+  setView({ position, target }: GraphView): void {
+    if (!this.controls) return;
+    this.perspective.position.fromArray(position);
+    this.controls.target.fromArray(target);
+    this.controls.update();
+    this.draw();
+  }
+
+  pick(x: number, y: number): number | null {
+    if (this.dimensions !== 3) return null;
+    this.perspective.updateMatrixWorld();
+    const { width, height } = this.size;
+    const point = new Vector3();
+    let found: number | null = null;
+    let nearest = Infinity;
+    for (let i = 0; i < this.radii.length; i++) {
+      point.fromArray(this.positions, i * 3).applyMatrix4(this.perspective.matrixWorldInverse);
+      const depth = -point.z;
+      if (depth <= NEAR || depth >= nearest) continue;
+      point.applyMatrix4(this.perspective.projectionMatrix);
+      const distance = Math.hypot(
+        ((point.x + 1) / 2) * width - x,
+        ((1 - point.y) / 2) * height - y,
+      );
+      const radius = (this.radii[i]! * height) / 2 / (this.tangent() * depth);
+      if (distance > Math.max(radius, MIN_HIT_RADIUS)) continue;
+      found = i;
+      nearest = depth;
+    }
+    return found;
+  }
+
   setCamera(camera: GraphCamera): void {
-    const zoomed = camera.zoom !== this.view.zoom;
-    this.view = camera;
+    const scaled = camera.zoom !== this.flatCamera.zoom;
+    this.flatCamera = camera;
     this.project();
-    if (zoomed) this.placeNodes();
+    if (scaled) this.placeNodes();
     else this.draw();
   }
 
@@ -122,19 +234,41 @@ class ThreeGraphRenderer implements GraphRenderer {
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(size.width, size.height, false);
     this.project();
+    this.perspective.aspect = size.width / size.height || 1;
+    this.perspective.updateProjectionMatrix();
     this.draw();
   }
 
   dispose(): void {
+    this.removeControls();
     cancelAnimationFrame(this.frame);
     this.removeNodes();
     this.circle.dispose();
+    this.sphere.dispose();
     this.nodeMaterial.dispose();
     this.edgeGeometry.dispose();
     this.edgeMaterial.dispose();
     this.renderer.dispose();
     // Browsers keep few contexts alive; do not wait for the garbage collector.
     this.renderer.forceContextLoss();
+  }
+
+  private removeControls(): void {
+    if (!this.controls) return;
+    this.controls.dispose();
+    this.controls = null;
+    // OrbitControls leaves an inline cursor that would win over the stylesheet.
+    this.canvas.style.cursor = "";
+  }
+
+  /** The tangent of half the vertical field of view. */
+  private tangent(): number {
+    return Math.tan((this.perspective.fov * Math.PI) / 360);
+  }
+
+  /** The z that is drawn: the flat picture has none, even before its layout has run. */
+  private depthOf(node: number): number {
+    return this.dimensions === 3 ? this.positions[node * 3 + 2]! : 0;
   }
 
   private removeNodes(): void {
@@ -145,7 +279,7 @@ class ThreeGraphRenderer implements GraphRenderer {
   }
 
   private project(): void {
-    const { x, y, zoom } = this.view;
+    const { x, y, zoom } = this.flatCamera;
     const width = this.size.width / 2 / zoom;
     const height = this.size.height / 2 / zoom;
     Object.assign(this.camera, { left: -width, right: width, top: height, bottom: -height });
@@ -155,11 +289,12 @@ class ThreeGraphRenderer implements GraphRenderer {
 
   private placeNodes(): void {
     if (!this.nodes) return;
-    const smallest = MIN_RADIUS / this.view.zoom;
+    const flat = this.dimensions === 2;
+    const smallest = flat ? MIN_RADIUS / this.flatCamera.zoom : 0;
     for (let i = 0; i < this.radii.length; i++) {
       const radius = Math.max(this.radii[i]!, smallest);
-      this.matrix.makeScale(radius, radius, 1);
-      this.matrix.setPosition(this.positions[i * 3]!, this.positions[i * 3 + 1]!, 0);
+      this.matrix.makeScale(radius, radius, flat ? 1 : radius);
+      this.matrix.setPosition(this.positions[i * 3]!, this.positions[i * 3 + 1]!, this.depthOf(i));
       this.nodes.setMatrixAt(i, this.matrix);
     }
     this.nodes.instanceMatrix.needsUpdate = true;
@@ -170,8 +305,18 @@ class ThreeGraphRenderer implements GraphRenderer {
     const ends = this.edgeGeometry.getAttribute("position") as BufferAttribute | undefined;
     if (!ends) return;
     this.edges.forEach(({ source, target }, i) => {
-      ends.setXYZ(i * 2, this.positions[source * 3]!, this.positions[source * 3 + 1]!, 0);
-      ends.setXYZ(i * 2 + 1, this.positions[target * 3]!, this.positions[target * 3 + 1]!, 0);
+      ends.setXYZ(
+        i * 2,
+        this.positions[source * 3]!,
+        this.positions[source * 3 + 1]!,
+        this.depthOf(source),
+      );
+      ends.setXYZ(
+        i * 2 + 1,
+        this.positions[target * 3]!,
+        this.positions[target * 3 + 1]!,
+        this.depthOf(target),
+      );
     });
     ends.needsUpdate = true;
     this.draw();
@@ -182,7 +327,9 @@ class ThreeGraphRenderer implements GraphRenderer {
     if (this.frame) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = 0;
-      this.renderer.render(this.scene, this.camera);
+      // With damping this moves the camera on and asks for the next frame until it rests.
+      this.controls?.update();
+      this.renderer.render(this.scene, this.dimensions === 3 ? this.perspective : this.camera);
     });
   }
 }

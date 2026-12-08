@@ -1,3 +1,17 @@
+<header class="head">
+  <hx-select-button
+    class="dimensions"
+    size="small"
+    ariaLabel="Dimensions of the graph"
+    i18n-ariaLabel="Label of the 2D/3D switch of the graph tab@@graph.dimensions.aria"
+    optionLabel="label"
+    optionValue="value"
+    [options]="dimensionOptions"
+    [allowEmpty]="false"
+    [value]="dimensions()"
+    (valueChange)="choose($any($event))"
+  />
+</header>
 <div class="stage" #stage>
   <!-- Always there: the renderer is created on it before the graph is read. -->
   <canvas

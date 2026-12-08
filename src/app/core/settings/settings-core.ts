@@ -115,6 +115,8 @@ export interface StoredSettings {
   linksStatus: "unread" | "read" | "all";
   /** The table of contents of a book is shown; kept per vault. */
   epubTocVisible: boolean;
+  /** The dimension of the last Graph tab; the next one starts with it. */
+  graphDimensions: 2 | 3;
   linkPreview: LinkPreviewMode;
   lastFolder: string | null;
   recentVaults: string[];
@@ -234,6 +236,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   linksNavWidth: DEFAULT_TOC_WIDTH,
   linksStatus: "unread",
   epubTocVisible: true,
+  graphDimensions: 2,
   linkPreview: "modifier",
   lastFolder: null,
   recentVaults: [],
@@ -336,6 +339,7 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
     linksStatus:
       o["linksStatus"] === "read" || o["linksStatus"] === "all" ? o["linksStatus"] : "unread",
     epubTocVisible: o["epubTocVisible"] !== false,
+    graphDimensions: o["graphDimensions"] === 3 ? 3 : 2,
     linkPreview: sanitizeMode(o["linkPreview"]),
     lastFolder: typeof o["lastFolder"] === "string" ? o["lastFolder"] : null,
     recentVaults: sanitizeRecent(o["recentVaults"]),
