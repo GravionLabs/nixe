@@ -363,8 +363,10 @@
     i18n-aria-label="Label of the list of saved searches@@search.saved.aria"
   >
     @for (entry of saved.searches(); track $index) {
-      <button hx-list-row type="button" [title]="entry.query" (click)="runSaved(entry)">
-        <span class="hx-list-row-label">{{ entry.name }}</span>
+      <button hx-list-row type="button" (click)="runSaved(entry)">
+        <span class="hx-list-row-label" [hx-tooltip]="entry.name" hxTooltipWhenTruncated>{{
+          entry.name
+        }}</span>
       </button>
     }
   </hx-list>

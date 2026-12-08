@@ -474,6 +474,16 @@ describe("SearchComponent: saved searches", () => {
     expect(withQuery("", []).el.querySelector(".saved, h2")).toBeNull();
   });
 
+  it("gives a row no tooltip but the full name of one that is cut off", () => {
+    const { fixture, el } = withQuery("");
+    expect(rows(el).some((r) => r.hasAttribute("title"))).toBe(false);
+    const tooltips = fixture.debugElement
+      .queryAll(By.css(".saved .hx-list-row-label"))
+      .map((label) => label.injector.get(HxTooltip));
+    expect(tooltips.map((t) => t.text())).toEqual(["Open", "Work"]);
+    expect(tooltips.every((t) => t.whenTruncated())).toBe(true);
+  });
+
   it("runs the clicked one", () => {
     const { el, saved } = withQuery("");
     rows(el)[1].click();
