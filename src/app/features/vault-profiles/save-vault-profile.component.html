@@ -1,0 +1,128 @@
+<hx-dialog
+  [visible]="true"
+  [canClose]="confirmDiscard"
+  (hidden)="onHidden()"
+  header="Save vault as profile"
+  i18n-header="@@saveVaultProfile.title"
+  position="top"
+  size="md"
+>
+  @if (loadError(); as message) {
+    <hx-message severity="error" role="alert">
+      <span class="failure">
+        <span>{{ message }}</span>
+        <button
+          hx-button
+          type="button"
+          severity="secondary"
+          size="small"
+          [loading]="loading()"
+          (click)="load()"
+        >
+          <ng-container i18n="@@vaultProfiles.retry">Retry</ng-container>
+        </button>
+      </span>
+    </hx-message>
+  } @else if (contents(); as held) {
+    <form hxForm id="save-vault-profile" novalidate (submit)="save($event)">
+      <hx-field
+        label="Id"
+        i18n-label="@@vaultProfiles.id.label"
+        hint="The name of the folder, for example my-para"
+        i18n-hint="@@vaultProfiles.id.hint"
+        required
+      >
+        <input
+          hx-input
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          [formField]="saveForm.id"
+        />
+      </hx-field>
+      <hx-field label="Name" i18n-label="@@vaultProfiles.name.label" required>
+        <input hx-input type="text" autocomplete="off" [formField]="saveForm.name" />
+      </hx-field>
+    </form>
+
+    <p class="note" i18n="@@saveVaultProfile.intro">
+      The profile holds what is listed here, and nothing else of the vault.
+    </p>
+    <section>
+      <h3 i18n="@@saveVaultProfile.folders">Folder roles</h3>
+      <ul>
+        @for (role of held.roles; track role.role) {
+          <li>
+            <code>{{ role.role }}</code> {{ role.path }}
+            @if (role.description) {
+              <span class="meta">{{ role.description }}</span>
+            }
+          </li>
+        }
+      </ul>
+    </section>
+    @if (held.files.length > 0) {
+      <section>
+        <h3 i18n="@@saveVaultProfile.files">File roles, each with an empty file</h3>
+        <ul>
+          @for (file of held.files; track file.role) {
+            <li>
+              <code>{{ file.role }}</code> {{ file.path }}
+            </li>
+          }
+        </ul>
+      </section>
+    }
+    <section>
+      <h3 i18n="@@saveVaultProfile.templates">Templates with their text</h3>
+      @if (held.templates.length > 0) {
+        <ul>
+          @for (template of held.templates; track template) {
+            <li>{{ held.templateFolder }}/{{ template }}</li>
+          }
+        </ul>
+      } @else {
+        <p class="meta" i18n="@@saveVaultProfile.templates.none">None</p>
+      }
+    </section>
+    <section>
+      <h3 i18n="@@saveVaultProfile.rules">Rules of the vault</h3>
+      @if (held.rules) {
+        <pre tabindex="0">{{ held.rules }}</pre>
+      } @else {
+        <p class="meta" i18n="@@saveVaultProfile.rules.none">None</p>
+      }
+    </section>
+  } @else {
+    <div
+      class="loading"
+      role="status"
+      aria-label="Reading the vault"
+      i18n-aria-label="@@saveVaultProfile.loading"
+    >
+      <hx-skeleton width="60%" />
+      <hx-skeleton />
+      <hx-skeleton width="80%" />
+    </div>
+  }
+  @if (error(); as message) {
+    <hx-message severity="error" role="alert">{{ message }}</hx-message>
+  }
+
+  <button
+    hxDialogFooter
+    hx-button
+    type="button"
+    variant="text"
+    severity="secondary"
+    [disabled]="busy()"
+    (click)="cancel()"
+  >
+    <ng-container i18n="@@common.cancel">Cancel</ng-container>
+  </button>
+  @if (contents()) {
+    <button hxDialogFooter hx-button type="submit" form="save-vault-profile" [loading]="busy()">
+      <ng-container i18n="@@saveVaultProfile.submit">Save profile</ng-container>
+    </button>
+  }
+</hx-dialog>

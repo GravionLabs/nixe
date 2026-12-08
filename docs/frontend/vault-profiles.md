@@ -27,6 +27,15 @@ the rows are disabled while one of them runs.
 A copy, a delete or a saved manifest raises `VaultProfilesService.revision`; an open "New vault" dialog reads its profiles again and
 unticks a deleted one. On iOS the dialog only lists the profiles.
 
+## Save vault as profile (#1244)
+
+`Save vault as profile…` (command `save-vault-as-profile`, group File; with an open vault, not on iOS) makes an own
+profile from the layout of the open vault. The dialog (`features/vault-profiles/save-vault-profile.component.ts`)
+asks for id and name, checked as for **Copy…**, and lists what the profile will hold: the folder roles, the file
+roles, the templates and the rules ([what is read](../backend/vault-profiles.md#the-vault-as-a-profile-1244)). A
+vault that cannot be a profile shows the reason and **Retry** instead. When the vault changed since it was listed,
+nothing is written and the list is read again. After the save, `Vault profiles…` opens with the new profile.
+
 ## The manifest editor (#1243)
 
 The tab (`features/config-editor/profile-editor.component.ts`, one per profile) is the JSON editor of the
@@ -42,5 +51,5 @@ and when the window gets the focus (the folder of the profiles is not watched). 
 `VaultProfilesService.revision`; the next preview of "New vault" uses the saved manifest.
 
 Tests: `vault-profile-edit.service.spec.ts`, `profile-editor.component.spec.ts`, `vault::profile::edit` (Rust),
-`vault-profiles.component.spec.ts`, `vault-profiles.service.spec.ts`, `vault::profile::copy` (Rust) and
+`vault-profiles.component.spec.ts`, `save-vault-profile.component.spec.ts`, `vault-profiles.service.spec.ts`, `vault::profile::copy` (Rust) and
 `e2e/vault-profiles.e2e.ts`.

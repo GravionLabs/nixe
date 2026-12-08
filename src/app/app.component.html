@@ -233,6 +233,9 @@
 @if (newVault.visible()) {
   <app-new-vault />
 }
+@if (vaultProfiles.saving()) {
+  <app-save-vault-profile />
+}
 @if (vaultProfiles.visible()) {
   <app-vault-profiles />
 }

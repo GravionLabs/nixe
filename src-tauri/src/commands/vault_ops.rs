@@ -442,6 +442,32 @@ pub(crate) async fn vault_profile_copy(
     .await
 }
 
+/// What the open vault saved as a profile would hold (#1244). Read-only.
+#[tauri::command]
+pub(crate) async fn vault_profile_contents(
+    state: State<'_, AppState>,
+) -> Result<vault::profile::Contents, CommandError> {
+    let root = vault_root_of(&state)?;
+    crate::command_error::blocking(move || vault::profile::contents(&root)).await
+}
+
+/// Saves the open vault as the own profile `id` named `name` (#1244). `expected` is what
+/// `vault_profile_contents` listed; refused with `changed-on-disk` when the vault differs now.
+#[tauri::command]
+pub(crate) async fn vault_profile_from_vault(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    name: String,
+    expected: vault::profile::Contents,
+) -> Result<(), CommandError> {
+    let (app_data, root) = (app_data_of(&app), vault_root_of(&state)?);
+    crate::command_error::blocking(move || {
+        vault::profile::save(app_data.as_deref(), &root, &id, &name, &expected)
+    })
+    .await
+}
+
 /// The `profile.json` of the own profile `id`, for the editor (#1243). Read-only.
 #[tauri::command]
 pub(crate) async fn vault_profile_read(

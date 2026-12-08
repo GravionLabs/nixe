@@ -64,6 +64,7 @@ import { PluginModalComponent } from "./features/plugin-modal/plugin-modal.compo
 import { PluginModals } from "./core/plugins/plugin-modals";
 import { CloneComponent } from "./features/clone/clone.component";
 import { NewVaultComponent } from "./features/new-vault/new-vault.component";
+import { SaveVaultProfileComponent } from "./features/vault-profiles/save-vault-profile.component";
 import { VaultProfilesComponent } from "./features/vault-profiles/vault-profiles.component";
 import { FolderRoleComponent } from "./features/folder-role/folder-role.component";
 import { LinkActionsService } from "./features/links/link-actions.service";
@@ -127,6 +128,7 @@ import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dial
     CloneComponent,
     NewVaultComponent,
     VaultProfilesComponent,
+    SaveVaultProfileComponent,
     FolderRoleComponent,
     LinkDialogComponent,
     NewLinkComponent,

@@ -1,7 +1,12 @@
 import { Injectable, signal } from "@angular/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 
-import type { OwnProfiles, ProfileInfo, ProfileReport } from "../file/backend";
+import type {
+  OwnProfiles,
+  ProfileInfo,
+  ProfileReport,
+  VaultProfileContents,
+} from "../file/backend";
 import { backend } from "../file/backend";
 import { joinPath } from "../markdown/paths";
 
@@ -10,6 +15,12 @@ export type ProfileIdProblem = "invalid" | "reserved" | "taken";
 
 /** The longest id of an own profile, as the core has it. */
 const ID_LIMIT = 64;
+
+const ID_PROBLEMS: Record<ProfileIdProblem, string> = {
+  invalid: $localize`:@@vaultProfiles.id.invalid:Use lowercase letters a–z, digits and hyphens, starting with a letter.`,
+  reserved: $localize`:@@vaultProfiles.id.reserved:A built-in profile has this id.`,
+  taken: $localize`:@@vaultProfiles.id.taken:An own profile has this id already.`,
+};
 
 /**
  * The vault profiles (#1099, ADR 0019): the typed wrapper of their commands, and whether the
@@ -22,6 +33,28 @@ export class VaultProfilesService {
   readonly visible = signal(false);
   /** Raised when an own profile was added or removed, so that a list reads again. */
   readonly revision = signal(0);
+
+  /** Whether the dialog `Save vault as profile…` (#1244) is open. */
+  readonly saving = signal(false);
+
+  openSave(): void {
+    this.saving.set(true);
+  }
+
+  closeSave(): void {
+    this.saving.set(false);
+  }
+
+  /** What the open vault saved as a profile would hold; rejects with why it cannot be one. */
+  contents(): Promise<VaultProfileContents> {
+    return backend.vaultProfileContents();
+  }
+
+  /** Saves the open vault as the own profile `id`; `expected`: what was listed. */
+  async saveVault(id: string, name: string, expected: VaultProfileContents): Promise<void> {
+    await backend.vaultProfileFromVault(id, name, expected);
+    this.revision.update((n) => n + 1);
+  }
 
   open(): void {
     this.visible.set(true);
@@ -95,4 +128,14 @@ export function profileIdProblem(
   if (id.length > ID_LIMIT || !/^[a-z][a-z0-9-]*$/.test(id)) return "invalid";
   if (reserved.includes(id)) return "reserved";
   return taken.includes(id) ? "taken" : null;
+}
+
+/** The error of the id field of a new own profile; undefined when `id` can be used. */
+export function profileIdError(
+  id: string,
+  reserved: readonly string[],
+  taken: readonly string[],
+): { kind: ProfileIdProblem; message: string } | undefined {
+  const problem = profileIdProblem(id, reserved, taken);
+  return problem === null ? undefined : { kind: problem, message: ID_PROBLEMS[problem] };
 }
