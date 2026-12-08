@@ -19,9 +19,8 @@ import { TabsService } from "../../core/tabs/tabs.service";
 import { NewVaultService } from "../../core/workspace/new-vault.service";
 import { VaultProfileEditService } from "../../core/workspace/vault-profile-edit.service";
 import {
-  type ProfileIdProblem,
   VaultProfilesService,
-  profileIdProblem,
+  profileIdError,
   profileName,
 } from "../../core/workspace/vault-profiles.service";
 
@@ -34,12 +33,6 @@ interface Row {
   own: boolean;
   fault: string | null;
 }
-
-const PROBLEMS: Record<ProfileIdProblem, string> = {
-  invalid: $localize`:@@vaultProfiles.id.invalid:Use lowercase letters a–z, digits and hyphens, starting with a letter.`,
-  reserved: $localize`:@@vaultProfiles.id.reserved:A built-in profile has this id.`,
-  taken: $localize`:@@vaultProfiles.id.taken:An own profile has this id already.`,
-};
 
 /**
  * Dialog of `Vault profiles…` (#1242): the profiles with their source and the faults of the own
@@ -96,8 +89,7 @@ export class VaultProfilesComponent implements OnInit {
     validate(path.id, ({ value }) => {
       const ids = (own: boolean) =>
         this.rows().flatMap((row) => (row.own === own && row.id !== null ? [row.id] : []));
-      const problem = profileIdProblem(value(), ids(false), ids(true));
-      return problem === null ? undefined : { kind: problem, message: PROBLEMS[problem] };
+      return profileIdError(value(), ids(false), ids(true));
     });
     validate(path.name, ({ value }) =>
       value().trim() === ""

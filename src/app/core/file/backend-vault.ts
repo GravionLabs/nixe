@@ -117,6 +117,19 @@ export interface OwnProfiles {
   faults: { id: string | null; reason: string }[];
 }
 
+/** What the open vault saved as a profile would hold (`vault_profile_contents`, #1244). */
+export interface VaultProfileContents {
+  language: string;
+  roles: { role: string; path: string; description: string | null }[];
+  /** The file roles; each file is created empty. */
+  files: { role: string; path: string }[];
+  templateFolder: string | null;
+  /** Relative to `templateFolder`. */
+  templates: string[];
+  /** The text below the heading of the vault's rules. */
+  rules: string | null;
+}
+
 /** One path of the report of an apply: a folder has a trailing `/`. */
 export interface ProfileChange {
   path: string;
@@ -423,6 +436,14 @@ export const vaultBackend = {
   /** Copies the built-in profile `from` to the own profile `id` named `name` (#1242). */
   vaultProfileCopy: (from: string, id: string, name: string) =>
     invoke<void>("vault_profile_copy", { from, id, name }),
+  /** What the open vault saved as a profile would hold; writes nothing (#1244). */
+  vaultProfileContents: () => invoke<VaultProfileContents>("vault_profile_contents"),
+  /**
+   * Saves the open vault as the own profile `id` (#1244). `expected` is what was listed; rejects
+   * with `changed-on-disk` when the vault holds something else now.
+   */
+  vaultProfileFromVault: (id: string, name: string, expected: VaultProfileContents) =>
+    invoke<void>("vault_profile_from_vault", { id, name, expected }),
   /** The `profile.json` of the own profile `id` (#1243). */
   vaultProfileRead: (id: string) =>
     invoke<{ text: string; exists: boolean }>("vault_profile_read", { id }),

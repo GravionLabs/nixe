@@ -43,6 +43,31 @@ the system, crate `trash`, desktop only). `id` is one folder name, so nothing ou
 symlink is removed itself. `own(app_data)` gives the folder and the faults for the dialog
 ([frontend](../frontend/vault-profiles.md)).
 
+## The vault as a profile (#1244)
+
+`vault/profile/from_vault.rs`. `contents(root)` gives what the profile of a vault holds and writes nothing;
+`save(app_data, root, id, name, expected)` writes it as the own profile `id`. A profile is made to be passed on, so
+only this is read:
+
+- `folders` of `.nixe/config.json`: role, path and description. The paths are stored as they are, without `below`.
+- `files`: role and path. The asset is empty; the vault's file is not read.
+- The Markdown files of the template folder (`templates.folder`, else the role `templates`,
+  else the folder of `.obsidian/templates.json`, as everywhere in the app) and below it. Hidden
+  entries, symlinks, the folders of other roles and the files of file roles are left out. A vault with templates but
+  without the role `templates` gets that role in the profile.
+- The text below `## Vault-specific rules` of the rules file (`AGENTS.md`, else `CLAUDE.md`), without a core block.
+  It becomes `agents`; its heading is the first one of the text that a new rules file lacks, else `## <name>` is put
+  before the text.
+
+The languages are English and the vault's `language`, with the same names and assets in both. The profile has no
+welcome note and no skills.
+
+Refused with the reason, nothing written: no folder role; two roles on one folder; an own role without a description;
+a template folder that is the vault root, has another role, or (with templates) is not the folder of the role
+`templates`; a path outside the vault; a rules file, template or template folder behind a symlink, larger than 1 MiB
+or not UTF-8; a template name with `:` or `\`; an invalid, reserved or taken id; an empty name. `expected` is the
+result of `contents` the user saw: when the vault gives another one now, `save` refuses with `changed-on-disk`.
+
 ## `apply(profile, language, folder)`
 
 `language` is optional: without it the vault's `language` counts, else English.
@@ -102,6 +127,8 @@ call these; `VaultProfilesService` is the frontend wrapper.
 - A second apply, another language, a kept file, the three cases of the rules file, conflicting
   roles, a configuration that cannot be merged, the invalid manifests of
   `schemas/fixtures/vault-profile/invalid/`.
+- The vault as a profile (`from_vault.rs`): the round trip through `apply`, a vault full of notes, symlinks, each
+  refusal.
 - Own profiles: listed and applied from a `TestDir` as app data folder, each fault, symlinks.
 - A dry run writes nothing, reports the same paths as the real run (empty folder, a vault with
   content, every profile and language) and gives the same refusals; several profiles in turn.

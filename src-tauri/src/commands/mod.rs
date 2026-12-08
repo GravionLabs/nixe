@@ -92,6 +92,8 @@ macro_rules! command_handler {
             commands::vault_ops::vault_profiles,
             commands::vault_ops::vault_own_profiles,
             commands::vault_ops::vault_profile_copy,
+            commands::vault_ops::vault_profile_contents,
+            commands::vault_ops::vault_profile_from_vault,
             commands::vault_ops::vault_profile_read,
             commands::vault_ops::vault_profile_validate,
             commands::vault_ops::vault_profile_write,

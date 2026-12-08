@@ -41,6 +41,9 @@ export const EXCLUDED: Readonly<Record<string, string>> = {
   vault_profile_validate: DISK,
   vault_profile_write: DISK,
   vault_profile_delete: DISK,
+  vault_profile_contents:
+    "lists what the Rust core would save of the open vault as a profile, which the demo cannot write",
+  vault_profile_from_vault: DISK,
   vault_create_from_profiles: DISK,
   vault_init_git: DISK,
   save_attachment: DISK,

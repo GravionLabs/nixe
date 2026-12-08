@@ -50,7 +50,7 @@ pub fn own(app_data: Option<&Path>) -> Result<Own, String> {
     })
 }
 
-fn base_of(app_data: Option<&Path>) -> Result<PathBuf, String> {
+pub(super) fn base_of(app_data: Option<&Path>) -> Result<PathBuf, String> {
     app_data
         .map(|d| d.join(OWN_FOLDER))
         .ok_or_else(|| "there is no app data folder".to_string())
@@ -58,7 +58,7 @@ fn base_of(app_data: Option<&Path>) -> Result<PathBuf, String> {
 
 /// The id of a new own profile: the pattern of the schema, at most [`ID_LIMIT`] characters, and
 /// not the id of a built-in profile.
-fn check_new_id(id: &str) -> Result<(), String> {
+pub(super) fn check_new_id(id: &str) -> Result<(), String> {
     let valid = id.len() <= ID_LIMIT
         && id.starts_with(|c: char| c.is_ascii_lowercase())
         && id
@@ -87,22 +87,41 @@ pub fn copy(app_data: Option<&Path>, from: &str, id: &str, name: &str) -> Result
         .iter()
         .find(|p| p.id == from)
         .ok_or_else(|| format!("unknown profile: {from}"))?;
+    create(&base, id, |folder| {
+        write_copy(&source.id, &source.languages, id, name, folder)
+    })
+}
+
+/// Makes the own profile `id` in `base` from what `write` puts into the folder it gets. A taken id
+/// is refused. The files are written into a hidden folder, which the list ignores and which
+/// becomes `<id>` when all of them are there.
+pub(super) fn create(
+    base: &Path,
+    id: &str,
+    write: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
+    check_free(base, id)?;
     let target = base.join(id);
-    if fs::symlink_metadata(&target).is_ok() {
-        return Err(format!("already exists: {id}"));
-    }
     let partial = base.join(format!(".{id}.partial"));
     // A leftover of a copy that was cut off.
     if fs::symlink_metadata(&partial).is_ok() {
         fs::remove_dir_all(&partial).map_err(|e| format!("{}: {e}", partial.display()))?;
     }
-    let written = write_copy(&source.id, &source.languages, id, name, &partial).and_then(|()| {
+    let written = write(&partial).and_then(|()| {
         fs::rename(&partial, &target).map_err(|e| format!("{}: {e}", target.display()))
     });
     if written.is_err() {
         let _ = fs::remove_dir_all(&partial);
     }
     written
+}
+
+/// Refuses an id that has a folder (or anything else) already.
+pub(super) fn check_free(base: &Path, id: &str) -> Result<(), String> {
+    if fs::symlink_metadata(base.join(id)).is_ok() {
+        return Err(format!("already exists: {id}"));
+    }
+    Ok(())
 }
 
 fn write_copy(

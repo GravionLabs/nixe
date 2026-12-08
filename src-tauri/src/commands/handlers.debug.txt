@@ -180,6 +180,8 @@ vault_layout
 vault_profiles
 vault_own_profiles
 vault_profile_copy
+vault_profile_contents
+vault_profile_from_vault
 vault_profile_read
 vault_profile_validate
 vault_profile_write

@@ -20,9 +20,11 @@ use super::config::{self, Entry, STANDARD_FOLDER_ROLES};
 
 mod copy;
 mod edit;
+mod from_vault;
 #[cfg_attr(mobile, allow(unused_imports))]
 pub use self::copy::{copy, delete, own, Own};
 pub use self::edit::{read, validate, write};
+pub use self::from_vault::{contents, save, Contents};
 
 include!(concat!(env!("OUT_DIR"), "/profiles.rs"));
 

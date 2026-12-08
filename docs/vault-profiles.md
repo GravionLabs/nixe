@@ -30,6 +30,9 @@ format: `profile.json` and `assets/<language>/…`.
 | macOS | `~/Library/Application Support/dev.nixe.app/profiles/` |
 | Windows | `%APPDATA%\dev.nixe.app\profiles\` |
 
+`Save vault as profile…` makes one from the layout of the open vault, without its notes
+([frontend](frontend/vault-profiles.md#save-vault-as-profile-1244)).
+
 "New vault" and `nixe vault` offer it after the built-in ones. The id is the folder name; `para`,
 `school` and `teacher` are reserved, so a copy needs a new id. A faulty profile is not offered;
 `nixe vault profiles` says why ([rules](backend/vault-profiles.md#own-profiles-1241)). Try one

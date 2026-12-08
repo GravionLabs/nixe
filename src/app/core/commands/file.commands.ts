@@ -1,4 +1,5 @@
 import { inject } from "@angular/core";
+import { detectPlatform } from "../appearance/appearance-core";
 import { newLinkCommand } from "../../features/links/new-link.command";
 import { PaletteService } from "./palette.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
@@ -227,6 +228,14 @@ export function fileCommands(): Command[] {
       group: "File",
       title: $localize`:@@command.vaultProfiles:Vault profiles…`,
       run: () => vaultProfiles.open(),
+    },
+    {
+      id: "save-vault-as-profile",
+      group: "File",
+      title: $localize`:@@command.saveVaultAsProfile:Save vault as profile…`,
+      // On iOS the profiles are only listed.
+      when: () => inVault() && detectPlatform(navigator.userAgent) !== "ios",
+      run: () => vaultProfiles.openSave(),
     },
     {
       id: "clone-vault",
