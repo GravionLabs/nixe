@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Color } from "three";
 import type * as Three from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -23,7 +24,7 @@ vi.mock("three", async (original) => ({
 }));
 
 import { WebGlUnavailableError } from "./graph-renderer";
-import { createThreeRenderer } from "./graph-scene";
+import { createThreeRenderer, MANY_NODES } from "./graph-scene";
 
 const canvas = (context: unknown) => {
   const element = document.createElement("canvas");
@@ -32,6 +33,12 @@ const canvas = (context: unknown) => {
 };
 
 afterEach(() => vi.restoreAllMocks());
+
+/** r, g, b of each of the first `count` nodes. */
+const tintsOf = (
+  nodes: { getColorAt(node: number, into: Three.Color): Three.Color },
+  count: number,
+) => Array.from({ length: count }, (_, i) => nodes.getColorAt(i, new Color()).toArray()).flat();
 
 describe("createThreeRenderer", () => {
   it("rejects a WebView without WebGL before three.js complains", () => {
@@ -55,7 +62,8 @@ describe("createThreeRenderer", () => {
     const [scene] = gl.render.mock.calls[0]!;
     const [lines, nodes] = scene.children;
     expect(scene.children).toHaveLength(2);
-    expect(nodes.count).toBe(3);
+    // Three copies of the circle in one geometry.
+    expect(nodes.geometry.getAttribute("position").count).toBe(3 * 22);
     expect(Array.from(lines.geometry.getAttribute("position").array)).toEqual([
       0, 0, 0, 1, 2, 0, 1, 2, 0, 3, 4, 0,
     ]);
@@ -166,7 +174,7 @@ describe("emphasis and projection (#1229)", () => {
     renderer.resize({ width: 100, height: 100 }, 1);
     await vi.waitFor(() => expect(gl.render).toHaveBeenCalled());
     const [lines, nodes] = gl.render.mock.lastCall![0].children;
-    const nodeTints = () => Array.from(nodes.instanceColor.array as Float32Array);
+    const nodeTints = () => tintsOf(nodes, 3);
     const edgeTints = () => Array.from(lines.geometry.getAttribute("color").array as Float32Array);
     const [allNodes, allEdges] = [nodeTints(), edgeTints()];
 
@@ -192,7 +200,7 @@ describe("emphasis and projection (#1229)", () => {
     renderer.resize({ width: 100, height: 100 }, 1);
     await vi.waitFor(() => expect(gl.render).toHaveBeenCalled());
     const nodes = gl.render.mock.lastCall![0].children[1];
-    const tints = () => Array.from(nodes.instanceColor.array as Float32Array);
+    const tints = () => tintsOf(nodes, 2);
     const own = (renderer as unknown as { nodeColor: Three.Color }).nodeColor.setRGB(1, 0, 0);
 
     renderer.setGroups([0, -1]);
@@ -216,6 +224,37 @@ describe("emphasis and projection (#1229)", () => {
     const at = renderer.project(0)!;
     expect([at.x, at.y]).toEqual([200, 200]);
     expect(at.radius).toBeCloseTo(renderer.scale() * 8);
+    renderer.dispose();
+  });
+});
+
+describe("a large graph (#1232)", () => {
+  it("draws each node with fewer triangles, in 2D and 3D, and keeps its color", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const renderer = createThreeRenderer(canvas({}));
+    gl.render.mockClear();
+    const triangles = () => {
+      const nodes = gl.render.mock.lastCall![0].children[1];
+      const { count } = nodes.geometry.getIndex()!;
+      return count / 3;
+    };
+    const drawn = async (count: number, dimensions: 2 | 3) => {
+      gl.render.mockClear();
+      renderer.setDimensions(dimensions, false);
+      renderer.setGraph(new Float32Array(count).fill(4), []);
+      await vi.waitFor(() => expect(gl.render).toHaveBeenCalled());
+      return triangles() / count;
+    };
+    expect(await drawn(MANY_NODES, 2)).toBe(20);
+    expect(await drawn(MANY_NODES + 1, 2)).toBe(8);
+    expect(await drawn(MANY_NODES, 3)).toBe(360);
+    expect(await drawn(MANY_NODES + 1, 3)).toBe(20);
+
+    renderer.setGroups([0]);
+    const nodes = gl.render.mock.lastCall![0].children[1];
+    const own = tintsOf(nodes, 1);
+    renderer.setDimensions(2, false);
+    expect(tintsOf(nodes, 1)).toEqual(own);
     renderer.dispose();
   });
 });

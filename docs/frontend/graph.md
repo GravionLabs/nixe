@@ -4,6 +4,10 @@ The notes of the vault and the links between them in 2D (#1227) or 3D (#1228). D
 and the entry *Graph* of the activity bar open it; there is one Graph tab, and a second call focuses it
 in whichever pane it is. The tab is not restored after a restart.
 
+![The Graph tab, light](../../site/public/screenshots/graph-light.png)
+
+![The Graph tab, dark](../../site/public/screenshots/graph-dark.png)
+
 ## What it shows
 
 - One circle per note and one line per link between two notes, over all folders of a workspace.
@@ -122,8 +126,36 @@ and disposes the renderer, which gives up the WebGL context.
 
 - [three.js](https://threejs.org) (MIT) is imported by `graph-scene.ts` only (`OrbitControls` of `three/addons` too), which is loaded with
   `import()` when the first Graph tab opens, so it is not in the initial bundle.
-- All nodes are one instanced mesh and all edges one `LineSegments`: two draw calls. A frame is drawn
-  only after a change.
+- All nodes are one mesh and all edges one `LineSegments`: two draw calls. A frame is drawn only after
+  a change. The nodes are not instanced, and above 1000 of them each has few triangles (an octagon in 2D,
+  an icosahedron in 3D instead of a disc of 20 and a sphere of 360): see [Large vaults](#large-vaults).
 - The colors are in [theming.md](../theming.md). They are read again when the class of `<html>` or a
   style in `<head>` changes (scheme, theme, snippet).
 - jsdom has no WebGL: specs provide a fake renderer through the token.
+
+## Large vaults
+
+Measured with a generated graph of 5000 notes and 15000 links (#1232), in a 1280×800 window:
+
+| | 2D | 3D | Limit |
+|---|---|---|---|
+| First picture after the click on *Graph* | 0.6 s | 0.7–0.8 s | 3 s |
+| Layout at rest | 10 s | 17–22 s | none |
+| Median frame time while panning | 72–90 ms | 73–91 ms | 100 ms |
+
+- Range of four runs on 2026-12-08: AMD Ryzen 7 5800H (16 threads), 30 GiB, Linux, with other work on
+  the machine (load average about 15). The build is the demo dev server, not a release build.
+- Headless Chromium draws WebGL **in software** (SwiftShader), on the processor. With a graphics
+  card frames are expected to be much shorter; that was not measured, nor were WebKitGTK, WKWebView and
+  WebView2.
+- Before #1232 a frame took about 500 ms in 3D and above 100 ms in 2D: the software pays for every
+  instance of an instanced mesh and for every triangle of 5000 spheres.
+
+To repeat: `node scripts/graph-bench.mjs`. It starts the demo server (or reuses one on port 1422),
+prints the machine, the WebGL renderer and the three numbers for 2D and 3D, and exits 1 when a limit is
+missed. It is not part of CI, because a time limit on a shared runner is flaky.
+
+- *First picture*: the first frame with positions of the layout (before that all notes are in one spot).
+- *Layout at rest*: the layout worker says it is done.
+- *Frame time*: the time between two pictures while the pointer pans, one move per animation frame; each
+  picture is waited for with `readPixels`.

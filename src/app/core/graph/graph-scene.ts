@@ -5,10 +5,11 @@ import {
   CircleGeometry,
   Color,
   DynamicDrawUsage,
-  InstancedMesh,
+  IcosahedronGeometry,
   LineBasicMaterial,
   LineSegments,
   Matrix4,
+  Mesh,
   MeshBasicMaterial,
   OrthographicCamera,
   PerspectiveCamera,
@@ -19,6 +20,7 @@ import {
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 
 import { MAX_FIT_ZOOM, MIN_HIT_RADIUS, type GraphCamera, type Size } from "./graph-camera";
 import type { Emphasis } from "./graph-core";
@@ -32,6 +34,9 @@ import {
 } from "./graph-renderer";
 
 const SEGMENTS = 20;
+/** Above this many nodes each one is drawn with a few triangles: they are tiny, and all are drawn. */
+export const MANY_NODES = 1000;
+const FEW_SEGMENTS = 8;
 /** No node is drawn smaller than this radius in pixels. */
 const MIN_RADIUS = 1.5;
 /** Vertical field of view of the 3D camera, in degrees. */
@@ -65,7 +70,80 @@ function colorConverter(): (css: string, into: Color) => number {
   };
 }
 
-/** One instanced mesh for all nodes and one `LineSegments` for all edges: two draw calls. */
+/** An icosahedron with shared corners: 12 vertices and 20 triangles, round enough for a tiny node. */
+function roundish(): BufferGeometry {
+  const shape = new IcosahedronGeometry(1, 0);
+  // With normals and texture places the corners of two faces differ, and none are shared.
+  shape.deleteAttribute("normal");
+  shape.deleteAttribute("uv");
+  return mergeVertices(shape);
+}
+
+/**
+ * All nodes in one geometry: a copy of `template` per node, moved, scaled and colored. Not an instanced
+ * mesh: a software WebGL pays for every instance, about 45 ms a frame with 5000 nodes (#1232).
+ */
+class NodeMesh extends Mesh<BufferGeometry, MeshBasicMaterial> {
+  /** x, y, z per vertex of one node of radius 1 at the origin. */
+  private corners: ArrayLike<number> = [];
+
+  constructor(
+    template: BufferGeometry,
+    material: MeshBasicMaterial,
+    private readonly nodes: number,
+  ) {
+    super(new BufferGeometry(), material);
+    this.setTemplate(template);
+  }
+
+  /** Places and colors are lost; the caller sets them again. */
+  setTemplate(template: BufferGeometry): void {
+    this.corners = template.getAttribute("position").array;
+    const faces = template.getIndex()!.array;
+    const vertices = this.corners.length / 3;
+    const index = new Uint32Array(faces.length * this.nodes);
+    for (let node = 0; node < this.nodes; node++) {
+      for (let i = 0; i < faces.length; i++) {
+        index[node * faces.length + i] = faces[i]! + node * vertices;
+      }
+    }
+    const places = new BufferAttribute(new Float32Array(this.corners.length * this.nodes), 3);
+    this.geometry.dispose();
+    this.geometry = new BufferGeometry();
+    this.geometry.setIndex(new BufferAttribute(index, 1));
+    this.geometry.setAttribute("position", places.setUsage(DynamicDrawUsage));
+    this.geometry.setAttribute(
+      "color",
+      new BufferAttribute(new Float32Array(this.corners.length * this.nodes), 3),
+    );
+  }
+
+  /** Takes the scale and the translation of `matrix`; a node is never turned. */
+  setMatrixAt(node: number, { elements }: Matrix4): void {
+    const places = this.geometry.getAttribute("position") as BufferAttribute;
+    const first = node * this.corners.length;
+    for (let i = 0; i < this.corners.length; i += 3) {
+      places.array[first + i] = this.corners[i]! * elements[0]! + elements[12]!;
+      places.array[first + i + 1] = this.corners[i + 1]! * elements[5]! + elements[13]!;
+      places.array[first + i + 2] = this.corners[i + 2]! * elements[10]! + elements[14]!;
+    }
+    places.needsUpdate = true;
+  }
+
+  setColorAt(node: number, { r, g, b }: Color): void {
+    const colors = this.geometry.getAttribute("color") as BufferAttribute;
+    const vertices = this.corners.length / 3;
+    for (let i = node * vertices; i < (node + 1) * vertices; i++) colors.setXYZ(i, r, g, b);
+    colors.needsUpdate = true;
+  }
+
+  getColorAt(node: number, into: Color): Color {
+    const colors = this.geometry.getAttribute("color") as BufferAttribute;
+    return into.fromBufferAttribute(colors, (node * this.corners.length) / 3);
+  }
+}
+
+/** One mesh for all nodes and one `LineSegments` for all edges: two draw calls. */
 class ThreeGraphRenderer implements GraphRenderer {
   private readonly scene = new Scene();
   private readonly camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
@@ -73,10 +151,12 @@ class ThreeGraphRenderer implements GraphRenderer {
   private readonly circle = new CircleGeometry(1, SEGMENTS);
   /** Without light a sphere looks like a disc from every side. */
   private readonly sphere = new SphereGeometry(1, SEGMENTS, SEGMENTS / 2);
+  private readonly roughCircle = new CircleGeometry(1, FEW_SEGMENTS);
+  private readonly roughSphere = roundish();
   private dimensions: GraphDimensions = 2;
   /** Only in 3D: in 2D the canvas has no listeners of three.js. */
   private controls: OrbitControls | null = null;
-  private readonly nodeMaterial = new MeshBasicMaterial();
+  private readonly nodeMaterial = new MeshBasicMaterial({ vertexColors: true });
   private readonly edgeGeometry = new BufferGeometry();
   private readonly edgeMaterial = new LineBasicMaterial({ vertexColors: true });
   /** The materials are white: nodes and edges have these colors one by one, so some can fade. */
@@ -90,7 +170,7 @@ class ThreeGraphRenderer implements GraphRenderer {
   private readonly background = new Color();
   private readonly convert = colorConverter();
   private readonly matrix = new Matrix4();
-  private nodes: InstancedMesh | null = null;
+  private nodes: NodeMesh | null = null;
   private radii: Float32Array = new Float32Array(0);
   private positions = new Float32Array(0);
   private edges: readonly GraphEdge[] = [];
@@ -115,9 +195,7 @@ class ThreeGraphRenderer implements GraphRenderer {
     this.groups = [];
     this.positions = new Float32Array(radii.length * 3);
     this.removeNodes();
-    const shape = this.dimensions === 3 ? this.sphere : this.circle;
-    this.nodes = new InstancedMesh(shape, this.nodeMaterial, radii.length);
-    this.nodes.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.nodes = new NodeMesh(this.shape(), this.nodeMaterial, radii.length);
     this.nodes.frustumCulled = false;
     // The circles are drawn over the ends of their lines.
     this.nodes.renderOrder = 1;
@@ -154,7 +232,8 @@ class ThreeGraphRenderer implements GraphRenderer {
         this.viewChanged();
       });
     }
-    if (this.nodes) this.nodes.geometry = dimensions === 3 ? this.sphere : this.circle;
+    this.nodes?.setTemplate(this.shape());
+    this.paint();
     this.placeNodes();
     this.placeEdges();
   }
@@ -289,12 +368,21 @@ class ThreeGraphRenderer implements GraphRenderer {
     this.removeNodes();
     this.circle.dispose();
     this.sphere.dispose();
+    this.roughCircle.dispose();
+    this.roughSphere.dispose();
     this.nodeMaterial.dispose();
     this.edgeGeometry.dispose();
     this.edgeMaterial.dispose();
     this.renderer.dispose();
     // Browsers keep few contexts alive; do not wait for the garbage collector.
     this.renderer.forceContextLoss();
+  }
+
+  /** The geometry of one node, in the current dimension and for this many of them. */
+  private shape(): BufferGeometry {
+    const many = this.radii.length > MANY_NODES;
+    if (this.dimensions === 3) return many ? this.roughSphere : this.sphere;
+    return many ? this.roughCircle : this.circle;
   }
 
   private removeControls(): void {
@@ -334,7 +422,6 @@ class ThreeGraphRenderer implements GraphRenderer {
         const kept = !nodes || nodes.has(i);
         this.nodes.setColorAt(i, kept ? color : faded.copy(this.background).lerp(color, FADED));
       }
-      if (this.nodes.instanceColor) this.nodes.instanceColor.needsUpdate = true;
     }
     const tints = this.edgeGeometry.getAttribute("color") as BufferAttribute | undefined;
     if (!tints) return;
@@ -360,7 +447,7 @@ class ThreeGraphRenderer implements GraphRenderer {
   private removeNodes(): void {
     if (!this.nodes) return;
     this.scene.remove(this.nodes);
-    this.nodes.dispose();
+    this.nodes.geometry.dispose();
     this.nodes = null;
   }
 
@@ -383,7 +470,6 @@ class ThreeGraphRenderer implements GraphRenderer {
       this.matrix.setPosition(this.positions[i * 3]!, this.positions[i * 3 + 1]!, this.depthOf(i));
       this.nodes.setMatrixAt(i, this.matrix);
     }
-    this.nodes.instanceMatrix.needsUpdate = true;
     this.draw();
   }
 
