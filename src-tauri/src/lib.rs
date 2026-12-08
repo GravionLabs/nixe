@@ -59,6 +59,7 @@ mod command_error;
 mod commands;
 mod conflict;
 mod credentials;
+#[cfg(desktop)]
 mod daily;
 mod epub;
 mod fileops;
@@ -78,6 +79,7 @@ pub mod mcp;
 mod mcp_write;
 #[cfg(desktop)]
 mod menu;
+mod moment;
 #[cfg(desktop)]
 mod native_host;
 mod pdf;
@@ -110,9 +112,10 @@ const APP_IDENTIFIER: &str = "dev.nixe.app";
 
 /// Event telling the frontend that a file or folder is waiting in `take_pending_file`.
 const OPEN_FILE_EVENT: &str = "open-file-requested";
-/// Event emitted when the watched file changed on disk (payload: path).
 /// Event telling the frontend that a `nixe export` waits in `take_pending_export`.
+#[cfg(desktop)]
 const EXPORT_EVENT: &str = "export-requested";
+/// Event emitted when the watched file changed on disk (payload: path).
 const FILE_CHANGED_EVENT: &str = "file-changed";
 /// A file or folder appeared, went or moved in a further root of the workspace (#568).
 const ROOTS_CHANGED_EVENT: &str = "roots-changed";
@@ -122,8 +125,10 @@ struct AppState {
     /// File or folder requested via CLI argument, OS file association or a second instance.
     pending_file: Mutex<Option<String>>,
     /// Export requested by `nixe export`.
+    #[cfg(desktop)]
     pending_export: Mutex<Option<cli_export::ExportRequest>>,
     /// The process runs only for a `nixe export` into a file: `finish_export` ends it.
+    #[cfg(desktop)]
     headless_export: std::sync::atomic::AtomicBool,
     watcher: Mutex<Option<watcher::Watch>>,
     /// Watches the further roots of the workspace so the file tree follows the disk (#568).

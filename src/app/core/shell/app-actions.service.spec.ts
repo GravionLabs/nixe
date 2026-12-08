@@ -7,8 +7,13 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const finishExport = vi.hoisted(() => vi.fn());
 const takePendingExport = vi.hoisted(() => vi.fn());
+const platform = vi.hoisted(() => ({ kind: "linux" }));
 
 vi.mock("../file/backend", () => ({ backend: { finishExport, takePendingExport } }));
+vi.mock("@gravionlabs/helix-app", () => ({
+  getHxPlatform: () => platform.kind,
+  getHxPlatformKind: (p: string) => p,
+}));
 
 import { ExportService } from "../export/export.service";
 import { DocumentService } from "../file/document.service";
@@ -32,6 +37,7 @@ describe("AppActionsService.runPendingExport", () => {
   beforeEach(() => {
     finishExport.mockReset().mockResolvedValue(undefined);
     takePendingExport.mockReset();
+    platform.kind = "linux";
     runRequest.mockReset();
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -50,6 +56,13 @@ describe("AppActionsService.runPendingExport", () => {
     runRequest.mockRejectedValue(permissionDenied);
     await TestBed.inject(AppActionsService).runPendingExport();
     expect(finishExport).toHaveBeenCalledWith(1, permissionDenied.detail);
+  });
+
+  it("asks for no export on a mobile system, which has no command line", async () => {
+    platform.kind = "mobile";
+    expect(await TestBed.inject(AppActionsService).runPendingExport()).toBeNull();
+    expect(takePendingExport).not.toHaveBeenCalled();
+    expect(finishExport).not.toHaveBeenCalled();
   });
 
   it("prints the English text when taking the request fails", async () => {

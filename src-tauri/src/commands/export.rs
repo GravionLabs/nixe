@@ -3,7 +3,9 @@
 use crate::command_error::CommandError;
 use std::path::{Path, PathBuf};
 
-use tauri::{Manager, State};
+#[cfg(desktop)]
+use tauri::Manager;
+use tauri::State;
 
 use crate::*;
 
@@ -12,12 +14,14 @@ pub(crate) fn take_pending_file(state: State<'_, AppState>) -> Option<String> {
     state.pending_file.lock().unwrap().take()
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub(crate) fn take_pending_export(state: State<'_, AppState>) -> Option<cli_export::ExportRequest> {
     state.pending_export.lock().unwrap().take()
 }
 
 /// Ends a headless `nixe export`: the file path goes to stdout, an error to stderr.
+#[cfg(desktop)]
 #[tauri::command]
 pub(crate) fn finish_export(state: State<'_, AppState>, code: i32, message: String) {
     if !state
@@ -40,6 +44,7 @@ pub(crate) fn finish_export(state: State<'_, AppState>, code: i32, message: Stri
 }
 
 /// One note of a folder export: the progress goes to stderr, the written PDF to stdout.
+#[cfg(desktop)]
 #[tauri::command]
 pub(crate) fn report_export_note(
     state: State<'_, AppState>,

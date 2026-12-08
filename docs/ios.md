@@ -36,7 +36,7 @@ A vault on the iPhone is a folder in the Documents folder of the app, visible in
 
 ## Desktop-only code
 
-Behind `#[cfg(desktop)]` in `src-tauri/src/lib.rs`: `tauri-plugin-single-instance`, native menu (`menu.rs`), stdin capture. `cli_install` stays `macos` only. The frontend menu/drag-drop listeners are desktop integrations. On iOS they threw and blocked the first document from opening, so `initDesktopIntegration` in `core/shell/app-events.service.ts` wraps them in a try/catch and opens the pending file regardless (verified on a device).
+Behind `#[cfg(desktop)]` in `src-tauri/src/lib.rs`: `tauri-plugin-single-instance`, native menu (`menu.rs`), stdin capture, the command line (`cli*`) with the daily note (`daily.rs`) and the commands of `nixe export` (`take_pending_export`, `finish_export`, `report_export_note`; the frontend does not call them on a mobile system). `moment.rs`, the date format that daily notes and bases share, builds on every platform. `cli_install` stays `macos` only. The frontend menu/drag-drop listeners are desktop integrations. On iOS they threw and blocked the first document from opening, so `initDesktopIntegration` in `core/shell/app-events.service.ts` wraps them in a try/catch and opens the pending file regardless (verified on a device).
 
 ## Share extension
 

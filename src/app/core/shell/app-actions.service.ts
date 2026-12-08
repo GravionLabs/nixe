@@ -1,4 +1,5 @@
 import { Injectable, inject } from "@angular/core";
+import { getHxPlatform, getHxPlatformKind } from "@gravionlabs/helix-app";
 import { HxMessageService } from "@gravionlabs/helix-ui";
 
 import { ExportService } from "../export/export.service";
@@ -74,6 +75,8 @@ export class AppActionsService {
 
   /** `nixe export`: runs the request and, without a window, ends the process with its result. */
   async runPendingExport(): Promise<ExportRequest | null> {
+    // The commands of `nixe export` exist only in a desktop build.
+    if (getHxPlatformKind(getHxPlatform()) === "mobile") return null;
     let request: ExportRequest | null;
     try {
       request = await backend.takePendingExport();

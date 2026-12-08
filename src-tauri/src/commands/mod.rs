@@ -16,8 +16,11 @@ macro_rules! command_handler {
     ($($extra:tt)*) => {
         tauri::generate_handler![
             commands::export::take_pending_file,
+            #[cfg(desktop)]
             commands::export::take_pending_export,
+            #[cfg(desktop)]
             commands::export::finish_export,
+            #[cfg(desktop)]
             commands::export::report_export_note,
             commands::export::write_export_file,
             #[cfg(desktop)]

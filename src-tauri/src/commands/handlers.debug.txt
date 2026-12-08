@@ -50,7 +50,7 @@ extract_preview
 extract_text
 find_vault_root
 find_wiki_root
-finish_export
+desktop finish_export
 git_changes_between
 git_deleted_notes
 git_discard_note
@@ -154,13 +154,13 @@ rename_role_folder
 replace_apply
 replace_preview
 replace_text_file
-report_export_note
+desktop report_export_note
 resolve_conflict
 save_attachment
 set_folder_role
 set_inbox_convert
 set_menu_shortcuts
-take_pending_export
+desktop take_pending_export
 take_pending_file
 template_folder
 trash_path

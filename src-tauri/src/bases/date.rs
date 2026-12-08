@@ -150,7 +150,7 @@ impl Date {
 
     /// Formatted with Moment.js tokens.
     pub fn format(self, format: &str) -> Option<String> {
-        Some(crate::daily::format_moment(&self.fixed()?, format))
+        Some(crate::moment::format_moment(&self.fixed()?, format))
     }
 
     /// `hh:mm:ss`.
