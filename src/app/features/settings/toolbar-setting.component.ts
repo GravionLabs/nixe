@@ -7,7 +7,7 @@ import {
   inject,
   input,
 } from "@angular/core";
-import { HxButton, HxTooltip } from "@gravionlabs/helix-ui";
+import { HxButton, HxMessageService, HxTooltip } from "@gravionlabs/helix-ui";
 
 import type { ToolbarSetting } from "../../core/settings/setting-rows";
 import { toolbarButtons } from "../../core/settings/toolbar-core";
@@ -26,6 +26,7 @@ export class ToolbarSettingComponent {
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
+  private readonly messages = inject(HxMessageService);
 
   /** The buttons of the toolbar, in their order. */
   protected readonly shown = computed(() =>
@@ -95,6 +96,21 @@ export class ToolbarSettingComponent {
     this.focusAfterRender(() => {
       const next = this.others()[Math.min(index, this.others().length - 1)];
       return next ? this.button("add", next.id) : this.button("reset");
+    });
+  }
+
+  /** Restores the default at once; the toast brings the previous buttons back. */
+  protected reset(): void {
+    const item = this.item();
+    const previous = [...item.ids()];
+    item.reset();
+    const next = item.ids();
+    if (next.length === previous.length && next.every((id, i) => id === previous[i])) return;
+    this.messages.add({
+      severity: "info",
+      summary: $localize`:@@settings.toolbar.resetDone:Toolbar buttons reset`,
+      life: 8000,
+      action: { label: $localize`:@@app.undo:Undo`, run: () => item.set(previous) },
     });
   }
 

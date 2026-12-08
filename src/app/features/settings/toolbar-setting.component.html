@@ -1,4 +1,3 @@
-@let setting = item();
 <div class="toolbar-setting">
   <ul aria-label="Buttons of the toolbar" i18n-aria-label="@@settings.toolbar.list">
     @for (command of shown(); track command.id; let first = $first, last = $last) {
@@ -94,7 +93,7 @@
     data-action="reset"
     aria-label="Reset the buttons of the toolbar"
     i18n-aria-label="@@settings.toolbar.resetLabel"
-    (click)="setting.reset()"
+    (click)="reset()"
     i18n="@@settings.toolbar.reset"
   >
     Reset

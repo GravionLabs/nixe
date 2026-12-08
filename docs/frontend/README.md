@@ -125,7 +125,7 @@ vault operation. The menu is built when it opens; an entry whose `when` does not
 
 Settings → Appearance → *Toolbar* lists the buttons in their order, each with *Move up*, *Move down*
 and *Remove*, and below them the other commands that have an `icon`, with *Add* (a new button goes to
-the end). *Reset* restores the default. The toolbar follows at once. The choice is `toolbarCommands`
+the end). *Reset* restores the default; a toast offers *Undo*, which brings the previous buttons back. The toolbar follows at once. The choice is `toolbarCommands`
 (command ids, `DEFAULT_TOOLBAR_COMMANDS` in `core/settings/settings-core.ts`) in `settings.json` of
 the app config directory: the same in every vault, nothing is written into the vault. An id without a
 command, or without an icon, is not shown but stays stored, so the button of a command that returns

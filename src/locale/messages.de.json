@@ -1232,6 +1232,7 @@
     "settings.toolbar.add": "Hinzufügen",
     "settings.toolbar.resetLabel": "Schaltflächen der Symbolleiste zurücksetzen",
     "settings.toolbar.reset": "Zurücksetzen",
+    "settings.toolbar.resetDone": "Schaltflächen der Symbolleiste zurückgesetzt",
     "settings.toolbar.upLabel": "{$title} nach oben",
     "settings.toolbar.downLabel": "{$title} nach unten",
     "settings.toolbar.removeLabel": "{$title} entfernen",

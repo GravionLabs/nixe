@@ -3,6 +3,7 @@ import "@angular/compiler";
 import { Input, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { HxMessageService } from "@gravionlabs/helix-ui";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { Command } from "../../core/commands/command-registry";
@@ -120,9 +121,20 @@ describe("ToolbarSettingComponent (#1213)", () => {
     expect(focused()).toBe("Add Alpha");
   });
 
-  it("resets to the default", async () => {
-    const { ids, press } = await renderToolbar([]);
+  it("resets to the default and offers Undo with the previous buttons", async () => {
+    const { ids, press } = await renderToolbar(["c", "gone", "b"]);
     await press("Reset the buttons of the toolbar");
     expect(ids()).toEqual(["a"]);
+    const toasts = TestBed.inject(HxMessageService).messages();
+    expect(toasts.map((t) => t.summary)).toEqual(["Toolbar buttons reset"]);
+    expect(toasts[0].action!.label).toBe("Undo");
+    toasts[0].action!.run();
+    expect(ids()).toEqual(["c", "gone", "b"]);
+  });
+
+  it("shows no toast when the buttons are already the default", async () => {
+    const { press } = await renderToolbar(["a"]);
+    await press("Reset the buttons of the toolbar");
+    expect(TestBed.inject(HxMessageService).messages()).toEqual([]);
   });
 });

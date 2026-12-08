@@ -1274,6 +1274,7 @@
     "settings.toolbar.downLabel": "Move {$title} down",
     "settings.toolbar.removeLabel": "Remove {$title}",
     "settings.toolbar.addLabel": "Add {$title}",
+    "settings.toolbar.resetDone": "Toolbar buttons reset",
     "plugins.view.close": "Close view",
     "sidebar.renameRoot.label": "Root name",
     "sidebar.newNote.tooltip": "New note",
