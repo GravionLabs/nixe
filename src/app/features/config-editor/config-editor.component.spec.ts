@@ -15,6 +15,7 @@ import { FolderRolesService } from "../../core/workspace/folder-roles.service";
 import { VaultConfigEditService } from "../../core/workspace/vault-config-edit.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { ConfigEditorComponent } from "./config-editor.component";
+import { ConfigFieldsComponent } from "./config-fields.component";
 import { ConfigRolesComponent } from "./config-roles.component";
 
 describe("ConfigEditorComponent", () => {
@@ -53,6 +54,11 @@ describe("ConfigEditorComponent", () => {
     Range.prototype.getBoundingClientRect ??= () => new DOMRect();
     vi.spyOn(backend, "validateVaultConfig").mockResolvedValue([]);
     vi.spyOn(backend, "listFolders").mockResolvedValue(["Areas", "Bereiche"]);
+    vi.spyOn(backend, "listVaultFiles").mockResolvedValue([
+      ".nixe/config.json",
+      "Home.md",
+      "Templates/Day.md",
+    ]);
     edit.text.set(START);
     edit.conflict.set(null);
     edit.failure.set(null);
@@ -87,10 +93,21 @@ describe("ConfigEditorComponent", () => {
         ),
       },
     });
+    TestBed.overrideComponent(ConfigFieldsComponent, {
+      set: {
+        templateUrl: undefined,
+        styleUrls: [],
+        styles: [],
+        template: readFileSync(
+          "src/app/features/config-editor/config-fields.component.html",
+          "utf8",
+        ),
+      },
+    });
     TestBed.overrideComponent(ConfigRolesComponent, {
       set: {
         templateUrl: undefined,
-        styleUrl: undefined,
+        styleUrls: [],
         styles: [],
         template: readFileSync(
           "src/app/features/config-editor/config-roles.component.html",
@@ -294,5 +311,91 @@ describe("ConfigEditorComponent", () => {
     input(el, "Folder of areas").dispatchEvent(event);
     expect(edit.save).toHaveBeenCalledOnce();
     expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("writes language and daily format, and removes the key of an emptied field", async () => {
+    edit.text.set('{"language": "de", "daily": {"format": "YYYY", "later": 1}}');
+    const el = await render();
+    await type(input(el, "Language"), "en");
+    await type(input(el, "Format of daily notes"), "DD.MM.YYYY");
+    expect(JSON.parse(edit.text()!)).toEqual({
+      language: "en",
+      daily: { format: "DD.MM.YYYY", later: 1 },
+    });
+    await type(input(el, "Language"), "");
+    await type(input(el, "Format of daily notes"), "");
+    expect(JSON.parse(edit.text()!)).toEqual({ daily: { later: 1 } });
+  });
+
+  it("writes a folder of the notes and takes the one of the file after a reload", async () => {
+    const el = await render();
+    await type(input(el, "Template folder"), "Areas");
+    expect(JSON.parse(edit.text()!).templates).toEqual({ folder: "Areas" });
+    edit.text.set('{"templates": {"folder": "FromDisk"}}');
+    edit.revision.update((n) => n + 1);
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(input(el, "Template folder").value).toBe("FromDisk");
+    expect(edit.text()).toBe('{"templates": {"folder": "FromDisk"}}');
+  });
+
+  it("adds a file role, asks for its file, removes it and offers Undo", async () => {
+    const el = await render();
+    await type(el.querySelector<HTMLInputElement>(".files .add input")!, "home");
+    await click(el, "Add file role");
+    const row = el.querySelector('[data-file="home"]')!;
+    expect(row.textContent).toContain("A file role needs a file.");
+    await type(input(el, "File of home"), "Home.md");
+    expect(row.textContent).not.toContain("needs a file");
+    const added = edit.text()!;
+    await click(el, "Remove file role home");
+    expect(el.querySelector('[data-file="home"]')).toBeNull();
+    expect(edit.text()).toBe(START);
+    const toast = messages.add.mock.calls[0]![0] as { action: { run(): void } };
+    toast.action.run();
+    expect(edit.text()).toBe(added);
+  });
+
+  it("writes the picked files and takes those of the file after a reload", async () => {
+    edit.text.set('{"files": {"home": "Old.md"}}');
+    const el = await render();
+    await type(input(el, "File of home"), "Home.md");
+    await type(input(el, "Template of daily notes"), "Templates/Day.md");
+    expect(JSON.parse(edit.text()!)).toEqual({
+      files: { home: "Home.md" },
+      daily: { template: "Templates/Day.md" },
+    });
+    const disk = '{"files": {"home": "Disk.md"}, "daily": {"template": "T.md"}}';
+    edit.text.set(disk);
+    edit.revision.update((n) => n + 1);
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(input(el, "File of home").value).toBe("Disk.md");
+    expect(input(el, "Template of daily notes").value).toBe("T.md");
+    expect(edit.text()).toBe(disk);
+  });
+
+  it("offers the files of the vault without the hidden ones", async () => {
+    edit.text.set('{"files": {"home": "Home.md"}}');
+    const el = await render();
+    input(el, "File of home")
+      .closest("hx-auto-complete")!
+      .querySelector<HTMLButtonElement>("button")!
+      .click();
+    await TestBed.inject(ApplicationRef).whenStable();
+    const options = [...document.querySelectorAll('[role="option"]')].map((o) =>
+      o.textContent?.trim(),
+    );
+    expect(options).toEqual(["Home.md", "Templates/Day.md"]);
+  });
+
+  it("shows a path outside the vault at its field", async () => {
+    edit.text.set('{"daily": {"template": "../x.md"}, "files": {"home": "../h.md"}}');
+    vi.mocked(backend.validateVaultConfig).mockResolvedValue([
+      { path: "daily.template", message: "template is outside" },
+      { path: "files.home", message: "file is outside" },
+    ]);
+    const el = await render();
+    const field = input(el, "Template of daily notes").closest("hx-field")!;
+    expect(field.textContent).toContain("template is outside");
+    expect(el.querySelector('[data-file="home"]')?.textContent).toContain("file is outside");
   });
 });

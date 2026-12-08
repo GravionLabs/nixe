@@ -735,7 +735,7 @@ export function builtinSettings(
               kind: "action",
               id: "vault-config-edit",
               label: $localize`:@@settings.vault.config.label:Vault configuration`,
-              description: $localize`:@@settings.vault.config.description:The folder roles and the other settings of this vault are stored in \`.nixe/config.json\`. Edit it in a form or as JSON; a file with faults is not saved.`,
+              description: $localize`:@@settings.vault.config.description:The folder roles and the other settings of this vault are stored in \`.nixe/config.json\`. Edit it in a form; a file with faults is not saved.`,
               keywords: ["nixe", "config", "json", "folders", "roles", "edit", "configuration"],
               buttonLabel: $localize`:@@settings.vault.config.button:Edit vault configuration…`,
               severity: "secondary",
