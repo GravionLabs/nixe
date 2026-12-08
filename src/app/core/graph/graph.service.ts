@@ -10,6 +10,7 @@ import { DEFAULT_FILTER, type ColorBy, type GraphFilter } from "./graph-core";
 import type { GraphDimensions } from "./graph-layout";
 import { noteGraph, type NoteGraph } from "./graph-model";
 import type { GraphView } from "./graph-renderer";
+import { LocalNoteService } from "./local-note.service";
 
 /** Where the Graph tab was left, kept in memory while the vault is open. */
 export interface GraphPlaces {
@@ -32,9 +33,19 @@ export interface GraphChoice {
   readonly colorBy: ColorBy | null;
   /** True while the filter panel is open. */
   readonly panel: boolean;
+  /** True while only the neighborhood of the active note shows. */
+  readonly local: boolean;
+  /** How many links away from that note the local graph goes. */
+  readonly depth: number;
 }
 
-export const DEFAULT_CHOICE: GraphChoice = { filter: DEFAULT_FILTER, colorBy: null, panel: false };
+export const DEFAULT_CHOICE: GraphChoice = {
+  filter: DEFAULT_FILTER,
+  colorBy: null,
+  panel: false,
+  local: false,
+  depth: 1,
+};
 
 /** The notes of the vault and their links, read from the vault index. */
 @Injectable({ providedIn: "root" })
@@ -43,11 +54,16 @@ export class GraphService {
   private readonly workspace = inject(WorkspaceService);
   private readonly workspaces = inject(WorkspacesService);
 
+  /** The note of a local graph; followed from the first use of this service on. */
+  readonly note = inject(LocalNoteService).path.asReadonly();
+
   readonly graph = signal<NoteGraph | null>(null);
   private readonly failed = signal(false);
   private request = 0;
   private vault: string | null = null;
   places: GraphPlaces | null = null;
+  /** The same for the local graph, so it does not move the notes of the whole one. */
+  localPlaces: GraphPlaces | null = null;
   private readonly choices = new WeakMap<object, WritableSignal<GraphChoice>>();
 
   /** The choice of the Graph tab `tab`; it lives as long as that object. */
@@ -58,6 +74,11 @@ export class GraphService {
       this.choices.set(tab, choice);
     }
     return choice;
+  }
+
+  /** Puts the Graph tab `tab` into local mode. */
+  showLocal(tab: object): void {
+    this.choiceOf(tab).update((choice) => ({ ...choice, local: true }));
   }
 
   /** The folders the graph is read from; none without a vault. */
@@ -97,6 +118,7 @@ export class GraphService {
       this.vault = vault;
       this.graph.set(null);
       this.places = null;
+      this.localPlaces = null;
     }
     if (vault === null || this.index.status().state !== "ready") {
       this.failed.set(false);

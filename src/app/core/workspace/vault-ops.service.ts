@@ -24,6 +24,7 @@ import {
   uniqueName,
 } from "./file-ops";
 import { TabsService } from "../tabs/tabs.service";
+import { LocalNoteService } from "../graph/local-note.service";
 import { type FolderRole, FolderRolesService, roleMoves } from "./folder-roles.service";
 import { VaultUndoService } from "./vault-undo.service";
 import { WorkspaceService } from "./workspace.service";
@@ -44,6 +45,7 @@ export class VaultOpsService {
   private readonly undo = inject(VaultUndoService);
   private readonly roles = inject(FolderRolesService);
   private readonly tabs = inject(TabsService);
+  private readonly localNote = inject(LocalNoteService);
 
   constructor() {
     this.tabs.savedHook = (path) => void this.configSaved(path).catch(() => undefined);
@@ -411,6 +413,7 @@ export class VaultOpsService {
     const [relFrom, relTo] = [this.bookmarks.relative(path), this.bookmarks.relative(to)];
     if (relFrom !== null && relTo !== null) this.bookmarks.renamed(relFrom, relTo);
     this.tabs.renameBases(path, to);
+    this.localNote.renamed(path, to);
     const open = this.doc.path();
     const moved = open ? remapPath(open, path, to) : null;
     if (open && moved && moved !== open) await this.doc.open(moved, { addToHistory: false });

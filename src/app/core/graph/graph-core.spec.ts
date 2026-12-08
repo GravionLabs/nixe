@@ -6,6 +6,7 @@ import {
   byLinks,
   colorGroups,
   filterGraph,
+  neighborhood,
   foldersOf,
   neighborsOf,
   tagsOf,
@@ -209,5 +210,44 @@ describe("colorGroups", () => {
       groups: [1],
       legend: [{ color: 1, name: "b" }],
     });
+  });
+});
+
+describe("neighborhood (#1231)", () => {
+  // 0 → 1 → 2 → 3, 4 → 0, and the cycle closes with 2 → 0; 5 has no link.
+  const graph = noteGraph({
+    roots,
+    nodes: ["a", "b", "c", "d", "e", "f"].map((name) => node(`${name}.md`)),
+    edges: [
+      [0, 1],
+      [1, 2],
+      [2, 3],
+      [4, 0],
+      [2, 0],
+    ],
+  });
+  const paths = (depth: number, from = 0) =>
+    neighborhood(graph, from, depth).nodes.map((n) => n.path);
+
+  it("takes what the note links to and is linked from at depth 1", () => {
+    expect(paths(1)).toEqual(["a.md", "b.md", "c.md", "e.md"]);
+  });
+
+  it("adds their neighbors at depth 2 and ends at a cycle", () => {
+    expect(paths(2)).toEqual(["a.md", "b.md", "c.md", "d.md", "e.md"]);
+    expect(paths(5)).toEqual(paths(2));
+  });
+
+  it("keeps the edges between the shown nodes and counts the links of those", () => {
+    const part = neighborhood(graph, 3, 1);
+    expect(part.edges).toEqual([edge(0, 1)]);
+    expect(part.nodes.map((n) => n.links)).toEqual([1, 1]);
+    expect(paths(5, 5)).toEqual(["f.md"]);
+  });
+
+  it("stays in the filtered graph although the filters hide it, also without orphans", () => {
+    const keep = graph.nodes[5]!.key;
+    const filter = { ...DEFAULT_FILTER, folder: "x", orphans: false };
+    expect(filterGraph(graph, filter, null, keep).nodes.map((n) => n.path)).toEqual(["f.md"]);
   });
 });

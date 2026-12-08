@@ -27,12 +27,13 @@ export const DEFAULT_FILTER: GraphFilter = {
 
 /**
  * The nodes that pass every filter and the edges between them. `matches` are the keys of the notes
- * the query found; null without a query.
+ * the query found; null without a query. The node with the key `keep` passes in any case.
  */
 export function filterGraph(
   graph: NoteGraph,
   filter: GraphFilter,
   matches: ReadonlySet<string> | null = null,
+  keep: string | null = null,
 ): NoteGraph {
   const folder = filter.folder && `${filter.folder}/`;
   const tag = filter.tag.toLowerCase();
@@ -41,26 +42,68 @@ export function filterGraph(
     return lower === tag || lower.startsWith(`${tag}/`);
   };
   const passes = (node: NoteNode) =>
-    (node.kind !== "attachment" || filter.attachments) &&
-    (node.kind !== "unresolved" || filter.unresolved) &&
-    (!folder || (node.path?.startsWith(folder) ?? false)) &&
-    (!tag || node.tags.some(tagged)) &&
-    (!matches || matches.has(node.key));
+    node.key === keep ||
+    ((node.kind !== "attachment" || filter.attachments) &&
+      (node.kind !== "unresolved" || filter.unresolved) &&
+      (!folder || (node.path?.startsWith(folder) ?? false)) &&
+      (!tag || node.tags.some(tagged)) &&
+      (!matches || matches.has(node.key)));
 
   const passed = graph.nodes.map(passes);
   const between = graph.edges.filter((e) => passed[e.source] && passed[e.target]);
   const linked = new Set(between.flatMap((e) => [e.source, e.target]));
+  return subgraph(
+    graph,
+    (i) => passed[i]! && (filter.orphans || linked.has(i) || graph.nodes[i]!.key === keep),
+    between,
+  );
+}
+
+/** The nodes of `graph` that `has` names, in their order, and the `edges` between them. */
+function subgraph(
+  graph: NoteGraph,
+  has: (index: number) => boolean,
+  edges: readonly GraphEdge[],
+): NoteGraph {
   const index = new Map<number, number>();
   const nodes = graph.nodes.filter((_, i) => {
-    if (!passed[i] || (!filter.orphans && !linked.has(i))) return false;
+    if (!has(i)) return false;
     index.set(i, index.size);
     return true;
   });
-  const edges = between.map((e) => ({
-    source: index.get(e.source)!,
-    target: index.get(e.target)!,
-  }));
-  return { roots: graph.roots, nodes: withLinks(nodes, edges), edges };
+  const kept = edges.flatMap(({ source, target }) => {
+    const from = index.get(source);
+    const to = index.get(target);
+    return from === undefined || to === undefined ? [] : [{ source: from, target: to }];
+  });
+  return { roots: graph.roots, nodes: withLinks(nodes, kept), edges: kept };
+}
+
+/** The deepest neighborhood a local graph shows. */
+export const MAX_DEPTH = 5;
+
+/**
+ * `node` and every node at most `depth` links away from it, links counted in both directions, with
+ * all edges between them.
+ */
+export function neighborhood(graph: NoteGraph, node: number, depth: number): NoteGraph {
+  const next = graph.nodes.map((): number[] => []);
+  for (const { source, target } of graph.edges) {
+    next[source]!.push(target);
+    next[target]!.push(source);
+  }
+  const found = new Set([node]);
+  let rim = [node];
+  for (let step = 0; step < depth && rim.length > 0; step++) {
+    rim = rim.flatMap((from) =>
+      next[from]!.filter((to) => {
+        if (found.has(to)) return false;
+        found.add(to);
+        return true;
+      }),
+    );
+  }
+  return subgraph(graph, (i) => found.has(i), graph.edges);
 }
 
 /** Every folder that holds a node, with its parents, by name. */

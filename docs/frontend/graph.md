@@ -24,6 +24,24 @@ The graph is read again when the index changed. The layout only starts again whe
 changed; notes that were at rest keep their place. Positions and the camera are kept in memory while the
 vault is open, so they survive a switch to another tab; nothing is saved.
 
+## Local graph
+
+The switch *Local graph* in the header, and the command *Show local graph* (which opens the Graph tab in
+local mode, or switches the open one), show one note with its neighbors up to a depth of 1 to 5 links
+(*Depth*, 1 by default). Links count in both directions, and every link between two shown nodes is drawn.
+
+- The note is the last one that was active in either pane (`local-note.service.ts`), so the graph can stand
+  next to it. The Graph tab, other views, empty tabs and files outside the vault leave it as it is.
+- A ring marks it (`--nixe-graph-current`).
+- The [filters](#filter-panel) apply after the neighborhood: a node they hide still counts as a step to
+  the nodes behind it. The note itself always stays, also as an orphan.
+- A rename or move in Nixe takes the graph along. Without a note, and when the note is no longer in the
+  vault (deleted, or renamed outside Nixe), a message asks to open one.
+- The local graph is fitted anew for each note. Its places are kept apart from those of the whole graph,
+  which returns as it was left.
+
+Mode and depth live as long as the tab, like the filters; *Reset* leaves them.
+
 ## Filter panel
 
 *Filters* in the header shows and hides it. Its choices live as long as the tab: they survive a switch to
@@ -92,7 +110,8 @@ shows its first positions, so there is something to see, and then those at rest.
 |---|---|
 | `graph.service.ts` | reads `vault_graph`; the newest request wins |
 | `graph-model.ts` | the nodes and links of the answer, node sizes |
-| `graph-core.ts` | filtering, color groups, the neighbors of a node, nodes ordered by their links |
+| `graph-core.ts` | filtering, the neighborhood of a note, color groups, the neighbors of a node, nodes ordered by their links |
+| `local-note.service.ts` | the note of the local graph |
 | `graph-camera.ts` | fit, pan, zoom, the pixel of a node and the node under the pointer in 2D |
 | `graph-renderer.ts` | the `GraphRenderer` interface and its injection token `GRAPH_RENDERER` |
 | `graph-scene.ts` | the three.js renderer: an orthographic camera in 2D; in 3D a perspective camera with `OrbitControls`, its fit and picking |

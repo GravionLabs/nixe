@@ -42,7 +42,9 @@ import {
   byLinks,
   colorGroups,
   filterGraph,
+  MAX_DEPTH,
   foldersOf,
+  neighborhood,
   neighborsOf,
   tagsOf,
   type ColorBy,
@@ -94,6 +96,13 @@ interface NodeName {
   readonly title: string;
   readonly x: number;
   readonly y: number;
+}
+
+/** The ring around the note of a local graph. */
+interface Mark {
+  readonly x: number;
+  readonly y: number;
+  readonly radius: number;
 }
 
 interface Press {
@@ -158,6 +167,11 @@ export class GraphComponent {
     },
   ];
 
+  protected readonly depthOptions = Array.from({ length: MAX_DEPTH }, (_, i) => ({
+    value: i + 1,
+    label: $localize`:Option of how many links away from the note the local graph goes@@graph.local.depth:Depth ${i + 1}:depth:`,
+  }));
+
   /** The filters and colors of this tab; they are gone with it. */
   protected readonly choice = this.service.choiceOf(inject(CURRENT_TAB, { optional: true }) ?? {});
   protected readonly filter = computed(() => this.choice().filter);
@@ -168,14 +182,34 @@ export class GraphComponent {
   /** True while *Retry* asks again. */
   protected readonly searching = signal(false);
 
+  /** The node of the note of the local graph; -1 for the whole graph and without that note. */
+  private readonly center = computed(() => {
+    const note = this.service.note();
+    if (!this.choice().local || note === null) return -1;
+    return (
+      this.service
+        .graph()
+        ?.nodes.findIndex(
+          (node) =>
+            node.kind === "note" && node.path !== null && joinPath(node.root, node.path) === note,
+        ) ?? -1
+    );
+  });
+  private readonly centerKey = computed(
+    () => this.service.graph()?.nodes[this.center()]?.key ?? null,
+  );
+
   /** What passes the filters; `pending` while the first answer of a query is on its way. */
-  private readonly filtered = computed<NoteGraph | "pending" | "failed" | null>(() => {
+  private readonly filtered = computed<NoteGraph | "pending" | "failed" | "noNote" | null>(() => {
     const graph = this.service.state() === "ready" ? this.service.graph() : null;
     if (!graph) return null;
+    const { local, depth } = this.choice();
+    if (local && this.center() < 0) return "noNote";
     const matches = this.query() ? this.matches() : null;
     if (this.query() && matches === null) return "pending";
     if (matches === "failed") return "failed";
-    return filterGraph(graph, this.filter(), matches);
+    const part = local ? neighborhood(graph, this.center(), depth) : graph;
+    return filterGraph(part, this.filter(), matches, this.centerKey());
   });
 
   protected readonly colorBy = computed<ColorBy>(
@@ -228,6 +262,7 @@ export class GraphComponent {
   @ViewChild("menu", { static: true }) private menu!: HxMenu;
 
   protected readonly names = signal<readonly NodeName[]>([]);
+  protected readonly mark = signal<Mark | null>(null);
   /** The node under the pointer. */
   private hovered: number | null = null;
   /** True when ⌘/Ctrl was held at the last move over a node. */
@@ -243,11 +278,14 @@ export class GraphComponent {
     if (state !== "ready") return state;
     const shown = this.filtered();
     if (shown === "failed") return "queryFailed";
+    if (shown === "noNote") return shown;
     return typeof shown === "object" && shown?.nodes.length === 0 ? "noMatch" : state;
   });
 
   /** The graph the layout runs on. */
   private shown: NoteGraph | null = null;
+  /** The key of the note `shown` is the local graph of; null for the whole graph. */
+  private centered: string | null = null;
   private positions: Float32Array = new Float32Array(0);
   private radii = new Float32Array(0);
   /** True once the layout reported positions of `shown`. */
@@ -303,11 +341,11 @@ export class GraphComponent {
       const renderer = this.renderer();
       if (!renderer || shown === "pending") return;
       untracked(() => {
-        if (!shown || shown === "failed" || shown.nodes.length === 0) {
+        if (!shown || typeof shown === "string" || shown.nodes.length === 0) {
           this.clear();
           return;
         }
-        this.draw(renderer, shown);
+        this.draw(renderer, shown, this.centerKey());
         renderer.setGroups(groups ?? []);
       });
     });
@@ -349,13 +387,21 @@ export class GraphComponent {
     this.choice.update((choice) => ({ ...choice, filter: { ...choice.filter, ...change } }));
   }
 
+  protected setLocal(local: boolean): void {
+    this.choice.update((choice) => ({ ...choice, local }));
+  }
+
+  protected setDepth(depth: number): void {
+    this.choice.update((choice) => ({ ...choice, depth }));
+  }
+
   protected color(colorBy: ColorBy): void {
     this.choice.update((choice) => ({ ...choice, colorBy }));
   }
 
-  /** Back to the defaults; the panel stays open. */
+  /** The filters and colors go back to the defaults; the panel stays open and the mode stays. */
   protected reset(): void {
-    this.choice.update(({ panel }) => ({ ...DEFAULT_CHOICE, panel }));
+    this.choice.update(({ panel, local, depth }) => ({ ...DEFAULT_CHOICE, panel, local, depth }));
   }
 
   protected otherLabel(more: number): string {
@@ -589,6 +635,16 @@ export class GraphComponent {
       }
     }
     if (names.length > 0 || this.names().length > 0) this.names.set(names);
+    this.placeMark();
+  }
+
+  private placeMark(): void {
+    const index =
+      this.centered === null || !this.laidOut
+        ? -1
+        : (this.shown?.nodes.findIndex((node) => node.key === this.centered) ?? -1);
+    const at = index < 0 ? null : this.screen(index);
+    this.mark.set(at && { x: at.x, y: at.y, radius: at.radius });
   }
 
   private pointOf(event: MouseEvent): { x: number; y: number } {
@@ -629,24 +685,30 @@ export class GraphComponent {
   }
 
   /** Lays `graph` out and draws it; notes that were shown before keep their place. */
-  private draw(renderer: GraphRenderer, graph: NoteGraph): void {
+  private draw(renderer: GraphRenderer, graph: NoteGraph, center: string | null): void {
     if (this.shown && sameShape(this.shown, graph)) {
       this.shown = graph;
+      this.centered = center;
       this.placeNames();
       return;
     }
     // The indices of the nodes change.
     this.unhover();
     this.keepPlaces();
-    const places = this.service.places;
+    const places = center === null ? this.service.places : this.service.localPlaces;
     const dimensions = this.dimensions();
-    if (!this.shown && dimensions === 2 && places?.camera) {
-      this.moved = true;
-      this.camera = places.camera;
-    } else if (!this.shown && dimensions === 3 && places?.view) {
-      this.moved = true;
-      renderer.setView(places.view);
+    // A local graph of another note is framed anew; the whole graph returns to where it was left.
+    if (!this.shown || center !== this.centered) {
+      this.moved = false;
+      if (center === null && dimensions === 2 && places?.camera) {
+        this.moved = true;
+        this.camera = places.camera;
+      } else if (center === null && dimensions === 3 && places?.view) {
+        this.moved = true;
+        renderer.setView(places.view);
+      }
     }
+    this.centered = center;
     const final = places?.dimensions === dimensions ? places.final : null;
     this.held = graph.nodes.map((node) => final?.has(node.key) ?? false);
     const placed = new Float32Array(graph.nodes.length * 3).fill(NaN);
@@ -683,16 +745,17 @@ export class GraphComponent {
     const graph = this.shown;
     if (!graph || !this.laidOut) return;
     const dimensions = this.dimensions();
-    const places = this.service.places;
+    const slot = this.centered === null ? "places" : "localPlaces";
+    const places = this.service[slot];
     const final = new Set(places?.dimensions === dimensions ? places.final : []);
     graph.nodes.forEach((node, i) => {
       if (this.settled || this.held[i]) final.add(node.key);
       else final.delete(node.key);
     });
-    this.service.places = {
+    this.service[slot] = {
       // Nodes a filter hides keep the place they had.
       positions: new Map([
-        ...(this.service.places?.positions ?? []),
+        ...(places?.positions ?? []),
         ...graph.nodes.map(
           (node, i) =>
             [
@@ -716,8 +779,10 @@ export class GraphComponent {
   private releasePlaces(): void {
     this.settled = false;
     this.held = [];
-    const places = this.service.places;
-    if (places) this.service.places = { ...places, final: new Set() };
+    for (const slot of ["places", "localPlaces"] as const) {
+      const places = this.service[slot];
+      if (places) this.service[slot] = { ...places, final: new Set() };
+    }
   }
 
   /** Shows every node. */

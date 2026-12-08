@@ -869,6 +869,7 @@ html .cm-editor.cm-focused {
   --nixe-graph-background: var(--h-content-background);
   --nixe-graph-node: var(--h-text-muted-color);
   --nixe-graph-edge: color-mix(in srgb, var(--h-text-muted-color) 40%, var(--h-content-background));
+  --nixe-graph-current: var(--h-text-color);
   --nixe-graph-group-1: var(--h-blue-600);
   --nixe-graph-group-2: var(--h-orange-600);
   --nixe-graph-group-3: var(--h-green-600);

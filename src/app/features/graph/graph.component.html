@@ -15,6 +15,32 @@
       >Filters</ng-container
     >
   </button>
+  <label hxToolbarStart class="choice">
+    <input
+      type="checkbox"
+      hx-switch
+      class="local-graph"
+      [checked]="choice().local"
+      (change)="setLocal($any($event.target).checked)"
+    />
+    <span i18n="Switch that shows only the neighborhood of the active note@@graph.local.toggle"
+      >Local graph</span
+    >
+  </label>
+  @if (choice().local) {
+    <hx-select
+      hxToolbarStart
+      class="depth"
+      size="small"
+      ariaLabel="Depth of the local graph"
+      i18n-ariaLabel="Label of the choice of the depth of the local graph@@graph.local.depth.aria"
+      optionLabel="label"
+      optionValue="value"
+      [options]="depthOptions"
+      [value]="choice().depth"
+      (valueChange)="setDepth($any($event) ?? 1)"
+    />
+  }
   <hx-select-button
     hxToolbarEnd
     class="dimensions"
@@ -180,6 +206,16 @@
 
     @switch (state()) {
       @case ("ready") {
+        @if (mark(); as ring) {
+          <span
+            class="current"
+            aria-hidden="true"
+            [style.left.px]="ring.x"
+            [style.top.px]="ring.y"
+            [style.width.px]="ring.radius * 2"
+            [style.height.px]="ring.radius * 2"
+          ></span>
+        }
         <!-- Only for the eyes: the nodes they name are pixels of the canvas. -->
         <div class="names" aria-hidden="true">
           @for (name of names(); track name.key) {
@@ -234,6 +270,13 @@
         <div class="overlay">
           <p i18n="Shown when the vault has no note@@graph.empty">
             No notes yet. Create a note to see it here.
+          </p>
+        </div>
+      }
+      @case ("noNote") {
+        <div class="overlay" role="status">
+          <p i18n="Shown when the local graph has no note to be about@@graph.local.noNote">
+            Open a note to see its local graph.
           </p>
         </div>
       }
