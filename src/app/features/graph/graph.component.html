@@ -1,4 +1,19 @@
 <header class="head">
+  <button
+    hx-button
+    type="button"
+    class="filters-toggle"
+    variant="text"
+    severity="secondary"
+    size="small"
+    [attr.aria-expanded]="choice().panel"
+    (click)="togglePanel()"
+  >
+    <ng-container
+      i18n="Button that shows and hides the filter panel of the graph@@graph.filter.toggle"
+      >Filters</ng-container
+    >
+  </button>
   <hx-select-button
     class="dimensions"
     size="small"
@@ -12,82 +27,244 @@
     (valueChange)="choose($any($event))"
   />
 </header>
-<div class="stage" #stage>
-  <!-- Always there: the renderer is created on it before the graph is read. -->
-  <canvas
-    #canvas
-    role="img"
-    aria-label="Graph of the notes and their links"
-    i18n-aria-label="Label of the drawing of the graph tab@@graph.canvas.aria"
-    [class.invisible]="state() !== 'ready'"
-    (pointerdown)="down($event)"
-    (pointermove)="move($event)"
-    (pointerup)="up($event)"
-    (pointercancel)="cancel()"
-    (pointerleave)="unhover()"
-    (contextmenu)="contextMenu($event)"
-    (wheel)="wheel($event)"
-  ></canvas>
-  <hx-menu
-    #menu
-    popup
-    ariaLabel="Actions of the note"
-    i18n-ariaLabel="Label of the menu of a node of the graph@@graph.menu.aria"
-    [model]="menuItems"
-  />
-
-  @switch (state()) {
-    @case ("ready") {
-      <!-- Only for the eyes: the nodes they name are pixels of the canvas. -->
-      <div class="names" aria-hidden="true">
-        @for (name of names(); track name.key) {
-          <span class="name" [style.left.px]="name.x" [style.top.px]="name.y">{{
-            name.title
-          }}</span>
-        }
-      </div>
-      <button hx-button class="fit" type="button" severity="secondary" size="small" (click)="fit()">
-        <ng-container i18n="Button that shows the whole graph@@graph.fit">Fit</ng-container>
+<div class="body">
+  @if (choice().panel) {
+    <aside
+      class="filters"
+      aria-label="Filters of the graph"
+      i18n-aria-label="Label of the filter panel of the graph@@graph.filter.aria"
+    >
+      <hx-field
+        label="Search"
+        i18n-label="Label of the query filter of the graph@@graph.filter.query"
+      >
+        <input
+          hx-input
+          fluid
+          size="small"
+          type="search"
+          class="query"
+          [value]="filter().query"
+          (input)="narrow({ query: $any($event.target).value })"
+        />
+      </hx-field>
+      <hx-field
+        class="folder-filter"
+        label="Folder"
+        i18n-label="Label of the folder filter of the graph@@graph.filter.folder"
+      >
+        <hx-select
+          fluid
+          filter
+          size="small"
+          [options]="folderOptions()"
+          [value]="filter().folder"
+          (valueChange)="narrow({ folder: $any($event) ?? '' })"
+        />
+      </hx-field>
+      <hx-field
+        class="tag-filter"
+        label="Tag"
+        i18n-label="Label of the tag filter of the graph@@graph.filter.tag"
+      >
+        <hx-select
+          fluid
+          filter
+          size="small"
+          [options]="tagOptions()"
+          [value]="filter().tag"
+          (valueChange)="narrow({ tag: $any($event) ?? '' })"
+        />
+      </hx-field>
+      <hx-field
+        label="Orphans"
+        i18n-label="Switch that shows notes without links@@graph.filter.orphans"
+      >
+        <input
+          type="checkbox"
+          hx-switch
+          class="orphans"
+          [checked]="filter().orphans"
+          (change)="narrow({ orphans: $any($event.target).checked })"
+        />
+      </hx-field>
+      <hx-field
+        label="Attachments"
+        i18n-label="Switch that shows the linked files@@graph.filter.attachments"
+      >
+        <input
+          type="checkbox"
+          hx-switch
+          class="attachments"
+          [checked]="filter().attachments"
+          (change)="narrow({ attachments: $any($event.target).checked })"
+        />
+      </hx-field>
+      <hx-field
+        label="Unresolved links"
+        i18n-label="Switch that shows links without a target@@graph.filter.unresolved"
+      >
+        <input
+          type="checkbox"
+          hx-switch
+          class="unresolved"
+          [checked]="filter().unresolved"
+          (change)="narrow({ unresolved: $any($event.target).checked })"
+        />
+      </hx-field>
+      <hx-field
+        class="color-by"
+        label="Color by"
+        i18n-label="Label of the choice of the colors of the graph@@graph.color.label"
+      >
+        <hx-select
+          fluid
+          size="small"
+          [options]="colorOptions"
+          [value]="colorBy()"
+          (valueChange)="color($any($event))"
+        />
+      </hx-field>
+      <button
+        hx-button
+        type="button"
+        class="reset"
+        variant="outlined"
+        severity="secondary"
+        size="small"
+        (click)="reset()"
+      >
+        <ng-container i18n="Button that resets the filters of the graph@@graph.filter.reset"
+          >Reset</ng-container
+        >
       </button>
-    }
-    @case ("loading") {
-      <div class="overlay" role="status">
-        <hx-skeleton width="12rem" height="12rem" shape="circle" />
-        <p i18n="Shown while the index is built@@graph.loading">Indexing the vault…</p>
-      </div>
-    }
-    @case ("empty") {
-      <div class="overlay">
-        <p i18n="Shown when the vault has no note@@graph.empty">
-          No notes yet. Create a note to see it here.
-        </p>
-      </div>
-    }
-    @case ("error") {
-      <div class="overlay">
-        <hx-message severity="error">
-          <span class="message-body">
-            <span i18n="Shown when the graph could not be read@@graph.error"
-              >The graph could not be read.</span
-            >
-            <button hx-button type="button" severity="secondary" size="small" (click)="retry()">
-              <ng-container i18n="Button that reads the graph again@@graph.retry"
-                >Retry</ng-container
-              >
-            </button>
-          </span>
-        </hx-message>
-      </div>
-    }
-    @case ("unsupported") {
-      <div class="overlay">
-        <hx-message severity="warn">
-          <span i18n="Shown when the WebView cannot draw with WebGL@@graph.noWebGl"
-            >The graph needs WebGL, which this system does not offer. Update the system and its
-            graphics driver, then restart Nixe.</span
-          >
-        </hx-message>
-      </div>
-    }
+    </aside>
   }
+  <div class="stage" #stage>
+    <!-- Always there: the renderer is created on it before the graph is read. -->
+    <canvas
+      #canvas
+      role="img"
+      aria-label="Graph of the notes and their links"
+      i18n-aria-label="Label of the drawing of the graph tab@@graph.canvas.aria"
+      [class.invisible]="state() !== 'ready'"
+      (pointerdown)="down($event)"
+      (pointermove)="move($event)"
+      (pointerup)="up($event)"
+      (pointercancel)="cancel()"
+      (pointerleave)="unhover()"
+      (contextmenu)="contextMenu($event)"
+      (wheel)="wheel($event)"
+    ></canvas>
+    <hx-menu
+      #menu
+      popup
+      ariaLabel="Actions of the note"
+      i18n-ariaLabel="Label of the menu of a node of the graph@@graph.menu.aria"
+      [model]="menuItems"
+    />
+
+    @switch (state()) {
+      @case ("ready") {
+        <!-- Only for the eyes: the nodes they name are pixels of the canvas. -->
+        <div class="names" aria-hidden="true">
+          @for (name of names(); track name.key) {
+            <span class="name" [style.left.px]="name.x" [style.top.px]="name.y">{{
+              name.title
+            }}</span>
+          }
+        </div>
+        @if (coloring(); as colors) {
+          @if (colors.legend.length > 0 || colors.shared) {
+            <ul
+              class="legend"
+              aria-label="Colors of the graph"
+              i18n-aria-label="Label of the legend of the graph@@graph.legend.aria"
+            >
+              @for (entry of colors.legend; track entry.color) {
+                <li>
+                  <span
+                    class="swatch"
+                    [style.background]="'var(--nixe-graph-group-' + (entry.color + 1) + ')'"
+                  ></span>
+                  {{ entry.name }}
+                </li>
+              }
+              @if (colors.shared) {
+                <li class="other">
+                  <span class="swatch"></span>
+                  {{ otherLabel(colors.more) }}
+                </li>
+              }
+            </ul>
+          }
+        }
+        <button
+          hx-button
+          class="fit"
+          type="button"
+          severity="secondary"
+          size="small"
+          (click)="fit()"
+        >
+          <ng-container i18n="Button that shows the whole graph@@graph.fit">Fit</ng-container>
+        </button>
+      }
+      @case ("loading") {
+        <div class="overlay" role="status">
+          <hx-skeleton width="12rem" height="12rem" shape="circle" />
+          <p i18n="Shown while the index is built@@graph.loading">Indexing the vault…</p>
+        </div>
+      }
+      @case ("empty") {
+        <div class="overlay">
+          <p i18n="Shown when the vault has no note@@graph.empty">
+            No notes yet. Create a note to see it here.
+          </p>
+        </div>
+      }
+      @case ("noMatch") {
+        <div class="overlay" role="status">
+          <p i18n="Shown when the filters of the graph leave nothing@@graph.filter.none">
+            Nothing matches the filters.
+          </p>
+        </div>
+      }
+      @case ("queryFailed") {
+        <div class="overlay">
+          <hx-message severity="error">
+            <span i18n="Shown when the search query of the graph failed@@graph.filter.failed"
+              >The search failed. Change the query.</span
+            >
+          </hx-message>
+        </div>
+      }
+      @case ("error") {
+        <div class="overlay">
+          <hx-message severity="error">
+            <span class="message-body">
+              <span i18n="Shown when the graph could not be read@@graph.error"
+                >The graph could not be read.</span
+              >
+              <button hx-button type="button" severity="secondary" size="small" (click)="retry()">
+                <ng-container i18n="Button that reads the graph again@@graph.retry"
+                  >Retry</ng-container
+                >
+              </button>
+            </span>
+          </hx-message>
+        </div>
+      }
+      @case ("unsupported") {
+        <div class="overlay">
+          <hx-message severity="warn">
+            <span i18n="Shown when the WebView cannot draw with WebGL@@graph.noWebGl"
+              >The graph needs WebGL, which this system does not offer. Update the system and its
+              graphics driver, then restart Nixe.</span
+            >
+          </hx-message>
+        </div>
+      }
+    }
+  </div>
 </div>

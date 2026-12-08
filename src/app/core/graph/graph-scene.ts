@@ -83,6 +83,8 @@ class ThreeGraphRenderer implements GraphRenderer {
   private readonly nodeColor = new Color();
   private readonly edgeColor = new Color();
   private emphasis: Emphasis | null = null;
+  private groupColors: Color[] = [];
+  private groups: readonly number[] = [];
   private viewChanged: () => void = () => undefined;
   private readonly lines = new LineSegments(this.edgeGeometry, this.edgeMaterial);
   private readonly background = new Color();
@@ -110,6 +112,7 @@ class ThreeGraphRenderer implements GraphRenderer {
     this.radii = radii;
     this.edges = edges;
     this.emphasis = null;
+    this.groups = [];
     this.positions = new Float32Array(radii.length * 3);
     this.removeNodes();
     const shape = this.dimensions === 3 ? this.sphere : this.circle;
@@ -255,6 +258,17 @@ class ThreeGraphRenderer implements GraphRenderer {
       material.transparent = material.opacity < 1;
       material.needsUpdate = true;
     }
+    this.groupColors = colors.groups.map((css) => {
+      const color = new Color();
+      this.convert(css, color);
+      return color;
+    });
+    this.paint();
+    this.draw();
+  }
+
+  setGroups(groups: readonly number[]): void {
+    this.groups = groups;
     this.paint();
     this.draw();
   }
@@ -312,11 +326,13 @@ class ThreeGraphRenderer implements GraphRenderer {
   private paint(): void {
     const nodes = this.emphasis && new Set(this.emphasis.nodes);
     const edges = this.emphasis && new Set(this.emphasis.edges);
-    const fadedNode = this.background.clone().lerp(this.nodeColor, FADED);
+    const faded = new Color();
     const fadedEdge = this.background.clone().lerp(this.edgeColor, FADED);
     if (this.nodes) {
       for (let i = 0; i < this.radii.length; i++) {
-        this.nodes.setColorAt(i, !nodes || nodes.has(i) ? this.nodeColor : fadedNode);
+        const color = this.groupColors[this.groups[i] ?? -1] ?? this.nodeColor;
+        const kept = !nodes || nodes.has(i);
+        this.nodes.setColorAt(i, kept ? color : faded.copy(this.background).lerp(color, FADED));
       }
       if (this.nodes.instanceColor) this.nodes.instanceColor.needsUpdate = true;
     }

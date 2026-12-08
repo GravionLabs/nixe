@@ -31,18 +31,18 @@ const graph: VaultGraph = {
 };
 
 describe("noteGraph", () => {
-  it("keeps the notes and the links between them, and counts them", () => {
+  it("keeps every node with its root, and counts the links", () => {
     const result = noteGraph(graph);
-    expect(result.nodes.map((n) => [n.root, n.path, n.links])).toEqual([
-      ["/v", "a.md", 2],
-      ["/w", "a.md", 1],
-      ["/v", "b.md", 1],
+    expect(result.roots).toEqual(graph.roots);
+    expect(result.nodes.map((n) => [n.root, n.path, n.kind, n.links])).toEqual([
+      ["/v", "a.md", "note", 4],
+      ["/v", "pic.png", "attachment", 1],
+      ["/v", null, "unresolved", 1],
+      ["/w", "a.md", "note", 1],
+      ["/v", "b.md", "note", 1],
     ]);
-    expect(result.edges).toEqual([
-      { source: 0, target: 1 },
-      { source: 2, target: 0 },
-    ]);
-    expect(new Set(result.nodes.map((n) => n.key)).size).toBe(3);
+    expect(result.edges).toContainEqual({ source: 4, target: 0 });
+    expect(new Set(result.nodes.map((n) => n.key)).size).toBe(5);
   });
 
   it("tells a changed shape from an unchanged one", () => {

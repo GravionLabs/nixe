@@ -3,12 +3,15 @@ import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
+
+import { HxSelect } from "@gravionlabs/helix-ui";
 
 import type { IndexStatus, VaultGraph } from "../../core/file/backend";
 import { GraphLayout, type LayoutPortFactory } from "../../core/graph/graph-layout";
@@ -18,13 +21,14 @@ import {
   WebGlUnavailableError,
   type GraphRenderer,
 } from "../../core/graph/graph-renderer";
+import { GraphService } from "../../core/graph/graph.service";
 import { IndexService } from "../../core/index/index.service";
 import { LinkPreviewService } from "../../core/preview/link-preview.service";
 import { SettingsService } from "../../core/settings/settings.service";
-import { TabsService } from "../../core/tabs/tabs.service";
+import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
-import { GRAPH_LAYOUT, GraphComponent } from "./graph.component";
+import { GRAPH_LAYOUT, GraphComponent, QUERY_DEBOUNCE } from "./graph.component";
 
 const note = (path: string) => ({
   root: 0,
@@ -91,6 +95,7 @@ const renderer = {
   onViewChange: vi.fn(),
   setEmphasis: vi.fn(),
   setColors: vi.fn(),
+  setGroups: vi.fn(),
   resize: vi.fn(),
   dispose: vi.fn(),
 } satisfies GraphRenderer;
@@ -100,6 +105,8 @@ const revision = signal(0);
 const graphDimensions = signal<2 | 3>(2);
 const openInNewTab = vi.fn();
 const openPreview = vi.fn();
+const searchRoots = signal<{ path: string; name: string }[] | null>(null);
+let tab: object;
 const preview = { hover: vi.fn(), leave: vi.fn(), close: vi.fn() };
 const reduceMotion = () => {
   window.matchMedia = ((query: string) => ({
@@ -122,6 +129,8 @@ beforeEach(() => {
   status.set({ state: "ready", done: 0, total: 0, notes: 0, error: null });
   thread = new FakeThread();
   graphDimensions.set(2);
+  searchRoots.set(null);
+  tab = {};
   renderer.view.mockReturnValue(null);
   renderer.pick.mockReturnValue(null);
   renderer.project.mockReturnValue(null);
@@ -149,10 +158,11 @@ beforeEach(() => {
       { provide: SettingsService, useValue: { graphDimensions } },
       { provide: TabsService, useValue: { openInNewTab, openPreview, notice } },
       { provide: LinkPreviewService, useValue: preview },
+      { provide: CURRENT_TAB, useFactory: () => tab },
       { provide: WorkspaceService, useValue: { vaultRoot: () => "/v" } },
       {
         provide: WorkspacesService,
-        useValue: { searchRoots: () => null, indexRevision: signal(0), rootName: () => "v" },
+        useValue: { searchRoots, indexRevision: signal(0), rootName: () => "v" },
       },
     ],
   });
@@ -549,7 +559,7 @@ describe("GraphComponent hover and menu (#1229)", () => {
     expect(preview.hover).toHaveBeenCalledTimes(2);
   });
 
-  it("has no node, so no preview, for an attachment or an unresolved link", async () => {
+  it("has no node for an attachment or an unresolved link by default", async () => {
     answer = async () => ({
       roots: [{ path: "/v", name: "v" }],
       nodes: [
@@ -695,5 +705,202 @@ describe("GraphComponent hover and menu (#1229)", () => {
       false,
       "/v",
     );
+  });
+});
+
+describe("GraphComponent filters and colors (#1230)", () => {
+  /** work/a → work/b → c, plus d on its own. */
+  const sample = (): VaultGraph => ({
+    roots: [{ path: "/v", name: "v" }],
+    nodes: [
+      { ...note("work/a.md"), tags: ["x"] },
+      note("work/b.md"),
+      { ...note("c.md"), tags: ["x"] },
+      note("d.md"),
+    ],
+    edges: [
+      [0, 1],
+      [1, 2],
+    ],
+  });
+  let search: (query: string) => Promise<{ root: number; path: string }[]>;
+
+  beforeEach(() => {
+    answer = async () => sample();
+    search = async () => [];
+    invoke.mockImplementation(async (command: string, args?: { query: string }) => {
+      if (command === "vault_graph") return answer();
+      if (command === "graph_matches") return search(args!.query);
+      return undefined;
+    });
+  });
+
+  async function filtering() {
+    const view = await render();
+    const { element, fixture, settle } = view;
+    const click = async (selector: string) => {
+      element.querySelector<HTMLElement>(selector)!.click();
+      await settle();
+    };
+    await click("button.filters-toggle");
+    const choose = async (field: string, value: string) => {
+      fixture.debugElement
+        .query(By.css(`${field} hx-select`))
+        .injector.get(HxSelect)
+        .value.set(value);
+      await settle();
+    };
+    const type = async (query: string) => {
+      const input = element.querySelector<HTMLInputElement>("input.query")!;
+      input.value = query;
+      input.dispatchEvent(new Event("input"));
+      await settle();
+    };
+    const debounced = async () => {
+      await new Promise((resolve) => setTimeout(resolve, QUERY_DEBOUNCE + 20));
+      await settle();
+    };
+    /** The number of nodes and the edges of what is drawn. */
+    const drawn = () => {
+      const [radii, edges] = renderer.setGraph.mock.calls.at(-1)!;
+      return [radii.length, edges.length];
+    };
+    const legend = () =>
+      [...element.querySelectorAll(".legend li")].map((li) => li.textContent!.trim());
+    return { ...view, click, choose, type, debounced, drawn, legend };
+  }
+
+  it("narrows by folder and tag, switches orphans off and resets", async () => {
+    const { choose, click, drawn } = await filtering();
+    expect(drawn()).toEqual([4, 2]);
+    await choose(".folder-filter", "work");
+    expect(drawn()).toEqual([2, 1]);
+    await choose(".tag-filter", "x");
+    expect(drawn()).toEqual([1, 0]);
+    await click("button.reset");
+    expect(drawn()).toEqual([4, 2]);
+    await click("input.orphans");
+    expect(drawn()).toEqual([3, 2]);
+  });
+
+  it("shows attachments and unresolved links on demand; they have no preview", async () => {
+    answer = async () => ({
+      roots: [{ path: "/v", name: "v" }],
+      nodes: [
+        note("a.md"),
+        { ...note("p.png"), kind: "attachment" as const },
+        { ...note("missing"), kind: "unresolved" as const, path: null },
+      ],
+      edges: [
+        [0, 1],
+        [0, 2],
+      ],
+    });
+    const { click, drawn, pointer } = await filtering();
+    await click("input.attachments");
+    expect(drawn()).toEqual([2, 1]);
+    await click("input.unresolved");
+    expect(drawn()).toEqual([3, 2]);
+
+    thread.answer([-30, 0, 0, 0, 0, 0, 30, 0, 0]);
+    const camera = renderer.setCamera.mock.calls.at(-1)![0];
+    const at = (x: number) => 100 + (x - camera.x) * camera.zoom;
+    for (const x of [at(0), at(30)]) pointer("pointermove", x, 50);
+    expect(preview.hover).not.toHaveBeenCalled();
+    pointer("pointerdown", at(30), 50);
+    pointer("pointerup", at(30), 50);
+    expect(openInNewTab).not.toHaveBeenCalled();
+    pointer("pointerdown", at(0), 50);
+    pointer("pointerup", at(0), 50);
+    expect(openInNewTab).toHaveBeenCalledExactlyOnceWith("/v/p.png");
+  });
+
+  it("keeps the place of the nodes that stay and of those that return", async () => {
+    const { choose, click } = await filtering();
+    thread.answer([1, 2, 0, 3, 4, 0, 5, 6, 0, 7, 8, 0]);
+    await choose(".folder-filter", "work");
+    expect(thread.last.placed!.fixed).toBe(true);
+    expect(Array.from(thread.last.placed!.positions)).toEqual([1, 2, 0, 3, 4, 0]);
+    thread.answer([1, 2, 0, 3, 4, 0]);
+    await click("button.reset");
+    expect(Array.from(thread.last.placed!.positions)).toEqual([1, 2, 0, 3, 4, 0, 5, 6, 0, 7, 8, 0]);
+  });
+
+  it("sends the query once typing stops; the newest answer wins", async () => {
+    let finishOld!: (matches: { root: number; path: string }[]) => void;
+    const { type, debounced, drawn } = await filtering();
+    search = () => new Promise((resolve) => (finishOld = resolve));
+    await type("o");
+    await type("old");
+    expect(invoke).not.toHaveBeenCalledWith("graph_matches", expect.anything());
+    await debounced();
+    expect(invoke).toHaveBeenCalledWith("graph_matches", {
+      roots: [{ path: "/v", name: "v" }],
+      query: "old",
+    });
+    expect(invoke.mock.calls.filter(([command]) => command === "graph_matches")).toHaveLength(1);
+
+    search = async () => [{ root: 0, path: "d.md" }];
+    await type("new");
+    await debounced();
+    finishOld([
+      { root: 0, path: "c.md" },
+      { root: 0, path: "d.md" },
+    ]);
+    await debounced();
+    expect(drawn()).toEqual([1, 0]);
+  });
+
+  it.each([
+    ["matches nothing", async () => [], "Nothing matches the filters."],
+    ["fails", () => Promise.reject(new Error("broken")), "The search failed."],
+  ])("shows a message, not the graph, for a query that %s", async (_, result, message) => {
+    search = result;
+    const { type, debounced, text, canvas } = await filtering();
+    await type("q");
+    await debounced();
+    expect(text()).toContain(message);
+    expect(canvas.classList).toContain("invisible");
+    expect(thread.open).toBe(0);
+  });
+
+  it("starts a single vault with one color and no legend", async () => {
+    const { legend } = await filtering();
+    expect(legend()).toEqual([]);
+    expect(renderer.setGroups).toHaveBeenLastCalledWith([-1, -1, -1, -1]);
+  });
+
+  it("starts a workspace of two folders with two colors and both names", async () => {
+    searchRoots.set([
+      { path: "/v", name: "Vault" },
+      { path: "/w", name: "Wiki" },
+    ]);
+    answer = async () => ({
+      roots: searchRoots()!,
+      nodes: [note("a.md"), { ...note("b.md"), root: 1 }],
+      edges: [],
+    });
+    const { legend } = await filtering();
+    expect(renderer.setGroups).toHaveBeenLastCalledWith([0, 1]);
+    expect(legend()).toEqual(["Vault", "Wiki"]);
+  });
+
+  it("says in the legend that a ninth group has the shared color", async () => {
+    answer = async () => vault(Array.from({ length: 9 }, (_, i) => `f${i}/n.md`));
+    const { choose, legend } = await filtering();
+    await choose(".color-by", "folder");
+    expect(renderer.setGroups).toHaveBeenLastCalledWith([0, 1, 2, 3, 4, 5, 6, 7, -1]);
+    expect(legend()).toHaveLength(9);
+    expect(legend().at(-1)).toBe("Other (without a color of their own: 1)");
+  });
+
+  it("keeps the filters as long as the tab", async () => {
+    const first = await filtering();
+    await first.choose(".folder-filter", "work");
+    first.fixture.destroy();
+    await render();
+    expect(renderer.setGraph.mock.calls.at(-1)![0]).toHaveLength(2);
+    // Another tab starts with the defaults.
+    expect(TestBed.inject(GraphService).choiceOf({})().filter.folder).toBe("");
   });
 });
