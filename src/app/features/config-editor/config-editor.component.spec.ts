@@ -54,6 +54,11 @@ describe("ConfigEditorComponent", () => {
     Range.prototype.getBoundingClientRect ??= () => new DOMRect();
     vi.spyOn(backend, "validateVaultConfig").mockResolvedValue([]);
     vi.spyOn(backend, "listFolders").mockResolvedValue(["Areas", "Bereiche"]);
+    vi.spyOn(backend, "listVaultFiles").mockResolvedValue([
+      ".nixe/config.json",
+      "Home.md",
+      "Templates/Day.md",
+    ]);
     edit.text.set(START);
     edit.conflict.set(null);
     edit.failure.set(null);
@@ -348,6 +353,38 @@ describe("ConfigEditorComponent", () => {
     const toast = messages.add.mock.calls[0]![0] as { action: { run(): void } };
     toast.action.run();
     expect(edit.text()).toBe(added);
+  });
+
+  it("writes the picked files and takes those of the file after a reload", async () => {
+    edit.text.set('{"files": {"home": "Old.md"}}');
+    const el = await render();
+    await type(input(el, "File of home"), "Home.md");
+    await type(input(el, "Template of daily notes"), "Templates/Day.md");
+    expect(JSON.parse(edit.text()!)).toEqual({
+      files: { home: "Home.md" },
+      daily: { template: "Templates/Day.md" },
+    });
+    const disk = '{"files": {"home": "Disk.md"}, "daily": {"template": "T.md"}}';
+    edit.text.set(disk);
+    edit.revision.update((n) => n + 1);
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(input(el, "File of home").value).toBe("Disk.md");
+    expect(input(el, "Template of daily notes").value).toBe("T.md");
+    expect(edit.text()).toBe(disk);
+  });
+
+  it("offers the files of the vault without the hidden ones", async () => {
+    edit.text.set('{"files": {"home": "Home.md"}}');
+    const el = await render();
+    input(el, "File of home")
+      .closest("hx-auto-complete")!
+      .querySelector<HTMLButtonElement>("button")!
+      .click();
+    await TestBed.inject(ApplicationRef).whenStable();
+    const options = [...document.querySelectorAll('[role="option"]')].map((o) =>
+      o.textContent?.trim(),
+    );
+    expect(options).toEqual(["Home.md", "Templates/Day.md"]);
   });
 
   it("shows a path outside the vault at its field", async () => {

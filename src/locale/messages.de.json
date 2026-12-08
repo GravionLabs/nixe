@@ -395,6 +395,7 @@
     "vaultConfig.form.table": "Ordnerrollen",
     "vaultConfig.form.folder": "Ordner",
     "vaultConfig.form.noFolder": "Kein solcher Ordner",
+    "vaultConfig.form.noFile": "Keine solche Datei",
     "vaultConfig.form.description": "Beschreibung",
     "vaultConfig.form.retry": "Erneut versuchen",
     "vaultConfig.form.loading": "Vault-Konfiguration wird geladen",

@@ -1,7 +1,9 @@
 :host {
   display: flex;
   flex-direction: column;
-  gap: var(--h-space-4);
+  gap: var(--h-space-6);
+  /* The first group after the folder roles: the parent's gap is --h-space-4. */
+  margin-top: calc(var(--h-space-6) - var(--h-space-4));
 }
 
 h3 {
@@ -12,7 +14,7 @@ h3 {
 .fields {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
-  gap: var(--h-space-3);
+  gap: var(--h-space-4);
   align-items: start;
 }
 

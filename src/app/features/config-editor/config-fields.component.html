@@ -17,15 +17,18 @@
               [error]="faultsOf(row.role).file"
               required
             >
-              <input
-                hx-input
-                type="text"
+              <hx-auto-complete
+                dropdown
+                fluid
                 size="small"
-                autocomplete="off"
-                spellcheck="false"
-                [attr.aria-label]="fileLabel(row.role)"
-                [value]="row.path"
-                (input)="setPath(row.role, $event)"
+                [ariaLabel]="fileLabel(row.role)"
+                emptyMessage="No such file"
+                i18n-emptyMessage="@@vaultConfig.form.noFile"
+                [suggestions]="fileSuggestions()"
+                [value]="row.path || null"
+                (complete)="searchFiles($event.query)"
+                (valueChange)="setPath(row.role, $event)"
+                (touch)="searchFiles('')"
               />
             </hx-field>
           </div>
@@ -83,124 +86,123 @@
     </button>
   </form>
 </section>
-<h3 i18n="@@vaultConfig.form.notes">Language and notes</h3>
-<div class="fields">
-  <hx-field
-    label="Language"
-    i18n-label="@@vaultConfig.form.language"
-    hint="A language tag, for example en or de."
-    i18n-hint="@@vaultConfig.form.language.hint"
-    [error]="faults.fields['language']"
-  >
-    <input
-      hx-input
-      type="text"
-      size="small"
-      autocomplete="off"
-      spellcheck="false"
-      aria-label="Language"
-      i18n-aria-label="@@vaultConfig.form.language"
-      [value]="values()['language']"
-      (input)="set('language', $event)"
-    />
-  </hx-field>
-  <hx-field
-    label="Folder of new notes"
-    i18n-label="@@vaultConfig.form.newNotes"
-    [error]="faults.fields['newNotes.folder']"
-  >
-    <hx-auto-complete
-      dropdown
-      fluid
-      size="small"
-      ariaLabel="Folder of new notes"
-      i18n-ariaLabel="@@vaultConfig.form.newNotes"
-      emptyMessage="No such folder"
-      i18n-emptyMessage="@@vaultConfig.form.noFolder"
-      [suggestions]="suggestions"
-      [value]="values()['newNotes.folder'] || null"
-      (complete)="searchFolders.emit($event.query)"
-      (valueChange)="setFolder('newNotes.folder', $event)"
-      (touch)="searchFolders.emit('')"
-    />
-  </hx-field>
-  <hx-field
-    label="Template folder"
-    i18n-label="@@vaultConfig.form.templateFolder"
-    [error]="faults.fields['templates.folder']"
-  >
-    <hx-auto-complete
-      dropdown
-      fluid
-      size="small"
-      ariaLabel="Template folder"
-      i18n-ariaLabel="@@vaultConfig.form.templateFolder"
-      emptyMessage="No such folder"
-      i18n-emptyMessage="@@vaultConfig.form.noFolder"
-      [suggestions]="suggestions"
-      [value]="values()['templates.folder'] || null"
-      (complete)="searchFolders.emit($event.query)"
-      (valueChange)="setFolder('templates.folder', $event)"
-      (touch)="searchFolders.emit('')"
-    />
-  </hx-field>
-</div>
-<h3 i18n="@@vaultConfig.form.daily">Daily notes</h3>
-<div class="fields">
-  <hx-field
-    label="Folder of daily notes"
-    i18n-label="@@vaultConfig.form.dailyFolder"
-    [error]="faults.fields['daily.folder']"
-  >
-    <hx-auto-complete
-      dropdown
-      fluid
-      size="small"
-      ariaLabel="Folder of daily notes"
-      i18n-ariaLabel="@@vaultConfig.form.dailyFolder"
-      emptyMessage="No such folder"
-      i18n-emptyMessage="@@vaultConfig.form.noFolder"
-      [suggestions]="suggestions"
-      [value]="values()['daily.folder'] || null"
-      (complete)="searchFolders.emit($event.query)"
-      (valueChange)="setFolder('daily.folder', $event)"
-      (touch)="searchFolders.emit('')"
-    />
-  </hx-field>
-  <hx-field
-    label="Format of daily notes"
-    i18n-label="@@vaultConfig.form.dailyFormat"
-    hint="A date format, for example YYYY-MM-DD."
-    i18n-hint="@@vaultConfig.form.dailyFormat.hint"
-    [error]="faults.fields['daily.format']"
-  >
-    <input
-      hx-input
-      type="text"
-      size="small"
-      autocomplete="off"
-      spellcheck="false"
-      aria-label="Format of daily notes"
-      i18n-aria-label="@@vaultConfig.form.dailyFormat"
-      [value]="values()['daily.format']"
-      (input)="set('daily.format', $event)"
-    />
-  </hx-field>
-  <hx-field
-    label="Template of daily notes"
-    i18n-label="@@vaultConfig.form.dailyTemplate"
-    [error]="faults.fields['daily.template']"
-  >
-    <input
-      hx-input
-      type="text"
-      size="small"
-      autocomplete="off"
-      spellcheck="false"
-      aria-label="Template of daily notes"
-      i18n-aria-label="@@vaultConfig.form.dailyTemplate"
-      [value]="values()['daily.template']"
-      (input)="set('daily.template', $event)"
-    />
-  </hx-field>
-</div>
+<hx-fieldset legend="Language and notes" i18n-legend="@@vaultConfig.form.notes">
+  <div class="fields">
+    <hx-field
+      label="Language"
+      i18n-label="@@vaultConfig.form.language"
+      hint="A language tag, for example en or de."
+      i18n-hint="@@vaultConfig.form.language.hint"
+      [error]="faults.fields['language']"
+    >
+      <input
+        hx-input
+        type="text"
+        autocomplete="off"
+        spellcheck="false"
+        aria-label="Language"
+        i18n-aria-label="@@vaultConfig.form.language"
+        [value]="values()['language']"
+        (input)="set('language', $event)"
+      />
+    </hx-field>
+    <hx-field
+      label="Folder of new notes"
+      i18n-label="@@vaultConfig.form.newNotes"
+      [error]="faults.fields['newNotes.folder']"
+    >
+      <hx-auto-complete
+        dropdown
+        fluid
+        ariaLabel="Folder of new notes"
+        i18n-ariaLabel="@@vaultConfig.form.newNotes"
+        emptyMessage="No such folder"
+        i18n-emptyMessage="@@vaultConfig.form.noFolder"
+        [suggestions]="suggestions"
+        [value]="values()['newNotes.folder'] || null"
+        (complete)="searchFolders.emit($event.query)"
+        (valueChange)="setValue('newNotes.folder', $event)"
+        (touch)="searchFolders.emit('')"
+      />
+    </hx-field>
+    <hx-field
+      label="Template folder"
+      i18n-label="@@vaultConfig.form.templateFolder"
+      [error]="faults.fields['templates.folder']"
+    >
+      <hx-auto-complete
+        dropdown
+        fluid
+        ariaLabel="Template folder"
+        i18n-ariaLabel="@@vaultConfig.form.templateFolder"
+        emptyMessage="No such folder"
+        i18n-emptyMessage="@@vaultConfig.form.noFolder"
+        [suggestions]="suggestions"
+        [value]="values()['templates.folder'] || null"
+        (complete)="searchFolders.emit($event.query)"
+        (valueChange)="setValue('templates.folder', $event)"
+        (touch)="searchFolders.emit('')"
+      />
+    </hx-field>
+  </div>
+</hx-fieldset>
+<hx-fieldset legend="Daily notes" i18n-legend="@@vaultConfig.form.daily">
+  <div class="fields">
+    <hx-field
+      label="Folder of daily notes"
+      i18n-label="@@vaultConfig.form.dailyFolder"
+      [error]="faults.fields['daily.folder']"
+    >
+      <hx-auto-complete
+        dropdown
+        fluid
+        ariaLabel="Folder of daily notes"
+        i18n-ariaLabel="@@vaultConfig.form.dailyFolder"
+        emptyMessage="No such folder"
+        i18n-emptyMessage="@@vaultConfig.form.noFolder"
+        [suggestions]="suggestions"
+        [value]="values()['daily.folder'] || null"
+        (complete)="searchFolders.emit($event.query)"
+        (valueChange)="setValue('daily.folder', $event)"
+        (touch)="searchFolders.emit('')"
+      />
+    </hx-field>
+    <hx-field
+      label="Format of daily notes"
+      i18n-label="@@vaultConfig.form.dailyFormat"
+      hint="A date format, for example YYYY-MM-DD."
+      i18n-hint="@@vaultConfig.form.dailyFormat.hint"
+      [error]="faults.fields['daily.format']"
+    >
+      <input
+        hx-input
+        type="text"
+        autocomplete="off"
+        spellcheck="false"
+        aria-label="Format of daily notes"
+        i18n-aria-label="@@vaultConfig.form.dailyFormat"
+        [value]="values()['daily.format']"
+        (input)="set('daily.format', $event)"
+      />
+    </hx-field>
+    <hx-field
+      label="Template of daily notes"
+      i18n-label="@@vaultConfig.form.dailyTemplate"
+      [error]="faults.fields['daily.template']"
+    >
+      <hx-auto-complete
+        dropdown
+        fluid
+        ariaLabel="Template of daily notes"
+        i18n-ariaLabel="@@vaultConfig.form.dailyTemplate"
+        emptyMessage="No such file"
+        i18n-emptyMessage="@@vaultConfig.form.noFile"
+        [suggestions]="fileSuggestions()"
+        [value]="values()['daily.template'] || null"
+        (complete)="searchFiles($event.query)"
+        (valueChange)="setValue('daily.template', $event)"
+        (touch)="searchFiles('')"
+      />
+    </hx-field>
+  </div>
+</hx-fieldset>

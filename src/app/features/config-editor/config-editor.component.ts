@@ -58,8 +58,8 @@ interface Problem {
 type Mode = "form" | "json";
 
 /**
- * `.nixe/config.json` of the open vault: its folder roles in a form (#1094), or the whole file as
- * JSON in the code editor of the app (#1091), where faults are marked at their place while typing
+ * `.nixe/config.json` of the open vault: its roles and fields in a form (#1094, #1240), or the whole
+ * file as JSON in the code editor of the app (#1091), where faults are marked at their place while typing
  * and known keys and the standard roles are completed. A save goes through the config writer of the
  * core. The text and its saving belong to `VaultConfigEditService`.
  */

@@ -760,6 +760,7 @@
     "vaultConfig.mode.form": "Form",
     "vaultConfig.form.files": "File roles",
     "vaultConfig.form.file": "File",
+    "vaultConfig.form.noFile": "No such file",
     "vaultConfig.form.description": "Description",
     "vaultConfig.form.remove": "Remove",
     "vaultConfig.form.newFileRole": "New file role",

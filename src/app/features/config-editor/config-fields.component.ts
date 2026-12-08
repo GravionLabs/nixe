@@ -15,11 +15,13 @@ import {
   HxAutoComplete,
   HxButton,
   HxField,
+  HxFieldset,
   HxForm,
   HxInput,
   HxMessageService,
 } from "@gravionlabs/helix-ui";
 
+import { backend } from "../../core/file/backend";
 import { VaultConfigEditService } from "../../core/workspace/vault-config-edit.service";
 import type {
   ConfigField,
@@ -42,8 +44,16 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
 
 const NO_FAULTS: FileFaults = {};
 
-/** The folder fields, in the order of their pickers in the template. */
-const FOLDER_FIELDS = ["newNotes.folder", "templates.folder", "daily.folder"] as const;
+/** The single fields with a picker, in their order in the template (after those of the file roles). */
+const PICKED_FIELDS = [
+  "newNotes.folder",
+  "templates.folder",
+  "daily.folder",
+  "daily.template",
+] as const;
+
+/** The most files a picker lists; typing narrows the list. */
+const FILE_LIMIT = 50;
 
 /**
  * The file roles and the single fields (language, new notes, templates, daily notes) of the draft
@@ -52,7 +62,7 @@ const FOLDER_FIELDS = ["newNotes.folder", "templates.folder", "daily.folder"] as
  */
 @Component({
   selector: "app-config-fields",
-  imports: [HxAutoComplete, HxButton, HxField, HxForm, HxInput],
+  imports: [HxAutoComplete, HxButton, HxField, HxFieldset, HxForm, HxInput],
   templateUrl: "./config-fields.component.html",
   styleUrls: ["./config-table.css", "./config-fields.component.css"],
 })
@@ -72,20 +82,39 @@ export class ConfigFieldsComponent {
   /** A picker is being written from the draft: what it reports is no edit. */
   private syncing = false;
 
+  private readonly vaultFiles = signal<string[]>([]);
+  private readonly fileQuery = signal("");
+  protected readonly fileSuggestions = computed(() => {
+    const query = this.fileQuery().toLowerCase();
+    return this.vaultFiles()
+      .filter((f) => f.toLowerCase().includes(query))
+      .slice(0, FILE_LIMIT);
+  });
+
   protected readonly name = signal("");
   protected readonly nameFault = signal<string | undefined>(undefined);
 
   constructor() {
+    const root = this.workspace.vaultRoot();
+    if (root !== null) {
+      // The command log has a failure already; the file can still be typed.
+      void backend
+        .listVaultFiles(root)
+        // Hidden files (`.nixe/`, `.agents/`) are not offered.
+        .then((files) => this.vaultFiles.set(files.filter((f) => !/(^|\/)\./.test(f))))
+        .catch(() => undefined);
+    }
     // A picker keeps what was typed into it: a read, a reload or a save writes the file's value.
     afterRenderEffect(() => {
       this.edit.revision();
       untracked(() => {
         const values = this.values();
+        const paths = [
+          ...this.files().map((row) => row.path),
+          ...PICKED_FIELDS.map((field) => values[field]),
+        ];
         this.syncing = true;
-        this.pickers?.forEach((picker, i) => {
-          const field = FOLDER_FIELDS[i];
-          if (field) picker.writeValue(values[field] || null);
-        });
+        this.pickers?.forEach((picker, i) => picker.writeValue(paths[i] || null));
         this.syncing = false;
       });
     });
@@ -117,14 +146,18 @@ export class ConfigFieldsComponent {
     this.change((text) => setField(text, field, value));
   }
 
-  protected setFolder(field: ConfigField, value: unknown): void {
+  protected searchFiles(query: string): void {
+    this.fileQuery.set(query);
+  }
+
+  protected setValue(field: ConfigField, value: unknown): void {
     if (this.syncing) return;
     this.change((text) => setField(text, field, typeof value === "string" ? value : ""));
   }
 
-  protected setPath(role: string, event: Event): void {
-    const value = (event.target as HTMLInputElement).value;
-    this.change((text) => setFilePath(text, role, value));
+  protected setPath(role: string, value: unknown): void {
+    if (this.syncing) return;
+    this.change((text) => setFilePath(text, role, typeof value === "string" ? value : ""));
   }
 
   protected setDescription(role: string, event: Event): void {
