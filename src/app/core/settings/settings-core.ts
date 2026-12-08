@@ -174,6 +174,8 @@ export interface StoredSettings {
   treeHidden: string[];
   /** The file tree shows the files `treeHidden` names too. */
   treeShowAll: boolean;
+  /** The editor shows the formatting toolbox at its bottom edge (#1211). */
+  formattingToolbox: boolean;
   /** Shortcut of a command id that differs from its default; "" means removed. */
   shortcuts: Record<string, string>;
   /** The agent scripts pinned to the toolbar, by vault folder (#792). */
@@ -266,6 +268,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   treeGitStatus: true,
   treeHidden: ["CLAUDE.md", "AGENTS.md", "GEMINI.md"],
   treeShowAll: false,
+  formattingToolbox: true,
   shortcuts: {},
   scriptPins: {},
   scriptTriggersEnabled: true,
@@ -370,6 +373,7 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
     // An empty list is a choice (hide nothing); anything that is no list gets the default.
     treeHidden: Array.isArray(o["treeHidden"]) ? sanitizeNames(o["treeHidden"]) : [...d.treeHidden],
     treeShowAll: o["treeShowAll"] === true,
+    formattingToolbox: bool(o["formattingToolbox"], d.formattingToolbox),
     shortcuts: sanitizeShortcuts(o["shortcuts"]),
     scriptPins: sanitizeScriptPins(o["scriptPins"]),
     scriptTriggersEnabled: bool(o["scriptTriggersEnabled"], d.scriptTriggersEnabled),

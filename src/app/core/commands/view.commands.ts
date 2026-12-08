@@ -149,6 +149,12 @@ export function viewCommands(): Command[] {
       run: () => settings.toggleProperties(),
     },
     {
+      id: "toggle-formatting-toolbox",
+      group: "View",
+      title: $localize`:@@command.toggleFormattingToolbox:Toggle formatting toolbox`,
+      run: () => settings.formattingToolbox.update((v) => !v),
+    },
+    {
       id: "toggle-link-preview",
       group: "View",
       title: $localize`:@@command.linkPreviewAlwaysOnHoverOnlyWithCtrlHeld:Link preview: always on hover / only with ⌘/Ctrl held`,

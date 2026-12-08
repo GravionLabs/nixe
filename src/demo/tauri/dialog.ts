@@ -6,8 +6,13 @@ declare global {
   }
 }
 
-export const open = (_options?: unknown): Promise<string | null> =>
-  Promise.resolve(window.__demoDialog?.open ?? null);
+export function open(options: { multiple: true; directory?: boolean }): Promise<string[] | null>;
+export function open(options?: unknown): Promise<string | null>;
+export function open(options?: unknown): Promise<string | string[] | null> {
+  const path = window.__demoDialog?.open ?? null;
+  const multiple = (options as { multiple?: boolean } | undefined)?.multiple === true;
+  return Promise.resolve(multiple && path !== null ? [path] : path);
+}
 export const save = (_options?: unknown): Promise<string | null> =>
   Promise.resolve(window.__demoDialog?.save ?? null);
 export const ask = (message: string, _options?: unknown): Promise<boolean> => {

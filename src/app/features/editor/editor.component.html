@@ -65,4 +65,13 @@
     (closed)="closeCompare()"
   />
 }
-<div #host class="host"></div>
+<div class="surface" [style.--nixe-format-toolbox-space.px]="toolboxSpace()">
+  <div #host class="host"></div>
+  @if (toolboxShown()) {
+    <app-format-toolbox
+      [active]="formats()"
+      (heightChange)="toolboxHeight.set($event)"
+      (leave)="focusEditor()"
+    />
+  }
+</div>

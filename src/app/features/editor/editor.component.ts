@@ -22,7 +22,10 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 
 import { countText } from "../../core/editor/text-stats";
-import { formatView } from "./format-view";
+import { formatView, formatsAt } from "./format-view";
+import { FormatToolboxComponent, TOOLBOX_OFFSET } from "./format-toolbox.component";
+import { detectPlatform } from "../../core/appearance/appearance-core";
+import { isMobileLayout } from "../../core/shell/mobile-layout";
 import { belowFrontmatter, type FormatAction } from "../../core/editor/format-core";
 import { editAndSave, editsDone, watchedChange } from "../../core/editor/buffer-edit";
 import {
@@ -98,7 +101,8 @@ const STATS_DELAY_MS = 150;
   selector: "app-editor",
   templateUrl: "./editor.component.html",
   styleUrl: "./editor.component.css",
-  imports: [ExternalCompareComponent, HxButton],
+  imports: [ExternalCompareComponent, FormatToolboxComponent, HxButton],
+  host: { "(window:resize)": "onWindowResize()" },
 })
 export class EditorComponent implements OnDestroy {
   readonly failed = output<string>();
@@ -126,6 +130,21 @@ export class EditorComponent implements OnDestroy {
 
   /** The toast that offers to undo the last reload from the bar. */
   private undoToast: number | null = null;
+
+  /** The formats of the selection, shown as pressed buttons of the toolbox. */
+  protected readonly formats = signal<ReadonlySet<FormatAction>>(new Set<FormatAction>());
+  /** The height of the toolbox, which changes when its buttons wrap. */
+  protected readonly toolboxHeight = signal(0);
+  private readonly windowWidth = signal(window.innerWidth);
+  private readonly platform = detectPlatform(navigator.userAgent);
+  /** Not in the mobile layout or on iOS (#1211); the reading view has no editor. */
+  protected readonly toolboxShown = computed(
+    () => this.settings.formattingToolbox() && !isMobileLayout(this.windowWidth(), this.platform),
+  );
+  /** What the toolbox covers of the bottom of the editor. */
+  protected readonly toolboxSpace = computed(() =>
+    this.toolboxShown() && this.toolboxHeight() > 0 ? this.toolboxHeight() + TOOLBOX_OFFSET : 0,
+  );
 
   private readonly theme = new Compartment();
   /** Holds the live preview; empty in source mode. */
@@ -207,7 +226,39 @@ export class EditorComponent implements OnDestroy {
       this.view?.dispatch({ effects: this.theme.reconfigure(editorTheme(dark, zoom)) });
     });
 
+    // The room below the text changed: keep a cursor that is being typed at above the toolbox.
+    effect(() => {
+      this.toolboxSpace();
+      untracked(() => this.revealCursor());
+    });
+
     void this.watchWindowClose();
+  }
+
+  private revealCursor(): void {
+    const view = this.view;
+    if (!view) return;
+    view.requestMeasure();
+    // The new padding is in the DOM only after this change detection.
+    requestAnimationFrame(() => {
+      if (this.view !== view || !view.hasFocus) return;
+      view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head) });
+    });
+  }
+
+  protected onWindowResize(): void {
+    this.windowWidth.set(window.innerWidth);
+  }
+
+  protected focusEditor(): void {
+    this.view?.focus();
+  }
+
+  private updateFormats(state: EditorState): void {
+    const next = formatsAt(state);
+    const current = this.formats();
+    if (next.size !== current.size || [...next].some((f) => !current.has(f)))
+      this.formats.set(next);
   }
 
   /** Counts after typing pauses, so a long note is not scanned on every key. */
@@ -320,7 +371,10 @@ export class EditorComponent implements OnDestroy {
           paste: (event) => this.onPaste(event),
           scroll: () => this.outline.topLine.set(this.topLine()),
         }),
+        EditorView.scrollMargins.of(() => ({ bottom: this.toolboxSpace() })),
         EditorView.updateListener.of((update) => {
+          if ((update.docChanged || update.selectionSet) && this.session === session)
+            this.updateFormats(update.state);
           if (update.docChanged && this.session === session) {
             this.outline.editorText.set(update.state.doc.toString());
           }
@@ -339,6 +393,8 @@ export class EditorComponent implements OnDestroy {
     this.loading = false;
     this.outline.editorText.set(text);
     this.updateStats();
+    // A new state reports no change: read the formats at its cursor.
+    this.updateFormats(this.view.state);
     void this.restoreFolds(session);
 
     // A requested line wins over the position the tab was left at.

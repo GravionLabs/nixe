@@ -1,0 +1,29 @@
+/* Floating and centered 16 px above the bottom edge (`TOOLBOX_OFFSET`); the buttons wrap into rows. */
+:host {
+  position: absolute;
+  bottom: 16px;
+  inset-inline: var(--h-space-2);
+  /* Above the text, below the overlaid right panel and the tooltips of CodeMirror. */
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--h-space-1);
+  width: fit-content;
+  margin-inline: auto;
+  padding: var(--h-space-1);
+  border: 1px solid var(--h-border-panel);
+  border-radius: var(--h-border-radius-md);
+  background: var(--h-surface-overlay);
+  box-shadow: var(--h-overlay-popover-shadow);
+}
+
+svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
