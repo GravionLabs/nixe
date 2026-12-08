@@ -77,6 +77,23 @@ describe("SettingsService storage", () => {
     expect(second.formattingToolbox()).toBe(false);
   });
 
+  it("keeps the toolbar buttons across a restart, also an empty list (#1213)", async () => {
+    read.mockResolvedValue(JSON.stringify({}));
+    const first = TestBed.inject(SettingsService);
+    await first.load();
+    first.toolbarCommands.set([]);
+    TestBed.tick();
+    await vi.waitFor(() =>
+      expect(write.mock.calls.at(-1)?.[0]).toMatch(/"toolbarCommands":\s*\[\]/),
+    );
+    read.mockResolvedValue(write.mock.calls.at(-1)![0]);
+    TestBed.resetTestingModule();
+    localStorage.clear();
+    const second = TestBed.inject(SettingsService);
+    await second.load();
+    expect(second.toolbarCommands()).toEqual([]);
+  });
+
   it("keeps the zoom of this device and starts at 100 % on a device without one", async () => {
     read.mockResolvedValue(JSON.stringify({ zoom: 130 }));
     const settings = TestBed.inject(SettingsService);

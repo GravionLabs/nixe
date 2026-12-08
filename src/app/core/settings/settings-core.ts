@@ -42,6 +42,14 @@ export function sanitizeGitSizeLimit(value: unknown): number {
   return Math.round(value);
 }
 
+/** The buttons of the toolbar of a new installation, as command ids in their order (#1213). */
+export const DEFAULT_TOOLBAR_COMMANDS: readonly string[] = [
+  "new-note",
+  "daily-note",
+  "bookmark-note",
+  "toggle-terminal",
+];
+
 export type ThemeMode = "system" | "light" | "dark";
 
 export type PropertiesDisplay = "visible" | "folded" | "hidden";
@@ -176,6 +184,8 @@ export interface StoredSettings {
   treeShowAll: boolean;
   /** The editor shows the formatting toolbox at its bottom edge (#1211). */
   formattingToolbox: boolean;
+  /** The command ids of the toolbar buttons, in their order (#1213). */
+  toolbarCommands: string[];
   /** Shortcut of a command id that differs from its default; "" means removed. */
   shortcuts: Record<string, string>;
   /** The agent scripts pinned to the toolbar, by vault folder (#792). */
@@ -269,6 +279,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   treeHidden: ["CLAUDE.md", "AGENTS.md", "GEMINI.md"],
   treeShowAll: false,
   formattingToolbox: true,
+  toolbarCommands: [...DEFAULT_TOOLBAR_COMMANDS],
   shortcuts: {},
   scriptPins: {},
   scriptTriggersEnabled: true,
@@ -374,6 +385,10 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
     treeHidden: Array.isArray(o["treeHidden"]) ? sanitizeNames(o["treeHidden"]) : [...d.treeHidden],
     treeShowAll: o["treeShowAll"] === true,
     formattingToolbox: bool(o["formattingToolbox"], d.formattingToolbox),
+    // An empty list is a choice (no buttons); ids without a command stay, they may come back.
+    toolbarCommands: Array.isArray(o["toolbarCommands"])
+      ? sanitizeNames(o["toolbarCommands"])
+      : [...d.toolbarCommands],
     shortcuts: sanitizeShortcuts(o["shortcuts"]),
     scriptPins: sanitizeScriptPins(o["scriptPins"]),
     scriptTriggersEnabled: bool(o["scriptTriggersEnabled"], d.scriptTriggersEnabled),
