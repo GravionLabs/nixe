@@ -1087,6 +1087,7 @@
     "graph.menu.aria": "Aktionen der Notiz",
     "graph.menu.open": "Öffnen",
     "graph.menu.openInNewTab": "In neuem Tab öffnen",
+    "graph.menu.mindMap": "Mindmap ab hier",
     "graph.retry": "Erneut versuchen",
     "graph.filter.toggle": "Filter",
     "graph.filter.aria": "Filter des Graphen",

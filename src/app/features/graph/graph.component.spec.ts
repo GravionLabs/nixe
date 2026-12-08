@@ -106,6 +106,7 @@ const revision = signal(0);
 const graphDimensions = signal<2 | 3>(2);
 const openInNewTab = vi.fn();
 const openPreview = vi.fn();
+const openMindMap = vi.fn();
 const searchRoots = signal<{ path: string; name: string }[] | null>(null);
 let tab: object;
 const noteTab = (path: string | null, view: string | null = null) => ({
@@ -163,7 +164,10 @@ beforeEach(() => {
       { provide: GRAPH_LAYOUT, useValue: () => new GraphLayout(thread.factory) },
       { provide: IndexService, useValue: { status, revision } },
       { provide: SettingsService, useValue: { graphDimensions } },
-      { provide: TabsService, useValue: { openInNewTab, openPreview, notice, activeTab } },
+      {
+        provide: TabsService,
+        useValue: { openInNewTab, openPreview, openMindMap, notice, activeTab },
+      },
       { provide: LinkPreviewService, useValue: preview },
       { provide: CURRENT_TAB, useFactory: () => tab },
       { provide: WorkspaceService, useValue: { vaultRoot: () => "/v" } },
@@ -674,6 +678,7 @@ describe("GraphComponent hover and menu (#1229)", () => {
     expect(entries().map((entry) => entry.textContent!.trim())).toEqual([
       "Open",
       "Open in new tab",
+      "Mind map from here",
     ]);
     expect(openInNewTab).not.toHaveBeenCalled();
     entries()[0]!.click();
@@ -683,6 +688,23 @@ describe("GraphComponent hover and menu (#1229)", () => {
     await rightClick();
     entries()[1]!.click();
     expect(openInNewTab).toHaveBeenCalledExactlyOnceWith("/v/b.md");
+  });
+
+  it("opens the mind map of a note, also of the second root (#1236)", async () => {
+    const { pointer, at, entries, settle } = await hovering(() => ({
+      roots: [
+        { path: "/v", name: "v" },
+        { path: "/w", name: "w" },
+      ],
+      nodes: paths.map((path, i) => ({ ...note(path), root: i === 2 ? 1 : 0 })),
+      edges: [],
+    }));
+    pointer("pointerdown", at(2), 50, 2);
+    pointer("pointerup", at(2), 50, 2);
+    await settle();
+    entries()[2]!.click();
+    expect(openMindMap).toHaveBeenCalledExactlyOnceWith({ note: { root: "/w", path: "b.md" } });
+    expect(openInNewTab).not.toHaveBeenCalled();
   });
 
   it("neither pans nor opens a menu for a drag with the right button in 2D", async () => {
@@ -803,7 +825,7 @@ describe("GraphComponent filters and colors (#1230)", () => {
         [0, 2],
       ],
     });
-    const { click, drawn, pointer } = await filtering();
+    const { click, drawn, pointer, settle } = await filtering();
     await click("input.attachments");
     expect(drawn()).toEqual([2, 1]);
     await click("input.unresolved");
@@ -820,6 +842,16 @@ describe("GraphComponent filters and colors (#1230)", () => {
     pointer("pointerdown", at(0), 50);
     pointer("pointerup", at(0), 50);
     expect(openInNewTab).toHaveBeenCalledExactlyOnceWith("/v/p.png");
+
+    // Neither has a mind map: the attachment has the other entries, the unresolved link no menu.
+    const entries = async (x: number) => {
+      pointer("pointerdown", x, 50, 2);
+      pointer("pointerup", x, 50, 2);
+      await settle();
+      return [...document.querySelectorAll("[role=menuitem]")].map((e) => e.textContent!.trim());
+    };
+    expect(await entries(at(0))).toEqual(["Open", "Open in new tab"]);
+    expect(await entries(at(30))).toEqual([]);
   });
 
   it("keeps the place of the nodes that stay and of those that return", async () => {

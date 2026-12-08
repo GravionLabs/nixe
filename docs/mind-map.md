@@ -8,6 +8,7 @@ A mind map is a tab with the tree of a topic: a note, a tag or a search. Nixe dr
 |---|---|
 | Command *Create mind map of this note* | the open note |
 | *Create mind map* in the context menu of a note in the file tree | that note |
+| *Mind map from here* in the menu of a note in the [Graph view](frontend/graph.md) | that note |
 | The button *Create mind map of this search* in the Search view (disabled without a query) | the query; a tag is `tag:#name` |
 
 The same start again focuses its tab. The tab is not restored after a restart.

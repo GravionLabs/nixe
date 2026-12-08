@@ -92,7 +92,8 @@ the number of shown groups that got none of their own.
   linked first. Without a hovered node, from 1.5 pixels per layout unit on (in 3D: at the point the
   camera looks at) the best linked notes in view are named, at most 40.
 - A click with the right button on a node opens a menu: *Open* (like a click on a note in the file
-  tree, so in the preview tab) and *Open in new tab*. A drag with that button opens none.
+  tree, so in the preview tab), *Open in new tab* and, on a note only, *Mind map from here*, which
+  opens the [mind map](../mind-map.md) with that note as start. A drag with that button opens none.
 
 ## 2D and 3D
 
