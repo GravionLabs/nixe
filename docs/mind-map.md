@@ -18,7 +18,7 @@ The topic stands left, its branches go to the right. Below a note are its headin
 
 A branch folds and unfolds with the mark at its right edge. Depth and folded branches stay while the tab is open.
 
-A click on a note opens it in a new tab, a click on a heading opens the note at that heading (the first one, when two read the same). A click on the topic of a search folds it. A label longer than 26 characters is cut; the tooltip has all of it. Labels are plain text.
+A click on a note opens it in a new tab, a click on a heading opens the note at that heading (the first one, when two read the same). A click on the topic of a search folds it. A label longer than 26 characters, or too wide for its node, is cut; only such a label has a tooltip with all of it. Labels are plain text.
 
 ## Keys
 

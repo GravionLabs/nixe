@@ -22,6 +22,10 @@
   text-align: center;
 }
 
+.status p {
+  max-inline-size: var(--h-measure-text);
+}
+
 .message-body {
   display: flex;
   align-items: center;
@@ -80,6 +84,13 @@ svg {
 .fold circle {
   fill: var(--h-surface-card);
   stroke: var(--h-text-muted-color);
+}
+
+/* The mark is smaller than a target may be: an unseen circle takes the click around it. */
+.fold .hit {
+  r: calc(var(--h-target-size-min) / 2);
+  fill: transparent;
+  stroke: none;
 }
 
 .fold path {

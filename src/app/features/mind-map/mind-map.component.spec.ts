@@ -198,6 +198,45 @@ describe("MindMapComponent", () => {
     expect(view.item(label).querySelector("text")!.textContent!.trim()).toBe(label);
   });
 
+  it("gives only a cut label a tooltip with the whole label", async () => {
+    const long = "A label that is much longer than a node can show";
+    const wide = "WWWWWWWWWWWWWWWWWWWW";
+    invoke.mockImplementation(async () => ({
+      truncated: false,
+      root: node("topic", "t", null, null, [
+        node("note", long, "/v", "a.md"),
+        node("note", wide, "/v", "b.md"),
+      ]),
+    }));
+    const view = await render();
+    const title = (label: string) => view.item(label).querySelector("title")?.textContent;
+    const hover = async (label: string, width: number) => {
+      Object.assign(view.item(label).querySelector("text")!, {
+        getComputedTextLength: () => width,
+      });
+      view.item(label).dispatchEvent(new MouseEvent("pointerenter"));
+      await settle(view.fixture);
+    };
+    expect(title(long)).toBe(long);
+    expect(title("t")).toBeUndefined();
+    expect(title(wide)).toBeUndefined();
+    await hover(wide, 240);
+    expect(title(wide)).toBe(wide);
+    await hover("t", 10);
+    expect(title("t")).toBeUndefined();
+  });
+
+  it("gives the fold mark a target of the minimum size and limits the width of a text", async () => {
+    const view = await render();
+    const hit = view.item("Two").querySelector(".fold .hit")!;
+    await view.click(hit);
+    expect(view.item("Part")).toBeUndefined();
+    // jsdom does no layout: the sizes are checked in the styles.
+    const css = readFileSync("src/app/features/mind-map/mind-map.component.css", "utf8");
+    expect(css).toMatch(/\.fold \.hit \{\s+r: calc\(var\(--h-target-size-min\) \/ 2\);/);
+    expect(css).toMatch(/\.status p \{\s+max-inline-size: var\(--h-measure-text\);/);
+  });
+
   it("says that a tree is cut", async () => {
     invoke.mockImplementation(async () => ({ ...tree(), truncated: true }));
     const view = await render();

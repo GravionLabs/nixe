@@ -18,10 +18,10 @@ import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
 
-/** Longer labels are cut; the whole one is in the tooltip. */
+/** Longer labels are cut; only a cut one has a tooltip, with the whole label. */
 const MAX_LABEL = 26;
 /** Room around the tree, for the focus ring and the fold marks. */
-const MARGIN = 16;
+const MARGIN = 24;
 
 /** The tree of a note or a search (#1234), drawn as SVG from left to right. */
 @Component({
@@ -75,6 +75,9 @@ export class MindMapComponent {
     const key = this.focused();
     return this.layout()?.nodes.some((n) => n.key === key) ? key : "";
   });
+
+  /** The key of the hovered node whose label the edge of the node clips. */
+  private readonly clipped = signal<string | null>(null);
 
   /** Changes whenever the tree must be read again. */
   private readonly key = computed(() =>
@@ -130,6 +133,19 @@ export class MindMapComponent {
   protected short(label: string): string {
     const letters = Array.from(label);
     return letters.length > MAX_LABEL ? `${letters.slice(0, MAX_LABEL - 1).join("")}…` : label;
+  }
+
+  protected isCut(placed: PlacedNode): boolean {
+    const { label } = placed.node;
+    return this.short(label) !== label || this.clipped() === placed.key;
+  }
+
+  /** Wide letters can pass the edge before the label is long enough to be shortened. */
+  protected onPointerEnter(placed: PlacedNode, event: Event): void {
+    const text = (event.currentTarget as Element).querySelector<SVGTextElement>("text");
+    // The text starts 8 from the left, and the clip ends 8 before the right edge.
+    const clipped = (text?.getComputedTextLength?.() ?? 0) > NODE_WIDTH - 16;
+    this.clipped.set(clipped ? placed.key : null);
   }
 
   /** The line from the parent of `child` to it. */

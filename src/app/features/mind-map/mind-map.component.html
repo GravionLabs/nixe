@@ -92,8 +92,11 @@
                 (click)="activate(placed)"
                 (focus)="onFocus(placed)"
                 (keydown)="onKey($event, i)"
+                (pointerenter)="onPointerEnter(placed, $event)"
               >
-                <svg:title>{{ placed.node.label }}</svg:title>
+                @if (isCut(placed)) {
+                  <svg:title>{{ placed.node.label }}</svg:title>
+                }
                 <svg:rect [attr.width]="nodeWidth" [attr.height]="nodeHeight" />
                 <!-- A nested svg clips a label of wide letters at the edge of the node. -->
                 <svg:svg [attr.width]="nodeWidth - 8" [attr.height]="nodeHeight">
@@ -110,6 +113,7 @@
                     "
                     (click)="toggle(placed, $event)"
                   >
+                    <svg:circle class="hit" />
                     <svg:circle r="8" />
                     <svg:path [attr.d]="placed.folded ? 'M-4 0H4M0 -4V4' : 'M-4 0H4'" />
                   </svg:g>
