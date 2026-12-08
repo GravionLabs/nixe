@@ -124,7 +124,7 @@ canvas:active {
   transform: translate(-50%, -50%);
   border: 2px solid var(--nixe-graph-current);
   border-radius: 50%;
-  padding: 2px;
+  padding: var(--h-space-1);
   pointer-events: none;
 }
 
