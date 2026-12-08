@@ -14,7 +14,7 @@ import type { LogLevel } from "../log/log-level";
 import type { TreeSort } from "../workspace/tree-model";
 import type { LinkPreviewMode } from "../preview/preview-core";
 import type { VaultState, VaultStates } from "../workspace/recent-vaults";
-import { addRecent, pruneStates, removeRecent } from "../workspace/recent-vaults";
+import { addRecent, moveVaultState, pruneStates, removeRecent } from "../workspace/recent-vaults";
 import type {
   CaptureTarget,
   PropertiesDisplay,
@@ -103,10 +103,13 @@ export class SettingsService {
 
   /** Opens the panel on `tab`; closes it when that tab is the open one. */
   togglePanelTab(tab: PanelTab): void {
-    if (this.panelOpen() && this.panelTab() === tab) {
-      this.outlineVisible.set(false);
-      this.backlinksVisible.set(false);
-    } else this.showPanelTab(tab);
+    if (this.panelOpen() && this.panelTab() === tab) this.closePanel();
+    else this.showPanelTab(tab);
+  }
+
+  closePanel(): void {
+    this.outlineVisible.set(false);
+    this.backlinksVisible.set(false);
   }
 
   /** Hover preview of links: with ⌘/Ctrl held, or always. */
@@ -471,6 +474,13 @@ export class SettingsService {
   noteVaultOpened(path: string): void {
     this.recentVaults.update((list) => addRecent(list, path));
     this.vaultStates.update((states) => pruneStates(states, this.recentVaults()));
+  }
+
+  /** The remembered vault at `from` is at `to` now: the recent list and its state follow. */
+  moveVault(from: string, to: string): void {
+    this.recentVaults.update((list) => [...new Set(list.map((p) => (p === from ? to : p)))]);
+    this.vaultStates.update((states) => moveVaultState(states, from, to));
+    if (this.lastFolder() === from) this.lastFolder.set(to);
   }
 
   forgetVault(path: string): void {

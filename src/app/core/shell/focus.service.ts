@@ -117,8 +117,12 @@ export class FocusService {
   /** Opens the panel when it is collapsed (on its last view) and focuses the active item of its rail. */
   focusPanel(): Promise<boolean> {
     if (!this.settings.panelOpen()) this.settings.showPanelTab(this.settings.panelTab());
+    // The rail is there while the panel is closed: the active item is marked a moment after opening.
+    let attempts = 0;
     return this.focusWhenReady(() =>
-      firstOf(".panel-rail .hx-activity-bar-active", ".panel-rail button"),
+      attempts++ < 2
+        ? firstOf(".panel-rail .hx-activity-bar-active")
+        : firstOf(".panel-rail .hx-activity-bar-active", ".panel-rail button"),
     );
   }
 
@@ -128,7 +132,9 @@ export class FocusService {
     const target = event.target;
     if (
       !(target instanceof Element) ||
-      !target.closest("app-sidebar, app-search, app-bookmarks, app-history, app-git, .panel")
+      !target.closest(
+        "app-sidebar, app-search, app-bookmarks, app-history, app-git, .panel, .panel-rail",
+      )
     )
       return false;
     if (this.doc.path() === null) return false;

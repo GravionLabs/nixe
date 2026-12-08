@@ -22,10 +22,11 @@ Binding for every UI change. Read the base guide named above first (`pnpm instal
 
 ## Panel layout
 
-- The window is one `hx-app-shell`: toolbar, activity bar, sidebar with the chosen view, main area, right panel, status bar.
+- The window is one `hx-app-shell`: toolbar, activity bar, sidebar with the chosen view, main area, right panel, right rail, status bar.
 - The right panel holds what belongs to the open note, as tabs (Outline, Properties, Links, Related), and *Result* while an agent script has one; *Result* shows without an open note too.
+- The right rail (`hx-activity-bar`, small, in `slot="activity-end"`) stays at the right edge while the panel is closed. It shows with an open note or PDF, or a script result. An icon opens the panel on its view, switches to it, or closes the panel when it is the shown one; no icon is marked while the panel is closed. The toolbar has no buttons for the views of the panel.
 - A diff or a review opens as a tab of the main area; the sidebar renders no diff of a history version or a suggestion.
-- The right panel is 180 to 640 px wide (default 280) and leaves the note at least 320 px; in a narrower window it overlays the note (`src/app/core/panel/panel-width.ts`).
+- The right panel is 180 to 640 px wide (default 280) and leaves the note at least 320 px beside the rail; in a narrower window it overlays the note left of the rail (`src/app/core/panel/panel-width.ts`).
 - A resizable area has the Helix splitter (`hx-splitter`), never a handle of its own ([Splitters](frontend/README.md#splitters)).
 
 ## Components
@@ -45,7 +46,7 @@ The width of an `hx-dialog` is its `size`, never `width`; a dialog whose content
 | Dialog type | `size` | Dialogs |
 | --- | --- | --- |
 | Confirmation or short message | `sm` | None as an `hx-dialog`: a question goes through `HxConfirmationService` or the native `ask` ([Deviations](#deviations)) |
-| Form of a few fields, or a field with a list of matches | `md` | *New vault*, *Clone vault*, *Set folder role*, *Add folder to workspace*, *New link*, name of a link collection, comment of a highlight, palette, note composer, name and inputs of a script, run of a skill, dialog of a plugin |
+| Form of a few fields, or a field with a list of matches | `md` | *New vault*, *Vault profiles*, *Save vault as profile*, *Clone vault*, *Set folder role*, *Add folder to workspace*, *New link*, name of a link collection, *Move collection*, comment of a highlight, palette, note composer, name and inputs of a script, run of a skill, dialog of a plugin |
 | Wide form, table or compare view | `lg` | *Compare* (version on disk and editor text), *Merge the two versions*, trust of a script (frontmatter and prompt), files offered by folder triggers |
 
 ## UX rules
@@ -63,6 +64,7 @@ The width of an `hx-dialog` is its `size`, never `width`; a dialog whose content
 | STYLEGUIDE.md, Cross-platform: a desktop app picks the shell by `getHxPlatform()`, never by window width | `app.component` swaps the desktop toolbar for the mobile bar on iOS (`detectPlatform`) and in a window narrower than 600 px (`isMobileLayout`) | #122 asks for the switch on narrow viewports: the web and demo build run in a phone browser, where `getHxPlatform()` does not say iOS. The Tauri window has a `minWidth` of 600 px (`src-tauri/tauri.conf.json`), so on the desktop only the platform switches |
 | STYLEGUIDE.md, Cross-platform and Components: a phone uses `hx-mobile-shell` and `hx-bottom-bar`; use the Helix component before you build one | On iOS and in a narrow window `hx-app-shell` stays; only its toolbar slot shows the note title, and `app-mobile-bar` (`src/app/features/mobile-bar/`, `hx-button`s in a `<nav>`) sits below it | #122 asks for six buttons in the bottom bar (menu, back, forward, zoom out, zoom level, zoom in), `hx-bottom-bar` shows at most `HX_BOTTOM_BAR_MAX_ITEMS` = 5. Its items have no disabled state (back and forward) and no changing text (the zoom level). The hamburger of `hx-mobile-shell` sits in the top bar and opens a drawer; #122 puts it in the bottom bar; it opens the Helix drawer `hx-drawer` of #152 (`app-mobile-drawer`) instead of a popup menu |
 | STYLEGUIDE.md, Typography: `font-size` is a `--h-font-size-*` step | App base and note text use `--nixe-font-size` and `--nixe-note-font-size` | Themes, snippets and the setting *Text size* change them ([theming.md](theming.md)) |
+| forms.md, Path pickers: a file or folder path is chosen, not typed, with a file dialog | The folder and file fields of the vault configuration form are `hx-auto-complete`s: picked from the folders or files of the vault, or typed | The system dialog does not work on iOS and picks paths outside the vault; a role may name a folder or file that does not exist yet ([vault-config.md](frontend/vault-config.md#the-form)) |
 | STYLEGUIDE.md, Typography: UI text is `--helix-font-sans`, code `--helix-font-mono` | `--nixe-font-text`, `--nixe-note-text` and `--nixe-font-mono` | Themes and the settings *Text font* and *Code font* change them ([theming.md](theming.md)) |
 | STYLEGUIDE.md, Typography: `font-size` is a `--h-font-size-*` step | The wordmark of the start screen is 44 px | A display size above the type scale (`scripts/lint/helix-allow.json`) |
 | STYLEGUIDE.md, Typography: `font-size` is a `--h-font-size-*` step | The dot of a folder with changed notes is 8 px | A fixed-size icon glyph (`scripts/lint/helix-allow.json`) |

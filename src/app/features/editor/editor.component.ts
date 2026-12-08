@@ -21,6 +21,8 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 
 import { countText } from "../../core/editor/text-stats";
+import { formatView } from "./format-view";
+import type { FormatAction } from "../../core/editor/format-core";
 import { editAndSave, editsDone, watchedChange } from "../../core/editor/buffer-edit";
 import {
   AutoSaver,
@@ -147,6 +149,7 @@ export class EditorComponent implements OnDestroy {
       blocked: () => this.conflict() !== null,
       saveCopy: () => this.saveCopy(),
       insertTemplate: (template) => this.insertTemplate(template),
+      format: (action) => this.format(action),
       applyText: (text) => this.applyText(text),
       holdsNote: () => this.holdsNote(),
       editText: (change) => this.editText(change),
@@ -171,6 +174,19 @@ export class EditorComponent implements OnDestroy {
       const path = this.doc.path();
       const host = this.host().nativeElement;
       untracked(() => void this.openNote(path, host));
+    });
+
+    // A line of the note that is already open (a task, a search hit): nothing loads, so scroll here.
+    effect(() => {
+      const line = this.doc.pendingLine();
+      // Leaving the editor asks the viewer for a line; that one is not the editor's.
+      if (line === null || !this.editor.editing()) return;
+      untracked(() => {
+        if (!this.holdsNote()) return; // `openNote` takes it once the note is there.
+        this.doc.pendingLine.set(null);
+        this.scrollToLine(line);
+        this.view?.focus();
+      });
     });
 
     // The live preview and the plain source mode (Mod+E) swap without reloading the note.
@@ -324,8 +340,10 @@ export class EditorComponent implements OnDestroy {
     this.updateStats();
     void this.restoreFolds(session);
 
-    const line = this.editor.startLine();
+    // A requested line wins over the position the tab was left at.
+    const line = this.doc.pendingLine() ?? this.editor.startLine();
     this.editor.startLine.set(null);
+    this.doc.pendingLine.set(null);
     if (line !== null) this.scrollToLine(line);
     else this.applyPendingAnchor();
     this.outline.topLine.set(this.topLine());
@@ -554,6 +572,10 @@ export class EditorComponent implements OnDestroy {
         $localize`:@@editor.note.copyNotSaved:The copy could not be saved: ${commandErrorMessage(error)}:reason:`,
       );
     }
+  }
+
+  private format(action: FormatAction): void {
+    if (this.view && this.holdsNote()) formatView(this.view, action);
   }
 
   private insertTemplate(template: string): void {

@@ -1,0 +1,10 @@
+/* The web workers of the app: they run without the DOM. */
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./out-tsc/worker",
+    "lib": ["ES2022", "webworker"],
+    "types": []
+  },
+  "include": ["src/**/*.worker.ts", "src/**/d3-force-3d.d.ts"]
+}

@@ -8,5 +8,5 @@
     "types": ["@angular/localize"]
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["src/**/*.spec.ts", "src/testing/lint-probe/**", "src/demo/**"]
+  "exclude": ["src/**/*.spec.ts", "src/**/*.worker.ts", "src/testing/lint-probe/**", "src/demo/**"]
 }

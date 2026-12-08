@@ -31,6 +31,7 @@ describe("CollectionActionsService", () => {
   const ops = {
     createFolder: vi.fn(),
     rename: vi.fn(),
+    move: vi.fn(),
     trash: vi.fn(),
     dissolveCollection: vi.fn(),
   };
@@ -55,6 +56,9 @@ describe("CollectionActionsService", () => {
     ops.rename.mockImplementation(
       async (path: string, name: string) => `${path.slice(0, path.lastIndexOf("/"))}/${name}`,
     );
+    ops.move.mockImplementation(async ([from]: string[], dir: string) => [
+      `${dir}/${from!.slice(from!.lastIndexOf("/") + 1)}`,
+    ]);
     ops.trash.mockResolvedValue(null);
     ops.dissolveCollection.mockResolvedValue(undefined);
     links.save.mockResolvedValue(true);
@@ -170,6 +174,62 @@ describe("CollectionActionsService", () => {
     folders["/v/Links"] = ["Work"];
     await expect(service().rename("Work", "work")).resolves.toBe(true);
     expect(ops.rename).toHaveBeenCalledWith("/v/Links/Work", "work");
+  });
+
+  it("moves a collection like the file tree; the colors and the view follow", async () => {
+    view().openCollection("Bank/Email/Old");
+    view().setCollapsed("Bank/Email", true);
+    ops.move.mockImplementation(async () => {
+      // The core re-keys the colors with the folder.
+      colors = { Email: "teal", "Email/Old": "red" };
+      return ["/v/Links/Email"];
+    });
+    await expect(service().move("Bank/Email", "")).resolves.toBe(true);
+    expect(ops.move).toHaveBeenCalledExactlyOnceWith(["/v/Links/Bank/Email"], "/v/Links");
+    expect(view().collection()).toBe("Email/Old");
+    expect([...view().collapsed()]).toEqual(["Email"]);
+    expect(service().colors()).toEqual({ Email: "teal", "Email/Old": "red" });
+  });
+
+  it("moves a collection into another one", async () => {
+    view().openCollection("Email");
+    await service().move("Email", "Bank");
+    expect(ops.move).toHaveBeenCalledWith(["/v/Links/Email"], "/v/Links/Bank");
+    expect(view().collection()).toBe("Bank/Email");
+  });
+
+  it.each([
+    ["Work", "Work"],
+    ["Work", "Work/Old"],
+    ["Work", ""],
+    ["Work/Old", "Work"],
+  ])("does not move %j into %j", async (collection, target) => {
+    await service().move(collection, target);
+    expect(ops.move).not.toHaveBeenCalled();
+  });
+
+  it("changes nothing when the question about the links is declined", async () => {
+    view().openCollection("Email");
+    ops.move.mockResolvedValue([]);
+    await expect(service().move("Email", "Bank")).resolves.toBe(false);
+    expect(view().collection()).toBe("Email");
+    expect(calls("link_colors")).toEqual([]);
+  });
+
+  it("names the clash when a dropped collection cannot move", async () => {
+    view().openCollection("Email");
+    ops.move.mockRejectedValue(new Error("Not moved: Email already exists in Bank."));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await service().dropCollection("Email", "Bank");
+    expect(tabs.notice()).toBe("Not moved: Email already exists in Bank.");
+    expect(view().collection()).toBe("Email");
+  });
+
+  it("opens the move dialog from the menu entry", async () => {
+    const group = collectionMenu("Work/Dev", service())[0]!;
+    group.items!.find((item) => item.label === "Move…")!.command!({} as never);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(service().moving()).toBe("Work/Dev");
   });
 
   it("stores a chosen color and the default color", async () => {

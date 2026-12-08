@@ -500,3 +500,17 @@ fn stop_during_a_run_ends_it_as_cancelled() {
     assert!(!scripts.stop(&key, &file), "the run left the registry");
     assert!(scripts.start(&key, &file).is_ok());
 }
+
+#[test]
+fn the_runner_accepts_the_mind_map_template() {
+    let text = include_str!("../../tests/fixtures/mind-map-script.md");
+    let script = format::parse(Path::new("mind-map.md"), text).expect("a valid script");
+
+    assert!(script.warnings.is_empty(), "{:?}", script.warnings);
+    assert_eq!(script.tools, ["Read", "Grep", "Glob", "Write"]);
+    assert_eq!(script.inputs.keys().collect::<Vec<_>>(), ["topic"]);
+    assert!(script.inputs["topic"].required);
+    assert_eq!(script.output.target, Target::Show);
+    // Trusting the script is enough: no tool needs a grant.
+    assert!(grant_tools(&script.tools).is_empty());
+}

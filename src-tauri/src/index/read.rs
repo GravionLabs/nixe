@@ -787,6 +787,19 @@ pub fn property_values(
     Ok(out)
 }
 
+/// `s` with the wildcards of `LIKE … ESCAPE '\'` escaped.
+fn like(s: &str) -> String {
+    s.replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_")
+}
+
+/// The `LIKE … ESCAPE '\'` pattern of a vault-relative path prefix; `None` when it is empty.
+pub(super) fn path_pattern(path: &str) -> Option<String> {
+    let prefix = path.trim_start_matches("./").trim_start_matches('/');
+    (!prefix.is_empty()).then(|| format!("{}%", like(prefix)))
+}
+
 /// Notes carrying every tag in `tags` (a tag also matches its nested tags, case-insensitive)
 /// below the vault-relative prefix `path` (empty: everywhere), sorted by path.
 pub fn notes_filtered(
@@ -794,11 +807,6 @@ pub fn notes_filtered(
     tags: &[String],
     path: &str,
 ) -> rusqlite::Result<Vec<NoteSummary>> {
-    fn like(s: &str) -> String {
-        s.replace('\\', "\\\\")
-            .replace('%', "\\%")
-            .replace('_', "\\_")
-    }
     let mut sql = format!("SELECT n.path, n.title, n.aliases FROM notes n WHERE {NOT_HIGHLIGHT}");
     let mut args: Vec<String> = Vec::new();
     for tag in tags {
@@ -813,10 +821,9 @@ pub fn notes_filtered(
         args.push(tag.clone());
         args.push(format!("{}/%", like(&tag)));
     }
-    let prefix = path.trim_start_matches("./").trim_start_matches('/');
-    if !prefix.is_empty() {
+    if let Some(pattern) = path_pattern(path) {
         sql.push_str(" AND n.path LIKE ? ESCAPE '\\'");
-        args.push(format!("{}%", like(prefix)));
+        args.push(pattern);
     }
     sql.push_str(" ORDER BY n.path");
     let mut stmt = conn.prepare(&sql)?;

@@ -2,7 +2,7 @@
 // A test that needs another answer sets `window.__demoDialog` before the call.
 declare global {
   interface Window {
-    __demoDialog?: { open?: string | null; save?: string | null; ask?: boolean };
+    __demoDialog?: { open?: string | null; save?: string | null; ask?: boolean; asked?: string[] };
   }
 }
 
@@ -10,5 +10,7 @@ export const open = (_options?: unknown): Promise<string | null> =>
   Promise.resolve(window.__demoDialog?.open ?? null);
 export const save = (_options?: unknown): Promise<string | null> =>
   Promise.resolve(window.__demoDialog?.save ?? null);
-export const ask = (_message: string, _options?: unknown): Promise<boolean> =>
-  Promise.resolve(window.__demoDialog?.ask ?? false);
+export const ask = (message: string, _options?: unknown): Promise<boolean> => {
+  window.__demoDialog?.asked?.push(message);
+  return Promise.resolve(window.__demoDialog?.ask ?? false);
+};

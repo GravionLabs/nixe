@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { parse } from "yaml";
 import { describe, expect, it } from "vitest";
 
@@ -10,6 +12,7 @@ import {
   scriptTemplate,
   triggerSummary,
 } from "./scripts-core";
+import { mindMapTemplate } from "./templates/mind-map";
 
 const sel = (text: string, part: string, from = 0) => {
   const start = text.indexOf(part, from);
@@ -80,6 +83,31 @@ describe("a new script", () => {
       });
       expect(prompt).toContain("{file}");
     }
+  });
+});
+
+describe("the mind map template", () => {
+  it("is the script the test of the runner reads", () => {
+    expect(mindMapTemplate("mind-map")).toBe(
+      readFileSync("src-tauri/tests/fixtures/mind-map-script.md", "utf8").replaceAll("\r\n", "\n"),
+    );
+  });
+
+  it("takes the chosen name, as text for YAML", () => {
+    const [, front] = mindMapTemplate("123").split("---\n");
+    expect(parse(front!)).toMatchObject({ name: "123" });
+  });
+
+  it("names the target file, the block, the links and the rule not to change a note", () => {
+    const [, , prompt] = mindMapTemplate("mind-map").split("---\n");
+    for (const part of [
+      "{topic}",
+      "Mind map - <topic>.md",
+      "`mindmap`",
+      "wikilinks",
+      "Never change, rename or delete an existing note",
+    ])
+      expect(prompt).toContain(part);
   });
 });
 

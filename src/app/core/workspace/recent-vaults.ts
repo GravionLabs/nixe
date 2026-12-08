@@ -74,3 +74,15 @@ export function sanitizeStates(value: unknown): VaultStates {
   }
   return out;
 }
+
+/** `states` after the vault at `from` moved to `to`: its key and the paths below it follow. */
+export function moveVaultState(states: VaultStates, from: string, to: string): VaultStates {
+  const { [from]: state, ...others } = states;
+  if (!state) return states;
+  const moved = JSON.parse(JSON.stringify(state), (_key, value: unknown) =>
+    typeof value === "string" && value.startsWith(`${from}/`)
+      ? `${to}${value.slice(from.length)}`
+      : value,
+  ) as VaultState;
+  return { ...others, [to]: moved };
+}

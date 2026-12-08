@@ -1,8 +1,10 @@
-import { Component, computed, inject, output } from "@angular/core";
-import { HxButton, HxKbd, HxList, HxListRow } from "@gravionlabs/helix-ui";
+import { Component, computed, inject, output, signal } from "@angular/core";
+import { HxButton, HxKbd, HxList, HxListRow, HxMessage, HxSkeleton } from "@gravionlabs/helix-ui";
 
+import { isIos } from "../../core/appearance/appearance-core";
 import { CommandRegistry } from "../../core/commands/command-registry";
 import { ShortcutService } from "../../core/commands/shortcut.service";
+import { backend } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
 import { basename, joinPath } from "../../core/markdown/paths";
 import { SettingsService } from "../../core/settings/settings.service";
@@ -49,6 +51,9 @@ const noVaultActions = (): readonly StartAction[] => [
   { id: "open-file", label: $localize`:@@start.openFile:Open file`, icon: FILE_ICON },
 ];
 
+/** The actions that open a folder picker, which iOS does not have. */
+const FOLDER_PICKER_ACTIONS: readonly string[] = ["open-folder", "new-vault"];
+
 const vaultActions = (): readonly StartAction[] => [
   {
     id: "daily-note",
@@ -82,10 +87,13 @@ function dayInWords(date: Date): string {
   );
 }
 
-/** The page of the empty tab: the ways to start, the recent vaults or the recent notes. */
+/**
+ * The page of the empty tab: the ways to start, the recent vaults (on iOS the vaults in Documents)
+ * or the recent notes.
+ */
 @Component({
   selector: "app-start",
-  imports: [HxButton, HxKbd, HxList, HxListRow],
+  imports: [HxButton, HxKbd, HxList, HxListRow, HxMessage, HxSkeleton],
   templateUrl: "./start.component.html",
   styleUrl: "./start.component.css",
 })
@@ -100,6 +108,12 @@ export class StartComponent {
   /** A message for the user, for example a vault that is gone or a note that cannot be opened. */
   readonly failed = output<string>();
 
+  protected readonly onIos = isIos();
+  /** The vaults in Documents; `null` until they were listed once. */
+  protected readonly deviceVaults = signal<string[] | null>(null);
+  protected readonly loading = signal(false);
+  protected readonly loadError = signal<string | null>(null);
+
   protected readonly inVault = computed(() => this.workspace.vaultRoot() !== null);
 
   /** The name of the vault folder. */
@@ -111,8 +125,13 @@ export class StartComponent {
   protected readonly fileIcon = FILE_ICON;
 
   protected readonly actions = computed(() =>
-    (this.inVault() ? vaultActions() : noVaultActions()).map((action) => ({
+    (this.inVault()
+      ? vaultActions()
+      : noVaultActions().filter((a) => !this.onIos || !FOLDER_PICKER_ACTIONS.includes(a.id))
+    ).map((action) => ({
       ...action,
+      // Without "Open folder", cloning is the main way to a vault.
+      primary: action.primary || (this.onIos && action.id === "clone-vault"),
       detail: action.detail === "today" ? this.today : null,
       shortcut: this.shortcuts.keys(action.id),
     })),
@@ -126,11 +145,27 @@ export class StartComponent {
   );
 
   protected readonly vaults = computed(() =>
-    this.settings
-      .recentVaults()
-      .slice(0, MAX_VAULTS)
-      .map((path) => ({ path, name: basename(path) })),
+    (this.onIos
+      ? (this.deviceVaults() ?? [])
+      : this.settings.recentVaults().slice(0, MAX_VAULTS)
+    ).map((path) => ({ path, name: basename(path) })),
   );
+
+  constructor() {
+    if (this.onIos) void this.loadDeviceVaults();
+  }
+
+  protected async loadDeviceVaults(): Promise<void> {
+    this.loading.set(true);
+    try {
+      this.deviceVaults.set(await backend.deviceVaults());
+      this.loadError.set(null);
+    } catch (err) {
+      this.loadError.set(commandErrorMessage(err));
+    } finally {
+      this.loading.set(false);
+    }
+  }
 
   protected run(id: string): void {
     this.commands.execute(id);

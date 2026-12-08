@@ -15,7 +15,7 @@ import { CloneService, isCloneUrl } from "../../core/git/clone.service";
 import { GitService } from "../../core/git/git.service";
 import { SettingsService } from "../../core/settings/settings.service";
 
-/** Dialog of `File → Clone vault…`: URL, target folder, progress and the token prompt. */
+/** Dialog of `File → Clone vault…`: URL, target folder (not on iOS), progress and the token prompt. */
 @Component({
   selector: "app-clone",
   templateUrl: "./clone.component.html",

@@ -30,10 +30,27 @@ Summarize the note {file} in three bullet points.
 
 ![The Scripts view and the properties of a script](../site/public/screenshots/scripts-light.png)
 
-**New agent script** (command palette, or `+` in the Scripts view) asks for a name: lowercase
-letters, digits and `-`, not starting with `-`, at most 64. Nixe writes `.agents/scripts/<name>.md`
-from a template (harness `claude`, output `show`, tools `Read`, a prompt on `{file}`) and opens it in
-the editor. A name that a script or a file already has is refused; nothing is overwritten.
+**New agent script** (command palette, or `+` in the Scripts view) asks for a template and a name:
+lowercase letters, digits and `-`, not starting with `-`, at most 64. Nixe writes
+`.agents/scripts/<name>.md` from the template and opens it in the editor. A name that a script or a
+file already has is refused; nothing is overwritten.
+
+| Template | What it writes |
+|---|---|
+| *Empty* (default) | Harness `claude`, output `show`, tools `Read`, a prompt on `{file}`. |
+| *Mind map of a topic* | A finished script; choosing it fills in the name `mind-map`. See below. |
+
+### Mind map of a topic
+
+The script asks for the input `topic`, searches and reads the notes of the vault, groups them in its
+own words and writes one new note `Mind map - <topic>.md` in the vault root: a Mermaid `mindmap`
+block and, below it, wikilinks to the notes it used. An existing file gets a number in the new name.
+The result panel names the note. The prompt tells the agent never to change an existing note; this
+is an instruction, not a limit of its tools (see [Limits](#limits)).
+
+Its tools are `Read`, `Grep`, `Glob` and `Write`, so it runs after the trust dialog without a further
+grant. To let it search with the index of Nixe, add `Bash(nixe search:*)` to `tools`, say in the
+prompt to use `nixe search`, trust the script again and switch the grant of that entry on.
 
 The **Scripts** view of the activity bar (command *Show scripts*) lists the scripts, one row each:
 name, description, output target, triggers, trust state and why it cannot run. An invalid script

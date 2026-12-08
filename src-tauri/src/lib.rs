@@ -15,6 +15,7 @@ mod bookmarks;
 mod capture;
 #[cfg(desktop)]
 mod capture_app;
+mod searches;
 /// Mobile has no global shortcut or capture window; the commands exist so the handler list is shared.
 #[cfg(not(desktop))]
 mod capture_app {
@@ -79,8 +80,6 @@ mod mcp_write;
 mod menu;
 #[cfg(desktop)]
 mod native_host;
-#[cfg(any(debug_assertions, mobile))]
-mod notes;
 mod pdf;
 #[cfg(desktop)]
 mod pdf_print;
@@ -142,16 +141,6 @@ fn path_to_string(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
-/// Smoke-test document shown on mobile, where there is no CLI or file association yet.
-/// Writes `BUNDLED_FIXTURE` below `dir` and returns its path.
-#[cfg(any(mobile, test))]
-fn write_bundled_fixture(dir: &Path) -> std::io::Result<PathBuf> {
-    std::fs::create_dir_all(dir)?;
-    let path = dir.join("ios.md");
-    std::fs::write(&path, include_str!("../../fixtures/ios.md"))?;
-    Ok(path)
-}
-
 /// Reads piped Markdown into `piped::file_path()`. Does nothing for a terminal stdin. True when
 /// this process stored content, which its start must then keep.
 #[cfg(desktop)]
@@ -197,7 +186,7 @@ fn queue_file(app: &AppHandle, path: String) {
 
 /// Saves the links of the share sheet (`links::share`) into the open vault in the background and
 /// opens the note of the last one, new or saved before (#945). Without an open vault the queue
-/// waits: the bundled document of the spike lies in the cache folder and is no vault.
+/// waits.
 #[cfg(mobile)]
 fn clip_shared_links(app: &AppHandle) {
     let Some(queue) = links::share::queue_dir() else {
@@ -206,13 +195,6 @@ fn clip_shared_links(app: &AppHandle) {
     let Some(root) = app.state::<AppState>().vault_root.lock().unwrap().clone() else {
         return;
     };
-    if app
-        .path()
-        .app_cache_dir()
-        .is_ok_and(|cache| root.starts_with(dunce::canonicalize(&cache).unwrap_or(cache)))
-    {
-        return;
-    }
     let Ok(app_data) = app.path().app_data_dir() else {
         return;
     };
@@ -293,6 +275,13 @@ pub fn run() {
     // takes the capture shortcut and tray of it.
     #[cfg(desktop)]
     let alone = cli_export::runs_alone(cli_export::REQUEST.get());
+    // The render of `scripts/link-archive-e2e.mjs`, only in a debug build: it runs alone as well.
+    #[cfg(all(desktop, debug_assertions))]
+    let render_e2e = links::render::e2e::Request::from_env();
+    #[cfg(all(desktop, debug_assertions))]
+    let alone = alone || render_e2e.is_some();
+    #[cfg(all(desktop, debug_assertions))]
+    let renders_only = render_e2e.is_some();
 
     #[cfg(desktop)]
     if !alone {
@@ -401,6 +390,10 @@ pub fn run() {
         if let Some(path) = path_from_args(&args, &cwd, piped.as_deref()) {
             *app.state::<AppState>().pending_file.lock().unwrap() = Some(path);
         }
+        #[cfg(all(desktop, debug_assertions))]
+        if let Some(request) = render_e2e.clone() {
+            links::render::e2e::start(app.handle(), request);
+        }
         // The archive copies of the links saved in the app; what the last run left is taken up.
         #[cfg(desktop)]
         if !alone {
@@ -415,52 +408,41 @@ pub fn run() {
                 log::warn!("capture shortcut not registered: {e}");
             }
         }
-        #[cfg(mobile)]
-        if app
-            .state::<AppState>()
-            .pending_file
-            .lock()
-            .unwrap()
-            .is_none()
-        {
-            if let Ok(dir) = app.path().app_cache_dir() {
-                if let Ok(path) = write_bundled_fixture(&dir) {
-                    *app.state::<AppState>().pending_file.lock().unwrap() =
-                        Some(path_to_string(&path));
-                }
-            }
-        }
         Ok(())
     });
 
-    // Spike commands (#58 to #60) and the own locations are reachable only in debug and mobile
-    // builds; every other command is in `commands::command_handler!`.
+    // The own locations are reachable only in debug and mobile builds; every other command is in `commands::command_handler!`.
     #[cfg(any(debug_assertions, mobile))]
     let builder = builder.invoke_handler(command_handler![
         commands::workspace::locations_list,
         commands::workspace::locations_set,
         commands::workspace::locations_remove,
         commands::workspace::locations_choose_onedrive,
-        gitsync::git_clone,
-        gitsync::git_spike_edit,
-        gitsync::git_commit,
-        gitsync::git_pull_rebase,
-        gitsync::git_push,
-        notes::notes_list,
-        notes::notes_read,
-        notes::notes_write,
-        notes::spike_external_path,
-        notes::spike_external_read,
-        notes::spike_external_write,
     ]);
     #[cfg(not(any(debug_assertions, mobile)))]
     let builder = builder.invoke_handler(command_handler![]);
 
-    let app = builder
-        .build(tauri::generate_context!())
-        .expect("error while building nixe");
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    // The command line render has no main window.
+    #[cfg(all(desktop, debug_assertions))]
+    if renders_only {
+        context.config_mut().app.windows.clear();
+    }
+
+    let app = builder.build(context).expect("error while building nixe");
 
     app.run(move |_app, _event| {
+        // Without a main window the app would end with the first render window; the render ends it.
+        #[cfg(all(desktop, debug_assertions))]
+        if let tauri::RunEvent::ExitRequested {
+            code: None, api, ..
+        } = &_event
+        {
+            if renders_only {
+                api.prevent_exit();
+            }
+        }
         // No child process outlives the app.
         #[cfg(desktop)]
         if let tauri::RunEvent::Exit = &_event {
@@ -550,15 +532,5 @@ mod tests {
         std::os::unix::fs::symlink(&target, &file).unwrap();
         let args = vec!["nixe".into(), "-".into()];
         assert_eq!(path_from_args(&args, &root, Some(&file)), None);
-    }
-
-    #[test]
-    fn bundled_fixture_contains_mermaid_and_math() {
-        let base = temp_dir("fixture");
-        let dir = base.join("cache");
-        let path = write_bundled_fixture(&dir).unwrap();
-        let text = fs::read_to_string(path).unwrap();
-        assert!(text.contains("```mermaid"));
-        assert!(text.contains("$$"));
     }
 }

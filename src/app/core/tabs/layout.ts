@@ -16,6 +16,7 @@ export type TabView =
   | "pdf"
   | "base"
   | "config"
+  | "profile"
   | "skill";
 
 /** What a vault restores of its tabs: the panes, their tabs and the divider. */

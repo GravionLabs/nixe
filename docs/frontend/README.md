@@ -84,6 +84,10 @@ A click on an image in the reading view opens it in the zoom dialog that Mermaid
 See [state-management.md](state-management.md) for how these interact when the user
 clicks a link or expands a tree node.
 
+## Right rail
+
+The rail of the right panel (`.panel-rail`) is an `hx-activity-bar` in `slot="activity-end"` of `hx-app-shell`, so it stays while the panel is closed. `PanelStateService.views` lists its views (without an open note or PDF only a script *Result*) and `showRail` hides it when there is none. A click calls `selectPanel` of the shell, bound to the shown view (`panelTab`) and `showPanel`: it opens the panel, switches, or closes it on the shown view. The state is written back through `SettingsService.showPanelTab` and `closePanel`, so open or closed and *Outline* or *Links* are remembered per vault. The arrow keys move in the rail, *Focus panel* (⌘⇧I) opens the panel and focuses its icon, Escape returns to the note. The toolbar has no buttons for the panel; the commands, shortcuts and palette entries remain. The phone layout has no rail.
+
 ## Splitters
 
 Every resizable area has the Helix splitter (`hx-splitter`): a gutter of 8px with a line on each side and a grip of three squares, which shows on hover, keyboard focus and while dragging. It is a `role="separator"`: drag it, or use the arrow keys along its axis (Shift for a step four times as large), Home and End. The component that uses it gives the size, the limits and the stored value.
@@ -105,6 +109,17 @@ built-in ones. The native menu only emits a command id (`menu` event), the webvi
 runs the commands that declare `keys`, and the palette (⌘/Ctrl+P, the `>` mode of the one overlay) lists the commands whose
 `when` holds, ranked by fuzzy match on the title, with their shortcuts; the ones run last come first. Plugins will register
 into the same registry.
+
+A command may have an `icon` (the `d` of a path in a 24×24 view box, drawn as a stroke) and, when it
+has a state, `active()`. The buttons at the end of the toolbar are commands: `TOOLBAR_COMMANDS`
+(`features/toolbar/toolbar-commands.ts`: `new-note`, `daily-note`, `bookmark-note`,
+`toggle-terminal`). A button takes the title of its command as accessible name and, with the
+shortcut (also the user's own), as tooltip; it is disabled while `when` does not hold, and a command
+with `active` has `aria-pressed` (the bookmark star is also filled). The terminal toggle is only
+there while the terminal is available. The *More actions* (…) button at the end opens a menu of
+`TOOLBAR_MENU`, groups separated by lines: new link, base and folder; export as HTML and PDF and
+print; note history; split to the right; extract and merge; reveal in the file tree; undo the last
+vault operation. The menu is built when it opens; an entry whose `when` does not hold is disabled.
 
 Default shortcuts of the daily views (`shortcut` and `keys`, handled by the webview, no item of the native menu): New link `Mod+Alt+N`, Show links `Mod+Alt+L`, Show bases `Mod+Alt+B`, Show bookmarks `Mod+Alt+M`; New base has none. No default key is used by two commands (a test over all registered commands fails otherwise): Print keeps `Mod+Alt+P`, Toggle reading view `Mod+Alt+E`, Filter file tree `Mod+Alt+F`; Toggle properties has none, and Settings → Shortcuts can give it one. The palette, the tooltips of the activity bar and Settings → Shortcuts show them. With `Mod+Alt` an AltGr letter (AltGr+M on a German keyboard) runs the command and types nothing.
 
@@ -143,11 +158,11 @@ With a vault and an open note the status bar shows `n backlinks` (`BacklinksServ
 
 ## Phone layout
 
-On iOS and in a window narrower than 600 px (`MOBILE_BREAKPOINT`, `isMobileLayout` in `core/shell/mobile-layout.ts`) `app.component` drops the desktop toolbar. The top shows only the note title; `features/mobile-bar` is a bar at the bottom of the window with menu, back, forward, zoom out, zoom level (a tap resets it) and zoom in. The hamburger button opens a drawer (#152, `features/mobile-drawer`, helix `hx-drawer`) that slides in from the left over the note: the entry to the search (the drawer then shows `app-search`), open file, open folder, LaTeX, theme, the file tree and the backlinks of the open note. The activity bar, the sidebar and the right panel are not rendered in this layout, so the note uses the full width. The drawer closes when a note opens (`DocumentService.path` changes), on a tap on the mask and on a swipe to the left; a swipe to the right from the left edge opens it (`swipeAction` in `core/shell/mobile-drawer.service.ts`). The quick switcher is at most as wide as the window and its list shrinks with the dynamic viewport, so it stays usable with the on-screen keyboard. Safe areas are padded in the drawer; on a phone `app.component` gets the host class `mobile`, which pads the note and its title by `env(safe-area-inset-left/right)` so that in landscape they keep clear of the sensor housing and the rounded corners. The bar sits above the home indicator (`env(safe-area-inset-bottom)`) and, as a row of the window, keeps the note from ending under it. The desktop layout is unchanged.
+On iOS and in a window narrower than 600 px (`MOBILE_BREAKPOINT`, `isMobileLayout` in `core/shell/mobile-layout.ts`) `app.component` drops the desktop toolbar. The top shows only the note title; `features/mobile-bar` is a bar at the bottom of the window with menu, back, forward, zoom out, zoom level (a tap resets it) and zoom in. The hamburger button opens a drawer (#152, `features/mobile-drawer`, helix `hx-drawer`) that slides in from the left over the note: the entry to the search (the drawer then shows `app-search`), open file, open folder (not on iOS), LaTeX, theme, the file tree and the backlinks of the open note. The activity bar, the sidebar and the right panel are not rendered in this layout, so the note uses the full width. The drawer closes when a note opens (`DocumentService.path` changes), on a tap on the mask and on a swipe to the left; a swipe to the right from the left edge opens it (`swipeAction` in `core/shell/mobile-drawer.service.ts`). The quick switcher is at most as wide as the window and its list shrinks with the dynamic viewport, so it stays usable with the on-screen keyboard. Safe areas are padded in the drawer; on a phone `app.component` gets the host class `mobile`, which pads the note and its title by `env(safe-area-inset-left/right)` so that in landscape they keep clear of the sensor housing and the rounded corners. The bar sits above the home indicator (`env(safe-area-inset-bottom)`) and, as a row of the window, keeps the note from ending under it. The desktop layout is unchanged.
 
 ## Start page
 
-`StartComponent` (`features/start`) is the page of the empty tab, in the shell while there is only one empty tab and in the pane of every other empty tab. Without a vault it shows Open folder, Clone vault, Open file and the recent vaults; in a vault it shows the daily note, New note, Quick switcher and New link (`new-link`, the dialog opens with a URL from the clipboard), each with its current shortcut (`ShortcutService.display`), and the recently opened notes. The actions run commands of the `CommandRegistry`; the palette lists the other shortcuts.
+`StartComponent` (`features/start`) is the page of the empty tab, in the shell while there is only one empty tab and in the pane of every other empty tab. Without a vault it shows Open folder, New vault, Clone vault, Open file and the recent vaults (on iOS Clone vault, Open file and the vaults in Documents, see [../ios.md](../ios.md#vaults)); in a vault it shows the daily note, New note, Quick switcher and New link (`new-link`, the dialog opens with a URL from the clipboard), each with its current shortcut (`ShortcutService.display`), and the recently opened notes. The actions run commands of the `CommandRegistry`; the palette lists the other shortcuts.
 
 The conflict bar (`ConflictBarComponent`, #242) above a note with a sync conflict offers *Merge* next to *Keep this one* and *Keep the other*. *Merge* (`ConflictMergeComponent`, an `hx-dialog`) shows both versions as shared lines and hunks marked like the review's hunk view; each hunk is taken from this note, the other one or both, and the result can be edited. *Save* writes the original, moves the copy to `.trash/` (which clears the conflict mark) and opens the original; *Cancel* changes nothing. No new command: it uses `write_text_file` and `resolve_conflict`.
 

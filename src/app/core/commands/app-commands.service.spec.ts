@@ -3,11 +3,13 @@ import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxUpdateService } from "@gravionlabs/helix-app";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LinkActionsService } from "../../features/links/link-actions.service";
 import { LinksViewService } from "../../features/links/links-view.service";
 import { BookmarksService } from "../bookmarks/bookmarks.service";
+import { SavedSearchCommandsService } from "../index/saved-search-commands.service";
+import { SavedSearchesService } from "../index/saved-searches.service";
 import { ComposerService } from "../composer/composer.service";
 import { DailyService } from "../daily/daily.service";
 import { EditorService } from "../editor/editor.service";
@@ -32,16 +34,20 @@ import { AppCommandsService } from "./app-commands.service";
 import { CommandRegistry, type Command } from "./command-registry";
 import { canonicalBinding } from "./shortcuts-core";
 import { fileCommands } from "./file.commands";
+import { formatCommands } from "./format.commands";
 import { gitCommands } from "./git.commands";
 import { noteCommands } from "./note.commands";
 import { PaletteService } from "./palette.service";
 import { viewCommands } from "./view.commands";
 import { windowCommands } from "./window.commands";
+import { TOOLBAR_COMMANDS, TOOLBAR_MENU } from "../../features/toolbar/toolbar-commands";
 
 const STUBBED = [
   LinkActionsService,
   LinksViewService,
   BookmarksService,
+  SavedSearchesService,
+  SavedSearchCommandsService,
   ComposerService,
   DailyService,
   EditorService,
@@ -103,6 +109,7 @@ describe("the commands of the app by topic", () => {
         "save-workspace",
         "open-recent",
         "new-vault",
+        "vault-profiles",
         "clone-vault",
         "reload",
         "vault-health",
@@ -115,14 +122,51 @@ describe("the commands of the app by topic", () => {
     expect(found.filter((id) => id.startsWith("sort-file-tree-")).length).toBeGreaterThan(0);
   });
 
+  it("offers no command with a folder picker on iOS", () => {
+    TestBed.overrideProvider(WorkspaceService, {
+      useValue: { vaultRoot: () => "/v", root: () => "/v" },
+    });
+    const commands = TestBed.runInInjectionContext(fileCommands);
+    const offered = () =>
+      ["open-folder", "new-vault", "add-folder-to-workspace", "export-site"].filter(
+        (id) => commands.find((c) => c.id === id)?.when?.() ?? true,
+      );
+    expect(offered()).toHaveLength(4);
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone)");
+    expect(offered()).toEqual([]);
+    vi.restoreAllMocks();
+  });
+
+  it("saves the search, only in a vault, and says when it is empty", () => {
+    let vault: string | null = null;
+    const askName = vi.fn().mockReturnValueOnce(true).mockReturnValueOnce(false);
+    const showToast = vi.fn();
+    TestBed.overrideProvider(SavedSearchesService, { useValue: { askName } });
+    TestBed.overrideProvider(AppActionsService, { useValue: { showToast } });
+    TestBed.overrideProvider(WorkspaceService, { useValue: { vaultRoot: () => vault } });
+    const command = TestBed.runInInjectionContext(noteCommands).find(
+      (c) => c.id === "save-search",
+    )!;
+    expect(command.when?.()).toBe(false);
+    vault = "/v";
+    expect(command.when?.()).toBe(true);
+    void command.run();
+    expect(askName).toHaveBeenCalledOnce();
+    expect(showToast).not.toHaveBeenCalled();
+    void command.run();
+    expect(showToast).toHaveBeenCalledWith("The search is empty.");
+  });
+
   it("registers the note commands", () => {
     expect(ids(noteCommands)).toEqual([
       "quick-switcher",
       "bookmark-note",
       "bookmark-heading",
       "bookmark-search",
+      "save-search",
       "show-bookmarks",
       "show-bases",
+      "show-tasks",
       "show-links",
       "extract-selection",
       "extract-heading",
@@ -161,9 +205,14 @@ describe("the commands of the app by topic", () => {
     const focus = registry.all().filter((c) => !before.has(c));
     expect(focus.map((c) => c.id)).toContain("filter-file-tree");
     const all = [
-      ...[fileCommands, noteCommands, viewCommands, windowCommands, gitCommands].flatMap((set) =>
-        TestBed.runInInjectionContext(set),
-      ),
+      ...[
+        fileCommands,
+        noteCommands,
+        formatCommands,
+        viewCommands,
+        windowCommands,
+        gitCommands,
+      ].flatMap((set) => TestBed.runInInjectionContext(set)),
       ...focus,
     ];
     const owners = new Map<string, Set<string>>();
@@ -186,6 +235,70 @@ describe("the commands of the app by topic", () => {
     const byId = new Map(all.map((c) => [c.id, c]));
     expect(byId.get("toggle-properties")?.shortcut).toBeUndefined();
     expect(byId.get("filter-file-tree")?.shortcut).not.toMatch(/Alt\+[PE]$/);
+  });
+
+  const FORMAT_IDS = [
+    "format-bold",
+    "format-italic",
+    "format-heading-1",
+    "format-heading-2",
+    "format-heading-3",
+    "format-heading-4",
+    "format-heading-5",
+    "format-heading-6",
+    "format-heading-none",
+    "format-bullet-list",
+    "format-task",
+    "format-quote",
+  ];
+
+  it("registers the formatting commands in the group Edit, without shortcuts", () => {
+    const commands = TestBed.runInInjectionContext(formatCommands);
+    expect(commands.map((c) => c.id)).toEqual(FORMAT_IDS);
+    for (const c of commands) {
+      expect(c.group).toBe("Edit");
+      expect(c.shortcut).toBeUndefined();
+      expect(c.keys).toBeUndefined();
+    }
+    const registry = TestBed.inject(CommandRegistry);
+    TestBed.runInInjectionContext(() => TestBed.inject(AppCommandsService).register());
+    expect(registry.all().map((c) => c.id)).toEqual(expect.arrayContaining(FORMAT_IDS));
+  });
+
+  it("offers the formatting commands only while the note is edited, and runs the editor", () => {
+    let path: string | null = null;
+    let editing = false;
+    const ran: string[] = [];
+    TestBed.overrideProvider(DocumentService, { useValue: { path: () => path } });
+    TestBed.overrideProvider(EditorService, {
+      useValue: {
+        editing: () => editing,
+        handle: { format: (action: string) => ran.push(action) },
+      },
+    });
+    const commands = TestBed.runInInjectionContext(formatCommands);
+    const offered = () => commands.filter((c) => c.when?.()).length;
+    expect(offered()).toBe(0);
+    path = "/vault/note.md";
+    expect(offered()).toBe(0);
+    editing = true;
+    expect(offered()).toBe(FORMAT_IDS.length);
+    void commands.find((c) => c.id === "format-heading-2")!.run();
+    expect(ran).toEqual(["heading-2"]);
+  });
+
+  it("gives every command of the toolbar and its menu an icon", () => {
+    const own = [fileCommands, noteCommands, windowCommands].flatMap((set) =>
+      TestBed.runInInjectionContext(set),
+    );
+    const byId = new Map(own.map((c) => [c.id, c]));
+    // The other two are registered by the shell and the terminal service.
+    const elsewhere = ["note-history", "toggle-terminal"];
+    const ids = [...TOOLBAR_COMMANDS, ...TOOLBAR_MENU.flat()].filter(
+      (id) => !elsewhere.includes(id),
+    );
+    expect(ids.filter((id) => !byId.get(id)?.icon)).toEqual([]);
+    expect(byId.get("bookmark-note")?.active).toBeDefined();
   });
 
   it("registers the window commands", () => {

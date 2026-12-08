@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // End-to-end check of `nixe export <note|folder> --format pdf --out <target>` with a built app
-// (#599, #600), run by the `pdf-export` job of ci.yml on every platform:
+// (#599, #600), run by the `pdf-export` job of ci.yml on every platform. It then runs the check of
+// the PDF of a saved link (`link-archive-e2e.mjs`, #1238):
 //
 //   pnpm tauri build --debug --no-bundle
 //   node scripts/pdf-export-e2e.mjs src-tauri/target/debug/nixe [directory for the PDFs]
@@ -13,6 +14,7 @@ import { join, resolve } from "node:path";
 import { argv, env, exit, platform } from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { main as linkArchive } from "./link-archive-e2e.mjs";
 import { hasImage, mediaBoxes, pageCount } from "./pdf-info.mjs";
 
 /** Width and height in PDF points (1/72 inch). */
@@ -190,4 +192,5 @@ if (import.meta.url === pathToFileURL(argv[1] ?? "").href) {
     exit(2);
   }
   main(resolve(binary), keep);
+  await linkArchive(resolve(binary), keep);
 }

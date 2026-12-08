@@ -349,6 +349,11 @@ export const appBackend = {
   readVaultBookmarks: () => invoke<string | null>("read_vault_bookmarks"),
   /** Replaces `.nixe/bookmarks.json` (`.nixe/` is created when missing). */
   writeVaultBookmarks: (content: string) => invoke<void>("write_vault_bookmarks", { content }),
+  /** `.nixe/searches.json` of the vault `root`, which must be the open one; null when it has none. */
+  readVaultSearches: (root: string) => invoke<string | null>("read_vault_searches", { root }),
+  /** Replaces `.nixe/searches.json` of the vault `root`, which must be the open one. */
+  writeVaultSearches: (root: string, content: string) =>
+    invoke<void>("write_vault_searches", { root, content }),
   /** The bookmarks of all vaults in the app data directory; null before the first save. */
   readAppBookmarks: () => invoke<string | null>("read_app_bookmarks"),
   writeAppBookmarks: (content: string) => invoke<void>("write_app_bookmarks", { content }),

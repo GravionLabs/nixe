@@ -8,7 +8,7 @@ import { SettingsService } from "../settings/settings.service";
 import type { Tab } from "../tabs/tabs.service";
 import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
-import type { Selection } from "./scripts-core";
+import type { ScriptTemplate, Selection } from "./scripts-core";
 import {
   NAME_RULE,
   SCRIPTS_FOLDER,
@@ -21,6 +21,7 @@ import {
   touchesScripts,
 } from "./scripts-core";
 import { scriptsSupported } from "./scripts-platform";
+import { mindMapTemplate } from "./templates/mind-map";
 import { commandErrorMessage } from "../i18n/command-error";
 
 /** The result panel: what a run ended with, or why it did not start. */
@@ -206,10 +207,10 @@ export class ScriptsService {
   }
 
   /**
-   * Creates the script `name` from the template and opens it in the editor. Returns why nothing
+   * Creates the script `name` from `template` and opens it in the editor. Returns why nothing
    * was created, else null; an existing file is never overwritten.
    */
-  async create(name: string): Promise<string | null> {
+  async create(name: string, template: ScriptTemplate = "empty"): Promise<string | null> {
     const vault = this.workspace.vaultRoot();
     if (!this.supported || vault === null) return "No vault is open.";
     if (!isScriptName(name)) return `A name has ${NAME_RULE}.`;
@@ -225,7 +226,8 @@ export class ScriptsService {
         return `A script named ${name} already exists.`;
       await backend.createDir(`${vault}/${SCRIPTS_FOLDER}`);
       await backend.createFile(path);
-      await backend.replaceTextFile(path, "", scriptTemplate(name));
+      const content = template === "mind-map" ? mindMapTemplate(name) : scriptTemplate(name);
+      await backend.replaceTextFile(path, "", content);
     } catch (err) {
       return `The script was not created: ${commandErrorMessage(err)}`;
     } finally {

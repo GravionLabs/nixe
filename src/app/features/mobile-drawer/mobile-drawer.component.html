@@ -58,17 +58,19 @@
         >
           Open file
         </button>
-        <button
-          hx-button
-          type="button"
-          variant="text"
-          severity="secondary"
-          class="action open-folder"
-          i18n="@@mobile.menu.openFolder"
-          (click)="openFolder()"
-        >
-          Open folder
-        </button>
+        @if (picksFolder) {
+          <button
+            hx-button
+            type="button"
+            variant="text"
+            severity="secondary"
+            class="action open-folder"
+            i18n="@@mobile.menu.openFolder"
+            (click)="openFolder()"
+          >
+            Open folder
+          </button>
+        }
         <button
           hx-button
           type="button"

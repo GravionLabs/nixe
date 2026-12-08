@@ -64,7 +64,7 @@ pub struct HealthReport {
 
 /// True when `path` is `folder` or lies below it (`folder` is vault-relative; slashes at
 /// either end are ignored).
-fn in_folder(path: &str, folder: &str) -> bool {
+pub(super) fn in_folder(path: &str, folder: &str) -> bool {
     let folder = folder.trim_matches('/');
     let folder = folder.strip_prefix("./").unwrap_or(folder);
     !folder.is_empty()

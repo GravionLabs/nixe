@@ -19,6 +19,26 @@ schemas/fixtures/vault-profile/invalid/   manifests the schema must refuse
   teacher's `teaching` go below `areas` when the vault has it).
 - No key and no asset text names an agent or a harness; the rules file is `AGENTS.md`.
 
+## Own profiles
+
+A profile of your own is a folder `profiles/<id>/` in the app data folder of Nixe, in the same
+format: `profile.json` and `assets/<language>/…`.
+
+| System | Folder |
+| --- | --- |
+| Linux | `$XDG_DATA_HOME/dev.nixe.app/profiles/` (default `~/.local/share/…`) |
+| macOS | `~/Library/Application Support/dev.nixe.app/profiles/` |
+| Windows | `%APPDATA%\dev.nixe.app\profiles\` |
+
+`Save vault as profile…` makes one from the layout of the open vault, without its notes
+([frontend](frontend/vault-profiles.md#save-vault-as-profile-1244)).
+
+"New vault" and `nixe vault` offer it after the built-in ones. The id is the folder name; `para`,
+`school` and `teacher` are reserved, so a copy needs a new id. A faulty profile is not offered;
+`nixe vault profiles` says why ([rules](backend/vault-profiles.md#own-profiles-1241)). Try one
+without writing anything: `nixe vault setup <id> --dry-run`. The skill
+[`vault-profile`](skills/vault.md) writes one from a description.
+
 ## Tests
 
 `test/skills/vault/vault-profiles.test.ts` (run by `pnpm test`):
