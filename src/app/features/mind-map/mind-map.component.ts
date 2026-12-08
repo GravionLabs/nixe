@@ -13,6 +13,8 @@ import {
   layoutMindMap,
   type PlacedNode,
 } from "../../core/mind-map/mind-map-layout";
+import { MindMapNoteService } from "../../core/mind-map/mind-map-note.service";
+import { startName } from "../../core/mind-map/mind-map-start";
 import { DEPTHS, MindMapService } from "../../core/mind-map/mind-map.service";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
@@ -33,6 +35,7 @@ const MARGIN = 24;
 export class MindMapComponent {
   private readonly service = inject(MindMapService);
   private readonly tabs = inject(TabsService);
+  private readonly notes = inject(MindMapNoteService);
   private readonly index = inject(IndexService);
   private readonly workspace = inject(WorkspaceService);
   private readonly workspaces = inject(WorkspacesService);
@@ -124,6 +127,21 @@ export class MindMapComponent {
       return;
     }
     await this.read();
+  }
+
+  protected readonly saving = signal(false);
+
+  /** Writes the tree, folded branches included, into a new note. */
+  protected async save(): Promise<void> {
+    const start = this.tab.mindMap();
+    const map = this.map();
+    if (!start || !map || this.saving()) return;
+    this.saving.set(true);
+    try {
+      await this.notes.save(startName(start), map.root);
+    } finally {
+      this.saving.set(false);
+    }
   }
 
   protected setDepth(depth: number): void {
