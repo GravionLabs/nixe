@@ -11,6 +11,21 @@
     [value]="choice().depth"
     (valueChange)="setDepth($any($event) ?? 2)"
   />
+  <button
+    hxToolbarEnd
+    hx-button
+    class="save"
+    type="button"
+    variant="text"
+    severity="secondary"
+    size="small"
+    [disabled]="state() !== 'ready' || saving()"
+    (click)="save()"
+  >
+    <ng-container i18n="Button that saves the shown mind map as a new note@@mindMap.save"
+      >Save as note</ng-container
+    >
+  </button>
 </hx-toolbar>
 @if (state() === "ready" && truncated()) {
   <hx-message class="cut" severity="info">

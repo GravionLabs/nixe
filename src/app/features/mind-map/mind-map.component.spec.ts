@@ -15,6 +15,8 @@ import { HxSelect } from "@gravionlabs/helix-ui";
 
 import type { IndexStatus, MindMap, MindMapNode, MindMapStart } from "../../core/file/backend";
 import { IndexService } from "../../core/index/index.service";
+import { MindMapNoteService } from "../../core/mind-map/mind-map-note.service";
+import { MindMapService } from "../../core/mind-map/mind-map.service";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
@@ -46,6 +48,7 @@ const tree = (): MindMap => ({
 
 const status = signal<IndexStatus>({ state: "ready" } as IndexStatus);
 const openInNewTab = vi.fn(async () => undefined);
+const save = vi.fn(async () => undefined);
 const roots = [
   { path: "/v", name: "v" },
   { path: "/w", name: "w" },
@@ -63,6 +66,7 @@ async function render(start: MindMapStart = { query: "tag:#x" }) {
   TestBed.configureTestingModule({
     providers: [
       { provide: CURRENT_TAB, useValue: tab },
+      { provide: MindMapNoteService, useValue: { save } },
       { provide: TabsService, useValue: { openInNewTab, notice: signal(null) } },
       { provide: IndexService, useValue: { status, revision: signal(0) } },
       { provide: WorkspaceService, useValue: { vaultRoot: signal("/v") } },
@@ -100,7 +104,13 @@ async function render(start: MindMapStart = { query: "tag:#x" }) {
     fixture.debugElement.query(By.css(".depth")).injector.get(HxSelect).value.set(value);
     await settle(fixture);
   };
-  return { fixture, el, items, item, press, click, depth };
+  const command = async () => {
+    TestBed.inject(MindMapService)
+      .saveRequestsOf(tab)
+      .update((n) => n + 1);
+    await settle(fixture);
+  };
+  return { fixture, el, items, item, press, click, depth, command };
 }
 
 describe("MindMapComponent", () => {
@@ -112,6 +122,7 @@ describe("MindMapComponent", () => {
     TestBed.resetTestingModule();
     status.set({ state: "ready" } as IndexStatus);
     openInNewTab.mockClear();
+    save.mockClear();
     invoke.mockReset();
     invoke.mockImplementation(async () => tree());
   });
@@ -237,6 +248,28 @@ describe("MindMapComponent", () => {
     expect(css).toMatch(/\.status p \{\s+max-inline-size: var\(--h-measure-text\);/);
   });
 
+  it("saves the whole tree as a note, a folded branch included", async () => {
+    const view = await render();
+    await view.press("Two", "ArrowLeft");
+    await view.click(view.el.querySelector(".save")!);
+    expect(save).toHaveBeenCalledWith("tag:#x", tree().root);
+    expect(view.items()).toHaveLength(3);
+  });
+
+  it("saves when the command asks for it", async () => {
+    const view = await render();
+    expect(save).not.toHaveBeenCalled();
+    await view.command();
+    expect(save).toHaveBeenCalledExactlyOnceWith("tag:#x", tree().root);
+  });
+
+  it("saves nothing on request while there is no tree", async () => {
+    status.set({ state: "indexing" } as IndexStatus);
+    const view = await render();
+    await view.command();
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it("says that a tree is cut", async () => {
     invoke.mockImplementation(async () => ({ ...tree(), truncated: true }));
     const view = await render();
@@ -266,7 +299,7 @@ describe("MindMapComponent", () => {
     invoke.mockRejectedValueOnce("a.md: no such note");
     const view = await render();
     expect(view.el.textContent).toContain("The mind map could not be read.");
-    await view.click(view.el.querySelector("button[hx-button]")!);
+    await view.click(view.el.querySelector(".status button[hx-button]")!);
     expect(view.items()).toHaveLength(4);
   });
 });
