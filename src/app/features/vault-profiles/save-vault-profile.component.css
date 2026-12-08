@@ -36,7 +36,7 @@ pre {
   max-block-size: 12rem;
   margin: 0;
   overflow: auto;
-  font-family: var(--h-font-family-mono);
+  font-family: var(--nixe-font-mono);
   font-size: var(--h-font-size-sm);
   white-space: pre-wrap;
   overflow-wrap: anywhere;

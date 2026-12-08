@@ -23,7 +23,8 @@
         </button>
       </span>
     </hx-message>
-  } @else if (contents(); as held) {
+  } @else {
+    <!-- Rendered while the vault is read too: the dialog starts on its first field. -->
     <form hxForm id="save-vault-profile" novalidate (submit)="save($event)">
       <hx-field
         label="Id"
@@ -45,65 +46,67 @@
       </hx-field>
     </form>
 
-    <p class="note" i18n="@@saveVaultProfile.intro">
-      The profile holds what is listed here, and nothing else of the vault.
-    </p>
-    <section>
-      <h3 i18n="@@saveVaultProfile.folders">Folder roles</h3>
-      <ul>
-        @for (role of held.roles; track role.role) {
-          <li>
-            <code>{{ role.role }}</code> {{ role.path }}
-            @if (role.description) {
-              <span class="meta">{{ role.description }}</span>
-            }
-          </li>
-        }
-      </ul>
-    </section>
-    @if (held.files.length > 0) {
+    @if (contents(); as held) {
+      <p class="note" i18n="@@saveVaultProfile.intro">
+        The profile holds what is listed here, and nothing else of the vault.
+      </p>
       <section>
-        <h3 i18n="@@saveVaultProfile.files">File roles, each with an empty file</h3>
+        <h3 i18n="@@saveVaultProfile.folders">Folder roles</h3>
         <ul>
-          @for (file of held.files; track file.role) {
+          @for (role of held.roles; track role.role) {
             <li>
-              <code>{{ file.role }}</code> {{ file.path }}
+              <code>{{ role.role }}</code> {{ role.path }}
+              @if (role.description) {
+                <span class="meta">{{ role.description }}</span>
+              }
             </li>
           }
         </ul>
       </section>
+      @if (held.files.length > 0) {
+        <section>
+          <h3 i18n="@@saveVaultProfile.files">File roles, each with an empty file</h3>
+          <ul>
+            @for (file of held.files; track file.role) {
+              <li>
+                <code>{{ file.role }}</code> {{ file.path }}
+              </li>
+            }
+          </ul>
+        </section>
+      }
+      <section>
+        <h3 i18n="@@saveVaultProfile.templates">Templates with their text</h3>
+        @if (held.templates.length > 0) {
+          <ul>
+            @for (template of held.templates; track template) {
+              <li>{{ held.templateFolder }}/{{ template }}</li>
+            }
+          </ul>
+        } @else {
+          <p class="meta" i18n="@@saveVaultProfile.templates.none">None</p>
+        }
+      </section>
+      <section>
+        <h3 i18n="@@saveVaultProfile.rules">Rules of the vault</h3>
+        @if (held.rules) {
+          <pre tabindex="0">{{ held.rules }}</pre>
+        } @else {
+          <p class="meta" i18n="@@saveVaultProfile.rules.none">None</p>
+        }
+      </section>
+    } @else {
+      <div
+        class="loading"
+        role="status"
+        aria-label="Reading the vault"
+        i18n-aria-label="@@saveVaultProfile.loading"
+      >
+        <hx-skeleton width="60%" />
+        <hx-skeleton />
+        <hx-skeleton width="80%" />
+      </div>
     }
-    <section>
-      <h3 i18n="@@saveVaultProfile.templates">Templates with their text</h3>
-      @if (held.templates.length > 0) {
-        <ul>
-          @for (template of held.templates; track template) {
-            <li>{{ held.templateFolder }}/{{ template }}</li>
-          }
-        </ul>
-      } @else {
-        <p class="meta" i18n="@@saveVaultProfile.templates.none">None</p>
-      }
-    </section>
-    <section>
-      <h3 i18n="@@saveVaultProfile.rules">Rules of the vault</h3>
-      @if (held.rules) {
-        <pre tabindex="0">{{ held.rules }}</pre>
-      } @else {
-        <p class="meta" i18n="@@saveVaultProfile.rules.none">None</p>
-      }
-    </section>
-  } @else {
-    <div
-      class="loading"
-      role="status"
-      aria-label="Reading the vault"
-      i18n-aria-label="@@saveVaultProfile.loading"
-    >
-      <hx-skeleton width="60%" />
-      <hx-skeleton />
-      <hx-skeleton width="80%" />
-    </div>
   }
   @if (error(); as message) {
     <hx-message severity="error" role="alert">{{ message }}</hx-message>

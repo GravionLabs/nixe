@@ -93,6 +93,17 @@ describe("SaveVaultProfileComponent", () => {
     expect(service.saveVault).not.toHaveBeenCalled();
   });
 
+  it("starts on the Id field while the vault is still read", async () => {
+    const { el, button } = await render((service) =>
+      service.contents.mockReturnValue(new Promise(() => {})),
+    );
+    expect(el.querySelector('[role="status"]')).not.toBeNull();
+    expect(button("Save profile")).toBeUndefined();
+    // The order `hx-dialog` picks its focus by: the first tabbable element of the dialog.
+    const first = el.querySelector("cdk-dialog-container :is(a, button, input, [tabindex='0'])");
+    expect(first).toBe(el.querySelector("input"));
+  });
+
   it("saves what was listed and shows the profiles", async () => {
     const { service, fill } = await render();
     await fill("kitchen");
