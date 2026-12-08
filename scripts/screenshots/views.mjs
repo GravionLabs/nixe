@@ -338,6 +338,17 @@ export const VIEWS = [
     },
   },
   {
+    // The Graph tab with the notes of the demo vault in 2D (#1232).
+    name: "graph",
+    run: async (page) => {
+      await ready(page);
+      await page.getByRole("button", { name: "Graph", exact: true }).click();
+      await page.getByRole("img", { name: "Graph of the notes and their links" }).waitFor();
+      // The canvas says nothing about the layout; that of the few demo notes rests well within this.
+      await page.waitForTimeout(2000);
+    },
+  },
+  {
     name: "search",
     run: async (page) => {
       await ready(page);

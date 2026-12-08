@@ -82,8 +82,8 @@ blockers are done; the PBIs of a Feature are created with the planner when its m
 
 - **Without a milestone:** sign-in to GitHub without a hand-made token (#352, its device flow #354 is in M010).
 - **Not planned:** web pages as a tab (#461): links open in the system browser ([ADR 0014](adr/0014-web-pages-open-in-the-system-browser-no-web-tab.md)).
-- **Later or never:** graph view, canvas, a Claude API client in the app (AI changes come
-  through Git branches, #90).
+- **Later or never:** canvas, a Claude API client in the app (AI changes come through Git
+  branches, #90).
 
 ## What Nixe writes
 
