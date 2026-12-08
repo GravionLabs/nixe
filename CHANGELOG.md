@@ -5,6 +5,60 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.28.0] — 2026-12-08
+
+### Bug Fixes
+- **ci**: Run the e2e tests in three parallel jobs (#1199) (#1200)
+- **ci**: Install the Linux packages of rust (test) directly (#1257) (#1258)
+- **ios**: The app bundle meets the upload rules of App Store Connect (#1248) (#1263)
+- **profiles**: Save the open vault as a profile (#1244) (#1287)
+- **links**: The selected collection does not look like the selected row of the navigation bar (#1001) (#1259)
+- **ios**: Release/next does not compile for iOS (#1294) (#1296)
+
+
+### Documentation
+- **adr**: What a profile from a Git repository may bring (#1245) (#1278)
+
+
+### Features
+- **site**: Public site on GitHub Pages with screenshots (#1201) (#1202)
+- Use the Helix splitter for the resizable areas (#993) (#1260)
+- **settings**: Edit the folder roles of the vault in a form (#1094) (#1261)
+- The right rail stays visible and closes the panel, without toolbar buttons (#1195) (#1262)
+- **core**: Tasks in the index and nixe tasks (#1216) (#1265)
+- **links**: Move a collection to another level (#1002) (#1264)
+- **mcp**: A tasks tool (#1217) (#1266)
+- **graph**: The force layout of a graph runs in a worker in 2D and 3D (#1226) (#1268)
+- **core**: The command mind_map builds the tree of a topic from the index (#1233) (#1269)
+- **links**: PDF archive of a saved link on macOS (#1238) (#1270)
+- **toolbar**: New note, daily note, bookmark star and the … menu (#1212) (#1271)
+- **tasks**: Tasks view lists the open tasks of the vault (#1218) (#1273)
+- **tasks**: Check a task off in the Tasks view (#1219) (#1274)
+- **core**: Nixe reads own vault profiles from the app data folder (#1241) (#1275)
+- **vault**: Skill vault-profile writes a vault profile from a description (#1110) (#1277)
+- **tasks**: Filter the Tasks view by folder, tag and text (#1220) (#1276)
+- **scripts**: A template for the agent script Mind map of a topic (#1237) (#1279)
+- **search**: Save a search under a name and run it again (#1221) (#1280)
+- **search**: Rename and delete a saved search (#1222) (#1281)
+- **search**: Saved searches in the command palette (#1223) (#1282)
+- **search**: Recent queries of the session in the Search view (#1224) (#1283)
+- **settings**: File roles, language, templates and daily notes in the vault configuration form (#1240) (#1284)
+- **profiles**: Copy a built-in profile and manage the own ones (#1242) (#1285)
+- **profiles**: Edit the manifest of an own profile with the JSON editor (#1243) (#1286)
+- **profiles**: Save the open vault as a profile (#1244) (#1287)
+- **ios**: Clone a vault on the iPhone and find it again after an update (#1249) (#1288)
+- **ios**: The vault syncs when the app opens and when it goes to the background (#1250) (#1289)
+- **ios**: Scripts that version, sign and export the app for TestFlight (#1252) (#1291)
+- **editor**: Formatting commands for text, headings and lists (#1209) (#1267)
+- **links**: Screenshot archive of a saved link on macOS (#1239) (#1272)
+
+
+### Refactoring
+- Helix-app 22.20 replaces helix-desktop (#1193) (#1196)
+- **updater**: Helix-app 23 with helix-tauri and tauri-plugin-helix (#1194) (#1198)
+- **ios**: The spike panels and spike commands leave the app (#1251) (#1290)
+
+
 ## [1.27.0] — 2026-12-07
 
 ### Bug Fixes
@@ -18,6 +72,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - Plugin compatibility matrix and a test per target plugin (#918) (#1186)
+- Update CHANGELOG.md for v1.27.0 [skip ci]
 
 
 ### Features
