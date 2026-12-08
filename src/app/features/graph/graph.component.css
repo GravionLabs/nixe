@@ -47,11 +47,9 @@ canvas:active {
 
 .name {
   position: absolute;
-  max-width: 16rem;
-  overflow: hidden;
   transform: translateX(-50%);
+  /* In full on one line: the layer takes no pointer, so a cut name could get no tooltip. */
   white-space: nowrap;
-  text-overflow: ellipsis;
   font-size: var(--h-font-size-xs);
   /* Readable over edges. */
   text-shadow: 0 0 var(--h-space-1) var(--nixe-graph-background);

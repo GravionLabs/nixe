@@ -597,6 +597,13 @@ describe("GraphComponent hover and menu (#1229)", () => {
     expect(element.querySelector(".name b")).toBeNull();
   });
 
+  it("cuts no name off, as no tooltip can reach it", () => {
+    const css = readFileSync("src/app/features/graph/graph.component.css", "utf8");
+    const rule = /\.name \{[^}]*\}/.exec(css)![0];
+    expect(rule).toContain("white-space: nowrap");
+    expect(rule).not.toMatch(/text-overflow|overflow:|max-width/);
+  });
+
   it("names at most 30 notes around a hovered node", async () => {
     const many = Array.from({ length: 50 }, (_, i) => `${i}.md`);
     answer = async () =>

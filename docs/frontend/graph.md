@@ -31,7 +31,7 @@ vault is open, so they survive a switch to another tab; nothing is saved.
   *Link preview* (always, or only with ⌘/Ctrl held). It works for the notes of every folder of a
   workspace; links and embeds inside it resolve in the first folder. Leaving the node and closing the
   tab close it. Attachments and unresolved links have no node.
-- Names (plain text, below the node) show at the hovered node and its neighbors, at most 30, the best
+- Names (plain text, in full on one line below the node) show at the hovered node and its neighbors, at most 30, the best
   linked first. Without a hovered node, from 1.5 pixels per layout unit on (in 3D: at the point the
   camera looks at) the best linked notes in view are named, at most 40.
 - A click with the right button on a node opens a menu: *Open* (like a click on a note in the file
