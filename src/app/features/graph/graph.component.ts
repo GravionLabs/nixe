@@ -70,8 +70,11 @@ export class GraphComponent {
   private readonly layout = inject(GRAPH_LAYOUT)();
   protected readonly dimensions = inject(SettingsService).graphDimensions;
   protected readonly dimensionOptions = [
-    { label: $localize`:Option that draws the graph flat@@graph.dimensions.2d:2D`, value: 2 },
-    { label: $localize`:Option that draws the graph in space@@graph.dimensions.3d:3D`, value: 3 },
+    { label: $localize`:Option that draws the graph flat@@graph.dimensions.flat:2D`, value: 2 },
+    {
+      label: $localize`:Option that draws the graph in space@@graph.dimensions.space:3D`,
+      value: 3,
+    },
   ];
 
   // Decorator queries: the specs compile with JIT, which does not see signal queries.
