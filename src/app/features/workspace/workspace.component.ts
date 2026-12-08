@@ -63,6 +63,7 @@ const viewTitles = (): Record<Exclude<TabView, UntitledView>, string> => ({
   settings: $localize`:Title of the settings tab@@workspaces.tab.settings:Settings`,
   health: $localize`:Title of the vault health tab@@workspaces.tab.health:Vault health`,
   links: $localize`:Title of the links tab@@workspaces.tab.links:Links`,
+  graph: $localize`:Title of the graph tab@@workspaces.tab.graph:Graph`,
 });
 
 /** The tab bars and panes: one pane, or two side by side with a draggable divider. */

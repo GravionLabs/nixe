@@ -862,3 +862,17 @@ html .cm-editor.cm-focused {
 .hx-app-shell-resizer {
   --h-splitter-gutter-background: transparent;
 }
+
+// The colors of the Graph tab (docs/frontend/graph.md). WebGL paints them, so `graph-colors.ts` reads
+// the computed values. `.app-dark` comes after `:root`, as for the terminal.
+:root {
+  --nixe-graph-background: var(--h-surface-0);
+  --nixe-graph-node: var(--h-surface-500);
+  --nixe-graph-edge: var(--h-surface-300);
+}
+
+.app-dark {
+  --nixe-graph-background: var(--h-surface-900);
+  --nixe-graph-node: var(--h-surface-300);
+  --nixe-graph-edge: var(--h-surface-600);
+}

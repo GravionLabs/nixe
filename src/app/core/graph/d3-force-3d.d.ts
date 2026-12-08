@@ -8,6 +8,10 @@ declare module "d3-force-3d" {
     vx: number;
     vy: number;
     vz: number;
+    /** A set value holds the node there. */
+    fx?: number;
+    fy?: number;
+    fz?: number;
   }
 
   export interface SimulationLink {

@@ -180,3 +180,34 @@ describe("GraphLayout", () => {
     expect(listener).toHaveBeenCalledExactlyOnceWith("rest");
   });
 });
+
+describe("GraphLayout with placed nodes (#1227)", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  async function laidOut(positions: number[], fixed: boolean): Promise<Float32Array> {
+    const layout = new GraphLayout();
+    const rest = untilRest(layout);
+    const placed = { positions: Float32Array.from(positions), fixed };
+    layout.start(positions.length / 3, [{ source: 0, target: 1 }], 2, placed);
+    await vi.runAllTimersAsync();
+    await rest;
+    return layout.positions;
+  }
+
+  it("keeps fixed nodes exactly and lays out the others", async () => {
+    const result = await laidOut([100, 50, 0, -100, -50, 0, NaN, NaN, NaN], true);
+    expect(Array.from(result.slice(0, 6))).toEqual([100, 50, 0, -100, -50, 0]);
+    expect(Number.isFinite(result[6])).toBe(true);
+  });
+
+  it("is at rest at once when every node is fixed", async () => {
+    const result = await laidOut([7, 8, 0, 9, 10, 0], true);
+    expect(Array.from(result)).toEqual([7, 8, 0, 9, 10, 0]);
+  });
+
+  it("only starts there when the nodes are not fixed", async () => {
+    const result = await laidOut([500, 0, 0, -500, 0, 0], false);
+    expect(Math.abs(result[0]! - result[3]!)).toBeLessThan(200);
+  });
+});
