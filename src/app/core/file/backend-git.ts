@@ -187,11 +187,12 @@ export const gitBackend = {
   /** Gives up the running web login. */
   gitProviderCancel: () => invoke<void>("git_provider_cancel"),
   /**
-   * Clones a GitHub HTTPS url into `<parent>/<repository name>` and returns that folder. Progress comes
+   * Clones a GitHub HTTPS url into `<parent>/<repository name>` and returns that folder; on iOS
+   * `parent` is null and the core clones into the Documents folder of the app. Progress comes
    * as `CLONE_PROGRESS_EVENT`. A failed or cancelled clone removes the folder it created. A missing or
    * rejected token rejects with `auth-required:<host>` / `auth-failed:<host>`, a cancel with `cancelled`.
    */
-  gitCloneVault: (url: string, parent: string) =>
+  gitCloneVault: (url: string, parent: string | null) =>
     invoke<string>("git_clone_vault", { url, parent }),
   /** Stops the running clone. */
   gitCloneCancel: () => invoke<void>("git_clone_cancel"),

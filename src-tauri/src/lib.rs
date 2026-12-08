@@ -143,16 +143,6 @@ fn path_to_string(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
-/// Smoke-test document shown on mobile, where there is no CLI or file association yet.
-/// Writes `BUNDLED_FIXTURE` below `dir` and returns its path.
-#[cfg(any(mobile, test))]
-fn write_bundled_fixture(dir: &Path) -> std::io::Result<PathBuf> {
-    std::fs::create_dir_all(dir)?;
-    let path = dir.join("ios.md");
-    std::fs::write(&path, include_str!("../../fixtures/ios.md"))?;
-    Ok(path)
-}
-
 /// Reads piped Markdown into `piped::file_path()`. Does nothing for a terminal stdin. True when
 /// this process stored content, which its start must then keep.
 #[cfg(desktop)]
@@ -198,7 +188,7 @@ fn queue_file(app: &AppHandle, path: String) {
 
 /// Saves the links of the share sheet (`links::share`) into the open vault in the background and
 /// opens the note of the last one, new or saved before (#945). Without an open vault the queue
-/// waits: the bundled document of the spike lies in the cache folder and is no vault.
+/// waits.
 #[cfg(mobile)]
 fn clip_shared_links(app: &AppHandle) {
     let Some(queue) = links::share::queue_dir() else {
@@ -207,13 +197,6 @@ fn clip_shared_links(app: &AppHandle) {
     let Some(root) = app.state::<AppState>().vault_root.lock().unwrap().clone() else {
         return;
     };
-    if app
-        .path()
-        .app_cache_dir()
-        .is_ok_and(|cache| root.starts_with(dunce::canonicalize(&cache).unwrap_or(cache)))
-    {
-        return;
-    }
     let Ok(app_data) = app.path().app_data_dir() else {
         return;
     };
@@ -427,21 +410,6 @@ pub fn run() {
                 log::warn!("capture shortcut not registered: {e}");
             }
         }
-        #[cfg(mobile)]
-        if app
-            .state::<AppState>()
-            .pending_file
-            .lock()
-            .unwrap()
-            .is_none()
-        {
-            if let Ok(dir) = app.path().app_cache_dir() {
-                if let Ok(path) = write_bundled_fixture(&dir) {
-                    *app.state::<AppState>().pending_file.lock().unwrap() =
-                        Some(path_to_string(&path));
-                }
-            }
-        }
         Ok(())
     });
 
@@ -578,15 +546,5 @@ mod tests {
         std::os::unix::fs::symlink(&target, &file).unwrap();
         let args = vec!["nixe".into(), "-".into()];
         assert_eq!(path_from_args(&args, &root, Some(&file)), None);
-    }
-
-    #[test]
-    fn bundled_fixture_contains_mermaid_and_math() {
-        let base = temp_dir("fixture");
-        let dir = base.join("cache");
-        let path = write_bundled_fixture(&dir).unwrap();
-        let text = fs::read_to_string(path).unwrap();
-        assert!(text.contains("```mermaid"));
-        assert!(text.contains("$$"));
     }
 }

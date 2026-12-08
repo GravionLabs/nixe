@@ -1,5 +1,5 @@
 import { inject } from "@angular/core";
-import { detectPlatform } from "../appearance/appearance-core";
+import { isIos } from "../appearance/appearance-core";
 import { newLinkCommand } from "../../features/links/new-link.command";
 import { PaletteService } from "./palette.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
@@ -46,6 +46,8 @@ export function fileCommands(): Command[] {
   const run = (action: () => Promise<unknown>) => actions.run(action);
   const inVault = () => workspace.vaultRoot() !== null;
   const noteOpen = () => doc.path() !== null;
+  /** iOS has no folder picker: the commands that open one are not offered there. */
+  const picksFolder = () => !isIos();
   /** A new note in the new-note folder of the vault, opened in the editor. */
   function newNote(): void {
     if (workspace.vaultRoot() === null) return;
@@ -189,6 +191,7 @@ export function fileCommands(): Command[] {
       group: "File",
       title: $localize`:@@command.openFolder:Open folder`,
       shortcut: "Mod+Shift+O",
+      when: picksFolder,
       run: () => run(() => workspace.openFolderWithDialog()),
     },
     {
@@ -201,7 +204,7 @@ export function fileCommands(): Command[] {
       id: "add-folder-to-workspace",
       group: "File",
       title: $localize`:@@command.addFolderToWorkspace:Add folder to workspace…`,
-      when: () => workspace.root() !== null,
+      when: () => picksFolder() && workspace.root() !== null,
       run: () => run(() => workspaces.addFolderWithDialog()),
     },
     {
@@ -221,6 +224,7 @@ export function fileCommands(): Command[] {
       id: "new-vault",
       group: "File",
       title: $localize`:@@command.newVault:New vault…`,
+      when: picksFolder,
       run: () => void newVault.open(),
     },
     {
@@ -234,7 +238,7 @@ export function fileCommands(): Command[] {
       group: "File",
       title: $localize`:@@command.saveVaultAsProfile:Save vault as profile…`,
       // On iOS the profiles are only listed.
-      when: () => inVault() && detectPlatform(navigator.userAgent) !== "ios",
+      when: () => inVault() && !isIos(),
       run: () => vaultProfiles.openSave(),
     },
     {
@@ -280,7 +284,7 @@ export function fileCommands(): Command[] {
       id: "export-site",
       group: "Export",
       title: $localize`:@@command.exportFolderAsSite:Export folder as site`,
-      when: inVault,
+      when: () => picksFolder() && inVault(),
       run: () => actions.exportSite(),
     },
     {

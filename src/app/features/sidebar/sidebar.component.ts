@@ -13,6 +13,7 @@ import {
 import type { HxMenuItem } from "@gravionlabs/helix-ui";
 import { HxButton, HxInput, HxMenu, HxTooltip } from "@gravionlabs/helix-ui";
 
+import { isIos } from "../../core/appearance/appearance-core";
 import { DocumentService } from "../../core/file/document.service";
 import { BookmarksService } from "../../core/bookmarks/bookmarks.service";
 import { ChangesService } from "../../core/git/changes.service";
@@ -162,7 +163,7 @@ export class SidebarComponent {
             },
           ]
         : []),
-      ...(!node || this.isExtraRoot(node)
+      ...(!isIos() && (!node || this.isExtraRoot(node))
         ? [
             {
               label: $localize`:@@sidebar.menu.addFolder:Add folder to workspace…`,

@@ -1,11 +1,57 @@
 //! Commands of the workspace: its roots, the own locations and the links across the roots.
 
 use crate::command_error::CommandError;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
 use tauri::{AppHandle, Manager};
 
 use crate::*;
+
+/// The folder of a remembered vault on this device. iOS may move the app container with an update,
+/// so a path below an old `Documents` folder is looked for below `documents`. `None` when there
+/// is no such folder.
+fn vault_on_this_device(stored: &Path, documents: &Path) -> Option<PathBuf> {
+    if stored.is_dir() {
+        return Some(stored.to_path_buf());
+    }
+    let mut parts = stored.components();
+    parts.find(|part| part.as_os_str() == "Documents")?;
+    let rest = parts.as_path();
+    if !rest
+        .components()
+        .all(|part| matches!(part, Component::Normal(_)))
+    {
+        return None;
+    }
+    Some(documents.join(rest)).filter(|folder| folder.is_dir())
+}
+
+/// The folders of `documents` that are not hidden, sorted by name.
+fn vaults_in(documents: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut vaults: Vec<PathBuf> = std::fs::read_dir(documents)?
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .filter(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
+        .map(|entry| entry.path())
+        .collect();
+    vaults.sort_by_cached_key(|path| path.to_string_lossy().to_lowercase());
+    Ok(vaults)
+}
+
+/// Where the remembered vault at `path` is now (iOS); `None` when it is gone.
+#[tauri::command]
+pub(crate) fn relocate_vault(app: AppHandle, path: String) -> Result<Option<String>, CommandError> {
+    let documents = app.path().document_dir().map_err(|e| e.to_string())?;
+    Ok(vault_on_this_device(Path::new(&path), &documents).map(|p| path_to_string(&p)))
+}
+
+/// The vaults in the Documents folder of the app (the start page on iOS).
+#[tauri::command]
+pub(crate) fn device_vaults(app: AppHandle) -> Result<Vec<String>, CommandError> {
+    let documents = app.path().document_dir().map_err(|e| e.to_string())?;
+    let vaults = vaults_in(&documents).map_err(|e| CommandError::read(e.to_string()))?;
+    Ok(vaults.iter().map(|p| path_to_string(p)).collect())
+}
 
 /// The names of the saved workspaces (#116).
 #[tauri::command]
@@ -141,4 +187,52 @@ pub(crate) async fn workspace_resolve_links(
     .await
     .map_err(|e| e.to_string()))
     .map_err(CommandError::from)
+}
+
+#[cfg(test)]
+mod device_tests {
+    use super::*;
+    use crate::test_dir::TestDir;
+
+    #[test]
+    fn a_vault_of_an_old_container_is_found_below_the_current_documents() {
+        let root = TestDir::new("nixe-device-vault-");
+        let documents = root.join("new/Documents");
+        std::fs::create_dir_all(documents.join("notes/Documents")).unwrap();
+        std::fs::write(documents.join("file.md"), "x").unwrap();
+        let old = |rest: &str| root.join("old/Documents").join(rest);
+
+        assert_eq!(
+            vault_on_this_device(&old("notes"), &documents),
+            Some(documents.join("notes"))
+        );
+        assert_eq!(
+            vault_on_this_device(&old("notes/Documents"), &documents),
+            Some(documents.join("notes/Documents"))
+        );
+        assert_eq!(
+            vault_on_this_device(&documents.join("notes"), &documents),
+            Some(documents.join("notes"))
+        );
+        for gone in [old("missing"), old("file.md"), old("../Documents/notes")] {
+            assert_eq!(vault_on_this_device(&gone, &documents), None, "{gone:?}");
+        }
+        assert_eq!(
+            vault_on_this_device(&root.join("old/notes"), &documents),
+            None
+        );
+    }
+
+    #[test]
+    fn the_vaults_of_documents_are_its_visible_folders_by_name() {
+        let documents = TestDir::new("nixe-device-vaults-");
+        for dir in ["work", "Notes", ".Trash"] {
+            std::fs::create_dir(documents.join(dir)).unwrap();
+        }
+        std::fs::write(documents.join("loose.md"), "x").unwrap();
+        assert_eq!(
+            vaults_in(&documents).unwrap(),
+            vec![documents.join("Notes"), documents.join("work")]
+        );
+    }
 }

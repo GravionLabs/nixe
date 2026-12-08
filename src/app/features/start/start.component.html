@@ -57,7 +57,13 @@
     }
   } @else {
     @if (vaults().length) {
-      <h2 i18n="@@start.recentVaults">Recent vaults</h2>
+      <h2>
+        @if (onIos) {
+          <ng-container i18n="@@start.deviceVaults">Vaults in Documents</ng-container>
+        } @else {
+          <ng-container i18n="@@start.recentVaults">Recent vaults</ng-container>
+        }
+      </h2>
       <ul class="recent vaults">
         @for (vault of vaults(); track vault.path) {
           <li>
@@ -75,6 +81,8 @@
         }
       </ul>
     }
-    <p class="hint" i18n="@@start.drop">or drop a file or folder onto the window</p>
+    @if (!onIos) {
+      <p class="hint" i18n="@@start.drop">or drop a file or folder onto the window</p>
+    }
   }
 </section>

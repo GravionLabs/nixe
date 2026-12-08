@@ -1251,6 +1251,7 @@
     "start.subtitle": "Deine Notizen als Markdown-Dateien in einem Vault, verlinkt und mit Git synchronisiert",
     "start.recentNotes": "Zuletzt verwendete Notizen",
     "start.recentVaults": "Zuletzt geöffnete Vaults",
+    "start.deviceVaults": "Vaults in Dokumente",
     "start.drop": "oder eine Datei oder einen Ordner auf das Fenster ziehen",
     "start.openFolder": "Ordner öffnen",
     "start.newVault": "Neuer Vault",

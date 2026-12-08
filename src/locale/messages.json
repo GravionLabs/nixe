@@ -1318,6 +1318,7 @@
     "skills.run.aria": "Run {$name}",
     "start.subtitle": "Your notes as Markdown files in a vault, linked and synced with Git",
     "start.recentNotes": "Recent notes",
+    "start.deviceVaults": "Vaults in Documents",
     "start.recentVaults": "Recent vaults",
     "start.drop": "or drop a file or folder onto the window",
     "start.openFolder": "Open folder",
