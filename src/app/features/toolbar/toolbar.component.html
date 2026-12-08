@@ -91,6 +91,7 @@
               (click)="startRename()"
             >
               <span class="label">{{ crumb.label }}</span>
+              <span class="probe" aria-hidden="true"></span>
             </button>
           }
         }
@@ -160,7 +161,7 @@
   >
     <svg viewBox="0 0 24 24"><path d="M4 7h3M11 7h9M4 12h9M17 12h3M4 17h5M13 17h7" /></svg>
   </button>
-  @for (command of buttons(); track command.id) {
+  @for (command of shown(); track command.id) {
     <button
       hx-button
       slot="end"
