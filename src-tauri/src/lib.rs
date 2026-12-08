@@ -80,8 +80,6 @@ mod mcp_write;
 mod menu;
 #[cfg(desktop)]
 mod native_host;
-#[cfg(any(debug_assertions, mobile))]
-mod notes;
 mod pdf;
 #[cfg(desktop)]
 mod pdf_print;
@@ -413,25 +411,13 @@ pub fn run() {
         Ok(())
     });
 
-    // Spike commands (#58 to #60) and the own locations are reachable only in debug and mobile
-    // builds; every other command is in `commands::command_handler!`.
+    // The own locations are reachable only in debug and mobile builds; every other command is in `commands::command_handler!`.
     #[cfg(any(debug_assertions, mobile))]
     let builder = builder.invoke_handler(command_handler![
         commands::workspace::locations_list,
         commands::workspace::locations_set,
         commands::workspace::locations_remove,
         commands::workspace::locations_choose_onedrive,
-        gitsync::git_clone,
-        gitsync::git_spike_edit,
-        gitsync::git_commit,
-        gitsync::git_pull_rebase,
-        gitsync::git_push,
-        notes::notes_list,
-        notes::notes_read,
-        notes::notes_write,
-        notes::spike_external_path,
-        notes::spike_external_read,
-        notes::spike_external_write,
     ]);
     #[cfg(not(any(debug_assertions, mobile)))]
     let builder = builder.invoke_handler(command_handler![]);

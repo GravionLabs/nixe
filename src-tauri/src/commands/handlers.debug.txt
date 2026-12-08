@@ -81,11 +81,6 @@ gitprovider::git_provider_available
 gitprovider::git_provider_cancel
 gitprovider::git_provider_login
 gitprovider::git_set_hosts
-gitsync::git_clone
-gitsync::git_commit
-gitsync::git_pull_rebase
-gitsync::git_push
-gitsync::git_spike_edit
 highlight_add
 highlight_get
 highlight_list
@@ -136,12 +131,6 @@ logging::log_write
 merge_note
 merge_preview
 new_note_location
-notes::notes_list
-notes::notes_read
-notes::notes_write
-notes::spike_external_path
-notes::spike_external_read
-notes::spike_external_write
 obsidian_settings
 path_exists
 read_app_bookmarks

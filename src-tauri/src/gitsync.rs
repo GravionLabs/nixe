@@ -1,14 +1,12 @@
-//! Spike (#60): the whole sync cycle (clone, commit, pull --rebase, push) with libgit2,
-//! because iOS has no Git CLI. The token lives in the Keychain, never on disk.
+//! The sync cycle (commit, pull --rebase, push) and the token handling of remote operations
+//! with libgit2, because iOS has no Git CLI. The token lives in the Keychain, never on disk.
 
-use crate::command_error::CommandError;
 use std::cell::Cell;
 use std::path::Path;
 
-use crate::credentials::{self, KeyringStore, TokenStore};
+use crate::credentials::{self, TokenStore};
 use git2::{
-    build::RepoBuilder, Cred, FetchOptions, IndexAddOption, PushOptions, RebaseOptions,
-    RemoteCallbacks, Repository, Signature,
+    Cred, FetchOptions, PushOptions, RebaseOptions, RemoteCallbacks, Repository, Signature,
 };
 
 /// True for plain `https://<allowed host>/...` URLs (github.com or a configured GitHub
@@ -16,11 +14,6 @@ use git2::{
 /// ever receive the token.
 pub fn is_github_https(url: &str) -> bool {
     crate::gitprovider::is_allowed_https(url)
-}
-
-/// The only directory the webview may touch: `<app data dir>/vault`.
-pub fn vault_path(app_data_dir: &Path) -> std::path::PathBuf {
-    app_data_dir.join("vault")
 }
 
 /// The token of one remote operation and whether the server rejected it.
@@ -65,37 +58,12 @@ pub fn callbacks(auth: Option<&Auth>) -> RemoteCallbacks<'_> {
     cb
 }
 
-pub fn clone(url: &str, dest: &Path, auth: Option<&Auth>) -> Result<(), git2::Error> {
-    let mut fo = FetchOptions::new();
-    fo.remote_callbacks(callbacks(auth));
-    RepoBuilder::new().fetch_options(fo).clone(url, dest)?;
-    Ok(())
-}
-
-/// Stages everything and commits. Returns false when nothing changed.
-pub fn commit_all(dir: &Path, message: &str) -> Result<bool, git2::Error> {
-    let repo = Repository::open(dir)?;
-    let mut index = repo.index()?;
-    index.add_all(["*"], IndexAddOption::DEFAULT, None)?;
-    index.write()?;
-    let tree = repo.find_tree(index.write_tree()?)?;
-    let parent = repo.head()?.peel_to_commit()?;
-    if parent.tree_id() == tree.id() {
-        return Ok(false);
-    }
-    let sig = repo
-        .signature()
-        .or_else(|_| Signature::now("Nixe", "nixe@localhost"))?;
-    repo.commit(Some("HEAD"), &sig, &sig, message, &tree, &[&parent])?;
-    Ok(true)
-}
-
 fn branch_name(repo: &Repository) -> Result<String, git2::Error> {
     let head = repo.head()?;
     head.shorthand().map(str::to_owned)
 }
 
-/// What `pull_rebase` did to the local branch.
+/// What `pull_rebase_keeping_both` did to the local branch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pulled {
     UpToDate,
@@ -119,17 +87,13 @@ impl Stamp {
     }
 }
 
-/// `git pull --rebase`: fetch the branch and replay local commits on top of it.
+/// `git pull --rebase`: fetch the branch and replay local commits on top of it. Also returns the
+/// paths (vault-relative) of the notes that conflicted.
 ///
 /// The working tree must be clean (commit first). A conflict never stops the sync: the remote
 /// version stays in the file and the local version is written next to it as
 /// `Name (conflict <date> <device>).ext`; both are part of the rebased commit. A rebase that
 /// fails for another reason is aborted, so the branch and the working tree are left as they were.
-pub fn pull_rebase(dir: &Path, auth: Option<&Auth>) -> Result<Pulled, git2::Error> {
-    pull_rebase_keeping_both(dir, auth, &Stamp::now()).map(|(pulled, _)| pulled)
-}
-
-/// Like `pull_rebase`; also returns the paths (vault-relative) of the notes that conflicted.
 pub fn pull_rebase_keeping_both(
     dir: &Path,
     auth: Option<&Auth>,
@@ -293,13 +257,6 @@ fn err(e: git2::Error) -> String {
     e.message().to_owned()
 }
 
-fn vault_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
-    use tauri::Manager;
-    Ok(vault_path(
-        &app.path().app_data_dir().map_err(|e| e.to_string())?,
-    ))
-}
-
 /// What one `Sync` did.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct SyncReport {
@@ -351,66 +308,40 @@ pub fn sync_vault(
     Ok(report)
 }
 
-#[tauri::command]
-pub async fn git_clone(app: tauri::AppHandle, url: String) -> Result<u128, CommandError> {
-    if !is_github_https(&url) {
-        return Err(
-            "only https urls of github.com or a configured host, without credentials, are allowed"
-                .into(),
-        );
+/// Clone, commit and pull as the tests of this crate need them; the app itself clones in
+/// `gitclone` and commits through `git::GitBackend`.
+#[cfg(test)]
+pub fn clone(url: &str, dest: &Path, auth: Option<&Auth>) -> Result<(), git2::Error> {
+    let mut fo = FetchOptions::new();
+    fo.remote_callbacks(callbacks(auth));
+    git2::build::RepoBuilder::new()
+        .fetch_options(fo)
+        .clone(url, dest)?;
+    Ok(())
+}
+
+/// Stages everything and commits. Returns false when nothing changed.
+#[cfg(test)]
+pub fn commit_all(dir: &Path, message: &str) -> Result<bool, git2::Error> {
+    let repo = Repository::open(dir)?;
+    let mut index = repo.index()?;
+    index.add_all(["*"], git2::IndexAddOption::DEFAULT, None)?;
+    index.write()?;
+    let tree = repo.find_tree(index.write_tree()?)?;
+    let parent = repo.head()?.peel_to_commit()?;
+    if parent.tree_id() == tree.id() {
+        return Ok(false);
     }
-    let dest = vault_dir(&app)?;
-    crate::command_error::blocking(move || {
-        // Spike: a failed or earlier clone leaves the directory behind; start clean
-        // so the clone can be repeated and timed.
-        let dest_path = dest.as_path();
-        if dest_path.is_dir() {
-            std::fs::remove_dir_all(dest_path).map_err(|e| e.to_string())?;
-        }
-        let start = std::time::Instant::now();
-        with_auth(&url, &KeyringStore, |auth| clone(&url, dest_path, auth))?;
-        Ok(start.elapsed().as_millis())
-    })
-    .await
+    let sig = repo
+        .signature()
+        .or_else(|_| Signature::now("Nixe", "nixe@localhost"))?;
+    repo.commit(Some("HEAD"), &sig, &sig, message, &tree, &[&parent])?;
+    Ok(true)
 }
 
-/// Changes a file in the vault so that `git_commit` has something to commit.
-#[tauri::command]
-pub fn git_spike_edit(app: tauri::AppHandle) -> Result<(), CommandError> {
-    let dir = vault_dir(&app)?;
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_err(|e| e.to_string())?
-        .as_secs();
-    (std::fs::write(dir.join("nixe-spike.md"), format!("spike {stamp}\n"))
-        .map_err(|e| e.to_string()))
-    .map_err(CommandError::from)
-}
-
-#[tauri::command]
-pub async fn git_commit(app: tauri::AppHandle, message: String) -> Result<bool, CommandError> {
-    let dir = vault_dir(&app)?;
-    crate::command_error::blocking(move || commit_all(&dir, &message).map_err(err)).await
-}
-
-#[tauri::command]
-pub async fn git_pull_rebase(app: tauri::AppHandle) -> Result<(), CommandError> {
-    let dir = vault_dir(&app)?;
-    crate::command_error::blocking(move || {
-        with_auth(&origin_url(&dir)?, &KeyringStore, |auth| {
-            pull_rebase(&dir, auth).map(|_| ())
-        })
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn git_push(app: tauri::AppHandle) -> Result<(), CommandError> {
-    let dir = vault_dir(&app)?;
-    crate::command_error::blocking(move || {
-        with_auth(&origin_url(&dir)?, &KeyringStore, |auth| push(&dir, auth))
-    })
-    .await
+#[cfg(test)]
+fn pull_rebase(dir: &Path, auth: Option<&Auth>) -> Result<Pulled, git2::Error> {
+    pull_rebase_keeping_both(dir, auth, &Stamp::now()).map(|(pulled, _)| pulled)
 }
 
 #[cfg(test)]
@@ -783,30 +714,10 @@ mod tests {
     }
 
     #[test]
-    fn vault_path_is_below_app_data_dir() {
-        assert_eq!(
-            vault_path(Path::new("/data/app")),
-            Path::new("/data/app/vault")
-        );
-    }
-
-    #[test]
     fn clone_of_missing_repository_fails() {
         let dest_dir = tmp("missing");
         let dest = dest_dir.join("v");
         assert!(clone("file:///nonexistent/repo.git", &dest, None).is_err());
-    }
-
-    /// Spike measurement: `NIXE_BENCH_REMOTE=<url> cargo test bench_clone -- --ignored --nocapture`.
-    #[test]
-    #[ignore]
-    fn bench_clone() {
-        let url = std::env::var("NIXE_BENCH_REMOTE").unwrap();
-        let dest_dir = tmp("bench");
-        let dest = dest_dir.join("v");
-        let start = std::time::Instant::now();
-        clone(&url, &dest, None).unwrap();
-        println!("clone took {} ms", start.elapsed().as_millis());
     }
 
     #[test]

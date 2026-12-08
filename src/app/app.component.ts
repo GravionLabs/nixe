@@ -1,13 +1,5 @@
 import { CaptureShortcutService } from "./core/capture/capture-shortcut.service";
-import {
-  Component,
-  computed,
-  effect,
-  inject,
-  isDevMode,
-  untracked,
-  viewChildren,
-} from "@angular/core";
+import { Component, computed, effect, inject, untracked, viewChildren } from "@angular/core";
 import { HxActivityBar, HxAppShell, type HxActivityBarItem } from "@gravionlabs/helix-app/frame";
 import { HxUpdateService } from "@gravionlabs/helix-app";
 import {
@@ -79,8 +71,6 @@ import { BasesViewComponent } from "./features/bases/bases-view.component";
 import { BookmarksComponent } from "./features/bookmarks/bookmarks.component";
 import { HistoryComponent } from "./features/history/history.component";
 import { StatusBarComponent } from "./features/status-bar/status-bar.component";
-import { EditorSpikeComponent } from "./features/editor-spike/editor-spike.component";
-import { GitSpikeComponent } from "./features/git-spike/git-spike.component";
 import { ToolbarComponent } from "./features/toolbar/toolbar.component";
 import { StartComponent } from "./features/start/start.component";
 import { WorkspaceComponent } from "./features/workspace/workspace.component";
@@ -139,8 +129,6 @@ import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dial
     PaletteComponent,
     SearchComponent,
     ComposerComponent,
-    EditorSpikeComponent,
-    GitSpikeComponent,
     ToolbarComponent,
     SidebarComponent,
     PluginViewComponent,
@@ -205,7 +193,6 @@ export class AppComponent {
   /** The skills of the vault; its notice shows as a toast. */
   protected readonly skills = inject(SkillsService);
 
-  protected readonly gitSpike = isDevMode();
   private readonly messages = inject(HxMessageService);
   private readonly actions = inject(AppActionsService);
   private readonly events = inject(AppEventsService);

@@ -150,13 +150,6 @@
   }
 
   <div class="content">
-    @if (gitSpike) {
-      @defer {
-        <app-git-spike />
-        <app-editor-spike />
-      }
-    }
-
     @if (doc.path()) {
       <app-conflict-bar (failed)="showError($event)" />
     }

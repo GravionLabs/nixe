@@ -32,8 +32,7 @@ A vault on the iPhone is a folder in the Documents folder of the app, visible in
 
 ## Which parts exist in which build
 
-- The dev panels "Git spike" and "Editor spike (CodeMirror)" are loaded with `@defer` and only when `isDevMode()` is true. A production frontend build (`pnpm build`, also inside `tauri build` and `tauri ios build`) contains their code, including CodeMirror, in a lazy chunk that is emitted in the build but never requested outside dev mode; the initial bundle does not include CodeMirror. The panels therefore show only with `pnpm tauri dev` and `pnpm tauri ios dev`.
-- The Rust spike commands (`spike_external_*`, `git_spike_edit`, `git_clone`, `git_commit`, `git_pull_rebase`, `git_push`, `notes_*`) and their modules `gitsync` and `notes` exist only under `cfg(any(debug_assertions, mobile))`: debug builds on every platform and all iOS builds (including release). A desktop release build registers only the viewer commands. Check with `cargo check --release --manifest-path src-tauri/Cargo.toml`.
+- The own-location commands (`locations_*`) are registered only under `cfg(any(debug_assertions, mobile))`: debug builds on every platform and all iOS builds (including release). A desktop release build does not register them. Check with `cargo check --release --manifest-path src-tauri/Cargo.toml`.
 
 ## Desktop-only code
 
@@ -78,15 +77,3 @@ archiving a page (`links::clip_with`, the archive queue) stay desktop only.
 
 - Debug simulator build (warm Rust cache, frontend build included): about 53 s; cold Rust build about 3 min.
 - `Nixe.app` debug, simulator: 96 MB.
-
-## Editor spike (#59)
-
-The vault folders of the two spikes differ: the editor spike uses `<Documents>/vault` (`notes.rs`), the Git spike clones into `<app_data_dir>/vault` (`gitsync.rs`). Cloning a repository and then editing the clone in the Files app was not tested.
-
-Dev-only "Editor spike (#59)" panel (`src/app/features/editor-spike/`): opens notes from `<Documents>/vault` (seeded with `sample.md` and a generated 2000-line note) in CodeMirror 6, saves through the Rust commands `notes_list`/`notes_read`/`notes_write` (`src-tauri/src/notes.rs`, the webview only names a file inside that folder), and has a checklist (ok / annoying / blocker) that copies as markdown. `UIFileSharingEnabled` and `LSSupportsOpeningDocumentsInPlace` make the folder visible in the Files app. A `tauri ios build` bundles the production frontend, so the panel only shows with `pnpm tauri ios dev`.
-
-### Results on the device (iPhone, iOS dev build)
-
-- **CodeMirror 6 works** in the iOS WebView: typing, markdown highlighting, hidden `**` outside the cursor line, checkbox widget, visible caret (the spike's red caret is only a debugging aid, the real editor must not use it) and a font size setting. The checklist is all ok.
-- **Files app:** the folder `vault` is visible under "On My iPhone > Nixe". A note in it opens in the app through the Rust commands (`choose a note`).
-- **Outside the sandbox (iCloud Drive, other folders):** the Tauri dialog plugin returns a `file://` URL (percent-encoded) from `open({ fileAccessMode: "scoped" })`, files only, no folders. Reading that path from Rust fails with `Operation not permitted (os error 1)`: iOS grants access only after `startAccessingSecurityScopedResource` on the URL, which neither the plugin nor our Rust code calls. A file picked from the app's own folder through the same dialog fails with `No such file or directory (os error 2)`. Not tested: a Swift plugin that holds the security-scoped access (or a bookmark) open. Consequence for the ADR (#61): a vault outside the app folder (iCloud Drive, a folder picker) needs native Swift code; a vault inside `<Documents>` works with Rust alone.

@@ -246,7 +246,6 @@ describe("the demo backend of Nixe", () => {
   it("answers the commands the editor asks for on start", async () => {
     const { backend } = createNixeDemo();
     expect(await backend.invoke("conflict_pair", { path: HOME_NOTE })).toBeNull();
-    expect(await backend.invoke<string[]>("notes_list")).toContain("Home");
     expect(window.__demoFailures).toBeUndefined();
   });
 
