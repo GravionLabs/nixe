@@ -95,6 +95,20 @@ archive path.
 | `IOS_ASC_KEY_CONTENT` | content of the `AuthKey_<ID>.p8` file |
 | `APPLE_TEAM_ID`       | Apple team id                        |
 
+## TestFlight workflow
+
+`.github/workflows/testflight.yml` is started by hand (Actions > TestFlight > Run workflow) on `main` or
+`release/next`. GitHub offers the start only once the file is on `main`.
+
+- `version` and `archive` need no secrets: the version comes from GitVersion, the build number is the run number, and
+  the unsigned archive is kept for 7 days as the artifact `nixe-ios-archive`. A pull request that changes the
+  workflow, `scripts/ios/` or `src-tauri/gen/apple/` runs only these two, as does a manual run on another branch.
+- `upload` signs, exports and uploads with `altool`. It needs the four variables above as repository secrets and
+  first fails with the names of the missing ones. The macOS secrets of `release.yml` are not used.
+
+A re-run keeps its build number, and App Store Connect takes each number once: re-run only a failed upload, else
+start a new run. `src/testing/testflight-workflow.spec.ts` fails when another job or event could read a secret.
+
 ## Checks
 
 - `cd src-tauri && cargo test` and `pnpm test` (desktop)
