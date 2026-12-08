@@ -15,6 +15,7 @@ use super::{
     builtin, core_block, inside, own_file, parse, validator, AGENTS_FILE, CLAUDE_FILE, CORE_END,
     CORE_START, OWN_HEADING,
 };
+use crate::fileops;
 use crate::vault::config::{self, Entry};
 use crate::vault::resolve::is_markdown_path;
 
@@ -216,15 +217,10 @@ pub fn contents(root: &Path) -> Result<Contents, String> {
         .iter()
         .find(|r| r.role == "templates")
         .map(|r| r.path.clone());
-    let template_folder = match json
-        .get("templates")
-        .and_then(|t| t.get("folder"))
-        .and_then(Value::as_str)
-        .filter(|f| !f.trim().is_empty())
-    {
-        Some(folder) => Some(clean(folder)?),
-        None => templates_role.clone(),
-    };
+    // The app's own resolution, so the templates it offers are the ones saved.
+    let template_folder = fileops::template_folder(root)
+        .map(|folder| clean(&folder))
+        .transpose()?;
     let mut templates = Vec::new();
     if let Some(folder) = &template_folder {
         if folder == "." {
@@ -657,6 +653,27 @@ mod tests {
         let listed = contents(&vault).unwrap();
         assert_eq!(listed.roles[1].role, "templates");
         assert_eq!(listed.roles[1].path, "T");
+    }
+
+    #[test]
+    fn the_template_folder_of_obsidian_is_saved_too() {
+        let vault = TestDir::new("nixe-from-vault-obsidian-");
+        put(&vault, ".nixe/config.json", r#"{"folders":{"inbox":"In"}}"#);
+        put(&vault, ".obsidian/templates.json", r#"{"folder":"T/"}"#);
+        put(&vault, "T/A.md", "a");
+        let listed = contents(&vault).unwrap();
+        assert_eq!(listed.template_folder.as_deref(), Some("T"));
+        assert_eq!(listed.templates, ["A.md"]);
+
+        let data = TestDir::new("nixe-from-vault-obsidian-data-");
+        saved(&vault, &data).unwrap();
+        let made = TestDir::new("nixe-from-vault-obsidian-made-");
+        apply_all(Some(&data), &["mine".into()], None, &made, false).unwrap();
+        assert_eq!(fs::read_to_string(made.join("T/A.md")).unwrap(), "a");
+        assert_eq!(fileops::template_folder(&made).as_deref(), Some("T"));
+
+        put(&vault, ".obsidian/templates.json", r#"{"folder":"../out"}"#);
+        assert!(contents(&vault).unwrap_err().contains("outside the vault"));
     }
 
     #[test]

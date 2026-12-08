@@ -51,7 +51,8 @@ only this is read:
 
 - `folders` of `.nixe/config.json`: role, path and description. The paths are stored as they are, without `below`.
 - `files`: role and path. The asset is empty; the vault's file is not read.
-- The Markdown files of the template folder (`templates.folder`, else the role `templates`) and below it. Hidden
+- The Markdown files of the template folder (`templates.folder`, else the role `templates`,
+  else the folder of `.obsidian/templates.json`, as everywhere in the app) and below it. Hidden
   entries, symlinks, the folders of other roles and the files of file roles are left out. A vault with templates but
   without the role `templates` gets that role in the profile.
 - The text below `## Vault-specific rules` of the rules file (`AGENTS.md`, else `CLAUDE.md`), without a core block.
