@@ -99,6 +99,7 @@ describe("SavedSearchesService", () => {
   const vaultRoot = signal<string | null>("/v");
   const query = signal("tag:#x");
   const setQuery = vi.fn();
+  const remember = vi.fn();
   const show = vi.fn();
   let files: Record<string, string | null>;
   let changed: (changes: readonly VaultChange[]) => void;
@@ -133,7 +134,7 @@ describe("SavedSearchesService", () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: WorkspaceService, useValue: { vaultRoot } },
-        { provide: SearchService, useValue: { query, setQuery } },
+        { provide: SearchService, useValue: { query, setQuery, remember } },
         { provide: ShellService, useValue: { show } },
         {
           provide: IndexService,
@@ -388,6 +389,7 @@ describe("SavedSearchesService", () => {
     service.run({ name: "a", query: "tag:#y" });
     expect(show).toHaveBeenCalledWith("search");
     expect(setQuery).toHaveBeenCalledWith("tag:#y");
+    expect(remember).toHaveBeenCalledWith("tag:#y");
   });
 
   it("asks for a name in the Search view, only with a query", async () => {

@@ -149,6 +149,7 @@ export class SavedSearchesService {
   run(search: SavedSearch): void {
     this.shell.show("search");
     void this.search.setQuery(search.query);
+    this.search.remember(search.query);
   }
 
   /** Saves a query under a name in the open vault; a failure shows as a notice. */

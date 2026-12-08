@@ -89,6 +89,7 @@
   i18n-aria-label="Label of the search field@@search.input.aria"
   [value]="search.query()"
   (input)="onInput($event)"
+  (keydown.enter)="onEnter($event)"
 />
 
 @if (naming()) {
@@ -419,6 +420,39 @@
           </button>
         </div>
       }
+    }
+  </hx-list>
+}
+@if (!search.query().trim() && search.recent().length > 0) {
+  <div class="recent-header">
+    <h2 i18n="Heading of the list of recent queries@@search.recent.title">Recent</h2>
+    <button
+      hx-button
+      variant="text"
+      severity="secondary"
+      size="small"
+      type="button"
+      class="clear-recent"
+      aria-label="Clear recent queries"
+      i18n-aria-label="
+        Label of the button that empties the recent queries@@search.recent.clear.aria"
+      (click)="clearRecent()"
+      i18n="Button that empties the list of recent queries@@search.recent.clear"
+    >
+      Clear
+    </button>
+  </div>
+  <hx-list
+    class="recent"
+    aria-label="Recent queries"
+    i18n-aria-label="Label of the list of recent queries@@search.recent.aria"
+  >
+    @for (query of search.recent(); track query) {
+      <button hx-list-row type="button" (click)="runRecent(query)">
+        <span class="hx-list-row-label" [hx-tooltip]="query" hxTooltipWhenTruncated>{{
+          query
+        }}</span>
+      </button>
     }
   </hx-list>
 }

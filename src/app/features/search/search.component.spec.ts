@@ -80,6 +80,9 @@ function render(
   const close = vi.fn();
   const bookmarkSearch = vi.fn();
   const query = signal(text);
+  const recent = signal<readonly string[]>([]);
+  const remember = vi.fn();
+  const clearRecent = vi.fn(() => recent.set([]));
   const naming = signal(false);
   const saved = {
     searches: signal(savedSearches),
@@ -114,6 +117,9 @@ function render(
           refresh: vi.fn(),
           setQuery,
           close,
+          recent,
+          remember,
+          clearRecent,
         },
       },
       { provide: ReplaceService, useValue: replace },
@@ -151,6 +157,9 @@ function render(
     close,
     bookmarkSearch,
     query,
+    recent,
+    remember,
+    clearRecent,
     saved,
     undo,
   };
@@ -176,6 +185,86 @@ describe("SearchComponent", () => {
     expect(open).toHaveBeenLastCalledWith("/vault/work/b.md", { line: 9 });
     el.querySelector<HTMLButtonElement>("button.note")!.click();
     expect(open).toHaveBeenLastCalledWith("/vault/work/b.md", { line: null });
+  });
+
+  describe("recent queries (#1224)", () => {
+    const field = (el: HTMLElement) => el.querySelector<HTMLInputElement>("input.query")!;
+    const type = (el: HTMLElement, value: string) => {
+      field(el).value = value;
+      field(el).dispatchEvent(new Event("input"));
+    };
+    const enter = (el: HTMLElement, isComposing = false) =>
+      field(el).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing }));
+
+    it("remembers the query on Enter, but not on Enter of a composition", () => {
+      const { el, remember } = render("ready", []);
+      enter(el, true);
+      expect(remember).not.toHaveBeenCalled();
+      enter(el);
+      expect(remember).toHaveBeenCalledOnce();
+    });
+
+    it("remembers the query when a result is opened", () => {
+      const { el, remember } = render("ready", [hit]);
+      el.querySelector<HTMLButtonElement>("button.note")!.click();
+      expect(remember).toHaveBeenCalledOnce();
+    });
+
+    it("remembers a query emptied in one step, not while typing or deleting", () => {
+      const { el, remember, query } = render("ready", []);
+      type(el, "quic");
+      type(el, "");
+      expect(remember).toHaveBeenCalledOnce();
+      remember.mockClear();
+      query.set("q");
+      type(el, "");
+      expect(remember).not.toHaveBeenCalled();
+    });
+
+    it("lists them below the saved searches while the field is empty", () => {
+      const { el, recent, query, fixture } = render(
+        "idle",
+        [],
+        replaceMock(false),
+        null,
+        null,
+        "",
+        [{ name: "Open work", query: "tag:#open" }],
+      );
+      expect(el.querySelector(".recent")).toBeNull();
+      recent.set(["two", "one"]);
+      fixture.detectChanges();
+      const rows = el.querySelectorAll(".recent [hx-list-row]");
+      expect([...rows].map((r) => r.textContent?.trim())).toEqual(["two", "one"]);
+      const saved = el.querySelector(".saved")!;
+      expect(
+        saved.compareDocumentPosition(el.querySelector(".recent")!) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      query.set("x");
+      fixture.detectChanges();
+      expect(el.querySelector(".recent")).toBeNull();
+    });
+
+    it("runs a clicked one again and empties the list with Clear", () => {
+      const { el, recent, setQuery, remember, clearRecent, fixture } = render(
+        "idle",
+        [],
+        replaceMock(false),
+        null,
+        null,
+        "",
+      );
+      recent.set(["two", "one"]);
+      fixture.detectChanges();
+      el.querySelectorAll<HTMLButtonElement>(".recent [hx-list-row]")[1].click();
+      expect(setQuery).toHaveBeenCalledWith("one");
+      expect(remember).toHaveBeenCalledWith("one");
+      el.querySelector<HTMLButtonElement>("button.clear-recent")!.click();
+      fixture.detectChanges();
+      expect(clearRecent).toHaveBeenCalled();
+      expect(el.querySelector(".recent")).toBeNull();
+    });
   });
 
   describe("a highlight hit", () => {

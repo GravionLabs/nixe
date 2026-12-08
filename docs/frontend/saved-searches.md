@@ -10,6 +10,14 @@ A search of the Search view, kept under a name in the vault (#1221).
 - **Delete** removes the search at once, without a question; the toast offers *Undo* for ten seconds. The focus goes to the next row, or to the search field when there is none. Undo does not overwrite a search saved under that name in the meantime (a notice says so) and does nothing in another vault.
 - **Bookmarks** are separate: the star of the Search view bookmarks a query without a name ([bookmarks.md](bookmarks.md)).
 
+## Recent queries
+
+While the search field is empty, the view lists *Recent* below the saved searches (#1224): the last 10 queries of the session, newest first, each once.
+
+- **Remembered**: on Enter in the field, when a result is opened, when the field is emptied in one step (its clear button, or select all and delete), and when a tag, a bookmark, a saved search or an entry of *Recent* runs it. The texts in between while typing or deleting are not.
+- A click on an entry puts the query into the field and runs it, which moves it to the top. *Clear* empties the list.
+- The list is in memory only (`SearchService.recent`): nothing is written to disk, and it is gone after a restart and when another vault opens.
+
 ## The file
 
 `.nixe/searches.json` of the vault (not of the added folders of a workspace), sorted by name:
