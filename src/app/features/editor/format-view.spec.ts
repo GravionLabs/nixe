@@ -45,4 +45,12 @@ describe("formatView", () => {
     formatView(view, "quote");
     expect(view.state.doc.toString()).toBe("---\na: 1\n---\n");
   });
+
+  it("inserts a construct as one undo step", () => {
+    open("text", 4);
+    formatView(view, "table");
+    expect(view.state.doc.toString()).toBe("text\n\n|  |  |\n| --- | --- |\n|  |  |");
+    undo(view);
+    expect(view.state.doc.toString()).toBe("text");
+  });
 });

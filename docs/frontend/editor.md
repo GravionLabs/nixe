@@ -54,6 +54,22 @@ While the note of the active tab is edited (live preview or source), the palette
 - Bullet list, task and quote skip empty lines. A bullet becomes a task and a task a bullet; an ordered number is replaced; the indentation stays. A heading takes the place of a list marker and its indentation.
 - One command is one undo step, the selection covers the same text afterwards and the focus is in the editor. Frontmatter lines are never changed.
 
+### Insert commands
+
+Listed like the formatting commands, only while the note is edited.
+
+| Command | Id | Effect |
+|---|---|---|
+| Insert link | `insert-link` | a selected text becomes `[text](url)` with `url` selected; a selected http(s) URL becomes `[](URL)` with the cursor in the brackets; without a selection `[](url)` |
+| Insert wikilink | `insert-wikilink` | a selection becomes `[[selection]]`; without one `[[]]` with the cursor inside, and the note completion opens |
+| Insert callout | `insert-callout` | the selected lines, or a new line, become a `> [!note]` callout with the cursor in its text |
+| Insert code block | `insert-code-block` | fences the selected lines (with a longer fence when they contain one), else an empty fence with the cursor inside |
+| Insert table | `insert-table` | a table of 2 columns with a header and one body row, below the cursor line or the selection (an empty line takes it), the cursor in the first header cell |
+| Insert attachment… | `insert-attachment` | a file dialog (several files); the files are copied and embedded like a drop does ([Attachments](#attachments)); cancel changes nothing |
+
+- Callout, code block and table stand on their own lines, with a blank line to text next to them.
+- Each text insert is one undo step. Nothing goes into the frontmatter: with the cursor there the insert goes below it.
+
 Code: `core/editor/format-core.ts` (pure: `applyFormat`, and `activeFormats` for a toolbox), `features/editor/format-view.ts` (the one CodeMirror transaction), `core/commands/format.commands.ts`.
 
 ## Folding
@@ -136,7 +152,7 @@ The command `Insert template` (open in the editor) lists the Markdown files in t
 
 ## Attachments
 
-Pasting an image or dropping a file into the editor copies it into the vault and inserts `![[name]]` at the cursor. Code: `attachments.rs` (commands `save_attachment`, `import_attachment`), `core/editor/attachment-core.ts`.
+Pasting an image or dropping a file into the editor (or the command *Insert attachment…*) copies it into the vault and inserts `![[name]]` at the cursor. Code: `attachments.rs` (commands `save_attachment`, `import_attachment`), `core/editor/attachment-core.ts`.
 
 - **Folder:** `attachmentFolderPath` of `.nixe/config.json` (else `.obsidian/app.json`): missing, empty or `/` is the vault root; `./` is the folder of the open note; `./sub` a subfolder of it; any other value a fixed vault folder. The folder is created when missing; a path that leads out of the vault is refused.
 - **Names:** a pasted image is `Pasted image YYYYMMDDHHmmss.png` (the extension follows the image type); a pasted or dropped file keeps its name. A taken name gets a number (`name 1.png`), nothing is overwritten.
