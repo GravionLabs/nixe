@@ -94,7 +94,7 @@ blockers are done; the PBIs of a Feature are created with the planner when its m
 ## Risks
 
 - **iOS.** CodeMirror 6 keyboard and selection in the WebView, no background sync (sync runs on
-  open and close), a younger Tauri Mobile. ADR 0004 records the spike results; the fallback is a
+  open and close; [ios.md](ios.md) describes it), a younger Tauri Mobile. ADR 0004 records the spike results; the fallback is a
   SwiftUI frontend through UniFFI on the same Rust core.
 - **Sync conflicts.** Two devices editing one note. The remote version stays in `Note.md` and the
   local version is written next to it as a conflict copy; the sync never blocks.
