@@ -1,13 +1,5 @@
 import { CaptureShortcutService } from "./core/capture/capture-shortcut.service";
-import {
-  Component,
-  computed,
-  effect,
-  inject,
-  isDevMode,
-  untracked,
-  viewChildren,
-} from "@angular/core";
+import { Component, computed, effect, inject, untracked, viewChildren } from "@angular/core";
 import { HxActivityBar, HxAppShell, type HxActivityBarItem } from "@gravionlabs/helix-app/frame";
 import { HxUpdateService } from "@gravionlabs/helix-app";
 import {
@@ -26,9 +18,11 @@ import { PaletteService } from "./core/commands/palette.service";
 import { ShortcutService } from "./core/commands/shortcut.service";
 import { DocumentService } from "./core/file/document.service";
 import { BookmarksService } from "./core/bookmarks/bookmarks.service";
+import { SavedSearchesService } from "./core/index/saved-searches.service";
 import { HighlightsService } from "./core/highlights/highlights.service";
 import { CloneService } from "./core/git/clone.service";
 import { NewVaultService } from "./core/workspace/new-vault.service";
+import { VaultProfilesService } from "./core/workspace/vault-profiles.service";
 import { GitService } from "./core/git/git.service";
 import { SettingsPageService } from "./core/settings/settings-page.service";
 import { detectPlatform } from "./core/appearance/appearance-core";
@@ -62,6 +56,8 @@ import { PluginModalComponent } from "./features/plugin-modal/plugin-modal.compo
 import { PluginModals } from "./core/plugins/plugin-modals";
 import { CloneComponent } from "./features/clone/clone.component";
 import { NewVaultComponent } from "./features/new-vault/new-vault.component";
+import { SaveVaultProfileComponent } from "./features/vault-profiles/save-vault-profile.component";
+import { VaultProfilesComponent } from "./features/vault-profiles/vault-profiles.component";
 import { FolderRoleComponent } from "./features/folder-role/folder-role.component";
 import { LinkActionsService } from "./features/links/link-actions.service";
 import { LinkDialogComponent } from "./features/links/link-dialog.component";
@@ -75,8 +71,6 @@ import { BasesViewComponent } from "./features/bases/bases-view.component";
 import { BookmarksComponent } from "./features/bookmarks/bookmarks.component";
 import { HistoryComponent } from "./features/history/history.component";
 import { StatusBarComponent } from "./features/status-bar/status-bar.component";
-import { EditorSpikeComponent } from "./features/editor-spike/editor-spike.component";
-import { GitSpikeComponent } from "./features/git-spike/git-spike.component";
 import { ToolbarComponent } from "./features/toolbar/toolbar.component";
 import { StartComponent } from "./features/start/start.component";
 import { WorkspaceComponent } from "./features/workspace/workspace.component";
@@ -95,6 +89,7 @@ import { ScriptNameDialogComponent } from "./features/scripts/script-name-dialog
 import { HighlightCommentDialogComponent } from "./features/highlights/highlight-comment-dialog.component";
 import { ScriptsListComponent } from "./features/scripts/scripts-list.component";
 import { SkillsListComponent } from "./features/skills/skills-list.component";
+import { TasksComponent } from "./features/tasks/tasks.component";
 import { SkillRunDialogComponent } from "./features/skills/skill-run-dialog.component";
 import { SkillsService } from "./core/skills/skills.service";
 import { ScriptResultComponent } from "./features/scripts/script-result.component";
@@ -122,6 +117,8 @@ import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dial
     RelatedComponent,
     CloneComponent,
     NewVaultComponent,
+    VaultProfilesComponent,
+    SaveVaultProfileComponent,
     FolderRoleComponent,
     LinkDialogComponent,
     NewLinkComponent,
@@ -132,8 +129,6 @@ import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dial
     PaletteComponent,
     SearchComponent,
     ComposerComponent,
-    EditorSpikeComponent,
-    GitSpikeComponent,
     ToolbarComponent,
     SidebarComponent,
     PluginViewComponent,
@@ -147,6 +142,7 @@ import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dial
     ScriptResultComponent,
     ScriptsListComponent,
     SkillsListComponent,
+    TasksComponent,
     SkillRunDialogComponent,
     ScriptTrustDialogComponent,
     ScriptOfferedDialogComponent,
@@ -175,6 +171,7 @@ export class AppComponent {
   protected readonly git = inject(GitService);
   protected readonly cloneVault = inject(CloneService);
   protected readonly newVault = inject(NewVaultService);
+  protected readonly vaultProfiles = inject(VaultProfilesService);
   protected readonly folderRoles = inject(FolderRolesService);
   protected readonly newLink = inject(NewLinkService);
   protected readonly linkActions = inject(LinkActionsService);
@@ -182,6 +179,7 @@ export class AppComponent {
   protected readonly switcher = inject(SwitcherService);
   protected readonly composer = inject(ComposerService);
   private readonly bookmarks = inject(BookmarksService);
+  private readonly savedSearches = inject(SavedSearchesService);
   protected readonly highlights = inject(HighlightsService);
   private readonly vaultUndo = inject(VaultUndoService);
   protected readonly palette = inject(PaletteService);
@@ -195,7 +193,6 @@ export class AppComponent {
   /** The skills of the vault; its notice shows as a toast. */
   protected readonly skills = inject(SkillsService);
 
-  protected readonly gitSpike = isDevMode();
   private readonly messages = inject(HxMessageService);
   private readonly actions = inject(AppActionsService);
   private readonly events = inject(AppEventsService);
@@ -337,6 +334,15 @@ export class AppComponent {
       untracked(() => {
         this.showToast(notice);
         this.bookmarks.notice.set(null);
+      });
+    });
+
+    effect(() => {
+      const notice = this.savedSearches.notice();
+      if (notice === null) return;
+      untracked(() => {
+        this.showToast(notice);
+        this.savedSearches.notice.set(null);
       });
     });
 

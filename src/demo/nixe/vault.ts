@@ -23,6 +23,8 @@ import type {
   PropertyValueCount,
   SearchHit,
   TagCount,
+  TaskFilter,
+  TaskRow,
 } from "../../app/core/file/backend";
 
 const WIKILINK = /(!?)\[\[([^\]|#^]+)(?:#([^\]|^]*))?(?:\^([^\]|]*))?(?:\|([^\]]*))?\]\]/g;
@@ -402,6 +404,42 @@ export class DemoVault {
       });
     }
     return { root, truncated: false };
+  }
+
+  /** The tasks `filter` lets through, as `tasks` answers; the default is every open task. */
+  tasks(filter: TaskFilter = {}): TaskRow[] {
+    const out: TaskRow[] = [];
+    const wantedText = filter.text?.toLowerCase() ?? "";
+    const wantedTags = (filter.tags ?? []).map((tag) => tag.replace(/^#/, "").toLowerCase());
+    const noteTags = new Map(
+      this.frontmatters(null).map(([path, data]) => [path, [data["tags"] ?? []].flat()]),
+    );
+    for (const path of this.notePaths()) {
+      if (!path.startsWith(filter.path ?? "")) continue;
+      let heading: string | null = null;
+      let fenced = false;
+      this.read(`${this.root}/${path}`)
+        .split("\n")
+        .forEach((source, i) => {
+          if (source.startsWith("```")) fenced = !fenced;
+          if (fenced) return;
+          heading = /^#{1,6}\s+(.+)$/.exec(source)?.[1]?.trim() ?? heading;
+          const task = /^\s*[-*+] \[([ xX])\]\s+(.*)$/.exec(source);
+          if (!task) return;
+          const done = task[1] !== " ";
+          if (done && !filter.done) return;
+          const tags = [...source.matchAll(TAG)]
+            .map((m) => m[1]!)
+            .concat((noteTags.get(path) ?? []).map(String))
+            .map((tag) => tag.replace(/^#/, "").toLowerCase());
+          const tagged = wantedTags.every((w) => tags.some((t) => `${t}/`.startsWith(`${w}/`)));
+          if (!tagged || !task[2]!.toLowerCase().includes(wantedText)) return;
+          const title = this.title(path);
+          const text = task[2]!.trim();
+          out.push({ path, title, line: i + 1, text, done, heading, source });
+        });
+    }
+    return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.line - b.line));
   }
 
   tags(): TagCount[] {

@@ -270,6 +270,15 @@ export const VIEWS = [
     },
   },
   {
+    name: "tasks",
+    run: async (page) => {
+      await ready(page);
+      await openView(page, "tasks");
+      await page.getByRole("button", { name: /A graph of the notes/ }).click();
+      await page.locator(".cm-content").waitFor();
+    },
+  },
+  {
     name: "script-trust",
     run: startScript,
   },
@@ -303,6 +312,18 @@ export const VIEWS = [
       await page.locator('button.collection[title="Recipes"]').click({ button: "right" });
       await page.getByRole("menuitem", { name: "Color" }).click();
       await page.getByRole("menuitem", { name: "Teal" }).waitFor();
+    },
+  },
+  {
+    name: "links-selected-collection",
+    run: async (page) => {
+      await ready(page);
+      await openView(page, "links");
+      await page.getByRole("group", { name: "Recent Links" }).waitFor();
+      await page.locator('button.collection[title="Recipes"]').click();
+      await page.locator('button.collection[title="Recipes"][aria-current="page"]').waitFor();
+      // Helix's hover fill would cover the selected fill while the pointer stays on the row.
+      await page.mouse.move(VIEWPORT.width - 4, VIEWPORT.height - 4);
     },
   },
   {

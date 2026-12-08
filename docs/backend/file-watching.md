@@ -96,6 +96,7 @@ The temp file of the app's own atomic save (`.<name>.nixe-tmp`, `write.rs`) is d
 | `IndexService.revision` | moves on every batch: backlinks, search, health and the Git changes view (`GitService.refresh`) read again; an unchanged Git status keeps its object |
 | `WorkspaceService.onVaultChanged` | reloads the file tree (expanded folders stay open) when a change is a `create`, `remove` or `rename`; a `modify` never reloads it, so the autosave of the open note does not. Reloads that overlap run once more instead of in parallel |
 | `BookmarksService` | follows a `rename` |
+| `SavedSearchesService` | reads `.nixe/searches.json` again when a change names it |
 
 A burst (a `git checkout`, an agent run) is one debounced batch of 300 ms, so the tree reloads
 once. At most one vault watcher exists: `index_start` replaces `IndexState.watcher` when another

@@ -7,6 +7,9 @@ import { openPalette, ready } from "./steps";
 
 const toggle = (page: Page): Locator =>
   page.getByRole("button", { name: "Toggle properties in document" });
+const star = (page: Page): Locator =>
+  page.getByRole("button", { name: "Bookmark the note (or remove it)" });
+const more = (page: Page): Locator => page.getByRole("button", { name: "More actions" });
 const folded = (page: Page): Locator => page.locator(".cm-content .properties-summary");
 
 test.describe("layout of the toolbar end", () => {
@@ -17,7 +20,16 @@ test.describe("layout of the toolbar end", () => {
       const modes = page.getByRole("group", { name: "View mode" });
       await expect(toggle(page)).toBeVisible();
 
-      const items: Locator[] = [modes, toggle(page)];
+      const items: Locator[] = [
+        page.getByRole("button", { name: "Forward" }),
+        page.getByRole("navigation", { name: "Path of the note" }),
+        modes,
+        toggle(page),
+        page.locator("hx-app-toolbar").getByRole("button", { name: "New note" }),
+        page.locator("hx-app-toolbar").getByRole("button", { name: "Open today's daily note" }),
+        star(page),
+        more(page),
+      ];
       const boxes: { x: number; y: number; width: number; height: number }[] = [];
       for (const item of items) {
         await expect(item).toBeVisible();
@@ -49,6 +61,38 @@ test.describe("layout of the toolbar end", () => {
       await expect(modes.locator("select")).toHaveCount(0);
     });
   }
+});
+
+test.describe("note actions", () => {
+  test.beforeEach(async ({ page }) => {
+    await ready(page);
+    await expect(page.locator(".cm-content")).toContainText("Welcome to the demo vault");
+  });
+
+  test("the star bookmarks the open note and removes it again", async ({ page }) => {
+    await expect(star(page)).toHaveAttribute("aria-pressed", "false");
+    await star(page).click();
+    await expect(star(page)).toHaveAttribute("aria-pressed", "true");
+    await star(page).click();
+    await expect(star(page)).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("the menu works with the keyboard", async ({ page }) => {
+    await more(page).focus();
+    await page.keyboard.press("Enter");
+    const menu = page.getByRole("menu", { name: "More actions" });
+    await expect(menu.getByRole("menuitem", { name: "New link" })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(menu.getByRole("menuitem", { name: "New base" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(more(page)).toBeFocused();
+
+    await page.keyboard.press("Enter");
+    await expect(menu.getByRole("menuitem", { name: "New link" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog", { name: "New link" })).toBeVisible();
+  });
 });
 
 test.describe("right rail", () => {

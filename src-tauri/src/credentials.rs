@@ -3,9 +3,6 @@
 //! It never goes to the vault, a settings file or a log, and the webview can only store,
 //! replace or delete it, never read it back.
 
-// The helpers for remote operations are used by the spike module only, which a desktop release leaves out.
-#![cfg_attr(not(any(debug_assertions, mobile)), allow(dead_code))]
-
 #[cfg(test)]
 use std::collections::HashMap;
 #[cfg(test)]

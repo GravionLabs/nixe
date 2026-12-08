@@ -10,6 +10,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 
 import { backend } from "../file/backend";
 import type { RootArg } from "../file/backend";
+import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
 import { IndexService } from "./index.service";
 import { SearchService, hitKey, segments, sortHits, withOperator } from "./search.service";
@@ -31,6 +32,7 @@ describe("SearchService", () => {
   const status = signal<{ state: string }>({ state: "ready" });
   const searchRoots = signal<RootArg[] | null>(null);
   const indexRevision = signal(0);
+  const vaultRoot = signal<string | null>("/vault");
   let search: SearchService;
 
   beforeAll(() => {
@@ -41,15 +43,50 @@ describe("SearchService", () => {
     status.set({ state: "ready" });
     searchRoots.set(null);
     indexRevision.set(0);
+    vaultRoot.set("/vault");
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
         { provide: IndexService, useValue: { status, revision: signal(0) } },
         { provide: WorkspacesService, useValue: { searchRoots, indexRevision } },
+        { provide: WorkspaceService, useValue: { vaultRoot } },
       ],
     });
     search = TestBed.inject(SearchService);
+  });
+
+  it("remembers the last 10 queries, newest first and each once (#1224)", () => {
+    search.remember("  one ");
+    search.remember("two");
+    search.remember("   ");
+    search.remember("one");
+    expect(search.recent()).toEqual(["one", "two"]);
+    for (let i = 0; i < 10; i++) search.remember(`q${i}`);
+    expect(search.recent()).toHaveLength(10);
+    expect(search.recent()[0]).toBe("q9");
+    expect(search.recent()).not.toContain("one");
+    search.clearRecent();
+    expect(search.recent()).toEqual([]);
+  });
+
+  it("remembers the query of the field by default, not every text set (#1224)", async () => {
+    vi.spyOn(backend, "searchNotes").mockResolvedValue([]);
+    await search.setQuery("ty");
+    await search.setQuery("typed");
+    expect(search.recent()).toEqual([]);
+    search.remember();
+    expect(search.recent()).toEqual(["typed"]);
+  });
+
+  it("forgets the recent queries when another vault opens (#1224)", () => {
+    TestBed.tick();
+    search.remember("one");
+    TestBed.tick();
+    expect(search.recent()).toEqual(["one"]);
+    vaultRoot.set("/other");
+    TestBed.tick();
+    expect(search.recent()).toEqual([]);
   });
 
   it("searches all roots of a workspace and again when they are indexed (#117)", async () => {

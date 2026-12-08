@@ -2,13 +2,22 @@ import "@angular/compiler";
 import { describe, expect, it } from "vitest";
 
 import {
+  addFile,
   addRole,
   dropEmptyRole,
+  fileNameFault,
   formFaults,
+  readFields,
+  readFiles,
   readRoles,
+  removeFile,
   removeRole,
+  restoreFile,
   restoreRole,
   roleNameFault,
+  setField,
+  setFileDescription,
+  setFilePath,
   setRoleDescription,
   setRoleFolder,
 } from "./vault-config-form";
@@ -37,6 +46,7 @@ describe("readRoles", () => {
     expect(readRoles("{")).toBeNull();
     expect(readRoles("[]")).toBeNull();
     expect(readRoles('{"folders": 3}')).toBeNull();
+    expect(readRoles('{"daily": "x"}')).toBeNull();
   });
 });
 
@@ -109,16 +119,109 @@ describe("edits", () => {
   });
 });
 
+describe("single fields", () => {
+  const text = `{
+  "language": "de",
+  "daily": { "format": "YYYY", "later": 1 },
+  "templates": { "folder": "T" }
+}
+`;
+
+  it("are read, empty where the file has none", () => {
+    expect(readFields(text)).toMatchObject({
+      language: "de",
+      "daily.format": "YYYY",
+      "templates.folder": "T",
+      "daily.folder": "",
+    });
+  });
+
+  it("replace only their value, and add key and section when missing", () => {
+    expect(setField(text, "language", "en")).toBe(text.replace('"de"', '"en"'));
+    expect(setField(text, "daily.format", "DD")).toBe(text.replace('"YYYY"', '"DD"'));
+    expect(JSON.parse(setField(text, "newNotes.folder", "N")).newNotes).toEqual({ folder: "N" });
+    expect(JSON.parse(setField(text, "daily.folder", "J")).daily).toEqual({
+      format: "YYYY",
+      later: 1,
+      folder: "J",
+    });
+    expect(JSON.parse(setField("{}", "language", "fr"))).toEqual({ language: "fr" });
+    expect(setField(text, "daily.folder", "")).toBe(text);
+    expect(setField("{", "language", "fr")).toBe("{");
+  });
+
+  it("remove their key when emptied, keeping unknown keys of the section", () => {
+    expect(JSON.parse(setField(text, "language", ""))).not.toHaveProperty("language");
+    expect(JSON.parse(setField(text, "daily.format", "")).daily).toEqual({ later: 1 });
+    expect(JSON.parse(setField(text, "templates.folder", ""))).not.toHaveProperty("templates");
+  });
+});
+
+describe("file roles", () => {
+  const text = `{
+  "files": {
+    "home": "Home.md",
+    "moc": { "path": "Moc.md", "description": "Map", "color": "red" }
+  },
+  "language": "de"
+}
+`;
+
+  it("are listed in the order of the file", () => {
+    expect(readFiles(text)).toEqual([
+      { role: "home", path: "Home.md", description: "" },
+      { role: "moc", path: "Moc.md", description: "Map" },
+    ]);
+    expect(readFiles("{}")).toEqual([]);
+  });
+
+  it("get a file and a description; an emptied description removes its key", () => {
+    expect(setFilePath(text, "home", "Start.md")).toBe(text.replace("Home.md", "Start.md"));
+    expect(JSON.parse(setFileDescription(text, "home", "Start")).files.home).toEqual({
+      path: "Home.md",
+      description: "Start",
+    });
+    expect(JSON.parse(setFileDescription(text, "moc", "")).files.moc).toEqual({
+      path: "Moc.md",
+      color: "red",
+    });
+  });
+
+  it("are added and removed; the last one takes the section with it", () => {
+    expect(JSON.parse(addFile("{}", "home"))).toEqual({ files: { home: { path: "" } } });
+    expect(fileNameFault(text, "home")).toBe("taken");
+    expect(fileNameFault(text, "a b")).toBe("invalid");
+    expect(addFile(text, "home")).toBe(text);
+    const one = removeFile(text, "home");
+    expect(Object.keys(JSON.parse(one).files)).toEqual(["moc"]);
+    expect(JSON.parse(removeFile(one, "moc"))).toEqual({ language: "de" });
+    expect(removeFile('{"files": {}}', "x")).toBe('{"files": {}}');
+  });
+
+  it("come back where they were", () => {
+    for (const role of ["home", "moc"]) {
+      expect(restoreFile(removeFile(text, role), text, role)).toBe(text);
+    }
+    const only = '{"files": {"home": "H.md"}, "language": "de"}';
+    expect(restoreFile(removeFile(only, "home"), only, "home")).toBe(only);
+  });
+});
+
 describe("formFaults", () => {
   it("puts the faults at their field", () => {
-    const text = '{"language": 3, "folders": {"areas": 4, "mine": "M", "x": {"path": "X"}}}';
+    const text =
+      '{"language": 3, "folders": {"areas": 4, "mine": "M", "x": {"path": "X"}}, "files": {"a": "../a.md", "b": {"path": ""}}}';
     const faults = formFaults(
       text,
       [
         { path: "folders.mine", message: "one role per folder" },
         { path: "daily.folder", message: "outside" },
+        { path: "files.a", message: "outside too" },
+        { path: "files.b", message: "vault root" },
+        { path: "links.folder", message: "elsewhere" },
       ],
       "needs one",
+      "needs a file",
     );
     expect(faults.roles.get("mine")).toEqual({
       description: "needs one",
@@ -126,6 +229,10 @@ describe("formFaults", () => {
     });
     expect(faults.roles.get("x")).toEqual({ description: "needs one" });
     expect(faults.roles.get("areas")?.folder).toBeTruthy();
-    expect(faults.other).toHaveLength(2);
+    expect(faults.fields.language).toBeTruthy();
+    expect(faults.fields["daily.folder"]).toBe("outside");
+    expect(faults.files.get("a")).toEqual({ file: "outside too" });
+    expect(faults.files.get("b")).toEqual({ file: "needs a file" });
+    expect(faults.other).toEqual(["links.folder: elsewhere"]);
   });
 });

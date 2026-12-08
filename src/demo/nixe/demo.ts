@@ -1,4 +1,4 @@
-import type { BaseSort } from "../../app/core/file/backend";
+import type { BaseSort, TaskFilter } from "../../app/core/file/backend";
 // The answers of the demo backend (#400, #403): the commands the app calls when it starts, opens a
 // vault, shows a note and edits it, and those of the Git views, the workspaces and the terminal. A command that is not answered here fails the run with its name
 // (`kit/backend.ts`), so a new feature shows up as a red e2e test, not as a silent empty panel.
@@ -76,6 +76,7 @@ export function createNixeDemo(): NixeDemo {
   // Starts the app in the demo vault; the writes of the app stay in memory.
   let settings: string | null = JSON.stringify({ lastFolder: VAULT, recentVaults: [VAULT] });
   let bookmarks: string | null = null;
+  let searches: string | null = null;
   let folds: string | null = null;
   const positions = new Map<string, string>();
   const pdfPositions = new Map<string, string>();
@@ -223,6 +224,8 @@ export function createNixeDemo(): NixeDemo {
     write_app_settings: (a) => void (settings = str(a, "content")),
     read_app_bookmarks: () => bookmarks,
     write_app_bookmarks: (a) => void (bookmarks = str(a, "content")),
+    read_vault_searches: () => searches,
+    write_vault_searches: (a) => void (searches = str(a, "content")),
     read_epub_position: (a) => positions.get(str(a, "key")) ?? null,
     write_epub_position: (a) => void positions.set(str(a, "key"), str(a, "content")),
     read_pdf_position: (a) => pdfPositions.get(str(a, "key")) ?? null,
@@ -349,6 +352,7 @@ export function createNixeDemo(): NixeDemo {
         (a?.["sort"] as BaseSort | null | undefined) ?? null,
       ),
     link_reader_notes: () => vault.linkReaderNotes(),
+    tasks: (a) => vault.tasks(a?.["filter"] as TaskFilter | undefined),
     // The demo makes no archive copies.
     link_archive_states: () => ({}),
     // The demo rewrites no links (the Rust core does), so there is nothing to ask about.
@@ -383,8 +387,6 @@ export function createNixeDemo(): NixeDemo {
     },
     search_notes: (a) => vault.search(str(a, "query")),
     capture_note_names: () => vault.notes().map((n) => n.title),
-    // The spike editor lists the notes by name when the app starts (`editor-spike.component.ts`).
-    notes_list: () => vault.notes().map((n) => n.title),
     capture_save: (a) => {
       const path = `${VAULT}/Inbox.md`;
       const before = vault.isFile(path) ? vault.read(path) : "# Inbox\n";

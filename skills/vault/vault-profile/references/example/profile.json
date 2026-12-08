@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "id": "music-school",
+  "version": 1,
+  "name": { "en": "Music school", "de": "Musikschule" },
+  "description": {
+    "en": "Teaching notes of a music school: pupils, pieces and concerts.",
+    "de": "Unterrichtsnotizen einer Musikschule: Schüler, Stücke und Konzerte."
+  },
+  "languages": ["en", "de"],
+  "roles": {
+    "inbox": { "path": { "en": "Inbox", "de": "Posteingang" } },
+    "templates": { "path": { "en": "Templates", "de": "Vorlagen" } },
+    "attachments": { "path": { "en": "Attachments", "de": "Anhänge" } },
+    "pupils": {
+      "path": { "en": "Pupils", "de": "Schüler" },
+      "description": {
+        "en": "One note per pupil: instrument, lesson time, progress.",
+        "de": "Eine Notiz je Schüler: Instrument, Unterrichtszeit, Fortschritt."
+      }
+    },
+    "pieces": {
+      "path": { "en": "Pieces", "de": "Stücke" },
+      "description": {
+        "en": "Pieces of music with composer, level and practice notes.",
+        "de": "Musikstücke mit Komponist, Schwierigkeit und Übehinweisen."
+      }
+    },
+    "concerts": {
+      "path": { "en": "Concerts", "de": "Konzerte" },
+      "description": {
+        "en": "Concerts and recitals with date, place and programme.",
+        "de": "Konzerte und Vorspiele mit Datum, Ort und Programm."
+      }
+    }
+  },
+  "templates": [
+    { "asset": "templates/Pupil.md", "name": { "en": "Pupil.md", "de": "Schüler.md" } }
+  ],
+  "agents": { "asset": "AGENTS.md", "headings": ["## Music school", "## Musikschule"] },
+  "welcome": { "asset": "Welcome.md", "name": { "en": "Welcome.md", "de": "Willkommen.md" } },
+  "skills": ["vault-setup", "vault-inbox", "vault-pdf"]
+}

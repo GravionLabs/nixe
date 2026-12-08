@@ -1,7 +1,23 @@
-import type { ElementRef } from "@angular/core";
-import { HxButton, HxCheckbox, HxInput, HxList, HxListRow, HxSelect } from "@gravionlabs/helix-ui";
+import type { HxMenuItem } from "@gravionlabs/helix-ui";
+import {
+  HxButton,
+  HxCheckbox,
+  HxField,
+  HxInput,
+  HxList,
+  HxListItem,
+  HxListRow,
+  HxListRowAction,
+  HxMenu,
+  HxMessageService,
+  HxSelect,
+  HxTooltip,
+} from "@gravionlabs/helix-ui";
 import {
   Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -17,6 +33,8 @@ import type { SearchHit, SearchSnippet } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { ReplaceService } from "../../core/index/replace.service";
+import type { SavedSearch } from "../../core/index/saved-searches.service";
+import { SavedSearchesService } from "../../core/index/saved-searches.service";
 import type { SearchSort } from "../../core/index/search.service";
 import {
   SEARCH_SORTS,
@@ -34,6 +52,8 @@ import { commandErrorMessage } from "../../core/i18n/command-error";
 import { pluralForm } from "../../core/i18n/ui-locale";
 
 const SORT_KEY = "nixe.search.sort";
+/** How long the toast of a deleted search offers Undo. */
+const UNDO_DELETE_MS = 10_000;
 
 /** The operators the help lists: what is inserted, and what it does. */
 export function searchOperators(): readonly { insert: string; text: string }[] {
@@ -81,7 +101,19 @@ function sortLabel(sort: SearchSort): string {
 /** Left-hand search panel: results grouped by note, with highlighted snippets. */
 @Component({
   selector: "app-search",
-  imports: [HxList, HxListRow, HxButton, HxCheckbox, HxInput, HxSelect],
+  imports: [
+    HxList,
+    HxListItem,
+    HxListRow,
+    HxListRowAction,
+    HxMenu,
+    HxButton,
+    HxCheckbox,
+    HxField,
+    HxInput,
+    HxSelect,
+    HxTooltip,
+  ],
   templateUrl: "./search.component.html",
   styleUrl: "./search.component.css",
 })
@@ -91,12 +123,46 @@ export class SearchComponent {
   private readonly workspace = inject(WorkspaceService);
   protected readonly replace = inject(ReplaceService);
   private readonly bookmarks = inject(BookmarksService);
+  protected readonly saved = inject(SavedSearchesService);
   private readonly workspaces = inject(WorkspacesService);
   private readonly doc = inject(DocumentService);
+  private readonly messages = inject(HxMessageService);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly failed = output<string>();
   protected readonly segments = segments;
   private readonly input = viewChild<ElementRef<HTMLInputElement>>("input");
+  private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>("searchName");
+  /** True while the name field of *Save search* is shown. */
+  protected readonly naming = computed(
+    () => this.saved.naming() && this.search.query().trim() !== "",
+  );
+  /** What the name field starts with: the query at that time. */
+  protected readonly initialName = computed(() =>
+    this.naming() ? untracked(this.search.query) : "",
+  );
+  protected readonly nameError = signal<string | null>(null);
+  /** The name of the saved search whose name is being edited. */
+  protected readonly renaming = signal<string | null>(null);
+  protected readonly renameError = signal<string | null>(null);
+  private renameBusy = false;
+  /** The saved search the menu was opened on. */
+  private menuEntry: SavedSearch | null = null;
+  protected readonly menuItems: HxMenuItem[] = [
+    {
+      label: $localize`:@@search.saved.rename:Rename`,
+      command: () => {
+        if (this.menuEntry) this.beginRename(this.menuEntry);
+      },
+    },
+    {
+      label: $localize`:@@search.saved.delete:Delete`,
+      command: () => {
+        if (this.menuEntry) void this.deleteSaved(this.menuEntry);
+      },
+    },
+  ];
   protected readonly operators = computed(() =>
     this.workspaces.searchRoots() ? [...searchOperators(), rootOperator()] : searchOperators(),
   );
@@ -136,6 +202,22 @@ export class SearchComponent {
     effect(() => {
       const el = this.input()?.nativeElement;
       if (el) el.focus();
+    });
+    // The name field opens with the query, selected, so that typing replaces it.
+    effect(() => {
+      const el = this.nameInput()?.nativeElement;
+      if (!el) return;
+      untracked(() => {
+        this.nameError.set(null);
+        el.focus();
+        el.select();
+      });
+    });
+    // A rename ends with the list: with a query, or in another vault.
+    effect(() => {
+      this.workspace.vaultRoot();
+      this.search.query();
+      untracked(() => this.cancelRename());
     });
   }
 
@@ -193,6 +275,162 @@ export class SearchComponent {
     this.bookmarks.bookmarkSearch();
   }
 
+  protected toggleNaming(): void {
+    if (this.naming()) this.cancelNaming();
+    else this.saved.askName();
+  }
+
+  protected saveSearch(event: Event, name: string): void {
+    // Enter that ends an input method composition does not save.
+    if ((event as KeyboardEvent).isComposing) return;
+    event.preventDefault();
+    if (!name.trim()) {
+      this.nameError.set(
+        $localize`:Error of the name field of a saved search@@search.saved.nameEmpty:Enter a name.`,
+      );
+      return;
+    }
+    this.cancelNaming();
+    void this.saved.save(name, this.search.query());
+  }
+
+  protected cancelNaming(event?: Event): void {
+    // Escape only closes the name field, not what is around it (the drawer of the phone).
+    event?.stopPropagation();
+    event?.preventDefault();
+    this.saved.naming.set(false);
+    this.input()?.nativeElement.focus();
+  }
+
+  protected runSaved(search: SavedSearch): void {
+    this.saved.run(search);
+    // The list goes away with the empty field: the focus must not go with it.
+    this.input()?.nativeElement.focus();
+  }
+
+  protected runRecent(query: string): void {
+    void this.search.setQuery(query);
+    this.search.remember(query);
+    // The list goes away with the empty field: the focus must not go with it.
+    this.input()?.nativeElement.focus();
+  }
+
+  protected clearRecent(): void {
+    this.search.clearRecent();
+    this.input()?.nativeElement.focus();
+  }
+
+  protected onEnter(event: Event): void {
+    // Enter that ends an input method composition does not run the query.
+    if (!(event as KeyboardEvent).isComposing) this.search.remember();
+  }
+
+  protected openSavedMenu(event: MouseEvent, entry: SavedSearch, menu: HxMenu): void {
+    event.preventDefault();
+    this.menuEntry = entry;
+    menu.showAt({ x: event.clientX, y: event.clientY }, event.currentTarget as Element | null);
+  }
+
+  /** The **…** button: the menu opens below the button. */
+  protected openSavedMenuFrom(button: HTMLElement, entry: SavedSearch, menu: HxMenu): void {
+    const box = button.getBoundingClientRect();
+    this.menuEntry = entry;
+    menu.showAt({ x: box.left, y: box.bottom }, button);
+  }
+
+  protected beginRename(entry: SavedSearch): void {
+    this.renameError.set(null);
+    this.renaming.set(entry.name);
+    // After the menu has given the focus back to what opened it.
+    afterNextRender(
+      () => {
+        const field = this.element<HTMLInputElement>(".rename input");
+        field?.focus();
+        field?.select();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private cancelRename(): void {
+    this.renameError.set(null);
+    this.renaming.set(null);
+  }
+
+  protected escapeRename(event: Event, entry: SavedSearch): void {
+    // Escape only closes the field, not what is around it (the drawer of the phone).
+    event.stopPropagation();
+    event.preventDefault();
+    this.cancelRename();
+    this.focusSaved(entry.name);
+  }
+
+  /**
+   * Saves the typed name. Enter puts the focus on the row; leaving the field keeps it where the
+   * user went.
+   */
+  protected async commitRename(entry: SavedSearch, typed: string, event: Event): Promise<void> {
+    const enter = event.type === "keydown";
+    // Enter that ends an input method composition does not save.
+    if ((event as KeyboardEvent).isComposing) return;
+    // Otherwise Enter would also click the row that gets the focus.
+    if (enter) event.preventDefault();
+    if (this.renameBusy || this.renaming() !== entry.name) return;
+    const next = typed.trim();
+    let name = entry.name;
+    if (next && next !== name) {
+      this.renameBusy = true;
+      const result = await this.saved.rename(name, next);
+      this.renameBusy = false;
+      if (this.renaming() !== entry.name) return;
+      if (result === "taken") {
+        this.renameError.set(
+          $localize`:Error of the name field of a saved search@@search.saved.nameTaken:Another search has this name.`,
+        );
+        return;
+      }
+      if (result === "renamed") name = next;
+    }
+    this.cancelRename();
+    if (enter) this.focusSaved(name);
+  }
+
+  /** Delete on a row; a held key does not go on to delete the next ones. */
+  protected onDeleteKey(event: Event, entry: SavedSearch): void {
+    event.preventDefault();
+    if (!(event as KeyboardEvent).repeat) void this.deleteSaved(entry);
+  }
+
+  private async deleteSaved(entry: SavedSearch): Promise<void> {
+    const index = this.saved.searches().findIndex((s) => s.name === entry.name);
+    const undo = await this.saved.remove(entry.name);
+    if (!undo) return;
+    this.messages.add({
+      severity: "info",
+      summary: $localize`:@@search.saved.deleted:Deleted “${entry.name}:name:”`,
+      life: UNDO_DELETE_MS,
+      action: { label: $localize`:@@search.saved.undo:Undo`, run: () => void undo() },
+    });
+    // The row that moved up into the place of the deleted one.
+    this.focusSaved(this.saved.searches()[index]?.name ?? null);
+  }
+
+  /** Focuses the row of a saved search once it is rendered, or else the search field. */
+  private focusSaved(name: string | null): void {
+    afterNextRender(
+      () => {
+        const index = this.saved.searches().findIndex((s) => s.name === name);
+        const rows = this.host.nativeElement.querySelectorAll<HTMLElement>(".saved [hx-list-row]");
+        (rows[index] ?? this.element(".query"))?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private element<T extends HTMLElement>(selector: string): T | null {
+    return this.host.nativeElement.querySelector<T>(selector);
+  }
+
   protected onReplacement(event: Event): void {
     this.replace.replacement.set((event.target as HTMLInputElement).value);
   }
@@ -206,7 +444,11 @@ export class SearchComponent {
   }
 
   protected onInput(event: Event): void {
-    void this.search.setQuery((event.target as HTMLInputElement).value);
+    const query = (event.target as HTMLInputElement).value;
+    if (!query.trim()) this.saved.naming.set(false);
+    // Emptied in one step (clear button, select all and delete), not character by character.
+    if (!query && this.search.query().length >= 2) this.search.remember();
+    void this.search.setQuery(query);
   }
 
   /** The result of the open note. */
@@ -216,6 +458,7 @@ export class SearchComponent {
   }
 
   protected openHit(hit: SearchHit, snippet?: SearchSnippet, pin = false): Promise<void> {
+    this.search.remember();
     if (hit.highlight) return this.openHighlight(hit, hit.highlight, pin);
     return this.open(hit.rootPath ?? null, hit.path, snippet?.line ?? null, pin);
   }

@@ -12,6 +12,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import { CommandRegistry } from "../../core/commands/command-registry";
 import { ShortcutService } from "../../core/commands/shortcut.service";
+import { backend } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { SwitcherService } from "../../core/switcher/switcher.service";
@@ -75,6 +76,66 @@ describe("StartComponent", () => {
   afterEach(() => {
     vi.useRealTimers();
     setUiLocale("en-US");
+  });
+
+  it("on iOS offers clone vault, open file and the vaults in Documents", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone)");
+    vi.spyOn(backend, "deviceVaults").mockResolvedValue(["/app/Documents/notes"]);
+    const { buttons, el, workspace, fixture } = render({ vaults: ["/old/Documents/gone"] });
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(buttons().map((b) => b.textContent!.trim())).toEqual([
+        "Clone vault",
+        "Open file",
+        "notes",
+      ]);
+    });
+    expect(el.textContent).toContain("Vaults in Documents");
+    expect(el.textContent).not.toContain("Recent vaults");
+    expect(el.textContent).not.toContain("drop a file");
+    buttons()[2].click();
+    expect(workspace.openRecent).toHaveBeenCalledWith("/app/Documents/notes");
+    vi.restoreAllMocks();
+  });
+
+  it("on iOS shows a skeleton, then an empty state that names the next action", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone)");
+    vi.spyOn(backend, "deviceVaults").mockResolvedValue([]);
+    const { el, fixture } = render();
+    expect(el.querySelector('[role="status"] hx-skeleton')).not.toBeNull();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.textContent).toContain("Clone a vault to start");
+    });
+    expect(el.querySelector("hx-skeleton")).toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it("on iOS shows a failed listing with a retry that loads the vaults", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone)");
+    const list = vi
+      .spyOn(backend, "deviceVaults")
+      .mockRejectedValueOnce("no Documents folder")
+      .mockResolvedValue(["/app/Documents/notes"]);
+    const { el, buttons, errors, fixture } = render();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelector('hx-message[severity="error"]')?.textContent).toContain(
+        "no Documents folder",
+      );
+    });
+    expect(el.querySelector("hx-skeleton")).toBeNull();
+    expect(errors).toEqual([]);
+    buttons()
+      .find((b) => b.textContent!.trim() === "Retry")!
+      .click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(buttons().map((b) => b.textContent!.trim())).toContain("notes");
+    });
+    expect(el.querySelector("hx-message")).toBeNull();
+    expect(list).toHaveBeenCalledTimes(2);
+    vi.restoreAllMocks();
   });
 
   it("shows today in the language of the UI", () => {

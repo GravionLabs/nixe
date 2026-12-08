@@ -1,4 +1,5 @@
 import { inject } from "@angular/core";
+import { isIos } from "../appearance/appearance-core";
 import { newLinkCommand } from "../../features/links/new-link.command";
 import { PaletteService } from "./palette.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
@@ -13,6 +14,7 @@ import { WorkspacesService } from "../workspace/workspaces.service";
 import { CloneService } from "../git/clone.service";
 import { NewVaultService } from "../workspace/new-vault.service";
 import { VaultUndoService } from "../workspace/vault-undo.service";
+import { VaultProfilesService } from "../workspace/vault-profiles.service";
 import { LinkActionsService } from "../../features/links/link-actions.service";
 import { NewLinkService } from "../links/new-link.service";
 import { AppActionsService } from "../shell/app-actions.service";
@@ -35,6 +37,7 @@ export function fileCommands(): Command[] {
   const workspaces = inject(WorkspacesService);
   const cloneVault = inject(CloneService);
   const newVault = inject(NewVaultService);
+  const vaultProfiles = inject(VaultProfilesService);
   const vaultUndo = inject(VaultUndoService);
   const linkActions = inject(LinkActionsService);
   const newLink = inject(NewLinkService);
@@ -43,6 +46,8 @@ export function fileCommands(): Command[] {
   const run = (action: () => Promise<unknown>) => actions.run(action);
   const inVault = () => workspace.vaultRoot() !== null;
   const noteOpen = () => doc.path() !== null;
+  /** iOS has no folder picker: the commands that open one are not offered there. */
+  const picksFolder = () => !isIos();
   /** A new note in the new-note folder of the vault, opened in the editor. */
   function newNote(): void {
     if (workspace.vaultRoot() === null) return;
@@ -61,6 +66,7 @@ export function fileCommands(): Command[] {
   return [
     {
       id: "new-note",
+      icon: "M14 3H6v18h12V7zM14 3v4h4M12 11v6M9 14h6",
       group: "File",
       title: $localize`:@@command.newNote:New note`,
       shortcut: "Mod+N",
@@ -70,6 +76,7 @@ export function fileCommands(): Command[] {
     },
     {
       id: "new-folder",
+      icon: "M3 6h6l2 2h10v11H3zM12 11v5M9.5 13.5h5",
       group: "File",
       title: $localize`:@@command.newFolder:New folder`,
       when: inVault,
@@ -77,6 +84,7 @@ export function fileCommands(): Command[] {
     },
     {
       id: "new-base",
+      icon: "M4 5h16v14H4zM4 10h16M10 10v9",
       group: "File",
       title: $localize`:@@command.newBase:New base`,
       when: inVault,
@@ -93,6 +101,7 @@ export function fileCommands(): Command[] {
     })),
     {
       id: "reveal-active-note",
+      icon: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 3v5M12 16v5M3 12h5M16 12h5",
       group: "File",
       title: $localize`:@@command.revealTheActiveNoteInTheFileTree:Reveal the active note in the file tree`,
       when: noteOpen,
@@ -121,6 +130,7 @@ export function fileCommands(): Command[] {
     },
     {
       id: "daily-note",
+      icon: "M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M9 15h6",
       group: "File",
       title: $localize`:@@command.openTodaySDailyNote:Open today's daily note`,
       shortcut: "Mod+Shift+D",
@@ -151,6 +161,7 @@ export function fileCommands(): Command[] {
     },
     {
       id: "undo-vault-operation",
+      icon: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
       group: "Edit",
       title: $localize`:@@command.undoLastVaultOperation:Undo last vault operation`,
       when: inVault,
@@ -180,6 +191,7 @@ export function fileCommands(): Command[] {
       group: "File",
       title: $localize`:@@command.openFolder:Open folder`,
       shortcut: "Mod+Shift+O",
+      when: picksFolder,
       run: () => run(() => workspace.openFolderWithDialog()),
     },
     {
@@ -192,7 +204,7 @@ export function fileCommands(): Command[] {
       id: "add-folder-to-workspace",
       group: "File",
       title: $localize`:@@command.addFolderToWorkspace:Add folder to workspace…`,
-      when: () => workspace.root() !== null,
+      when: () => picksFolder() && workspace.root() !== null,
       run: () => run(() => workspaces.addFolderWithDialog()),
     },
     {
@@ -212,7 +224,22 @@ export function fileCommands(): Command[] {
       id: "new-vault",
       group: "File",
       title: $localize`:@@command.newVault:New vault…`,
+      when: picksFolder,
       run: () => void newVault.open(),
+    },
+    {
+      id: "vault-profiles",
+      group: "File",
+      title: $localize`:@@command.vaultProfiles:Vault profiles…`,
+      run: () => vaultProfiles.open(),
+    },
+    {
+      id: "save-vault-as-profile",
+      group: "File",
+      title: $localize`:@@command.saveVaultAsProfile:Save vault as profile…`,
+      // On iOS the profiles are only listed.
+      when: () => inVault() && !isIos(),
+      run: () => vaultProfiles.openSave(),
     },
     {
       id: "clone-vault",
@@ -247,6 +274,7 @@ export function fileCommands(): Command[] {
     },
     {
       id: "export-html",
+      icon: "M8 7l-5 5 5 5M16 7l5 5-5 5M14 5l-4 14",
       group: "Export",
       title: $localize`:@@command.exportAsHtml:Export as HTML`,
       when: noteOpen,
@@ -256,11 +284,12 @@ export function fileCommands(): Command[] {
       id: "export-site",
       group: "Export",
       title: $localize`:@@command.exportFolderAsSite:Export folder as site`,
-      when: inVault,
+      when: () => picksFolder() && inVault(),
       run: () => actions.exportSite(),
     },
     {
       id: "export-pdf",
+      icon: "M14 3H6v18h12V7zM14 3v4h4M12 11v6M9 14l3 3 3-3",
       group: "Export",
       title: $localize`:@@command.exportAsPdf:Export as PDF`,
       when: noteOpen,
@@ -268,6 +297,7 @@ export function fileCommands(): Command[] {
     },
     {
       id: "print",
+      icon: "M7 8V3h10v5M7 17H4V8h16v9h-3M7 14h10v7H7z",
       group: "Export",
       title: $localize`:@@command.print:Print`,
       shortcut: "Mod+Alt+P",

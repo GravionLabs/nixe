@@ -11,6 +11,7 @@ vault and what does not, and gives the `.gitignore` block that keeps the rest ou
 | notes (`*.md`) and attachments | the content |
 | `.nixe/config.json` | the vault layout, the same on every machine |
 | `.nixe/bookmarks.json` | the bookmarks of the vault |
+| `.nixe/searches.json` | the saved searches ([frontend/saved-searches.md](frontend/saved-searches.md)) |
 | `.nixe/workspace.json` | the folders added to the vault ([workspaces.md](workspaces.md)) |
 | `.nixe/epub/` | the reading positions of EPUB books, so they travel to the other machines ([frontend/epub.md](frontend/epub.md#reading-position)) |
 | `.nixe/pdf/` | the reading positions of PDFs, likewise ([frontend/pdf.md](frontend/pdf.md#reading-position)) |
@@ -88,3 +89,16 @@ repository exceeds (MB)** in the sync settings, default 500 MB) and lists the fi
 attachments of the working tree. The hint is read only, the size is checked at most every five
 minutes. `nixe check` lists attachments above 5 MB ([cli](cli.md)). Neither the hint nor the report
 changes or removes a file; removing files or rewriting history is out of scope.
+
+## Sync on iOS
+
+iOS sends no window focus and no close request, so `AutoSyncService` (`core/git/auto-sync.service.ts`) follows the app instead (the [automatic sync](backend/tauri-commands.md#automatic-sync) settings apply as on the desktop):
+
+| Moment | Setting (with `autoSync`) | What happens |
+|---|---|---|
+| A vault opens, or `document.visibilityState` becomes `visible` | `autoSyncOnFocus` | A sync is requested; it starts after 5 s without input. |
+| `document.visibilityState` becomes `hidden` | `autoSyncOnQuit` | The open notes are saved, then one sync starts at once. A note that cannot be saved (failed write, open conflict) starts none. |
+
+- At most one sync runs. What is asked for during a running sync runs after it.
+- iOS gives a background app little time and may suspend it in the middle of a sync; no extra background time is asked for. The sync of the next open takes it up.
+- A conflict shows as on the desktop.

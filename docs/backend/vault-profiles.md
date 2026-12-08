@@ -1,9 +1,9 @@
 # The profile engine (`vault/profile.rs`)
 
-The core loads the built-in vault profiles and applies one to a folder
+The core loads the vault profiles and applies one to a folder
 ([ADR 0019](../adr/0019-vault-profiles-a-manifest-that-the-core-applies.md), #1086). The manifests
-themselves: [vault-profiles.md](../vault-profiles.md). Nothing calls the engine yet; the command
-line (#1098) and the Tauri commands (#1099) build on it.
+themselves: [vault-profiles.md](../vault-profiles.md). The command line (#1098) and the Tauri
+commands (#1099) call the engine.
 
 ## Loading
 
@@ -12,7 +12,61 @@ line (#1098) and the Tauri commands (#1099) build on it.
 - `builtin()` loads each `<id>/profile.json` once: valid against `schemas/vault-profile.schema.json`
   (the crate `jsonschema`, embedded schema), the id is the folder name, an own role has a
   description, every asset exists in every language of `languages`.
-- `list()` gives id, version, names, descriptions, languages and skills; `find(id)` one profile.
+- `list(app_data)` gives id, version, names, descriptions, languages, skills and `source`
+  (`builtin` or `own`): the built-in profiles, then the own ones by id, and the faults of the own
+  ones. `find(app_data, id)` gives one profile.
+
+## Own profiles (#1241)
+
+A folder `<app data>/profiles/<id>/` has the layout of a built-in one. The caller passes the app data
+folder to `list`, `find`, `apply_all`, `skills_of` and `write_welcome` (the app:
+`app.path().app_data_dir()`, the command line: `cli::data_dir()`); `None` or a missing `profiles/`
+means no own profile. They are read at every call; only the built-in ones are kept in memory. Files
+and folders starting with `.` in `profiles/` are ignored.
+
+An own profile is left out with a `Fault` (its folder and the reason) when `profile.json` is invalid
+against the schema (the reason names the field), its id differs from the folder or is the id of a
+built-in profile, an own role has no description, an asset is missing in one of its `languages`, the
+path of an asset leaves the profile folder (`..`; the schema alone does not catch every one), or
+the folder, `profile.json`, an asset or a folder on the way to it is a symlink, is not UTF-8 or is
+larger than 1 MiB. Files the manifest does not name are not read. A fault never hides another
+profile; `find` of its id names it. A `name` of a file is checked to stay inside the vault, as for a
+built-in profile.
+
+## Copy and delete (#1242)
+
+`vault/profile/copy.rs`. `copy(app_data, from, id, name)` writes the embedded files of the built-in profile `from`
+to `profiles/<id>/`, with the new `id` and `name` in `profile.json`. It refuses an invalid, reserved or taken id and
+an empty name before it writes; the files go into `profiles/.<id>.partial/` (ignored by the list), which is renamed
+when complete. `delete(app_data, id, remove)` hands the folder `profiles/<id>` to `remove` (the app: the trash of
+the system, crate `trash`, desktop only). `id` is one folder name, so nothing outside `profiles/` is reached, and a
+symlink is removed itself. `own(app_data)` gives the folder and the faults for the dialog
+([frontend](../frontend/vault-profiles.md)).
+
+## The vault as a profile (#1244)
+
+`vault/profile/from_vault.rs`. `contents(root)` gives what the profile of a vault holds and writes nothing;
+`save(app_data, root, id, name, expected)` writes it as the own profile `id`. A profile is made to be passed on, so
+only this is read:
+
+- `folders` of `.nixe/config.json`: role, path and description. The paths are stored as they are, without `below`.
+- `files`: role and path. The asset is empty; the vault's file is not read.
+- The Markdown files of the template folder (`templates.folder`, else the role `templates`,
+  else the folder of `.obsidian/templates.json`, as everywhere in the app) and below it. Hidden
+  entries, symlinks, the folders of other roles and the files of file roles are left out. A vault with templates but
+  without the role `templates` gets that role in the profile.
+- The text below `## Vault-specific rules` of the rules file (`AGENTS.md`, else `CLAUDE.md`), without a core block.
+  It becomes `agents`; its heading is the first one of the text that a new rules file lacks, else `## <name>` is put
+  before the text.
+
+The languages are English and the vault's `language`, with the same names and assets in both. The profile has no
+welcome note and no skills.
+
+Refused with the reason, nothing written: no folder role; two roles on one folder; an own role without a description;
+a template folder that is the vault root, has another role, or (with templates) is not the folder of the role
+`templates`; a path outside the vault; a rules file, template or template folder behind a symlink, larger than 1 MiB
+or not UTF-8; a template name with `:` or `\`; an invalid, reserved or taken id; an empty name. `expected` is the
+result of `contents` the user saw: when the vault gives another one now, `save` refuses with `changed-on-disk`.
 
 ## `apply(profile, language, folder)`
 
@@ -53,7 +107,7 @@ same profile reports every path as `kept` and writes nothing. Skills are not ins
 ## Commands (#1099)
 
 `preview` is `apply` with every write left out: the same checks, the same `Report`, nothing on disk.
-`apply_all(ids, language, folder, dry_run)` looks every id up first and applies them in order. The
+`apply_all(app_data, ids, language, folder, dry_run)` looks every id up first and applies them in order. The
 commands `vault_profiles` and `vault_apply_profile` (`commands/vault_ops.rs`, `docs/backend/tauri-commands.md`)
 call these; `VaultProfilesService` is the frontend wrapper.
 
@@ -73,5 +127,8 @@ call these; `VaultProfilesService` is the frontend wrapper.
 - A second apply, another language, a kept file, the three cases of the rules file, conflicting
   roles, a configuration that cannot be merged, the invalid manifests of
   `schemas/fixtures/vault-profile/invalid/`.
+- The vault as a profile (`from_vault.rs`): the round trip through `apply`, a vault full of notes, symlinks, each
+  refusal.
+- Own profiles: listed and applied from a `TestDir` as app data folder, each fault, symlinks.
 - A dry run writes nothing, reports the same paths as the real run (empty folder, a vault with
   content, every profile and language) and gives the same refusals; several profiles in turn.

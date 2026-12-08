@@ -1,9 +1,11 @@
 import type { ElementRef } from "@angular/core";
 import { Component, computed, effect, inject, output, signal, viewChild } from "@angular/core";
 import { HxAppToolbar } from "@gravionlabs/helix-app/frame";
-import { HxButton, HxInput, HxTooltip } from "@gravionlabs/helix-ui";
+import type { HxMenuItem } from "@gravionlabs/helix-ui";
+import { HxButton, HxInput, HxMenu, HxTooltip } from "@gravionlabs/helix-ui";
 
-import { CommandRegistry } from "../../core/commands/command-registry";
+import type { Command } from "../../core/commands/command-registry";
+import { CommandRegistry, isAvailable } from "../../core/commands/command-registry";
 import { ShortcutService } from "../../core/commands/shortcut.service";
 import { EditorService } from "../../core/editor/editor.service";
 import { DocumentService } from "../../core/file/document.service";
@@ -17,15 +19,16 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
 import type { Crumb } from "./breadcrumb";
 import { breadcrumb } from "./breadcrumb";
 import { commandErrorMessage } from "../../core/i18n/command-error";
+import { TOOLBAR_COMMANDS, TOOLBAR_MENU } from "./toolbar-commands";
 
 /**
- * The slim bar of the open note: back and forward, the title, the view mode and properties controls and
- * the terminal toggle. The panel opens from the right rail. Everything else (sidebar, open, zoom, version, LaTeX, theme) lives in the activity bar, the status
+ * The slim bar of the open note: back and forward, the title, the view mode and properties controls,
+ * the buttons of `TOOLBAR_COMMANDS` and the "…" menu. The panel opens from the right rail. Everything else (sidebar, open, zoom, version, LaTeX, theme) lives in the activity bar, the status
  * bar, the settings page and the command palette.
  */
 @Component({
   selector: "app-toolbar",
-  imports: [HxAppToolbar, HxButton, HxInput, HxTooltip],
+  imports: [HxAppToolbar, HxButton, HxInput, HxMenu, HxTooltip],
   templateUrl: "./toolbar.component.html",
   styleUrl: "./toolbar.component.css",
 })
@@ -68,6 +71,42 @@ export class ToolbarComponent {
       icon: "M12 6.5C10 5 7 4.5 3 5v13c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V5c-4-.5-7 0-9 1.5zM12 6.5v13",
     },
   ];
+
+  /** The commands with a button; the terminal toggle only where the terminal is available. */
+  protected readonly buttons = computed<Command[]>(() => {
+    const byId = this.commandsById();
+    return TOOLBAR_COMMANDS.filter((id) => id !== "toggle-terminal" || this.terminal.available())
+      .map((id) => byId.get(id))
+      .filter((command) => command !== undefined);
+  });
+  /** The entries of the "…" menu, built when it opens. */
+  protected readonly menuItems = signal<HxMenuItem[]>([]);
+
+  private commandsById(): Map<string, Command> {
+    return new Map(this.commands.all().map((command) => [command.id, command]));
+  }
+
+  protected available(command: Command): boolean {
+    return isAvailable(command);
+  }
+
+  protected toggleMenu(menu: HxMenu, event: Event): void {
+    const byId = this.commandsById();
+    const groups = TOOLBAR_MENU.map((ids) =>
+      ids
+        .map((id) => byId.get(id))
+        .filter((command) => command !== undefined)
+        .map<HxMenuItem>((command) => ({
+          label: command.title,
+          disabled: !isAvailable(command),
+          command: () => this.run(command.id),
+        })),
+    ).filter((group) => group.length > 0);
+    this.menuItems.set(
+      groups.flatMap((group, i) => (i > 0 ? [{ separator: true }, ...group] : group)),
+    );
+    menu.toggle(event);
+  }
 
   /** The accessible name of a pinned script button. */
   protected scriptLabel(name: string): string {

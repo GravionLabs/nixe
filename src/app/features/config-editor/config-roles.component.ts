@@ -38,18 +38,29 @@ import {
 } from "../../core/workspace/vault-config-form";
 import type { ConfigFault } from "../../core/workspace/vault-config-schema";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { ConfigFieldsComponent } from "./config-fields.component";
 
 const NO_FAULTS: RoleFaults = {};
 
 /**
- * The folder roles of the draft of `.nixe/config.json` as a table (#1094). It edits the text of
+ * The form of the draft of `.nixe/config.json`: the folder roles as a table (#1094), then the file
+ * roles and the single fields (`ConfigFieldsComponent`). It edits the text of
  * `VaultConfigEditService`, so validation, save and conflict are those of the JSON editor.
  */
 @Component({
   selector: "app-config-roles",
-  imports: [HxAutoComplete, HxButton, HxField, HxForm, HxInput, HxMessage, HxSkeleton],
+  imports: [
+    ConfigFieldsComponent,
+    HxAutoComplete,
+    HxButton,
+    HxField,
+    HxForm,
+    HxInput,
+    HxMessage,
+    HxSkeleton,
+  ],
   templateUrl: "./config-roles.component.html",
-  styleUrl: "./config-roles.component.css",
+  styleUrls: ["./config-table.css", "./config-roles.component.css"],
 })
 export class ConfigRolesComponent {
   protected readonly edit = inject(VaultConfigEditService);
@@ -70,6 +81,7 @@ export class ConfigRolesComponent {
       this.edit.text() ?? "",
       this.core(),
       $localize`:@@workspace.role.errorDescription:An own role needs a description.`,
+      $localize`:@@vaultConfig.form.needsFile:A file role needs a file.`,
     ),
   );
 

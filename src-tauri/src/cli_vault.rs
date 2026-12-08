@@ -15,12 +15,14 @@ pub const EXIT_REFUSED: i32 = 3;
 
 /// The usage text of `nixe vault`; `vault-setup` looks for the line `nixe vault setup <profile>`.
 pub const USAGE: &str = "\
-usage: nixe vault profiles [--json]                                         list the built-in profiles
-       nixe vault setup <profile> [--language <code>] [--vault <dir>] [--json]   apply a profile to a vault
+usage: nixe vault profiles [--json]                                         list the vault profiles
+       nixe vault setup <profile> [--language <code>] [--vault <dir>] [--dry-run] [--json]   apply a profile to a vault
        nixe vault --help
 
 setup works on --vault, else the current folder. Without --language it uses the language of the
-vault, else en. It adds what the vault lacks and keeps everything else.
+vault, else en. It adds what the vault lacks and keeps everything else. --dry-run prints the report
+and writes nothing. Own profiles lie in profiles/<id>/ of the app data folder; a faulty one is left
+out and named on stderr.
 exit codes: 0 done, 1 the folder cannot be used, 2 wrong arguments, 3 setup refused (unknown
 profile, another language than the vault's, an invalid configuration); a refusal writes nothing.";
 
@@ -28,6 +30,7 @@ profile, another language than the vault's, an invalid configuration); a refusal
 struct Args {
     json: bool,
     help: bool,
+    dry_run: bool,
     language: Option<String>,
     vault: Option<String>,
     positional: Vec<String>,
@@ -49,6 +52,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
         };
         match flag {
             "--json" => a.json = true,
+            "--dry-run" => a.dry_run = true,
             "--help" | "-h" => a.help = true,
             "--language" => a.language = Some(value()?),
             "--vault" => a.vault = Some(value()?),
@@ -59,9 +63,15 @@ fn parse(args: &[String]) -> Result<Args, String> {
     Ok(a)
 }
 
-/// Runs `nixe vault <args>` (the arguments after `vault`) in `cwd`; the answer goes to `out`,
-/// errors to `err`. Returns the exit code.
-pub fn run(args: &[String], cwd: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+/// Runs `nixe vault <args>` (the arguments after `vault`) in `cwd`; `app_data` holds the own
+/// profiles. The answer goes to `out`, errors to `err`. Returns the exit code.
+pub fn run(
+    args: &[String],
+    cwd: &Path,
+    app_data: Option<&Path>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     let usage_error = |err: &mut dyn Write, msg: &str| {
         let _ = writeln!(err, "nixe: {msg}\n{USAGE}");
         EXIT_USAGE
@@ -79,12 +89,14 @@ pub fn run(args: &[String], cwd: &Path, out: &mut dyn Write, err: &mut dyn Write
         None => return usage_error(err, "`vault` needs a command: profiles or setup"),
     };
     match sub {
-        "profiles" if rest.is_empty() && a.language.is_none() && a.vault.is_none() => {
-            profiles(a.json, out, err)
+        "profiles"
+            if rest.is_empty() && a.language.is_none() && a.vault.is_none() && !a.dry_run =>
+        {
+            profiles(a.json, app_data, out, err)
         }
         "profiles" => usage_error(err, "`vault profiles` takes only --json"),
         "setup" => match rest {
-            [id] => setup(id, &a, cwd, out, err),
+            [id] => setup(id, &a, cwd, app_data, out, err),
             _ => usage_error(err, "`vault setup` takes one profile"),
         },
         other => usage_error(err, &format!("unknown vault command {other}")),
@@ -99,14 +111,17 @@ fn write_out(out: &mut dyn Write, text: &str) -> i32 {
     }
 }
 
-fn profiles(json: bool, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let list = match profile::list() {
+fn profiles(json: bool, app_data: Option<&Path>, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let (list, faults) = match profile::list(app_data) {
         Ok(l) => l,
         Err(e) => {
             let _ = writeln!(err, "nixe: {e}");
             return EXIT_REFUSED;
         }
     };
+    for fault in faults {
+        let _ = writeln!(err, "nixe: {fault}");
+    }
     let text = if json {
         let mut s = serde_json::to_string_pretty(&list).unwrap_or_default();
         s.push('\n');
@@ -126,7 +141,14 @@ fn profiles(json: bool, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     write_out(out, &text)
 }
 
-fn setup(id: &str, a: &Args, cwd: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+fn setup(
+    id: &str,
+    a: &Args,
+    cwd: &Path,
+    app_data: Option<&Path>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     let root = match &a.vault {
         Some(v) => cwd.join(v),
         None => cwd.to_path_buf(),
@@ -142,7 +164,14 @@ fn setup(id: &str, a: &Args, cwd: &Path, out: &mut dyn Write, err: &mut dyn Writ
             return EXIT_FAILED;
         }
     };
-    let report = profile::find(id).and_then(|p| profile::apply(p, a.language.as_deref(), &root));
+    let report = profile::find(app_data, id).and_then(|p| {
+        let language = a.language.as_deref();
+        if a.dry_run {
+            profile::preview(&p, language, &root)
+        } else {
+            profile::apply(&p, language, &root)
+        }
+    });
     let report = match report {
         Ok(r) => r,
         Err(e) => {
@@ -159,6 +188,9 @@ fn setup(id: &str, a: &Args, cwd: &Path, out: &mut dyn Write, err: &mut dyn Writ
             "profile {} (language {})\n",
             report.profile, report.language
         );
+        if a.dry_run {
+            s.push_str("dry run: nothing is written\n");
+        }
         for c in &report.paths {
             let word = match c.status {
                 Status::Created => "created",
@@ -186,7 +218,7 @@ mod tests {
 
     fn run_in(cwd: &Path, a: &[&str]) -> (i32, String, String) {
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let code = run(&args(a), cwd, &mut out, &mut err);
+        let code = run(&args(a), cwd, None, &mut out, &mut err);
         (
             code,
             String::from_utf8(out).unwrap(),
@@ -300,6 +332,7 @@ mod tests {
             &["setup", "para", "--wat"],
             &["setup", "para", "--language"],
             &["profiles", "--vault", "x"],
+            &["profiles", "--dry-run"],
         ] {
             assert_eq!(run_in(&*dir, a).0, EXIT_USAGE, "{a:?}");
         }
@@ -312,5 +345,76 @@ mod tests {
             run_in(&*dir, &["setup", "para", "--vault", "nope"]).0,
             EXIT_FAILED
         );
+    }
+
+    fn run_with(cwd: &Path, app_data: &Path, a: &[&str]) -> (i32, String, String) {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = run(&args(a), cwd, Some(app_data), &mut out, &mut err);
+        (
+            code,
+            String::from_utf8(out).unwrap(),
+            String::from_utf8(err).unwrap(),
+        )
+    }
+
+    /// `<app data>/profiles/<folder>/` with a manifest of the id `id` and one role.
+    fn own_profile(app_data: &Path, folder: &str, id: &str) {
+        let dir = app_data.join("profiles").join(folder);
+        std::fs::create_dir_all(&dir).unwrap();
+        let manifest = serde_json::json!({
+            "schemaVersion": 1,
+            "id": id,
+            "version": 1,
+            "name": { "en": "Mine" },
+            "description": { "en": "My vault." },
+            "languages": ["en"],
+            "roles": { "inbox": { "path": { "en": "In" } } }
+        });
+        std::fs::write(dir.join("profile.json"), manifest.to_string()).unwrap();
+    }
+
+    #[test]
+    fn an_own_profile_is_listed_and_applied() {
+        let app = TestDir::new("cli-vault-own-app");
+        let dir = TestDir::new("cli-vault-own");
+        own_profile(&app, "mine", "mine");
+        let (code, out, err) = run_with(&dir, &app, &["profiles", "--json"]);
+        assert_eq!((code, err.as_str()), (0, ""));
+        let list: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(list[0]["source"], "builtin");
+        assert_eq!(list[3]["id"], "mine");
+        assert_eq!(list[3]["source"], "own");
+        let (code, _, err) = run_with(&dir, &app, &["setup", "mine"]);
+        assert_eq!((code, err.as_str()), (0, ""));
+        assert!(dir.join("In").is_dir());
+    }
+
+    #[test]
+    fn a_faulty_own_profile_is_named_on_stderr_and_exits_0() {
+        let app = TestDir::new("cli-vault-fault-app");
+        let dir = TestDir::new("cli-vault-fault");
+        own_profile(&app, "para", "para");
+        let (code, out, err) = run_with(&dir, &app, &["profiles"]);
+        assert_eq!(code, 0);
+        assert_eq!(out.lines().count(), 3);
+        assert!(err.contains("the id para is reserved"), "{err}");
+        assert!(
+            err.contains(&app.join("profiles").join("para").display().to_string()),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn a_dry_run_lists_what_it_would_create_and_writes_nothing() {
+        let app = TestDir::new("cli-vault-dry-app");
+        let dir = TestDir::new("cli-vault-dry");
+        own_profile(&app, "mine", "mine");
+        for id in ["mine", "para"] {
+            let (code, out, err) = run_with(&dir, &app, &["setup", id, "--dry-run"]);
+            assert_eq!((code, err.as_str()), (0, ""));
+            assert!(out.contains("nothing is written"), "{out}");
+            assert!(out.contains("created  .nixe/config.json"), "{out}");
+            assert!(files(&dir).is_empty());
+        }
     }
 }

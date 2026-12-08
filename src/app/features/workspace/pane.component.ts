@@ -15,6 +15,7 @@ import { PdfComponent } from "../pdf/pdf.component";
 import { ReviewTabComponent } from "../review/review-tab.component";
 import { EditorComponent } from "../editor/editor.component";
 import { ConfigEditorComponent } from "../config-editor/config-editor.component";
+import { ProfileEditorComponent } from "../config-editor/profile-editor.component";
 import { LogComponent } from "../log/log.component";
 import { HealthComponent } from "../health/health.component";
 import { LinksComponent } from "../links/links.component";
@@ -35,6 +36,7 @@ import { ViewerComponent } from "../viewer/viewer.component";
     CompareComponent,
     LogComponent,
     ConfigEditorComponent,
+    ProfileEditorComponent,
     ReviewTabComponent,
     EditorComponent,
     EpubComponent,
