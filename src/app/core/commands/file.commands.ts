@@ -13,6 +13,7 @@ import { WorkspacesService } from "../workspace/workspaces.service";
 import { CloneService } from "../git/clone.service";
 import { NewVaultService } from "../workspace/new-vault.service";
 import { VaultUndoService } from "../workspace/vault-undo.service";
+import { VaultProfilesService } from "../workspace/vault-profiles.service";
 import { LinkActionsService } from "../../features/links/link-actions.service";
 import { NewLinkService } from "../links/new-link.service";
 import { AppActionsService } from "../shell/app-actions.service";
@@ -35,6 +36,7 @@ export function fileCommands(): Command[] {
   const workspaces = inject(WorkspacesService);
   const cloneVault = inject(CloneService);
   const newVault = inject(NewVaultService);
+  const vaultProfiles = inject(VaultProfilesService);
   const vaultUndo = inject(VaultUndoService);
   const linkActions = inject(LinkActionsService);
   const newLink = inject(NewLinkService);
@@ -219,6 +221,12 @@ export function fileCommands(): Command[] {
       group: "File",
       title: $localize`:@@command.newVault:New vault…`,
       run: () => void newVault.open(),
+    },
+    {
+      id: "vault-profiles",
+      group: "File",
+      title: $localize`:@@command.vaultProfiles:Vault profiles…`,
+      run: () => vaultProfiles.open(),
     },
     {
       id: "clone-vault",

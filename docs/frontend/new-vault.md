@@ -7,8 +7,9 @@ The dialog (`features/new-vault/`, state in `core/workspace/new-vault.service.ts
 
 - **Folder**: chosen with the folder picker; it must not exist or be empty. A folder with content is refused with a
   message and nothing is written.
-- **Type of vault**: the built-in profiles of the core (`VaultProfilesService`, name and description in the UI
-  language, English as the fallback). Several can be ticked; they are applied in the order of the list.
+- **Type of vault**: the profiles of the core, built-in and own (`VaultProfilesService`, name and description in the
+  UI language, English as the fallback). Several can be ticked; they are applied in the order of the list. The link
+  **Vault profiles…** opens [the dialog of the profiles](vault-profiles.md) above this one.
 - **Language**: the languages of the ticked profiles. Default: the UI language when a ticked profile has it, else
   English.
 

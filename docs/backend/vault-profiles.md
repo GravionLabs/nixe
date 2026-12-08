@@ -33,6 +33,16 @@ larger than 1 MiB. Files the manifest does not name are not read. A fault never 
 profile; `find` of its id names it. A `name` of a file is checked to stay inside the vault, as for a
 built-in profile.
 
+## Copy and delete (#1242)
+
+`vault/profile/copy.rs`. `copy(app_data, from, id, name)` writes the embedded files of the built-in profile `from`
+to `profiles/<id>/`, with the new `id` and `name` in `profile.json`. It refuses an invalid, reserved or taken id and
+an empty name before it writes; the files go into `profiles/.<id>.partial/` (ignored by the list), which is renamed
+when complete. `delete(app_data, id, remove)` hands the folder `profiles/<id>` to `remove` (the app: the trash of
+the system, crate `trash`, desktop only). `id` is one folder name, so nothing outside `profiles/` is reached, and a
+symlink is removed itself. `own(app_data)` gives the folder and the faults for the dialog
+([frontend](../frontend/vault-profiles.md)).
+
 ## `apply(profile, language, folder)`
 
 `language` is optional: without it the vault's `language` counts, else English.

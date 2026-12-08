@@ -16,6 +16,7 @@ import { setUiLocale } from "../i18n/ui-locale";
 import { SettingsService } from "../settings/settings.service";
 import { TerminalService } from "../terminal/terminal.service";
 import { NewVaultService } from "./new-vault.service";
+import { VaultProfilesService } from "./vault-profiles.service";
 import { WorkspaceService } from "./workspace.service";
 
 const profile = (id: string, languages: string[], skills: string[] = []): ProfileInfo => ({
@@ -90,6 +91,19 @@ describe("NewVaultService", () => {
     expect(service.visible()).toBe(true);
     expect(service.profiles().map((p) => p.id)).toEqual(["para", "x"]);
     expect(service.canCreate()).toBe(false);
+  });
+
+  it("reads the profiles again after a copy or a delete and unticks a gone one", async () => {
+    vi.mocked(invoke).mockResolvedValue([]);
+    await service.toggle("x");
+    vi.mocked(invoke).mockImplementation(async (command) =>
+      command === "vault_profiles"
+        ? [profile("para", ["en"], []), profile("mine", ["en"], [])]
+        : [],
+    );
+    await TestBed.inject(VaultProfilesService).remove("x");
+    await vi.waitFor(() => expect(service.profiles().map((p) => p.id)).toEqual(["para", "mine"]));
+    expect(service.selected()).toEqual([]);
   });
 
   it("defaults the language to the UI language when a chosen profile has it, else English", async () => {

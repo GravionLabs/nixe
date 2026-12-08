@@ -1,0 +1,128 @@
+<hx-dialog
+  [visible]="true"
+  (hidden)="onHidden()"
+  header="Vault profiles"
+  i18n-header="@@vaultProfiles.title"
+  position="top"
+  size="md"
+>
+  @if (source(); as from) {
+    <form id="vault-profile-copy" novalidate (submit)="copy($event)">
+      <h3 i18n="@@vaultProfiles.copy.title">Copy of {{ from.name }}</h3>
+      <hx-field
+        label="Id"
+        i18n-label="@@vaultProfiles.id.label"
+        hint="The name of the folder, for example my-para"
+        i18n-hint="@@vaultProfiles.id.hint"
+        [error]="idError()"
+        required
+      >
+        <input
+          hx-input
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          [value]="id()"
+          (input)="id.set($any($event.target).value)"
+        />
+      </hx-field>
+      <hx-field label="Name" i18n-label="@@vaultProfiles.name.label" [error]="nameError()" required>
+        <input
+          hx-input
+          type="text"
+          autocomplete="off"
+          [value]="name()"
+          (input)="name.set($any($event.target).value)"
+        />
+      </hx-field>
+    </form>
+  } @else {
+    <ul>
+      @for (row of rows(); track row.key) {
+        <li>
+          <div class="about">
+            <span class="name">{{ row.name }}</span>
+            <span class="meta">
+              @if (row.id !== null) {
+                <code>{{ row.id }}</code> ·
+              }
+              @if (row.own) {
+                <ng-container i18n="@@vaultProfiles.own">own</ng-container>
+              } @else {
+                <ng-container i18n="@@vaultProfiles.builtin">built-in</ng-container>
+              }
+            </span>
+            @if (row.fault; as fault) {
+              <hx-message severity="error">{{ fault }}</hx-message>
+            }
+          </div>
+          @if (canManage && row.id !== null) {
+            <div class="actions">
+              @if (row.own) {
+                <button
+                  hx-button
+                  type="button"
+                  variant="text"
+                  severity="secondary"
+                  (click)="reveal(row)"
+                >
+                  <ng-container i18n="@@vaultProfiles.reveal">Show in folder</ng-container>
+                </button>
+                <button
+                  hx-button
+                  type="button"
+                  variant="text"
+                  severity="danger"
+                  (click)="remove(row)"
+                >
+                  <ng-container i18n="@@vaultProfiles.delete">Delete…</ng-container>
+                </button>
+              } @else {
+                <button
+                  hx-button
+                  type="button"
+                  variant="text"
+                  severity="secondary"
+                  (click)="startCopy(row)"
+                >
+                  <ng-container i18n="@@vaultProfiles.copy">Copy…</ng-container>
+                </button>
+              }
+            </div>
+          }
+        </li>
+      }
+    </ul>
+  }
+  @if (error(); as message) {
+    <hx-message severity="error" role="alert">{{ message }}</hx-message>
+  }
+
+  @if (source()) {
+    <button
+      hxDialogFooter
+      hx-button
+      type="button"
+      variant="text"
+      severity="secondary"
+      [disabled]="busy()"
+      (click)="back()"
+    >
+      <ng-container i18n="@@vaultProfiles.copy.cancel">Cancel</ng-container>
+    </button>
+    <button hxDialogFooter hx-button type="submit" form="vault-profile-copy" [loading]="busy()">
+      <ng-container i18n="@@vaultProfiles.copy.submit">Copy profile</ng-container>
+    </button>
+  } @else {
+    <button
+      hxDialogFooter
+      hx-button
+      type="button"
+      variant="text"
+      severity="secondary"
+      (click)="onHidden()"
+    >
+      <ng-container i18n="@@vaultProfiles.close">Close</ng-container>
+    </button>
+  }
+</hx-dialog>

@@ -30,6 +30,7 @@ import { SavedSearchesService } from "./core/index/saved-searches.service";
 import { HighlightsService } from "./core/highlights/highlights.service";
 import { CloneService } from "./core/git/clone.service";
 import { NewVaultService } from "./core/workspace/new-vault.service";
+import { VaultProfilesService } from "./core/workspace/vault-profiles.service";
 import { GitService } from "./core/git/git.service";
 import { SettingsPageService } from "./core/settings/settings-page.service";
 import { detectPlatform } from "./core/appearance/appearance-core";
@@ -63,6 +64,7 @@ import { PluginModalComponent } from "./features/plugin-modal/plugin-modal.compo
 import { PluginModals } from "./core/plugins/plugin-modals";
 import { CloneComponent } from "./features/clone/clone.component";
 import { NewVaultComponent } from "./features/new-vault/new-vault.component";
+import { VaultProfilesComponent } from "./features/vault-profiles/vault-profiles.component";
 import { FolderRoleComponent } from "./features/folder-role/folder-role.component";
 import { LinkActionsService } from "./features/links/link-actions.service";
 import { LinkDialogComponent } from "./features/links/link-dialog.component";
@@ -124,6 +126,7 @@ import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dial
     RelatedComponent,
     CloneComponent,
     NewVaultComponent,
+    VaultProfilesComponent,
     FolderRoleComponent,
     LinkDialogComponent,
     NewLinkComponent,
@@ -178,6 +181,7 @@ export class AppComponent {
   protected readonly git = inject(GitService);
   protected readonly cloneVault = inject(CloneService);
   protected readonly newVault = inject(NewVaultService);
+  protected readonly vaultProfiles = inject(VaultProfilesService);
   protected readonly folderRoles = inject(FolderRolesService);
   protected readonly newLink = inject(NewLinkService);
   protected readonly linkActions = inject(LinkActionsService);

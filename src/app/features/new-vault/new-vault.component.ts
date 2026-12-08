@@ -13,7 +13,11 @@ import {
 
 import { commandErrorMessage } from "../../core/i18n/command-error";
 import { uiLocale } from "../../core/i18n/ui-locale";
-import { profileDescription, profileName } from "../../core/workspace/vault-profiles.service";
+import {
+  VaultProfilesService,
+  profileDescription,
+  profileName,
+} from "../../core/workspace/vault-profiles.service";
 import { NewVaultService } from "../../core/workspace/new-vault.service";
 
 /** The name of a language in the UI language, for example "Deutsch" or "German". */
@@ -40,6 +44,7 @@ function languageLabel(code: string): string {
 })
 export class NewVaultComponent {
   protected readonly vault = inject(NewVaultService);
+  protected readonly vaultProfiles = inject(VaultProfilesService);
 
   protected readonly rows = computed(() => {
     const lang = uiLocale().split("-")[0];

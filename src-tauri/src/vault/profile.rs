@@ -18,6 +18,10 @@ use serde_json::{Map, Value};
 
 use super::config::{self, Entry, STANDARD_FOLDER_ROLES};
 
+mod copy;
+#[cfg_attr(mobile, allow(unused_imports))]
+pub use self::copy::{copy, delete, own, Own};
+
 include!(concat!(env!("OUT_DIR"), "/profiles.rs"));
 
 /// The definition of a manifest; every one is validated against it when loaded.

@@ -51,6 +51,15 @@
           />
         </hx-field>
       }
+      <button
+        hx-button
+        type="button"
+        variant="link"
+        [disabled]="vault.creating()"
+        (click)="vaultProfiles.open()"
+      >
+        <ng-container i18n="@@newVault.manageProfiles">Vault profiles…</ng-container>
+      </button>
     </hx-fieldset>
 
     <hx-field label="Language" i18n-label="@@newVault.language">
