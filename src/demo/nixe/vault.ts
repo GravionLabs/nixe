@@ -11,6 +11,7 @@ import type {
   BaseSort,
   BaseView,
   DirEntry,
+  GraphNode,
   IndexedLink,
   MindMap,
   MindMapNode,
@@ -25,6 +26,7 @@ import type {
   TagCount,
   TaskFilter,
   TaskRow,
+  VaultGraph,
 } from "../../app/core/file/backend";
 
 const WIKILINK = /(!?)\[\[([^\]|#^]+)(?:#([^\]|^]*))?(?:\^([^\]|]*))?(?:\|([^\]]*))?\]\]/g;
@@ -385,15 +387,7 @@ export class DemoVault {
       level = [root];
     } else {
       root = node("topic", start.query, null);
-      const tag = /^tag:#?(.+)$/.exec(start.query)?.[1]?.toLowerCase();
-      const hits = tag
-        ? this.notePaths().filter((p) =>
-            [...this.read(`${this.root}/${p}`).matchAll(TAG)].some(
-              (m) => m[1]!.toLowerCase() === tag,
-            ),
-          )
-        : this.search(start.query).map((hit) => hit.path);
-      level = hits.flatMap((path) => add(root, path));
+      level = this.matching(start.query).flatMap((path) => add(root, path));
       levels = 1;
     }
     for (; levels < depth; levels++) {
@@ -404,6 +398,73 @@ export class DemoVault {
       });
     }
     return { root, truncated: false };
+  }
+
+  /** The notes a query names: `tag:#name` or a text to search. */
+  matching(query: string): string[] {
+    const tag = /^tag:#?(.+)$/.exec(query)?.[1]?.toLowerCase();
+    if (!tag) return this.search(query).map((hit) => hit.path);
+    return this.notePaths().filter((path) =>
+      this.noteTags(path).some((t) => t.toLowerCase() === tag),
+    );
+  }
+
+  private noteTags(rel: string): string[] {
+    const text = this.read(`${this.root}/${rel}`);
+    return [...new Set([...text.matchAll(TAG)].map((m) => m[1]!))];
+  }
+
+  /** The notes and their wikilinks, as `vault_graph` answers for one root. */
+  graph(): Pick<VaultGraph, "nodes" | "edges"> {
+    const nodes: GraphNode[] = [];
+    const edges: [number, number][] = [];
+    const positions = new Map<string, number>();
+    const position = (key: string, node: () => Omit<GraphNode, "root">): number => {
+      let at = positions.get(key);
+      if (at === undefined) {
+        at = nodes.push({ root: 0, ...node() }) - 1;
+        positions.set(key, at);
+      }
+      return at;
+    };
+    const note = (path: string): number =>
+      position(path, () => ({
+        path,
+        title: this.title(path),
+        kind: "note",
+        tags: this.noteTags(path),
+      }));
+    const files = this.relativeFiles().filter((p) => !/(^|\/)\./.test(p));
+    const seen = new Set<string>();
+    for (const path of this.notePaths()) {
+      const source = note(path);
+      for (const link of this.links(path)) {
+        const file = files.find((p) => p === link.target || basename(p) === link.target);
+        let target: number;
+        if (link.resolved) {
+          target = note(link.resolved);
+        } else if (file) {
+          target = position(file, () => ({
+            path: file,
+            title: basename(file),
+            kind: "attachment",
+            tags: [],
+          }));
+        } else {
+          // A key no path can be, so a target never meets a file of the same name.
+          target = position(`\0${link.target}`, () => ({
+            path: null,
+            title: link.target,
+            kind: "unresolved",
+            tags: [],
+          }));
+        }
+        if (source === target || seen.has(`${source} ${target}`)) continue;
+        seen.add(`${source} ${target}`);
+        edges.push([source, target]);
+      }
+    }
+    return { nodes, edges };
   }
 
   /** The tasks `filter` lets through, as `tasks` answers; the default is every open task. */

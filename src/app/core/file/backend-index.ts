@@ -296,6 +296,31 @@ export interface MindMap {
   truncated: boolean;
 }
 
+/** A node of the vault graph (index/graph.rs `GraphNode`). */
+export interface GraphNode {
+  /** Position of its root in `VaultGraph.roots`. */
+  root: number;
+  /** Relative to that root; null for an unresolved target. */
+  path: string | null;
+  /** Title of a note, name of an attachment, written target of an unresolved link. */
+  title: string;
+  kind: "note" | "attachment" | "unresolved";
+  tags: string[];
+}
+
+export interface VaultGraph {
+  roots: RootArg[];
+  nodes: GraphNode[];
+  /** `[source, target]`, positions in `nodes`. */
+  edges: [number, number][];
+}
+
+/** A note that matches a graph filter; `root` is the position of its root in the sent roots. */
+export interface GraphMatch {
+  root: number;
+  path: string;
+}
+
 /** Emitted with an `IndexStatus` while the vault index is built. */
 export const INDEX_EVENT = "index-status";
 
@@ -351,6 +376,11 @@ export const indexBackend = {
   /** The tree around a note or a search query, `depth` 1 to 4; rejects for an unknown note. */
   mindMap: (roots: RootArg[], start: MindMapStart, depth: number) =>
     invoke<MindMap>("mind_map", { roots, start, depth }),
+  /** The notes of all roots with their links; for one folder, send it as the only root. */
+  vaultGraph: (roots: RootArg[]) => invoke<VaultGraph>("vault_graph", { roots }),
+  /** Every note that matches the search syntax, unlimited; an empty query matches none. */
+  graphMatches: (roots: RootArg[], query: string) =>
+    invoke<GraphMatch[]>("graph_matches", { roots, query }),
   /** The views of the text of a `.base` file. */
   baseViews: (source: string) => invoke<BaseView[]>("base_views", { source }),
   /**

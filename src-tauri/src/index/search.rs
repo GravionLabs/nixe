@@ -30,6 +30,11 @@ impl Query {
     pub fn is_empty(&self) -> bool {
         self.fts.is_none() && self.tags.is_empty() && self.paths.is_empty() && self.roots.is_empty()
     }
+
+    /// Whether the `root:` operands keep the root `name`; without any, every root stays.
+    fn names_root(&self, name: &str) -> bool {
+        self.roots.is_empty() || self.roots.iter().any(|n| name.eq_ignore_ascii_case(n))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -172,7 +177,7 @@ pub fn search(conn: &Connection, input: &str) -> rusqlite::Result<Vec<SearchHit>
     if q.is_empty() || (q.fts.is_none() && q.tags.is_empty() && q.paths.is_empty()) {
         return Ok(Vec::new());
     }
-    candidates(conn, &q)?
+    candidates(conn, &q, Some(MAX_HITS))?
         .into_iter()
         .map(|c| hit(conn, &q, c))
         .collect()
@@ -195,10 +200,10 @@ pub fn search_roots(roots: &[SearchRoot], input: &str) -> rusqlite::Result<Vec<S
     }
     let mut all: Vec<(usize, Candidate)> = Vec::new();
     for (i, root) in roots.iter().enumerate() {
-        if !q.roots.is_empty() && !q.roots.iter().any(|n| root.name.eq_ignore_ascii_case(n)) {
+        if !q.names_root(root.name) {
             continue;
         }
-        for c in candidates(root.conn, &q)? {
+        for c in candidates(root.conn, &q, Some(MAX_HITS))? {
             all.push((i, c));
         }
     }
@@ -220,7 +225,44 @@ pub fn search_roots(roots: &[SearchRoot], input: &str) -> rusqlite::Result<Vec<S
         .collect()
 }
 
-fn candidates(conn: &Connection, q: &Query) -> rusqlite::Result<Vec<Candidate>> {
+/// A note that matches a graph filter.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct GraphMatch {
+    /// Position of the root of the note in the searched roots.
+    pub root: usize,
+    pub path: String,
+}
+
+/// Every note of `roots` matching `input`, without a limit and without snippets (#1225), in the
+/// syntax of `search_roots`. Hidden files (highlight files included) are no notes here.
+pub fn matching_notes(roots: &[SearchRoot], input: &str) -> rusqlite::Result<Vec<GraphMatch>> {
+    let q = parse_query(input);
+    let mut out = Vec::new();
+    if q.is_empty() {
+        return Ok(out);
+    }
+    for (i, root) in roots.iter().enumerate() {
+        if !q.names_root(root.name) {
+            continue;
+        }
+        out.extend(
+            candidates(root.conn, &q, None)?
+                .into_iter()
+                .filter(|c| !super::read::is_hidden(&c.path))
+                .map(|c| GraphMatch {
+                    root: i,
+                    path: c.path,
+                }),
+        );
+    }
+    Ok(out)
+}
+
+fn candidates(
+    conn: &Connection,
+    q: &Query,
+    limit: Option<usize>,
+) -> rusqlite::Result<Vec<Candidate>> {
     // Operands that only name a root leave every note of the root.
     let rank = if q.fts.is_some() {
         "notes_fts.rank"
@@ -261,7 +303,9 @@ fn candidates(conn: &Connection, q: &Query) -> rusqlite::Result<Vec<Candidate>> 
     } else {
         " ORDER BY n.path"
     });
-    sql.push_str(&format!(" LIMIT {MAX_HITS}"));
+    if let Some(limit) = limit {
+        sql.push_str(&format!(" LIMIT {limit}"));
+    }
     conn.prepare_cached(&sql)?
         .query_map(params_from_iter(args), |r| {
             Ok(Candidate {
