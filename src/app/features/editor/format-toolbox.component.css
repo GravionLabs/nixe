@@ -1,20 +1,16 @@
-/* Floating and centered 16 px above the bottom edge (`TOOLBOX_OFFSET`); the buttons wrap into rows. */
+/*
+ * Floating and centered 16 px above the bottom edge (`TOOLBOX_OFFSET`). The bar itself is the
+ * `hx-toolbar`, which wraps the buttons into rows; the radius is only the shape of the shadow.
+ */
 :host {
   position: absolute;
   bottom: 16px;
   inset-inline: var(--h-space-2);
   /* Above the text, below the overlaid right panel and the tooltips of CodeMirror. */
   z-index: 10;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--h-space-1);
   width: fit-content;
   margin-inline: auto;
-  padding: var(--h-space-1);
-  border: 1px solid var(--h-border-panel);
-  border-radius: var(--h-border-radius-md);
-  background: var(--h-surface-overlay);
+  border-radius: var(--h-toolbar-border-radius);
   box-shadow: var(--h-overlay-popover-shadow);
 }
 

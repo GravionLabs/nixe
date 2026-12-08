@@ -89,6 +89,10 @@ describe("FormatToolboxComponent", () => {
     expect(buttons().map((b) => b.getAttribute("aria-label"))).toEqual(
       TOOLBOX_BUTTONS.map((id) => TITLES[id]),
     );
+    // The bar is the Helix toolbar, and every button is in its center area.
+    expect(el.querySelectorAll("hx-toolbar > .hx-toolbar-center > button")).toHaveLength(
+      TOOLBOX_BUTTONS.length,
+    );
   });
 
   it("names the title and the shortcut of each command in its tooltip", () => {

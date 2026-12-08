@@ -10,7 +10,7 @@ import {
   signal,
 } from "@angular/core";
 import type { HxMenuItem } from "@gravionlabs/helix-ui";
-import { HxButton, HxMenu, HxTooltip } from "@gravionlabs/helix-ui";
+import { HxButton, HxMenu, HxToolbar, HxTooltip } from "@gravionlabs/helix-ui";
 
 import { CommandRegistry } from "../../core/commands/command-registry";
 import { ShortcutService } from "../../core/commands/shortcut.service";
@@ -67,7 +67,7 @@ interface ToolboxButton {
  */
 @Component({
   selector: "app-format-toolbox",
-  imports: [HxButton, HxMenu, HxTooltip],
+  imports: [HxButton, HxMenu, HxToolbar, HxTooltip],
   templateUrl: "./format-toolbox.component.html",
   styleUrl: "./format-toolbox.component.css",
   host: {
