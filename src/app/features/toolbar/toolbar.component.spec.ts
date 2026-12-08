@@ -6,7 +6,7 @@ import { TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxTooltip } from "@gravionlabs/helix-ui";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -492,5 +492,112 @@ describe("ToolbarComponent chosen buttons (#1213)", () => {
     fixture.detectChanges();
     expect(labels(el)).toEqual([]);
     expect(el.querySelector("button.more")).not.toBeNull();
+  });
+});
+
+describe("ToolbarComponent narrow window (#1214)", () => {
+  // jsdom has no layout: the bar has `barWidth`, back and forward 60, every end control 30, the rest 0.
+  // The end holds modes, properties and "…" (90), so (barWidth - 150) / 30 command buttons fit.
+  let barWidth = 0;
+  let resize: () => void = () => undefined;
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resize = callback;
+        }
+        observe(): void {}
+        disconnect(): void {}
+      },
+    );
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      let width = 0;
+      if (this.tagName === "HX-APP-TOOLBAR") width = barWidth;
+      else if (this.classList.contains("hx-app-toolbar-start")) width = 60;
+      else if (this.parentElement?.classList.contains("hx-app-toolbar-end")) width = 30;
+      return { width } as DOMRect;
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const labels = (el: HTMLElement) =>
+    [...el.querySelectorAll("button.command")].map((b) => b.getAttribute("aria-label"));
+
+  async function narrow(width: number) {
+    barWidth = 1000;
+    const r = render({ path: "/n.md", editing: true, unavailable: ["daily-note"] });
+    document.body.appendChild(r.el);
+    const to = async (next: number) => {
+      barWidth = next;
+      resize();
+      r.fixture.detectChanges();
+      await r.fixture.whenStable();
+    };
+    r.fixture.detectChanges();
+    await r.fixture.whenStable();
+    await to(width);
+    return { ...r, to };
+  }
+
+  const all = ["New note", "Open today's daily note", "Bookmark the note (or remove it)"];
+
+  it("drops the buttons from the end and brings them back at the same width", async () => {
+    const r = await narrow(240);
+    expect(labels(r.el)).toEqual(all);
+    await r.to(239);
+    expect(labels(r.el)).toEqual(all.slice(0, 2));
+    await r.to(240);
+    expect(labels(r.el)).toEqual(all);
+    await r.to(150);
+    expect(labels(r.el)).toEqual([]);
+    for (const fixed of [".modes", "button.props", "button.more", ".crumbs"]) {
+      expect(r.el.querySelector(fixed), fixed).not.toBeNull();
+    }
+    r.fixture.destroy();
+    r.el.remove();
+  });
+
+  it("lists the buttons that left first in the menu, in order, and runs them", async () => {
+    const r = await narrow(180);
+    r.el.querySelector<HTMLButtonElement>("button.more")!.click();
+    r.fixture.detectChanges();
+    await r.fixture.whenStable();
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+    const entries = [
+      ...menu.querySelectorAll<HTMLElement>('[role^="menuitem"], [role="separator"]'),
+    ];
+    expect(entries.slice(0, 3).map((e) => e.getAttribute("role"))).toEqual([
+      "menuitem",
+      "menuitem",
+      "separator",
+    ]);
+    expect(entries.slice(0, 2).map((e) => e.textContent?.trim())).toEqual(all.slice(1));
+    expect(entries[0].getAttribute("aria-disabled")).toBe("true");
+    entries[1].click();
+    expect(r.execute).toHaveBeenCalledWith("bookmark-note");
+    r.fixture.destroy();
+    r.el.remove();
+  });
+
+  it("hands the focus of a leaving button to the menu button, and no other focus", async () => {
+    const r = await narrow(240);
+    const button = (name: string) =>
+      r.el.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
+    button("New note").focus();
+    await r.to(180);
+    expect(document.activeElement).toBe(button("New note"));
+    await r.to(240);
+    button("Bookmark the note (or remove it)").focus();
+    await r.to(180);
+    expect(document.activeElement).toBe(button("More actions"));
+    r.fixture.destroy();
+    r.el.remove();
   });
 });

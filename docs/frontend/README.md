@@ -121,6 +121,12 @@ there while the terminal is available. The *More actions* (…) button at the en
 print; note history; split to the right; extract and merge; reveal in the file tree; undo the last
 vault operation. The menu is built when it opens; an entry whose `when` does not hold is disabled.
 
+Command buttons that do not fit move into the menu as its first group, in toolbar order, the last of
+the list first (order and what stays: [STYLEGUIDE](../STYLEGUIDE.md#panel-layout)). A `ResizeObserver`
+on the toolbar measures the room left beside the fixed controls and 12 characters of the note name;
+`visibleCount` (`features/toolbar/toolbar-commands.ts`) counts the buttons that fit. A focused button
+that leaves hands the focus to *More actions*.
+
 ### Toolbar buttons
 
 Settings → Appearance → *Toolbar* lists the buttons in their order, each with *Move up*, *Move down*
