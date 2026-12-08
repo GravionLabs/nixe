@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from "@angular/core";
+import { Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
 import { open } from "@tauri-apps/plugin-dialog";
 
 import type { ProfileInfo, ProfileReport } from "../file/backend";
@@ -10,6 +10,7 @@ import { joinPath } from "../markdown/paths";
 import { SettingsService } from "../settings/settings.service";
 import { skillsAddPreset } from "../terminal/terminal-presets";
 import { TerminalService } from "../terminal/terminal.service";
+import { VaultProfilesService } from "./vault-profiles.service";
 import { WorkspaceService } from "./workspace.service";
 
 /** The language code of the UI (`en-US` is `en`). */
@@ -28,6 +29,7 @@ export class NewVaultService {
   private readonly doc = inject(DocumentService);
   private readonly settings = inject(SettingsService);
   private readonly terminal = inject(TerminalService);
+  private readonly vaultProfiles = inject(VaultProfilesService);
 
   readonly visible = signal(false);
   readonly profiles = signal<ProfileInfo[]>([]);
@@ -84,6 +86,16 @@ export class NewVaultService {
       this.preview() !== null,
   );
 
+  constructor() {
+    // A profile copied or deleted in `Vault profiles…`, which opens over this dialog (#1242).
+    effect(() => {
+      if (this.vaultProfiles.revision() === 0) return;
+      untracked(() => {
+        if (this.visible()) void this.reloadProfiles();
+      });
+    });
+  }
+
   /** Opens the dialog with a fresh form. */
   async open(): Promise<void> {
     if (this.creating()) return;
@@ -97,6 +109,18 @@ export class NewVaultService {
     this.visible.set(true);
     try {
       this.profiles.set(await backend.vaultProfiles());
+    } catch (err) {
+      this.error.set(commandErrorMessage(err));
+    }
+  }
+
+  /** Reads the profiles again; a ticked one that is gone is unticked. */
+  async reloadProfiles(): Promise<void> {
+    try {
+      const profiles = await backend.vaultProfiles();
+      this.profiles.set(profiles);
+      this.selected.update((ids) => ids.filter((id) => profiles.some((p) => p.id === id)));
+      await this.refresh();
     } catch (err) {
       this.error.set(commandErrorMessage(err));
     }

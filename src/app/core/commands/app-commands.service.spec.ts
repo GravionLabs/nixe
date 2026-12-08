@@ -108,6 +108,7 @@ describe("the commands of the app by topic", () => {
         "save-workspace",
         "open-recent",
         "new-vault",
+        "vault-profiles",
         "clone-vault",
         "reload",
         "vault-health",

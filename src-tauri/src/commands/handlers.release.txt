@@ -163,6 +163,9 @@ trash_path
 undo_vault_operation
 vault_layout
 vault_profiles
+vault_own_profiles
+vault_profile_copy
+desktop vault_profile_delete
 vault_apply_profile
 vault_create_from_profiles
 vault_init_git

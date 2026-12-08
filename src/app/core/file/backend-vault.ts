@@ -109,6 +109,14 @@ export interface ProfileInfo {
   source: "builtin" | "own";
 }
 
+/** The folder of the own profiles and those that are left out (`vault_own_profiles`, #1242). */
+export interface OwnProfiles {
+  /** Null when the system has no app data folder. */
+  folder: string | null;
+  /** `id` is the name of the folder; null: the folder of the own profiles cannot be read. */
+  faults: { id: string | null; reason: string }[];
+}
+
 /** One path of the report of an apply: a folder has a trailing `/`. */
 export interface ProfileChange {
   path: string;
@@ -410,6 +418,13 @@ export const vaultBackend = {
     invoke<VaultLayout>("write_vault_config", { text, expected }),
   /** The vault profiles, built-in and own (#1099, #1241): texts per language, languages, skills. */
   vaultProfiles: () => invoke<ProfileInfo[]>("vault_profiles"),
+  /** Where the own profiles lie and the faults of the ones `vaultProfiles` leaves out (#1242). */
+  vaultOwnProfiles: () => invoke<OwnProfiles>("vault_own_profiles"),
+  /** Copies the built-in profile `from` to the own profile `id` named `name` (#1242). */
+  vaultProfileCopy: (from: string, id: string, name: string) =>
+    invoke<void>("vault_profile_copy", { from, id, name }),
+  /** Moves the folder of the own profile `id` to the trash of the system; desktop only (#1242). */
+  vaultProfileDelete: (id: string) => invoke<void>("vault_profile_delete", { id }),
   /**
    * Sets the profiles `profiles` up in the folder `folder` in `language` (null: the vault's, else
    * English) and returns one report per profile. `dryRun` writes nothing (#1099). Rejects with the

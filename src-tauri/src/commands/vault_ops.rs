@@ -418,6 +418,56 @@ fn profile_list(app_data: Option<&Path>) -> Result<Vec<vault::profile::ProfileIn
     Ok(list)
 }
 
+/// The folder of the own profiles and the faults of those `vault_profiles` leaves out (#1242).
+#[tauri::command]
+pub(crate) async fn vault_own_profiles(
+    app: AppHandle,
+) -> Result<vault::profile::Own, CommandError> {
+    let app_data = app_data_of(&app);
+    crate::command_error::blocking(move || vault::profile::own(app_data.as_deref())).await
+}
+
+/// Copies the built-in profile `from` to the own profile `id` named `name` (#1242).
+#[tauri::command]
+pub(crate) async fn vault_profile_copy(
+    app: AppHandle,
+    from: String,
+    id: String,
+    name: String,
+) -> Result<(), CommandError> {
+    let app_data = app_data_of(&app);
+    crate::command_error::blocking(move || {
+        vault::profile::copy(app_data.as_deref(), &from, &id, &name)
+    })
+    .await
+}
+
+/// Moves the folder of the own profile `id` to the trash of the system (#1242).
+#[cfg(desktop)]
+#[tauri::command]
+pub(crate) async fn vault_profile_delete(app: AppHandle, id: String) -> Result<(), CommandError> {
+    let app_data = app_data_of(&app);
+    crate::command_error::blocking(move || {
+        vault::profile::delete(app_data.as_deref(), &id, to_system_trash)
+    })
+    .await
+}
+
+#[cfg(desktop)]
+fn to_system_trash(path: &Path) -> Result<(), String> {
+    #[allow(unused_mut)]
+    let mut trash = trash::TrashContext::new();
+    // The default asks Finder by AppleScript, which needs the user's permission.
+    #[cfg(target_os = "macos")]
+    {
+        use trash::macos::{DeleteMethod, TrashContextExtMacos};
+        trash.set_delete_method(DeleteMethod::NsFileManager);
+    }
+    trash
+        .delete(path)
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
 /// Sets the profiles `profiles` up in `folder` in `language` (`None`: the vault's, else English)
 /// and returns one report per profile, or the refusal. `dry_run` returns the reports of what
 /// would be created and writes nothing (#1099). The folder need not be a vault yet.
@@ -598,6 +648,30 @@ mod profile_tests {
             .await
             .unwrap_err();
         assert!(serde_json::to_string(&err).unwrap().contains("nope"));
+    }
+
+    #[test]
+    fn a_vault_is_created_from_a_copied_profile() {
+        let data = TestDir::new("nixe-cmd-copy-");
+        let dir = TestDir::new("nixe-cmd-copy-vault-");
+        vault::profile::copy(Some(&data), "para", "my-para", "My PARA").unwrap();
+        assert!(profile_list(Some(&data))
+            .unwrap()
+            .iter()
+            .any(|p| p.id == "my-para"));
+
+        let folder = dir.join("New");
+        create_from_profiles(
+            Some(&data),
+            &folder,
+            &["my-para".into()],
+            None,
+            false,
+            vault::profile::SkillsNote::Installing,
+        )
+        .unwrap();
+        assert!(folder.join("Projects").is_dir());
+        assert!(folder.join("Welcome.md").is_file());
     }
 
     #[test]

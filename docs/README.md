@@ -58,6 +58,7 @@ links and Mermaid rendering all at once.
   - [frontend/editor.md](frontend/editor.md) — CodeMirror editor and saving
   - [frontend/vault-config.md](frontend/vault-config.md) — editing `.nixe/config.json` in a tab: the form of the folder roles, JSON with marks and completion, save and conflicts
   - [frontend/new-vault.md](frontend/new-vault.md) — "New vault…": folder, profiles, language, preview and creation
+  - [frontend/vault-profiles.md](frontend/vault-profiles.md) — "Vault profiles…": copy a built-in profile, show and delete the own ones
   - [frontend/bookmarks.md](frontend/bookmarks.md) — bookmarks of notes, headings and searches
   - [frontend/saved-searches.md](frontend/saved-searches.md) — searches saved under a name in `.nixe/searches.json`
   - [frontend/state-management.md](frontend/state-management.md) — signals & navigation

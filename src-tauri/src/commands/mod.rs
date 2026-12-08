@@ -90,6 +90,10 @@ macro_rules! command_handler {
             commands::vault_ops::write_vault_config,
             commands::vault_ops::set_folder_role,
             commands::vault_ops::vault_profiles,
+            commands::vault_ops::vault_own_profiles,
+            commands::vault_ops::vault_profile_copy,
+            #[cfg(desktop)]
+            commands::vault_ops::vault_profile_delete,
             commands::vault_ops::vault_apply_profile,
             commands::vault_ops::vault_create_from_profiles,
             commands::vault_ops::vault_init_git,
