@@ -199,6 +199,9 @@ export class SettingsService {
   /** The editor shows the formatting toolbox at its bottom edge (#1211). */
   readonly formattingToolbox = signal<boolean>(this.stored.formattingToolbox);
 
+  /** The command ids of the toolbar buttons, in their order (#1213). */
+  readonly toolbarCommands = signal<string[]>(this.stored.toolbarCommands);
+
   /** The user's own shortcuts by command id; a command not listed keeps its default, "" is removed. */
   readonly shortcuts = signal<Record<string, string>>(this.stored.shortcuts);
 
@@ -318,6 +321,7 @@ export class SettingsService {
       treeHidden: this.treeHidden(),
       treeShowAll: this.treeShowAll(),
       formattingToolbox: this.formattingToolbox(),
+      toolbarCommands: this.toolbarCommands(),
       shortcuts: this.shortcuts(),
       scriptPins: this.scriptPins(),
       scriptTriggersEnabled: this.scriptTriggersEnabled(),
@@ -395,6 +399,7 @@ export class SettingsService {
     this.treeHidden.set(s.treeHidden);
     this.treeShowAll.set(s.treeShowAll);
     this.formattingToolbox.set(s.formattingToolbox);
+    this.toolbarCommands.set(s.toolbarCommands);
     this.shortcuts.set(s.shortcuts);
     this.scriptPins.set(s.scriptPins);
     this.scriptTriggersEnabled.set(s.scriptTriggersEnabled);

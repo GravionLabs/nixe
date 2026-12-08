@@ -318,3 +318,30 @@ describe("sanitizeScriptPins", () => {
     expect(sanitizeScriptPins(undefined)).toEqual({});
   });
 });
+
+describe("toolbar buttons (#1213)", () => {
+  const read = (value: unknown) => sanitizeSettings({ toolbarCommands: value }).toolbarCommands;
+
+  it("defaults to new note, daily note, bookmark and terminal", () => {
+    expect(sanitizeSettings({}).toolbarCommands).toEqual([
+      "new-note",
+      "daily-note",
+      "bookmark-note",
+      "toggle-terminal",
+    ]);
+    expect(read("new-note")).toEqual(DEFAULT_SETTINGS.toolbarCommands);
+    expect(read(null)).toEqual(DEFAULT_SETTINGS.toolbarCommands);
+  });
+
+  it("keeps the order and unknown ids, counts a duplicate once and drops non-strings", () => {
+    expect(read(["print", "plugin:gone", 3, "", null, "print", "new-note"])).toEqual([
+      "print",
+      "plugin:gone",
+      "new-note",
+    ]);
+  });
+
+  it("keeps an empty list", () => {
+    expect(read([])).toEqual([]);
+  });
+});

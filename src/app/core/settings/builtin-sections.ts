@@ -27,11 +27,21 @@ import type {
   HxSettingsSection,
 } from "@gravionlabs/helix-app";
 import { HX_SETTINGS_GROUP_APPEARANCE, HX_SETTINGS_GROUP_GENERAL } from "@gravionlabs/helix-app";
-import type { GitTokenSetting, LocationsSetting, ShortcutSetting } from "./setting-rows";
+import type {
+  GitTokenSetting,
+  LocationsSetting,
+  ShortcutSetting,
+  ToolbarSetting,
+} from "./setting-rows";
 import type { SettingsService } from "./settings.service";
 import { ZOOM_MAX, ZOOM_MIN } from "./settings.service";
 import { TERMINAL_PRESETS, sanitizeMainAgent } from "../terminal/terminal-presets";
-import { sanitizeGitSizeLimit, sanitizePropertiesDisplay, sanitizeViewMode } from "./settings-core";
+import {
+  DEFAULT_TOOLBAR_COMMANDS,
+  sanitizeGitSizeLimit,
+  sanitizePropertiesDisplay,
+  sanitizeViewMode,
+} from "./settings-core";
 
 /** What the built-in settings read besides the settings themselves. */
 export interface SectionSources {
@@ -120,6 +130,7 @@ export interface SettingRowTemplates {
   shortcut: TemplateRef<unknown>;
   token: TemplateRef<unknown>;
   locations: TemplateRef<unknown>;
+  toolbar: TemplateRef<unknown>;
 }
 
 /** A `custom` item with the data its row component takes as `item`. */
@@ -137,17 +148,17 @@ export const settingsGroups = (): readonly HxSettingsGroup[] => [
 /** Page ids of the old flat sections that are gone, mapped to the page that has their settings now. */
 export const RETIRED_PAGES: readonly (readonly [string, string])[] = [["general", "about"]];
 
-/** The settings of nixe for the helix registry: its pages and the two sections it adds to the Appearance page. */
+/** The settings of nixe for the helix registry: its pages and the sections it adds to the Appearance page. */
 export interface BuiltinSettings {
   groups: readonly HxSettingsGroup[];
   pages: readonly HxSettingsPage[];
-  /** Notes and Themes and snippets, after helix's Theme and Fonts (`appearance.extraSections`). */
+  /** Notes, Themes and snippets and Toolbar, after helix's Theme and Fonts (`appearance.extraSections`). */
   appearanceSections: () => readonly HxSettingsSection[];
 }
 
 /**
  * The built-in groups, pages and items. `rows` gives the templates of the custom rows (shortcuts, token,
- * locations); while it is null, those rows are left out.
+ * locations, toolbar); while it is null, those rows are left out.
  */
 export function builtinSettings(
   src: SectionSources,
@@ -264,8 +275,30 @@ export function builtinSettings(
         },
       ],
     };
+    const toolbarItems = custom<ToolbarSetting>((t) => t.toolbar, {
+      id: "toolbar-buttons",
+      label: $localize`:@@settings.appearance.toolbar.label:Toolbar buttons`,
+      description: $localize`:@@settings.appearance.toolbar.description:The commands with a button at the end of the toolbar, in their order.`,
+      keywords: ["toolbar", "button", "command", "icon"],
+      row: {
+        id: "toolbar-buttons",
+        ids: () => s.toolbarCommands(),
+        commands: () => src.commands(),
+        set: (ids) => s.toolbarCommands.set(ids),
+        reset: () => s.toolbarCommands.set([...DEFAULT_TOOLBAR_COMMANDS]),
+      },
+    });
+    const toolbar: HxSettingsSection[] = toolbarItems.length
+      ? [
+          {
+            id: "toolbar",
+            title: $localize`:@@settings.appearance.toolbar.title:Toolbar`,
+            items: toolbarItems,
+          },
+        ]
+      : [];
     const a = src.appearance;
-    if (!a) return [notes];
+    if (!a) return [notes, ...toolbar];
     const snippets: HxSettingItem[] = a.snippets().map((f) => ({
       kind: "toggle" as const,
       id: `snippet-${f.name}`,
@@ -318,6 +351,7 @@ export function builtinSettings(
           ...snippets,
         ],
       },
+      ...toolbar,
     ];
   };
 

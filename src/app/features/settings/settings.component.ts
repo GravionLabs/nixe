@@ -16,11 +16,13 @@ import type {
   GitTokenSetting,
   LocationsSetting,
   ShortcutSetting,
+  ToolbarSetting,
 } from "../../core/settings/setting-rows";
 import { SettingsPageService } from "../../core/settings/settings-page.service";
 import { GitTokenSettingComponent } from "./git-token-setting.component";
 import { LocationsSettingComponent } from "./locations-setting.component";
 import { ShortcutSettingComponent } from "./shortcut-setting.component";
+import { ToolbarSettingComponent } from "./toolbar-setting.component";
 
 /**
  * The host of the settings tab (#730): helix's `hx-settings-view` with the page and the collapsed groups of
@@ -36,6 +38,7 @@ import { ShortcutSettingComponent } from "./shortcut-setting.component";
     HxSettingsView,
     LocationsSettingComponent,
     ShortcutSettingComponent,
+    ToolbarSettingComponent,
   ],
 })
 export class SettingsComponent {
@@ -44,6 +47,7 @@ export class SettingsComponent {
   private readonly shortcutRow = viewChild<TemplateRef<unknown>>("shortcutRow");
   private readonly tokenRow = viewChild<TemplateRef<unknown>>("tokenRow");
   private readonly locationsRow = viewChild<TemplateRef<unknown>>("locationsRow");
+  private readonly toolbarRow = viewChild<TemplateRef<unknown>>("toolbarRow");
 
   constructor() {
     // A restored tab (or another vault) has no Obsidian settings loaded yet.
@@ -53,8 +57,9 @@ export class SettingsComponent {
       const shortcut = this.shortcutRow();
       const token = this.tokenRow();
       const locations = this.locationsRow();
-      if (shortcut && token && locations)
-        onCleanup(this.page.useRows({ shortcut, token, locations }));
+      const toolbar = this.toolbarRow();
+      if (shortcut && token && locations && toolbar)
+        onCleanup(this.page.useRows({ shortcut, token, locations, toolbar }));
     });
     // Opening the tab puts the cursor into the search field, as before (#544).
     const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -75,5 +80,9 @@ export class SettingsComponent {
 
   protected locations(item: unknown): LocationsSetting {
     return (item as CustomSettingRow<LocationsSetting>).row;
+  }
+
+  protected toolbar(item: unknown): ToolbarSetting {
+    return (item as CustomSettingRow<ToolbarSetting>).row;
   }
 }

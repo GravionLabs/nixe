@@ -14,16 +14,17 @@ import { ShellService } from "../../core/shell/shell.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
 import type { ViewMode } from "../../core/settings/settings-core";
 import { SettingsService } from "../../core/settings/settings.service";
+import { toolbarButtons } from "../../core/settings/toolbar-core";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import type { Crumb } from "./breadcrumb";
 import { breadcrumb } from "./breadcrumb";
 import { commandErrorMessage } from "../../core/i18n/command-error";
-import { TOOLBAR_COMMANDS, TOOLBAR_MENU } from "./toolbar-commands";
+import { TOOLBAR_MENU } from "./toolbar-commands";
 
 /**
  * The slim bar of the open note: back and forward, the title, the view mode and properties controls,
- * the buttons of `TOOLBAR_COMMANDS` and the "…" menu. The panel opens from the right rail. Everything else (sidebar, open, zoom, version, LaTeX, theme) lives in the activity bar, the status
+ * the buttons of the setting `toolbarCommands` and the "…" menu. The panel opens from the right rail. Everything else (sidebar, open, zoom, version, LaTeX, theme) lives in the activity bar, the status
  * bar, the settings page and the command palette.
  */
 @Component({
@@ -73,12 +74,11 @@ export class ToolbarComponent {
   ];
 
   /** The commands with a button; the terminal toggle only where the terminal is available. */
-  protected readonly buttons = computed<Command[]>(() => {
-    const byId = this.commandsById();
-    return TOOLBAR_COMMANDS.filter((id) => id !== "toggle-terminal" || this.terminal.available())
-      .map((id) => byId.get(id))
-      .filter((command) => command !== undefined);
-  });
+  protected readonly buttons = computed<Command[]>(() =>
+    toolbarButtons(this.settings.toolbarCommands(), this.commands.all()).filter(
+      (command) => command.id !== "toggle-terminal" || this.terminal.available(),
+    ),
+  );
   /** The entries of the "…" menu, built when it opens. */
   protected readonly menuItems = signal<HxMenuItem[]>([]);
 

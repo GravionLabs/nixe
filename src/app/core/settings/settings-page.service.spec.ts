@@ -23,6 +23,7 @@ import { WorkspaceService } from "../workspace/workspace.service";
 import type { CustomSettingRow, SectionSources } from "./builtin-sections";
 import { builtinSettings, parseList } from "./builtin-sections";
 import { LocationsService } from "./locations.service";
+import type { ToolbarSetting } from "./setting-rows";
 import { SettingsPageService } from "./settings-page.service";
 import { FolderRolesService } from "../workspace/folder-roles.service";
 import type { PluginEntry } from "../plugins/plugin-discovery";
@@ -39,6 +40,7 @@ const ROWS = {
   shortcut: template("shortcut"),
   token: template("token"),
   locations: template("locations"),
+  toolbar: template("toolbar"),
 };
 
 const agent = (
@@ -180,6 +182,7 @@ describe("settings page", () => {
       "Fonts",
       "Notes",
       "Themes and snippets",
+      "Toolbar",
     ]);
     expect(
       appearance
@@ -300,12 +303,40 @@ describe("settings page", () => {
     expect(found("papers")).toEqual(["location-variables"]);
   });
 
+  it("has a Toolbar section on Appearance, found by toolbar and button (#1213)", () => {
+    const section = pages()
+      .find((p) => p.id === "appearance")!
+      .sections()
+      .find((s) => s.title === "Toolbar")!;
+    expect(section.items).toMatchObject([
+      { id: "toolbar-buttons", kind: "custom", template: ROWS.toolbar },
+    ]);
+    expect(found("toolbar")).toContain("toolbar-buttons");
+    expect(found("button")).toContain("toolbar-buttons");
+  });
+
+  it("hands the toolbar row the setting and the commands, and resets it (#1213)", () => {
+    const row = (item("toolbar-buttons") as unknown as CustomSettingRow<ToolbarSetting>).row;
+    expect(row.commands().map((c) => c.id)).toContain("x");
+    row.set(["x"]);
+    expect(settings.toolbarCommands()).toEqual(["x"]);
+    expect(row.ids()).toEqual(["x"]);
+    row.reset();
+    expect(settings.toolbarCommands()).toEqual([
+      "new-note",
+      "daily-note",
+      "bookmark-note",
+      "toggle-terminal",
+    ]);
+  });
+
   it("leaves the custom rows out until the host hands over their templates (#730)", () => {
     expect(item("git-token")).toMatchObject({ kind: "custom", template: ROWS.token });
     const back = page.useRows({ ...ROWS });
     back();
     expect(items("shortcuts").map((i) => i.kind)).not.toContain("custom");
     expect(item("git-token")).toBeUndefined();
+    expect(item("toolbar-buttons")).toBeUndefined();
     expect(items("locations")).toEqual([]);
   });
 

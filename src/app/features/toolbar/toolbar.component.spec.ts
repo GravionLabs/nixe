@@ -21,11 +21,12 @@ import { script } from "../../core/scripts/scripts.testing";
 import { ShellService } from "../../core/shell/shell.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
 import { ShortcutService } from "../../core/commands/shortcut.service";
+import { DEFAULT_TOOLBAR_COMMANDS } from "../../core/settings/settings-core";
 import { SettingsService } from "../../core/settings/settings.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { ToolbarComponent } from "./toolbar.component";
-import { TOOLBAR_COMMANDS, TOOLBAR_MENU } from "./toolbar-commands";
+import { TOOLBAR_MENU } from "./toolbar-commands";
 
 function render(opts: {
   path: string | null;
@@ -49,6 +50,7 @@ function render(opts: {
   const propertiesDisplay = signal<"visible" | "folded" | "hidden">("folded");
   const terminalAvailable = signal(opts.terminal ?? false);
   const terminalOpen = signal(false);
+  const toolbarCommands = signal([...DEFAULT_TOOLBAR_COMMANDS]);
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -86,6 +88,7 @@ function render(opts: {
         provide: SettingsService,
         useValue: {
           propertiesDisplay,
+          toolbarCommands,
         },
       },
     ],
@@ -105,7 +108,7 @@ function render(opts: {
     "bookmark-note": bookmarked,
     "toggle-terminal": terminalOpen,
   };
-  for (const id of [...TOOLBAR_COMMANDS, ...TOOLBAR_MENU.flat()]) {
+  for (const id of [...DEFAULT_TOOLBAR_COMMANDS, ...TOOLBAR_MENU.flat()]) {
     const command: Command = {
       id,
       group: "File",
@@ -143,6 +146,7 @@ function render(opts: {
     start,
     unavailable,
     bookmarked,
+    toolbarCommands,
   };
 }
 
@@ -448,5 +452,45 @@ describe("ToolbarComponent more actions menu", () => {
     expect(document.activeElement).toBe(more(r.el));
     r.fixture.destroy();
     r.el.remove();
+  });
+});
+
+describe("ToolbarComponent chosen buttons (#1213)", () => {
+  const labels = (el: HTMLElement) =>
+    [...el.querySelectorAll("button.command")].map((b) => b.getAttribute("aria-label"));
+
+  it("follows the setting at once, in its order", () => {
+    const { el, fixture, toolbarCommands } = render({ path: "/n.md", editing: true });
+    toolbarCommands.set(["print", "new-note"]);
+    fixture.detectChanges();
+    expect(labels(el)).toEqual(["print", "New note"]);
+  });
+
+  it("leaves out an id without a command and shows a duplicate once", () => {
+    const { el, fixture, toolbarCommands } = render({ path: "/n.md", editing: true });
+    toolbarCommands.set(["plugin:gone", "new-note", "", "new-note"]);
+    fixture.detectChanges();
+    expect(labels(el)).toEqual(["New note"]);
+  });
+
+  it("leaves out a command without an icon", () => {
+    const { el, fixture, toolbarCommands } = render({ path: "/n.md", editing: true });
+    TestBed.inject(CommandRegistry).register({
+      id: "plain",
+      group: "File",
+      title: "Plain",
+      run: () => undefined,
+    });
+    toolbarCommands.set(["plain", "new-note"]);
+    fixture.detectChanges();
+    expect(labels(el)).toEqual(["New note"]);
+  });
+
+  it("shows no command button for an empty list and keeps the menu", () => {
+    const { el, fixture, toolbarCommands } = render({ path: "/n.md", editing: true });
+    toolbarCommands.set([]);
+    fixture.detectChanges();
+    expect(labels(el)).toEqual([]);
+    expect(el.querySelector("button.more")).not.toBeNull();
   });
 });

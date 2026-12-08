@@ -111,15 +111,27 @@ runs the commands that declare `keys`, and the palette (⌘/Ctrl+P, the `>` mode
 into the same registry.
 
 A command may have an `icon` (the `d` of a path in a 24×24 view box, drawn as a stroke) and, when it
-has a state, `active()`. The buttons at the end of the toolbar are commands: `TOOLBAR_COMMANDS`
-(`features/toolbar/toolbar-commands.ts`: `new-note`, `daily-note`, `bookmark-note`,
-`toggle-terminal`). A button takes the title of its command as accessible name and, with the
+has a state, `active()`. The buttons at the end of the toolbar are commands, chosen by the user (see
+[Toolbar buttons](#toolbar-buttons)); by default `new-note`, `daily-note`, `bookmark-note` and
+`toggle-terminal`. A button takes the title of its command as accessible name and, with the
 shortcut (also the user's own), as tooltip; it is disabled while `when` does not hold, and a command
 with `active` has `aria-pressed` (the bookmark star is also filled). The terminal toggle is only
 there while the terminal is available. The *More actions* (…) button at the end opens a menu of
 `TOOLBAR_MENU`, groups separated by lines: new link, base and folder; export as HTML and PDF and
 print; note history; split to the right; extract and merge; reveal in the file tree; undo the last
 vault operation. The menu is built when it opens; an entry whose `when` does not hold is disabled.
+
+### Toolbar buttons
+
+Settings → Appearance → *Toolbar* lists the buttons in their order, each with *Move up*, *Move down*
+and *Remove*, and below them the other commands that have an `icon`, with *Add* (a new button goes to
+the end). *Reset* restores the default; a toast offers *Undo*, which brings the previous buttons back. The toolbar follows at once. The choice is `toolbarCommands`
+(command ids, `DEFAULT_TOOLBAR_COMMANDS` in `core/settings/settings-core.ts`) in `settings.json` of
+the app config directory: the same in every vault, nothing is written into the vault. An id without a
+command, or without an icon, is not shown but stays stored, so the button of a command that returns
+comes back; a duplicate counts once and an empty list stays empty. `toolbarButtons`
+(`core/settings/toolbar-core.ts`) gives the shown commands. The terminal toggle still shows only while
+the terminal is available. The phone layout has no such buttons.
 
 Default shortcuts of the daily views (`shortcut` and `keys`, handled by the webview, no item of the native menu): New link `Mod+Alt+N`, Show links `Mod+Alt+L`, Show bases `Mod+Alt+B`, Show bookmarks `Mod+Alt+M`; New base has none. No default key is used by two commands (a test over all registered commands fails otherwise): Print keeps `Mod+Alt+P`, Toggle reading view `Mod+Alt+E`, Filter file tree `Mod+Alt+F`; Toggle properties has none, and Settings → Shortcuts can give it one. The palette, the tooltips of the activity bar and Settings → Shortcuts show them. With `Mod+Alt` an AltGr letter (AltGr+M on a German keyboard) runs the command and types nothing.
 
