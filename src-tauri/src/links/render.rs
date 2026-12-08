@@ -38,6 +38,10 @@ const MAX_SNAPSHOT_HEIGHT: f64 = 16384.0;
 /// only when they come into view.
 #[cfg(target_os = "macos")]
 const RELAYOUT: Duration = Duration::from_millis(1000);
+/// Where the window of a screenshot is on macOS: outside every screen. WKWebView draws no more
+/// than the first viewport of a hidden window, also after the view got the height of the page.
+#[cfg(target_os = "macos")]
+const OFF_SCREEN: f64 = -30000.0;
 /// The label prefix of the render windows; no capability file names it.
 pub const WINDOW_PREFIX: &str = "link-render";
 
@@ -113,7 +117,8 @@ impl AppRenderer {
         Self { app }
     }
 
-    fn load(&self, url: &str) -> Result<tauri::WebviewWindow, RenderError> {
+    /// `screenshot`: the window is for a screenshot, which on macOS needs it to be drawn.
+    fn load(&self, url: &str, screenshot: bool) -> Result<tauri::WebviewWindow, RenderError> {
         use std::sync::atomic::{AtomicU32, Ordering};
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let parsed: tauri::Url = url
@@ -121,7 +126,7 @@ impl AppRenderer {
             .map_err(|e| RenderError::Failed(format!("{url}: {e}")))?;
         let label = format!("{WINDOW_PREFIX}-{}", NEXT.fetch_add(1, Ordering::Relaxed));
         let (tx, rx) = mpsc::channel();
-        let window = WebviewWindowBuilder::new(&self.app, label, WebviewUrl::External(parsed))
+        let builder = WebviewWindowBuilder::new(&self.app, label, WebviewUrl::External(parsed))
             .title("Nixe link render")
             // A private session: no cookies or storage shared with the app or earlier renders.
             .incognito(true)
@@ -134,7 +139,22 @@ impl AppRenderer {
                 if payload.event() == PageLoadEvent::Finished {
                     let _ = tx.send(());
                 }
-            })
+            });
+        // Shown, but outside the screen and without focus. Without decorations macOS leaves the
+        // window there and lets it be higher than the screen.
+        #[cfg(target_os = "macos")]
+        let builder = if screenshot {
+            builder
+                .visible(true)
+                .decorations(false)
+                .shadow(false)
+                .position(OFF_SCREEN, OFF_SCREEN)
+        } else {
+            builder
+        };
+        #[cfg(not(target_os = "macos"))]
+        let _ = screenshot;
+        let window = builder
             .build()
             .map_err(|e| RenderError::Failed(e.to_string()))?;
         match rx.recv_timeout(LOAD_TIMEOUT) {
@@ -158,7 +178,7 @@ impl Renderer for AppRenderer {
         if formats.is_empty() && !dom {
             return Rendered::default();
         }
-        let window = match self.load(url) {
+        let window = match self.load(url, formats.contains(&Format::Screenshot)) {
             Ok(w) => w,
             Err(e) => {
                 return Rendered {
@@ -219,20 +239,23 @@ fn snapshot_height(document: f64) -> f64 {
     document.ceil().clamp(VIEWPORT_HEIGHT, MAX_SNAPSHOT_HEIGHT)
 }
 
-/// The PNG of the whole page: `takeSnapshot` draws what the view covers, so the view gets the
-/// height of the page for it. The PDF of the same render sees the viewport again.
+/// The PNG of the whole page: `takeSnapshot` draws what the view covers, so the window and the
+/// view get the height of the page for it. The PDF of the same render sees the viewport again.
 #[cfg(target_os = "macos")]
 fn full_page_png(window: &tauri::WebviewWindow) -> Result<Vec<u8>, RenderError> {
     let height = snapshot_height(ask(window, platform::document_height)?);
-    let resize = |height: f64| {
+    let resize = |height: f64| -> Result<(), RenderError> {
+        window
+            .set_size(tauri::LogicalSize::new(VIEWPORT_WIDTH, height))
+            .map_err(|e| RenderError::Failed(e.to_string()))?;
         ask(window, move |webview, reply| {
             platform::set_height(webview, height, reply)
         })
     };
-    let before = resize(height)?;
+    resize(height)?;
     std::thread::sleep(RELAYOUT);
     let png = ask(window, platform::snapshot);
-    resize(before)?;
+    resize(VIEWPORT_HEIGHT)?;
     png
 }
 
@@ -515,17 +538,16 @@ mod platform {
         }
     }
 
-    /// Runs on the main thread: gives the web view this height and answers the one it had.
+    /// Runs on the main thread: gives the web view this height.
     pub fn set_height(
         webview: tauri::webview::PlatformWebview,
         height: f64,
-        reply: Sender<Result<f64, RenderError>>,
+        reply: Sender<Result<(), RenderError>>,
     ) {
         // SAFETY: as in `document_height`.
         let view: &WKWebView = unsafe { &*webview.inner().cast() };
-        let size = view.frame().size;
-        view.setFrameSize(NSSize::new(size.width, height));
-        let _ = reply.send(Ok(size.height));
+        view.setFrameSize(NSSize::new(view.frame().size.width, height));
+        let _ = reply.send(Ok(()));
     }
 
     /// Runs on the main thread: the PNG of what the web view covers, [`VIEWPORT_WIDTH`] points
