@@ -68,6 +68,33 @@ archiving a page (`links::clip_with`, the archive queue) stay desktop only.
   HTTPS).
 - App and extension have the same `CFBundleShortVersionString` and `CFBundleVersion`.
 
+## Scripts for TestFlight
+
+`scripts/ios/` takes the app from the sources to an IPA for App Store Connect. The scripts upload
+nothing; `src/testing/ios-release-scripts.spec.ts` (`pnpm test`) runs them with stubs of the Apple tools.
+
+1. `node scripts/ios/set-version.mjs <semver> <build>` writes the version into the `Info.plist` of
+   the app and of the extension and into `tauri.conf.json` (`bundle.iOS.bundleVersion`, and `version`,
+   which Tauri writes over the one of the app). A pre-release label is cut off (`1.30.0-beta.4`
+   becomes `1.30.0`). Do not commit the result.
+2. `pnpm tauri ios build --archive-only --no-sign --ci` archives without signing.
+3. `scripts/ios/export.sh <xcarchive> <out>` signs the extension and then the app ad hoc with their
+   committed entitlements, so that the export sees them, and runs `xcodebuild -exportArchive`, which
+   signs with Apple's cloud-managed certificate. It then checks in the IPA that both bundles have
+   `group.dev.nixe.app` and the same version. `<out>` must hold no IPA yet. The export options come
+   from `scripts/ios/export-options.mjs <team id> <file>`.
+
+`export.sh` reads its secrets from the environment and writes them only to a temporary folder that it
+removes. The output of the Apple tools is shown only after a failure, without these values and the
+archive path.
+
+| Variable              | Content                              |
+| --------------------- | ------------------------------------ |
+| `IOS_ASC_KEY_ID`      | ID of the App Store Connect key      |
+| `IOS_ASC_ISSUER_ID`   | issuer ID of the key                 |
+| `IOS_ASC_KEY_CONTENT` | content of the `AuthKey_<ID>.p8` file |
+| `APPLE_TEAM_ID`       | Apple team id                        |
+
 ## Checks
 
 - `cd src-tauri && cargo test` and `pnpm test` (desktop)
