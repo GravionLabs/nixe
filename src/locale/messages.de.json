@@ -1478,6 +1478,8 @@
     "vaultProfiles.name.missing": "Gib einen Namen ein.",
     "vaultProfiles.delete.header": "Profil löschen",
     "vaultProfiles.delete.message": "Das Profil „{$name}“ in den Papierkorb verschieben? Damit erstellte Vaults bleiben, wie sie sind.",
-    "vaultProfiles.delete.accept": "Löschen"
+    "vaultProfiles.delete.accept": "Löschen",
+    "vaultProfiles.discard.message": "Das Profil ist noch nicht kopiert.",
+    "vaultProfiles.discard.keep": "Weiter bearbeiten"
   }
 }

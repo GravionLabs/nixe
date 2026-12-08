@@ -128,7 +128,20 @@ export class VaultProfilesComponent implements OnInit {
     this.source.set(row);
   }
 
-  protected back(): void {
+  /** Asks before a typed id or name is dropped: Escape, the close button and Cancel. */
+  protected readonly confirmDiscard = (): boolean | Promise<boolean> =>
+    this.source() === null ||
+    !this.copyForm().dirty() ||
+    this.confirmation.confirmAsync({
+      header: $localize`:@@discard.title:Discard changes`,
+      message: $localize`:@@vaultProfiles.discard.message:The profile is not copied yet.`,
+      acceptLabel: $localize`:@@discard.ok:Discard`,
+      acceptSeverity: "danger",
+      rejectLabel: $localize`:@@vaultProfiles.discard.keep:Keep editing`,
+    });
+
+  protected async cancelCopy(): Promise<void> {
+    if (!(await this.confirmDiscard())) return;
     this.source.set(null);
     this.error.set("");
   }

@@ -76,6 +76,12 @@ async function render(confirmed = true, setup: (service: Service) => void = () =
   return { service, confirmation, el, rows, row, buttons, click, type, settle };
 }
 
+async function pressEscape() {
+  const key = { key: "Escape", code: "Escape", keyCode: 27, bubbles: true };
+  document.querySelector('[role="dialog"]')!.dispatchEvent(new KeyboardEvent("keydown", key));
+  await new Promise((resolve) => setTimeout(resolve));
+}
+
 describe("VaultProfilesComponent", () => {
   beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
@@ -159,6 +165,50 @@ describe("VaultProfilesComponent", () => {
     expect(el.textContent).not.toContain("built-in profile has this id");
     expect(el.textContent).not.toContain("Enter a name.");
   });
+
+  it("leaves an unchanged copy form without asking", async () => {
+    const { service, confirmation, el, row, rows, click } = await render();
+    await click(row("para"), "Copy…");
+    await click(el, "Cancel");
+    expect(rows()).toHaveLength(3);
+
+    await click(row("para"), "Copy…");
+    await pressEscape();
+    expect(service.close).toHaveBeenCalledOnce();
+    expect(confirmation.confirmAsync).not.toHaveBeenCalled();
+  });
+
+  it.each(["Cancel", "Escape", "close button"])(
+    "asks before %s drops a typed copy",
+    async (way) => {
+      const leave = async ({ el, click, settle }: Awaited<ReturnType<typeof render>>) => {
+        if (way === "Cancel") return click(el, "Cancel");
+        if (way === "Escape") await pressEscape();
+        else el.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+        await settle();
+      };
+
+      const kept = await render(false);
+      await kept.click(kept.row("para"), "Copy…");
+      await kept.type(0, "my-para");
+      await leave(kept);
+      expect(kept.confirmation.confirmAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ acceptLabel: "Discard", acceptSeverity: "danger" }),
+      );
+      expect(kept.el.querySelector("input")!.value).toBe("my-para");
+      expect(kept.service.close).not.toHaveBeenCalled();
+
+      const discarded = await render();
+      await discarded.click(discarded.row("para"), "Copy…");
+      await discarded.type(0, "my-para");
+      await leave(discarded);
+      expect(discarded.confirmation.confirmAsync).toHaveBeenCalledOnce();
+      // Cancel goes back to the list, the other two close the dialog.
+      const cancelled = way === "Cancel";
+      expect(discarded.rows()).toHaveLength(cancelled ? 3 : 0);
+      expect(discarded.service.close).toHaveBeenCalledTimes(cancelled ? 0 : 1);
+    },
+  );
 
   it("shows at the id field that the core found the id taken", async () => {
     const { el, row, click, type } = await render(true, (service) =>

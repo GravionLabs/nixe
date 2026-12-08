@@ -1395,6 +1395,8 @@
     "vaultProfiles.id.reserved": "A built-in profile has this id.",
     "vaultProfiles.id.taken": "An own profile has this id already.",
     "vaultProfiles.name.missing": "Enter a name.",
+    "vaultProfiles.discard.message": "The profile is not copied yet.",
+    "vaultProfiles.discard.keep": "Keep editing",
     "vaultProfiles.delete.header": "Delete profile",
     "vaultProfiles.delete.message": "Move the profile “{$name}” to the trash? Vaults made from it stay as they are.",
     "vaultProfiles.delete.accept": "Delete",

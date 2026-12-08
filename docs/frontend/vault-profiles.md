@@ -12,6 +12,7 @@ faults). When the folder of the own profiles itself cannot be read, one row show
   `a–z`, digits and hyphens starting with a letter (at most 64 characters), is the id of a built-in profile, or is
   the folder of an own one; the core checks again, and its "already exists" shows at the field too. The copy gets the manifest and the assets, with the name in
   every language of the profile. The description stays.
+  Once the id or the name was typed, Cancel, Escape and the close button ask before the entry is discarded.
 - **Show in folder** (own only) opens the file manager on the profile folder, where the manifest is edited.
 - **Delete…** (own only) asks first, then moves the folder to the trash of the system. When the system refuses,
   the error shows and the folder stays. No vault changes: a vault made from the profile keeps its files and its

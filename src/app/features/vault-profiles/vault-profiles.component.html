@@ -1,5 +1,6 @@
 <hx-dialog
   [visible]="true"
+  [canClose]="confirmDiscard"
   (hidden)="onHidden()"
   header="Vault profiles"
   i18n-header="@@vaultProfiles.title"
@@ -129,7 +130,7 @@
       variant="text"
       severity="secondary"
       [disabled]="busy()"
-      (click)="back()"
+      (click)="cancelCopy()"
     >
       <ng-container i18n="@@vaultProfiles.copy.cancel">Cancel</ng-container>
     </button>
