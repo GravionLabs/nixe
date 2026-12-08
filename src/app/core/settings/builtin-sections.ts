@@ -10,6 +10,7 @@ import { LANGUAGE_SETTINGS, sanitizeLanguageSetting } from "../i18n/language";
 import { LOG_LEVELS, sanitizeLogLevel } from "../log/log-level";
 import type { ObsidianSetting } from "../file/backend";
 import type { Command } from "../commands/command-registry";
+import { SAVED_SEARCH_COMMAND_PREFIX } from "../index/saved-search-commands.service";
 import { PAGE_SIZES, sanitizePageSize } from "../export/export-core";
 import { clampMinutes } from "../git/auto-sync";
 import { BUILTIN_LOCATIONS } from "./locations.service";
@@ -392,7 +393,8 @@ export function builtinSettings(
         id: "shortcuts",
         items: src
           .commands()
-          .slice()
+          // The commands of the saved searches differ per vault: no shortcut for them.
+          .filter((c) => !c.id.startsWith(SAVED_SEARCH_COMMAND_PREFIX))
           .sort((a, b) => a.title.localeCompare(b.title))
           .flatMap((c) =>
             custom<ShortcutSetting>((t) => t.shortcut, {

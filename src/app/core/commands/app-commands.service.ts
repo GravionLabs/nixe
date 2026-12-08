@@ -1,5 +1,6 @@
 import { Injectable, inject } from "@angular/core";
 
+import { SavedSearchCommandsService } from "../index/saved-search-commands.service";
 import { CommandRegistry } from "./command-registry";
 import { fileCommands } from "./file.commands";
 import { gitCommands } from "./git.commands";
@@ -19,5 +20,7 @@ export class AppCommandsService {
   register(): void {
     const topics = [fileCommands, noteCommands, windowCommands, gitCommands, viewCommands];
     for (const topic of topics) for (const command of topic()) this.registry.register(command);
+    // The commands of the saved searches come and go with the vault: the service keeps them.
+    inject(SavedSearchCommandsService);
   }
 }

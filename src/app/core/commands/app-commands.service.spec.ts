@@ -8,6 +8,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { LinkActionsService } from "../../features/links/link-actions.service";
 import { LinksViewService } from "../../features/links/links-view.service";
 import { BookmarksService } from "../bookmarks/bookmarks.service";
+import { SavedSearchCommandsService } from "../index/saved-search-commands.service";
 import { SavedSearchesService } from "../index/saved-searches.service";
 import { ComposerService } from "../composer/composer.service";
 import { DailyService } from "../daily/daily.service";
@@ -45,6 +46,7 @@ const STUBBED = [
   LinksViewService,
   BookmarksService,
   SavedSearchesService,
+  SavedSearchCommandsService,
   ComposerService,
   DailyService,
   EditorService,

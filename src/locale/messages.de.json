@@ -59,6 +59,7 @@
     "command.bookmark.noHeading": "Die Notiz hat keine Überschrift.",
     "command.bookmarkTheSearchOrRemoveIt": "Suche als Lesezeichen setzen (oder entfernen)",
     "command.bookmark.emptySearch": "Die Suche ist leer.",
+    "command.savedSearch": "Suche: {$name}",
     "command.saveSearch": "Suche speichern",
     "command.saveSearch.empty": "Die Suche ist leer.",
     "command.showBookmarks": "Lesezeichen zeigen",
