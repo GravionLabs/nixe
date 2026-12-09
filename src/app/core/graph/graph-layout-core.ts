@@ -44,6 +44,10 @@ const TICKS_PER_BATCH = 5;
 const SEED = 0x6e697865;
 /** Half the edge of the square or cube of the start positions, per root of the node count. */
 const SPREAD = 20;
+/** The length a link pulls toward, in layout units; d3's 30 packed the dots and their names together. */
+export const LINK_DISTANCE = 70;
+/** The push between every two nodes (negative repels); d3's -30 left the names on top of each other. */
+export const CHARGE = -180;
 
 /** mulberry32: small, fast and the same on every machine. */
 function seededRandom(seed: number): () => number {
@@ -99,8 +103,8 @@ export function createSimulation(
   // The constructor starts a timer of its own; the ticks here are driven by the caller.
   const simulation = forceSimulation(nodes, dimensions)
     .stop()
-    .force("link", forceLink(links))
-    .force("charge", forceManyBody())
+    .force("link", forceLink(links).distance(LINK_DISTANCE))
+    .force("charge", forceManyBody().strength(CHARGE))
     // A weak pull to the origin keeps unlinked parts from drifting away.
     .force("x", forceX(0))
     .force("y", forceY(0))
