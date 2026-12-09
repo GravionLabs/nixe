@@ -5,6 +5,12 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.30.1] — 2026-12-09
+
+### Bug Fixes
+- **graph**: Spread the nodes and let Fit zoom in further (#1338) (#1339) (#1340)
+
+
 ## [1.30.0] — 2026-12-09
 
 ### Bug Fixes
@@ -18,6 +24,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **adr**: Accept ADR 0020 on fetched vault profiles (#1314)
 - Guide for a vault of a retired template (#1318)
 - **site**: User guide with how-tos, screenshots and a skill catalog (#1319) (#1329)
+- Update CHANGELOG.md for v1.30.0 [skip ci]
 
 
 ### Features
