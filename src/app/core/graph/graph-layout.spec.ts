@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LayoutCommand, LayoutMessage } from "./graph-layout-core";
+import { LINK_DISTANCE, type LayoutCommand, type LayoutMessage } from "./graph-layout-core";
 import {
   GraphLayout,
   type GraphDimensions,
@@ -85,6 +85,19 @@ describe("GraphLayout", () => {
       mean(unlinked),
     );
   });
+
+  it.each<GraphDimensions>([2, 3])(
+    "keeps linked nodes far enough apart to read their names in %iD",
+    async (d) => {
+      const edges = twoClusters(8);
+      const { positions } = await layOut(16, edges, d);
+
+      // d3's defaults (link 30, charge -30) put linked dots about 30 apart, so their names overlapped.
+      expect(mean(edges.map((e) => distance(positions, e.source, e.target)))).toBeGreaterThan(
+        LINK_DISTANCE * 0.8,
+      );
+    },
+  );
 
   it("reports each batch of ticks and then the rest", async () => {
     const layout = new GraphLayout();

@@ -13,7 +13,7 @@ export interface Size {
 export const MIN_ZOOM = 0.02;
 export const MAX_ZOOM = 8;
 /** The largest zoom of *Fit*, so that a few notes are not blown up. */
-export const MAX_FIT_ZOOM = 2;
+export const MAX_FIT_ZOOM = 4;
 const FIT_MARGIN = 32;
 /** A small node is still hit this far from its center, in pixels. */
 export const MIN_HIT_RADIUS = 6;
