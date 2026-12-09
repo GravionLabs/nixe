@@ -1,0 +1,120 @@
+# Graph and mind map
+
+See how your notes hang together. The graph draws every note as a dot and every link as a line. A mind map shows one topic as a tree you can read from left to right and keep as a note.
+
+<Screenshot src="graph-dark.png" light="graph-light.png" alt="The Graph tab: the header with Filters, the switch Local graph and the choice 2D or 3D, the button Fit, and the notes of the demo vault as named dots with lines between the ones that link to each other" caption="The graph of the demo vault." />
+
+## Open the graph
+
+Open **Graph** in the activity bar, or run **Show graph**. The graph opens as a tab; there is only one.
+
+| To | In 2D | In 3D |
+|---|---|---|
+| Move the picture | Drag | Drag with the right mouse button |
+| Turn it | | Drag |
+| Zoom | Mouse wheel | Mouse wheel |
+| See everything again | **Fit** | **Fit** |
+
+Choose **2D** or **3D** at the right of the header. Nixe keeps your choice for the next time.
+
+A bigger dot has more links. Point at a dot to see its neighbors stand out, their names and a preview of the note. A click opens the note in a new tab; the graph stays.
+
+Right-click a dot for **Open**, **Open in new tab** and **Mind map from here**.
+
+## Show only what you need
+
+<Screenshot src="graph-filters-dark.png" light="graph-filters-light.png" alt="The Graph tab with the filters open: search, folder, tag, the switches for orphans, attachments and unresolved links, and Color by" caption="The filters of the graph." />
+
+Press **Filters** in the header:
+
+| Filter | Shows | At first |
+|---|---|---|
+| **Search** | The notes that match. It works as in [Search](./search) | Empty |
+| **Folder** | What is in this folder | All |
+| **Tag** | The notes with this tag. `project` also finds `project/kitchen` | All |
+| **Orphans** | Notes without a link | On |
+| **Attachments** | Pictures, PDFs and other files your notes link to | Off |
+| **Unresolved links** | Links to notes that do not exist yet | Off |
+| **Color by** | **None**, **Folder**, **Tag** or **Root** | **Root** in a workspace with several folders, else **None** |
+
+The filters combine. **Reset** takes them back. The legend at the lower left says which color stands for what. Up to eight groups get a color of their own; the others share one, named **Other**.
+
+For example, to see one project with what it links to:
+
+```text
+Search:   path:Projects/Kitchen/
+Color by: Tag
+```
+
+The filters stay while the tab is open. Closing it forgets them.
+
+## The local graph
+
+Turn on **Local graph** in the header, or run **Show local graph**. The graph then shows only the note you have open and the notes it links to or that link to it. A ring marks your note.
+
+Choose how far it goes with the depth: **Depth 1** shows the direct neighbors, up to **Depth 5**.
+
+Put the graph beside your note: when you open another note, the local graph follows it.
+
+## Mind map
+
+<Screenshot src="mind-map-dark.png" light="mind-map-light.png" alt="The mind map of the note Nixe: the note in the middle and the notes it links to on branches, with the depth choice and Save as note in the header" caption="The mind map of a note." />
+
+A mind map starts with a topic on the left and grows to the right: the headings of a note, the notes it links to and the notes that link to it.
+
+Make one:
+
+| From | How |
+|---|---|
+| The open note | Run **Create mind map of this note** |
+| A note in the file tree | Right-click it, **Create mind map** |
+| A dot in the graph | Right-click it, **Mind map from here** |
+| A search | Search, then press **Create mind map of this search** in the Search view. For a tag, search `tag:#name` |
+
+The mind map opens as a tab.
+
+- Choose how many levels of notes it shows with the depth (**Depth 1** to **Depth 4**).
+- Click the mark at the end of a branch to fold or unfold it.
+- Click a note to open it in a new tab; click a heading to open the note there.
+
+From the keyboard: `↑` and `↓` move, `→` unfolds, `←` folds, `Space` folds or unfolds, `Enter` opens.
+
+A large tree is cut, and the tab says so. Lower the depth or start from a smaller topic.
+
+## Keep a mind map as a note
+
+Press **Save as note**, or run **Save mind map as note**. Nixe writes a new note, for example *Nixe mind map*, into your folder for new notes and opens it:
+
+````markdown
+```mermaid
+mindmap
+  n0["Nixe"]
+    n1["Helix"]
+    n2["Ideas"]
+    n3["Home"]
+```
+
+## Notes
+
+- [[Helix]]
+- [[Ideas]]
+- [[Home]]
+````
+
+The diagram shows the tree as it was. The list below it links each note, so the links follow when you rename a note. The note does not change when the mind map does; save again for a new one.
+
+## Good to know
+
+- The graph and mind maps are only in the desktop app, not on the iPhone.
+- Apart from the choice of 2D or 3D, nothing of the graph is saved: its tab, the filters and the positions are gone after a restart.
+- With the keyboard, open notes with the quick switcher (`Ctrl/Cmd+O`); the graph needs a mouse.
+- The preview on pointing follows **Settings → Editor → Link preview**: always, or only with `Ctrl/Cmd` held.
+
+## When something goes wrong
+
+| What you see | What to do |
+|---|---|
+| "Indexing the vault…" | Wait a moment: Nixe is reading your notes |
+| Nothing is left after filtering | Press **Reset** |
+| "The search failed" | Check the search, then **Retry** |
+| The local graph asks you to open a note | Open a note in the other pane, or click one in the file tree |
