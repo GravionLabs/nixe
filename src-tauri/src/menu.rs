@@ -31,6 +31,7 @@ const LABELS: &[(&str, &str, &str)] = &[
     ("open-file", "Open File…", "Datei öffnen…"),
     ("open-folder", "Open Folder…", "Ordner öffnen…"),
     ("open-recent", "Open Recent…", "Zuletzt geöffnet…"),
+    ("new-vault", "New Vault…", "Neuer Vault…"),
     ("clone-vault", "Clone Vault…", "Vault klonen…"),
     ("reload", "Reload", "Neu laden"),
     ("new-tab", "New Tab", "Neuer Tab"),
@@ -139,6 +140,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, lang: Language) -> tauri::Result<Me
         .item(&item("open-file", Some("CmdOrCtrl+Shift+P"))?)
         .item(&item("open-folder", Some("CmdOrCtrl+Shift+O"))?)
         .item(&item("open-recent", None)?)
+        .item(&item("new-vault", None)?)
         .item(&item("clone-vault", None)?)
         .separator()
         .item(&item("reload", Some("CmdOrCtrl+R"))?)
@@ -312,6 +314,13 @@ mod tests {
             assert_eq!(label(id, Language::En), *en);
             assert_eq!(label(id, Language::De), *de);
         }
+    }
+
+    #[test]
+    fn the_file_menu_offers_a_new_vault() {
+        // #1341: "New vault…" was a command without an entry in File.
+        assert_eq!(label("new-vault", Language::En), "New Vault…");
+        assert_eq!(label("new-vault", Language::De), "Neuer Vault…");
     }
 
     #[test]
