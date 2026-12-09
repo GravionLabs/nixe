@@ -32,8 +32,6 @@ export const EXCLUDED: Readonly<Record<string, string>> = {
   git_discard_note: "restores a note from a Git object store the demo does not have",
   git_checkpoint: "commits to a Git repository the demo does not have",
   git_commit_operation: "commits to a Git repository the demo does not have",
-  vault_profiles:
-    "lists the built-in vault profiles of the Rust core; the New vault dialog that uses them writes to a disk the demo does not have",
   vault_apply_profile: DISK,
   vault_own_profiles: "reads the folder of the own vault profiles, which the demo does not have",
   vault_profile_copy: DISK,
@@ -44,7 +42,6 @@ export const EXCLUDED: Readonly<Record<string, string>> = {
   vault_profile_contents:
     "lists what the Rust core would save of the open vault as a profile, which the demo cannot write",
   vault_profile_from_vault: DISK,
-  vault_create_from_profiles: DISK,
   vault_init_git: DISK,
   save_attachment: DISK,
   import_attachment: DISK,

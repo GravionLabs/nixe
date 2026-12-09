@@ -90,7 +90,10 @@ describe("Settings of the demo", () => {
     await Promise.resolve();
     expect(out.join("")).toBe("demo@nixe:~/Notes$ ");
     await app.terminal.write(id, "ls\r");
-    expect(out.join("")).toContain("ls\r\nThis is the terminal of the demo");
+    expect(out.join("")).toContain("ls\r\nDaily  Home.md");
+    await app.terminal.write(id, "make\r");
+    expect(out.join("")).toContain("make\r\nThis is the terminal of the demo");
+
     await app.terminal.resize(id, 30, 100);
     await app.terminal.checkPreset("claude");
     await app.terminal.close(id);

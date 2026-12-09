@@ -14,10 +14,12 @@ import type {
 import { DEMO_BOOK } from "./book";
 import { NOTES, TIME, VAULT } from "./data";
 import { DemoGit } from "./git";
+import { DEMO_PROFILES, previewProfiles } from "./profiles";
 import { DemoHighlights } from "./highlights";
 import { DEMO_PDF } from "./pdf";
 import { DemoScripts, SCRIPT_FILES } from "./scripts";
 import { DEMO_EXAMPLES, DEMO_SKILLS, DEMO_SKILL_AGENTS } from "./skills";
+import { shellOutput } from "./shell";
 import { DemoVault } from "./vault";
 
 const num = (args: Record<string, unknown> | undefined, key: string): number => {
@@ -57,6 +59,8 @@ declare global {
   interface Window {
     /** Empty folders (vault-relative) a test adds to the demo vault before the app starts. */
     __demoDirs?: string[];
+    /** Files (vault-relative path and text) a test or a screenshot adds to the demo vault before the app starts. */
+    __demoNotes?: Record<string, string>;
   }
 }
 
@@ -65,6 +69,8 @@ export function createNixeDemo(): NixeDemo {
   const vault = new DemoVault(VAULT, { ...NOTES, ...SCRIPT_FILES }, Date.parse(TIME));
   const git = new DemoGit(vault, Date.parse(TIME));
   for (const dir of globalThis.window?.__demoDirs ?? []) vault.makeDir(`${VAULT}/${dir}`);
+  for (const [path, text] of Object.entries(globalThis.window?.__demoNotes ?? {}))
+    vault.write(`${VAULT}/${path}`, text);
   const scripts = new DemoScripts();
   const workspaces = new Map<string, Workspace>();
   let vaultWorkspace: Workspace | null = null;
@@ -542,7 +548,14 @@ export function createNixeDemo(): NixeDemo {
       return vault.mindMap(start, num(a, "depth"));
     },
 
-    // Terminal: a session that echoes what is typed and answers a command with a fixed line.
+    // "New vault…": the built-in profiles and the preview; the demo has no disk to create one on.
+    vault_profiles: () => DEMO_PROFILES,
+    vault_create_from_profiles: (a) => {
+      if (a?.["dryRun"] !== true) throw "The demo cannot create a vault: it has no disk.";
+      return previewProfiles(strings(a, "profiles"), str(a, "language"));
+    },
+
+    // Terminal: a session that echoes what is typed; `shell.ts` answers the few commands it knows.
     terminal_open: () => {
       const id = nextSession++;
       sessions.set(id, "");
@@ -567,7 +580,7 @@ export function createNixeDemo(): NixeDemo {
       let out = "";
       for (const ch of typed) {
         if (ch === "\r") {
-          out += `\r\nThis is the terminal of the demo: it runs no commands.\r\n${PROMPT}`;
+          out += `\r\n${shellOutput(line, vault)}${PROMPT}`;
           line = "";
         } else if (ch === "\x7f") {
           if (line) out += "\b \b";

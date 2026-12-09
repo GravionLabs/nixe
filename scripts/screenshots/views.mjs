@@ -101,6 +101,71 @@ export async function openSettingsPage(page, title) {
     .click();
 }
 
+/** Runs the command `title` of the palette. */
+export async function runCommand(page, title) {
+  await page.keyboard.press("ControlOrMeta+P");
+  await page.getByRole("combobox").fill(`>${title}`);
+  await page.getByRole("option", { name: title }).first().click();
+}
+
+/** The notes and the base of the pictures of the guide to bases (#1322). */
+const BOOKS = {
+  "Books.base": `filters: type == "book"
+views:
+  - type: table
+    name: All books
+    order: [file.name, author, status, rating]
+  - type: cards
+    name: Shelf
+    image: note.cover
+    imageAspectRatio: 0.6
+    cardSize: 200
+    order: [file.name, author, status]
+`,
+  ...Object.fromEntries(
+    [
+      ["Emma", "Jane Austen", "read", 5, "#7a5c99"],
+      ["Frankenstein", "Mary Shelley", "reading", 4, "#3f7d58"],
+      ["Middlemarch", "George Eliot", "wish", null, "#b5653a"],
+      ["Moby-Dick", "Herman Melville", "wish", null, "#2f6690"],
+      ["Walden", "Henry David Thoreau", "read", 3, "#8a8f3c"],
+    ].map(([title, author, status, rating, cover]) => [
+      `Books/${title}.md`,
+      `---\ntype: book\nauthor: ${author}\nstatus: ${status}\n${rating ? `rating: ${rating}\n` : ""}cover: "${cover}"\n---\n\n# ${title}\n`,
+    ]),
+  ),
+};
+
+/** Opens the base of the books; the demo vault starts again with it. */
+export async function openBooks(page) {
+  await page.addInitScript((notes) => (window.__demoNotes = notes), BOOKS);
+  await page.reload();
+  await ready(page);
+  await openView(page, "bases");
+  await page
+    .getByRole("button", { name: /^Books/ })
+    .first()
+    .click();
+  await page.getByText("Jane Austen").first().waitFor();
+}
+
+/** Opens the terminal panel: the question to enable it is answered with yes. */
+export async function openTerminal(page) {
+  await page.evaluate(() => (window.__demoDialog = { ask: true }));
+  await runCommand(page, "Toggle terminal");
+  await page.getByRole("tablist", { name: "Terminals" }).getByRole("tab").first().waitFor();
+  await page.locator(".xterm-helper-textarea").first().focus();
+  // The canvas says nothing about its text: wait for the prompt.
+  await page.waitForTimeout(500);
+}
+
+/** Opens the Git view and waits for its changes. */
+export async function openGit(page) {
+  await ready(page);
+  await openView(page, "git");
+  await page.getByLabel("Unsaved changes", { exact: true }).waitFor();
+}
+
 /** Each view: `name` (the file is `<name>-<theme>.png`) and `run(page)`. */
 export const VIEWS = [
   {
@@ -346,6 +411,99 @@ export const VIEWS = [
       await page.getByRole("img", { name: "Graph of the notes and their links" }).waitFor();
       // The canvas says nothing about the layout; that of the few demo notes rests well within this.
       await page.waitForTimeout(2000);
+    },
+  },
+  {
+    // "New vault…" with a folder and a profile chosen: the dialog lists what it will create (#1321).
+    name: "new-vault",
+    run: async (page) => {
+      // Taller than the other pictures, so that the list at the end of the dialog shows.
+      await page.setViewportSize({ width: VIEWPORT.width, height: 1150 });
+      await ready(page);
+      await page.evaluate(() => (window.__demoDialog = { open: "/home/ada/Notes" }));
+      await runCommand(page, "New vault…");
+      const dialog = page.getByRole("dialog", { name: "New vault" });
+      await dialog.getByRole("button", { name: "Choose folder…" }).click();
+      await dialog.getByRole("checkbox", { name: "PARA" }).check();
+      await dialog.getByText("Will be created").waitFor();
+    },
+  },
+  {
+    name: "base-table",
+    run: openBooks,
+  },
+  {
+    name: "base-cards",
+    run: async (page) => {
+      await openBooks(page);
+      await page.getByText("Shelf", { exact: true }).click();
+      await page.locator(".cards-scroll").waitFor();
+    },
+  },
+  {
+    name: "git",
+    run: openGit,
+  },
+  {
+    name: "git-compare",
+    run: async (page) => {
+      await openGit(page);
+      await page.getByLabel("Unsaved changes", { exact: true }).getByTitle("Ideas.md").click();
+      await page.getByLabel("Changed lines").waitFor();
+    },
+  },
+  {
+    name: "git-review",
+    run: async (page) => {
+      await openGit(page);
+      await page.getByLabel("Suggestions waiting for review").getByRole("button").click();
+      await page.getByRole("button", { name: "Finish review" }).waitFor();
+    },
+  },
+  {
+    name: "history",
+    run: async (page) => {
+      await ready(page);
+      await openFolder(page, "Projects");
+      await openNote(page, "Nixe");
+      await openView(page, "history");
+      await page.getByLabel("Versions", { exact: true }).first().waitFor();
+    },
+  },
+  {
+    name: "settings-sync",
+    run: async (page) => {
+      await openSettings(page);
+      await openSettingsPage(page, "Sync");
+      await page.getByRole("heading", { name: "Review", exact: true }).scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    // The terminal below the note, with a command of Nixe in it (#1324).
+    name: "terminal",
+    run: async (page) => {
+      await ready(page);
+      await openNote(page, "Ideas");
+      await openTerminal(page);
+      await page.keyboard.type("ls\rnixe tasks\r");
+    },
+  },
+  {
+    name: "skill-tab",
+    run: async (page) => {
+      await ready(page);
+      await openView(page, "skills");
+      await page.getByRole("list", { name: "Skills" }).getByText("/vault", { exact: true }).click();
+      await page.getByRole("button", { name: "Copy call" }).waitFor();
+    },
+  },
+  {
+    name: "skill-run",
+    run: async (page) => {
+      await ready(page);
+      await runCommand(page, "Run skill…");
+      await page.getByRole("option", { name: "/vault" }).first().click();
+      await page.getByRole("dialog").getByLabel("Arguments").fill("update");
     },
   },
   {
