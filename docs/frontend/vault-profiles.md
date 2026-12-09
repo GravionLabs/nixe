@@ -7,7 +7,8 @@
 It lists the built-in profiles and then the own ones with name, id and `built-in` or `own`. A broken own profile
 is listed with its folder name and the fault ([backend](../backend/vault-profiles.md#own-profiles-1241) names the
 faults). When the folder of the own profiles itself cannot be read, one row shows that fault with **Retry**.
-On iOS, where a row has no actions, every fault has **Retry**.
+On iOS, where a row has no actions, every fault has **Retry**. A profile of a Git repository is listed with its
+repository and the skills it names that are not offered; it has no actions.
 
 - **Copy…** (built-in only) asks for an id and a name. After the first submit, the id is refused at its field when it is not
   `a–z`, digits and hyphens starting with a letter (at most 64 characters), is the id of a built-in profile, or is
@@ -26,6 +27,27 @@ the rows are disabled while one of them runs.
 
 A copy, a delete or a saved manifest raises `VaultProfilesService.revision`; an open "New vault" dialog reads its profiles again and
 unticks a deleted one. On iOS the dialog only lists the profiles.
+
+## Git repositories (#1246)
+
+Below the list (not on iOS) are the Git repositories with profiles (`profile-repositories.component.ts`), each with
+its confirmed commit and the profiles that are refused, with the reason
+([rules](../backend/vault-profiles.md#profiles-from-a-git-repository-1246)). While they are read, a skeleton shows;
+without one, a text points at the URL field.
+
+- **Add repository…** fetches the URL and **Update** fetches again, never on its own. What came is shown in
+  *Check the profiles* (`repository-review.component.ts`): every new or changed text as plain source, the rules for
+  agents first, new paths, new skills and those that are not offered. **Use these profiles** or **Use this version**
+  puts that commit into use; Cancel has the focus at first; it,
+  Escape and the close button leave everything as it was. Without a newer commit a
+  message says so.
+- **Remove…** asks, then removes the repository with its profiles. No vault changes.
+- A typed URL that is not added is kept during **Copy…**; Escape, the close buttons and **Edit…** ask before it is
+  dropped.
+- A fetch shows a progress bar. A repository that is missing or not accessible is named as such.
+- A missing or rejected sign-in names the settings page Sync, where the user signs in.
+
+"New vault" shows the repository beside the name of a profile and its rules for agents before the vault is created.
 
 ## Save vault as profile (#1244)
 
@@ -51,5 +73,5 @@ and when the window gets the focus (the folder of the profiles is not watched). 
 `VaultProfilesService.revision`; the next preview of "New vault" uses the saved manifest.
 
 Tests: `vault-profile-edit.service.spec.ts`, `profile-editor.component.spec.ts`, `vault::profile::edit` (Rust),
-`vault-profiles.component.spec.ts`, `save-vault-profile.component.spec.ts`, `vault-profiles.service.spec.ts`, `vault::profile::copy` (Rust) and
+`vault-profiles.component.spec.ts`, `profile-repositories.component.spec.ts`, `save-vault-profile.component.spec.ts`, `vault-profiles.service.spec.ts`, `vault::profile::copy` (Rust) and
 `e2e/vault-profiles.e2e.ts`.

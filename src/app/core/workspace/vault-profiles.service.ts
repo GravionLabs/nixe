@@ -5,6 +5,8 @@ import type {
   OwnProfiles,
   ProfileInfo,
   ProfileReport,
+  ProfileRepository,
+  RepositoryReview,
   VaultProfileContents,
 } from "../file/backend";
 import { backend } from "../file/backend";
@@ -64,9 +66,41 @@ export class VaultProfilesService {
     this.visible.set(false);
   }
 
-  /** The profiles, built-in and own. */
+  /** The profiles: built-in, own and of confirmed repositories. */
   list(): Promise<ProfileInfo[]> {
     return backend.vaultProfiles();
+  }
+
+  /** The confirmed Git repositories with profiles (#1246). */
+  repositories(): Promise<ProfileRepository[]> {
+    return backend.vaultProfileRepositories();
+  }
+
+  /** Fetches the repository at `url`; nothing of it is offered before `confirmRepository`. */
+  addRepository(url: string): Promise<RepositoryReview> {
+    return backend.vaultProfileRepositoryAdd(url);
+  }
+
+  /** Fetches a repository again; the confirmed commit stays in use. */
+  updateRepository(id: string): Promise<RepositoryReview> {
+    return backend.vaultProfileRepositoryUpdate(id);
+  }
+
+  /** Puts the commit the user was shown into use. */
+  async confirmRepository(id: string, commit: string): Promise<void> {
+    await backend.vaultProfileRepositoryConfirm(id, commit);
+    this.revision.update((n) => n + 1);
+  }
+
+  /** Drops a repository that was fetched and not confirmed. */
+  discardRepository(id: string): Promise<void> {
+    return backend.vaultProfileRepositoryDiscard(id);
+  }
+
+  /** Removes a repository with its profiles. No vault changes. */
+  async removeRepository(id: string): Promise<void> {
+    await backend.vaultProfileRepositoryRemove(id);
+    this.revision.update((n) => n + 1);
   }
 
   /** The folder of the own profiles and the faulty ones that `list` leaves out. */

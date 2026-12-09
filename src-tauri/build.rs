@@ -3,6 +3,7 @@ use std::{env, fs};
 
 fn main() {
     embed_profiles();
+    embed_skill_names();
     tauri_build::build()
 }
 
@@ -31,6 +32,31 @@ fn embed_profiles() {
     }
     out.push_str("];\n");
     let target = PathBuf::from(env::var("OUT_DIR").unwrap()).join("profiles.rs");
+    fs::write(target, out).unwrap();
+}
+
+/// The names of the skills of this repository (`skills/<group>/<name>/SKILL.md`): the only ones a
+/// vault profile from a Git repository may offer (ADR 0020, #1246).
+fn embed_skill_names() {
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../skills");
+    let mut names = Vec::new();
+    println!("cargo:rerun-if-changed={}", base.display());
+    for group in fs::read_dir(&base).unwrap() {
+        let group = group.unwrap().path();
+        if !group.is_dir() {
+            continue;
+        }
+        println!("cargo:rerun-if-changed={}", group.display());
+        for skill in fs::read_dir(&group).unwrap() {
+            let skill = skill.unwrap().path();
+            if skill.join("SKILL.md").is_file() {
+                names.push(skill.file_name().unwrap().to_string_lossy().into_owned());
+            }
+        }
+    }
+    names.sort();
+    let out = format!("pub(crate) static SKILLS: &[&str] = &{names:?};\n");
+    let target = PathBuf::from(env::var("OUT_DIR").unwrap()).join("skills.rs");
     fs::write(target, out).unwrap();
 }
 

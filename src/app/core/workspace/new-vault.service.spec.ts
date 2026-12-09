@@ -87,6 +87,28 @@ describe("NewVaultService", () => {
     await service.open();
   });
 
+  it("gives the rules of a fetched profile of the preview (#1246)", () => {
+    const fetched = {
+      profile: "github.com/a/b/lab",
+      repository: "github.com/a/b",
+      rules: "## Lab",
+    };
+    service.preview.set([report([]), { ...report([]), ...fetched }]);
+    expect(service.foreignRules()).toEqual([
+      { profile: "github.com/a/b/lab", repository: "github.com/a/b", text: "## Lab" },
+    ]);
+  });
+
+  it("cannot create while the profiles are read again (#1246)", async () => {
+    service.folder.set("/n");
+    service.selected.set(["para"]);
+    service.preview.set([report([])]);
+    expect(service.canCreate()).toBe(true);
+    vi.mocked(invoke).mockReturnValue(new Promise(() => {}));
+    void service.reloadProfiles();
+    expect(service.canCreate()).toBe(false);
+  });
+
   it("loads the profiles and starts with nothing chosen", () => {
     expect(service.visible()).toBe(true);
     expect(service.profiles().map((p) => p.id)).toEqual(["para", "x"]);

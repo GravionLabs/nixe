@@ -36,6 +36,9 @@ function render(canCreate = true, error = "") {
     skills: signal(["vault-setup"]),
     error: signal(error),
     preview: signal<unknown[] | null>([{}]),
+    foreignRules: signal([
+      { profile: "github.com/a/b/lab", repository: "github.com/a/b", text: "## Lab\n<b>x</b>" },
+    ]),
     previewPaths: signal(["Projects/"]),
     canCreate: signal(canCreate),
     toggle: vi.fn(),
@@ -54,6 +57,12 @@ function render(canCreate = true, error = "") {
 
 describe("NewVaultComponent", () => {
   beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
+
+  it("shows the rules of a fetched profile as plain source with its repository (#1246)", () => {
+    const { el } = render();
+    expect(el.querySelector("pre")?.textContent).toBe("## Lab\n<b>x</b>");
+    expect(el.textContent).toContain("Rules for agents from github.com/a/b");
+  });
 
   const button = (el: HTMLElement, label: string) =>
     [...el.querySelectorAll<HTMLButtonElement>("button")].find(

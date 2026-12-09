@@ -67,12 +67,19 @@
               @if (row.id !== null) {
                 <code>{{ row.id }}</code> ·
               }
-              @if (row.own) {
+              @if (row.repository; as repository) {
+                <ng-container i18n="@@vaultProfiles.fetched">from {{ repository }}</ng-container>
+              } @else if (row.own) {
                 <ng-container i18n="@@vaultProfiles.own">own</ng-container>
               } @else {
                 <ng-container i18n="@@vaultProfiles.builtin">built-in</ng-container>
               }
             </span>
+            @if (row.droppedSkills; as skills) {
+              <span class="meta" i18n="@@vaultProfiles.droppedSkills"
+                >Skills not offered: {{ skills }}</span
+              >
+            }
             @if (row.fault; as fault) {
               <hx-message severity="error">
                 <span class="failure">
@@ -93,7 +100,7 @@
               </hx-message>
             }
           </div>
-          @if (canManage && row.id !== null) {
+          @if (canManage && row.id !== null && row.repository === null) {
             <div class="actions">
               @if (row.own) {
                 <button
@@ -144,6 +151,10 @@
       }
     </ul>
   }
+  @if (canManage) {
+    <!-- Hidden, not removed, during a copy: a typed URL and a running fetch stay. -->
+    <app-profile-repositories [hidden]="source() !== null" (changed)="load()" />
+  }
   @if (error(); as message) {
     <hx-message severity="error" role="alert">{{ message }}</hx-message>
   }
@@ -172,7 +183,7 @@
       type="button"
       variant="text"
       severity="secondary"
-      (click)="onHidden()"
+      (click)="closeDialog()"
     >
       <ng-container i18n="@@vaultProfiles.close">Close</ng-container>
     </button>

@@ -29,6 +29,7 @@ pub enum ErrorCode {
     InvalidUrl,
     TargetMissing,
     AlreadyExists,
+    RepositoryMissing,
     TokenEmpty,
     ClientIdMissing,
     SignInExpired,
@@ -45,7 +46,7 @@ pub enum ErrorCode {
 impl ErrorCode {
     /// Every code, for the tests.
     #[cfg(test)]
-    pub const ALL: [ErrorCode; 24] = [
+    pub const ALL: [ErrorCode; 25] = [
         ErrorCode::NoVault,
         ErrorCode::NotARepository,
         ErrorCode::NoRemote,
@@ -59,6 +60,7 @@ impl ErrorCode {
         ErrorCode::InvalidUrl,
         ErrorCode::TargetMissing,
         ErrorCode::AlreadyExists,
+        ErrorCode::RepositoryMissing,
         ErrorCode::TokenEmpty,
         ErrorCode::ClientIdMissing,
         ErrorCode::SignInExpired,
@@ -88,6 +90,7 @@ impl ErrorCode {
             ErrorCode::InvalidUrl => "invalid-url",
             ErrorCode::TargetMissing => "target-missing",
             ErrorCode::AlreadyExists => "already-exists",
+            ErrorCode::RepositoryMissing => "repository-missing",
             ErrorCode::TokenEmpty => "token-empty",
             ErrorCode::ClientIdMissing => "client-id-missing",
             ErrorCode::SignInExpired => "sign-in-expired",
@@ -189,6 +192,10 @@ impl CommandError {
                 return Self::new(code, raw).with("host", host.trim());
             }
         }
+        // The rest of the text is of a library and may hold words of another code.
+        if text.starts_with("network:") {
+            return Self::new(ErrorCode::Network, raw);
+        }
         let code = match lower.as_str() {
             "cancelled" => ErrorCode::Cancelled,
             "no vault is open" => ErrorCode::NoVault,
@@ -196,6 +203,7 @@ impl CommandError {
             device::EXPIRED => ErrorCode::SignInExpired,
             device::DENIED => ErrorCode::SignInDenied,
             "the token is empty" => ErrorCode::TokenEmpty,
+            crate::vault::profile::REPOSITORY_MISSING => ErrorCode::RepositoryMissing,
             "the target folder does not exist" => ErrorCode::TargetMissing,
             "the vault is not a git repository" => ErrorCode::NotARepository,
             _ => ErrorCode::Unknown,
@@ -379,6 +387,22 @@ mod tests {
             ErrorCode::Network
         );
         assert_eq!(code_of("operation timed out"), ErrorCode::Network);
+    }
+
+    #[test]
+    fn a_network_prefix_wins_over_the_words_after_it() {
+        assert_eq!(
+            code_of("network: the remote did not answer"),
+            ErrorCode::Network
+        );
+    }
+
+    #[test]
+    fn repository_missing() {
+        assert_eq!(
+            code_of(crate::vault::profile::REPOSITORY_MISSING),
+            ErrorCode::RepositoryMissing
+        );
     }
 
     #[test]

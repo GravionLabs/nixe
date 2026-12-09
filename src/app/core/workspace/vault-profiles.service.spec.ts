@@ -46,6 +46,24 @@ describe("VaultProfilesService", () => {
     service = TestBed.inject(VaultProfilesService);
   });
 
+  it("raises the revision when a repository is confirmed or removed, not when it is fetched (#1246)", async () => {
+    vi.mocked(invoke).mockResolvedValue(undefined);
+    await service.addRepository("https://github.com/a/b");
+    await service.updateRepository("github.com/a/b");
+    await service.discardRepository("github.com/a/b");
+    expect(service.revision()).toBe(0);
+    await service.confirmRepository("github.com/a/b", "c1");
+    await service.removeRepository("github.com/a/b");
+    expect(service.revision()).toBe(2);
+    expect(vi.mocked(invoke).mock.calls).toEqual([
+      ["vault_profile_repository_add", { url: "https://github.com/a/b" }],
+      ["vault_profile_repository_update", { id: "github.com/a/b" }],
+      ["vault_profile_repository_discard", { id: "github.com/a/b" }],
+      ["vault_profile_repository_confirm", { id: "github.com/a/b", commit: "c1" }],
+      ["vault_profile_repository_remove", { id: "github.com/a/b" }],
+    ]);
+  });
+
   it("lists the profiles through vault_profiles", async () => {
     vi.mocked(invoke).mockResolvedValue([info]);
     expect(await service.list()).toEqual([info]);

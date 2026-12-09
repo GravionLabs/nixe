@@ -1,18 +1,31 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
+import { Input, Output, ViewChild } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxConfirmationService } from "@gravionlabs/helix-ui";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn() }));
 
+import { SettingsService } from "../../core/settings/settings.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { NewVaultService } from "../../core/workspace/new-vault.service";
 import { VaultProfileEditService } from "../../core/workspace/vault-profile-edit.service";
 import { VaultProfilesService } from "../../core/workspace/vault-profiles.service";
+import { ProfileRepositoriesComponent } from "./profile-repositories.component";
+import { RepositoryReviewComponent } from "./repository-review.component";
 import { VaultProfilesComponent } from "./vault-profiles.component";
+
+// JIT does not see signal inputs and outputs.
+Input({ isSignal: true } as Input)(RepositoryReviewComponent.prototype, "review");
+Output()(ProfileRepositoriesComponent.prototype, "changed");
+ViewChild(ProfileRepositoriesComponent, { isSignal: true } as ViewChild)(
+  VaultProfilesComponent.prototype,
+  "repositories",
+);
 
 const profile = (id: string, source: "builtin" | "own") => ({
   id,
@@ -26,11 +39,14 @@ const profile = (id: string, source: "builtin" | "own") => ({
 
 function fakeService() {
   return {
-    list: vi.fn().mockResolvedValue([profile("para", "builtin"), profile("mine", "own")]),
+    list: vi
+      .fn<() => Promise<unknown[]>>()
+      .mockResolvedValue([profile("para", "builtin"), profile("mine", "own")]),
     own: vi.fn().mockResolvedValue({
       folder: "/data/profiles",
       faults: [{ id: "broken", reason: "profile.json is missing" }],
     }),
+    repositories: vi.fn().mockResolvedValue([]),
     copy: vi.fn().mockResolvedValue(undefined),
     remove: vi.fn().mockResolvedValue(undefined),
     reveal: vi.fn().mockResolvedValue(undefined),
@@ -56,9 +72,15 @@ async function render(confirmed = true, setup: (service: Service) => void = () =
       { provide: TabsService, useValue: tabs },
       { provide: NewVaultService, useValue: newVault },
       { provide: VaultProfileEditService, useValue: edits },
+      { provide: SettingsService, useValue: { gitEnterpriseHost: () => "" } },
     ],
   });
-  TestBed.overrideComponent(VaultProfilesComponent, { set: { styleUrl: undefined } });
+  for (const type of [
+    VaultProfilesComponent,
+    ProfileRepositoriesComponent,
+    RepositoryReviewComponent,
+  ])
+    TestBed.overrideComponent(type, { set: { styleUrl: undefined } });
   const fixture = TestBed.createComponent(VaultProfilesComponent);
   const settle = async () => {
     fixture.detectChanges();
@@ -113,6 +135,22 @@ describe("VaultProfilesComponent", () => {
     expect(row("para").textContent).toContain("built-in");
     expect(row("mine").textContent).toContain("own");
     expect(row("broken").textContent).toContain("profile.json is missing");
+  });
+
+  it("lists a fetched profile with its repository and without actions (#1246)", async () => {
+    const id = "github.com/a/b/lab";
+    const fetched = {
+      ...profile(id, "own"),
+      source: "fetched" as const,
+      repository: "github.com/a/b",
+      droppedSkills: ["evil"],
+    };
+    const { row, buttons } = await render(true, (service) =>
+      service.list.mockResolvedValue([fetched]),
+    );
+    expect(row(id).textContent).toContain("from github.com/a/b");
+    expect(row(id).textContent).toContain("Skills not offered: evil");
+    expect(buttons(row(id))).toEqual([]);
   });
 
   it("offers Copy for a built-in profile and no delete, and the folder of an own one", async () => {
@@ -246,6 +284,35 @@ describe("VaultProfilesComponent", () => {
       expect(discarded.service.close).toHaveBeenCalledTimes(cancelled ? 0 : 1);
     },
   );
+
+  it.each(["Close", "Escape", "close button", "Edit…"])(
+    "asks before %s drops a typed repository URL (#1246)",
+    async (way) => {
+      for (const discard of [false, true]) {
+        const { service, confirmation, el, row, click, type, settle } = await render(discard);
+        await type(0, "https://github.com/a/b");
+        if (way === "Close") await click(el, "Close");
+        else if (way === "Edit…") await click(row("mine"), "Edit…");
+        else if (way === "Escape") await pressEscape();
+        else el.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+        await settle();
+        expect(confirmation.confirmAsync).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ message: "The repository is not added yet." }),
+        );
+        expect(service.close).toHaveBeenCalledTimes(discard ? 1 : 0);
+      }
+    },
+  );
+
+  it("keeps a typed repository URL during a copy (#1246)", async () => {
+    const { confirmation, el, row, click, type } = await render();
+    await type(0, "https://github.com/a/b");
+    await click(row("para"), "Copy…");
+    expect(el.querySelector<HTMLElement>("app-profile-repositories")!.hidden).toBe(true);
+    await click(el, "Cancel");
+    expect(confirmation.confirmAsync).not.toHaveBeenCalled();
+    expect(el.querySelector("input")!.value).toBe("https://github.com/a/b");
+  });
 
   it("shows at the id field that the core found the id taken", async () => {
     const { el, row, click, type } = await render(true, (service) =>

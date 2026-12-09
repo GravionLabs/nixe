@@ -47,7 +47,7 @@ The width of an `hx-dialog` is its `size`, never `width`; a dialog whose content
 | --- | --- | --- |
 | Confirmation or short message | `sm` | None as an `hx-dialog`: a question goes through `HxConfirmationService` or the native `ask` ([Deviations](#deviations)) |
 | Form of a few fields, or a field with a list of matches | `md` | *New vault*, *Vault profiles*, *Save vault as profile*, *Clone vault*, *Set folder role*, *Add folder to workspace*, *New link*, name of a link collection, *Move collection*, comment of a highlight, palette, note composer, name and inputs of a script, run of a skill, dialog of a plugin |
-| Wide form, table or compare view | `lg` | *Compare* (version on disk and editor text), *Merge the two versions*, trust of a script (frontmatter and prompt), files offered by folder triggers |
+| Wide form, table or compare view | `lg` | *Compare* (version on disk and editor text), *Merge the two versions*, trust of a script (frontmatter and prompt), check of the profiles of a Git repository, files offered by folder triggers |
 
 ## UX rules
 
@@ -70,6 +70,7 @@ The width of an `hx-dialog` is its `size`, never `width`; a dialog whose content
 | STYLEGUIDE.md, Typography: `font-size` is a `--h-font-size-*` step | The dot of a folder with changed notes is 8 px | A fixed-size icon glyph (`scripts/lint/helix-allow.json`) |
 | components.md, Button size: the app sets no height, padding or font size on a control | The two turn zones of the EPUB reader (icon `hx-button`s) are as high as the book and `--h-space-8` wide (`epub.component.css`) | A click zone covers the whole edge of the book and stays in the margin beside the text ([epub.md](frontend/epub.md#turning-pages-and-progress)); Helix has no click-zone component |
 | STYLEGUIDE.md, Components: hover and focus states are the component's, the app draws no state itself | The arrow of a turn zone of the EPUB reader shows only on hover and keyboard focus (`epub.component.css`) | The arrow stays out of the page while reading (#624); `hx-button` cannot hide its icon at rest |
+| dialogs.md, Default focus: a dialog without a field starts on its primary action | The check of the profiles of a Git repository (`repository-review.component.html`) starts on Cancel | A security check (ADR 0020): a stray Enter must not put texts into use that agents follow and nobody read |
 | STYLEGUIDE.md, Tokens: no literal colors, sizes or shadows in app CSS | `src/styles.scss` has literal diff, danger and terminal colors, shadows and font sizes | Open: why not `--h-*` tokens? |
 | STYLEGUIDE.md, UX rules: an irreversible action asks through `HxConfirmationService` | Most confirmations use the native `ask` dialog of Tauri | Open: why the native dialog? |
 | ux-rules.md, Confirm or undo: no question before a reversible action | Merge, extract, rename and move ask first, although they offer Undo | Open: why ask before an action that can be undone? |

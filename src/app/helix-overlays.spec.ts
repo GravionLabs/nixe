@@ -66,6 +66,7 @@ describe("helix overlays", () => {
     "app/features/clone/clone.component.html": "md",
     "app/features/composer/composer.component.html": "md",
     "app/features/new-vault/new-vault.component.html": "md",
+    "app/features/vault-profiles/repository-review.component.html": "lg",
     "app/features/vault-profiles/save-vault-profile.component.html": "md",
     "app/features/vault-profiles/vault-profiles.component.html": "md",
     "app/features/conflict-bar/conflict-merge.component.html": "lg",

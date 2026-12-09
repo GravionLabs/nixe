@@ -1,6 +1,6 @@
 //! Vault profiles (ADR 0019, #1086): the built-in profiles of `src-tauri/profiles/`, embedded in
-//! the binary, the user's own ones of `<app data>/profiles/` (#1241), and `apply`, which sets one up
-//! in a folder. A profile adds what the vault lacks and
+//! the binary, the user's own ones of `<app data>/profiles/` (#1241), those of confirmed Git
+//! repositories (#1246, `remote`), and `apply`, which sets one up in a folder. A profile adds what the vault lacks and
 //! never replaces or deletes anything: an existing folder, file, configuration entry or rules
 //! section is kept. `.nixe/config.json` is written once, last, through the writer of `config.rs`.
 //! The module starts no process and uses nothing desktop-only, so it is part of the iOS build.
@@ -21,12 +21,19 @@ use super::config::{self, Entry, STANDARD_FOLDER_ROLES};
 mod copy;
 mod edit;
 mod from_vault;
+mod remote;
 #[cfg_attr(mobile, allow(unused_imports))]
 pub use self::copy::{copy, delete, own, Own};
 pub use self::edit::{read, validate, write};
 pub use self::from_vault::{contents, save, Contents};
+pub use self::remote::{
+    add as add_repository, confirm as confirm_repository, discard as discard_repository,
+    remove as remove_repository, repositories, update as update_repository, RepositoryInfo, Review,
+    REPOSITORY_MISSING,
+};
 
 include!(concat!(env!("OUT_DIR"), "/profiles.rs"));
+include!(concat!(env!("OUT_DIR"), "/skills.rs"));
 
 /// The definition of a manifest; every one is validated against it when loaded.
 const SCHEMA: &str = include_str!("../../../schemas/vault-profile.schema.json");
@@ -118,8 +125,19 @@ pub struct Profile {
     templates: Vec<AssetFile>,
     agents: Option<Agents>,
     welcome: Option<AssetFile>,
-    /// The asset texts of an own profile by `<language>/<asset>`; `None`: a built-in one.
+    /// The asset texts of an own or fetched profile by `<language>/<asset>`; `None`: a built-in one.
     own: Option<BTreeMap<String, String>>,
+    /// Set for a profile of a Git repository; its id is `<repository>/<folder>`.
+    fetched: Option<Fetched>,
+}
+
+/// What a profile of a Git repository has in addition (ADR 0020).
+#[derive(Debug, Clone)]
+struct Fetched {
+    /// `<host>/<owner>/<repository>`.
+    repository: String,
+    /// The skills it names that are not of GravionLabs/nixe; they are not in `skills`.
+    dropped_skills: Vec<String>,
 }
 
 /// Where a profile comes from.
@@ -130,9 +148,11 @@ pub enum Source {
     Builtin,
     /// A folder of `<app data>/profiles/`.
     Own,
+    /// A folder of a confirmed Git repository.
+    Fetched,
 }
 
-/// An own profile that was left out: its folder and why.
+/// An own or fetched profile that was left out: its folder and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fault {
     pub folder: PathBuf,
@@ -152,6 +172,7 @@ impl std::fmt::Display for Fault {
 
 /// What the list of profiles shows: id, names, languages, skills and the source.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ProfileInfo {
     pub id: String,
     pub version: u32,
@@ -160,6 +181,12 @@ pub struct ProfileInfo {
     pub languages: Vec<String>,
     pub skills: Vec<String>,
     pub source: Source,
+    /// The repository of a fetched profile.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
+    /// The skills a fetched profile names that are not offered.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub dropped_skills: Vec<String>,
 }
 
 fn embedded(path: &str) -> Option<&'static str> {
@@ -228,11 +255,17 @@ impl Profile {
             description: self.description.clone(),
             languages: self.languages.clone(),
             skills: self.skills.clone(),
-            source: if self.own.is_some() {
-                Source::Own
-            } else {
-                Source::Builtin
+            source: match (&self.fetched, &self.own) {
+                (Some(_), _) => Source::Fetched,
+                (None, Some(_)) => Source::Own,
+                (None, None) => Source::Builtin,
             },
+            repository: self.fetched.as_ref().map(|f| f.repository.clone()),
+            dropped_skills: self
+                .fetched
+                .as_ref()
+                .map(|f| f.dropped_skills.clone())
+                .unwrap_or_default(),
         }
     }
 }
@@ -346,6 +379,7 @@ fn parse(
         agents: manifest.agents,
         welcome: manifest.welcome,
         own: None,
+        fetched: None,
     })
 }
 
@@ -492,16 +526,22 @@ pub fn builtin() -> Result<&'static [Profile], String> {
         .map_err(Clone::clone)
 }
 
-/// The built-in profiles, then the own ones of the app data folder by id, and the faults of the
-/// own ones that were left out.
+/// The built-in profiles, then the own ones of the app data folder by id, then those of the
+/// confirmed repositories, and the faults of the ones that were left out.
 pub fn list(app_data: Option<&Path>) -> Result<(Vec<ProfileInfo>, Vec<Fault>), String> {
-    let (own, faults) = own_profiles(app_data)?;
-    let list = builtin()?.iter().chain(&own).map(Profile::info).collect();
-    Ok((list, faults))
+    let (own, mut faults) = own_profiles(app_data)?;
+    let (fetched, refused) = remote::profiles(app_data);
+    faults.extend(refused);
+    let all = builtin()?.iter().chain(&own).chain(&fetched);
+    Ok((all.map(Profile::info).collect(), faults))
 }
 
-/// The profile `id`: a built-in one, else an own one of the app data folder.
+/// The profile `id`: a built-in one, else an own one of the app data folder; an id with a `/` is
+/// one of a confirmed repository and never anything else.
 pub fn find(app_data: Option<&Path>, id: &str) -> Result<Cow<'static, Profile>, String> {
+    if id.contains('/') {
+        return remote::find(app_data, id).map(Cow::Owned);
+    }
     if let Some(profile) = builtin()?.iter().find(|p| p.id == id) {
         return Ok(Cow::Borrowed(profile));
     }
@@ -574,6 +614,13 @@ pub struct Report {
     /// The welcome note of the profile (vault-relative), when it has one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub welcome: Option<String>,
+    /// The repository of a fetched profile.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
+    /// The rules text of a fetched profile in the language of the vault, for the user to read
+    /// before it is written (ADR 0020).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rules: Option<String>,
     /// What the user should know: a fallback to English, a kept entry, the rules file in use.
     pub notices: Vec<String>,
 }
@@ -943,7 +990,13 @@ fn apply_with(
         path: config::SOURCE.to_string(),
         status,
     });
+    let fetched_rules = match (&profile.fetched, &profile.agents) {
+        (Some(_), Some(agents)) => Some(profile.asset(&lang, &agents.asset)?.to_string()),
+        _ => None,
+    };
     Ok(Report {
+        repository: profile.fetched.as_ref().map(|f| f.repository.clone()),
+        rules: fetched_rules,
         profile: profile.id.clone(),
         version: profile.version,
         language,
