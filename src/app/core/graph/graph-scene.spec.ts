@@ -24,7 +24,7 @@ vi.mock("three", async (original) => ({
 }));
 
 import { WebGlUnavailableError } from "./graph-renderer";
-import { createThreeRenderer, MANY_EDGES, MANY_NODES } from "./graph-scene";
+import { createThreeRenderer, FADE_MS, GROW_MS, MANY_EDGES, MANY_NODES } from "./graph-scene";
 
 const canvas = (context: unknown) => {
   const element = document.createElement("canvas");
@@ -367,6 +367,47 @@ describe("the nodes (#1351)", () => {
     expect((nodes as unknown as Three.Mesh).material).toBeInstanceOf(MeshBasicMaterial);
     renderer.setDimensions(3, false);
     expect((nodes as unknown as Three.Mesh).material).toBeInstanceOf(MeshLambertMaterial);
+    renderer.dispose();
+  });
+});
+
+describe("motion (#1352)", () => {
+  const scaleOf = (nodes: { geometry: Three.BufferGeometry }) =>
+    // The first corner of the ring is its center; the second lies on the circle at 0°.
+    nodes.geometry.getAttribute("position").getX(1) -
+    nodes.geometry.getAttribute("position").getX(0);
+
+  async function scene(animate: boolean) {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const renderer = createThreeRenderer(canvas({}));
+    renderer.setDimensions(2, animate);
+    renderer.resize({ width: 100, height: 100 }, 1);
+    renderer.setCamera({ x: 0, y: 0, zoom: 1 });
+    gl.render.mockClear();
+    renderer.setGraph(Float32Array.from([10, 10]), [{ source: 0, target: 1 }]);
+    await vi.waitFor(() => expect(gl.render).toHaveBeenCalled());
+    return { renderer, scene: gl.render.mock.lastCall![0] as Three.Scene };
+  }
+
+  it("grows new nodes in, and draws them at once with reduced motion", async () => {
+    const still = await scene(false);
+    expect(scaleOf(nodesOf(still.scene))).toBe(10);
+    still.renderer.dispose();
+
+    const moving = await scene(true);
+    const nodes = nodesOf(moving.scene);
+    expect(scaleOf(nodes)).toBeLessThan(10);
+    await vi.waitFor(() => expect(scaleOf(nodes)).toBeCloseTo(10), { timeout: GROW_MS * 3 });
+    moving.renderer.dispose();
+  });
+
+  it("fades the emphasis out before it drops it", async () => {
+    const { renderer, scene: drawn } = await scene(true);
+    const strong = drawn.children[2]!;
+    renderer.setEmphasis({ nodes: [0, 1], edges: [0] });
+    renderer.setEmphasis(null);
+    expect(strong.visible).toBe(true);
+    await vi.waitFor(() => expect(strong.visible).toBe(false), { timeout: FADE_MS * 5 });
     renderer.dispose();
   });
 });

@@ -65,6 +65,11 @@ export const EMPHASIS_WIDTH = 3;
 /** How much of its group color the source end of an edge takes; the target end fades (#1349). */
 const EDGE_TINT = 0.5;
 const TARGET_FADE = 0.45;
+/** How long new nodes grow in, and how long the emphasis of a hovered node fades, in ms (#1352). */
+export const GROW_MS = 400;
+export const FADE_MS = 150;
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
+
 /** The radius of the fill inside the ring of a flat node (#1351). */
 export const FILL = 0.68;
 /** How far the fill of a node goes from its color toward the background. */
@@ -244,6 +249,13 @@ class ThreeGraphRenderer implements GraphRenderer {
   /** 3D: lit, so a sphere looks round (#1351). */
   private readonly litMaterial = new MeshLambertMaterial({ vertexColors: true });
   private kinds: readonly NodeKind[] = [];
+  /** False with reduced motion: then nothing grows or fades (#1352). */
+  private animate = false;
+  /** How far the nodes have grown in, 0 to 1. */
+  private grow = 1;
+  /** How strong the emphasis is, 0 to 1; it fades in and out. */
+  private mix = 1;
+  private readonly tweens = new Map<string, number>();
   private readonly edgeGeometry = new BufferGeometry();
   private readonly edgeMaterial = new LineBasicMaterial({ vertexColors: true });
   /** The edges as wide lines while there are not too many (#1349). */
@@ -333,6 +345,13 @@ class ThreeGraphRenderer implements GraphRenderer {
     this.paint();
     this.placeNodes();
     this.placeEdges();
+    if (this.animate && radii.length > 0) {
+      this.grow = 0;
+      this.tween("grow", GROW_MS, 0, 1, (value) => {
+        this.grow = value;
+        this.placeNodes();
+      });
+    }
   }
 
   setPositions(positions: Float32Array): void {
@@ -342,6 +361,7 @@ class ThreeGraphRenderer implements GraphRenderer {
   }
 
   setDimensions(dimensions: GraphDimensions, animate: boolean): void {
+    this.animate = animate;
     this.removeControls();
     this.dimensions = dimensions;
     if (dimensions === 3) {
@@ -442,9 +462,33 @@ class ThreeGraphRenderer implements GraphRenderer {
   }
 
   setEmphasis(emphasis: Emphasis | null): void {
-    this.emphasis = emphasis;
-    this.paint();
-    this.draw();
+    const before = this.emphasis;
+    if (!this.animate || (!emphasis && !before)) {
+      this.stop("mix");
+      this.emphasis = emphasis;
+      this.mix = 1;
+      this.paint();
+      this.draw();
+      return;
+    }
+    const fade = (value: number) => {
+      this.mix = value;
+      this.paint();
+      this.draw();
+    };
+    if (emphasis) {
+      // From one node to the next the emphasis stays; from nothing it fades in.
+      this.emphasis = emphasis;
+      this.tween("mix", FADE_MS, before ? this.mix : 0, 1, fade);
+    } else {
+      // The old emphasis fades out and is dropped at the end.
+      this.tween("mix", FADE_MS, this.mix, 0, fade, () => {
+        this.emphasis = null;
+        this.mix = 1;
+        this.paint();
+        this.draw();
+      });
+    }
   }
 
   setCamera(camera: GraphCamera): void {
@@ -496,6 +540,7 @@ class ThreeGraphRenderer implements GraphRenderer {
   }
 
   dispose(): void {
+    for (const name of this.tweens.keys()) this.stop(name);
     this.removeControls();
     cancelAnimationFrame(this.frame);
     this.removeNodes();
@@ -514,6 +559,37 @@ class ThreeGraphRenderer implements GraphRenderer {
     this.renderer.dispose();
     // Browsers keep few contexts alive; do not wait for the garbage collector.
     this.renderer.forceContextLoss();
+  }
+
+  /** Calls `step` with values from `from` to `to` over `ms`, once per frame, then `done`. */
+  private tween(
+    name: string,
+    ms: number,
+    from: number,
+    to: number,
+    step: (value: number) => void,
+    done?: () => void,
+  ): void {
+    this.stop(name);
+    const start = performance.now();
+    // The time of the frame is read here: the argument of the callback has another origin in some hosts.
+    const frame = () => {
+      const t = Math.min((performance.now() - start) / ms, 1);
+      step(from + (to - from) * easeOut(t));
+      if (t < 1) this.tweens.set(name, requestAnimationFrame(frame));
+      else {
+        this.tweens.delete(name);
+        done?.();
+      }
+    };
+    step(from);
+    this.tweens.set(name, requestAnimationFrame(frame));
+  }
+
+  private stop(name: string): void {
+    const id = this.tweens.get(name);
+    if (id !== undefined) cancelAnimationFrame(id);
+    this.tweens.delete(name);
   }
 
   private material(): MeshBasicMaterial | MeshLambertMaterial {
@@ -563,7 +639,8 @@ class ThreeGraphRenderer implements GraphRenderer {
       for (let i = 0; i < this.radii.length; i++) {
         const color = this.groupColors[this.groups[i] ?? -1] ?? this.nodeColor;
         const kept = !nodes || nodes.has(i);
-        const keeps = !kept ? FADED : this.orphans[i] ? ORPHAN : 1;
+        const own = this.orphans[i] ? ORPHAN : 1;
+        const keeps = kept ? own : own + (FADED - own) * this.mix;
         const ring = keeps === 1 ? color : faded.copy(this.background).lerp(color, keeps);
         // An unresolved link is hollow: its fill is the background.
         if (this.kinds[i] === "unresolved") fill.copy(this.background);
@@ -576,15 +653,14 @@ class ThreeGraphRenderer implements GraphRenderer {
     const from = new Color();
     const to = new Color();
     this.edges.forEach(({ source }, i) => {
+      // The source end takes some of its note's color, the target end fades: the direction shows.
+      const own = this.groupColors[this.groups[source] ?? -1];
+      from.copy(this.edgeColor);
+      if (own) from.lerp(own, EDGE_TINT);
+      to.copy(from).lerp(this.background, TARGET_FADE);
       if (edges && !edges.has(i)) {
-        from.copy(fadedEdge);
-        to.copy(fadedEdge);
-      } else {
-        // The source end takes some of its note's color, the target end fades: the direction shows.
-        const own = this.groupColors[this.groups[source] ?? -1];
-        from.copy(this.edgeColor);
-        if (own) from.lerp(own, EDGE_TINT);
-        to.copy(from).lerp(this.background, TARGET_FADE);
+        from.lerp(fadedEdge, this.mix);
+        to.lerp(fadedEdge, this.mix);
       }
       tints.setXYZ(i * 2, from.r, from.g, from.b);
       tints.setXYZ(i * 2 + 1, to.r, to.g, to.b);
@@ -598,6 +674,8 @@ class ThreeGraphRenderer implements GraphRenderer {
   private placeStrong(): void {
     const chosen = this.emphasis?.edges ?? [];
     this.strongLines.visible = chosen.length > 0;
+    this.strongMaterial.opacity = this.mix;
+    this.strongMaterial.transparent = this.mix < 1;
     if (!this.strongLines.visible) return;
     const ends = this.edgeGeometry.getAttribute("position") as BufferAttribute | undefined;
     if (!ends) return;
@@ -637,7 +715,7 @@ class ThreeGraphRenderer implements GraphRenderer {
     const flat = this.dimensions === 2;
     const smallest = flat ? MIN_RADIUS / this.flatCamera.zoom : 0;
     for (let i = 0; i < this.radii.length; i++) {
-      const radius = Math.max(this.radii[i]!, smallest);
+      const radius = Math.max(this.radii[i]! * this.grow, smallest);
       this.matrix.makeScale(radius, radius, flat ? 1 : radius);
       this.matrix.setPosition(this.positions[i * 3]!, this.positions[i * 3 + 1]!, this.depthOf(i));
       this.nodes.setMatrixAt(i, this.matrix);

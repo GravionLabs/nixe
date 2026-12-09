@@ -125,6 +125,9 @@ With reduced motion the notes and the camera also do not travel while the layout
 the camera shows the current positions once, and the new ones appear when the layout rests. A new graph
 shows its first positions, so there is something to see, and then those at rest.
 
+A new graph grows its nodes in over 400 ms (`GROW_MS`), and the emphasis of a hovered node fades in and
+out over 150 ms (`FADE_MS`), as does its glow (#1352). With reduced motion both are there at once.
+
 ## Parts
 
 | File (`core/graph/`) | Role |
