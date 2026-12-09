@@ -42,7 +42,7 @@ Set them on `:root`:
 | `--nixe-line-height` | `1.5` | Line height of the rendered note. |
 | `--nixe-note-text` | `var(--nixe-font-text)` | Font of the rendered note only. |
 | `--nixe-radius` | `6px` | Corner radius. |
-| `--nixe-content-width` | `980px` | Maximum width of the rendered note. |
+| `--nixe-content-width` | `980px` | Maximum width of the rendered note; in a narrower pane the note takes the width of the pane, also in live preview with a wide table (#1345). |
 | `--nixe-content-padding-x` | `40px` | Left and right padding of the note. |
 | `--nixe-content-padding-top` | `32px` | Top padding of the note. |
 | `--nixe-content-padding-bottom` | `80px` | Bottom padding of the note. |
