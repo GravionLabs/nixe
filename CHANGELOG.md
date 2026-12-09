@@ -5,10 +5,45 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.30.0] — 2026-12-09
+
+### Bug Fixes
+- **mind-map**: Create a mind map of a note, a tag or a search in a tab (#1234) (#1310)
+- **mind-map**: Save a mind map as a note (#1235) (#1311)
+- **deps**: Update the packages with open security alerts (#1316)
+
+
+### Documentation
+- **ios**: Install, sync, limits and the TestFlight setup (#1254) (#1300)
+- **adr**: Accept ADR 0020 on fetched vault profiles (#1314)
+- Guide for a vault of a retired template (#1318)
+- **site**: User guide with how-tos, screenshots and a skill catalog (#1319) (#1329)
+
+
+### Features
+- **core**: The command vault_graph returns the notes and links of the vault (#1225) (#1297)
+- **editor**: Commands that insert links, callouts, tables, code blocks and attachments (#1210) (#1298)
+- **editor**: Formatting toolbox at the bottom of the editor (#1211) (#1301)
+- **settings**: Choose the buttons of the toolbar (#1213) (#1302)
+- **toolbar**: Buttons move into the … menu in a narrow window (#1214) (#1303)
+- **graph**: A Graph tab shows the vault in 2D and a click opens a note (#1227) (#1304)
+- **graph**: Switch the graph between 2D and 3D (#1228) (#1306)
+- **graph**: Hover shows the preview of a note and emphasizes its neighbors (#1229) (#1307)
+- **graph**: Filter the graph and color its nodes by folder, tag or root (#1230) (#1308)
+- **graph**: A local graph shows the open note and its neighbors (#1231) (#1309)
+- **mind-map**: Create a mind map of a note, a tag or a search in a tab (#1234) (#1310)
+- **mind-map**: Save a mind map as a note (#1235) (#1311)
+- **graph**: Mind map from here on a node of the graph (#1236) (#1313)
+
+
 ## [1.29.0] — 2026-12-09
 
 ### Bug Fixes
 - **profiles**: Style guide findings of the repository dialog (#1246)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.29.0 [skip ci]
 
 
 ### Features
