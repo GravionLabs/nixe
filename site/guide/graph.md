@@ -35,7 +35,7 @@ Press **Filters** in the header:
 | **Orphans** | Notes without a link | On |
 | **Attachments** | Pictures, PDFs and other files your notes link to | Off |
 | **Unresolved links** | Links to notes that do not exist yet | Off |
-| **Color by** | **None**, **Folder**, **Tag** or **Root** | **Root** in a workspace with several folders, else **None** |
+| **Color by** | **None**, **Folder**, **Tag** or **Root** | **Root** in a workspace with several folders, else **Folder** |
 
 The filters combine. **Reset** takes them back. The legend at the lower left says which color stands for what. Up to eight groups get a color of their own; the others share one, named **Other**.
 
@@ -50,7 +50,7 @@ The filters stay while the tab is open. Closing it forgets them.
 
 ## The local graph
 
-Turn on **Local graph** in the header, or run **Show local graph**. The graph then shows only the note you have open and the notes it links to or that link to it. A ring marks your note.
+Turn on **Local graph** in the header, or run **Show local graph**. The graph then shows only the note you have open and the notes it links to or that link to it. A ring marks your note, in the local graph and in the whole graph.
 
 Choose how far it goes with the depth: **Depth 1** shows the direct neighbors, up to **Depth 5**.
 

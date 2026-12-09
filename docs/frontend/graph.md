@@ -12,7 +12,9 @@ in whichever pane it is. The tab is not restored after a restart.
 
 - One circle per note and one line per link between two notes, over all folders of a workspace.
   Attachments and unresolved links show when the [filter panel](#filter-panel) says so. A circle grows
-  with its number of shown links.
+  with its number of shown links; a note without links is smaller (`ORPHAN_RADIUS`) and keeps half its
+  color over the background, so the linked notes stand out (#1348).
+- A ring (`--nixe-graph-current`) marks the open note, in the whole graph and in the local one.
 - In 2D a drag pans and the wheel zooms around the pointer; in 3D a drag orbits, the right button pans
   and the wheel zooms. *Fit* shows everything (in 3D from the direction the camera looks), at most
   4 pixels per layout unit (`MAX_FIT_ZOOM`), so a small vault fills the view without a few notes being
@@ -76,11 +78,12 @@ of a hidden node.
 
 *Color by* is *None*, *Folder* (the top-level folder), *Tag* (the first tag of the note that is among
 the eight with the most notes) or *Root* (the folder of the workspace). The default is *Root* with
-several folders, else *None*. At most eight groups have a color of their own
+several folders, else *Folder* (#1348), so a vault shows its structure without a setting. At most eight groups have a color of their own
 (`--nixe-graph-group-1` to `-8`, [theming.md](../theming.md)): roots in their order, folders and tags
 by their number of notes in the whole vault, so a filter changes no color. All other nodes have the
 node color. The legend at the lower left names the shown groups and, as *Other*, the shared color with
-the number of shown groups that got none of their own.
+the number of shown groups that got none of their own. A note without a folder or a tag belongs to no
+group: it has the node color and is not counted as *Other*.
 
 ## Pointer on a node
 

@@ -193,7 +193,8 @@ describe("emphasis and projection (#1229)", () => {
   it("gives a node of a group its color, also after a fade", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     const renderer = createThreeRenderer(canvas({}));
-    renderer.setGraph(Float32Array.from([4, 4]), []);
+    // Linked, so neither is drawn as a note without links.
+    renderer.setGraph(Float32Array.from([4, 4]), [{ source: 0, target: 1 }]);
     // Without a 2D context a group color stays white; the node color is set apart below.
     renderer.setColors({ background: "", node: "", edge: "", groups: [""] });
     gl.render.mockClear();
@@ -207,6 +208,25 @@ describe("emphasis and projection (#1229)", () => {
     expect(tints()).toEqual([1, 1, 1, own.r, own.g, own.b]);
     renderer.setEmphasis({ nodes: [0], edges: [] });
     expect(tints().slice(0, 3)).toEqual([1, 1, 1]);
+    renderer.dispose();
+  });
+
+  it("draws a node without links paler than a linked one (#1348)", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const renderer = createThreeRenderer(canvas({}));
+    renderer.setGraph(Float32Array.from([4, 4, 3]), [{ source: 0, target: 1 }]);
+    renderer.setColors({ background: "", node: "", edge: "", groups: [] });
+    gl.render.mockClear();
+    renderer.resize({ width: 100, height: 100 }, 1);
+    await vi.waitFor(() => expect(gl.render).toHaveBeenCalled());
+    const nodes = gl.render.mock.lastCall![0].children[1];
+    const internals = renderer as unknown as { nodeColor: Three.Color; background: Three.Color };
+    internals.nodeColor.setRGB(1, 0, 0);
+    internals.background.setRGB(0, 0, 0);
+    renderer.setGroups([-1, -1, -1]);
+    const [linked, , orphan] = [0, 1, 2].map((i) => nodes.getColorAt(i, new Color()).r);
+    expect(linked).toBe(1);
+    expect(orphan).toBeCloseTo(0.5);
     renderer.dispose();
   });
 

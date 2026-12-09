@@ -973,10 +973,12 @@ describe("GraphComponent filters and colors (#1230)", () => {
     expect(thread.open).toBe(0);
   });
 
-  it("starts a single vault with one color and no legend", async () => {
-    const { legend } = await filtering();
-    expect(legend()).toEqual([]);
-    expect(renderer.setGroups).toHaveBeenLastCalledWith([-1, -1, -1, -1]);
+  it("starts a single vault colored by folder (#1348)", async () => {
+    const { element } = await filtering();
+    expect(
+      element.querySelector<HTMLInputElement>('.color-by input[value="folder"]')!.checked,
+    ).toBe(true);
+    expect(renderer.setGroups).not.toHaveBeenLastCalledWith([-1, -1, -1, -1]);
   });
 
   it("starts a workspace of two folders with two colors and both names", async () => {
@@ -1070,13 +1072,15 @@ describe("GraphComponent local graph (#1231)", () => {
     expect(renderer.setGraph).toHaveBeenCalledTimes(calls);
   });
 
-  it("marks the note once the layout placed it, only in local mode", async () => {
+  it("marks the open note once the layout placed it, in the local and the whole graph (#1348)", async () => {
     const { element, settle, toggle } = await local();
     thread.answer([0, 0, 0, 10, 0, 0, 20, 0, 0]);
     await settle();
     expect(element.querySelector(".current")).not.toBeNull();
     await toggle();
-    expect(element.querySelector(".current")).toBeNull();
+    thread.answer([0, 0, 0, 10, 0, 0, 20, 0, 0, 30, 0, 0]);
+    await settle();
+    expect(element.querySelector(".current")).not.toBeNull();
   });
 
   it("asks to open a note when there is none", async () => {

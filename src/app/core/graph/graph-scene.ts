@@ -48,6 +48,8 @@ const FIT_ROOM = 1.1;
 const DAMPING = 0.15;
 /** How much of its color a faded node or edge keeps over the background. */
 const FADED = 0.15;
+/** How much of its color a node without links keeps over the background (#1348). */
+const ORPHAN = 0.5;
 
 export function createThreeRenderer(canvas: HTMLCanvasElement): GraphRenderer {
   // Asked first: three.js writes an error to the console when it gets no context.
@@ -165,6 +167,8 @@ class ThreeGraphRenderer implements GraphRenderer {
   private emphasis: Emphasis | null = null;
   private groupColors: Color[] = [];
   private groups: readonly number[] = [];
+  /** Per node true when no edge touches it. */
+  private orphans: boolean[] = [];
   private viewChanged: () => void = () => undefined;
   private readonly lines = new LineSegments(this.edgeGeometry, this.edgeMaterial);
   private readonly background = new Color();
@@ -193,6 +197,11 @@ class ThreeGraphRenderer implements GraphRenderer {
     this.edges = edges;
     this.emphasis = null;
     this.groups = [];
+    this.orphans = Array.from({ length: radii.length }, () => true);
+    for (const { source, target } of edges) {
+      this.orphans[source] = false;
+      this.orphans[target] = false;
+    }
     this.positions = new Float32Array(radii.length * 3);
     this.removeNodes();
     this.nodes = new NodeMesh(this.shape(), this.nodeMaterial, radii.length);
@@ -420,7 +429,11 @@ class ThreeGraphRenderer implements GraphRenderer {
       for (let i = 0; i < this.radii.length; i++) {
         const color = this.groupColors[this.groups[i] ?? -1] ?? this.nodeColor;
         const kept = !nodes || nodes.has(i);
-        this.nodes.setColorAt(i, kept ? color : faded.copy(this.background).lerp(color, FADED));
+        const keeps = !kept ? FADED : this.orphans[i] ? ORPHAN : 1;
+        this.nodes.setColorAt(
+          i,
+          keeps === 1 ? color : faded.copy(this.background).lerp(color, keeps),
+        );
       }
     }
     const tints = this.edgeGeometry.getAttribute("color") as BufferAttribute | undefined;

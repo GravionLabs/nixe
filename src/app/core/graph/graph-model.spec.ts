@@ -53,5 +53,7 @@ describe("noteGraph", () => {
   it("grows a node with its links", () => {
     expect(nodeRadius(4)).toBeGreaterThan(nodeRadius(1));
     expect(nodeRadius(0)).toBeGreaterThan(0);
+    // A note without links is drawn smaller than one with a single link (#1348).
+    expect(nodeRadius(0)).toBeLessThan(nodeRadius(1));
   });
 });

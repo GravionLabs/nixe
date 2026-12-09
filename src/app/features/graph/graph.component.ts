@@ -195,6 +195,17 @@ export class GraphComponent {
         ) ?? -1
     );
   });
+  /** The key of the open note in the whole graph and the local one, or null (#1348). */
+  private readonly openKey = computed(() => {
+    const note = this.service.note();
+    if (note === null) return null;
+    const node = this.service
+      .graph()
+      ?.nodes.find(
+        (n) => n.kind === "note" && n.path !== null && joinPath(n.root, n.path) === note,
+      );
+    return node?.key ?? null;
+  });
   private readonly centerKey = computed(
     () => this.service.graph()?.nodes[this.center()]?.key ?? null,
   );
@@ -214,7 +225,8 @@ export class GraphComponent {
 
   protected readonly colorBy = computed<ColorBy>(
     () =>
-      this.choice().colorBy ?? ((this.service.graph()?.roots.length ?? 0) > 1 ? "root" : "none"),
+      // By folder, so a vault shows its structure without a setting (#1348); several roots by root.
+      this.choice().colorBy ?? ((this.service.graph()?.roots.length ?? 0) > 1 ? "root" : "folder"),
   );
   protected readonly coloring = computed(() => {
     const graph = this.service.graph();
@@ -648,10 +660,11 @@ export class GraphComponent {
   }
 
   private placeMark(): void {
+    const open = this.openKey();
     const index =
-      this.centered === null || !this.laidOut
+      open === null || !this.laidOut
         ? -1
-        : (this.shown?.nodes.findIndex((node) => node.key === this.centered) ?? -1);
+        : (this.shown?.nodes.findIndex((node) => node.key === open) ?? -1);
     const at = index < 0 ? null : this.screen(index);
     this.mark.set(at && { x: at.x, y: at.y, radius: at.radius });
   }

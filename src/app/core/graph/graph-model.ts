@@ -63,7 +63,10 @@ export function sameShape(a: NoteGraph, b: NoteGraph): boolean {
   );
 }
 
+/** The radius of a node without links: smaller, so the linked notes stand out (#1348). */
+export const ORPHAN_RADIUS = 3;
+
 /** The radius of a node in layout units; it grows with the number of links. */
 export function nodeRadius(links: number): number {
-  return 4 + 2 * Math.sqrt(links);
+  return links === 0 ? ORPHAN_RADIUS : 4 + 2 * Math.sqrt(links);
 }
