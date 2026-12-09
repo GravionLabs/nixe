@@ -22,6 +22,10 @@ h3 {
   font-size: var(--h-font-size-sm);
 }
 
+p {
+  margin: 0;
+}
+
 ul {
   display: flex;
   flex-direction: column;

@@ -264,6 +264,42 @@ fn a_redirect_is_not_followed() {
     assert!(target.accept().is_err(), "the redirect was followed");
 }
 
+/// The error of a fetch from a server that gives `answer` to the first request, and whether a
+/// second one came.
+fn fetch_answered(answer: &'static str) -> (String, bool) {
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/a/b", server.local_addr().unwrap());
+    let thread = std::thread::spawn(move || {
+        let (mut stream, _) = server.accept().unwrap();
+        let _ = stream.read(&mut [0; 4096]);
+        let answer = format!("HTTP/1.1 {answer}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        stream.write_all(answer.as_bytes()).unwrap();
+        server
+    });
+    let dir = TestDir::new("nixe-remote-answer-");
+    let repo = open_or_init(&dir.join("clone")).unwrap();
+    let err = fetch(&repo, &url, &MemoryStore::default(), DOWNLOAD_LIMIT).unwrap_err();
+    let server = thread.join().unwrap();
+    server.set_nonblocking(true).unwrap();
+    (err, server.accept().is_ok())
+}
+
+#[test]
+fn a_redirect_on_the_same_host_is_not_followed() {
+    let (err, again) = fetch_answered("301 Moved Permanently\r\nLocation: /c/d/info/refs");
+    assert!(err.contains("redirect"), "{err}");
+    assert!(!again, "the redirect was followed");
+}
+
+#[test]
+fn a_repository_that_is_not_there_is_named() {
+    for answer in ["404 Not Found", "403 Forbidden"] {
+        assert_eq!(fetch_answered(answer).0, REPOSITORY_MISSING);
+    }
+    let (err, _) = fetch_answered("503 Service Unavailable");
+    assert!(err.starts_with("network: "), "{err}");
+}
+
 #[test]
 fn a_confirmed_profile_is_listed_and_makes_a_vault() {
     let app = App::new();

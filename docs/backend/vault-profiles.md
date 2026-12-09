@@ -47,7 +47,8 @@ built-in profile.
   read a `file://` repository.
 - **Fetch.** `HEAD` of an anonymous remote into `refs/nixe/candidate`, at most 20 MiB, with the token of the host
   as for clone. libgit2 follows a redirect on the same host whatever it is told, so `refuse_redirect` asks the server
-  first (`ureq`, no redirects) and a redirect is an error: a renamed repository is not followed. A URL that the Git
+  first (`ureq`, no redirects) and a redirect is an error: a renamed repository is not followed. A 403 or 404 there is
+  `repository-missing`, another failure of the server or the transfer `network`. A URL that the Git
   configuration of the computer replaces (`insteadOf`) is refused.
 - **Reading.** `read_commit` reads each top-level folder with a `profile.json` from the Git objects of one commit:
   regular files only, the manifest and the assets it names. A profile that breaks a rule is refused with file and

@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use git2::{
-    DiffOptions, FetchOptions, ObjectType, Oid, Patch, RemoteRedirect, Repository,
+    DiffOptions, ErrorClass, FetchOptions, ObjectType, Oid, Patch, RemoteRedirect, Repository,
     RepositoryInitOptions, Tree,
 };
 use serde::{Deserialize, Serialize};
@@ -27,6 +27,9 @@ const FOLDER: &str = "profile-repos";
 const INDEX: &str = "repositories.json";
 /// The ref of a clone that holds the fetched commit; what is in use is the commit of the index.
 const CANDIDATE: &str = "refs/nixe/candidate";
+
+/// The refusal of a URL where the server shows no repository (`repository-missing` in the app).
+pub const REPOSITORY_MISSING: &str = "the repository was not found or cannot be accessed";
 
 const REPOSITORY_LIMIT: usize = 10;
 const DOWNLOAD_LIMIT: usize = 20 * 1024 * 1024;
@@ -693,9 +696,9 @@ fn open_or_init(folder: &Path) -> Result<Repository, String> {
     Repository::init_opts(folder, &options).map_err(git)
 }
 
-/// Refuses a URL whose server answers with a redirect: libgit2 follows one on the same host
-/// whatever it is told, for example to the new owner of a renamed repository. The token goes to the
-/// host of `url` only, as for the fetch.
+/// Refuses a URL whose server answers with a redirect or shows no repository. libgit2 follows a
+/// redirect on the same host whatever it is told, for example to the new owner of a renamed
+/// repository. The token goes to the host of `url` only, as for the fetch.
 fn refuse_redirect(url: &str, store: &dyn TokenStore) -> Result<(), String> {
     if !url.starts_with("http") {
         return Ok(());
@@ -718,13 +721,29 @@ fn refuse_redirect(url: &str, store: &dyn TokenStore) -> Result<(), String> {
         }
     }
     let answer = request.call().map_err(|e| format!("network: {e}"))?;
-    if answer.status().is_redirection() {
+    let status = answer.status();
+    if status.is_redirection() {
         return Err(
             "the server answers with a redirect, which is not followed; the repository was moved or renamed"
                 .into(),
         );
     }
-    Ok(())
+    match status.as_u16() {
+        // 401: the fetch says whether it is the token.
+        200..=299 | 401 => Ok(()),
+        403 | 404 | 410 | 451 => Err(REPOSITORY_MISSING.into()),
+        code => Err(format!("network: the server answered with status {code}")),
+    }
+}
+
+/// An error of a transfer in words the app has a message for.
+fn worded(e: git2::Error) -> git2::Error {
+    match e.class() {
+        ErrorClass::Net | ErrorClass::Http | ErrorClass::Ssl => {
+            git2::Error::from_str(&format!("network: {}", e.message()))
+        }
+        _ => e,
+    }
 }
 
 /// Fetches the default branch of `url` into [`CANDIDATE`] and returns its commit. Redirects are not
@@ -761,7 +780,9 @@ fn fetch(
             .download_tags(git2::AutotagOption::None)
             .update_fetchhead(false);
         let spec = format!("+HEAD:{CANDIDATE}");
-        remote.fetch(&[spec], Some(&mut options), None)
+        remote
+            .fetch(&[spec], Some(&mut options), None)
+            .map_err(worded)
     });
     if too_large.get() {
         return Err(format!(

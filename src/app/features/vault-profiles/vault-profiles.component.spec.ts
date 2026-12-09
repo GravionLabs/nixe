@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
-import { Input, Output } from "@angular/core";
+import { Input, Output, ViewChild } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxConfirmationService } from "@gravionlabs/helix-ui";
@@ -22,6 +22,10 @@ import { VaultProfilesComponent } from "./vault-profiles.component";
 // JIT does not see signal inputs and outputs.
 Input({ isSignal: true } as Input)(RepositoryReviewComponent.prototype, "review");
 Output()(ProfileRepositoriesComponent.prototype, "changed");
+ViewChild(ProfileRepositoriesComponent, { isSignal: true } as ViewChild)(
+  VaultProfilesComponent.prototype,
+  "repositories",
+);
 
 const profile = (id: string, source: "builtin" | "own") => ({
   id,
@@ -280,6 +284,35 @@ describe("VaultProfilesComponent", () => {
       expect(discarded.service.close).toHaveBeenCalledTimes(cancelled ? 0 : 1);
     },
   );
+
+  it.each(["Close", "Escape", "close button", "Edit…"])(
+    "asks before %s drops a typed repository URL (#1246)",
+    async (way) => {
+      for (const discard of [false, true]) {
+        const { service, confirmation, el, row, click, type, settle } = await render(discard);
+        await type(0, "https://github.com/a/b");
+        if (way === "Close") await click(el, "Close");
+        else if (way === "Edit…") await click(row("mine"), "Edit…");
+        else if (way === "Escape") await pressEscape();
+        else el.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+        await settle();
+        expect(confirmation.confirmAsync).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ message: "The repository is not added yet." }),
+        );
+        expect(service.close).toHaveBeenCalledTimes(discard ? 1 : 0);
+      }
+    },
+  );
+
+  it("keeps a typed repository URL during a copy (#1246)", async () => {
+    const { confirmation, el, row, click, type } = await render();
+    await type(0, "https://github.com/a/b");
+    await click(row("para"), "Copy…");
+    expect(el.querySelector<HTMLElement>("app-profile-repositories")!.hidden).toBe(true);
+    await click(el, "Cancel");
+    expect(confirmation.confirmAsync).not.toHaveBeenCalled();
+    expect(el.querySelector("input")!.value).toBe("https://github.com/a/b");
+  });
 
   it("shows at the id field that the core found the id taken", async () => {
     const { el, row, click, type } = await render(true, (service) =>

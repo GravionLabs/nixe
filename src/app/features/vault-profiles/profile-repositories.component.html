@@ -4,11 +4,34 @@
     <hx-message severity="error" role="alert">
       <span class="failure">
         <span>{{ message }}</span>
-        <button hx-button type="button" severity="secondary" size="small" (click)="load()">
+        <button
+          hx-button
+          type="button"
+          severity="secondary"
+          size="small"
+          [loading]="loading()"
+          (click)="load()"
+        >
           <ng-container i18n="@@vaultProfiles.retry">Retry</ng-container>
         </button>
       </span>
     </hx-message>
+  } @else if (repositories().length === 0) {
+    @if (loading()) {
+      <div
+        class="loading"
+        role="status"
+        aria-label="Loading repositories"
+        i18n-aria-label="@@vaultProfiles.repositories.loading"
+      >
+        <hx-skeleton width="60%" />
+        <hx-skeleton width="40%" />
+      </div>
+    } @else {
+      <p class="meta" i18n="@@vaultProfiles.repositories.empty">
+        No repositories yet. Add the URL of one below.
+      </p>
+    }
   }
   <ul>
     @for (repository of repositories(); track repository.id) {
@@ -54,28 +77,26 @@
       </li>
     }
   </ul>
-  <form hxForm novalidate (submit)="add($event)">
+  @if (last() !== "add") {
+    <ng-container [ngTemplateOutlet]="outcome" />
+  }
+  <form hxForm #addFormRef="hxForm" novalidate (submit)="add($event)">
     <hx-field
       label="URL of a repository with profiles"
       i18n-label="@@vaultProfiles.repositories.url"
-      hint="You check the profiles before they are offered."
+      hint="For example https://github.com/example-school/profiles. You check the profiles before they are offered."
       i18n-hint="@@vaultProfiles.repositories.url.hint"
+      required
     >
-      <input
-        hx-input
-        type="text"
-        autocomplete="off"
-        spellcheck="false"
-        placeholder="https://github.com/example-school/profiles"
-        i18n-placeholder="@@vaultProfiles.repositories.url.placeholder"
-        [formField]="addForm.url"
-      />
+      <input hx-input type="text" autocomplete="off" spellcheck="false" [formField]="addForm.url" />
     </hx-field>
+    @if (last() === "add") {
+      <ng-container [ngTemplateOutlet]="outcome" />
+    }
     <div>
       <button
         hx-button
         type="submit"
-        variant="outlined"
         severity="secondary"
         [disabled]="busy() !== null"
         [loading]="busy() === 'add'"
@@ -84,18 +105,34 @@
       </button>
     </div>
   </form>
+</section>
+
+<!-- How the last action goes: above the submit button for an add, below the list for a repository. -->
+<ng-template #outcome>
+  @if (fetching()) {
+    <div class="loading">
+      <span class="meta" role="status" i18n="@@vaultProfiles.repositories.fetching"
+        >Fetching the profiles…</span
+      >
+      <hx-progress-bar
+        mode="indeterminate"
+        ariaLabel="Fetching the profiles"
+        i18n-ariaLabel="@@vaultProfiles.repositories.fetching.label"
+      />
+    </div>
+  }
   @if (notice(); as message) {
     <hx-message severity="info" role="status">{{ message }}</hx-message>
   }
   @if (error(); as message) {
     <hx-message severity="error" role="alert">{{ message }}</hx-message>
   }
-</section>
+</ng-template>
 
 @if (review(); as shown) {
   <app-repository-review
     [review]="shown"
-    (confirmed)="confirm(shown)"
+    (confirmed)="confirm(shown, addFormRef)"
     (cancelled)="cancel(shown)"
   />
 }

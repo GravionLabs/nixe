@@ -32,14 +32,19 @@ unticks a deleted one. On iOS the dialog only lists the profiles.
 
 Below the list (not on iOS) are the Git repositories with profiles (`profile-repositories.component.ts`), each with
 its confirmed commit and the profiles that are refused, with the reason
-([rules](../backend/vault-profiles.md#profiles-from-a-git-repository-1246)).
+([rules](../backend/vault-profiles.md#profiles-from-a-git-repository-1246)). While they are read, a skeleton shows;
+without one, a text points at the URL field.
 
 - **Add repository…** fetches the URL and **Update** fetches again, never on its own. What came is shown in
   *Check the profiles* (`repository-review.component.ts`): every new or changed text as plain source, the rules for
   agents first, new paths, new skills and those that are not offered. **Use these profiles** or **Use this version**
-  puts that commit into use; Cancel, Escape and the close button leave everything as it was. Without a newer commit a
+  puts that commit into use; Cancel has the focus at first; it,
+  Escape and the close button leave everything as it was. Without a newer commit a
   message says so.
 - **Remove…** asks, then removes the repository with its profiles. No vault changes.
+- A typed URL that is not added is kept during **Copy…**; Escape, the close buttons and **Edit…** ask before it is
+  dropped.
+- A fetch shows a progress bar. A repository that is missing or not accessible is named as such.
 - A missing or rejected sign-in names the settings page Sync, where the user signs in.
 
 "New vault" shows the repository beside the name of a profile and its rules for agents before the vault is created.

@@ -4,7 +4,7 @@ import { Input, Output } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxConfirmationService } from "@gravionlabs/helix-ui";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { type Mock, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
@@ -48,9 +48,11 @@ const review = (confirmed: string | null): RepositoryReview => ({
   ],
 });
 
-async function render(confirmed = true) {
+type Setup = (service: { repositories: Mock<() => Promise<unknown[]>> }) => void;
+
+async function render(confirmed = true, setup: Setup = () => {}) {
   const service = {
-    repositories: vi.fn().mockResolvedValue([
+    repositories: vi.fn<() => Promise<unknown[]>>().mockResolvedValue([
       {
         id: ID,
         url: URL,
@@ -64,6 +66,7 @@ async function render(confirmed = true) {
     discardRepository: vi.fn().mockResolvedValue(undefined),
     removeRepository: vi.fn().mockResolvedValue(undefined),
   };
+  setup(service);
   TestBed.configureTestingModule({
     providers: [
       { provide: VaultProfilesService, useValue: service },
@@ -197,11 +200,83 @@ describe("ProfileRepositoriesComponent", () => {
   it.each([
     [{ code: "network", params: {}, detail: "x" }, "The server could not be reached"],
     [{ code: "auth-required", params: { host: "github.com" }, detail: "x" }, "Sign in in the"],
+    [{ code: "repository-missing", params: {}, detail: "x" }, "The repository was not found"],
   ])("shows why a fetch failed", async (error, message) => {
     const { service, text, click } = await render();
     service.updateRepository.mockRejectedValue(error);
     await click("Update");
     expect(text()).toContain(message);
+  });
+
+  it("marks the URL as required and gives its example as a hint", async () => {
+    const { text } = await render();
+    const input = document.body.querySelector("input")!;
+    expect(input.getAttribute("aria-required")).toBe("true");
+    expect(input.placeholder).toBe("");
+    expect(text()).toContain("For example https://");
+  });
+
+  it("shows a loading, an empty and an error state with a retry that runs once", async () => {
+    let finish = (_: unknown[]) => {};
+    const waiting = () => new Promise<unknown[]>((resolve) => (finish = resolve));
+    const { service, text, click, settle } = await render(true, (fake) => {
+      fake.repositories.mockRejectedValueOnce("no access").mockImplementation(waiting);
+    });
+    expect(text()).toContain("no access");
+    expect(text()).not.toContain("No repositories yet");
+    await click("Retry");
+    const retry = [...document.body.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("Retry"),
+    )!;
+    // A loading button of Helix takes no click.
+    expect(retry.getAttribute("aria-busy")).toBe("true");
+    await click(retry.textContent!.trim());
+    expect(service.repositories).toHaveBeenCalledTimes(2);
+    finish([]);
+    await settle();
+    expect(text()).toContain("No repositories yet");
+
+    TestBed.resetTestingModule();
+    document.body.innerHTML = "";
+    await render(true, (fake) => {
+      fake.repositories.mockImplementation(waiting);
+    });
+    expect(document.body.querySelector('[role="status"] hx-skeleton')).not.toBeNull();
+  });
+
+  it.each(["Add repository…", "Update"])("shows a progress bar while %s fetches", async (label) => {
+    const { service, click, type, settle } = await render();
+    let fail = (_: unknown) => {};
+    const pending = new Promise<never>((_, reject) => (fail = reject));
+    service.addRepository.mockReturnValue(pending);
+    service.updateRepository.mockReturnValue(pending);
+    const bar = () => document.body.querySelector("hx-progress-bar");
+    await type(URL);
+    expect(bar()).toBeNull();
+    await click(label);
+    expect(bar()).not.toBeNull();
+    fail("gone");
+    await settle();
+    expect(bar()).toBeNull();
+    // The refusal of an add is in the form, above its submit button.
+    const error = [...document.body.querySelectorAll("hx-message")].find((message) =>
+      message.textContent?.includes("gone"),
+    )!;
+    expect(error.closest("form") !== null).toBe(label !== "Update");
+    const submit = document.body.querySelector('button[type="submit"]')!;
+    expect(error.compareDocumentPosition(submit)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("shows no error at the URL field after an add", async () => {
+    const { text, click, type, settle } = await render();
+    await type(URL);
+    await click("Add repository…");
+    await click("Use these profiles");
+    const input = document.body.querySelector("input")!;
+    expect(input.value).toBe("");
+    input.dispatchEvent(new Event("blur"));
+    await settle();
+    expect(text()).not.toContain("Enter an https URL");
   });
 
   it("removes a repository only after the question", async () => {

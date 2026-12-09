@@ -29,6 +29,7 @@ pub use self::from_vault::{contents, save, Contents};
 pub use self::remote::{
     add as add_repository, confirm as confirm_repository, discard as discard_repository,
     remove as remove_repository, repositories, update as update_repository, RepositoryInfo, Review,
+    REPOSITORY_MISSING,
 };
 
 include!(concat!(env!("OUT_DIR"), "/profiles.rs"));

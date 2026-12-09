@@ -150,9 +150,10 @@
         </li>
       }
     </ul>
-    @if (canManage) {
-      <app-profile-repositories (changed)="load()" />
-    }
+  }
+  @if (canManage) {
+    <!-- Hidden, not removed, during a copy: a typed URL and a running fetch stay. -->
+    <app-profile-repositories [hidden]="source() !== null" (changed)="load()" />
   }
   @if (error(); as message) {
     <hx-message severity="error" role="alert">{{ message }}</hx-message>
@@ -182,7 +183,7 @@
       type="button"
       variant="text"
       severity="secondary"
-      (click)="onHidden()"
+      (click)="closeDialog()"
     >
       <ng-container i18n="@@vaultProfiles.close">Close</ng-container>
     </button>

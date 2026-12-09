@@ -1,4 +1,4 @@
-import { Component, type OnInit, computed, inject, signal } from "@angular/core";
+import { Component, type OnInit, computed, inject, signal, viewChild } from "@angular/core";
 import { FormField, form, submit, validate } from "@angular/forms/signals";
 import {
   HxButton,
@@ -66,6 +66,8 @@ export class VaultProfilesComponent implements OnInit {
   private readonly tabs = inject(TabsService);
   private readonly newVault = inject(NewVaultService);
   private readonly edits = inject(VaultProfileEditService);
+
+  private readonly repositories = viewChild(ProfileRepositoriesComponent);
 
   protected readonly canManage = detectPlatform(navigator.userAgent) !== "ios";
   private readonly profiles = signal<ProfileInfo[]>([]);
@@ -145,20 +147,43 @@ export class VaultProfilesComponent implements OnInit {
     this.source.set(row);
   }
 
-  /** Asks before a typed id or name is dropped: Escape, the close button and Cancel. */
-  protected readonly confirmDiscard = (): boolean | Promise<boolean> =>
-    this.source() === null ||
-    !this.copyForm().dirty() ||
-    this.confirmation.confirmAsync({
+  /** Asks before the dialog drops a typed copy or repository URL: Escape and the close buttons. */
+  protected readonly confirmDiscard = (): boolean | Promise<boolean> => {
+    if (this.isCopyTyped()) return this.askDiscardCopy();
+    return (
+      !this.repositories()?.hasDraft() ||
+      this.askDiscard(
+        $localize`:@@vaultProfiles.repositories.discard.message:The repository is not added yet.`,
+      )
+    );
+  };
+
+  private isCopyTyped(): boolean {
+    return this.source() !== null && this.copyForm().dirty();
+  }
+
+  private askDiscardCopy(): Promise<boolean> {
+    return this.askDiscard(
+      $localize`:@@vaultProfiles.discard.message:The profile is not copied yet.`,
+    );
+  }
+
+  private askDiscard(message: string): Promise<boolean> {
+    return this.confirmation.confirmAsync({
       header: $localize`:@@discard.title:Discard changes`,
-      message: $localize`:@@vaultProfiles.discard.message:The profile is not copied yet.`,
+      message,
       acceptLabel: $localize`:@@discard.ok:Discard`,
       acceptSeverity: "danger",
       rejectLabel: $localize`:@@vaultProfiles.discard.keep:Keep editing`,
     });
+  }
+
+  protected async closeDialog(): Promise<void> {
+    if (await this.confirmDiscard()) this.onHidden();
+  }
 
   protected async cancelCopy(): Promise<void> {
-    if (!(await this.confirmDiscard())) return;
+    if (this.isCopyTyped() && !(await this.askDiscardCopy())) return;
     this.source.set(null);
     this.error.set("");
   }
@@ -191,8 +216,8 @@ export class VaultProfilesComponent implements OnInit {
   }
 
   /** Opens the manifest in a tab; the dialogs would lie over it. */
-  protected editManifest(row: Row): void {
-    if (row.id === null) return;
+  protected async editManifest(row: Row): Promise<void> {
+    if (row.id === null || !(await this.confirmDiscard())) return;
     this.error.set("");
     try {
       this.tabs.openProfile(row.id);

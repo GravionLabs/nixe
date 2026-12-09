@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from "@angular/common";
 import { Component, type OnInit, inject, output, signal } from "@angular/core";
 import { FormField, form, submit, validate } from "@angular/forms/signals";
 import {
@@ -7,6 +8,8 @@ import {
   HxForm,
   HxInput,
   HxMessage,
+  HxProgressBar,
+  HxSkeleton,
 } from "@gravionlabs/helix-ui";
 
 import type { ProfileRepository, RepositoryReview } from "../../core/file/backend";
@@ -24,7 +27,18 @@ import { RepositoryReviewComponent } from "./repository-review.component";
   selector: "app-profile-repositories",
   templateUrl: "./profile-repositories.component.html",
   styleUrl: "./vault-profiles.component.css",
-  imports: [FormField, HxButton, HxField, HxForm, HxInput, HxMessage, RepositoryReviewComponent],
+  imports: [
+    FormField,
+    HxButton,
+    HxField,
+    HxForm,
+    HxInput,
+    HxMessage,
+    HxProgressBar,
+    HxSkeleton,
+    NgTemplateOutlet,
+    RepositoryReviewComponent,
+  ],
 })
 export class ProfileRepositoriesComponent implements OnInit {
   private readonly service = inject(VaultProfilesService);
@@ -36,12 +50,17 @@ export class ProfileRepositoriesComponent implements OnInit {
 
   protected readonly repositories = signal<ProfileRepository[]>([]);
   protected readonly review = signal<RepositoryReview | null>(null);
+  protected readonly loading = signal(true);
   protected readonly loadError = signal("");
   protected readonly error = signal("");
   /** A result that is no error, for example that there is nothing newer. */
   protected readonly notice = signal("");
   /** What is under way: `add`, or the id of a repository. */
   protected readonly busy = signal<string | null>(null);
+  /** The last value of `busy`: where the outcome shows. */
+  protected readonly last = signal("");
+  /** Whether a fetch over the network is under way. */
+  protected readonly fetching = signal(false);
 
   private readonly values = signal({ url: "" });
   protected readonly addForm = form(this.values, (path) => {
@@ -59,12 +78,20 @@ export class ProfileRepositoriesComponent implements OnInit {
     void this.load();
   }
 
+  /** Whether a URL was typed that is not added yet. */
+  hasDraft(): boolean {
+    return this.values().url.trim() !== "";
+  }
+
   protected async load(): Promise<void> {
+    this.loading.set(true);
     try {
       this.repositories.set(await this.service.repositories());
       this.loadError.set("");
     } catch (err) {
       this.loadError.set(commandErrorMessage(err));
+    } finally {
+      this.loading.set(false);
     }
   }
 
@@ -72,6 +99,7 @@ export class ProfileRepositoriesComponent implements OnInit {
   private async run(what: string, action: () => Promise<void>): Promise<void> {
     if (this.busy() !== null) return;
     this.busy.set(what);
+    this.last.set(what);
     this.error.set("");
     this.notice.set("");
     try {
@@ -88,12 +116,22 @@ export class ProfileRepositoriesComponent implements OnInit {
     }
   }
 
+  /** Runs a fetch, with a progress bar. */
+  private async fetch<T>(call: () => Promise<T>): Promise<T> {
+    this.fetching.set(true);
+    try {
+      return await call();
+    } finally {
+      this.fetching.set(false);
+    }
+  }
+
   protected async add(event: Event): Promise<void> {
     event.preventDefault();
     await submit(this.addForm, async () => {
       await this.run("add", async () => {
         const url = this.values().url.trim();
-        this.review.set(await this.service.addRepository(url));
+        this.review.set(await this.fetch(() => this.service.addRepository(url)));
       });
       return undefined;
     });
@@ -101,11 +139,14 @@ export class ProfileRepositoriesComponent implements OnInit {
 
   protected update(id: string): Promise<void> {
     return this.run(id, async () => {
-      const review = await this.service.updateRepository(id);
+      const review = await this.fetch(() => this.service.updateRepository(id));
       if (review.commit === review.confirmed) {
         this.notice.set(
           $localize`:@@vaultProfiles.repositories.current:${id}:repository: has nothing new.`,
         );
+        // The fetch may have brought back a clone that was lost.
+        await this.load();
+        this.changed.emit();
       } else {
         this.review.set(review);
       }
@@ -113,11 +154,15 @@ export class ProfileRepositoriesComponent implements OnInit {
   }
 
   /** The user read the review: its commit takes effect. */
-  protected async confirm(review: RepositoryReview): Promise<void> {
+  protected async confirm(review: RepositoryReview, addForm: HxForm): Promise<void> {
     this.review.set(null);
-    await this.run(review.id, async () => {
+    const isNew = review.confirmed === null;
+    await this.run(isNew ? "add" : review.id, async () => {
       await this.service.confirmRepository(review.id, review.commit);
-      if (review.confirmed === null) this.addForm().reset({ url: "" });
+      if (isNew) {
+        this.addForm().reset({ url: "" });
+        addForm.reset();
+      }
       await this.load();
       this.changed.emit();
     });
@@ -127,7 +172,7 @@ export class ProfileRepositoriesComponent implements OnInit {
   protected async cancel(review: RepositoryReview): Promise<void> {
     this.review.set(null);
     if (review.confirmed !== null) return;
-    await this.run(review.id, () => this.service.discardRepository(review.id));
+    await this.run("add", () => this.service.discardRepository(review.id));
   }
 
   protected async remove(id: string): Promise<void> {

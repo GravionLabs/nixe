@@ -112,9 +112,12 @@
         <h3 [id]="'new-vault-rules-' + i" i18n="@@newVault.rules">
           Rules for agents from {{ rules.repository }}
         </h3>
-        <pre class="rules" tabindex="0" [attr.aria-labelledby]="'new-vault-rules-' + i">{{
-          rules.text
-        }}</pre>
+        <pre
+          class="rules"
+          tabindex="0"
+          role="region"
+          [attr.aria-labelledby]="'new-vault-rules-' + i"
+          >{{ rules.text }}</pre>
       </section>
     }
     @if (vault.preview() !== null) {

@@ -7,14 +7,14 @@
   size="lg"
 >
   <div class="review">
-    <p>
+    <p class="hx-measure">
       <code>{{ review().id }}</code> ·
       <ng-container i18n="@@repositoryReview.commit"
         >Commit <code>{{ review().commit }}</code></ng-container
       >
     </p>
     @if (canConfirm()) {
-      <hx-message severity="warn">
+      <hx-message class="hx-measure" severity="warn">
         <ng-container i18n="@@repositoryReview.warning"
           >Agents that work in a vault follow the rules of its profile and read its other texts. Use
           the profiles only when you have read these texts.</ng-container
@@ -22,7 +22,7 @@
       </hx-message>
     }
     @for (fault of review().faults; track fault.folder) {
-      <hx-message severity="error">
+      <hx-message class="hx-measure" severity="error">
         <ng-container i18n="@@repositoryReview.fault"
           >Refused: <code>{{ fault.folder }}</code
           >: {{ fault.reason }}</ng-container
@@ -30,12 +30,14 @@
       </hx-message>
     }
     @if (!isNew() && nothingChanges()) {
-      <p i18n="@@repositoryReview.nothing">The profiles of this commit are the same.</p>
+      <p class="hx-measure" i18n="@@repositoryReview.nothing">
+        The profiles of this commit are the same.
+      </p>
     }
     @for (profile of review().profiles; track profile.id; let p = $index) {
       <section>
         <h3>{{ nameOf(profile) }} ({{ changes[profile.change] }})</h3>
-        <p class="meta">
+        <p class="meta hx-measure">
           <code>{{ profile.id }}</code>
         </p>
         @if (profile.newPaths.length > 0) {
@@ -49,10 +51,12 @@
           </ul>
         }
         @if (profile.newSkills.length > 0) {
-          <p i18n="@@repositoryReview.skills">New skills: {{ profile.newSkills.join(", ") }}</p>
+          <p class="hx-measure" i18n="@@repositoryReview.skills">
+            New skills: {{ profile.newSkills.join(", ") }}
+          </p>
         }
         @if (profile.droppedSkills.length > 0) {
-          <p i18n="@@repositoryReview.droppedSkills">
+          <p class="hx-measure" i18n="@@repositoryReview.droppedSkills">
             Skills that are not of Nixe and not offered: {{ profile.droppedSkills.join(", ") }}
           </p>
         }
@@ -63,9 +67,11 @@
               <ng-container i18n="@@repositoryReview.rules">– rules for agents</ng-container>
             }
           </h4>
-          <pre tabindex="0" [attr.aria-labelledby]="'repository-text-' + p + '-' + t">{{
-            text.source
-          }}</pre>
+          <pre
+            tabindex="0"
+            role="region"
+            [attr.aria-labelledby]="'repository-text-' + p + '-' + t"
+            >{{ text.source }}</pre>
         }
       </section>
     }
