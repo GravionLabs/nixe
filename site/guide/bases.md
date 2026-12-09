@@ -1,0 +1,140 @@
+# Bases
+
+A base shows your notes as a table or as cards: a reading list, your projects, your recipes. It reads the **properties** at the top of the notes, so there is nothing to keep in sync. The files are those of [Obsidian Bases](https://obsidian.md/help/bases); Nixe supports most of the format.
+
+<Screenshot src="base-table-dark.png" light="base-table-light.png" alt="A base of five books as a table with the columns file name, author, status and rating" caption="A base as a table (demo vault)." />
+
+## Your first base
+
+1. Give a few notes in one folder the same properties:
+
+   ```markdown
+   ---
+   author: Jane Austen
+   status: read
+   rating: 5
+   tags: [book]
+   ---
+   ```
+
+2. Right-click the folder in the file tree and choose **New base of this folder**. Nixe creates a table with the properties the notes use most.
+
+## Change it
+
+| To | Do this |
+|---|---|
+| Add a column | **+** at the end of the table header |
+| Hide or move a column | **⋮** in its header, or drag the header |
+| Sort | Click a header; `Shift`+click adds a second one |
+| Filter | **Filter** in the header of the tab, then **Add condition** |
+| Change a value | Click the cell. It is written into the note |
+| Add a note | **New note**. It gets the folder and the values the filters ask for |
+| Add a view | **+** beside the names of the views |
+| Show cards | Right-click the name of a view, **Show as cards** |
+| Edit the file itself | **Edit base** |
+
+<Screenshot src="base-cards-dark.png" light="base-cards-light.png" alt="The same base as cards: each book with a colored cover, its name, author and status" caption="The same notes as cards. A property gives the cover: an image, a web address or a color." />
+
+All your bases are in the **Bases** view (`Ctrl/Cmd+Alt+B`).
+
+## Show a base in a note
+
+```markdown
+![[Books.base]]
+![[Books.base#Shelf]]
+```
+
+The second line shows the view named *Shelf*. For a small table that belongs to one note, write the base right into it. This one lists the notes that link to it:
+
+````markdown
+```base
+filters: file.hasLink(this.file)
+views:
+  - type: table
+    name: Mentions
+    order: [file.name, file.mtime]
+```
+````
+
+## Examples to copy
+
+Save the text as a file that ends in `.base` in your vault, and change the folder names to yours.
+
+### Reading list
+
+```yaml
+# Books.base
+filters: file.inFolder("Books")
+properties:
+  status:
+    displayName: State
+views:
+  - type: table
+    name: All books
+    order: [file.name, author, status, rating]
+    sort:
+      - property: rating
+        direction: DESC
+  - type: table
+    name: To read
+    filters: status == "wish"
+    order: [file.name, author]
+  - type: cards
+    name: Shelf
+    image: note.cover
+    imageAspectRatio: 1.5
+    cardSize: 180
+    order: [file.name, author]
+```
+
+### Projects by state
+
+```yaml
+# Projects.base
+filters:
+  and:
+    - 'file.inFolder("Projects")'
+    - '!file.hasTag("archived")'
+views:
+  - type: table
+    name: By state
+    groupBy:
+      property: status
+      direction: ASC
+    order: [file.name, due, file.mtime]
+    sort:
+      - property: due
+        direction: ASC
+```
+
+### Recipes with a picture
+
+```yaml
+# Recipes.base
+filters: file.hasTag("recipe")
+views:
+  - type: cards
+    name: Cookbook
+    image: note.photo
+    order: [file.name, servings]
+```
+
+### A price per page
+
+A formula makes a column of its own:
+
+```yaml
+# Costs.base
+filters: file.inFolder("Books")
+formulas:
+  per_page: if(pages, (price / pages).toFixed(3))
+views:
+  - type: table
+    order: [file.name, price, pages, formula.per_page]
+```
+
+## Good to know
+
+- A base without a filter shows **every** file, also images and PDFs.
+- A value in a table is edited; cards are read only.
+- Summaries below a column are not supported yet. The [full reference](https://github.com/GravionLabs/nixe/blob/main/docs/bases.md) lists every function.
