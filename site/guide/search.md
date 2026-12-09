@@ -1,0 +1,119 @@
+# Search and bookmarks
+
+Find any note by a word in it, jump to a note by its name, and keep the notes and searches you need every day one click away.
+
+<Screenshot src="search-dark.png" light="search-light.png" alt="The Search view in the sidebar with the query Nixe: 7 results in 5 notes, sorted by relevance, each note with its matching lines and the word highlighted" caption="A search over the whole vault (demo vault)." />
+
+## Search the vault
+
+1. Press `Ctrl/Cmd+Shift+F`, run **Search vault**, or open **Search** in the activity bar.
+2. Type what you look for. The results come while you type.
+3. Click a note to open it, or click a line to open the note at that line.
+
+Above the results you see how many there are. Sort them by **Relevance**, **Name** or **Modified**. The button next to it folds the lines of all notes.
+
+### What you can type
+
+| You type | Finds |
+|---|---|
+| `bake` | Notes with a word that starts with *bake*: bake, baker, bakery |
+| `bake bread` | Notes with both words |
+| `"sourdough bread"` | The exact phrase |
+| `tag:#recipe` | Notes with the tag, also `#recipe/bread` |
+| `path:Projects/` | Notes in the folder and below |
+
+Combine them:
+
+```text
+tag:#recipe path:Kitchen/ "no knead"
+```
+
+The **?** button lists these operators; click one to add it to the field. Clicking a `#tag` in a note also searches for it.
+
+While the field is empty, the view lists your **Saved searches** and the **Recent** searches of this session.
+
+## Jump to a note
+
+Press `Ctrl/Cmd+O` or run **Quick switcher**, type a few letters of the name, press `Enter`. If no note matches, `Enter` creates a note with that name.
+
+The same box does more, depending on the first character you type:
+
+| First character | Finds |
+|---|---|
+| none | Notes |
+| `>` | Commands (`Ctrl/Cmd+P` opens it this way) |
+| `@` | Headings of the open note |
+| `#` | Tags; choosing one searches for it |
+| `/` | Templates to insert |
+| `~` | Vaults you opened before |
+
+## Find in the note
+
+Press `Ctrl/Cmd+F` or run **Find in note or PDF**. A bar shows the matches in the open note. `Enter` and `Shift+Enter` go to the next and previous one; `Escape` closes the bar.
+
+## Replace in the whole vault
+
+1. In the Search view, press **⇄** (**Replace in the vault**).
+2. Type the text to find in the search field and the new text in **Replace with…**
+3. Choose **Regex**, **Match case** or **Whole word** if you need them.
+4. Check the list: each line shows the old and the new text. Untick a note or a single line to leave it as it is.
+5. Press **Replace … in … notes** and confirm.
+
+In a vault with [Git](./git-sync), your open changes are saved first. The replacement is then the only change under [Changes](./changes), where you can look at it or discard it.
+
+## Save a search
+
+A search you run often can get a name.
+
+1. Type the search.
+2. Press **+** (**Save search**) in the header of the view, or run **Save search**.
+3. Give it a name and press `Enter`.
+
+| To | Do this |
+|---|---|
+| Run it | Click it under **Saved searches**, or run **Search: name** in the command palette |
+| Rename it | Its **…** button or right-click, then **Rename**; or `F2` |
+| Delete it | **…**, then **Delete**; or `Delete`. **Undo** in the message brings it back |
+
+The saved searches are kept in the vault, so they sync with [Git](./git-sync) to your other computers.
+
+## Bookmarks
+
+Bookmarks keep notes, headings and searches at hand. Open them with **Bookmarks** in the activity bar, `Ctrl/Cmd+Alt+M` or **Show bookmarks**.
+
+| To bookmark | Do this |
+|---|---|
+| The open note | The star in the toolbar, or run **Bookmark the note (or remove it)** |
+| A note in the file tree | Right-click it, **Bookmark** |
+| A heading | Right-click it in the outline, or run **Bookmark the heading at the top (or remove it)** |
+| A search | The **☆** in the Search view, or run **Bookmark the search (or remove it)** |
+
+In the Bookmarks view:
+
+- Click a bookmark to open the note at its heading, or to run the search.
+- Drag a bookmark onto another one to put it before it, or onto a group to move it there.
+- **New group** adds a group; double-click a group to rename it.
+- **Remove bookmark** takes one away.
+
+Renaming or moving a note keeps its bookmark.
+
+## In the terminal
+
+```bash
+nixe search "sourdough"                  # the same search as in the app
+nixe search 'tag:#recipe path:Kitchen/'  # with operators
+```
+
+## Good to know
+
+- Bookmarks are stored on this computer. To share them through the vault, turn on **Settings → Vault → Files and links → Write bookmarks into the vault**. Nixe also reads the bookmarks of Obsidian.
+- The list of recent searches is forgotten when you quit Nixe.
+
+## When something goes wrong
+
+| What you see | What to do |
+|---|---|
+| **Indexing the vault…** | Nixe reads your notes. Wait a moment |
+| **The vault index is not available.** | Reopen the vault. If it stays, look in the log (**Show log**) |
+| **No results** for a word you know is there | Words match from their start: `ake` does not find *bake*. Check `tag:` and `path:` too |
+| The save button is greyed out | The search field is empty |

@@ -100,11 +100,13 @@ In CI only the retry of a failed test records a trace.
 it is missing, starts the demo server (or reuses the running one) and opens a page per theme with a
 fixed clock, no animation and a 1280×800 window, so two runs give the same images.
 `scripts/screenshots/views.mjs` lists the views (`editor`, `backlinks`, `settings-appearance`, `settings-toolbar`, `settings-locations`, `epub-reader`, `epub-highlight-menu`, `link-highlight-menu`, `pdf-reader`, `pdf-highlight-menu`, `clone`,
-`links-dashboard`, `links-collection-menu`, `links-selected-collection`, `graph`, `search`) and has its own
+`links-dashboard`, `links-collection-menu`, `links-selected-collection`, `graph`, `search`, `new-vault`, `base-table`, `base-cards`, `git`, `git-compare`, `git-review`, `history`, `settings-sync`, `terminal`, `skill-tab`, `skill-run`, `new-vault-school`, `new-vault-teacher`, `graph-filters`, `mind-map`, `settings-shortcuts`, `settings-export`, `vault-config`) and has its own
 step helpers in plain JavaScript; they are not the TypeScript steps of `e2e/steps.ts`, so a renamed
 label is fixed in both places. To add a view, add an entry there with the steps a user would take.
 An unknown view name is an error (exit 2); a command the demo does not answer fails the run with its
 name; a failed view leaves `tmp/shots/failed-<name>-<theme>.png` (git-ignored).
+
+A view that needs data the demo vault does not seed sets it before the app starts and reloads: `window.__demoNotes` adds files to the vault (vault-relative path and text, `openBooks` of the bases pictures), `window.__demoDialog` answers a folder picker or a question (`new-vault`, `terminal`). The demo answers `vault_profiles` with the built-in manifests of `src-tauri/profiles/` and the dry run of `vault_create_from_profiles` with the paths they create (`src/demo/nixe/profiles.ts`); creating a vault is refused, the demo has no disk.
 
 `node scripts/graph-bench.mjs` uses the same server and browser to measure the Graph tab with a
 generated graph ([graph.md](graph.md#large-vaults)).

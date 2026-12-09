@@ -182,8 +182,14 @@ export class DemoGit {
   noteVersion(path: string, rev: string | null): string {
     if (rev === null)
       return this.vault.isFile(this.abs(path)) ? this.vault.read(this.abs(path)) : "";
+    if (rev === this.reviewTip()) {
+      if (path === "Projects/Roadmap.md") return REVIEW_ROADMAP;
+      const base = this.noteVersion(path, this.head);
+      return path === "Home.md" ? base.replace(REVIEW_HOME_OLD, REVIEW_HOME_NEW) : base;
+    }
     let text = "";
-    for (const c of this.commits.slice(0, this.indexOf(rev) + 1)) {
+    const end = rev === "HEAD" ? this.commits.length - 1 : this.indexOf(rev);
+    for (const c of this.commits.slice(0, end + 1)) {
       const file = c.files[path];
       if (file) text = file.text;
     }

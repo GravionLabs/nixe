@@ -40,7 +40,14 @@ interface DemoBase {
   filters?: unknown;
   formulas?: unknown;
   properties?: Record<string, { displayName?: string }>;
-  views?: { type?: string; name?: string; order?: string[]; image?: string }[];
+  views?: {
+    type?: string;
+    name?: string;
+    order?: string[];
+    image?: string;
+    imageAspectRatio?: number;
+    cardSize?: number;
+  }[];
 }
 
 /** The one filter the demo applies, that of the Links view: `type == "link"`. */
@@ -555,9 +562,13 @@ export class DemoVault {
             path,
             note: true,
             cover:
-              typeof image === "string" && /^https?:/.test(image)
-                ? { type: "url" as const, value: image }
-                : null,
+              typeof image !== "string"
+                ? null
+                : /^https?:/.test(image)
+                  ? { type: "url" as const, value: image }
+                  : image.startsWith("#")
+                    ? { type: "color" as const, value: image }
+                    : null,
             cells: ids.map((id): BaseCell =>
               id === "file.name" ? { type: "text", value: stem(path) } : demoCell(values[key(id)]),
             ),
@@ -565,7 +576,15 @@ export class DemoVault {
         ];
       }),
       grouping: null,
-      cards: null,
+      cards:
+        view.type === "cards"
+          ? {
+              image: view.image !== undefined,
+              imageFit: "cover",
+              imageAspectRatio: view.imageAspectRatio ?? 1,
+              cardSize: view.cardSize ?? 200,
+            }
+          : null,
       unsupported: (["filters", "formulas"] as const).filter(
         (k) => base[k] !== undefined && !(k === "filters" && type !== undefined),
       ),

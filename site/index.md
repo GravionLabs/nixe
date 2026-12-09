@@ -12,6 +12,9 @@ hero:
       text: Download
       link: /download
     - theme: alt
+      text: Read the guide
+      link: /guide/
+    - theme: alt
       text: Source on GitHub
       link: https://github.com/GravionLabs/nixe
 features:
@@ -25,12 +28,20 @@ features:
     details: Search the whole vault from the sidebar, with the matches grouped by note.
   - title: Git sync
     details: Clone a vault, see what changed and sync it with Git. Nixe writes only the notes you edit and the Git metadata.
+    link: /guide/git-sync
   - title: Books and PDFs
     details: EPUB books and PDFs open as tabs. A selection becomes a highlight, with a comment if you want one.
   - title: Links
     details: Saved web pages in collections with tags, and a reading view that takes highlights too.
+  - title: Tasks and bases
+    details: The open tasks of all notes in one list, and your notes as tables and cards.
+    link: /guide/tasks
+  - title: Terminal and skills
+    details: A shell below your note, with agents such as Claude and ready-made skills for your vault.
+    link: /guide/skills/
   - title: Agent scripts
     details: Scripts of the vault run an agent on a note or a folder. A script is shown and trusted before its first run.
+    link: /guide/agent-scripts
   - title: Light and dark
     details: Follows the system or is set by hand, with themes and CSS snippets of the vault.
 ---
@@ -89,6 +100,7 @@ Theme, density, fonts and zoom, and the settings of the editor, the vault, sync 
 
 ## Learn more
 
+- [Guide](/guide/): step by step, from the first vault to agents that work on your notes
 - [Download](/download) per platform
 - [Changelog](https://github.com/GravionLabs/nixe/blob/main/CHANGELOG.md)
 - [Source and issues on GitHub](https://github.com/GravionLabs/nixe)

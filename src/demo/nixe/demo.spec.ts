@@ -152,6 +152,24 @@ describe("DemoVault", () => {
     expect(() => vault().baseQuery(source, 0, null)).toThrow("no table view");
   });
 
+  it("answers a cards view of a base with a type filter: the settings and the covers (#1322)", () => {
+    const v = emptyVault();
+    v.write(`${VAULT}/Emma.md`, '---\ntype: book\ncover: "#ff8800"\n---\n');
+    v.write(`${VAULT}/Plain.md`, "---\ntype: book\n---\n");
+    const result = v.baseQuery(
+      'filters: type == "book"\nviews:\n  - { type: cards, image: note.cover, cardSize: 160 }\n',
+      0,
+      null,
+    );
+    expect(result.cards).toEqual({
+      image: true,
+      imageFit: "cover",
+      imageAspectRatio: 1,
+      cardSize: 160,
+    });
+    expect(result.rows.map((r) => r.cover)).toEqual([{ type: "color", value: "#ff8800" }, null]);
+  });
+
   it("finds the notes by a property and its value, as the index (#826)", () => {
     const v = emptyVault();
     v.write(
