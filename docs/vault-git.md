@@ -43,9 +43,7 @@ directory).
 
 ## `.gitignore` block
 
-Copy this block to the `.gitignore` of the vault. The vault template
-([GravionLabs/obsidian-vault-template](https://github.com/GravionLabs/obsidian-vault-template))
-uses the same block.
+Copy this block to the `.gitignore` of the vault.
 
 ```gitignore
 # Nixe

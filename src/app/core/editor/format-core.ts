@@ -1,13 +1,18 @@
 /**
  * The formatting commands as changes of the Markdown text: bold, italic, headings, lists, tasks and
- * quotes. Pure, without CodeMirror (the editor is a lazy chunk). Lines are separated by `\n`;
- * frontmatter lines are never changed.
+ * quotes, and the inserts of a link, wikilink, callout, table and code block. Pure, without
+ * CodeMirror (the editor is a lazy chunk). Lines are separated by `\n`; frontmatter lines are never
+ * changed.
  */
 import { frontmatterEnd } from "../fold/fold-core";
 
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 
+/** The commands that insert a construct at the cursor or around the selection. */
+export type InsertAction = "link" | "wikilink" | "callout" | "table" | "code-block";
+
 export type FormatAction =
+  | InsertAction
   | "bold"
   | "italic"
   | `heading-${HeadingLevel}`
@@ -504,6 +509,143 @@ function blockEdits(lines: Line[], action: FormatAction): Edit[] {
   return targets.flatMap((line) => blockEdit(line, action, remove) ?? []);
 }
 
+// Inserts
+
+/** Where the text behind the frontmatter starts; one past the end when no line break follows it. */
+function bodyStart(text: string): number {
+  const lines = text.split("\n");
+  const end = frontmatterEnd(lines) ?? 0;
+  return lines.slice(0, end).reduce((at, line) => at + line.length + 1, 0);
+}
+
+/** Puts `insert` over `[from, to]`, or below the frontmatter when the selection starts in it. */
+export function belowFrontmatter(
+  text: string,
+  from: number,
+  to: number,
+  insert: string,
+): FormatChange {
+  const body = bodyStart(text);
+  if (from >= body) return { from, to, insert };
+  const at = Math.min(body, text.length);
+  // A note that ends with its frontmatter gets a line break first.
+  return { from: at, to: Math.max(at, to), insert: body > at ? `\n${insert}` : insert };
+}
+
+/** One replaced range, and the selection inside the new text, counted from its start. */
+interface Insertion extends FormatChange {
+  select: [number, number];
+}
+
+function inlineInsert(
+  text: string,
+  from: number,
+  to: number,
+  action: "link" | "wikilink",
+): Insertion {
+  // Blanks at the ends of the selection stay outside.
+  const raw = text.slice(from, to);
+  if (raw.trim()) {
+    from += raw.length - raw.trimStart().length;
+    to -= raw.length - raw.trimEnd().length;
+  }
+  const chosen = text.slice(from, to);
+  const put = (insert: string, a: number, b = a): Insertion => ({
+    from,
+    to,
+    insert,
+    select: [a, b],
+  });
+  if (action === "wikilink") return put(`[[${chosen}]]`, 2, 2 + chosen.length);
+  if (/^https?:\/\/\S+$/i.test(chosen)) return put(`[](${chosen})`, 1);
+  const insert = `[${chosen}](url)`;
+  return chosen ? put(insert, chosen.length + 3, chosen.length + 6) : put(insert, 1);
+}
+
+const TABLE = ["|  |  |", "| --- | --- |", "|  |  |"];
+
+/**
+ * A construct of whole lines. A callout and a code block take the selected lines; a table goes below
+ * them. Without a selection it takes the empty line of the cursor, else it goes below that line.
+ */
+function blockInsert(
+  text: string,
+  from: number,
+  to: number,
+  action: "callout" | "table" | "code-block",
+): Insertion {
+  const lineEnd = (at: number) => {
+    const found = text.indexOf("\n", at);
+    return found < 0 ? text.length : found;
+  };
+  const selection = from < to;
+  // A selection that ends at a line start leaves that line out.
+  let start = text.slice(0, from).lastIndexOf("\n") + 1;
+  const end = lineEnd(selection && text[to - 1] === "\n" ? to - 1 : to);
+  const chosen = text.slice(start, end);
+  const blank = chosen.trim() === "";
+  const takes = blank || (selection && action !== "table");
+  const content = takes && !blank ? chosen.split("\n") : [""];
+  if (!takes) start = end;
+
+  let block: string[];
+  // The selection inside the block.
+  let select: [number, number];
+  if (action === "table") {
+    block = TABLE;
+    select = [2, 2];
+  } else if (action === "callout") {
+    block = [
+      "> [!note]",
+      ...content.map((line) => (line || content.length === 1 ? `> ${line}` : ">")),
+    ];
+    const length = block.join("\n").length;
+    select = [length, length];
+  } else {
+    const inner = content.map((line) => /^[ \t]*(`{3,})/.exec(line)?.[1]!.length ?? 0);
+    const fence = "`".repeat(Math.max(3, ...inner.map((n) => n + 1)));
+    block = [fence, ...content, fence];
+    select = [fence.length + 1, fence.length + 1 + content.join("\n").length];
+  }
+
+  // A blank line separates the block from its neighbors: else a callout joins a quote above it or
+  // takes the paragraph below into itself.
+  let lead = "";
+  if (!takes) lead = "\n\n";
+  else if (start > 0) {
+    const above = text.slice(0, start - 1);
+    if (above.slice(above.lastIndexOf("\n") + 1).trim() !== "") lead = "\n";
+  }
+  const below = end < text.length ? text.slice(end + 1, lineEnd(end + 1)) : "";
+  const tail = below.trim() === "" ? "" : "\n";
+  return {
+    from: start,
+    to: end,
+    insert: lead + block.join("\n") + tail,
+    select: [lead.length + select[0], lead.length + select[1]],
+  };
+}
+
+function insertResult(text: string, from: number, to: number, action: InsertAction): FormatResult {
+  // Nothing goes into the frontmatter; a note that ends with it gets a line break first.
+  const body = bodyStart(text);
+  const pad = body > text.length;
+  const target = pad ? `${text}\n` : text;
+  const a = Math.max(from, body);
+  const b = Math.max(to, body);
+  const found =
+    action === "link" || action === "wikilink"
+      ? inlineInsert(target, a, b, action)
+      : blockInsert(target, a, b, action);
+  const { select, ...change } = found;
+  const selection = { from: change.from + select[0], to: change.from + select[1] };
+  if (pad) {
+    change.from = change.to = text.length;
+    change.insert = `\n${change.insert}`;
+  }
+  return { changes: [change], selection };
+}
+
 // Result
 
 /** Where `at` lands after the edits. */
@@ -529,6 +671,14 @@ export function applyFormat(
   to: number,
   action: FormatAction,
 ): FormatResult {
+  switch (action) {
+    case "link":
+    case "wikilink":
+    case "callout":
+    case "table":
+    case "code-block":
+      return insertResult(text, from, to, action);
+  }
   const lines = selectedLines(text, from, to);
   const { edits, cursor }: InlineResult =
     action === "bold" || action === "italic"

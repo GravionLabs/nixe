@@ -1,5 +1,7 @@
 /** The rows of the settings page that have a component of their own; independent of any registry. */
 
+import type { Command } from "../commands/command-registry";
+
 /** The keyboard shortcut of a command: recorded, changed, removed and reset. */
 export interface ShortcutSetting {
   id: string;
@@ -41,4 +43,15 @@ export interface LocationsSetting {
   remove: (name: string) => Promise<void>;
   /** The built-in names, which an own variable cannot take. */
   reserved: readonly string[];
+}
+
+/** The buttons of the toolbar (#1213): added, removed, ordered and reset. */
+export interface ToolbarSetting {
+  id: string;
+  /** The stored command ids in their order; ids without a command are among them. */
+  ids: () => readonly string[];
+  /** All commands; the row offers the ones with an icon. */
+  commands: () => readonly Command[];
+  set: (ids: string[]) => void;
+  reset: () => void;
 }

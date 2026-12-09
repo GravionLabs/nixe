@@ -79,6 +79,7 @@ function render(
   const setQuery = vi.fn();
   const close = vi.fn();
   const bookmarkSearch = vi.fn();
+  const openMindMap = vi.fn();
   const query = signal(text);
   const recent = signal<readonly string[]>([]);
   const remember = vi.fn();
@@ -124,7 +125,10 @@ function render(
       },
       { provide: ReplaceService, useValue: replace },
       { provide: DocumentService, useValue: { path: signal(openPath) } },
-      { provide: TabsService, useValue: { openPreview: open, openPinned, openEpub, openPdf } },
+      {
+        provide: TabsService,
+        useValue: { openPreview: open, openPinned, openEpub, openPdf, openMindMap },
+      },
       { provide: SavedSearchesService, useValue: saved },
       { provide: BookmarksService, useValue: { bookmarkSearch } },
       {
@@ -156,6 +160,7 @@ function render(
     setQuery,
     close,
     bookmarkSearch,
+    openMindMap,
     query,
     recent,
     remember,
@@ -429,6 +434,18 @@ describe("SearchComponent", () => {
     expect(ops.map((o) => o.querySelector("code")?.textContent)).toEqual(["tag:#", "path:", '""']);
     ops[1].click();
     expect(setQuery).toHaveBeenCalledWith("quick path:");
+  });
+
+  it("creates the mind map of the query, and offers none without a query (#1234)", () => {
+    const { el, fixture, query, openMindMap } = render("ready", []);
+    const button = el.querySelector<HTMLButtonElement>("button.mind-map")!;
+    query.set(" tag:#work ");
+    fixture.detectChanges();
+    button.click();
+    expect(openMindMap).toHaveBeenCalledWith({ query: "tag:#work" });
+    query.set("  ");
+    fixture.detectChanges();
+    expect(button.disabled).toBe(true);
   });
 
   it("bookmarks the search with the star", () => {

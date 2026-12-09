@@ -22,12 +22,18 @@ import { GitTokenSettingComponent } from "./git-token-setting.component";
 import { LocationsSettingComponent } from "./locations-setting.component";
 import { SettingsComponent } from "./settings.component";
 import { ShortcutSettingComponent } from "./shortcut-setting.component";
+import { ToolbarSettingComponent } from "./toolbar-setting.component";
 
-const rows = [GitTokenSettingComponent, LocationsSettingComponent, ShortcutSettingComponent];
+const rows = [
+  GitTokenSettingComponent,
+  LocationsSettingComponent,
+  ShortcutSettingComponent,
+  ToolbarSettingComponent,
+];
 // The specs compile with JIT, which does not register signal inputs: declare those of the rows.
 for (const row of rows) Input({ isSignal: true, required: true } as Input)(row.prototype, "item");
 // The same for the signal queries of the host: the templates of the custom rows.
-for (const name of ["shortcutRow", "tokenRow", "locationsRow"]) {
+for (const name of ["shortcutRow", "tokenRow", "locationsRow", "toolbarRow"]) {
   ViewChild(name, { isSignal: true } as { static: false })(SettingsComponent.prototype, name);
 }
 
@@ -94,7 +100,9 @@ describe("SettingsComponent, the host of hx-settings-view (#730)", () => {
       "Fonts",
       "Notes",
       "Themes and snippets",
+      "Toolbar",
     ]);
+    expect(el.querySelector("app-toolbar-setting")).toBeTruthy();
     expect(el.querySelector("hx-select-button")).toBeTruthy();
     expect(document.activeElement).toBe(el.querySelector('input[type="search"]'));
     fixture.nativeElement.remove();
@@ -172,7 +180,13 @@ describe("SettingsComponent, the host of hx-settings-view (#730)", () => {
   });
 
   it("uses no raw control in the templates (#690)", () => {
-    const html = ["settings", "git-token-setting", "locations-setting", "shortcut-setting"]
+    const html = [
+      "settings",
+      "git-token-setting",
+      "locations-setting",
+      "shortcut-setting",
+      "toolbar-setting",
+    ]
       .map((name) => readFileSync(`src/app/features/settings/${name}.component.html`, "utf8"))
       .join("");
     const raw = [...html.matchAll(/<(button|input|select|textarea)\b((?:"[^"]*"|[^>"])*)>/g)]

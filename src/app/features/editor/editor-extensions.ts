@@ -113,12 +113,19 @@ export function editorTheme(dark: boolean, zoomPercent: number): Extension {
         color: "var(--h-text-color)",
         backgroundColor: "var(--h-content-background)",
       },
-      ".cm-scroller": { overflow: "auto", fontFamily: "inherit", lineHeight: "1.6" },
+      ".cm-scroller": {
+        overflow: "auto",
+        fontFamily: "inherit",
+        lineHeight: "1.6",
+        // Keeps the stacking order of the cursor layer inside: it stays below the formatting toolbox.
+        isolation: "isolate",
+      },
       ".cm-content": {
         maxWidth: "var(--nixe-content-width, 980px)",
         margin: "0 auto",
         padding:
-          "var(--nixe-content-padding-top, 32px) var(--nixe-content-padding-x, 40px) var(--nixe-content-padding-bottom, 80px)",
+          // The room of the formatting toolbox (#1211) is added below; only its editor sets it.
+          "var(--nixe-content-padding-top, 32px) var(--nixe-content-padding-x, 40px) calc(var(--nixe-content-padding-bottom, 80px) + var(--nixe-format-toolbox-space, 0px))",
         caretColor: "var(--h-text-color)",
       },
       ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--h-text-color)" },

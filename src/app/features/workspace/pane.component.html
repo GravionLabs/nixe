@@ -39,6 +39,12 @@
   <app-base class="view" />
 } @else if (tab.view() === "skill") {
   <app-skill-detail class="view" />
+} @else if (tab.view() === "graph") {
+  @defer (on immediate) {
+    <app-graph class="view" />
+  }
+} @else if (tab.view() === "mind-map") {
+  <app-mind-map class="view" />
 } @else if (tab.view() === "review") {
   <app-review-tab class="view" />
 } @else if (tab.view() === "config") {

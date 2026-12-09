@@ -57,7 +57,8 @@ clicks, so an image path and a link path follow identical rules (see
 
 Hovering a resolved `[[wikilink]]` shows a popover with the rendered target (the section of
 `Note#Heading`, the block of `Note#^id`, or the whole note). It works in the reading view, the
-editor (on the `[[…]]` text) and the backlinks panel (every row). `LinkPreviewService` reads the
+editor (on the `[[…]]` text), the backlinks panel (every row) and on a node of the
+[Graph tab](graph.md#pointer-on-a-node). `LinkPreviewService` reads the
 note, picks the part with `notePart` (shared with embeds), renders it with the same
 `MarkdownService` pipeline and `LinkPreviewComponent` shows it, expanding embeds and diagrams.
 

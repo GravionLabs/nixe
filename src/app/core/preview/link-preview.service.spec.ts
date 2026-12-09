@@ -49,6 +49,22 @@ describe("LinkPreviewService", () => {
     vi.restoreAllMocks();
   });
 
+  it("takes a note below a given folder as it is, without resolving a link", async () => {
+    const { service, notes } = setup();
+    notes["/w/A.md"] = "other root";
+    notes["/w/C# notes.md"] = "sharp";
+    service.hover("A.md", anchor, true, "/w");
+    await settle(PREVIEW_DELAY_MS);
+    expect(service.shown()).toMatchObject({ html: "<p>other root</p>", path: "/w/A.md" });
+
+    // The same path in another folder at the same place is another preview.
+    service.hover("A.md", anchor, true, "/v");
+    await settle(PREVIEW_DELAY_MS);
+    expect(service.shown()!.path).toBe("/v/A.md");
+
+    expect(await service.render("C# notes.md", "/w")).toMatchObject({ html: "<p>sharp</p>" });
+  });
+
   it("shows a resolved link after the delay when the modifier is held", async () => {
     const { service } = setup();
     service.hover("A", anchor, true);

@@ -23,7 +23,7 @@
 
 ## Permissions the vault's `.claude/settings.json` needs
 
-The skills fetch pages and convert images. The vault allows these tools (as in `obsidian-vault-template`):
+The skills fetch pages and convert images. The vault allows these tools:
 
 ```json
 {

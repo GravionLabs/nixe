@@ -1660,3 +1660,209 @@ mod mind_map_tree {
         assert!(build(&roots, &note("Start.md"), 5).is_err());
     }
 }
+
+mod vault_graph {
+    use super::*;
+    use crate::index::graph::{graph, join, Graph, NodeKind};
+    use crate::index::search::{matching_notes, search, SearchRoot};
+
+    /// The path of a node, or `?target` for an unresolved one.
+    fn name(g: &Graph, i: usize) -> String {
+        let n = &g.nodes[i];
+        n.path.clone().unwrap_or_else(|| format!("?{}", n.title))
+    }
+
+    fn nodes(g: &Graph) -> Vec<(String, NodeKind)> {
+        let mut out: Vec<_> = (0..g.nodes.len())
+            .map(|i| (name(g, i), g.nodes[i].kind))
+            .collect();
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out
+    }
+
+    fn edges(g: &Graph) -> Vec<(String, String)> {
+        let mut out: Vec<_> = g
+            .edges
+            .iter()
+            .map(|&[s, t]| (name(g, s), name(g, t)))
+            .collect();
+        out.sort();
+        out
+    }
+
+    fn pair(a: &str, b: &str) -> (String, String) {
+        (a.into(), b.into())
+    }
+
+    #[test]
+    fn holds_the_notes_linked_files_and_unresolved_targets() {
+        let (root, mut conn) = setup("g-all");
+        write(
+            &root,
+            "a.md",
+            "---\ntags: [one]\n---\n[[b]] ![[c]] [md](d.md) [[b|again]] [[a]] [[#Here]] #two\n\
+             [[Missing]] ![[pic.png]] [[Twin]]\n",
+        );
+        write(&root, "b.md", "[[a]] [[Missing]]");
+        write(&root, "c.md", "");
+        write(&root, "d.md", "");
+        write(&root, "orphan.md", "");
+        write(&root, "x/Twin.md", "");
+        write(&root, "y/Twin.md", "");
+        write(&root, "assets/pic.png", "png");
+        write(&root, "assets/unused.png", "png");
+        run(&mut conn, &root);
+
+        let g = graph(&conn).unwrap();
+        use NodeKind::{Attachment, Note, Unresolved};
+        let expected: Vec<(String, NodeKind)> = [
+            ("?Missing", Unresolved),
+            ("?Twin", Unresolved),
+            ("a.md", Note),
+            ("assets/pic.png", Attachment),
+            ("b.md", Note),
+            ("c.md", Note),
+            ("d.md", Note),
+            ("orphan.md", Note),
+            ("x/Twin.md", Note),
+            ("y/Twin.md", Note),
+        ]
+        .map(|(p, k)| (p.to_string(), k))
+        .into();
+        assert_eq!(nodes(&g), expected);
+        assert_eq!(
+            edges(&g),
+            vec![
+                pair("a.md", "?Missing"),
+                pair("a.md", "?Twin"),
+                pair("a.md", "assets/pic.png"),
+                pair("a.md", "b.md"),
+                pair("a.md", "c.md"),
+                pair("a.md", "d.md"),
+                pair("b.md", "?Missing"),
+                pair("b.md", "a.md"),
+            ]
+        );
+        let node = |path: &str| {
+            g.nodes
+                .iter()
+                .find(|n| n.path.as_deref() == Some(path))
+                .unwrap()
+        };
+        assert_eq!(node("a.md").title, "a");
+        assert_eq!(node("a.md").tags, ["one", "two"]);
+        assert_eq!(node("assets/pic.png").title, "pic.png");
+    }
+
+    #[test]
+    fn leaves_out_highlight_files_and_dot_folders() {
+        let (root, mut conn) = setup("g-hidden");
+        write(
+            &root,
+            "a.md",
+            "[[.nixe/highlights/h]] [[.agents/s]] ![[.assets/p.png]] [gone](.agents/gone.md)",
+        );
+        write(&root, ".nixe/highlights/h.md", "[[a]] [[Nowhere]] word");
+        write(&root, ".agents/s.md", "[[a]] [[Elsewhere]] word");
+        write(&root, ".assets/p.png", "png");
+        run(&mut conn, &root);
+
+        let g = graph(&conn).unwrap();
+        assert_eq!(nodes(&g), vec![("a.md".to_string(), NodeKind::Note)]);
+        assert!(g.edges.is_empty());
+        let roots = [SearchRoot {
+            name: "v",
+            path: "/v",
+            conn: &conn,
+        }];
+        assert!(matching_notes(&roots, "word").unwrap().is_empty());
+    }
+
+    #[test]
+    fn keeps_the_roots_apart() {
+        let (one, mut first) = setup("g-root-one");
+        let (two, mut second) = setup("g-root-two");
+        for (root, conn) in [(&one, &mut first), (&two, &mut second)] {
+            write(root, "a.md", "[[b]] [[Missing]] word");
+            write(root, "b.md", "");
+            run(conn, root);
+        }
+        let roots = [
+            SearchRoot {
+                name: "One",
+                path: "/one",
+                conn: &first,
+            },
+            SearchRoot {
+                name: "Two",
+                path: "/two",
+                conn: &second,
+            },
+        ];
+        let g = join(&roots).unwrap();
+        assert_eq!(g.roots[1].name, "Two");
+        assert_eq!(g.roots[1].path, "/two");
+        let a: Vec<usize> = g
+            .nodes
+            .iter()
+            .filter(|n| n.path.as_deref() == Some("a.md"))
+            .map(|n| n.root)
+            .collect();
+        assert_eq!(a, [0, 1]);
+        assert_eq!(g.nodes.len(), 6);
+        assert_eq!(g.edges.len(), 4);
+        for &[s, t] in &g.edges {
+            assert_eq!(g.nodes[s].root, g.nodes[t].root);
+        }
+
+        let matched = |q: &str| -> Vec<(usize, String)> {
+            matching_notes(&roots, q)
+                .unwrap()
+                .into_iter()
+                .map(|m| (m.root, m.path))
+                .collect()
+        };
+        assert_eq!(
+            matched("word"),
+            [(0, "a.md".to_string()), (1, "a.md".to_string())]
+        );
+        assert_eq!(matched("word root:two"), [(1, "a.md".to_string())]);
+        assert!(matched("  ").is_empty());
+    }
+
+    #[test]
+    fn matches_every_note_while_the_search_stops_at_its_limit() {
+        let (root, mut conn) = setup("g-unlimited");
+        for i in 0..60 {
+            write(&root, &format!("d/n{i}.md"), "common words #t");
+        }
+        write(&root, "other.md", "nothing");
+        run(&mut conn, &root);
+        let roots = [SearchRoot {
+            name: "v",
+            path: "/v",
+            conn: &conn,
+        }];
+        for q in ["common", "tag:t", "path:d/", "\"common words\""] {
+            assert_eq!(matching_notes(&roots, q).unwrap().len(), 60, "{q}");
+            assert_eq!(search(&conn, q).unwrap().len(), 50, "{q}");
+        }
+    }
+
+    #[test]
+    fn reads_5000_notes_with_15000_links_quickly() {
+        let (root, mut conn) = setup("g-perf");
+        for i in 0..5000 {
+            let links: String = (1..=3)
+                .map(|k| format!("[[n{}]] ", (i + k) % 5000))
+                .collect();
+            write(&root, &format!("d{}/n{i}.md", i % 20), &links);
+        }
+        run(&mut conn, &root);
+        let start = Instant::now();
+        let g = graph(&conn).unwrap();
+        let elapsed = start.elapsed();
+        assert_eq!((g.nodes.len(), g.edges.len()), (5000, 15000));
+        assert!(elapsed.as_millis() < 1000, "{elapsed:?}");
+    }
+}

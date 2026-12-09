@@ -16,6 +16,14 @@ export interface GraphEdge {
   readonly target: number;
 }
 
+/** Where the nodes of an earlier layout of this graph were. */
+export interface GraphPlacement {
+  /** x, y, z per node; `NaN` for a node without a place. */
+  readonly positions: Float32Array;
+  /** Per node: true keeps a placed node where it is; else it only starts there. */
+  readonly fixed: readonly boolean[];
+}
+
 /** What `GraphLayout` sends to the thread that computes. `run` marks the answers. */
 export type LayoutCommand =
   | {
@@ -24,6 +32,7 @@ export type LayoutCommand =
       readonly nodeCount: number;
       readonly edges: readonly GraphEdge[];
       readonly dimensions: GraphDimensions;
+      readonly placed?: GraphPlacement;
     }
   | { readonly type: "dimensions"; readonly run: number; readonly dimensions: GraphDimensions };
 
@@ -52,6 +61,7 @@ export function createSimulation(
   nodeCount: number,
   edges: readonly GraphEdge[],
   dimensions: GraphDimensions,
+  placed?: GraphPlacement,
 ) {
   const random = seededRandom(SEED);
   const spread = SPREAD * Math.sqrt(nodeCount);
@@ -64,6 +74,22 @@ export function createSimulation(
     vy: 0,
     vz: 0,
   }));
+  let held = 0;
+  nodes.forEach((node, i) => {
+    const x = placed?.positions[i * 3] ?? NaN;
+    const y = placed?.positions[i * 3 + 1] ?? NaN;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    node.x = x;
+    node.y = y;
+    if (dimensions === 3) node.z = placed?.positions[i * 3 + 2] || node.z;
+    if (!placed?.fixed[i]) return;
+    node.fx = node.x;
+    node.fy = node.y;
+    if (dimensions === 3) node.fz = node.z;
+    held++;
+  });
+  // With every node held in place there is nothing to compute.
+  let allHeld = held === nodeCount;
   const isNode = (index: number) => Number.isInteger(index) && index >= 0 && index < nodeCount;
   // The link force writes into its links, so it gets copies. A self-link has no direction.
   const links = edges
@@ -80,7 +106,7 @@ export function createSimulation(
     .force("y", forceY(0))
     .force("z", dimensions === 3 ? forceZ(0) : null);
 
-  const atRest = () => nodeCount === 0 || simulation.alpha() < simulation.alphaMin();
+  const atRest = () => allHeld || simulation.alpha() < simulation.alphaMin();
 
   return {
     atRest,
@@ -95,7 +121,11 @@ export function createSimulation(
     },
     /** Keeps x and y and lays out again from there. */
     setDimensions(next: GraphDimensions): void {
+      allHeld = nodeCount === 0;
       for (const node of nodes) {
+        delete node.fx;
+        delete node.fy;
+        delete node.fz;
         // A flat graph has no force along z, so 3D needs a start away from the plane.
         node.z = next === 3 ? node.z || coordinate() : 0;
         node.vz = 0;
@@ -134,7 +164,8 @@ export function createLayoutHost(post: (message: LayoutMessage) => void) {
       clearTimeout(timer);
       run = command.run;
       if (command.type === "start") {
-        simulation = createSimulation(command.nodeCount, command.edges, command.dimensions);
+        const { nodeCount, edges, dimensions, placed } = command;
+        simulation = createSimulation(nodeCount, edges, dimensions, placed);
       } else {
         simulation?.setDimensions(command.dimensions);
       }

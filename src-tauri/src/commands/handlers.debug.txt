@@ -109,6 +109,8 @@ index::commands::vault_health
 index::commands::workspace_index
 index::commands::workspace_notes
 index::commands::mind_map
+index::commands::vault_graph
+index::commands::graph_matches
 is_dir
 is_file
 is_utf8_file

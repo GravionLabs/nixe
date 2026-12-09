@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { activeFormats, applyFormat, type FormatAction } from "./format-core";
+import { activeFormats, applyFormat, belowFrontmatter, type FormatAction } from "./format-core";
 
 /** `«…»` marks the selection, `¦` the cursor. */
 function parse(marked: string): { text: string; from: number; to: number } {
@@ -268,4 +268,71 @@ describe("activeFormats", () => {
     expect(active("¦- **item**")).toEqual(["bold", "bullet-list"]);
     expect(active("plain ¦")).toEqual([]);
   });
+});
+
+describe("link and wikilink", () => {
+  it.each<[string, FormatAction, string]>([
+    ["a «word» b", "link", "a [word](«url») b"],
+    ["a «word » b", "link", "a [word](«url»)  b"],
+    ["see «https://x.dev/a» now", "link", "see [¦](https://x.dev/a) now"],
+    ["«HTTP://x.dev»", "link", "[¦](HTTP://x.dev)"],
+    ["a ¦ b", "link", "a [¦](url) b"],
+    ["a «Note» b", "wikilink", "a [[«Note»]] b"],
+    ["a ¦ b", "wikilink", "a [[¦]] b"],
+  ])("%s %s", (before, action, after) => expect(run(before, action)).toBe(after));
+});
+
+describe("callout", () => {
+  it.each<[string, string]>([
+    ["¦", "> [!note]\n> ¦"],
+    ["a\n¦\nb", "a\n\n> [!note]\n> ¦\n\nb"],
+    ["te¦xt\nmore", "text\n\n> [!note]\n> ¦\n\nmore"],
+    ["o«ne\ntw»o", "> [!note]\n> one\n> two¦"],
+    ["«one\n\ntwo\n»rest", "> [!note]\n> one\n>\n> two¦\n\nrest"],
+    ["> q\n«text»", "> q\n\n> [!note]\n> text¦"],
+  ])("%s", (before, after) => expect(run(before, "callout")).toBe(after));
+});
+
+describe("code block", () => {
+  it.each<[string, string]>([
+    ["¦", "```\n¦\n```"],
+    ["text¦", "text\n\n```\n¦\n```"],
+    ["a\n«one\ntwo»\nb", "a\n\n```\n«one\ntwo»\n```\n\nb"],
+    ["«```js\nx\n```»", "````\n«```js\nx\n```»\n````"],
+    ["«  `````\n»", "``````\n«  `````»\n``````\n"],
+  ])("%s", (before, after) => expect(run(before, "code-block")).toBe(after));
+});
+
+describe("table", () => {
+  const table = "| ¦ |  |\n| --- | --- |\n|  |  |";
+
+  it.each<[string, string]>([
+    ["¦", table],
+    ["a\n¦\nb", `a\n\n${table}\n\nb`],
+    ["a\n\n¦\n\nb", `a\n\n${table}\n\nb`],
+    ["te¦xt\nmore", `text\n\n${table}\n\nmore`],
+    ["«text»", `text\n\n${table}`],
+  ])("%s", (before, after) => expect(run(before, "table")).toBe(after));
+});
+
+describe("inserts and the frontmatter", () => {
+  it.each<[string, FormatAction, string]>([
+    ["¦---\na: 1\n---\n", "link", "---\na: 1\n---\n[¦](url)"],
+    ["---\na¦: 1\n---\ntext", "wikilink", "---\na: 1\n---\n[[¦]]text"],
+    ["---\na: «1\n---\nte»xt", "wikilink", "---\na: 1\n---\n[[«te»]]xt"],
+    ["---\na¦: 1\n---", "wikilink", "---\na: 1\n---\n[[¦]]"],
+    ["---\na¦: 1\n---\n", "code-block", "---\na: 1\n---\n\n```\n¦\n```"],
+    ["---\na¦: 1\n---", "table", "---\na: 1\n---\n\n| ¦ |  |\n| --- | --- |\n|  |  |"],
+  ])("%s %s", (before, action, after) => expect(run(before, action)).toBe(after));
+});
+
+describe("belowFrontmatter", () => {
+  it.each<[string, number, number, { from: number; to: number; insert: string }]>([
+    ["text", 1, 2, { from: 1, to: 2, insert: "x" }],
+    ["---\na: 1\n---\ntext", 0, 0, { from: 13, to: 13, insert: "x" }],
+    ["---\na: 1\n---\ntext", 5, 15, { from: 13, to: 15, insert: "x" }],
+    ["---\na: 1\n---", 0, 0, { from: 12, to: 12, insert: "\nx" }],
+  ])("%j %i-%i", (text, from, to, change) =>
+    expect(belowFrontmatter(text, from, to, "x")).toEqual(change),
+  );
 });

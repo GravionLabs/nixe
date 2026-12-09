@@ -55,18 +55,27 @@ hx-app-toolbar ::ng-deep .hx-app-toolbar-end {
   padding: 0 var(--h-space-1);
 }
 
+/* The folders give way long before the note name. */
 .crumb.folder {
-  flex: 0 1 auto;
+  flex: 0 1000 auto;
   max-width: 14ch;
 }
 
 .crumb.note {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   max-width: 100%;
 }
 
-.crumb.note .label {
+.crumb.note .label,
+.probe {
   font-weight: 600;
+}
+
+/* Measures the 12 characters of the note name that command buttons make room for. */
+.probe {
+  position: absolute;
+  width: 12ch;
+  visibility: hidden;
 }
 
 .rename {

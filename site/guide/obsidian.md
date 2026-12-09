@@ -1,0 +1,98 @@
+# Coming from Obsidian
+
+Nixe opens your Obsidian vault as it is. Both apps read the same Markdown files, so you can try Nixe for a week and keep Obsidian at hand, or use both for good.
+
+<Screenshot src="editor-dark.png" light="editor-light.png" alt="A note in the editor with a table, a callout titled Design with a wiki link, a code block and a tag, and the file tree of the vault on the left" caption="Wiki links, callouts, tags and properties work as in Obsidian (demo vault)." />
+
+## Open your vault
+
+1. Commit the vault, or make a copy of it, so you can compare later.
+2. Run **Open folder** (`Ctrl/Cmd+Shift+O`) and choose the vault folder.
+
+On the first open Nixe takes these settings from `.obsidian/` into its own file `.nixe/config.json`:
+
+| From Obsidian | In Nixe |
+|---|---|
+| Default location for new notes | The folder of `Ctrl/Cmd+N` |
+| Attachment folder | Where pasted and dropped images go |
+| Template folder, date and time format | **Insert template** |
+| Daily notes: folder, date format, template | `Ctrl/Cmd+Shift+D` |
+| Bookmarks | The **Bookmarks** view |
+
+This happens once. Nixe never writes into `.obsidian/`, so Obsidian keeps working as before. **Settings → Vault → Files and links** shows each of these settings and the file it comes from. The link format (shortest path, relative or absolute) is read from Obsidian's settings.
+
+## What is the same
+
+- Plain `.md` files in folders; nothing is converted.
+- `[[Wiki links]]`, links to headings, `![[embeds]]` and Markdown links. Hover a link with `Ctrl/Cmd` held to preview the note.
+- Properties (frontmatter), tags, nested tags, callouts, task lists, footnotes, math and Mermaid diagrams.
+- [Bases](./bases): `.base` files with table and card views. Nixe supports the first part of Obsidian's syntax.
+- Templates, filled in with the date, the time and the title of the note, and [daily notes](./daily-notes).
+- Rename or move a note: Nixe lists the notes whose links it will update and asks first.
+- Deleted notes go to the `.trash` folder of the vault.
+- Familiar keys: `Ctrl/Cmd+P` the command palette, `Ctrl/Cmd+O` the quick switcher, `Ctrl/Cmd+Shift+F` search, `Ctrl/Cmd+E` source mode, `Ctrl/Cmd+Shift+B` backlinks. Change them under **Settings → Appearance & Behavior → Shortcuts**.
+
+## What Nixe adds
+
+| | |
+|---|---|
+| [Git sync](./git-sync) | Built in: sync with GitHub, history of every note, conflicts kept as copies. No plugin needed |
+| [Changes](./changes) | See and take back what an agent changed |
+| [Terminal](./terminal) | A shell in the vault, with a button for Claude |
+| [Skills](./skills/) and [agent scripts](./agent-scripts) | Ready-made jobs for an agent: import the inbox, write a meeting note, prepare an exam |
+| [Books and PDFs](./books-and-pdfs) | A reader for EPUB and PDF, with highlights in the vault |
+| [Web links](./web-links) | Saved pages as notes, with their text |
+| [Vault profiles](./create-a-vault) | A new vault with folders, templates and skills in one step |
+| [Command line](./command-line) | `nixe search`, `nixe tasks` and more, without opening the app |
+
+## What differs or is missing
+
+| In Obsidian | In Nixe |
+|---|---|
+| Community plugins | Do not run yet; see [Plugins](#plugins) |
+| Canvas | Not supported; `.canvas` files stay as they are |
+| Dataview queries | Shown as code blocks; use a [base](./bases) instead |
+| Bases | Only a part of the syntax |
+| Settings changed in Obsidian later | Reach Nixe only where `.nixe/config.json` does not set them |
+| Themes | Nixe has its own [themes](./themes) and CSS snippets |
+| Obsidian Sync | Use [Git sync](./git-sync) |
+
+## Plugins
+
+Nixe has a plugin host that loads plugins written for Obsidian, but **this version of Nixe does not run plugins yet**. The page is already there: **Settings → Vault → Plugins** lists the plugins in the folder `.nixe/plugins/` of the vault.
+
+- Nixe does not read `.obsidian/plugins/`. A plugin goes into `.nixe/plugins/<id>/` with its `manifest.json` and `main.js`.
+- Every plugin is off until you turn it on, on each computer. Nixe asks first, because a plugin can do anything the app can.
+- In the tests of the host, *Number Headings* and *Calendar* load unchanged.
+
+## Use both apps on one vault
+
+That works, because Nixe writes only the notes you edit, the Git data and `.nixe/`.
+
+- **Sync with one tool.** If you used the obsidian-git plugin, let either it or Nixe sync, not both on the same computer.
+- **Commit `.nixe/`** with the vault. Other computers then get the same folders and settings.
+- **Obsidian's layout files** (`.obsidian/workspace*.json`) change on every click. A vault created by Nixe ignores them in Git; add `.obsidian/workspace*.json` to the `.gitignore` of an older vault.
+- **Flashcards and other plugin formats** stay plain text in Nixe. Review them in Obsidian.
+
+## A checklist for the first week
+
+1. Commit the vault so it is clean.
+2. Work in Nixe: capture with `Ctrl/Cmd+N`, open today's note with `Ctrl/Cmd+Shift+D`, link with `[[`, search with `Ctrl/Cmd+Shift+F`.
+3. At the end of each day, run this in the vault:
+
+   ```bash
+   git status
+   git diff --stat
+   ```
+
+   Expected: only the notes you edited, and `.nixe/` once, after the import. Not expected: notes you did not touch, or anything in `.obsidian/`.
+4. Write down every time you had to open Obsidian. If something is missing for you, [tell us on GitHub](https://github.com/GravionLabs/nixe/issues).
+
+## When something goes wrong
+
+| What you see | What to do |
+|---|---|
+| New notes land in the wrong folder | Check **Settings → Vault → Files and links**, then change it with **Edit vault configuration…** under **Settings → Vault → Vault** |
+| A changed Obsidian setting has no effect | Nixe uses `.nixe/config.json` first. Change it there with **Edit vault configuration…** |
+| A plugin does nothing | Plugins do not run in this version |
+| A code block shows instead of a Dataview table | Dataview is not supported; build a [base](./bases) |

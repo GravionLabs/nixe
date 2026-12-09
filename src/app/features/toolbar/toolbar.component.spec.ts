@@ -6,7 +6,7 @@ import { TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxTooltip } from "@gravionlabs/helix-ui";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -21,11 +21,12 @@ import { script } from "../../core/scripts/scripts.testing";
 import { ShellService } from "../../core/shell/shell.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
 import { ShortcutService } from "../../core/commands/shortcut.service";
+import { DEFAULT_TOOLBAR_COMMANDS } from "../../core/settings/settings-core";
 import { SettingsService } from "../../core/settings/settings.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { ToolbarComponent } from "./toolbar.component";
-import { TOOLBAR_COMMANDS, TOOLBAR_MENU } from "./toolbar-commands";
+import { TOOLBAR_MENU } from "./toolbar-commands";
 
 function render(opts: {
   path: string | null;
@@ -49,6 +50,7 @@ function render(opts: {
   const propertiesDisplay = signal<"visible" | "folded" | "hidden">("folded");
   const terminalAvailable = signal(opts.terminal ?? false);
   const terminalOpen = signal(false);
+  const toolbarCommands = signal([...DEFAULT_TOOLBAR_COMMANDS]);
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -86,6 +88,7 @@ function render(opts: {
         provide: SettingsService,
         useValue: {
           propertiesDisplay,
+          toolbarCommands,
         },
       },
     ],
@@ -105,7 +108,7 @@ function render(opts: {
     "bookmark-note": bookmarked,
     "toggle-terminal": terminalOpen,
   };
-  for (const id of [...TOOLBAR_COMMANDS, ...TOOLBAR_MENU.flat()]) {
+  for (const id of [...DEFAULT_TOOLBAR_COMMANDS, ...TOOLBAR_MENU.flat()]) {
     const command: Command = {
       id,
       group: "File",
@@ -143,6 +146,7 @@ function render(opts: {
     start,
     unavailable,
     bookmarked,
+    toolbarCommands,
   };
 }
 
@@ -446,6 +450,153 @@ describe("ToolbarComponent more actions menu", () => {
     r.fixture.detectChanges();
     expect(menu()).toBeNull();
     expect(document.activeElement).toBe(more(r.el));
+    r.fixture.destroy();
+    r.el.remove();
+  });
+});
+
+describe("ToolbarComponent chosen buttons (#1213)", () => {
+  const labels = (el: HTMLElement) =>
+    [...el.querySelectorAll("button.command")].map((b) => b.getAttribute("aria-label"));
+
+  it("follows the setting at once, in its order", () => {
+    const { el, fixture, toolbarCommands } = render({ path: "/n.md", editing: true });
+    toolbarCommands.set(["print", "new-note"]);
+    fixture.detectChanges();
+    expect(labels(el)).toEqual(["print", "New note"]);
+  });
+
+  it("leaves out an id without a command and shows a duplicate once", () => {
+    const { el, fixture, toolbarCommands } = render({ path: "/n.md", editing: true });
+    toolbarCommands.set(["plugin:gone", "new-note", "", "new-note"]);
+    fixture.detectChanges();
+    expect(labels(el)).toEqual(["New note"]);
+  });
+
+  it("leaves out a command without an icon", () => {
+    const { el, fixture, toolbarCommands } = render({ path: "/n.md", editing: true });
+    TestBed.inject(CommandRegistry).register({
+      id: "plain",
+      group: "File",
+      title: "Plain",
+      run: () => undefined,
+    });
+    toolbarCommands.set(["plain", "new-note"]);
+    fixture.detectChanges();
+    expect(labels(el)).toEqual(["New note"]);
+  });
+
+  it("shows no command button for an empty list and keeps the menu", () => {
+    const { el, fixture, toolbarCommands } = render({ path: "/n.md", editing: true });
+    toolbarCommands.set([]);
+    fixture.detectChanges();
+    expect(labels(el)).toEqual([]);
+    expect(el.querySelector("button.more")).not.toBeNull();
+  });
+});
+
+describe("ToolbarComponent narrow window (#1214)", () => {
+  // jsdom has no layout: the bar has `barWidth`, back and forward 60, every end control 30, the rest 0.
+  // The end holds modes, properties and "…" (90), so (barWidth - 150) / 30 command buttons fit.
+  let barWidth = 0;
+  let resize: () => void = () => undefined;
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resize = callback;
+        }
+        observe(): void {}
+        disconnect(): void {}
+      },
+    );
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      let width = 0;
+      if (this.tagName === "HX-APP-TOOLBAR") width = barWidth;
+      else if (this.classList.contains("hx-app-toolbar-start")) width = 60;
+      else if (this.parentElement?.classList.contains("hx-app-toolbar-end")) width = 30;
+      return { width } as DOMRect;
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const labels = (el: HTMLElement) =>
+    [...el.querySelectorAll("button.command")].map((b) => b.getAttribute("aria-label"));
+
+  async function narrow(width: number) {
+    barWidth = 1000;
+    const r = render({ path: "/n.md", editing: true, unavailable: ["daily-note"] });
+    document.body.appendChild(r.el);
+    const to = async (next: number) => {
+      barWidth = next;
+      resize();
+      r.fixture.detectChanges();
+      await r.fixture.whenStable();
+    };
+    r.fixture.detectChanges();
+    await r.fixture.whenStable();
+    await to(width);
+    return { ...r, to };
+  }
+
+  const all = ["New note", "Open today's daily note", "Bookmark the note (or remove it)"];
+
+  it("drops the buttons from the end and brings them back at the same width", async () => {
+    const r = await narrow(240);
+    expect(labels(r.el)).toEqual(all);
+    await r.to(239);
+    expect(labels(r.el)).toEqual(all.slice(0, 2));
+    await r.to(240);
+    expect(labels(r.el)).toEqual(all);
+    await r.to(150);
+    expect(labels(r.el)).toEqual([]);
+    for (const fixed of [".modes", "button.props", "button.more", ".crumbs"]) {
+      expect(r.el.querySelector(fixed), fixed).not.toBeNull();
+    }
+    r.fixture.destroy();
+    r.el.remove();
+  });
+
+  it("lists the buttons that left first in the menu, in order, and runs them", async () => {
+    const r = await narrow(180);
+    r.el.querySelector<HTMLButtonElement>("button.more")!.click();
+    r.fixture.detectChanges();
+    await r.fixture.whenStable();
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+    const entries = [
+      ...menu.querySelectorAll<HTMLElement>('[role^="menuitem"], [role="separator"]'),
+    ];
+    expect(entries.slice(0, 3).map((e) => e.getAttribute("role"))).toEqual([
+      "menuitem",
+      "menuitem",
+      "separator",
+    ]);
+    expect(entries.slice(0, 2).map((e) => e.textContent?.trim())).toEqual(all.slice(1));
+    expect(entries[0].getAttribute("aria-disabled")).toBe("true");
+    entries[1].click();
+    expect(r.execute).toHaveBeenCalledWith("bookmark-note");
+    r.fixture.destroy();
+    r.el.remove();
+  });
+
+  it("hands the focus of a leaving button to the menu button, and no other focus", async () => {
+    const r = await narrow(240);
+    const button = (name: string) =>
+      r.el.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
+    button("New note").focus();
+    await r.to(180);
+    expect(document.activeElement).toBe(button("New note"));
+    await r.to(240);
+    button("Bookmark the note (or remove it)").focus();
+    await r.to(180);
+    expect(document.activeElement).toBe(button("More actions"));
     r.fixture.destroy();
     r.el.remove();
   });

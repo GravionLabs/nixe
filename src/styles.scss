@@ -862,3 +862,31 @@ html .cm-editor.cm-focused {
 .hx-app-shell-resizer {
   --h-splitter-gutter-background: transparent;
 }
+
+// The colors of the Graph tab (docs/frontend/graph.md). WebGL paints them, so `graph-colors.ts` reads
+// the computed values. The roles follow the color scheme.
+:root {
+  --nixe-graph-background: var(--h-content-background);
+  --nixe-graph-node: var(--h-text-muted-color);
+  --nixe-graph-edge: color-mix(in srgb, var(--h-text-muted-color) 40%, var(--h-content-background));
+  --nixe-graph-current: var(--h-text-color);
+  --nixe-graph-group-1: var(--h-blue-600);
+  --nixe-graph-group-2: var(--h-orange-600);
+  --nixe-graph-group-3: var(--h-green-600);
+  --nixe-graph-group-4: var(--h-purple-600);
+  --nixe-graph-group-5: var(--h-red-600);
+  --nixe-graph-group-6: var(--h-teal-600);
+  --nixe-graph-group-7: var(--h-yellow-600);
+  --nixe-graph-group-8: var(--h-pink-600);
+}
+
+.app-dark {
+  --nixe-graph-group-1: var(--h-blue-400);
+  --nixe-graph-group-2: var(--h-orange-400);
+  --nixe-graph-group-3: var(--h-green-400);
+  --nixe-graph-group-4: var(--h-purple-400);
+  --nixe-graph-group-5: var(--h-red-400);
+  --nixe-graph-group-6: var(--h-teal-400);
+  --nixe-graph-group-7: var(--h-yellow-400);
+  --nixe-graph-group-8: var(--h-pink-400);
+}

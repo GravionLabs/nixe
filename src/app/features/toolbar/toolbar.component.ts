@@ -1,5 +1,17 @@
-import type { ElementRef } from "@angular/core";
-import { Component, computed, effect, inject, output, signal, viewChild } from "@angular/core";
+import {
+  afterNextRender,
+  afterRenderEffect,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  ElementRef,
+  inject,
+  output,
+  signal,
+  untracked,
+  viewChild,
+} from "@angular/core";
 import { HxAppToolbar } from "@gravionlabs/helix-app/frame";
 import type { HxMenuItem } from "@gravionlabs/helix-ui";
 import { HxButton, HxInput, HxMenu, HxTooltip } from "@gravionlabs/helix-ui";
@@ -14,16 +26,18 @@ import { ShellService } from "../../core/shell/shell.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
 import type { ViewMode } from "../../core/settings/settings-core";
 import { SettingsService } from "../../core/settings/settings.service";
+import { toolbarButtons } from "../../core/settings/toolbar-core";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import type { Crumb } from "./breadcrumb";
 import { breadcrumb } from "./breadcrumb";
 import { commandErrorMessage } from "../../core/i18n/command-error";
-import { TOOLBAR_COMMANDS, TOOLBAR_MENU } from "./toolbar-commands";
+import { TOOLBAR_MENU, visibleCount } from "./toolbar-commands";
 
 /**
  * The slim bar of the open note: back and forward, the title, the view mode and properties controls,
- * the buttons of `TOOLBAR_COMMANDS` and the "…" menu. The panel opens from the right rail. Everything else (sidebar, open, zoom, version, LaTeX, theme) lives in the activity bar, the status
+ * the buttons of the setting `toolbarCommands` and the "…" menu. Command buttons that do not fit move into that menu,
+ * the last one first. The panel opens from the right rail. Everything else (sidebar, open, zoom, version, LaTeX, theme) lives in the activity bar, the status
  * bar, the settings page and the command palette.
  */
 @Component({
@@ -73,12 +87,20 @@ export class ToolbarComponent {
   ];
 
   /** The commands with a button; the terminal toggle only where the terminal is available. */
-  protected readonly buttons = computed<Command[]>(() => {
-    const byId = this.commandsById();
-    return TOOLBAR_COMMANDS.filter((id) => id !== "toggle-terminal" || this.terminal.available())
-      .map((id) => byId.get(id))
-      .filter((command) => command !== undefined);
-  });
+  protected readonly buttons = computed<Command[]>(() =>
+    toolbarButtons(this.settings.toolbarCommands(), this.commands.all()).filter(
+      (command) => command.id !== "toggle-terminal" || this.terminal.available(),
+    ),
+  );
+  /** How many command buttons fit; all of them until the bar is measured. */
+  private readonly fitting = signal(Number.MAX_SAFE_INTEGER);
+  protected readonly shown = computed(() => this.buttons().slice(0, this.fitting()));
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** Counts the size changes of the bar. */
+  private readonly resized = signal(0);
+  /** The width the path needs; kept while the name is edited. */
+  private pathWidth = 0;
+
   /** The entries of the "…" menu, built when it opens. */
   protected readonly menuItems = signal<HxMenuItem[]>([]);
 
@@ -92,16 +114,20 @@ export class ToolbarComponent {
 
   protected toggleMenu(menu: HxMenu, event: Event): void {
     const byId = this.commandsById();
-    const groups = TOOLBAR_MENU.map((ids) =>
-      ids
-        .map((id) => byId.get(id))
-        .filter((command) => command !== undefined)
-        .map<HxMenuItem>((command) => ({
+    const groups = [
+      this.buttons().slice(this.shown().length),
+      ...TOOLBAR_MENU.map((ids) =>
+        ids.map((id) => byId.get(id)).filter((command) => command !== undefined),
+      ),
+    ]
+      .filter((group) => group.length > 0)
+      .map((group) =>
+        group.map<HxMenuItem>((command) => ({
           label: command.title,
           disabled: !isAvailable(command),
           command: () => this.run(command.id),
         })),
-    ).filter((group) => group.length > 0);
+      );
     this.menuItems.set(
       groups.flatMap((group, i) => (i > 0 ? [{ separator: true }, ...group] : group)),
     );
@@ -140,6 +166,77 @@ export class ToolbarComponent {
       this.doc.path();
       this.renaming.set(false);
     });
+
+    const destroy = inject(DestroyRef);
+    afterNextRender(() => {
+      if (typeof ResizeObserver === "undefined") return;
+      const observer = new ResizeObserver(() => this.resized.update((n) => n + 1));
+      observer.observe(this.host.nativeElement);
+      destroy.onDestroy(() => observer.disconnect());
+    });
+    // Whatever changes the room of the command buttons measures it again.
+    afterRenderEffect(() => {
+      this.resized();
+      this.buttons();
+      this.scripts.pinned();
+      this.crumbs();
+      this.renaming();
+      untracked(() => this.fit());
+    });
+  }
+
+  /**
+   * Counts the command buttons that fit beside back and forward, the path with 12 characters of the note name and
+   * the fixed controls of the end. None of these widths depends on the count, so a button leaves and returns at the
+   * same window width.
+   */
+  private fit(): void {
+    const host = this.host.nativeElement;
+    const bar = host.querySelector<HTMLElement>("hx-app-toolbar");
+    const start = bar?.querySelector<HTMLElement>(".hx-app-toolbar-start");
+    const end = bar?.querySelector<HTMLElement>(".hx-app-toolbar-end");
+    const more = end?.querySelector<HTMLElement>("button.more");
+    if (!bar || !start || !end || !more) return;
+    const width = (element: Element) => element.getBoundingClientRect().width;
+    const px = (value: string) => Number.parseFloat(value) || 0;
+    const barWidth = width(bar);
+    // Not laid out (hidden, or no layout engine): nothing to decide.
+    if (barWidth === 0) return;
+
+    const style = getComputedStyle(bar);
+    const gap = px(getComputedStyle(end).columnGap);
+    const fixed = [...end.children].filter((child) => !child.classList.contains("command"));
+    const available =
+      barWidth -
+      px(style.paddingLeft) -
+      px(style.paddingRight) -
+      2 * px(style.columnGap) -
+      width(start) -
+      this.measurePath(bar) -
+      fixed.reduce((sum, child) => sum + width(child), 0) -
+      gap * (fixed.length - 1);
+    // The command buttons are icon-only like the "…" button, so its width stands for each.
+    const count = visibleCount(
+      available,
+      this.buttons().map(() => width(more) + gap),
+    );
+
+    // A focused button that is about to leave hands the focus to "…".
+    const commands = [...end.querySelectorAll("button.command")];
+    if (commands.slice(count).some((button) => button === document.activeElement)) more.focus();
+    this.fitting.set(count);
+  }
+
+  /** The width of the path with its labels of folders cut away and 12 characters left for the note name. */
+  private measurePath(bar: HTMLElement): number {
+    if (this.renaming()) return this.pathWidth;
+    const parts = [...bar.querySelectorAll(".crumbs > :is(.sep, .crumb)")];
+    this.pathWidth = parts.reduce((sum, part) => {
+      const label = part.querySelector(".label")?.getBoundingClientRect().width ?? 0;
+      const name = part.querySelector(".probe")?.getBoundingClientRect().width ?? 0;
+      return sum + part.getBoundingClientRect().width - label + name;
+    }, 0);
+    return this.pathWidth;
   }
 
   /** Shows the folder in the file tree. */

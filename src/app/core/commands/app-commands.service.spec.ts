@@ -19,6 +19,8 @@ import { NewVaultService } from "../workspace/new-vault.service";
 import { GitService } from "../git/git.service";
 import { NewLinkService } from "../links/new-link.service";
 import { LogActionsService } from "../log/log-actions.service";
+import { GraphService } from "../graph/graph.service";
+import { MindMapService } from "../mind-map/mind-map.service";
 import { AppActionsService } from "../shell/app-actions.service";
 import { FocusService } from "../shell/focus.service";
 import { PanelStateService } from "../shell/panel-state.service";
@@ -40,9 +42,17 @@ import { noteCommands } from "./note.commands";
 import { PaletteService } from "./palette.service";
 import { viewCommands } from "./view.commands";
 import { windowCommands } from "./window.commands";
-import { TOOLBAR_COMMANDS, TOOLBAR_MENU } from "../../features/toolbar/toolbar-commands";
+import { DEFAULT_TOOLBAR_COMMANDS } from "../settings/settings-core";
+import { TOOLBAR_MENU } from "../../features/toolbar/toolbar-commands";
+
+const dialog = vi.hoisted(() => ({ open: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", async (original) => ({
+  ...(await original<object>()),
+  open: dialog.open,
+}));
 
 const STUBBED = [
+  GraphService,
   LinkActionsService,
   LinksViewService,
   BookmarksService,
@@ -157,6 +167,59 @@ describe("the commands of the app by topic", () => {
     expect(showToast).toHaveBeenCalledWith("The search is empty.");
   });
 
+  it("opens the Graph tab in local mode (#1231)", async () => {
+    const tab = {};
+    const openView = vi.fn().mockReturnValue(tab);
+    const showLocal = vi.fn();
+    TestBed.overrideProvider(TabsService, { useValue: { openView } });
+    TestBed.overrideProvider(GraphService, { useValue: { showLocal } });
+    TestBed.overrideProvider(AppActionsService, {
+      useValue: { run: (action: () => Promise<unknown>) => action() },
+    });
+    const command = TestBed.runInInjectionContext(noteCommands).find(
+      (c) => c.id === "show-local-graph",
+    )!;
+    await command.run();
+    expect(openView).toHaveBeenCalledWith("graph");
+    expect(showLocal).toHaveBeenCalledWith(tab);
+  });
+
+  it("creates the mind map of the open note, only for a note of the vault (#1234)", async () => {
+    let path: string | null = null;
+    const openMindMap = vi.fn();
+    TestBed.overrideProvider(TabsService, { useValue: { openMindMap } });
+    TestBed.overrideProvider(DocumentService, { useValue: { path: () => path } });
+    TestBed.overrideProvider(WorkspaceService, { useValue: { vaultRoot: () => "/v" } });
+    TestBed.overrideProvider(WorkspacesService, {
+      useValue: { searchRoots: () => null, rootName: () => "v" },
+    });
+    TestBed.overrideProvider(AppActionsService, {
+      useValue: { run: (action: () => Promise<unknown>) => action() },
+    });
+    const command = TestBed.runInInjectionContext(noteCommands).find(
+      (c) => c.id === "create-mind-map",
+    )!;
+    expect(command.when?.()).toBe(false);
+    path = "/v/d/a.md";
+    expect(command.when?.()).toBe(true);
+    await command.run();
+    expect(openMindMap).toHaveBeenCalledWith({ note: { root: "/v", path: "d/a.md" } });
+  });
+
+  it("asks the active mind map tab to save, only on such a tab (#1235)", async () => {
+    let view = "note";
+    const tab = { view: () => view };
+    TestBed.overrideProvider(TabsService, { useValue: { activeTab: () => tab } });
+    const command = TestBed.runInInjectionContext(viewCommands).find(
+      (c) => c.id === "save-mind-map",
+    )!;
+    expect(command.when?.()).toBe(false);
+    view = "mind-map";
+    expect(command.when?.()).toBe(true);
+    await command.run();
+    expect(TestBed.inject(MindMapService).saveRequestsOf(tab)()).toBe(1);
+  });
+
   it("registers the note commands", () => {
     expect(ids(noteCommands)).toEqual([
       "quick-switcher",
@@ -168,6 +231,9 @@ describe("the commands of the app by topic", () => {
       "show-bases",
       "show-tasks",
       "show-links",
+      "show-graph",
+      "show-local-graph",
+      "create-mind-map",
       "extract-selection",
       "extract-heading",
       "merge-into",
@@ -250,6 +316,12 @@ describe("the commands of the app by topic", () => {
     "format-bullet-list",
     "format-task",
     "format-quote",
+    "insert-callout",
+    "insert-link",
+    "insert-wikilink",
+    "insert-attachment",
+    "insert-table",
+    "insert-code-block",
   ];
 
   it("registers the formatting commands in the group Edit, without shortcuts", () => {
@@ -285,6 +357,39 @@ describe("the commands of the app by topic", () => {
     expect(offered()).toBe(FORMAT_IDS.length);
     void commands.find((c) => c.id === "format-heading-2")!.run();
     expect(ran).toEqual(["heading-2"]);
+    void commands.find((c) => c.id === "insert-code-block")!.run();
+    expect(ran).toEqual(["heading-2", "code-block"]);
+  });
+
+  it("attaches the files of the dialog, nothing on cancel, and reports an error", async () => {
+    const attachPaths = vi.fn().mockResolvedValue(undefined);
+    const errors: unknown[] = [];
+    TestBed.overrideProvider(EditorService, { useValue: { handle: { attachPaths } } });
+    TestBed.overrideProvider(AppActionsService, {
+      useValue: {
+        run: (action: () => Promise<unknown>) => action().catch((e: unknown) => errors.push(e)),
+      },
+    });
+    const command = TestBed.runInInjectionContext(formatCommands).find(
+      (c) => c.id === "insert-attachment",
+    )!;
+
+    dialog.open.mockResolvedValueOnce(null);
+    await command.run();
+    expect(attachPaths).not.toHaveBeenCalled();
+
+    dialog.open.mockResolvedValueOnce(["/a.png", "/b.pdf"]);
+    await command.run();
+    expect(dialog.open).toHaveBeenLastCalledWith({ multiple: true, directory: false });
+    expect(attachPaths).toHaveBeenCalledExactlyOnceWith(["/a.png", "/b.pdf"], {
+      belowFrontmatter: true,
+    });
+
+    const failure = new Error("no space");
+    attachPaths.mockRejectedValueOnce(failure);
+    dialog.open.mockResolvedValueOnce(["/a.png"]);
+    await command.run();
+    expect(errors).toEqual([failure]);
   });
 
   it("gives every command of the toolbar and its menu an icon", () => {
@@ -294,7 +399,7 @@ describe("the commands of the app by topic", () => {
     const byId = new Map(own.map((c) => [c.id, c]));
     // The other two are registered by the shell and the terminal service.
     const elsewhere = ["note-history", "toggle-terminal"];
-    const ids = [...TOOLBAR_COMMANDS, ...TOOLBAR_MENU.flat()].filter(
+    const ids = [...DEFAULT_TOOLBAR_COMMANDS, ...TOOLBAR_MENU.flat()].filter(
       (id) => !elsewhere.includes(id),
     );
     expect(ids.filter((id) => !byId.get(id)?.icon)).toEqual([]);
@@ -334,6 +439,7 @@ describe("the commands of the app by topic", () => {
         "edit-base",
         "new-note-in-base",
         "toggle-base-filters",
+        "save-mind-map",
         "view-live",
         "view-source",
         "view-reading",
@@ -342,6 +448,7 @@ describe("the commands of the app by topic", () => {
         "toggle-outline",
         "show-properties-panel",
         "toggle-properties",
+        "toggle-formatting-toolbox",
         "toggle-link-preview",
         "toggle-math",
         "cycle-theme",

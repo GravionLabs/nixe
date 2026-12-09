@@ -13,6 +13,7 @@ import {
   untracked,
   viewChild,
 } from "@angular/core";
+import { startCompletion } from "@codemirror/autocomplete";
 import type { Extension } from "@codemirror/state";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -21,8 +22,11 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 
 import { countText } from "../../core/editor/text-stats";
-import { formatView } from "./format-view";
-import type { FormatAction } from "../../core/editor/format-core";
+import { formatView, formatsAt } from "./format-view";
+import { FormatToolboxComponent, TOOLBOX_OFFSET } from "./format-toolbox.component";
+import { detectPlatform } from "../../core/appearance/appearance-core";
+import { isMobileLayout } from "../../core/shell/mobile-layout";
+import { belowFrontmatter, type FormatAction } from "../../core/editor/format-core";
 import { editAndSave, editsDone, watchedChange } from "../../core/editor/buffer-edit";
 import {
   AutoSaver,
@@ -97,7 +101,8 @@ const STATS_DELAY_MS = 150;
   selector: "app-editor",
   templateUrl: "./editor.component.html",
   styleUrl: "./editor.component.css",
-  imports: [ExternalCompareComponent, HxButton],
+  imports: [ExternalCompareComponent, FormatToolboxComponent, HxButton],
+  host: { "(window:resize)": "onWindowResize()" },
 })
 export class EditorComponent implements OnDestroy {
   readonly failed = output<string>();
@@ -126,6 +131,21 @@ export class EditorComponent implements OnDestroy {
   /** The toast that offers to undo the last reload from the bar. */
   private undoToast: number | null = null;
 
+  /** The formats of the selection, shown as pressed buttons of the toolbox. */
+  protected readonly formats = signal<ReadonlySet<FormatAction>>(new Set<FormatAction>());
+  /** The height of the toolbox, which changes when its buttons wrap. */
+  protected readonly toolboxHeight = signal(0);
+  private readonly windowWidth = signal(window.innerWidth);
+  private readonly platform = detectPlatform(navigator.userAgent);
+  /** Not in the mobile layout or on iOS (#1211); the reading view has no editor. */
+  protected readonly toolboxShown = computed(
+    () => this.settings.formattingToolbox() && !isMobileLayout(this.windowWidth(), this.platform),
+  );
+  /** What the toolbox covers of the bottom of the editor. */
+  protected readonly toolboxSpace = computed(() =>
+    this.toolboxShown() && this.toolboxHeight() > 0 ? this.toolboxHeight() + TOOLBOX_OFFSET : 0,
+  );
+
   private readonly theme = new Compartment();
   /** Holds the live preview; empty in source mode. */
   private readonly live = new Compartment();
@@ -153,7 +173,7 @@ export class EditorComponent implements OnDestroy {
       applyText: (text) => this.applyText(text),
       holdsNote: () => this.holdsNote(),
       editText: (change) => this.editText(change),
-      attachPaths: (paths) => this.attachPaths(paths),
+      attachPaths: (paths, options) => this.attachPaths(paths, options),
       fold: (action) => this.fold(action),
       selection: () => this.selection(),
       headingLine: () => this.headingLine(),
@@ -206,7 +226,39 @@ export class EditorComponent implements OnDestroy {
       this.view?.dispatch({ effects: this.theme.reconfigure(editorTheme(dark, zoom)) });
     });
 
+    // The room below the text changed: keep a cursor that is being typed at above the toolbox.
+    effect(() => {
+      this.toolboxSpace();
+      untracked(() => this.revealCursor());
+    });
+
     void this.watchWindowClose();
+  }
+
+  private revealCursor(): void {
+    const view = this.view;
+    if (!view) return;
+    view.requestMeasure();
+    // The new padding is in the DOM only after this change detection.
+    requestAnimationFrame(() => {
+      if (this.view !== view || !view.hasFocus) return;
+      view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head) });
+    });
+  }
+
+  protected onWindowResize(): void {
+    this.windowWidth.set(window.innerWidth);
+  }
+
+  protected focusEditor(): void {
+    this.view?.focus();
+  }
+
+  private updateFormats(state: EditorState): void {
+    const next = formatsAt(state);
+    const current = this.formats();
+    if (next.size !== current.size || [...next].some((f) => !current.has(f)))
+      this.formats.set(next);
   }
 
   /** Counts after typing pauses, so a long note is not scanned on every key. */
@@ -319,7 +371,10 @@ export class EditorComponent implements OnDestroy {
           paste: (event) => this.onPaste(event),
           scroll: () => this.outline.topLine.set(this.topLine()),
         }),
+        EditorView.scrollMargins.of(() => ({ bottom: this.toolboxSpace() })),
         EditorView.updateListener.of((update) => {
+          if ((update.docChanged || update.selectionSet) && this.session === session)
+            this.updateFormats(update.state);
           if (update.docChanged && this.session === session) {
             this.outline.editorText.set(update.state.doc.toString());
           }
@@ -338,6 +393,8 @@ export class EditorComponent implements OnDestroy {
     this.loading = false;
     this.outline.editorText.set(text);
     this.updateStats();
+    // A new state reports no change: read the formats at its cursor.
+    this.updateFormats(this.view.state);
     void this.restoreFolds(session);
 
     // A requested line wins over the position the tab was left at.
@@ -575,7 +632,11 @@ export class EditorComponent implements OnDestroy {
   }
 
   private format(action: FormatAction): void {
-    if (this.view && this.holdsNote()) formatView(this.view, action);
+    const view = this.view;
+    if (!view || !this.holdsNote()) return;
+    formatView(view, action);
+    // The empty `[[]]` asks for a note at once.
+    if (action === "wikilink" && view.state.selection.main.empty) startCompletion(view);
   }
 
   private insertTemplate(template: string): void {
@@ -623,31 +684,40 @@ export class EditorComponent implements OnDestroy {
     await this.insertAttached(saved);
   }
 
-  private async attachPaths(paths: string[]): Promise<void> {
+  private async attachPaths(
+    paths: string[],
+    options: { belowFrontmatter?: boolean } = {},
+  ): Promise<void> {
     const note = this.session?.path;
     if (!note) return;
     const saved: Attached[] = [];
     for (const source of paths) saved.push(await backend.importAttachment(note, source));
-    await this.insertAttached(saved);
+    await this.insertAttached(saved, options.belowFrontmatter);
   }
 
   /** Embeds every written file; a failed conversion in the inbox is shown, its original is embedded (#949). */
-  private async insertAttached(results: readonly Attached[]): Promise<void> {
+  private async insertAttached(
+    results: readonly Attached[],
+    belowFrontmatter = false,
+  ): Promise<void> {
     const { paths, warnings } = collectAttached(results);
     for (const warning of warnings) this.failed.emit(warning);
-    await this.insertEmbeds(paths);
+    await this.insertEmbeds(paths, belowFrontmatter);
   }
 
-  private async insertEmbeds(relativePaths: string[]): Promise<void> {
+  private async insertEmbeds(relativePaths: string[], skipFrontmatter: boolean): Promise<void> {
     const view = this.view;
     if (!view) return;
     await this.workspace.reloadTree().catch(() => undefined);
     const files = this.workspace.vaultFiles() ?? [];
     const text = relativePaths.map((p) => embedFor(p, files)).join("\n");
     const { from, to } = view.state.selection.main;
+    const change = skipFrontmatter
+      ? belowFrontmatter(view.state.doc.toString(), from, to, text)
+      : { from, to, insert: text };
     view.dispatch({
-      changes: { from, to, insert: text },
-      selection: { anchor: from + text.length },
+      changes: change,
+      selection: { anchor: change.from + change.insert.length },
       scrollIntoView: true,
       userEvent: "input.paste",
     });

@@ -8,6 +8,7 @@ import { EditorService } from "../editor/editor.service";
 import { SettingsService } from "../settings/settings.service";
 import { AppActionsService } from "../shell/app-actions.service";
 import { PanelStateService } from "../shell/panel-state.service";
+import { MindMapService } from "../mind-map/mind-map.service";
 import { zoomCommands } from "./zoom.commands";
 import { epubHighlightCommands } from "../highlights/epub-highlight.commands";
 import type { Command } from "./command-registry";
@@ -21,6 +22,7 @@ export function viewCommands(): Command[] {
   const settings = inject(SettingsService);
   const actions = inject(AppActionsService);
   const panelState = inject(PanelStateService);
+  const mindMaps = inject(MindMapService);
   const run = (action: () => Promise<unknown>) => actions.run(action);
   const inVault = () => workspace.vaultRoot() !== null;
   const noteOpen = () => doc.path() !== null;
@@ -86,6 +88,13 @@ export function viewCommands(): Command[] {
       },
     },
     {
+      id: "save-mind-map",
+      group: "View",
+      title: $localize`:@@command.saveMindMapAsNote:Save mind map as note`,
+      when: () => tabs.activeTab().view() === "mind-map",
+      run: () => mindMaps.saveRequestsOf(tabs.activeTab()).update((n) => n + 1),
+    },
+    {
       id: "view-live",
       group: "View",
       title: $localize`:@@command.livePreview:Live preview`,
@@ -147,6 +156,12 @@ export function viewCommands(): Command[] {
       title: $localize`:@@command.toggleProperties:Toggle properties`,
       when: noteOpen,
       run: () => settings.toggleProperties(),
+    },
+    {
+      id: "toggle-formatting-toolbox",
+      group: "View",
+      title: $localize`:@@command.toggleFormattingToolbox:Toggle formatting toolbox`,
+      run: () => settings.formattingToolbox.update((v) => !v),
     },
     {
       id: "toggle-link-preview",

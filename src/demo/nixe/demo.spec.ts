@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
+import type { VaultGraph } from "../../app/core/file/backend";
 import { LOG_COMMAND } from "../../app/core/log/command-log";
 import { HOME_NOTE, NOTES, TIME, VAULT } from "./data";
 import { createNixeDemo } from "./demo";
@@ -151,6 +152,24 @@ describe("DemoVault", () => {
     expect(() => vault().baseQuery(source, 0, null)).toThrow("no table view");
   });
 
+  it("answers a cards view of a base with a type filter: the settings and the covers (#1322)", () => {
+    const v = emptyVault();
+    v.write(`${VAULT}/Emma.md`, '---\ntype: book\ncover: "#ff8800"\n---\n');
+    v.write(`${VAULT}/Plain.md`, "---\ntype: book\n---\n");
+    const result = v.baseQuery(
+      'filters: type == "book"\nviews:\n  - { type: cards, image: note.cover, cardSize: 160 }\n',
+      0,
+      null,
+    );
+    expect(result.cards).toEqual({
+      image: true,
+      imageFit: "cover",
+      imageAspectRatio: 1,
+      cardSize: 160,
+    });
+    expect(result.rows.map((r) => r.cover)).toEqual([{ type: "color", value: "#ff8800" }, null]);
+  });
+
   it("finds the notes by a property and its value, as the index (#826)", () => {
     const v = emptyVault();
     v.write(
@@ -241,6 +260,30 @@ describe("the demo backend of Nixe", () => {
     expect(await backend.invoke<unknown[]>("tags")).not.toHaveLength(0);
     expect(await backend.invoke<unknown[]>("properties")).not.toHaveLength(0);
     expect(await backend.invoke<unknown[]>("search_notes", { query: "demo" })).not.toHaveLength(0);
+  });
+
+  it("answers the graph of the vault and the notes a query matches", async () => {
+    const { backend } = createNixeDemo();
+    await backend.invoke("write_text_file", {
+      path: `${VAULT}/Graph.md`,
+      content: "[[Ideas]] [[Ideas|again]] [[Graph]] [[Nowhere]] #graphed",
+    });
+    const roots = [{ name: "Notes", path: VAULT }];
+    const graph = await backend.invoke<VaultGraph>("vault_graph", { roots });
+    expect(graph.roots).toEqual(roots);
+    const at = graph.nodes.findIndex((n) => n.path === "Graph.md");
+    expect(graph.nodes[at]).toMatchObject({ root: 0, kind: "note", tags: ["graphed"] });
+    expect(
+      graph.edges.filter(([source]) => source === at).map(([, target]) => graph.nodes[target]),
+    ).toEqual([
+      expect.objectContaining({ path: "Ideas.md", kind: "note" }),
+      { root: 0, path: null, title: "Nowhere", kind: "unresolved", tags: [] },
+    ]);
+    expect(await backend.invoke("graph_matches", { roots, query: "tag:#graphed" })).toEqual([
+      { root: 0, path: "Graph.md" },
+    ]);
+    expect(await backend.invoke("graph_matches", { roots, query: " " })).toEqual([]);
+    expect(window.__demoFailures).toBeUndefined();
   });
 
   it("answers the commands the editor asks for on start", async () => {

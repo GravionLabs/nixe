@@ -1,0 +1,143 @@
+<hx-toolbar class="head">
+  <hx-select
+    hxToolbarStart
+    class="depth"
+    size="small"
+    ariaLabel="Depth of the mind map"
+    i18n-ariaLabel="Label of the choice of the depth of a mind map@@mindMap.depth.aria"
+    optionLabel="label"
+    optionValue="value"
+    [options]="depthOptions"
+    [value]="choice().depth"
+    (valueChange)="setDepth($any($event) ?? 2)"
+  />
+  <button
+    hxToolbarEnd
+    hx-button
+    class="save"
+    type="button"
+    variant="text"
+    severity="secondary"
+    size="small"
+    [disabled]="state() !== 'ready' || saving()"
+    (click)="save()"
+  >
+    <ng-container i18n="Button that saves the shown mind map as a new note@@mindMap.save"
+      >Save as note</ng-container
+    >
+  </button>
+</hx-toolbar>
+@if (state() === "ready" && truncated()) {
+  <hx-message class="cut" severity="info">
+    <span
+      i18n="Shown above a mind map that left something out because of a limit@@mindMap.truncated"
+      >This mind map is cut: not all notes and headings are shown.</span
+    >
+  </hx-message>
+}
+@switch (state()) {
+  @case ("loading") {
+    <div class="status" role="status">
+      <hx-skeleton width="12rem" height="2rem" />
+      <p i18n="Shown while a mind map is read@@mindMap.loading">Reading the mind map…</p>
+    </div>
+  }
+  @case ("error") {
+    <div class="status">
+      <hx-message severity="error">
+        <span class="message-body">
+          <span i18n="Shown when a mind map could not be read@@mindMap.error"
+            >The mind map could not be read.</span
+          >
+          <button hx-button type="button" severity="secondary" size="small" (click)="retry()">
+            <ng-container i18n="Button that reads the mind map again@@mindMap.retry"
+              >Try again</ng-container
+            >
+          </button>
+        </span>
+      </hx-message>
+    </div>
+  }
+  @case ("empty") {
+    <div class="status" role="status">
+      @if (ofQuery()) {
+        <p i18n="Shown when the search of a mind map finds no note@@mindMap.empty.query">
+          No note matches this search. Change it in the Search view and create the mind map again.
+        </p>
+      } @else {
+        <p i18n="Shown when the note of a mind map has nothing to branch into@@mindMap.empty.note">
+          This note has no headings and no linked notes. Add a heading or a link to grow the map.
+        </p>
+      }
+    </div>
+  }
+  @case ("ready") {
+    @if (layout(); as tree) {
+      <div class="canvas">
+        <svg
+          [attr.width]="tree.width + 2 * margin"
+          [attr.height]="tree.height + 2 * margin"
+          role="tree"
+          aria-label="Mind map"
+          i18n-aria-label="Label of the tree of a mind map@@mindMap.tree.aria"
+        >
+          <svg:g [attr.transform]="'translate(' + margin + ' ' + margin + ')'">
+            @for (placed of tree.nodes; track placed.key) {
+              @if (placed.parent !== null) {
+                <svg:path
+                  class="edge"
+                  aria-hidden="true"
+                  [attr.d]="edge(tree.nodes[placed.parent]!, placed)"
+                />
+              }
+            }
+            @for (placed of tree.nodes; track placed.key; let i = $index) {
+              <svg:g
+                class="node"
+                [class.topic]="i === 0"
+                [class.heading]="placed.node.kind === 'heading'"
+                role="treeitem"
+                [attr.tabindex]="placed.key === tabStop() ? 0 : -1"
+                [attr.aria-label]="placed.node.label"
+                [attr.aria-level]="placed.level"
+                [attr.aria-posinset]="placed.position"
+                [attr.aria-setsize]="placed.siblings"
+                [attr.aria-expanded]="placed.hasChildren ? !placed.folded : null"
+                [attr.transform]="'translate(' + placed.x + ' ' + placed.y + ')'"
+                (click)="activate(placed)"
+                (focus)="onFocus(placed)"
+                (keydown)="onKey($event, i)"
+                (pointerenter)="onPointerEnter(placed, $event)"
+              >
+                @if (isCut(placed)) {
+                  <svg:title>{{ placed.node.label }}</svg:title>
+                }
+                <svg:rect [attr.width]="nodeWidth" [attr.height]="nodeHeight" />
+                <!-- A nested svg clips a label of wide letters at the edge of the node. -->
+                <svg:svg [attr.width]="nodeWidth - 8" [attr.height]="nodeHeight">
+                  <svg:text x="8" [attr.y]="nodeHeight / 2">
+                    {{ short(placed.node.label) }}
+                  </svg:text>
+                </svg:svg>
+                @if (placed.hasChildren) {
+                  <svg:g
+                    class="fold"
+                    aria-hidden="true"
+                    [attr.transform]="
+                      'translate(' + (nodeWidth + foldOffset) + ' ' + nodeHeight / 2 + ')'
+                    "
+                    (click)="toggle(placed, $event)"
+                  >
+                    <svg:circle class="hit" />
+                    <svg:circle r="8" />
+                    <svg:path [attr.d]="placed.folded ? 'M-4 0H4M0 -4V4' : 'M-4 0H4'" />
+                  </svg:g>
+                }
+              </svg:g>
+            }
+          </svg:g>
+        </svg>
+      </div>
+    }
+  }
+}

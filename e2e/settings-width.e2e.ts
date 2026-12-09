@@ -45,7 +45,7 @@ for (const width of [1920, 1280, 720]) {
   });
 }
 
-test("the Appearance page has helix's Theme and Fonts, then Notes and Themes and snippets", async ({
+test("the Appearance page has helix's Theme and Fonts, then Notes, Themes and snippets and Toolbar", async ({
   page,
 }) => {
   const region = await openSettings(page);
@@ -57,6 +57,7 @@ test("the Appearance page has helix's Theme and Fonts, then Notes and Themes and
     "Fonts",
     "Notes",
     "Themes and snippets",
+    "Toolbar",
   ]);
   // The segmented Light/Dark/System switches the mode at once.
   await region.getByRole("button", { name: "Dark", exact: true }).click();

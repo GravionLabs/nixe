@@ -73,6 +73,8 @@ export class SettingsService {
   /** Width and visibility of the table of contents of a book; kept per vault (#626). */
   readonly epubTocWidth = signal<number>(this.stored.epubTocWidth);
   readonly epubTocVisible = signal<boolean>(this.stored.epubTocVisible);
+  /** 2D or 3D, as last chosen in the Graph tab; kept for the app, not per vault. */
+  readonly graphDimensions = signal<2 | 3>(this.stored.graphDimensions);
   /** Width of the navigation column of the Links view; kept per vault. */
   readonly linksNavWidth = signal<number>(this.stored.linksNavWidth);
   /** The status filter of the Links page; kept for the app, not per vault. */
@@ -196,6 +198,12 @@ export class SettingsService {
   readonly treeHidden = signal<string[]>(this.stored.treeHidden);
   readonly treeShowAll = signal<boolean>(this.stored.treeShowAll);
 
+  /** The editor shows the formatting toolbox at its bottom edge (#1211). */
+  readonly formattingToolbox = signal<boolean>(this.stored.formattingToolbox);
+
+  /** The command ids of the toolbar buttons, in their order (#1213). */
+  readonly toolbarCommands = signal<string[]>(this.stored.toolbarCommands);
+
   /** The user's own shortcuts by command id; a command not listed keeps its default, "" is removed. */
   readonly shortcuts = signal<Record<string, string>>(this.stored.shortcuts);
 
@@ -272,6 +280,7 @@ export class SettingsService {
       linksNavWidth: this.linksNavWidth(),
       linksStatus: this.linksStatus(),
       epubTocVisible: this.epubTocVisible(),
+      graphDimensions: this.graphDimensions(),
       linkPreview: this.linkPreview(),
       lastFolder: this.lastFolder(),
       recentVaults: this.recentVaults(),
@@ -314,6 +323,8 @@ export class SettingsService {
       treeGitStatus: this.treeGitStatus(),
       treeHidden: this.treeHidden(),
       treeShowAll: this.treeShowAll(),
+      formattingToolbox: this.formattingToolbox(),
+      toolbarCommands: this.toolbarCommands(),
       shortcuts: this.shortcuts(),
       scriptPins: this.scriptPins(),
       scriptTriggersEnabled: this.scriptTriggersEnabled(),
@@ -347,6 +358,7 @@ export class SettingsService {
     this.linksNavWidth.set(s.linksNavWidth);
     this.linksStatus.set(s.linksStatus);
     this.epubTocVisible.set(s.epubTocVisible);
+    this.graphDimensions.set(s.graphDimensions);
     this.linkPreview.set(s.linkPreview);
     this.lastFolder.set(s.lastFolder);
     this.recentVaults.set(s.recentVaults);
@@ -390,6 +402,8 @@ export class SettingsService {
     this.treeGitStatus.set(s.treeGitStatus);
     this.treeHidden.set(s.treeHidden);
     this.treeShowAll.set(s.treeShowAll);
+    this.formattingToolbox.set(s.formattingToolbox);
+    this.toolbarCommands.set(s.toolbarCommands);
     this.shortcuts.set(s.shortcuts);
     this.scriptPins.set(s.scriptPins);
     this.scriptTriggersEnabled.set(s.scriptTriggersEnabled);

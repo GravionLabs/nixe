@@ -1,0 +1,79 @@
+# Nixe on the iPhone
+
+Take your vault along: read and write your notes on the iPhone, and let Git carry them to and from your computer. The vault has to be on GitHub for that; see [Git sync](./git-sync).
+
+<Screenshot src="clone-dark.png" light="clone-light.png" alt="The dialog Clone vault with the field Repository URL, the hint that only HTTPS addresses work, and the buttons Close and Clone" caption="Clone vault on the desktop. On the iPhone the same dialog asks for the address only." />
+
+## Install
+
+Nixe for the iPhone is in testing and comes through TestFlight, Apple's app for test versions.
+
+1. Install [TestFlight](https://apps.apple.com/app/testflight/id899247664) from the App Store.
+2. Open the invitation to Nixe and accept it.
+3. Install Nixe from TestFlight. New test versions are offered there too.
+
+## The first start
+
+The start page shows **Clone vault**, **Open file** and the **Vaults in Documents** of the phone. With none yet, it says *No vaults yet. Clone a vault to start.*
+
+1. Tap **Clone vault**.
+2. Paste the address of the repository. It starts with `https://github.com/`.
+3. Tap **Clone**. Nixe puts the vault into its own folder on the phone, named like the repository.
+
+From then on Nixe opens with the last vault.
+
+### Sign in
+
+A private repository needs a sign-in first. Nixe asks when it needs it:
+
+1. Tap **Sign in with GitHub**. Nixe shows a code: *Enter this code in the browser*.
+2. Enter the code on the GitHub page that opens, and allow access.
+
+Or paste a [personal access token](https://github.com/settings/tokens) and tap **Save token**. Nixe keeps it in the keychain of the iPhone, never in the vault.
+
+## Sync
+
+Turn it on once: **Settings → Sync & Tools → Sync**, then switch on **Sync automatically**, **Sync when the window gets focus** and **Sync when quitting**. On the iPhone these mean:
+
+| When | What happens |
+|---|---|
+| You open the vault or come back to the app | A sync starts after 5 seconds without typing |
+| You leave the app | The open notes are saved and a sync starts at once |
+
+iOS gives an app in the background little time and may stop it in the middle of a sync. Nothing is lost: the next sync finishes the job. So before you put the phone away after a lot of writing, wait a moment in the app, or open it again briefly later.
+
+A note that changed on the phone and on the computer is handled [as on the desktop](./git-sync#when-a-note-changed-on-two-computers): both versions are kept.
+
+## Your files in the Files app
+
+The vaults are in the Files app under **On My iPhone → Nixe**. Save a photo there into the `Inbox` of your vault, and it reaches the computer with the next sync, where `/vault-inbox` [files it](./school#the-week).
+
+## Save a web page
+
+1. In Safari, or any app that shares a web address, tap **Share**.
+2. Choose **Nixe**.
+
+The next time Nixe opens, the page becomes a [link note](./web-links) in the open vault, with its title, its description and its text, and the note opens. Without a connection the note keeps the address and the title the sharing app gave. A page saved already is not saved twice.
+
+## What the iPhone cannot do
+
+| On the desktop | On the iPhone |
+|---|---|
+| [Terminal](./terminal), [agent scripts](./agent-scripts) and [skills](./skills/) | Not there. Run them on the computer; the results arrive with the sync |
+| **Open folder**, **New vault** | Not there: iOS has no folder picker. Clone a vault instead |
+| A vault anywhere on the disk | Only in the folder of Nixe, not in iCloud Drive or the folder of another app |
+| Saved pages with a screenshot, PDF and HTML copy | The text of the page only |
+| Sync on a timer, also in the background | On the timer only while the app is open, and when you open or leave it |
+| Check for updates | TestFlight offers new versions |
+| A log file for bug reports | None |
+
+The version is under **Settings → General → About**.
+
+## When something goes wrong
+
+| What you see | What to do |
+|---|---|
+| The address is refused | Use the address that starts with `https://` |
+| "GitHub rejected the token" | It has expired or lacks access to this repository. Make a new one, or sign in |
+| Changes from the computer do not arrive | Turn on automatic sync, see [Sync](#sync), then leave the app and open it again |
+| A shared page has no text | It could not be fetched; the note keeps the address |

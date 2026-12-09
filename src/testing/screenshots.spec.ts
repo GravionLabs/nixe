@@ -24,6 +24,11 @@ describe("scripts/screenshots", () => {
     for (const view of mod.VIEWS) expect(view.run).toBeTypeOf("function");
   });
 
+  it("shoots the graph", async () => {
+    const mod = (await import(/* @vite-ignore */ views)) as { VIEWS: View[] };
+    expect(mod.VIEWS.map((v) => v.name)).toContain("graph");
+  });
+
   it("exports the step helpers of the e2e tests", async () => {
     const mod = (await import(/* @vite-ignore */ views)) as Record<string, unknown>;
     for (const step of [
@@ -68,5 +73,38 @@ describe("scripts/screenshots", () => {
   it("registers the pnpm script", async () => {
     const pkg = (await import("../../package.json")) as { scripts: Record<string, string> };
     expect(pkg.scripts["screenshots"]).toBe("node scripts/screenshots.mjs");
+  });
+});
+
+describe("scripts/graph-bench", () => {
+  interface Bench {
+    generateGraph(): { nodes: unknown[]; edges: [number, number][] };
+    missedLimits(results: { dimensions: number; firstPicture: number; frame: number }[]): string[];
+    median(values: number[]): number;
+  }
+  const load = () =>
+    import(
+      /* @vite-ignore */ pathToFileURL(resolve(root, "scripts/graph-bench.mjs")).href
+    ) as Promise<Bench>;
+
+  it("generates 5000 notes and 15000 different links, the same on every run", async () => {
+    const { generateGraph } = await load();
+    const graph = generateGraph();
+    expect(graph.nodes).toHaveLength(5000);
+    const pairs = new Set(graph.edges.map(([a, b]) => (a < b ? `${a} ${b}` : `${b} ${a}`)));
+    expect(pairs.size).toBe(15000);
+    expect(graph.edges.every(([a, b]) => a !== b && a < 5000 && b < 5000)).toBe(true);
+    expect(generateGraph().edges).toEqual(graph.edges);
+  });
+
+  it("names a missed limit, and none for numbers at the limits", async () => {
+    const { missedLimits, median } = await load();
+    expect(missedLimits([{ dimensions: 2, firstPicture: 3000, frame: 100 }])).toEqual([]);
+    expect(missedLimits([{ dimensions: 3, firstPicture: 3001, frame: 101 }])).toEqual([
+      "3D first picture: 3001 ms > 3000 ms",
+      "3D median frame time: 101 ms > 100 ms",
+    ]);
+    expect(median([5, 1, 3])).toBe(3);
+    expect(median([4, 1, 3, 2])).toBe(2.5);
   });
 });

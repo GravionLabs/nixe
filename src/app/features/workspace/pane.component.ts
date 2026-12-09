@@ -17,8 +17,10 @@ import { EditorComponent } from "../editor/editor.component";
 import { ConfigEditorComponent } from "../config-editor/config-editor.component";
 import { ProfileEditorComponent } from "../config-editor/profile-editor.component";
 import { LogComponent } from "../log/log.component";
+import { GraphComponent } from "../graph/graph.component";
 import { HealthComponent } from "../health/health.component";
 import { LinksComponent } from "../links/links.component";
+import { MindMapComponent } from "../mind-map/mind-map.component";
 import { SkillDetailComponent } from "../skills/skill-detail.component";
 import { StartComponent } from "../start/start.component";
 import { SettingsComponent } from "../settings/settings.component";
@@ -41,9 +43,11 @@ import { ViewerComponent } from "../viewer/viewer.component";
     EditorComponent,
     EpubComponent,
     PdfComponent,
+    GraphComponent,
     HealthComponent,
     HxButton,
     LinksComponent,
+    MindMapComponent,
     SettingsComponent,
     StartComponent,
     ViewerComponent,

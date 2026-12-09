@@ -154,6 +154,7 @@ export function fileCommands(): Command[] {
     },
     {
       id: "insert-template",
+      icon: "M6 3h8l4 4v14H6zM14 3v4h4M12 11v6M9 14h6",
       group: "File",
       title: $localize`:@@command.insertTemplate:Insert template`,
       when: () => noteOpen() && editor.editing(),

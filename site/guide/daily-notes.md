@@ -1,0 +1,151 @@
+# Daily notes, templates and capture
+
+A note for each day, notes that start from a template, and a small window that catches a thought from anywhere on your computer.
+
+<Screenshot src="start-dark.png" light="start-light.png" alt="The start page of a vault with the cards Open the daily note (Saturday 21 November, Ctrl+Shift+D), New note, Quick switcher and New link, and the recent note Home" caption="The start page opens today's note with one click (demo vault)." />
+
+## Today's note
+
+Press `Ctrl/Cmd+Shift+D`, run **Open today's daily note**, or click **Daily note** (the calendar) in the activity bar. Nixe opens the note of today and creates it first if it does not exist yet.
+
+| Command | Opens |
+|---|---|
+| **Open today's daily note** | Today's note |
+| **Open previous daily note** | The nearest daily note before the open one |
+| **Open next daily note** | The nearest daily note after the open one |
+
+Previous and next skip the days without a note.
+
+### Where the daily notes go
+
+Set it in the vault configuration: run **Edit vault configuration…** and fill in **Folder of daily notes**, **Format of daily notes** and **Template of daily notes** (see [Vault configuration](./vault-config)). Without a vault configuration, Nixe takes what Obsidian set for the vault, and then **Settings → Vault → Files and links**.
+
+Without any setting, daily notes go to the top of the vault and are named like `2026-12-09.md`.
+
+The format uses these letters:
+
+| Letters | Gives |
+|---|---|
+| `YYYY` | 2026 |
+| `MM` / `M` | 03 / 3 |
+| `MMMM` / `MMM` | March / Mar |
+| `DD` / `D` | 09 / 9 |
+| `Do` | 9th |
+| `dddd` | Monday |
+| `[text]` | the text as it is |
+
+A `/` makes folders, so a format like this keeps one folder per month:
+
+```text
+YYYY/MM/YYYY-MM-DD
+```
+
+The note of 9 December 2026 is then `2026/12/2026-12-09.md`. Nixe creates the folders.
+
+## Templates
+
+A template is a normal note in your template folder. Insert one into the note you are writing:
+
+1. Put the cursor where the text should go.
+2. Run **Insert template**, press its button in the formatting toolbox, or type `/` in the quick switcher.
+3. Choose the template.
+
+The template folder is **Template folder** in the vault configuration, else the one Obsidian set, else **Settings → Vault → Files and links → Template folder**.
+
+These placeholders are filled in:
+
+::: v-pre
+| Placeholder | Becomes |
+|---|---|
+| `{{title}}` | The name of the note |
+| `{{date}}` | Today, as `2026-12-09` |
+| `{{time}}` | The time, as `14:30` |
+| `{{date:dddd, D MMMM}}` | Today in your own format, here `Wednesday, 9 December` |
+| `{{time:HH:mm:ss}}` | The time in your own format |
+:::
+
+A template for meetings, saved as `Templates/Meeting.md`:
+
+```markdown
+---
+tags: [meeting]
+---
+
+# {{title}}
+
+{{date:dddd, D MMMM YYYY}}, {{time}}
+
+## Who
+
+## Notes
+
+## Next steps
+
+- [ ] 
+```
+
+If the template has properties, they are added to the properties of your note. Values your note already has stay.
+
+The daily note template is used for the whole new note, properties included.
+
+## Capture a thought from anywhere
+
+A shortcut opens a small window on top of every other program, even when Nixe has no window open. Type, press `Enter`, and the text is in your vault.
+
+### Turn it on
+
+1. Open **Settings → Vault → Capture**.
+2. Enter a **Global shortcut**, for example `CommandOrControl+Shift+Space`.
+3. Choose where it goes under **Save captures to**:
+   - **Today's daily note**: the text is added at the end of today's note.
+   - **A new note in the inbox folder**: each capture is its own note, named like `2026-12-09 143000.md`.
+
+With a shortcut set, Nixe stays in the tray when you close its window, so the shortcut keeps working. The tray menu has **New capture**, **Open Nixe** and **Quit**. Leave the shortcut empty to turn capture off.
+
+### In the window
+
+| Key | Does |
+|---|---|
+| `Enter` | Saves |
+| `Shift+Enter` | A new line |
+| `Escape` | Throws the text away |
+| `[[` | Links a note; choose with the arrow keys and `Enter` or `Tab` |
+| `Ctrl/Cmd+Shift+V` | Pastes. A web address becomes a link with the title of the page |
+| `Alt+Enter` | When the text is only a web address: saves it as a [link note](./web-links) |
+
+### The inbox
+
+**Inbox folder** says where new captures go. Empty means the folder of new notes of the vault, else `Inbox`.
+
+::: v-pre
+**Inbox note template** gives each new capture a frame. `{{content}}` marks where the text goes:
+:::
+
+```markdown
+---
+tags: [inbox]
+---
+
+{{content}}
+
+Captured {{date}} at {{time}}
+```
+
+## Where new notes go
+
+`Ctrl/Cmd+N` or **New note** creates a note named `Untitled.md`. It goes to the **Folder of new notes** of the vault configuration, else to the folder of the inbox role, else where Obsidian puts new notes, else to the top of the vault. A note you create from a link or the quick switcher follows the same rule.
+
+## Good to know
+
+- Captures are synced with [Git](./git-sync) the next time Nixe syncs.
+- The date letters are English, so `dddd` is always *Monday*, not the day in your language.
+- Your [tasks](./tasks) in the template folder do not show in the Tasks view.
+
+## When something goes wrong
+
+| What you see | What to do |
+|---|---|
+| **Daily note template not found** | The template of daily notes does not exist. Fix its path in the vault configuration |
+| **No previous daily note.** / **No next daily note.** | There is none in that direction, or the format has no year, month and day |
+| **Insert template** lists nothing | No template folder is set, or it has no notes |
+| The capture shortcut does nothing | A message said the shortcut is not valid, or another program uses it. Try another one |

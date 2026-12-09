@@ -1,6 +1,6 @@
 # ADR 0020: What a profile from a Git repository may bring
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-08
 - Issues: #1245 (Feature #1095)
 - Supplements: [ADR 0019](0019-vault-profiles-a-manifest-that-the-core-applies.md) ("a profile from

@@ -919,6 +919,47 @@ describe("TabsService", () => {
       expect(tabs.openSkill(".claude/skills/other/SKILL.md")).not.toBe(tab);
     });
 
+    it("opens a mind map tab per start, focuses it again and does not store it (#1234)", async () => {
+      const note = { note: { root: "/v", path: "a.md" } };
+      const tab = tabs.openMindMap(note);
+      expect(tab.view()).toBe("mind-map");
+      expect(tab.mindMap()).toEqual(note);
+
+      await tabs.openInNewTab("/v/a.md");
+      expect(tabs.openMindMap({ note: { root: "/v", path: "a.md" } })).toBe(tab);
+      expect(tabs.activeTab()).toBe(tab);
+
+      const query = tabs.openMindMap({ query: "tag:#x" });
+      expect(query).not.toBe(tab);
+      expect(tabs.openMindMap({ query: "tag:#x" })).toBe(query);
+      expect(tabs.openMindMap({ note: { root: "/w", path: "a.md" } })).not.toBe(tab);
+      expect(tabs.snapshot().panes[0].tabs.map((t) => t.view)).not.toContain("mind-map");
+    });
+
+    it("opens one graph tab, focuses it from either pane and does not store it (#1227)", async () => {
+      const tab = tabs.openView("graph");
+      expect(tab.view()).toBe("graph");
+
+      await tabs.openInNewTab("/v/a.md");
+      expect(tabs.openView("graph")).toBe(tab);
+      expect(tabs.activeTab()).toBe(tab);
+      expect(tabs.panes()[0].tabs.length).toBe(3);
+
+      const first = tabs.panes()[0].id;
+      await tabs.splitRight();
+      expect(tabs.panes().length).toBe(2);
+      expect(tabs.focusedPane().id).not.toBe(first);
+      expect(tabs.openView("graph")).toBe(tab);
+      expect(tabs.focusedPane().id).toBe(first);
+      expect(
+        tabs
+          .panes()
+          .flatMap((p) => p.tabs)
+          .filter((t) => t.view() === "graph"),
+      ).toEqual([tab]);
+      expect(tabs.snapshot().panes[0].tabs.map((t) => t.view)).not.toContain("graph");
+    });
+
     it("follows a renamed base, also one in a renamed folder (#969)", () => {
       const a = tabs.openBase("/v/Library.base");
       const b = tabs.openBase("/v/d/Other.base");

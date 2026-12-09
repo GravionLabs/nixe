@@ -1,0 +1,27 @@
+<hx-toolbar>
+  @for (button of buttons(); track button.id; let i = $index) {
+    <button
+      hxToolbarCenter
+      hx-button
+      type="button"
+      [variant]="button.pressed ? 'outlined' : 'text'"
+      severity="secondary"
+      size="small"
+      iconOnly
+      [attr.data-command]="button.id"
+      [attr.tabindex]="i === current() ? 0 : -1"
+      [attr.aria-label]="button.title"
+      [attr.aria-pressed]="button.pressed ?? null"
+      [attr.aria-haspopup]="button.id === 'heading' ? 'menu' : null"
+      [attr.aria-expanded]="button.id === 'heading' ? headingMenu.open() : null"
+      [attr.aria-keyshortcuts]="shortcuts.aria(button.id)"
+      [hx-tooltip]="button.title"
+      [hxTooltipShortcut]="shortcuts.keys(button.id)"
+      (focus)="current.set(i)"
+      (click)="press(button.id, headingMenu, $event)"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="button.icon" /></svg>
+    </button>
+  }
+</hx-toolbar>
+<hx-menu #headingMenu popup [ariaLabel]="menuLabel" [model]="menuItems()" />
