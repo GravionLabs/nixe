@@ -5,6 +5,18 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.29.0] — 2026-12-09
+
+### Bug Fixes
+- **profiles**: Style guide findings of the repository dialog (#1246)
+
+
+### Features
+- **profiles**: Profiles from a Git repository (#1246)
+- **profiles**: Profiles from a Git repository (#1246) (#1317)
+- **profiles**: Profiles from a Git repository (#1246)
+
+
 ## [1.28.0] — 2026-12-08
 
 ### Bug Fixes
@@ -18,6 +30,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - **adr**: What a profile from a Git repository may bring (#1245) (#1278)
+- Update CHANGELOG.md for v1.28.0 [skip ci]
 
 
 ### Features
