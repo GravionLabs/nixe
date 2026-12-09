@@ -507,6 +507,82 @@ export const VIEWS = [
     },
   },
   {
+    name: "new-vault-school",
+    run: async (page) => {
+      await page.setViewportSize({ width: VIEWPORT.width, height: 1050 });
+      await ready(page);
+      await page.evaluate(() => (window.__demoDialog = { open: "/home/ada/Notes" }));
+      await runCommand(page, "New vault…");
+      const dialog = page.getByRole("dialog", { name: "New vault" });
+      await dialog.getByRole("button", { name: "Choose folder…" }).click();
+      await dialog.getByRole("checkbox", { name: "School" }).check();
+      await dialog.getByText("Will be created").waitFor();
+    },
+  },
+  {
+    name: "new-vault-teacher",
+    run: async (page) => {
+      await page.setViewportSize({ width: VIEWPORT.width, height: 1050 });
+      await ready(page);
+      await page.evaluate(() => (window.__demoDialog = { open: "/home/ada/Notes" }));
+      await runCommand(page, "New vault…");
+      const dialog = page.getByRole("dialog", { name: "New vault" });
+      await dialog.getByRole("button", { name: "Choose folder…" }).click();
+      await dialog.getByRole("checkbox", { name: "Teacher" }).check();
+      await dialog.getByText("Will be created").waitFor();
+    },
+  },
+  {
+    name: "graph-filters",
+    run: async (page) => {
+      await ready(page);
+      await page.getByRole("button", { name: "Graph", exact: true }).click();
+      await page.getByRole("img", { name: "Graph of the notes and their links" }).waitFor();
+      await page
+        .getByRole("button", { name: /Filters/ })
+        .first()
+        .click();
+      await page.getByLabel("Filters of the graph").waitFor();
+      await page.waitForTimeout(2000);
+    },
+  },
+  {
+    name: "mind-map",
+    run: async (page) => {
+      await ready(page);
+      await openFolder(page, "Projects");
+      await openNote(page, "Nixe");
+      await page.locator(".cm-content").waitFor();
+      await runCommand(page, "Create mind map of this note");
+      await page.getByLabel("Mind map", { exact: true }).waitFor();
+      await page.waitForTimeout(500);
+    },
+  },
+  {
+    name: "settings-shortcuts",
+    run: async (page) => {
+      await openSettings(page);
+      await openSettingsPage(page, "Shortcuts");
+      await page.getByText("Command palette").first().waitFor();
+    },
+  },
+  {
+    name: "settings-export",
+    run: async (page) => {
+      await openSettings(page);
+      await openSettingsPage(page, "Export and print");
+      await page.waitForTimeout(300);
+    },
+  },
+  {
+    name: "vault-config",
+    run: async (page) => {
+      await ready(page);
+      await runCommand(page, "Edit vault configuration…");
+      await page.getByText("Folder roles", { exact: true }).waitFor();
+    },
+  },
+  {
     name: "search",
     run: async (page) => {
       await ready(page);
