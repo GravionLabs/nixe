@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_ZOOM, fitCamera, nodeAt, panCamera, zoomCamera } from "./graph-camera";
+import { MAX_FIT_ZOOM, MAX_ZOOM, fitCamera, nodeAt, panCamera, zoomCamera } from "./graph-camera";
 
 const size = { width: 264, height: 164 };
 const camera = { x: 0, y: 0, zoom: 1 };
@@ -11,7 +11,11 @@ describe("graph camera", () => {
   });
 
   it("does not blow up a single note and takes an empty graph", () => {
-    expect(fitCamera(Float32Array.from([3, 4, 0]), size)).toEqual({ x: 3, y: 4, zoom: 2 });
+    expect(fitCamera(Float32Array.from([3, 4, 0]), size)).toEqual({
+      x: 3,
+      y: 4,
+      zoom: MAX_FIT_ZOOM,
+    });
     expect(fitCamera(new Float32Array(0), size)).toEqual(camera);
   });
 
