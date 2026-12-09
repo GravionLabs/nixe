@@ -30,8 +30,15 @@ export interface ScreenNode {
 
 /** Draws one graph into a canvas. Nothing shows before `resize`. */
 export interface GraphRenderer {
-  /** A new graph: one node per radius (layout units), one line per edge. */
-  setGraph(radii: Float32Array, edges: readonly GraphEdge[]): void;
+  /**
+   * A new graph: one node per radius (layout units), one line per edge. `kinds` gives an attachment
+   * the shape of a diamond and an unresolved link a hollow node (#1351).
+   */
+  setGraph(
+    radii: Float32Array,
+    edges: readonly GraphEdge[],
+    kinds?: readonly ("note" | "attachment" | "unresolved")[],
+  ): void;
   /** x, y, z per node of the graph. */
   setPositions(positions: Float32Array): void;
   /**

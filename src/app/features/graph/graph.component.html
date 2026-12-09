@@ -206,6 +206,16 @@
 
     @switch (state()) {
       @case ("ready") {
+        @if (glow(); as halo) {
+          <span
+            class="glow"
+            aria-hidden="true"
+            [style.left.px]="halo.x"
+            [style.top.px]="halo.y"
+            [style.width.px]="halo.radius * 2"
+            [style.height.px]="halo.radius * 2"
+          ></span>
+        }
         @if (mark(); as ring) {
           <span
             class="current"

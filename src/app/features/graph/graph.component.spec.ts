@@ -643,6 +643,16 @@ describe("GraphComponent hover and menu (#1229)", () => {
     expect(rule).toContain("background: color-mix(in srgb, var(--nixe-graph-background)");
   });
 
+  it("puts a glow around the hovered node and takes it away on leaving (#1351)", async () => {
+    const { element, settle, canvas, over } = await hovering();
+    over(1);
+    await settle();
+    expect(element.querySelector(".glow")).not.toBeNull();
+    canvas.dispatchEvent(new MouseEvent("pointerleave"));
+    await settle();
+    expect(element.querySelector(".glow")).toBeNull();
+  });
+
   it("cuts no name off, as no tooltip can reach it", () => {
     const css = readFileSync("src/app/features/graph/graph.component.css", "utf8");
     const rule = /\.name \{[^}]*\}/.exec(css)![0];

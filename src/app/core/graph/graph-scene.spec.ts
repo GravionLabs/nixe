@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { Color } from "three";
+import { Color, MeshBasicMaterial, MeshLambertMaterial } from "three";
 import type * as Three from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -68,10 +68,11 @@ describe("createThreeRenderer", () => {
 
     const [scene] = gl.render.mock.calls[0]!;
     const [lines, nodes] = [scene.children[0], nodesOf(scene)];
-    // The 1 px lines, the wide lines, the accent lines of the emphasis and the nodes.
-    expect(scene.children).toHaveLength(4);
-    // Three copies of the circle in one geometry.
-    expect(nodes.geometry.getAttribute("position").count).toBe(3 * 22);
+    // The 1 px lines, the wide lines, the accent lines of the emphasis, the light of 3D (ambient and
+    // the camera that carries the other one) and the nodes.
+    expect(scene.children).toHaveLength(6);
+    // Three copies of the ring and its fill (two circles of 22 corners) in one geometry (#1351).
+    expect(nodes.geometry.getAttribute("position").count).toBe(3 * 2 * 22);
     expect(Array.from(lines.geometry.getAttribute("position").array)).toEqual([
       0, 0, 0, 1, 2, 0, 1, 2, 0, 3, 4, 0,
     ]);
@@ -315,6 +316,61 @@ describe("the edges (#1349)", () => {
   });
 });
 
+describe("the nodes (#1351)", () => {
+  async function drawnNodes(kinds: ("note" | "attachment" | "unresolved")[]) {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const renderer = createThreeRenderer(canvas({}));
+    const edges = kinds.slice(1).map((_, i) => ({ source: 0, target: i + 1 }));
+    renderer.setGraph(new Float32Array(kinds.length).fill(10), edges, kinds);
+    renderer.setColors({ background: "", node: "", edge: "", accent: "", groups: [] });
+    gl.render.mockClear();
+    renderer.resize({ width: 100, height: 100 }, 1);
+    await vi.waitFor(() => expect(gl.render).toHaveBeenCalled());
+    const nodes = nodesOf(gl.render.mock.lastCall![0]);
+    return { renderer, nodes };
+  }
+
+  it("draw a ring and a lighter fill", async () => {
+    const { renderer, nodes } = await drawnNodes(["note", "note"]);
+    const internals = renderer as unknown as { nodeColor: Three.Color; background: Three.Color };
+    internals.nodeColor.setRGB(1, 0, 0);
+    internals.background.setRGB(1, 1, 1);
+    renderer.setGroups([-1, -1]);
+    const colors = nodes.geometry.getAttribute("color");
+    // The first corner is the center of the ring, the 23rd the center of the fill.
+    expect([colors.getX(0), colors.getY(0)]).toEqual([1, 0]);
+    expect(colors.getY(22)).toBeGreaterThan(0.5);
+    renderer.dispose();
+  });
+
+  it("make an attachment a diamond and an unresolved link hollow", async () => {
+    const { renderer, nodes } = await drawnNodes(["note", "attachment", "unresolved"]);
+    const internals = renderer as unknown as { background: Three.Color };
+    internals.background.setRGB(0.2, 0.3, 0.4);
+    renderer.setGroups([-1, -1, -1]);
+    renderer.setPositions(new Float32Array(9));
+    const places = nodes.geometry.getAttribute("position");
+    const corners = 44;
+    // Corner 2 of the circle is at 18°: on the circle it lies 10 from the center, on the diamond less.
+    const reach = (node: number) =>
+      Math.hypot(places.getX(node * corners + 2), places.getY(node * corners + 2));
+    expect(reach(0)).toBeCloseTo(10);
+    expect(reach(1)).toBeLessThan(9);
+    const colors = nodes.geometry.getAttribute("color");
+    expect(colors.getX(2 * corners + 22)).toBeCloseTo(0.2);
+    expect(colors.getZ(2 * corners + 22)).toBeCloseTo(0.4);
+    renderer.dispose();
+  });
+
+  it("are lit spheres in 3D and flat in 2D", async () => {
+    const { renderer, nodes } = await drawnNodes(["note"]);
+    expect((nodes as unknown as Three.Mesh).material).toBeInstanceOf(MeshBasicMaterial);
+    renderer.setDimensions(3, false);
+    expect((nodes as unknown as Three.Mesh).material).toBeInstanceOf(MeshLambertMaterial);
+    renderer.dispose();
+  });
+});
+
 describe("a large graph (#1232)", () => {
   it("draws each node with fewer triangles, in 2D and 3D, and keeps its color", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
@@ -332,7 +388,8 @@ describe("a large graph (#1232)", () => {
       await vi.waitFor(() => expect(gl.render).toHaveBeenCalled());
       return triangles() / count;
     };
-    expect(await drawn(MANY_NODES, 2)).toBe(20);
+    // A ring and a fill of 20 triangles each; many nodes are plain.
+    expect(await drawn(MANY_NODES, 2)).toBe(40);
     expect(await drawn(MANY_NODES + 1, 2)).toBe(8);
     expect(await drawn(MANY_NODES, 3)).toBe(360);
     expect(await drawn(MANY_NODES + 1, 3)).toBe(20);

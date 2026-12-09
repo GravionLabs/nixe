@@ -119,7 +119,7 @@ canvas:active {
   background: color-mix(in srgb, var(--nixe-graph-background) 85%, transparent);
 }
 
-/* A ring around the note of the local graph. */
+/* A ring around the open note, with a soft glow (#1351). */
 .current {
   position: absolute;
   box-sizing: content-box;
@@ -127,6 +127,17 @@ canvas:active {
   border: 2px solid var(--nixe-graph-current);
   border-radius: 50%;
   padding: var(--h-space-1);
+  box-shadow: 0 0 var(--h-space-3) color-mix(in srgb, var(--nixe-graph-current) 45%, transparent);
+  pointer-events: none;
+}
+
+/* A glow in the accent color around the hovered node (#1351). */
+.glow {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  box-shadow: 0 0 var(--h-space-4) var(--h-space-1)
+    color-mix(in srgb, var(--nixe-graph-accent) 55%, transparent);
   pointer-events: none;
 }
 

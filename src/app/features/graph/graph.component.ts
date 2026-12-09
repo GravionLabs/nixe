@@ -284,6 +284,8 @@ export class GraphComponent {
 
   protected readonly names = signal<readonly NodeName[]>([]);
   protected readonly mark = signal<Mark | null>(null);
+  /** The glow around the hovered node (#1351). */
+  protected readonly glow = signal<Mark | null>(null);
   /** The node under the pointer. */
   private hovered: number | null = null;
   /** True when ⌘/Ctrl was held at the last move over a node. */
@@ -677,6 +679,8 @@ export class GraphComponent {
         : (this.shown?.nodes.findIndex((node) => node.key === open) ?? -1);
     const at = index < 0 ? null : this.screen(index);
     this.mark.set(at && { x: at.x, y: at.y, radius: at.radius });
+    const over = this.hovered === null || !this.laidOut ? null : this.screen(this.hovered);
+    this.glow.set(over && { x: over.x, y: over.y, radius: over.radius });
   }
 
   private pointOf(event: MouseEvent): { x: number; y: number } {
@@ -759,7 +763,11 @@ export class GraphComponent {
     this.settled = false;
     this.radii = Float32Array.from(graph.nodes, (node) => nodeRadius(node.links));
     this.positions = placed.map((value) => (Number.isNaN(value) ? 0 : value));
-    renderer.setGraph(this.radii, graph.edges);
+    renderer.setGraph(
+      this.radii,
+      graph.edges,
+      graph.nodes.map((node) => node.kind),
+    );
     renderer.setPositions(this.positions);
     if (dimensions === 2) renderer.setCamera(this.camera);
     this.layout.start(graph.nodes.length, graph.edges, dimensions, {

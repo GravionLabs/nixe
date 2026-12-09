@@ -1,9 +1,11 @@
 // The only module that imports three.js; `graph-renderer.ts` loads it on demand.
 import {
+  AmbientLight,
   BufferAttribute,
   BufferGeometry,
   CircleGeometry,
   Color,
+  DirectionalLight,
   DynamicDrawUsage,
   IcosahedronGeometry,
   LineBasicMaterial,
@@ -11,6 +13,7 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  MeshLambertMaterial,
   OrthographicCamera,
   PerspectiveCamera,
   Scene,
@@ -28,6 +31,7 @@ import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { MAX_FIT_ZOOM, MIN_HIT_RADIUS, type GraphCamera, type Size } from "./graph-camera";
 import type { Emphasis } from "./graph-core";
 import type { GraphDimensions, GraphEdge } from "./graph-layout-core";
+import type { NoteNode } from "./graph-model";
 import {
   WebGlUnavailableError,
   type GraphColors,
@@ -61,6 +65,49 @@ export const EMPHASIS_WIDTH = 3;
 /** How much of its group color the source end of an edge takes; the target end fades (#1349). */
 const EDGE_TINT = 0.5;
 const TARGET_FADE = 0.45;
+/** The radius of the fill inside the ring of a flat node (#1351). */
+export const FILL = 0.68;
+/** How far the fill of a node goes from its color toward the background. */
+const FILL_FADE = 0.55;
+
+type NodeKind = NoteNode["kind"];
+
+/** Corners of a round template moved onto the diamond (2D) or octahedron (3D) of the same size. */
+function diamondOf(corners: ArrayLike<number>): Float32Array {
+  const moved = new Float32Array(corners.length);
+  for (let i = 0; i < corners.length; i += 3) {
+    const [x, y, z] = [corners[i]!, corners[i + 1]!, corners[i + 2]!];
+    // The fill of a flat node lies a little above the ring: its z is no part of the shape.
+    const flatZ = Math.abs(z) < 0.1 ? 0 : z;
+    const round = Math.hypot(x, y, flatZ);
+    const square = Math.abs(x) + Math.abs(y) + Math.abs(flatZ);
+    const scale = square === 0 ? 0 : round / square;
+    moved.set([x * scale, y * scale, flatZ === 0 ? z : z * scale], i);
+  }
+  return moved;
+}
+
+/** A circle of radius 1 with a smaller one on top of it: the ring and the fill of a flat node. */
+function ringed(segments: number): BufferGeometry {
+  const ring = new CircleGeometry(1, segments);
+  const fill = new CircleGeometry(FILL, segments).translate(0, 0, 0.01);
+  const ringCount = ring.getAttribute("position").count;
+  const corners = new Float32Array([
+    ...(ring.getAttribute("position").array as Float32Array),
+    ...(fill.getAttribute("position").array as Float32Array),
+  ]);
+  const faces = [
+    ...Array.from(ring.getIndex()!.array),
+    ...Array.from(fill.getIndex()!.array, (i) => i + ringCount),
+  ];
+  const shape = new BufferGeometry();
+  shape.setAttribute("position", new BufferAttribute(corners, 3));
+  shape.setIndex(faces);
+  shape.userData["parts"] = new Uint8Array(corners.length / 3).fill(1, ringCount);
+  ring.dispose();
+  fill.dispose();
+  return shape;
+}
 
 export function createThreeRenderer(canvas: HTMLCanvasElement): GraphRenderer {
   // Asked first: three.js writes an error to the console when it gets no context.
@@ -96,13 +143,17 @@ function roundish(): BufferGeometry {
  * All nodes in one geometry: a copy of `template` per node, moved, scaled and colored. Not an instanced
  * mesh: a software WebGL pays for every instance, about 45 ms a frame with 5000 nodes (#1232).
  */
-class NodeMesh extends Mesh<BufferGeometry, MeshBasicMaterial> {
-  /** x, y, z per vertex of one node of radius 1 at the origin. */
+class NodeMesh extends Mesh<BufferGeometry, MeshBasicMaterial | MeshLambertMaterial> {
+  /** x, y, z per vertex of one node of radius 1 at the origin, round and as a diamond (#1351). */
   private corners: ArrayLike<number> = [];
+  private diamond: ArrayLike<number> = [];
+  /** Per vertex of the template 0 for the ring, 1 for the fill; a template without fill is all ring. */
+  private parts: Uint8Array = new Uint8Array(0);
+  private shapes: readonly NodeKind[] = [];
 
   constructor(
     template: BufferGeometry,
-    material: MeshBasicMaterial,
+    material: MeshBasicMaterial | MeshLambertMaterial,
     private readonly nodes: number,
   ) {
     super(new BufferGeometry(), material);
@@ -112,6 +163,10 @@ class NodeMesh extends Mesh<BufferGeometry, MeshBasicMaterial> {
   /** Places and colors are lost; the caller sets them again. */
   setTemplate(template: BufferGeometry): void {
     this.corners = template.getAttribute("position").array;
+    this.diamond = diamondOf(this.corners);
+    this.parts =
+      (template.userData["parts"] as Uint8Array | undefined) ??
+      new Uint8Array(this.corners.length / 3);
     const faces = template.getIndex()!.array;
     const vertices = this.corners.length / 3;
     const index = new Uint32Array(faces.length * this.nodes);
@@ -129,24 +184,39 @@ class NodeMesh extends Mesh<BufferGeometry, MeshBasicMaterial> {
       "color",
       new BufferAttribute(new Float32Array(this.corners.length * this.nodes), 3),
     );
+    // A sphere of radius 1 at the origin: the direction of a corner is its normal, for the light of 3D.
+    const normals = new Float32Array(this.corners.length * this.nodes);
+    for (let node = 0; node < this.nodes; node++)
+      normals.set(this.corners, node * this.corners.length);
+    this.geometry.setAttribute("normal", new BufferAttribute(normals, 3));
+  }
+
+  /** The shape per node: a diamond for an attachment, else round. */
+  setShapes(kinds: readonly NodeKind[]): void {
+    this.shapes = kinds;
   }
 
   /** Takes the scale and the translation of `matrix`; a node is never turned. */
   setMatrixAt(node: number, { elements }: Matrix4): void {
     const places = this.geometry.getAttribute("position") as BufferAttribute;
     const first = node * this.corners.length;
-    for (let i = 0; i < this.corners.length; i += 3) {
-      places.array[first + i] = this.corners[i]! * elements[0]! + elements[12]!;
-      places.array[first + i + 1] = this.corners[i + 1]! * elements[5]! + elements[13]!;
-      places.array[first + i + 2] = this.corners[i + 2]! * elements[10]! + elements[14]!;
+    const corners = this.shapes[node] === "attachment" ? this.diamond : this.corners;
+    for (let i = 0; i < corners.length; i += 3) {
+      places.array[first + i] = corners[i]! * elements[0]! + elements[12]!;
+      places.array[first + i + 1] = corners[i + 1]! * elements[5]! + elements[13]!;
+      places.array[first + i + 2] = corners[i + 2]! * elements[10]! + elements[14]!;
     }
     places.needsUpdate = true;
   }
 
-  setColorAt(node: number, { r, g, b }: Color): void {
+  /** The ring in `ring`, the fill (if the template has one) in `fill`. */
+  setColorAt(node: number, ring: Color, fill: Color = ring): void {
     const colors = this.geometry.getAttribute("color") as BufferAttribute;
     const vertices = this.corners.length / 3;
-    for (let i = node * vertices; i < (node + 1) * vertices; i++) colors.setXYZ(i, r, g, b);
+    for (let i = 0; i < vertices; i++) {
+      const { r, g, b } = this.parts[i] ? fill : ring;
+      colors.setXYZ(node * vertices + i, r, g, b);
+    }
     colors.needsUpdate = true;
   }
 
@@ -161,7 +231,8 @@ class ThreeGraphRenderer implements GraphRenderer {
   private readonly scene = new Scene();
   private readonly camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
   private readonly perspective = new PerspectiveCamera(FIELD_OF_VIEW, 1, NEAR, FAR);
-  private readonly circle = new CircleGeometry(1, SEGMENTS);
+  /** A ring and a fill (#1351); many nodes are tiny and plain. */
+  private readonly circle = ringed(SEGMENTS);
   /** Without light a sphere looks like a disc from every side. */
   private readonly sphere = new SphereGeometry(1, SEGMENTS, SEGMENTS / 2);
   private readonly roughCircle = new CircleGeometry(1, FEW_SEGMENTS);
@@ -170,6 +241,9 @@ class ThreeGraphRenderer implements GraphRenderer {
   /** Only in 3D: in 2D the canvas has no listeners of three.js. */
   private controls: OrbitControls | null = null;
   private readonly nodeMaterial = new MeshBasicMaterial({ vertexColors: true });
+  /** 3D: lit, so a sphere looks round (#1351). */
+  private readonly litMaterial = new MeshLambertMaterial({ vertexColors: true });
+  private kinds: readonly NodeKind[] = [];
   private readonly edgeGeometry = new BufferGeometry();
   private readonly edgeMaterial = new LineBasicMaterial({ vertexColors: true });
   /** The edges as wide lines while there are not too many (#1349). */
@@ -217,10 +291,21 @@ class ThreeGraphRenderer implements GraphRenderer {
     }
     // Over the edges, under the circles.
     this.strongLines.renderOrder = 0.5;
+    // The light of the 3D spheres comes from the camera; the flat material ignores it.
+    this.scene.add(new AmbientLight(0xffffff, 2));
+    const light = new DirectionalLight(0xffffff, 1.2);
+    light.position.set(0, 0, 1);
+    this.perspective.add(light);
+    this.scene.add(this.perspective);
   }
 
-  setGraph(radii: Float32Array, edges: readonly GraphEdge[]): void {
+  setGraph(
+    radii: Float32Array,
+    edges: readonly GraphEdge[],
+    kinds: readonly NodeKind[] = [],
+  ): void {
     this.radii = radii;
+    this.kinds = kinds;
     this.edges = edges;
     this.emphasis = null;
     this.groups = [];
@@ -231,7 +316,8 @@ class ThreeGraphRenderer implements GraphRenderer {
     }
     this.positions = new Float32Array(radii.length * 3);
     this.removeNodes();
-    this.nodes = new NodeMesh(this.shape(), this.nodeMaterial, radii.length);
+    this.nodes = new NodeMesh(this.shape(), this.material(), radii.length);
+    this.nodes.setShapes(kinds);
     this.nodes.frustumCulled = false;
     // The circles are drawn over the ends of their lines.
     this.nodes.renderOrder = 1;
@@ -271,7 +357,10 @@ class ThreeGraphRenderer implements GraphRenderer {
         this.viewChanged();
       });
     }
-    this.nodes?.setTemplate(this.shape());
+    if (this.nodes) {
+      this.nodes.setTemplate(this.shape());
+      this.nodes.material = this.material();
+    }
     this.paint();
     this.placeNodes();
     this.placeEdges();
@@ -415,6 +504,7 @@ class ThreeGraphRenderer implements GraphRenderer {
     this.roughCircle.dispose();
     this.roughSphere.dispose();
     this.nodeMaterial.dispose();
+    this.litMaterial.dispose();
     this.edgeGeometry.dispose();
     this.edgeMaterial.dispose();
     this.wideGeometry.dispose();
@@ -424,6 +514,10 @@ class ThreeGraphRenderer implements GraphRenderer {
     this.renderer.dispose();
     // Browsers keep few contexts alive; do not wait for the garbage collector.
     this.renderer.forceContextLoss();
+  }
+
+  private material(): MeshBasicMaterial | MeshLambertMaterial {
+    return this.dimensions === 3 ? this.litMaterial : this.nodeMaterial;
   }
 
   /** The geometry of one node, in the current dimension and for this many of them. */
@@ -463,16 +557,18 @@ class ThreeGraphRenderer implements GraphRenderer {
     const nodes = this.emphasis && new Set(this.emphasis.nodes);
     const edges = this.emphasis && new Set(this.emphasis.edges);
     const faded = new Color();
+    const fill = new Color();
     const fadedEdge = this.background.clone().lerp(this.edgeColor, FADED);
     if (this.nodes) {
       for (let i = 0; i < this.radii.length; i++) {
         const color = this.groupColors[this.groups[i] ?? -1] ?? this.nodeColor;
         const kept = !nodes || nodes.has(i);
         const keeps = !kept ? FADED : this.orphans[i] ? ORPHAN : 1;
-        this.nodes.setColorAt(
-          i,
-          keeps === 1 ? color : faded.copy(this.background).lerp(color, keeps),
-        );
+        const ring = keeps === 1 ? color : faded.copy(this.background).lerp(color, keeps);
+        // An unresolved link is hollow: its fill is the background.
+        if (this.kinds[i] === "unresolved") fill.copy(this.background);
+        else fill.copy(ring).lerp(this.background, FILL_FADE);
+        this.nodes.setColorAt(i, ring, fill);
       }
     }
     const tints = this.edgeGeometry.getAttribute("color") as BufferAttribute | undefined;

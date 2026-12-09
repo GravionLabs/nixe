@@ -12,9 +12,13 @@ in whichever pane it is. The tab is not restored after a restart.
 
 - One circle per note and one line per link between two notes, over all folders of a workspace.
   Attachments and unresolved links show when the [filter panel](#filter-panel) says so. A circle grows
-  with its number of shown links; a note without links is smaller (`ORPHAN_RADIUS`) and keeps half its
+  with its number of shown links (`4 + 1.5 √links`); a note without links is smaller (`ORPHAN_RADIUS`) and keeps half its
   color over the background, so the linked notes stand out (#1348).
-- A ring (`--nixe-graph-current`) marks the open note, in the whole graph and in the local one.
+- A ring (`--nixe-graph-current`) with a soft glow marks the open note, in the whole graph and in the
+  local one; the hovered node glows in `--nixe-graph-accent`.
+- In 2D a node is a ring in its color around a fill of that color mixed toward the background (`FILL`);
+  an attachment is a diamond, an unresolved link is hollow (its fill is the background). Above 1000
+  nodes they are plain. In 3D the nodes are spheres lit from the camera (#1351).
 - An edge is a 1.5 px line up to 2000 edges (`MANY_EDGES`, three.js `LineSegments2`); above it the 1 px
   lines of WebGL, which a software WebGL draws faster. Its source end takes half the group color of its
   note, its target end fades toward the background, so the direction shows (#1349).
