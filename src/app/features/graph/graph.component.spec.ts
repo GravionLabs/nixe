@@ -618,6 +618,31 @@ describe("GraphComponent hover and menu (#1229)", () => {
     expect(element.querySelector(".name b")).toBeNull();
   });
 
+  it("names the hubs even zoomed out, not the notes with few links (#1350)", async () => {
+    const many = ["hub.md", "a.md", "b.md", "c.md", "d.md"];
+    answer = async () =>
+      vault(
+        many,
+        many.slice(1).map((_, i) => [0, i + 1]),
+      );
+    const { canvas, settle, element } = await render();
+    thread.answer(many.flatMap((_, i) => [i * 10, 0, 0]));
+    await settle();
+    canvas.dispatchEvent(
+      new WheelEvent("wheel", { deltaY: 2000, clientX: 100, clientY: 50, cancelable: true }),
+    );
+    canvas.dispatchEvent(new MouseEvent("pointerleave"));
+    await settle();
+    const shown = [...element.querySelectorAll(".name")].map((n) => n.textContent!.trim());
+    expect(shown).toEqual(["hub.md"]);
+  });
+
+  it("puts a backing behind each name, so it reads over edges (#1350)", () => {
+    const css = readFileSync("src/app/features/graph/graph.component.css", "utf8");
+    const rule = /\.name \{[^}]*\}/.exec(css)![0];
+    expect(rule).toContain("background: color-mix(in srgb, var(--nixe-graph-background)");
+  });
+
   it("cuts no name off, as no tooltip can reach it", () => {
     const css = readFileSync("src/app/features/graph/graph.component.css", "utf8");
     const rule = /\.name \{[^}]*\}/.exec(css)![0];

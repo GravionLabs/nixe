@@ -113,8 +113,10 @@ canvas:active {
   /* In full on one line: the layer takes no pointer, so a cut name could get no tooltip. */
   white-space: nowrap;
   font-size: var(--h-font-size-xs);
-  /* Readable over edges. */
-  text-shadow: 0 0 var(--h-space-1) var(--nixe-graph-background);
+  /* Readable over edges and other names: a backing in the background color (#1350). */
+  padding: 0 var(--h-space-1);
+  border-radius: var(--h-border-radius-xs);
+  background: color-mix(in srgb, var(--nixe-graph-background) 85%, transparent);
 }
 
 /* A ring around the note of the local graph. */

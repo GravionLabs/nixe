@@ -100,7 +100,9 @@ group: it has the node color and is not counted as *Other*.
   menu.
 - Names (plain text, in full on one line below the node) show at the hovered node and its neighbors, at most 30, the best
   linked first. Without a hovered node, from 1.5 pixels per layout unit on (in 3D: at the point the
-  camera looks at) the best linked notes in view are named, at most 40.
+  camera looks at) the best linked notes in view are named, at most 40; below it the hubs still are: of
+  the 8 best linked notes those with at least 3 links (`HUB_NAMES`, `HUB_LINKS`, #1350). A name sits on a
+  backing of 85 % `--nixe-graph-background`, so it reads over edges.
 - A click with the right button on a node opens a menu: *Open* (like a click on a note in the file
   tree, so in the preview tab), *Open in new tab* and, on a note only, *Mind map from here*, which
   opens the [mind map](../mind-map.md) with that note as start. A drag with that button opens none.

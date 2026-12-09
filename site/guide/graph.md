@@ -17,7 +17,7 @@ Open **Graph** in the activity bar, or run **Show graph**. The graph opens as a 
 
 Choose **2D** or **3D** at the right of the header. Nixe keeps your choice for the next time.
 
-A bigger dot has more links. Point at a dot to see its neighbors stand out, their names and a preview of the note. A click opens the note in a new tab; the graph stays.
+A bigger dot has more links, and the best linked notes keep their names even when you zoom out; zoom in to see the names of the others. Point at a dot to see its neighbors stand out, their names and a preview of the note. A click opens the note in a new tab; the graph stays.
 
 Right-click a dot for **Open**, **Open in new tab** and **Mind map from here**.
 

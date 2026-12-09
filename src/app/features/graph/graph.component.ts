@@ -83,6 +83,10 @@ const WHEEL_SPEED = 0.0015;
 export const NAME_ZOOM = 1.5;
 /** At most this many names at the best linked notes in view. */
 export const MAX_NAMES = 40;
+/** Zoomed out, the names of this many of the best linked notes still show (#1350). */
+export const HUB_NAMES = 8;
+/** A note with at least this many links is a hub whose name shows at every zoom. */
+export const HUB_LINKS = 3;
 /** At most this many names at the hovered note and its neighbors. */
 export const MAX_HOVER_NAMES = 30;
 /** Room for a name below its node, in pixels; the preview opens under it. */
@@ -645,6 +649,12 @@ export class GraphComponent {
       } else {
         const zoom = this.dimensions() === 3 ? (this.renderer()?.scale() ?? 0) : this.camera.zoom;
         if (zoom >= NAME_ZOOM) wanted = this.ranked;
+        else {
+          // Zoomed out the hubs keep their names, so the picture still says what it shows.
+          wanted = this.ranked
+            .slice(0, HUB_NAMES)
+            .filter((index) => graph.nodes[index]!.links >= HUB_LINKS);
+        }
       }
       const { width, height } = this.size;
       for (const index of wanted) {
