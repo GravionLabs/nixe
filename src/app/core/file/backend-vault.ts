@@ -105,8 +105,54 @@ export interface ProfileInfo {
   description: Record<string, string>;
   languages: string[];
   skills: string[];
-  /** `own`: a folder of `<app data>/profiles/` (#1241). */
-  source: "builtin" | "own";
+  /** `own`: a folder of `<app data>/profiles/` (#1241); `fetched`: of a Git repository (#1246). */
+  source: "builtin" | "own" | "fetched";
+  /** `<host>/<owner>/<repository>` of a fetched profile. */
+  repository?: string;
+  /** The skills a fetched profile names that are not of Nixe; not in `skills`. */
+  droppedSkills?: string[];
+}
+
+/** A profile of a repository that is refused; `folder` is empty for the repository itself. */
+export interface RepositoryFault {
+  folder: string;
+  reason: string;
+}
+
+/** A confirmed Git repository with profiles (`vault_profile_repositories`, #1246). */
+export interface ProfileRepository {
+  /** `<host>/<owner>/<repository>` */
+  id: string;
+  url: string;
+  commit: string;
+  faults: RepositoryFault[];
+}
+
+/** A text of a fetched profile to confirm; `source` of a changed one has `+`, `-` or a space per line. */
+export interface ReviewedText {
+  path: string;
+  rules: boolean;
+  change: "added" | "changed" | "removed";
+  source: string;
+}
+
+export interface ReviewedProfile {
+  id: string;
+  name: Record<string, string>;
+  change: "added" | "changed" | "removed" | "unchanged";
+  newPaths: string[];
+  newSkills: string[];
+  droppedSkills: string[];
+  texts: ReviewedText[];
+}
+
+/** A fetched commit of a repository against the confirmed one; null: the repository is new. */
+export interface RepositoryReview {
+  id: string;
+  commit: string;
+  confirmed: string | null;
+  profiles: ReviewedProfile[];
+  faults: RepositoryFault[];
 }
 
 /** The folder of the own profiles and those that are left out (`vault_own_profiles`, #1242). */
@@ -144,6 +190,9 @@ export interface ProfileReport {
   paths: ProfileChange[];
   /** The welcome note of the profile (vault-relative), when it has one. */
   welcome?: string;
+  /** The repository of a fetched profile and its rules for agents, to read before the apply. */
+  repository?: string;
+  rules?: string;
   notices: string[];
 }
 
@@ -429,7 +478,24 @@ export const vaultBackend = {
    */
   writeVaultConfig: (text: string, expected: string | null) =>
     invoke<VaultLayout>("write_vault_config", { text, expected }),
-  /** The vault profiles, built-in and own (#1099, #1241): texts per language, languages, skills. */
+  /** The confirmed Git repositories with profiles (#1246). */
+  vaultProfileRepositories: () => invoke<ProfileRepository[]>("vault_profile_repositories"),
+  /** Fetches a repository to be confirmed; nothing of it is offered yet (#1246). */
+  vaultProfileRepositoryAdd: (url: string) =>
+    invoke<RepositoryReview>("vault_profile_repository_add", { url }),
+  /** Fetches a repository again; the confirmed commit stays in use (#1246). */
+  vaultProfileRepositoryUpdate: (id: string) =>
+    invoke<RepositoryReview>("vault_profile_repository_update", { id }),
+  /** Puts the shown commit into use (#1246). */
+  vaultProfileRepositoryConfirm: (id: string, commit: string) =>
+    invoke<void>("vault_profile_repository_confirm", { id, commit }),
+  /** Drops a repository that was fetched and not confirmed (#1246). */
+  vaultProfileRepositoryDiscard: (id: string) =>
+    invoke<void>("vault_profile_repository_discard", { id }),
+  /** Removes a repository with its profiles; no vault changes (#1246). */
+  vaultProfileRepositoryRemove: (id: string) =>
+    invoke<void>("vault_profile_repository_remove", { id }),
+  /** The vault profiles, built-in, own and fetched (#1099, #1241, #1246): texts per language, languages, skills. */
   vaultProfiles: () => invoke<ProfileInfo[]>("vault_profiles"),
   /** Where the own profiles lie and the faults of the ones `vaultProfiles` leaves out (#1242). */
   vaultOwnProfiles: () => invoke<OwnProfiles>("vault_own_profiles"),

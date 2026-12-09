@@ -1,0 +1,101 @@
+<section class="repositories">
+  <h3 i18n="@@vaultProfiles.repositories.title">Git repositories</h3>
+  @if (loadError(); as message) {
+    <hx-message severity="error" role="alert">
+      <span class="failure">
+        <span>{{ message }}</span>
+        <button hx-button type="button" severity="secondary" size="small" (click)="load()">
+          <ng-container i18n="@@vaultProfiles.retry">Retry</ng-container>
+        </button>
+      </span>
+    </hx-message>
+  }
+  <ul>
+    @for (repository of repositories(); track repository.id) {
+      <li>
+        <div class="about">
+          <span class="name">{{ repository.id }}</span>
+          <span class="meta" i18n="@@vaultProfiles.repositories.commit"
+            >Commit <code>{{ repository.commit.slice(0, 10) }}</code></span
+          >
+          @for (fault of repository.faults; track fault.folder) {
+            <hx-message severity="error">
+              @if (fault.folder) {
+                <code>{{ fault.folder }}</code
+                >:
+              }
+              {{ fault.reason }}
+            </hx-message>
+          }
+        </div>
+        <div class="actions">
+          <button
+            hx-button
+            type="button"
+            variant="text"
+            severity="secondary"
+            [disabled]="busy() !== null"
+            [loading]="busy() === repository.id"
+            (click)="update(repository.id)"
+          >
+            <ng-container i18n="@@vaultProfiles.repositories.update">Update</ng-container>
+          </button>
+          <button
+            hx-button
+            type="button"
+            variant="text"
+            severity="danger"
+            [disabled]="busy() !== null"
+            (click)="remove(repository.id)"
+          >
+            <ng-container i18n="@@vaultProfiles.repositories.remove">Remove…</ng-container>
+          </button>
+        </div>
+      </li>
+    }
+  </ul>
+  <form hxForm novalidate (submit)="add($event)">
+    <hx-field
+      label="URL of a repository with profiles"
+      i18n-label="@@vaultProfiles.repositories.url"
+      hint="You check the profiles before they are offered."
+      i18n-hint="@@vaultProfiles.repositories.url.hint"
+    >
+      <input
+        hx-input
+        type="text"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="https://github.com/example-school/profiles"
+        i18n-placeholder="@@vaultProfiles.repositories.url.placeholder"
+        [formField]="addForm.url"
+      />
+    </hx-field>
+    <div>
+      <button
+        hx-button
+        type="submit"
+        variant="outlined"
+        severity="secondary"
+        [disabled]="busy() !== null"
+        [loading]="busy() === 'add'"
+      >
+        <ng-container i18n="@@vaultProfiles.repositories.add">Add repository…</ng-container>
+      </button>
+    </div>
+  </form>
+  @if (notice(); as message) {
+    <hx-message severity="info" role="status">{{ message }}</hx-message>
+  }
+  @if (error(); as message) {
+    <hx-message severity="error" role="alert">{{ message }}</hx-message>
+  }
+</section>
+
+@if (review(); as shown) {
+  <app-repository-review
+    [review]="shown"
+    (confirmed)="confirm(shown)"
+    (cancelled)="cancel(shown)"
+  />
+}

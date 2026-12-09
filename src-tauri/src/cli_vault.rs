@@ -22,7 +22,8 @@ usage: nixe vault profiles [--json]                                         list
 setup works on --vault, else the current folder. Without --language it uses the language of the
 vault, else en. It adds what the vault lacks and keeps everything else. --dry-run prints the report
 and writes nothing. Own profiles lie in profiles/<id>/ of the app data folder; a faulty one is left
-out and named on stderr.
+out and named on stderr. A profile of a Git repository that was added in the app has the id
+<host>/<owner>/<repository>/<id>; --dry-run also prints its rules for agents.
 exit codes: 0 done, 1 the folder cannot be used, 2 wrong arguments, 3 setup refused (unknown
 profile, another language than the vault's, an invalid configuration); a refusal writes nothing.";
 
@@ -122,6 +123,10 @@ fn profiles(json: bool, app_data: Option<&Path>, out: &mut dyn Write, err: &mut 
     for fault in faults {
         let _ = writeln!(err, "nixe: {fault}");
     }
+    for p in list.iter().filter(|p| !p.dropped_skills.is_empty()) {
+        let names = p.dropped_skills.join(", ");
+        let _ = writeln!(err, "nixe: {}: skills not offered: {names}", p.id);
+    }
     let text = if json {
         let mut s = serde_json::to_string_pretty(&list).unwrap_or_default();
         s.push('\n');
@@ -201,6 +206,14 @@ fn setup(
         }
         for n in &report.notices {
             s.push_str(&format!("note: {n}\n"));
+        }
+        if let (true, Some(repository), Some(rules)) =
+            (a.dry_run, &report.repository, &report.rules)
+        {
+            s.push_str(&format!(
+                "rules for agents from {repository}:\n\n{}\n",
+                rules.trim_end()
+            ));
         }
         s
     };

@@ -23,6 +23,7 @@ import {
   profileIdError,
   profileName,
 } from "../../core/workspace/vault-profiles.service";
+import { ProfileRepositoriesComponent } from "./profile-repositories.component";
 
 /** One profile of the list; `fault`: an own one that is left out, with why. */
 interface Row {
@@ -31,19 +32,33 @@ interface Row {
   id: string | null;
   name: string;
   own: boolean;
+  /** The Git repository of a fetched profile, else null. */
+  repository: string | null;
+  /** The skills a fetched profile names that are not offered. */
+  droppedSkills: string;
   fault: string | null;
 }
 
 /**
  * Dialog of `Vault profiles…` (#1242): the profiles with their source and the faults of the own
  * ones, the copy of a built-in one, and for an own one its manifest (#1243), its folder and its
- * removal. On iOS it only lists them.
+ * removal. Below them the Git repositories with profiles (#1246). On iOS it only lists the profiles.
  */
 @Component({
   selector: "app-vault-profiles",
   templateUrl: "./vault-profiles.component.html",
   styleUrl: "./vault-profiles.component.css",
-  imports: [FormField, HxButton, HxDialog, HxField, HxForm, HxInput, HxMessage, HxSkeleton],
+  imports: [
+    FormField,
+    HxButton,
+    HxDialog,
+    HxField,
+    HxForm,
+    HxInput,
+    HxMessage,
+    HxSkeleton,
+    ProfileRepositoriesComponent,
+  ],
 })
 export class VaultProfilesComponent implements OnInit {
   protected readonly service = inject(VaultProfilesService);
@@ -73,6 +88,8 @@ export class VaultProfilesComponent implements OnInit {
       id: info.id,
       name: profileName(info, language),
       own: info.source === "own",
+      repository: info.repository ?? null,
+      droppedSkills: (info.droppedSkills ?? []).join(", "),
       fault: null,
     }));
     const faulty = this.own().faults.map((fault) => ({
@@ -80,6 +97,8 @@ export class VaultProfilesComponent implements OnInit {
       id: fault.id,
       name: fault.id ?? this.own().folder ?? "",
       own: true,
+      repository: null,
+      droppedSkills: "",
       fault: fault.reason,
     }));
     return [...listed, ...faulty];

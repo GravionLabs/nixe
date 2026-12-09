@@ -50,7 +50,9 @@ export class NewVaultComponent {
     const lang = uiLocale().split("-")[0];
     return this.vault.profiles().map((info) => ({
       id: info.id,
-      name: profileName(info, lang),
+      name: info.repository
+        ? `${profileName(info, lang)} (${info.repository})`
+        : profileName(info, lang),
       description: profileDescription(info, lang),
       on: this.vault.selected().includes(info.id),
     }));

@@ -13,8 +13,9 @@ commands (#1099) call the engine.
   (the crate `jsonschema`, embedded schema), the id is the folder name, an own role has a
   description, every asset exists in every language of `languages`.
 - `list(app_data)` gives id, version, names, descriptions, languages, skills and `source`
-  (`builtin` or `own`): the built-in profiles, then the own ones by id, and the faults of the own
-  ones. `find(app_data, id)` gives one profile.
+  (`builtin`, `own` or `fetched`): the built-in profiles, then the own ones by id, then those of
+  [Git repositories](#profiles-from-a-git-repository-1246), and the faults. `find(app_data, id)`
+  gives one profile; an id with a `/` is always a fetched one.
 
 ## Own profiles (#1241)
 
@@ -32,6 +33,31 @@ the folder, `profile.json`, an asset or a folder on the way to it is a symlink, 
 larger than 1 MiB. Files the manifest does not name are not read. A fault never hides another
 profile; `find` of its id names it. A `name` of a file is checked to stay inside the vault, as for a
 built-in profile.
+
+## Profiles from a Git repository (#1246)
+
+`vault/profile/remote.rs`, under the rules of
+[ADR 0020](../adr/0020-what-a-profile-from-a-git-repository-may-bring.md).
+
+- **Storage.** `<app data>/profile-repos/<hash>/` is a bare clone, `repositories.json` beside it holds id, URL and
+  confirmed commit of each repository. An entry without a commit was fetched and not confirmed: nothing of it is
+  offered, and the next `add` drops it.
+- **URL.** `repository_of` is the only gate before the network: `gitsync::is_github_https` and exactly
+  `<host>/<owner>/<repository>`. `add` and `update` pass it; `add_from` and `update_from` lie below it, so the tests
+  read a `file://` repository.
+- **Fetch.** `HEAD` of an anonymous remote into `refs/nixe/candidate`, at most 20 MiB, with the token of the host
+  as for clone. libgit2 follows a redirect on the same host whatever it is told, so `refuse_redirect` asks the server
+  first (`ureq`, no redirects) and a redirect is an error: a renamed repository is not followed. A URL that the Git
+  configuration of the computer replaces (`insteadOf`) is refused.
+- **Reading.** `read_commit` reads each top-level folder with a `profile.json` from the Git objects of one commit:
+  regular files only, the manifest and the assets it names. A profile that breaks a rule is refused with file and
+  reason, the others stay. In addition to the ADR a path part like `CLAUDE~1` (a short name of Windows) is refused.
+  The skills that are not a folder of `skills/*/` of this repository (`SKILLS`, embedded by `build.rs`) are dropped.
+- **Confirm.** `add` and `update` return a `Review`: per profile what changed against the confirmed commit, new paths
+  and skills, and the texts as source (a changed one as a diff with every line). The manifest is shown as it was
+  understood, formatted and without JSON escapes. `confirm(id, commit)` moves the pin, only to the commit
+  fetched last. `list`, `find` and the command line read the confirmed commit and never reach the network.
+- `Report.repository` and `Report.rules` carry the rules text of a fetched profile to "New vault" and `--dry-run`.
 
 ## Copy and delete (#1242)
 
@@ -129,6 +155,7 @@ call these; `VaultProfilesService` is the frontend wrapper.
   `schemas/fixtures/vault-profile/invalid/`.
 - The vault as a profile (`from_vault.rs`): the round trip through `apply`, a vault full of notes, symlinks, each
   refusal.
+- Profiles from a Git repository (`remote/tests.rs`): one test per rule and limit of ADR 0020.
 - Own profiles: listed and applied from a `TestDir` as app data folder, each fault, symlinks.
 - A dry run writes nothing, reports the same paths as the real run (empty folder, a vault with
   content, every profile and language) and gives the same refusals; several profiles in turn.

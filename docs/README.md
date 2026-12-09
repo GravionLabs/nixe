@@ -52,13 +52,13 @@ links and Mermaid rendering all at once.
   - [backend/logging.md](backend/logging.md) — the log file `nixe.log`
   - [backend/file-watching.md](backend/file-watching.md) — live reload
   - [backend/tests.md](backend/tests.md) — scratch directories in Rust tests
-  - [backend/vault-profiles.md](backend/vault-profiles.md) — the profile engine: loading the built-in and own profiles, `apply`, the golden vaults
+  - [backend/vault-profiles.md](backend/vault-profiles.md) — the profile engine: loading the built-in and own profiles and those of Git repositories, `apply`, the golden vaults
 - [frontend/README.md](frontend/README.md) — the Angular app (`src/`)
   - [frontend/markdown-pipeline.md](frontend/markdown-pipeline.md) — Markdown → HTML
   - [frontend/editor.md](frontend/editor.md) — CodeMirror editor and saving
   - [frontend/vault-config.md](frontend/vault-config.md) — editing `.nixe/config.json` in a tab: the form of the folder roles, JSON with marks and completion, save and conflicts
   - [frontend/new-vault.md](frontend/new-vault.md) — "New vault…": folder, profiles, language, preview and creation
-  - [frontend/vault-profiles.md](frontend/vault-profiles.md) — "Vault profiles…": copy a built-in profile, show and delete the own ones
+  - [frontend/vault-profiles.md](frontend/vault-profiles.md) — "Vault profiles…": copy a built-in profile, show and delete the own ones, add Git repositories with profiles
   - [frontend/bookmarks.md](frontend/bookmarks.md) — bookmarks of notes, headings and searches
   - [frontend/saved-searches.md](frontend/saved-searches.md) — searches saved under a name in `.nixe/searches.json`
   - [frontend/state-management.md](frontend/state-management.md) — signals & navigation

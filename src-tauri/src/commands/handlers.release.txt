@@ -171,6 +171,12 @@ vault_profile_read
 vault_profile_validate
 vault_profile_write
 desktop vault_profile_delete
+vault_profile_repositories
+vault_profile_repository_add
+vault_profile_repository_update
+vault_profile_repository_confirm
+vault_profile_repository_discard
+vault_profile_repository_remove
 vault_apply_profile
 vault_create_from_profiles
 vault_init_git

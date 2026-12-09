@@ -107,6 +107,16 @@
       </hx-field>
     }
 
+    @for (rules of vault.foreignRules(); track rules.profile; let i = $index) {
+      <section>
+        <h3 [id]="'new-vault-rules-' + i" i18n="@@newVault.rules">
+          Rules for agents from {{ rules.repository }}
+        </h3>
+        <pre class="rules" tabindex="0" [attr.aria-labelledby]="'new-vault-rules-' + i">{{
+          rules.text
+        }}</pre>
+      </section>
+    }
     @if (vault.preview() !== null) {
       <section aria-live="polite">
         <h3 i18n="@@newVault.preview">Will be created</h3>

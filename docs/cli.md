@@ -45,8 +45,8 @@ checks it without starting the app, see [skills/vault.md](skills/vault.md#probin
 
 | Command | Does |
 |---|---|
-| `nixe vault profiles [--json]` | Lists the built-in profiles, then your [own ones](vault-profiles.md#own-profiles): id, name and languages; `--json` adds the description, the skills and `source` (`builtin` or `own`) of each. A faulty own profile is left out and named with its folder and the reason on stderr (exit 0). |
-| `nixe vault setup <profile> [--language <code>] [--vault <dir>] [--dry-run] [--json]` | Applies the profile to `--vault`, else the current folder, and prints the report: `created`, `kept` or `updated` per path (the rules file and `.nixe/config.json` are merged into, so `updated`). `--json` prints the report as an object (`profile`, `version`, `language`, `paths`, `notices`). `--dry-run` runs the same checks, prints the report of what would happen and writes nothing. |
+| `nixe vault profiles [--json]` | Lists the built-in profiles, then your [own ones](vault-profiles.md#own-profiles), then those of the [Git repositories](vault-profiles.md#profiles-from-a-git-repository) added in the app: id, name and languages; `--json` adds the description, the skills and `source` (`builtin`, `own` or `fetched`) of each, for a fetched one also `repository` and `droppedSkills`. A faulty own profile is left out and named with its folder and the reason on stderr (exit 0). |
+| `nixe vault setup <profile> [--language <code>] [--vault <dir>] [--dry-run] [--json]` | Applies the profile to `--vault`, else the current folder, and prints the report: `created`, `kept` or `updated` per path (the rules file and `.nixe/config.json` are merged into, so `updated`). `--json` prints the report as an object (`profile`, `version`, `language`, `paths`, `notices`). `--dry-run` runs the same checks, prints the report of what would happen and writes nothing; for a profile of a Git repository it also prints the rules for agents (`rules` in `--json`). |
 
 Without `--language` the language of the vault is used, else `en`. A profile only adds what the
 vault lacks; a second run reports `kept` for what exists. `--vault` and the current folder must

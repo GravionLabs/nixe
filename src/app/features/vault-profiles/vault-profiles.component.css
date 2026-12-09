@@ -57,3 +57,10 @@ li {
   display: flex;
   flex-wrap: wrap;
 }
+
+.repositories {
+  display: flex;
+  flex-direction: column;
+  gap: var(--h-space-4);
+  margin-top: var(--h-space-6);
+}
