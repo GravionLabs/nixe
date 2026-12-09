@@ -9,6 +9,8 @@ export interface GraphColors {
   readonly background: string;
   readonly node: string;
   readonly edge: string;
+  /** The links of the hovered note (#1349). */
+  readonly accent: string;
   /** The colors of the groups, in their order. */
   readonly groups: readonly string[];
 }

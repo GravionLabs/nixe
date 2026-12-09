@@ -15,6 +15,9 @@ in whichever pane it is. The tab is not restored after a restart.
   with its number of shown links; a note without links is smaller (`ORPHAN_RADIUS`) and keeps half its
   color over the background, so the linked notes stand out (#1348).
 - A ring (`--nixe-graph-current`) marks the open note, in the whole graph and in the local one.
+- An edge is a 1.5 px line up to 2000 edges (`MANY_EDGES`, three.js `LineSegments2`); above it the 1 px
+  lines of WebGL, which a software WebGL draws faster. Its source end takes half the group color of its
+  note, its target end fades toward the background, so the direction shows (#1349).
 - In 2D a drag pans and the wheel zooms around the pointer; in 3D a drag orbits, the right button pans
   and the wheel zooms. *Fit* shows everything (in 3D from the direction the camera looks), at most
   4 pixels per layout unit (`MAX_FIT_ZOOM`), so a small vault fills the view without a few notes being
@@ -87,8 +90,8 @@ group: it has the node color and is not counted as *Other*.
 
 ## Pointer on a node
 
-- The node, its neighbors in both directions and the links between it and them stand out; all other
-  nodes and edges fade. Leaving the node, a drag and the wheel in 3D end it.
+- The node, its neighbors in both directions and the links between it and them stand out; the links
+  are drawn 3 px wide in `--nixe-graph-accent` over the others (#1349). All other nodes and edges fade. Leaving the node, a drag and the wheel in 3D end it.
 - The [link preview](markdown-pipeline.md#link-preview-on-hover) of the note opens beside the node and follows its setting
   *Link preview* (always, or only with ⌘/Ctrl held). It works for the notes of every folder of a
   workspace; links and embeds inside it resolve in the first folder. Leaving the node and closing the

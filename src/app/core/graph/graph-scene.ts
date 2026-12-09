@@ -20,6 +20,9 @@ import {
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
+import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 
 import { MAX_FIT_ZOOM, MIN_HIT_RADIUS, type GraphCamera, type Size } from "./graph-camera";
@@ -50,6 +53,14 @@ const DAMPING = 0.15;
 const FADED = 0.15;
 /** How much of its color a node without links keeps over the background (#1348). */
 const ORPHAN = 0.5;
+/** Up to this many edges they are drawn as wide lines; above it with the 1 px lines of WebGL (#1349). */
+export const MANY_EDGES = 2000;
+/** The width of an edge and of an emphasized one, in pixels. */
+export const EDGE_WIDTH = 1.5;
+export const EMPHASIS_WIDTH = 3;
+/** How much of its group color the source end of an edge takes; the target end fades (#1349). */
+const EDGE_TINT = 0.5;
+const TARGET_FADE = 0.45;
 
 export function createThreeRenderer(canvas: HTMLCanvasElement): GraphRenderer {
   // Asked first: three.js writes an error to the console when it gets no context.
@@ -161,6 +172,15 @@ class ThreeGraphRenderer implements GraphRenderer {
   private readonly nodeMaterial = new MeshBasicMaterial({ vertexColors: true });
   private readonly edgeGeometry = new BufferGeometry();
   private readonly edgeMaterial = new LineBasicMaterial({ vertexColors: true });
+  /** The edges as wide lines while there are not too many (#1349). */
+  private readonly wideGeometry = new LineSegmentsGeometry();
+  private readonly wideMaterial = new LineMaterial({ vertexColors: true, linewidth: EDGE_WIDTH });
+  private readonly wideLines = new LineSegments2(this.wideGeometry, this.wideMaterial);
+  /** The edges of the emphasis, wide and in the accent color, over the others. */
+  private readonly strongGeometry = new LineSegmentsGeometry();
+  private readonly strongMaterial = new LineMaterial({ linewidth: EMPHASIS_WIDTH });
+  private readonly strongLines = new LineSegments2(this.strongGeometry, this.strongMaterial);
+  private readonly accent = new Color();
   /** The materials are white: nodes and edges have these colors one by one, so some can fade. */
   private readonly nodeColor = new Color();
   private readonly edgeColor = new Color();
@@ -190,6 +210,13 @@ class ThreeGraphRenderer implements GraphRenderer {
     this.scene.background = this.background;
     this.lines.frustumCulled = false;
     this.scene.add(this.lines);
+    for (const wide of [this.wideLines, this.strongLines]) {
+      wide.frustumCulled = false;
+      wide.visible = false;
+      this.scene.add(wide);
+    }
+    // Over the edges, under the circles.
+    this.strongLines.renderOrder = 0.5;
   }
 
   setGraph(radii: Float32Array, edges: readonly GraphEdge[]): void {
@@ -214,6 +241,9 @@ class ThreeGraphRenderer implements GraphRenderer {
     this.edgeGeometry.setAttribute("position", ends.setUsage(DynamicDrawUsage));
     const tints = new BufferAttribute(new Float32Array(edges.length * 6), 3);
     this.edgeGeometry.setAttribute("color", tints);
+    const wide = edges.length > 0 && edges.length <= MANY_EDGES;
+    this.wideLines.visible = wide;
+    this.lines.visible = !wide;
     this.paint();
     this.placeNodes();
     this.placeEdges();
@@ -346,6 +376,8 @@ class ThreeGraphRenderer implements GraphRenderer {
       material.transparent = material.opacity < 1;
       material.needsUpdate = true;
     }
+    this.convert(colors.accent, this.accent);
+    this.strongMaterial.color.copy(this.accent);
     this.groupColors = colors.groups.map((css) => {
       const color = new Color();
       this.convert(css, color);
@@ -365,6 +397,9 @@ class ThreeGraphRenderer implements GraphRenderer {
     this.size = size;
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(size.width, size.height, false);
+    for (const material of [this.wideMaterial, this.strongMaterial]) {
+      material.resolution.set(size.width, size.height);
+    }
     this.projectFlat();
     this.perspective.aspect = size.width / size.height || 1;
     this.perspective.updateProjectionMatrix();
@@ -382,6 +417,10 @@ class ThreeGraphRenderer implements GraphRenderer {
     this.nodeMaterial.dispose();
     this.edgeGeometry.dispose();
     this.edgeMaterial.dispose();
+    this.wideGeometry.dispose();
+    this.wideMaterial.dispose();
+    this.strongGeometry.dispose();
+    this.strongMaterial.dispose();
     this.renderer.dispose();
     // Browsers keep few contexts alive; do not wait for the garbage collector.
     this.renderer.forceContextLoss();
@@ -438,13 +477,37 @@ class ThreeGraphRenderer implements GraphRenderer {
     }
     const tints = this.edgeGeometry.getAttribute("color") as BufferAttribute | undefined;
     if (!tints) return;
-    for (let i = 0; i < this.edges.length; i++) {
-      // An emphasized edge is as strong as a node.
-      const color = !edges ? this.edgeColor : edges.has(i) ? this.nodeColor : fadedEdge;
-      tints.setXYZ(i * 2, color.r, color.g, color.b);
-      tints.setXYZ(i * 2 + 1, color.r, color.g, color.b);
-    }
+    const from = new Color();
+    const to = new Color();
+    this.edges.forEach(({ source }, i) => {
+      if (edges && !edges.has(i)) {
+        from.copy(fadedEdge);
+        to.copy(fadedEdge);
+      } else {
+        // The source end takes some of its note's color, the target end fades: the direction shows.
+        const own = this.groupColors[this.groups[source] ?? -1];
+        from.copy(this.edgeColor);
+        if (own) from.lerp(own, EDGE_TINT);
+        to.copy(from).lerp(this.background, TARGET_FADE);
+      }
+      tints.setXYZ(i * 2, from.r, from.g, from.b);
+      tints.setXYZ(i * 2 + 1, to.r, to.g, to.b);
+    });
     tints.needsUpdate = true;
+    if (this.wideLines.visible) this.wideGeometry.setColors(tints.array as Float32Array);
+    this.placeStrong();
+  }
+
+  /** The wide accent lines over the edges of the emphasis (#1349). */
+  private placeStrong(): void {
+    const chosen = this.emphasis?.edges ?? [];
+    this.strongLines.visible = chosen.length > 0;
+    if (!this.strongLines.visible) return;
+    const ends = this.edgeGeometry.getAttribute("position") as BufferAttribute | undefined;
+    if (!ends) return;
+    const picked = new Float32Array(chosen.length * 6);
+    chosen.forEach((edge, i) => picked.set(ends.array.subarray(edge * 6, edge * 6 + 6), i * 6));
+    this.strongGeometry.setPositions(picked);
   }
 
   /** The tangent of half the vertical field of view. */
@@ -504,6 +567,12 @@ class ThreeGraphRenderer implements GraphRenderer {
       );
     });
     ends.needsUpdate = true;
+    if (this.wideLines.visible) {
+      this.wideGeometry.setPositions(ends.array as Float32Array);
+      const tints = this.edgeGeometry.getAttribute("color") as BufferAttribute;
+      this.wideGeometry.setColors(tints.array as Float32Array);
+    }
+    this.placeStrong();
     this.draw();
   }
 
