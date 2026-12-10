@@ -562,6 +562,8 @@ export function createNixeDemo(): NixeDemo {
       return id;
     },
     terminal_preset_check: () => null,
+    // The demo starts no agent, so none counts as installed: the first tab is the echoing shell (#1361).
+    terminal_presets_installed: () => [],
     // A skill run opens the same echoing session: the demo starts no agent (#1123).
     terminal_open_skill: () => {
       const id = nextSession++;

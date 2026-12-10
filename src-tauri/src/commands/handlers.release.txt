@@ -41,6 +41,7 @@ desktop terminal::terminal_close
 desktop terminal::terminal_open
 desktop terminal::terminal_open_skill
 desktop terminal::terminal_preset_check
+desktop terminal::terminal_presets_installed
 desktop terminal::terminal_resize
 desktop terminal::terminal_skill_check
 desktop terminal::terminal_write

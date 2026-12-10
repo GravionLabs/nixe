@@ -126,6 +126,10 @@ class FakeBackend {
   presets: (string | null)[] = [];
   checks: string[] = [];
   missing: string | null = null;
+  installed: string[] = [];
+  async installedPresets(ids: readonly string[]) {
+    return ids.filter((id) => this.installed.includes(id));
+  }
   async checkPreset(id: string) {
     this.checks.push(id);
     if (this.missing) throw this.missing;
@@ -172,6 +176,7 @@ describe("TerminalPanelComponent", () => {
   const terminalVisible = signal(true);
   const terminalHeight = signal(240);
   const terminalMainAgent = signal("claude");
+  const terminalOpenWith = signal<"agent" | "shell">("agent");
   const vaultRoot = signal<string | null>("/v");
   let backend: FakeBackend;
 
@@ -186,6 +191,7 @@ describe("TerminalPanelComponent", () => {
     terminalVisible.set(true);
     terminalHeight.set(240);
     terminalMainAgent.set("claude");
+    terminalOpenWith.set("agent");
     vaultRoot.set("/v");
     backend = new FakeBackend();
     TestBed.resetTestingModule();
@@ -199,6 +205,7 @@ describe("TerminalPanelComponent", () => {
             terminalVisible,
             terminalHeight,
             terminalMainAgent,
+            terminalOpenWith,
             terminalConfirmed: signal(true),
           },
         },
@@ -543,6 +550,35 @@ describe("TerminalPanelComponent", () => {
     } finally {
       css.remove();
     }
+  });
+
+  it("opens the main agent as the first tab, with its icon (#1361)", async () => {
+    backend.installed = ["claude", "copilot"];
+    terminalMainAgent.set("copilot");
+    const { fixture } = await render();
+    expect(backend.presets).toEqual(["copilot"]);
+    fixture.detectChanges();
+    const tab = fixture.nativeElement.querySelector('[role="tab"]') as HTMLElement;
+    expect(tab.textContent?.trim()).toBe("Copilot");
+    expect(tab.querySelector("svg.tab-icon")).not.toBeNull();
+  });
+
+  it("opens the main agent again when the panel is shown after its last tab was closed (#1361)", async () => {
+    backend.installed = ["claude"];
+    const { fixture } = await render();
+    const service = TestBed.inject(TerminalService);
+    expect(backend.presets).toEqual(["claude"]);
+    service.closeTab();
+    fixture.detectChanges();
+    // Still shown: the panel stays empty.
+    await fixture.whenStable();
+    expect(service.tabs()).toEqual([]);
+    service.toggle();
+    fixture.detectChanges();
+    service.toggle();
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(backend.presets).toEqual(["claude", "claude"]));
+    expect(service.tabs().map((t) => t.title)).toEqual(["Claude"]);
   });
 
   it("is resized by the keys and the drag, and the height is stored", async () => {
