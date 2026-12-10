@@ -9,7 +9,8 @@ The dialog (`features/new-vault/`, state in `core/workspace/new-vault.service.ts
   message and nothing is written.
 - **Type of vault**: the profiles of the core, built-in and own (`VaultProfilesService`, name and description in the
   UI language, English as the fallback). Several can be ticked; they are applied in the order of the list. The link
-  **Vault profiles…** opens [the dialog of the profiles](vault-profiles.md) above this one.
+  **Vault profiles…** opens [the dialog of the profiles](vault-profiles.md) above this one. A profile from a Git
+  repository shows the repository, and its rules for agents before the vault is created (#1246).
 - **Language**: the languages of the ticked profiles. Default: the UI language when a ticked profile has it, else
   English.
 

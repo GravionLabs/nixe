@@ -39,6 +39,14 @@ format: `profile.json` and `assets/<language>/…`.
 without writing anything: `nixe vault setup <id> --dry-run`. The skill
 [`vault-profile`](skills/vault.md) writes one from a description.
 
+## Profiles from a Git repository
+
+A school or a team keeps profiles in a repository on GitHub: each top-level folder with a `profile.json` is one, in
+the same format. Add its URL in `Vault profiles…` ([frontend](frontend/vault-profiles.md#git-repositories-1246)); you
+check every text before the profiles are offered. The id is `<host>/<owner>/<repository>/<id>`, for example
+`github.com/example-school/profiles/chemistry`. What such a profile may bring:
+[ADR 0020](adr/0020-what-a-profile-from-a-git-repository-may-bring.md).
+
 ## Tests
 
 `test/skills/vault/vault-profiles.test.ts` (run by `pnpm test`):

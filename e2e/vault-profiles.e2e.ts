@@ -23,6 +23,7 @@ test("a copied profile appears in New vault", async ({ page }) => {
       ...FAKE_VAULT,
       vault_profiles: [PARA],
       vault_own_profiles: { folder: "/fake/data/profiles", faults: [] },
+      vault_profile_repositories: [],
       vault_profile_copy: null,
     },
   });

@@ -33,6 +33,13 @@ export const EXCLUDED: Readonly<Record<string, string>> = {
   git_checkpoint: "commits to a Git repository the demo does not have",
   git_commit_operation: "commits to a Git repository the demo does not have",
   vault_apply_profile: DISK,
+  vault_profile_repositories:
+    "lists the Git repositories with vault profiles, which the demo does not have",
+  vault_profile_repository_add: NETWORK,
+  vault_profile_repository_update: NETWORK,
+  vault_profile_repository_confirm: DISK,
+  vault_profile_repository_discard: DISK,
+  vault_profile_repository_remove: DISK,
   vault_own_profiles: "reads the folder of the own vault profiles, which the demo does not have",
   vault_profile_copy: DISK,
   vault_profile_read: DISK,
