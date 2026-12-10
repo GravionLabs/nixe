@@ -203,7 +203,8 @@ export function colorGroups(graph: NoteGraph, shown: NoteGraph, by: ColorBy): Co
       used.add(color);
       return color;
     }
-    shared = by !== "none";
+    // A note without a folder or tag keeps the node color and is no "Other" in the legend (#1348).
+    if (own.length > 0) shared = true;
     for (const group of own) others.add(group.id);
     return -1;
   });

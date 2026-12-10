@@ -60,8 +60,9 @@ Set them on `:root`:
 | `--nixe-danger-color` | `#c0392b` | Destructive and error text in settings. |
 | `--nixe-graph-background` | `--h-content-background` | Background of the Graph tab ([graph.md](frontend/graph.md)). |
 | `--nixe-graph-node` | `--h-text-muted-color` | The notes of the graph, and in a colored graph those without a group color. |
-| `--nixe-graph-edge` | 40 % `--h-text-muted-color` on `--h-content-background` | The links of the graph. The defaults follow the color scheme; to set other colors per scheme, use `:root` and `.app-dark`, as the [colors](#colors) below. |
-| `--nixe-graph-current` | `--h-text-color` | The ring around the note of the local graph. |
+| `--nixe-graph-edge` | 65 % `--h-text-muted-color` on `--h-content-background` | The links of the graph. The defaults follow the color scheme; to set other colors per scheme, use `:root` and `.app-dark`, as the [colors](#colors) below. |
+| `--nixe-graph-current` | `--h-text-color` | The ring around the open note in the graph. |
+| `--nixe-graph-accent` | `--nixe-accent` | The links of the hovered note in the graph, drawn wide over the others. |
 | `--nixe-graph-group-1` | blue 600, dark 400 | Color of group 1 of the graph. |
 | `--nixe-graph-group-2` | orange 600, dark 400 | Color of group 2 of the graph. |
 | `--nixe-graph-group-3` | green 600, dark 400 | Color of group 3 of the graph. |

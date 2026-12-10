@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { Color } from "three";
+import { Color, MeshBasicMaterial, MeshLambertMaterial } from "three";
 import type * as Three from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -24,7 +24,7 @@ vi.mock("three", async (original) => ({
 }));
 
 import { WebGlUnavailableError } from "./graph-renderer";
-import { createThreeRenderer, MANY_NODES } from "./graph-scene";
+import { createThreeRenderer, FADE_MS, GROW_MS, MANY_EDGES, MANY_NODES } from "./graph-scene";
 
 const canvas = (context: unknown) => {
   const element = document.createElement("canvas");
@@ -33,6 +33,13 @@ const canvas = (context: unknown) => {
 };
 
 afterEach(() => vi.restoreAllMocks());
+
+/** The node mesh of a drawn scene: the one child that colors node by node. */
+const nodesOf = (scene: { children: object[] }) =>
+  scene.children.find((child) => "getColorAt" in child) as unknown as {
+    getColorAt(node: number, into: Three.Color): Three.Color;
+    geometry: Three.BufferGeometry;
+  };
 
 /** r, g, b of each of the first `count` nodes. */
 const tintsOf = (
@@ -60,10 +67,12 @@ describe("createThreeRenderer", () => {
     await vi.waitFor(() => expect(gl.render).toHaveBeenCalled());
 
     const [scene] = gl.render.mock.calls[0]!;
-    const [lines, nodes] = scene.children;
-    expect(scene.children).toHaveLength(2);
-    // Three copies of the circle in one geometry.
-    expect(nodes.geometry.getAttribute("position").count).toBe(3 * 22);
+    const [lines, nodes] = [scene.children[0], nodesOf(scene)];
+    // The 1 px lines, the wide lines, the accent lines of the emphasis, the light of 3D (ambient and
+    // the camera that carries the other one) and the nodes.
+    expect(scene.children).toHaveLength(6);
+    // Three copies of the ring and its fill (two circles of 22 corners) in one geometry (#1351).
+    expect(nodes.geometry.getAttribute("position").count).toBe(3 * 2 * 22);
     expect(Array.from(lines.geometry.getAttribute("position").array)).toEqual([
       0, 0, 0, 1, 2, 0, 1, 2, 0, 3, 4, 0,
     ]);
@@ -169,16 +178,19 @@ describe("emphasis and projection (#1229)", () => {
       { source: 1, target: 2 },
     ]);
     // Without a 2D context the colors stay as they are; give nodes and edges something to differ.
-    renderer.setColors({ background: "", node: "", edge: "", groups: [] });
+    renderer.setColors({ background: "", node: "", edge: "", accent: "", groups: [] });
     gl.render.mockClear();
     renderer.resize({ width: 100, height: 100 }, 1);
     await vi.waitFor(() => expect(gl.render).toHaveBeenCalled());
-    const [lines, nodes] = gl.render.mock.lastCall![0].children;
+    const scene = gl.render.mock.lastCall![0];
+    const [lines, nodes] = [scene.children[0], nodesOf(scene)];
     const nodeTints = () => tintsOf(nodes, 3);
     const edgeTints = () => Array.from(lines.geometry.getAttribute("color").array as Float32Array);
+    // The target end of an edge fades toward the background, so it is set before the first look.
+    lines.parent.background.setRGB(1, 0, 0);
+    renderer.setEmphasis(null);
     const [allNodes, allEdges] = [nodeTints(), edgeTints()];
 
-    lines.parent.background.setRGB(1, 0, 0);
     renderer.setEmphasis({ nodes: [0, 1], edges: [0] });
     expect(nodeTints().slice(0, 6)).toEqual(allNodes.slice(0, 6));
     expect(nodeTints().slice(6)).not.toEqual(allNodes.slice(6));
@@ -193,13 +205,14 @@ describe("emphasis and projection (#1229)", () => {
   it("gives a node of a group its color, also after a fade", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     const renderer = createThreeRenderer(canvas({}));
-    renderer.setGraph(Float32Array.from([4, 4]), []);
+    // Linked, so neither is drawn as a note without links.
+    renderer.setGraph(Float32Array.from([4, 4]), [{ source: 0, target: 1 }]);
     // Without a 2D context a group color stays white; the node color is set apart below.
-    renderer.setColors({ background: "", node: "", edge: "", groups: [""] });
+    renderer.setColors({ background: "", node: "", edge: "", accent: "", groups: [""] });
     gl.render.mockClear();
     renderer.resize({ width: 100, height: 100 }, 1);
     await vi.waitFor(() => expect(gl.render).toHaveBeenCalled());
-    const nodes = gl.render.mock.lastCall![0].children[1];
+    const nodes = nodesOf(gl.render.mock.lastCall![0]);
     const tints = () => tintsOf(nodes, 2);
     const own = (renderer as unknown as { nodeColor: Three.Color }).nodeColor.setRGB(1, 0, 0);
 
@@ -207,6 +220,25 @@ describe("emphasis and projection (#1229)", () => {
     expect(tints()).toEqual([1, 1, 1, own.r, own.g, own.b]);
     renderer.setEmphasis({ nodes: [0], edges: [] });
     expect(tints().slice(0, 3)).toEqual([1, 1, 1]);
+    renderer.dispose();
+  });
+
+  it("draws a node without links paler than a linked one (#1348)", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const renderer = createThreeRenderer(canvas({}));
+    renderer.setGraph(Float32Array.from([4, 4, 3]), [{ source: 0, target: 1 }]);
+    renderer.setColors({ background: "", node: "", edge: "", accent: "", groups: [] });
+    gl.render.mockClear();
+    renderer.resize({ width: 100, height: 100 }, 1);
+    await vi.waitFor(() => expect(gl.render).toHaveBeenCalled());
+    const nodes = nodesOf(gl.render.mock.lastCall![0]);
+    const internals = renderer as unknown as { nodeColor: Three.Color; background: Three.Color };
+    internals.nodeColor.setRGB(1, 0, 0);
+    internals.background.setRGB(0, 0, 0);
+    renderer.setGroups([-1, -1, -1]);
+    const [linked, , orphan] = [0, 1, 2].map((i) => nodes.getColorAt(i, new Color()).r);
+    expect(linked).toBe(1);
+    expect(orphan).toBeCloseTo(0.5);
     renderer.dispose();
   });
 
@@ -228,13 +260,165 @@ describe("emphasis and projection (#1229)", () => {
   });
 });
 
+describe("the edges (#1349)", () => {
+  it("are wide lines up to MANY_EDGES, and 1 px lines above", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const renderer = createThreeRenderer(canvas({}));
+    const chain = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({ source: i, target: i + 1 }));
+    const kinds = () => {
+      const [thin, wide] = (gl.render.mock.lastCall![0] as Three.Scene).children;
+      return [thin!.visible, wide!.visible];
+    };
+    renderer.resize({ width: 100, height: 100 }, 1);
+    gl.render.mockClear();
+    renderer.setGraph(new Float32Array(MANY_EDGES + 1).fill(4), chain(MANY_EDGES));
+    await vi.waitFor(() => expect(gl.render).toHaveBeenCalled());
+    expect(kinds()).toEqual([false, true]);
+    gl.render.mockClear();
+    renderer.setGraph(new Float32Array(MANY_EDGES + 2).fill(4), chain(MANY_EDGES + 1));
+    await vi.waitFor(() => expect(gl.render).toHaveBeenCalled());
+    expect(kinds()).toEqual([true, false]);
+    renderer.dispose();
+  });
+
+  it("run from the color of the source toward the background, and the emphasis is drawn wide on top", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const renderer = createThreeRenderer(canvas({}));
+    renderer.setGraph(Float32Array.from([4, 4, 4]), [
+      { source: 0, target: 1 },
+      { source: 1, target: 2 },
+    ]);
+    renderer.setPositions(Float32Array.from([0, 0, 0, 10, 0, 0, 20, 0, 0]));
+    renderer.setColors({ background: "", node: "", edge: "", accent: "", groups: [""] });
+    gl.render.mockClear();
+    renderer.resize({ width: 100, height: 100 }, 1);
+    await vi.waitFor(() => expect(gl.render).toHaveBeenCalled());
+    const scene = gl.render.mock.lastCall![0] as Three.Scene;
+    const internals = renderer as unknown as { edgeColor: Three.Color; background: Three.Color };
+    internals.edgeColor.setRGB(0, 0, 0);
+    internals.background.setRGB(0, 0, 0);
+    renderer.setGroups([0, -1, -1]);
+    const tints = (scene.children[0] as Three.LineSegments).geometry.getAttribute("color").array;
+    // Edge 0 starts at the white group color of node 0, mixed half; its target end is darker.
+    expect(tints[0]).toBeCloseTo(0.5);
+    expect(tints[3]).toBeLessThan(tints[0]!);
+    // Edge 1 starts at a node without a group: the plain edge color.
+    expect(tints[6]).toBe(0);
+
+    const strong = scene.children[2]!;
+    expect(strong.visible).toBe(false);
+    renderer.setEmphasis({ nodes: [0, 1], edges: [0] });
+    expect(strong.visible).toBe(true);
+    renderer.setEmphasis(null);
+    expect(strong.visible).toBe(false);
+    renderer.dispose();
+  });
+});
+
+describe("the nodes (#1351)", () => {
+  async function drawnNodes(kinds: ("note" | "attachment" | "unresolved")[]) {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const renderer = createThreeRenderer(canvas({}));
+    const edges = kinds.slice(1).map((_, i) => ({ source: 0, target: i + 1 }));
+    renderer.setGraph(new Float32Array(kinds.length).fill(10), edges, kinds);
+    renderer.setColors({ background: "", node: "", edge: "", accent: "", groups: [] });
+    gl.render.mockClear();
+    renderer.resize({ width: 100, height: 100 }, 1);
+    await vi.waitFor(() => expect(gl.render).toHaveBeenCalled());
+    const nodes = nodesOf(gl.render.mock.lastCall![0]);
+    return { renderer, nodes };
+  }
+
+  it("draw a ring and a lighter fill", async () => {
+    const { renderer, nodes } = await drawnNodes(["note", "note"]);
+    const internals = renderer as unknown as { nodeColor: Three.Color; background: Three.Color };
+    internals.nodeColor.setRGB(1, 0, 0);
+    internals.background.setRGB(1, 1, 1);
+    renderer.setGroups([-1, -1]);
+    const colors = nodes.geometry.getAttribute("color");
+    // The first corner is the center of the ring, the 23rd the center of the fill.
+    expect([colors.getX(0), colors.getY(0)]).toEqual([1, 0]);
+    expect(colors.getY(22)).toBeGreaterThan(0.5);
+    renderer.dispose();
+  });
+
+  it("make an attachment a diamond and an unresolved link hollow", async () => {
+    const { renderer, nodes } = await drawnNodes(["note", "attachment", "unresolved"]);
+    const internals = renderer as unknown as { background: Three.Color };
+    internals.background.setRGB(0.2, 0.3, 0.4);
+    renderer.setGroups([-1, -1, -1]);
+    renderer.setPositions(new Float32Array(9));
+    const places = nodes.geometry.getAttribute("position");
+    const corners = 44;
+    // Corner 2 of the circle is at 18°: on the circle it lies 10 from the center, on the diamond less.
+    const reach = (node: number) =>
+      Math.hypot(places.getX(node * corners + 2), places.getY(node * corners + 2));
+    expect(reach(0)).toBeCloseTo(10);
+    expect(reach(1)).toBeLessThan(9);
+    const colors = nodes.geometry.getAttribute("color");
+    expect(colors.getX(2 * corners + 22)).toBeCloseTo(0.2);
+    expect(colors.getZ(2 * corners + 22)).toBeCloseTo(0.4);
+    renderer.dispose();
+  });
+
+  it("are lit spheres in 3D and flat in 2D", async () => {
+    const { renderer, nodes } = await drawnNodes(["note"]);
+    expect((nodes as unknown as Three.Mesh).material).toBeInstanceOf(MeshBasicMaterial);
+    renderer.setDimensions(3, false);
+    expect((nodes as unknown as Three.Mesh).material).toBeInstanceOf(MeshLambertMaterial);
+    renderer.dispose();
+  });
+});
+
+describe("motion (#1352)", () => {
+  const scaleOf = (nodes: { geometry: Three.BufferGeometry }) =>
+    // The first corner of the ring is its center; the second lies on the circle at 0°.
+    nodes.geometry.getAttribute("position").getX(1) -
+    nodes.geometry.getAttribute("position").getX(0);
+
+  async function scene(animate: boolean) {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const renderer = createThreeRenderer(canvas({}));
+    renderer.setDimensions(2, animate);
+    renderer.resize({ width: 100, height: 100 }, 1);
+    renderer.setCamera({ x: 0, y: 0, zoom: 1 });
+    gl.render.mockClear();
+    renderer.setGraph(Float32Array.from([10, 10]), [{ source: 0, target: 1 }]);
+    await vi.waitFor(() => expect(gl.render).toHaveBeenCalled());
+    return { renderer, scene: gl.render.mock.lastCall![0] as Three.Scene };
+  }
+
+  it("grows new nodes in, and draws them at once with reduced motion", async () => {
+    const still = await scene(false);
+    expect(scaleOf(nodesOf(still.scene))).toBe(10);
+    still.renderer.dispose();
+
+    const moving = await scene(true);
+    const nodes = nodesOf(moving.scene);
+    expect(scaleOf(nodes)).toBeLessThan(10);
+    await vi.waitFor(() => expect(scaleOf(nodes)).toBeCloseTo(10), { timeout: GROW_MS * 3 });
+    moving.renderer.dispose();
+  });
+
+  it("fades the emphasis out before it drops it", async () => {
+    const { renderer, scene: drawn } = await scene(true);
+    const strong = drawn.children[2]!;
+    renderer.setEmphasis({ nodes: [0, 1], edges: [0] });
+    renderer.setEmphasis(null);
+    expect(strong.visible).toBe(true);
+    await vi.waitFor(() => expect(strong.visible).toBe(false), { timeout: FADE_MS * 5 });
+    renderer.dispose();
+  });
+});
+
 describe("a large graph (#1232)", () => {
   it("draws each node with fewer triangles, in 2D and 3D, and keeps its color", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     const renderer = createThreeRenderer(canvas({}));
     gl.render.mockClear();
     const triangles = () => {
-      const nodes = gl.render.mock.lastCall![0].children[1];
+      const nodes = nodesOf(gl.render.mock.lastCall![0]);
       const { count } = nodes.geometry.getIndex()!;
       return count / 3;
     };
@@ -245,13 +429,14 @@ describe("a large graph (#1232)", () => {
       await vi.waitFor(() => expect(gl.render).toHaveBeenCalled());
       return triangles() / count;
     };
-    expect(await drawn(MANY_NODES, 2)).toBe(20);
+    // A ring and a fill of 20 triangles each; many nodes are plain.
+    expect(await drawn(MANY_NODES, 2)).toBe(40);
     expect(await drawn(MANY_NODES + 1, 2)).toBe(8);
     expect(await drawn(MANY_NODES, 3)).toBe(360);
     expect(await drawn(MANY_NODES + 1, 3)).toBe(20);
 
     renderer.setGroups([0]);
-    const nodes = gl.render.mock.lastCall![0].children[1];
+    const nodes = nodesOf(gl.render.mock.lastCall![0]);
     const own = tintsOf(nodes, 1);
     renderer.setDimensions(2, false);
     expect(tintsOf(nodes, 1)).toEqual(own);
