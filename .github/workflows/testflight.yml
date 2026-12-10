@@ -66,6 +66,9 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.semver }}
         run: node scripts/ios/set-version.mjs "$VERSION" "$GITHUB_RUN_NUMBER"
+      # The Tauri CLI runs the xcodebuild of `xcode-select -p`, not of DEVELOPER_DIR (#1365).
+      - name: Select Xcode 27.2
+        run: sudo xcode-select --switch "$DEVELOPER_DIR"
       # Puts the Xcode and the iOS SDK of the build into the log.
       - name: Show Xcode and the iOS SDK
         run: |

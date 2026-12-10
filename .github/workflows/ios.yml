@@ -32,6 +32,9 @@ jobs:
       # Smaller caches (about 60 %) and a faster build; a backtrace has no line numbers.
       CARGO_PROFILE_DEV_DEBUG: 0
     steps:
+      # The Tauri CLI runs the xcodebuild of `xcode-select -p`, not of DEVELOPER_DIR (#1365).
+      - name: Select Xcode 27.2
+        run: sudo xcode-select --switch "$DEVELOPER_DIR"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
