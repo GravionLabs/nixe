@@ -67,6 +67,15 @@ export class NewVaultService {
     return [...paths];
   });
 
+  /** The rules for agents of the chosen profiles from a repository, to read before they are written. */
+  readonly foreignRules = computed(() =>
+    (this.preview() ?? []).flatMap((report) =>
+      report.repository && report.rules
+        ? [{ profile: report.profile, repository: report.repository, text: report.rules }]
+        : [],
+    ),
+  );
+
   /** The skills of the chosen profiles, each once. */
   readonly skills = computed(() => {
     const chosen = this.profiles().filter((p) => this.selected().includes(p.id));
@@ -116,6 +125,9 @@ export class NewVaultService {
 
   /** Reads the profiles again; a ticked one that is gone is unticked. */
   async reloadProfiles(): Promise<void> {
+    // What was shown may no longer be what is written: nothing is created until it is planned again.
+    this.planned++;
+    this.preview.set(null);
     try {
       const profiles = await backend.vaultProfiles();
       this.profiles.set(profiles);

@@ -400,14 +400,15 @@ fn app_data_of(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_data_dir().ok()
 }
 
-/// The vault profiles (ADR 0019, #1099), built-in and own: names and descriptions per language, the
+/// The vault profiles (ADR 0019, #1099), built-in, own and of confirmed repositories: names and descriptions per language, the
 /// languages, the skills and the source of each. A faulty own profile is left out and logged. Any
 /// profiles combine; `vault_apply_profile` applies them in turn.
 #[tauri::command]
-pub(crate) fn vault_profiles(
+pub(crate) async fn vault_profiles(
     app: AppHandle,
 ) -> Result<Vec<vault::profile::ProfileInfo>, CommandError> {
-    profile_list(app_data_of(&app).as_deref()).map_err(CommandError::from)
+    let app_data = app_data_of(&app);
+    crate::command_error::blocking(move || profile_list(app_data.as_deref())).await
 }
 
 fn profile_list(app_data: Option<&Path>) -> Result<Vec<vault::profile::ProfileInfo>, String> {
@@ -534,6 +535,83 @@ fn to_system_trash(path: &Path) -> Result<(), String> {
     trash
         .delete(path)
         .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The confirmed Git repositories with profiles and what is refused in them (#1246). Read-only.
+#[tauri::command]
+pub(crate) async fn vault_profile_repositories(
+    app: AppHandle,
+) -> Result<Vec<vault::profile::RepositoryInfo>, CommandError> {
+    let app_data = app_data_of(&app);
+    crate::command_error::blocking(move || vault::profile::repositories(app_data.as_deref())).await
+}
+
+/// Fetches the repository at `url` and returns what it brings; nothing of it is offered before
+/// `vault_profile_repository_confirm` (#1246).
+#[tauri::command]
+pub(crate) async fn vault_profile_repository_add(
+    app: AppHandle,
+    url: String,
+) -> Result<vault::profile::Review, CommandError> {
+    let app_data = app_data_of(&app);
+    crate::command_error::blocking(move || {
+        vault::profile::add_repository(app_data.as_deref(), &url, &credentials::KeyringStore)
+    })
+    .await
+}
+
+/// Fetches the repository `id` again and returns what its newest commit changes; the confirmed one
+/// stays in use (#1246).
+#[tauri::command]
+pub(crate) async fn vault_profile_repository_update(
+    app: AppHandle,
+    id: String,
+) -> Result<vault::profile::Review, CommandError> {
+    let app_data = app_data_of(&app);
+    crate::command_error::blocking(move || {
+        vault::profile::update_repository(app_data.as_deref(), &id, &credentials::KeyringStore)
+    })
+    .await
+}
+
+/// Puts the commit the user was shown into use (#1246); another one is refused.
+#[tauri::command]
+pub(crate) async fn vault_profile_repository_confirm(
+    app: AppHandle,
+    id: String,
+    commit: String,
+) -> Result<(), CommandError> {
+    let app_data = app_data_of(&app);
+    crate::command_error::blocking(move || {
+        vault::profile::confirm_repository(app_data.as_deref(), &id, &commit)
+    })
+    .await
+}
+
+/// Drops a repository that was fetched and not confirmed (#1246).
+#[tauri::command]
+pub(crate) async fn vault_profile_repository_discard(
+    app: AppHandle,
+    id: String,
+) -> Result<(), CommandError> {
+    let app_data = app_data_of(&app);
+    crate::command_error::blocking(move || {
+        vault::profile::discard_repository(app_data.as_deref(), &id)
+    })
+    .await
+}
+
+/// Removes the repository `id` with its clone; no vault changes (#1246).
+#[tauri::command]
+pub(crate) async fn vault_profile_repository_remove(
+    app: AppHandle,
+    id: String,
+) -> Result<(), CommandError> {
+    let app_data = app_data_of(&app);
+    crate::command_error::blocking(move || {
+        vault::profile::remove_repository(app_data.as_deref(), &id)
+    })
+    .await
 }
 
 /// Sets the profiles `profiles` up in `folder` in `language` (`None`: the vault's, else English)

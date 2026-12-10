@@ -104,6 +104,12 @@ macro_rules! command_handler {
             commands::vault_ops::vault_profile_write,
             #[cfg(desktop)]
             commands::vault_ops::vault_profile_delete,
+            commands::vault_ops::vault_profile_repositories,
+            commands::vault_ops::vault_profile_repository_add,
+            commands::vault_ops::vault_profile_repository_update,
+            commands::vault_ops::vault_profile_repository_confirm,
+            commands::vault_ops::vault_profile_repository_discard,
+            commands::vault_ops::vault_profile_repository_remove,
             commands::vault_ops::vault_apply_profile,
             commands::vault_ops::vault_create_from_profiles,
             commands::vault_ops::vault_init_git,

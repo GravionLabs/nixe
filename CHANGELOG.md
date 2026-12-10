@@ -5,6 +5,546 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.30.1] — 2026-12-09
+
+### Bug Fixes
+- **graph**: Spread the nodes and let Fit zoom in further (#1338) (#1339) (#1340)
+
+
+## [1.30.0] — 2026-12-09
+
+### Bug Fixes
+- **mind-map**: Create a mind map of a note, a tag or a search in a tab (#1234) (#1310)
+- **mind-map**: Save a mind map as a note (#1235) (#1311)
+- **deps**: Update the packages with open security alerts (#1316)
+
+
+### Documentation
+- **ios**: Install, sync, limits and the TestFlight setup (#1254) (#1300)
+- **adr**: Accept ADR 0020 on fetched vault profiles (#1314)
+- Guide for a vault of a retired template (#1318)
+- **site**: User guide with how-tos, screenshots and a skill catalog (#1319) (#1329)
+- Update CHANGELOG.md for v1.30.0 [skip ci]
+
+
+### Features
+- **core**: The command vault_graph returns the notes and links of the vault (#1225) (#1297)
+- **editor**: Commands that insert links, callouts, tables, code blocks and attachments (#1210) (#1298)
+- **editor**: Formatting toolbox at the bottom of the editor (#1211) (#1301)
+- **settings**: Choose the buttons of the toolbar (#1213) (#1302)
+- **toolbar**: Buttons move into the … menu in a narrow window (#1214) (#1303)
+- **graph**: A Graph tab shows the vault in 2D and a click opens a note (#1227) (#1304)
+- **graph**: Switch the graph between 2D and 3D (#1228) (#1306)
+- **graph**: Hover shows the preview of a note and emphasizes its neighbors (#1229) (#1307)
+- **graph**: Filter the graph and color its nodes by folder, tag or root (#1230) (#1308)
+- **graph**: A local graph shows the open note and its neighbors (#1231) (#1309)
+- **mind-map**: Create a mind map of a note, a tag or a search in a tab (#1234) (#1310)
+- **mind-map**: Save a mind map as a note (#1235) (#1311)
+- **graph**: Mind map from here on a node of the graph (#1236) (#1313)
+
+
+## [1.29.0] — 2026-12-09
+
+### Bug Fixes
+- **profiles**: Style guide findings of the repository dialog (#1246)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.29.0 [skip ci]
+
+
+### Features
+- **profiles**: Profiles from a Git repository (#1246)
+- **profiles**: Profiles from a Git repository (#1246) (#1317)
+- **profiles**: Profiles from a Git repository (#1246)
+
+
+## [1.28.0] — 2026-12-08
+
+### Bug Fixes
+- **ci**: Run the e2e tests in three parallel jobs (#1199) (#1200)
+- **ci**: Install the Linux packages of rust (test) directly (#1257) (#1258)
+- **ios**: The app bundle meets the upload rules of App Store Connect (#1248) (#1263)
+- **profiles**: Save the open vault as a profile (#1244) (#1287)
+- **links**: The selected collection does not look like the selected row of the navigation bar (#1001) (#1259)
+- **ios**: Release/next does not compile for iOS (#1294) (#1296)
+
+
+### Documentation
+- **adr**: What a profile from a Git repository may bring (#1245) (#1278)
+- Update CHANGELOG.md for v1.28.0 [skip ci]
+
+
+### Features
+- **site**: Public site on GitHub Pages with screenshots (#1201) (#1202)
+- Use the Helix splitter for the resizable areas (#993) (#1260)
+- **settings**: Edit the folder roles of the vault in a form (#1094) (#1261)
+- The right rail stays visible and closes the panel, without toolbar buttons (#1195) (#1262)
+- **core**: Tasks in the index and nixe tasks (#1216) (#1265)
+- **links**: Move a collection to another level (#1002) (#1264)
+- **mcp**: A tasks tool (#1217) (#1266)
+- **graph**: The force layout of a graph runs in a worker in 2D and 3D (#1226) (#1268)
+- **core**: The command mind_map builds the tree of a topic from the index (#1233) (#1269)
+- **links**: PDF archive of a saved link on macOS (#1238) (#1270)
+- **toolbar**: New note, daily note, bookmark star and the … menu (#1212) (#1271)
+- **tasks**: Tasks view lists the open tasks of the vault (#1218) (#1273)
+- **tasks**: Check a task off in the Tasks view (#1219) (#1274)
+- **core**: Nixe reads own vault profiles from the app data folder (#1241) (#1275)
+- **vault**: Skill vault-profile writes a vault profile from a description (#1110) (#1277)
+- **tasks**: Filter the Tasks view by folder, tag and text (#1220) (#1276)
+- **scripts**: A template for the agent script Mind map of a topic (#1237) (#1279)
+- **search**: Save a search under a name and run it again (#1221) (#1280)
+- **search**: Rename and delete a saved search (#1222) (#1281)
+- **search**: Saved searches in the command palette (#1223) (#1282)
+- **search**: Recent queries of the session in the Search view (#1224) (#1283)
+- **settings**: File roles, language, templates and daily notes in the vault configuration form (#1240) (#1284)
+- **profiles**: Copy a built-in profile and manage the own ones (#1242) (#1285)
+- **profiles**: Edit the manifest of an own profile with the JSON editor (#1243) (#1286)
+- **profiles**: Save the open vault as a profile (#1244) (#1287)
+- **ios**: Clone a vault on the iPhone and find it again after an update (#1249) (#1288)
+- **ios**: The vault syncs when the app opens and when it goes to the background (#1250) (#1289)
+- **ios**: Scripts that version, sign and export the app for TestFlight (#1252) (#1291)
+- **editor**: Formatting commands for text, headings and lists (#1209) (#1267)
+- **links**: Screenshot archive of a saved link on macOS (#1239) (#1272)
+
+
+### Refactoring
+- Helix-app 22.20 replaces helix-desktop (#1193) (#1196)
+- **updater**: Helix-app 23 with helix-tauri and tauri-plugin-helix (#1194) (#1198)
+- **ios**: The spike panels and spike commands leave the app (#1251) (#1290)
+
+
+## [1.27.0] — 2026-12-07
+
+### Bug Fixes
+- **terminal**: On Windows the program lookup picks the npm sh shim instead of the .cmd (#1155) (#1163)
+- **bases**: Choosing a folder, property or operator in the filter bar is not taken over (#1162)
+- **skills**: The filter of the Skills view fills the width of the sidebar (#1158) (#1165)
+- Tooltip of the New tab button is cut off at the top, open it below (#921) (#1172)
+- Plugin compatibility matrix and a test per target plugin (#918) (#1186)
+- Links e2e expects the table with the Archive column (#1190) (#1191)
+
+
+### Documentation
+- Plugin compatibility matrix and a test per target plugin (#918) (#1186)
+- Update CHANGELOG.md for v1.27.0 [skip ci]
+
+
+### Features
+- **skills**: A skill opens in its own tab with help, examples and actions (#1159) (#1166)
+- **skills**: The Skills sidebar is a slim list that opens the skill tab (#1161) (#1168)
+- **skills**: The skill tab shows the SKILL.md instructions, collapsed (#1160) (#1167)
+- Spike, load Number Headings unchanged (#909) (#1169)
+- Plugin list in the settings, disabled by default (#910) (#1171)
+- Plugin commands and editor API (#912) (#1170)
+- **terminal**: Agent icons of poimen for Claude and Copilot in the terminal panel (#994) (#1174)
+- Plugin lifecycle, enable, disable and reload undo everything registered (#911) (#1176)
+- **links**: Archive a link again and keep the old copy until the new one is made (#927) (#1177)
+- **links**: The reader text comes from the rendered page when the fetched one has none (#928) (#1180)
+- Plugin data, settings tab and notices (#914) (#1179)
+- Plugin vault and metadata cache API (#915) (#1181)
+- Plugin views in a side panel (#916) (#1182)
+- Plugin workspace API (#917) (#1183)
+- **links**: Cards show archive copies that are being made or unavailable (#926) (#1175)
+- Plugin markdown post-processors and code block processors (#913) (#1178)
+- **git**: Sign in to GitHub with the OAuth device flow on all platforms (#354) (#1184)
+- Number headings with parseFrontMatterEntry and String.contains (#1185) (#1188)
+- Modal and processFrontMatter for the Number Headings dialog (#1187) (#1189)
+
+
+### Refactoring
+- **epub**: Build the reading-mode switch with hx-select-button (#783) (#1173)
+
+
+## [1.26.0] — 2026-12-06
+
+### Bug Fixes
+- **vault-setup**: The Nixe probe starts the app on an older Nixe; add nixe version (#1143) (#1146)
+- **vault-setup**: Update removes old skill copies without checking Git (#1144) (#1148)
+- **vault-setup**: The two copies of the core block drift apart (#1145) (#1150)
+
+
+### Documentation
+- **adr**: The teach group and the teacher vault (#1073) (#1102)
+- **adr**: The profile manifest and who applies it (#1084) (#1103)
+- **adr**: The vault skills move from GravionLabs/skills to this repository (#1067) (#1101)
+- **spike**: Can the textbooks of the publisher apps be used as a source? (#1082) (#1106)
+- **spike**: Can HelixDynamicForm carry the vault configuration? (#1093) (#1108)
+- **settings**: Edit .nixe/config.json as JSON with validation (#1091) (#1113)
+- Update CHANGELOG.md for v1.26.0 [skip ci]
+
+
+### Features
+- **vault**: Changing the folder of a role can rename the folder (#1092) (#1107)
+- **vault**: One schema of .nixe/config.json for the core and the frontend (#1090) (#1109)
+- **skills**: The group vault with its tests in this repository (#1068) (#1111)
+- **skills**: The group school and the evals of the vault skills (#1096) (#1112)
+- **settings**: Edit .nixe/config.json as JSON with validation (#1091) (#1113)
+- **vault-setup**: Update moves a vault from the source GravionLabs/skills to GravionLabs/nixe (#1069) (#1115)
+- **workspace**: The vault skills update handles a vault of the old source (#1070) (#1116)
+- **teach**: The group teach with the shared reference, the profile assets and teach-summary (#1074) (#1117)
+- **vault**: Vault-setup with the profile teacher (#1075) (#1118)
+- **teach**: Teach-unit plans a unit of lessons (#1077) (#1127)
+- **vault**: Vault-inbox files scans into the units and curricula of a teacher vault (#1076) (#1126)
+- **teach**: Teach-lesson prepares a lesson (#1078) (#1128)
+- **vault**: Vault-pdf prints the sheets of a teacher vault (#1081) (#1129)
+- **teach**: Teach-worksheet makes worksheets and exercises at several levels (#1079) (#1130)
+- **teach**: Teach-exam sets a class test with variants, marking scheme and grade scale (#1080) (#1131)
+- **vault-setup**: Update replaces committed copies of the old template skills with the nixe skills (#1132) (#1134)
+- **vault**: The profiles para, school and teacher as manifests with a schema (#1085) (#1135)
+- **core**: The core loads the built-in profiles and applies one (#1086) (#1136)
+- **cli**: Nixe vault profiles and nixe vault setup (#1098) (#1137)
+- **core**: Tauri commands for the profile list and apply (#1099) (#1138)
+- **vault-setup**: Update offers to move the rules of a vault from CLAUDE.md to AGENTS.md (#1104) (#1140)
+- **start**: New vault creates a vault from a profile (#1088) (#1141)
+- **start**: A new vault is a Git repository with a welcome note and its skills (#1100) (#1142)
+- **core**: The core lists the skills of the vault (#1120) (#1147)
+- **skills**: The Skills view lists the vault skills with their help (#1121) (#1149)
+- **skills**: The agent that runs skills is a setting (#1122) (#1151)
+- **skills**: EXAMPLES.md and argument-hint for the vault and school skills (#1125) (#1152)
+- **skills**: Run a skill with the agent of the settings (#1123) (#1153)
+- **skills**: The Skills view shows the examples of a skill (#1124) (#1154)
+
+
+### Refactoring
+- **vault-setup**: The skill applies a profile through nixe (#1087) (#1139)
+
+
+### Reverts
+- **adr**: The teach group and the teacher vault (#1073) (#1102)
+- **adr**: The profile manifest and who applies it (#1084) (#1103)
+- **adr**: The vault skills move from GravionLabs/skills to this repository (#1067) (#1101)
+
+
+## [1.25.0] — 2026-12-06
+
+### Bug Fixes
+- Two default shortcuts are shown for two commands each (#1024) (#1038)
+- **e2e**: The fake vault answers git_repo_size and the Bases button is found with its shortcut (#1052) (#1054)
+
+
+### Documentation
+- **ios**: Share extension and app-group queue for links from the iOS share sheet (#945) (#1040)
+- **cutover**: Record the cutover week, its gaps and timings (#746) (#1032)
+- Update CHANGELOG.md for v1.25.0 [skip ci]
+
+
+### Features
+- **ios**: Larger font and touch targets on the phone (#153) (#995)
+- **inbox**: Convert photos to small JPEG in the core (#947) (#998)
+- **git**: Warn about a large repository and list large attachments (#760) (#999)
+- **inbox**: Convert scanned PDFs to one JPEG per page (#948) (#1000)
+- **inbox**: Convert photos and scans on the desktop paths into the inbox (#949) (#1031)
+- **ios**: Bottom bar and hamburger menu for the iPhone (#122) (#996)
+- **bases**: A new base is named when it is created (#1014) (#1033)
+- **links**: The Links view says that Ctrl/Cmd+V saves a link, and the paste works on the Dashboard (#1006) (#1034)
+- **ios**: Drawer with file tree, search and backlinks behind the hamburger button (#152) (#1035)
+- **links**: Create a collection in the New link dialog and in Move to collection (#1007) (#1037)
+- **commands**: Default shortcuts for New link, Show links, Show bases, Show bookmarks and New base (#1023) (#1036)
+- **ios**: Share extension and app-group queue for links from the iOS share sheet (#945) (#1040)
+- **links**: Select several links with Ctrl/Cmd+click, Shift and Ctrl/Cmd+A (#1009) (#1042)
+- **index**: List the properties of the notes with their counts (#1026) (#1041)
+- **ios**: Fetch a shared link on iOS (#946) (#1043)
+- **links**: Single keys act on the selected link (#1010) (#1044)
+- **palette**: A URL in the command palette is saved as a link (#1011) (#1045)
+- **links**: Rename and remove a tag in the navigation column (#1012) (#1046)
+- **bases**: Create a note from a base that matches its filters (#1019) (#1050)
+- **bases**: New base of a folder from the file tree, filtered to it (#1020) (#1051)
+- **links**: A collection row shows its menu button (#1013) (#1047)
+- **links**: The Links page says how many links the status filter hides (#1008) (#1039)
+- **bases**: Add a column in the table header (#1015) (#1049)
+- **bases**: The YAML editor completes names and marks errors (#1021) (#1053)
+- **bases**: The sort chosen in the header is kept in the base (#1016) (#1055)
+- **bases**: A filter bar for folder and tag conditions (#1017) (#1056)
+- **bases**: Add, rename and remove views and switch between table and cards (#1018) (#1057)
+- **bases**: Delete and duplicate a base in the Bases view, with a visible menu button (#1022) (#1058)
+- **start**: The start page offers New link in a vault (#1025) (#1059)
+- **links**: Mark, pin and tag several selected links (#1027) (#1060)
+- **links**: Move and delete several selected links with one Undo (#1028) (#1061)
+- **bases**: Hide and reorder columns in the table header (#1029) (#1062)
+- **bases**: Property conditions in the filter bar (#1030) (#1063)
+
+
+### Security
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+- Renovate opens one grouped pull request on release/next (#989) (#991)
+
+
+## [1.24.2] — 2026-12-05
+
+### Bug Fixes
+- **terminal**: Tabs and actions of the terminal panel are told apart (#988) (#990)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.24.2 [skip ci]
+
+
+## [1.24.1] — 2026-12-05
+
+### Bug Fixes
+- The Claude preset says Claude Code is not installed although it is (#978)
+- A base cannot be renamed (#969) (#979)
+- The start page title is small and not aligned with the cards (#971) (#981)
+- The title of a link can only be changed in a dialog (#973) (#983)
+- New and renamed collections need a dialog instead of an inline edit (#972) (#982)
+- The active entry is marked differently in each list (#976) (#984)
+- The terminal panel is not clearly separated from the note (#977) (#986)
+- Moving a link needs a folder dialog and deleting asks first (#974) (#985)
+- A copied URL cannot be pasted into the Links view and the list has no keyboard actions (#975) (#987)
+
+
+### Documentation
+- A copied URL cannot be pasted into the Links view and the list has no keyboard actions (#975) (#987)
+- Update CHANGELOG.md for v1.24.1 [skip ci]
+
+
+## [1.24.0] — 2026-12-05
+
+### Bug Fixes
+- **bases**: The editor of a base cannot be opened (#961) (#963)
+- A base cannot be extended in the UI (#960) (#964)
+- **e2e**: The base and epub tests find one button each (#965) (#966)
+- Right panel is missing as in Poimen (#959) (#962)
+
+
+### Documentation
+- **adr**: I18n with @angular/localize and translations loaded at startup (#327) (#950)
+- Update CHANGELOG.md for v1.24.0 [skip ci]
+
+
+### Features
+- **links**: Import a Wallabag export with its reader text (#929) (#937)
+- **links**: Import an Omnivore export with its reader text and highlights (#930) (#938)
+- **links**: Export the links as a bookmark file with nixe export-links (#931) (#939)
+- **links**: Export the links as a bookmark file from the app (#932) (#940)
+- **links**: A link to a PDF or an image keeps the file (#924) (#935)
+- **links**: The app makes the archive copies of a saved link in the background (#925) (#936)
+- **i18n**: Language setting and loading the translation at startup (#328) (#951)
+- **i18n**: Error codes for the Git and sync commands (#333) (#954)
+- **i18n**: Native menu in the chosen language (#332) (#953)
+- **i18n**: Error codes for the file, vault and export commands (#334) (#955)
+- **i18n**: Mark the texts of the Git, Review and History views (#331) (#956)
+- **i18n**: Mark the texts of the shell, commands and settings (#329) (#957)
+- **i18n**: Mark the texts of the note features (#330) (#958)
+- **i18n**: German translation, dates and numbers, check for missing texts (#335) (#967)
+
+
+### Refactoring
+- **links**: Clip in stages, a failed fetch is a result and not an error (#923) (#933)
+
+
+## [1.23.2] — 2026-12-03
+
+### Bug Fixes
+- Windows build fails to bundle MSI with a pre-release version (#124) (#893)
+- **vault**: New base in the vault root fails with "outside the vault" (#899) (#900)
+- **ci**: Issues runs on pull_request instead of pull_request_target (#906)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.23.2 [skip ci]
+
+
+### Refactoring
+- Split git.rs into a module directory by topic (#748) (#901)
+- Move the Tauri commands of lib.rs into modules by topic (#895) (#902)
+- Hand the commands, shortcuts and window state of app.component.ts to services (#896) (#903)
+- Split core/file/backend.ts by topic behind the same exports (#897) (#904)
+
+
+### Reverts
+- Move the Tauri commands of lib.rs into modules by topic (#895) (#902)
+
+
+## [1.23.1] — 2026-12-03
+
+### Documentation
+- Update CHANGELOG.md for v1.23.1 [skip ci]
+
+
+## [1.23.0] — 2026-12-03
+
+### Bug Fixes
+- **pdf**: The highlight menu closes at once after a right click in WebKit (#886) (#888)
+- **epub**: The highlight tests report a TypeError of foliate in WebKit (#885) (#887)
+- A click on a link to a heading of the same note does nothing in live preview (#881) (#883)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.23.0 [skip ci]
+
+
+### Features
+- **start**: Start page with the app icon, action cards and the date of today (#882) (#884)
+
+
+## [1.22.0] — 2026-12-02
+
+### Documentation
+- **epub**: Context menu for highlighting and for a highlight in a book (#824) (#876)
+- **links**: Highlight passages in the reader text of a saved link (#827) (#879)
+- Update CHANGELOG.md for v1.22.0 [skip ci]
+
+
+### Features
+- **epub**: Highlight the selected passage of a book, show it again and remove it (#823) (#873)
+- **highlights**: A passage link opens the book at the highlight (#825) (#875)
+- **epub**: Context menu for highlighting and for a highlight in a book (#824) (#876)
+- **highlights**: Create or update a note with the highlights of a source (#826) (#877)
+- **highlights**: The search and nixe mcp find highlights and lead to the passage (#828) (#878)
+- **links**: Highlight passages in the reader text of a saved link (#827) (#879)
+- **pdf**: Highlights in a PDF tab (#829) (#880)
+
+
+### Reverts
+- **links**: Highlight passages in the reader text of a saved link (#827) (#879)
+
+
+## [1.21.0] — 2026-12-02
+
+### Bug Fixes
+- The file watcher loops on its own reads and the tree misses changes (#853) (#854)
+- Folders added to a vault are gone after reopening it (#855) (#857)
+- **links**: Keep a moved collection archive ignored through undo (#847) (#858)
+
+
+### Documentation
+- List .nixe/epub in what a vault commits (#767) (#859)
+- **adr**: Web pages open in the system browser, no web tab (#561) (#861)
+- Zoom, fit to width and themed chrome for the PDF tab (#837) (#868)
+- Update CHANGELOG.md for v1.21.0 [skip ci]
+
+
+### Features
+- ADR for the PDF tab: PDF.js, sandbox and storage (#830) (#860)
+- Read a PDF of the vault through the Rust core (#831) (#862)
+- Bundle PDF.js and load it on demand under the app's CSP (#832) (#863)
+- A PDF opens as a tab and scrolls through its pages (#833) (#864)
+- Open a PDF as a tab from the file tree, links and bookmarks (#834) (#865)
+- Find a PDF in the quick switcher (#835) (#866)
+- Page navigation and links in the PDF tab (#836) (#867)
+- Keep the reading position of a PDF in the vault (#838) (#869)
+- Show the outline of a PDF in the outline panel (#840) (#871)
+- Find in a PDF (#839) (#870)
+- Zoom, fit to width and themed chrome for the PDF tab (#837) (#868)
+- **highlights**: Store highlights as one Markdown file each in the vault (#822) (#872)
+
+
+## [1.20.0] — 2026-12-01
+
+### Bug Fixes
+- **bases**: YAML conflict stays after a tab switch and the toggle name changes (#848) (#849)
+- **tree**: New folder shows no folder (#844) (#846)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.20.0 [skip ci]
+
+
+### Features
+- **scripts**: Folder trigger UI: trust statement, offered files, settings, status (#794) (#819)
+- **bases**: Show every file of the vault as a row (#667) (#841)
+- **bases**: Edit the YAML of a base in the app (#668) (#842)
+- **tabs**: Close others, to the right and all from the tab menu (#845) (#850)
+- **bases**: Create a new base (#669) (#851)
+- **bases**: List all bases in a view of the activity bar (#670) (#852)
+
+
+### Reverts
+- **tree**: New folder shows no folder (#844) (#846)
+
+
+## [1.19.0] — 2026-11-30
+
+### Bug Fixes
+- The terminal renders agent CLIs worse than in Poimen (#673) (#775)
+- **terminal**: The terminal panel has no button to hide and show it (#674) (#776)
+- **epub**: The keys do not turn the page of a book (#615) (#768)
+- Piped stdin content stays in a shared temp file (#777) (#780)
+- **tree**: CLAUDE.md and AGENTS.md show in the file tree (#676) (#785)
+- A link in a table inside a callout does not open (#781) (#801)
+- Ctrl+click on a URL in a table cell opens it twice (#782) (#802)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.19.0 [skip ci]
+
+
+### Features
+- **epub**: Book CSS from the theme tokens of the app (#620) (#769)
+- **epub**: Override the text colors of the book (#621) (#770)
+- **epub**: Line width, margins and two columns in paged mode (#622) (#771)
+- **epub**: Reader header with chapter and mode switch in the Helix style (#623) (#772)
+- **epub**: Table of contents styled like the outline panel (#625) (#773)
+- **epub**: Page turn zones and progress line replace the pager bar (#624) (#778)
+- **epub**: Resize and hide the table of contents (#626) (#774)
+- **links**: Navigation column with search, collections and tags (#678) (#786)
+- **links**: New Link dialog saves a URL as a link note (#675) (#787)
+- **links**: Link cards with favicon, archive badges and collection (#679) (#788)
+- **settings**: Adopt provideHxSettings and make HxTheme.mode the color mode (#728) (#796)
+- **links**: Dashboard with counts, recent links and a row per collection (#680) (#798)
+- **links**: Edit, pin, move and delete a link from its menu (#682) (#799)
+- **review**: Review a script branch against its input commit (#793) (#805)
+- **scripts**: Run a trusted agent script from the Rust core with the embedded runner (#297) (#803)
+- **settings**: Register the nixe groups and pages with the helix registry and host hx-settings-view (#730) (#800)
+- **mcp**: --allow-write and the create_note tool (#789) (#804)
+- **mcp**: Append_note tool for a note or the daily note (#790) (#810)
+- **mcp**: Set_property tool (#791) (#811)
+- **scripts**: Create and edit agent scripts in the vault (#298) (#812)
+- **mcp**: --review-branch commits MCP writes to a review branch (#795) (#818)
+
+
+### Refactoring
+- **settings**: Extract the shortcut, token and locations rows into components (#729) (#797)
+- **settings**: Remove the own settings registry and the old settings layout (#731) (#806)
+
+
+### Reverts
+- **epub**: Book CSS from the theme tokens of the app (#620) (#769)
+- **links**: Link cards with favicon, archive badges and collection (#679) (#788)
+- **settings**: Adopt provideHxSettings and make HxTheme.mode the color mode (#728) (#796)
+
+
 ## [1.18.3] — 2026-11-30
 
 ### Bug Fixes
@@ -76,6 +616,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **blog**: Drop the reading time and put a GitHub link in the navbar
 - **blog**: Let the page show through the navbar in dark mode
 - **blog**: Soften the "method memoization" attribution
+- Update CHANGELOG.md for v1.18.3 [skip ci]
 
 
 ### Features

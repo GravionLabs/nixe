@@ -20,6 +20,7 @@ export const COMMAND_ERROR_CODES = [
   "invalid-url",
   "target-missing",
   "already-exists",
+  "repository-missing",
   "token-empty",
   "client-id-missing",
   "sign-in-expired",
@@ -64,6 +65,8 @@ const MESSAGES: Record<CommandErrorCode, (params: Params, detail: string) => str
   "target-missing": () => $localize`:@@error.targetMissing:The target folder does not exist`,
   "already-exists": (p) =>
     $localize`:@@error.alreadyExists:${p["path"] ?? ""}:path: already exists`,
+  "repository-missing": () =>
+    $localize`:@@error.repositoryMissing:The repository was not found, or your account has no access to it. Check the URL and your sign-in.`,
   "token-empty": () => $localize`:@@error.tokenEmpty:The access token is empty`,
   "client-id-missing": (p) =>
     $localize`:Error of the sign-in to a GitHub Enterprise Server; the host is a name like ghe.example.com@@error.clientIdMissing:The client ID for ${p["host"] ?? ""}:host: is missing. Add it in the settings under Sync, or use an access token instead.`,
