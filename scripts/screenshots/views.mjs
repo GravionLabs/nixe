@@ -101,6 +101,13 @@ export async function openSettingsPage(page, title) {
     .click();
 }
 
+/** Opens the Graph tab of the demo vault and waits for its canvas. */
+export async function openGraph(page) {
+  await ready(page);
+  await page.getByRole("button", { name: "Graph", exact: true }).click();
+  await page.getByRole("img", { name: "Graph of the notes and their links" }).waitFor();
+}
+
 /** Runs the command `title` of the palette. */
 export async function runCommand(page, title) {
   await page.keyboard.press("ControlOrMeta+P");
@@ -556,6 +563,58 @@ export const VIEWS = [
       await runCommand(page, "Create mind map of this note");
       await page.getByLabel("Mind map", { exact: true }).waitFor();
       await page.waitForTimeout(500);
+    },
+  },
+  {
+    // The local graph of the note Nixe at depth 2, with the ring on the open note (#1356).
+    name: "graph-local",
+    run: async (page) => {
+      await ready(page);
+      await openFolder(page, "Projects");
+      await openNote(page, "Nixe");
+      await page.locator(".cm-content").waitFor();
+      await openGraph(page);
+      await page.getByRole("switch", { name: "Local graph" }).check();
+      await page.getByRole("combobox", { name: "Depth of the local graph" }).click();
+      await page.getByRole("option", { name: "Depth 2" }).click();
+      await page.waitForTimeout(2000);
+    },
+  },
+  {
+    // The graph in 3D, lit (#1356).
+    name: "graph-3d",
+    run: async (page) => {
+      await openGraph(page);
+      await page.getByRole("button", { name: "3D", exact: true }).click();
+      await page.waitForTimeout(2500);
+    },
+  },
+  {
+    // The pointer on the note Nixe: its glow, its neighbors and the preview (#1356).
+    name: "graph-hover",
+    run: async (page) => {
+      await openGraph(page);
+      await page.waitForTimeout(2000);
+      // A name hangs just below its dot.
+      const name = await page.locator(".name", { hasText: /^Nixe$/ }).boundingBox();
+      if (!name) throw new Error("the name Nixe is not in the graph");
+      // The preview opens on pointing only with Ctrl/Cmd held, unless the setting says always.
+      await page.keyboard.down("Control");
+      await page.mouse.move(name.x + name.width / 2, name.y - 8);
+      await page.mouse.move(name.x + name.width / 2, name.y - 6);
+      await page.locator(".glow").waitFor();
+      await page.locator(".link-preview .markdown-body *").first().waitFor();
+      await page.waitForTimeout(500);
+    },
+  },
+  {
+    // Today's daily note, opened from the activity bar (#1357).
+    name: "daily-note",
+    run: async (page) => {
+      await ready(page);
+      await openView(page, "daily-note");
+      await page.locator(".cm-content").waitFor();
+      await page.waitForTimeout(300);
     },
   },
   {

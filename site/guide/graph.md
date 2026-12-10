@@ -17,9 +17,13 @@ Open **Graph** in the activity bar, or run **Show graph**. The graph opens as a 
 
 Choose **2D** or **3D** at the right of the header. Nixe keeps your choice for the next time.
 
-Attachments are diamonds, links to notes that do not exist yet are hollow. A bigger dot has more links, and the best linked notes keep their names even when you zoom out; zoom in to see the names of the others. Point at a dot to see its neighbors stand out, their names and a preview of the note. A click opens the note in a new tab; the graph stays.
+<Screenshot src="graph-3d-dark.png" light="graph-3d-light.png" alt="The graph of the demo vault in 3D: the notes as lit spheres in the colors of their folders, the open note Home with a ring, the notes without links small and pale at the edge" caption="The same graph in 3D." />
+
+Attachments are diamonds, links to notes that do not exist yet are hollow. A bigger dot has more links, and the best linked notes keep their names even when you zoom out; zoom in to see the names of the others. Point at a dot to see it glow, its neighbors and their links stand out with their names, and, with `Ctrl/Cmd` held, a preview of the note. A click opens the note in a new tab; the graph stays.
 
 Right-click a dot for **Open**, **Open in new tab** and **Mind map from here**.
+
+<Screenshot src="graph-hover-dark.png" light="graph-hover-light.png" alt="The pointer on the dot Nixe: the dot glows, its links to Helix, Home and the daily note are drawn in the accent color, and a preview of the note Nixe with its text, a table and a callout floats beside it" caption="Pointing at a dot, with `Ctrl/Cmd` held." />
 
 ## Show only what you need
 
@@ -53,6 +57,8 @@ The filters stay while the tab is open. Closing it forgets them.
 Turn on **Local graph** in the header, or run **Show local graph**. The graph then shows only the note you have open and the notes it links to or that link to it. A ring marks your note, in the local graph and in the whole graph.
 
 Choose how far it goes with the depth: **Depth 1** shows the direct neighbors, up to **Depth 5**.
+
+<Screenshot src="graph-local-dark.png" light="graph-local-light.png" alt="The local graph of the note Nixe at Depth 2: Nixe with a ring, its neighbors Helix, Home and Ideas and the daily note, colored by folder, with the legend Projects and Daily" caption="The local graph of the note Nixe, Depth 2." />
 
 Put the graph beside your note: when you open another note, the local graph follows it.
 
