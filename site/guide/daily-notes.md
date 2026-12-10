@@ -8,6 +8,8 @@ A note for each day, notes that start from a template, and a small window that c
 
 Press `Ctrl/Cmd+Shift+D`, run **Open today's daily note**, or click **Daily note** (the calendar) in the activity bar. Nixe opens the note of today and creates it first if it does not exist yet.
 
+<Screenshot src="daily-note-dark.png" light="daily-note-light.png" alt="The daily note 2026-11-21 open in its tab: the heading with the date, two bullet points with links to Projects/Nixe and Ideas, and the tag daily; in the file tree the folder Daily with the note, and the calendar in the activity bar marked" caption="Today's note, opened from the activity bar (demo vault)." />
+
 | Command | Opens |
 |---|---|
 | **Open today's daily note** | Today's note |
