@@ -5,10 +5,34 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.31.0] — 2026-12-10
+
+### Bug Fixes
+- **graph**: Spread the nodes and let Fit zoom in further (#1338) (#1339)
+- **menu**: Add New Vault… to the File menu (#1341) (#1342)
+- **editor**: Fit a wide table into the pane in live preview (#1345) (#1346)
+
+
+### Documentation
+- **site**: Graph screenshots with the wider layout (#1338) (#1343)
+
+
+### Features
+- **graph**: Colors, ringed nodes, visible edges, readable names and gentle motion (#1347) (#1353)
+- **terminal**: The panel opens with the main agent (#1361) (#1363)
+- **terminal**: Mod+Alt+R writes @path of the open note into the agent tab (#1362) (#1364)
+- **release**: Merge main into release/next
+- **release**: Merge main into release/next (#1370)
+
+
 ## [1.30.1] — 2026-12-09
 
 ### Bug Fixes
 - **graph**: Spread the nodes and let Fit zoom in further (#1338) (#1339) (#1340)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.30.1 [skip ci]
 
 
 ## [1.30.0] — 2026-12-09
