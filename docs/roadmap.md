@@ -1,6 +1,6 @@
 # Roadmap: Nixe as a vault app
 
-Status: 2026-11-26. Epic: [#44](https://github.com/GravionLabs/nixe/issues/44).
+Status: 2026-12-10. Epic: [#44](https://github.com/GravionLabs/nixe/issues/44).
 Decisions: [ADR 0003](adr/0003-nixe-becomes-a-vault-app-with-editing-and-git-sync.md) (vault app,
 supersedes [ADR 0002](adr/0002-nixe-stays-a-lean-markdown-viewer-no-obsidian-rewrite.md)) and
 [ADR 0004](adr/0004-tauri-on-ios-go-git2-for-git-sync-native-swift-only-for-file-access-outside-the-sandbox.md)
@@ -52,35 +52,53 @@ A milestone is a release. The open milestone with the lowest number is the curre
 | M005.9 | 1.16.0 | PDF export ([export.md](export.md)) | #598 |
 | M006 | 1.17.0 | Bases ([bases.md](bases.md)) | #56 |
 | M006.1 | 1.18.0 | Links view | |
+| M008 | 1.18.1 | Forms and controls on the helix-ui primitives | #665 |
+| M008.1 | 1.18.2 | Dialog sizes | |
+| M006.2 | 1.19.0 | EPUB reader polish: theme colors, line width and columns, header and page turning, table of contents; the terminal panel | #616, #617, #618, #619, #737 |
+| M014 | 1.19.0 | Settings on the helix settings view | #727 |
+| M006.3 | 1.20.0 | Links as a bookmark manager like Linkwarden; fixes in the file tree and the editor | #677, #738 |
+| M006.4 | 1.20.0 | Bases in the app: create, list and edit bases, every file of the vault as a row | #666 |
+| M011 | | Agent scripts on the open note and on new files ([ADR 0011](adr/0011-agent-scripts-in-nixe.md)), MCP write tools | #295, #750 |
+| M007 | 1.23.0 | Maintenance: Node.js 26, a pinned Rust toolchain, the Windows MSI with a pre-release version | #735 |
+| M010.1 | 1.23.1 | PDF files open as a tab with a reading position ([frontend/pdf.md](frontend/pdf.md)) | #752 |
+| M010.2 | 1.23.1 | Highlights in books, PDFs and saved pages become quotes in a note ([highlights.md](highlights.md)) | #753 |
+| M012 | 1.23.1 | Bases editor, further views and the rest of Obsidian's Bases | #640 |
+| M009 | 1.24.0 | German UI through i18n, error codes from the Rust core, the native menu ([frontend/i18n.md](frontend/i18n.md)) | #315 |
+| M009.1 | 1.24.1 | UI fixes | |
+| M010 | 1.27.0 | iOS MVP: mobile layout, native Swift plugins, sync on open and close, the inbox, sign-in without a token, links from the share sheet ([ios.md](ios.md)) | #54, #352, #499, #591 |
+| M010.3 | 1.27.0 | Usability: shortcuts and visible places for common actions, bases without YAML, links in few steps | #1003, #1004, #1005 |
+| M013 | 1.27.0 | Plugin system, shaped like Obsidian's with partial compatibility ([plugins.md](plugins.md)) | #16, #57 |
+| M015 | 1.27.0 | Vault skills in the app ([vault-skills.md](vault-skills.md)) | #1119, #1157 |
+| M016 | 1.30.1 | Helix app frame: `@gravionlabs/helix-app` replaces `@gravionlabs/helix-desktop` | |
 
 M001, M001.1 and M003 together were the desktop MVP: file tree, editor, `[[wikilinks]]` with
 backlinks, search and Git sync. M000 gated Git sync and iOS only; the desktop viewer, index and
 editor did not wait for it.
 
-### Next, in this order
+### Current
 
 | Milestone | Content | Features |
 |---|---|---|
-| M006.2 | EPUB reader polish: theme colors, line width and columns, header and page turning, table of contents; small fixes of the terminal and the file tree | #616, #617, #618, #619 (Epic #614) |
-| M006.3 | Links bookmark manager like Linkwarden: navigation column, cards, dashboard, collections, New Link dialog | #677 |
-| M006.4 | Bases in the app: create, list and edit bases, every file of the vault as a row | #666 |
-| M007 | Maintenance: Node.js 26, a pinned Rust toolchain, the Windows MSI with a pre-release version | |
-| M008 | Forms and controls on the helix-ui primitives, before their texts are marked for translation | #665 |
-| M009 | German UI through i18n, error codes from the Rust core, the native menu | #315 |
-| M010 | iOS MVP: mobile layout, native Swift plugins, sync on open and close; the inbox for photos and scans | #54, #591 |
-| M010.1 | PDF files open as a tab with a reading position (PDF.js) | #752 |
-| M010.2 | Highlights in books, PDFs and saved pages become quotes in a note | #753 |
-| M011 | Agent scripts on the open note and on new files ([ADR 0011](adr/0011-agent-scripts-in-nixe.md)) | #295 |
-| M012 | Bases editor, further views and the rest of Obsidian's Bases | #640 |
-| M013 | Plugin system, shaped like Obsidian's with partial compatibility | #57 |
-| M016 | Helix app frame: `@gravionlabs/helix-app` replaces `@gravionlabs/helix-desktop` | #1192 |
+| M017 | Find, write and iPhone: tasks view, saved searches, the graph in 2D and 3D, mind maps, the formatting toolbox, vault configuration and own profiles in the app, the panels on helix-app, TestFlight builds for the iPhone | #755, #756, #759, #761, #762, #763, #1089, #1095, #1192, #1207, #1208 |
 
 The Features and their sub-issues are on the Epic. Within a milestone a PBI starts when its
 blockers are done; the PBIs of a Feature are created with the planner when its milestone comes up.
 
+## Objectives
+
+The open Objectives are the outcomes the next milestones are planned against. None requires another.
+
+| Objective | Outcome |
+|---|---|
+| [#743](https://github.com/GravionLabs/nixe/issues/743) | Nixe on the iPhone: read, capture and sync. The vault opens with a mobile layout, syncs on open and close, saves a link from the share sheet |
+| [#745](https://github.com/GravionLabs/nixe/issues/745) | Nixe replaces Obsidian in daily work: a week of real work without opening Obsidian, no blocking gap open |
+| [#751](https://github.com/GravionLabs/nixe/issues/751) | Reading in Nixe turns into notes: books, PDFs and web pages, with quotes that link back to their place |
+| [#754](https://github.com/GravionLabs/nixe/issues/754) | Everything in the vault is found and seen at a glance: search by meaning, tasks in one place, saved searches, bases without YAML |
+| [#757](https://github.com/GravionLabs/nixe/issues/757) | A new user starts with Nixe without help: the first start leads to a working vault, German UI, the same features on macOS, Windows and Linux |
+
 ## Later or never
 
-- **Without a milestone:** sign-in to GitHub without a hand-made token (#352, its device flow #354 is in M010).
+- **Without a milestone:** semantic search over the vault (Epic #744).
 - **Not planned:** web pages as a tab (#461): links open in the system browser ([ADR 0014](adr/0014-web-pages-open-in-the-system-browser-no-web-tab.md)).
 - **Later or never:** canvas, a Claude API client in the app (AI changes come through Git
   branches, #90).

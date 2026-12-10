@@ -86,7 +86,11 @@ export interface SectionSources {
     remove: (name: string) => Promise<void>;
   };
   /** The terminal (#360); absent where there is none (iOS), so the setting is not shown. */
-  terminal?: { setEnabled: (value: boolean) => Promise<boolean> };
+  terminal?: {
+    setEnabled: (value: boolean) => Promise<boolean>;
+    /** The agent presets whose CLI is installed; null while not yet checked (#1361). */
+    installed?: () => ReadonlySet<string> | null;
+  };
   /** The plugins of the open vault (#910); without them their page is not shown. */
   plugins?: {
     list: () => readonly PluginEntry[];
@@ -1100,11 +1104,36 @@ export function builtinSettings(
           },
           {
             kind: "select",
+            id: "terminal-open-with",
+            label: $localize`:@@settings.terminal.openWith.label:Open the terminal with`,
+            description: $localize`:@@settings.terminal.openWith.description:What the first tab runs when the panel is shown without a tab: the main agent, or the shell.`,
+            keywords: ["agent", "shell", "first tab", "claude", "copilot"],
+            options: [
+              {
+                value: "agent",
+                label: $localize`:@@settings.terminal.openWith.agent:Main agent`,
+              },
+              { value: "shell", label: $localize`:@@settings.terminal.openWith.shell:Shell` },
+            ],
+            get: () => s.terminalOpenWith(),
+            set: (v: string) => s.terminalOpenWith.set(v === "shell" ? "shell" : "agent"),
+          },
+          {
+            kind: "select",
             id: "terminal-main-agent",
             label: $localize`:@@settings.terminal.mainAgent.label:Main agent`,
-            description: $localize`:@@settings.terminal.mainAgent.description:The agent that the agent button in the toolbar of the terminal panel opens in a new tab. The other agents are in its menu.`,
+            description: $localize`:@@settings.terminal.mainAgent.description:The agent of the first tab of the terminal panel and of the agent button in its toolbar; the other agents are in the menu of the button. While its CLI is not installed, the first tab runs the first installed agent. An agent that is not installed can still be chosen.`,
             keywords: ["agent", "claude", "copilot", "toolbar"],
-            options: TERMINAL_PRESETS.map((p) => ({ value: p.id, label: p.title })),
+            options: TERMINAL_PRESETS.map((p) => {
+              const installed = terminal.installed?.() ?? null;
+              return {
+                value: p.id,
+                label:
+                  installed === null || installed.has(p.id)
+                    ? p.title
+                    : $localize`:@@settings.terminal.mainAgent.missing:${p.title}:agent: (not installed)`,
+              };
+            }),
             get: () => s.terminalMainAgent(),
             set: (v: string) => s.terminalMainAgent.set(sanitizeMainAgent(v)),
           },

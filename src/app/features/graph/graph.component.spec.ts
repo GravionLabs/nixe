@@ -618,6 +618,41 @@ describe("GraphComponent hover and menu (#1229)", () => {
     expect(element.querySelector(".name b")).toBeNull();
   });
 
+  it("names the hubs even zoomed out, not the notes with few links (#1350)", async () => {
+    const many = ["hub.md", "a.md", "b.md", "c.md", "d.md"];
+    answer = async () =>
+      vault(
+        many,
+        many.slice(1).map((_, i) => [0, i + 1]),
+      );
+    const { canvas, settle, element } = await render();
+    thread.answer(many.flatMap((_, i) => [i * 10, 0, 0]));
+    await settle();
+    canvas.dispatchEvent(
+      new WheelEvent("wheel", { deltaY: 2000, clientX: 100, clientY: 50, cancelable: true }),
+    );
+    canvas.dispatchEvent(new MouseEvent("pointerleave"));
+    await settle();
+    const shown = [...element.querySelectorAll(".name")].map((n) => n.textContent!.trim());
+    expect(shown).toEqual(["hub.md"]);
+  });
+
+  it("puts a backing behind each name, so it reads over edges (#1350)", () => {
+    const css = readFileSync("src/app/features/graph/graph.component.css", "utf8");
+    const rule = /\.name \{[^}]*\}/.exec(css)![0];
+    expect(rule).toContain("background: color-mix(in srgb, var(--nixe-graph-background)");
+  });
+
+  it("puts a glow around the hovered node and takes it away on leaving (#1351)", async () => {
+    const { element, settle, canvas, over } = await hovering();
+    over(1);
+    await settle();
+    expect(element.querySelector(".glow")).not.toBeNull();
+    canvas.dispatchEvent(new MouseEvent("pointerleave"));
+    await settle();
+    expect(element.querySelector(".glow")).toBeNull();
+  });
+
   it("cuts no name off, as no tooltip can reach it", () => {
     const css = readFileSync("src/app/features/graph/graph.component.css", "utf8");
     const rule = /\.name \{[^}]*\}/.exec(css)![0];
@@ -973,10 +1008,12 @@ describe("GraphComponent filters and colors (#1230)", () => {
     expect(thread.open).toBe(0);
   });
 
-  it("starts a single vault with one color and no legend", async () => {
-    const { legend } = await filtering();
-    expect(legend()).toEqual([]);
-    expect(renderer.setGroups).toHaveBeenLastCalledWith([-1, -1, -1, -1]);
+  it("starts a single vault colored by folder (#1348)", async () => {
+    const { element } = await filtering();
+    expect(
+      element.querySelector<HTMLInputElement>('.color-by input[value="folder"]')!.checked,
+    ).toBe(true);
+    expect(renderer.setGroups).not.toHaveBeenLastCalledWith([-1, -1, -1, -1]);
   });
 
   it("starts a workspace of two folders with two colors and both names", async () => {
@@ -1070,13 +1107,15 @@ describe("GraphComponent local graph (#1231)", () => {
     expect(renderer.setGraph).toHaveBeenCalledTimes(calls);
   });
 
-  it("marks the note once the layout placed it, only in local mode", async () => {
+  it("marks the open note once the layout placed it, in the local and the whole graph (#1348)", async () => {
     const { element, settle, toggle } = await local();
     thread.answer([0, 0, 0, 10, 0, 0, 20, 0, 0]);
     await settle();
     expect(element.querySelector(".current")).not.toBeNull();
     await toggle();
-    expect(element.querySelector(".current")).toBeNull();
+    thread.answer([0, 0, 0, 10, 0, 0, 20, 0, 0, 30, 0, 0]);
+    await settle();
+    expect(element.querySelector(".current")).not.toBeNull();
   });
 
   it("asks to open a note when there is none", async () => {

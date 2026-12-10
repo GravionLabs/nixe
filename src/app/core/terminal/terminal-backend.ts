@@ -23,6 +23,11 @@ export class TerminalBackend {
     return invoke<void>("terminal_preset_check", { id });
   }
 
+  /** The ids of `ids` whose CLI is installed, in the order given (#1361). */
+  installedPresets(ids: readonly string[]): Promise<string[]> {
+    return invoke<string[]>("terminal_presets_installed", { ids });
+  }
+
   /** Starts `start.agent` in the vault root with the call of skill `start.skill` as its initial prompt (#1123). */
   openSkill(rows: number, cols: number, start: SkillStart): Promise<number> {
     return invoke<number>("terminal_open_skill", { rows, cols, ...start });

@@ -1,6 +1,6 @@
 # New vault
 
-`File → New vault…` (command `new-vault`, also a card on the start page without a vault) creates a vault of a type
+`File → New Vault…` (command `new-vault`, also a card on the start page without a vault) creates a vault of a type
 (#1088, Feature #758). It replaces the vault template repositories.
 
 The dialog (`features/new-vault/`, state in `core/workspace/new-vault.service.ts`) asks for:

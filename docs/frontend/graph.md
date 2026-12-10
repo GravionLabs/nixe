@@ -12,7 +12,16 @@ in whichever pane it is. The tab is not restored after a restart.
 
 - One circle per note and one line per link between two notes, over all folders of a workspace.
   Attachments and unresolved links show when the [filter panel](#filter-panel) says so. A circle grows
-  with its number of shown links.
+  with its number of shown links (`4 + 1.5 √links`); a note without links is smaller (`ORPHAN_RADIUS`) and keeps half its
+  color over the background, so the linked notes stand out (#1348).
+- A ring (`--nixe-graph-current`) with a soft glow marks the open note, in the whole graph and in the
+  local one; the hovered node glows in `--nixe-graph-accent`.
+- In 2D a node is a ring in its color around a fill of that color mixed toward the background (`FILL`);
+  an attachment is a diamond, an unresolved link is hollow (its fill is the background). Above 1000
+  nodes they are plain. In 3D the nodes are spheres lit from the camera (#1351).
+- An edge is a 1.5 px line up to 2000 edges (`MANY_EDGES`, three.js `LineSegments2`); above it the 1 px
+  lines of WebGL, which a software WebGL draws faster. Its source end takes half the group color of its
+  note, its target end fades toward the background, so the direction shows (#1349).
 - In 2D a drag pans and the wheel zooms around the pointer; in 3D a drag orbits, the right button pans
   and the wheel zooms. *Fit* shows everything (in 3D from the direction the camera looks), at most
   4 pixels per layout unit (`MAX_FIT_ZOOM`), so a small vault fills the view without a few notes being
@@ -76,16 +85,17 @@ of a hidden node.
 
 *Color by* is *None*, *Folder* (the top-level folder), *Tag* (the first tag of the note that is among
 the eight with the most notes) or *Root* (the folder of the workspace). The default is *Root* with
-several folders, else *None*. At most eight groups have a color of their own
+several folders, else *Folder* (#1348), so a vault shows its structure without a setting. At most eight groups have a color of their own
 (`--nixe-graph-group-1` to `-8`, [theming.md](../theming.md)): roots in their order, folders and tags
 by their number of notes in the whole vault, so a filter changes no color. All other nodes have the
 node color. The legend at the lower left names the shown groups and, as *Other*, the shared color with
-the number of shown groups that got none of their own.
+the number of shown groups that got none of their own. A note without a folder or a tag belongs to no
+group: it has the node color and is not counted as *Other*.
 
 ## Pointer on a node
 
-- The node, its neighbors in both directions and the links between it and them stand out; all other
-  nodes and edges fade. Leaving the node, a drag and the wheel in 3D end it.
+- The node, its neighbors in both directions and the links between it and them stand out; the links
+  are drawn 3 px wide in `--nixe-graph-accent` over the others (#1349). All other nodes and edges fade. Leaving the node, a drag and the wheel in 3D end it.
 - The [link preview](markdown-pipeline.md#link-preview-on-hover) of the note opens beside the node and follows its setting
   *Link preview* (always, or only with ⌘/Ctrl held). It works for the notes of every folder of a
   workspace; links and embeds inside it resolve in the first folder. Leaving the node and closing the
@@ -94,7 +104,9 @@ the number of shown groups that got none of their own.
   menu.
 - Names (plain text, in full on one line below the node) show at the hovered node and its neighbors, at most 30, the best
   linked first. Without a hovered node, from 1.5 pixels per layout unit on (in 3D: at the point the
-  camera looks at) the best linked notes in view are named, at most 40.
+  camera looks at) the best linked notes in view are named, at most 40; below it the hubs still are: of
+  the 8 best linked notes those with at least 3 links (`HUB_NAMES`, `HUB_LINKS`, #1350). A name sits on a
+  backing of 85 % `--nixe-graph-background`, so it reads over edges.
 - A click with the right button on a node opens a menu: *Open* (like a click on a note in the file
   tree, so in the preview tab), *Open in new tab* and, on a note only, *Mind map from here*, which
   opens the [mind map](../mind-map.md) with that note as start. A drag with that button opens none.
@@ -112,6 +124,9 @@ After a drag the 3D camera glides to its place (damping of `OrbitControls`); wit
 With reduced motion the notes and the camera also do not travel while the layout runs. After a switch
 the camera shows the current positions once, and the new ones appear when the layout rests. A new graph
 shows its first positions, so there is something to see, and then those at rest.
+
+A new graph grows its nodes in over 400 ms (`GROW_MS`), and the emphasis of a hovered node fades in and
+out over 150 ms (`FADE_MS`), as does its glow (#1352). With reduced motion both are there at once.
 
 ## Parts
 

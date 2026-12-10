@@ -22,7 +22,9 @@ import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 
+import { CommandRegistry } from "../../core/commands/command-registry";
 import { ShortcutService } from "../../core/commands/shortcut.service";
+import { INSERT_NOTE_REFERENCE } from "../../core/commands/terminal.commands";
 import { SettingsService } from "../../core/settings/settings.service";
 import { TerminalBackend } from "../../core/terminal/terminal-backend";
 import {
@@ -53,7 +55,19 @@ interface Run {
   /** The skill call of the tab has started once; a restart opens the shell instead of running it again. */
   skillStarted: boolean;
   unlisten: (() => void)[];
+  /** The program of the session is ready for typed text (#1362): `settle` decides. */
+  settled: boolean;
+  quiet?: ReturnType<typeof setTimeout>;
+  fallback?: ReturnType<typeof setTimeout>;
 }
+
+/** The output of a new session has been quiet this long: the program waits for input. */
+export const QUIET_MS = 300;
+/** A session that never got quiet (or an agent that never asked for bracketed paste) takes text after this. */
+export const SETTLE_FALLBACK_MS = 8000;
+
+/** The app shortcuts xterm lets through to the app, because they act on the terminal (#1362). */
+const PASS_THROUGH: ReadonlySet<string> = new Set([INSERT_NOTE_REFERENCE]);
 
 /** The icon class of a preset's agent; the split button and its menu take icon classes only. */
 function agentIconClass(preset: TerminalPreset): string | undefined {
@@ -82,6 +96,7 @@ export class TerminalPanelComponent {
   protected readonly settings = inject(SettingsService);
   private readonly workspace = inject(WorkspaceService);
   private readonly backend = inject(TerminalBackend);
+  private readonly commands = inject(CommandRegistry);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   // Decorator query: signal queries are not registered when the specs run under the JIT compiler.
@@ -125,6 +140,8 @@ export class TerminalPanelComponent {
   private lookObserver: MutationObserver | null = null;
   private look = terminalLook();
   private root: string | null = null;
+  /** The panel was shown at the last `sync`. */
+  private shown = false;
 
   constructor() {
     afterNextRender(() => {
@@ -145,6 +162,12 @@ export class TerminalPanelComponent {
       this.terminal.activeKey();
       this.height();
       untracked(() => this.sync(open && ready));
+    });
+
+    // Text for a tab (a note reference, #1362) is typed once its program is ready; the tab gets the focus.
+    effect(() => {
+      this.terminal.pendingInput();
+      untracked(() => this.deliver());
     });
 
     // A session belongs to the vault it started in.
@@ -172,8 +195,11 @@ export class TerminalPanelComponent {
     for (const key of this.runs.keys()) {
       if (!tabs.some((t) => t.key === key)) this.dispose(key);
     }
+    const showing = shown && !this.shown;
+    this.shown = shown;
     if (!shown) return;
-    if (tabs.length === 0) this.terminal.seed();
+    // A panel shown again without a tab opens the main agent again (#1361).
+    if (tabs.length === 0) this.terminal.seed(showing);
     const active = this.terminal.activeKey();
     for (const tab of this.terminal.tabs()) {
       if (!this.runs.has(tab.key)) this.create(tab.key);
@@ -184,6 +210,50 @@ export class TerminalPanelComponent {
     this.refit();
     run.term.focus();
     if (run.session === null && !run.starting) void this.start(run);
+    this.deliver();
+  }
+
+  /**
+   * Types the waiting text of each tab whose program is ready, as a paste: xterm wraps it in
+   * `ESC[200~ … ESC[201~` when the program asked for bracketed paste, else it goes as typed bytes.
+   * The shown tab gets the focus at once, also while its text waits.
+   */
+  private deliver(): void {
+    const pending = this.terminal.pendingInput();
+    if (pending.size === 0) return;
+    const active = this.terminal.activeKey();
+    for (const key of pending.keys()) {
+      const run = this.runs.get(key);
+      if (!run) continue;
+      if (key === active && this.terminal.open()) run.term.focus();
+      if (run.session === null || !run.settled) continue;
+      const text = this.terminal.takeInput(key);
+      if (text !== null) run.term.paste(text);
+    }
+  }
+
+  /**
+   * Waits until the new session of `run` is ready for text: its output has been quiet for `QUIET_MS`,
+   * and an agent has asked for bracketed paste (a TUI that reads keys); `SETTLE_FALLBACK_MS` at the latest.
+   */
+  private settle(run: Run, output: boolean): void {
+    if (run.settled) return;
+    const done = () => {
+      clearTimeout(run.quiet);
+      clearTimeout(run.fallback);
+      run.settled = true;
+      this.deliver();
+    };
+    if (!output) {
+      run.fallback = setTimeout(done, SETTLE_FALLBACK_MS);
+      return;
+    }
+    clearTimeout(run.quiet);
+    run.quiet = setTimeout(() => {
+      const tab = this.terminal.tabs().find((t) => t.key === run.key);
+      const agent = tab?.preset != null || tab?.skill !== undefined;
+      if (!agent || run.term.modes.bracketedPasteMode) done();
+    }, QUIET_MS);
   }
 
   /**
@@ -253,7 +323,13 @@ export class TerminalPanelComponent {
       starting: false,
       skillStarted: false,
       unlisten: [],
+      settled: false,
     };
+    // The shortcut that types into the terminal reaches the app, not the shell.
+    term.attachCustomKeyEventHandler((event) => {
+      const command = this.commands.findByKey(event);
+      return !(command && PASS_THROUGH.has(command.id));
+    });
     term.onData((data) => this.input(run, data));
     term.onResize(({ rows, cols }) => {
       if (run.session !== null)
@@ -311,7 +387,9 @@ export class TerminalPanelComponent {
       // The shell emits as soon as it runs, so the listeners come first and `attach` starts the output.
       const off = [
         await this.backend.onOutput(id, (bytes) => {
-          if (generation === run.generation) term.write(bytes);
+          if (generation !== run.generation) return;
+          term.write(bytes);
+          this.settle(run, true);
         }),
         await this.backend.onExit(id, () => {
           if (generation !== run.generation) return;
@@ -326,6 +404,10 @@ export class TerminalPanelComponent {
         return;
       }
       run.unlisten.push(...off);
+      clearTimeout(run.quiet);
+      clearTimeout(run.fallback);
+      run.settled = false;
+      this.settle(run, false);
       await this.backend.attach(id);
     } catch (err) {
       this.error.set(commandErrorMessage(err));
@@ -354,6 +436,8 @@ export class TerminalPanelComponent {
     if (!run) return;
     this.runs.delete(key);
     run.generation++;
+    clearTimeout(run.quiet);
+    clearTimeout(run.fallback);
     this.releaseListeners(run);
     const id = run.session;
     run.session = null;

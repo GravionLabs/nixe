@@ -236,6 +236,8 @@ macro_rules! command_handler {
             #[cfg(desktop)]
             terminal::terminal_preset_check,
             #[cfg(desktop)]
+            terminal::terminal_presets_installed,
+            #[cfg(desktop)]
             terminal::terminal_open,
             #[cfg(desktop)]
             terminal::terminal_skill_check,

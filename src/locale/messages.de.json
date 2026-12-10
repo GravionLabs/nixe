@@ -107,6 +107,7 @@
     "command.palette.hintTags": "Tags",
     "command.palette.hintTemplates": "Vorlagen",
     "command.group.recent": "Zuletzt",
+    "command.insertNoteReference": "Die Notiz im Terminal referenzieren",
     "command.toggleSourceMode": "Quellmodus umschalten",
     "command.toggleReadingView": "Leseansicht umschalten",
     "command.toggleYamlOfTheBase": "YAML der Base umschalten",
@@ -516,8 +517,13 @@
     "settings.terminal.page": "Terminal",
     "settings.terminal.enabled.label": "Terminal aktivieren",
     "settings.terminal.enabled.description": "Eine Shell im Vault unter der Notiz (Befehl „Terminal umschalten“). Sie führt Befehle mit deinen Rechten aus und ist deshalb aus, bis du es bestätigst.",
+    "settings.terminal.openWith.label": "Terminal öffnen mit",
+    "settings.terminal.openWith.description": "Was der erste Tab ausführt, wenn das Panel ohne Tab gezeigt wird: den Hauptagent oder die Shell.",
+    "settings.terminal.openWith.agent": "Hauptagent",
+    "settings.terminal.openWith.shell": "Shell",
     "settings.terminal.mainAgent.label": "Hauptagent",
-    "settings.terminal.mainAgent.description": "Der Agent, den der Agent-Button in der Werkzeugleiste des Terminal-Panels in einem neuen Tab öffnet. Die anderen Agents stehen in seinem Menü.",
+    "settings.terminal.mainAgent.description": "Der Agent des ersten Tabs des Terminal-Panels und des Agent-Buttons in seiner Werkzeugleiste; die anderen Agents stehen im Menü des Buttons. Solange seine CLI nicht installiert ist, führt der erste Tab den ersten installierten Agent aus. Ein nicht installierter Agent kann trotzdem gewählt werden.",
+    "settings.terminal.mainAgent.missing": "{$agent} (nicht installiert)",
     "settings.plugins.page": "Plugins",
     "settings.plugins.description": "Die Plugins in `.nixe/plugins/` dieses Vaults. Ein Plugin ist deaktiviert, bis du es auf diesem Gerät aktivierst. Diese Version von Nixe führt noch keine Plugins aus.",
     "settings.plugins.none": "Keine Plugins",
@@ -1450,6 +1456,7 @@
     "workspaces.tab.graph": "Graph",
     "workspaces.tab.keepOpen": "Offen halten",
     "workspaces.tab.close": "Schließen",
+    "workspaces.tab.referenceInTerminal": "Im Terminal referenzieren",
     "workspaces.tab.compare": "{$name} vergleichen",
     "workspaces.tab.book": "Buch",
     "workspaces.tab.pdf": "PDF",
@@ -1642,6 +1649,7 @@
     "search.mindMap": "Mindmap dieser Suche erstellen",
     "search.mindMap.aria": "Mindmap dieser Suche erstellen",
     "sidebar.menu.mindMap": "Mindmap erstellen",
+    "sidebar.menu.referenceInTerminal": "Im Terminal referenzieren",
     "workspaces.tab.mindMap": "Mindmap zu {$name}"
   }
 }

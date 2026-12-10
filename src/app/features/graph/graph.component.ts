@@ -83,6 +83,10 @@ const WHEEL_SPEED = 0.0015;
 export const NAME_ZOOM = 1.5;
 /** At most this many names at the best linked notes in view. */
 export const MAX_NAMES = 40;
+/** Zoomed out, the names of this many of the best linked notes still show (#1350). */
+export const HUB_NAMES = 8;
+/** A note with at least this many links is a hub whose name shows at every zoom. */
+export const HUB_LINKS = 3;
 /** At most this many names at the hovered note and its neighbors. */
 export const MAX_HOVER_NAMES = 30;
 /** Room for a name below its node, in pixels; the preview opens under it. */
@@ -195,6 +199,17 @@ export class GraphComponent {
         ) ?? -1
     );
   });
+  /** The key of the open note in the whole graph and the local one, or null (#1348). */
+  private readonly openKey = computed(() => {
+    const note = this.service.note();
+    if (note === null) return null;
+    const node = this.service
+      .graph()
+      ?.nodes.find(
+        (n) => n.kind === "note" && n.path !== null && joinPath(n.root, n.path) === note,
+      );
+    return node?.key ?? null;
+  });
   private readonly centerKey = computed(
     () => this.service.graph()?.nodes[this.center()]?.key ?? null,
   );
@@ -214,7 +229,8 @@ export class GraphComponent {
 
   protected readonly colorBy = computed<ColorBy>(
     () =>
-      this.choice().colorBy ?? ((this.service.graph()?.roots.length ?? 0) > 1 ? "root" : "none"),
+      // By folder, so a vault shows its structure without a setting (#1348); several roots by root.
+      this.choice().colorBy ?? ((this.service.graph()?.roots.length ?? 0) > 1 ? "root" : "folder"),
   );
   protected readonly coloring = computed(() => {
     const graph = this.service.graph();
@@ -268,6 +284,8 @@ export class GraphComponent {
 
   protected readonly names = signal<readonly NodeName[]>([]);
   protected readonly mark = signal<Mark | null>(null);
+  /** The glow around the hovered node (#1351). */
+  protected readonly glow = signal<Mark | null>(null);
   /** The node under the pointer. */
   private hovered: number | null = null;
   /** True when ⌘/Ctrl was held at the last move over a node. */
@@ -633,6 +651,12 @@ export class GraphComponent {
       } else {
         const zoom = this.dimensions() === 3 ? (this.renderer()?.scale() ?? 0) : this.camera.zoom;
         if (zoom >= NAME_ZOOM) wanted = this.ranked;
+        else {
+          // Zoomed out the hubs keep their names, so the picture still says what it shows.
+          wanted = this.ranked
+            .slice(0, HUB_NAMES)
+            .filter((index) => graph.nodes[index]!.links >= HUB_LINKS);
+        }
       }
       const { width, height } = this.size;
       for (const index of wanted) {
@@ -648,12 +672,15 @@ export class GraphComponent {
   }
 
   private placeMark(): void {
+    const open = this.openKey();
     const index =
-      this.centered === null || !this.laidOut
+      open === null || !this.laidOut
         ? -1
-        : (this.shown?.nodes.findIndex((node) => node.key === this.centered) ?? -1);
+        : (this.shown?.nodes.findIndex((node) => node.key === open) ?? -1);
     const at = index < 0 ? null : this.screen(index);
     this.mark.set(at && { x: at.x, y: at.y, radius: at.radius });
+    const over = this.hovered === null || !this.laidOut ? null : this.screen(this.hovered);
+    this.glow.set(over && { x: over.x, y: over.y, radius: over.radius });
   }
 
   private pointOf(event: MouseEvent): { x: number; y: number } {
@@ -736,7 +763,11 @@ export class GraphComponent {
     this.settled = false;
     this.radii = Float32Array.from(graph.nodes, (node) => nodeRadius(node.links));
     this.positions = placed.map((value) => (Number.isNaN(value) ? 0 : value));
-    renderer.setGraph(this.radii, graph.edges);
+    renderer.setGraph(
+      this.radii,
+      graph.edges,
+      graph.nodes.map((node) => node.kind),
+    );
     renderer.setPositions(this.positions);
     if (dimensions === 2) renderer.setCamera(this.camera);
     this.layout.start(graph.nodes.length, graph.edges, dimensions, {

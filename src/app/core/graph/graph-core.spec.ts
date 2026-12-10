@@ -166,7 +166,7 @@ describe("colorGroups", () => {
     });
   });
 
-  it("colors by top-level folder, the largest first; a note without folder is shared", () => {
+  it("colors by top-level folder, the largest first; a note without folder keeps the node color (#1348)", () => {
     const graph = vault([node("b/x.md"), node("a/y.md"), node("a/deep/z.md"), node("top.md")]);
     expect(colorGroups(graph, graph, "folder")).toMatchObject({
       groups: [1, 0, 0, -1],
@@ -174,7 +174,7 @@ describe("colorGroups", () => {
         { color: 0, name: "a" },
         { color: 1, name: "b" },
       ],
-      shared: true,
+      shared: false,
       more: 0,
     });
   });

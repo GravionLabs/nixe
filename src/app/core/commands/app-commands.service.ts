@@ -6,6 +6,7 @@ import { fileCommands } from "./file.commands";
 import { formatCommands } from "./format.commands";
 import { gitCommands } from "./git.commands";
 import { noteCommands } from "./note.commands";
+import { terminalCommands } from "./terminal.commands";
 import { viewCommands } from "./view.commands";
 import { windowCommands } from "./window.commands";
 
@@ -26,6 +27,7 @@ export class AppCommandsService {
       windowCommands,
       gitCommands,
       viewCommands,
+      terminalCommands,
     ];
     for (const topic of topics) for (const command of topic()) this.registry.register(command);
     // The commands of the saved searches come and go with the vault: the service keeps them.

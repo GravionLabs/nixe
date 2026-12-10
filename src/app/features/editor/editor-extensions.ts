@@ -123,6 +123,9 @@ export function editorTheme(dark: boolean, zoomPercent: number): Extension {
       ".cm-content": {
         maxWidth: "var(--nixe-content-width, 980px)",
         margin: "0 auto",
+        // A flex item does not shrink below its min-content width; a table of github-markdown-css
+        // (`width: max-content`) made that the whole max width, so the note ran under the edge (#1345).
+        minWidth: "0",
         padding:
           // The room of the formatting toolbox (#1211) is added below; only its editor sets it.
           "var(--nixe-content-padding-top, 32px) var(--nixe-content-padding-x, 40px) calc(var(--nixe-content-padding-bottom, 80px) + var(--nixe-format-toolbox-space, 0px))",

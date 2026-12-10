@@ -14,6 +14,7 @@ export function graphColors(host: HTMLElement): GraphColors {
     background: read("background"),
     node: read("node"),
     edge: read("edge"),
+    accent: read("accent"),
     groups: Array.from({ length: GROUP_COLORS }, (_, i) => read(`group-${i + 1}`)),
   };
   probe.remove();

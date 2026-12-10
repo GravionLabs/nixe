@@ -22,6 +22,15 @@ vi.mock("@xterm/xterm", () => {
     addons: unknown[] = [];
     openedIn: HTMLElement | null = null;
     unicode = { activeVersion: "6" };
+    modes = { bracketedPasteMode: false };
+    keyHandler: (e: KeyboardEvent) => boolean = () => true;
+    attachCustomKeyEventHandler(h: (e: KeyboardEvent) => boolean) {
+      this.keyHandler = h;
+    }
+    /** As xterm: bracketed when the program asked for it, then out through `onData`. */
+    paste(text: string) {
+      this.dataHandler(this.modes.bracketedPasteMode ? `\x1b[200~${text}\x1b[201~` : text);
+    }
     dataHandler: (d: string) => void = () => undefined;
     resizeHandler: (s: { rows: number; cols: number }) => void = () => undefined;
     constructor(options: Record<string, unknown>) {
@@ -94,7 +103,8 @@ import { CommandRegistry } from "../../core/commands/command-registry";
 import { ShortcutService } from "../../core/commands/shortcut.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
-import { TerminalPanelComponent } from "./terminal-panel.component";
+import { INSERT_NOTE_REFERENCE } from "../../core/commands/terminal.commands";
+import { QUIET_MS, TerminalPanelComponent } from "./terminal-panel.component";
 
 interface FakeTerm {
   rows: number;
@@ -108,6 +118,8 @@ interface FakeTerm {
   addons: unknown[];
   openedIn: HTMLElement;
   unicode: { activeVersion: string };
+  modes: { bracketedPasteMode: boolean };
+  keyHandler: (e: KeyboardEvent) => boolean;
 }
 
 interface FakeWebgl {
@@ -126,6 +138,10 @@ class FakeBackend {
   presets: (string | null)[] = [];
   checks: string[] = [];
   missing: string | null = null;
+  installed: string[] = [];
+  async installedPresets(ids: readonly string[]) {
+    return ids.filter((id) => this.installed.includes(id));
+  }
   async checkPreset(id: string) {
     this.checks.push(id);
     if (this.missing) throw this.missing;
@@ -172,6 +188,7 @@ describe("TerminalPanelComponent", () => {
   const terminalVisible = signal(true);
   const terminalHeight = signal(240);
   const terminalMainAgent = signal("claude");
+  const terminalOpenWith = signal<"agent" | "shell">("agent");
   const vaultRoot = signal<string | null>("/v");
   let backend: FakeBackend;
 
@@ -186,6 +203,7 @@ describe("TerminalPanelComponent", () => {
     terminalVisible.set(true);
     terminalHeight.set(240);
     terminalMainAgent.set("claude");
+    terminalOpenWith.set("agent");
     vaultRoot.set("/v");
     backend = new FakeBackend();
     TestBed.resetTestingModule();
@@ -199,6 +217,7 @@ describe("TerminalPanelComponent", () => {
             terminalVisible,
             terminalHeight,
             terminalMainAgent,
+            terminalOpenWith,
             terminalConfirmed: signal(true),
           },
         },
@@ -543,6 +562,90 @@ describe("TerminalPanelComponent", () => {
     } finally {
       css.remove();
     }
+  });
+
+  it("opens the main agent as the first tab, with its icon (#1361)", async () => {
+    backend.installed = ["claude", "copilot"];
+    terminalMainAgent.set("copilot");
+    const { fixture } = await render();
+    expect(backend.presets).toEqual(["copilot"]);
+    fixture.detectChanges();
+    const tab = fixture.nativeElement.querySelector('[role="tab"]') as HTMLElement;
+    expect(tab.textContent?.trim()).toBe("Copilot");
+    expect(tab.querySelector("svg.tab-icon")).not.toBeNull();
+  });
+
+  it("opens the main agent again when the panel is shown after its last tab was closed (#1361)", async () => {
+    backend.installed = ["claude"];
+    const { fixture } = await render();
+    const service = TestBed.inject(TerminalService);
+    expect(backend.presets).toEqual(["claude"]);
+    service.closeTab();
+    fixture.detectChanges();
+    // Still shown: the panel stays empty.
+    await fixture.whenStable();
+    expect(service.tabs()).toEqual([]);
+    service.toggle();
+    fixture.detectChanges();
+    service.toggle();
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(backend.presets).toEqual(["claude", "claude"]));
+    expect(service.tabs().map((t) => t.title)).toEqual(["Claude"]);
+  });
+
+  describe("typed text (#1362)", () => {
+    const bytes = (s: string) => new TextEncoder().encode(s);
+
+    it("types the text into the shown shell once its output is quiet, and focuses it", async () => {
+      const { term } = await render();
+      const service = TestBed.inject(TerminalService);
+      backend.output.get(1)!(bytes("$ "));
+      const focused = term.focused;
+      await service.insertText("@Notes/a.md ");
+      // Not before the output has been quiet.
+      expect(backend.written).toEqual([]);
+      await vi.waitFor(() => expect(backend.written).toEqual([[1, "@Notes/a.md "]]), {
+        timeout: QUIET_MS * 5,
+      });
+      expect(term.focused).toBeGreaterThan(focused);
+      expect(service.pendingInput().size).toBe(0);
+      // A ready session takes the next text at once.
+      await service.insertText("x");
+      await vi.waitFor(() => expect(backend.written).toHaveLength(2));
+    });
+
+    it("waits until an agent asks for bracketed paste, then pastes bracketed", async () => {
+      backend.installed = ["claude"];
+      const { term } = await render();
+      expect(backend.presets).toEqual(["claude"]);
+      const service = TestBed.inject(TerminalService);
+      await service.insertText('@"My note.md" ');
+      backend.output.get(1)!(bytes("Welcome"));
+      await new Promise((r) => setTimeout(r, QUIET_MS * 2));
+      expect(backend.written).toEqual([]);
+      term.modes.bracketedPasteMode = true;
+      backend.output.get(1)!(bytes("> "));
+      await vi.waitFor(
+        () => expect(backend.written).toEqual([[1, '\x1b[200~@"My note.md" \x1b[201~']]),
+        { timeout: QUIET_MS * 5 },
+      );
+    });
+
+    it("lets the shortcut of the command through to the app, not to the shell", async () => {
+      const { term } = await render();
+      TestBed.inject(CommandRegistry).register({
+        id: INSERT_NOTE_REFERENCE,
+        group: "View",
+        title: "Reference the note in the terminal",
+        keys: ["Mod+Alt+R"],
+        run: () => undefined,
+      });
+      const key = (init: KeyboardEventInit) =>
+        term.keyHandler(new KeyboardEvent("keydown", { key: "r", code: "KeyR", ...init }));
+      expect(key({ ctrlKey: true, altKey: true })).toBe(false);
+      expect(key({ ctrlKey: true })).toBe(true);
+      expect(key({})).toBe(true);
+    });
   });
 
   it("is resized by the keys and the drag, and the height is stored", async () => {

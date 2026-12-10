@@ -64,6 +64,24 @@ export function skillsAddPreset(skills: readonly string[]): TerminalPreset {
 /** The agent the toolbar of the panel opens with one click, until the user picks another. */
 export const DEFAULT_MAIN_AGENT = "claude";
 
+/** What the first tab of the panel runs: the main agent (#1361) or, as before, the shell. */
+export type TerminalOpenWith = "agent" | "shell";
+
+/**
+ * The agent of the first tab: `wanted` when its CLI is installed, else the first installed preset in the
+ * order of `TERMINAL_PRESETS`; null (the shell) when none is.
+ */
+export function firstTabPreset(
+  wanted: string,
+  installed: ReadonlySet<string>,
+): TerminalPreset | null {
+  return (
+    TERMINAL_PRESETS.find((p) => p.id === wanted && installed.has(p.id)) ??
+    TERMINAL_PRESETS.find((p) => installed.has(p.id)) ??
+    null
+  );
+}
+
 /** The id of a preset of the toolbar; anything else is the default. */
 export function sanitizeMainAgent(value: unknown): string {
   return TERMINAL_PRESETS.some((p) => p.id === value) ? (value as string) : DEFAULT_MAIN_AGENT;
