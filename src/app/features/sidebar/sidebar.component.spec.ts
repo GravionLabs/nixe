@@ -11,6 +11,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(), open: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn() }));
 
 import { MindMapService } from "../../core/mind-map/mind-map.service";
+import { TerminalService } from "../../core/terminal/terminal.service";
 import { BookmarksService } from "../../core/bookmarks/bookmarks.service";
 import { NewLinkService } from "../../core/links/new-link.service";
 import { DocumentService } from "../../core/file/document.service";
@@ -155,6 +156,13 @@ describe("SidebarComponent tree", () => {
         {
           provide: MindMapService,
           useValue: { startOfNote: () => ({ query: "" }), openNote: vi.fn() },
+        },
+        {
+          provide: TerminalService,
+          useValue: {
+            canReference: (path: string | null) => path?.startsWith("/v/") === true,
+            insertReference: vi.fn(async () => true),
+          },
         },
         { provide: BookmarksService, useValue: { relative: () => null, items: () => [] } },
         { provide: GitService, useValue: { status: gitStatus } },
@@ -553,6 +561,17 @@ describe("SidebarComponent tree", () => {
       expect(TestBed.inject(MindMapService).openNote).toHaveBeenCalledWith("/v/a.md");
     });
 
+    it("references a file of the vault in the terminal, not a folder (#1362)", () => {
+      sidebar.menu.set({ node: rows[1] });
+      const entry = sidebar
+        .menuItems()
+        .find((i: { label?: string }) => i.label === "Reference in terminal");
+      entry.command();
+      expect(TestBed.inject(TerminalService).insertReference).toHaveBeenCalledWith("/v/a.md");
+      sidebar.menu.set({ node: rows[0] });
+      expect(labels(sidebar.menuItems())).not.toContain("Reference in terminal");
+    });
+
     it("adds a folder from the empty area and removes a further root (#855)", () => {
       const run = (label: string) =>
         sidebar
@@ -577,6 +596,7 @@ describe("SidebarComponent tree", () => {
         "New folder",
         "Bookmark",
         "Create mind map",
+        "Reference in terminal",
         "Rename",
         "Delete",
         sidebar.revealLabel,

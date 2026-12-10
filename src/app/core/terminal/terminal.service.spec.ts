@@ -547,6 +547,70 @@ describe("TerminalService", () => {
       expect(service.tabs()).toEqual([]);
     });
 
+    describe("typing into the active tab (#1362)", () => {
+      it("queues the reference of a vault file for the active tab and shows the panel", async () => {
+        terminalVisible.set(false);
+        const { service } = create();
+        service.newTab();
+        service.newTab();
+        const second = service.activeKey()!;
+        terminalVisible.set(false);
+        expect(await service.insertReference("/v/Notes/Daily/2026-12-10.md")).toBe(true);
+        expect(terminalVisible()).toBe(true);
+        expect([...service.pendingInput()]).toEqual([[second, "@Notes/Daily/2026-12-10.md "]]);
+        expect(await service.insertReference("/v/Folder/My note.md")).toBe(true);
+        expect(service.takeInput(second)).toBe('@Notes/Daily/2026-12-10.md @"Folder/My note.md" ');
+        expect(service.takeInput(second)).toBeNull();
+      });
+
+      it("opens the main agent first when there is no tab and gives the text to it", async () => {
+        installed(["claude"]);
+        const { service } = create();
+        expect(await service.insertText("@Home.md ")).toBe(true);
+        const [tab] = service.tabs();
+        expect(tab.preset).toBe("claude");
+        expect(service.pendingInput().get(tab.key)).toBe("@Home.md ");
+      });
+
+      it("waits for a first tab the panel is already opening", async () => {
+        installed(["copilot"]);
+        const { service } = create();
+        service.seed();
+        expect(await service.insertText("x")).toBe(true);
+        expect(service.tabs()).toHaveLength(1);
+        expect(service.pendingInput().get(service.tabs()[0].key)).toBe("x");
+      });
+
+      it("refuses while the terminal is off, outside the vault and on iOS", async () => {
+        const { service } = create();
+        expect(service.canReference("/v/a.md")).toBe(true);
+        expect(service.canReference("/elsewhere/a.md")).toBe(false);
+        expect(service.canReference(null)).toBe(false);
+        expect(await service.insertReference("/elsewhere/a.md")).toBe(false);
+        terminalEnabled.set(false);
+        expect(service.canReference("/v/a.md")).toBe(false);
+        expect(await service.insertText("x")).toBe(false);
+        expect(service.tabs()).toEqual([]);
+        terminalEnabled.set(true);
+        const mobile = create("mobile").service;
+        expect(mobile.canReference("/v/a.md")).toBe(false);
+        expect(await mobile.insertText("x")).toBe(false);
+      });
+
+      it("drops the text of a closed tab and of a left vault", async () => {
+        const { service } = create();
+        service.newTab();
+        const key = service.activeKey()!;
+        await service.insertText("a");
+        service.closeTab(key);
+        expect(service.pendingInput().size).toBe(0);
+        service.newTab();
+        await service.insertText("b");
+        service.reset();
+        expect(service.pendingInput().size).toBe(0);
+      });
+    });
+
     it("has no tab commands on iOS", () => {
       const { commands } = create("mobile");
       expect(commands.all().some((c) => c.id.endsWith("-terminal-tab"))).toBe(false);

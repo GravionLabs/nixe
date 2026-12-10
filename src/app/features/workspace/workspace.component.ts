@@ -20,6 +20,8 @@ import type { TabView } from "../../core/tabs/layout";
 import { MAX_RATIO, MIN_RATIO } from "../../core/tabs/layout";
 import type { CloseScope, Pane, Tab } from "../../core/tabs/tabs.service";
 import { TabsService } from "../../core/tabs/tabs.service";
+import { TerminalService } from "../../core/terminal/terminal.service";
+import { INSERT_NOTE_REFERENCE } from "../../core/commands/terminal.commands";
 import { PaneComponent } from "./pane.component";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 
@@ -82,6 +84,7 @@ export class WorkspaceComponent {
   protected readonly shortcuts = inject(ShortcutService);
   private readonly settings = inject(SettingsService);
   private readonly skills = inject(SkillsService);
+  private readonly terminal = inject(TerminalService);
   /** The tab menu; "Close" shows the shortcut of the close-tab command. */
   protected readonly menu = computed<readonly HxTabBarMenuItem[]>(() => [
     ...(this.settings.previewTabs()
@@ -105,6 +108,13 @@ export class WorkspaceComponent {
       shortcut: this.shortcuts.display(command),
       appliesTo: (id: string) => this.canClose(scope, Number(id)),
     })),
+    // A tab of a vault file writes its reference into the terminal (#1362).
+    {
+      action: "reference",
+      label: $localize`:@@workspaces.tab.referenceInTerminal:Reference in terminal`,
+      shortcut: this.shortcuts.display(INSERT_NOTE_REFERENCE),
+      appliesTo: (id: string) => this.terminal.canReference(this.notePath(Number(id))),
+    },
   ]);
   protected readonly paneType = PaneComponent;
   protected readonly minRatio = MIN_RATIO;
@@ -205,6 +215,17 @@ export class WorkspaceComponent {
     else if (event.action === "close-others") this.tabs.closeOthers(pane.id, Number(event.id));
     else if (event.action === "close-right") this.tabs.closeToTheRight(pane.id, Number(event.id));
     else if (event.action === "close-all") this.tabs.closeAll(pane.id);
+    else if (event.action === "reference")
+      void this.terminal.insertReference(this.notePath(Number(event.id)));
+  }
+
+  /** The note file of the tab `tabId` of any pane; null for a tab of another view. */
+  private notePath(tabId: number): string | null {
+    const tab = this.tabs
+      .panes()
+      .flatMap((p) => p.tabs)
+      .find((t) => t.id === tabId);
+    return tab && tab.view() === null ? tab.doc.path() : null;
   }
 
   protected receive(pane: Pane, event: HxTabBarReceive): void {
