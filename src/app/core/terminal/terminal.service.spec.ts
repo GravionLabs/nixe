@@ -30,11 +30,21 @@ describe("TerminalService", () => {
   const terminalConfirmed = signal(false);
   const terminalVisible = signal(false);
   const vaultRoot = signal<string | null>("/v");
+  const terminalMainAgent = signal("claude");
+  const terminalOpenWith = signal<"agent" | "shell">("agent");
   const backend = {
+    installedPresets: vi.fn<(ids: readonly string[]) => Promise<string[]>>(),
     checkPreset: vi.fn<(id: string) => Promise<void>>(),
     checkSkill: vi.fn<(start: SkillStart) => Promise<void>>(),
   };
   const save = vi.fn<() => Promise<void>>();
+
+  /** The CLIs the fake core finds; it answers in the order asked. */
+  function installed(ids: string[]): void {
+    backend.installedPresets
+      .mockReset()
+      .mockImplementation(async (asked) => asked.filter((id) => ids.includes(id)));
+  }
 
   beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
 
@@ -45,7 +55,14 @@ describe("TerminalService", () => {
       providers: [
         {
           provide: SettingsService,
-          useValue: { terminalEnabled, terminalConfirmed, terminalVisible, save },
+          useValue: {
+            terminalEnabled,
+            terminalConfirmed,
+            terminalVisible,
+            terminalMainAgent,
+            terminalOpenWith,
+            save,
+          },
         },
         { provide: WorkspaceService, useValue: { vaultRoot } },
         { provide: TerminalBackend, useValue: backend },
@@ -60,6 +77,9 @@ describe("TerminalService", () => {
     terminalConfirmed.set(false);
     terminalVisible.set(false);
     vaultRoot.set("/v");
+    terminalMainAgent.set("claude");
+    terminalOpenWith.set("agent");
+    installed([]);
     ask.mockReset();
     backend.checkPreset.mockReset().mockResolvedValue(undefined);
     backend.checkSkill.mockReset().mockResolvedValue(undefined);
@@ -103,11 +123,12 @@ describe("TerminalService", () => {
     expect(create("mobile").service.available()).toBe(false);
   });
 
-  it("hides the panel and keeps the tabs", () => {
+  it("hides the panel and keeps the tabs", async () => {
     terminalEnabled.set(true);
     terminalVisible.set(true);
     const { service } = create();
     service.seed();
+    await vi.waitFor(() => expect(service.tabs()).toHaveLength(1));
     const tabs = service.tabs();
     service.hide();
     expect(terminalVisible()).toBe(false);
@@ -392,19 +413,98 @@ describe("TerminalService", () => {
       terminalVisible.set(true);
     });
 
-    it("seeds one tab per vault, and a closed last tab is not replaced", () => {
+    it("seeds one tab per vault, and a closed last tab is replaced only when shown again", async () => {
       const { service } = create();
       service.seed();
       service.seed();
+      await vi.waitFor(() => expect(service.tabs()).toHaveLength(1));
       expect(service.tabs().map((t) => t.title)).toEqual(["Terminal 1"]);
+      expect(backend.installedPresets).toHaveBeenCalledOnce();
       service.closeTab();
       expect(service.tabs()).toEqual([]);
       expect(service.activeKey()).toBeNull();
       service.seed();
+      await Promise.resolve();
       expect(service.tabs()).toEqual([]);
+      service.seed(true);
+      await vi.waitFor(() => expect(service.tabs()).toHaveLength(1));
       service.reset();
       service.seed();
-      expect(service.tabs()).toHaveLength(1);
+      await vi.waitFor(() => expect(service.tabs()).toHaveLength(1));
+    });
+
+    describe("the first tab (#1361)", () => {
+      async function first(): Promise<TerminalService> {
+        const { service } = create();
+        service.seed();
+        await vi.waitFor(() => expect(service.tabs()).toHaveLength(1));
+        return service;
+      }
+
+      it("runs the main agent of the setting when its CLI is installed, with its icon", async () => {
+        installed(["claude", "copilot"]);
+        terminalMainAgent.set("copilot");
+        const [tab] = (await first()).tabs();
+        expect(tab).toMatchObject({ title: "Copilot", preset: "copilot", icon: "plane" });
+        expect(backend.installedPresets).toHaveBeenCalledWith(["claude", "copilot"]);
+      });
+
+      it("runs the first installed agent when the main agent is missing", async () => {
+        installed(["copilot"]);
+        expect((await first()).tabs()[0].preset).toBe("copilot");
+      });
+
+      it("runs the shell without a notice when no agent is installed", async () => {
+        const service = await first();
+        expect(service.tabs()[0]).toMatchObject({ title: "Terminal 1", preset: null });
+        expect(service.notice()).toBeNull();
+        expect(backend.checkPreset).not.toHaveBeenCalled();
+      });
+
+      it("runs the shell when a failed check counts as none installed", async () => {
+        backend.installedPresets.mockRejectedValue("no PATH");
+        const service = await first();
+        expect(service.tabs()[0].preset).toBeNull();
+        expect(service.installedPresets()).toEqual(new Set());
+      });
+
+      it("runs the shell with “Open the terminal with” = Shell, without a check", () => {
+        installed(["claude"]);
+        terminalOpenWith.set("shell");
+        const { service } = create();
+        service.seed();
+        expect(service.tabs()[0].preset).toBeNull();
+        expect(backend.installedPresets).not.toHaveBeenCalled();
+      });
+
+      it("opens no first tab when one was opened during the check", async () => {
+        installed(["claude"]);
+        const { service } = create();
+        service.seed();
+        service.newTab();
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(service.tabs().map((t) => t.preset)).toEqual([null]);
+      });
+
+      it("opens nothing for a vault that was left during the check", async () => {
+        installed(["claude"]);
+        const { service } = create();
+        service.seed();
+        service.reset();
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(service.tabs()).toEqual([]);
+      });
+
+      it("keeps the answer for the settings", async () => {
+        installed(["copilot"]);
+        const { service } = create();
+        expect(service.installedPresets()).toBeNull();
+        expect(await service.refreshInstalled()).toEqual(new Set(["copilot"]));
+        expect(service.installedPresets()).toEqual(new Set(["copilot"]));
+        expect(await create("mobile").service.refreshInstalled()).toEqual(new Set());
+      });
     });
 
     it("opens, switches and closes tabs", () => {

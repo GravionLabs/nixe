@@ -96,6 +96,7 @@ describe("Settings of the demo", () => {
 
     await app.terminal.resize(id, 30, 100);
     await app.terminal.checkPreset("claude");
+    expect(await app.terminal.installedPresets(["claude", "copilot"])).toEqual([]);
     await app.terminal.close(id);
     expect(exited).toHaveBeenCalledOnce();
   });

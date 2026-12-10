@@ -34,6 +34,7 @@ export class SettingsPageService {
   private readonly locations: LocationsService;
   private readonly plugins = inject(PluginState);
   private readonly pluginFailures = inject(PluginFailures);
+  private readonly terminal = inject(TerminalService);
 
   /** The id of the page `hx-settings-view` shows; a deep link sets it. */
   readonly page = signal<string>(HX_SETTINGS_PAGE_APPEARANCE);
@@ -48,7 +49,7 @@ export class SettingsPageService {
     const updater = inject(HxUpdateService);
     const appearance = inject(AppearanceService);
     const git = inject(GitService);
-    const terminal = inject(TerminalService);
+    const terminal = this.terminal;
     const logActions = inject(LogActionsService);
     const folderRoles = inject(FolderRolesService);
     const vaultSkills = inject(VaultSkillsService);
@@ -91,7 +92,12 @@ export class SettingsPageService {
           failure: (id) => this.pluginFailures.of(id),
           setEnabled: (id, on) => this.plugins.setEnabled(id, on),
         },
-        terminal: terminal.supported ? { setEnabled: (v) => terminal.setEnabled(v) } : undefined,
+        terminal: terminal.supported
+          ? {
+              setEnabled: (v) => terminal.setEnabled(v),
+              installed: () => terminal.installedPresets(),
+            }
+          : undefined,
         scripts: scriptsSupported(),
         settings,
         obsidian: () => this.obsidian(),
@@ -129,9 +135,15 @@ export class SettingsPageService {
     };
   }
 
-  /** Reads the Obsidian settings, the locations and the plugins; the tab itself is opened by `TabsService`. */
+  /** Reads the Obsidian settings, the locations, the plugins and the installed agent CLIs; the tab itself is opened by `TabsService`. */
   async open(): Promise<void> {
-    await Promise.all([this.refreshObsidian(), this.locations.load(), this.plugins.refresh()]);
+    await Promise.all([
+      this.refreshObsidian(),
+      this.locations.load(),
+      this.plugins.refresh(),
+      // The settings mark a main agent whose CLI is not installed (#1361).
+      this.terminal.refreshInstalled(),
+    ]);
   }
 
   /** Reads the own location variables of the device (once). */

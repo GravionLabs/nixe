@@ -5,8 +5,20 @@ import {
   SKILLS_UPDATE_PRESET,
   TERMINAL_PRESETS,
   VAULT_SETUP_PRESET,
+  firstTabPreset,
   skillsAddPreset,
 } from "./terminal-presets";
+
+describe("the agent of the first tab (#1361)", () => {
+  it("is the setting, else the first installed preset, else the shell", () => {
+    expect(firstTabPreset("copilot", new Set(["claude", "copilot"]))?.id).toBe("copilot");
+    expect(firstTabPreset("claude", new Set(["copilot"]))?.id).toBe("copilot");
+    expect(firstTabPreset("copilot", new Set(["claude"]))?.id).toBe("claude");
+    expect(firstTabPreset("claude", new Set())).toBeNull();
+    // Only the presets of the toolbar count.
+    expect(firstTabPreset("skills-update", new Set(["skills-update"]))).toBeNull();
+  });
+});
 
 describe("skills install of a new vault", () => {
   it("names the skills in the id the Rust core reads", () => {

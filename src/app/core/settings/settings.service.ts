@@ -12,6 +12,7 @@ import { sanitizeFont } from "../appearance/appearance-core";
 import { backend } from "../file/backend";
 import type { LogLevel } from "../log/log-level";
 import type { TreeSort } from "../workspace/tree-model";
+import type { TerminalOpenWith } from "../terminal/terminal-presets";
 import type { LinkPreviewMode } from "../preview/preview-core";
 import type { VaultState, VaultStates } from "../workspace/recent-vaults";
 import { addRecent, moveVaultState, pruneStates, removeRecent } from "../workspace/recent-vaults";
@@ -227,6 +228,8 @@ export class SettingsService {
   readonly terminalVisible = signal<boolean>(this.stored.terminalVisible);
   readonly terminalHeight = signal<number>(this.stored.terminalHeight);
   readonly terminalMainAgent = signal<string>(this.stored.terminalMainAgent);
+  /** What the first tab of the terminal panel runs (#1361). */
+  readonly terminalOpenWith = signal<TerminalOpenWith>(this.stored.terminalOpenWith);
 
   /** The agent that runs the skills of the vault (#1122). */
   readonly skillAgent = signal<string>(this.stored.skillAgent);
@@ -339,6 +342,7 @@ export class SettingsService {
       terminalVisible: this.terminalVisible(),
       terminalHeight: this.terminalHeight(),
       terminalMainAgent: this.terminalMainAgent(),
+      terminalOpenWith: this.terminalOpenWith(),
       skillAgent: this.skillAgent(),
     };
   }
@@ -418,6 +422,7 @@ export class SettingsService {
     this.terminalVisible.set(s.terminalVisible);
     this.terminalHeight.set(s.terminalHeight);
     this.terminalMainAgent.set(s.terminalMainAgent);
+    this.terminalOpenWith.set(s.terminalOpenWith);
     this.skillAgent.set(s.skillAgent);
   }
 

@@ -6,7 +6,7 @@ import { CommandRegistry } from "../commands/command-registry";
 import { SettingsService } from "../settings/settings.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { TerminalBackend, type SkillStart } from "./terminal-backend";
-import { TERMINAL_PRESETS, type TerminalPreset } from "./terminal-presets";
+import { TERMINAL_PRESETS, firstTabPreset, type TerminalPreset } from "./terminal-presets";
 import { commandErrorMessage } from "../i18n/command-error";
 
 export const TERMINAL_CONFIRM =
@@ -54,8 +54,14 @@ export class TerminalService {
   /** The key of the shown tab, or null while there is none. */
   readonly activeKey = signal<number | null>(null);
   private nextKey = 1;
-  /** The first tab of a vault was opened; closing the last tab then leaves the panel empty. */
+  /** The first tab of a vault was opened; closing the last tab then leaves the panel empty until it is shown again. */
   private seeded = false;
+  /** The installed CLIs are being checked for the first tab. */
+  private seeding = false;
+  /** Counts `reset()`, so a check that outlives its vault opens nothing. */
+  private generation = 0;
+  /** The presets of `TERMINAL_PRESETS` whose CLI is installed; null until first checked (#1361). */
+  readonly installedPresets = signal<ReadonlySet<string> | null>(null);
   private readonly exitHandlers = new Map<number, () => void>();
   /** A dialog to enable the terminal is open, or its answer is being saved. */
   private enabling = false;
@@ -212,9 +218,42 @@ export class TerminalService {
     handler?.();
   }
 
-  /** Opens the first tab of a vault once; the panel calls it when it is first shown. */
-  seed(): void {
-    if (!this.seeded) this.addTab();
+  /**
+   * Opens the first tab of a vault once; the panel calls it while it is shown without a tab, with
+   * `again` when it was just shown (the last tab was closed before). The tab runs the main agent
+   * (#1361): the setting when its CLI is installed, else the first installed preset, else the shell,
+   * without a notice; with "Open the terminal with" = Shell it runs the shell.
+   */
+  seed(again = false): void {
+    if ((this.seeded && !again) || this.seeding) return;
+    this.seeded = true;
+    if (this.settings.terminalOpenWith() === "shell") {
+      this.addTab();
+      return;
+    }
+    const generation = this.generation;
+    this.seeding = true;
+    void this.refreshInstalled().then((installed) => {
+      if (generation !== this.generation) return;
+      this.seeding = false;
+      if (this.tabs().length > 0) return;
+      this.addTab(firstTabPreset(this.settings.terminalMainAgent(), installed));
+    });
+  }
+
+  /**
+   * Asks the core which CLIs of `TERMINAL_PRESETS` are installed and keeps the answer in
+   * `installedPresets`; a failed check counts as none. Once per show of a panel without a tab and when
+   * the settings open.
+   */
+  async refreshInstalled(): Promise<ReadonlySet<string>> {
+    if (!this.supported) return new Set();
+    const ids = await this.backend
+      .installedPresets(TERMINAL_PRESETS.map((p) => p.id))
+      .catch(() => [] as string[]);
+    const installed: ReadonlySet<string> = new Set(ids);
+    this.installedPresets.set(installed);
+    return installed;
   }
 
   private addTab(preset: TerminalPreset | null = null, skill?: SkillStart): number {
@@ -250,6 +289,8 @@ export class TerminalService {
     this.tabs.set([]);
     this.activeKey.set(null);
     this.seeded = false;
+    this.seeding = false;
+    this.generation++;
     this.exitHandlers.clear();
   }
 

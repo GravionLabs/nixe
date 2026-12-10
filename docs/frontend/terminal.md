@@ -4,7 +4,7 @@ A shell in the vault under the note, rendered with [xterm.js](https://xtermjs.or
 (`@xterm/xterm` with the addons `fit`, `webgl` and `unicode11`; the CSP in `tauri.conf.json` needs
 no change for them).
 The PTY lives in the Rust core (`terminal_open`, `terminal_open_skill`, `terminal_write`, `terminal_resize`,
-`terminal_close`, see [../backend/tauri-commands.md](../backend/tauri-commands.md)); the decision is
+`terminal_close`, `terminal_presets_installed`, see [../backend/tauri-commands.md](../backend/tauri-commands.md)); the decision is
 [ADR 0006](../adr/0006-terminal-and-agent-panel.md). Desktop only.
 
 ## Parts
@@ -40,7 +40,8 @@ Stored in `settings.json` (`SettingsService`), next to `sidebarVisible` and `pan
 | `terminalConfirmed` | `false` | The user confirmed once. |
 | `terminalVisible` | `false` | The panel is shown; survives a restart. |
 | `terminalHeight` | `240` | Height of the panel in px; survives a restart. |
-| `terminalMainAgent` | `claude` | The agent preset the agent button of the toolbar opens (setting "Main agent", page Terminal); an unknown id is `claude`. |
+| `terminalMainAgent` | `claude` | The main agent: the preset of the first tab and of the agent button of the toolbar (setting "Main agent", page Terminal); an unknown id is `claude`. The setting marks a preset whose CLI is not installed ("Copilot (not installed)"); it stays selectable, so the choice survives installing the CLI later. |
+| `terminalOpenWith` | `agent` | What the first tab runs (setting "Open the terminal with", page Terminal): `agent` the main agent, `shell` the default shell as before #1361; anything else is `agent`. |
 
 The setting "Enable terminal" (page Terminal, group Sync & Tools, of the settings) asks for a confirmation the
 first time it is turned on, because a shell runs arbitrary code with the rights of the user. Declining
@@ -68,7 +69,8 @@ panel and ends the session.
   the default shell opens in the vault root instead, and a toast shows the install hint.
 - **Tab row:** the tabs (title and ×) are on the left, the actions in a toolbar of their own on the right, set off by a line: the icon button "New terminal" (the terminal icon of Poimen), the split button of the main agent (`+ Claude`; one click opens it, its menu lists the other presets; the setting `terminalMainAgent` picks the main agent) and "Hide terminal". The active tab has a line below it; no action button sits among the tabs.
 - **Agent icons:** an agent tab (preset `claude` or `copilot`, and the presets `skills-update` and `claude-vault-setup` that Claude runs) shows its Lucide icon before the title (`asterisk` for Claude, `plane` for Copilot; 16 px, `currentColor`, `aria-hidden`; the title stays the name). The agent button and each entry of its menu show the icon of their agent (classes `nixe-icon-asterisk` and `nixe-icon-plane` in `styles.scss`, because the split button and the menu take icon classes only). A shell tab has no icon. The path data is in `core/terminal/terminal-icons.ts`, the icon names in `terminal-presets.ts` (`icon`); the same icons as poimen.
-- **Tabs:** `new-terminal-tab` (or the "New terminal" button) opens a tab with its own session and shows the panel; switching keeps the output of every tab (each has its own xterm, the others are hidden). Closing a tab (`close-terminal-tab` or its ×) ends only its session; hiding the panel ends none. Closing the last tab leaves the panel open and empty with a "New terminal" button. The first tab of a vault opens when the panel is first shown. Turning the terminal off or opening another vault ends all sessions and forgets the tabs.
+- **Tabs:** `new-terminal-tab` (or the "New terminal" button) opens a tab with its own session and shows the panel; switching keeps the output of every tab (each has its own xterm, the others are hidden). Closing a tab (`close-terminal-tab` or its ×) ends only its session; hiding the panel ends none. Closing the last tab leaves the panel open and empty with a "New terminal" button. Turning the terminal off or opening another vault ends all sessions and forgets the tabs.
+- **First tab (#1361):** showing the panel without a tab (the first show in a vault, or `Mod+\`` after the last tab was closed and the panel hidden) opens the first tab (`TerminalService.seed()`). It runs the main agent: `terminalMainAgent` when its CLI is installed, else the first installed preset in the order of `TERMINAL_PRESETS` (Claude, Copilot), else the default shell, without the install-hint toast (the user did not ask for an agent; `firstTabPreset` in `terminal-presets.ts`). The installed CLIs are asked with one call, `terminal_presets_installed`, once per such show; a failed call counts as none. The answer is kept in `TerminalService.installedPresets` for the app session and asked again when the settings open (`SettingsPageService.open`), for the "not installed" mark. With `terminalOpenWith` = `shell` the first tab is the shell and nothing is asked. A tab opened while the check runs (or another vault) cancels the first tab. "New terminal" still opens a shell, and the split button opens the agent it names. The demo answers that no CLI is installed, because it starts no agent: its first tab is the echoing shell.
 - **Skill tab:** `TerminalService.openSkill({ agent, skill, args })` ([Run a skill](#run-a-skill)) opens a tab titled with the skill name whose first session is `terminal_open_skill`; when it has ended, a key starts the default shell, not the skill again.
 - **Session:** a tab's session starts when the tab is first shown, in the vault root, with the size of the
   terminal. Input goes to `terminal_write`; the panel and the window resize the PTY through the fit

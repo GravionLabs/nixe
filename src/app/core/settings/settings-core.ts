@@ -24,7 +24,11 @@ import {
 } from "../panel/panel-width";
 import { DEFAULT_TERMINAL_HEIGHT, sanitizeTerminalHeight } from "../terminal/terminal-height";
 import { DEFAULT_SKILL_AGENT, sanitizeSkillAgent } from "../skills/skills-core";
-import { DEFAULT_MAIN_AGENT, sanitizeMainAgent } from "../terminal/terminal-presets";
+import {
+  DEFAULT_MAIN_AGENT,
+  sanitizeMainAgent,
+  type TerminalOpenWith,
+} from "../terminal/terminal-presets";
 import type { LinkPreviewMode } from "../preview/preview-core";
 import { sanitizeMode } from "../preview/preview-core";
 import type { TreeSort } from "../workspace/tree-model";
@@ -216,6 +220,8 @@ export interface StoredSettings {
   terminalHeight: number;
   /** Id of the agent preset the toolbar of the terminal panel opens with one click. */
   terminalMainAgent: string;
+  /** What the first tab of the terminal panel runs: the main agent (#1361) or the shell. */
+  terminalOpenWith: TerminalOpenWith;
   /** Id of the agent that runs the skills of the vault (#1122); the table is in the Rust core. */
   skillAgent: string;
 }
@@ -297,6 +303,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   terminalVisible: false,
   terminalHeight: DEFAULT_TERMINAL_HEIGHT,
   terminalMainAgent: DEFAULT_MAIN_AGENT,
+  terminalOpenWith: "agent",
   skillAgent: DEFAULT_SKILL_AGENT,
 };
 
@@ -407,6 +414,7 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
     terminalVisible: o["terminalVisible"] === true,
     terminalHeight: sanitizeTerminalHeight(o["terminalHeight"]),
     terminalMainAgent: sanitizeMainAgent(o["terminalMainAgent"]),
+    terminalOpenWith: o["terminalOpenWith"] === "shell" ? "shell" : "agent",
     skillAgent: sanitizeSkillAgent(o["skillAgent"]),
   };
 }
