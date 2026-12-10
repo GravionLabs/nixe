@@ -187,6 +187,24 @@ pub fn preset_shell(
     })
 }
 
+/// The ids of `ids` whose CLI is installed on `path`, in the order given; an unknown id is not
+/// installed. One call answers for all presets of the toolbar (#1361).
+pub fn installed_presets(
+    presets: &[Preset],
+    ids: &[String],
+    path: Option<&std::ffi::OsStr>,
+) -> Vec<String> {
+    ids.iter()
+        .filter(|id| {
+            presets
+                .iter()
+                .find(|p| p.id == id.as_str())
+                .is_some_and(|p| find_program(p.program, path).is_some())
+        })
+        .cloned()
+        .collect()
+}
+
 /// The id prefix of the install of the skills of a new vault: `skills-add:a,b` runs
 /// `npx skills add GravionLabs/nixe --skill a b -y` (#1100).
 pub const SKILLS_ADD_PREFIX: &str = "skills-add:";
@@ -508,6 +526,13 @@ pub fn terminal_preset_check(app: AppHandle, id: String) -> Result<(), CommandEr
     (preset_shell(PRESETS, &id, lookup_path().as_deref()).map(|_| ())).map_err(CommandError::from)
 }
 
+/// The ids of `ids` whose CLI is installed. It only looks at the PATH and starts nothing, so it
+/// answers also while the terminal is off: the settings page marks a preset that is missing.
+#[tauri::command]
+pub fn terminal_presets_installed(ids: Vec<String>) -> Vec<String> {
+    installed_presets(PRESETS, &ids, lookup_path().as_deref())
+}
+
 /// Starts the shell (or the CLI of `preset`) in the vault root; output arrives as `terminal-output-<id>` events and the
 /// end as `terminal-exit-<id>`.
 #[tauri::command]
@@ -782,6 +807,22 @@ mod tests {
         assert!(err.contains("copilot"), "{err}");
         assert!(preset_shell(PRESETS, "claude", Some(&path)).is_err());
         assert!(preset_shell(PRESETS, "claude", None).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn installed_presets_lists_the_found_clis_in_the_given_order() {
+        let dir = temp_bin("installed", "copilot", 0o755);
+        let path = std::env::join_paths([&*dir]).unwrap();
+        let ids: Vec<String> = ["claude", "copilot", "unknown", "skills-add:vault-setup"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert_eq!(
+            installed_presets(PRESETS, &ids, Some(&path)),
+            vec!["copilot"]
+        );
+        assert!(installed_presets(PRESETS, &ids, None).is_empty());
     }
 
     #[cfg(unix)]

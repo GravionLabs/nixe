@@ -664,6 +664,44 @@ describe("settings page", () => {
     expect(ask).toHaveBeenCalledTimes(1);
   });
 
+  it("marks a main agent that is not installed and keeps it selectable (#1361)", () => {
+    const installed = signal<ReadonlySet<string> | null>(null);
+    const mainAgent = () => {
+      const found = builtinSettings(
+        {
+          settings,
+          obsidian: () => null,
+          commands: () => [],
+          version: () => "",
+          terminal: { setEnabled: async () => true, installed },
+        },
+        () => ROWS,
+      )
+        .pages.find((p) => p.id === "terminal")!
+        .sections()[0]
+        .items.find((i) => i.id === "terminal-main-agent")!;
+      if (found.kind !== "select") throw new Error("select expected");
+      return found;
+    };
+    // Not checked yet: no mark.
+    expect(mainAgent().options.map((o) => o.label)).toEqual(["Claude", "Copilot"]);
+    installed.set(new Set(["claude"]));
+    expect(mainAgent().options.map((o) => o.label)).toEqual(["Claude", "Copilot (not installed)"]);
+    void mainAgent().set("copilot");
+    expect(settings.terminalMainAgent()).toBe("copilot");
+  });
+
+  it("opens the terminal with the main agent by default, or with the shell", () => {
+    const openWith = item("terminal-open-with");
+    if (openWith.kind !== "select") throw new Error("select expected");
+    expect(openWith.get()).toBe("agent");
+    expect(openWith.options.map((o) => o.value)).toEqual(["agent", "shell"]);
+    void openWith.set("shell");
+    expect(settings.terminalOpenWith()).toBe("shell");
+    void openWith.set("bogus");
+    expect(settings.terminalOpenWith()).toBe("agent");
+  });
+
   it("keeps the terminal off when the confirmation is declined", async () => {
     ask.mockResolvedValue(false);
     const enabled = item("terminal-enabled");

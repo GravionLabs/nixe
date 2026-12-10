@@ -23,7 +23,7 @@ A command you paste runs with your rights. Be careful with commands from other p
 |---|---|
 | Show or hide the panel | `` Ctrl/Cmd+` ``. What runs in it goes on |
 | Open another terminal | The terminal button on the right of the tabs |
-| Start an agent | **+ Claude** |
+| Start an agent | **+ Claude**. The first terminal of a vault is already your main agent |
 | Start another agent | The arrow beside **+ Claude** |
 | Change the size | Drag the upper edge |
 | End a terminal | **×** on its tab |
@@ -31,14 +31,14 @@ A command you paste runs with your rights. Be careful with commands from other p
 ## Let an agent work on your notes
 
 1. Install the agent, for example [Claude Code](https://claude.com/claude-code), and sign in to it once. GitHub Copilot CLI works too.
-2. Press **+ Claude**. It starts in your vault, so it can read and change all your notes.
+2. Press `` Ctrl/Cmd+` ``. The first terminal runs the agent in your vault, so it can read and change all your notes. Later, **+ Claude** opens another one.
 3. Say what you want:
 
    > Read the notes in Projects/ and write an overview with links into Projects/Overview.md.
 
 The open note reloads when the agent changes it. Look at the result under [Changes](./changes), where you can also take it back.
 
-Set the agent of the button under **Settings → Sync & Tools → Terminal → Main agent**. If you use the same prompt often, make it an [agent script](./agent-scripts); if you want a ready-made one, look at the [skills](./skills/).
+Set the agent under **Settings → Sync & Tools → Terminal → Main agent**; an agent that is not installed is marked there. If it is missing, the first terminal runs another installed agent, or a plain shell. To always start with a plain shell, set **Open the terminal with** to **Shell**. If you use the same prompt often, make it an [agent script](./agent-scripts); if you want a ready-made one, look at the [skills](./skills/).
 
 ## Useful commands
 
@@ -56,7 +56,7 @@ On macOS, *Nixe → Install Command Line Tool…* adds the `nixe` command.
 
 | What you see | What to do |
 |---|---|
-| A plain shell opens instead of the agent | The agent is not installed. The message says how to |
+| A plain shell opens instead of the agent | The agent is not installed. After **+ Claude** the message says how to install it |
 | There is no terminal button | The terminal is off, or no vault is open |
 | The shell has ended | Press any key to start a new one |
 

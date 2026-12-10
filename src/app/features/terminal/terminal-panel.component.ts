@@ -125,6 +125,8 @@ export class TerminalPanelComponent {
   private lookObserver: MutationObserver | null = null;
   private look = terminalLook();
   private root: string | null = null;
+  /** The panel was shown at the last `sync`. */
+  private shown = false;
 
   constructor() {
     afterNextRender(() => {
@@ -172,8 +174,11 @@ export class TerminalPanelComponent {
     for (const key of this.runs.keys()) {
       if (!tabs.some((t) => t.key === key)) this.dispose(key);
     }
+    const showing = shown && !this.shown;
+    this.shown = shown;
     if (!shown) return;
-    if (tabs.length === 0) this.terminal.seed();
+    // A panel shown again without a tab opens the main agent again (#1361).
+    if (tabs.length === 0) this.terminal.seed(showing);
     const active = this.terminal.activeKey();
     for (const tab of this.terminal.tabs()) {
       if (!this.runs.has(tab.key)) this.create(tab.key);

@@ -123,7 +123,8 @@ See [Git sync](./git-sync) for good values.
 | Setting | What it does |
 |---|---|
 | **Enable terminal** | The [terminal](./terminal) below the note. Off until you confirm |
-| **Main agent** | The agent that the agent button of the terminal starts |
+| **Open the terminal with** | What the first terminal of a vault runs: the main agent, or a plain shell |
+| **Main agent** | The agent of the first terminal and of the agent button. One that is not installed is marked |
 
 ### Agent scripts
 
