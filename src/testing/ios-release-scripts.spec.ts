@@ -156,11 +156,42 @@ describe("scripts/ios/export.sh", () => {
     APPLE_TEAM_ID: "ABCDE12345",
   };
   const ENTITLEMENTS = join(root, "src-tauri/gen/apple/nixe_iOS/nixe_iOS.entitlements");
+  /** What `codesign -dvv` prints (to stderr) for a bundle signed for distribution. */
+  const signature = (path: string, authority: string): string =>
+    [
+      `Executable=${path}/Nixe`,
+      "Identifier=dev.nixe.app",
+      "Format=app bundle with Mach-O thin (arm64)",
+      "CodeDirectory v=20500 size=1234 flags=0x0(none) hashes=27+7 location=embedded",
+      "Signature size=4797",
+      `Authority=${authority}`,
+      "Authority=Apple Worldwide Developer Relations Certification Authority",
+      "Authority=Apple Root CA",
+      `TeamIdentifier=${SECRETS.APPLE_TEAM_ID}`,
+      "",
+    ].join("\n");
+  const DISTRIBUTION = `Apple Distribution: Gravion Labs (${SECRETS.APPLE_TEAM_ID})`;
+  /** What `codesign -dvv` prints for an ad-hoc signature (run 48473940478). */
+  const adhoc = (path: string): string =>
+    [
+      `Executable=${path}/Nixe`,
+      "Identifier=dev.nixe.app",
+      "Format=app bundle with Mach-O thin (arm64)",
+      "CodeDirectory v=20400 size=1234 flags=0x2(adhoc) hashes=27+7 location=embedded",
+      "Signature=adhoc",
+      "Info.plist entries=30",
+      "TeamIdentifier=not set",
+      "",
+    ].join("\n");
 
   /** Stubs of the Apple tools. Each logs its call; like the real ones they print what they got. */
   const STUBS: Record<string, string> = {
     codesign: `
-if [ "$1" = -d ]; then cat "\${@: -1}/entitlements"; else echo "\${@: -1}: replacing existing signature" >&2; fi`,
+case "$1" in
+  -d) cat "\${@: -1}/entitlements" ;;
+  -dvv) cat "\${@: -1}/signature" >&2 ;;
+  *) echo "\${@: -1}: replacing existing signature" >&2 ;;
+esac`,
     xcodebuild: `
 echo "Command line invocation: xcodebuild $*"
 env
@@ -189,6 +220,7 @@ esac`,
     mkdirSync(path, { recursive: true });
     cpSync(join(root, plistFile), join(path, "Info.plist"));
     cpSync(ENTITLEMENTS, join(path, "entitlements"));
+    writeFileSync(join(path, "signature"), signature(path, DISTRIBUTION));
   }
 
   beforeEach(() => {
@@ -313,6 +345,43 @@ esac`,
     const { status, output } = run();
     expect(status).toBe(1);
     expect(output).toContain("does not have the app group group.dev.nixe.app");
+  });
+
+  it.each([
+    ["Nixe.app", ""],
+    ["ShareExtension.appex", "PlugIns/ShareExtension.appex"],
+  ])("exits 1 when %s in the IPA is signed ad hoc and shows its signature", (name, path) => {
+    writeFileSync(ipaFile(join(path, "signature")), adhoc(ipaFile(path)));
+    const { status, output } = run();
+    expect(status).toBe(1);
+    expect(output).toContain(`${name} in the IPA is not signed for distribution`);
+    expect(output).toContain("Signature=adhoc");
+    expect(output).toContain("TeamIdentifier=not set");
+    expect(output).not.toContain("Executable=");
+    expect(output).not.toContain("Exported Nixe");
+    expectNoSecrets(output);
+  });
+
+  it("names the authority and redacts the team id of a bundle signed for development", () => {
+    const path = ipaFile("PlugIns/ShareExtension.appex");
+    writeFileSync(
+      join(path, "signature"),
+      signature(path, `Apple Development: Someone (${SECRETS.APPLE_TEAM_ID})`),
+    );
+    const { status, output } = run();
+    expect(status).toBe(1);
+    expect(output).toContain("ShareExtension.appex in the IPA is not signed for distribution");
+    expect(output).toContain("Authority=Apple Development: Someone (***)");
+    expect(output).toContain("TeamIdentifier=***");
+    expectNoSecrets(output);
+  });
+
+  it("accepts the authority of Apple's cloud-managed distribution certificate", () => {
+    for (const path of [ipaFile(""), ipaFile("PlugIns/ShareExtension.appex")])
+      writeFileSync(join(path, "signature"), signature(path, "Apple Distribution"));
+    const { status, output } = run();
+    expect(output).toContain("Exported Nixe 0.1.0 (0.1.0)");
+    expect(status).toBe(0);
   });
 
   it.each(["CFBundleShortVersionString", "CFBundleVersion"])(
