@@ -107,9 +107,14 @@ nothing; `src/testing/ios-release-scripts.spec.ts` (`pnpm test`) runs them with 
 2. `pnpm tauri ios build --archive-only --no-sign --ci` archives without signing.
 3. `scripts/ios/export.sh <xcarchive> <out>` signs the extension and then the app ad hoc with their
    committed entitlements, so that the export sees them, and runs `xcodebuild -exportArchive`, which
-   signs with Apple's cloud-managed certificate. It then checks in the IPA that both bundles have
-   `group.dev.nixe.app` and the same version. `<out>` must hold no IPA yet. The export options come
-   from `scripts/ios/export-options.mjs <team id> <file>`.
+   signs with Apple's cloud-managed certificate. It then checks in the IPA that both bundles are
+   signed for distribution (`codesign -dvv` shows an `Authority=` line that starts with
+   `Apple Distribution`, as the cloud-managed certificate does too), have `group.dev.nixe.app` and the
+   same version. A bundle signed ad hoc or for development fails with "<bundle> in the IPA is not
+   signed for distribution" before the upload, which App Store Connect would reject with error 90035;
+   the failure prints the `Authority=`, `TeamIdentifier=` and `Signature=` lines of that bundle, with
+   the team id redacted, so the log of the run shows who signed it. `<out>` must hold no IPA yet. The
+   export options come from `scripts/ios/export-options.mjs <team id> <file>`.
 
 `export.sh` reads its secrets from the environment and writes them only to a temporary folder that it
 removes. The output of the Apple tools is shown only after a failure, without these values and the

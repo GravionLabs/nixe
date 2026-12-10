@@ -95,10 +95,19 @@ ipas=("$out"/*.ipa)
 [ "${#ipas[@]}" -eq 1 ] && [ -f "${ipas[0]}" ] || fail "the export did not write exactly one IPA"
 run "Unpack the IPA" unzip -q "${ipas[0]}" -d "$work/ipa"
 
-# check <name> <bundle>: the app group is in the signature; sets `version` and `build` of the bundle.
+# check <name> <bundle>: the bundle is signed for distribution and the app group is in the signature;
+# sets `version` and `build` of the bundle.
 check() {
   local name="$1" bundle="$2"
   [ -d "$bundle" ] || fail "the IPA has no $name"
+  # App Store Connect takes only an Apple Distribution certificate (error 90035); the cloud-managed
+  # one Xcode uses is named "Apple Distribution" too. The other lines name paths, so a failure shows
+  # only who signed, redacted.
+  codesign -dvv "$bundle" > "$work/signature" 2>&1 || true
+  if ! grep -q '^Authority=Apple Distribution' "$work/signature"; then
+    grep -E '^(Authority|TeamIdentifier|Signature)=' "$work/signature" | redact >&2 || true
+    fail "$name in the IPA is not signed for distribution"
+  fi
   codesign -d --entitlements - --xml "$bundle" > "$work/entitlements.plist" 2> /dev/null ||
     fail "$name in the IPA: the entitlements are not readable"
   plutil -extract 'com\.apple\.security\.application-groups' xml1 -o "$work/groups.plist" \
