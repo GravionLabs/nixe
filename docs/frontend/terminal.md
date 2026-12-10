@@ -81,6 +81,19 @@ panel and ends the session.
 - **Files an agent changes:** no new policy, the file watcher and `DocumentService` handle it (see
   [editor.md](editor.md)).
 
+## Note reference
+
+The command `insert-note-reference` ("Reference the note in the terminal", group View, `Mod+Alt+R`, `core/commands/terminal.commands.ts`, #1362) writes `@<vault-relative path> ` of the note of the active editor tab (a tab whose `view()` is null, in reading, live preview and source mode alike) into the active terminal tab: a trailing space, no Enter. Claude Code, Copilot CLI and Codex resolve `@<path>` relative to their working directory, the vault root. The entry "Reference in terminal" in the context menu of a file in the file tree (`SidebarComponent`) and of an editor tab (`WorkspaceComponent`, action `reference`) does the same for that file. Without a note, for a file outside the vault, with the terminal off and on iOS the command is disabled and the entries are absent (`TerminalService.canReference`); on iOS the command is not registered.
+
+| Part | Role |
+|---|---|
+| `core/terminal/note-reference.ts` | `noteReference(relative)`: `@path `, or `@"path" ` with `"` and `\` escaped when the path has whitespace, a quote, a backslash or one of `` $&\|;<>(){}[]*?!#, ``. `vaultRelative(root, file)`: the path below the vault root, with `/`. |
+| `TerminalService.insertText(text)` | Shows the panel, takes the active tab, or with none opens the first tab as [Behaviour](#behaviour) says (the main agent) and waits for it. The text waits in `pendingInput` (by tab key) until the panel types it; closing the tab or another vault drops it. |
+| `TerminalPanelComponent.deliver()` | Gives the shown tab the focus at once and types the text with `term.paste` once the session is ready: xterm sends it as a bracketed paste (`ESC[200~ … ESC[201~`) when the program enabled that mode, else as typed bytes, through `onData` and `terminal_write`. Ready ("settled") means the output of the new session has been quiet for 300 ms (`QUIET_MS`), for an agent or skill tab also that the program enabled bracketed paste; after 8 s (`SETTLE_FALLBACK_MS`) it is ready anyway. |
+| `attachCustomKeyEventHandler` | xterm hands a key that is the binding of `insert-note-reference` (also a rebinding) to the app instead of the shell, so the shortcut works with the focus in the terminal and nothing reaches the PTY. |
+
+Checked by hand on 2026-12-10 with Claude Code and GitHub Copilot CLI in a PTY: both enable bracketed paste, and the pasted `@docs/frontend/terminal.md ` and `@"Folder/My note.md" ` appear in their input as typed text; neither opens its file picker for each character. Whether each agent then reads a quoted path was not checked (that needs a sent prompt); Codex was not installed.
+
 ## Update vault skills
 
 A vault with a `skills-lock.json` offers the command "Update vault

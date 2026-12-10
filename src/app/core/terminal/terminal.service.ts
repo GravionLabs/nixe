@@ -8,6 +8,7 @@ import { WorkspaceService } from "../workspace/workspace.service";
 import { TerminalBackend, type SkillStart } from "./terminal-backend";
 import { TERMINAL_PRESETS, firstTabPreset, type TerminalPreset } from "./terminal-presets";
 import { commandErrorMessage } from "../i18n/command-error";
+import { noteReference, vaultRelative } from "./note-reference";
 
 export const TERMINAL_CONFIRM =
   "The terminal runs commands with your rights, like any program you start. A vault from someone else, or a note that tells you to paste a command, can harm your computer. Enable the terminal?";
@@ -56,8 +57,8 @@ export class TerminalService {
   private nextKey = 1;
   /** The first tab of a vault was opened; closing the last tab then leaves the panel empty until it is shown again. */
   private seeded = false;
-  /** The installed CLIs are being checked for the first tab. */
-  private seeding = false;
+  /** The check of the installed CLIs for the first tab; resolves to the key of the tab it opened. */
+  private seeding: Promise<number | null> | null = null;
   /** Counts `reset()`, so a check that outlives its vault opens nothing. */
   private generation = 0;
   /** The presets of `TERMINAL_PRESETS` whose CLI is installed; null until first checked (#1361). */
@@ -232,13 +233,60 @@ export class TerminalService {
       return;
     }
     const generation = this.generation;
-    this.seeding = true;
-    void this.refreshInstalled().then((installed) => {
-      if (generation !== this.generation) return;
-      this.seeding = false;
-      if (this.tabs().length > 0) return;
-      this.addTab(firstTabPreset(this.settings.terminalMainAgent(), installed));
+    this.seeding = this.refreshInstalled().then((installed) => {
+      if (generation !== this.generation) return null;
+      this.seeding = null;
+      if (this.tabs().length > 0) return null;
+      return this.addTab(firstTabPreset(this.settings.terminalMainAgent(), installed));
     });
+  }
+
+  /**
+   * Text for the session of a tab, by tab key: the panel types it once the program is ready
+   * (`TerminalPanelComponent`) and takes it with `takeInput`.
+   */
+  readonly pendingInput = signal<ReadonlyMap<number, string>>(new Map());
+
+  /**
+   * Types `text` into the active tab (#1362), as a paste: nothing is sent with Enter. Shows the panel;
+   * with no tab the main agent opens first and gets the text once it is ready. The panel gives the tab
+   * the focus. Resolves to false while the terminal is off or not supported.
+   */
+  async insertText(text: string): Promise<boolean> {
+    if (!this.available()) return false;
+    this.settings.terminalVisible.set(true);
+    let key = this.activeKey();
+    if (key === null) {
+      this.seed(true);
+      key = this.seeding ? await this.seeding : this.activeKey();
+    }
+    if (key === null || !this.tabs().some((t) => t.key === key)) return false;
+    const target = key;
+    this.pendingInput.update((m) => new Map(m).set(target, (m.get(target) ?? "") + text));
+    return true;
+  }
+
+  /** The vault file `path` can be referenced in the terminal: it is in the vault and the panel exists. */
+  canReference(path: string | null): boolean {
+    return this.available() && vaultRelative(this.workspace.vaultRoot(), path) !== null;
+  }
+
+  /** Writes the reference of the vault file `path` (`@path `, quoted when needed) into the active tab (#1362). */
+  insertReference(path: string | null): Promise<boolean> {
+    const relative = this.available() ? vaultRelative(this.workspace.vaultRoot(), path) : null;
+    return relative === null ? Promise.resolve(false) : this.insertText(noteReference(relative));
+  }
+
+  /** Takes the text waiting for tab `key`, or null. */
+  takeInput(key: number): string | null {
+    const text = this.pendingInput().get(key) ?? null;
+    if (text !== null)
+      this.pendingInput.update((m) => {
+        const next = new Map(m);
+        next.delete(key);
+        return next;
+      });
+    return text;
   }
 
   /**
@@ -280,6 +328,7 @@ export class TerminalService {
     const rest = tabs.filter((t) => t.key !== key);
     this.tabs.set(rest);
     this.exitHandlers.delete(key as number);
+    this.takeInput(key as number);
     if (this.activeKey() === key)
       this.activeKey.set(rest[Math.min(index, rest.length - 1)]?.key ?? null);
   }
@@ -289,8 +338,9 @@ export class TerminalService {
     this.tabs.set([]);
     this.activeKey.set(null);
     this.seeded = false;
-    this.seeding = false;
+    this.seeding = null;
     this.generation++;
+    this.pendingInput.set(new Map());
     this.exitHandlers.clear();
   }
 

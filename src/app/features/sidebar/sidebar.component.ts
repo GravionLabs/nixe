@@ -17,6 +17,8 @@ import { isIos } from "../../core/appearance/appearance-core";
 import { DocumentService } from "../../core/file/document.service";
 import { BookmarksService } from "../../core/bookmarks/bookmarks.service";
 import { MindMapService } from "../../core/mind-map/mind-map.service";
+import { TerminalService } from "../../core/terminal/terminal.service";
+import { INSERT_NOTE_REFERENCE } from "../../core/commands/terminal.commands";
 import { scriptsSupported } from "../../core/scripts/scripts-platform";
 import { ChangesService } from "../../core/git/changes.service";
 import { NewLinkService } from "../../core/links/new-link.service";
@@ -75,6 +77,7 @@ export class SidebarComponent {
   private readonly tabs = inject(TabsService);
   private readonly bookmarks = inject(BookmarksService);
   private readonly mindMaps = inject(MindMapService);
+  private readonly terminal = inject(TerminalService);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly folderRoles = inject(FolderRolesService);
@@ -153,6 +156,7 @@ export class SidebarComponent {
         ? [{ label: this.bookmarkLabel(node), command: () => this.bookmark(node) }]
         : []),
       ...(node?.filePath ? this.mindMapItems(node.filePath) : []),
+      ...(node?.filePath ? this.terminalItems(node.filePath) : []),
       ...(node?.dirPath ? this.roleItems(node) : []),
       ...(node && this.isExtraRoot(node)
         ? [
@@ -685,6 +689,18 @@ export class SidebarComponent {
       {
         label: $localize`:@@sidebar.menu.mindMap:Create mind map`,
         command: () => void this.attempt(async () => this.mindMaps.openNote(file)),
+      },
+    ];
+  }
+
+  /** The entry that writes the reference of the vault file `file` into the terminal (#1362). */
+  private terminalItems(file: string): HxMenuItem[] {
+    if (!this.terminal.canReference(file)) return [];
+    return [
+      {
+        label: $localize`:@@sidebar.menu.referenceInTerminal:Reference in terminal`,
+        badge: this.shortcuts.display(INSERT_NOTE_REFERENCE),
+        command: () => void this.terminal.insertReference(file),
       },
     ];
   }

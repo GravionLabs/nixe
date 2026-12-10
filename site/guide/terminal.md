@@ -25,6 +25,7 @@ A command you paste runs with your rights. Be careful with commands from other p
 | Open another terminal | The terminal button on the right of the tabs |
 | Start an agent | **+ Claude**. The first terminal of a vault is already your main agent |
 | Start another agent | The arrow beside **+ Claude** |
+| Give the agent the open note | `Ctrl/Cmd+Alt+R`, or **Reference in terminal** on a file or tab |
 | Change the size | Drag the upper edge |
 | End a terminal | **×** on its tab |
 
@@ -35,6 +36,8 @@ A command you paste runs with your rights. Be careful with commands from other p
 3. Say what you want:
 
    > Read the notes in Projects/ and write an overview with links into Projects/Overview.md.
+
+To point the agent at the note you are reading, press `Ctrl/Cmd+Alt+R`. It types `@` and the path of the note into the terminal, for example `@Projects/Plan.md`, and puts the cursor there. Nothing is sent: add your request and press `Enter`. The right-click menu of a file in the file tree and of a tab has the same entry, **Reference in terminal**. A path with spaces is put in quotes.
 
 The open note reloads when the agent changes it. Look at the result under [Changes](./changes), where you can also take it back.
 

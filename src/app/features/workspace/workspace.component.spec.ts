@@ -18,7 +18,15 @@ import { SkillsService } from "../../core/skills/skills.service";
 import { ShortcutService } from "../../core/commands/shortcut.service";
 import type { Pane, Tab } from "../../core/tabs/tabs.service";
 import { ACTIVE_TAB_PROVIDERS, TabsService } from "../../core/tabs/tabs.service";
+import { TerminalService } from "../../core/terminal/terminal.service";
 import { WorkspaceComponent } from "./workspace.component";
+
+/** The terminal of the tab menu (#1362): it can reference the files of the vault `/v`. */
+const terminalMock = {
+  canReference: (path: string | null) => path?.startsWith("/v/") === true && referenceable.value,
+  insertReference: vi.fn(async (_path: string | null) => true),
+};
+const referenceable = { value: false };
 
 type Items = {
   menu(): Array<{ action: string; shortcut?: string }>;
@@ -58,6 +66,7 @@ describe("WorkspaceComponent", () => {
         { provide: TabsService, useValue: tabsMock },
         { provide: SettingsService, useValue: { previewTabs: signal(true) } },
         { provide: SkillsService, useValue: { skills: signal([]) } },
+        { provide: TerminalService, useValue: terminalMock },
         { provide: ShortcutService, useValue: { display: () => "Ctrl+W" } },
         { provide: ElementRef, useValue: new ElementRef(document.createElement("div")) },
       ],
@@ -73,6 +82,7 @@ describe("WorkspaceComponent", () => {
       providers: [
         { provide: TabsService, useValue: tabsMock },
         { provide: SkillsService, useValue: { skills: signal([]) } },
+        { provide: TerminalService, useValue: terminalMock },
         { provide: SettingsService, useValue: { previewTabs: signal(true) } },
         {
           provide: ShortcutService,
@@ -88,6 +98,7 @@ describe("WorkspaceComponent", () => {
       "close-others",
       "close-right",
       "close-all",
+      "reference",
     ]);
     expect((ws as unknown as Items).menu()[1]).toMatchObject({ shortcut: "Ctrl+W" });
   });
@@ -106,6 +117,8 @@ describe("WorkspaceComponent", () => {
         providers: [
           ...ACTIVE_TAB_PROVIDERS,
           { provide: SkillsService, useValue: { skills: signal([]) } },
+          { provide: TerminalService, useValue: terminalMock },
+          { provide: TerminalService, useValue: terminalMock },
           { provide: ShortcutService, useValue: { display: () => "" } },
           { provide: SettingsService, useValue: { previewTabs: signal(false) } },
           { provide: ElementRef, useValue: new ElementRef(document.body) },
@@ -127,6 +140,20 @@ describe("WorkspaceComponent", () => {
       const paths = () => tabs.panes().map((p) => p.tabs.map((t) => t.doc.path()));
       return { tabs, ids, offered, choose, paths };
     }
+
+    it("offers to reference the note of a tab in the terminal (#1362)", async () => {
+      const { ids, offered, choose } = await three();
+      referenceable.value = false;
+      expect(offered(ids[1])).not.toContain("Reference in terminal");
+      referenceable.value = true;
+      try {
+        expect(offered(ids[1])).toContain("Reference in terminal");
+        choose(ids[1], "reference");
+        expect(terminalMock.insertReference).toHaveBeenCalledWith("/v/b.md");
+      } finally {
+        referenceable.value = false;
+      }
+    });
 
     it("offers only what has something to close", async () => {
       const { tabs, ids, offered, choose } = await three();
@@ -166,6 +193,7 @@ describe("WorkspaceComponent", () => {
       providers: [
         ...ACTIVE_TAB_PROVIDERS,
         { provide: SkillsService, useValue: { skills: signal([]) } },
+        { provide: TerminalService, useValue: terminalMock },
         { provide: ShortcutService, useValue: { display: () => "" } },
         { provide: SettingsService, useValue: settings },
         { provide: ElementRef, useValue: new ElementRef(document.body) },
@@ -204,6 +232,7 @@ describe("WorkspaceComponent", () => {
       providers: [
         ...ACTIVE_TAB_PROVIDERS,
         { provide: SkillsService, useValue: { skills: signal([]) } },
+        { provide: TerminalService, useValue: terminalMock },
         { provide: ShortcutService, useValue: { display: () => "Ctrl+W" } },
         { provide: SettingsService, useValue: { previewTabs: signal(true) } },
         { provide: ElementRef, useValue: new ElementRef(document.body) },
@@ -249,6 +278,7 @@ describe("WorkspaceComponent", () => {
         },
         { provide: SettingsService, useValue: { previewTabs: signal(false) } },
         { provide: SkillsService, useValue: { skills: signal([]) } },
+        { provide: TerminalService, useValue: terminalMock },
         { provide: ShortcutService, useValue: { display: () => "", keys: () => [] } },
       ],
     });

@@ -92,6 +92,7 @@ See [Git sync](./git-sync).
 | Command | Keys |
 |---|---|
 | Toggle terminal | `` Ctrl/Cmd+` `` |
+| Reference the note in the terminal | `Ctrl/Cmd+Alt+R` |
 
 See [The terminal](./terminal).
 
