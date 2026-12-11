@@ -42,7 +42,7 @@ Changes made on the phone reach the remote with the next sync that completes.
 
 ## Setup
 
-1. Install Xcode from the App Store, then `sudo xcode-select -s /Applications/Xcode.app` and `sudo xcodebuild -license accept`.
+1. Install Xcode 26 (CI pins 26.6, [TestFlight workflow](#testflight-workflow)), then `sudo xcode-select -s /Applications/Xcode.app` and `sudo xcodebuild -license accept`. Not Xcode 27 yet: swift-rs 1.0.9 loses the `@_cdecl` symbols of the Swift plugins there and the Rust link fails (`_init_plugin_dialog`, `_register_plugin`, … undefined; Brendonovich/swift-rs#86). App Store Connect requires the iOS 27 SDK (Xcode 27) from April 2027; the move is #1375.
 2. Install the iOS Simulator runtime (about 8 GB, do not wrap in `timeout`): `xcodebuild -downloadPlatform iOS` (Xcode > Settings > Components). Without it `tauri ios build` fails with "Xcode Simulator SDK ... is not installed".
 3. Rust targets: `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`
 4. Tools: `brew install cocoapods xcodegen`
@@ -153,11 +153,16 @@ The owner does these steps once. Each step needs the access of the team of the A
 A re-run keeps its build number, and App Store Connect takes each number once: re-run only a failed upload, else
 start a new run. `src/testing/testflight-workflow.spec.ts` fails when another job or event could read a secret.
 
+`archive` and `upload` run on `macos-26` with Xcode 26.6 pinned (`DEVELOPER_DIR` and `xcode-select --switch`, as the
+Tauri CLI runs the xcodebuild of `xcode-select -p`), so a new default Xcode of the image changes nothing; `archive`
+prints the Xcode and the `iphoneos` SDK into the log. A newer Xcode is a pull request of its own. With the iOS 26.5 SDK
+every upload gets warning 90725 until the move to Xcode 27 (#1375).
+
 ## Checks
 
 - `cd src-tauri && cargo test` and `pnpm test` (desktop)
 - `cargo check --target aarch64-apple-ios-sim` (iOS compiles)
-- CI: `.github/workflows/ios.yml` builds the unsigned debug app for the simulator on a macOS runner, fails without `PlugIns/ShareExtension.appex`, starts `dev.nixe.app`, fails when it is not running 20 s later and uploads a screenshot (artifact `ios-simulator-screenshot`). It runs on pull requests into `main` and `release/**` that change `src-tauri/**`, `package.json`, `pnpm-lock.yaml`, `rust-toolchain.toml` or the workflow, and by hand. It is advisory (not a required check) and uses no secret.
+- CI: `.github/workflows/ios.yml` builds the unsigned debug app for the simulator on `macos-26` with the pinned Xcode 26.6 (as `testflight.yml`), fails without `PlugIns/ShareExtension.appex`, starts `dev.nixe.app`, fails when it is not running 20 s later and uploads a screenshot (artifact `ios-simulator-screenshot`). It runs on pull requests into `main` and `release/**` that change `src-tauri/**`, `package.json`, `pnpm-lock.yaml`, `rust-toolchain.toml` or the workflow, and by hand. It is advisory (not a required check) and uses no secret.
 
 ## Measurements
 
