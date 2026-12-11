@@ -23,17 +23,18 @@ permissions:
 jobs:
   simulator:
     name: ios (simulator build and start)
-    # Xcode 27.1 with the iOS 27.1 SDK and simulator runtime; a new default Xcode of the image changes nothing (#1365). Not 27.2: swift-rs 1.0.9 loses the @_cdecl symbols of the Swift plugins there (Brendonovich/swift-rs#86).
-    runs-on: xcode-27
+    # Xcode 26.6 is pinned, so a new macos-latest or a new default Xcode of the image changes nothing (#1365).
+    # Not Xcode 27: swift-rs 1.0.9 loses the @_cdecl symbols of the Swift plugins there, the link fails (Brendonovich/swift-rs#86).
+    runs-on: macos-26
     timeout-minutes: 45
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       CARGO_INCREMENTAL: 0
       # Smaller caches (about 60 %) and a faster build; a backtrace has no line numbers.
       CARGO_PROFILE_DEV_DEBUG: 0
     steps:
       # The Tauri CLI runs the xcodebuild of `xcode-select -p`, not of DEVELOPER_DIR (#1365).
-      - name: Select Xcode 27.1
+      - name: Select Xcode 26.6
         run: sudo xcode-select --switch "$DEVELOPER_DIR"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
