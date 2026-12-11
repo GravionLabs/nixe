@@ -39,11 +39,15 @@ jobs:
   # No secrets here: this job runs the install and build scripts of all dependencies.
   archive:
     needs: version
-    # App Store Connect wants an app built with the iOS 26 SDK or later.
+    # App Store Connect wants an app built with the iOS 27 SDK or later from April 2027 (warning 90725, #1365).
+    # Xcode 26.6 (iOS 26.5 SDK) is pinned until then, so a new default Xcode of the image does not change the SDK.
+    # Not Xcode 27 yet: swift-rs 1.0.9 loses the @_cdecl symbols of the Swift plugins there, the link fails (Brendonovich/swift-rs#86).
     runs-on: macos-26
     timeout-minutes: 60
     permissions:
       contents: read
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -63,6 +67,14 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.semver }}
         run: node scripts/ios/set-version.mjs "$VERSION" "$GITHUB_RUN_NUMBER"
+      # The Tauri CLI runs the xcodebuild of `xcode-select -p`, not of DEVELOPER_DIR (#1365).
+      - name: Select Xcode 26.6
+        run: sudo xcode-select --switch "$DEVELOPER_DIR"
+      # Puts the Xcode and the iOS SDK of the build into the log.
+      - name: Show Xcode and the iOS SDK
+        run: |
+          xcodebuild -version
+          echo "SDK: iphoneos$(xcrun --sdk iphoneos --show-sdk-version)"
       - run: pnpm tauri ios build --archive-only --no-sign --ci
       # upload-artifact drops the file modes; tar keeps them. COPYFILE_DISABLE: no `._` files of macOS in the tar.
       - name: Pack the archive
@@ -84,6 +96,7 @@ jobs:
   upload:
     needs: archive
     if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release/next')
+    # The Xcode of the archive; DEVELOPER_DIR is set per step, as the job has no env (testflight-workflow.spec.ts).
     runs-on: macos-26
     timeout-minutes: 45
     permissions:
@@ -119,12 +132,14 @@ jobs:
           IOS_ASC_ISSUER_ID: ${{ secrets.IOS_ASC_ISSUER_ID }}
           IOS_ASC_KEY_CONTENT: ${{ secrets.IOS_ASC_KEY_CONTENT }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
         run: scripts/ios/export.sh "$RUNNER_TEMP/nixe_iOS.xcarchive" "$RUNNER_TEMP/ipa"
       - name: Upload to TestFlight
         env:
           IOS_ASC_KEY_ID: ${{ secrets.IOS_ASC_KEY_ID }}
           IOS_ASC_ISSUER_ID: ${{ secrets.IOS_ASC_ISSUER_ID }}
           IOS_ASC_KEY_CONTENT: ${{ secrets.IOS_ASC_KEY_CONTENT }}
+          DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
         run: |
           set -euo pipefail
           umask 077
