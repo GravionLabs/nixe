@@ -104,10 +104,17 @@ nothing; `src/testing/ios-release-scripts.spec.ts` (`pnpm test`) runs them with 
    the app and of the extension and into `tauri.conf.json` (`bundle.iOS.bundleVersion`, and `version`,
    which Tauri writes over the one of the app). A pre-release label is cut off (`1.30.0-beta.4`
    becomes `1.30.0`). Do not commit the result.
-2. `pnpm tauri ios build --archive-only --no-sign --ci` archives without signing.
-3. `scripts/ios/export.sh <xcarchive> <out>` signs the extension and then the app ad hoc with their
-   committed entitlements, so that the export sees them, and runs `xcodebuild -exportArchive`, which
-   signs with Apple's cloud-managed certificate. It then checks in the IPA that both bundles are
+2. `pnpm tauri ios build --archive-only --no-sign --ci` archives without signing (the job `archive`).
+   For an upload the archive must be signed: App Store Connect rejects the export of an archive that
+   was signed ad hoc with error 90035, although the IPA then carries `Authority=Apple Distribution`
+   (#1366). The job `upload` therefore archives again, signed by Xcode's automatic signing with the
+   App Store Connect API key (#1377).
+3. `scripts/ios/export.sh <xcarchive> <out>` exports a signed archive as it is ("The archive is
+   signed: no ad-hoc signature", when `codesign -dvv` of `Nixe.app` shows an `Authority=` line). An
+   unsigned archive it signs first, the extension and then the app, ad hoc with their committed
+   entitlements, so that the export sees them; that IPA is good for a test of the export, not for
+   the upload. It runs `xcodebuild -exportArchive`, which signs with Apple's cloud-managed
+   certificate. It then checks in the IPA that both bundles are
    signed for distribution (`codesign -dvv` shows an `Authority=` line that starts with
    `Apple Distribution`, as the cloud-managed certificate does too), have `group.dev.nixe.app` and the
    same version. A bundle signed ad hoc or for development fails with "<bundle> in the IPA is not
@@ -147,8 +154,11 @@ The owner does these steps once. Each step needs the access of the team of the A
 - `version` and `archive` need no secrets: the version comes from GitVersion, the build number is the run number, and
   the unsigned archive is kept for 7 days as the artifact `nixe-ios-archive`. A pull request that changes the
   workflow, `scripts/ios/` or `src-tauri/gen/apple/` runs only these two, as does a manual run on another branch.
-- `upload` signs, exports and uploads with `altool`. It needs the four secrets of the table above and
-  first fails with the names of the missing ones. The macOS secrets of `release.yml` are not used.
+- `upload` archives again, signed with the App Store Connect API key (#1377; the unsigned archive of
+  `archive` is not accepted by App Store Connect, #1366), exports and uploads with `altool`. It needs
+  the four secrets of the table above and first fails with the names of the missing ones. It runs the
+  install and build scripts of the dependencies in the job with the secrets; the secrets are set per
+  step, and the job runs only on a manual start on `main` or `release/next` (risk accepted by the owner). The macOS secrets of `release.yml` are not used.
 
 A re-run keeps its build number, and App Store Connect takes each number once: re-run only a failed upload, else
 start a new run. `src/testing/testflight-workflow.spec.ts` fails when another job or event could read a secret.

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Signs an unsigned archive, exports the IPA for App Store Connect and checks it (docs/ios.md).
+# Exports the IPA of an archive for App Store Connect and checks it (docs/ios.md); an unsigned archive
+# is signed ad hoc first.
 # Uploads nothing.
 # Usage: export.sh <xcarchive> <out>
 # Environment: IOS_ASC_KEY_ID, IOS_ASC_ISSUER_ID, IOS_ASC_KEY_CONTENT (text of the .p8), APPLE_TEAM_ID
@@ -74,12 +75,20 @@ run() {
   fi
 }
 
-# The export reads the entitlements from the signatures in the archive, so each bundle gets an ad-hoc
-# one. The extension first: the signature of the app covers it.
-run "Sign the share extension ad hoc" codesign --force --sign - \
-  --entitlements "$apple/ShareExtension/ShareExtension.entitlements" "$extension"
-run "Sign the app ad hoc" codesign --force --sign - \
-  --entitlements "$apple/nixe_iOS/nixe_iOS.entitlements" "$app"
+# A signed archive (the job `upload` builds one) is exported as it is: App Store Connect rejects the
+# export of an ad-hoc-signed one (error 90035, #1366). codesign prints paths, so only grep reads it;
+# from a file, as `grep -q` in a pipe can end codesign with SIGPIPE, which pipefail counts as a failure.
+codesign -dvv "$app" > "$work/archive-signature" 2>&1 || true
+if grep -q '^Authority=' "$work/archive-signature"; then
+  echo "The archive is signed: no ad-hoc signature"
+else
+  # The export reads the entitlements from the signatures in the archive, so each bundle of an
+  # unsigned one gets an ad-hoc signature. The extension first: the signature of the app covers it.
+  run "Sign the share extension ad hoc" codesign --force --sign - \
+    --entitlements "$apple/ShareExtension/ShareExtension.entitlements" "$extension"
+  run "Sign the app ad hoc" codesign --force --sign - \
+    --entitlements "$apple/nixe_iOS/nixe_iOS.entitlements" "$app"
+fi
 
 run "Write the export options" node "$here/export-options.mjs" "$APPLE_TEAM_ID" "$work/ExportOptions.plist"
 run "Export the IPA" xcodebuild -exportArchive \

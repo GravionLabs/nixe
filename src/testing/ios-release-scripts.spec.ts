@@ -189,7 +189,9 @@ describe("scripts/ios/export.sh", () => {
     codesign: `
 case "$1" in
   -d) cat "\${@: -1}/entitlements" ;;
-  -dvv) cat "\${@: -1}/signature" >&2 ;;
+  -dvv)
+    [ -f "\${@: -1}/signature" ] || { echo "\${@: -1}: code object is not signed at all" >&2; exit 1; }
+    cat "\${@: -1}/signature" >&2 ;;
   *) echo "\${@: -1}: replacing existing signature" >&2 ;;
 esac`,
     xcodebuild: `
@@ -216,11 +218,12 @@ esac`,
   let archive: string;
   let out: string;
 
-  function bundle(path: string, plistFile: string): void {
+  /** A bundle; `authority` undefined: unsigned, as in the archive of `tauri ios build --no-sign`. */
+  function bundle(path: string, plistFile: string, authority?: string): void {
     mkdirSync(path, { recursive: true });
     cpSync(join(root, plistFile), join(path, "Info.plist"));
     cpSync(ENTITLEMENTS, join(path, "entitlements"));
-    writeFileSync(join(path, "signature"), signature(path, DISTRIBUTION));
+    if (authority) writeFileSync(join(path, "signature"), signature(path, authority));
   }
 
   beforeEach(() => {
@@ -234,12 +237,12 @@ esac`,
         `#!/usr/bin/env bash\necho "${name} $*" >> "$STUB_DIR/calls"\n${body}\n`,
         { mode: 0o755 },
       );
-    for (const app of [
-      join(archive, "Products/Applications/Nixe.app"),
-      join(dir, "ipa/Payload/Nixe.app"),
-    ]) {
-      bundle(app, APP_PLIST);
-      bundle(join(app, "PlugIns/ShareExtension.appex"), EXTENSION_PLIST);
+    for (const [app, authority] of [
+      [join(archive, "Products/Applications/Nixe.app"), undefined],
+      [join(dir, "ipa/Payload/Nixe.app"), DISTRIBUTION],
+    ] as const) {
+      bundle(app, APP_PLIST, authority);
+      bundle(join(app, "PlugIns/ShareExtension.appex"), EXTENSION_PLIST, authority);
     }
   });
 
@@ -280,7 +283,8 @@ esac`,
     const { status, output } = run();
     expect(output).toContain("Exported Nixe 0.1.0 (0.1.0)");
     expect(status).toBe(0);
-    const [extension, app, xcodebuild] = calls();
+    const [probe, extension, app, xcodebuild] = calls();
+    expect(probe).toMatch(/^codesign -dvv \S+\/Nixe\.app$/);
     expect(extension).toMatch(
       /^codesign --force --sign - --entitlements \S+\/ShareExtension\.entitlements \S+\/ShareExtension\.appex$/,
     );
@@ -295,6 +299,19 @@ esac`,
     expect(plist(join(dir, "options.plist"))["teamID"]).toBe(SECRETS.APPLE_TEAM_ID);
     expectNoSecrets(output);
     expect(readdirSync(join(dir, "tmp"))).toEqual([]);
+  });
+
+  it("exports a signed archive as it is, without an ad-hoc signature (#1366)", () => {
+    const signed = join(archive, "Products/Applications/Nixe.app");
+    const developer = `Apple Development: Someone (${SECRETS.APPLE_TEAM_ID})`;
+    writeFileSync(join(signed, "signature"), signature(signed, developer));
+    const { status, output } = run();
+    expect(output).toContain("Exported Nixe 0.1.0 (0.1.0)");
+    expect(status).toBe(0);
+    expect(calls().filter((call) => call.startsWith("codesign --force"))).toEqual([]);
+    expect(calls()[1]).toMatch(/^xcodebuild -exportArchive /);
+    expect(output).toContain("The archive is signed: no ad-hoc signature");
+    expectNoSecrets(output);
   });
 
   it("shows the log of a failed export without the archive path and the key", () => {
