@@ -41,6 +41,7 @@
     "command.openSettings": "Einstellungen öffnen",
     "command.openFile": "Datei öffnen",
     "command.openFolder": "Ordner öffnen",
+    "command.photoToInbox": "Foto in den Eingang",
     "command.checkForUpdates": "Nach Updates suchen…",
     "command.addFolderToWorkspace": "Ordner zum Arbeitsbereich hinzufügen…",
     "command.saveWorkspace": "Arbeitsbereich speichern",

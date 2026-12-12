@@ -30,6 +30,7 @@ import { isMobileLayout } from "./core/shell/mobile-layout";
 import { breadcrumb } from "./features/toolbar/breadcrumb";
 import { MobileBarComponent } from "./features/mobile-bar/mobile-bar.component";
 import { MobileDrawerComponent } from "./features/mobile-drawer/mobile-drawer.component";
+import { PhotoInboxComponent } from "./features/photo-inbox/photo-inbox.component";
 import { overlaysNote, clampPanelWidth } from "./core/panel/panel-width";
 import { TerminalPanelComponent } from "./features/terminal/terminal-panel.component";
 import { TerminalService } from "./core/terminal/terminal.service";
@@ -100,6 +101,7 @@ import { ScriptTrustDialogComponent } from "./features/scripts/script-trust-dial
   imports: [
     MobileBarComponent,
     MobileDrawerComponent,
+    PhotoInboxComponent,
     HxToast,
     HxTooltip,
     HxConfirmDialog,

@@ -55,7 +55,7 @@
             severity="secondary"
             class="action photo"
             i18n="@@mobile.drawer.photo"
-            (click)="pickPhotos(photoPicker)"
+            (click)="commands.execute('photo-to-inbox')"
           >
             Photo to inbox
           </button>
@@ -120,14 +120,3 @@
     }
   </div>
 </hx-drawer>
-<!-- Outside the sheet: a drawer that closes while the picker is open must not take the input with it.
-     The entry "Photo to inbox" clicks it. The component lists what was picked, so it is reset. -->
-<div hidden #photoPicker>
-  <hx-file-upload
-    #photos
-    mode="basic"
-    accept="image/*"
-    multiple
-    (select)="savePhotos($event); photos.reset()"
-  />
-</div>
