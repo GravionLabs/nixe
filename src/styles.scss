@@ -106,6 +106,12 @@
   }
 }
 
+// The note bar and its zoom popover (#1404) take 44pt in px: the root font size is the UI font size.
+:root.nixe-mobile :is(app-note-bar, .note-bar-zoom) :is(.hx-button, .hx-select-button-option) {
+  min-height: 44px;
+  min-width: 44px;
+}
+
 // Wide content scrolls inside its block; the page never scrolls sideways.
 :root.nixe-mobile {
   body {

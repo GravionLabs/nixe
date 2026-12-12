@@ -1,0 +1,171 @@
+<button
+  hx-button
+  type="button"
+  variant="text"
+  severity="secondary"
+  iconOnly
+  class="back"
+  [disabled]="!doc.canGoBack()"
+  aria-label="Back"
+  i18n-aria-label="@@toolbar.back"
+  hx-tooltip="Back"
+  i18n-hx-tooltip="@@toolbar.back"
+  (click)="doc.back()"
+>
+  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" /></svg>
+</button>
+@if (modeShown()) {
+  <hx-select-button
+    #modeGroup
+    class="modes"
+    ariaLabel="View mode"
+    i18n-ariaLabel="@@toolbar.viewMode"
+    optionLabel="label"
+    optionValue="id"
+    optionTooltip
+    [options]="modes"
+    [allowEmpty]="false"
+    [disabled]="modeDisabled()"
+    [value]="editor.mode()"
+    (valueChange)="setMode(modeGroup, $event)"
+  >
+    <ng-template hxSelectButtonOption let-option>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path [attr.d]="option.icon" /></svg>
+    </ng-template>
+  </hx-select-button>
+}
+<button
+  hx-button
+  type="button"
+  variant="text"
+  severity="secondary"
+  iconOnly
+  class="zoom"
+  aria-haspopup="dialog"
+  [attr.aria-expanded]="zoomPopover.open()"
+  aria-label="Zoom"
+  i18n-aria-label="@@noteBar.zoom"
+  hx-tooltip="Zoom"
+  i18n-hx-tooltip="@@noteBar.zoom"
+  (click)="toggleZoom(zoomPopover, $event)"
+>
+  Aa
+</button>
+<button
+  hx-button
+  type="button"
+  variant="text"
+  severity="secondary"
+  iconOnly
+  class="more"
+  aria-haspopup="menu"
+  [attr.aria-expanded]="moreMenu.open()"
+  aria-label="More actions"
+  i18n-aria-label="@@toolbar.more"
+  hx-tooltip="More actions"
+  i18n-hx-tooltip="@@toolbar.more"
+  (click)="toggleMore(moreMenu, $event)"
+>
+  <svg aria-hidden="true" viewBox="0 0 24 24">
+    <path
+      d="M5 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2zM12 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2zM19 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2z"
+    />
+  </svg>
+</button>
+
+<hx-popover
+  #zoomPopover
+  panelClass="note-bar-zoom"
+  ariaLabel="Zoom"
+  i18n-ariaLabel="@@noteBar.zoom"
+>
+  <div class="zoom-row">
+    <button
+      hx-button
+      type="button"
+      variant="text"
+      severity="secondary"
+      iconOnly
+      class="zoom-out"
+      aria-label="Zoom out"
+      i18n-aria-label="@@mobile.zoom.out"
+      hx-tooltip="Zoom out"
+      i18n-hx-tooltip="@@mobile.zoom.out"
+      (click)="run('zoom-out')"
+    >
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14" /></svg>
+    </button>
+    <button
+      hx-button
+      type="button"
+      variant="text"
+      severity="secondary"
+      class="zoom-level"
+      [attr.aria-label]="resetZoomLabel()"
+      (click)="run('zoom-reset')"
+    >
+      {{ zoom() }}%
+    </button>
+    <button
+      hx-button
+      type="button"
+      variant="text"
+      severity="secondary"
+      iconOnly
+      class="zoom-in"
+      aria-label="Zoom in"
+      i18n-aria-label="@@mobile.zoom.in"
+      hx-tooltip="Zoom in"
+      i18n-hx-tooltip="@@mobile.zoom.in"
+      (click)="run('zoom-in')"
+    >
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
+    </button>
+  </div>
+</hx-popover>
+
+<hx-menu
+  #moreMenu
+  popup
+  ariaLabel="More actions"
+  i18n-ariaLabel="@@toolbar.more"
+  [model]="menuItems()"
+/>
+
+@if (renaming() !== null) {
+  <hx-dialog
+    [visible]="true"
+    (hidden)="renaming.set(null)"
+    header="Rename note"
+    i18n-header="@@toolbar.rename.label"
+    position="top"
+    size="md"
+  >
+    <form id="note-rename-form" novalidate (submit)="rename($event)">
+      <hx-field label="Name" i18n-label="@@noteBar.rename.name">
+        <input
+          hx-input
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          [value]="name()"
+          (input)="name.set($any($event.target).value)"
+        />
+      </hx-field>
+    </form>
+    <button
+      hxDialogFooter
+      hx-button
+      type="button"
+      class="cancel"
+      variant="text"
+      severity="secondary"
+      (click)="renaming.set(null)"
+    >
+      <ng-container i18n="@@noteBar.rename.cancel">Cancel</ng-container>
+    </button>
+    <button hxDialogFooter hx-button type="submit" form="note-rename-form">
+      <ng-container i18n="@@noteBar.rename.submit">Rename</ng-container>
+    </button>
+  </hx-dialog>
+}

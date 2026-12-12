@@ -21,7 +21,7 @@ async function openPhoneNote(page) {
 /** Narrows the window to a phone: the file tree and the view modes are only there before. */
 async function narrowToPhone(page) {
   await page.setViewportSize(PHONE_VIEWPORT);
-  await page.locator("html.nixe-mobile app-mobile-bar").waitFor();
+  await page.locator("html.nixe-mobile app-note-bar").waitFor();
 }
 
 /** Waits for the app to show the file tree of the demo vault. */

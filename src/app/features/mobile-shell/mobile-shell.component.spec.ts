@@ -31,12 +31,16 @@ function rule(selector: string): string {
 /** The shell with its views as empty elements: the test is about the frame, not the views. */
 function render(path: string | null = "/vault/Projects/Nixe.md") {
   const docPath = signal<string | null>(path);
+  const view = signal<string | null>(null);
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
       { provide: DocumentService, useValue: { path: docPath } },
       { provide: WorkspaceService, useValue: { vaultRoot: signal("/vault") } },
-      { provide: TabsService, useValue: { showWorkspace: signal(true) } },
+      {
+        provide: TabsService,
+        useValue: { showWorkspace: signal(true), activeTab: () => ({ view }) },
+      },
       { provide: TerminalService, useValue: { available: signal(false) } },
       { provide: AppActionsService, useValue: { showError: vi.fn(), showToast: vi.fn() } },
     ],
@@ -53,7 +57,7 @@ function render(path: string | null = "/vault/Projects/Nixe.md") {
   const fixture = TestBed.createComponent(MobileShellComponent);
   fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
-  return { fixture, el, docPath, drawer: TestBed.inject(MobileDrawerService) };
+  return { fixture, el, docPath, view, drawer: TestBed.inject(MobileDrawerService) };
 }
 
 describe("MobileShellComponent", () => {
@@ -84,11 +88,25 @@ describe("MobileShellComponent", () => {
     expect(drawer.visible()).toBe(false);
   });
 
-  it("renders the note, the bottom bar and the drawer", () => {
+  it("renders the note, the note bar and the drawer", () => {
     const { el } = render();
     expect(el.querySelector(".content main app-workspace")).not.toBeNull();
-    expect(el.querySelector("app-mobile-bar")).not.toBeNull();
+    expect(el.querySelector(".content main app-note-bar")).not.toBeNull();
     expect(el.querySelector("app-mobile-drawer")).not.toBeNull();
+  });
+
+  it("keeps the room of the note bar free under views that do not pad their own end", () => {
+    const { el, fixture, view, docPath } = render();
+    const main = el.querySelector("main")!;
+    expect(main.classList).not.toContain("note-bar-room");
+    view.set("pdf");
+    fixture.detectChanges();
+    expect(main.classList).toContain("note-bar-room");
+    view.set(null);
+    docPath.set(null);
+    fixture.detectChanges();
+    expect(main.classList).toContain("note-bar-room");
+    expect(rule("main.note-bar-room")).toContain("padding-bottom: var(--nixe-note-bar-space, 0px)");
   });
 
   it("has no status bar, activity bar, sidebar, right panel or rail", () => {
