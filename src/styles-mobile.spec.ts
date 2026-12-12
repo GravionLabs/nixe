@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { overridesCss } from "./app/core/appearance/appearance-core";
+
 const styles = readFileSync(resolve(__dirname, "styles.scss"), "utf8");
 const mobile = styles.slice(styles.indexOf(":root.nixe-mobile"));
 
@@ -85,5 +87,23 @@ describe("mobile note margins (#1401)", () => {
     expect(mobile).toMatch(
       /:root\.nixe-mobile \.hx-app-shell-content \{\s*border: 0;\s*border-radius: 0;/,
     );
+  });
+});
+
+describe("settings in the mobile layout (#1427)", () => {
+  it("writes every token the mobile rule sets too with a selector that outranks it", () => {
+    const rule = /:root\.nixe-mobile \{([^}]*)\}/.exec(styles)?.[1] ?? "";
+    const css = overridesCss("#112233", "Inter", "monospace", 22, true, false);
+    const shared = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].flatMap(([, selector, decl]) =>
+      decl
+        .split(";")
+        .map((d) => d.split(":")[0])
+        .filter((token) => rule.includes(`${token}:`))
+        .map((token) => `${selector} ${token}`),
+    );
+    expect(shared).toEqual([
+      ":root:root:root --nixe-note-font-size",
+      ":root:root:root --nixe-content-width",
+    ]);
   });
 });
