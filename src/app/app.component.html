@@ -226,6 +226,8 @@
   <app-mobile-drawer (failed)="showError($event)" (warned)="showToast($event)" />
 }
 
+<app-photo-inbox (failed)="showError($event)" (warned)="showToast($event)" />
+
 @if (composer.visible()) {
   <app-composer (failed)="showError($event)" />
 }

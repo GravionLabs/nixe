@@ -11,6 +11,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
+import { CommandRegistry } from "../../core/commands/command-registry";
 import { DocumentService } from "../../core/file/document.service";
 import { MobileDrawerService } from "../../core/shell/mobile-drawer.service";
 import { SettingsService } from "../../core/settings/settings.service";
@@ -202,6 +203,27 @@ describe("MobileDrawerComponent", () => {
     r.touch("touchstart", 250, 300);
     r.touch("touchend", 80, 300);
     expect(r.drawer.visible()).toBe(false);
+  });
+
+  it("runs the command of the picker from the entry Photo to inbox", () => {
+    const r = render();
+    const run = vi.fn();
+    TestBed.inject(CommandRegistry).register({
+      id: "photo-to-inbox",
+      group: "File",
+      title: "Photo to inbox",
+      run,
+    });
+    r.show();
+    expect(r.q(".photo")?.textContent?.trim()).toBe("Photo to inbox");
+    r.click(".photo");
+    expect(run).toHaveBeenCalledOnce();
+  });
+
+  it("offers no photo entry outside a vault", () => {
+    const r = render({ vaultRoot: null });
+    r.show();
+    expect(r.q(".photo")).toBeNull();
   });
 
   it("offers no folder picker on iOS", () => {

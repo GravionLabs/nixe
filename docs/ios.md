@@ -32,6 +32,14 @@ There is **no guaranteed background sync**. iOS gives a background app little ti
 in the middle of a sync; no extra background time is asked for. The sync of the next open takes it up.
 Changes made on the phone reach the remote with the next sync that completes.
 
+## Photos
+
+*Photo to inbox* in the drawer takes a photo or picks several from the library and writes them into
+the inbox of the vault ([capture.md](capture.md#photos-from-the-phone)). The camera needs
+`NSCameraUsageDescription` (set in `project.yml` and `nixe_iOS/Info.plist`); without it iOS ends the
+app. iOS normally hands a picked photo to the app as JPEG; whether a HEIC can arrive is to be checked
+on a TestFlight build.
+
 ## Limits against the desktop app
 
 - **No terminal and no agent scripts.** The terminal panel, the Scripts view and the Skills view are desktop only; the iOS build has no script commands and buttons ([agent-scripts.md](agent-scripts.md), [vault-skills.md](vault-skills.md)).

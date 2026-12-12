@@ -2,6 +2,7 @@ import { Component, computed, effect, inject, output, untracked } from "@angular
 import { HxButton, HxDrawer, HxTooltip } from "@gravionlabs/helix-ui";
 
 import { isIos } from "../../core/appearance/appearance-core";
+import { CommandRegistry } from "../../core/commands/command-registry";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 import { DocumentService } from "../../core/file/document.service";
 import { MobileDrawerService, swipeAction } from "../../core/shell/mobile-drawer.service";
@@ -27,6 +28,7 @@ import { SidebarComponent } from "../sidebar/sidebar.component";
   },
 })
 export class MobileDrawerComponent {
+  protected readonly commands = inject(CommandRegistry);
   protected readonly drawer = inject(MobileDrawerService);
   protected readonly doc = inject(DocumentService);
   protected readonly settings = inject(SettingsService);

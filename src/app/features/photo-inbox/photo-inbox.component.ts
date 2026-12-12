@@ -1,0 +1,63 @@
+import { Component, DestroyRef, ElementRef, inject, output } from "@angular/core";
+import { HxFileUpload } from "@gravionlabs/helix-ui";
+
+import { collectAttached, photoName } from "../../core/editor/attachment-core";
+import { PhotoInboxService } from "../../core/editor/photo-inbox.service";
+import { backend } from "../../core/file/backend";
+import type { Attached } from "../../core/file/backend";
+import { commandErrorMessage } from "../../core/i18n/command-error";
+import { pluralForm } from "../../core/i18n/ui-locale";
+import { MobileDrawerService } from "../../core/shell/mobile-drawer.service";
+import { WorkspaceService } from "../../core/workspace/workspace.service";
+
+/**
+ * The hidden file input of *Photo to inbox* (#1396) and what is done with the picked photos. It is outside
+ * the drawer of the phone layout: a drawer that closes while the picker is open must not take the input
+ * with it, and the palette and the shortcuts open it in the desktop layout too.
+ */
+@Component({
+  selector: "app-photo-inbox",
+  imports: [HxFileUpload],
+  templateUrl: "./photo-inbox.component.html",
+})
+export class PhotoInboxComponent {
+  private readonly drawer = inject(MobileDrawerService);
+  private readonly workspace = inject(WorkspaceService);
+
+  readonly failed = output<string>();
+  readonly warned = output<string>();
+
+  constructor() {
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    // On iOS the picker offers the camera and the photo library.
+    const detach = inject(PhotoInboxService).attach(() =>
+      host.querySelector<HTMLInputElement>("input[type=file]")?.click(),
+    );
+    inject(DestroyRef).onDestroy(detach);
+  }
+
+  /** Writes the picked photos into the inbox one by one and says how many arrived. */
+  protected async savePhotos(files: File[]): Promise<void> {
+    this.drawer.close();
+    const saved: Attached[] = [];
+    try {
+      for (const file of files) {
+        const bytes = Array.from(new Uint8Array(await file.arrayBuffer()));
+        saved.push(await backend.saveToInbox(photoName(new Date()), bytes));
+      }
+    } catch (err) {
+      this.failed.emit(
+        $localize`:@@mobile.photo.failed:Saving the photo failed: ${commandErrorMessage(err)}:reason:`,
+      );
+    }
+    if (saved.length === 0) return;
+    for (const warning of collectAttached(saved).warnings) this.failed.emit(warning);
+    const count = saved.length;
+    this.warned.emit(
+      pluralForm(count) === "one"
+        ? $localize`:@@mobile.photo.saved.one:${count}:count: photo saved to the inbox`
+        : $localize`:@@mobile.photo.saved.other:${count}:count: photos saved to the inbox`,
+    );
+    await this.workspace.reloadTree().catch(() => undefined);
+  }
+}

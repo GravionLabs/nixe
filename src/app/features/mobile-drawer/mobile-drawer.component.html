@@ -47,6 +47,19 @@
             <ng-container i18n="@@mobile.drawer.search">Search</ng-container>
           </button>
         }
+        @if (inVault()) {
+          <button
+            hx-button
+            type="button"
+            variant="text"
+            severity="secondary"
+            class="action photo"
+            i18n="@@mobile.drawer.photo"
+            (click)="commands.execute('photo-to-inbox')"
+          >
+            Photo to inbox
+          </button>
+        }
         <button
           hx-button
           type="button"
