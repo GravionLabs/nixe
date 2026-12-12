@@ -8,6 +8,7 @@ interface Step {
   name?: string;
   if?: string;
   run?: string;
+  env?: Record<string, string>;
 }
 interface Job {
   if?: string;
@@ -24,7 +25,15 @@ describe("testflight workflow", () => {
     jobs: Record<string, Job>;
   };
   const { upload, ...others } = workflow.jobs;
-  const SECRETS = ["IOS_ASC_KEY_ID", "IOS_ASC_ISSUER_ID", "IOS_ASC_KEY_CONTENT", "APPLE_TEAM_ID"];
+  const ASC = ["IOS_ASC_KEY_ID", "IOS_ASC_ISSUER_ID", "IOS_ASC_KEY_CONTENT", "APPLE_TEAM_ID"];
+  /** The own distribution certificate and the profiles (#1366); keychain.sh create reads them. */
+  const SIGNING = [
+    "IOS_DISTRIBUTION_P12_BASE64",
+    "IOS_DISTRIBUTION_P12_PASSWORD",
+    "IOS_PROFILE_APP_BASE64",
+    "IOS_PROFILE_SHARE_BASE64",
+  ];
+  const SECRETS = [...ASC, ...SIGNING];
 
   it("starts by hand and on pull requests only", () => {
     expect(Object.keys(workflow.on).sort()).toEqual(["pull_request", "workflow_dispatch"]);
@@ -36,12 +45,38 @@ describe("testflight workflow", () => {
     );
   });
 
-  it("reads secrets only in steps of the job upload, and none but the four of iOS", () => {
+  it("reads secrets only in steps of the job upload, and none but the eight of iOS", () => {
     expect(JSON.stringify(others)).not.toMatch(/\bsecrets\b/);
     expect(workflow.env).toBeUndefined();
     expect(upload.env).toBeUndefined();
-    const read = [...JSON.stringify(upload).matchAll(/\bsecrets\b(\.\w+)?/g)].map((m) => m[1]);
-    expect(new Set(read)).toEqual(new Set(SECRETS.map((name) => `.${name}`)));
+    const read = new Set(
+      [...JSON.stringify(upload).matchAll(/\bsecrets\b(\.\w+)?/g)].map((m) => m[1]),
+    );
+    for (const name of ASC) expect(read).toContain(`.${name}`);
+    for (const name of read) expect(SECRETS.map((secret) => `.${secret}`)).toContain(name);
+  });
+
+  it("gives the certificate and the profiles only to the step that runs keychain.sh create", () => {
+    const steps = upload.steps.filter((step) =>
+      SIGNING.some((name) => JSON.stringify(step).includes(`secrets.${name}`)),
+    );
+    expect(steps.map((step) => step.run?.trim().split(/\s+/).slice(0, 2).join(" "))).toEqual(
+      steps.map(() => "scripts/ios/keychain.sh create"),
+    );
+    expect(steps.filter(({ env: _, ...rest }) => /\bsecrets\b/.test(JSON.stringify(rest)))).toEqual(
+      [],
+    );
+    const given = steps.flatMap((step) =>
+      Object.entries(step.env ?? {})
+        .filter(([, value]) => /\bsecrets\b/.test(value))
+        .map(([name]) => name),
+    );
+    expect(SIGNING).toEqual(expect.arrayContaining(given));
+    // The keychain goes in any case, after it was made (and before the key file, the last step).
+    const remove = upload.steps
+      .slice(upload.steps.indexOf(steps.at(-1)!) + 1)
+      .find((step) => /^scripts\/ios\/keychain\.sh delete\b/.test(step.run?.trim() ?? ""));
+    expect(steps.length > 0 ? remove?.if : "always()").toBe("always()");
   });
 
   it("removes the key file in any case, as the last step", () => {

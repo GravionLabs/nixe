@@ -42,7 +42,7 @@ Changes made on the phone reach the remote with the next sync that completes.
 
 ## Setup
 
-1. Install Xcode from the App Store, then `sudo xcode-select -s /Applications/Xcode.app` and `sudo xcodebuild -license accept`.
+1. Install Xcode 26 (CI pins 26.6, [TestFlight workflow](#testflight-workflow)), then `sudo xcode-select -s /Applications/Xcode.app` and `sudo xcodebuild -license accept`. Not Xcode 27 yet: swift-rs 1.0.9 loses the `@_cdecl` symbols of the Swift plugins there and the Rust link fails (`_init_plugin_dialog`, `_register_plugin`, … undefined; Brendonovich/swift-rs#86). App Store Connect requires the iOS 27 SDK (Xcode 27) from April 2027; the move is #1375.
 2. Install the iOS Simulator runtime (about 8 GB, do not wrap in `timeout`): `xcodebuild -downloadPlatform iOS` (Xcode > Settings > Components). Without it `tauri ios build` fails with "Xcode Simulator SDK ... is not installed".
 3. Rust targets: `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`
 4. Tools: `brew install cocoapods xcodegen`
@@ -107,13 +107,49 @@ nothing; `src/testing/ios-release-scripts.spec.ts` (`pnpm test`) runs them with 
 2. `pnpm tauri ios build --archive-only --no-sign --ci` archives without signing.
 3. `scripts/ios/export.sh <xcarchive> <out>` signs the extension and then the app ad hoc with their
    committed entitlements, so that the export sees them, and runs `xcodebuild -exportArchive`, which
-   signs with Apple's cloud-managed certificate. It then checks in the IPA that both bundles have
-   `group.dev.nixe.app` and the same version. `<out>` must hold no IPA yet. The export options come
-   from `scripts/ios/export-options.mjs <team id> <file>`.
+   signs with Apple's cloud-managed certificate. It then checks in the IPA that both bundles are
+   signed for distribution (`codesign -dvv` shows an `Authority=` line that starts with
+   `Apple Distribution`, as the cloud-managed certificate does too), have `group.dev.nixe.app` and the
+   same version. A bundle signed ad hoc or for development fails with "<bundle> in the IPA is not
+   signed for distribution" before the upload, which App Store Connect would reject with error 90035;
+   the failure prints the `Authority=`, `TeamIdentifier=` and `Signature=` lines of that bundle, with
+   the team id redacted, so the log of the run shows who signed it. `codesign --verify --deep --strict` must pass
+   too: a signature that fails its own designated requirement gets the same error 90035 (one
+   known cause is a letter with an accent in the name of the certificate, which the failure reports
+   without the name; see [Re-signing](#re-signing-with-the-own-certificate)). `<out>` must hold no IPA yet. The
+   export options come from `scripts/ios/export-options.mjs <team id> <file>`.
 
 `export.sh` reads its secrets from the environment and writes them only to a temporary folder that it
 removes. The output of the Apple tools is shown only after a failure, without these values and the
 archive path.
+
+### Re-signing with the own certificate
+
+App Store Connect rejected the upload with error 90035 ("Invalid Signature. Code failed to satisfy
+specified code requirement(s)", #1366). The name of the Apple Distribution certificate comes from the
+account and has letters with an accent. codesign writes that name into the designated requirement of
+the signature in another Unicode normalization (NFD) than the certificate holds (NFC), so the
+signature fails its own requirement. With the cloud-managed certificate the private key stays at Apple
+and nothing can be signed again, and the name at Apple stays as it is. So the owner made an own Apple
+Distribution certificate and two App Store profiles ([Owner's setup](#owners-setup-at-apple-in-order)),
+and the IPA is signed again after the export:
+
+- `scripts/ios/keychain.sh create [<dir>]` (default `$RUNNER_TEMP/nixe-signing`) reads the four
+  secrets `IOS_DISTRIBUTION_P12_BASE64`, `IOS_DISTRIBUTION_P12_PASSWORD`, `IOS_PROFILE_APP_BASE64` and
+  `IOS_PROFILE_SHARE_BASE64` from the environment. It makes a keychain with a random password, imports
+  the certificate for `/usr/bin/codesign` only, writes the profiles to files (mode 600) and prints
+  `IOS_RESIGN_KEYCHAIN`, `IOS_PROFILE_APP` and `IOS_PROFILE_SHARE` as `KEY=value` lines for
+  `$GITHUB_ENV`. `security import` takes the password of a `.p12` only as an argument, so openssl
+  wraps the `.p12` again with the random password, both passwords read from the environment; no
+  secret goes on a command line. `keychain.sh delete [<dir>]` removes the keychain and the files and
+  succeeds when they are gone.
+- With these three variables `export.sh` signs each bundle of the exported IPA again, the extension
+  first, then the app (frameworks in a bundle before the bundle): the entitlements of the exported
+  signature, the profile as `embedded.mobileprovision`, the identity of the keychain by its SHA-1 and
+  the requirement `designated => anchor apple generic and certificate leaf[subject.OU] = "<team id>"
+  and certificate 1[field.1.2.840.113635.100.6.2.1] /* exists */`, which names the team and not the
+  certificate. `ditto` packs the IPA again, and the checks above run on it. Without the variables it
+  signs nothing again. The name of the certificate is never shown.
 
 ## Owner's setup at Apple, in order
 
@@ -123,9 +159,17 @@ The owner does these steps once. Each step needs the access of the team of the A
 2. **App group and App IDs.** Register the app group `group.dev.nixe.app`, the App ID `dev.nixe.app` (the app) and `dev.nixe.app.share` (the share extension), with the app group enabled on both. Xcode's automatic signing with `APPLE_DEVELOPMENT_TEAM` creates the development profiles ([Share extension](#share-extension)).
 3. **App record.** In App Store Connect create the app Nixe with the bundle id `dev.nixe.app`.
 4. **API key.** In App Store Connect create an API key that may upload builds. Its ID is `IOS_ASC_KEY_ID`, the issuer ID shown on the same page is `IOS_ASC_ISSUER_ID`, and the content of the downloaded `AuthKey_<ID>.p8` file is `IOS_ASC_KEY_CONTENT`. Apple offers the file once; keep it in the password manager.
-5. **Repository secrets.** Set the four secrets of the table below on `GravionLabs/nixe`, with `gh secret set <NAME> --repo GravionLabs/nixe`, the values from the password manager and never from the shell history. The macOS secrets of `release.yml` are not used here ([releasing.md](releasing.md)).
-6. **First run.** Start the TestFlight workflow by hand (see below). The `upload` job first fails with the names of the secrets that are missing.
-7. **Testers.** In App Store Connect add the testers to the TestFlight group of the app; they install the build as in [Install](#install).
+5. **Own distribution certificate and profiles.** Make an Apple Distribution certificate from an own
+   key (CSR), export it with the intermediate certificate as a `.p12` in the legacy format
+   (`openssl pkcs12 -export -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1`, which
+   `security import` reads), and make two provisioning profiles of the type App Store Connect with it:
+   "Nixe App Store" for `dev.nixe.app` and "Nixe Share App Store" for `dev.nixe.app.share`
+   ([Re-signing](#re-signing-with-the-own-certificate)). The `.p12` (base64), its password and both
+   profiles (base64) go into the owner's 1Password item `Apple-App-Store-Nixe`. The certificate and
+   the profiles run out after a year: renew them there, then set the four secrets again.
+6. **Repository secrets.** Set the eight secrets of the table below on `GravionLabs/nixe`, with `gh secret set <NAME> --repo GravionLabs/nixe`, the values from the password manager and never from the shell history. The macOS secrets of `release.yml` are not used here ([releasing.md](releasing.md)).
+7. **First run.** Start the TestFlight workflow by hand (see below). The `upload` job first fails with the names of the secrets that are missing.
+8. **Testers.** In App Store Connect add the testers to the TestFlight group of the app; they install the build as in [Install](#install).
 
 | Secret                | Content                              | Read by                                  |
 | --------------------- | ------------------------------------ | ---------------------------------------- |
@@ -133,6 +177,10 @@ The owner does these steps once. Each step needs the access of the team of the A
 | `IOS_ASC_ISSUER_ID`   | issuer ID of the key                 | `upload` (`export.sh`, `altool`)         |
 | `IOS_ASC_KEY_CONTENT` | content of the `AuthKey_<ID>.p8` file | `upload` (`export.sh`, `altool`)         |
 | `APPLE_TEAM_ID`       | Apple team id                        | `upload` (`export.sh`)                   |
+| `IOS_DISTRIBUTION_P12_BASE64` | the `.p12` of the own Apple Distribution certificate, base64 | `upload` (`keychain.sh`) |
+| `IOS_DISTRIBUTION_P12_PASSWORD` | password of the `.p12` | `upload` (`keychain.sh`) |
+| `IOS_PROFILE_APP_BASE64` | profile "Nixe App Store" of `dev.nixe.app`, base64 | `upload` (`keychain.sh`) |
+| `IOS_PROFILE_SHARE_BASE64` | profile "Nixe Share App Store" of `dev.nixe.app.share`, base64 | `upload` (`keychain.sh`) |
 
 ## TestFlight workflow
 
@@ -142,17 +190,23 @@ The owner does these steps once. Each step needs the access of the team of the A
 - `version` and `archive` need no secrets: the version comes from GitVersion, the build number is the run number, and
   the unsigned archive is kept for 7 days as the artifact `nixe-ios-archive`. A pull request that changes the
   workflow, `scripts/ios/` or `src-tauri/gen/apple/` runs only these two, as does a manual run on another branch.
-- `upload` signs, exports and uploads with `altool`. It needs the four secrets of the table above and
-  first fails with the names of the missing ones. The macOS secrets of `release.yml` are not used.
+- `upload` signs, exports and uploads with `altool`. It needs the secrets of the table above and
+  first fails with the names of the missing App Store Connect ones. Only the step of `keychain.sh create`
+  gets the certificate and the profiles (wired in #1391); a step with `if: always()` removes the keychain. The macOS secrets of `release.yml` are not used.
 
 A re-run keeps its build number, and App Store Connect takes each number once: re-run only a failed upload, else
 start a new run. `src/testing/testflight-workflow.spec.ts` fails when another job or event could read a secret.
+
+`archive` and `upload` run on `macos-26` with Xcode 26.6 pinned (`DEVELOPER_DIR` and `xcode-select --switch`, as the
+Tauri CLI runs the xcodebuild of `xcode-select -p`), so a new default Xcode of the image changes nothing; `archive`
+prints the Xcode and the `iphoneos` SDK into the log. A newer Xcode is a pull request of its own. With the iOS 26.5 SDK
+every upload gets warning 90725 until the move to Xcode 27 (#1375).
 
 ## Checks
 
 - `cd src-tauri && cargo test` and `pnpm test` (desktop)
 - `cargo check --target aarch64-apple-ios-sim` (iOS compiles)
-- CI: `.github/workflows/ios.yml` builds the unsigned debug app for the simulator on a macOS runner, fails without `PlugIns/ShareExtension.appex`, starts `dev.nixe.app`, fails when it is not running 20 s later and uploads a screenshot (artifact `ios-simulator-screenshot`). It runs on pull requests into `main` and `release/**` that change `src-tauri/**`, `package.json`, `pnpm-lock.yaml`, `rust-toolchain.toml` or the workflow, and by hand. It is advisory (not a required check) and uses no secret.
+- CI: `.github/workflows/ios.yml` builds the unsigned debug app for the simulator on `macos-26` with the pinned Xcode 26.6 (as `testflight.yml`), fails without `PlugIns/ShareExtension.appex`, starts `dev.nixe.app`, fails when it is not running 20 s later and uploads a screenshot (artifact `ios-simulator-screenshot`). It runs on pull requests into `main` and `release/**` that change `src-tauri/**`, `package.json`, `pnpm-lock.yaml`, `rust-toolchain.toml` or the workflow, and by hand. It is advisory (not a required check) and uses no secret.
 
 ## Measurements
 
