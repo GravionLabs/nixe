@@ -695,7 +695,7 @@ esac
     );
     expect(opened.status).toBe(0);
     expect(opened.stdout).toContain("PRIVATE KEY");
-    expect(opened.stdout).toContain("CN=Private Test Name");
+    expect(opened.stdout).toMatch(/CN ?= ?Private Test Name/);
     expect(readdirSync(signing()).sort()).toEqual([
       "app.mobileprovision",
       "nixe-signing.keychain-db",
