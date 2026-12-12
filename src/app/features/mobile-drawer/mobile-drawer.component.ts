@@ -1,8 +1,12 @@
 import { Component, computed, effect, inject, output, untracked } from "@angular/core";
-import { HxButton, HxDrawer, HxTooltip } from "@gravionlabs/helix-ui";
+import { HxButton, HxDrawer, HxFileUpload, HxTooltip } from "@gravionlabs/helix-ui";
 
 import { isIos } from "../../core/appearance/appearance-core";
+import { collectAttached, photoName } from "../../core/editor/attachment-core";
+import { backend } from "../../core/file/backend";
+import type { Attached } from "../../core/file/backend";
 import { commandErrorMessage } from "../../core/i18n/command-error";
+import { pluralForm } from "../../core/i18n/ui-locale";
 import { DocumentService } from "../../core/file/document.service";
 import { MobileDrawerService, swipeAction } from "../../core/shell/mobile-drawer.service";
 import type { TouchPoint } from "../../core/shell/mobile-drawer.service";
@@ -18,7 +22,15 @@ import { SidebarComponent } from "../sidebar/sidebar.component";
  */
 @Component({
   selector: "app-mobile-drawer",
-  imports: [HxButton, HxDrawer, HxTooltip, SidebarComponent, SearchComponent, BacklinksComponent],
+  imports: [
+    HxButton,
+    HxDrawer,
+    HxFileUpload,
+    HxTooltip,
+    SidebarComponent,
+    SearchComponent,
+    BacklinksComponent,
+  ],
   templateUrl: "./mobile-drawer.component.html",
   styleUrl: "./mobile-drawer.component.css",
   host: {
@@ -88,6 +100,36 @@ export class MobileDrawerComponent {
 
   protected openFolder(): void {
     void this.attempt(() => this.workspace.openFolderWithDialog());
+  }
+
+  /** Opens the system picker; on iOS it offers the camera and the photo library (#1396). */
+  protected pickPhotos(picker: HTMLElement): void {
+    picker.querySelector<HTMLInputElement>("input[type=file]")?.click();
+  }
+
+  /** Writes the picked photos into the inbox one by one and says how many arrived. */
+  protected async savePhotos(files: File[]): Promise<void> {
+    this.drawer.close();
+    const saved: Attached[] = [];
+    try {
+      for (const file of files) {
+        const bytes = Array.from(new Uint8Array(await file.arrayBuffer()));
+        saved.push(await backend.saveToInbox(photoName(new Date()), bytes));
+      }
+    } catch (err) {
+      this.failed.emit(
+        $localize`:@@mobile.photo.failed:Saving the photo failed: ${commandErrorMessage(err)}:reason:`,
+      );
+    }
+    if (saved.length === 0) return;
+    for (const warning of collectAttached(saved).warnings) this.failed.emit(warning);
+    const count = saved.length;
+    this.warned.emit(
+      pluralForm(count) === "one"
+        ? $localize`:@@mobile.photo.saved.one:${count}:count: photo saved to the inbox`
+        : $localize`:@@mobile.photo.saved.other:${count}:count: photos saved to the inbox`,
+    );
+    await this.workspace.reloadTree().catch(() => undefined);
   }
 
   private async attempt(action: () => Promise<unknown>): Promise<void> {

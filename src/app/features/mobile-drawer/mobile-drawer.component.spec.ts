@@ -4,9 +4,11 @@ import { readFileSync } from "node:fs";
 import { Component, EventEmitter, Input, Output, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { HxButton, HxTooltip } from "@gravionlabs/helix-ui";
+import { HxButton, HxFileUpload, HxTooltip } from "@gravionlabs/helix-ui";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
+const saveToInbox = vi.hoisted(() => vi.fn());
+vi.mock("../../core/file/backend", () => ({ backend: { saveToInbox } }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
@@ -48,6 +50,7 @@ function render(opts: { vaultRoot?: string | null; path?: string | null } = {}) 
   const cycleTheme = vi.fn();
   const openWithDialog = vi.fn().mockResolvedValue(undefined);
   const openFolderWithDialog = vi.fn().mockResolvedValue(undefined);
+  const reloadTree = vi.fn().mockResolvedValue(undefined);
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -58,6 +61,7 @@ function render(opts: { vaultRoot?: string | null; path?: string | null } = {}) 
           vaultRoot: signal(opts.vaultRoot === undefined ? "/vault" : opts.vaultRoot),
           root: signal("/vault"),
           openFolderWithDialog,
+          reloadTree,
         },
       },
       { provide: SettingsService, useValue: { math, themeMode: signal("dark"), cycleTheme } },
@@ -67,6 +71,7 @@ function render(opts: { vaultRoot?: string | null; path?: string | null } = {}) 
     set: {
       imports: [
         HxButton,
+        HxFileUpload,
         HxTooltip,
         StubDrawerComponent,
         StubSidebarComponent,
@@ -106,6 +111,7 @@ function render(opts: { vaultRoot?: string | null; path?: string | null } = {}) 
     cycleTheme,
     openWithDialog,
     openFolderWithDialog,
+    reloadTree,
     q,
     click,
     show,
@@ -202,6 +208,85 @@ describe("MobileDrawerComponent", () => {
     r.touch("touchstart", 250, 300);
     r.touch("touchend", 80, 300);
     expect(r.drawer.visible()).toBe(false);
+  });
+
+  /** A choice in the system picker: the input of the upload component changes. */
+  const pick = (el: HTMLElement, names: string[]) => {
+    const input = el.querySelector<HTMLInputElement>("input[type=file]")!;
+    const files = names.map((name) => {
+      const file = new File([name], name, { type: "image/jpeg" });
+      file.arrayBuffer = () => Promise.resolve(new TextEncoder().encode(name).buffer);
+      return file;
+    });
+    Object.defineProperty(input, "files", { value: files, configurable: true });
+    input.dispatchEvent(new Event("change"));
+  };
+
+  it("opens the system picker for several photos from the entry Photo to inbox", () => {
+    const r = render();
+    r.show();
+    expect(r.q(".photo")?.textContent?.trim()).toBe("Photo to inbox");
+    const input = r.q("input[type=file]") as HTMLInputElement;
+    expect([input.accept, input.multiple]).toEqual(["image/*", true]);
+    const opened = vi.spyOn(input, "click").mockImplementation(() => undefined);
+    r.click(".photo");
+    expect(opened).toHaveBeenCalledOnce();
+  });
+
+  it("offers no photo entry outside a vault", () => {
+    const r = render({ vaultRoot: null });
+    r.show();
+    expect(r.q(".photo")).toBeNull();
+  });
+
+  it("saves every picked photo into the inbox and says how many arrived", async () => {
+    saveToInbox.mockReset().mockResolvedValue({ paths: ["Inbox/p.jpg"], warning: null });
+    const r = render();
+    const warned = vi.fn();
+    const failed = vi.fn();
+    r.fixture.componentInstance.warned.subscribe(warned);
+    r.fixture.componentInstance.failed.subscribe(failed);
+    r.show();
+    pick(r.fixture.nativeElement, ["IMG_1.jpg", "IMG_2.jpg"]);
+    await vi.waitFor(() => expect(r.reloadTree).toHaveBeenCalled());
+    expect(saveToInbox).toHaveBeenCalledTimes(2);
+    for (const [name] of saveToInbox.mock.calls) expect(name).toMatch(/^Photo \d{14}\.jpg$/u);
+    expect(saveToInbox.mock.calls[0]![1]).toEqual(
+      Array.from(new TextEncoder().encode("IMG_1.jpg")),
+    );
+    expect(warned).toHaveBeenCalledWith("2 photos saved to the inbox");
+    expect(failed).not.toHaveBeenCalled();
+    expect(r.drawer.visible()).toBe(false);
+  });
+
+  it("names a photo that was kept as it is, and counts it", async () => {
+    saveToInbox.mockReset().mockResolvedValue({ paths: ["Inbox/p.jpg"], warning: "no decoder" });
+    const r = render();
+    const warned = vi.fn();
+    const failed = vi.fn();
+    r.fixture.componentInstance.warned.subscribe(warned);
+    r.fixture.componentInstance.failed.subscribe(failed);
+    pick(r.fixture.nativeElement, ["IMG_1.jpg"]);
+    await vi.waitFor(() => expect(r.reloadTree).toHaveBeenCalled());
+    expect(failed).toHaveBeenCalledWith("p.jpg was not shrunk and is kept as it is: no decoder");
+    expect(warned).toHaveBeenCalledWith("1 photo saved to the inbox");
+  });
+
+  it("reports a failed save and counts the photos that arrived", async () => {
+    saveToInbox
+      .mockReset()
+      .mockResolvedValueOnce({ paths: ["Inbox/p.jpg"], warning: null })
+      .mockRejectedValueOnce(new Error("disk full"));
+    const r = render();
+    const warned = vi.fn();
+    const failed = vi.fn();
+    r.fixture.componentInstance.warned.subscribe(warned);
+    r.fixture.componentInstance.failed.subscribe(failed);
+    pick(r.fixture.nativeElement, ["IMG_1.jpg", "IMG_2.jpg", "IMG_3.jpg"]);
+    await vi.waitFor(() => expect(r.reloadTree).toHaveBeenCalled());
+    expect(failed).toHaveBeenCalledWith("Saving the photo failed: disk full");
+    expect(warned).toHaveBeenCalledWith("1 photo saved to the inbox");
+    expect(saveToInbox).toHaveBeenCalledTimes(2);
   });
 
   it("offers no folder picker on iOS", () => {

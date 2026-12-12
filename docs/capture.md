@@ -45,6 +45,19 @@ With a shortcut set, a tray icon (New capture, Open Nixe, Quit) keeps Nixe runni
 window closes, so the shortcut keeps working. Quit it from the tray menu. Without a shortcut Nixe
 quits with its last window as before.
 
+## Photos from the phone
+
+In the drawer of the phone layout, *Photo to inbox* (in a vault) opens the system picker; on iOS it
+offers the camera and the photo library, and several photos can be picked at once. Each photo is
+written into the folder of the role `inbox`, else into `Inbox/` (created when missing), as
+`Photo YYYYMMDDHHmmss.jpg` in local time (numbered when the name is taken); the name the picker
+gives is not used. While `inbox.convert` is on, also in the `Inbox/` fallback, it is shrunk to a
+JPEG of at most 2000 px on the longest side ([inbox conversion](backend/README.md#inbox-conversion-attachmentsrs));
+a small photo stays as it is. A photo that cannot be converted (HEIC has no decoder here) is kept
+unshrunk under the same `.jpg` name, and a message names it with the reason. A toast says how many
+photos arrived. Code: `attachments::save_to_inbox` (command `save_to_inbox`),
+`MobileDrawerComponent`.
+
 ## Saving and sync
 
 The text is written with the atomic write of the editor (temporary file, then rename), confined
