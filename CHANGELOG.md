@@ -5,6 +5,23 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.32.0] — 2026-12-12
+
+### Bug Fixes
+- **ios**: Export.sh exports a signed archive without an ad-hoc signature (#1366) (#1378)
+- **ios**: Export.sh verifies the signature of the IPA (#1381) (#1383)
+- **ios**: App Store Connect rejects the TestFlight upload, the signature requirement fails on the accented certificate name (90035) (#1366) (#1392)
+
+
+### Documentation
+- **ios**: Name the pinned Xcode 26.6 of CI and Xcode 26 for local builds (#1368) (#1376)
+- **ios**: Export.sh verifies the signature of the IPA (#1381) (#1383)
+
+
+### Features
+- **ios**: Export.sh stops an IPA that is not signed for distribution (#1373) (#1372)
+
+
 ## [1.31.0] — 2026-12-10
 
 ### Bug Fixes
@@ -15,6 +32,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - **site**: Graph screenshots with the wider layout (#1338) (#1343)
+- Update CHANGELOG.md for v1.31.0 [skip ci]
 
 
 ### Features
