@@ -180,6 +180,8 @@ On iOS and in a window narrower than 600 px (`MOBILE_BREAKPOINT`, `isMobileLayou
 
 Margins of a note (#1401): `:root.nixe-mobile` overrides the content tokens, so live preview, source mode and reading view have 16 px on each side and, from about 700 px on, a centered column of at most 46rem. The padding is `16px`, not `--h-space-4`: the root font size is the UI font size (14 px). The fold gutter of the editor lies in the left padding. In the reading view the unzoomed wrapper `.note-page` holds the side padding and the width, so they stay the same at every zoom. The safe areas come on top, from `.content` of `app.component`. `--helix-panel-gap: 0` removes the frame of `hx-app-shell`. A book keeps its margins (`--nixe-book-padding-x`).
 
+![A note on the phone](../../site/public/screenshots/phone-editor-light.png)
+
 ## Start page
 
 `StartComponent` (`features/start`) is the page of the empty tab, in the shell while there is only one empty tab and in the pane of every other empty tab. Without a vault it shows Open folder, New vault, Clone vault, Open file and the recent vaults (on iOS Clone vault, Open file and the vaults in Documents, see [../ios.md](../ios.md#vaults)); in a vault it shows the daily note, New note, Quick switcher and New link (`new-link`, the dialog opens with a URL from the clipboard), each with its current shortcut (`ShortcutService.display`), and the recently opened notes. The actions run commands of the `CommandRegistry`; the palette lists the other shortcuts.
