@@ -7,10 +7,11 @@ import {
 } from "@angular/core";
 
 import { HX_UPDATE_BEFORE_INSTALL, provideHxSettings } from "@gravionlabs/helix-app";
-import { provideTauriUpdater } from "@gravionlabs/helix-tauri";
+import { providePlatform, provideTauriUpdater } from "@gravionlabs/helix-tauri";
 import { provideHxTheme } from "@gravionlabs/helix-ui";
 
 import { AppearanceService } from "./core/appearance/appearance.service";
+import { detectAppOs } from "./core/appearance/app-os";
 import { LogService } from "./core/log/log.service";
 import { HX_SETTINGS_OPTIONS, SettingsService } from "./core/settings/settings.service";
 import { ACTIVE_TAB_PROVIDERS, TabsService } from "./core/tabs/tabs.service";
@@ -19,6 +20,8 @@ import { saveBeforeInstall } from "./core/updater/save-before-install";
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
+    // `data-platform` on the root element, which `getHxPlatform()` reads (#1402).
+    providePlatform(detectAppOs()),
     // console.error, console.warn and the uncaught errors that Angular reports go to the log file (#411).
     provideAppInitializer(() => inject(LogService).start()),
     // The settings file is read before the app starts, so the first screen already has them.

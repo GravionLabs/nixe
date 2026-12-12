@@ -1072,6 +1072,7 @@
     "mobile.zoom.in": "Zoom in",
     "mobile.zoom.reset": "Reset zoom ({$INTERPOLATION}%)",
     "mobile.drawer.label": "Navigation",
+    "mobile.drawer.sync": "⟳ Sync",
     "mobile.drawer.search": "Search",
     "mobile.drawer.photo": "Photo to inbox",
     "mobile.menu.openFile": "Open file",

@@ -99,4 +99,5 @@ iOS sends no window focus and no close request, so `AutoSyncService` (`core/git/
 
 - At most one sync runs. What is asked for during a running sync runs after it.
 - iOS gives a background app little time and may suspend it in the middle of a sync; no extra background time is asked for. The sync of the next open takes it up.
+- There is no status bar on iOS; the drawer has the *Sync* button with the result of the last sync.
 - A conflict shows as on the desktop.

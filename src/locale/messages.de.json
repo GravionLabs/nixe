@@ -1493,6 +1493,7 @@
     "mobile.drawer.label": "Navigation",
     "mobile.drawer.search": "Suche",
     "mobile.drawer.backlinks": "Rückverweise",
+    "mobile.drawer.sync": "⟳ Sync",
     "mobile.drawer.photo": "Foto in den Eingang",
     "mobile.photo.failed": "Foto konnte nicht gespeichert werden: {$reason}",
     "mobile.photo.saved.one": "{$count} Foto im Eingang gespeichert",

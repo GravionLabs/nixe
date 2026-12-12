@@ -31,6 +31,21 @@
       <app-search class="search" (failed)="failed.emit($event)" />
     } @else {
       <div class="actions">
+        @if (syncsHere && git.status()) {
+          <button
+            hx-button
+            type="button"
+            variant="text"
+            severity="secondary"
+            class="action sync"
+            i18n="@@mobile.drawer.sync"
+            [disabled]="git.syncState().phase === 'syncing'"
+            (click)="git.sync()"
+          >
+            ⟳ Sync
+          </button>
+          <p class="sync-result" role="status">{{ git.syncState().message }}</p>
+        }
         @if (inVault()) {
           <button
             hx-button

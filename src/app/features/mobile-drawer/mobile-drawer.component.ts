@@ -1,10 +1,12 @@
 import { Component, computed, effect, inject, output, untracked } from "@angular/core";
+import { getHxPlatform, getHxPlatformKind } from "@gravionlabs/helix-app";
 import { HxButton, HxDrawer, HxTooltip } from "@gravionlabs/helix-ui";
 
 import { isIos } from "../../core/appearance/appearance-core";
 import { CommandRegistry } from "../../core/commands/command-registry";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 import { DocumentService } from "../../core/file/document.service";
+import { GitService } from "../../core/git/git.service";
 import { MobileDrawerService, swipeAction } from "../../core/shell/mobile-drawer.service";
 import type { TouchPoint } from "../../core/shell/mobile-drawer.service";
 import { SettingsService } from "../../core/settings/settings.service";
@@ -16,6 +18,7 @@ import { SidebarComponent } from "../sidebar/sidebar.component";
 /**
  * The drawer of the phone layout (#152): it slides in from the left over the note and holds the file tree,
  * the entry to the search, the backlinks of the open note and the actions of the former hamburger menu.
+ * On iOS, which has no status bar, it also holds the sync of the vault and its result.
  */
 @Component({
   selector: "app-mobile-drawer",
@@ -33,11 +36,15 @@ export class MobileDrawerComponent {
   protected readonly doc = inject(DocumentService);
   protected readonly settings = inject(SettingsService);
   protected readonly workspace = inject(WorkspaceService);
+  protected readonly git = inject(GitService);
 
   readonly failed = output<string>();
   readonly warned = output<string>();
 
   private touchStart: TouchPoint | null = null;
+
+  /** True on iOS, where the status bar with its Sync button is not rendered. */
+  protected readonly syncsHere = getHxPlatformKind(getHxPlatform()) === "mobile";
 
   /** False on iOS, which has no folder picker. */
   protected readonly picksFolder = !isIos();
