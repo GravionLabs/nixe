@@ -11,18 +11,18 @@ import { MobileDrawerService, swipeAction } from "../../core/shell/mobile-drawer
 import type { TouchPoint } from "../../core/shell/mobile-drawer.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
-import { BacklinksComponent } from "../backlinks/backlinks.component";
+import { NoteSheetService } from "../note-sheet/note-sheet.service";
 import { SearchComponent } from "../search/search.component";
 import { SidebarComponent } from "../sidebar/sidebar.component";
 
 /**
  * The drawer of the phone layout (#152): it slides in from the left over the note and holds the file tree,
- * the entry to the search, the backlinks of the open note and the actions of the former hamburger menu.
+ * the entry to the search and the actions of the former hamburger menu. The backlinks are in the note sheet (#1406).
  * On iOS, which has no status bar, it also holds the sync of the vault and its result.
  */
 @Component({
   selector: "app-mobile-drawer",
-  imports: [HxButton, HxDrawer, HxTooltip, SidebarComponent, SearchComponent, BacklinksComponent],
+  imports: [HxButton, HxDrawer, HxTooltip, SidebarComponent, SearchComponent],
   templateUrl: "./mobile-drawer.component.html",
   styleUrl: "./mobile-drawer.component.css",
   host: {
@@ -37,6 +37,7 @@ export class MobileDrawerComponent {
   protected readonly settings = inject(SettingsService);
   protected readonly workspace = inject(WorkspaceService);
   protected readonly git = inject(GitService);
+  private readonly noteSheet = inject(NoteSheetService);
 
   readonly failed = output<string>();
   readonly warned = output<string>();
@@ -87,7 +88,8 @@ export class MobileDrawerComponent {
     this.touchStart = null;
     if (!t || !start) return;
     const action = swipeAction(start, { x: t.clientX, y: t.clientY }, this.drawer.visible());
-    if (action === "open") this.drawer.open();
+    // No drawer over the note sheet.
+    if (action === "open" && !this.noteSheet.visible()) this.drawer.open();
     else if (action === "close") this.drawer.close();
   }
 

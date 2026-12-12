@@ -51,6 +51,27 @@
 >
   Aa
 </button>
+@if (noteShown()) {
+  <button
+    hx-button
+    type="button"
+    variant="text"
+    severity="secondary"
+    iconOnly
+    class="note"
+    aria-haspopup="dialog"
+    [attr.aria-expanded]="sheetOpen()"
+    aria-label="Outline, links and properties"
+    i18n-aria-label="@@noteBar.sheet"
+    hx-tooltip="Outline, links and properties"
+    i18n-hx-tooltip="@@noteBar.sheet"
+    (click)="openSheet()"
+  >
+    <svg aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M6 3h9l4 4v14H6zM9 9h4M9 13h7M9 17h7" />
+    </svg>
+  </button>
+}
 <button
   hx-button
   type="button"
