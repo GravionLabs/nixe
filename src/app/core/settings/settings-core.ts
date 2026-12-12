@@ -35,6 +35,8 @@ import type { TreeSort } from "../workspace/tree-model";
 import { sanitizeTreeSort } from "../workspace/tree-model";
 import type { VaultStates } from "../workspace/recent-vaults";
 import { sanitizeRecent, sanitizeStates } from "../workspace/recent-vaults";
+import type { RecentNotes } from "../switcher/recent-notes";
+import { sanitizeRecentNotes } from "../switcher/recent-notes";
 
 /** Size of `.git` in MB above which the Git view warns (#760). */
 export const DEFAULT_GIT_SIZE_LIMIT_MB = 500;
@@ -124,6 +126,8 @@ export interface StoredSettings {
   linkPreview: LinkPreviewMode;
   lastFolder: string | null;
   recentVaults: string[];
+  /** The recently opened notes of each recent vault, vault-relative and newest first (#1407). */
+  recentNotes: RecentNotes;
   vaultStates: VaultStates;
   zoom: number;
   healthExclude: string[];
@@ -246,6 +250,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   linkPreview: "modifier",
   lastFolder: null,
   recentVaults: [],
+  recentNotes: {},
   vaultStates: {},
   zoom: 100,
   healthExclude: [],
@@ -350,6 +355,7 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
     linkPreview: sanitizeMode(o["linkPreview"]),
     lastFolder: typeof o["lastFolder"] === "string" ? o["lastFolder"] : null,
     recentVaults: sanitizeRecent(o["recentVaults"]),
+    recentNotes: sanitizeRecentNotes(o["recentNotes"]),
     vaultStates: sanitizeStates(o["vaultStates"]),
     zoom: Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, finite(o["zoom"], d.zoom))),
     healthExclude: Array.isArray(o["healthExclude"])

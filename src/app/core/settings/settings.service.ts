@@ -16,6 +16,8 @@ import type { TerminalOpenWith } from "../terminal/terminal-presets";
 import type { LinkPreviewMode } from "../preview/preview-core";
 import type { VaultState, VaultStates } from "../workspace/recent-vaults";
 import { addRecent, moveVaultState, pruneStates, removeRecent } from "../workspace/recent-vaults";
+import type { RecentNotes } from "../switcher/recent-notes";
+import { moveRecentNotes, pruneRecentNotes } from "../switcher/recent-notes";
 import type {
   CaptureTarget,
   PropertiesDisplay,
@@ -121,6 +123,8 @@ export class SettingsService {
   readonly lastFolder = signal<string | null>(this.stored.lastFolder);
   /** The last vaults opened, newest first. */
   readonly recentVaults = signal<string[]>(this.stored.recentVaults);
+  /** The recently opened notes of each recent vault (#1407); `SwitcherService` keeps them. */
+  readonly recentNotes = signal<RecentNotes>(this.stored.recentNotes);
   /** Last open note and panel layout of each recent vault, by folder. */
   readonly vaultStates = signal<VaultStates>(this.stored.vaultStates);
   /** Document zoom, as a percentage (100 = actual size). */
@@ -287,6 +291,7 @@ export class SettingsService {
       linkPreview: this.linkPreview(),
       lastFolder: this.lastFolder(),
       recentVaults: this.recentVaults(),
+      recentNotes: this.recentNotes(),
       vaultStates: this.vaultStates(),
       zoom: this.zoom(),
       healthExclude: this.healthExclude(),
@@ -366,6 +371,7 @@ export class SettingsService {
     this.linkPreview.set(s.linkPreview);
     this.lastFolder.set(s.lastFolder);
     this.recentVaults.set(s.recentVaults);
+    this.recentNotes.set(s.recentNotes);
     this.vaultStates.set(s.vaultStates);
     this.zoom.set(s.zoom);
     this.healthExclude.set(s.healthExclude);
@@ -493,18 +499,21 @@ export class SettingsService {
   noteVaultOpened(path: string): void {
     this.recentVaults.update((list) => addRecent(list, path));
     this.vaultStates.update((states) => pruneStates(states, this.recentVaults()));
+    this.recentNotes.update((notes) => pruneRecentNotes(notes, this.recentVaults()));
   }
 
   /** The remembered vault at `from` is at `to` now: the recent list and its state follow. */
   moveVault(from: string, to: string): void {
     this.recentVaults.update((list) => [...new Set(list.map((p) => (p === from ? to : p)))]);
     this.vaultStates.update((states) => moveVaultState(states, from, to));
+    this.recentNotes.update((notes) => moveRecentNotes(notes, from, to));
     if (this.lastFolder() === from) this.lastFolder.set(to);
   }
 
   forgetVault(path: string): void {
     this.recentVaults.update((list) => removeRecent(list, path));
     this.vaultStates.update((states) => pruneStates(states, this.recentVaults()));
+    this.recentNotes.update((notes) => pruneRecentNotes(notes, this.recentVaults()));
     if (this.lastFolder() === path) this.lastFolder.set(null);
   }
 

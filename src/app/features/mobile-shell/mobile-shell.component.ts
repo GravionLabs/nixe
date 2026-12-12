@@ -1,6 +1,7 @@
 import { Component, computed, inject } from "@angular/core";
 import { HxButton, HxToolbar, HxTooltip } from "@gravionlabs/helix-ui";
 
+import { CommandRegistry } from "../../core/commands/command-registry";
 import { DocumentService } from "../../core/file/document.service";
 import { AppActionsService } from "../../core/shell/app-actions.service";
 import { MobileDrawerService } from "../../core/shell/mobile-drawer.service";
@@ -17,8 +18,10 @@ import { breadcrumb } from "../toolbar/breadcrumb";
 import { WorkspaceComponent } from "../workspace/workspace.component";
 
 /**
- * The mobile shell (#1403): a top bar with the menu button and the note title, the note with the floating
- * note bar (`app-note-bar`, #1404), the drawer (`app-mobile-drawer`) and the note sheet (`app-note-sheet`, #1406).
+ * The mobile shell (#1403): a top bar with the menu button, the note title and, in a vault, the camera of *Photo to
+ * inbox* (#1407), the note with the floating note bar (`app-note-bar`, #1404), the drawer (`app-mobile-drawer`) and
+ * the note sheet (`app-note-sheet`, #1406). The settings are a full-screen page: the top bar then holds back and
+ * their title, and the note bar is left out.
  * No status bar, activity bar, sidebar, right panel or rail. Built from `hx-toolbar` and `hx-drawer` until Helix ships `hx-mobile-shell` without a
  * bottom bar (docs/STYLEGUIDE.md, deviations).
  */
@@ -45,16 +48,31 @@ export class MobileShellComponent {
   protected readonly terminal = inject(TerminalService);
   protected readonly drawer = inject(MobileDrawerService);
   protected readonly actions = inject(AppActionsService);
+  protected readonly commands = inject(CommandRegistry);
   private readonly workspace = inject(WorkspaceService);
 
-  /** The name of the open note, the only thing the top bar shows besides the menu button. */
-  protected readonly title = computed(
-    () => breadcrumb(this.doc.path(), this.workspace.vaultRoot()).at(-1)?.label ?? "",
+  protected readonly inVault = computed(() => this.workspace.vaultRoot() !== null);
+
+  /** The settings fill the screen, with back instead of the menu button (#1407). */
+  protected readonly settingsShown = computed(
+    () => this.tabs.showWorkspace() && this.tabs.activeTab().view() === "settings",
   );
+
+  /** The name of the open note, or "Settings" on their page. */
+  protected readonly title = computed(() =>
+    this.settingsShown()
+      ? $localize`:@@settings.region:Settings`
+      : (breadcrumb(this.doc.path(), this.workspace.vaultRoot()).at(-1)?.label ?? ""),
+  );
+
+  /** Leaves the settings: their tab closes and the one before shows again. */
+  protected closeSettings(): void {
+    this.tabs.closeTab();
+  }
 
   /**
    * The editor and the reading view pad their own end by the height of the note bar; under any other
-   * view (start screen, PDF, book, settings) the shell keeps that room free.
+   * view (start screen, PDF, book) the shell keeps that room free. The settings page has no note bar.
    */
   protected noteShown(): boolean {
     return (

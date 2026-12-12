@@ -15,7 +15,7 @@ import { AppearanceService } from "../appearance/appearance.service";
 import { CommandRegistry } from "../commands/command-registry";
 import { LogActionsService } from "../log/log-actions.service";
 import { backend } from "../file/backend";
-import { provideHxAppInfo } from "@gravionlabs/helix-app";
+import { HX_SETTINGS_PAGE_UPDATES, provideHxAppInfo } from "@gravionlabs/helix-app";
 import type { HxSettingItem } from "@gravionlabs/helix-app";
 import { HxSettingsRegistry, hxFilterSettings, provideHxSettings } from "@gravionlabs/helix-app";
 import { provideHxTheme } from "@gravionlabs/helix-ui";
@@ -437,6 +437,15 @@ describe("settings page", () => {
     vi.spyOn(backend, "locationsList").mockResolvedValue({ variables: { Books: "/b" } });
     await page.loadLocations();
     expect(row.variables()).toEqual([{ name: "Books", path: "/b" }]);
+  });
+
+  it("has no update notice in the settings, so About on iOS shows the version only (#1407)", () => {
+    const pages = registry()
+      .groups()
+      .flatMap((g) => g.pages.map((p) => p.id));
+    expect(pages).not.toContain(HX_SETTINGS_PAGE_UPDATES);
+    expect(items("about").map((i) => i.id)).not.toContain("update");
+    expect(items("about")[0].id).toBe("version");
   });
 
   it("shows the running version read-only on About", () => {

@@ -1,7 +1,7 @@
 import { Injectable, signal } from "@angular/core";
 
-/** What the drawer of the phone layout (#152) shows: the navigation, or the search. */
-export type DrawerSection = "navigation" | "search";
+/** The section the drawer of the phone layout (#152, #1407) shows: one at a time. */
+export type DrawerSection = "files" | "search" | "bookmarks";
 
 /** Width (CSS px) from the left edge in which a swipe to the right opens the drawer. */
 export const DRAWER_EDGE = 32;
@@ -29,32 +29,28 @@ export function swipeAction(
   return dx > 0 && start.x <= DRAWER_EDGE ? "open" : null;
 }
 
-/** The drawer of the phone layout: opened by the hamburger button or a swipe, closed after a note is chosen. */
+/**
+ * The drawer of the phone layout: opened by the hamburger button or a swipe, closed after a note is chosen. The
+ * section stays for the next time it opens, like the view of the note sheet.
+ */
 @Injectable({ providedIn: "root" })
 export class MobileDrawerService {
   readonly visible = signal(false);
-  readonly section = signal<DrawerSection>("navigation");
+  readonly section = signal<DrawerSection>("files");
+  /** The list of vaults under the vault at the top is unfolded; it folds again when the drawer closes. */
+  readonly vaultsOpen = signal(false);
 
   open(): void {
-    this.section.set("navigation");
     this.visible.set(true);
   }
 
   close(): void {
     this.visible.set(false);
-    this.section.set("navigation");
+    this.vaultsOpen.set(false);
   }
 
   toggle(): void {
     if (this.visible()) this.close();
     else this.open();
-  }
-
-  showSearch(): void {
-    this.section.set("search");
-  }
-
-  showNavigation(): void {
-    this.section.set("navigation");
   }
 }

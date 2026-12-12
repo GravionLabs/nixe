@@ -90,6 +90,12 @@ panels and shows its default page). `File → Open Recent…` and the command `o
 recent vaults in the palette (`~` mode; `RecentPickerService` holds the list and opens a vault); a vault whose folder no longer exists is removed from the list and a
 message tells so, also at startup.
 
+`SettingsService.recentNotes` holds the recently opened notes of each recent vault, vault-relative and
+newest first, at most `MAX_RECENT` (50) per vault (`core/switcher/recent-notes.ts`, #1407). `SwitcherService.noteOpened`
+writes it and `SwitcherService.recentNotes` reads the list of the open vault, so the palette, the start page
+and the drawer of the phone find the recent notes again after a restart. The lists follow the recent vaults:
+a vault that leaves the list takes its notes with it, a moved vault keeps them. An older version ignores the field.
+
 ### Tabs and split view
 
 `TabsService` (`core/tabs/`) holds one or two panes (the second one to the right), each with tabs. A
