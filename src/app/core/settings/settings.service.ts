@@ -188,6 +188,8 @@ export class SettingsService {
   readonly fontMono = signal<string>(this.stored.fontMono);
   /** Size of the note text in px (#374). */
   readonly textSize = signal<number>(this.stored.textSize);
+  /** Limit the width of the note's text column (#1410). */
+  readonly limitReadingWidth = signal<boolean>(this.stored.limitReadingWidth);
   /** The UI font and density of the helix Appearance page (#728); helix applies them through `appearanceStore`. */
   readonly uiFontFamily = signal<string>(this.stored.uiFontFamily);
   readonly uiFontSize = signal<number>(this.stored.uiFontSize);
@@ -324,6 +326,7 @@ export class SettingsService {
       fontText: this.fontText(),
       fontMono: this.fontMono(),
       textSize: this.textSize(),
+      limitReadingWidth: this.limitReadingWidth(),
       uiFontFamily: this.uiFontFamily(),
       uiFontSize: this.uiFontSize(),
       density: this.density(),
@@ -405,6 +408,7 @@ export class SettingsService {
     this.fontText.set(s.fontText);
     this.fontMono.set(s.fontMono);
     this.textSize.set(s.textSize);
+    this.limitReadingWidth.set(s.limitReadingWidth);
     this.uiFontFamily.set(s.uiFontFamily);
     this.uiFontSize.set(s.uiFontSize);
     this.density.set(s.density);

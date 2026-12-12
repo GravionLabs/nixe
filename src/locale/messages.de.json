@@ -334,6 +334,8 @@
     "settings.appearance.fontText.description": "Eine CSS-font-family-Liste. Leer behält den Standard.",
     "settings.appearance.textSize.label": "Textgröße",
     "settings.appearance.textSize.description": "Größe des Notiztexts in px; der Zoom multipliziert sie.",
+    "settings.appearance.readingWidth.label": "Lesebreite begrenzen",
+    "settings.appearance.readingWidth.description": "Aus nutzt die Notiz die volle Breite ihres Bereichs.",
     "settings.appearance.fontMono.label": "Codeschrift",
     "settings.appearance.fontMono.description": "Eine CSS-font-family-Liste für Code. Leer behält den Standard.",
     "settings.appearance.toolbar.label": "Schaltflächen der Symbolleiste",

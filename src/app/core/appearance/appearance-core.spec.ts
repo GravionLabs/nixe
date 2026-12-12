@@ -63,6 +63,23 @@ describe("overridesCss", () => {
     expect(overridesCss("", "", "", 99)).toBe(":root{--nixe-note-font-size:24px}");
   });
 
+  it("removes the reading width only when the limit is off", () => {
+    expect(overridesCss("", "", "", 14, false, true)).toBe("");
+    const off = ":root:root:root{--nixe-content-width:none}";
+    expect(overridesCss("", "", "", 14, false, false)).toBe(off);
+    expect(overridesCss("", "", "", 18, false, false)).toBe(
+      `:root{--nixe-note-font-size:18px}${off}`,
+    );
+  });
+
+  it("outranks the reading width of the mobile layout", () => {
+    // one class or pseudo-class each, so their number is the specificity
+    const rank = (selector: string) => selector.match(/[.:]/g)?.length ?? 0;
+    const css = overridesCss("", "", "", 17, true, false);
+    const selector = css.slice(0, css.indexOf("{"));
+    expect(rank(selector)).toBeGreaterThan(rank(":root.nixe-mobile"));
+  });
+
   it("ignores unsafe values", () => {
     expect(overridesCss("red", "a;b", "}")).toBe("");
   });

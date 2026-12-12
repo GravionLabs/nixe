@@ -267,6 +267,13 @@ export function builtinSettings(
           get: () => s.textSize(),
           set: (v) => s.textSize.set(sanitizeTextSize(v, s.textSize())),
         },
+        toggle(
+          "limit-reading-width",
+          $localize`:@@settings.appearance.readingWidth.label:Limit reading width`,
+          s.limitReadingWidth,
+          $localize`:@@settings.appearance.readingWidth.description:Off, the note uses the full width of its pane.`,
+          ["width", "line length", "column"],
+        ),
         {
           kind: "text",
           id: "font-mono",

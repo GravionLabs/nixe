@@ -111,6 +111,15 @@ describe("AppearanceService", () => {
     expect(text("nixe-overrides")).toContain("--nixe-font-text:Inter");
   });
 
+  it("switches the reading width token off and on", () => {
+    settings.limitReadingWidth.set(false);
+    TestBed.tick();
+    expect(text("nixe-overrides")).toContain("--nixe-content-width:none");
+    settings.limitReadingWidth.set(true);
+    TestBed.tick();
+    expect(document.getElementById("nixe-overrides")).toBeNull();
+  });
+
   it("reloads a snippet when its file changes", async () => {
     vi.useFakeTimers();
     await service.start();

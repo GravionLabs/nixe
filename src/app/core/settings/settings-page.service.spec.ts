@@ -189,7 +189,7 @@ describe("settings page", () => {
         .sections()
         .find((s) => s.title === "Notes")!
         .items.map((i) => i.id),
-    ).toEqual(["zoom", "font-text", "text-size", "font-mono"]);
+    ).toEqual(["zoom", "font-text", "text-size", "limit-reading-width", "font-mono"]);
     const theme = appearance.sections()[0].items.find((i) => i.id === "theme")!;
     expect(theme.kind).toBe("segmented");
     if (theme.kind !== "segmented") throw new Error("segmented expected");

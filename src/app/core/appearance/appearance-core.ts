@@ -97,13 +97,14 @@ export function sanitizeNames(value: unknown): string[] {
   return [...new Set(value.filter((v): v is string => typeof v === "string" && v !== ""))];
 }
 
-/** The rule for the accent color and the fonts the settings choose; "" when none is set. */
+/** The rule for the accent color, the fonts and the width the settings choose; "" when none is set. */
 export function overridesCss(
   accent: string,
   fontText: string,
   fontMono: string,
   textSize: number = STYLESHEET_TEXT_SIZE,
   mobile = false,
+  limitReadingWidth = true,
 ): string {
   const decl: string[] = [];
   const a = sanitizeAccent(accent);
@@ -120,7 +121,9 @@ export function overridesCss(
   // on the phone the desktop default means "not chosen", so the larger base applies
   if (size !== base && !(mobile && size === STYLESHEET_TEXT_SIZE))
     decl.push(`--nixe-note-font-size:${size}px`);
-  return decl.length ? `:root{${decl.join(";")}}` : "";
+  const root = decl.length ? `:root{${decl.join(";")}}` : "";
+  // `:root.nixe-mobile` of `styles.scss` sets the width too and outranks a plain `:root`
+  return limitReadingWidth ? root : `${root}:root:root:root{--nixe-content-width:none}`;
 }
 
 /** The enabled snippets that exist, in the order of the files. Names of missing files are ignored. */
