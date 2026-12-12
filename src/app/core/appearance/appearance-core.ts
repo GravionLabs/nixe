@@ -97,7 +97,7 @@ export function sanitizeNames(value: unknown): string[] {
   return [...new Set(value.filter((v): v is string => typeof v === "string" && v !== ""))];
 }
 
-/** The rule for the accent color, the fonts and the width the settings choose; "" when none is set. */
+/** The rules for the accent color, the fonts, the text size and the width the settings choose; "" when none is set. */
 export function overridesCss(
   accent: string,
   fontText: string,
@@ -107,6 +107,8 @@ export function overridesCss(
   limitReadingWidth = true,
 ): string {
   const decl: string[] = [];
+  // tokens `:root.nixe-mobile` of `styles.scss` sets too, so a plain `:root` would not reach them
+  const strong: string[] = [];
   const a = sanitizeAccent(accent);
   if (a) {
     decl.push(`--nixe-accent:${a}`);
@@ -120,10 +122,10 @@ export function overridesCss(
   const size = sanitizeTextSize(textSize, base);
   // on the phone the desktop default means "not chosen", so the larger base applies
   if (size !== base && !(mobile && size === STYLESHEET_TEXT_SIZE))
-    decl.push(`--nixe-note-font-size:${size}px`);
-  const root = decl.length ? `:root{${decl.join(";")}}` : "";
-  // `:root.nixe-mobile` of `styles.scss` sets the width too and outranks a plain `:root`
-  return limitReadingWidth ? root : `${root}:root:root:root{--nixe-content-width:none}`;
+    strong.push(`--nixe-note-font-size:${size}px`);
+  if (!limitReadingWidth) strong.push("--nixe-content-width:none");
+  const rule = (selector: string, d: string[]) => (d.length ? `${selector}{${d.join(";")}}` : "");
+  return rule(":root", decl) + rule(":root:root:root", strong);
 }
 
 /** The enabled snippets that exist, in the order of the files. Names of missing files are ignored. */

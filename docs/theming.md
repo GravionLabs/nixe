@@ -13,7 +13,7 @@ In the app config directory (**Settings → Appearance & Behavior → Appearance
 
 Both folders are created on the first start. The name of the file without `.css` is its name in the settings. Hidden files, files above 2 MB and files that are not UTF-8 are ignored.
 
-The order is: app styles, theme, snippets, then the settings *Accent color*, *Text font*, *Code font* and *Text size*. A later rule wins over an earlier one of the same specificity, so a snippet can refine a theme and the settings refine both.
+The order is: app styles, theme, snippets, then the settings *Accent color*, *Text font*, *Code font* and *Text size*. A later rule wins over an earlier one of the same specificity, so a snippet can refine a theme and the settings refine both. A chosen *Text size* and *Limit reading width* off use `:root:root:root`, so they also win over the mobile layout (and over a more specific rule of a theme or snippet).
 
 Obsidian themes and `.obsidian/snippets/` are **not** loaded. They target Obsidian's DOM and class names (`.workspace-leaf`, `.markdown-preview-view`, …), which Nixe does not have. Copy the colors and fonts you want into a Nixe theme using the variables below.
 
@@ -35,7 +35,7 @@ Set them on `:root`:
 | `--nixe-font-text` | system UI font | Font of the app and the rendered note. |
 | `--nixe-font-mono` | system monospace | Font of code in the rendered note, the editor and the terminal. |
 | `--nixe-font-size` | `14px` | Base font size of the app. |
-| `--nixe-note-font-size` | `14px` | Size of the note text in the live preview, the source mode and the reading view. The editor multiplies it with the zoom. Headings, code and widgets use `em` and scale with it. The setting *Text size* (10 to 24 px) sets it when it differs from `14px`. On the phone (iOS, or a viewport up to 600 px) the class `.nixe-mobile` on `<html>` raises it to `17px`, sets the Helix font sizes to at least 15 px and a floor of 44 px (`min-height`, `min-width`) on buttons, list rows, tabs and file tree rows (`--nixe-row-height`); one override in `styles.scss`, no media queries in components. |
+| `--nixe-note-font-size` | `14px` | Size of the note text in the live preview, the source mode and the reading view. The editor multiplies it with the zoom. Headings, code and widgets use `em` and scale with it. The setting *Text size* (10 to 24 px) sets it when it differs from `14px`, also in the mobile layout (on the phone `14px` and `17px` mean not chosen). On the phone (iOS, or a viewport up to 600 px) the class `.nixe-mobile` on `<html>` raises it to `17px`, sets the Helix font sizes to at least 15 px and a floor of 44 px (`min-height`, `min-width`) on buttons, list rows, tabs and file tree rows (`--nixe-row-height`); one override in `styles.scss`, no media queries in components. |
 | `--nixe-label-size-xs` | `11px` | Size of the small labels of lists and hints (bookmarks header, key hints, diff headings). `15px` on the phone. |
 | `--nixe-label-size` | `12px` | Size of the labels of bars, the empty state and the diff. `15px` on the phone. |
 | `--nixe-label-size-md` | `13px` | Size of the rows of the bookmarks list. `15px` on the phone. |

@@ -59,8 +59,8 @@ describe("overridesCss", () => {
 
   it("writes the text size only when it differs from the stylesheet", () => {
     expect(overridesCss("", "", "", 14)).toBe("");
-    expect(overridesCss("", "", "", 18)).toBe(":root{--nixe-note-font-size:18px}");
-    expect(overridesCss("", "", "", 99)).toBe(":root{--nixe-note-font-size:24px}");
+    expect(overridesCss("", "", "", 18)).toBe(":root:root:root{--nixe-note-font-size:18px}");
+    expect(overridesCss("", "", "", 99)).toBe(":root:root:root{--nixe-note-font-size:24px}");
   });
 
   it("removes the reading width only when the limit is off", () => {
@@ -68,16 +68,20 @@ describe("overridesCss", () => {
     const off = ":root:root:root{--nixe-content-width:none}";
     expect(overridesCss("", "", "", 14, false, false)).toBe(off);
     expect(overridesCss("", "", "", 18, false, false)).toBe(
-      `:root{--nixe-note-font-size:18px}${off}`,
+      ":root:root:root{--nixe-note-font-size:18px;--nixe-content-width:none}",
     );
   });
 
-  it("outranks the reading width of the mobile layout", () => {
+  it("outranks the text size and the reading width of the mobile layout", () => {
     // one class or pseudo-class each, so their number is the specificity
     const rank = (selector: string) => selector.match(/[.:]/g)?.length ?? 0;
-    const css = overridesCss("", "", "", 17, true, false);
-    const selector = css.slice(0, css.indexOf("{"));
-    expect(rank(selector)).toBeGreaterThan(rank(":root.nixe-mobile"));
+    for (const css of [
+      overridesCss("", "", "", 22, true),
+      overridesCss("", "", "", 17, true, false),
+    ]) {
+      const selector = css.slice(0, css.indexOf("{"));
+      expect(rank(selector)).toBeGreaterThan(rank(":root.nixe-mobile"));
+    }
   });
 
   it("ignores unsafe values", () => {
@@ -113,8 +117,8 @@ describe("text size", () => {
   it("writes no rule for the base size of the phone, and treats the desktop default as unset", () => {
     expect(overridesCss("", "", "", 17, true)).toBe("");
     expect(overridesCss("", "", "", 14, true)).toBe("");
-    expect(overridesCss("", "", "", 20, true)).toBe(":root{--nixe-note-font-size:20px}");
-    expect(overridesCss("", "", "", 17, false)).toBe(":root{--nixe-note-font-size:17px}");
+    expect(overridesCss("", "", "", 20, true)).toBe(":root:root:root{--nixe-note-font-size:20px}");
+    expect(overridesCss("", "", "", 17, false)).toBe(":root:root:root{--nixe-note-font-size:17px}");
   });
 
   it("detects the platform from the user agent", () => {
