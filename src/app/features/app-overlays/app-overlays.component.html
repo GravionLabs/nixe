@@ -1,0 +1,69 @@
+<app-photo-inbox (failed)="actions.showError($event)" (warned)="actions.showToast($event)" />
+
+@if (composer.visible()) {
+  <app-composer (failed)="actions.showError($event)" />
+}
+
+@if (newVault.visible()) {
+  <app-new-vault />
+}
+@if (vaultProfiles.saving()) {
+  <app-save-vault-profile />
+}
+@if (vaultProfiles.visible()) {
+  <app-vault-profiles />
+}
+@if (cloneVault.visible()) {
+  <app-clone />
+}
+@if (folderRoles.dialog()) {
+  <app-folder-role />
+}
+@if (newLink.dialog()) {
+  <app-new-link />
+}
+@if (linkActions.dialog()) {
+  <app-link-dialog />
+}
+
+<app-root-choice (failed)="actions.showError($event)" />
+
+@if (scripts.trustRequest()) {
+  <app-script-trust-dialog />
+}
+@if (scriptTriggers.dialogOpen()) {
+  @defer (on immediate) {
+    <app-script-offered-dialog />
+  }
+}
+@if (scripts.inputsRequest()) {
+  <app-script-inputs-dialog />
+}
+@if (highlights.commentRequest()) {
+  @defer (on immediate) {
+    <app-highlight-comment-dialog />
+  }
+}
+@if (skills.runRequest()) {
+  @defer (on immediate) {
+    <app-skill-run-dialog />
+  }
+}
+@if (scripts.nameRequest()) {
+  @defer (on immediate) {
+    <app-script-name-dialog />
+  }
+}
+
+@if (palette.visible()) {
+  <app-palette (failed)="actions.showError($event)" />
+}
+
+<app-link-preview />
+
+@for (modal of pluginModals.open(); track modal) {
+  <app-plugin-modal [modal]="modal" />
+}
+
+<hx-toast position="bottom-center" />
+<hx-confirm-dialog />

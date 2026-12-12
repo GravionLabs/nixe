@@ -65,7 +65,7 @@
   --h-menubar-mobile-button-size: 2.75rem;
   --nixe-row-height: 2.75rem;
   // The note (#1401): 16px beside the text and, from about 700px on, a column of 46rem in the middle.
-  // The safe areas come on top (`:host(.mobile) .content` in app.component.css).
+  // The safe areas come on top (`.content` in features/mobile-shell/mobile-shell.component.css).
   // In px: the root font size is the UI font size (14px), so `--h-space-4` would give 14px.
   --nixe-content-padding-x: 16px;
   --nixe-content-width: 46rem;

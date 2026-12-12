@@ -1,64 +1,64 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const html = readFileSync("src/app/app.component.html", "utf8");
-const css = readFileSync("src/app/app.component.css", "utf8");
-const ts = readFileSync("src/app/app.component.ts", "utf8");
+const read = (path: string) => readFileSync(path, "utf8");
+const app = read("src/app/app.component.html");
+const appTs = read("src/app/app.component.ts");
+const desktop = read("src/app/features/desktop-shell/desktop-shell.component.html");
+const desktopCss = read("src/app/features/desktop-shell/desktop-shell.component.css");
+const mobile = read("src/app/features/mobile-shell/mobile-shell.component.html");
+const overlays = read("src/app/features/app-overlays/app-overlays.component.html");
 
-/** The declarations of the first rule whose selector is exactly `selector`. */
-function rule(selector: string): string {
+/** The declarations of the first rule whose selector is exactly `selector` in `css`. */
+function rule(css: string, selector: string): string {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`(?:^|\\n)${escaped} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
 }
 
-/** The columns and the drawer of the phone layout (#152): the switch is in the template of app.component. */
+/** One shell per kind (#1403): the root picks it, each shell holds only its own frame. */
 describe("app.component layout switch", () => {
-  it("shows the activity bar only on the desktop layout", () => {
-    expect(html).toMatch(/@if \(!mobile\(\)\) \{\s*<hx-activity-bar\s+slot="activity"/);
-  });
-
-  it("shows no sidebar view on a phone", () => {
-    expect(html).toContain("@switch (mobile() ? null : shell.shownView())");
-    expect(html).toMatch(
-      /@if \(mobile\(\) \? null : shell\.shownPluginView\(\); as panel\) \{\s*<app-plugin-view slot="sidebar"/,
+  it("renders the mobile shell or the desktop shell by the shell kind, and the overlays once", () => {
+    expect(app).toMatch(
+      /@if \(mobile\(\)\) \{\s*<app-mobile-shell \/>\s*\} @else \{\s*<app-desktop-shell \/>\s*\}/,
     );
-  });
-
-  it("collapses the shell sidebar on a phone", () => {
-    expect(html).toContain('[collapsed]="mobile() || shell.shownView() === null"');
-  });
-
-  it("shows the right panel (backlinks, outline) only on the desktop layout", () => {
-    expect(html).toContain("@if (showPanel() && !mobile())");
-  });
-
-  it("puts the right rail beside the panel, only on the desktop layout", () => {
-    expect(html).toMatch(
-      /@if \(showRail\(\) && !mobile\(\)\) \{\s*<hx-activity-bar\s+slot="activity-end"/,
-    );
-    expect(html).toContain('[expanded]="showPanel()"');
-    expect(html).toContain('(selected)="appShell.selectPanel($event)"');
-    expect(rule(".panel.overlay")).toContain("inset-inline-end: 44px");
-  });
-
-  it("renders the bottom bar and the drawer together on a phone", () => {
-    expect(html).toMatch(/@if \(mobile\(\)\) \{\s*<app-mobile-bar \/>\s*<app-mobile-drawer/);
+    expect(app.match(/<app-overlays \/>/g)).toHaveLength(1);
+    expect(appTs).toContain("isMobileLayout(this.events.windowWidth(), this.platform)");
   });
 
   it("marks the host with the class mobile on a phone", () => {
-    expect(ts).toContain('"[class.mobile]": "mobile()"');
+    expect(appTs).toContain('"[class.mobile]": "mobile()"');
   });
 
-  it("keeps the note clear of the left and right safe areas on a phone (landscape)", () => {
-    const content = rule(":host(.mobile) .content");
-    expect(content).toContain("padding-left: env(safe-area-inset-left, 0px)");
-    expect(content).toContain("padding-right: env(safe-area-inset-right, 0px)");
+  it("leaves no mobile branch in the desktop shell", () => {
+    expect(desktop).not.toMatch(/mobile/i);
+    expect(desktop).toContain('[collapsed]="shell.shownView() === null"');
+    expect(desktop).toContain("@switch (shell.shownView())");
   });
 
-  it("keeps the note title clear of the top, left and right safe areas", () => {
-    const title = rule(".mobile-title");
-    expect(title).toContain("env(safe-area-inset-top, 0px)");
-    expect(title).toContain("env(safe-area-inset-left, 0px)");
-    expect(title).toContain("env(safe-area-inset-right, 0px)");
+  it("gives the desktop shell the toolbar, the activity bar, the panel, the rail and the status bar", () => {
+    expect(desktop).toContain('<app-toolbar slot="toolbar"');
+    expect(desktop).toMatch(/<hx-activity-bar\s+slot="activity"/);
+    expect(desktop).toMatch(/@if \(showPanel\(\)\) \{\s*<div\s+slot="panel"/);
+    expect(desktop).toMatch(/@if \(showRail\(\)\) \{\s*<hx-activity-bar\s+slot="activity-end"/);
+    expect(desktop).toContain('(selected)="appShell.selectPanel($event)"');
+    expect(desktop).toContain('<app-status-bar slot="status" />');
+    expect(rule(desktopCss, ".panel.overlay")).toContain("inset-inline-end: 44px");
+  });
+
+  it("gives the mobile shell a top bar, the drawer and the bottom bar, but no desktop frame", () => {
+    expect(mobile).toMatch(/<header class="top-bar">\s*<hx-toolbar>/);
+    expect(mobile).toContain("<app-mobile-bar />");
+    expect(mobile).toContain("<app-mobile-drawer");
+    for (const tag of ["hx-app-shell", "app-status-bar", "hx-activity-bar", 'slot="panel"'])
+      expect(mobile).not.toContain(tag);
+  });
+
+  it("keeps the dialogs and overlays out of the shells", () => {
+    for (const tag of ["<hx-toast", "<hx-confirm-dialog", "<app-palette", "<app-photo-inbox"]) {
+      expect(overlays).toContain(tag);
+      expect(desktop).not.toContain(tag);
+      expect(mobile).not.toContain(tag);
+      expect(app).not.toContain(tag);
+    }
   });
 });
