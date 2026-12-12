@@ -1,4 +1,4 @@
-/* No box of its own: the top bar, the note and the bottom bar are rows of the app's column (#1403). */
+/* No box of its own: the top bar, the note and the terminal are rows of the app's column (#1403). */
 :host {
   display: contents;
 }
@@ -38,10 +38,16 @@
   padding-right: env(safe-area-inset-right, 0px);
 }
 
+/* The note bar floats over the end of this box. */
 main {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
+}
+
+main.note-bar-room {
+  padding-bottom: var(--nixe-note-bar-space, 0px);
 }
 
 .pane {

@@ -45,9 +45,9 @@ describe("app.component layout switch", () => {
     expect(rule(desktopCss, ".panel.overlay")).toContain("inset-inline-end: 44px");
   });
 
-  it("gives the mobile shell a top bar, the drawer and the bottom bar, but no desktop frame", () => {
+  it("gives the mobile shell a top bar, the drawer and the note bar, but no desktop frame", () => {
     expect(mobile).toMatch(/<header class="top-bar">\s*<hx-toolbar>/);
-    expect(mobile).toContain("<app-mobile-bar />");
+    expect(mobile).toContain("<app-note-bar />");
     expect(mobile).toContain("<app-mobile-drawer");
     for (const tag of ["hx-app-shell", "app-status-bar", "hx-activity-bar", 'slot="panel"'])
       expect(mobile).not.toContain(tag);

@@ -26,6 +26,7 @@ import { formatView, formatsAt } from "./format-view";
 import { FormatToolboxComponent, TOOLBOX_OFFSET } from "./format-toolbox.component";
 import { detectPlatform } from "../../core/appearance/appearance-core";
 import { isMobileLayout } from "../../core/shell/mobile-layout";
+import { noteBarSpace } from "../../core/shell/note-bar-space";
 import { belowFrontmatter, type FormatAction } from "../../core/editor/format-core";
 import { editAndSave, editsDone, watchedChange } from "../../core/editor/buffer-edit";
 import {
@@ -371,7 +372,7 @@ export class EditorComponent implements OnDestroy {
           paste: (event) => this.onPaste(event),
           scroll: () => this.outline.topLine.set(this.topLine()),
         }),
-        EditorView.scrollMargins.of(() => ({ bottom: this.toolboxSpace() })),
+        EditorView.scrollMargins.of(() => ({ bottom: this.toolboxSpace() + noteBarSpace() })),
         EditorView.updateListener.of((update) => {
           if ((update.docChanged || update.selectionSet) && this.session === session)
             this.updateFormats(update.state);

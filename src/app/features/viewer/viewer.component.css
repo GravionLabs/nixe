@@ -21,8 +21,9 @@
   box-sizing: border-box;
   max-width: var(--nixe-content-width, 980px);
   margin: 0 auto;
+  /* Below: the room of the note bar of the phone (#1404). */
   padding: var(--nixe-content-padding-top, 32px) var(--nixe-content-padding-x, 40px)
-    var(--nixe-content-padding-bottom, 80px);
+    calc(var(--nixe-content-padding-bottom, 80px) + var(--nixe-note-bar-space, 0px));
   background: transparent;
 }
 

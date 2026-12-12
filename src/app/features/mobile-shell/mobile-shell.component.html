@@ -29,12 +29,13 @@
     <app-conflict-bar (failed)="actions.showError($event)" />
   }
 
-  <main>
+  <main [class.note-bar-room]="!noteShown()">
     @if (tabs.showWorkspace()) {
       <app-workspace class="pane" />
     } @else {
       <app-start class="pane" (failed)="actions.showError($event)" />
     }
+    <app-note-bar />
   </main>
 
   @if (terminal.available()) {
@@ -42,5 +43,4 @@
   }
 </div>
 
-<app-mobile-bar />
 <app-mobile-drawer (failed)="actions.showError($event)" (warned)="actions.showToast($event)" />

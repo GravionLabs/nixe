@@ -76,6 +76,7 @@ describe("helix overlays", () => {
     "app/features/links/collection-move-dialog.component.html": "md",
     "app/features/links/link-dialog.component.html": "md",
     "app/features/links/new-link.component.html": "md",
+    "app/features/note-bar/note-bar.component.html": "md",
     "app/features/palette/palette.component.html": "md",
     "app/features/plugin-modal/plugin-modal.component.html": "md",
     "app/features/scripts/script-inputs-dialog.component.html": "md",
