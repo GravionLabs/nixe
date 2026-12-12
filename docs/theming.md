@@ -42,8 +42,9 @@ Set them on `:root`:
 | `--nixe-line-height` | `1.5` | Line height of the rendered note. |
 | `--nixe-note-text` | `var(--nixe-font-text)` | Font of the rendered note only. |
 | `--nixe-radius` | `6px` | Corner radius. |
-| `--nixe-content-width` | `980px` | Maximum width of the rendered note; in a narrower pane the note takes the width of the pane, also in live preview with a wide table (#1345). |
-| `--nixe-content-padding-x` | `40px` | Left and right padding of the note. |
+| `--nixe-content-width` | `980px` (`46rem` in the mobile layout) | Maximum width of the rendered note; in a narrower pane the note takes the width of the pane, also in live preview with a wide table (#1345). |
+| `--nixe-content-padding-x` | `40px` (`16px` in the mobile layout) | Left and right padding of the note. The mobile override of the width and this padding wins over a `:root` rule of a theme. |
+| `--nixe-book-padding-x` | unset (`40px` in the mobile layout) | Space beside the text of a book; unset, the book takes `--nixe-content-padding-x`. |
 | `--nixe-content-padding-top` | `32px` | Top padding of the note. |
 | `--nixe-content-padding-bottom` | `80px` | Bottom padding of the note. |
 | `--nixe-accent` | `var(--h-primary-500)` | Accent color. The setting *Accent color* sets it and the `--h-primary-400` to `--h-primary-700` shades. |

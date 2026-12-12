@@ -15,7 +15,7 @@ Binding for every UI change. Read the base guide named above first (`pnpm instal
 ## Editor and reader surfaces
 
 - A widget of the live preview takes the background and text size of the note around it.
-- The reading view takes its width and padding from `--nixe-content-width` and `--nixe-content-padding-*`.
+- The reading view takes its width and padding from `--nixe-content-width` and `--nixe-content-padding-*`; only `styles.scss` overrides them for the mobile layout.
 - The EPUB reader follows the app's theme colors, light or dark scheme and zoom through `bookCss` ([epub.md](frontend/epub.md)).
 - The PDF tab takes its header and the area around the pages from the theme tokens, light and dark; the pages keep the colors of the PDF ([pdf.md](frontend/pdf.md)).
 - The formatting toolbox floats centered 16 px above the bottom edge of its editor pane, wraps into rows and never covers the line being typed: the editor reserves its height below the text. It is an `hx-toolbar` whose center area holds small `hx-button`s with icon, tooltip and, where a format applies, `aria-pressed` ([editor.md](frontend/editor.md#formatting-toolbox)).
