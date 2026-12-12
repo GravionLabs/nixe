@@ -125,6 +125,7 @@ describe("MobileShellComponent", () => {
     expect(el.querySelector("button.photo")).toBeNull();
     expect(el.querySelector(".title")!.textContent!.trim()).toBe("Settings");
     expect(el.querySelector("app-note-bar")).toBeNull();
+    expect(el.querySelector("app-sync-indicator")).toBeNull();
     expect(el.querySelector("main")!.classList).not.toContain("note-bar-room");
     const back = el.querySelector<HTMLElement>("button.settings-back")!;
     expect(back.getAttribute("aria-label")).toBe("Back");
@@ -142,6 +143,8 @@ describe("MobileShellComponent", () => {
     expect(el.querySelector(".content main app-note-bar")).not.toBeNull();
     expect(el.querySelector("app-mobile-drawer")).not.toBeNull();
     expect(el.querySelector("app-note-sheet")).not.toBeNull();
+    expect(el.querySelector("header.top-bar app-sync-indicator")).not.toBeNull();
+    expect(el.querySelector("app-sync-sheet")).not.toBeNull();
   });
 
   it("keeps the room of the note bar free under views that do not pad their own end", () => {

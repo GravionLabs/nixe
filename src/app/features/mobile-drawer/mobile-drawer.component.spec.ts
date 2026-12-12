@@ -20,6 +20,7 @@ import { SettingsService } from "../../core/settings/settings.service";
 import { SwitcherService } from "../../core/switcher/switcher.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { NoteSheetService } from "../note-sheet/note-sheet.service";
+import { SyncSheetService } from "../sync-indicator/sync-sheet.service";
 import { MobileDrawerComponent } from "./mobile-drawer.component";
 
 /** The sheet of helix is an overlay; the stand-in renders its content while it is visible. */
@@ -359,6 +360,14 @@ describe("MobileDrawerComponent", () => {
     r.show();
     r.path.set("/vault/b.md");
     r.fixture.detectChanges();
+    expect(r.drawer.visible()).toBe(false);
+  });
+
+  it("does not open by a swipe over the sync sheet", () => {
+    const r = render();
+    TestBed.inject(SyncSheetService).open();
+    r.touch("touchstart", 5, 100);
+    r.touch("touchend", 200, 100);
     expect(r.drawer.visible()).toBe(false);
   });
 

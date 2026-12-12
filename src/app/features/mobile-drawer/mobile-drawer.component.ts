@@ -18,6 +18,7 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { BookmarksComponent } from "../bookmarks/bookmarks.component";
 import { NoteSheetService } from "../note-sheet/note-sheet.service";
 import { SearchComponent } from "../search/search.component";
+import { SyncSheetService } from "../sync-indicator/sync-sheet.service";
 import { SidebarComponent } from "../sidebar/sidebar.component";
 
 /** How many recently opened notes the Files section lists above the tree. */
@@ -57,6 +58,7 @@ export class MobileDrawerComponent {
   private readonly settings = inject(SettingsService);
   private readonly switcher = inject(SwitcherService);
   private readonly noteSheet = inject(NoteSheetService);
+  private readonly syncSheet = inject(SyncSheetService);
 
   readonly failed = output<string>();
   readonly warned = output<string>();
@@ -115,8 +117,9 @@ export class MobileDrawerComponent {
     this.touchStart = null;
     if (!t || !start) return;
     const action = swipeAction(start, { x: t.clientX, y: t.clientY }, this.drawer.visible());
-    // No drawer over the note sheet.
-    if (action === "open" && !this.noteSheet.visible()) this.drawer.open();
+    // No drawer over the note sheet or the sync sheet.
+    if (action === "open" && !this.noteSheet.visible() && !this.syncSheet.visible())
+      this.drawer.open();
     else if (action === "close") this.drawer.close();
   }
 
