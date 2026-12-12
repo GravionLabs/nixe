@@ -63,6 +63,12 @@ describe("overridesCss", () => {
     expect(overridesCss("", "", "", 99)).toBe(":root{--nixe-note-font-size:24px}");
   });
 
+  it("removes the reading width only when the limit is off", () => {
+    expect(overridesCss("", "", "", 14, false, true)).toBe("");
+    expect(overridesCss("", "", "", 14, false, false)).toBe(":root{--nixe-content-width:none}");
+    expect(overridesCss("", "", "", 17, true, false)).toBe(":root{--nixe-content-width:none}");
+  });
+
   it("ignores unsafe values", () => {
     expect(overridesCss("red", "a;b", "}")).toBe("");
   });

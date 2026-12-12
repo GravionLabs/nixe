@@ -252,6 +252,14 @@ describe("textSize setting", () => {
   });
 });
 
+describe("limitReadingWidth setting", () => {
+  it("is on by default and keeps an off", () => {
+    expect(sanitizeSettings({}).limitReadingWidth).toBe(true);
+    expect(sanitizeSettings({ limitReadingWidth: "no" }).limitReadingWidth).toBe(true);
+    expect(sanitizeSettings({ limitReadingWidth: false }).limitReadingWidth).toBe(false);
+  });
+});
+
 describe("shortcuts setting", () => {
   it("defaults to none and keeps only string overrides", () => {
     expect(sanitizeSettings(null).shortcuts).toEqual({});

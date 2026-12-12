@@ -178,6 +178,8 @@ export interface StoredSettings {
   fontMono: string;
   /** Size of the note text in px, before the zoom (#374). */
   textSize: number;
+  /** The note keeps the reading width of the stylesheet; off, it uses the width of its pane (#1410). */
+  limitReadingWidth: boolean;
   /** Font family of the UI (helix Appearance page); "" keeps the default (#728). */
   uiFontFamily: string;
   /** Root font size of the UI in px, 10–24 (#728). */
@@ -285,6 +287,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   textSize: defaultTextSize(
     detectPlatform(typeof navigator === "undefined" ? "" : navigator.userAgent),
   ),
+  limitReadingWidth: true,
   uiFontFamily: "",
   uiFontSize: DEFAULT_UI_FONT_SIZE,
   density: null,
@@ -393,6 +396,7 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
     fontText: sanitizeFont(o["fontText"]),
     fontMono: sanitizeFont(o["fontMono"]),
     textSize: sanitizeTextSize(o["textSize"], d.textSize),
+    limitReadingWidth: bool(o["limitReadingWidth"], d.limitReadingWidth),
     uiFontFamily: sanitizeFont(o["uiFontFamily"]),
     uiFontSize: sanitizeUiFontSize(o["uiFontSize"]),
     density: sanitizeDensity(o["density"]),

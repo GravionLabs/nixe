@@ -336,6 +336,8 @@
     "settings.appearance.fontText.description": "A CSS font-family list. Empty keeps the default.",
     "settings.appearance.textSize.label": "Text size",
     "settings.appearance.textSize.description": "Size of the note text in px; the zoom multiplies it.",
+    "settings.appearance.readingWidth.label": "Limit reading width",
+    "settings.appearance.readingWidth.description": "Off, the note uses the full width of its pane.",
     "settings.appearance.fontMono.label": "Code font",
     "settings.appearance.fontMono.description": "A CSS font-family list for code. Empty keeps the default.",
     "settings.appearance.toolbar.label": "Toolbar buttons",

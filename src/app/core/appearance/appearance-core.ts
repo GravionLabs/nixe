@@ -97,13 +97,14 @@ export function sanitizeNames(value: unknown): string[] {
   return [...new Set(value.filter((v): v is string => typeof v === "string" && v !== ""))];
 }
 
-/** The rule for the accent color and the fonts the settings choose; "" when none is set. */
+/** The rule for the accent color, the fonts and the width the settings choose; "" when none is set. */
 export function overridesCss(
   accent: string,
   fontText: string,
   fontMono: string,
   textSize: number = STYLESHEET_TEXT_SIZE,
   mobile = false,
+  limitReadingWidth = true,
 ): string {
   const decl: string[] = [];
   const a = sanitizeAccent(accent);
@@ -120,6 +121,7 @@ export function overridesCss(
   // on the phone the desktop default means "not chosen", so the larger base applies
   if (size !== base && !(mobile && size === STYLESHEET_TEXT_SIZE))
     decl.push(`--nixe-note-font-size:${size}px`);
+  if (!limitReadingWidth) decl.push("--nixe-content-width:none");
   return decl.length ? `:root{${decl.join(";")}}` : "";
 }
 
