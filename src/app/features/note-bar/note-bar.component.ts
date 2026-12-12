@@ -1,5 +1,5 @@
 import type { OnDestroy, OnInit } from "@angular/core";
-import { Component, ElementRef, computed, inject, signal } from "@angular/core";
+import { Component, ElementRef, computed, effect, inject, signal, viewChild } from "@angular/core";
 import type { HxMenuItem } from "@gravionlabs/helix-ui";
 import {
   HxButton,
@@ -20,6 +20,8 @@ import { commandErrorMessage } from "../../core/i18n/command-error";
 import { SettingsService } from "../../core/settings/settings.service";
 import type { ViewMode } from "../../core/settings/settings-core";
 import { AppActionsService } from "../../core/shell/app-actions.service";
+import { KeyboardService } from "../../core/shell/keyboard.service";
+import { MobileDrawerService } from "../../core/shell/mobile-drawer.service";
 import { NOTE_BAR_SPACE } from "../../core/shell/note-bar-space";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
@@ -29,6 +31,9 @@ import { VIEW_MODES, viewModeDisabled } from "../toolbar/view-modes";
 /** The space between the bar and the last line above it, in px. */
 const GAP = 8;
 
+/** How far (CSS px) the note must scroll down in one go before the bar gets out of the way. */
+export const HIDE_SCROLL = 24;
+
 /** The order of the segmented control: what is read most comes first. */
 const ORDER: readonly ViewMode[] = ["reading", "live", "source"];
 
@@ -36,6 +41,10 @@ const ORDER: readonly ViewMode[] = ["reading", "live", "source"];
  * The floating bar of the open note on a phone (#1404): back, the view mode, the zoom ("Aa") and "more".
  * It floats centered above the bottom safe area and writes the room it takes into
  * `--nixe-note-bar-space`, which the editor and the reading view add to their bottom padding.
+ *
+ * It gets out of the way (#1405): scrolling the note down by more than `HIDE_SCROLL` hides it, scrolling up,
+ * reaching the end of the note or a tap on the reading view shows it again, and it is hidden while the on-screen
+ * keyboard is open. While its popover, its menu, its dialog or the drawer is open it stays.
  */
 @Component({
   selector: "app-note-bar",
@@ -55,6 +64,8 @@ const ORDER: readonly ViewMode[] = ["reading", "live", "source"];
   host: {
     role: "toolbar",
     "[attr.aria-label]": "label",
+    "[class.away]": "hidden()",
+    "[attr.inert]": "hidden() ? '' : null",
   },
 })
 export class NoteBarComponent implements OnInit, OnDestroy {
@@ -66,7 +77,31 @@ export class NoteBarComponent implements OnInit, OnDestroy {
   private readonly ops = inject(VaultOpsService);
   private readonly actions = inject(AppActionsService);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly keyboard = inject(KeyboardService);
+  private readonly drawer = inject(MobileDrawerService);
   private observer: ResizeObserver | null = null;
+  /** The scroll container that scrolled last, with its last scrollTop, and the way down since the last stop. */
+  private scrolled = new WeakMap<Element, number>();
+  private down = 0;
+  /** The listened region: the parent of the bar, which holds the note. */
+  private region: HTMLElement | null = null;
+
+  private readonly zoomPopover = viewChild<HxPopover>("zoomPopover");
+  private readonly moreMenu = viewChild<HxMenu>("moreMenu");
+  /** True after the note was scrolled down; scrolling up, the end of the note or a tap clears it. */
+  private readonly scrolledAway = signal(false);
+  /** A popover, menu, dialog or the drawer is open: the bar stays. */
+  private readonly overlayOpen = computed(
+    () =>
+      // The host binding is read before the view queries resolve.
+      this.zoomPopover()?.open() === true ||
+      this.moreMenu()?.open() === true ||
+      this.renaming() !== null ||
+      this.drawer.visible(),
+  );
+  protected readonly hidden = computed(
+    () => !this.overlayOpen() && (this.keyboard.open() || this.scrolledAway()),
+  );
 
   protected readonly label = $localize`:Accessible name of the floating bar of the open note on a phone@@noteBar.label:Note`;
   protected readonly modes = ORDER.map((id) => VIEW_MODES.find((mode) => mode.id === id)!);
@@ -88,7 +123,19 @@ export class NoteBarComponent implements OnInit, OnDestroy {
     () => $localize`:@@mobile.zoom.reset:Reset zoom (${this.zoom()}:INTERPOLATION:%)`,
   );
 
+  constructor() {
+    // Another note starts with the bar shown; the scroll it restores is a baseline, not a move.
+    effect(() => {
+      this.doc.path();
+      this.show();
+    });
+  }
+
   ngOnInit(): void {
+    this.region = this.element.parentElement;
+    // `scroll` does not bubble: the capture phase sees the scroll of the editor and of the reading view.
+    document.addEventListener("scroll", this.onScroll, { capture: true, passive: true });
+    this.region?.addEventListener("click", this.onTap);
     if (typeof ResizeObserver === "undefined") return;
     this.observer = new ResizeObserver(() => this.writeSpace());
     this.observer.observe(this.element);
@@ -97,9 +144,42 @@ export class NoteBarComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    document.removeEventListener("scroll", this.onScroll, { capture: true });
+    this.region?.removeEventListener("click", this.onTap);
     this.observer?.disconnect();
     document.documentElement.style.removeProperty(NOTE_BAR_SPACE);
   }
+
+  private show(): void {
+    this.scrolledAway.set(false);
+    this.scrolled = new WeakMap();
+    this.down = 0;
+  }
+
+  private readonly onScroll = (event: Event): void => {
+    const target = event.target;
+    if (!(target instanceof Element) || this.element.contains(target)) return;
+    if (!this.region?.contains(target)) return;
+    const top = target.scrollTop;
+    const last = this.scrolled.get(target) ?? top;
+    this.scrolled.set(target, top);
+    // A rubber band at the end of an iOS scroll view can pass the end: that is the end too.
+    if (top + target.clientHeight >= target.scrollHeight - 1) {
+      this.scrolledAway.set(false);
+      this.down = 0;
+    } else if (top < last) {
+      this.scrolledAway.set(false);
+      this.down = 0;
+    } else if (top > last) {
+      this.down += top - last;
+      if (this.down > HIDE_SCROLL) this.scrolledAway.set(true);
+    }
+  };
+
+  /** A tap on the reading view brings the bar back; one in the editor opens the keyboard instead. */
+  private readonly onTap = (event: Event): void => {
+    if (event.target instanceof Element && event.target.closest("app-viewer")) this.show();
+  };
 
   /** The height of the bar, its distance to the bottom edge and the gap above it. */
   private writeSpace(): void {
