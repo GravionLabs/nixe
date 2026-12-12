@@ -64,6 +64,36 @@
   --h-tabbar-min-height: 2.75rem;
   --h-menubar-mobile-button-size: 2.75rem;
   --nixe-row-height: 2.75rem;
+  // The note (#1401): 16px beside the text and, from about 700px on, a column of 46rem in the middle.
+  // The safe areas come on top (`:host(.mobile) .content` in app.component.css).
+  // In px: the root font size is the UI font size (14px), so `--h-space-4` would give 14px.
+  --nixe-content-padding-x: 16px;
+  --nixe-content-width: 46rem;
+  // A book keeps the margins of the desktop (epub.component.ts).
+  --nixe-book-padding-x: 40px;
+  // No frame around the content of the app shell (Helix: the gap, its border and its corners).
+  --helix-panel-gap: 0px;
+}
+
+// The fold arrows of the editor lie in the side padding, so the gutter takes no width from the text (#1401).
+:root.nixe-mobile .cm-editor {
+  .cm-gutters {
+    margin-inline-end: -16px;
+  }
+
+  .cm-foldGutter {
+    width: 16px;
+  }
+
+  .cm-foldGutter .cm-gutterElement {
+    padding: 0;
+    text-align: center;
+  }
+}
+
+:root.nixe-mobile .hx-app-shell-content {
+  border: 0;
+  border-radius: 0;
 }
 
 // Touch targets: the padding of a Helix button gives 38 to 42px, so the height is a floor.

@@ -100,19 +100,22 @@
   [style.zoom.%]="settings.zoom()"
   (failed)="notify.emit($event)"
 />
-<article
-  #content
-  class="markdown-body"
-  [class.wrap-code]="settings.wrapCode()"
-  tabindex="-1"
-  [style.zoom.%]="settings.zoom()"
-  (click)="onClick($event)"
-  (keydown)="onContentKeydown($event)"
-  (contextmenu)="onContextMenu($event)"
-  (wheel)="onWheel($event)"
-  (mousemove)="onHover($event)"
-  (mouseleave)="preview.leave()"
-></article>
+<!-- Not zoomed: in the mobile layout it holds the side padding and the width of the column (#1401). -->
+<div class="note-page">
+  <article
+    #content
+    class="markdown-body"
+    [class.wrap-code]="settings.wrapCode()"
+    tabindex="-1"
+    [style.zoom.%]="settings.zoom()"
+    (click)="onClick($event)"
+    (keydown)="onContentKeydown($event)"
+    (contextmenu)="onContextMenu($event)"
+    (wheel)="onWheel($event)"
+    (mousemove)="onHover($event)"
+    (mouseleave)="preview.leave()"
+  ></article>
+</div>
 
 <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- a click outside the dialog closes it; the keyboard closes it with Escape (onDialogKeydown) -->
 <div

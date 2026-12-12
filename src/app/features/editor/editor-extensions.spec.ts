@@ -180,6 +180,20 @@ describe("live preview widget styles", () => {
   });
 });
 
+describe("note padding and width (#1401)", () => {
+  it("takes them from the content tokens, so the mobile layout overrides them", () => {
+    const view = new EditorView({
+      parent: document.body,
+      state: EditorState.create({ doc: "x", extensions: [editorTheme(false, 100)] }),
+    });
+    const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n");
+    const rule = /\.cm-content\s*\{[^}]*max-width[^}]*\}/.exec(css)?.[0] ?? "";
+    expect(rule).toContain("var(--nixe-content-width, 980px)");
+    expect(rule).toContain("var(--nixe-content-padding-x, 40px)");
+    view.destroy();
+  });
+});
+
 describe("frontmatter styling", () => {
   function render(doc: string): HTMLElement {
     const parent = document.createElement("div");
