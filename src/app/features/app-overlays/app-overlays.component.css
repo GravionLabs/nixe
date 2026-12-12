@@ -1,0 +1,4 @@
+/* No box of its own: the overlays stay children of the app's column, as before the split (#1403). */
+:host {
+  display: contents;
+}

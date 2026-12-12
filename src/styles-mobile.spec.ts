@@ -58,3 +58,32 @@ describe("mobile labels and zoom (#153)", () => {
     expect(px(mobile, "--nixe-note-font-size") * 1.5).toBe(25.5);
   });
 });
+
+describe("mobile note margins (#1401)", () => {
+  const rule = /:root\.nixe-mobile \{([^}]*)\}/.exec(styles)?.[1] ?? "";
+
+  it("overrides the content tokens of a note", () => {
+    expect(rule).toContain("--nixe-content-padding-x: 16px;");
+    expect(rule).toContain("--nixe-content-width: 46rem;");
+  });
+
+  it("keeps the desktop values and the margins of a book", () => {
+    const desktop = styles.slice(0, styles.indexOf(":root.nixe-mobile"));
+    expect(desktop).toContain("--nixe-content-padding-x: 40px;");
+    expect(desktop).toContain("--nixe-content-width: 980px;");
+    expect(desktop).not.toContain("--nixe-book-padding-x");
+    expect(rule).toContain("--nixe-book-padding-x: 40px;");
+  });
+
+  it("lays the fold gutter of the editor into the padding", () => {
+    expect(mobile).toMatch(/\.cm-gutters \{\s*margin-inline-end: -16px;/);
+    expect(mobile).toMatch(/\.cm-foldGutter \{\s*width: 16px;/);
+  });
+
+  it("removes the frame of the app shell", () => {
+    expect(rule).toContain("--helix-panel-gap: 0px;");
+    expect(mobile).toMatch(
+      /:root\.nixe-mobile \.hx-app-shell-content \{\s*border: 0;\s*border-radius: 0;/,
+    );
+  });
+});

@@ -987,6 +987,17 @@ describe("EpubComponent", () => {
     expect(attributes()).toMatchObject({ gap: "2.000%", margin: "16px" });
   });
 
+  it("keeps the margins of a book where the mobile layout narrows those of a note", async () => {
+    const { fixture } = await render(await sample());
+
+    appStyle(
+      ":root { --nixe-content-padding-x: 1rem; --nixe-book-padding-x: 20px; --nixe-content-padding-top: 1rem; }",
+    );
+    await settle(fixture);
+
+    expect(attributes()).toMatchObject({ gap: "2.000%" });
+  });
+
   it("stops watching the size when the tab closes", async () => {
     const { fixture } = await render(await sample());
     disconnected.mockClear();

@@ -19,9 +19,19 @@ The app reaches testers through TestFlight:
 - A vault is a folder in the Documents folder of the app, visible in the Files app under "On My iPhone > Nixe" ([#1249](https://github.com/GravionLabs/nixe/issues/1249)).
 - iOS may move the app container with an update. A remembered vault below an old `Documents` folder is looked for below the current one (`relocate_vault`); the recent vaults and the tabs of the vault follow.
 
+## Platform
+
+`app.config.ts` provides `providePlatform()`, so `data-platform` on the root element (read with
+`getHxPlatform()`) is `ios` on the iPhone and on the iPad. The iPad's WKWebView names a Mac, so
+`detectAppOs()` (`core/appearance/app-os.ts`) and `detectPlatform()` take a Mac user agent with more
+than one touch point for an iPad. Not yet checked on an iPad.
+
+On iOS the status bar is not rendered.
+
 ## Sync
 
-Sync runs when the app comes to the front and when it goes to the background
+The drawer has a *Sync* button with the result of the last sync below it (in a vault with a Git
+repository). Sync also runs when the app comes to the front and when it goes to the background
 ([vault-git.md](vault-git.md#sync-on-ios), `AutoSyncService`):
 
 - A vault opens, or the app becomes visible: a sync starts after 5 s without input (`autoSyncOnFocus`).
@@ -32,9 +42,18 @@ There is **no guaranteed background sync**. iOS gives a background app little ti
 in the middle of a sync; no extra background time is asked for. The sync of the next open takes it up.
 Changes made on the phone reach the remote with the next sync that completes.
 
+## Photos
+
+*Photo to inbox* in the drawer takes a photo or picks several from the library and writes them into
+the inbox of the vault ([capture.md](capture.md#photos-from-the-phone)). The camera needs
+`NSCameraUsageDescription` (set in `project.yml` and `nixe_iOS/Info.plist`); without it iOS ends the
+app. iOS normally hands a picked photo to the app as JPEG; whether a HEIC can arrive is to be checked
+on a TestFlight build.
+
 ## Limits against the desktop app
 
 - **No terminal and no agent scripts.** The terminal panel, the Scripts view and the Skills view are desktop only; the iOS build has no script commands and buttons ([agent-scripts.md](agent-scripts.md), [vault-skills.md](vault-skills.md)).
+- **No PDF tab** ([ADR 0013](adr/0013-pdf-tab-pdfjs-sandbox-and-storage.md#platforms)). A PDF goes to the system opener ([pdf.md](frontend/pdf.md)); whether that opens a file of the vault on iOS is not checked on a device.
 - **No folder picker.** iOS has none (`open({ directory: true })` answers `FolderPickerNotImplemented`), so `Open folder`, `New vault`, `Add folder to workspace` and `Export folder as site` are not offered (`isIos` in `core/appearance/appearance-core.ts`).
 - **Vaults only in the app's Documents folder.** A vault in iCloud Drive or in the folder of another app needs native code ([ADR 0004](adr/0004-tauri-on-ios-go-git2-for-git-sync-native-swift-only-for-file-access-outside-the-sandbox.md)); it is not there yet.
 - **No link archive.** A saved link keeps its note and its reader text ([links.md](links.md#share-from-ios)); the screenshot, PDF and HTML copies of a page need the desktop.

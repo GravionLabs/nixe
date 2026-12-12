@@ -127,8 +127,8 @@ export function editorTheme(dark: boolean, zoomPercent: number): Extension {
         // (`width: max-content`) made that the whole max width, so the note ran under the edge (#1345).
         minWidth: "0",
         padding:
-          // The room of the formatting toolbox (#1211) is added below; only its editor sets it.
-          "var(--nixe-content-padding-top, 32px) var(--nixe-content-padding-x, 40px) calc(var(--nixe-content-padding-bottom, 80px) + var(--nixe-format-toolbox-space, 0px))",
+          // Below: the room of the formatting toolbox (#1211, set by its editor) and of the note bar (#1404).
+          "var(--nixe-content-padding-top, 32px) var(--nixe-content-padding-x, 40px) calc(var(--nixe-content-padding-bottom, 80px) + var(--nixe-format-toolbox-space, 0px) + var(--nixe-note-bar-space, 0px))",
         caretColor: "var(--h-text-color)",
       },
       ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--h-text-color)" },

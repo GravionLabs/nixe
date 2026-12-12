@@ -107,6 +107,13 @@ describe("text size", () => {
     expect(detectPlatform("Mozilla/5.0 (X11; Linux x86_64)")).toBe("linux");
   });
 
+  it("takes a Mac user agent with touch for an iPad", () => {
+    const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)";
+    expect(detectPlatform(mac, 5)).toBe("ios");
+    expect(detectPlatform(mac, 0)).toBe("macos");
+    expect(detectPlatform("Mozilla/5.0 (Windows NT 10.0; Win64; x64)", 10)).toBe("windows");
+  });
+
   it("clamps to 10..24, rounds and falls back for a non-number", () => {
     expect(sanitizeTextSize(5, 14)).toBe(10);
     expect(sanitizeTextSize(30, 14)).toBe(24);

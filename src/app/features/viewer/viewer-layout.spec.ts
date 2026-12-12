@@ -13,9 +13,18 @@ describe("note layout", () => {
     expect(rule).toContain("box-sizing: border-box");
   });
 
-  it("keeps the padding of a narrow pane", () => {
+  it("has no media query of its own: the content tokens are the one source (#1401)", () => {
+    expect(viewer).not.toContain("@media");
+  });
+
+  it("keeps the side padding of the mobile layout outside the zoomed article", () => {
+    const template = readFileSync(resolve(__dirname, "viewer.component.html"), "utf8");
+    expect(template).toMatch(/<div class="note-page">\s*<article/);
     expect(viewer).toMatch(
-      /@media \(max-width: 700px\)[\s\S]*article\.markdown-body\s*\{\s*padding: var\(--h-space-5\) var\(--h-space-4\) 60px/,
+      /:host-context\(\.nixe-mobile\) \.note-page \{[^}]*max-width: var\(--nixe-content-width, 980px\);\s*margin: 0 auto;\s*padding-inline: var\(--nixe-content-padding-x, 40px\);/,
+    );
+    expect(viewer).toMatch(
+      /:host-context\(\.nixe-mobile\) article\.markdown-body \{\s*max-width: none;\s*padding-inline: 0;/,
     );
   });
 

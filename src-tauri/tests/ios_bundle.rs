@@ -285,6 +285,21 @@ fn the_app_answers_the_encryption_question() {
     );
 }
 
+/// iOS ends an app that opens the camera without saying why (#1396).
+#[test]
+fn the_app_says_why_it_uses_the_camera() {
+    let info = plist("nixe_iOS/Info.plist");
+    let Plist::String(text) = info.get("NSCameraUsageDescription") else {
+        panic!("NSCameraUsageDescription is not a string");
+    };
+    assert!(!text.is_empty());
+    let yml = project_yml();
+    let listed = yml["targets"]["nixe_iOS"]["info"]["properties"]["NSCameraUsageDescription"]
+        .as_str()
+        .expect("NSCameraUsageDescription in project.yml");
+    assert_eq!(listed, text);
+}
+
 #[test]
 fn the_app_and_the_extension_have_the_same_versions() {
     let yml = project_yml();

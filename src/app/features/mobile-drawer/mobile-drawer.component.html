@@ -31,6 +31,21 @@
       <app-search class="search" (failed)="failed.emit($event)" />
     } @else {
       <div class="actions">
+        @if (syncsHere && git.status()) {
+          <button
+            hx-button
+            type="button"
+            variant="text"
+            severity="secondary"
+            class="action sync"
+            i18n="@@mobile.drawer.sync"
+            [disabled]="git.syncState().phase === 'syncing'"
+            (click)="git.sync()"
+          >
+            ⟳ Sync
+          </button>
+          <p class="sync-result" role="status">{{ git.syncState().message }}</p>
+        }
         @if (inVault()) {
           <button
             hx-button
@@ -45,6 +60,19 @@
               <path d="M21 21l-4.35-4.35" />
             </svg>
             <ng-container i18n="@@mobile.drawer.search">Search</ng-container>
+          </button>
+        }
+        @if (inVault()) {
+          <button
+            hx-button
+            type="button"
+            variant="text"
+            severity="secondary"
+            class="action photo"
+            i18n="@@mobile.drawer.photo"
+            (click)="commands.execute('photo-to-inbox')"
+          >
+            Photo to inbox
           </button>
         }
         <button

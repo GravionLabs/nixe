@@ -114,6 +114,7 @@ describe("the commands of the app by topic", () => {
         "open-settings",
         "open-file",
         "open-folder",
+        "photo-to-inbox",
         "check-updates",
         "add-folder-to-workspace",
         "save-workspace",

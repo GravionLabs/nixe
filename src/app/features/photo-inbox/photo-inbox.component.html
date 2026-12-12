@@ -1,0 +1,10 @@
+<!-- The command `photo-to-inbox` clicks the input. The component lists what was picked, so it is reset. -->
+<div hidden>
+  <hx-file-upload
+    #photos
+    mode="basic"
+    accept="image/*"
+    multiple
+    (select)="savePhotos($event); photos.reset()"
+  />
+</div>

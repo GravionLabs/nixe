@@ -1,0 +1,46 @@
+<header class="top-bar">
+  <hx-toolbar>
+    <button
+      hxToolbarStart
+      hx-button
+      type="button"
+      variant="text"
+      severity="secondary"
+      iconOnly
+      class="menu-button"
+      aria-haspopup="dialog"
+      [attr.aria-expanded]="drawer.visible()"
+      aria-label="Menu"
+      i18n-aria-label="@@mobile.menu.label"
+      hx-tooltip="Menu"
+      i18n-hx-tooltip="@@mobile.menu.label"
+      (click)="drawer.toggle()"
+    >
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+    </button>
+    <div hxToolbarCenter class="title" [hx-tooltip]="title()" hxTooltipWhenTruncated>
+      {{ title() }}
+    </div>
+  </hx-toolbar>
+</header>
+
+<div class="content">
+  @if (doc.path()) {
+    <app-conflict-bar (failed)="actions.showError($event)" />
+  }
+
+  <main [class.note-bar-room]="!noteShown()">
+    @if (tabs.showWorkspace()) {
+      <app-workspace class="pane" />
+    } @else {
+      <app-start class="pane" (failed)="actions.showError($event)" />
+    }
+    <app-note-bar />
+  </main>
+
+  @if (terminal.available()) {
+    <app-terminal-panel />
+  }
+</div>
+
+<app-mobile-drawer (failed)="actions.showError($event)" (warned)="actions.showToast($event)" />

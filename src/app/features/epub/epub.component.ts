@@ -244,7 +244,10 @@ export class EpubComponent implements OnDestroy, EpubReaderHandle {
     if (!renderer || !stage) return;
     const style = getComputedStyle(this.host.nativeElement);
     const padding = {
-      x: style.getPropertyValue("--nixe-content-padding-x"),
+      // The mobile layout narrows the padding of a note, not the margins of a book (#1401).
+      x:
+        style.getPropertyValue("--nixe-book-padding-x") ||
+        style.getPropertyValue("--nixe-content-padding-x"),
       top: style.getPropertyValue("--nixe-content-padding-top"),
     };
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || undefined;

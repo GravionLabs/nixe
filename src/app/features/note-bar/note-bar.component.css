@@ -1,0 +1,41 @@
+/*
+ * A pill floating and centered above the bottom safe area, over the end of the note. The buttons wrap
+ * into rows on a window too narrow for one.
+ */
+:host {
+  position: absolute;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--h-space-2));
+  inset-inline: var(--h-space-2);
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--h-space-1);
+  width: fit-content;
+  margin-inline: auto;
+  padding: var(--h-space-1);
+  border: 1px solid var(--h-content-border-color);
+  /* Half of the height of one row: a pill, and still round corners with two rows. */
+  border-radius: calc(var(--nixe-row-height, 2.75rem) / 2 + var(--h-space-1));
+  background: var(--h-surface-frame);
+  box-shadow: var(--h-overlay-popover-shadow);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.zoom-row {
+  display: flex;
+  align-items: center;
+  gap: var(--h-space-1);
+}
+
+svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

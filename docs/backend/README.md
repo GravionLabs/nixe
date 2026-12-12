@@ -120,5 +120,6 @@ conversion error, or a failed write of a converted file (the pages written so fa
 writes the original and returns the reason as `warning`; the editor shows it. The commands return
 `Attached { paths, warning }`. A dropped file is only read: its source outside the vault is never
 changed, moved or deleted; a dropped file that already lies in the vault is not converted. Another
-folder than the inbox is written as before. The converter is a trait (`Converter`), so the tests of
+folder than the inbox is written as before. `save_to_inbox` (a photo picked on the phone, #1396) writes into the role
+`inbox`, else `Inbox/` (created), and converts there too while `inbox.convert` is on. The converter is a trait (`Converter`), so the tests of
 the write paths use a fake one.

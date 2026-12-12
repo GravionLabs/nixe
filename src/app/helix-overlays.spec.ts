@@ -76,6 +76,7 @@ describe("helix overlays", () => {
     "app/features/links/collection-move-dialog.component.html": "md",
     "app/features/links/link-dialog.component.html": "md",
     "app/features/links/new-link.component.html": "md",
+    "app/features/note-bar/note-bar.component.html": "md",
     "app/features/palette/palette.component.html": "md",
     "app/features/plugin-modal/plugin-modal.component.html": "md",
     "app/features/scripts/script-inputs-dialog.component.html": "md",
@@ -106,13 +107,19 @@ describe("helix overlays", () => {
     expect(tag).not.toMatch(/\s\[?width\]?=/);
   });
 
-  it("has one hx-toast in the root component", () => {
-    const html = readFileSync(resolve(root, "app.component.html"), "utf8");
+  it("has one hx-toast in the overlays of the app", () => {
+    const html = readFileSync(
+      resolve(root, "features/app-overlays/app-overlays.component.html"),
+      "utf8",
+    );
     expect(html.match(/<hx-toast/g)).toHaveLength(1);
   });
 
-  it("has one hx-confirm-dialog in the root component, which answers HxConfirmationService", () => {
-    const html = readFileSync(resolve(root, "app.component.html"), "utf8");
+  it("has one hx-confirm-dialog in the overlays of the app, which answers HxConfirmationService", () => {
+    const html = readFileSync(
+      resolve(root, "features/app-overlays/app-overlays.component.html"),
+      "utf8",
+    );
     expect(html.match(/<hx-confirm-dialog/g)).toHaveLength(1);
   });
 

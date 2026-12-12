@@ -7,6 +7,7 @@ import { WorkspaceService } from "../workspace/workspace.service";
 import { DocumentService } from "../file/document.service";
 import { TabsService } from "../tabs/tabs.service";
 import { EditorService } from "../editor/editor.service";
+import { PhotoInboxService } from "../editor/photo-inbox.service";
 import { DailyService } from "../daily/daily.service";
 import { SettingsPageService } from "../settings/settings-page.service";
 import { HxUpdateService } from "@gravionlabs/helix-app";
@@ -31,6 +32,7 @@ export function fileCommands(): Command[] {
   const doc = inject(DocumentService);
   const tabs = inject(TabsService);
   const editor = inject(EditorService);
+  const photoInbox = inject(PhotoInboxService);
   const daily = inject(DailyService);
   const settingsPage = inject(SettingsPageService);
   const updater = inject(HxUpdateService);
@@ -89,6 +91,14 @@ export function fileCommands(): Command[] {
       title: $localize`:@@command.newBase:New base`,
       when: inVault,
       run: () => newBase(),
+    },
+    {
+      id: "photo-to-inbox",
+      icon: "M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z",
+      group: "File",
+      title: $localize`:@@command.photoToInbox:Photo to inbox`,
+      when: inVault,
+      run: () => photoInbox.pick(),
     },
     newLinkCommand(newLink, linksView, inVault),
     ...linkCommands(linkActions),

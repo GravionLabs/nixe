@@ -22,6 +22,13 @@
   gap: var(--h-space-2);
 }
 
+.sync-result {
+  margin: 0;
+  padding: 0 var(--h-space-2);
+  font-size: var(--h-font-size-sm);
+  overflow-wrap: anywhere;
+}
+
 .tree {
   flex: 1;
   min-height: 12rem;
