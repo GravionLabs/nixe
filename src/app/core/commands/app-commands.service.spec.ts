@@ -407,6 +407,24 @@ describe("the commands of the app by topic", () => {
     expect(byId.get("bookmark-note")?.active).toBeDefined();
   });
 
+  it("offers no split command on the phone, also with a stored split (#1409)", () => {
+    TestBed.overrideProvider(TabsService, { useValue: { split: () => true } });
+    TestBed.overrideProvider(DocumentService, { useValue: { path: () => "/v/a.md" } });
+    const commands = TestBed.runInInjectionContext(windowCommands);
+    const offered = () =>
+      ["split-right", "unsplit", "focus-other-pane"].map((id) =>
+        commands.find((c) => c.id === id)!.when!(),
+      );
+    expect(offered()).toEqual([true, true, true]);
+    const width = window.innerWidth;
+    window.innerWidth = 390;
+    try {
+      expect(offered()).toEqual([false, false, false]);
+    } finally {
+      window.innerWidth = width;
+    }
+  });
+
   it("registers the window commands", () => {
     expect(ids(windowCommands)).toEqual([
       "command-palette",

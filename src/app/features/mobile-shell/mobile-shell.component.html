@@ -73,7 +73,7 @@
 
   <main [class.note-bar-room]="!noteShown() && !settingsShown()">
     @if (tabs.showWorkspace()) {
-      <app-workspace class="pane" />
+      <app-workspace class="pane" [single]="true" />
     } @else {
       <app-start class="pane" (failed)="actions.showError($event)" />
     }

@@ -5,6 +5,8 @@ import { DocumentService } from "../file/document.service";
 import { TabsService } from "../tabs/tabs.service";
 import { SettingsService } from "../settings/settings.service";
 import { LogActionsService } from "../log/log-actions.service";
+import { detectPlatform } from "../appearance/appearance-core";
+import { isMobileLayout } from "../shell/mobile-layout";
 import { AppActionsService } from "../shell/app-actions.service";
 import type { Command } from "./command-registry";
 
@@ -18,6 +20,8 @@ export function windowCommands(): Command[] {
   const actions = inject(AppActionsService);
   const run = (action: () => Promise<unknown>) => actions.run(action);
   const noteOpen = () => doc.path() !== null;
+  /** The phone shows one note at a time (#1409): no command splits or acts on a split there. */
+  const phone = () => isMobileLayout(window.innerWidth, detectPlatform(navigator.userAgent));
   /** Closes the shown tab; the window closes when there is only an empty tab left. */
   function closeTab(): void {
     if (tabs.closeTab()) return;
@@ -100,21 +104,21 @@ export function windowCommands(): Command[] {
       icon: "M4 5h16v14H4zM12 5v14",
       group: "Navigate",
       title: $localize`:@@command.splitTabToTheRight:Split tab to the right`,
-      when: noteOpen,
+      when: () => !phone() && noteOpen(),
       run: () => run(() => tabs.splitRight()),
     },
     {
       id: "unsplit",
       group: "Navigate",
       title: $localize`:@@command.mergeTheSplitPanes:Merge the split panes`,
-      when: () => tabs.split(),
+      when: () => !phone() && tabs.split(),
       run: () => tabs.unsplit(),
     },
     {
       id: "focus-other-pane",
       group: "Navigate",
       title: $localize`:@@command.focusTheOtherPane:Focus the other pane`,
-      when: () => tabs.split(),
+      when: () => !phone() && tabs.split(),
       run: () => tabs.focusNextPane(),
     },
     {
