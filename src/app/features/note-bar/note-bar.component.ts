@@ -1,5 +1,16 @@
 import type { OnDestroy, OnInit } from "@angular/core";
-import { Component, ElementRef, computed, effect, inject, signal, viewChild } from "@angular/core";
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from "@angular/core";
 import type { HxMenuItem } from "@gravionlabs/helix-ui";
 import {
   HxButton,
@@ -26,6 +37,7 @@ import { NOTE_BAR_SPACE } from "../../core/shell/note-bar-space";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { basename } from "../../core/markdown/paths";
+import { NoteSheetService } from "../note-sheet/note-sheet.service";
 import { VIEW_MODES, viewModeDisabled } from "../toolbar/view-modes";
 
 /** The space between the bar and the last line above it, in px. */
@@ -44,7 +56,10 @@ const ORDER: readonly ViewMode[] = ["reading", "live", "source"];
  *
  * It gets out of the way (#1405): scrolling the note down by more than `HIDE_SCROLL` hides it, scrolling up,
  * reaching the end of the note or a tap on the reading view shows it again, and it is hidden while the on-screen
- * keyboard is open. While its popover, its menu, its dialog or the drawer is open it stays.
+ * keyboard is open. While its popover, its menu, its dialog, the drawer or the note sheet is open it stays.
+ *
+ * The note button opens the note sheet (#1406) and gets the focus back when it closes. It stays shown then
+ * (a heading of the sheet scrolls the note down) until the note is touched or the focus leaves the bar.
  */
 @Component({
   selector: "app-note-bar",
@@ -79,6 +94,8 @@ export class NoteBarComponent implements OnInit, OnDestroy {
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly keyboard = inject(KeyboardService);
   private readonly drawer = inject(MobileDrawerService);
+  private readonly sheet = inject(NoteSheetService);
+  private readonly injector = inject(Injector);
   private observer: ResizeObserver | null = null;
   /** The last scrollTop of each scroll container of the note. */
   private scrolled = new WeakMap<Element, number>();
@@ -91,18 +108,23 @@ export class NoteBarComponent implements OnInit, OnDestroy {
   private readonly moreMenu = viewChild<HxMenu>("moreMenu");
   /** True after the note was scrolled down; scrolling up, the end of the note or a tap clears it. */
   private readonly scrolledAway = signal(false);
-  /** A popover, menu, dialog or the drawer is open: the bar stays. */
+  /** The sheet was opened from here: the bar stays for the focus it gets back. */
+  private readonly held = signal(false);
+  /** A popover, menu, dialog, the drawer or the note sheet is open: the bar stays. */
   private readonly overlayOpen = computed(
     () =>
       // The host binding is read before the view queries resolve.
       this.zoomPopover()?.open() === true ||
       this.moreMenu()?.open() === true ||
       this.renaming() !== null ||
-      this.drawer.visible(),
+      this.drawer.visible() ||
+      this.sheet.visible(),
   );
   protected readonly hidden = computed(
-    () => !this.overlayOpen() && (this.keyboard.open() || this.scrolledAway()),
+    () => !this.overlayOpen() && (this.keyboard.open() || (this.scrolledAway() && !this.held())),
   );
+
+  protected readonly sheetOpen = this.sheet.visible.asReadonly();
 
   protected readonly label = $localize`:Accessible name of the floating bar of the open note on a phone@@noteBar.label:Note`;
   protected readonly modes = ORDER.map((id) => VIEW_MODES.find((mode) => mode.id === id)!);
@@ -110,6 +132,11 @@ export class NoteBarComponent implements OnInit, OnDestroy {
   /** The path of the note that is being renamed, or null. */
   protected readonly renaming = signal<string | null>(null);
   protected readonly name = signal("");
+
+  /** The note button is for a note: a PDF, a book and every other view have no note sheet. */
+  protected readonly noteShown = computed(
+    () => this.tabs.activeTab().view() === null && this.doc.path() !== null,
+  );
 
   /** A PDF and a book have no view mode. */
   protected readonly modeShown = computed(() => {
@@ -128,7 +155,16 @@ export class NoteBarComponent implements OnInit, OnDestroy {
     // Another note starts with the bar shown; the scroll it restores is a baseline, not a move.
     effect(() => {
       this.doc.path();
-      this.show();
+      untracked(() => this.show());
+    });
+    let open = false;
+    effect(() => {
+      const visible = this.sheet.visible();
+      if (open && !visible) {
+        // iOS gives a tapped button no focus and the drawer restores what had it: set it here.
+        afterNextRender(() => this.noteButton()?.focus(), { injector: this.injector });
+      }
+      open = visible;
     });
   }
 
@@ -137,6 +173,9 @@ export class NoteBarComponent implements OnInit, OnDestroy {
     // `scroll` does not bubble: the capture phase sees the scroll of the editor and of the reading view.
     document.addEventListener("scroll", this.onScroll, { capture: true, passive: true });
     this.region?.addEventListener("click", this.onTap);
+    this.region?.addEventListener("touchstart", this.onReach, { passive: true });
+    this.region?.addEventListener("wheel", this.onReach, { passive: true });
+    this.element.addEventListener("focusout", this.onFocusOut);
     if (typeof ResizeObserver === "undefined") return;
     this.observer = new ResizeObserver(() => this.writeSpace());
     this.observer.observe(this.element);
@@ -147,11 +186,38 @@ export class NoteBarComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     document.removeEventListener("scroll", this.onScroll, { capture: true });
     this.region?.removeEventListener("click", this.onTap);
+    this.region?.removeEventListener("touchstart", this.onReach);
+    this.region?.removeEventListener("wheel", this.onReach);
+    this.element.removeEventListener("focusout", this.onFocusOut);
     this.observer?.disconnect();
     document.documentElement.style.removeProperty(NOTE_BAR_SPACE);
   }
 
+  private noteButton(): HTMLElement | null {
+    return this.element.querySelector<HTMLElement>(".note");
+  }
+
+  /** The reader touches or wheels the note again: from here on a scroll hides the bar as before. */
+  private readonly onReach = (event: Event): void => {
+    if (event.target instanceof Node && this.element.contains(event.target)) return;
+    if (this.held()) this.show();
+  };
+
+  private readonly onFocusOut = (event: FocusEvent): void => {
+    if (this.sheet.visible() || !this.held()) return;
+    if (event.relatedTarget instanceof Node && this.element.contains(event.relatedTarget)) return;
+    this.show();
+  };
+
+  protected openSheet(): void {
+    // The drawer of the sheet gives the focus back to what had it when it opened.
+    this.noteButton()?.focus();
+    this.held.set(true);
+    this.sheet.open();
+  }
+
   private show(): void {
+    this.held.set(false);
     this.scrolledAway.set(false);
     this.scrolled = new WeakMap();
     this.down = 0;

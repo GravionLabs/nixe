@@ -684,6 +684,20 @@ export const VIEWS = [
       await narrowToPhone(page);
     },
   },
+  {
+    // The note sheet of the phone layout with the links of the note (#1406).
+    name: "phone-note-sheet",
+    run: async (page) => {
+      await openPhoneNote(page);
+      await narrowToPhone(page);
+      await page.locator("app-note-bar .note").click();
+      const sheet = page.locator(".note-sheet");
+      await sheet.getByRole("button", { name: "Links" }).click();
+      await sheet.locator(".backlink-count").waitFor();
+      // The slide-in of the drawer.
+      await page.waitForTimeout(400);
+    },
+  },
 ];
 
 /** Selects the first `text` in the text layer of the PDF tab; the middle of the selection. */

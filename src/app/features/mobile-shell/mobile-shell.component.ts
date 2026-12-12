@@ -10,6 +10,7 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { ConflictBarComponent } from "../conflict-bar/conflict-bar.component";
 import { MobileDrawerComponent } from "../mobile-drawer/mobile-drawer.component";
 import { NoteBarComponent } from "../note-bar/note-bar.component";
+import { NoteSheetComponent } from "../note-sheet/note-sheet.component";
 import { StartComponent } from "../start/start.component";
 import { TerminalPanelComponent } from "../terminal/terminal-panel.component";
 import { breadcrumb } from "../toolbar/breadcrumb";
@@ -17,8 +18,8 @@ import { WorkspaceComponent } from "../workspace/workspace.component";
 
 /**
  * The mobile shell (#1403): a top bar with the menu button and the note title, the note with the floating
- * note bar (`app-note-bar`, #1404) and the drawer (`app-mobile-drawer`). No status bar, activity bar, sidebar, right
- * panel or rail. Built from `hx-toolbar` and `hx-drawer` until Helix ships `hx-mobile-shell` without a
+ * note bar (`app-note-bar`, #1404), the drawer (`app-mobile-drawer`) and the note sheet (`app-note-sheet`, #1406).
+ * No status bar, activity bar, sidebar, right panel or rail. Built from `hx-toolbar` and `hx-drawer` until Helix ships `hx-mobile-shell` without a
  * bottom bar (docs/STYLEGUIDE.md, deviations).
  */
 @Component({
@@ -30,6 +31,7 @@ import { WorkspaceComponent } from "../workspace/workspace.component";
     ConflictBarComponent,
     MobileDrawerComponent,
     NoteBarComponent,
+    NoteSheetComponent,
     StartComponent,
     TerminalPanelComponent,
     WorkspaceComponent,

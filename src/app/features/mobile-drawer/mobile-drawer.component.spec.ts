@@ -18,6 +18,7 @@ import { GitService } from "../../core/git/git.service";
 import { MobileDrawerService } from "../../core/shell/mobile-drawer.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { NoteSheetService } from "../note-sheet/note-sheet.service";
 import { MobileDrawerComponent } from "./mobile-drawer.component";
 
 /** The sheet of helix is an overlay; the stand-in renders its content while it is visible. */
@@ -42,8 +43,6 @@ class StubDrawerComponent {
 class StubSidebarComponent {}
 @Component({ selector: "app-search", template: "search" })
 class StubSearchComponent {}
-@Component({ selector: "app-backlinks", template: "backlinks" })
-class StubBacklinksComponent {}
 
 function render(
   opts: { vaultRoot?: string | null; path?: string | null; repository?: boolean } = {},
@@ -82,7 +81,6 @@ function render(
         StubDrawerComponent,
         StubSidebarComponent,
         StubSearchComponent,
-        StubBacklinksComponent,
       ],
       templateUrl: undefined,
       styleUrl: undefined,
@@ -136,22 +134,21 @@ describe("MobileDrawerComponent", () => {
     expect(r.q(".drawer")).toBeNull();
   });
 
-  it("holds the file tree, the entry to the search, the backlinks and the actions", () => {
+  it("holds the file tree, the entry to the search and the actions, and no backlinks", () => {
     const r = render();
     r.show();
     expect(r.q("app-sidebar")).not.toBeNull();
-    expect(r.q("app-backlinks")).not.toBeNull();
+    expect(r.q("app-backlinks")).toBeNull();
     expect(r.q(".search-entry")).not.toBeNull();
     expect(
       ["open-file", "open-folder", "latex", "theme"].map((c) => r.q(`.${c}`)?.textContent?.trim()),
     ).toEqual(["Open file", "Open folder", "LaTeX: on", "Theme: dark"]);
   });
 
-  it("leaves out the search and the backlinks outside a vault", () => {
+  it("leaves out the search outside a vault", () => {
     const r = render({ vaultRoot: null });
     r.show();
     expect(r.q(".search-entry")).toBeNull();
-    expect(r.q("app-backlinks")).toBeNull();
     expect(r.q("app-sidebar")).not.toBeNull();
   });
 
@@ -205,6 +202,14 @@ describe("MobileDrawerComponent", () => {
     await r.fixture.whenStable();
     expect(failed).toHaveBeenCalled();
     expect(r.drawer.visible()).toBe(true);
+  });
+
+  it("does not open by a swipe over the note sheet", () => {
+    const r = render();
+    TestBed.inject(NoteSheetService).open();
+    r.touch("touchstart", 5, 100);
+    r.touch("touchend", 200, 100);
+    expect(r.drawer.visible()).toBe(false);
   });
 
   it("opens on a swipe from the left edge and closes on a swipe to the left", () => {

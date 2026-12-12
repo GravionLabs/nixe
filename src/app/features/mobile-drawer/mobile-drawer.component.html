@@ -123,15 +123,6 @@
       @if (workspace.root() !== null) {
         <app-sidebar class="tree" (failed)="failed.emit($event)" (warned)="warned.emit($event)" />
       }
-      @if (inVault() && doc.path()) {
-        <section
-          class="backlinks"
-          aria-label="Backlinks"
-          i18n-aria-label="@@mobile.drawer.backlinks"
-        >
-          <app-backlinks (failed)="failed.emit($event)" />
-        </section>
-      }
     }
   </div>
 </hx-drawer>

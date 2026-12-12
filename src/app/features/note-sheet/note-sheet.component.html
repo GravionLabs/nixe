@@ -1,0 +1,56 @@
+<hx-drawer
+  [visible]="sheet.visible()"
+  (visibleChange)="$event ? sheet.open() : sheet.close()"
+  position="bottom"
+  height="70dvh"
+  panelClass="note-sheet"
+  modal
+  dismissable
+  header="Note"
+  i18n-header="@@noteSheet.header"
+  closeLabel="Close"
+  i18n-closeLabel="@@noteSheet.close"
+>
+  <div class="switch">
+    <hx-select-button
+      ariaLabel="Shown view"
+      i18n-ariaLabel="@@noteSheet.views"
+      optionLabel="label"
+      optionValue="id"
+      [options]="views"
+      [allowEmpty]="false"
+      [value]="sheet.view()"
+      (valueChange)="sheet.view.set($any($event))"
+    />
+  </div>
+  @switch (sheet.view()) {
+    @case ("outline") {
+      <app-outline (jumped)="sheet.close()" />
+    }
+    @case ("links") {
+      <app-backlinks (failed)="failed.emit($event)" />
+    }
+    @case ("properties") {
+      <app-properties-panel (failed)="failed.emit($event)" />
+    }
+  }
+  <div hxDialogFooter class="stats">
+    @if (stats(); as stats) {
+      <span class="words" i18n="@@noteSheet.words">{stats.words, plural,
+        =1 {1 word}
+        other {{{ stats.words }} words}
+      }</span>
+      <span class="reading-time">{{ readingTime(stats) }}</span>
+    }
+    @if (links.state() === "ready") {
+      <span
+        class="backlink-count"
+        i18n="@@statusbar.backlinks.text"
+        >{links.backlinks().length, plural,
+          =1 {1 backlink}
+          other {{{ links.backlinks().length }} backlinks}
+        }</span
+      >
+    }
+  </div>
+</hx-drawer>

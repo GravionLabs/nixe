@@ -87,6 +87,14 @@ describe("OutlineComponent", () => {
     expect(scrollToLine).not.toHaveBeenCalled();
   });
 
+  it("says that a tapped heading was jumped to", () => {
+    const { el, fixture, pendingLine } = render("# A\ntext\n## B");
+    const lines: (number | null)[] = [];
+    fixture.componentInstance.jumped.subscribe(() => lines.push(pendingLine()));
+    el.querySelectorAll<HTMLElement>("button.heading")[1]!.click();
+    expect(lines).toEqual([3]);
+  });
+
   it("bookmarks a heading from its context menu", () => {
     const { el, bookmarks } = render("# A\ntext\n## B");
     const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });

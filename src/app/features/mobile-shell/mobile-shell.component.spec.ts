@@ -88,11 +88,12 @@ describe("MobileShellComponent", () => {
     expect(drawer.visible()).toBe(false);
   });
 
-  it("renders the note, the note bar and the drawer", () => {
+  it("renders the note, the note bar, the drawer and the note sheet", () => {
     const { el } = render();
     expect(el.querySelector(".content main app-workspace")).not.toBeNull();
     expect(el.querySelector(".content main app-note-bar")).not.toBeNull();
     expect(el.querySelector("app-mobile-drawer")).not.toBeNull();
+    expect(el.querySelector("app-note-sheet")).not.toBeNull();
   });
 
   it("keeps the room of the note bar free under views that do not pad their own end", () => {

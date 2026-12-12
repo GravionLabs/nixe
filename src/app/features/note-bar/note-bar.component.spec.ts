@@ -21,6 +21,7 @@ import { MobileDrawerService } from "../../core/shell/mobile-drawer.service";
 import { NOTE_BAR_SPACE, noteBarSpace } from "../../core/shell/note-bar-space";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
+import { NoteSheetService } from "../note-sheet/note-sheet.service";
 import { NoteBarComponent } from "./note-bar.component";
 
 const dir = "src/app/features/note-bar";
@@ -182,6 +183,57 @@ describe("NoteBarComponent", () => {
     expect(r.q(".zoom").textContent!.trim()).toBe("Aa");
     r.click(".back");
     expect(r.back).toHaveBeenCalled();
+  });
+
+  it("opens the note sheet with the note button", () => {
+    const r = render();
+    const sheet = TestBed.inject(NoteSheetService);
+    expect(r.q(".note").getAttribute("aria-expanded")).toBe("false");
+    r.click(".note");
+    expect(sheet.visible()).toBe(true);
+    expect(r.q(".note").getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it.each([
+    ["without a note", { path: null }],
+    ["on a PDF tab", { view: "pdf" as const }],
+  ])("has no note button %s", (_name, options) => {
+    expect(render(options).el.querySelector(".note")).toBeNull();
+  });
+
+  it("gets the focus back on the note button when the sheet closes, and stays shown", async () => {
+    const r = render();
+    const box = scroller(r);
+    const sheet = TestBed.inject(NoteSheetService);
+    box.to(0);
+    r.click(".note");
+    (document.activeElement as HTMLElement).blur();
+    // A heading of the sheet scrolls the note down.
+    box.to(500);
+    sheet.close();
+    r.settle();
+    await r.fixture.whenStable();
+    expect(document.activeElement).toBe(r.q(".note"));
+    box.to(900);
+    expect(r.el.classList).not.toContain("away");
+    // The reader touches the note again: a scroll down hides the bar as before.
+    box.inner.dispatchEvent(new Event("touchstart", { bubbles: true }));
+    box.to(1000);
+    box.to(1200);
+    expect(r.el.classList).toContain("away");
+  });
+
+  it("hides on a scroll again once the focus left the bar after the sheet", () => {
+    const r = render();
+    const box = scroller(r);
+    r.click(".note");
+    TestBed.inject(NoteSheetService).close();
+    r.settle();
+    r.q(".note").focus();
+    r.q(".note").blur();
+    box.to(0);
+    box.to(200);
+    expect(r.el.classList).toContain("away");
   });
 
   it("disables back without history", () => {
