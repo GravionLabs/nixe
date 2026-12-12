@@ -22,6 +22,28 @@
   box-shadow: var(--h-overlay-popover-shadow);
   user-select: none;
   -webkit-user-select: none;
+  transition: transform var(--h-transition-duration);
+}
+
+/* Out of the way (#1405): slid below the bottom edge, with room for its shadow. */
+:host(.away) {
+  transform: translateY(calc(100% + var(--h-space-4) + env(safe-area-inset-bottom, 0px)));
+}
+
+/*
+ * Reduced motion: the bar fades instead of sliding. The global rule of styles.scss shortens every transition
+ * with !important; a fade may stay (Helix ux-rules, Motion), so this one keeps its duration.
+ */
+@media (prefers-reduced-motion: reduce) {
+  :host {
+    transition: opacity var(--h-transition-duration);
+    transition-duration: var(--h-transition-duration) !important;
+  }
+
+  :host(.away) {
+    transform: none;
+    opacity: 0;
+  }
 }
 
 .zoom-row {

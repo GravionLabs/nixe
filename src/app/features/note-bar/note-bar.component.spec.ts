@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { readFileSync } from "node:fs";
-import { signal } from "@angular/core";
+import { ViewChild, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,12 +16,18 @@ import { DocumentService } from "../../core/file/document.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import type { ViewMode } from "../../core/settings/settings-core";
 import { AppActionsService } from "../../core/shell/app-actions.service";
+import { KeyboardService } from "../../core/shell/keyboard.service";
+import { MobileDrawerService } from "../../core/shell/mobile-drawer.service";
 import { NOTE_BAR_SPACE, noteBarSpace } from "../../core/shell/note-bar-space";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { NoteBarComponent } from "./note-bar.component";
 
 const dir = "src/app/features/note-bar";
+
+// JIT without the Angular compiler plugin does not see signal queries; register them as the plugin would.
+for (const name of ["zoomPopover", "moreMenu"])
+  ViewChild(name, { isSignal: true } as ViewChild)(NoteBarComponent.prototype, name);
 
 const IDS = [
   "view-reading",
@@ -56,6 +62,7 @@ function render(options: Options = {}) {
   const back = vi.fn();
   const rename = vi.fn().mockResolvedValue("");
   const showError = vi.fn();
+  const keyboardOpen = signal(false);
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -86,6 +93,7 @@ function render(options: Options = {}) {
       },
       { provide: VaultOpsService, useValue: { rename } },
       { provide: AppActionsService, useValue: { showError } },
+      { provide: KeyboardService, useValue: { open: keyboardOpen, inset: signal(0) } },
     ],
   });
   TestBed.overrideComponent(NoteBarComponent, {
@@ -128,7 +136,29 @@ function render(options: Options = {}) {
     back,
     rename,
     showError,
+    keyboardOpen,
   };
+}
+
+/**
+ * A scroll container next to the bar, as the editor and the reading view are, scrolled by `to`. `to` takes any
+ * scrollTop, also one below 0 or past the end, as the iOS rubber band reports it.
+ */
+function scroller(r: ReturnType<typeof render>, tag = "div", scrollHeight = 2000) {
+  const box = document.createElement(tag);
+  const inner = document.createElement("div");
+  box.append(inner);
+  r.el.parentElement!.append(box);
+  let scrollTop = 0;
+  Object.defineProperty(inner, "clientHeight", { value: 600 });
+  Object.defineProperty(inner, "scrollHeight", { value: scrollHeight });
+  Object.defineProperty(inner, "scrollTop", { get: () => scrollTop });
+  const to = (top: number) => {
+    scrollTop = top;
+    inner.dispatchEvent(new Event("scroll"));
+    r.settle();
+  };
+  return { box, inner, to };
 }
 
 describe("NoteBarComponent", () => {
@@ -311,6 +341,163 @@ describe("NoteBarComponent", () => {
     expect(readFileSync("src/styles.scss", "utf8")).toMatch(
       /:is\(app-note-bar, \.note-bar-zoom\) :is\(\.hx-button, \.hx-select-button-option\) \{\s*min-height: 44px;\s*min-width: 44px;/,
     );
+  });
+
+  describe("out of the way (#1405)", () => {
+    const away = (r: ReturnType<typeof render>) => r.el.classList.contains("away");
+
+    it("hides after more than 24px down and shows again on the way up", () => {
+      const r = render();
+      const s = scroller(r);
+      s.to(100);
+      s.to(110);
+      s.to(124);
+      expect(away(r)).toBe(false);
+      s.to(125);
+      expect(away(r)).toBe(true);
+      expect(r.el.hasAttribute("inert")).toBe(true);
+      s.to(120);
+      expect(away(r)).toBe(false);
+      expect(r.el.hasAttribute("inert")).toBe(false);
+    });
+
+    it("counts the way down afresh after a scroll up", () => {
+      const r = render();
+      const s = scroller(r);
+      s.to(100);
+      s.to(120);
+      s.to(110);
+      s.to(130);
+      expect(away(r)).toBe(false);
+    });
+
+    it("shows at the end of the note", () => {
+      const r = render();
+      const s = scroller(r);
+      s.to(0);
+      s.to(1000);
+      expect(away(r)).toBe(true);
+      s.to(1400);
+      expect(away(r)).toBe(false);
+    });
+
+    it("ignores a box that scrolls only sideways", () => {
+      const r = render();
+      const s = scroller(r);
+      s.to(100);
+      s.to(200);
+      expect(away(r)).toBe(true);
+      // A wide code block or table: nothing to scroll vertically, scrollTop stays 0.
+      const wide = scroller(r, "pre", 600);
+      wide.to(0);
+      wide.to(0);
+      expect(away(r)).toBe(true);
+    });
+
+    it("ignores the rubber band at the top and at the end", () => {
+      const r = render();
+      const s = scroller(r);
+      s.to(0);
+      for (const top of [-40, -80, -40, 0]) s.to(top);
+      expect(away(r)).toBe(false);
+      s.to(500);
+      expect(away(r)).toBe(true);
+      s.to(1400);
+      for (const top of [1440, 1480, 1440, 1400]) s.to(top);
+      expect(away(r)).toBe(false);
+      // After the bounce at the end, scrolling up and down again counts from the end.
+      s.to(1300);
+      s.to(1320);
+      expect(away(r)).toBe(false);
+    });
+
+    it("ignores a scroll outside the region of the note", () => {
+      const r = render();
+      const outside = document.createElement("div");
+      document.body.append(outside);
+      for (const top of [0, 500]) {
+        outside.scrollTop = top;
+        outside.dispatchEvent(new Event("scroll"));
+      }
+      r.settle();
+      expect(away(r)).toBe(false);
+    });
+
+    it("shows on a tap on the reading view, not on one in the editor", () => {
+      const r = render();
+      const s = scroller(r, "app-editor");
+      s.to(0);
+      s.to(300);
+      s.inner.click();
+      r.settle();
+      expect(away(r)).toBe(true);
+      const viewer = scroller(r, "app-viewer");
+      viewer.inner.click();
+      r.settle();
+      expect(away(r)).toBe(false);
+    });
+
+    it("shows when another note opens", () => {
+      const r = render();
+      const s = scroller(r);
+      s.to(0);
+      s.to(300);
+      r.path.set("/vault/Other.md");
+      r.settle();
+      expect(away(r)).toBe(false);
+    });
+
+    it("hides while the keyboard is open", () => {
+      const r = render();
+      r.keyboardOpen.set(true);
+      r.settle();
+      expect(away(r)).toBe(true);
+      r.keyboardOpen.set(false);
+      r.settle();
+      expect(away(r)).toBe(false);
+    });
+
+    it("stays while the zoom popover, the more menu, the rename dialog or the drawer is open", async () => {
+      const r = render();
+      const s = scroller(r);
+      s.to(0);
+      r.click(".zoom");
+      s.to(300);
+      expect(away(r)).toBe(false);
+      r.click(".zoom");
+      expect(away(r)).toBe(true);
+
+      r.keyboardOpen.set(true);
+      r.settle();
+      await openRename(r);
+      expect(away(r)).toBe(false);
+      r.click(".cancel");
+      expect(away(r)).toBe(true);
+
+      const drawer = TestBed.inject(MobileDrawerService);
+      drawer.open();
+      r.settle();
+      expect(away(r)).toBe(false);
+      drawer.close();
+      r.settle();
+      expect(away(r)).toBe(true);
+    });
+
+    it("stays while the more menu is open", () => {
+      const r = render();
+      r.click(".more");
+      r.keyboardOpen.set(true);
+      r.settle();
+      expect(away(r)).toBe(false);
+    });
+
+    it("slides away, and fades with reduced motion", () => {
+      const css = readFileSync(`${dir}/note-bar.component.css`, "utf8");
+      expect(css).toMatch(/:host\(\.away\) \{\s*transform: translateY/);
+      const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+      expect(reduced).toContain("transition: opacity var(--h-transition-duration)");
+      expect(reduced).toMatch(/:host\(\.away\) \{\s*transform: none;\s*opacity: 0;/);
+    });
   });
 
   it("asks for the safe areas with viewport-fit=cover", () => {
