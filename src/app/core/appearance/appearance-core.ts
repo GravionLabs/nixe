@@ -27,9 +27,16 @@ export const MOBILE_TEXT_SIZE = 17;
 /** Viewports up to this width in px (and iOS) get the phone sizes. */
 export const MOBILE_MAX_WIDTH = 600;
 
-/** The platform of a user agent string; Linux when it is none of the others. */
-export function detectPlatform(userAgent: string): Platform {
+/**
+ * The platform of a user agent string; Linux when it is none of the others. The iPad's WKWebView
+ * names a Mac: a Mac user agent with more than one touch point is an iPad, so `ios`.
+ */
+export function detectPlatform(
+  userAgent: string,
+  maxTouchPoints = globalThis.navigator?.maxTouchPoints ?? 0,
+): Platform {
   if (/iPhone|iPad|iPod/.test(userAgent)) return "ios";
+  if (/Mac/.test(userAgent) && maxTouchPoints > 1) return "ios";
   if (/Windows/.test(userAgent)) return "windows";
   if (/Mac/.test(userAgent)) return "macos";
   return "linux";
