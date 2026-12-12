@@ -140,16 +140,21 @@ function render(options: Options = {}) {
   };
 }
 
-/** A scroll container next to the bar, as the editor and the reading view are, scrolled by `to`. */
-function scroller(r: ReturnType<typeof render>, tag = "div") {
+/**
+ * A scroll container next to the bar, as the editor and the reading view are, scrolled by `to`. `to` takes any
+ * scrollTop, also one below 0 or past the end, as the iOS rubber band reports it.
+ */
+function scroller(r: ReturnType<typeof render>, tag = "div", scrollHeight = 2000) {
   const box = document.createElement(tag);
   const inner = document.createElement("div");
   box.append(inner);
   r.el.parentElement!.append(box);
+  let scrollTop = 0;
   Object.defineProperty(inner, "clientHeight", { value: 600 });
-  Object.defineProperty(inner, "scrollHeight", { value: 2000 });
+  Object.defineProperty(inner, "scrollHeight", { value: scrollHeight });
+  Object.defineProperty(inner, "scrollTop", { get: () => scrollTop });
   const to = (top: number) => {
-    inner.scrollTop = top;
+    scrollTop = top;
     inner.dispatchEvent(new Event("scroll"));
     r.settle();
   };
@@ -373,6 +378,36 @@ describe("NoteBarComponent", () => {
       s.to(1000);
       expect(away(r)).toBe(true);
       s.to(1400);
+      expect(away(r)).toBe(false);
+    });
+
+    it("ignores a box that scrolls only sideways", () => {
+      const r = render();
+      const s = scroller(r);
+      s.to(100);
+      s.to(200);
+      expect(away(r)).toBe(true);
+      // A wide code block or table: nothing to scroll vertically, scrollTop stays 0.
+      const wide = scroller(r, "pre", 600);
+      wide.to(0);
+      wide.to(0);
+      expect(away(r)).toBe(true);
+    });
+
+    it("ignores the rubber band at the top and at the end", () => {
+      const r = render();
+      const s = scroller(r);
+      s.to(0);
+      for (const top of [-40, -80, -40, 0]) s.to(top);
+      expect(away(r)).toBe(false);
+      s.to(500);
+      expect(away(r)).toBe(true);
+      s.to(1400);
+      for (const top of [1440, 1480, 1440, 1400]) s.to(top);
+      expect(away(r)).toBe(false);
+      // After the bounce at the end, scrolling up and down again counts from the end.
+      s.to(1300);
+      s.to(1320);
       expect(away(r)).toBe(false);
     });
 

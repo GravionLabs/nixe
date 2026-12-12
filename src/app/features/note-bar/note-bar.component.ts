@@ -80,8 +80,9 @@ export class NoteBarComponent implements OnInit, OnDestroy {
   private readonly keyboard = inject(KeyboardService);
   private readonly drawer = inject(MobileDrawerService);
   private observer: ResizeObserver | null = null;
-  /** The scroll container that scrolled last, with its last scrollTop, and the way down since the last stop. */
+  /** The last scrollTop of each scroll container of the note. */
   private scrolled = new WeakMap<Element, number>();
+  /** The way down since the last scroll up, end of the note or tap. */
   private down = 0;
   /** The listened region: the parent of the bar, which holds the note. */
   private region: HTMLElement | null = null;
@@ -160,11 +161,15 @@ export class NoteBarComponent implements OnInit, OnDestroy {
     const target = event.target;
     if (!(target instanceof Element) || this.element.contains(target)) return;
     if (!this.region?.contains(target)) return;
-    const top = target.scrollTop;
+    const max = target.scrollHeight - target.clientHeight;
+    // A box that only scrolls sideways (a wide code block, table or diagram) says nothing about the note.
+    if (max <= 0) return;
+    // The iOS rubber band reports a scrollTop below 0 at the top and past the end at the bottom: its bounce
+    // back is no scroll of the note.
+    const top = Math.min(Math.max(target.scrollTop, 0), max);
     const last = this.scrolled.get(target) ?? top;
     this.scrolled.set(target, top);
-    // A rubber band at the end of an iOS scroll view can pass the end: that is the end too.
-    if (top + target.clientHeight >= target.scrollHeight - 1) {
+    if (top >= max - 1) {
       this.scrolledAway.set(false);
       this.down = 0;
     } else if (top < last) {
