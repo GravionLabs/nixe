@@ -22,6 +22,7 @@ links and Mermaid rendering all at once.
 - [vault-config-schema.md](vault-config-schema.md) — the JSON Schema of `.nixe/config.json`, the Zod schema, the agreement tests, the command `validate_vault_config`
 - [Vault profiles](adr/0019-vault-profiles-a-manifest-that-the-core-applies.md) — a vault type as a manifest in `src-tauri/profiles/`, the engine of the core, `nixe vault setup`, the key `profiles`
 - [Fetched vault profiles](adr/0020-what-a-profile-from-a-git-repository-may-bring.md) — what a profile from a Git repository may bring: the allowed fields, the guards for the agent rules and the skills, the pinned commit
+- [Mobile shell](adr/0021-a-mobile-shell-of-its-own-for-the-iphone-and-the-ipad.md) — the iPhone and the iPad get a mobile shell chosen by platform; menu variant B; the iPad in the mobile shell
 - [vault-profiles.md](vault-profiles.md) — the built-in manifests `para`, `school`, `teacher`, their schema and the tests that keep them equal to the old assets
 - [vault-from-template.md](vault-from-template.md) — moving a vault that still has the skill copies of a retired template repository
 - [vault-git.md](vault-git.md) — what a vault commits and what not, the `.gitignore` block
