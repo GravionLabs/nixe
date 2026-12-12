@@ -30,8 +30,11 @@ On iOS the status bar is not rendered.
 
 ## Sync
 
-The drawer has a *Sync* button with the result of the last sync below it (in a vault with a Git
-repository). Sync also runs when the app comes to the front and when it goes to the background
+In a vault with a Git repository the top bar shows the sync state as an icon: up to date, syncing,
+local changes, conflict (a conflict copy is in the vault) or sync failed. A tap opens a sheet with the
+state, the last sync of this session, *Sync now* and the notes the last sync changed; a tap on one opens
+it. Without a stored token the sheet leads to the sync settings. The drawer has a *Sync* button with
+the result of the last sync below it too. Sync also runs when the app comes to the front and when it goes to the background
 ([vault-git.md](vault-git.md#sync-on-ios), `AutoSyncService`):
 
 - A vault opens, or the app becomes visible: a sync starts after 5 s without input (`autoSyncOnFocus`).

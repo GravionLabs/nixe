@@ -40,6 +40,9 @@
     <div hxToolbarCenter class="title" [hx-tooltip]="title()" hxTooltipWhenTruncated>
       {{ title() }}
     </div>
+    @if (!settingsShown()) {
+      <app-sync-indicator hxToolbarEnd />
+    }
     @if (inVault() && !settingsShown()) {
       <button
         hxToolbarEnd
@@ -86,3 +89,4 @@
 
 <app-mobile-drawer (failed)="actions.showError($event)" (warned)="actions.showToast($event)" />
 <app-note-sheet (failed)="actions.showError($event)" />
+<app-sync-sheet (failed)="actions.showError($event)" />

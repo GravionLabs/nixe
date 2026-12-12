@@ -13,13 +13,16 @@ import { MobileDrawerComponent } from "../mobile-drawer/mobile-drawer.component"
 import { NoteBarComponent } from "../note-bar/note-bar.component";
 import { NoteSheetComponent } from "../note-sheet/note-sheet.component";
 import { StartComponent } from "../start/start.component";
+import { SyncIndicatorComponent } from "../sync-indicator/sync-indicator.component";
+import { SyncSheetComponent } from "../sync-indicator/sync-sheet.component";
 import { TerminalPanelComponent } from "../terminal/terminal-panel.component";
 import { breadcrumb } from "../toolbar/breadcrumb";
 import { WorkspaceComponent } from "../workspace/workspace.component";
 
 /**
- * The mobile shell (#1403): a top bar with the menu button, the note title and, in a vault, the camera of *Photo to
- * inbox* (#1407), the note with the floating note bar (`app-note-bar`, #1404), the drawer (`app-mobile-drawer`) and
+ * The mobile shell (#1403): a top bar with the menu button, the note title, the sync state of a Git vault
+ * (`app-sync-indicator`, its sheet `app-sync-sheet`, #1408) and, in a vault, the camera of *Photo to inbox*
+ * (#1407), the note with the floating note bar (`app-note-bar`, #1404), the drawer (`app-mobile-drawer`) and
  * the note sheet (`app-note-sheet`, #1406). The settings are a full-screen page: the top bar then holds back and
  * their title, and the note bar is left out.
  * No status bar, activity bar, sidebar, right panel or rail. Built from `hx-toolbar` and `hx-drawer` until Helix ships `hx-mobile-shell` without a
@@ -36,6 +39,8 @@ import { WorkspaceComponent } from "../workspace/workspace.component";
     NoteBarComponent,
     NoteSheetComponent,
     StartComponent,
+    SyncIndicatorComponent,
+    SyncSheetComponent,
     TerminalPanelComponent,
     WorkspaceComponent,
   ],

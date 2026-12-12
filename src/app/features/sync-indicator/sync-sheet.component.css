@@ -1,0 +1,32 @@
+/* The content of the sheet; the sheet itself (position, mask, slide-in, scrolling) is helix's hx-drawer. */
+
+p {
+  margin: 0 0 var(--h-space-2);
+  text-align: center;
+}
+
+.state {
+  font-weight: 600;
+}
+
+.detail,
+.last-sync {
+  color: var(--h-text-muted-color);
+  font-size: var(--h-font-size-sm);
+}
+
+.error,
+.token-notice {
+  font-size: var(--h-font-size-sm);
+}
+
+.heading {
+  margin: var(--h-space-3) 0 var(--h-space-1);
+  color: var(--h-text-muted-color);
+  font-size: var(--h-font-size-sm);
+}
+
+/* The end of the sheet keeps clear of the home indicator. */
+.body {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}

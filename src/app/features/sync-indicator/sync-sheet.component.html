@@ -1,0 +1,75 @@
+<hx-drawer
+  [visible]="sheet.visible()"
+  (visibleChange)="$event ? sheet.open() : sheet.close()"
+  position="bottom"
+  height="70dvh"
+  panelClass="sync-sheet"
+  modal
+  dismissable
+  header="Sync"
+  i18n-header="@@git.header"
+  closeLabel="Close"
+  i18n-closeLabel="@@noteSheet.close"
+>
+  <div class="body">
+    <div class="summary" role="status">
+      <p class="state">{{ stateLabel() }}</p>
+      @if (detail()) {
+        <p class="detail">{{ detail() }}</p>
+      }
+      <p class="last-sync">{{ lastSync() }}</p>
+    </div>
+    @if (git.syncState().phase === "error") {
+      <p class="error" role="alert">{{ git.syncState().message }}</p>
+    }
+    @if (tokenNotice(); as notice) {
+      <p class="token-notice" role="alert">
+        {{ notice }}
+        <button
+          hx-button
+          type="button"
+          class="sync-settings"
+          variant="link"
+          size="small"
+          (click)="openSyncSettings()"
+        >
+          <ng-container i18n="@@git.openSyncSettings">Open sync settings</ng-container>
+        </button>
+      </p>
+    }
+    <button
+      hx-button
+      type="button"
+      class="sync-now"
+      fluid
+      [disabled]="!git.status()?.hasRemote || git.syncState().phase === 'syncing'"
+      [loading]="git.syncState().phase === 'syncing'"
+      (click)="git.sync()"
+    >
+      <ng-container i18n="@@syncSheet.syncNow">Sync now</ng-container>
+    </button>
+
+    @if (changes.pulled().length) {
+      <h2 class="heading" i18n="@@syncSheet.changed">Changed by the last sync</h2>
+      <hx-list>
+        <ul aria-label="Changed notes" i18n-aria-label="@@changes.list">
+          @for (change of changes.pulled(); track change.path) {
+            <li>
+              <button
+                hx-list-row
+                type="button"
+                class="changed-note"
+                [disabled]="change.kind === 'deleted'"
+                [title]="change.path"
+                [attr.aria-label]="change.kind === 'deleted' ? null : openLabel(change.path)"
+                (click)="open(change)"
+              >
+                <app-note-title [path]="change.path" [kind]="change.kind" />
+              </button>
+            </li>
+          }
+        </ul>
+      </hx-list>
+    }
+  </div>
+</hx-drawer>
