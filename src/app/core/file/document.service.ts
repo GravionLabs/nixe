@@ -44,6 +44,10 @@ export class DocumentService {
   readonly canGoBack = computed(() => this.historyIndex() > 0);
   readonly canGoForward = computed(() => this.historyIndex() < this.history().length - 1);
 
+  private readonly pending = signal(0);
+  /** True from the call of `open` until the note is shown and in the history. */
+  readonly loading = computed(() => this.pending() > 0);
+
   /** Set by the tab: the 1-based line at the top of the view; null when it is not known. */
   positionHook: (() => number | null) | null = null;
 
@@ -64,6 +68,19 @@ export class DocumentService {
     // The position of the note that is left is read before the new one replaces it.
     const left = addToHistory ? this.currentLine() : null;
 
+    this.pending.update((n) => n + 1);
+    try {
+      await this.load({ path, anchor, line, addToHistory, watch }, left);
+    } finally {
+      this.pending.update((n) => n - 1);
+    }
+  }
+
+  private async load(
+    target: HistoryEntry & { addToHistory: boolean; watch: boolean },
+    left: number | null,
+  ): Promise<void> {
+    const { path, anchor, line, addToHistory, watch } = target;
     const [text, wikiRoot] = await Promise.all([
       backend.readTextFile(path),
       backend.findWikiRoot(path),
