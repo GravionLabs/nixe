@@ -11,6 +11,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
+import { CommandRegistry } from "../../core/commands/command-registry";
 import { DocumentService } from "../../core/file/document.service";
 import { AppActionsService } from "../../core/shell/app-actions.service";
 import { MobileDrawerService } from "../../core/shell/mobile-drawer.service";
@@ -29,17 +30,24 @@ function rule(selector: string): string {
 }
 
 /** The shell with its views as empty elements: the test is about the frame, not the views. */
-function render(path: string | null = "/vault/Projects/Nixe.md") {
+function render(
+  path: string | null = "/vault/Projects/Nixe.md",
+  vaultRoot: string | null = "/vault",
+) {
   const docPath = signal<string | null>(path);
   const view = signal<string | null>(null);
+  const closeTab = vi.fn(() => {
+    view.set(null);
+    return true;
+  });
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
       { provide: DocumentService, useValue: { path: docPath } },
-      { provide: WorkspaceService, useValue: { vaultRoot: signal("/vault") } },
+      { provide: WorkspaceService, useValue: { vaultRoot: signal(vaultRoot) } },
       {
         provide: TabsService,
-        useValue: { showWorkspace: signal(true), activeTab: () => ({ view }) },
+        useValue: { showWorkspace: signal(true), activeTab: () => ({ view }), closeTab },
       },
       { provide: TerminalService, useValue: { available: signal(false) } },
       { provide: AppActionsService, useValue: { showError: vi.fn(), showToast: vi.fn() } },
@@ -57,7 +65,7 @@ function render(path: string | null = "/vault/Projects/Nixe.md") {
   const fixture = TestBed.createComponent(MobileShellComponent);
   fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
-  return { fixture, el, docPath, view, drawer: TestBed.inject(MobileDrawerService) };
+  return { fixture, el, docPath, view, closeTab, drawer: TestBed.inject(MobileDrawerService) };
 }
 
 describe("MobileShellComponent", () => {
@@ -86,6 +94,46 @@ describe("MobileShellComponent", () => {
     button.click();
     fixture.detectChanges();
     expect(drawer.visible()).toBe(false);
+  });
+
+  it("takes a photo to the inbox from the camera button of the top bar (#1407)", () => {
+    const { el, fixture } = render();
+    const run = vi.fn();
+    TestBed.inject(CommandRegistry).register({
+      id: "photo-to-inbox",
+      group: "File",
+      title: "Photo to inbox",
+      run,
+    });
+    const camera = el.querySelector<HTMLElement>("header.top-bar button.photo")!;
+    expect(camera.getAttribute("aria-label")).toBe("Photo to inbox");
+    camera.click();
+    fixture.detectChanges();
+    expect(run).toHaveBeenCalledOnce();
+  });
+
+  it("offers no camera outside a vault", () => {
+    const { el } = render(null, null);
+    expect(el.querySelector("button.photo")).toBeNull();
+  });
+
+  it("shows the settings as a full-screen page with back (#1407)", () => {
+    const { el, fixture, view, closeTab } = render();
+    view.set("settings");
+    fixture.detectChanges();
+    expect(el.querySelector("button.menu-button")).toBeNull();
+    expect(el.querySelector("button.photo")).toBeNull();
+    expect(el.querySelector(".title")!.textContent!.trim()).toBe("Settings");
+    expect(el.querySelector("app-note-bar")).toBeNull();
+    expect(el.querySelector("main")!.classList).not.toContain("note-bar-room");
+    const back = el.querySelector<HTMLElement>("button.settings-back")!;
+    expect(back.getAttribute("aria-label")).toBe("Back");
+    back.click();
+    fixture.detectChanges();
+    expect(closeTab).toHaveBeenCalledOnce();
+    expect(el.querySelector("button.menu-button")).not.toBeNull();
+    expect(el.querySelector(".title")!.textContent!.trim()).toBe("Nixe.md");
+    expect(el.querySelector("app-note-bar")).not.toBeNull();
   });
 
   it("renders the note, the note bar, the drawer and the note sheet", () => {

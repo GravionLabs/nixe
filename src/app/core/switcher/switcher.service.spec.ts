@@ -9,8 +9,10 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 import { backend } from "../file/backend";
 import type { RootArg } from "../file/backend";
+import { SettingsService } from "../settings/settings.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
+import { MAX_RECENT } from "./recent-notes";
 import { SwitcherService } from "./switcher.service";
 
 describe("SwitcherService", () => {
@@ -26,6 +28,7 @@ describe("SwitcherService", () => {
     vaultFiles.set(["Alpha.md", "Beta.md", "img.png"]);
     searchRoots.set(null);
     vi.restoreAllMocks();
+    localStorage.clear();
     vi.spyOn(backend, "listVaultFiles").mockResolvedValue([]);
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -73,6 +76,30 @@ describe("SwitcherService", () => {
     expect(switcher.recentNotes()).toEqual(["Gamma.md"]);
     root.set("/v");
     expect(switcher.recentNotes()).toEqual(["Alpha.md"]);
+  });
+
+  it("keeps the recent notes per vault in the settings, at most MAX_RECENT (#1407)", () => {
+    const settings = TestBed.inject(SettingsService);
+    settings.recentNotes.set({ "/v": ["Old.md"], "/w": ["Other.md"] });
+    expect(switcher.recentNotes()).toEqual(["Old.md"]);
+    for (let i = 0; i < MAX_RECENT + 3; i++) switcher.noteOpened(`/v/${i}.md`);
+    expect(settings.recentNotes()["/v"]).toHaveLength(MAX_RECENT);
+    expect(settings.recentNotes()["/v"][0]).toBe(`${MAX_RECENT + 2}.md`);
+    expect(settings.recentNotes()["/w"]).toEqual(["Other.md"]);
+  });
+
+  it("finds the recent notes again after a restart", () => {
+    switcher.noteOpened("/v/Alpha.md");
+    TestBed.tick();
+    // A new app: the settings are read again from where the last one stored them.
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: WorkspaceService, useValue: { vaultRoot: signal("/v"), vaultFiles } },
+        { provide: WorkspacesService, useValue: { searchRoots } },
+      ],
+    });
+    expect(TestBed.inject(SwitcherService).recentNotes()).toEqual(["Alpha.md"]);
   });
 
   it("finds nothing for a query that matches no note", async () => {

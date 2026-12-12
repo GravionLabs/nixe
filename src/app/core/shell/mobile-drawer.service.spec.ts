@@ -36,17 +36,29 @@ describe("MobileDrawerService", () => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
 
-  const service = () => TestBed.inject(MobileDrawerService);
+  const service = () => {
+    TestBed.resetTestingModule();
+    return TestBed.inject(MobileDrawerService);
+  };
 
-  it("opens on the navigation, switches to the search and resets on close", () => {
+  it("opens on the files and keeps the chosen section for the next time", () => {
     const s = service();
     s.open();
     expect(s.visible()).toBe(true);
-    s.showSearch();
-    expect(s.section()).toBe("search");
+    expect(s.section()).toBe("files");
+    s.section.set("bookmarks");
     s.close();
     expect(s.visible()).toBe(false);
-    expect(s.section()).toBe("navigation");
+    s.open();
+    expect(s.section()).toBe("bookmarks");
+  });
+
+  it("folds the list of vaults when it closes", () => {
+    const s = service();
+    s.open();
+    s.vaultsOpen.set(true);
+    s.close();
+    expect(s.vaultsOpen()).toBe(false);
   });
 
   it("toggles", () => {

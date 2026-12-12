@@ -9,7 +9,8 @@
   padding-left: env(safe-area-inset-left, 0px);
 }
 
-.actions {
+/* The vault at the top; a tap unfolds the other vaults and the ways to open one. */
+.vault {
   display: flex;
   flex-direction: column;
   flex: none;
@@ -17,9 +18,74 @@
   border-bottom: 1px solid var(--h-content-border-color);
 }
 
+.vault-name {
+  justify-content: flex-start;
+  gap: var(--h-space-2);
+  font-weight: 600;
+}
+
+.vault-name .label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: start;
+}
+
+.vaults {
+  display: flex;
+  flex-direction: column;
+}
+
 .action {
   justify-content: flex-start;
   gap: var(--h-space-2);
+}
+
+.switch {
+  flex: none;
+  padding: var(--h-space-2);
+}
+
+/* One section at a time fills the room between the switch and the footer. */
+.section {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.fill,
+.tree {
+  flex: 1;
+  min-height: 12rem;
+}
+
+.recent-heading {
+  margin: 0;
+  padding: var(--h-space-2) var(--h-space-3) 0;
+  font-size: var(--h-font-size-sm);
+  font-weight: 600;
+  color: var(--h-text-muted-color);
+}
+
+.recent {
+  flex: none;
+}
+
+.footer {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  padding: var(--h-space-1);
+  border-top: 1px solid var(--h-content-border-color);
+}
+
+.footer-actions {
+  display: flex;
+  justify-content: space-between;
 }
 
 .sync-result {
@@ -29,14 +95,8 @@
   overflow-wrap: anywhere;
 }
 
-.tree {
-  flex: 1;
-  min-height: 12rem;
-}
-
-.search {
-  flex: 1;
-  min-height: 0;
+.sync-result:empty {
+  display: none;
 }
 
 svg {

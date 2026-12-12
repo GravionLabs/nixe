@@ -12,6 +12,7 @@ import {
   serializeSettings,
   sanitizeScriptPins,
 } from "./settings-core";
+import { MAX_RECENT } from "../switcher/recent-notes";
 
 describe("sanitizeSettings", () => {
   it("keeps the folder trigger settings, the runs per day clamped to 1 to 96 (#794)", () => {
@@ -162,11 +163,26 @@ describe("sanitizeSettings", () => {
     expect(s.autoSyncMinutes).toBeGreaterThanOrEqual(1);
   });
 
+  it("reads the recent notes per vault defensively (#1407)", () => {
+    expect(sanitizeSettings({}).recentNotes).toEqual({});
+    expect(sanitizeSettings({ recentNotes: ["a.md"] }).recentNotes).toEqual({});
+    expect(
+      sanitizeSettings({
+        recentNotes: { "/v": ["a.md", 3, "", "a.md", "b.md"], "/w": "nope", "/x": [] },
+      }).recentNotes,
+    ).toEqual({ "/v": ["a.md", "b.md"] });
+    const many = Array.from({ length: MAX_RECENT + 5 }, (_, i) => `${i}.md`);
+    expect(sanitizeSettings({ recentNotes: { "/v": many } }).recentNotes["/v"]).toHaveLength(
+      MAX_RECENT,
+    );
+  });
+
   it("round-trips through the file text", () => {
     const s = sanitizeSettings({
       theme: "light",
       sidebar: false,
       recentVaults: ["/v"],
+      recentNotes: { "/v": ["a.md"] },
       dailyFormat: "YYYY",
     });
     expect(sanitizeSettings(JSON.parse(serializeSettings(s)))).toEqual(s);
