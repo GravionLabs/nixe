@@ -121,8 +121,9 @@ export function overridesCss(
   // on the phone the desktop default means "not chosen", so the larger base applies
   if (size !== base && !(mobile && size === STYLESHEET_TEXT_SIZE))
     decl.push(`--nixe-note-font-size:${size}px`);
-  if (!limitReadingWidth) decl.push("--nixe-content-width:none");
-  return decl.length ? `:root{${decl.join(";")}}` : "";
+  const root = decl.length ? `:root{${decl.join(";")}}` : "";
+  // `:root.nixe-mobile` of `styles.scss` sets the width too and outranks a plain `:root`
+  return limitReadingWidth ? root : `${root}:root:root:root{--nixe-content-width:none}`;
 }
 
 /** The enabled snippets that exist, in the order of the files. Names of missing files are ignored. */
