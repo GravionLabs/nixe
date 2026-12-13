@@ -1,0 +1,16 @@
+{
+  "src/styles.scss": {
+    "color-no-hex": {
+      "count": 47
+    },
+    "declaration-property-value-allowed-list": {
+      "count": 6
+    },
+    "function-disallowed-list": {
+      "count": 4
+    },
+    "selector-disallowed-list": {
+      "count": 2
+    }
+  }
+}

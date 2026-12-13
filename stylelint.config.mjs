@@ -5,6 +5,10 @@ import { helixAllow } from "@gravionlabs/helix-lint/stylelint";
  * Stylelint runs the helix-lint preset over the stylesheets (#695): no hex, rgb or hsl colors,
  * font sizes only from the type scale. Exceptions go in `scripts/lint/helix-allow.json`, each with
  * a reason.
+ *
+ * The colors `src/styles.scss` had when Stylelint reached it (#1389) are frozen in
+ * `scripts/lint/stylelint-suppressions.json`: one more of them fails `pnpm lint`, and
+ * `src/testing/stylelint-baseline.spec.ts` keeps the counts from holding slack or growing.
  */
 const allow = JSON.parse(
   readFileSync(new URL("./scripts/lint/helix-allow.json", import.meta.url), "utf8"),
@@ -21,5 +25,8 @@ export default {
     "declaration-property-value-disallowed-list": { font: [/\d(px|rem)\b/i] },
   },
   ignoreFiles: ["dist/**", "node_modules/**", ".angular/**", "src-tauri/**", "extension/**"],
-  overrides: allow.stylelint.map((entry) => helixAllow(entry)),
+  overrides: [
+    { files: ["**/*.scss"], customSyntax: "postcss-scss" },
+    ...allow.stylelint.map((entry) => helixAllow(entry)),
+  ],
 };
