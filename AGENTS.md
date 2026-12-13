@@ -11,7 +11,7 @@ Nixe is a Tauri 2 desktop app: an Angular frontend (`src/`) and a Rust core (`sr
 
 ## Checks
 
-Run `pnpm check:changed` before opening a pull request. It is the gate (`.agents/config.json` `gate`): on the files changed against the base it runs the format check, oxlint, Stylelint, the type check of the app and `vitest related`, then the `checks` of the config (`check:temp-dirs`, `i18n:check`, and the Rust steps when `src-tauri/` changed). It prints failures only, and one line on a pass. The base is `--base=<ref>`, else `$DELIVER_BASE`, else `release/next`; The Rust steps do not see `--base`; set `DELIVER_BASE` to move their base.
+Run `pnpm check:changed` before opening a pull request. It is the gate (`.agents/config.json` `gate`): on the files changed against the base it runs the format check, oxlint, Stylelint, the type check of the app and `vitest related`, then the `checks` of the config (`check:temp-dirs`, `i18n:check`, the [ratchets](docs/ratchets.md), and the Rust steps when `src-tauri/` changed). It prints failures only, and one line on a pass. The base is `--base=<ref>`, else `$DELIVER_BASE`, else `release/next`; The Rust steps do not see `--base`; set `DELIVER_BASE` to move their base.
 
 The gate does not run these; run them when they apply. CI runs the full suites.
 

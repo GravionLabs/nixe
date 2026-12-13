@@ -43,6 +43,13 @@
       "source": "GravionLabs/skills",
       "sourceType": "github"
     },
+    "ratchet": {
+      "commit": "46cb0f3d3181c9df570845370f26cea23399c5e3",
+      "computedHash": "30a8e79549a8bf4feafc3e5e0f81ea3c9da6a20687806f9884470b01d4db39f4",
+      "skillPath": "skills/shared/ratchet/SKILL.md",
+      "source": "GravionLabs/skills",
+      "sourceType": "github"
+    },
     "rust-implementation": {
       "commit": "f85912f9b6a678155a672b7fa05bcc1800c187a4",
       "computedHash": "d9fbc65f59d74e98dec58c5b578415e098b54280e5545f4c1f6490de2668085d",
