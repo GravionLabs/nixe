@@ -5,6 +5,34 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.33.0] — 2026-12-13
+
+### Bug Fixes
+- **settings**: Option to limit the reading width (#1410) (#1424)
+- **mobile**: The text size setting has no effect in the mobile layout (#1427) (#1428)
+
+
+### Documentation
+- **adr**: A mobile shell of its own for the iPhone and the iPad (#1400) (#1412)
+
+
+### Features
+- **ios**: Take or pick photos into the inbox (#1396) (#1414)
+- **mobile**: Narrow note margins on the phone and a reading width on the tablet (#1401) (#1415)
+- **ios**: Pick the shell by platform and detect the iPad (#1402) (#1416)
+- **mobile**: Note bar at the bottom with view mode and zoom (#1404) (#1418)
+- **mobile**: Note bar hides while scrolling down and while the keyboard is open (#1405) (#1419)
+- **mobile**: Note sheet with outline, links and properties (#1406) (#1420)
+- **mobile**: Drawer with one section at a time and settings (#1407) (#1421)
+- **mobile**: Sync state in the top bar instead of the status bar (#1408) (#1422)
+- **mobile**: One note at a time on the phone (#1409) (#1423)
+- **settings**: Option to limit the reading width (#1410) (#1424)
+
+
+### Refactoring
+- **shell**: Split the app shell into a desktop shell and a mobile shell (#1403) (#1417)
+
+
 ## [1.32.0] — 2026-12-12
 
 ### Bug Fixes
@@ -16,6 +44,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 ### Documentation
 - **ios**: Name the pinned Xcode 26.6 of CI and Xcode 26 for local builds (#1368) (#1376)
 - **ios**: Export.sh verifies the signature of the IPA (#1381) (#1383)
+- Update CHANGELOG.md for v1.32.0 [skip ci]
 
 
 ### Features
