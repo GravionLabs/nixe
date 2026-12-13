@@ -5,6 +5,18 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.33.3] — 2026-12-13
+
+### Documentation
+- **roadmap**: Planned milestones M019 and M020 (#1425) (#1435)
+
+
+## [1.33.2] — 2026-12-13
+
+### Documentation
+- Update CHANGELOG.md for v1.33.2 [skip ci]
+
+
 ## [1.33.1] — 2026-12-13
 
 ### Documentation

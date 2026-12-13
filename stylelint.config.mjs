@@ -7,7 +7,8 @@ import { helixAllow } from "@gravionlabs/helix-lint/stylelint";
  * a reason.
  *
  * The colors `src/styles.scss` had when Stylelint reached it (#1389) are frozen in
- * `scripts/lint/stylelint-suppressions.json`: one more of them fails `pnpm lint`, and
+ * `stylelint-suppressions.json`, the location Stylelint
+ * reads by itself, so the gate applies it too: one more of them fails `pnpm lint`, and
  * `src/testing/stylelint-baseline.spec.ts` keeps the counts from holding slack or growing.
  */
 const allow = JSON.parse(
@@ -24,7 +25,18 @@ export default {
     "selector-disallowed-list": [/(^|[\s>+~(,])(button|input|select|textarea|progress)(?![\w-])/i],
     "declaration-property-value-disallowed-list": { font: [/\d(px|rem)\b/i] },
   },
-  ignoreFiles: ["dist/**", "node_modules/**", ".angular/**", "src-tauri/**", "extension/**"],
+  // The gate `check:changed` passes every changed stylesheet; site/ and fixtures/ are not the app,
+  // the lint probe breaks rules on purpose (src/testing/lint-probe.spec.ts lints it).
+  ignoreFiles: [
+    "dist/**",
+    "node_modules/**",
+    ".angular/**",
+    "src-tauri/**",
+    "extension/**",
+    "site/**",
+    "fixtures/**",
+    "src/testing/lint-probe/**",
+  ],
   overrides: [
     { files: ["**/*.scss"], customSyntax: "postcss-scss" },
     ...allow.stylelint.map((entry) => helixAllow(entry)),

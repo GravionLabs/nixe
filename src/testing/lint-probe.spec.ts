@@ -5,14 +5,17 @@ import { helixAllow as eslintAllow } from "@gravionlabs/helix-lint/eslint";
 import { helixAllow as stylelintAllow } from "@gravionlabs/helix-lint/stylelint";
 import stylelint from "stylelint";
 import { describe, expect, it } from "vitest";
+import stylelintConfig from "../../stylelint.config.mjs";
 
 /**
  * #273 (ADR 0006 of GravionLabs/skills): oxlint runs the Angular class rules through an alpha JS
  * plugin and the type-aware rules through oxlint-tsgolint, ESLint runs the template rules.
- * `lint-probe/` holds deliberate violations (left out of `pnpm lint`); this spec lints it and expects
+ * `lint-probe/` holds deliberate violations (ignored by the lint configs); this spec lints it and expects
  * every rule, so a plugin, tool or config regression fails here instead of linting nothing.
  */
 const PROBE = "src/testing/lint-probe";
+// The repository configs leave the probes out; these two take that back.
+const CONFIG = ".oxlintrc.probe.json";
 
 interface OxlintReport {
   diagnostics: { code: string; filename: string }[];
@@ -21,7 +24,9 @@ interface OxlintReport {
 function oxlint(): string[] {
   let out: string;
   try {
-    out = execFileSync("node_modules/.bin/oxlint", ["-f", "json", PROBE], { encoding: "utf8" });
+    out = execFileSync("node_modules/.bin/oxlint", ["-c", CONFIG, "-f", "json", PROBE], {
+      encoding: "utf8",
+    });
   } catch (error) {
     // oxlint exits 1 when it reports errors; the report is still on stdout.
     out = (error as { stdout: string }).stdout;
@@ -56,7 +61,7 @@ describe("lint probe", () => {
     try {
       out = execFileSync(
         "node_modules/.bin/oxlint",
-        ["-f", "json", "e2e/lint/wait-for-timeout.probe.ts"],
+        ["-c", CONFIG, "-f", "json", "e2e/lint/wait-for-timeout.probe.ts"],
         { encoding: "utf8" },
       );
     } catch (error) {
@@ -83,7 +88,11 @@ describe("lint probe", () => {
   }, 60_000);
 
   it("Stylelint reports a hex color, an off-scale font size, a styled native control and a px font shorthand (#695)", async () => {
-    const { results } = await stylelint.lint({ files: `${PROBE}/*.{css,scss}`, ignorePath: [] });
+    const { results } = await stylelint.lint({
+      files: `${PROBE}/*.{css,scss}`,
+      config: { ...stylelintConfig, ignoreFiles: [] },
+      configBasedir: process.cwd(),
+    });
     const rules = results.flatMap((r) => r.warnings.map((w) => w.rule));
     expect(rules.sort()).toEqual([
       // One of probe.component.css, one of probe.scss.
