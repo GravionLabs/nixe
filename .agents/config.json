@@ -4,6 +4,11 @@
   "checks": [
     { "name": "temp-dirs", "command": "pnpm check:temp-dirs", "fast": true },
     { "name": "i18n", "command": "pnpm i18n:check" },
+    {
+      "name": "ratchets",
+      "command": "node .agents/skills/ratchet/scripts/run-ratchets.mts",
+      "fast": true
+    },
     { "name": "rust", "command": "node scripts/check-rust-changed.mts" }
   ],
   "deliver": {
