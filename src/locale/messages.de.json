@@ -1510,7 +1510,6 @@
     "noteSheet.header": "Notiz",
     "noteSheet.views": "Angezeigte Ansicht",
     "noteSheet.words": "{VAR_PLURAL, plural, =1 {1 Wort} other {{INTERPOLATION} Wörter}}",
-    "mobile.drawer.label": "Navigation",
     "mobile.drawer.search": "Suche",
     "mobile.drawer.sync": "Sync",
     "mobile.drawer.files": "Dateien",

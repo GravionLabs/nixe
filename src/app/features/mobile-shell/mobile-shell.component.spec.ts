@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import { CUSTOM_ELEMENTS_SCHEMA, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { HxButton, HxToolbar, HxTooltip } from "@gravionlabs/helix-ui";
+import { HxMobileShell } from "@gravionlabs/helix-app/frame";
+import { HxButton, HxTooltip } from "@gravionlabs/helix-ui";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -55,7 +56,7 @@ function render(
   });
   TestBed.overrideComponent(MobileShellComponent, {
     set: {
-      imports: [HxButton, HxToolbar, HxTooltip],
+      imports: [HxButton, HxMobileShell, HxTooltip],
       schemas: [CUSTOM_ELEMENTS_SCHEMA],
       templateUrl: undefined,
       styleUrl: undefined,
@@ -73,27 +74,53 @@ describe("MobileShellComponent", () => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
 
-  it("shows the menu button and the note title in the top bar", () => {
-    const { el, fixture, docPath } = render();
-    const bar = el.querySelector("header.top-bar hx-toolbar")!;
-    expect(bar.querySelector("button.menu-button")!.getAttribute("aria-label")).toBe("Menu");
-    expect(bar.querySelector(".title")!.textContent!.trim()).toBe("Nixe.md");
-    docPath.set(null);
-    fixture.detectChanges();
-    expect(bar.querySelector(".title")!.textContent!.trim()).toBe("");
+  it("is hx-mobile-shell without a bottom bar", () => {
+    const { el } = render();
+    expect(el.querySelector("hx-mobile-shell")).not.toBeNull();
+    expect(el.querySelector("hx-bottom-bar")).toBeNull();
   });
 
-  it("opens and closes the drawer with the menu button", () => {
+  it("shows the menu button with its own icon and the note title in the top bar", () => {
+    const { el, fixture, docPath } = render();
+    const bar = el.querySelector("header")!;
+    const menu = bar.querySelector(".hx-mobile-shell-menu")!;
+    expect(menu.getAttribute("aria-label")).toBe("Menu");
+    expect(menu.querySelector("svg.hamburger")).not.toBeNull();
+    expect(menu.textContent!.trim()).toBe("");
+    const title = bar.querySelector(".hx-mobile-shell-title .title")!;
+    expect(title.textContent!.trim()).toBe("Nixe.md");
+    expect(rule(".title")).toContain("text-align: center");
+    expect(rule(".title")).toContain("text-overflow: ellipsis");
+    docPath.set(null);
+    fixture.detectChanges();
+    expect(title.textContent!.trim()).toBe("");
+  });
+
+  it("opens the drawer with the menu button and follows the drawer service", async () => {
     const { el, fixture, drawer } = render();
-    const button = el.querySelector<HTMLElement>("button.menu-button")!;
+    const button = el.querySelector<HTMLElement>(".hx-mobile-shell-menu")!;
     expect(button.getAttribute("aria-expanded")).toBe("false");
     button.click();
     fixture.detectChanges();
+    await fixture.whenStable();
     expect(drawer.visible()).toBe(true);
     expect(button.getAttribute("aria-expanded")).toBe("true");
-    button.click();
+    expect(document.querySelector(".hx-mobile-shell-drawer app-mobile-drawer")).not.toBeNull();
+    drawer.close();
+    fixture.detectChanges();
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("closes the drawer of the service when the shell closes it", async () => {
+    const { fixture, drawer } = render();
+    drawer.open();
+    drawer.vaultsOpen.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    document.querySelector<HTMLElement>(".cdk-overlay-backdrop")!.click();
     fixture.detectChanges();
     expect(drawer.visible()).toBe(false);
+    expect(drawer.vaultsOpen()).toBe(false);
   });
 
   it("takes a photo to the inbox from the camera button of the top bar (#1407)", () => {
@@ -105,7 +132,7 @@ describe("MobileShellComponent", () => {
       title: "Photo to inbox",
       run,
     });
-    const camera = el.querySelector<HTMLElement>("header.top-bar button.photo")!;
+    const camera = el.querySelector<HTMLElement>('header button.photo[slot="end"]')!;
     expect(camera.getAttribute("aria-label")).toBe("Photo to inbox");
     camera.click();
     fixture.detectChanges();
@@ -121,35 +148,38 @@ describe("MobileShellComponent", () => {
     const { el, fixture, view, closeTab } = render();
     view.set("settings");
     fixture.detectChanges();
-    expect(el.querySelector("button.menu-button")).toBeNull();
+    expect(el.querySelector(".hx-mobile-shell-menu")).toBeNull();
     expect(el.querySelector("button.photo")).toBeNull();
     expect(el.querySelector(".title")!.textContent!.trim()).toBe("Settings");
     expect(el.querySelector("app-note-bar")).toBeNull();
     expect(el.querySelector("app-sync-indicator")).toBeNull();
-    expect(el.querySelector("main")!.classList).not.toContain("note-bar-room");
-    const back = el.querySelector<HTMLElement>("button.settings-back")!;
+    expect(el.querySelector(".content main")!.classList).not.toContain("note-bar-room");
+    const back = el.querySelector<HTMLElement>('header button.settings-back[slot="start"]')!;
     expect(back.getAttribute("aria-label")).toBe("Back");
     back.click();
     fixture.detectChanges();
     expect(closeTab).toHaveBeenCalledOnce();
-    expect(el.querySelector("button.menu-button")).not.toBeNull();
+    expect(el.querySelector(".hx-mobile-shell-menu")).not.toBeNull();
     expect(el.querySelector(".title")!.textContent!.trim()).toBe("Nixe.md");
     expect(el.querySelector("app-note-bar")).not.toBeNull();
   });
 
-  it("renders the note, the note bar, the drawer and the note sheet", () => {
+  it("puts the note into the content, the note bar into the bottom slot and the sheets beside", () => {
     const { el } = render();
-    expect(el.querySelector(".content main app-workspace")).not.toBeNull();
-    expect(el.querySelector(".content main app-note-bar")).not.toBeNull();
-    expect(el.querySelector("app-mobile-drawer")).not.toBeNull();
+    expect(el.querySelector(".hx-mobile-shell-content .content main app-workspace")).not.toBeNull();
+    expect(
+      el.querySelector(".hx-mobile-shell-bottom .note-bar-anchor app-note-bar"),
+    ).not.toBeNull();
     expect(el.querySelector("app-note-sheet")).not.toBeNull();
-    expect(el.querySelector("header.top-bar app-sync-indicator")).not.toBeNull();
+    expect(el.querySelector('header app-sync-indicator[slot="end"]')).not.toBeNull();
     expect(el.querySelector("app-sync-sheet")).not.toBeNull();
+    // The anchor takes no room, so the bar floats over the end of the note.
+    expect(rule(".note-bar-anchor")).toContain("position: relative");
   });
 
   it("keeps the room of the note bar free under views that do not pad their own end", () => {
     const { el, fixture, view, docPath } = render();
-    const main = el.querySelector("main")!;
+    const main = el.querySelector(".content main")!;
     expect(main.classList).not.toContain("note-bar-room");
     view.set("pdf");
     fixture.detectChanges();
@@ -174,16 +204,7 @@ describe("MobileShellComponent", () => {
       expect(el.querySelector(tag), tag).toBeNull();
   });
 
-  it("keeps the top bar clear of the top, left and right safe areas", () => {
-    const top = rule(".top-bar");
-    expect(top).toContain("padding-top: env(safe-area-inset-top, 0px)");
-    expect(top).toContain("padding-left: env(safe-area-inset-left, 0px)");
-    expect(top).toContain("padding-right: env(safe-area-inset-right, 0px)");
-  });
-
-  it("keeps the note clear of the left and right safe areas (landscape)", () => {
-    const content = rule(".content");
-    expect(content).toContain("padding-left: env(safe-area-inset-left, 0px)");
-    expect(content).toContain("padding-right: env(safe-area-inset-right, 0px)");
+  it("leaves the safe areas to the shell", () => {
+    expect(css).not.toContain("safe-area-inset");
   });
 });

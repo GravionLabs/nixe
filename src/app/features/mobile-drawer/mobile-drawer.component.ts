@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, output, signal, untracked } from "@angular/core";
-import { HxButton, HxDrawer, HxList, HxListRow, HxSelectButton } from "@gravionlabs/helix-ui";
+import { HxButton, HxList, HxListRow, HxSelectButton } from "@gravionlabs/helix-ui";
 
 import { isIos } from "../../core/appearance/appearance-core";
 import { CommandRegistry } from "../../core/commands/command-registry";
@@ -25,7 +25,8 @@ import { SidebarComponent } from "../sidebar/sidebar.component";
 export const DRAWER_RECENT_NOTES = 5;
 
 /**
- * The drawer of the phone layout (#152, #1407): it slides in from the left over the note. At the top the vault
+ * The content of the drawer of the phone layout (#152, #1407), in the `drawer` slot of `hx-mobile-shell`, which
+ * slides in from the left over the note. At the top the vault
  * (a tap lists the other vaults, clone, open file and open folder), then a segmented control *Files | Search |
  * Bookmarks* with one section at a time (Files starts with the recently opened notes), and a footer with *Sync*
  * (in a vault with a Git repository) and *Settings*. The backlinks are in the note sheet (#1406).
@@ -34,7 +35,6 @@ export const DRAWER_RECENT_NOTES = 5;
   selector: "app-mobile-drawer",
   imports: [
     HxButton,
-    HxDrawer,
     HxList,
     HxListRow,
     HxSelectButton,
