@@ -6,6 +6,8 @@
 all-features = true
 
 [advisories]
+# Also the unmaintained crates below a direct dependency; the default of cargo-deny differs by version.
+unmaintained = "all"
 version = 2
 # Every ignore is an entry with `id`, `reason` and `expiry` (YYYY-MM-DD, or a
 # duration like "P90D" counted from the advisory's publish date). After the
