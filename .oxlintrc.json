@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "unicorn", "oxc", "vitest"],
-  "jsPlugins": ["@angular-eslint/eslint-plugin"],
+  "jsPlugins": ["@angular-eslint/eslint-plugin", "./src/testing/lint/plugin.mjs"],
   "categories": { "correctness": "error" },
   "options": { "typeAware": true },
   "ignorePatterns": [
@@ -23,10 +23,12 @@
     // Off: the `!` in src/ are indexed reads after a bounds or match check (`lines[i]!`, `m[1]!`)
     // in the parsers; strictNullChecks covers the rest.
     "typescript/no-non-null-assertion": "off",
+    // Warn, here and below: a matter of style, not a bug; `pnpm lint` still fails on it (--deny-warnings).
     "typescript/consistent-type-imports": "warn",
     "typescript/no-floating-promises": "error",
     "typescript/await-thenable": "error",
     "typescript/no-misused-promises": "error",
+    // Warn: style only, see above.
     "prefer-template": "warn",
     // Off: strings are spread on purpose to iterate code points (search queries, hex colors);
     // splitting into graphemes is not wanted there.
@@ -37,6 +39,7 @@
     // vi.fn() takes its type from the implementation or from the property it replaces; a type
     // parameter on each of the ~290 mocks adds noise and finds no bug.
     "vitest/require-mock-type-parameters": "off",
+    // Warn: style only, see above.
     "no-unused-vars": ["warn", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
     "@angular-eslint/contextual-lifecycle": "error",
     "@angular-eslint/no-empty-lifecycle-method": "error",
@@ -50,6 +53,7 @@
     "@angular-eslint/prefer-on-push-component-change-detection": "error",
     "@angular-eslint/prefer-standalone": "error",
     "@angular-eslint/use-pipe-transform-interface": "error",
+    // Warn: style only, see above; Angular calls the hook without the interface.
     "@angular-eslint/use-lifecycle-interface": "warn",
     // The guard against inline templates (#273): every template is a .html file, so ESLint sees it.
     // Inline styles and animations stay allowed (no linter reads them), hence the high limits that
@@ -58,9 +62,11 @@
       "error",
       { "template": 0, "styles": 1000, "animations": 1000 }
     ],
-    // The role suffixes of ADR 0012.
+    // The role suffixes and the one class per file of ADR 0012.
     "@angular-eslint/component-class-suffix": "error",
     "@angular-eslint/directive-class-suffix": "error",
+    "nixe/service-class-suffix": "error",
+    "nixe/one-angular-class-per-file": "error",
     "@angular-eslint/component-selector": [
       "error",
       { "type": "element", "prefix": "app", "style": "kebab-case" }
@@ -81,6 +87,8 @@
       "rules": {
         // Test hosts declare their template inline next to the test.
         "@angular-eslint/component-max-inline-declarations": "off",
+        // The test hosts and their stubs live next to the test that uses them.
+        "nixe/one-angular-class-per-file": "off",
         // expect(service.method).toHaveBeenCalled() reads a vi.fn() mock, it never calls it unbound.
         "typescript/unbound-method": "off"
       }

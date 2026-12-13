@@ -32,7 +32,7 @@ function oxlint(): string[] {
 }
 
 describe("lint probe", () => {
-  it("oxlint reports the Angular class rules, the inline template, the class suffixes and a type-aware rule", () => {
+  it("oxlint reports the Angular class rules, the inline template, the class suffixes, one class per file and a type-aware rule", () => {
     expect(oxlint().sort()).toEqual([
       "inline-template.component.ts @angular-eslint(component-class-suffix)",
       "inline-template.component.ts @angular-eslint(component-max-inline-declarations)",
@@ -43,8 +43,11 @@ describe("lint probe", () => {
       "probe.component.ts @angular-eslint(prefer-inject)",
       "probe.component.ts @angular-eslint(prefer-standalone)",
       "probe.component.ts @angular-eslint(use-lifecycle-interface)",
+      "probe.component.ts nixe(one-angular-class-per-file)",
       "probe.component.ts typescript(no-floating-promises)",
+      // None for backend-probe.service.ts and registry-probe.service.ts, the exceptions of ADR 0012.
       "suffix-probe.directive.ts @angular-eslint(directive-class-suffix)",
+      "suffix-probe.service.ts nixe(service-class-suffix)",
     ]);
   }, 60_000);
 
@@ -80,9 +83,11 @@ describe("lint probe", () => {
   }, 60_000);
 
   it("Stylelint reports a hex color, an off-scale font size, a styled native control and a px font shorthand (#695)", async () => {
-    const { results } = await stylelint.lint({ files: `${PROBE}/*.css`, ignorePath: [] });
+    const { results } = await stylelint.lint({ files: `${PROBE}/*.{css,scss}`, ignorePath: [] });
     const rules = results.flatMap((r) => r.warnings.map((w) => w.rule));
     expect(rules.sort()).toEqual([
+      // One of probe.component.css, one of probe.scss.
+      "color-no-hex",
       "color-no-hex",
       "declaration-property-value-allowed-list",
       "declaration-property-value-disallowed-list",

@@ -46,8 +46,10 @@ Nixe keeps the role suffixes, as a declared convention:
   `@schematics/angular:guard|interceptor|module|pipe|resolver` with `typeSeparator: "."` (#658).
 - oxlint enforces the class suffix of components and directives with
   `@angular-eslint/component-class-suffix` and `@angular-eslint/directive-class-suffix`, with a
-  probe in `src/testing/lint-probe/` (#658). Service names have no lint rule; the review checks
-  them.
+  probe in `src/testing/lint-probe/` (#658). The service suffix (with the exceptions above) and
+  one class per file are the oxlint rules `nixe/service-class-suffix` and
+  `nixe/one-angular-class-per-file` (`src/testing/lint/plugin.mjs`, #1389); spec files may declare
+  their test hosts next to the test.
 - `NavIconDirective` moves into its own `nav-icon.directive.ts` (#659).
 
 ## Consequences

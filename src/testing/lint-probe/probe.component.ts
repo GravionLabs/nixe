@@ -41,5 +41,6 @@ export class ProbeComponent implements OnDestroy {
   private async load(): Promise<void> {}
 }
 
+// nixe/one-angular-class-per-file: a second Angular class in this file.
 @NgModule({ declarations: [ProbeComponent] })
 export class ProbeModule {}

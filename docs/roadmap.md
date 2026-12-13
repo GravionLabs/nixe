@@ -1,6 +1,6 @@
 # Roadmap: Nixe as a vault app
 
-Status: 2026-12-10. Epic: [#44](https://github.com/GravionLabs/nixe/issues/44).
+Status: 2026-12-13. Epic: [#44](https://github.com/GravionLabs/nixe/issues/44).
 Decisions: [ADR 0003](adr/0003-nixe-becomes-a-vault-app-with-editing-and-git-sync.md) (vault app,
 supersedes [ADR 0002](adr/0002-nixe-stays-a-lean-markdown-viewer-no-obsidian-rewrite.md)) and
 [ADR 0004](adr/0004-tauri-on-ios-go-git2-for-git-sync-native-swift-only-for-file-access-outside-the-sandbox.md)
@@ -81,6 +81,13 @@ editor did not wait for it.
 | Milestone | Content | Features |
 |---|---|---|
 | M017 | Find, write and iPhone: tasks view, saved searches, the graph in 2D and 3D, mind maps, the formatting toolbox, vault configuration and own profiles in the app, the panels on helix-app, TestFlight builds for the iPhone | #755, #756, #759, #761, #762, #763, #1089, #1095, #1192, #1207, #1208 |
+
+### Planned
+
+| Milestone | Content | Features |
+|---|---|---|
+| M019 | App Store: product page texts and screenshots, built with the iOS 27 SDK (blocked upstream by swift-rs) | #1384 |
+| M020 | Docs site on Astro Starlight with the shared theme (blocked by GravionLabs/helix#1617 and GravionLabs/ci#337) | #1425 |
 
 The Features and their sub-issues are on the Epic. Within a milestone a PBI starts when its
 blockers are done; the PBIs of a Feature are created with the planner when its milestone comes up.
