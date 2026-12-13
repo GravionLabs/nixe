@@ -7,6 +7,10 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [1.33.1] — 2026-12-13
 
+### Documentation
+- Update CHANGELOG.md for v1.33.1 [skip ci]
+
+
 ### Refactoring
 - **mobile**: Build the mobile shell on hx-mobile-shell (#1411) (#1429)
 
