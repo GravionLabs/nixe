@@ -1,10 +1,10 @@
 /*
- * A pill floating and centered above the bottom safe area, over the end of the note. The buttons wrap
- * into rows on a window too narrow for one.
+ * A pill floating and centered at the bottom, over the end of the note; the bottom slot of the mobile shell
+ * keeps it above the safe area. The buttons wrap into rows on a window too narrow for one.
  */
 :host {
   position: absolute;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--h-space-2));
+  bottom: var(--h-space-2);
   inset-inline: var(--h-space-2);
   z-index: 10;
   display: flex;

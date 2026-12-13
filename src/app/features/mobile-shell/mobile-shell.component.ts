@@ -1,5 +1,6 @@
 import { Component, computed, inject } from "@angular/core";
-import { HxButton, HxToolbar, HxTooltip } from "@gravionlabs/helix-ui";
+import { HxMobileShell } from "@gravionlabs/helix-app/frame";
+import { HxButton, HxTooltip } from "@gravionlabs/helix-ui";
 
 import { CommandRegistry } from "../../core/commands/command-registry";
 import { DocumentService } from "../../core/file/document.service";
@@ -20,19 +21,18 @@ import { breadcrumb } from "../toolbar/breadcrumb";
 import { WorkspaceComponent } from "../workspace/workspace.component";
 
 /**
- * The mobile shell (#1403): a top bar with the menu button, the note title, the sync state of a Git vault
- * (`app-sync-indicator`, its sheet `app-sync-sheet`, #1408) and, in a vault, the camera of *Photo to inbox*
- * (#1407), the note with the floating note bar (`app-note-bar`, #1404), the drawer (`app-mobile-drawer`) and
- * the note sheet (`app-note-sheet`, #1406). The settings are a full-screen page: the top bar then holds back and
- * their title, and the note bar is left out.
- * No status bar, activity bar, sidebar, right panel or rail. Built from `hx-toolbar` and `hx-drawer` until Helix ships `hx-mobile-shell` without a
- * bottom bar (docs/STYLEGUIDE.md, deviations).
+ * The mobile shell (#1403), built on `hx-mobile-shell` without its bottom bar (#1411): a top bar with the
+ * menu button, the note title, the sync state of a Git vault (`app-sync-indicator`, its sheet `app-sync-sheet`,
+ * #1408) and, in a vault, the camera of *Photo to inbox* (#1407), the note, the floating note bar
+ * (`app-note-bar`, #1404) in the bottom slot, the drawer with `app-mobile-drawer` in it and the note sheet
+ * (`app-note-sheet`, #1406). The settings are a full-screen page: the top bar then holds back and their title,
+ * and the note bar is left out. No status bar, activity bar, sidebar, right panel or rail.
  */
 @Component({
   selector: "app-mobile-shell",
   imports: [
     HxButton,
-    HxToolbar,
+    HxMobileShell,
     HxTooltip,
     ConflictBarComponent,
     MobileDrawerComponent,

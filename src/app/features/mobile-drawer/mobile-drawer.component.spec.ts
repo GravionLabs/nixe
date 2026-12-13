@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { readFileSync } from "node:fs";
-import { Component, EventEmitter, Input, Output, signal } from "@angular/core";
+import { Component, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { HxButton, HxList, HxListRow, HxSelectButton } from "@gravionlabs/helix-ui";
@@ -23,24 +23,6 @@ import { NoteSheetService } from "../note-sheet/note-sheet.service";
 import { SyncSheetService } from "../sync-indicator/sync-sheet.service";
 import { MobileDrawerComponent } from "./mobile-drawer.component";
 
-/** The sheet of helix is an overlay; the stand-in renders its content while it is visible. */
-@Component({
-  // oxlint-disable-next-line @angular-eslint/component-selector -- stands in for the helix element
-  selector: "hx-drawer",
-  template: `@if (visible) {
-    <ng-content />
-  }`,
-})
-class StubDrawerComponent {
-  @Input() visible = false;
-  @Output() visibleChange = new EventEmitter<boolean>();
-  @Input() position = "";
-  @Input() width = "";
-  @Input() panelClass = "";
-  @Input() modal: unknown;
-  @Input() dismissable: unknown;
-  @Input() ariaLabel = "";
-}
 @Component({ selector: "app-sidebar", template: "tree" })
 class StubSidebarComponent {}
 @Component({ selector: "app-search", template: "search" })
@@ -99,7 +81,6 @@ function render(
         HxList,
         HxListRow,
         HxSelectButton,
-        StubDrawerComponent,
         StubSidebarComponent,
         StubSearchComponent,
         StubBookmarksComponent,
@@ -169,9 +150,10 @@ describe("MobileDrawerComponent", () => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  it("shows nothing while it is closed", () => {
+  it("is the content of the drawer only: the sheet around it is the shell's", () => {
     const r = render();
-    expect(r.q(".drawer")).toBeNull();
+    expect(r.q("hx-drawer")).toBeNull();
+    expect(r.fixture.nativeElement.firstElementChild.className).toBe("drawer");
   });
 
   it("has the vault at the top, the sections Files, Search and Bookmarks and Settings in the footer", () => {
