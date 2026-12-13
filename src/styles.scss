@@ -65,7 +65,7 @@
   --h-menubar-mobile-button-size: 2.75rem;
   --nixe-row-height: 2.75rem;
   // The note (#1401): 16px beside the text and, from about 700px on, a column of 46rem in the middle.
-  // The safe areas come on top (`.content` in features/mobile-shell/mobile-shell.component.css).
+  // The safe areas come on top, from `hx-mobile-shell`.
   // In px: the root font size is the UI font size (14px), so `--h-space-4` would give 14px.
   --nixe-content-padding-x: 16px;
   --nixe-content-width: 46rem;
@@ -94,6 +94,18 @@
 :root.nixe-mobile .hx-app-shell-content {
   border: 0;
   border-radius: 0;
+}
+
+// The drawer of the mobile shell (docs/STYLEGUIDE.md, #1411). `hx-mobile-shell` has no input for its width,
+// and its 20rem cut off the sections of `app-mobile-drawer`. Its body has only a minimum height, so the content
+// could not fill it, keep its footer at the bottom and scroll its section alone.
+.hx-mobile-shell-drawer {
+  // The overlay sets the width as an inline style.
+  width: min(22rem, 85vw) !important;
+
+  .hx-mobile-shell-drawer-body {
+    height: 100%;
+  }
 }
 
 // Touch targets: the padding of a Helix button gives 38 to 42px, so the height is a floor.

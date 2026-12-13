@@ -46,8 +46,8 @@ describe("app.component layout switch", () => {
   });
 
   it("gives the mobile shell a top bar, the drawer and the note bar, but no desktop frame", () => {
-    expect(mobile).toMatch(/<header class="top-bar">\s*<hx-toolbar>/);
-    expect(mobile).toContain("<app-note-bar />");
+    expect(mobile).toContain("<hx-mobile-shell");
+    expect(mobile).toContain("<app-note-bar");
     expect(mobile).toContain("<app-mobile-drawer");
     for (const tag of ["hx-app-shell", "app-status-bar", "hx-activity-bar", 'slot="panel"'])
       expect(mobile).not.toContain(tag);

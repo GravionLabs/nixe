@@ -1,41 +1,35 @@
-/* No box of its own: the top bar, the note and the terminal are rows of the app's column (#1403). */
+/* The shell fills the app's column (#1403). */
 :host {
-  display: contents;
+  display: block;
+  flex: 1;
+  min-height: 0;
 }
 
-/* The top bar keeps clear of the sensor housing and, in landscape, of the rounded corners. */
-.top-bar {
-  flex: none;
-  padding-top: env(safe-area-inset-top, 0px);
-  padding-left: env(safe-area-inset-left, 0px);
-  padding-right: env(safe-area-inset-right, 0px);
-  border-bottom: 1px solid var(--h-content-border-color);
-  background: var(--h-surface-frame);
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-/* A box of no own width, so a long title ends in an ellipsis instead of wrapping the bar. */
+/* A long title ends in an ellipsis; the shell gives it the room between the controls. */
 .title {
-  flex: 1 1 0;
-  width: 0;
-  min-width: 0;
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: center;
   font-size: var(--h-font-size-sm);
+  font-weight: 400;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
-/* The note fills the screen (viewport-fit=cover): in landscape it keeps clear of the safe areas. */
+/* Fills the content of the shell, which keeps clear of the safe areas itself. */
 .content {
   display: flex;
-  flex: 1;
   flex-direction: column;
+  height: 100%;
   min-width: 0;
   min-height: 0;
-  padding-left: env(safe-area-inset-left, 0px);
-  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* The note bar positions itself from here: the end of the note, above the terminal and the safe area. */
+.note-bar-anchor {
+  position: relative;
 }
 
 /* The note bar floats over the end of this box. */
@@ -53,6 +47,11 @@ main.note-bar-room {
 .pane {
   flex: 1;
   min-width: 0;
+}
+
+/* The colour of the other icons of the top bar; the shell's menu button takes the text colour. */
+.hamburger {
+  color: var(--h-text-muted-color);
 }
 
 svg {

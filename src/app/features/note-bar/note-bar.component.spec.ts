@@ -463,6 +463,28 @@ describe("NoteBarComponent", () => {
       expect(away(r)).toBe(false);
     });
 
+    it("listens to the box of the region input instead of its parent", () => {
+      const r = render();
+      const note = document.createElement("main");
+      const inner = document.createElement("div");
+      note.append(inner);
+      document.body.append(note);
+      r.fixture.componentRef.setInput("region", note);
+      // The region is read once, at the start.
+      r.fixture.componentInstance.ngOnDestroy();
+      r.fixture.componentInstance.ngOnInit();
+      let scrollTop = 0;
+      Object.defineProperty(inner, "clientHeight", { value: 600 });
+      Object.defineProperty(inner, "scrollHeight", { value: 2000 });
+      Object.defineProperty(inner, "scrollTop", { get: () => scrollTop });
+      for (const top of [0, 100]) {
+        scrollTop = top;
+        inner.dispatchEvent(new Event("scroll"));
+        r.settle();
+      }
+      expect(r.el.classList).toContain("away");
+    });
+
     it("ignores a scroll outside the region of the note", () => {
       const r = render();
       const outside = document.createElement("div");

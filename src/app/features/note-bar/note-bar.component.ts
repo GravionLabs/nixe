@@ -10,6 +10,7 @@ import {
   signal,
   untracked,
   viewChild,
+  input,
 } from "@angular/core";
 import type { HxMenuItem } from "@gravionlabs/helix-ui";
 import {
@@ -101,8 +102,10 @@ export class NoteBarComponent implements OnInit, OnDestroy {
   private scrolled = new WeakMap<Element, number>();
   /** The way down since the last scroll up, end of the note or tap. */
   private down = 0;
-  /** The listened region: the parent of the bar, which holds the note. */
-  private region: HTMLElement | null = null;
+  /** The box that holds the note; without it the parent of the bar. */
+  readonly region = input<HTMLElement>();
+  /** The box whose scrolls, taps and wheels are listened to. */
+  private note: HTMLElement | null = null;
 
   private readonly zoomPopover = viewChild<HxPopover>("zoomPopover");
   private readonly moreMenu = viewChild<HxMenu>("moreMenu");
@@ -169,25 +172,25 @@ export class NoteBarComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.region = this.element.parentElement;
+    this.note = this.region() ?? this.element.parentElement;
     // `scroll` does not bubble: the capture phase sees the scroll of the editor and of the reading view.
     document.addEventListener("scroll", this.onScroll, { capture: true, passive: true });
-    this.region?.addEventListener("click", this.onTap);
-    this.region?.addEventListener("touchstart", this.onReach, { passive: true });
-    this.region?.addEventListener("wheel", this.onReach, { passive: true });
+    this.note?.addEventListener("click", this.onTap);
+    this.note?.addEventListener("touchstart", this.onReach, { passive: true });
+    this.note?.addEventListener("wheel", this.onReach, { passive: true });
     this.element.addEventListener("focusout", this.onFocusOut);
     if (typeof ResizeObserver === "undefined") return;
     this.observer = new ResizeObserver(() => this.writeSpace());
     this.observer.observe(this.element);
     // The safe area under the bar changes with a rotation, which changes this box too.
-    if (this.element.parentElement) this.observer.observe(this.element.parentElement);
+    if (this.note) this.observer.observe(this.note);
   }
 
   ngOnDestroy(): void {
     document.removeEventListener("scroll", this.onScroll, { capture: true });
-    this.region?.removeEventListener("click", this.onTap);
-    this.region?.removeEventListener("touchstart", this.onReach);
-    this.region?.removeEventListener("wheel", this.onReach);
+    this.note?.removeEventListener("click", this.onTap);
+    this.note?.removeEventListener("touchstart", this.onReach);
+    this.note?.removeEventListener("wheel", this.onReach);
     this.element.removeEventListener("focusout", this.onFocusOut);
     this.observer?.disconnect();
     document.documentElement.style.removeProperty(NOTE_BAR_SPACE);
@@ -226,7 +229,7 @@ export class NoteBarComponent implements OnInit, OnDestroy {
   private readonly onScroll = (event: Event): void => {
     const target = event.target;
     if (!(target instanceof Element) || this.element.contains(target)) return;
-    if (!this.region?.contains(target)) return;
+    if (!this.note?.contains(target)) return;
     const max = target.scrollHeight - target.clientHeight;
     // A box that only scrolls sideways (a wide code block, table or diagram) says nothing about the note.
     if (max <= 0) return;
