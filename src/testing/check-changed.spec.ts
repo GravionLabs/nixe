@@ -127,6 +127,41 @@ describe("scripts/check-changed", () => {
     60_000,
   );
 
+  it("leaves a changed lint probe out, as `pnpm lint` does", () => {
+    const probes = [
+      "src/testing/lint-probe/probe.component.ts",
+      "src/testing/lint-probe/probe.scss",
+      "e2e/lint/wait-for-timeout.probe.ts",
+    ];
+    // The lint configs of this repository with the files they load.
+    const configs = [
+      ".oxlintrc.json",
+      "stylelint.config.mjs",
+      "scripts/lint/helix-allow.json",
+      "src/testing/lint/plugin.mjs",
+      "e2e/lint/plugin.mjs",
+    ];
+    const read = (file: string) => readFileSync(join(root, file), "utf8");
+    const repo = repository({
+      ...app,
+      "package.json": JSON.stringify({
+        type: "module",
+        devDependencies: { oxlint: "1", stylelint: "18" },
+      }),
+      "tsconfig.app.json": JSON.stringify({
+        compilerOptions: { module: "preserve", target: "ES2022" },
+        include: ["src/**/*.ts"],
+        exclude: ["src/**/*.spec.ts", "src/testing/lint-probe/**"],
+      }),
+      ...Object.fromEntries(configs.map((file) => [file, read(file)])),
+    });
+    symlinkSync(join(root, "node_modules"), join(repo, "node_modules"), "junction");
+    for (const probe of probes) write(repo, probe, read(probe));
+    const { status, output } = run(repo, "check-changed.mts");
+    expect(output).toContain("check:changed: ok (3 changed files)");
+    expect(status).toBe(0);
+  }, 60_000);
+
   it("fails without node_modules and names the missing tool", () => {
     const repo = repository(app);
     write(repo, "src/value.ts", "export const value: number = 3;\n");

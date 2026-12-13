@@ -25,7 +25,8 @@ export default {
     "selector-disallowed-list": [/(^|[\s>+~(,])(button|input|select|textarea|progress)(?![\w-])/i],
     "declaration-property-value-disallowed-list": { font: [/\d(px|rem)\b/i] },
   },
-  // The gate `check:changed` passes every changed stylesheet; site/ and fixtures/ are not the app.
+  // The gate `check:changed` passes every changed stylesheet; site/ and fixtures/ are not the app,
+  // the lint probe breaks rules on purpose (src/testing/lint-probe.spec.ts lints it).
   ignoreFiles: [
     "dist/**",
     "node_modules/**",
@@ -34,6 +35,7 @@ export default {
     "extension/**",
     "site/**",
     "fixtures/**",
+    "src/testing/lint-probe/**",
   ],
   overrides: [
     { files: ["**/*.scss"], customSyntax: "postcss-scss" },
