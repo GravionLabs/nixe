@@ -2,7 +2,7 @@
 import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ElementRef, signal } from "@angular/core";
+import { ElementRef, Input, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -27,6 +27,9 @@ const terminalMock = {
   insertReference: vi.fn(async (_path: string | null) => true),
 };
 const referenceable = { value: false };
+
+// The specs compile with JIT, which does not register signal inputs: declare the one of the workspace.
+Input({ isSignal: true } as Input)(WorkspaceComponent.prototype, "single");
 
 type Items = {
   menu(): Array<{ action: string; shortcut?: string }>;
@@ -328,5 +331,91 @@ describe("WorkspaceComponent", () => {
     } finally {
       rect.mockRestore();
     }
+  });
+
+  describe("on the phone, one note at a time (#1409)", () => {
+    /** The rendered workspace with the real tabs; the panes themselves are not rendered. */
+    async function render() {
+      invoke.mockImplementation(async (cmd: string) => (cmd === "read_text_file" ? "# A" : "/v"));
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          ...ACTIVE_TAB_PROVIDERS,
+          { provide: SkillsService, useValue: { skills: signal([]) } },
+          { provide: TerminalService, useValue: terminalMock },
+          { provide: ShortcutService, useValue: { display: () => "", keys: () => [] } },
+          { provide: SettingsService, useValue: { previewTabs: signal(true) } },
+        ],
+      });
+      TestBed.overrideComponent(WorkspaceComponent, {
+        set: {
+          templateUrl: undefined,
+          styleUrl: undefined,
+          styles: [],
+          template: readFileSync(join(__dirname, "workspace.component.html"), "utf8").replace(
+            /<ng-container \*ngComponentOutlet[^>]*\/>/,
+            '<p class="shown">{{ tab.doc.path() }}</p>',
+          ),
+        },
+      });
+      const tabs = TestBed.inject(TabsService);
+      await tabs.openPreview("/v/a.md");
+      const fixture = TestBed.createComponent(WorkspaceComponent);
+      fixture.componentRef.setInput("single", true);
+      fixture.autoDetectChanges();
+      await fixture.whenStable();
+      const el = fixture.nativeElement as HTMLElement;
+      const settle = async (action: () => unknown) => {
+        await action();
+        await fixture.whenStable();
+      };
+      const shown = () => [...el.querySelectorAll(".shown")].map((p) => p.textContent?.trim());
+      return { tabs, fixture, el, settle, shown };
+    }
+
+    it("shows the active tab of the focused pane only, and keeps a stored split", async () => {
+      const { tabs, fixture, el, settle, shown } = await render();
+      await settle(() => tabs.splitRight());
+      await settle(() => tabs.openPreview("/v/b.md"));
+      const stored = tabs.snapshot();
+      expect(el.querySelectorAll("section.pane")).toHaveLength(1);
+      expect(el.querySelector("hx-tab-bar")).toBeNull();
+      expect(el.querySelector("hx-splitter")).toBeNull();
+      expect(el.querySelector(".pane.focused")).toBeNull();
+      expect(shown()).toEqual(["/v/b.md"]);
+      expect(tabs.snapshot()).toEqual(stored);
+      expect(stored.panes).toHaveLength(2);
+
+      fixture.componentRef.setInput("single", false);
+      await fixture.whenStable();
+      expect(el.querySelectorAll("section.pane")).toHaveLength(2);
+      expect(el.querySelectorAll("hx-tab-bar")).toHaveLength(2);
+      expect(el.querySelector("hx-splitter")).not.toBeNull();
+    });
+
+    it("goes back and forward through the notes across tabs", async () => {
+      const { tabs, settle, shown } = await render();
+      // An edited note keeps its tab: the next one opens in a tab of its own.
+      tabs.keepOpen();
+      await settle(() => tabs.openPreview("/v/b.md"));
+      expect(tabs.panes()[0].tabs).toHaveLength(2);
+      expect(tabs.activeTab().doc.canGoBack()).toBe(true);
+      await settle(() => tabs.activeTab().doc.back());
+      expect(shown()).toEqual(["/v/a.md"]);
+      await settle(() => tabs.activeTab().doc.forward());
+      expect(shown()).toEqual(["/v/b.md"]);
+
+      // Back to the edited note by opening it again, then on into the preview tab, which held b.
+      await settle(() => tabs.openPreview("/v/a.md"));
+      await settle(() => tabs.openPreview("/v/c.md"));
+      const history = tabs.activeTab().doc.historyState();
+      expect(history.history.map((e) => e.path)).toEqual([
+        "/v/a.md",
+        "/v/b.md",
+        "/v/a.md",
+        "/v/c.md",
+      ]);
+      expect(history.index).toBe(3);
+    });
   });
 });

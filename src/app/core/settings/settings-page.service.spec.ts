@@ -15,7 +15,7 @@ import { AppearanceService } from "../appearance/appearance.service";
 import { CommandRegistry } from "../commands/command-registry";
 import { LogActionsService } from "../log/log-actions.service";
 import { backend } from "../file/backend";
-import { provideHxAppInfo } from "@gravionlabs/helix-app";
+import { HX_SETTINGS_PAGE_UPDATES, provideHxAppInfo } from "@gravionlabs/helix-app";
 import type { HxSettingItem } from "@gravionlabs/helix-app";
 import { HxSettingsRegistry, hxFilterSettings, provideHxSettings } from "@gravionlabs/helix-app";
 import { provideHxTheme } from "@gravionlabs/helix-ui";
@@ -189,7 +189,7 @@ describe("settings page", () => {
         .sections()
         .find((s) => s.title === "Notes")!
         .items.map((i) => i.id),
-    ).toEqual(["zoom", "font-text", "text-size", "font-mono"]);
+    ).toEqual(["zoom", "font-text", "text-size", "limit-reading-width", "font-mono"]);
     const theme = appearance.sections()[0].items.find((i) => i.id === "theme")!;
     expect(theme.kind).toBe("segmented");
     if (theme.kind !== "segmented") throw new Error("segmented expected");
@@ -437,6 +437,15 @@ describe("settings page", () => {
     vi.spyOn(backend, "locationsList").mockResolvedValue({ variables: { Books: "/b" } });
     await page.loadLocations();
     expect(row.variables()).toEqual([{ name: "Books", path: "/b" }]);
+  });
+
+  it("has no update notice in the settings, so About on iOS shows the version only (#1407)", () => {
+    const pages = registry()
+      .groups()
+      .flatMap((g) => g.pages.map((p) => p.id));
+    expect(pages).not.toContain(HX_SETTINGS_PAGE_UPDATES);
+    expect(items("about").map((i) => i.id)).not.toContain("update");
+    expect(items("about")[0].id).toBe("version");
   });
 
   it("shows the running version read-only on About", () => {

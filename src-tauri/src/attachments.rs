@@ -87,26 +87,30 @@ fn relative_to(root: &Path, path: &Path) -> Result<String, String> {
         .map(|p| p.to_string_lossy().replace('\\', "/"))
 }
 
-/// The folder for the attachments of `note`, created when missing.
-fn target_folder(root: &Path, note: &Path) -> Result<PathBuf, String> {
+/// The vault-relative `folder` (empty for the root) as a path inside the vault, created when missing.
+fn vault_folder(root: &Path, folder: &str) -> Result<PathBuf, String> {
     let canon_root = canonical_root(root)?;
-    let note_parent = note
-        .parent()
-        .ok_or_else(|| format!("outside the vault: {}", note.display()))?;
-    let note_dir = relative_to(root, &confined_or_root(root, note_parent)?)?;
-    let folder = attachment_folder(root, &note_dir);
     let dir = if folder.is_empty() {
-        canon_root
+        canon_root.clone()
     } else {
-        let wanted = canon_root.join(&folder);
+        let wanted = canon_root.join(folder);
         let dir = confined_or_root(root, &wanted)?;
         fs::create_dir_all(&dir).map_err(|e| format!("{folder}: {e}"))?;
         dunce::canonicalize(&dir).map_err(|e| format!("{folder}: {e}"))?
     };
-    if !dir.starts_with(canonical_root(root)?) {
+    if !dir.starts_with(&canon_root) {
         return Err(format!("outside the vault: {folder}"));
     }
     Ok(dir)
+}
+
+/// The folder for the attachments of `note`, created when missing.
+fn target_folder(root: &Path, note: &Path) -> Result<PathBuf, String> {
+    let note_parent = note
+        .parent()
+        .ok_or_else(|| format!("outside the vault: {}", note.display()))?;
+    let note_dir = relative_to(root, &confined_or_root(root, note_parent)?)?;
+    vault_folder(root, &attachment_folder(root, &note_dir))
 }
 
 /// What a write into the attachment folder gave: the vault-relative paths of the new files, in
@@ -224,6 +228,32 @@ fn save_bytes_with(
     let dir = target_folder(root, note)?;
     let config = Config::load(root);
     if converts(root, &config, &dir) {
+        return write_converted(root, &dir, &name, bytes, &config, converter);
+    }
+    store(root, &dir, &name, |file| file.write_all(bytes)).map(Attached::one)
+}
+
+/// The inbox of a vault without the role `inbox`.
+const DEFAULT_INBOX: &str = "Inbox";
+
+/// Writes `bytes` as `name` (numbered when taken) into the folder of the role `inbox`, else
+/// `Inbox/`, created when missing; a photo or a scan is converted first while `inbox.convert` is
+/// on (#1396), in the fallback folder too.
+pub fn save_to_inbox(root: &Path, name: &str, bytes: &[u8]) -> Result<Attached, String> {
+    save_to_inbox_with(root, name, bytes, &InboxConverter)
+}
+
+fn save_to_inbox_with(
+    root: &Path,
+    name: &str,
+    bytes: &[u8],
+    converter: &dyn Converter,
+) -> Result<Attached, String> {
+    let name = file_name(name)?;
+    let config = Config::load(root);
+    let folder = config.role_folder("inbox");
+    let dir = vault_folder(root, folder.as_deref().unwrap_or(DEFAULT_INBOX))?;
+    if config.inbox_convert() {
         return write_converted(root, &dir, &name, bytes, &config, converter);
     }
     store(root, &dir, &name, |file| file.write_all(bytes)).map(Attached::one)
@@ -745,5 +775,71 @@ mod tests {
                 None
             )
             .is_err());
+    }
+
+    fn with_config(name: &str, json: &str) -> TestDir {
+        let root = tmp(name);
+        fs::create_dir_all(root.join(".nixe")).unwrap();
+        fs::write(root.join(".nixe/config.json"), json).unwrap();
+        root
+    }
+
+    #[test]
+    fn a_photo_goes_converted_into_the_folder_of_the_inbox_role() {
+        let root = with_config("photo-role", r#"{"folders":{"inbox":"00 In/New"}}"#);
+        let fake = shrink();
+        let path = only(save_to_inbox_with(&root, "Photo 1.jpg", b"big", &fake).unwrap());
+        assert_eq!(path, "00 In/New/Photo 1.jpg");
+        assert_eq!(fs::read(root.join(path)).unwrap(), b"small");
+        assert_eq!(fake.calls.get(), 1);
+        assert!(!root.join("Inbox").exists());
+    }
+
+    #[test]
+    fn a_photo_without_an_inbox_role_goes_converted_into_a_new_inbox_folder() {
+        let root = tmp("photo-fallback");
+        let fake = shrink();
+        let path = only(save_to_inbox_with(&root, "Photo 1.jpg", b"big", &fake).unwrap());
+        assert_eq!(path, "Inbox/Photo 1.jpg");
+        assert_eq!(fs::read(root.join(path)).unwrap(), b"small");
+        assert_eq!(fake.calls.get(), 1);
+    }
+
+    #[test]
+    fn a_photo_is_kept_as_it_is_while_the_inbox_conversion_is_off() {
+        let root = with_config("photo-off", r#"{"inbox":{"convert":false}}"#);
+        let fake = shrink();
+        let path = only(save_to_inbox_with(&root, "Photo 1.jpg", b"big", &fake).unwrap());
+        assert_eq!(fs::read(root.join(path)).unwrap(), b"big");
+        assert_eq!(fake.calls.get(), 0);
+    }
+
+    #[test]
+    fn a_taken_photo_name_is_numbered_converted_or_not() {
+        let root = tmp("photo-number");
+        let save =
+            |fake: &Fake| only(save_to_inbox_with(&root, "Photo 1.jpg", b"x", fake).unwrap());
+        assert_eq!(save(&shrink()), "Inbox/Photo 1.jpg");
+        assert_eq!(save(&shrink()), "Inbox/Photo 1 1.jpg");
+        let unchanged = Fake::new(|_, _| Ok(Conversion::Unchanged));
+        assert_eq!(save(&unchanged), "Inbox/Photo 1 2.jpg");
+    }
+
+    #[test]
+    fn a_photo_the_converter_cannot_read_is_kept_with_a_warning() {
+        let root = tmp("photo-fail");
+        let fake = Fake::new(|_, _| Err("no HEIC decoder".into()));
+        let attached = save_to_inbox_with(&root, "Photo 1.jpg", b"heic", &fake).unwrap();
+        assert_eq!(attached.paths, ["Inbox/Photo 1.jpg"]);
+        assert_eq!(attached.warning.as_deref(), Some("no HEIC decoder"));
+        assert_eq!(fs::read(root.join("Inbox/Photo 1.jpg")).unwrap(), b"heic");
+    }
+
+    #[test]
+    fn a_photo_cannot_leave_the_inbox() {
+        let root = tmp("photo-name");
+        assert!(save_to_inbox(&root, "..", b"x").is_err());
+        let path = only(save_to_inbox(&root, "../../evil.txt", b"x").unwrap());
+        assert_eq!(path, "Inbox/evil.txt");
     }
 }

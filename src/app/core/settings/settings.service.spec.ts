@@ -178,6 +178,19 @@ describe("SettingsService storage", () => {
     expect(localStorage.getItem(LEGACY_STORAGE_KEY)).toBeNull();
   });
 
+  it("keeps the recent notes of the recent vaults only and moves them with a vault (#1407)", () => {
+    const settings = TestBed.inject(SettingsService);
+    settings.noteVaultOpened("/v");
+    settings.noteVaultOpened("/w");
+    settings.recentNotes.set({ "/v": ["a.md"], "/w": ["b.md"], "/gone": ["c.md"] });
+    settings.noteVaultOpened("/w");
+    expect(settings.recentNotes()).toEqual({ "/v": ["a.md"], "/w": ["b.md"] });
+    settings.moveVault("/v", "/u");
+    expect(settings.recentNotes()).toEqual({ "/u": ["a.md"], "/w": ["b.md"] });
+    settings.forgetVault("/w");
+    expect(settings.recentNotes()).toEqual({ "/u": ["a.md"] });
+  });
+
   it("writes a change to the file", async () => {
     read.mockResolvedValue(JSON.stringify({}));
     const settings = TestBed.inject(SettingsService);

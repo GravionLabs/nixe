@@ -2,7 +2,7 @@
 import "@angular/compiler";
 import { signal } from "@angular/core";
 import { By } from "@angular/platform-browser";
-import { HX_UPDATE_BACKEND, provideHxAppInfo } from "@gravionlabs/helix-app";
+import { HX_UPDATE_BACKEND, provideHxAppInfo, setHxPlatform } from "@gravionlabs/helix-app";
 import type { HxUpdateBackend } from "@gravionlabs/helix-app";
 import { HxTooltip } from "@gravionlabs/helix-ui";
 import { TestBed } from "@angular/core/testing";
@@ -181,6 +181,24 @@ const KEYS: Record<string, string[]> = {
 describe("StatusBarComponent", () => {
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+  });
+
+  it("is not rendered on iOS", () => {
+    setHxPlatform("ios");
+    try {
+      expect(render({ status: repo }).el.querySelector("hx-status-bar")).toBeNull();
+    } finally {
+      document.documentElement.removeAttribute("data-platform");
+    }
+  });
+
+  it.each(["macos", "windows", "linux", "web"] as const)("is rendered on %s", (os) => {
+    setHxPlatform(os);
+    try {
+      expect(render().el.querySelector("hx-status-bar")).not.toBeNull();
+    } finally {
+      document.documentElement.removeAttribute("data-platform");
+    }
   });
 
   it("shows a running script and stops it", () => {

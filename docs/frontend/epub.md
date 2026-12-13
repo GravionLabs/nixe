@@ -100,7 +100,7 @@ The CSS is inline style, allowed by `style-src 'unsafe-inline'`; the stylesheets
 | `max-inline-size` (widest column) | `720px`, the line width | `720px` |
 | `max-column-count` | `2` | `1` |
 | `margin` (above and below) | `--nixe-content-padding-top` (`32px`) | the same |
-| `gap` (beside the text) | `--nixe-content-padding-x` (`40px`) beside and between the columns | the same beside the column |
+| `gap` (beside the text) | `--nixe-content-padding-x` (`40px`; the mobile layout: `--nixe-book-padding-x`, `40px`) beside and between the columns | the same beside the column |
 
 - **Columns:** foliate-js uses the second column when the room for the text is wider than 720px and the stage is not taller than wide; else there is one. The columns are centered in the stage. A chapter that fits into one column leaves the second one empty, as a printed page does.
 - **Gap:** foliate-js takes it as a percentage of the stage, so a `ResizeObserver` on the stage sets it again when the width changes (at most 20%). The padding tokens are read as `px` or `rem`; another unit takes the default. A theme or a snippet that changes them reaches the open book. There is no setting for the line width or the number of columns.

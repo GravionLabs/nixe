@@ -12,12 +12,19 @@ const IMAGE_EXTENSIONS: Record<string, string> = {
 
 const pad = (n: number): string => String(n).padStart(2, "0");
 
+/** The local time of `date` as `YYYYMMDDHHmmss`. */
+const stamp = (date: Date): string =>
+  `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}` +
+  `${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+
 /** `Pasted image 20260316142530.png`; the number is the local time `YYYYMMDDHHmmss`. */
 export function pastedImageName(date: Date, mime = "image/png"): string {
-  const stamp =
-    `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}` +
-    `${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
-  return `Pasted image ${stamp}.${IMAGE_EXTENSIONS[mime] ?? "png"}`;
+  return `Pasted image ${stamp(date)}.${IMAGE_EXTENSIONS[mime] ?? "png"}`;
+}
+
+/** `Photo 20260316142530.jpg`, the name of a picked photo in the inbox (#1396). */
+export function photoName(date: Date): string {
+  return `Photo ${stamp(date)}.jpg`;
 }
 
 /**

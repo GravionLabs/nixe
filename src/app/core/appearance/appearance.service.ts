@@ -20,7 +20,8 @@ const IDS = {
 } as const;
 
 /**
- * Applies the theme, the CSS snippets, the accent color and the fonts (#114). The CSS goes into
+ * Applies the theme, the CSS snippets, the accent color, the fonts (#114) and
+ * the reading width (#1410). The CSS goes into
  * `<style>` elements of the document head, so the theme comes after the app styles, the snippets
  * after the theme and the settings last. The files are read again every few seconds while the
  * window is visible, so an edit shows up without any action.
@@ -62,6 +63,7 @@ export class AppearanceService {
           this.settings.fontMono(),
           this.settings.textSize(),
           this.mobile(),
+          this.settings.limitReadingWidth(),
         ),
       ),
     );

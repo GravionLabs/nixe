@@ -370,6 +370,17 @@ pub(crate) fn save_attachment(
         .map_err(CommandError::from)
 }
 
+/// Saves a picked photo as `name` into the inbox of the vault, converted while `inbox.convert` is
+/// on (#1396); returns the vault-relative path and a failed conversion.
+#[tauri::command]
+pub(crate) fn save_to_inbox(
+    state: State<'_, AppState>,
+    name: String,
+    bytes: Vec<u8>,
+) -> Result<attachments::Attached, CommandError> {
+    (attachments::save_to_inbox(&vault_root_of(&state)?, &name, &bytes)).map_err(CommandError::from)
+}
+
 /// Brings a dropped file into the vault (copied into the attachment folder of `note` unless it
 /// already lies in the vault), converted when the folder is the inbox (#949); returns the
 /// vault-relative paths and a failed conversion. The source is only read.

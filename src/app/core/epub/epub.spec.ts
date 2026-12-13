@@ -111,6 +111,12 @@ describe("tocTree", () => {
 });
 
 describe("bookCss", () => {
+  it("sets no margin or padding of the book (#1401)", () => {
+    const css = bookCss({ background: "", text: "", link: "", selection: "" }, false, 100);
+
+    expect(css).not.toMatch(/margin|padding/);
+  });
+
   const tokens = {
     background: " #fffdf7",
     text: "#222222",

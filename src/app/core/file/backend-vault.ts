@@ -580,6 +580,9 @@ export const vaultBackend = {
   /** Saves pasted bytes into the attachment folder of `note`, converted in the inbox (#949). */
   saveAttachment: (note: string, name: string, bytes: number[]) =>
     invoke<Attached>("save_attachment", { note, name, bytes }),
+  /** Saves a picked photo into the inbox of the vault, converted while `inbox.convert` is on. */
+  saveToInbox: (name: string, bytes: number[]) =>
+    invoke<Attached>("save_to_inbox", { name, bytes }),
   /** Brings a dropped file into the vault (copied unless it is inside); returns the vault-relative path. */
   importAttachment: (note: string, source: string) =>
     invoke<Attached>("import_attachment", { note, source }),

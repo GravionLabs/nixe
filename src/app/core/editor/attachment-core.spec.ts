@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { collectAttached, embedFor, pastedImageName } from "./attachment-core";
+import { collectAttached, embedFor, pastedImageName, photoName } from "./attachment-core";
 
 describe("pastedImageName", () => {
   it("uses the local time as YYYYMMDDHHmmss", () => {
@@ -11,6 +11,12 @@ describe("pastedImageName", () => {
     const date = new Date(2026, 0, 1, 0, 0, 0);
     expect(pastedImageName(date, "image/jpeg")).toBe("Pasted image 20260101000000.jpg");
     expect(pastedImageName(date, "image/x-unknown")).toBe("Pasted image 20260101000000.png");
+  });
+});
+
+describe("photoName", () => {
+  it("uses the local time as YYYYMMDDHHmmss", () => {
+    expect(photoName(new Date(2026, 2, 6, 4, 5, 9))).toBe("Photo 20260306040509.jpg");
   });
 });
 

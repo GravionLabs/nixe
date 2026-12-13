@@ -12,7 +12,7 @@
   padding: var(--h-space-6) var(--nixe-content-padding-x, 40px) 0;
 }
 
-:host .properties-host + .markdown-body {
+:host .properties-host + .note-page > .markdown-body {
   padding-top: var(--h-space-4);
 }
 
@@ -21,19 +21,23 @@
   box-sizing: border-box;
   max-width: var(--nixe-content-width, 980px);
   margin: 0 auto;
+  /* Below: the room of the note bar of the phone. */
   padding: var(--nixe-content-padding-top, 32px) var(--nixe-content-padding-x, 40px)
-    var(--nixe-content-padding-bottom, 80px);
+    calc(var(--nixe-content-padding-bottom, 80px) + var(--nixe-note-bar-space, 0px));
   background: transparent;
 }
 
-@media (max-width: 700px) {
-  :host .properties-host {
-    padding: var(--h-space-4) var(--h-space-4) 0;
-  }
+/* The mobile layout: the zoom of the article would scale its side padding too, so the wrapper has it. */
+:host-context(.nixe-mobile) .note-page {
+  box-sizing: border-box;
+  max-width: var(--nixe-content-width, 980px);
+  margin: 0 auto;
+  padding-inline: var(--nixe-content-padding-x, 40px);
+}
 
-  :host article.markdown-body {
-    padding: var(--h-space-5) var(--h-space-4) 60px;
-  }
+:host-context(.nixe-mobile) article.markdown-body {
+  max-width: none;
+  padding-inline: 0;
 }
 
 .markdown-body a.wikilink.unresolved {

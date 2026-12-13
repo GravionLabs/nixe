@@ -1,0 +1,66 @@
+/* No box of its own: the top bar, the note and the terminal are rows of the app's column (#1403). */
+:host {
+  display: contents;
+}
+
+/* The top bar keeps clear of the sensor housing and, in landscape, of the rounded corners. */
+.top-bar {
+  flex: none;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  border-bottom: 1px solid var(--h-content-border-color);
+  background: var(--h-surface-frame);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* A box of no own width, so a long title ends in an ellipsis instead of wrapping the bar. */
+.title {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  font-size: var(--h-font-size-sm);
+}
+
+/* The note fills the screen (viewport-fit=cover): in landscape it keeps clear of the safe areas. */
+.content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* The note bar floats over the end of this box. */
+main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+main.note-bar-room {
+  padding-bottom: var(--nixe-note-bar-space, 0px);
+}
+
+.pane {
+  flex: 1;
+  min-width: 0;
+}
+
+svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

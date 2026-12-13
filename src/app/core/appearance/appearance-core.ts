@@ -27,9 +27,16 @@ export const MOBILE_TEXT_SIZE = 17;
 /** Viewports up to this width in px (and iOS) get the phone sizes. */
 export const MOBILE_MAX_WIDTH = 600;
 
-/** The platform of a user agent string; Linux when it is none of the others. */
-export function detectPlatform(userAgent: string): Platform {
+/**
+ * The platform of a user agent string; Linux when it is none of the others. The iPad's WKWebView
+ * names a Mac: a Mac user agent with more than one touch point is an iPad, so `ios`.
+ */
+export function detectPlatform(
+  userAgent: string,
+  maxTouchPoints = globalThis.navigator?.maxTouchPoints ?? 0,
+): Platform {
   if (/iPhone|iPad|iPod/.test(userAgent)) return "ios";
+  if (/Mac/.test(userAgent) && maxTouchPoints > 1) return "ios";
   if (/Windows/.test(userAgent)) return "windows";
   if (/Mac/.test(userAgent)) return "macos";
   return "linux";
@@ -90,15 +97,18 @@ export function sanitizeNames(value: unknown): string[] {
   return [...new Set(value.filter((v): v is string => typeof v === "string" && v !== ""))];
 }
 
-/** The rule for the accent color and the fonts the settings choose; "" when none is set. */
+/** The rules for the accent color, the fonts, the text size and the width the settings choose; "" when none is set. */
 export function overridesCss(
   accent: string,
   fontText: string,
   fontMono: string,
   textSize: number = STYLESHEET_TEXT_SIZE,
   mobile = false,
+  limitReadingWidth = true,
 ): string {
   const decl: string[] = [];
+  // tokens `:root.nixe-mobile` of `styles.scss` sets too, so a plain `:root` would not reach them
+  const strong: string[] = [];
   const a = sanitizeAccent(accent);
   if (a) {
     decl.push(`--nixe-accent:${a}`);
@@ -112,8 +122,10 @@ export function overridesCss(
   const size = sanitizeTextSize(textSize, base);
   // on the phone the desktop default means "not chosen", so the larger base applies
   if (size !== base && !(mobile && size === STYLESHEET_TEXT_SIZE))
-    decl.push(`--nixe-note-font-size:${size}px`);
-  return decl.length ? `:root{${decl.join(";")}}` : "";
+    strong.push(`--nixe-note-font-size:${size}px`);
+  if (!limitReadingWidth) strong.push("--nixe-content-width:none");
+  const rule = (selector: string, d: string[]) => (d.length ? `${selector}{${d.join(";")}}` : "");
+  return rule(":root", decl) + rule(":root:root:root", strong);
 }
 
 /** The enabled snippets that exist, in the order of the files. Names of missing files are ignored. */

@@ -56,7 +56,7 @@ Clicking a row (`/name`) opens the skill in its own tab (`TabsService.openSkill(
 
 ## Running a skill (#1123)
 
-*Run* of a row, or the palette command *Run skill…* (group *Vault*; it lists the skills of the vault as `/name` and the chosen one opens the same dialog), opens the run dialog (`features/skills/skill-run-dialog.component.ts`, hosted by `app.component` while `SkillsService.runRequest` holds a skill):
+*Run* of a row, or the palette command *Run skill…* (group *Vault*; it lists the skills of the vault as `/name` and the chosen one opens the same dialog), opens the run dialog (`features/skills/skill-run-dialog.component.ts`, hosted by `app-overlays` (`features/app-overlays`) while `SkillsService.runRequest` holds a skill):
 
 - **Agent:** the agent of the setting, changeable in a select for this run only; the setting stays. An agent whose program is not on the `PATH` shows its install hint below the select.
 - **Arguments:** one text field, the argument hint of the skill as placeholder; empty is allowed.

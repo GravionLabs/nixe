@@ -1,4 +1,4 @@
-import { Component, computed, inject } from "@angular/core";
+import { Component, computed, inject, output } from "@angular/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { HxButton, HxList, HxListRow } from "@gravionlabs/helix-ui";
 
@@ -22,6 +22,9 @@ export class OutlineComponent {
   private readonly doc = inject(DocumentService);
   private readonly editor = inject(EditorService);
   private readonly bookmarks = inject(BookmarksService);
+
+  /** A tap on an entry went to its place; the note sheet of the phone closes then. */
+  readonly jumped = output<void>();
 
   /** The headings that show, in document order: the children of a folded heading are left out. */
   protected readonly visible = computed(() => {
@@ -53,6 +56,7 @@ export class OutlineComponent {
     const file = this.outline.pdf();
     if (file) {
       this.goPdf(file.viewer(), node);
+      this.jumped.emit();
       return;
     }
     const handle = this.editor.editing() ? this.editor.handle : null;
@@ -61,6 +65,7 @@ export class OutlineComponent {
       else this.doc.pendingLine.set(node.line);
       return true;
     });
+    this.jumped.emit();
   }
 
   /** An entry of a PDF goes to its destination; a web URL follows the scheme rule of the links. */

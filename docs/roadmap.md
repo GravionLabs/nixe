@@ -4,7 +4,8 @@ Status: 2026-12-10. Epic: [#44](https://github.com/GravionLabs/nixe/issues/44).
 Decisions: [ADR 0003](adr/0003-nixe-becomes-a-vault-app-with-editing-and-git-sync.md) (vault app,
 supersedes [ADR 0002](adr/0002-nixe-stays-a-lean-markdown-viewer-no-obsidian-rewrite.md)) and
 [ADR 0004](adr/0004-tauri-on-ios-go-git2-for-git-sync-native-swift-only-for-file-access-outside-the-sandbox.md)
-(Tauri on iOS: go).
+(Tauri on iOS: go), and [ADR 0021](adr/0021-a-mobile-shell-of-its-own-for-the-iphone-and-the-ipad.md)
+(the mobile shell of the iPhone and the iPad: proposed).
 
 ## Goal
 

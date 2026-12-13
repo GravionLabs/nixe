@@ -1,13 +1,14 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
 
 import { backend } from "../file/backend";
+import { SettingsService } from "../settings/settings.service";
 import { isPdfPath } from "../markdown/paths";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
 import type { SwitcherEntry, SwitcherMatch } from "./fuzzy";
 import { fileLabel, rank, splitRootFilter } from "./fuzzy";
+import { addRecentNote } from "./recent-notes";
 
-const MAX_RECENT = 50;
 const MAX_RESULTS = 50;
 
 /**
@@ -18,16 +19,16 @@ const MAX_RESULTS = 50;
 export class SwitcherService {
   private readonly workspace = inject(WorkspaceService);
   private readonly workspaces = inject(WorkspacesService);
+  private readonly settings = inject(SettingsService);
 
   private readonly entries = signal<SwitcherEntry[]>([]);
-  /** Vault-relative paths of opened notes, newest first. */
-  private readonly opened = signal<{ root: string; rel: string }[]>([]);
-  /** The recently opened notes of the current vault (vault-relative paths), newest first. */
-  readonly recentNotes = computed(() => {
+  /**
+   * The recently opened notes of the current vault (vault-relative paths), newest first. They are kept per vault
+   * in the settings, so they survive a restart (#1407).
+   */
+  readonly recentNotes = computed<readonly string[]>(() => {
     const root = this.workspace.vaultRoot();
-    return this.opened()
-      .filter((o) => o.root === root)
-      .map((o) => o.rel);
+    return (root !== null && this.settings.recentNotes()[root]) || [];
   });
 
   /** The notes and PDFs matching `query`, best first, cut to the list length; empty query: recent notes first. */
@@ -51,9 +52,7 @@ export class SwitcherService {
     const root = this.workspace.vaultRoot();
     if (!root || !absolutePath.startsWith(`${root}/`)) return;
     const rel = absolutePath.slice(root.length + 1);
-    this.opened.update((r) =>
-      [{ root, rel }, ...r.filter((o) => o.root !== root || o.rel !== rel)].slice(0, MAX_RECENT),
-    );
+    this.settings.recentNotes.update((notes) => addRecentNote(notes, root, rel));
   }
 
   private async loadEntries(): Promise<SwitcherEntry[]> {

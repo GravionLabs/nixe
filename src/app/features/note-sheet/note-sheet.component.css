@@ -1,0 +1,23 @@
+/* The content of the sheet; the sheet itself (position, mask, slide-in, scrolling) is helix's hx-drawer. */
+
+/* The segmented control stays while a long view scrolls under it. */
+.switch {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  padding-bottom: var(--h-space-2);
+  background: var(--h-drawer-background);
+}
+
+.stats {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--h-space-1) var(--h-space-3);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  color: var(--h-text-muted-color);
+  font-size: var(--h-font-size-sm);
+}

@@ -6,6 +6,7 @@ import {
   afterNextRender,
   computed,
   inject,
+  input,
   signal,
 } from "@angular/core";
 import type { HxTabBarItem, HxTabBarMenuItem, HxTabBarReceive } from "@gravionlabs/helix-ui";
@@ -22,6 +23,7 @@ import type { CloseScope, Pane, Tab } from "../../core/tabs/tabs.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
 import { INSERT_NOTE_REFERENCE } from "../../core/commands/terminal.commands";
+import { carryNoteTrail } from "./note-trail";
 import { PaneComponent } from "./pane.component";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 
@@ -70,7 +72,10 @@ const viewTitles = (): Record<Exclude<TabView, UntitledView>, string> => ({
   graph: $localize`:Title of the graph tab@@workspaces.tab.graph:Graph`,
 });
 
-/** The tab bars and panes: one pane, or two side by side with a draggable divider. */
+/**
+ * The tab bars and panes: one pane, or two side by side with a draggable divider. With `single` (the
+ * phone, #1409) only the active tab of the focused pane, without a tab bar; the tabs keep their state.
+ */
 @Component({
   selector: "app-workspace",
   imports: [NgComponentOutlet, HxButton, HxSplitter, HxTabBar, HxTooltip],
@@ -79,6 +84,12 @@ const viewTitles = (): Record<Exclude<TabView, UntitledView>, string> => ({
 })
 export class WorkspaceComponent {
   protected readonly tabs = inject(TabsService);
+  readonly single = input(false);
+  /** The panes on screen. */
+  protected readonly panes = computed(() =>
+    this.single() ? [this.tabs.focusedPane()] : this.tabs.panes(),
+  );
+  protected readonly split = computed(() => !this.single() && this.tabs.split());
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly shortcuts = inject(ShortcutService);
@@ -125,6 +136,7 @@ export class WorkspaceComponent {
 
   constructor() {
     const destroy = inject(DestroyRef);
+    carryNoteTrail(this.tabs, this.single);
     afterNextRender(() => {
       const measure = () => this.width.set(this.host.nativeElement.getBoundingClientRect().width);
       measure();

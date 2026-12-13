@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { detectPlatform } from "../appearance/appearance-core";
 import { isMobileLayout, MOBILE_BREAKPOINT } from "./mobile-layout";
 
 describe("isMobileLayout", () => {
@@ -15,5 +16,10 @@ describe("isMobileLayout", () => {
   it("is the phone layout on iOS at every width", () => {
     expect(isMobileLayout(1024, "ios")).toBe(true);
     expect(isMobileLayout(390, "ios")).toBe(true);
+  });
+
+  it("is the phone layout on an iPad, which names a Mac", () => {
+    const platform = detectPlatform("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 5);
+    expect(isMobileLayout(1024, platform)).toBe(true);
   });
 });

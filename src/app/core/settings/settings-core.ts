@@ -35,6 +35,8 @@ import type { TreeSort } from "../workspace/tree-model";
 import { sanitizeTreeSort } from "../workspace/tree-model";
 import type { VaultStates } from "../workspace/recent-vaults";
 import { sanitizeRecent, sanitizeStates } from "../workspace/recent-vaults";
+import type { RecentNotes } from "../switcher/recent-notes";
+import { sanitizeRecentNotes } from "../switcher/recent-notes";
 
 /** Size of `.git` in MB above which the Git view warns (#760). */
 export const DEFAULT_GIT_SIZE_LIMIT_MB = 500;
@@ -124,6 +126,8 @@ export interface StoredSettings {
   linkPreview: LinkPreviewMode;
   lastFolder: string | null;
   recentVaults: string[];
+  /** The recently opened notes of each recent vault, vault-relative and newest first (#1407). */
+  recentNotes: RecentNotes;
   vaultStates: VaultStates;
   zoom: number;
   healthExclude: string[];
@@ -174,6 +178,8 @@ export interface StoredSettings {
   fontMono: string;
   /** Size of the note text in px, before the zoom (#374). */
   textSize: number;
+  /** The note keeps the reading width of the stylesheet; off, it uses the width of its pane (#1410). */
+  limitReadingWidth: boolean;
   /** Font family of the UI (helix Appearance page); "" keeps the default (#728). */
   uiFontFamily: string;
   /** Root font size of the UI in px, 10–24 (#728). */
@@ -246,6 +252,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   linkPreview: "modifier",
   lastFolder: null,
   recentVaults: [],
+  recentNotes: {},
   vaultStates: {},
   zoom: 100,
   healthExclude: [],
@@ -280,6 +287,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   textSize: defaultTextSize(
     detectPlatform(typeof navigator === "undefined" ? "" : navigator.userAgent),
   ),
+  limitReadingWidth: true,
   uiFontFamily: "",
   uiFontSize: DEFAULT_UI_FONT_SIZE,
   density: null,
@@ -350,6 +358,7 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
     linkPreview: sanitizeMode(o["linkPreview"]),
     lastFolder: typeof o["lastFolder"] === "string" ? o["lastFolder"] : null,
     recentVaults: sanitizeRecent(o["recentVaults"]),
+    recentNotes: sanitizeRecentNotes(o["recentNotes"]),
     vaultStates: sanitizeStates(o["vaultStates"]),
     zoom: Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, finite(o["zoom"], d.zoom))),
     healthExclude: Array.isArray(o["healthExclude"])
@@ -387,6 +396,7 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
     fontText: sanitizeFont(o["fontText"]),
     fontMono: sanitizeFont(o["fontMono"]),
     textSize: sanitizeTextSize(o["textSize"], d.textSize),
+    limitReadingWidth: bool(o["limitReadingWidth"], d.limitReadingWidth),
     uiFontFamily: sanitizeFont(o["uiFontFamily"]),
     uiFontSize: sanitizeUiFontSize(o["uiFontSize"]),
     density: sanitizeDensity(o["density"]),

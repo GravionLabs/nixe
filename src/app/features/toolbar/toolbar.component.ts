@@ -24,7 +24,6 @@ import { DocumentService } from "../../core/file/document.service";
 import { ScriptsService } from "../../core/scripts/scripts.service";
 import { ShellService } from "../../core/shell/shell.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
-import type { ViewMode } from "../../core/settings/settings-core";
 import { SettingsService } from "../../core/settings/settings.service";
 import { toolbarButtons } from "../../core/settings/toolbar-core";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
@@ -33,6 +32,7 @@ import type { Crumb } from "./breadcrumb";
 import { breadcrumb } from "./breadcrumb";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 import { TOOLBAR_MENU, visibleCount } from "./toolbar-commands";
+import { VIEW_MODES, viewModeDisabled } from "./view-modes";
 
 /**
  * The slim bar of the open note: back and forward, the title, the view mode and properties controls,
@@ -60,31 +60,7 @@ export class ToolbarComponent {
 
   readonly failed = output<string>();
 
-  protected readonly modes: readonly {
-    id: ViewMode;
-    label: string;
-    shortcut: string;
-    icon: string;
-  }[] = [
-    {
-      id: "live",
-      label: $localize`:@@toolbar.mode.live:Live preview`,
-      shortcut: "toggle-editor",
-      icon: "M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1zM14 7l3 3",
-    },
-    {
-      id: "source",
-      label: $localize`:@@toolbar.mode.source:Source`,
-      shortcut: "toggle-editor",
-      icon: "M8 7l-5 5 5 5M16 7l5 5-5 5",
-    },
-    {
-      id: "reading",
-      label: $localize`:@@toolbar.mode.reading:Reading`,
-      shortcut: "toggle-reading",
-      icon: "M12 6.5C10 5 7 4.5 3 5v13c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V5c-4-.5-7 0-9 1.5zM12 6.5v13",
-    },
-  ];
+  protected readonly modes = VIEW_MODES;
 
   /** The commands with a button; the terminal toggle only where the terminal is available. */
   protected readonly buttons = computed<Command[]>(() =>
@@ -139,9 +115,8 @@ export class ToolbarComponent {
     return $localize`:Accessible name of a pinned script button in the toolbar@@toolbar.script.label:Script: ${name}:name:`;
   }
 
-  /** No note, or an external change that holds the editor open, leaves the mode as it is. */
   protected modeDisabled(): boolean {
-    return this.doc.path() === null || (this.editor.editing() && this.editor.blocked());
+    return viewModeDisabled(this.doc, this.editor);
   }
 
   /** The path of the note as segments. */
