@@ -1192,7 +1192,10 @@ fn branch_name(repo: &Repository, prefix: &str, name: &str, now: i64) -> String 
 /// the run with the triggered flag, the commit of the changed notes. The user's working tree,
 /// index and branch are not written. A run that does not end `ok` or changes no note leaves no
 /// branch.
-#[allow(clippy::too_many_arguments)] // the parts of one run that the engine settled
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the parts of one run that the engine settled"
+)]
 pub fn run_triggered(
     ctx: &Context,
     script: &str,

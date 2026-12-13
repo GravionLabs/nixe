@@ -127,7 +127,6 @@ pub(crate) async fn git_review_hunks(
 
 /// Commits the accepted changes of a review branch and optionally deletes the branch (#109).
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
 pub(crate) async fn git_review_finish(
     state: State<'_, AppState>,
     branch: String,

@@ -162,7 +162,10 @@ fn write_copy(
 /// the trash of the system). `id` is one folder name, so nothing outside the folder of the own
 /// profiles is reached; a symlink is handed over itself, not what it points to. No vault is
 /// touched.
-#[cfg_attr(mobile, allow(dead_code))]
+#[cfg_attr(
+    mobile,
+    expect(dead_code, reason = "mobile has no command that deletes a profile")
+)]
 pub fn delete(
     app_data: Option<&Path>,
     id: &str,

@@ -26,7 +26,13 @@ use crate::{fileops, write};
 
 /// The app group of the app and of its share extension (`nixe_iOS.entitlements`). `main.mm` and
 /// the extension name it too; a test keeps them equal.
-#[allow(dead_code)]
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "`main.mm` and the share extension name it; a test keeps them equal"
+    )
+)]
 pub const APP_GROUP: &str = "group.dev.nixe.app";
 /// The folder of the queue in the container of [`APP_GROUP`].
 pub const DIR: &str = "share-queue";

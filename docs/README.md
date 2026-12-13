@@ -66,7 +66,7 @@ does not cover is listed in [AGENTS.md](../AGENTS.md#checks).
   - [backend/tauri-commands.md](backend/tauri-commands.md) — the command surface
   - [backend/logging.md](backend/logging.md) — the log file `nixe.log`
   - [backend/file-watching.md](backend/file-watching.md) — live reload
-  - [backend/tests.md](backend/tests.md) — scratch directories in Rust tests
+  - [backend/tests.md](backend/tests.md) — scratch directories in Rust tests, Clippy and cargo-deny
   - [backend/vault-profiles.md](backend/vault-profiles.md) — the profile engine: loading the built-in and own profiles and those of Git repositories, `apply`, the golden vaults
 - [frontend/README.md](frontend/README.md) — the Angular app (`src/`)
   - [frontend/markdown-pipeline.md](frontend/markdown-pipeline.md) — Markdown → HTML
