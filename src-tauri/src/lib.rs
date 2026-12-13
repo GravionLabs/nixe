@@ -427,7 +427,10 @@ pub fn run() {
     #[cfg(not(any(debug_assertions, mobile)))]
     let builder = builder.invoke_handler(command_handler![]);
 
-    #[allow(unused_mut)]
+    #[cfg_attr(
+        not(all(desktop, debug_assertions)),
+        expect(unused_mut, reason = "only a desktop debug build changes the windows")
+    )]
     let mut context = tauri::generate_context!();
     // The command line render has no main window.
     #[cfg(all(desktop, debug_assertions))]

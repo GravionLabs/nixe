@@ -22,7 +22,13 @@ mod copy;
 mod edit;
 mod from_vault;
 mod remote;
-#[cfg_attr(mobile, allow(unused_imports))]
+#[cfg_attr(
+    mobile,
+    expect(
+        unused_imports,
+        reason = "mobile has no command that deletes a profile"
+    )
+)]
 pub use self::copy::{copy, delete, own, Own};
 pub use self::edit::{read, validate, write};
 pub use self::from_vault::{contents, save, Contents};

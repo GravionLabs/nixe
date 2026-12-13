@@ -595,6 +595,10 @@ pub fn terminal_skill_check(
 
 /// Starts `agent` in the vault root with the call of skill `skill` and `args` as its initial prompt
 /// (#1123); events as `terminal_open`. The frontend names the agent, never a program or an argument.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one argument per field of the frontend call: the names are the IPC contract"
+)]
 #[tauri::command]
 pub fn terminal_open_skill(
     app: AppHandle,

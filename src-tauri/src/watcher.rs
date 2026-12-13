@@ -13,7 +13,13 @@ use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 const MAX_DELAYS: u32 = 4;
 
 /// A running watch; dropping it stops the watching and its thread.
-pub struct Watch(#[allow(dead_code)] RecommendedWatcher);
+pub struct Watch(
+    #[expect(
+        dead_code,
+        reason = "held so that dropping the watch stops the watching"
+    )]
+    RecommendedWatcher,
+);
 
 fn is_change(kind: &EventKind) -> bool {
     match kind {

@@ -20,14 +20,20 @@ pub mod import;
 #[cfg(desktop)]
 pub mod manage;
 // Mobile writes link notes without a page (`share`): the metadata and reader text stay unused.
-#[cfg_attr(not(desktop), allow(dead_code))]
+#[cfg_attr(
+    not(desktop),
+    expect(dead_code, reason = "mobile writes link notes without a page")
+)]
 pub mod note;
 #[cfg(desktop)]
 pub mod queue;
 #[cfg(desktop)]
 pub mod render;
 // Only the iOS app reads the share queue; the desktop builds it for its tests.
-#[cfg_attr(desktop, allow(dead_code))]
+#[cfg_attr(
+    desktop,
+    expect(dead_code, reason = "only the iOS app reads the share queue")
+)]
 pub mod share;
 pub mod url;
 
@@ -377,7 +383,10 @@ mod clip_impl {
     /// Stage note: the note of the page from its metadata and reader text and the request, in
     /// the folder it asks for (below the canonical `root`) under a free name. `given` is the URL
     /// as the stage [`resolve`] passed it, `url` the normalized one the note stores.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the metadata, the reader text and the request of one note"
+    )]
     pub fn compose(
         root: &Path,
         req: &ClipRequest,
@@ -596,7 +605,6 @@ mod clip_impl {
     }
 
     /// The stages note and archive, then the note is written and added to `known`.
-    #[allow(clippy::too_many_arguments)]
     fn finish(
         page: NewPage,
         req: &ClipRequest,

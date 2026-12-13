@@ -1,0 +1,5 @@
+# Settings of Clippy for this crate (#1386); the lint levels are in `Cargo.toml` `[lints]`.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
