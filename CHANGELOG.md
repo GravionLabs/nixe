@@ -7,6 +7,10 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [1.34.0] — 2026-12-13
 
+### Documentation
+- Update CHANGELOG.md for v1.34.0 [skip ci]
+
+
 ### Features
 - **mobile**: Drawer with icon tabs and only the file tree (#1443) (#1444)
 - Pnpm check:changed runs format, lint, type check and the tests of the change (#1385) (#1445)
