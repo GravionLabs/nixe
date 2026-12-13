@@ -5,6 +5,12 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.33.1] — 2026-12-13
+
+### Refactoring
+- **mobile**: Build the mobile shell on hx-mobile-shell (#1411) (#1429)
+
+
 ## [1.33.0] — 2026-12-13
 
 ### Bug Fixes
@@ -14,6 +20,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - **adr**: A mobile shell of its own for the iPhone and the iPad (#1400) (#1412)
+- Update CHANGELOG.md for v1.33.0 [skip ci]
 
 
 ### Features
