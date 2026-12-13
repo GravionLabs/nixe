@@ -60,18 +60,6 @@
   min-height: 12rem;
 }
 
-.recent-heading {
-  margin: 0;
-  padding: var(--h-space-2) var(--h-space-3) 0;
-  font-size: var(--h-font-size-sm);
-  font-weight: 600;
-  color: var(--h-text-muted-color);
-}
-
-.recent {
-  flex: none;
-}
-
 .footer {
   display: flex;
   flex: none;
