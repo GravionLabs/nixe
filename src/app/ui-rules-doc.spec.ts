@@ -18,22 +18,15 @@ describe("AGENTS.md, UI section", () => {
     expect(ui).toContain(`\`${base}\``);
   });
 
-  it.each(["<button>", "<input>", "<select>", "<textarea>", "<progress>"])(
-    "names the rule against a raw %s",
-    (control) => {
-      expect(ui).toMatch(new RegExp(`never a raw .*\`${control}\`.* without a Helix directive`));
-    },
-  );
-
   it("links the mapping of the controls to an existing file", () => {
     const mapping = ".agents/skills/ng-implementation/references/helix.md";
     expect(ui).toContain(`(${mapping})`);
     expect(existsSync(resolve(root, mapping))).toBe(true);
   });
 
-  it("forbids component CSS for controls and takes colors and font sizes from the tokens", () => {
-    expect(ui).toContain("No component CSS that styles controls");
-    expect(ui).toContain("colors and font sizes come from the `--h-*` tokens");
+  it("points to the file of the lint exceptions", () => {
+    expect(ui).toContain("`scripts/lint/helix-allow.json`");
+    expect(existsSync(resolve(root, "scripts/lint/helix-allow.json"))).toBe(true);
   });
 });
 

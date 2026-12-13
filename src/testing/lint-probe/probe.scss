@@ -1,0 +1,6 @@
+// Lint probe (#1389): Stylelint reads SCSS (nesting, line comments) and reports the hex color.
+.probe {
+  .nested {
+    color: #ff0000;
+  }
+}
