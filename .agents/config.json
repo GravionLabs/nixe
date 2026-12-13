@@ -1,6 +1,13 @@
 {
   "$schema": "https://raw.githubusercontent.com/GravionLabs/skills/main/skills/shared/implementation/schema/config.schema.json",
+  "gate": "pnpm check:changed",
+  "checks": [
+    { "name": "temp-dirs", "command": "pnpm check:temp-dirs", "fast": true },
+    { "name": "i18n", "command": "pnpm i18n:check" },
+    { "name": "rust", "command": "node scripts/check-rust-changed.mts" }
+  ],
   "deliver": {
+    "base": "release/next",
     "mergeProtected": true,
     "requireReady": true
   }

@@ -25,6 +25,7 @@
     "*.md",
     "pnpm-lock.yaml",
     "skills-lock.json",
-    "skills"
+    "skills",
+    "scripts/check-changed.mts"
   ]
 }
