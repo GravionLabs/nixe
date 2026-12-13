@@ -258,7 +258,7 @@ mod tests {
     #[test]
     fn help_prints_the_probe_line() {
         let dir = TestDir::new("cli-vault-help");
-        let (code, out, _) = run_in(&*dir, &["--help"]);
+        let (code, out, _) = run_in(&dir, &["--help"]);
         assert_eq!(code, 0);
         assert!(out.contains("nixe vault setup <profile>"));
     }
@@ -266,13 +266,13 @@ mod tests {
     #[test]
     fn profiles_json_lists_three_with_skills() {
         let dir = TestDir::new("cli-vault-profiles");
-        let (code, out, _) = run_in(&*dir, &["profiles", "--json"]);
+        let (code, out, _) = run_in(&dir, &["profiles", "--json"]);
         assert_eq!(code, 0);
         let list: serde_json::Value = serde_json::from_str(&out).unwrap();
         let list = list.as_array().unwrap();
         assert_eq!(list.len(), 3);
         assert!(list.iter().all(|p| p["skills"].is_array()));
-        let (code, text, _) = run_in(&*dir, &["profiles"]);
+        let (code, text, _) = run_in(&dir, &["profiles"]);
         assert_eq!(code, 0);
         assert!(text.contains("para"));
     }
@@ -280,7 +280,7 @@ mod tests {
     #[test]
     fn setup_creates_the_vault_and_a_second_run_keeps_everything() {
         let dir = TestDir::new("cli-vault-setup");
-        let (code, out, err) = run_in(&*dir, &["setup", "para", "--language", "de", "--json"]);
+        let (code, out, err) = run_in(&dir, &["setup", "para", "--language", "de", "--json"]);
         assert_eq!((code, err.as_str()), (0, ""), "{out}");
         let first: serde_json::Value = serde_json::from_str(&out).unwrap();
         assert!(first["paths"]
@@ -288,7 +288,7 @@ mod tests {
             .unwrap()
             .iter()
             .any(|c| c["status"] == "created"));
-        let (code, out, _) = run_in(&*dir, &["setup", "para", "--language", "de", "--json"]);
+        let (code, out, _) = run_in(&dir, &["setup", "para", "--language", "de", "--json"]);
         assert_eq!(code, 0);
         let second: serde_json::Value = serde_json::from_str(&out).unwrap();
         assert!(
@@ -304,7 +304,7 @@ mod tests {
     #[test]
     fn setup_takes_the_vault_option_and_prints_text() {
         let dir = TestDir::new("cli-vault-option");
-        let (code, out, _) = run_in(&*dir, &["setup", "para", "--vault=."]);
+        let (code, out, _) = run_in(&dir, &["setup", "para", "--vault=."]);
         assert_eq!(code, 0);
         assert!(out.contains("created"));
     }
@@ -312,7 +312,7 @@ mod tests {
     #[test]
     fn an_unknown_profile_is_refused_and_writes_nothing() {
         let dir = TestDir::new("cli-vault-unknown");
-        let (code, _, err) = run_in(&*dir, &["setup", "nope"]);
+        let (code, _, err) = run_in(&dir, &["setup", "nope"]);
         assert_eq!(code, EXIT_REFUSED);
         assert!(err.contains("unknown profile"));
         assert!(files(&dir).is_empty());
@@ -321,10 +321,10 @@ mod tests {
     #[test]
     fn another_language_is_refused_and_writes_nothing() {
         let dir = TestDir::new("cli-vault-clash");
-        assert_eq!(run_in(&*dir, &["setup", "para", "--language", "de"]).0, 0);
-        let before = files(&*dir);
+        assert_eq!(run_in(&dir, &["setup", "para", "--language", "de"]).0, 0);
+        let before = files(&dir);
         let config = std::fs::read(&*dir.join(".nixe/config.json")).unwrap();
-        let (code, _, err) = run_in(&*dir, &["setup", "school", "--language", "en"]);
+        let (code, _, err) = run_in(&dir, &["setup", "school", "--language", "en"]);
         assert_eq!(code, EXIT_REFUSED);
         assert!(err.contains("nothing changed"));
         assert_eq!(files(&dir), before);
@@ -347,7 +347,7 @@ mod tests {
             &["profiles", "--vault", "x"],
             &["profiles", "--dry-run"],
         ] {
-            assert_eq!(run_in(&*dir, a).0, EXIT_USAGE, "{a:?}");
+            assert_eq!(run_in(&dir, a).0, EXIT_USAGE, "{a:?}");
         }
     }
 
@@ -355,7 +355,7 @@ mod tests {
     fn a_missing_folder_fails_with_1() {
         let dir = TestDir::new("cli-vault-missing");
         assert_eq!(
-            run_in(&*dir, &["setup", "para", "--vault", "nope"]).0,
+            run_in(&dir, &["setup", "para", "--vault", "nope"]).0,
             EXIT_FAILED
         );
     }

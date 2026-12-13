@@ -86,11 +86,18 @@
         optionLabel="label"
         optionValue="id"
         fluid
+        optionTooltip
         [options]="sections"
         [allowEmpty]="false"
         [value]="drawer.section()"
         (valueChange)="showSection($event)"
-      />
+      >
+        <ng-template hxSelectButtonOption let-option>
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path [attr.d]="$any(option).icon" />
+          </svg>
+        </ng-template>
+      </hx-select-button>
     </div>
   }
 
@@ -103,26 +110,6 @@
         <app-bookmarks class="fill" />
       }
       @default {
-        @if (recentNotes().length) {
-          <h2 class="recent-heading" i18n="@@mobile.drawer.recent">Recently opened</h2>
-          <hx-list class="recent">
-            <ul aria-label="Recently opened" i18n-aria-label="@@mobile.drawer.recent">
-              @for (note of recentNotes(); track note.path) {
-                <li>
-                  <button
-                    hx-list-row
-                    type="button"
-                    class="recent-note"
-                    [title]="note.path"
-                    (click)="openRecentNote(note.path)"
-                  >
-                    <span class="hx-list-row-label">{{ note.label }}</span>
-                  </button>
-                </li>
-              }
-            </ul>
-          </hx-list>
-        }
         @if (workspace.root() !== null) {
           <app-sidebar class="tree" (failed)="failed.emit($event)" (warned)="warned.emit($event)" />
         }

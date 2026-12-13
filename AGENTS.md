@@ -11,25 +11,26 @@ Nixe is a Tauri 2 desktop app: an Angular frontend (`src/`) and a Rust core (`sr
 
 ## Checks
 
-Run these before opening a pull request. CI runs the same.
+Run `pnpm check:changed` before opening a pull request. It is the gate (`.agents/config.json` `gate`): on the files changed against the base it runs the format check, oxlint, Stylelint, the type check of the app and `vitest related`, then the `checks` of the config (`check:temp-dirs`, `i18n:check`, and the Rust steps when `src-tauri/` changed). It prints failures only, and one line on a pass. The base is `--base=<ref>`, else `$DELIVER_BASE`, else `release/next`; The Rust steps do not see `--base`; set `DELIVER_BASE` to move their base.
 
-| What | Command |
+The gate does not run these; run them when they apply. CI runs the full suites.
+
+| When | Command |
 |---|---|
-| Frontend format (oxfmt) | `pnpm format:check` |
-| Frontend lint (oxlint, ESLint for templates, Stylelint for CSS) | `pnpm lint` |
-| Frontend tests (Vitest) | `pnpm test` |
+| An `.html` template changed, or before relying on lint warnings (the gate runs no ESLint and lets warnings pass) | `pnpm lint` |
+| `extension/` changed | `pnpm --filter nixe-extension test` |
 | Frontend build | `pnpm build` |
 | End-to-end tests (Playwright, demo build; advisory in CI, see `docs/frontend/demo.md`) | `pnpm e2e` |
-| Screenshots of the docs and the site (`pnpm screenshots [name...]`; run when a view changes) | `pnpm screenshots` |
-| Site (`site/`, VitePress with npm; run when `site/` changes, see `docs/site.md`) | `cd site && npm ci && npm test && npm run build` |
-| Translations: every text has a German one, `messages.json` is current. A new text: mark it, `pnpm i18n:extract`, add its id to `src/locale/messages.de.json` (`docs/frontend/i18n.md`) | `pnpm i18n:check` |
-| Rust format | `cargo fmt --manifest-path src-tauri/Cargo.toml --check` |
-| Rust tests | `cargo test --manifest-path src-tauri/Cargo.toml` |
-| Rust tests leave no temp directories | `pnpm check:temp-dirs` |
+| A view changed: screenshots of the docs and the site | `pnpm screenshots [name...]` |
+| `site/` changed (VitePress with npm, see `docs/site.md`) | `cd site && npm ci && npm test && npm run build` |
+
+Translations: every text has a German one and `messages.json` is current (`i18n:check`). A new text: mark it, `pnpm i18n:extract`, add its id to `src/locale/messages.de.json` (`docs/frontend/i18n.md`).
+
+`scripts/check-changed.mts` is the template of the `implementation` skill of GravionLabs/skills: change only its `repository-settings` block.
 
 Run `pnpm format` (oxfmt, `.oxfmtrc.json`) and `cargo fmt --manifest-path src-tauri/Cargo.toml` to fix formatting. oxfmt formats the TypeScript, the Angular templates, the styles and the JSON/YAML configs; Markdown, `docs/`, `fixtures/`, `site/` and `src-tauri/` are left out.
 
-`pnpm lint` runs oxlint (`.oxlintrc.json`, type-aware, Angular rules through the `@angular-eslint/eslint-plugin` JS plugin) on the TypeScript, ESLint (`eslint.config.mjs`) on the `.html` templates only and Stylelint (`stylelint.config.mjs`) on `src/**/*.{css,scss}`; warnings fail it too. The last two run the `@gravionlabs/helix-lint` preset; an exception is an entry with a reason in `scripts/lint/helix-allow.json`, and the colors `src/styles.scss` already had are frozen in `scripts/lint/stylelint-suppressions.json`. `pnpm lint:fix` applies the safe fixes. `src/testing/lint-probe/` breaks known rules on purpose; `src/testing/lint-probe.spec.ts` fails when one of them stops being reported, so raise oxlint, oxfmt and oxlint-tsgolint (exact versions) only together and with a green probe.
+`pnpm lint` runs oxlint (`.oxlintrc.json`, type-aware, Angular rules through the `@angular-eslint/eslint-plugin` JS plugin) on the TypeScript, ESLint (`eslint.config.mjs`) on the `.html` templates only and Stylelint (`stylelint.config.mjs`) on `src/**/*.{css,scss}`; warnings fail it too. The last two run the `@gravionlabs/helix-lint` preset; an exception is an entry with a reason in `scripts/lint/helix-allow.json`, and the colors `src/styles.scss` already had are frozen in `stylelint-suppressions.json` (at the root, where Stylelint reads it by itself). `pnpm lint:fix` applies the safe fixes. `src/testing/lint-probe/` and `e2e/lint/*.probe.ts` break known rules on purpose and are ignored by the oxlint and Stylelint configs (so `pnpm lint` and the gate agree); `src/testing/lint-probe.spec.ts` fails when one of them stops being reported, so raise oxlint, oxfmt and oxlint-tsgolint (exact versions) only together and with a green probe.
 
 ## UI
 

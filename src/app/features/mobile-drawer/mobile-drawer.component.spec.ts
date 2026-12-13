@@ -4,7 +4,13 @@ import { readFileSync } from "node:fs";
 import { Component, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { HxButton, HxList, HxListRow, HxSelectButton } from "@gravionlabs/helix-ui";
+import {
+  HxButton,
+  HxList,
+  HxListRow,
+  HxSelectButton,
+  HxSelectButtonOption,
+} from "@gravionlabs/helix-ui";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -81,6 +87,7 @@ function render(
         HxList,
         HxListRow,
         HxSelectButton,
+        HxSelectButtonOption,
         StubSidebarComponent,
         StubSearchComponent,
         StubBookmarksComponent,
@@ -160,7 +167,7 @@ describe("MobileDrawerComponent", () => {
     const r = render();
     r.show();
     expect(r.q(".vault-name")?.textContent?.trim()).toBe("vault");
-    expect(r.sections().map((b) => b.textContent?.trim())).toEqual([
+    expect(r.sections().map((b) => b.getAttribute("aria-label"))).toEqual([
       "Files",
       "Search",
       "Bookmarks",
@@ -171,6 +178,22 @@ describe("MobileDrawerComponent", () => {
     expect(r.q(".theme")).toBeNull();
     expect(r.q(".photo")).toBeNull();
     expect(r.q("app-backlinks")).toBeNull();
+  });
+
+  it("shows the sections as icons with their names as accessible name and tooltip", async () => {
+    const r = render();
+    r.show();
+    for (const button of r.sections()) {
+      expect(button.textContent?.trim()).toBe("");
+      expect(button.querySelector("svg[aria-hidden='true'] path")?.getAttribute("d")).toBeTruthy();
+    }
+    const icons = r.all("hx-select-button path").map((p) => p.getAttribute("d"));
+    expect(new Set(icons).size).toBe(3);
+    r.sections()[1].dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    r.sections()[1].dispatchEvent(new MouseEvent("mouseenter"));
+    await vi.waitFor(() =>
+      expect(document.querySelector("[role='tooltip']")?.textContent?.trim()).toBe("Search"),
+    );
   });
 
   it("shows one section at a time and keeps the chosen one", () => {
@@ -192,27 +215,13 @@ describe("MobileDrawerComponent", () => {
     expect(r.sections()[2].getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("starts the files with the recently opened notes and opens one", async () => {
-    const r = render({ recent: ["Projects/Nixe.md", "a.md", "b.md", "c.md", "d.md", "e.md"] });
+  it("shows only the file tree in Files, without the recently opened notes", () => {
+    const r = render({ recent: ["Projects/Nixe.md", "a.md"] });
     r.show();
-    expect(r.q(".recent-heading")?.textContent?.trim()).toBe("Recently opened");
-    expect(r.text(".recent-note")).toEqual(["Nixe", "a", "b", "c", "d"]);
-    // The list comes before the tree.
-    const recent = r.q("hx-list.recent")!;
-    expect(
-      recent.compareDocumentPosition(r.q("app-sidebar")!) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    r.click(".recent-note");
-    await settle();
-    expect(r.open).toHaveBeenCalledWith("/vault/Projects/Nixe.md");
-    r.fixture.detectChanges();
-    expect(r.drawer.visible()).toBe(false);
-  });
-
-  it("leaves out the heading without recent notes", () => {
-    const r = render();
-    r.show();
-    expect(r.q(".recent-heading")).toBeNull();
+    expect([...r.q(".section")!.children].map((c) => c.tagName.toLowerCase())).toEqual([
+      "app-sidebar",
+    ]);
+    expect(r.q(".section")?.textContent?.trim()).toBe("tree");
   });
 
   it("outside a vault shows the files only", () => {

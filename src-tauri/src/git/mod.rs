@@ -40,7 +40,7 @@ pub use operation::{
 pub(crate) use review::review_base;
 pub(crate) use review::review_range;
 pub use review::{review_branches, review_changes, ReviewBranch, ReviewChanges};
-pub use size::{repo_size, LargeFile, RepoSize};
+pub use size::{repo_size, RepoSize};
 pub use status::{
     gitignore_add, gitignore_dismiss, gitignore_ensure, gitignore_missing, vault_status,
 };

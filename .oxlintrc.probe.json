@@ -1,0 +1,5 @@
+{
+  // `extends` takes over the rules but not `ignorePatterns`, so src/testing/lint-probe.spec.ts can
+  // lint the probes that .oxlintrc.json leaves out.
+  "extends": ["./.oxlintrc.json"]
+}

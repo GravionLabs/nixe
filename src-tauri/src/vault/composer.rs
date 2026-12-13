@@ -315,7 +315,10 @@ fn check_target(source: &str, target: &str, files: &[String]) -> Result<(), Stri
 /// Plans the extraction of `what` from `source` into `target` (new when `target_text` is
 /// `None`). `files` is the vault, `read` returns the text of a note, `candidates` the notes
 /// that may link to the source.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the inputs of one extraction, the note reader among them"
+)]
 pub fn plan_extract(
     files: &[String],
     format: LinkFormat,

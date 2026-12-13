@@ -5,6 +5,18 @@ description = "Nixe – Markdown viewer with Mermaid, Azure DevOps wiki and LaTe
 authors = ["Jerome Kaufmann"]
 edition = "2021"
 rust-version = "1.100"
+# The app is not a crate of a registry: it needs no license, and its path and git dependencies are
+# no wildcards for cargo-deny (`deny.toml`).
+publish = false
+
+# `cargo clippy --all-targets -- -D warnings` (#1386): every suppression is an `#[expect]` with a
+# reason, and `unsafe` needs one at its site (`deny`, not `forbid`, which no site could lift).
+[lints.clippy]
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+
+[lints.rust]
+unsafe_code = "deny"
 
 [lib]
 # The `_lib` suffix may seem redundant but it is necessary

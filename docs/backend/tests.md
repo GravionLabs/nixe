@@ -18,3 +18,14 @@ The unit tests use a fake renderer. The web views are checked with a built app b
 - `scripts/link-archive-e2e.mjs`, run by the former: the PDF of a saved link on Linux and macOS and its screenshot on macOS (`AppRenderer` of `links/render.rs`). It serves a page 3000 CSS pixels high on `127.0.0.1` and checks that each PDF has at least two pages and that each PNG is at least twice as high as wide and holds the colored block of the bottom of the page.
 
 A debug build renders from the command line for it: with `NIXE_RENDER_E2E=<url>` and `NIXE_RENDER_E2E_OUT=<folder>` it starts without its main window, renders the page twice in one process (`page.pdf`, `page-2.pdf`, on macOS also `page.png`, `page-2.png`) and ends, with exit code 1 and the reason on stderr when a render failed. The code is behind `cfg(debug_assertions)`: a release build ignores both variables.
+
+## Clippy and cargo-deny
+
+```sh
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+cargo deny --manifest-path src-tauri/Cargo.toml check
+```
+
+- The lint levels are in `src-tauri/Cargo.toml` (`[lints]`), their settings in `src-tauri/clippy.toml`. A finding is fixed, or suppressed in place with `#[expect(…, reason = "…")]` (`#[allow]` and a suppression without a reason are findings). Code of one platform is linted only when built for it.
+- `unsafe` code is denied; each FFI site carries its own `#[expect(unsafe_code, reason = "…")]`.
+- `cargo deny` (`src-tauri/deny.toml`: advisories, licenses, bans, sources) needs the network for the RustSec database, and version 0.21 or later for the `expiry` of an ignored advisory. Every exception there names its reason; after its `expiry` the advisory is reported again.

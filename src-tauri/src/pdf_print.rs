@@ -174,6 +174,7 @@ mod platform {
     const MM_PER_INCH: f64 = 25.4;
 
     /// Runs on the main thread; the answer comes through `reply` when WebView2 is done.
+    #[expect(unsafe_code, reason = "WebView2 is a COM API")]
     pub fn print(
         webview: tauri::webview::PlatformWebview,
         file: &Path,
@@ -253,6 +254,7 @@ mod platform {
 
         impl PrintDelegate {
             #[unsafe(method(printOperationDidRun:success:contextInfo:))]
+            #[expect(unsafe_code, reason = "takes back the delegate that `print` handed to Objective-C")]
             fn did_run(&self, _operation: &NSPrintOperation, success: Bool, info: *mut c_void) {
                 if let Some(reply) = self.ivars().reply.take() {
                     let _ = reply.send(if success.as_bool() {
@@ -271,6 +273,10 @@ mod platform {
     );
 
     /// Runs on the main thread; the answer comes through `reply` when the operation ran.
+    #[expect(
+        unsafe_code,
+        reason = "the print operation of the WKWebView is Objective-C"
+    )]
     pub fn print(
         webview: tauri::webview::PlatformWebview,
         file: &Path,

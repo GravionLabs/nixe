@@ -16,7 +16,11 @@
     ".claude/**",
     "docs/**",
     "fixtures/**",
-    "site/**"
+    "site/**",
+    // Deliberate violations: left out of `pnpm lint` and of the gate `check:changed`, which names
+    // each changed file. src/testing/lint-probe.spec.ts lints them through .oxlintrc.probe.json.
+    "src/testing/lint-probe/**",
+    "e2e/lint/*.probe.ts"
   ],
   "rules": {
     "typescript/no-explicit-any": "error",

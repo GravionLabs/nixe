@@ -10,16 +10,14 @@ pub mod composer;
 pub mod config;
 pub mod frontmatter;
 pub mod import;
-#[allow(dead_code)]
 pub mod mentions;
 pub mod meta;
 pub mod ops;
 // Not called yet: the command line (#1098) and the Tauri commands (#1099) are its first users.
-#[allow(dead_code)]
+#[expect(dead_code, reason = "not every item of the module has a caller")]
 pub mod profile;
 pub mod relink;
 pub mod replace;
-#[allow(dead_code)]
 pub mod resolve;
 
 pub(crate) const SKIPPED_DIRS: &[&str] = &[".obsidian", ".git", ".trash"];
