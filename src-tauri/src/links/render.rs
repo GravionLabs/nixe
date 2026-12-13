@@ -80,7 +80,10 @@ impl Format {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RenderError {
     /// The platform has no way to make this format (yet).
-    #[cfg_attr(target_os = "linux", allow(dead_code))]
+    #[cfg_attr(
+        all(target_os = "linux", not(test)),
+        expect(dead_code, reason = "WebKitGTK makes both formats and the DOM")
+    )]
     Unsupported(String),
     Failed(String),
 }
@@ -408,7 +411,10 @@ mod platform {
     /// Runs on the main thread: the HTML of the page as it stands now, after its scripts ran. The
     /// script runs in the page, which has no IPC; the result comes back through WebKit.
     // `evaluate_javascript` needs the `v2_40` feature of webkit2gtk, which wry does not enable.
-    #[allow(deprecated)]
+    #[expect(
+        deprecated,
+        reason = "`evaluate_javascript` needs a feature wry does not enable"
+    )]
     pub fn capture_dom(webview: tauri::webview::PlatformWebview, reply: DomReply) {
         webview.inner().run_javascript(
             "document.documentElement.outerHTML",
@@ -513,6 +519,10 @@ mod platform {
     }
 
     /// Runs on the main thread: the height of the page in CSS pixels.
+    #[expect(
+        unsafe_code,
+        reason = "evaluateJavaScript of the WKWebView is Objective-C"
+    )]
     pub fn document_height(
         webview: tauri::webview::PlatformWebview,
         reply: Sender<Result<f64, RenderError>>,
@@ -538,6 +548,10 @@ mod platform {
     /// Runs on the main thread: gives the window and the web view this height. Both in one step,
     /// the window first: the view grows with its window, so a window resized later (as
     /// `Window::set_size` does it) adds its growth to the height the view already has.
+    #[expect(
+        unsafe_code,
+        reason = "the window and the web view are Objective-C objects behind pointers"
+    )]
     pub fn set_height(
         webview: tauri::webview::PlatformWebview,
         height: f64,
@@ -554,6 +568,7 @@ mod platform {
 
     /// Runs on the main thread: the PNG of what the web view covers, [`VIEWPORT_WIDTH`] points
     /// wide.
+    #[expect(unsafe_code, reason = "takeSnapshot of the WKWebView is Objective-C")]
     pub fn snapshot(
         webview: tauri::webview::PlatformWebview,
         reply: Sender<Result<Vec<u8>, RenderError>>,
@@ -579,6 +594,7 @@ mod platform {
         }
     }
 
+    #[expect(unsafe_code, reason = "the PNG encoding of AppKit is Objective-C")]
     fn png(image: &NSImage) -> Result<Vec<u8>, RenderError> {
         let bitmap = image
             .TIFFRepresentation()

@@ -328,6 +328,7 @@ pub const STANDARD_FOLDER_ROLES: &[&str] = &[
 /// The top-level keys of `.nixe/config.json` that Nixe reads or writes. `schemas/vault-config.schema.json`
 /// describes the same keys; a test fails when the two differ, so a key added here needs the schema
 /// (and the Zod schema of the frontend) too.
+#[cfg(test)]
 pub const KNOWN_KEYS: &[&str] = &[
     "schemaVersion",
     "language",

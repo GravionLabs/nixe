@@ -5,10 +5,92 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.33.1] — 2026-12-13
+
+### Documentation
+- Update CHANGELOG.md for v1.33.1 [skip ci]
+
+
+### Refactoring
+- **mobile**: Build the mobile shell on hx-mobile-shell (#1411) (#1429)
+
+
+## [1.33.0] — 2026-12-13
+
+### Bug Fixes
+- **settings**: Option to limit the reading width (#1410) (#1424)
+- **mobile**: The text size setting has no effect in the mobile layout (#1427) (#1428)
+
+
+### Documentation
+- **adr**: A mobile shell of its own for the iPhone and the iPad (#1400) (#1412)
+- Update CHANGELOG.md for v1.33.0 [skip ci]
+
+
+### Features
+- **ios**: Take or pick photos into the inbox (#1396) (#1414)
+- **mobile**: Narrow note margins on the phone and a reading width on the tablet (#1401) (#1415)
+- **ios**: Pick the shell by platform and detect the iPad (#1402) (#1416)
+- **mobile**: Note bar at the bottom with view mode and zoom (#1404) (#1418)
+- **mobile**: Note bar hides while scrolling down and while the keyboard is open (#1405) (#1419)
+- **mobile**: Note sheet with outline, links and properties (#1406) (#1420)
+- **mobile**: Drawer with one section at a time and settings (#1407) (#1421)
+- **mobile**: Sync state in the top bar instead of the status bar (#1408) (#1422)
+- **mobile**: One note at a time on the phone (#1409) (#1423)
+- **settings**: Option to limit the reading width (#1410) (#1424)
+
+
+### Refactoring
+- **shell**: Split the app shell into a desktop shell and a mobile shell (#1403) (#1417)
+
+
+## [1.32.0] — 2026-12-12
+
+### Bug Fixes
+- **ios**: Export.sh exports a signed archive without an ad-hoc signature (#1366) (#1378)
+- **ios**: Export.sh verifies the signature of the IPA (#1381) (#1383)
+- **ios**: App Store Connect rejects the TestFlight upload, the signature requirement fails on the accented certificate name (90035) (#1366) (#1392)
+
+
+### Documentation
+- **ios**: Name the pinned Xcode 26.6 of CI and Xcode 26 for local builds (#1368) (#1376)
+- **ios**: Export.sh verifies the signature of the IPA (#1381) (#1383)
+- Update CHANGELOG.md for v1.32.0 [skip ci]
+
+
+### Features
+- **ios**: Export.sh stops an IPA that is not signed for distribution (#1373) (#1372)
+
+
+## [1.31.0] — 2026-12-10
+
+### Bug Fixes
+- **graph**: Spread the nodes and let Fit zoom in further (#1338) (#1339)
+- **menu**: Add New Vault… to the File menu (#1341) (#1342)
+- **editor**: Fit a wide table into the pane in live preview (#1345) (#1346)
+
+
+### Documentation
+- **site**: Graph screenshots with the wider layout (#1338) (#1343)
+- Update CHANGELOG.md for v1.31.0 [skip ci]
+
+
+### Features
+- **graph**: Colors, ringed nodes, visible edges, readable names and gentle motion (#1347) (#1353)
+- **terminal**: The panel opens with the main agent (#1361) (#1363)
+- **terminal**: Mod+Alt+R writes @path of the open note into the agent tab (#1362) (#1364)
+- **release**: Merge main into release/next
+- **release**: Merge main into release/next (#1370)
+
+
 ## [1.30.1] — 2026-12-09
 
 ### Bug Fixes
 - **graph**: Spread the nodes and let Fit zoom in further (#1338) (#1339) (#1340)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.30.1 [skip ci]
 
 
 ## [1.30.0] — 2026-12-09

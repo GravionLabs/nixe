@@ -69,8 +69,10 @@ pub(crate) fn extract_preview(
 
 /// Moves a selection or a section of `source` into the note `target` (created when missing) and
 /// leaves a link or an embed. One batch for the watcher. Returns the notes that changed.
-// One argument per field of the frontend call: the names are the IPC contract.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one argument per field of the frontend call: the names are the IPC contract"
+)]
 #[tauri::command]
 pub(crate) fn extract_text(
     state: State<'_, AppState>,
@@ -535,7 +537,10 @@ pub(crate) async fn vault_profile_delete(app: AppHandle, id: String) -> Result<(
 
 #[cfg(desktop)]
 fn to_system_trash(path: &Path) -> Result<(), String> {
-    #[allow(unused_mut)]
+    #[cfg_attr(
+        not(target_os = "macos"),
+        expect(unused_mut, reason = "only macOS changes the delete method")
+    )]
     let mut trash = trash::TrashContext::new();
     // The default asks Finder by AppleScript, which needs the user's permission.
     #[cfg(target_os = "macos")]
