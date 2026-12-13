@@ -26,6 +26,6 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo deny --manifest-path src-tauri/Cargo.toml check
 ```
 
-- The lint levels are in `src-tauri/Cargo.toml` (`[lints]`), their settings in `src-tauri/clippy.toml`. A finding is fixed, or suppressed in place with `#[expect(…, reason = "…")]` (`#[allow]` and a suppression without a reason are findings). Code of one platform is linted only when built for it.
+- The lint levels are in `src-tauri/Cargo.toml` (`[lints]`), their settings in `src-tauri/clippy.toml`. A finding is fixed, or suppressed in place with `#[expect(…, reason = "…")]` (`#[allow]` and a suppression without a reason are findings). Code of one platform is linted only when built for it. Each suppression counts against the `lint-suppressions` [ratchet](../ratchets.md).
 - `unsafe` code is denied; each FFI site carries its own `#[expect(unsafe_code, reason = "…")]`.
 - `cargo deny` (`src-tauri/deny.toml`: advisories, licenses, bans, sources) needs the network for the RustSec database, and version 0.21 or later for the `expiry` of an ignored advisory. Every exception there names its reason; after its `expiry` the advisory is reported again.

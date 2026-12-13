@@ -35,6 +35,7 @@ does not cover is listed in [AGENTS.md](../AGENTS.md#checks).
 - [cutover.md](cutover.md) — the checklist for replacing Obsidian
 - [roadmap.md](roadmap.md) — the milestones of the vault app, shipped and next
 - [ai-review.md](ai-review.md) — reviewing the changes of an agent on its own branch
+- [ratchets.md](ratchets.md) — the debt that may only shrink: file size, skipped tests, lint suppressions, waits in specs
 - [releasing.md](releasing.md) — the release workflow, signing and notarization
 - [ios.md](ios.md) — the iPhone app: install through TestFlight, first start, sync, limits against the desktop, the share extension, the toolchain, the TestFlight workflow and the owner's setup at Apple
 - [Portable workspaces](adr/0008-location-variables-and-own-root-names-for-portable-workspaces.md) — location variables in root paths, own root names
