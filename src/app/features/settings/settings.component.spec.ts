@@ -188,7 +188,9 @@ describe("SettingsComponent, the host of hx-settings-view (#730)", () => {
     TestBed.inject(SettingsPageService).select("");
     const { el, open } = await render();
     expect(el.querySelector("hx-settings-view")!.classList).toContain("hx-settings-view-narrow");
-    expect(el.querySelector("hx-tree")).not.toBeNull();
+    // The grouped list of helix-app instead of the tree of the desktop (#1460).
+    expect(el.querySelector("hx-grouped-list")).not.toBeNull();
+    expect(el.querySelector("hx-tree")).toBeNull();
     expect(el.querySelector(".hx-settings-page")).toBeNull();
     await open("sync");
     expect(el.querySelector(".hx-settings-page")).not.toBeNull();
