@@ -90,8 +90,22 @@ on Linux and macOS, see [epub.md](epub.md) "Keys" and [pdf.md](pdf.md) "Tests").
 `pnpm exec playwright install chromium webkit`. CI runs the tests in three
 parallel `e2e` jobs (Chromium 1/2, Chromium 2/2, WebKit; a matrix in `.github/workflows/ci.yml`), so that
 each stays well below the 8 minutes of `globalTimeout`. A new Playwright project needs an entry there.
-The jobs are advisory (not part of the `needs` of `ci`); a failed one uploads its report and traces.
+The jobs are a required check for frontend changes: they are part of the `needs` of `ci` and skipped
+for a pull request that changes no frontend path. A failed one uploads its report and traces.
 In CI only the retry of a failed test records a trace.
+
+### Accessibility scan
+
+`e2e/a11y.e2e.ts` runs axe (`@axe-core/playwright`, tags `wcag2a`, `wcag2aa`, `wcag21aa`) in the
+project `light` on these screens of the demo build: start page, editor with a note, command palette,
+search panel, backlinks panel, settings, graph tab and new-vault dialog. A violation of impact
+`serious` or `critical` fails the run. The helper is `e2e/a11y.ts`.
+
+The violations that already exist are in `e2e/a11y-baseline.json`, a list of rule ids per screen. It
+can only shrink: a rule that is not listed for the screen fails, and a listed rule that no longer
+occurs fails as stale until you remove it. Fix a new violation instead of adding it. An entry covers
+the rule on the whole screen, so another element that breaks a listed rule on that screen passes.
+To scan a new screen, add it to `SCREENS` of the spec.
 
 ## Screenshots
 
