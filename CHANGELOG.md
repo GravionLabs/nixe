@@ -5,10 +5,28 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.37.0] — 2026-12-14
+
+### Bug Fixes
+- A sync conflict of .nixe/config.json cannot be settled on the phone (#1459) (#1468)
+
+
+### Features
+- **tree**: The inbox folder is always shown, with its images (#1458) (#1466)
+
+
+### Reverts
+- A sync conflict of .nixe/config.json cannot be settled on the phone (#1459) (#1468)
+
+
 ## [1.36.1] — 2026-12-14
 
 ### Bug Fixes
 - The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.36.1 [skip ci]
 
 
 ### Security
