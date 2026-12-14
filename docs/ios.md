@@ -14,7 +14,7 @@ The app reaches testers through TestFlight:
 ## First start
 
 - The start page offers `Clone vault`, `Open file` and the vaults in Documents (`device_vaults`). While they are listed it shows a skeleton; without one it names `Clone vault` as the next step, and a failed listing shows the error with `Retry`.
-- `Clone vault` asks for the repository URL only; the core clones into `<Documents>/<repository name>`. A private repository needs a sign-in to GitHub first. On iOS the sign-in is the one-time code of the device flow, the token goes into the Keychain ([architecture](architecture.md#cross-cutting-concerns)).
+- `Clone vault` asks for the repository URL only; the core clones into `<Documents>/<repository name>`. A private repository needs a sign-in to GitHub first. On iOS the sign-in is the one-time code of the device flow, the token goes into the Keychain ([architecture](architecture.md#cross-cutting-concerns)): a generic password of the service `dev.nixe.app.git`, one per host, in the access group `group.dev.nixe.app` (the app group of app and share extension) and readable after the first unlock (`kSecAttrAccessibleAfterFirstUnlock`), so it survives an update of the app and a sync while the device is locked ([#1457](https://github.com/GravionLabs/nixe/issues/1457)). A token stored by a build before that (default access group of the app, readable only while unlocked) is moved into the app group on its first read; a failed move keeps it where it was.
 - The app starts with the last vault, else with the start page.
 - A vault is a folder in the Documents folder of the app, visible in the Files app under "On My iPhone > Nixe" ([#1249](https://github.com/GravionLabs/nixe/issues/1249)).
 - iOS may move the app container with an update. A remembered vault below an old `Documents` folder is looked for below the current one (`relocate_vault`); the recent vaults and the tabs of the vault follow.
@@ -127,7 +127,7 @@ archiving a page (`links::clip_with`, the archive queue) stay desktop only.
 ## Scripts for TestFlight
 
 `scripts/ios/` takes the app from the sources to an IPA for App Store Connect. The scripts upload
-nothing; `src/testing/ios-release-scripts.spec.ts` (`pnpm test`) runs them with stubs of the Apple tools.
+nothing; `src/testing/ios-release-scripts.spec.ts` and `ios-keychain-script.spec.ts` (`pnpm test`) run them with stubs of the Apple tools.
 
 1. `node scripts/ios/set-version.mjs <semver> <build>` writes the version into the `Info.plist` of
    the app and of the extension and into `tauri.conf.json` (`bundle.iOS.bundleVersion`, and `version`,
@@ -147,6 +147,9 @@ nothing; `src/testing/ios-release-scripts.spec.ts` (`pnpm test`) runs them with 
    known cause is a letter with an accent in the name of the certificate, which the failure reports
    without the name; see [Re-signing](#re-signing-with-the-own-certificate)). `<out>` must hold no IPA yet. The
    export options come from `scripts/ios/export-options.mjs <team id> <file>`.
+   After the check of the app it prints the entitlements the Keychain item of the token depends on:
+   `application-identifier`, `keychain-access-groups` and `com.apple.security.application-groups` of
+   `Nixe.app`, `(none)` for a missing one, with the team id redacted (#1457).
 
 `export.sh` reads its secrets from the environment and writes them only to a temporary folder that it
 removes. The output of the Apple tools is shown only after a failure, without these values and the

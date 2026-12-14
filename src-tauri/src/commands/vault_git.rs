@@ -149,7 +149,7 @@ pub(crate) async fn git_review_finish(
             &decisions,
             delete_branch,
             fallback.as_ref(),
-            &credentials::KeyringStore,
+            &credentials::PLATFORM_STORE,
         )
     })
     .await
@@ -311,7 +311,7 @@ pub(crate) async fn git_vault_sync(
         (Some(name), Some(email)) => Some(git::Identity { name, email }),
         _ => None,
     };
-    blocking(move || gitsync::sync_vault(&root, fallback.as_ref(), &credentials::KeyringStore))
+    blocking(move || gitsync::sync_vault(&root, fallback.as_ref(), &credentials::PLATFORM_STORE))
         .await
 }
 
