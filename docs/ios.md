@@ -45,6 +45,13 @@ There is **no guaranteed background sync**. iOS gives a background app little ti
 in the middle of a sync; no extra background time is asked for. The sync of the next open takes it up.
 Changes made on the phone reach the remote with the next sync that completes.
 
+## Settings
+
+The settings fill the screen in one column: first the list of pages (with the search above it), a tap
+opens a page over the full width. Back in the top bar returns to the list; back on the list closes the
+settings and the note shows again. The top bar names the open page
+([frontend/README.md](frontend/README.md#phone-layout)).
+
 ## Photos
 
 *Photo to inbox* in the drawer takes a photo or picks several from the library and writes them into
