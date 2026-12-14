@@ -27,6 +27,7 @@ const entry = (path: string, description: string | null = null, missing = false)
 
 describe("FolderRolesService", () => {
   const vaultRoot = signal<string | null>("/v");
+  const inboxRole = signal<string | null>(null);
   let roles: FolderRolesService;
 
   beforeAll(() => TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting()));
@@ -39,10 +40,19 @@ describe("FolderRolesService", () => {
     );
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
-      providers: [{ provide: WorkspaceService, useValue: { vaultRoot } }],
+      providers: [{ provide: WorkspaceService, useValue: { vaultRoot, inboxRole } }],
     });
     roles = TestBed.inject(FolderRolesService);
     await roles.reload();
+  });
+
+  it("hands the inbox folder to the tree", async () => {
+    TestBed.tick();
+    expect(inboxRole()).toBe("In");
+    vaultRoot.set(null);
+    await roles.reload();
+    TestBed.tick();
+    expect(inboxRole()).toBeNull();
   });
 
   it("finds the role of a folder by its absolute path", () => {

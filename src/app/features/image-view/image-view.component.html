@@ -1,0 +1,23 @@
+@if (state() === "missing") {
+  <div class="bar" role="alert">
+    <span i18n="@@workspacepanel.missing"
+      >This file was not found. It may have been deleted or moved.</span
+    >
+    <button
+      hx-button
+      type="button"
+      variant="outlined"
+      severity="secondary"
+      size="small"
+      (click)="close()"
+    >
+      <ng-container i18n="@@workspacepanel.close">Close</ng-container>
+    </button>
+  </div>
+} @else if (state() === "broken") {
+  <hx-message severity="error">
+    <span i18n="@@imageview.broken">This image cannot be shown.</span>
+  </hx-message>
+} @else {
+  <img [src]="src()" [alt]="name()" (error)="failed()" />
+}

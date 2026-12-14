@@ -57,6 +57,7 @@ const closeEntries = (): readonly {
 type UntitledView =
   | "compare"
   | "review"
+  | "image"
   | "log"
   | "epub"
   | "pdf"
@@ -162,6 +163,7 @@ export class WorkspaceComponent {
     if (view === "epub") return tab.epub()?.title ?? $localize`:@@workspaces.tab.book:Book`;
     if (view === "pdf") return tab.pdf()?.title ?? $localize`:@@workspaces.tab.pdf:PDF`;
     if (view === "base") return basename(tab.base() ?? "").replace(/\.base$/i, "");
+    if (view === "image") return basename(tab.image() ?? "");
     if (view === "skill")
       return `/${this.skills.skills().find((s) => s.file === tab.skill())?.name ?? basename(dirname(tab.skill() ?? ""))}`;
     if (view === "mind-map") {
@@ -191,7 +193,7 @@ export class WorkspaceComponent {
         label: this.title(tab),
         preview,
         // The italic title has no text of its own: the tooltip and its description say "preview".
-        title: `${tab.doc.path() ?? tab.base() ?? tab.skill() ?? tab.pdf()?.path ?? this.title(tab)}${preview ? previewSuffix : ""}`,
+        title: `${tab.doc.path() ?? tab.base() ?? tab.image() ?? tab.skill() ?? tab.pdf()?.path ?? this.title(tab)}${preview ? previewSuffix : ""}`,
         modified: tab.editor.unsaved(),
         missing: tab.doc.missing(),
       };

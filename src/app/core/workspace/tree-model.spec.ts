@@ -57,6 +57,11 @@ describe("buildTreeItems", () => {
 });
 
 describe("defaultPage", () => {
+  it("never picks an image: it is no page", () => {
+    expect(defaultPage(buildTreeItems([file("a.png"), file("b.md")], false))).toBe("/w/b.md");
+    expect(defaultPage(buildTreeItems([file("a.png")], false))).toBeNull();
+  });
+
   it("prefers README, then index/Home, then the first page", () => {
     expect(defaultPage(buildTreeItems([file("a.md"), file("README.md")], false))).toBe(
       "/w/README.md",

@@ -76,6 +76,13 @@ export function isPdfPath(p: string): boolean {
   return extname(p) === ".pdf";
 }
 
+const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic"]);
+
+/** An image opens in the image tab; the tree lists those of the inbox folder. */
+export function isImagePath(p: string): boolean {
+  return IMAGE_EXTENSIONS.has(extname(p));
+}
+
 /** A file of the vault that a tab of its own reads: an EPUB book or a PDF. */
 export function isReaderPath(p: string): boolean {
   return isEpubPath(p) || isPdfPath(p);

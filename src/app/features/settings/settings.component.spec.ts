@@ -56,7 +56,10 @@ describe("SettingsComponent, the host of hx-settings-view (#730)", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: WorkspaceService, useValue: { vaultRoot: signal(null) } },
+        {
+          provide: WorkspaceService,
+          useValue: { vaultRoot: signal(null), inboxRole: signal(null) },
+        },
         provideHxAppInfo({ version: "1.4.0" }),
         provideHxTheme({ storageKey: null }),
         provideHxSettings(HX_SETTINGS_OPTIONS),

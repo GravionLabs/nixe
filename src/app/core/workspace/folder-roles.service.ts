@@ -74,6 +74,11 @@ export class FolderRolesService {
       this.workspace.vaultRoot();
       untracked(() => void this.reload());
     });
+    // The tree keeps the inbox folder.
+    effect(() => {
+      const inbox = this.roles().find((r) => r.role === "inbox")?.path ?? null;
+      untracked(() => this.workspace.inboxRole.set(inbox));
+    });
   }
 
   /** Reads `.nixe/config.json` again; without a vault there are no roles. */

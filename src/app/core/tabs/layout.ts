@@ -9,6 +9,7 @@ export type StoredView = (typeof TAB_VIEWS)[number];
  */
 export type TabView =
   | StoredView
+  | "image"
   | "compare"
   | "review"
   | "log"
@@ -24,7 +25,12 @@ export type TabView =
 /** What a vault restores of its tabs: the panes, their tabs and the divider. */
 export interface TabState {
   /** The view of a tab that is not a note; null for a note or an empty tab. */
-  view: StoredView | null;
+  view: StoredView | "image" | null;
+  /**
+   * The file of an image tab. Not `path`, so that a build without the view restores an empty tab and
+   * never reads the image as a note.
+   */
+  image?: string;
   /** The shown note; null for an empty tab or a view. */
   path: string | null;
   /** Back/forward list of the tab and the position in it. */
@@ -80,9 +86,22 @@ function sanitizeEntry(raw: unknown): HistoryEntry | null {
 function sanitizeTab(raw: unknown): TabState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const t = raw as Record<string, unknown>;
-  const view = TAB_VIEWS.find((v) => v === t["view"]) ?? null;
+  const image =
+    t["view"] === "image" && typeof t["image"] === "string" && t["image"] !== ""
+      ? t["image"]
+      : null;
+  const view = image !== null ? "image" : (TAB_VIEWS.find((v) => v === t["view"]) ?? null);
   if (view)
-    return { view, path: null, history: [], index: -1, editing: false, line: null, preview: false };
+    return {
+      view,
+      ...(image !== null ? { image } : {}),
+      path: null,
+      history: [],
+      index: -1,
+      editing: false,
+      line: null,
+      preview: false,
+    };
   const path = typeof t["path"] === "string" && t["path"] !== "" ? t["path"] : null;
   const history = Array.isArray(t["history"])
     ? t["history"]

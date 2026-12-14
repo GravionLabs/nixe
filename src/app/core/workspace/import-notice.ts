@@ -1,4 +1,6 @@
 import type { ImportReport } from "../file/backend";
+import { backend } from "../file/backend";
+import { commandErrorMessage } from "../i18n/command-error";
 
 /**
  * The text of the notification for the import of `.obsidian/` into `.nixe/` (#441): what was
@@ -20,4 +22,13 @@ export function importNotice(report: ImportReport): string | null {
     );
   }
   return parts.length > 0 ? parts.join(" ") : null;
+}
+
+/** The import of `.obsidian/` into `.nixe/` (#441); a failure is a warning, the vault opens anyway. */
+export async function importObsidian(): Promise<string | null> {
+  try {
+    return importNotice(await backend.importObsidianSettings());
+  } catch (e) {
+    return importNotice({ written: [], sources: [], warnings: [commandErrorMessage(e)] });
+  }
 }
