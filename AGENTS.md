@@ -20,7 +20,7 @@ The gate does not run these; run them when they apply. CI runs the full suites.
 | An `.html` template changed, or before relying on lint warnings (the gate runs no ESLint and lets warnings pass) | `pnpm lint` |
 | `extension/` changed | `pnpm --filter nixe-extension test` |
 | Frontend build | `pnpm build` |
-| End-to-end tests (Playwright, demo build; advisory in CI, see `docs/frontend/demo.md`) | `pnpm e2e` |
+| End-to-end tests (Playwright, demo build, with the axe accessibility scan; a required check for frontend changes in CI, see `docs/frontend/demo.md`) | `pnpm e2e` |
 | A view changed: screenshots of the docs and the site | `pnpm screenshots [name...]` |
 | `site/` changed (VitePress with npm, see `docs/site.md`) | `cd site && npm ci && npm test && npm run build` |
 
