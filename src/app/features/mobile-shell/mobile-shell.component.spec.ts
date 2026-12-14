@@ -37,9 +37,10 @@ function rule(selector: string): string {
 function render(
   path: string | null = "/vault/Projects/Nixe.md",
   vaultRoot: string | null = "/vault",
+  initialView: string | null = null,
 ) {
   const docPath = signal<string | null>(path);
-  const view = signal<string | null>(null);
+  const view = signal<string | null>(initialView);
   const closeTab = vi.fn(() => {
     view.set(null);
     return true;
@@ -188,6 +189,12 @@ describe("MobileShellComponent", () => {
     view.set("settings");
     fixture.detectChanges();
     expect(el.querySelector(".title")!.textContent!.trim()).toBe("Settings");
+  });
+
+  it("keeps the open page when the window narrows while the settings show (#1442)", () => {
+    const { el, page } = render(undefined, undefined, "settings");
+    expect(page()).toBe("appearance");
+    expect(el.querySelector(".title")!.textContent!.trim()).toBe("Appearance");
   });
 
   it("goes back from a settings page to the list and from the list out (#1442)", () => {

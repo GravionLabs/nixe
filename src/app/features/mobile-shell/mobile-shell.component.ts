@@ -78,8 +78,9 @@ export class MobileShellComponent {
   });
 
   constructor() {
-    // The settings of the phone start with the list of pages; a link to a page sets it later (#1442).
-    this.settingsPage.page.set("");
+    // The settings of the phone start with the list of pages; a link to a page sets it later (#1442). A
+    // window that narrows while the settings show keeps the open page.
+    if (!this.settingsShown()) this.settingsPage.page.set("");
     const shell = inject(MobileShellService);
     shell.active.set(true);
     inject(DestroyRef).onDestroy(() => shell.active.set(false));

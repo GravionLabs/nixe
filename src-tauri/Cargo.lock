@@ -5873,8 +5873,8 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-helix"
-version = "23.3.0"
-source = "git+https://github.com/GravionLabs/helix?tag=v23.3.0#2aaa928bc5fcc3867d1123bcf0a9d4cae9cd2afe"
+version = "23.6.1"
+source = "git+https://github.com/GravionLabs/helix?tag=v23.6.1#c8e2a3a9d46e6c565192334bb5ad117dc56a08ac"
 dependencies = [
  "serde",
  "serde_json",
