@@ -100,4 +100,4 @@ iOS sends no window focus and no close request, so `AutoSyncService` (`core/git/
 - At most one sync runs. What is asked for during a running sync runs after it.
 - iOS gives a background app little time and may suspend it in the middle of a sync; no extra background time is asked for. The sync of the next open takes it up.
 - There is no status bar on iOS; the sync icon of the top bar and its sheet show the state ([ios.md](ios.md#sync)), and the drawer has the *Sync* button with the result of the last sync.
-- A conflict shows as on the desktop.
+- A conflict shows as on the desktop. It can also be settled in the sync sheet, without opening the file: *Keep this version* keeps the original and moves the copy to `.trash/`, *Keep the other version* replaces the original with the copy first. This is the only way for a file that no tab shows, such as `.nixe/config.json` ([ios.md](ios.md#sync)).

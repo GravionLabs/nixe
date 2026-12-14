@@ -1,7 +1,8 @@
 import { Injectable, computed, inject } from "@angular/core";
 
+import type { ConflictPair } from "../../core/file/backend";
 import { GitService } from "../../core/git/git.service";
-import { conflictOriginal, conflictPaths } from "../../core/workspace/tree-model";
+import { conflictOriginal } from "../../core/workspace/tree-model";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 
 export type SyncStatus = "upToDate" | "syncing" | "changes" | "conflict" | "failed";
@@ -16,13 +17,30 @@ export class SyncStateService {
   private readonly git = inject(GitService);
   private readonly workspace = inject(WorkspaceService);
 
-  /** How many notes have a conflict copy next to them. */
-  readonly conflicts = computed(
-    () =>
-      [...conflictPaths(this.workspace.vaultFiles() ?? [])].filter(
-        (path) => conflictOriginal(path.slice(path.lastIndexOf("/") + 1)) === null,
-      ).length,
-  );
+  /**
+   * The conflicts of the vault by vault-relative path, one per original that has a conflict copy next
+   * to it. Any file counts, also in a dot folder (#1459). Of several copies of one original the first
+   * is listed; the next one follows when it is settled.
+   */
+  readonly pairs = computed<ConflictPair[]>(() => {
+    const files = this.workspace.vaultFiles() ?? [];
+    const listed = new Set(files);
+    const byOriginal = new Map<string, string>();
+    for (const copy of files) {
+      const slash = copy.lastIndexOf("/") + 1;
+      const name = conflictOriginal(copy.slice(slash));
+      if (name === null) continue;
+      const original = copy.slice(0, slash) + name;
+      // A copy of a copy is no conflict of its own.
+      if (conflictOriginal(name) !== null || !listed.has(original) || byOriginal.has(original))
+        continue;
+      byOriginal.set(original, copy);
+    }
+    return [...byOriginal].map(([original, copy]) => ({ original, copy }));
+  });
+
+  /** How many files have a conflict copy next to them. */
+  readonly conflicts = computed(() => this.pairs().length);
 
   /** Null without a repository. */
   readonly state = computed<SyncStatus | null>(() => {
