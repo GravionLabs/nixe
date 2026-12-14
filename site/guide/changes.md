@@ -57,6 +57,6 @@ Then ask for something, for example in the [terminal](./terminal):
 
 > Find the notes without tags and add fitting ones. Use a branch.
 
-::: tip
+:::tip[TIP]
 The agent switches the branch of the folder it works in. When it is done, make sure that the vault is back on your own branch: the status bar shows its name.
 :::

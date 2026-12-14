@@ -25,7 +25,7 @@ You can combine profiles, for example PARA and Teacher. Each comes in English an
 
 Nixe creates the folders, makes the vault a Git repository with a first commit and opens the welcome note. With **Install the skills of the profiles** ticked, a [terminal](./terminal) tab then installs the skills.
 
-::: tip What you need for the skills
+:::tip[What you need for the skills]
 [Node.js](https://nodejs.org) for `npx`, which installs them, and an agent that runs them, for example [Claude Code](https://claude.com/claude-code). Some skills also need [PowerShell 7](https://learn.microsoft.com/powershell/) (`pwsh`). The vault itself works without any of these.
 :::
 

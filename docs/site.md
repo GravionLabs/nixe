@@ -1,6 +1,6 @@
 # The public site
 
-`site/` is the public site of Nixe on GitHub Pages: <https://gravionlabs.github.io/nixe/>. It is a VitePress project of its own, with its `package.json` and an npm lockfile, and is not part of the app's pnpm setup. `docs/` is not published.
+`site/` is the public site of Nixe on GitHub Pages: <https://gravionlabs.github.io/nixe/>. It is an [Astro Starlight](https://starlight.astro.build) site with the shared theme `@gravionlabs/helix-starlight`, a pnpm project of its own with its `package.json`, `pnpm-workspace.yaml` and lockfile, not part of the app's workspace. The pages are plain Markdown in `site/`, read in place. `docs/` is not published.
 
 | File | What it is |
 |---|---|
@@ -8,12 +8,14 @@
 | `site/download.md` | The installers per platform and how to verify them |
 | `site/guide/` | The user guide (#1319, #1330): one page per feature, a reference, and pages for school and teaching with steps, screenshots and examples to copy |
 | `site/guide-sidebar.ts` | The sidebar of the guide; `site/tests/guide.test.ts` fails when a page of `site/guide/` is missing from it |
-| `site/skill-catalog.ts`, `site/guide/skills/[group].*` | The skill catalog: one page per group of `skills/`, made from each `SKILL.md` (name, description, `argument-hint`, else the first line of its body) and `EXAMPLES.md` when the site is built |
+| `site/skill-catalog.ts`, `site/src/pages/guide/skills/[group].astro` | The skill catalog: one page per group of `skills/`, made from each `SKILL.md` (name, description, `argument-hint`, else the first line of its body) and `EXAMPLES.md` when the site is built |
 | `site/downloads.ts` | Which asset of the latest release is the installer of a platform (matched by kind and architecture, never by the version) |
-| `site/.vitepress/config.mts` | Title, navigation, `base` from `SITE_BASE` (the workflow sets `/nixe/`), dead links fail the build |
-| `site/.vitepress/theme/` | The components `<Screenshot>` and `<Downloads>` and their styles |
+| `site/astro.config.mjs` | Title, navigation, logo, `base` from `SITE_BASE` (the workflow sets `/nixe/`); `starlight-links-validator` fails the build on a broken link or anchor |
+| `site/src/content.config.ts` | The two collections: the Markdown pages (title from the first heading) and the skill catalog |
+| `site/src/lib/` | The remark plugin of the pages (links, anchors, components) and the sidebar |
+| `site/src/components/` | `<Screenshot>`, `<Downloads>`, and the overrides of `MarkdownContent` (puts them into a page) and `Hero` (the logo) |
 | `site/public/screenshots/` | The pictures, written by `pnpm screenshots` |
-| `site/tests/` | Tests of the download resolution and of the pictures the pages name |
+| `site/tests/` | Tests of the download resolution, the sidebar, the skill catalog, the Markdown plugin and the pictures the pages name |
 
 ## Screenshots
 
@@ -43,16 +45,22 @@ The pictures of the guide that need data the seeded demo vault lacks add it befo
 
 ```bash
 cd site
-npm ci
-npm test        # Vitest
-npm run build   # VitePress; a dead link fails it
-npm run dev     # local preview with reload
+pnpm install --frozen-lockfile
+pnpm test    # Vitest
+pnpm build   # into site/dist; a broken link fails it
+pnpm dev     # local preview with reload
 ```
+
+The search (Pagefind) works in a built site only: `pnpm preview`.
+
+## Writing a page
+
+A page is plain Markdown. It needs no front matter; its first `# ` heading is the title. Callouts are Starlight asides (`:::tip[Title]`, `:::caution[Title]`). Links are written relative to the address of the page (`./git-sync#sync`, `../download`) or from the root of the site (`/download`); the plugin adds the base. A heading keeps the anchor VitePress gave it (`Sync & Tools` is `#sync-tools`), so links from outside stay valid. `<Screenshot … />` and `<Downloads />` stand on a line of their own.
+
+The addresses have no `.html` and no trailing slash (`build.format: "preserve"`), except the folders `/guide/` and `/guide/skills/`, whose files the config moves to `index.html`.
 
 ## Deployment
 
-`.github/workflows/pages.yml` calls the reusable workflow `GravionLabs/ci/.github/workflows/vitepress-pages.yml`. A pull request to `main` or `release/**` that touches `site/` or the workflow builds the site as a dry run; a push to `main` (a release) deploys it. The Pages source of the repository is "GitHub Actions" (Settings → Pages). The input `deploy: false` in `pages.yml` builds without publishing.
+`.github/workflows/pages.yml` calls the reusable workflow `GravionLabs/ci/.github/workflows/pages.yml`, which uploads `site/dist`. A pull request to `main` or `release/**` that touches `site/`, `skills/` or the workflow builds the site as a dry run; a push to `main` (a release) deploys it. The Pages source of the repository is "GitHub Actions" (Settings → Pages). The input `deploy: false` in `pages.yml` builds without publishing.
 
-Renovate updates the packages of `site/` with the others (`site/.npmrc` holds the same 7 days minimum release age for npm).
-
-VitePress reads `{{ … }}` outside a code block as a Vue expression: a page that shows template placeholders inline wraps them in `::: v-pre` (`guide/daily-notes.md`).
+Renovate updates the packages of `site/` with the others; `site/pnpm-workspace.yaml` holds the same 7 days minimum release age. `@gravionlabs/helix-starlight` is pinned on its own, apart from the helix packages of the app.

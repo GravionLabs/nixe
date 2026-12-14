@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** The skills of the repository; the catalog of the guide is made from them when the site is built. */
-const skills = join(import.meta.dirname, "../skills");
+const skills = join(process.cwd(), "../skills");
 
 export const GROUPS = {
   vault: { title: "Vault skills", intro: "The skills for every vault." },
@@ -28,9 +28,8 @@ export function field(text: string, key: string): string | null {
   return /^"(.*)"$/.exec(value)?.[1] ?? value;
 }
 
-/** Text of a skill as Markdown text: nothing in it is HTML or a Vue expression. */
-const plain = (text: string): string =>
-  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll("{{", "&#123;&#123;");
+/** Text of a skill as Markdown text: nothing in it is HTML. */
+const plain = (text: string): string => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
 
 /** The section of one skill. */
 export function section(skill: string, examples: string | null): string {
