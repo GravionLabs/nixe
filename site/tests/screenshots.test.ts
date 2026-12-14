@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const site = join(import.meta.dirname, "..");
 const pages = readdirSync(site, { recursive: true, encoding: "utf8" }).filter(
-  (f) => f.endsWith(".md") && !f.includes("node_modules"),
+  (f) => f.endsWith(".md") && !f.includes("node_modules") && !f.startsWith("dist"),
 );
 
 /** The `src` and `light` files of every `<Screenshot>` of a page. */
@@ -15,7 +15,7 @@ function pictures(page: string): string[] {
   );
 }
 
-// VitePress checks links, not the pictures of a component: a missing file would show as a broken image.
+// The link check of the build sees links, not the pictures of a component: a missing file would show as a broken image.
 describe("screenshots of the pages", () => {
   it("the home page shows screenshots", () => {
     expect(pictures("index.md").length).toBeGreaterThan(0);

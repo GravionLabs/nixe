@@ -1,0 +1,20 @@
+---
+// Override of MarkdownContent: the pages stay plain Markdown, so the components they name
+// (`<Screenshot />`, `<Downloads />`) are put in here, where `remarkNixe` left its markers.
+import Default from "@astrojs/starlight/components/MarkdownContent.astro";
+import { splitComponents } from "../lib/remark.ts";
+import Downloads from "./Downloads.astro";
+import Screenshot, { type Props as ScreenshotProps } from "./Screenshot.astro";
+
+const parts = splitComponents(await Astro.slots.render("default"));
+---
+
+<Default>
+  {
+    parts.map((part) => {
+      if (typeof part === "string") return <Fragment set:html={part} />;
+      if (part.name === "Downloads") return <Downloads />;
+      return <Screenshot {...(part.props as unknown as ScreenshotProps)} />;
+    })
+  }
+</Default>
