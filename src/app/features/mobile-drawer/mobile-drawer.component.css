@@ -8,36 +8,19 @@
 
 /* The vault at the top; a tap unfolds the other vaults and the ways to open one. */
 .vault {
-  display: flex;
-  flex-direction: column;
   flex: none;
-  padding: var(--h-space-1);
+  max-height: 60%;
+  overflow-y: auto;
   border-bottom: 1px solid var(--h-content-border-color);
 }
 
 .vault-name {
-  justify-content: flex-start;
-  gap: var(--h-space-2);
   font-weight: 600;
 }
 
-.vault-name .label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: start;
-}
-
-.vaults {
-  display: flex;
-  flex-direction: column;
-}
-
-.action {
-  justify-content: flex-start;
-  gap: var(--h-space-2);
+.fold {
+  flex: none;
+  margin-inline-start: auto;
 }
 
 .switch {
@@ -61,27 +44,23 @@
 }
 
 .footer {
-  display: flex;
   flex: none;
-  flex-direction: column;
-  padding: var(--h-space-1);
   border-top: 1px solid var(--h-content-border-color);
 }
 
-.footer-actions {
-  display: flex;
-  justify-content: space-between;
-}
-
 .sync-result {
-  margin: 0;
-  padding: 0 var(--h-space-2);
-  font-size: var(--h-font-size-sm);
   overflow-wrap: anywhere;
 }
 
-.sync-result:empty {
-  display: none;
+/* Heard by a screen reader, not seen: the row shows the result itself. */
+.sync-result.quiet {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 svg {

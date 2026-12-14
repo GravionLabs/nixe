@@ -58,6 +58,7 @@ The width of an `hx-dialog` is its `size`, never `width`; a dialog whose content
 ## Cross-platform
 
 - An action of the app is a `Command` in the `CommandRegistry` (`src/app/core/commands/`), so the palette, the native menu and the user's own shortcuts reach it ([frontend](frontend/README.md#commands-and-the-command-palette)).
+- On the phone, commands and lists of pages are `hx-grouped-list`s with an icon per command (the drawer, the narrow settings, #1460). Back and the large title are the shell's (`largeTitle`, `edgeSwipe` of `hx-mobile-shell`): the large title only on the list of the settings, the edge swipe only where there is a back button, and there the left edge does not open the drawer.
 
 ## Deviations
 

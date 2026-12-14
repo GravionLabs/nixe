@@ -1523,6 +1523,8 @@
     "mobile.drawer.sections": "Angezeigter Bereich",
     "mobile.drawer.settings": "Einstellungen",
     "mobile.drawer.vaults": "Vaults",
+    "mobile.drawer.vault": "Vault",
+    "mobile.drawer.app": "App",
     "mobile.drawer.cloneVault": "Vault klonen",
     "imageview.broken": "Dieses Bild kann nicht angezeigt werden.",
     "mobile.drawer.noVault": "Kein Vault",

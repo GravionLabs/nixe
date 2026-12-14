@@ -1,11 +1,22 @@
-import { Component, computed, effect, inject, output, signal, untracked } from "@angular/core";
 import {
-  HxButton,
-  HxList,
-  HxListRow,
-  HxSelectButton,
-  HxSelectButtonOption,
-} from "@gravionlabs/helix-ui";
+  Component,
+  Input,
+  computed,
+  effect,
+  inject,
+  output,
+  signal,
+  untracked,
+} from "@angular/core";
+import {
+  HxGroupedFooter,
+  HxGroupedGroup,
+  HxGroupedIcon,
+  HxGroupedList,
+  HxGroupedRow,
+  HxGroupedValue,
+} from "@gravionlabs/helix-app";
+import { HxListRow, HxSelectButton, HxSelectButtonOption } from "@gravionlabs/helix-ui";
 
 import { isIos } from "../../core/appearance/appearance-core";
 import { CommandRegistry } from "../../core/commands/command-registry";
@@ -30,13 +41,18 @@ import { SidebarComponent } from "../sidebar/sidebar.component";
  * slides in from the left over the note. At the top the vault
  * (a tap lists the other vaults, clone, open file and open folder), then a segmented control of icons for Files,
  * Search and Bookmarks with one section at a time (Files is the file tree), and a footer with *Sync*
- * (in a vault with a Git repository) and *Settings*. The backlinks are in the note sheet (#1406).
+ * (in a vault with a Git repository, its value the last result) and *Settings*. The commands are rows of
+ * `hx-grouped-list`s in the groups vault, sync and app (#1460). The backlinks are in the note sheet (#1406).
  */
 @Component({
   selector: "app-mobile-drawer",
   imports: [
-    HxButton,
-    HxList,
+    HxGroupedFooter,
+    HxGroupedGroup,
+    HxGroupedIcon,
+    HxGroupedList,
+    HxGroupedRow,
+    HxGroupedValue,
     HxListRow,
     HxSelectButton,
     HxSelectButtonOption,
@@ -63,6 +79,9 @@ export class MobileDrawerComponent {
 
   readonly failed = output<string>();
   readonly warned = output<string>();
+
+  /** False while the left edge swipe goes back (the settings, #1460): it then does not open the drawer. */
+  @Input() swipeOpens = true;
 
   private touchStart: TouchPoint | null = null;
 
@@ -115,7 +134,9 @@ export class MobileDrawerComponent {
 
   protected onTouchStart(event: TouchEvent): void {
     const t = event.touches[0];
-    this.touchStart = t ? { x: t.clientX, y: t.clientY } : null;
+    // Decided here: by the end of the swipe, going back may have left the settings.
+    this.touchStart =
+      t && (this.swipeOpens || this.drawer.visible()) ? { x: t.clientX, y: t.clientY } : null;
   }
 
   protected onTouchEnd(event: TouchEvent): void {

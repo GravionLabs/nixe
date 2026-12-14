@@ -216,6 +216,57 @@ describe("MobileShellComponent", () => {
     expect(title()).toBe("Nixe.md");
   });
 
+  /** A finger from the left edge of the shell to the right. */
+  function swipeBack(el: HTMLElement): void {
+    const shell = el.querySelector("hx-mobile-shell")!;
+    const fire = (type: string, clientX: number) =>
+      shell.dispatchEvent(
+        Object.assign(new Event(type, { bubbles: true }), {
+          pointerId: 1,
+          pointerType: "touch",
+          isPrimary: true,
+          clientX,
+          clientY: 300,
+        }),
+      );
+    fire("pointerdown", 4);
+    fire("pointermove", 100);
+    fire("pointerup", 300);
+  }
+
+  it("goes back by a swipe from the left edge like by the button (#1460)", () => {
+    const { el, fixture, view, page, closeTab } = render();
+    view.set("settings");
+    page.set("sync");
+    fixture.detectChanges();
+    swipeBack(el);
+    fixture.detectChanges();
+    expect(page()).toBe("");
+    expect(closeTab).not.toHaveBeenCalled();
+    swipeBack(el);
+    fixture.detectChanges();
+    expect(closeTab).toHaveBeenCalledOnce();
+    // Outside the settings there is no back: the edge opens the drawer.
+    swipeBack(el);
+    expect(closeTab).toHaveBeenCalledOnce();
+  });
+
+  it("gives the list of the settings, and no page or note, the large title (#1460)", () => {
+    const { el, fixture, view, page } = render();
+    const large = () => el.querySelector(".hx-mobile-shell-large-title");
+    const content = () => el.querySelector(".content")!;
+    expect(large()).toBeNull();
+    view.set("settings");
+    fixture.detectChanges();
+    expect(large()!.textContent!.trim()).toBe("Settings");
+    expect(content().classList).toContain("grows");
+    expect(rule(".content.grows")).toContain("height: auto");
+    page.set("sync");
+    fixture.detectChanges();
+    expect(large()).toBeNull();
+    expect(content().classList).not.toContain("grows");
+  });
+
   it("says that the phone frame shows the app while it lives (#1442)", () => {
     const { fixture } = render();
     const shell = TestBed.inject(MobileShellService);

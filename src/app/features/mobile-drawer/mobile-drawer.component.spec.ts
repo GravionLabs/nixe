@@ -5,12 +5,14 @@ import { Component, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import {
-  HxButton,
-  HxList,
-  HxListRow,
-  HxSelectButton,
-  HxSelectButtonOption,
-} from "@gravionlabs/helix-ui";
+  HxGroupedFooter,
+  HxGroupedGroup,
+  HxGroupedIcon,
+  HxGroupedList,
+  HxGroupedRow,
+  HxGroupedValue,
+} from "@gravionlabs/helix-app";
+import { HxListRow, HxSelectButton, HxSelectButtonOption } from "@gravionlabs/helix-ui";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -83,8 +85,12 @@ function render(
   TestBed.overrideComponent(MobileDrawerComponent, {
     set: {
       imports: [
-        HxButton,
-        HxList,
+        HxGroupedFooter,
+        HxGroupedGroup,
+        HxGroupedIcon,
+        HxGroupedList,
+        HxGroupedRow,
+        HxGroupedValue,
         HxListRow,
         HxSelectButton,
         HxSelectButtonOption,
@@ -331,12 +337,66 @@ describe("MobileDrawerComponent", () => {
     const r = render({ repository: true });
     r.show();
     expect(r.q("footer .sync")?.textContent?.trim()).toBe("Sync");
+    expect(r.q(".sync .hx-grouped-value")).toBeNull();
     r.click(".sync");
     expect(r.sync).toHaveBeenCalledOnce();
     r.syncState.set({ phase: "syncing", message: "Syncing…" });
     r.fixture.detectChanges();
-    expect(r.q(".sync-result")?.textContent).toContain("Syncing…");
+    expect(r.q(".sync .hx-grouped-value")?.textContent?.trim()).toBe("Syncing…");
     expect((r.q(".sync") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("announces every result of a sync and shows a failed one in full (#1460)", () => {
+    const r = render({ repository: true });
+    r.show();
+    const status = r.q(".sync-result")!;
+    expect(status.getAttribute("role")).toBe("status");
+    r.syncState.set({ phase: "done", message: "1 note received" });
+    r.fixture.detectChanges();
+    expect(status.textContent?.trim()).toBe("1 note received");
+    expect(status.classList).toContain("quiet");
+    r.syncState.set({ phase: "error", message: "Sync failed: no network" });
+    r.fixture.detectChanges();
+    expect(status.textContent?.trim()).toBe("Sync failed: no network");
+    expect(status.classList).not.toContain("quiet");
+  });
+
+  it("shows its commands as grouped lists of vault, sync and app, with icons (#1460)", () => {
+    const r = render({ repository: true });
+    r.show();
+    r.click(".vault-name");
+    expect(r.all("hx-grouped-list").map((l) => l.getAttribute("aria-label"))).toEqual([
+      "Vault",
+      "Menu",
+    ]);
+    expect(r.all("[hxGroupedGroup]").map((g) => g.getAttribute("aria-label"))).toEqual([
+      "Vault",
+      "Vaults",
+      "Sync",
+      "App",
+    ]);
+    const rows = r.all("button[hx-list-row]");
+    expect(rows.map((row) => row.querySelector(".hx-list-row-label")?.textContent?.trim())).toEqual(
+      ["vault", "Work", "Clone vault", "Open file", "Open folder", "Sync", "Settings"],
+    );
+    for (const row of rows) expect(row.querySelector("[hxGroupedIcon] svg path")).not.toBeNull();
+    expect(r.q(".vault-name")?.getAttribute("aria-controls")).toBe(r.q(".vaults")?.id);
+  });
+
+  it("is one tab stop per list, and the arrow keys reach every row (#1460)", async () => {
+    const r = render({ repository: true });
+    document.body.append(r.fixture.nativeElement);
+    r.show();
+    await r.fixture.whenStable();
+    const rows = r.all("footer button[hx-list-row]");
+    expect(rows.map((row) => row.tabIndex).filter((i) => i === 0)).toHaveLength(1);
+    rows[0].focus();
+    // The key manager of the CDK reads `keyCode`.
+    rows[0].dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", keyCode: 40, bubbles: true }),
+    );
+    expect(document.activeElement).toBe(rows[1]);
+    r.fixture.nativeElement.remove();
   });
 
   it("offers no sync without a repository", () => {
@@ -367,6 +427,19 @@ describe("MobileDrawerComponent", () => {
     TestBed.inject(NoteSheetService).open();
     r.touch("touchstart", 5, 100);
     r.touch("touchend", 200, 100);
+    expect(r.drawer.visible()).toBe(false);
+  });
+
+  it("leaves the left edge to going back while asked to, and still closes by a swipe (#1460)", () => {
+    const r = render();
+    r.fixture.componentInstance.swipeOpens = false;
+    r.fixture.detectChanges();
+    r.touch("touchstart", 4, 300);
+    r.touch("touchend", 180, 300);
+    expect(r.drawer.visible()).toBe(false);
+    r.show();
+    r.touch("touchstart", 250, 300);
+    r.touch("touchend", 80, 300);
     expect(r.drawer.visible()).toBe(false);
   });
 

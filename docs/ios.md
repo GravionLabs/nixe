@@ -36,8 +36,8 @@ state, the last sync of this session, *Sync now* and the notes the last sync cha
 it. While the state is *Conflict*, the sheet lists every conflict by the path of the original, also of a
 file that is no note or lies in a dot folder such as `.nixe/config.json`: *Keep this version* (the
 original stays, the copy goes to `.trash/`), *Keep the other version* (the copy's content replaces the
-original) and, for a note, *Open*, which shows it with the conflict bar and its merge. Without a stored token the sheet leads to the sync settings. The drawer has a *Sync* button with
-the result of the last sync below it too. Sync also runs when the app comes to the front and when it goes to the background
+original) and, for a note, *Open*, which shows it with the conflict bar and its merge. Without a stored token the sheet leads to the sync settings. The drawer has a *Sync* row with
+the result of the last sync as its value too. Sync also runs when the app comes to the front and when it goes to the background
 ([vault-git.md](vault-git.md#sync-on-ios), `AutoSyncService`):
 
 - A vault opens, or the app becomes visible: a sync starts after 5 s without input (`autoSyncOnFocus`).
@@ -50,14 +50,15 @@ Changes made on the phone reach the remote with the next sync that completes.
 
 ## Settings
 
-The settings fill the screen in one column: first the list of pages (with the search above it), a tap
-opens a page over the full width. Back in the top bar returns to the list; back on the list closes the
-settings and the note shows again. The top bar names the open page
+The settings fill the screen in one column: first the grouped list of pages (large title, with the search
+above it), a tap opens a page over the full width. Back in the top bar, or a swipe from the left edge,
+returns to the list; back on the list closes the settings and the note shows again. The top bar names the
+open page
 ([frontend/README.md](frontend/README.md#phone-layout)).
 
 ## Photos
 
-*Photo to inbox* in the drawer takes a photo or picks several from the library and writes them into
+*Photo to inbox*, the camera of the top bar, takes a photo or picks several from the library and writes them into
 the inbox of the vault ([capture.md](capture.md#photos-from-the-phone)). The camera needs
 `NSCameraUsageDescription` (set in `project.yml` and `nixe_iOS/Info.plist`); without it iOS ends the
 app. iOS normally hands a picked photo to the app as JPEG; whether a HEIC can arrive is to be checked
