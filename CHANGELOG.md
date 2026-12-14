@@ -5,10 +5,20 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.36.0] — 2026-12-14
+
+### Features
+- **site**: Build the docs site with Astro Starlight and helix-starlight (#1426) (#1462)
+
+
 ## [1.35.0] — 2026-12-14
 
 ### Bug Fixes
 - **mobile**: Keep the open settings page on narrowing, raise tauri-plugin-helix (#1442)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.35.0 [skip ci]
 
 
 ### Features
