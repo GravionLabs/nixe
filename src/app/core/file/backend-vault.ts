@@ -4,6 +4,9 @@ import type { ConfigFault } from "../workspace/vault-config-schema";
 import { loggedInvoke as invoke } from "../log/logged-invoke";
 import type { GitAuthor } from "./backend-git";
 import type { IndexedLink } from "./backend-index";
+import type { DirEntry, TreeFilter } from "./tree-listing";
+
+export type { DirEntry, TreeFilter } from "./tree-listing";
 
 /** Where a format stands in the archive queue (`link-archive-changed`, `link_archive_states`). */
 export type FormatState =
@@ -22,16 +25,6 @@ export interface LinkArchiveChanged {
 }
 
 export const LINK_ARCHIVE_EVENT = "link-archive-changed";
-
-export interface DirEntry {
-  name: string;
-  path: string;
-  isDir: boolean;
-  /** Directory contains an Azure DevOps `.order` file. */
-  hasOrder: boolean;
-  /** Last modification in milliseconds since the epoch; 0 when unknown. */
-  modified: number;
-}
 
 /** A folder of the workspace a search or the quick switcher covers. */
 export interface RootArg {
@@ -667,7 +660,7 @@ export const vaultBackend = {
   /** The vaults in the Documents folder of the app (iOS). */
   deviceVaults: () => invoke<string[]>("device_vaults"),
   /** One folder level; without `filter` no file is left out by its name. */
-  listDir: (path: string, filter?: { hidden: string[]; showAll: boolean }) =>
+  listDir: (path: string, filter?: TreeFilter) =>
     invoke<DirEntry[]>("list_dir", { path, ...filter }),
   findWikiRoot: (path: string) => invoke<string>("find_wiki_root", { path }),
   findVaultRoot: (path: string) => invoke<string>("find_vault_root", { path }),

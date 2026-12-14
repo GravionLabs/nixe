@@ -285,7 +285,7 @@ export function createNixeDemo(): NixeDemo {
     is_dir: (a) => vault.isDir(str(a, "path")),
     is_file: (a) => vault.isFile(str(a, "path")),
     path_exists: (a) => vault.exists(str(a, "path")),
-    list_dir: (a) => vault.listDir(str(a, "path")),
+    list_dir: (a) => vault.listDir(str(a, "path"), roles.get("inbox")?.path),
     list_folders: (a) => vault.listFolders(str(a, "path")),
     list_vault_files: () => vault.relativeFiles(),
     read_text_file: (a) => {

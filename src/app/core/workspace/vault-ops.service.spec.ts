@@ -42,7 +42,7 @@ describe("VaultOpsService", () => {
   };
   const tabs = {
     flushBases: vi.fn(),
-    renameBases: vi.fn(),
+    renameFileTabs: vi.fn(),
     notice: signal<string | null>(null),
     savedHook: null as ((path: string) => void) | null,
   };
@@ -63,7 +63,7 @@ describe("VaultOpsService", () => {
     bookmarks.renamed.mockReset();
     localNote.renamed.mockReset();
     tabs.flushBases = vi.fn().mockResolvedValue(undefined);
-    tabs.renameBases = vi.fn();
+    tabs.renameFileTabs = vi.fn();
     tabs.notice.set(null);
     undo.offer = vi.fn().mockResolvedValue(undefined);
     editor.editing.set(false);
@@ -262,7 +262,7 @@ describe("VaultOpsService", () => {
     expect(tabs.flushBases.mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(backend.renamePath).mock.invocationCallOrder[0],
     );
-    expect(tabs.renameBases).toHaveBeenCalledWith("/v/Books.base", "/v/Reads.base");
+    expect(tabs.renameFileTabs).toHaveBeenCalledWith("/v/Books.base", "/v/Reads.base");
     expect(localNote.renamed).toHaveBeenCalledWith("/v/Books.base", "/v/Reads.base");
   });
 

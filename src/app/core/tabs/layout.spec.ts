@@ -28,6 +28,16 @@ describe("sanitizeLayout", () => {
     expect(layout({ view: "health", preview: true }).panes[0].tabs[0].preview).toBe(false);
   });
 
+  it("keeps an image tab and reads one without a file as an empty tab", () => {
+    const layout = (t: object) =>
+      sanitizeLayout({ panes: [{ tabs: [t], active: 0 }], focused: 0, ratio: 0.5 })!.panes[0]
+        .tabs[0];
+    const stored = layout({ view: "image", image: "/v/Inbox/a.png", path: "/v/x.md" });
+    expect([stored.view, stored.image, stored.path]).toEqual(["image", "/v/Inbox/a.png", null]);
+    expect(layout({ view: "image" })).toMatchObject({ view: null, path: null });
+    expect(layout({ view: "image", image: 3 })).toMatchObject({ view: null, path: null });
+  });
+
   it("rejects what is not a layout", () => {
     for (const value of [
       null,

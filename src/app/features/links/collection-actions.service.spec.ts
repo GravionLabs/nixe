@@ -82,7 +82,7 @@ describe("CollectionActionsService", () => {
         { provide: TabsService, useValue: tabs },
         { provide: VaultOpsService, useValue: ops },
         { provide: LinkActionsService, useValue: links },
-        { provide: WorkspaceService, useValue: { vaultRoot } },
+        { provide: WorkspaceService, useValue: { vaultRoot, inboxRole: signal(null) } },
       ],
     });
   });

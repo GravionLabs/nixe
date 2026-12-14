@@ -194,6 +194,23 @@ The sync state (#1408, `features/sync-indicator`): in a Git vault the top bar ho
 
 ![The note sheet on the phone](../../site/public/screenshots/phone-note-sheet-light.png)
 
+## Inbox images and the image tab
+
+The file tree lists notes, books, PDFs and bases (`src-tauri/src/tree.rs`), and in the inbox folder
+also images. `WorkspaceService` names that folder to the `list_dir` command (`inbox`: the vault root
+and the folder): the folder of the role `inbox`, which `FolderRolesService` writes to
+`WorkspaceService.inboxRole`, else `Inbox`. The core lists that folder whenever it exists, also empty
+or with images only, together with the folders leading to it, unless a hidden-file pattern matches its
+name. A change of the role reads the tree again. Images elsewhere, sub folders of the inbox included,
+stay out.
+
+An image path (`isImagePath`, `core/markdown/paths.ts`) opens through `TabsService.openImage`, also from
+`openPreview`, `openPinned` and `openInNewTab`: one tab per file with the view `image`
+(`ImageViewComponent`, `features/image-view`), titled with the file name, showing the file through its
+asset URL, scaled down to the width of the pane. The layout stores it as `view: "image"` with `image`
+and no `path`, so a build without the view restores an empty tab. A restored tab whose file is gone says
+so and offers *Close*; a rename or move takes the tab along.
+
 ## Start page
 
 `StartComponent` (`features/start`) is the page of the empty tab, in the shell while there is only one empty tab and in the pane of every other empty tab. Without a vault it shows Open folder, New vault, Clone vault, Open file and the recent vaults (on iOS Clone vault, Open file and the vaults in Documents, see [../ios.md](../ios.md#vaults)); in a vault it shows the daily note, New note, Quick switcher and New link (`new-link`, the dialog opens with a URL from the clipboard), each with its current shortcut (`ShortcutService.display`), and the recently opened notes. The actions run commands of the `CommandRegistry`; the palette lists the other shortcuts.

@@ -70,7 +70,7 @@ describe("settings page", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: WorkspaceService, useValue: { vaultRoot } },
+        { provide: WorkspaceService, useValue: { vaultRoot, inboxRole: signal(null) } },
         provideHxAppInfo({ version: "1.4.0" }),
         provideHxTheme({ storageKey: null }),
         provideHxSettings(HX_SETTINGS_OPTIONS),
