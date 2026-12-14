@@ -20,16 +20,19 @@ permissions:
 
 jobs:
   # A pull request whose changed files all lie below the skill folders skips `rust` and `pdf-export` (ADR 0017, #1097).
+  # A pull request that changes no frontend path skips `e2e` (#1387).
   # Every other run (push, manual run, any other file) runs all jobs; an error here also runs them.
   changes:
     name: changes (which jobs run)
     if: github.head_ref != 'release/next'
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
     outputs:
       native: ${{ steps.filter.outputs.native }}
+      frontend: ${{ steps.filter.outputs.frontend }}
     steps:
       - id: filter
         env:
@@ -39,22 +42,31 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           native=true
+          frontend=true
           if [ "$EVENT" = pull_request ]; then
             if files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)') && [ -n "$files" ]; then
               if ! printf '%s\n' "$files" | grep -qvE '^(skills|test/skills|test/helpers|evals|docs/skills)/'; then
                 native=false
               fi
+              if ! printf '%s\n' "$files" | grep -qE '^(src/|e2e/|(package\.json|pnpm-lock\.yaml|angular\.json|playwright\.config\.ts|tsconfig[^/]*\.json)$)'; then
+                frontend=false
+              fi
             fi
           fi
           echo "changed files:"; printf '%s\n' "${files:-}"
           echo "native=$native" >> "$GITHUB_OUTPUT"
+          echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
 
   frontend:
     name: frontend (format, lint, test, build)
     if: github.head_ref != 'release/next'
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
+      # The full history: the ratchet runner compares the baselines with the merge base.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -65,17 +77,18 @@ jobs:
       - run: pnpm lint
       - run: pnpm test
       - run: pnpm check:temp-dirs
+      - run: node .agents/skills/ratchet/scripts/run-ratchets.mts
       # Fails (exit 1) when a text has no German translation or messages.json is out of date (#920).
       - run: pnpm i18n:check
       - run: pnpm build
       - run: pnpm --filter nixe-extension build
 
-  # Advisory (#401): not in `needs` of the `ci` job, so a red run does not block a merge.
   e2e:
     name: e2e (${{ matrix.name }})
+    needs: changes
     if: github.head_ref != 'release/next'
+      && needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-24.04
-    continue-on-error: true
     # One job for all tests ran into its time limit (#1199). The runner image has what Chromium needs; only
     # WebKit installs system packages (about 50 s).
     strategy:
@@ -121,6 +134,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.native == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     env:
       CARGO_INCREMENTAL: 0
       # Smaller caches (about 60 %) and a faster build; a backtrace has no line numbers.
@@ -137,7 +151,12 @@ jobs:
         with:
           workspaces: src-tauri
           cache-save: ${{ github.ref == 'refs/heads/release/next' }}
+      - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
+        with:
+          tool: cargo-deny@0.22.3
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
+      - run: cargo deny --manifest-path src-tauri/Cargo.toml check
       - run: cargo test --manifest-path src-tauri/Cargo.toml --locked
 
   # The silent PDF of `nixe export` (#599) with the web view of each platform, end to end.
@@ -194,7 +213,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [changes, frontend, rust, pdf-export]
+    needs: [changes, frontend, e2e, rust, pdf-export]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
