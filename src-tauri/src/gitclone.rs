@@ -9,7 +9,7 @@ use git2::{build::RepoBuilder, FetchOptions};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::credentials::{KeyringStore, TokenStore};
+use crate::credentials::{TokenStore, PLATFORM_STORE};
 use crate::gitsync::{callbacks, is_github_https, with_auth};
 
 /// Event with the progress of the running clone (payload: `CloneProgress`).
@@ -132,7 +132,7 @@ pub async fn git_clone_vault(
                 let _ = app.emit(CLONE_PROGRESS_EVENT, p);
             }
         };
-        let dest = clone_vault(&url, &parent, &KeyringStore, &cancel, &mut emit)?;
+        let dest = clone_vault(&url, &parent, &PLATFORM_STORE, &cancel, &mut emit)?;
         Ok(crate::path_to_string(&dest))
     })
     .await

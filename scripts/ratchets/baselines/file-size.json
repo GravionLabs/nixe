@@ -111,6 +111,6 @@
   "src/demo/nixe/demo.ts": 606,
   "src/demo/nixe/vault.ts": 638,
   "src/styles.scss": 941,
-  "src/testing/ios-release-scripts.spec.ts": 786,
+  "src/testing/ios-release-scripts.spec.ts": 600,
   "test/skills/vault/vault-setup.test.ts": 837
 }

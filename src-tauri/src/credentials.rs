@@ -1,5 +1,6 @@
 //! The HTTPS access token for Git remotes (#74). It lives in the OS keychain (macOS
-//! Keychain, Windows Credential Manager, Secret Service), one entry per remote host.
+//! Keychain, Windows Credential Manager, Secret Service; on iOS the Keychain in the access group
+//! of the app group, see [`app_group`]), one entry per remote host.
 //! It never goes to the vault, a settings file or a log, and the webview can only store,
 //! replace or delete it, never read it back.
 
@@ -7,6 +8,9 @@
 use std::collections::HashMap;
 #[cfg(test)]
 use std::sync::Mutex;
+
+#[cfg(any(target_os = "ios", test))]
+mod app_group;
 
 const KEYCHAIN_SERVICE: &str = "dev.nixe.app.git";
 
@@ -38,13 +42,24 @@ pub trait TokenStore {
     fn delete(&self, host: &str) -> Result<(), String>;
 }
 
+/// The token store of the platform: [`KeyringStore`], on iOS the app group of the Keychain.
+#[cfg(not(target_os = "ios"))]
+pub const PLATFORM_STORE: KeyringStore = KeyringStore;
+/// The token store of the platform: the app group of the Keychain (#1457).
+#[cfg(target_os = "ios")]
+pub const PLATFORM_STORE: app_group::AppGroupStore<app_group::IosKeychain> =
+    app_group::AppGroupStore(app_group::IosKeychain);
+
 /// The OS keychain. Error texts come from `keyring` and never contain the token.
+#[cfg(not(target_os = "ios"))]
 pub struct KeyringStore;
 
+#[cfg(not(target_os = "ios"))]
 fn entry(host: &str) -> Result<keyring::Entry, String> {
     keyring::Entry::new(KEYCHAIN_SERVICE, host).map_err(|e| e.to_string())
 }
 
+#[cfg(not(target_os = "ios"))]
 impl TokenStore for KeyringStore {
     fn get(&self, host: &str) -> Result<Option<String>, String> {
         match entry(host)?.get_password() {
@@ -136,7 +151,7 @@ fn remove(store: &dyn TokenStore, host: &str) -> Result<(), String> {
 /// Whether a token is stored for `host`. The token itself never leaves the backend.
 #[tauri::command]
 pub fn git_token_status(host: String) -> Result<bool, crate::command_error::CommandError> {
-    Ok(status(&KeyringStore, &host)?)
+    Ok(status(&PLATFORM_STORE, &host)?)
 }
 
 /// Stores or replaces the token of `host`.
@@ -145,13 +160,13 @@ pub fn git_token_set(
     host: String,
     token: String,
 ) -> Result<(), crate::command_error::CommandError> {
-    Ok(replace(&KeyringStore, &host, &token)?)
+    Ok(replace(&PLATFORM_STORE, &host, &token)?)
 }
 
 /// Removes the token of `host`.
 #[tauri::command]
 pub fn git_token_delete(host: String) -> Result<(), crate::command_error::CommandError> {
-    Ok(remove(&KeyringStore, &host)?)
+    Ok(remove(&PLATFORM_STORE, &host)?)
 }
 
 #[cfg(test)]
@@ -207,7 +222,7 @@ mod tests {
     }
 
     #[test]
-    fn a_token_and_a_password_never_reach_the_log() {
+    fn a_token_and_a_password_never_reach_the_log_or_an_error() {
         use crate::logging::capture;
         capture::install();
         struct Locked;
@@ -232,6 +247,21 @@ mod tests {
             "git_token_set",
             &replace(&store, "hunter2-t410/secret", "t").unwrap_err(),
         );
+        // The store of iOS (#1457): a move, a failed move and a failed write.
+        use app_group::{tests::FakeKeychain, AppGroupStore};
+        let ios = AppGroupStore(FakeKeychain::old("moved.example.com", "ghp_t410moved"));
+        assert!(status(&ios, "moved.example.com").unwrap());
+        let ios = AppGroupStore(FakeKeychain::old("stuck.example.com", "ghp_t410stuck"));
+        ios.0.fail_add.set(Some("errSecMissingEntitlement"));
+        assert!(status(&ios, "stuck.example.com").unwrap());
+        let e = replace(&ios, "stuck.example.com", "ghp_t410ios").unwrap_err();
+        assert!(!e.contains("ghp_t410"), "{e}");
+        assert!(capture::contains(
+            "token of moved.example.com moved to the app group"
+        ));
+        assert!(capture::contains(
+            "token of stuck.example.com not moved to the app group: errSecMissingEntitlement"
+        ));
         assert!(capture::contains("token stored for tok.example.com"));
         assert!(capture::contains("token removed for tok.example.com"));
         assert!(capture::contains(
@@ -241,6 +271,9 @@ mod tests {
             "ghp_t410token",
             "ghp_t410password",
             "ghp_t410other",
+            "ghp_t410moved",
+            "ghp_t410stuck",
+            "ghp_t410ios",
             "hunter2-t410",
         ] {
             assert!(!capture::contains(secret), "{secret} was logged");
