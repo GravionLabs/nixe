@@ -49,7 +49,7 @@ describe("the skill catalog", () => {
   it("makes a section of a skill, its arguments and its examples", () => {
     const skill = "---\nname: x\ndescription: 'Read <b> {{ y }}'\nargument-hint: '<URL>'\n---\n";
     const text = section(skill, "## One\n\n```\n/x a\n```\n");
-    expect(text).toContain("Read &lt;b> &#123;&#123; y }}");
+    expect(text).toContain("Read &lt;b> {{ y }}");
     expect(text).toContain("Call: `/x <URL>`");
     expect(text).toContain("#### One\n\n```\n/x a\n```");
   });

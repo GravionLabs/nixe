@@ -56,7 +56,6 @@ The template folder is **Template folder** in the vault configuration, else the 
 
 These placeholders are filled in:
 
-::: v-pre
 | Placeholder | Becomes |
 |---|---|
 | `{{title}}` | The name of the note |
@@ -64,7 +63,6 @@ These placeholders are filled in:
 | `{{time}}` | The time, as `14:30` |
 | `{{date:dddd, D MMMM}}` | Today in your own format, here `Wednesday, 9 December` |
 | `{{time:HH:mm:ss}}` | The time in your own format |
-:::
 
 A template for meetings, saved as `Templates/Meeting.md`:
 
@@ -119,9 +117,7 @@ With a shortcut set, Nixe stays in the tray when you close its window, so the sh
 
 **Inbox folder** says where new captures go. Empty means the folder of new notes of the vault, else `Inbox`.
 
-::: v-pre
 **Inbox note template** gives each new capture a frame. `{{content}}` marks where the text goes:
-:::
 
 ```markdown
 ---

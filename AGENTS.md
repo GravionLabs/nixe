@@ -22,7 +22,7 @@ The gate does not run these; run them when they apply. CI runs the full suites.
 | Frontend build | `pnpm build` |
 | End-to-end tests (Playwright, demo build, with the axe accessibility scan; a required check for frontend changes in CI, see `docs/frontend/demo.md`) | `pnpm e2e` |
 | A view changed: screenshots of the docs and the site | `pnpm screenshots [name...]` |
-| `site/` changed (VitePress with npm, see `docs/site.md`) | `cd site && npm ci && npm test && npm run build` |
+| `site/` changed (Astro Starlight, see `docs/site.md`) | `cd site && pnpm install --frozen-lockfile && pnpm test && pnpm build` |
 
 Translations: every text has a German one and `messages.json` is current (`i18n:check`). A new text: mark it, `pnpm i18n:extract`, add its id to `src/locale/messages.de.json` (`docs/frontend/i18n.md`).
 

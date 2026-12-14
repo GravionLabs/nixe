@@ -60,7 +60,7 @@ A script runs only if you trusted exactly this text. When the file changes, also
 
 Trusting a script lets it use `Read`, `Grep`, `Glob`, `Edit` and `Write`. Anything else, such as the shell or the web, needs a switch of its own in the dialog, which is off at first.
 
-::: warning
+:::caution[WARNING]
 A script with `Edit` or `Write` can change files, also outside the vault. Trust only what you have read, and keep the vault under [Git](./git-sync) so that you can take changes back.
 :::
 

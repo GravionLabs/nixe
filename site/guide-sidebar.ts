@@ -1,5 +1,11 @@
 /** The sidebar of the guide; `tests/guide.test.ts` fails when a page is missing from it. */
-export const guideSidebar = [
+export interface SidebarItem {
+  text: string;
+  link?: string;
+  items?: SidebarItem[];
+}
+
+export const guideSidebar: SidebarItem[] = [
   {
     text: "Start",
     items: [
