@@ -5,7 +5,91 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.36.1] — 2026-12-14
+
+### Bug Fixes
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+
+
+### Security
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+
+
 ## [1.36.0] — 2026-12-14
+
+### Documentation
+- Update CHANGELOG.md for v1.36.0 [skip ci]
+
 
 ### Features
 - **site**: Build the docs site with Astro Starlight and helix-starlight (#1426) (#1462)
