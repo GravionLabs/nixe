@@ -5,10 +5,20 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.38.0] — 2026-12-14
+
+### Features
+- **mobile**: Drawer and settings as grouped lists of helix-app (#1460) (#1470)
+
+
 ## [1.37.0] — 2026-12-14
 
 ### Bug Fixes
 - A sync conflict of .nixe/config.json cannot be settled on the phone (#1459) (#1468)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.37.0 [skip ci]
 
 
 ### Features
