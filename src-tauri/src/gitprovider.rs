@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::credentials::{self, KeyringStore, TokenStore};
+use crate::credentials::{self, TokenStore, PLATFORM_STORE};
 
 pub mod device;
 
@@ -410,7 +410,7 @@ pub async fn git_provider_login(
         let mut emit = |code: &str| {
             let _ = app.emit(CODE_EVENT, code.to_owned());
         };
-        sign_in(choose(&gh, &device), &KeyringStore, &mut emit, &CANCEL)
+        sign_in(choose(&gh, &device), &PLATFORM_STORE, &mut emit, &CANCEL)
     })
     .await
 }
