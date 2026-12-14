@@ -13,7 +13,7 @@ The terminal is off at first, because it can run anything you can run.
 
 You are asked once. To turn it off again: **Settings → Sync & Tools → Terminal**.
 
-::: warning
+:::caution[WARNING]
 A command you paste runs with your rights. Be careful with commands from other people's notes.
 :::
 

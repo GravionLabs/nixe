@@ -1,0 +1,20 @@
+---
+// The skill catalog: one page per group of `skills/`.
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import { getCollection, render } from "astro:content";
+
+export async function getStaticPaths() {
+  return (await getCollection("skills")).map((entry) => ({
+    params: { group: entry.id },
+    props: { entry },
+  }));
+}
+
+const { entry } = Astro.props;
+const { Content, headings } = await render(entry);
+const title = (entry.data as { title: string }).title;
+---
+
+<StarlightPage frontmatter={{ title, editUrl: false }} {headings}>
+  <Content />
+</StarlightPage>
