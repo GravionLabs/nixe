@@ -291,6 +291,25 @@ mod tests {
     }
 
     #[test]
+    fn a_json_file_in_a_dot_folder_is_kept_either_way() {
+        for keep in [Keep::This, Keep::Other] {
+            let root = tmp("dot");
+            fs::create_dir_all(root.join(".nixe")).unwrap();
+            let o = root.join(".nixe/config.json");
+            let c = root.join(".nixe/config (conflict 2026-12-13 M01).json");
+            fs::write(&o, "new").unwrap();
+            fs::write(&c, "old").unwrap();
+            assert_eq!(resolve(&root, &c, keep).unwrap(), o);
+            let kept = if keep == Keep::This { "old" } else { "new" };
+            assert_eq!(fs::read_to_string(&o).unwrap(), kept);
+            assert!(!c.exists());
+            assert!(root
+                .join(".trash/config (conflict 2026-12-13 M01).json")
+                .is_file());
+        }
+    }
+
+    #[test]
     fn a_file_without_a_pair_or_outside_the_vault_is_refused() {
         let root = tmp("none");
         fs::write(root.join("Note.md"), "x").unwrap();

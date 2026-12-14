@@ -13,8 +13,10 @@ import { EditorService } from "../editor/editor.service";
 import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { IndexService } from "../index/index.service";
+import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { ConflictService } from "./conflict.service";
+import { GitService } from "./git.service";
 
 const pair = { original: "/v/Note.md", copy: "/v/Note (conflict 2026-11-16 mac).md" };
 
@@ -47,6 +49,8 @@ describe("ConflictService", () => {
         { provide: EditorService, useValue: { handle: { flush }, editing } },
         { provide: IndexService, useValue: { revision } },
         { provide: WorkspaceService, useValue: { reloadTree } },
+        { provide: TabsService, useValue: {} },
+        { provide: GitService, useValue: {} },
       ],
     });
     vi.spyOn(backend, "conflictPair").mockResolvedValue(pair);
