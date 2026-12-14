@@ -1,4 +1,8 @@
-<hx-settings-view [(page)]="page.page" [(collapsed)]="page.collapsed" />
+<hx-settings-view
+  [narrow]="mobileShell.active()"
+  [(page)]="page.page"
+  [(collapsed)]="page.collapsed"
+/>
 <!-- The rows with a component of their own; helix renders them inside the field of their item. -->
 <ng-template #shortcutRow let-item>
   <app-shortcut-setting [item]="shortcut(item)" />

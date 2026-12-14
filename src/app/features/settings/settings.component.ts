@@ -19,6 +19,7 @@ import type {
   ToolbarSetting,
 } from "../../core/settings/setting-rows";
 import { SettingsPageService } from "../../core/settings/settings-page.service";
+import { MobileShellService } from "../../core/shell/mobile-shell.service";
 import { GitTokenSettingComponent } from "./git-token-setting.component";
 import { LocationsSettingComponent } from "./locations-setting.component";
 import { ShortcutSettingComponent } from "./shortcut-setting.component";
@@ -26,7 +27,8 @@ import { ToolbarSettingComponent } from "./toolbar-setting.component";
 
 /**
  * The host of the settings tab (#730): helix's `hx-settings-view` with the page and the collapsed groups of
- * `SettingsPageService`, and the templates of the rows that have a component of their own.
+ * `SettingsPageService`, and the templates of the rows that have a component of their own. On the phone the
+ * view is narrow: the list of pages or one page (#1442).
  */
 @Component({
   selector: "app-settings",
@@ -44,6 +46,7 @@ import { ToolbarSettingComponent } from "./toolbar-setting.component";
 export class SettingsComponent {
   protected readonly label = $localize`:@@settings.region:Settings`;
   protected readonly page = inject(SettingsPageService);
+  protected readonly mobileShell = inject(MobileShellService);
   private readonly shortcutRow = viewChild<TemplateRef<unknown>>("shortcutRow");
   private readonly tokenRow = viewChild<TemplateRef<unknown>>("tokenRow");
   private readonly locationsRow = viewChild<TemplateRef<unknown>>("locationsRow");

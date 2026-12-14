@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { CUSTOM_ELEMENTS_SCHEMA, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { HxSettingsRegistry } from "@gravionlabs/helix-app";
 import { HxMobileShell } from "@gravionlabs/helix-app/frame";
 import { HxButton, HxTooltip } from "@gravionlabs/helix-ui";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -14,8 +15,10 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import { CommandRegistry } from "../../core/commands/command-registry";
 import { DocumentService } from "../../core/file/document.service";
+import { SettingsPageService } from "../../core/settings/settings-page.service";
 import { AppActionsService } from "../../core/shell/app-actions.service";
 import { MobileDrawerService } from "../../core/shell/mobile-drawer.service";
+import { MobileShellService } from "../../core/shell/mobile-shell.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
@@ -34,13 +37,16 @@ function rule(selector: string): string {
 function render(
   path: string | null = "/vault/Projects/Nixe.md",
   vaultRoot: string | null = "/vault",
+  initialView: string | null = null,
 ) {
   const docPath = signal<string | null>(path);
-  const view = signal<string | null>(null);
+  const view = signal<string | null>(initialView);
   const closeTab = vi.fn(() => {
     view.set(null);
     return true;
   });
+  // As the service before the shell: the first page of the desktop.
+  const page = signal("appearance");
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -49,6 +55,11 @@ function render(
       {
         provide: TabsService,
         useValue: { showWorkspace: signal(true), activeTab: () => ({ view }), closeTab },
+      },
+      { provide: SettingsPageService, useValue: { page } },
+      {
+        provide: HxSettingsRegistry,
+        useValue: { resolve: (id: string) => ({ title: id === "sync" ? "Sync" : "Appearance" }) },
       },
       { provide: TerminalService, useValue: { available: signal(false) } },
       { provide: AppActionsService, useValue: { showError: vi.fn(), showToast: vi.fn() } },
@@ -66,7 +77,15 @@ function render(
   const fixture = TestBed.createComponent(MobileShellComponent);
   fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
-  return { fixture, el, docPath, view, closeTab, drawer: TestBed.inject(MobileDrawerService) };
+  return {
+    fixture,
+    el,
+    docPath,
+    view,
+    page,
+    closeTab,
+    drawer: TestBed.inject(MobileDrawerService),
+  };
 }
 
 describe("MobileShellComponent", () => {
@@ -162,6 +181,47 @@ describe("MobileShellComponent", () => {
     expect(el.querySelector(".hx-mobile-shell-menu")).not.toBeNull();
     expect(el.querySelector(".title")!.textContent!.trim()).toBe("Nixe.md");
     expect(el.querySelector("app-note-bar")).not.toBeNull();
+  });
+
+  it("starts the settings with their list, whatever page was open before (#1442)", () => {
+    const { el, fixture, view, page } = render();
+    expect(page()).toBe("");
+    view.set("settings");
+    fixture.detectChanges();
+    expect(el.querySelector(".title")!.textContent!.trim()).toBe("Settings");
+  });
+
+  it("keeps the open page when the window narrows while the settings show (#1442)", () => {
+    const { el, page } = render(undefined, undefined, "settings");
+    expect(page()).toBe("appearance");
+    expect(el.querySelector(".title")!.textContent!.trim()).toBe("Appearance");
+  });
+
+  it("goes back from a settings page to the list and from the list out (#1442)", () => {
+    const { el, fixture, view, page, closeTab } = render();
+    view.set("settings");
+    page.set("sync");
+    fixture.detectChanges();
+    const title = () => el.querySelector(".title")!.textContent!.trim();
+    expect(title()).toBe("Sync");
+    const back = el.querySelector<HTMLElement>("header button.settings-back")!;
+    back.click();
+    fixture.detectChanges();
+    expect(page()).toBe("");
+    expect(title()).toBe("Settings");
+    expect(closeTab).not.toHaveBeenCalled();
+    back.click();
+    fixture.detectChanges();
+    expect(closeTab).toHaveBeenCalledOnce();
+    expect(title()).toBe("Nixe.md");
+  });
+
+  it("says that the phone frame shows the app while it lives (#1442)", () => {
+    const { fixture } = render();
+    const shell = TestBed.inject(MobileShellService);
+    expect(shell.active()).toBe(true);
+    fixture.destroy();
+    expect(shell.active()).toBe(false);
   });
 
   it("puts the note into the content, the note bar into the bottom slot and the sheets beside", () => {

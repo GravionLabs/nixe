@@ -17,6 +17,7 @@ import { backend } from "../../core/file/backend";
 import { GitService } from "../../core/git/git.service";
 import { SettingsPageService } from "../../core/settings/settings-page.service";
 import { HX_SETTINGS_OPTIONS } from "../../core/settings/settings.service";
+import { MobileShellService } from "../../core/shell/mobile-shell.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { GitTokenSettingComponent } from "./git-token-setting.component";
 import { LocationsSettingComponent } from "./locations-setting.component";
@@ -179,6 +180,27 @@ describe("SettingsComponent, the host of hx-settings-view (#730)", () => {
     expect(tokenShown()).toBe(false);
   });
 
+  it("shows the list or one page in the mobile shell (#1442)", async () => {
+    TestBed.inject(MobileShellService).active.set(true);
+    TestBed.inject(SettingsPageService).select("");
+    const { el, open } = await render();
+    expect(el.querySelector("hx-settings-view")!.classList).toContain("hx-settings-view-narrow");
+    expect(el.querySelector("hx-tree")).not.toBeNull();
+    expect(el.querySelector(".hx-settings-page")).toBeNull();
+    await open("sync");
+    expect(el.querySelector(".hx-settings-page")).not.toBeNull();
+    expect(el.querySelector<HTMLElement>(".hx-settings-nav")!.hidden).toBe(true);
+  });
+
+  it("keeps the list beside the page outside the mobile shell (#1442)", async () => {
+    const { el } = await render();
+    expect(el.querySelector("hx-settings-view")!.classList).not.toContain(
+      "hx-settings-view-narrow",
+    );
+    expect(el.querySelector(".hx-settings-page")).not.toBeNull();
+    expect(el.querySelector<HTMLElement>(".hx-settings-nav")!.hidden).toBe(false);
+  });
+
   it("uses no raw control in the templates (#690)", () => {
     const html = [
       "settings",
@@ -197,8 +219,8 @@ describe("SettingsComponent, the host of hx-settings-view (#730)", () => {
 
   it("adds no search or layout of its own: the template is the view and the row templates", () => {
     const html = readFileSync("src/app/features/settings/settings.component.html", "utf8");
-    expect(html).toContain(
-      '<hx-settings-view [(page)]="page.page" [(collapsed)]="page.collapsed" />',
+    expect(html.replace(/\s+/g, " ")).toContain(
+      '<hx-settings-view [narrow]="mobileShell.active()" [(page)]="page.page" [(collapsed)]="page.collapsed" />',
     );
     expect(html).not.toMatch(/type="search"|<nav\b/);
   });
