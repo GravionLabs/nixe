@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import { createMarkdownRenderer, slugify } from "./markdown-renderer";
 import { dedent } from "./plugins/ado-mermaid.plugin";
@@ -87,6 +88,15 @@ describe("headings & extras", () => {
   it("renders math with KaTeX when enabled", () => {
     expect(render("$E=mc^2$")).toContain('class="katex"');
     expect(render("$$\n\\int_0^1 x\\,dx\n$$\n")).toContain("katex-display");
+  });
+
+  it("renders math with a KaTeX that has the fix of GHSA-238p-pmpm-9mq7 (#1449)", () => {
+    // @vscode/markdown-it-katex asks for katex 0.16; the override in pnpm-workspace.yaml lifts it.
+    const plugin = createRequire(import.meta.url).resolve("@vscode/markdown-it-katex");
+    const { version } = createRequire(plugin)("katex/package.json") as { version: string };
+    const [major, minor, patch] = version.split(".").map(Number);
+    expect(major > 0 || minor > 18 || (minor === 18 && patch >= 2), version).toBe(true);
+    expect(render("```math\n\\frac{a}{b}\n```\n")).toContain("katex-display");
   });
 
   it("leaves math untouched when disabled", () => {
