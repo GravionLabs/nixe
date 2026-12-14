@@ -3,27 +3,13 @@
 // the step helpers too. A step uses what a user sees (a button name, a text), so a renamed label
 // fails the run instead of shooting the wrong screen.
 
+// The views of the phone layout are in `phone-views.mjs`.
+import { PHONE_VIEWS } from "./phone-views.mjs";
+
 /** The instant the clock is fixed to; the demo vault counts from it (`src/demo/nixe/data.ts`). */
 export const TIME = "2026-11-21T09:00:00Z";
 /** The window of every picture. */
 export const VIEWPORT = { width: 1280, height: 800 };
-/** The window of the phone pictures: an iPhone 15, narrow enough for the phone layout. */
-export const PHONE_VIEWPORT = { width: 393, height: 852 };
-
-/** Opens the note Nixe for a phone picture. */
-async function openPhoneNote(page) {
-  await ready(page);
-  await openFolder(page, "Projects");
-  await openNote(page, "Nixe");
-  await page.locator(".cm-content").waitFor();
-}
-
-/** Narrows the window to a phone: the file tree and the view modes are only there before. */
-async function narrowToPhone(page) {
-  await page.setViewportSize(PHONE_VIEWPORT);
-  await page.locator("html.nixe-mobile app-note-bar").waitFor();
-}
-
 /** Waits for the app to show the file tree of the demo vault. */
 export async function ready(page) {
   await page.getByRole("treeitem").first().waitFor();
@@ -664,40 +650,7 @@ export const VIEWS = [
       await searchFor(page, "Nixe");
     },
   },
-  {
-    // The note margins of the phone layout in live preview (#1401).
-    name: "phone-editor",
-    run: async (page) => {
-      await openPhoneNote(page);
-      await narrowToPhone(page);
-    },
-  },
-  {
-    name: "phone-reading",
-    run: async (page) => {
-      await openPhoneNote(page);
-      await page
-        .getByRole("group", { name: "View mode" })
-        .getByRole("button", { name: "Reading" })
-        .click();
-      await page.locator("article.markdown-body").getByRole("heading").first().waitFor();
-      await narrowToPhone(page);
-    },
-  },
-  {
-    // The note sheet of the phone layout with the links of the note (#1406).
-    name: "phone-note-sheet",
-    run: async (page) => {
-      await openPhoneNote(page);
-      await narrowToPhone(page);
-      await page.locator("app-note-bar .note").click();
-      const sheet = page.locator(".note-sheet");
-      await sheet.getByRole("button", { name: "Links" }).click();
-      await sheet.locator(".backlink-count").waitFor();
-      // The slide-in of the drawer.
-      await page.waitForTimeout(400);
-    },
-  },
+  ...PHONE_VIEWS,
 ];
 
 /** Selects the first `text` in the text layer of the PDF tab; the middle of the selection. */

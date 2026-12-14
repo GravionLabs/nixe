@@ -29,7 +29,8 @@ import { WorkspaceComponent } from "../workspace/workspace.component";
  * #1408) and, in a vault, the camera of *Photo to inbox* (#1407), the note, the floating note bar
  * (`app-note-bar`, #1404) in the bottom slot, the drawer with `app-mobile-drawer` in it and the note sheet
  * (`app-note-sheet`, #1406). The settings are a full-screen page: the top bar then holds back and their title,
- * and the note bar is left out. No status bar, activity bar, sidebar, right panel or rail.
+ * and the note bar is left out; their list has a large title, and a swipe from the left edge goes back like
+ * the button (#1460). No status bar, activity bar, sidebar, right panel or rail.
  */
 @Component({
   selector: "app-mobile-shell",
@@ -68,6 +69,11 @@ export class MobileShellComponent {
     () => this.tabs.showWorkspace() && this.tabs.activeTab().view() === "settings",
   );
 
+  /** The settings on their list of pages: it has the large title (#1460). */
+  protected readonly settingsList = computed(
+    () => this.settingsShown() && this.settingsPage.page() === "",
+  );
+
   /** The name of the open note; in the settings the title of the open page, on their list "Settings". */
   protected readonly title = computed(() => {
     if (!this.settingsShown())
@@ -86,7 +92,10 @@ export class MobileShellComponent {
     inject(DestroyRef).onDestroy(() => shell.active.set(false));
   }
 
-  /** Back in the settings: from a page to the list, from the list out of the settings. */
+  /**
+   * Back in the settings, by the button or a swipe from the left edge: from a page to the list, from the
+   * list out of the settings.
+   */
   protected back(): void {
     if (this.settingsPage.page() === "") this.closeSettings();
     else this.settingsPage.page.set("");
