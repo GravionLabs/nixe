@@ -5,6 +5,24 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.35.0] — 2026-12-14
+
+### Bug Fixes
+- **mobile**: Keep the open settings page on narrowing, raise tauri-plugin-helix (#1442)
+
+
+### Features
+- **mobile**: Settings in one column on the phone (#1442)
+- **mobile**: Settings in one column on the phone (#1442) (#1456)
+- **mobile**: Settings in one column on the phone (#1442)
+
+
+## [1.34.3] — 2026-12-14
+
+### Documentation
+- Update CHANGELOG.md for v1.34.3 [skip ci]
+
+
 ## [1.34.2] — 2026-12-14
 
 ### Documentation
