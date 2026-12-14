@@ -1,9 +1,8 @@
 import type { MindMapStart } from "../file/backend";
 import { sameStart } from "../mind-map/mind-map-start";
-import type { Provider, WritableSignal } from "@angular/core";
+import type { Provider } from "@angular/core";
 import {
   Injectable,
-  InjectionToken,
   Injector,
   computed,
   effect,
@@ -15,17 +14,16 @@ import {
 
 import { BaseSourceService } from "../editor/base-source.service";
 import { EditorService } from "../editor/editor.service";
-import { backend, type BaseSort, type Highlight } from "../file/backend";
+import { backend, type Highlight } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { OutlineService } from "../outline/outline.service";
 import { SettingsService } from "../settings/settings.service";
-import { isPdfPath, isRemoteEpubUrl, toSlashes } from "../markdown/paths";
+import { isImagePath, isPdfPath, isRemoteEpubUrl, toSlashes } from "../markdown/paths";
 import { remapPath } from "../workspace/file-ops";
 import type { CompareInput } from "../compare/compare";
-import type { EpubBook, EpubReaderHandle } from "../epub/epub";
+import type { EpubBook } from "../epub/epub";
 import { EpubService } from "../epub/epub.service";
 import { highlightIdOf } from "../highlights/highlight-link";
-import type { HighlightTarget } from "../highlights/highlights.service";
 import { HighlightsService } from "../highlights/highlights.service";
 import { MobileDrawerService } from "../shell/mobile-drawer.service";
 import type { PdfFile } from "../pdf/pdf-file";
@@ -33,91 +31,11 @@ import { PdfService } from "../pdf/pdf.service";
 import type { LayoutState, TabState, TabView } from "./layout";
 import { TAB_VIEWS } from "./layout";
 import { MAX_TABS, clampRatio } from "./layout";
+import type { BaseChoice, CloseScope, Pane, Tab } from "./tab";
+import { CURRENT_TAB } from "./tab";
 
-/** What the viewer of a tab offers to the app. */
-export interface ViewerHandle {
-  topLine(): number | null;
-  openFind(): void;
-  fold(action: "fold" | "unfold" | "fold-all" | "unfold-all"): void;
-  /** The highlights of the shown note when it is a link note (#827); null for any other note. */
-  linkHighlights?(): HighlightTarget | null;
-}
-
-export interface BaseChoice {
-  /** The chosen view, by its place and name; null for the default one. */
-  view: { index: number; name: string | null } | null;
-  /** The sort of a clicked column header. */
-  sort: BaseSort | null;
-}
-
-/**
- * One note view. Every tab has its own document, editor and outline state (its own injector), so
- * back/forward history, scroll position and viewer/editor mode belong to the tab.
- */
-export interface Tab {
-  readonly id: number;
-  readonly injector: Injector;
-  readonly doc: DocumentService;
-  readonly editor: EditorService;
-  readonly outline: OutlineService;
-  /**
-   * The view this tab shows instead of a note (settings, vault health); null for a note or an empty
-   * tab. The tab keeps an empty document, so it never reaches the note history. Opening a note in
-   * it turns it back into a note tab.
-   */
-  readonly view: WritableSignal<TabView | null>;
-  /**
-   * False for the preview tab (#416): the next preview open replaces its note. A tab is pinned when
-   * it is created by the user (`+`, Ctrl+click, double click) and when it shows a view; an edit, a
-   * save, moving the tab or a double click on its title pins a preview tab.
-   */
-  readonly pinned: WritableSignal<boolean>;
-  /** What the compare view of this tab shows; set together with the view `compare`. */
-  readonly compare: WritableSignal<CompareInput | null>;
-  /** The book the epub view of this tab shows; set together with the view `epub` (#487). */
-  readonly epub: WritableSignal<EpubBook | null>;
-  /**
-   * The PDF the pdf view of this tab shows, with its viewer while the tab is shown; set together
-   * with the view `pdf` (#833). The tab owns the document: it is destroyed when the tab closes or
-   * a note opens in it.
-   */
-  readonly pdf: WritableSignal<PdfFile | null>;
-  /** The path of the `.base` file the base view of this tab shows; set with the view `base`. */
-  readonly base: WritableSignal<string | null>;
-  /** The vault-relative path of the `SKILL.md` the skill view of this tab shows; set with the view `skill`. */
-  readonly skill: WritableSignal<string | null>;
-  /** Where the mind map of this tab starts; set with the view `mind-map`. */
-  readonly mindMap: WritableSignal<MindMapStart | null>;
-  /** The id of the own profile whose manifest this tab edits; set with the view `profile`. */
-  readonly profile: WritableSignal<string | null>;
-  /** What was chosen in the base view of this tab; it is never written to the file. */
-  readonly baseChoice: WritableSignal<BaseChoice>;
-  /** A new base asks for its name: the base view starts its inline rename once, then clears it. */
-  readonly baseNaming: WritableSignal<boolean>;
-  /** Set by the pane while the viewer of the tab is shown. */
-  viewer: ViewerHandle | null;
-  /** Set by the EPUB reader while it shows the book of the tab; the highlight commands use it. */
-  epubReader: EpubReaderHandle | null;
-  /**
-   * The CFI the reader of this tab opens at, instead of the saved position (#825): set by a
-   * passage link, taken by the reader when it has shown it.
-   */
-  epubTarget: string | null;
-  /** 1-based first visible line, kept while the tab is not shown. */
-  scrollLine: number | null;
-}
-
-export interface Pane {
-  readonly id: number;
-  readonly tabs: readonly Tab[];
-  readonly activeId: number;
-}
-
-/** Which tabs a close of several takes: all but the chosen one, those after it, or all. */
-export type CloseScope = "others" | "right" | "all";
-
-/** The tab a pane component belongs to; provided by the tab's injector. */
-export const CURRENT_TAB = new InjectionToken<Tab>("CURRENT_TAB");
+export { CURRENT_TAB } from "./tab";
+export type { BaseChoice, CloseScope, Pane, Tab, ViewerHandle } from "./tab";
 
 /**
  * A stand-in that always forwards to the object `read` returns now. Reading through it inside a
@@ -435,6 +353,23 @@ export class TabsService {
     return tab;
   }
 
+  /** Opens the image at `path` in its own tab; the tab that shows it already is focused. */
+  openImage(path: string): Tab {
+    path = toSlashes(path);
+    this.drawer.close();
+    for (const pane of this.panes()) {
+      const found = pane.tabs.find((t) => t.view() === "image" && t.image() === path);
+      if (found) {
+        this.activate(pane.id, found.id);
+        return found;
+      }
+    }
+    const tab = this.newTab();
+    tab.image.set(path);
+    tab.view.set("image");
+    return tab;
+  }
+
   /** Opens the skill whose `SKILL.md` is `file` (vault-relative) in its own tab; the tab that shows it already is focused. */
   openSkill(file: string): Tab {
     file = toSlashes(file);
@@ -512,9 +447,11 @@ export class TabsService {
     }
   }
 
-  /** The base tabs of `from` (or below it) follow it to `to` (#969). */
-  renameBases(from: string, to: string): void {
+  /** The base and image tabs of `from` (or below it) follow it to `to` (#969). */
+  renameFileTabs(from: string, to: string): void {
     for (const tab of this.allTabs()) {
+      const image = tab.image();
+      if (tab.view() === "image" && image) tab.image.set(remapPath(image, from, to));
       const file = tab.base();
       if (tab.view() !== "base" || !file) continue;
       const next = remapPath(file, from, to);
@@ -603,6 +540,10 @@ export class TabsService {
       await this.openPdf(path);
       return;
     }
+    if (isImagePath(path)) {
+      this.openImage(path);
+      return;
+    }
     const paneId = this.focusedPane().id;
     const tab = this.newTab();
     try {
@@ -652,6 +593,10 @@ export class TabsService {
     options: NonNullable<Parameters<DocumentService["open"]>[1]>,
   ): Promise<void> {
     if (isPdfPath(path)) return this.openPdf(path).then(() => undefined);
+    if (isImagePath(path)) {
+      this.openImage(path);
+      return Promise.resolve();
+    }
     path = toSlashes(path);
     const run = this.previewOpen(path, options).then(() => this.readPassage(path, options.anchor));
     const entry = { path, run };
@@ -721,6 +666,10 @@ export class TabsService {
   ): Promise<void> {
     if (isPdfPath(path)) {
       await this.openPdf(path);
+      return;
+    }
+    if (isImagePath(path)) {
+      this.openImage(path);
       return;
     }
     path = toSlashes(path);
@@ -1032,6 +981,7 @@ export class TabsService {
   private async restoreTab(state: TabState): Promise<Tab | null> {
     const tab = this.createTab();
     if (state.view !== null) {
+      tab.image.set(state.image ?? null);
       tab.view.set(state.view);
       return tab;
     }
@@ -1062,6 +1012,19 @@ export class TabsService {
     const path = tab.doc.path();
     const { history, index } = tab.doc.historyState();
     const view = tab.view();
+    const image = view === "image" ? tab.image() : null;
+    if (image !== null) {
+      return {
+        view: "image",
+        image,
+        path: null,
+        history: [],
+        index: -1,
+        editing: false,
+        line: null,
+        preview: false,
+      };
+    }
     return {
       // A compare view has no stored form: the tab comes back empty.
       view: TAB_VIEWS.find((v) => v === view) ?? null,
@@ -1144,6 +1107,7 @@ export class TabsService {
       epub: signal<EpubBook | null>(null),
       pdf: signal<PdfFile | null>(null),
       base: signal<string | null>(null),
+      image: signal<string | null>(null),
       skill: signal<string | null>(null),
       mindMap: signal<MindMapStart | null>(null),
       profile: signal<string | null>(null),

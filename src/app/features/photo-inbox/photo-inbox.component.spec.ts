@@ -47,7 +47,17 @@ function render() {
     Object.defineProperty(input, "files", { value: files, configurable: true });
     input.dispatchEvent(new Event("change"));
   };
-  return { fixture, input, pick, warned, failed, reloadTree };
+  /** A choice of files of the given types. */
+  const pickTyped = (files: [name: string, type: string][]) => {
+    const list = files.map(([name, type]) => {
+      const file = new File([name], name, { type });
+      file.arrayBuffer = () => Promise.resolve(new TextEncoder().encode(name).buffer);
+      return file;
+    });
+    Object.defineProperty(input, "files", { value: list, configurable: true });
+    input.dispatchEvent(new Event("change"));
+  };
+  return { fixture, input, pick, pickTyped, warned, failed, reloadTree };
 }
 
 describe("PhotoInboxComponent", () => {
@@ -82,6 +92,30 @@ describe("PhotoInboxComponent", () => {
     expect(r.warned).toHaveBeenCalledWith("2 photos saved to the inbox");
     expect(r.failed).not.toHaveBeenCalled();
     expect(drawer.visible()).toBe(false);
+  });
+
+  it("names a photo the picker rejects and saves the others", async () => {
+    saveToInbox.mockReset().mockResolvedValue({ paths: ["Inbox/p.jpg"], warning: null });
+    const r = render();
+    r.pickTyped([
+      ["IMG_1.heic", ""],
+      ["IMG_2.jpg", "image/jpeg"],
+    ]);
+    await vi.waitFor(() => expect(r.reloadTree).toHaveBeenCalled());
+    expect(r.failed.mock.calls).toEqual([
+      ["IMG_1.heic was not saved: it is not recognized as an image."],
+    ]);
+    expect(saveToInbox).toHaveBeenCalledOnce();
+  });
+
+  it("names a rejected photo also when no other one was picked", () => {
+    saveToInbox.mockReset();
+    const r = render();
+    r.pickTyped([["clip.mov", "video/quicktime"]]);
+    expect(r.failed).toHaveBeenCalledWith(
+      "clip.mov was not saved: it is not recognized as an image.",
+    );
+    expect(saveToInbox).not.toHaveBeenCalled();
   });
 
   it("names a photo that was kept as it is, and counts it", async () => {

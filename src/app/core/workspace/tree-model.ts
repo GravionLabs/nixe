@@ -1,5 +1,5 @@
 import type { DirEntry } from "../file/backend";
-import { isBasePath, isMarkdownPath, isReaderPath } from "../markdown/paths";
+import { isBasePath, isImagePath, isMarkdownPath, isReaderPath } from "../markdown/paths";
 
 export interface TreeItem {
   /** Display name. */
@@ -107,8 +107,8 @@ export function defaultPage(items: TreeItem[]): string | null {
     const hit = items.find((i) => !i.dirPath && i.filePath?.toLowerCase().endsWith(`/${name}`));
     if (hit) return hit.filePath;
   }
-  // A base, a book and a PDF open in a tab of their own only, never as the text of a page.
-  const isPage = (path: string) => !isBasePath(path) && !isReaderPath(path);
+  // A base, a book, a PDF and an image open in a tab of their own only, never as a page's text.
+  const isPage = (path: string) => !isBasePath(path) && !isReaderPath(path) && !isImagePath(path);
   return items.find((i) => i.filePath && isPage(i.filePath))?.filePath ?? null;
 }
 

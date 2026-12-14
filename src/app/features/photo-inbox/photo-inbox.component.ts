@@ -33,7 +33,24 @@ export class PhotoInboxComponent {
     const detach = inject(PhotoInboxService).attach(() =>
       host.querySelector<HTMLInputElement>("input[type=file]")?.click(),
     );
-    inject(DestroyRef).onDestroy(detach);
+    // The upload component drops a file that is no image and only says so inside itself, which is
+    // hidden. Captured, because it empties the input in its own listener.
+    const rejected = (event: Event): void => this.reportRejected(event);
+    host.addEventListener("change", rejected, { capture: true });
+    inject(DestroyRef).onDestroy(() => {
+      detach();
+      host.removeEventListener("change", rejected, { capture: true });
+    });
+  }
+
+  /** Names each picked file that the `accept="image/*"` of the upload component drops. */
+  private reportRejected(event: Event): void {
+    for (const file of (event.target as HTMLInputElement).files ?? []) {
+      if (file.type.toLowerCase().startsWith("image/")) continue;
+      this.failed.emit(
+        $localize`:@@mobile.photo.rejected:${file.name}:name: was not saved: it is not recognized as an image.`,
+      );
+    }
   }
 
   /** Writes the picked photos into the inbox one by one and says how many arrived. */

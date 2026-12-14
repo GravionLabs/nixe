@@ -28,6 +28,7 @@ import {
   basename,
   isBasePath,
   isEpubPath,
+  isImagePath,
   isPdfPath,
   isReaderPath,
 } from "../../core/markdown/paths";
@@ -81,6 +82,7 @@ export class SidebarComponent {
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly folderRoles = inject(FolderRolesService);
+  protected readonly isImagePath = isImagePath;
   private readonly newLink = inject(NewLinkService);
   readonly failed = output<string>();
   /** A deletion that left something behind the user should know about. */
@@ -737,15 +739,7 @@ export class SidebarComponent {
   /** The label of the bookmark entry for the note of the menu. */
   protected bookmarkLabel(node: TreeNode): string {
     const rel = this.bookmarks.relative(node.filePath);
-    return rel !== null &&
-      this.bookmarks
-        .items()
-        .some(
-          (b) =>
-            b.type === "file" &&
-            (b as { path?: string }).path === rel &&
-            !(b as { subpath?: string }).subpath,
-        )
+    return rel !== null && this.bookmarks.hasNote(rel)
       ? $localize`:@@sidebar.menu.removeBookmark:Remove bookmark`
       : $localize`:@@sidebar.menu.bookmark:Bookmark`;
   }

@@ -170,16 +170,19 @@ pub(crate) fn path_exists(path: String) -> bool {
 }
 
 /// The entries of one folder of the file tree; without `hidden` no file is left out by its name.
+/// `inbox` names the inbox folder, which is always listed with its images.
 #[tauri::command]
 pub(crate) fn list_dir(
     path: String,
     hidden: Option<Vec<String>>,
     show_all: Option<bool>,
+    inbox: Option<tree::Inbox>,
 ) -> Result<Vec<tree::DirEntry>, CommandError> {
     (tree::list_dir(
         Path::new(&path),
         &hidden.unwrap_or_default(),
         show_all.unwrap_or(false),
+        inbox.as_ref(),
     ))
     .map_err(CommandError::read)
 }

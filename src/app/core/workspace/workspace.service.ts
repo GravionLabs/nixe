@@ -4,16 +4,15 @@ import { Injectable, computed, effect, inject, signal, untracked } from "@angula
 import { open } from "@tauri-apps/plugin-dialog";
 
 import { isIos } from "../appearance/appearance-core";
-import type { VaultChange } from "../file/backend";
+import type { TreeFilter, VaultChange } from "../file/backend";
 import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
-import { commandErrorMessage } from "../i18n/command-error";
 import { basename, joinPath, toSlashes } from "../markdown/paths";
 import { SettingsService } from "../settings/settings.service";
 import { layoutHasNote } from "../tabs/layout";
 import { TabsService } from "../tabs/tabs.service";
-import { importNotice } from "./import-notice";
-import { filterTree, matchesFilter } from "./tree-filter";
+import { importObsidian } from "./import-notice";
+import { filterTargets, filterTree } from "./tree-filter";
 import type { TreeItem, TreeSort } from "./tree-model";
 import { buildTreeItems, defaultPage, sortItems } from "./tree-model";
 
@@ -23,6 +22,9 @@ export interface TreeNode extends TreeItem {
   /** null until the folder was listed. */
   children: WritableSignal<TreeNode[] | null>;
 }
+
+/** The inbox without a role `inbox`, as in the core. */
+const DEFAULT_INBOX = "Inbox";
 
 /** The opened folder and its (lazily loaded) file tree. */
 @Injectable({ providedIn: "root" })
@@ -67,7 +69,7 @@ export class WorkspaceService {
         untracked(() => this.rememberState(root, note));
       }
     });
-    // The settings page and the toggle change what the tree hides; the tree follows.
+    // The settings page, the toggle and the inbox role change what the tree lists; it follows.
     effect(() => {
       this.hiddenKey();
       untracked(() => void this.applyHidden());
@@ -78,9 +80,15 @@ export class WorkspaceService {
     });
   }
 
-  /** What the tree hides, as one comparable value. */
+  /** The vault-relative folder of the role `inbox`, set by `FolderRolesService`; null: `Inbox/`. */
+  readonly inboxRole = signal<string | null>(null);
+
+  /** What the tree hides and which inbox it keeps, as one comparable value. */
   private readonly hiddenKey = computed(() =>
-    JSON.stringify(this.settings.treeShowAll() ? [] : this.settings.treeHidden()),
+    JSON.stringify([
+      this.settings.treeShowAll() ? [] : this.settings.treeHidden(),
+      this.inboxRole() ?? DEFAULT_INBOX,
+    ]),
   );
   /** The value of `hiddenKey` the trees were last read for. */
   private appliedHidden = this.hiddenKey();
@@ -131,16 +139,7 @@ export class WorkspaceService {
     this.treeFilter.set(text);
     const vaultRoot = this.vaultRoot();
     if (text.trim() === "" || !vaultRoot) return;
-    const targets = new Set<string>();
-    for (const rel of this.vaultFiles() ?? []) {
-      const parts = rel.split("/");
-      parts.forEach((part, i) => {
-        if (!matchesFilter(part, text)) return;
-        const last = i === parts.length - 1;
-        targets.add(joinPath(vaultRoot, last ? rel : `${parts.slice(0, i + 1).join("/")}/.`));
-      });
-      if (targets.size > 500) break;
-    }
+    const targets = filterTargets(vaultRoot, this.vaultFiles() ?? [], text);
     for (const target of targets) {
       if (this.treeFilter() !== text) return;
       await this.reveal(target);
@@ -149,15 +148,6 @@ export class WorkspaceService {
 
   /** Set to show a toast, e.g. what the import of `.obsidian/` did; the app clears it. */
   readonly notice = signal<string | null>(null);
-
-  /** The import of `.obsidian/` into `.nixe/` (#441); a failure is a warning, the vault opens anyway. */
-  private async importObsidian(): Promise<string | null> {
-    try {
-      return importNotice(await backend.importObsidianSettings());
-    } catch (e) {
-      return importNotice({ written: [], sources: [], warnings: [commandErrorMessage(e)] });
-    }
-  }
 
   /** True while a folder is being opened: the state stored for it must not be overwritten yet. */
   private opening = false;
@@ -178,9 +168,10 @@ export class WorkspaceService {
     if (previous && previous !== path) this.rememberState(previous, this.noteIn(previous));
     const switching = previous !== path;
     const hasOrder = await backend.isFile(joinPath(path, ".order"));
-    const nodes = await this.load(path, hasOrder, 0);
+    await backend.listDir(path); // Fails here, before the core takes an unreadable folder as vault.
     const vaultRoot = toSlashes(await backend.findVaultRoot(path));
-    const imported = await this.importObsidian();
+    const nodes = await this.load(path, hasOrder, 0, vaultRoot);
+    const imported = await importObsidian();
     const vaultFiles = await backend.listVaultFiles(vaultRoot);
     this.rootHasOrder = hasOrder;
     this.vaultRoot.set(vaultRoot);
@@ -468,13 +459,15 @@ export class WorkspaceService {
     const root = this.root();
     if (this.settings.treeShowAll() || !root || !filePath.startsWith(`${root}/`)) return false;
     const dir = filePath.slice(0, filePath.lastIndexOf("/"));
-    const lists = async (filter?: { hidden: string[]; showAll: boolean }) =>
+    const lists = async (filter?: TreeFilter) =>
       (await backend.listDir(dir, filter).catch(() => [])).some((e) => e.path === filePath);
     return !(await lists(this.hiddenFilter())) && (await lists());
   }
 
-  private hiddenFilter(): { hidden: string[]; showAll: boolean } {
-    return { hidden: this.settings.treeHidden(), showAll: this.settings.treeShowAll() };
+  private hiddenFilter(vaultRoot = this.vaultRoot()): TreeFilter {
+    const filter = { hidden: this.settings.treeHidden(), showAll: this.settings.treeShowAll() };
+    if (vaultRoot === null) return filter;
+    return { ...filter, inbox: { root: vaultRoot, folder: this.inboxRole() ?? DEFAULT_INBOX } };
   }
 
   async toggle(node: TreeNode, expand = !node.expanded()): Promise<void> {
@@ -500,8 +493,13 @@ export class WorkspaceService {
     }
   }
 
-  private async load(dir: string, hasOrder: boolean, depth: number): Promise<TreeNode[]> {
-    const entries = await backend.listDir(dir, this.hiddenFilter());
+  private async load(
+    dir: string,
+    hasOrder: boolean,
+    depth: number,
+    vaultRoot?: string,
+  ): Promise<TreeNode[]> {
+    const entries = await backend.listDir(dir, this.hiddenFilter(vaultRoot));
     return sortItems(buildTreeItems(entries, hasOrder), this.settings.treeSort()).map((item) => ({
       ...item,
       depth,
