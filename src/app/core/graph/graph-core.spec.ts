@@ -115,6 +115,19 @@ describe("filterGraph", () => {
     expect(filtered({ orphans: false }, [b!, d!])).toEqual({ nodes: [], edges: [] });
   });
 
+  it("removes the nodes with fewer links than minLinks, counted among the shown nodes", () => {
+    expect(filtered({ minLinks: 0 })).toEqual(filtered({}));
+    expect(filtered({ minLinks: 1 })).toEqual({ nodes: [a, b, c], edges: [ab, bc] });
+    expect(filtered({ minLinks: 2 })).toEqual({ nodes: [b], edges: [] });
+    expect(filtered({ minLinks: 3 })).toEqual({ nodes: [], edges: [] });
+    // With attachments, a and c get a second link, and so does the picture.
+    expect(filtered({ minLinks: 2, attachments: true }).nodes).toEqual([a, b, c, "work/pic.png"]);
+    // b's link to c is gone with c, so b has one link.
+    expect(filtered({ minLinks: 2 }, [a!, b!]).nodes).toEqual([]);
+    // Orphans off still means at least 1, also with minLinks 0.
+    expect(filtered({ minLinks: 0, orphans: false }).nodes).toEqual([a, b, c]);
+  });
+
   it("adds attachments with their links", () => {
     expect(filtered({ attachments: true })).toEqual({
       nodes: [a, b, c, d, "work/pic.png"],
@@ -249,5 +262,11 @@ describe("neighborhood (#1231)", () => {
     const keep = graph.nodes[5]!.key;
     const filter = { ...DEFAULT_FILTER, folder: "x", orphans: false };
     expect(filterGraph(graph, filter, null, keep).nodes.map((n) => n.path)).toEqual(["f.md"]);
+  });
+
+  it("stays at every minLinks", () => {
+    const keep = graph.nodes[3]!.key;
+    const filter = { ...DEFAULT_FILTER, minLinks: 10 };
+    expect(filterGraph(graph, filter, null, keep).nodes.map((n) => n.title)).toEqual(["d.md"]);
   });
 });

@@ -117,6 +117,20 @@
       </div>
       <div class="group">
         <hx-field
+          class="min-links-filter"
+          label="Min. links"
+          i18n-label="
+            Label of the filter that shows notes with at least that many
+            links@@graph.filter.minLinks"
+        >
+          <hx-select
+            fluid
+            [options]="[0, 1, 2, 3, 5, 10]"
+            [value]="filter().minLinks"
+            (valueChange)="narrow({ minLinks: $any($event) ?? 0 })"
+          />
+        </hx-field>
+        <hx-field
           label="Orphans"
           i18n-label="Switch that shows notes without links@@graph.filter.orphans"
         >
