@@ -6,7 +6,9 @@ import {
   byLinks,
   collapseGroups,
   colorGroups,
+  GROUP_ZOOM,
   groupOf,
+  groupsOpenAt,
   groupStarts,
   LARGE_GRAPH,
   filterGraph,
@@ -422,5 +424,14 @@ describe("neighborhood (#1231)", () => {
     const keep = graph.nodes[3]!.key;
     const filter = { ...DEFAULT_FILTER, minLinks: 10 };
     expect(filterGraph(graph, filter, null, keep).nodes.map((n) => n.title)).toEqual(["d.md"]);
+  });
+});
+
+describe("groupsOpenAt (#1478)", () => {
+  it("opens past GROUP_ZOOM × 1.25 and closes below GROUP_ZOOM", () => {
+    expect(groupsOpenAt(GROUP_ZOOM * 1.25 - 0.01, false)).toBe(false);
+    expect(groupsOpenAt(GROUP_ZOOM * 1.25, false)).toBe(true);
+    expect(groupsOpenAt(GROUP_ZOOM, true)).toBe(true);
+    expect(groupsOpenAt(GROUP_ZOOM - 0.01, true)).toBe(false);
   });
 });

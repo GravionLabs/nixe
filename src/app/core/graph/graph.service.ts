@@ -80,6 +80,8 @@ export interface GraphChoice {
   readonly depth: number;
   /** True while every group of *Color by* shows as one node; the local graph ignores it (#1477). */
   readonly groups: boolean;
+  /** True while the zoom decides which groups are expanded (#1478); only with `groups`. */
+  readonly auto: boolean;
 }
 
 export const DEFAULT_CHOICE: GraphChoice = {
@@ -89,6 +91,7 @@ export const DEFAULT_CHOICE: GraphChoice = {
   local: false,
   depth: 1,
   groups: false,
+  auto: false,
 };
 
 /** How long a change of a choice waits before it is saved, so a run of changes writes the settings once. */

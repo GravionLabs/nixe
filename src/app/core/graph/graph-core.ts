@@ -158,6 +158,16 @@ export function tagsOf(graph: NoteGraph): string[] {
 
 export type ColorBy = "none" | "folder" | "tag" | "root";
 
+/** Below this many pixels per layout unit *Groups* in *Auto* has every group collapsed (#1478). */
+export const GROUP_ZOOM = 0.8;
+/** Zoomed in past `GROUP_ZOOM` times this, *Auto* expands the groups in view; the gap keeps the edge calm. */
+export const GROUP_HYSTERESIS = 1.25;
+
+/** Whether *Auto* has the groups open at `zoom`, given whether it had them open (hysteresis). */
+export function groupsOpenAt(zoom: number, open: boolean): boolean {
+  return zoom >= (open ? GROUP_ZOOM : GROUP_ZOOM * GROUP_HYSTERESIS);
+}
+
 /** How many groups have a color of their own: `--nixe-graph-group-1` to `-8`. */
 export const GROUP_COLORS = 8;
 
