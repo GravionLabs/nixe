@@ -1125,6 +1125,7 @@
     "graph.filter.tag": "Tag",
     "graph.filter.tag.search": "Tags suchen",
     "graph.filter.tag.none": "Keine Tags",
+    "graph.filter.minLinks": "Min. Links",
     "graph.filter.orphans": "Verwaiste Notizen",
     "graph.filter.attachments": "Anhänge",
     "graph.filter.unresolved": "Unaufgelöste Links",

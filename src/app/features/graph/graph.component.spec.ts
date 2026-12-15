@@ -807,11 +807,9 @@ describe("GraphComponent filters and colors (#1230)", () => {
       await settle();
     };
     await click("button.filters-toggle");
-    const choose = async (field: string, value: string) => {
-      fixture.debugElement
-        .query(By.css(`${field} hx-select`))
-        .injector.get(HxSelect)
-        .value.set(value);
+    const choose = async (field: string, value: string | number) => {
+      const select = fixture.debugElement.query(By.css(`${field} hx-select`));
+      select.injector.get(HxSelect).value.set(value);
       await settle();
     };
     const type = async (query: string) => {
@@ -834,17 +832,19 @@ describe("GraphComponent filters and colors (#1230)", () => {
     return { ...view, click, choose, type, debounced, drawn, legend };
   }
 
-  it("narrows by folder and tag, switches orphans off and resets", async () => {
+  it("narrows by folder, tag and min. links, switches orphans off and resets", async () => {
     const { choose, click, drawn } = await filtering();
+    expect(drawn()).toEqual([4, 2]);
+    await click("input.orphans");
+    expect(drawn()).toEqual([3, 2]);
+    await choose(".min-links-filter", 2);
+    expect(drawn()).toEqual([1, 0]);
+    await click("button.reset");
     expect(drawn()).toEqual([4, 2]);
     await choose(".folder-filter", "work");
     expect(drawn()).toEqual([2, 1]);
     await choose(".tag-filter", "x");
     expect(drawn()).toEqual([1, 0]);
-    await click("button.reset");
-    expect(drawn()).toEqual([4, 2]);
-    await click("input.orphans");
-    expect(drawn()).toEqual([3, 2]);
   });
 
   it("shows attachments and unresolved links on demand; they have no preview", async () => {

@@ -37,6 +37,7 @@ Press **Filters** in the header:
 | **Folder** | What is in this folder | All |
 | **Tag** | The notes with this tag. `project` also finds `project/kitchen` | All |
 | **Orphans** | Notes without a link | On |
+| **Min. links** | Only notes with at least this many links to other shown notes (0, 1, 2, 3, 5 or 10). Raise it to keep the hubs of a large vault | 0 |
 | **Attachments** | Pictures, PDFs and other files your notes link to | Off |
 | **Unresolved links** | Links to notes that do not exist yet | Off |
 | **Color by** | **None**, **Folder**, **Tag** or **Root** | **Root** in a workspace with several folders, else **Folder** |
