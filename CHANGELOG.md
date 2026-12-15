@@ -5,10 +5,17 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.41.0] — 2026-12-15
+
+### Features
+- **graph**: Remember the filters and colors per vault (#1476) (#1499)
+
+
 ## [1.40.0] — 2026-12-15
 
 ### Documentation
 - **graph**: Hide orphans by default in a large vault (#1475) (#1497)
+- Update CHANGELOG.md for v1.40.0 [skip ci]
 
 
 ### Features
