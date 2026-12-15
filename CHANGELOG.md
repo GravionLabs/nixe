@@ -5,11 +5,21 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.43.2] — 2026-12-15
+
+### Documentation
+- ADR the Git token on Android (#1488) (#1508)
+
+
 ## [1.43.1] — 2026-12-15
 
 ### Bug Fixes
 - **deps**: Update serde_json to 1.0.157 and drop its cargo-deny ignores (#1453) (#1454)
 - **deps**: Resolve the Dependabot alerts for css-what, minimatch and katex (#1449) (#1455)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.43.1 [skip ci]
 
 
 ## [1.43.0] — 2026-12-15
