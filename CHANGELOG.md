@@ -5,7 +5,18 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.43.0] — 2026-12-15
+
+### Features
+- **graph**: Zoomed out the graph shows groups, zoomed in its notes (#1478) (#1503)
+- **graph**: Notes of one group gather in the layout (#1505)
+
+
 ## [1.42.0] — 2026-12-15
+
+### Documentation
+- Update CHANGELOG.md for v1.42.0 [skip ci]
+
 
 ### Features
 - **graph**: Collapse the graph into one node per group (#1477) (#1501)
