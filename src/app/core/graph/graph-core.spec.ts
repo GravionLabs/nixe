@@ -94,6 +94,19 @@ describe("filterGraph", () => {
     expect(filtered({ folder: "work" })).toEqual({ nodes: [a, b], edges: [ab] });
   });
 
+  it("hides a folder with its sub folders and attachments, not one with the same beginning", () => {
+    expect(filtered({ hidden: ["work"] })).toEqual({ nodes: [c, d], edges: [] });
+    expect(filtered({ hidden: ["work/sub"] })).toEqual({ nodes: [a, c, d], edges: [] });
+    expect(filtered({ hidden: ["work", "workshop"] })).toEqual({ nodes: [d], edges: [] });
+    expect(filtered({ hidden: ["wor"] })).toEqual(filtered({}));
+  });
+
+  it("lets a hidden folder win over the folder and combines with the other filters", () => {
+    expect(filtered({ folder: "work", hidden: ["work/sub"] })).toEqual({ nodes: [a], edges: [] });
+    expect(filtered({ folder: "work", hidden: ["work"] })).toEqual({ nodes: [], edges: [] });
+    expect(filtered({ hidden: ["work/sub"], tag: "project" })).toEqual({ nodes: [a], edges: [] });
+  });
+
   it("keeps a tag with its nested tags, in any case", () => {
     expect(filtered({ tag: "project" })).toEqual({ nodes: [a, b], edges: [ab] });
   });
@@ -262,6 +275,21 @@ describe("neighborhood (#1231)", () => {
     const keep = graph.nodes[5]!.key;
     const filter = { ...DEFAULT_FILTER, folder: "x", orphans: false };
     expect(filterGraph(graph, filter, null, keep).nodes.map((n) => n.path)).toEqual(["f.md"]);
+  });
+
+  it("stays although its folder is hidden, and its hidden neighbors do not show", () => {
+    const small = noteGraph({
+      roots,
+      nodes: [node("x/a.md"), node("x/b.md"), node("c.md")],
+      edges: [
+        [0, 1],
+        [0, 2],
+      ],
+    });
+    const filter = { ...DEFAULT_FILTER, hidden: ["x"] };
+    const shown = filterGraph(small, filter, null, small.nodes[0]!.key);
+    expect(shown.nodes.map((n) => n.path)).toEqual(["x/a.md", "c.md"]);
+    expect(shown.edges).toHaveLength(1);
   });
 
   it("stays at every minLinks", () => {

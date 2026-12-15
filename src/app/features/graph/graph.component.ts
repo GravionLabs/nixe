@@ -18,6 +18,7 @@ import {
   HxMenu,
   HxMessage,
   HxRadio,
+  HxMultiSelect,
   HxSelect,
   HxSelectButton,
   HxSkeleton,
@@ -70,6 +71,7 @@ import { isBasePath, isEpubPath, joinPath } from "../../core/markdown/paths";
 import { LinkPreviewService } from "../../core/preview/link-preview.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
+import { filterOptions } from "./filter-options";
 
 export const GRAPH_LAYOUT = new InjectionToken<() => GraphLayout>("graph layout", {
   providedIn: "root",
@@ -121,22 +123,6 @@ interface Press {
 const motionAllowed = () =>
   window.matchMedia?.("(prefers-reduced-motion: reduce)").matches !== true;
 
-/** The first option of the folder and the tag filter, then one per value. */
-const options = (
-  chosen: string,
-  values: readonly string[],
-  label: (value: string) => string = (value) => value,
-) => {
-  const all = chosen && !values.includes(chosen) ? [chosen, ...values] : values;
-  return [
-    {
-      value: "",
-      label: $localize`:Option of a graph filter that filters nothing@@graph.filter.all:All`,
-    },
-    ...all.map((value) => ({ value, label: label(value) })),
-  ];
-};
-
 /** The Graph tab: the notes of the vault and their links in 2D or 3D. */
 @Component({
   selector: "app-graph",
@@ -147,6 +133,7 @@ const options = (
     HxMenu,
     HxMessage,
     HxRadio,
+    HxMultiSelect,
     HxSelect,
     HxSelectButton,
     HxSkeleton,
@@ -240,11 +227,16 @@ export class GraphComponent {
   });
   protected readonly folderOptions = computed(() => {
     const graph = this.service.graph();
-    return options(this.filter().folder, graph ? foldersOf(graph) : []);
+    return filterOptions(this.filter().folder, graph ? foldersOf(graph) : []);
   });
+  protected readonly hiddenOptions = computed(() =>
+    this.folderOptions()
+      .slice(1)
+      .map((o) => o.value),
+  );
   protected readonly tagOptions = computed(() => {
     const graph = this.service.graph();
-    return options(this.filter().tag, graph ? tagsOf(graph) : [], (tag) => `#${tag}`);
+    return filterOptions(this.filter().tag, graph ? tagsOf(graph) : [], (tag) => `#${tag}`);
   });
   protected readonly colorOptions: { value: ColorBy; label: string }[] = [
     { value: "none", label: $localize`:Option that colors all nodes alike@@graph.color.none:None` },
