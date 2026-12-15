@@ -3,6 +3,7 @@ import { InjectionToken } from "@angular/core";
 import type { GraphCamera, Size } from "./graph-camera";
 import type { Emphasis } from "./graph-core";
 import type { GraphDimensions, GraphEdge } from "./graph-layout-core";
+import type { NoteNode } from "./graph-model";
 
 /** CSS colors as the browser computed them. */
 export interface GraphColors {
@@ -32,12 +33,13 @@ export interface ScreenNode {
 export interface GraphRenderer {
   /**
    * A new graph: one node per radius (layout units), one line per edge. `kinds` gives an attachment
-   * the shape of a diamond and an unresolved link a hollow node (#1351).
+   * the shape of a diamond, an unresolved link a hollow node (#1351) and a group a double outline in
+   * 2D (#1477).
    */
   setGraph(
     radii: Float32Array,
     edges: readonly GraphEdge[],
-    kinds?: readonly ("note" | "attachment" | "unresolved")[],
+    kinds?: readonly NoteNode["kind"][],
   ): void;
   /** x, y, z per node of the graph. */
   setPositions(positions: Float32Array): void;

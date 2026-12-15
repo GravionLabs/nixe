@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { VaultGraph } from "../file/backend";
-import { nodeRadius, noteGraph, sameShape } from "./graph-model";
+import { groupKey, nodeKey, nodeRadius, noteGraph, radiusOf, sameShape } from "./graph-model";
 
 const node = (path: string | null, kind: "note" | "attachment" | "unresolved", root = 0) => ({
   root,
@@ -48,6 +48,21 @@ describe("noteGraph", () => {
   it("tells a changed shape from an unchanged one", () => {
     expect(sameShape(noteGraph(graph), noteGraph(graph))).toBe(true);
     expect(sameShape(noteGraph(graph), noteGraph({ ...graph, edges: [[0, 3]] }))).toBe(false);
+  });
+
+  it("tells a group node of another count apart (#1477)", () => {
+    const group = (count: number) => {
+      const node = { key: groupKey("a"), root: "/v", path: null, title: "a", tags: [], links: 0 };
+      return {
+        roots: [],
+        edges: [],
+        nodes: [{ ...node, kind: "group" as const, group: "a", count }],
+      };
+    };
+    expect(sameShape(group(2), group(2))).toBe(true);
+    expect(sameShape(group(2), group(3))).toBe(false);
+    expect(radiusOf(group(4).nodes[0]!)).toBe(7);
+    expect(groupKey("a")).not.toBe(nodeKey("", "a"));
   });
 
   it("grows a node with its links", () => {

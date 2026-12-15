@@ -4,7 +4,10 @@ import type { GraphNode } from "../file/backend";
 import {
   DEFAULT_FILTER,
   byLinks,
+  collapseGroups,
   colorGroups,
+  groupOf,
+  groupStarts,
   LARGE_GRAPH,
   filterGraph,
   neighborhood,
@@ -14,7 +17,7 @@ import {
   tagsOf,
   type GraphFilter,
 } from "./graph-core";
-import { nodeKey, noteGraph } from "./graph-model";
+import { groupKey, nodeKey, noteGraph, radiusOf } from "./graph-model";
 
 const edge = (source: number, target: number) => ({ source, target });
 
@@ -244,6 +247,121 @@ describe("colorGroups", () => {
       groups: [1],
       legend: [{ color: 1, name: "b" }],
     });
+  });
+});
+
+describe("collapseGroups (#1477)", () => {
+  const graph = noteGraph({
+    roots,
+    nodes: [
+      node("a/x.md"), // 0
+      node("a/y.md"), // 1
+      node("b/z.md"), // 2
+      node("top.md"), // 3
+      node(null), // 4
+      node("b/w.md"), // 5
+    ],
+    edges: [
+      [0, 1],
+      [0, 2],
+      [1, 2],
+      [2, 1],
+      [3, 0],
+      [5, 4],
+      [3, 3],
+    ],
+  });
+  const byFolder = groupOf(graph, "folder");
+
+  it("makes one node per collapsed group and merges its edges", () => {
+    const result = collapseGroups(graph, byFolder, new Set());
+    expect(result.nodes.map((n) => [n.key, n.kind, n.title, n.count])).toEqual([
+      [groupKey("a"), "group", "a", 2],
+      [groupKey("b"), "group", "b", 2],
+      [nodeKey("/v", "top.md"), "note", "top.md", undefined],
+      [nodeKey("/v", "\nmissing"), "unresolved", "missing", undefined],
+    ]);
+    // a–a and top–top are self-links; a→b, b→a and a→b again are one edge.
+    expect(result.edges).toEqual([edge(0, 1), edge(2, 0), edge(1, 3)]);
+    expect(result.nodes.map((n) => n.links)).toEqual([2, 2, 1, 1]);
+  });
+
+  it("keeps the notes of an expanded group", () => {
+    const result = collapseGroups(graph, byFolder, new Set(["a"]));
+    expect(result.nodes.map((n) => n.title)).toEqual([
+      "a/x.md",
+      "a/y.md",
+      "b",
+      "top.md",
+      "missing",
+    ]);
+    expect(result.edges).toEqual([edge(0, 1), edge(0, 2), edge(1, 2), edge(3, 0), edge(2, 4)]);
+  });
+
+  it("takes every group, not only those with a color, and gives the group node its color", () => {
+    const many = noteGraph({
+      roots,
+      nodes: Array.from({ length: 10 }, (_, i) => node(`f${i}/n.md`)),
+      edges: [],
+    });
+    const result = collapseGroups(many, groupOf(many, "folder"), new Set());
+    expect(result.nodes.every((n) => n.kind === "group")).toBe(true);
+    expect(result.nodes).toHaveLength(10);
+    const colors = colorGroups(many, result, "folder");
+    expect(colors.groups).toEqual([0, 1, 2, 3, 4, 5, 6, 7, -1, -1]);
+    expect(colors).toMatchObject({ shared: true, more: 2 });
+  });
+
+  it("groups a note of several tags by its first tag with a color", () => {
+    // t0 to t7 are on two notes each and take the eight colors; `rare` is on one.
+    const common = Array.from({ length: 16 }, (_, i) => node(`${i}.md`, [`t${i % 8}`]));
+    const tagged = noteGraph({
+      roots,
+      nodes: [...common, node("x.md", ["rare", "t3"])],
+      edges: [],
+    });
+    const result = collapseGroups(tagged, groupOf(tagged, "tag"), new Set());
+    expect(result.nodes.find((n) => n.title === "#t3")?.count).toBe(3);
+    expect(result.nodes.map((n) => n.title)).not.toContain("#rare");
+  });
+
+  it("grows a group node with its count", () => {
+    const result = collapseGroups(graph, byFolder, new Set());
+    expect(radiusOf(result.nodes[0]!)).toBeCloseTo(4 + 1.5 * Math.SQRT2);
+  });
+});
+
+describe("groupStarts (#1477)", () => {
+  const graph = noteGraph({
+    roots,
+    nodes: [node("a/x.md"), node("a/y.md"), node("top.md")],
+    edges: [],
+  });
+  const byFolder = groupOf(graph, "folder");
+  const collapsed = collapseGroups(graph, byFolder, new Set());
+
+  it("starts the notes of an expanded group near the place of its node", () => {
+    const starts = groupStarts(
+      collapsed,
+      new Float32Array([10, 20, 0, 50, 50, 0]),
+      graph,
+      byFolder,
+    );
+    expect([...starts.keys()]).toEqual([0, 1]);
+    for (const [x, y] of starts.values()) {
+      expect(Math.hypot(x - 10, y - 20)).toBeLessThan(2);
+    }
+    expect(starts.get(0)).not.toEqual(starts.get(1));
+  });
+
+  it("starts a collapsed group at the mean of its notes", () => {
+    const starts = groupStarts(
+      graph,
+      new Float32Array([0, 0, 0, 10, 20, 4, 99, 99, 0]),
+      collapsed,
+      byFolder,
+    );
+    expect([...starts]).toEqual([[0, [5, 10, 2]]]);
   });
 });
 

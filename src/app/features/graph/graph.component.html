@@ -41,6 +41,35 @@
       (valueChange)="setDepth($any($event) ?? 1)"
     />
   }
+  <label hxToolbarStart class="choice">
+    <input
+      type="checkbox"
+      hx-switch
+      class="groups"
+      [checked]="choice().groups"
+      (change)="setGroups($any($event.target).checked)"
+    />
+    <span i18n="Switch that shows every group of the colors as one node@@graph.groups.toggle"
+      >Groups</span
+    >
+  </label>
+  @if (choice().groups && !choice().local && groups.expanded().size > 0) {
+    <button
+      hxToolbarStart
+      hx-button
+      type="button"
+      class="collapse-all"
+      variant="text"
+      severity="secondary"
+      size="small"
+      (click)="groups.foldAll()"
+    >
+      <ng-container
+        i18n="Button that folds every expanded group of the graph@@graph.groups.collapseAll"
+        >Collapse all</ng-container
+      >
+    </button>
+  }
   <hx-select-button
     hxToolbarEnd
     class="dimensions"
@@ -268,6 +297,28 @@
             }}</span>
           }
         </div>
+        @if (groupNames().length > 0) {
+          <div class="group-names">
+            @for (group of groupNames(); track group.id) {
+              <button
+                hx-button
+                type="button"
+                class="group-name"
+                variant="text"
+                severity="secondary"
+                size="small"
+                aria-label="Collapse {{ group.title }}"
+                i18n-aria-label="
+                  Name of an expanded group of the graph; a click folds it@@graph.groups.collapse"
+                [style.left.px]="group.x"
+                [style.top.px]="group.y"
+                (click)="groups.fold(group.id)"
+              >
+                {{ group.title }}
+              </button>
+            }
+          </div>
+        }
         @if (coloring(); as colors) {
           @if (colors.legend.length > 0 || colors.shared) {
             <ul
