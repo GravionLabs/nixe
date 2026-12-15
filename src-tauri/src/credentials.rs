@@ -42,24 +42,49 @@ pub trait TokenStore {
     fn delete(&self, host: &str) -> Result<(), String>;
 }
 
-/// The token store of the platform: [`KeyringStore`], on iOS the app group of the Keychain.
-#[cfg(not(target_os = "ios"))]
+/// The token store of the platform: [`KeyringStore`], on iOS the app group of the Keychain,
+/// elsewhere (Android) [`UnavailableStore`].
+#[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 pub const PLATFORM_STORE: KeyringStore = KeyringStore;
 /// The token store of the platform: the app group of the Keychain (#1457).
 #[cfg(target_os = "ios")]
 pub const PLATFORM_STORE: app_group::AppGroupStore<app_group::IosKeychain> =
     app_group::AppGroupStore(app_group::IosKeychain);
 
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux", target_os = "ios")))]
+pub const PLATFORM_STORE: UnavailableStore = UnavailableStore;
+
+/// The store of a platform that has no token store yet. It holds nothing, so a public clone
+/// works, and it refuses to store a token. Compiled everywhere, so the host tests cover it.
+pub struct UnavailableStore;
+
+// Constructs it on the targets that select another store, so it is no dead code there.
+const _: UnavailableStore = UnavailableStore;
+
+impl TokenStore for UnavailableStore {
+    fn get(&self, _host: &str) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+
+    fn set(&self, _host: &str, _token: &str) -> Result<(), String> {
+        Err("the token store is not available on this platform yet".into())
+    }
+
+    fn delete(&self, _host: &str) -> Result<(), String> {
+        Ok(())
+    }
+}
+
 /// The OS keychain. Error texts come from `keyring` and never contain the token.
-#[cfg(not(target_os = "ios"))]
+#[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 pub struct KeyringStore;
 
-#[cfg(not(target_os = "ios"))]
+#[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 fn entry(host: &str) -> Result<keyring::Entry, String> {
     keyring::Entry::new(KEYCHAIN_SERVICE, host).map_err(|e| e.to_string())
 }
 
-#[cfg(not(target_os = "ios"))]
+#[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 impl TokenStore for KeyringStore {
     fn get(&self, host: &str) -> Result<Option<String>, String> {
         match entry(host)?.get_password() {
@@ -278,6 +303,16 @@ mod tests {
         ] {
             assert!(!capture::contains(secret), "{secret} was logged");
         }
+    }
+
+    #[test]
+    fn the_unavailable_store_holds_nothing_and_refuses_a_token() {
+        let store = UnavailableStore;
+        assert_eq!(store.get("github.com").unwrap(), None);
+        let e = replace(&store, "github.com", "ghp_t1485token").unwrap_err();
+        assert!(e.contains("not available"), "{e}");
+        assert!(!e.contains("ghp_t1485token"), "{e}");
+        remove(&store, "github.com").unwrap();
     }
 
     #[test]
