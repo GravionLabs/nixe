@@ -177,12 +177,25 @@ describe("sanitizeSettings", () => {
     );
   });
 
+  it("reads the graph choices per vault field by field (#1476)", () => {
+    expect(sanitizeSettings({}).graphChoices).toEqual({});
+    expect(
+      sanitizeSettings({
+        graphChoices: {
+          "/v": { local: true, depth: 9, filter: { query: "x", tag: "a" } },
+          "/w": 1,
+        },
+      }).graphChoices,
+    ).toEqual({ "/v": { local: true, filter: { tag: "a" } } });
+  });
+
   it("round-trips through the file text", () => {
     const s = sanitizeSettings({
       theme: "light",
       sidebar: false,
       recentVaults: ["/v"],
       recentNotes: { "/v": ["a.md"] },
+      graphChoices: { "/v": { filter: { hidden: ["Daily"] }, colorBy: "tag", depth: 2 } },
       dailyFormat: "YYYY",
     });
     expect(sanitizeSettings(JSON.parse(serializeSettings(s)))).toEqual(s);
