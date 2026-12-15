@@ -26,67 +26,67 @@ name = "nixe_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2.8.0", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["protocol-asset", "tray-icon"] }
-tauri-plugin-opener = "2"
-tauri-plugin-dialog = "2"
-serde = { version = "1", features = ["derive"] }
+tauri = { version = "2.13.0", features = ["protocol-asset", "tray-icon"] }
+tauri-plugin-opener = "2.7.3"
+tauri-plugin-dialog = "2.9.0"
+serde = { version = "1.0.228", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-notify = "8"
-dunce = "1"
-base64 = "0.22"
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+notify = "8.2.2"
+dunce = "1.0.5"
+base64 = "0.23.1"
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 serde_yaml_ng = "0.10"
-ignore = "0.4"
+ignore = "0.4.35"
 # `--include` of the folder PDF export (#600); `ignore` already brings it.
-globset = "0.4"
-regex = "1"
+globset = "0.4.22"
+regex = "1.13.2"
 git2 = { version = "0.21.0", features = ["https", "vendored-libgit2", "vendored-openssl"] }
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 # `nixe mcp`: read-only MCP server over stdio (protocol 2026-07-28, checked against the spec).
-rmcp = { version = "3.10", default-features = false, features = ["server", "macros", "schemars", "transport-io"] }
-tokio = { version = "1", features = ["rt", "macros"] }
+rmcp = { version = "3.12.1", default-features = false, features = ["server", "macros", "schemars", "transport-io"] }
+tokio = { version = "1.54.1", features = ["rt", "macros"] }
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 # Links (#499): reader text of a saved web page (Readability port, Mozilla's algorithm).
-dom_smoothie = "0.19.0"
+dom_smoothie = "0.20.0"
 # Links (#499): the reader text as Markdown for the `## Archive` section of a link note.
-htmd = "0.5.6"
-log = "0.4"
+htmd = "0.7.0"
+log = "0.4.35"
 # Links (#930): reads the ZIP of an Omnivore export; nothing is extracted to disk.
-zip = { version = "9", default-features = false, features = ["deflate"] }
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 # Language of the native menu and the tray (#332): the system language, as the frontend reads it.
-sys-locale = "0.3"
+sys-locale = "0.3.2"
 # Photo conversion (#947): decode, orient, scale and encode JPEG; no HEIC codec (the platform decodes it).
-image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 # Scanned-PDF conversion (#948): reads the pages and their images; no rendering, no text extraction.
 lopdf = { version = "0.48", default-features = false }
 # Links (#499, #946): the HTTP client of the clip; rustls with bundled roots, so it builds on iOS too.
-ureq = "3"
+ureq = "3.6.0"
 # Vault profiles (#1086, ADR 0019): each built-in manifest is validated against its schema when
 # loaded; without default features it fetches nothing and builds on iOS too.
-jsonschema = { version = "0.63", default-features = false }
+jsonschema = { version = "0.65.0", default-features = false }
 
 [dev-dependencies]
-tempfile = "3"
-rmcp = { version = "3.10", default-features = false, features = ["client", "transport-child-process"] }
-tokio = { version = "1", features = ["rt", "macros", "process"] }
+tempfile = "3.27.0"
+rmcp = { version = "3.12.1", default-features = false, features = ["client", "transport-child-process"] }
+tokio = { version = "1.54.1", features = ["rt", "macros", "process"] }
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-clipboard-manager = "2.5"
-tauri-plugin-global-shortcut = "2"
+tauri-plugin-global-shortcut = "2.4.1"
 # The trash of the system, for a deleted own vault profile (#1242).
-trash = "5.2"
-tauri-plugin-log = "2"
-tauri-plugin-process = "2"
-tauri-plugin-single-instance = "2"
+trash = "5.4.0"
+tauri-plugin-log = "2.10.2"
+tauri-plugin-process = "2.4.0"
+tauri-plugin-single-instance = "2.5.5"
 # The update commands (#1194); it sets `tauri-plugin-updater` up itself. Same version as `@gravionlabs/helix-tauri`.
 tauri-plugin-helix = { git = "https://github.com/GravionLabs/helix", tag = "v23.9.0" }
 # Agent scripts (#297, ADR 0011): the runner library, embedded; not compiled on mobile (ADR 0004).
 agent-scripts = { git = "https://github.com/GravionLabs/agent-scripts", tag = "v0.1.1" }
 # The SHA-256 of a script file that the trust is keyed by; the version the runner uses.
-sha2 = "0.11"
+sha2 = "0.11.3"
 
 # Terminal panel (#291): a real PTY (ConPTY on Windows) for the shell; not compiled on mobile.
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies.portable-pty]
@@ -95,32 +95,32 @@ version = "0.9"
 # The token store of iOS: `security-framework` itself, for the access group and the
 # accessibility of the item (#1457); macOS keeps `keyring` (below).
 [target.'cfg(target_os = "ios")'.dependencies]
-security-framework = "3"
+security-framework = "3.7.0"
 
 [target.'cfg(windows)'.dependencies]
-keyring = { version = "3", features = ["windows-native"] }
+keyring = { version = "3.6.3", features = ["windows-native"] }
 # The silent PDF export (#599): `PrintToPdf` of the WebView2 that Tauri uses.
-webview2-com = "0.39"
-windows-core = "0.62"
+webview2-com = "0.39.1"
+windows-core = "0.101.0"
 
 # The silent PDF export (#599): the print operation of the WKWebView that Tauri uses.
 # The screenshot of a link note (#1239): `takeSnapshot` of the same view, the PNG through AppKit.
 [target.'cfg(target_os = "macos")'.dependencies]
-keyring = { version = "3", features = ["apple-native"] }
-objc2 = "0.6"
-block2 = "0.6"
+keyring = { version = "3.6.3", features = ["apple-native"] }
+objc2 = "0.6.5"
+block2 = "0.6.2"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "objc2-core-foundation", "NSBitmapImageRep", "NSImage", "NSImageRep", "NSPrintInfo", "NSPrintOperation", "NSResponder", "NSView", "NSWindow"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "objc2-core-foundation", "NSData", "NSDictionary", "NSError", "NSGeometry", "NSString", "NSURL", "NSValue"] }
 objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "WKSnapshotConfiguration", "WKWebView"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-keyring = { version = "3", features = ["sync-secret-service", "crypto-rust", "vendored"] }
+keyring = { version = "3.6.3", features = ["sync-secret-service", "crypto-rust", "vendored"] }
 # The screenshot and the PDF of a link note (#506) and the PDF export (#599): the same versions as the webview of Tauri.
 webkit2gtk = "=2.0.2"
 # Reads the DOM of the rendered page (#928); the version of webkit2gtk.
-javascriptcore-rs = "=1.1"
-gtk = "0.18"
-cairo-rs = { version = "0.18", features = ["png"] }
+javascriptcore-rs = "=1.1.2"
+gtk = "0.19.0"
+cairo-rs = { version = "0.22.11", features = ["png"] }
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

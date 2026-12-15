@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "description": "The public site of Nixe (GitHub Pages), built with Astro Starlight.",
   "type": "module",
-  "packageManager": "pnpm@12.6.0",
+  "packageManager": "pnpm@12.28.0",
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
@@ -14,10 +14,10 @@
   "devDependencies": {
     "@astrojs/markdown-remark": "^7.3.10",
     "@astrojs/starlight": "~0.43.2",
-    "@gravionlabs/helix-starlight": "23.6.2",
+    "@gravionlabs/helix-starlight": "23.9.1",
     "astro": "^7.4.14",
     "starlight-links-validator": "^0.27.1",
     "unist-util-visit": "^5.2.0",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   }
 }
