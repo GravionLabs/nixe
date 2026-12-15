@@ -5,7 +5,18 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.43.1] — 2026-12-15
+
+### Bug Fixes
+- **deps**: Update serde_json to 1.0.157 and drop its cargo-deny ignores (#1453) (#1454)
+- **deps**: Resolve the Dependabot alerts for css-what, minimatch and katex (#1449) (#1455)
+
+
 ## [1.43.0] — 2026-12-15
+
+### Documentation
+- Update CHANGELOG.md for v1.43.0 [skip ci]
+
 
 ### Features
 - **graph**: Zoomed out the graph shows groups, zoomed in its notes (#1478) (#1503)
