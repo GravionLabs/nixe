@@ -36,7 +36,14 @@ export class GraphLayout {
   private port: LayoutPort | undefined;
   private run = 0;
   private current = new Float32Array(0);
+  private graph:
+    | { nodeCount: number; edges: readonly GraphEdge[]; dimensions: GraphDimensions }
+    | undefined;
+  private started: readonly number[] = [];
   private readonly listeners = new Set<(event: GraphLayoutEvent) => void>();
+
+  /** Per node the group it belongs to, -1 for none; the next `start` gathers the notes of a group (#1479). */
+  groups: readonly number[] = [];
 
   constructor(private readonly open: LayoutPortFactory = createPort) {}
 
@@ -59,9 +66,36 @@ export class GraphLayout {
     placed?: GraphPlacement,
   ): void {
     this.stop();
+    this.graph = { nodeCount, edges, dimensions };
+    this.started = this.groups;
     this.current = new Float32Array(nodeCount * 3);
     this.port = this.open((message) => this.receive(message));
-    this.port.send({ type: "start", run: this.run, nodeCount, edges, dimensions, placed });
+    this.port.send({
+      type: "start",
+      run: this.run,
+      nodeCount,
+      edges,
+      dimensions,
+      placed,
+      groups: this.groups,
+    });
+  }
+
+  /**
+   * Lays the started graph out again from `positions` with no node held, when `groups` changed since
+   * it started. Returns whether it did.
+   */
+  regroup(positions: Float32Array): boolean {
+    const { graph, groups, started } = this;
+    const same =
+      groups.length === started.length && groups.every((group, i) => group === started[i]);
+    if (!graph || !this.port || same) return false;
+    const fixed = Array.from({ length: graph.nodeCount }, () => false);
+    this.start(graph.nodeCount, graph.edges, graph.dimensions, {
+      positions: Float32Array.from(positions),
+      fixed,
+    });
+    return true;
   }
 
   /** Lays the started graph out again from where it is. Without effect after `stop`. */
