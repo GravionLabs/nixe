@@ -957,6 +957,7 @@
     "graph.filter.tag": "Tag",
     "graph.filter.tag.search": "Search tags",
     "graph.filter.tag.none": "No tags",
+    "graph.filter.minLinks": "Min. links",
     "graph.filter.orphans": "Orphans",
     "graph.filter.attachments": "Attachments",
     "graph.filter.unresolved": "Unresolved links",

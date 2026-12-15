@@ -70,6 +70,7 @@ another tab, closing the Graph tab forgets them, and nothing is saved. *Reset* r
 | *Folder* | what is in the folder or its sub folders; the path is relative to its folder of the workspace | all |
 | *Tag* | the notes with the tag or a nested one, in any spelling of case | all |
 | *Orphans* | off removes every node without a link to a shown node | on |
+| *Min. links* | 0, 1, 2, 3, 5 or 10: removes every node with fewer links to shown nodes (distinct neighbors among those that passed search, folder, tag, attachments and unresolved; one pass, not repeated). *Orphans* off counts as at least 1; the local graph's note always stays | 0 |
 | *Attachments* | the files notes link to or embed | off |
 | *Unresolved links* | the targets that name no file | off |
 

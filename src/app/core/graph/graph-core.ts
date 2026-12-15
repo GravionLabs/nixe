@@ -12,6 +12,8 @@ export interface GraphFilter {
   readonly query: string;
   /** Nodes without a link to a shown node. */
   readonly orphans: boolean;
+  /** Nodes with fewer links to shown nodes than this are removed; 0 changes nothing. */
+  readonly minLinks: number;
   readonly attachments: boolean;
   readonly unresolved: boolean;
 }
@@ -21,6 +23,7 @@ export const DEFAULT_FILTER: GraphFilter = {
   tag: "",
   query: "",
   orphans: true,
+  minLinks: 0,
   attachments: false,
   unresolved: false,
 };
@@ -51,10 +54,17 @@ export function filterGraph(
 
   const passed = graph.nodes.map(passes);
   const between = graph.edges.filter((e) => passed[e.source] && passed[e.target]);
-  const linked = new Set(between.flatMap((e) => [e.source, e.target]));
+  // Distinct neighbors among the passed nodes; a loop or a second edge to the same one counts once.
+  const neighbors = graph.nodes.map(() => new Set<number>());
+  for (const { source, target } of between) {
+    if (source === target) continue;
+    neighbors[source]!.add(target);
+    neighbors[target]!.add(source);
+  }
+  const least = Math.max(filter.minLinks, filter.orphans ? 0 : 1);
   return subgraph(
     graph,
-    (i) => passed[i]! && (filter.orphans || linked.has(i) || graph.nodes[i]!.key === keep),
+    (i) => passed[i]! && (neighbors[i]!.size >= least || graph.nodes[i]!.key === keep),
     between,
   );
 }
