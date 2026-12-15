@@ -6,7 +6,7 @@ import { IndexService } from "../index/index.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
 import type { GraphCamera } from "./graph-camera";
-import { DEFAULT_FILTER, type ColorBy, type GraphFilter } from "./graph-core";
+import { DEFAULT_FILTER, orphansByDefault, type ColorBy, type GraphFilter } from "./graph-core";
 import type { GraphDimensions } from "./graph-layout";
 import { noteGraph, type NoteGraph } from "./graph-model";
 import type { GraphView } from "./graph-renderer";
@@ -74,6 +74,14 @@ export class GraphService {
       this.choices.set(tab, choice);
     }
     return choice;
+  }
+
+  /** The filter of `choice`, with *Orphans* at the default of this vault until the user chooses it. */
+  filterOf(choice: GraphChoice): GraphFilter {
+    const { filter } = choice;
+    if (filter.orphans !== undefined) return filter;
+    const notes = this.graph()?.nodes.filter((node) => node.kind === "note").length ?? 0;
+    return { ...filter, orphans: orphansByDefault(notes) };
   }
 
   /** Puts the Graph tab `tab` into local mode. */
