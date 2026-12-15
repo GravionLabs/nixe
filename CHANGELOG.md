@@ -5,7 +5,18 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.39.0] — 2026-12-15
+
+### Features
+- **graph**: Show only notes with at least N links (#1473) (#1493)
+- **graph**: Hide folders from the graph (#1474) (#1495)
+
+
 ## [1.38.0] — 2026-12-14
+
+### Documentation
+- Update CHANGELOG.md for v1.38.0 [skip ci]
+
 
 ### Features
 - **mobile**: Drawer and settings as grouped lists of helix-app (#1460) (#1470)
