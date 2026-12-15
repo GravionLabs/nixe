@@ -56,7 +56,16 @@ gives is not used. While `inbox.convert` is on, also in the `Inbox/` fallback, i
 JPEG of at most 2000 px on the longest side ([inbox conversion](backend/README.md#inbox-conversion-attachmentsrs));
 a small photo stays as it is. A photo that cannot be converted (HEIC has no decoder here) is kept
 unshrunk under the same `.jpg` name, and a message names it with the reason. A toast says how many
-photos arrived. Code: `attachments::save_to_inbox` (command `save_to_inbox`),
+photos arrived. A picked file whose type is no image (also an empty one) is not saved, and an error
+message names it.
+
+The file tree always shows the inbox folder (also empty, or with images only) and lists its images
+(`jpg`, `jpeg`, `png`, `gif`, `webp`, `heic`); images of other folders, sub folders of the inbox
+included, stay out of the tree. A tap on an image opens it in an image tab
+([frontend](frontend/README.md#inbox-images-and-the-image-tab)). A hidden-file pattern of the user that
+matches the folder name or an image name still applies.
+
+Code: `attachments::save_to_inbox` (command `save_to_inbox`),
 `PhotoInboxComponent` (the file input, always in the app) and `PhotoInboxService` (what the command calls).
 
 ## Saving and sync

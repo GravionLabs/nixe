@@ -412,7 +412,7 @@ export class VaultOpsService {
   private async follow(path: string, to: string): Promise<void> {
     const [relFrom, relTo] = [this.bookmarks.relative(path), this.bookmarks.relative(to)];
     if (relFrom !== null && relTo !== null) this.bookmarks.renamed(relFrom, relTo);
-    this.tabs.renameBases(path, to);
+    this.tabs.renameFileTabs(path, to);
     this.localNote.renamed(path, to);
     const open = this.doc.path();
     const moved = open ? remapPath(open, path, to) : null;

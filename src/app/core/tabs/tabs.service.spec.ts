@@ -963,10 +963,10 @@ describe("TabsService", () => {
     it("follows a renamed base, also one in a renamed folder (#969)", () => {
       const a = tabs.openBase("/v/Library.base");
       const b = tabs.openBase("/v/d/Other.base");
-      tabs.renameBases("/v/Library.base", "/v/Reads.base");
+      tabs.renameFileTabs("/v/Library.base", "/v/Reads.base");
       expect(a.base()).toBe("/v/Reads.base");
       expect(b.base()).toBe("/v/d/Other.base");
-      tabs.renameBases("/v/d", "/v/e");
+      tabs.renameFileTabs("/v/d", "/v/e");
       expect(b.base()).toBe("/v/e/Other.base");
     });
 
@@ -974,7 +974,7 @@ describe("TabsService", () => {
       const relocate = vi.spyOn(BaseSourceService.prototype, "relocate");
       const a = tabs.openBase("/v/Library.base");
       tabs.openBase("/v/Other.base");
-      tabs.renameBases("/v/Library.base", "/v/Reads.base");
+      tabs.renameFileTabs("/v/Library.base", "/v/Reads.base");
       expect(relocate).toHaveBeenCalledTimes(1);
       expect(relocate).toHaveBeenCalledWith("/v/Reads.base");
       expect(a.base()).toBe("/v/Reads.base");

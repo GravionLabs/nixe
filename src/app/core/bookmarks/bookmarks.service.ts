@@ -5,7 +5,7 @@ import type { VaultChange } from "../file/backend";
 import { VAULT_CHANGED_EVENT, backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { SearchService } from "../index/search.service";
-import { isBasePath, isPdfPath } from "../markdown/paths";
+import { isBasePath, isImagePath, isPdfPath } from "../markdown/paths";
 import { outlineOf } from "../outline/outline-core";
 import { OutlineService } from "../outline/outline.service";
 import { SettingsService } from "../settings/settings.service";
@@ -181,6 +181,16 @@ export class BookmarksService {
     this.toggle({ type: "file", path: rel });
   }
 
+  /** True when the note itself, not a heading of it, is bookmarked. */
+  hasNote(rel: string): boolean {
+    return this.items().some(
+      (b) =>
+        b.type === "file" &&
+        (b as { path?: string }).path === rel &&
+        !(b as { subpath?: string }).subpath,
+    );
+  }
+
   /** Bookmarks a heading of a note (vault-relative path, heading text). */
   bookmarkHeading(path: string, heading: string): void {
     this.toggle({ type: "file", path, subpath: `#${heading}` });
@@ -252,7 +262,7 @@ export class BookmarksService {
     if (pin) await this.tabs.openPinned(path);
     else await this.tabs.openPreview(path);
     // A PDF has no headings; on a mobile system the note that was shown stays and must not jump.
-    if (isPdfPath(path)) return;
+    if (isPdfPath(path) || isImagePath(path)) return;
     const line = headingLine(bookmark.subpath, outlineOf(this.doc.content()));
     if (line !== null) this.doc.pendingLine.set(line);
   }

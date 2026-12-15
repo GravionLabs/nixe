@@ -3447,6 +3447,7 @@ dependencies = [
  "regex",
  "rmcp",
  "rusqlite",
+ "security-framework 3.7.0",
  "serde",
  "serde_json",
  "serde_yaml_ng",
@@ -5873,8 +5874,8 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-helix"
-version = "23.3.0"
-source = "git+https://github.com/GravionLabs/helix?tag=v23.3.0#2aaa928bc5fcc3867d1123bcf0a9d4cae9cd2afe"
+version = "23.9.0"
+source = "git+https://github.com/GravionLabs/helix?tag=v23.9.0#7b7386e496e1c20a0ffd7080c4d387c1d7f010ff"
 dependencies = [
  "serde",
  "serde_json",

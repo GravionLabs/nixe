@@ -1,81 +1,106 @@
 <div class="drawer">
   <div class="vault">
-    <button
-      hx-button
-      type="button"
-      variant="text"
-      severity="secondary"
-      class="vault-name"
-      aria-controls="mobile-drawer-vaults"
-      [attr.aria-expanded]="drawer.vaultsOpen()"
-      (click)="toggleVaults()"
-    >
-      <svg aria-hidden="true" viewBox="0 0 24 24">
-        <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-      </svg>
-      <span class="label">{{ vaultName() }}</span>
-      <svg aria-hidden="true" viewBox="0 0 24 24">
-        <path [attr.d]="drawer.vaultsOpen() ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'" />
-      </svg>
-    </button>
-    @if (drawer.vaultsOpen()) {
-      <div id="mobile-drawer-vaults" class="vaults">
-        @if (vaults().length) {
-          <hx-list>
-            <ul aria-label="Vaults" i18n-aria-label="@@mobile.drawer.vaults">
-              @for (vault of vaults(); track vault.path) {
-                <li>
-                  <button
-                    hx-list-row
-                    type="button"
-                    class="vault-entry"
-                    [title]="vault.path"
-                    (click)="openVault(vault.path)"
-                  >
-                    <span class="hx-list-row-label">{{ vault.name }}</span>
-                  </button>
-                </li>
-              }
-            </ul>
-          </hx-list>
-        }
+    <hx-grouped-list aria-label="Vault" i18n-aria-label="@@mobile.drawer.vault">
+      <section hxGroupedGroup aria-label="Vault" i18n-aria-label="@@mobile.drawer.vault">
         <button
-          hx-button
+          hx-list-row
+          hxGroupedRow
           type="button"
-          variant="text"
-          severity="secondary"
-          class="action clone"
-          i18n="@@mobile.drawer.cloneVault"
-          (click)="run('clone-vault')"
+          class="vault-name"
+          aria-controls="mobile-drawer-vaults"
+          [chevron]="false"
+          [attr.aria-expanded]="drawer.vaultsOpen()"
+          (click)="toggleVaults()"
         >
-          Clone vault
+          <span hxGroupedIcon>
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+            </svg>
+          </span>
+          <span class="hx-list-row-label">{{ vaultName() }}</span>
+          <svg class="fold" aria-hidden="true" viewBox="0 0 24 24">
+            <path [attr.d]="drawer.vaultsOpen() ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'" />
+          </svg>
         </button>
-        <button
-          hx-button
-          type="button"
-          variant="text"
-          severity="secondary"
-          class="action open-file"
-          i18n="@@mobile.menu.openFile"
-          (click)="openFile()"
+      </section>
+      @if (drawer.vaultsOpen()) {
+        <section
+          hxGroupedGroup
+          id="mobile-drawer-vaults"
+          class="vaults"
+          aria-label="Vaults"
+          i18n-aria-label="@@mobile.drawer.vaults"
         >
-          Open file
-        </button>
-        @if (picksFolder) {
+          @for (vault of vaults(); track vault.path) {
+            <button
+              hx-list-row
+              hxGroupedRow
+              type="button"
+              class="vault-entry"
+              [chevron]="false"
+              [title]="vault.path"
+              (click)="openVault(vault.path)"
+            >
+              <span hxGroupedIcon>
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path
+                    d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+                  />
+                </svg>
+              </span>
+              <span class="hx-list-row-label">{{ vault.name }}</span>
+            </button>
+          }
           <button
-            hx-button
+            hx-list-row
+            hxGroupedRow
             type="button"
-            variant="text"
-            severity="secondary"
-            class="action open-folder"
-            i18n="@@mobile.menu.openFolder"
-            (click)="openFolder()"
+            class="clone"
+            [chevron]="false"
+            (click)="run('clone-vault')"
           >
-            Open folder
+            <span hxGroupedIcon>
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
+              </svg>
+            </span>
+            <span class="hx-list-row-label" i18n="@@mobile.drawer.cloneVault">Clone vault</span>
           </button>
-        }
-      </div>
-    }
+          <button
+            hx-list-row
+            hxGroupedRow
+            type="button"
+            class="open-file"
+            [chevron]="false"
+            (click)="openFile()"
+          >
+            <span hxGroupedIcon>
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M7 3h7l5 5v13H7zM14 3v5h5" />
+              </svg>
+            </span>
+            <span class="hx-list-row-label" i18n="@@mobile.menu.openFile">Open file</span>
+          </button>
+          @if (picksFolder) {
+            <button
+              hx-list-row
+              hxGroupedRow
+              type="button"
+              class="open-folder"
+              [chevron]="false"
+              (click)="openFolder()"
+            >
+              <span hxGroupedIcon>
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="M3 18V6a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v2M3 18l3-8h16l-3 8z" />
+                </svg>
+              </span>
+              <span class="hx-list-row-label" i18n="@@mobile.menu.openFolder">Open folder</span>
+            </button>
+          }
+        </section>
+      }
+    </hx-grouped-list>
   </div>
 
   @if (inVault()) {
@@ -118,42 +143,58 @@
   </div>
 
   <footer class="footer">
-    @if (inVault() && git.status()) {
-      <p class="sync-result" role="status">{{ git.syncState().message }}</p>
-    }
-    <div class="footer-actions">
+    <hx-grouped-list aria-label="Menu" i18n-aria-label="@@mobile.menu.label">
       @if (inVault() && git.status()) {
-        <button
-          hx-button
-          type="button"
-          variant="text"
-          severity="secondary"
-          class="action sync"
-          [disabled]="git.syncState().phase === 'syncing'"
-          (click)="git.sync()"
-        >
-          <svg aria-hidden="true" viewBox="0 0 24 24">
-            <path d="M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M18 2v4h-4M6 22v-4h4" />
-          </svg>
-          <ng-container i18n="@@mobile.drawer.sync">Sync</ng-container>
-        </button>
+        <section hxGroupedGroup aria-label="Sync" i18n-aria-label="@@mobile.drawer.sync">
+          <button
+            hx-list-row
+            hxGroupedRow
+            type="button"
+            class="sync"
+            [chevron]="false"
+            [disabled]="git.syncState().phase === 'syncing'"
+            (click)="git.sync()"
+          >
+            <span hxGroupedIcon>
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M18 2v4h-4M6 22v-4h4" />
+              </svg>
+            </span>
+            <span class="hx-list-row-label" i18n="@@mobile.drawer.sync">Sync</span>
+            @if (git.syncState().message) {
+              <span hxGroupedValue>{{ git.syncState().message }}</span>
+            }
+          </button>
+          <!-- Announces every result; shown only for a failure, which the row cuts off. -->
+          <p
+            hxGroupedFooter
+            class="sync-result"
+            role="status"
+            [class.quiet]="git.syncState().phase !== 'error'"
+          >
+            {{ git.syncState().message }}
+          </p>
+        </section>
       }
-      <button
-        hx-button
-        type="button"
-        variant="text"
-        severity="secondary"
-        class="action settings"
-        (click)="run('open-settings')"
-      >
-        <svg aria-hidden="true" viewBox="0 0 24 24">
-          <circle cx="12" cy="12" r="3" />
-          <path
-            d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
-          />
-        </svg>
-        <ng-container i18n="@@mobile.drawer.settings">Settings</ng-container>
-      </button>
-    </div>
+      <section hxGroupedGroup aria-label="App" i18n-aria-label="@@mobile.drawer.app">
+        <button
+          hx-list-row
+          hxGroupedRow
+          type="button"
+          class="settings"
+          (click)="run('open-settings')"
+        >
+          <span hxGroupedIcon>
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="3" />
+              <path
+                d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
+              />
+            </svg>
+          </span>
+          <span class="hx-list-row-label" i18n="@@mobile.drawer.settings">Settings</span>
+        </button>
+      </section>
+    </hx-grouped-list>
   </footer>
 </div>

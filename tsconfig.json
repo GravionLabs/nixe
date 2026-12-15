@@ -2,6 +2,8 @@
 /* To learn more about Angular compiler options: https://angular.dev/reference/configs/angular-compiler-options. */
 {
   "compileOnSave": false,
+  // The site is a project of its own: its Node types stay out of the type check and lint of the app.
+  "exclude": ["node_modules", "site"],
   "compilerOptions": {
     "strict": true,
     "noImplicitOverride": true,

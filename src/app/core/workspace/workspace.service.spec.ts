@@ -387,4 +387,35 @@ describe("further roots follow the disk (#568)", () => {
     await workspace.reloadExtraRoots();
     expect(listDir).not.toHaveBeenCalled();
   });
+
+  describe("the inbox folder", () => {
+    const inboxOf = () => vi.mocked(backend.listDir).mock.lastCall?.[1]?.inbox;
+
+    it("is named to the listing, `Inbox` unless a role names another", async () => {
+      await workspace.openFolder("/a", { openDefaultPage: false });
+      expect(inboxOf()).toEqual({ root: "/a", folder: "Inbox" });
+      vi.mocked(backend.listDir).mockClear();
+      workspace.inboxRole.set("In");
+      TestBed.tick();
+      await vi.waitFor(() => expect(inboxOf()).toEqual({ root: "/a", folder: "In" }));
+    });
+
+    it("lists its images, and one opens in an image tab", async () => {
+      vi.mocked(backend.listDir).mockImplementation(async (d) =>
+        d === "/a"
+          ? ([{ name: "Inbox", path: "/a/Inbox", isDir: true }] as never)
+          : ([{ name: "p.jpg", path: "/a/Inbox/p.jpg", isDir: false }] as never),
+      );
+      await workspace.openFolder("/a", { openDefaultPage: false });
+      await workspace.toggle(workspace.visible()[0], true);
+      const image = workspace.visible()[1];
+      expect(image.filePath).toBe("/a/Inbox/p.jpg");
+      const tabs = TestBed.inject(TabsService);
+      await tabs.openPreview(image.filePath!);
+      expect([tabs.activeTab().view(), tabs.activeTab().image()]).toEqual([
+        "image",
+        "/a/Inbox/p.jpg",
+      ]);
+    });
+  });
 });

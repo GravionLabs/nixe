@@ -14,7 +14,7 @@ The app reaches testers through TestFlight:
 ## First start
 
 - The start page offers `Clone vault`, `Open file` and the vaults in Documents (`device_vaults`). While they are listed it shows a skeleton; without one it names `Clone vault` as the next step, and a failed listing shows the error with `Retry`.
-- `Clone vault` asks for the repository URL only; the core clones into `<Documents>/<repository name>`. A private repository needs a sign-in to GitHub first. On iOS the sign-in is the one-time code of the device flow, the token goes into the Keychain ([architecture](architecture.md#cross-cutting-concerns)).
+- `Clone vault` asks for the repository URL only; the core clones into `<Documents>/<repository name>`. A private repository needs a sign-in to GitHub first. On iOS the sign-in is the one-time code of the device flow, the token goes into the Keychain ([architecture](architecture.md#cross-cutting-concerns)): a generic password of the service `dev.nixe.app.git`, one per host, in the access group `group.dev.nixe.app` (the app group of app and share extension) and readable after the first unlock (`kSecAttrAccessibleAfterFirstUnlock`), so it survives an update of the app and a sync while the device is locked ([#1457](https://github.com/GravionLabs/nixe/issues/1457)). A token stored by a build before that (default access group of the app, readable only while unlocked) is moved into the app group on its first read; a failed move keeps it where it was.
 - The app starts with the last vault, else with the start page.
 - A vault is a folder in the Documents folder of the app, visible in the Files app under "On My iPhone > Nixe" ([#1249](https://github.com/GravionLabs/nixe/issues/1249)).
 - iOS may move the app container with an update. A remembered vault below an old `Documents` folder is looked for below the current one (`relocate_vault`); the recent vaults and the tabs of the vault follow.
@@ -33,8 +33,11 @@ On iOS the status bar is not rendered.
 In a vault with a Git repository the top bar shows the sync state as an icon: up to date, syncing,
 local changes, conflict (a conflict copy is in the vault) or sync failed. A tap opens a sheet with the
 state, the last sync of this session, *Sync now* and the notes the last sync changed; a tap on one opens
-it. Without a stored token the sheet leads to the sync settings. The drawer has a *Sync* button with
-the result of the last sync below it too. Sync also runs when the app comes to the front and when it goes to the background
+it. While the state is *Conflict*, the sheet lists every conflict by the path of the original, also of a
+file that is no note or lies in a dot folder such as `.nixe/config.json`: *Keep this version* (the
+original stays, the copy goes to `.trash/`), *Keep the other version* (the copy's content replaces the
+original) and, for a note, *Open*, which shows it with the conflict bar and its merge. Without a stored token the sheet leads to the sync settings. The drawer has a *Sync* row with
+the result of the last sync as its value too. Sync also runs when the app comes to the front and when it goes to the background
 ([vault-git.md](vault-git.md#sync-on-ios), `AutoSyncService`):
 
 - A vault opens, or the app becomes visible: a sync starts after 5 s without input (`autoSyncOnFocus`).
@@ -45,9 +48,17 @@ There is **no guaranteed background sync**. iOS gives a background app little ti
 in the middle of a sync; no extra background time is asked for. The sync of the next open takes it up.
 Changes made on the phone reach the remote with the next sync that completes.
 
+## Settings
+
+The settings fill the screen in one column: first the grouped list of pages (large title, with the search
+above it), a tap opens a page over the full width. Back in the top bar, or a swipe from the left edge,
+returns to the list; back on the list closes the settings and the note shows again. The top bar names the
+open page
+([frontend/README.md](frontend/README.md#phone-layout)).
+
 ## Photos
 
-*Photo to inbox* in the drawer takes a photo or picks several from the library and writes them into
+*Photo to inbox*, the camera of the top bar, takes a photo or picks several from the library and writes them into
 the inbox of the vault ([capture.md](capture.md#photos-from-the-phone)). The camera needs
 `NSCameraUsageDescription` (set in `project.yml` and `nixe_iOS/Info.plist`); without it iOS ends the
 app. iOS normally hands a picked photo to the app as JPEG; whether a HEIC can arrive is to be checked
@@ -120,7 +131,7 @@ archiving a page (`links::clip_with`, the archive queue) stay desktop only.
 ## Scripts for TestFlight
 
 `scripts/ios/` takes the app from the sources to an IPA for App Store Connect. The scripts upload
-nothing; `src/testing/ios-release-scripts.spec.ts` (`pnpm test`) runs them with stubs of the Apple tools.
+nothing; `src/testing/ios-release-scripts.spec.ts` and `ios-keychain-script.spec.ts` (`pnpm test`) run them with stubs of the Apple tools.
 
 1. `node scripts/ios/set-version.mjs <semver> <build>` writes the version into the `Info.plist` of
    the app and of the extension and into `tauri.conf.json` (`bundle.iOS.bundleVersion`, and `version`,
@@ -140,6 +151,9 @@ nothing; `src/testing/ios-release-scripts.spec.ts` (`pnpm test`) runs them with 
    known cause is a letter with an accent in the name of the certificate, which the failure reports
    without the name; see [Re-signing](#re-signing-with-the-own-certificate)). `<out>` must hold no IPA yet. The
    export options come from `scripts/ios/export-options.mjs <team id> <file>`.
+   After the check of the app it prints the entitlements the Keychain item of the token depends on:
+   `application-identifier`, `keychain-access-groups` and `com.apple.security.application-groups` of
+   `Nixe.app`, `(none)` for a missing one, with the team id redacted (#1457).
 
 `export.sh` reads its secrets from the environment and writes them only to a temporary folder that it
 removes. The output of the Apple tools is shown only after a failure, without these values and the

@@ -5,15 +5,20 @@ import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { EditorService } from "../editor/editor.service";
 import { IndexService } from "../index/index.service";
+import { joinPath } from "../markdown/paths";
+import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
+import { GitService } from "./git.service";
 
-/** The sync conflict the open note belongs to, and the two ways to settle it. */
+/** The sync conflict the open note belongs to, and the ways to settle a conflict. */
 @Injectable({ providedIn: "root" })
 export class ConflictService {
   private readonly doc = inject(DocumentService);
   private readonly editor = inject(EditorService);
   private readonly index = inject(IndexService);
   private readonly workspace = inject(WorkspaceService);
+  private readonly tabs = inject(TabsService);
+  private readonly git = inject(GitService);
 
   /** The pair of the open note; null when it is no part of a conflict. */
   readonly pair = signal<ConflictPair | null>(null);
@@ -73,6 +78,38 @@ export class ConflictService {
     await this.doc.open(original, { addToHistory: false });
     await this.workspace.reloadTree();
     await this.refresh(original);
+  }
+
+  /**
+   * Settles the pair of these vault-relative paths without opening it: keeps the text of the
+   * original or of the copy. The original gets the text and the copy moves to `.trash/`. Pending
+   * text of open tabs is written first; throws when that fails.
+   */
+  async settle(pair: ConflictPair, keep: "original" | "copy"): Promise<void> {
+    const root = this.workspace.vaultRoot();
+    if (root === null) return;
+    const original = joinPath(root, pair.original);
+    const copy = joinPath(root, pair.copy);
+    for (const { editor } of [...this.tabs.tabsOf(original), ...this.tabs.tabsOf(copy)]) {
+      await editor.settling;
+      await editor.handle?.flush();
+      if (editor.handle?.dirty()) {
+        throw new Error(
+          $localize`:@@conflict.settle.unsaved:The open note has unsaved text. Save it first.`,
+        );
+      }
+    }
+    try {
+      // By the copy, so that exactly this pair is settled when the original has several copies.
+      await backend.resolveConflict(copy, keep === "copy" ? "this" : "other");
+    } finally {
+      // Also after a failure: the pair may be gone already.
+      await this.workspace.reloadTree();
+      await this.git.refresh();
+    }
+    await this.tabs.onExternalChange(original);
+    await this.tabs.onExternalChange(copy);
+    await this.refresh();
   }
 
   /** Opens the side-by-side merge of this note (`mine`) and the other one (`theirs`). */

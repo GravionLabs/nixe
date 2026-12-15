@@ -571,7 +571,7 @@ pub(crate) async fn vault_profile_repository_add(
 ) -> Result<vault::profile::Review, CommandError> {
     let app_data = app_data_of(&app);
     crate::command_error::blocking(move || {
-        vault::profile::add_repository(app_data.as_deref(), &url, &credentials::KeyringStore)
+        vault::profile::add_repository(app_data.as_deref(), &url, &credentials::PLATFORM_STORE)
     })
     .await
 }
@@ -585,7 +585,7 @@ pub(crate) async fn vault_profile_repository_update(
 ) -> Result<vault::profile::Review, CommandError> {
     let app_data = app_data_of(&app);
     crate::command_error::blocking(move || {
-        vault::profile::update_repository(app_data.as_deref(), &id, &credentials::KeyringStore)
+        vault::profile::update_repository(app_data.as_deref(), &id, &credentials::PLATFORM_STORE)
     })
     .await
 }

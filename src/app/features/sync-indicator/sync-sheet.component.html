@@ -49,6 +49,57 @@
       <ng-container i18n="@@syncSheet.syncNow">Sync now</ng-container>
     </button>
 
+    @if (sync.state() === "conflict") {
+      <h2 class="heading" i18n="@@syncSheet.conflictList.heading">Conflicts</h2>
+      <ul class="conflicts" aria-label="Conflicts" i18n-aria-label="@@syncSheet.conflictList.label">
+        @for (pair of sync.pairs(); track pair.original) {
+          <li class="conflict">
+            <span class="conflict-path">{{ pair.original }}</span>
+            <div class="conflict-actions">
+              <button
+                hx-button
+                type="button"
+                class="keep-original"
+                variant="outlined"
+                severity="secondary"
+                size="small"
+                [disabled]="settling()"
+                (click)="keep(pair, 'original')"
+              >
+                <ng-container i18n="@@syncSheet.conflict.keepThis">Keep this version</ng-container>
+              </button>
+              <button
+                hx-button
+                type="button"
+                class="keep-copy"
+                variant="outlined"
+                severity="secondary"
+                size="small"
+                [disabled]="settling()"
+                (click)="keep(pair, 'copy')"
+              >
+                <ng-container i18n="@@syncSheet.conflict.keepOther"
+                  >Keep the other version</ng-container
+                >
+              </button>
+              @if (isNote(pair.original)) {
+                <button
+                  hx-button
+                  type="button"
+                  class="open-conflict"
+                  variant="text"
+                  size="small"
+                  (click)="openNote(pair.original)"
+                >
+                  <ng-container i18n="@@syncSheet.conflict.open">Open</ng-container>
+                </button>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    }
+
     @if (changes.pulled().length) {
       <h2 class="heading" i18n="@@syncSheet.changed">Changed by the last sync</h2>
       <hx-list>

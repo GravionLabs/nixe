@@ -1,4 +1,5 @@
 import type { GitChange } from "../file/backend";
+import { joinPath } from "../markdown/paths";
 
 /** The letter of a Git status in the file tree: modified, added (staged) or untracked. */
 export type TreeGitLetter = "M" | "A" | "U";
@@ -76,4 +77,26 @@ export function filterTree<
   };
   walk(nodes);
   return out;
+}
+
+/**
+ * The paths to reveal so that the matches of `filter` among `files` (vault-relative) show: a file
+ * that matches, and `.` in a folder that does, which expands it. Stops after about 500.
+ */
+export function filterTargets(
+  vaultRoot: string,
+  files: readonly string[],
+  filter: string,
+): Set<string> {
+  const targets = new Set<string>();
+  for (const rel of files) {
+    const parts = rel.split("/");
+    parts.forEach((part, i) => {
+      if (!matchesFilter(part, filter)) return;
+      const last = i === parts.length - 1;
+      targets.add(joinPath(vaultRoot, last ? rel : `${parts.slice(0, i + 1).join("/")}/.`));
+    });
+    if (targets.size > 500) break;
+  }
+  return targets;
 }

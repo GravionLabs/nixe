@@ -1,16 +1,17 @@
 import type { OnDestroy } from "@angular/core";
-import { Component, computed, effect, inject, output, untracked } from "@angular/core";
+import { Component, computed, effect, inject, output, signal, untracked } from "@angular/core";
 import { HxButton, HxDrawer, HxList, HxListRow } from "@gravionlabs/helix-ui";
 
 import { CommandRegistry } from "../../core/commands/command-registry";
-import type { GitChange } from "../../core/file/backend";
+import type { ConflictPair, GitChange } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
 import { ChangesService } from "../../core/git/changes.service";
+import { ConflictService } from "../../core/git/conflict.service";
 import { GitService } from "../../core/git/git.service";
 import { syncSummary, timeAgo } from "../../core/git/sync-summary";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 import { pluralForm } from "../../core/i18n/ui-locale";
-import { joinPath } from "../../core/markdown/paths";
+import { isMarkdownPath, joinPath } from "../../core/markdown/paths";
 import { SettingsPageService } from "../../core/settings/settings-page.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { noteLabel } from "../../shared/panel/note-label";
@@ -20,7 +21,8 @@ import { SyncStateService, syncStatusLabel } from "./sync-state.service";
 
 /**
  * The sync sheet of the phone (#1408): from the bottom, with the state of the vault, the last sync,
- * "Sync now" and the notes the last sync changed. A note that opens closes it.
+ * "Sync now", the conflicts with the ways to settle them (#1459) and the notes the last sync changed.
+ * A note that opens closes it.
  */
 @Component({
   selector: "app-sync-sheet",
@@ -33,12 +35,17 @@ export class SyncSheetComponent implements OnDestroy {
   protected readonly sync = inject(SyncStateService);
   protected readonly git = inject(GitService);
   protected readonly changes = inject(ChangesService);
+  private readonly conflict = inject(ConflictService);
   private readonly doc = inject(DocumentService);
   private readonly workspace = inject(WorkspaceService);
   private readonly settingsPage = inject(SettingsPageService);
   private readonly commands = inject(CommandRegistry);
 
   readonly failed = output<string>();
+
+  /** True while a conflict is being settled: no second action starts. */
+  protected readonly settling = signal(false);
+  protected readonly isNote = isMarkdownPath;
 
   protected readonly stateLabel = computed(() => {
     const state = this.sync.state();
@@ -100,13 +107,29 @@ export class SyncSheetComponent implements OnDestroy {
   }
 
   protected async open(change: GitChange): Promise<void> {
+    if (change.kind !== "deleted") await this.openNote(change.path);
+  }
+
+  protected async openNote(path: string): Promise<void> {
     const root = this.workspace.vaultRoot();
-    if (root === null || change.kind === "deleted") return;
+    if (root === null) return;
     try {
-      await this.doc.open(joinPath(root, change.path));
+      await this.doc.open(joinPath(root, path));
       this.sheet.close();
     } catch (err) {
       this.failed.emit(commandErrorMessage(err));
+    }
+  }
+
+  protected async keep(pair: ConflictPair, which: "original" | "copy"): Promise<void> {
+    if (this.settling()) return;
+    this.settling.set(true);
+    try {
+      await this.conflict.settle(pair, which);
+    } catch (err) {
+      this.failed.emit(commandErrorMessage(err));
+    } finally {
+      this.settling.set(false);
     }
   }
 

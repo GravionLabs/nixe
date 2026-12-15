@@ -13,11 +13,15 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import { CommandRegistry } from "../../core/commands/command-registry";
 import type { GitChange, GitStatus } from "../../core/file/backend";
+import { EditorService } from "../../core/editor/editor.service";
+import { backend } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
 import { ChangesService } from "../../core/git/changes.service";
 import { GitService } from "../../core/git/git.service";
 import type { SyncState, TokenPrompt } from "../../core/git/git.service";
+import { IndexService } from "../../core/index/index.service";
 import { SettingsPageService } from "../../core/settings/settings-page.service";
+import { TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { NoteTitleComponent } from "../../shared/panel/note-title.component";
 import { SyncSheetComponent } from "./sync-sheet.component";
@@ -41,16 +45,26 @@ function render() {
   const select = vi.fn();
   const execute = vi.fn();
   const failed = vi.fn();
+  const refresh = vi.fn().mockResolvedValue(undefined);
+  const reloadTree = vi.fn().mockResolvedValue(undefined);
+  const tabsOf = vi.fn().mockReturnValue([]);
+  const onExternalChange = vi.fn().mockResolvedValue(undefined);
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
       {
         provide: GitService,
-        useValue: { status, syncState, lastSynced, tokenPrompt, tokenStored, sync },
+        useValue: { status, syncState, lastSynced, tokenPrompt, tokenStored, sync, refresh },
       },
       { provide: ChangesService, useValue: { pulled } },
       { provide: DocumentService, useValue: { path, open: openNote } },
-      { provide: WorkspaceService, useValue: { vaultRoot: signal("/vault"), vaultFiles } },
+      {
+        provide: WorkspaceService,
+        useValue: { vaultRoot: signal("/vault"), vaultFiles, reloadTree },
+      },
+      { provide: EditorService, useValue: { handle: null, editing: signal(false) } },
+      { provide: IndexService, useValue: { revision: signal(0) } },
+      { provide: TabsService, useValue: { tabsOf, onExternalChange } },
       { provide: SettingsPageService, useValue: { select } },
       { provide: CommandRegistry, useValue: { execute } },
     ],
@@ -101,6 +115,10 @@ function render() {
     select,
     execute,
     failed,
+    refresh,
+    reloadTree,
+    tabsOf,
+    onExternalChange,
   };
 }
 
@@ -139,6 +157,72 @@ describe("SyncSheetComponent", () => {
     r.open();
     expect(r.text(".state")).toBe("Conflict");
     expect(r.text(".detail")).toBe("1 note was changed in two places");
+  });
+
+  const original = ".nixe/config.json";
+  const copy = ".nixe/config (conflict 2026-12-13 M01).json";
+
+  it("lists and settles a conflict of .nixe/config.json (#1459)", async () => {
+    const r = render();
+    const resolve = vi.spyOn(backend, "resolveConflict").mockResolvedValue(`/vault/${original}`);
+    r.reloadTree.mockImplementation(async () => r.vaultFiles.set([original]));
+    r.vaultFiles.set([copy, original]);
+    r.open();
+    expect(r.text(".conflict-path")).toBe(original);
+    expect(r.q(".open-conflict")).toBeNull();
+    r.q("button.keep-original")!.click();
+    await r.fixture.whenStable();
+    r.settle();
+    expect(resolve).toHaveBeenCalledWith(`/vault/${copy}`, "other");
+    expect(r.reloadTree).toHaveBeenCalled();
+    expect(r.refresh).toHaveBeenCalled();
+    expect(r.onExternalChange).toHaveBeenCalledWith(`/vault/${original}`);
+    expect(r.q(".conflict")).toBeNull();
+    expect(r.text(".state")).toBe("Up to date");
+    expect(r.sheet.visible()).toBe(true);
+  });
+
+  it("keeps the other version and offers to open a note", async () => {
+    const r = render();
+    const resolve = vi.spyOn(backend, "resolveConflict").mockResolvedValue("/vault/b.md");
+    r.vaultFiles.set(["b (conflict 2026-12-01 phone).md", "b.md"]);
+    r.open();
+    r.q("button.keep-copy")!.click();
+    await r.fixture.whenStable();
+    expect(resolve).toHaveBeenCalledWith("/vault/b (conflict 2026-12-01 phone).md", "this");
+    r.settle();
+    r.q("button.open-conflict")!.click();
+    await r.fixture.whenStable();
+    expect(r.openNote).toHaveBeenCalledWith("/vault/b.md");
+    expect(r.sheet.visible()).toBe(false);
+  });
+
+  it("reports a conflict that cannot be settled and reloads the files", async () => {
+    const r = render();
+    vi.spyOn(backend, "resolveConflict").mockRejectedValue("boom");
+    r.vaultFiles.set([copy, original]);
+    r.open();
+    r.q("button.keep-copy")!.click();
+    await r.fixture.whenStable();
+    expect(r.failed).toHaveBeenCalledWith("boom");
+    expect(r.reloadTree).toHaveBeenCalled();
+    r.settle();
+    expect(r.q<HTMLButtonElement>("button.keep-copy")!.disabled).toBe(false);
+  });
+
+  it("settles nothing while an open tab cannot save its text", async () => {
+    const r = render();
+    const resolve = vi.spyOn(backend, "resolveConflict");
+    resolve.mockClear();
+    const handle = { flush: vi.fn().mockResolvedValue(undefined), dirty: () => true };
+    r.tabsOf.mockReturnValue([{ editor: { settling: Promise.resolve(), handle } }]);
+    r.vaultFiles.set([copy, original]);
+    r.open();
+    r.q("button.keep-original")!.click();
+    await r.fixture.whenStable();
+    expect(handle.flush).toHaveBeenCalled();
+    expect(resolve).not.toHaveBeenCalled();
+    expect(r.failed).toHaveBeenCalledWith("The open note has unsaved text. Save it first.");
   });
 
   it('syncs with "Sync now", which waits while a sync runs', () => {

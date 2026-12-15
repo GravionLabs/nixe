@@ -1,0 +1,132 @@
+---
+import { LATEST_URL, PLATFORMS, RELEASES_URL, resolveDownloads } from "../../downloads.ts";
+
+// The installer names carry the version, so the links are resolved from the latest release when the
+// page opens. Without JavaScript or when the API does not answer, every button leads to the page of
+// the latest release.
+const cards = PLATFORMS.map((platform) => ({ platform, links: resolveDownloads(platform, []) }));
+---
+
+<div class="downloads not-content">
+  <div class="dl-grid">
+    {
+      cards.map(({ platform, links }) => (
+        <div class="dl-card" data-platform={platform.id}>
+          <h3>{platform.label}</h3>
+          <p>{platform.arch}</p>
+          <div class="dl-links">
+            {links.map((link) => (
+              <a href={link.url} class="fallback">
+                {link.label}
+              </a>
+            ))}
+          </div>
+        </div>
+      ))
+    }
+  </div>
+  <p class="dl-note">
+    <span class="dl-tag" hidden></span>
+    <a href={LATEST_URL}>Latest release page</a> | <a href={RELEASES_URL}>All releases</a>.
+  </p>
+</div>
+
+<script>
+  import {
+    detectPlatform,
+    LATEST_API,
+    PLATFORMS,
+    resolveDownloads,
+    type ReleaseAsset,
+  } from "../../downloads.ts";
+
+  async function resolve() {
+    const mine = detectPlatform(navigator.userAgent);
+    const cards = (id: string) =>
+      document.querySelectorAll<HTMLElement>(`.dl-card[data-platform="${id}"]`);
+    if (mine) cards(mine).forEach((card) => card.classList.add("mine"));
+    try {
+      const response = await fetch(LATEST_API, {
+        headers: { Accept: "application/vnd.github+json" },
+      });
+      if (!response.ok) return;
+      const release = await response.json();
+      const assets: ReleaseAsset[] = Array.isArray(release.assets) ? release.assets : [];
+      for (const platform of PLATFORMS) {
+        const links = resolveDownloads(platform, assets);
+        cards(platform.id).forEach((card) =>
+          card.querySelectorAll("a").forEach((a, i) => {
+            a.href = links[i]!.url;
+            a.classList.toggle("fallback", !links[i]!.direct);
+          }),
+        );
+      }
+      if (typeof release.tag_name === "string") {
+        document.querySelectorAll<HTMLElement>(".dl-tag").forEach((tag) => {
+          tag.textContent = `Latest release: ${release.tag_name}. `;
+          tag.hidden = false;
+        });
+      }
+    } catch {
+      // keep the fallback links
+    }
+  }
+
+  if (document.querySelector(".downloads")) void resolve();
+</script>
+
+<style>
+  .dl-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px;
+    margin: 24px 0;
+  }
+  .dl-card {
+    border: 1px solid var(--vp-c-divider);
+    border-radius: 8px;
+    padding: 16px;
+    background: var(--vp-c-bg-soft);
+  }
+  .dl-card.mine {
+    border-color: var(--vp-c-brand-1);
+  }
+  .dl-card h3 {
+    margin: 0 0 4px;
+    font-size: 18px;
+    font-weight: 600;
+  }
+  .dl-card p {
+    margin: 0 0 12px;
+    font-size: 14px;
+    color: var(--vp-c-text-2);
+  }
+  .dl-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .dl-links a {
+    padding: 4px 12px;
+    border-radius: 16px;
+    background: var(--vp-c-brand-3);
+    color: var(--vp-button-brand-text);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .dl-links a:hover {
+    background: var(--vp-c-brand-2);
+  }
+  .dl-links a.fallback {
+    background: var(--vp-c-default-soft);
+    color: var(--vp-c-text-1);
+  }
+  .dl-note {
+    font-size: 14px;
+    color: var(--vp-c-text-2);
+  }
+  .dl-note a {
+    color: var(--vp-c-brand-1);
+  }
+</style>

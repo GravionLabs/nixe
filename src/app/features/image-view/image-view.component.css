@@ -1,0 +1,31 @@
+:host {
+  display: block;
+  min-height: 0;
+  overflow: auto;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+}
+
+hx-message {
+  display: block;
+  margin: var(--h-space-4);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--h-space-3);
+  padding: var(--h-space-2) var(--h-space-4);
+  border-bottom: 1px solid var(--h-message-error-border-color);
+  background: var(--h-message-error-background);
+  color: light-dark(var(--h-red-700), var(--h-red-300));
+}
+
+.bar span {
+  flex: 1;
+}

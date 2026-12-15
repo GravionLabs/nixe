@@ -26,6 +26,29 @@ p {
   font-size: var(--h-font-size-sm);
 }
 
+.conflicts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conflict {
+  padding: var(--h-space-2) 0;
+  border-bottom: 1px solid var(--h-content-border-color);
+}
+
+.conflict-path {
+  display: block;
+  margin-bottom: var(--h-space-1);
+  overflow-wrap: anywhere;
+}
+
+.conflict-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--h-space-2);
+}
+
 /* The end of the sheet keeps clear of the home indicator. */
 .body {
   padding-bottom: env(safe-area-inset-bottom, 0px);

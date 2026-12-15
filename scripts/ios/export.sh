@@ -188,8 +188,22 @@ check() {
     fail "$name in the IPA has no CFBundleVersion"
 }
 
+# The entitlements the Keychain item of the token depends on (#1457): the default access group
+# follows the application-identifier, so a change of it hides an item of an earlier build. The
+# entitlements are those of the last checked bundle; the team id is redacted.
+show_entitlements() {
+  local key value
+  for key in application-identifier keychain-access-groups com.apple.security.application-groups; do
+    value="$(plutil -extract "${key//./\\.}" json -o - "$work/entitlements.plist" 2> /dev/null)" ||
+      value="(none)"
+    printf '  %s: %s\n' "$key" "$value" | redact
+  done
+}
+
 echo "Check the IPA"
 check Nixe.app "$ipa_app"
+echo "Entitlements of Nixe.app"
+show_entitlements
 app_version="$version ($build)"
 check ShareExtension.appex "$ipa_app/PlugIns/ShareExtension.appex"
 [ "$version ($build)" = "$app_version" ] ||

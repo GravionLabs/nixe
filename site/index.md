@@ -1,22 +1,24 @@
 ---
-layout: home
+title: Nixe
+template: splash
+head:
+  - tag: title
+    content: Nixe
 hero:
+  actions:
+    - text: Download
+      link: /download
+      variant: primary
+    - text: Read the guide
+      link: /guide/
+      variant: secondary
+    - text: Source on GitHub
+      link: https://github.com/GravionLabs/nixe
+      variant: minimal
+vpHero:
   name: Nixe
   text: Your notes as plain Markdown files
   tagline: A desktop app for a vault of Markdown notes, with an editor, links and backlinks, search and Git sync. It works on the same files as Obsidian, so both apps can use one vault.
-  image:
-    src: /logo.png
-    alt: Nixe
-  actions:
-    - theme: brand
-      text: Download
-      link: /download
-    - theme: alt
-      text: Read the guide
-      link: /guide/
-    - theme: alt
-      text: Source on GitHub
-      link: https://github.com/GravionLabs/nixe
 features:
   - title: Markdown, rendered
     details: CommonMark and GFM with tables, task lists, footnotes and syntax highlighting, Mermaid diagrams and LaTeX math.

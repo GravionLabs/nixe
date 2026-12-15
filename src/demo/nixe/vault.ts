@@ -1,8 +1,8 @@
-// An in-memory vault for the demo backend (#400): the files, a listing like `list_dir`, and the little
-// index the side panels need (links, backlinks, tags, search). It is no port of the Rust index, only
-// enough of it to show what the app does with the answers.
+// An in-memory vault for the demo backend (#400): files, a listing like `list_dir`, and the index the
+// side panels need (links, backlinks, tags, search), no port of the Rust index, just enough to show.
 import { parse } from "yaml";
 
+import { isImagePath } from "../../app/core/markdown/paths";
 import { cellText } from "../../app/features/bases/cell-text";
 import type {
   Backlink,
@@ -129,8 +129,8 @@ export class DemoVault {
     return [...this.files.keys()].map((p) => p.slice(this.root.length + 1)).sort();
   }
 
-  /** Like the file tree of the app: hidden files and folders (`.agents/`) are left out. */
-  listDir(path: string): DirEntry[] {
+  /** Like the file tree of the app: no hidden entries (`.agents/`), images in the inbox only. */
+  listDir(path: string, inbox = "Inbox"): DirEntry[] {
     const entries: DirEntry[] = [];
     for (const dir of this.dirs) {
       if (dir !== path && dirname(dir) === path && !basename(dir).startsWith(".")) {
@@ -154,7 +154,7 @@ export class DemoVault {
         });
       }
     }
-    return entries;
+    return entries.filter((e) => path === `${this.root}/${inbox}` || !isImagePath(e.path));
   }
 
   /** Saves `url` as a link note in `folder`, or finds the note that holds it already. */
