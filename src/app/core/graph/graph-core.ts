@@ -6,6 +6,8 @@ import { withLinks, type NoteGraph, type NoteNode } from "./graph-model";
 export interface GraphFilter {
   /** A folder relative to its root; its sub folders count too. */
   readonly folder: string;
+  /** Folders relative to their root whose nodes do not show, sub folders included; wins over `folder`. */
+  readonly hidden: readonly string[];
   /** A tag without `#`; its nested tags count too. */
   readonly tag: string;
   /** In the syntax of the Search view; the backend answers it. */
@@ -20,6 +22,7 @@ export interface GraphFilter {
 
 export const DEFAULT_FILTER: GraphFilter = {
   folder: "",
+  hidden: [],
   tag: "",
   query: "",
   orphans: true,
@@ -39,6 +42,7 @@ export function filterGraph(
   keep: string | null = null,
 ): NoteGraph {
   const folder = filter.folder && `${filter.folder}/`;
+  const hidden = filter.hidden.map((name) => `${name}/`);
   const tag = filter.tag.toLowerCase();
   const tagged = (name: string) => {
     const lower = name.toLowerCase();
@@ -49,6 +53,7 @@ export function filterGraph(
     ((node.kind !== "attachment" || filter.attachments) &&
       (node.kind !== "unresolved" || filter.unresolved) &&
       (!folder || (node.path?.startsWith(folder) ?? false)) &&
+      !hidden.some((prefix) => node.path?.startsWith(prefix)) &&
       (!tag || node.tags.some(tagged)) &&
       (!matches || matches.has(node.key)));
 

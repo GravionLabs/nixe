@@ -35,6 +35,7 @@ Press **Filters** in the header:
 |---|---|---|
 | **Search** | The notes that match. It works as in [Search](./search) | Empty |
 | **Folder** | What is in this folder | All |
+| **Hide folders** | Leaves out one or more folders and their sub folders, for example daily notes or an archive. It wins over **Folder**. **Reset** empties it | None |
 | **Tag** | The notes with this tag. `project` also finds `project/kitchen` | All |
 | **Orphans** | Notes without a link | On |
 | **Min. links** | Only notes with at least this many links to other shown notes (0, 1, 2, 3, 5 or 10). Raise it to keep the hubs of a large vault | 0 |
