@@ -5,7 +5,17 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.42.0] — 2026-12-15
+
+### Features
+- **graph**: Collapse the graph into one node per group (#1477) (#1501)
+
+
 ## [1.41.0] — 2026-12-15
+
+### Documentation
+- Update CHANGELOG.md for v1.41.0 [skip ci]
+
 
 ### Features
 - **graph**: Remember the filters and colors per vault (#1476) (#1499)
