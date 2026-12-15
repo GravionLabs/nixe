@@ -163,7 +163,7 @@ beforeEach(() => {
       { provide: GRAPH_RENDERER, useFactory: () => createRenderer },
       { provide: GRAPH_LAYOUT, useValue: () => new GraphLayout(thread.factory) },
       { provide: IndexService, useValue: { status, revision } },
-      { provide: SettingsService, useValue: { graphDimensions } },
+      { provide: SettingsService, useValue: { graphDimensions, graphChoices: signal({}) } },
       {
         provide: TabsService,
         useValue: { openInNewTab, openPreview, openMindMap, notice, activeTab },
@@ -1039,14 +1039,13 @@ describe("GraphComponent filters and colors (#1230)", () => {
     expect(legend().at(-1)).toBe("Other (without a color of their own: 1)");
   });
 
-  it("keeps the filters as long as the tab", async () => {
+  it("keeps the filters after the tab is closed, also for a new tab (#1476)", async () => {
     const first = await filtering();
     await first.choose(".folder-filter", "work");
     first.fixture.destroy();
     await render();
     expect(renderer.setGraph.mock.calls.at(-1)![0]).toHaveLength(2);
-    // Another tab starts with the defaults.
-    expect(TestBed.inject(GraphService).choiceOf({})().filter.folder).toBe("");
+    expect(TestBed.inject(GraphService).choiceOf({})().filter.folder).toBe("work");
   });
 });
 
@@ -1139,15 +1138,16 @@ describe("GraphComponent local graph (#1231)", () => {
     expect(text()).toContain("Open a note to see its local graph.");
   });
 
-  it("keeps the note when the filters hide it, and the mode on Reset", async () => {
+  it("keeps the note when the filters hide it, and saves Reset with the mode", async () => {
     const { settle, element } = await local();
-    const choice = TestBed.inject(GraphService).choiceOf(tab);
+    const service = TestBed.inject(GraphService);
+    const choice = service.choiceOf(tab);
     choice.update((c) => ({ ...c, panel: true, filter: { ...c.filter, folder: "x" } }));
     await settle();
     expect(drawn()).toBe(1);
     element.querySelector<HTMLButtonElement>(".reset")!.click();
     await settle();
-    expect(choice()).toMatchObject({ local: true, filter: { folder: "" } });
+    expect(service.choiceOf({})()).toMatchObject({ local: true, filter: { folder: "" } });
     expect(drawn()).toBe(3);
   });
 

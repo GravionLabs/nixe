@@ -35,6 +35,8 @@ import type { TreeSort } from "../workspace/tree-model";
 import { sanitizeTreeSort } from "../workspace/tree-model";
 import type { VaultStates } from "../workspace/recent-vaults";
 import { sanitizeRecent, sanitizeStates } from "../workspace/recent-vaults";
+import type { GraphChoices } from "../graph/graph-choices";
+import { sanitizeGraphChoices } from "../graph/graph-choices";
 import type { RecentNotes } from "../switcher/recent-notes";
 import { sanitizeRecentNotes } from "../switcher/recent-notes";
 
@@ -123,6 +125,8 @@ export interface StoredSettings {
   epubTocVisible: boolean;
   /** The dimension of the last Graph tab; the next one starts with it. */
   graphDimensions: 2 | 3;
+  /** The filters and colors of the last Graph tab of each recent vault (#1476). */
+  graphChoices: GraphChoices;
   linkPreview: LinkPreviewMode;
   lastFolder: string | null;
   recentVaults: string[];
@@ -249,6 +253,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   linksStatus: "unread",
   epubTocVisible: true,
   graphDimensions: 2,
+  graphChoices: {},
   linkPreview: "modifier",
   lastFolder: null,
   recentVaults: [],
@@ -332,6 +337,15 @@ export function sanitizeScriptPins(value: unknown): Record<string, string[]> {
   );
 }
 
+/** The settings entry of `localStorage` from before the settings file, or null. */
+export function readLegacy(): string | null {
+  try {
+    return localStorage.getItem(LEGACY_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
 /** Settings from any parsed JSON: every key that is missing or has the wrong type gets its default. */
 export function sanitizeSettings(raw: unknown): StoredSettings {
   const o: Record<string, unknown> =
@@ -355,6 +369,7 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
       o["linksStatus"] === "read" || o["linksStatus"] === "all" ? o["linksStatus"] : "unread",
     epubTocVisible: o["epubTocVisible"] !== false,
     graphDimensions: o["graphDimensions"] === 3 ? 3 : 2,
+    graphChoices: sanitizeGraphChoices(o["graphChoices"]),
     linkPreview: sanitizeMode(o["linkPreview"]),
     lastFolder: typeof o["lastFolder"] === "string" ? o["lastFolder"] : null,
     recentVaults: sanitizeRecent(o["recentVaults"]),

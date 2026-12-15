@@ -163,8 +163,8 @@ export class GraphComponent {
     label: $localize`:Option of how many links away from the note the local graph goes@@graph.local.depth:Depth ${i + 1}:depth:`,
   }));
 
-  /** The filters and colors of this tab; they are gone with it. */
-  protected readonly choice = this.service.choiceOf(inject(CURRENT_TAB, { optional: true }) ?? {});
+  /** The filters and colors of this tab; the next Graph tab of the vault starts with them (#1476). */
+  protected readonly choice = this.service.tabChoice(inject(CURRENT_TAB, { optional: true }) ?? {});
   protected readonly filter = computed(() => this.service.filterOf(this.choice()));
   private readonly query = computed(() => this.filter().query.trim());
   /** The keys of the notes the query found; null until the first answer. */

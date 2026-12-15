@@ -16,8 +16,8 @@ import type { TerminalOpenWith } from "../terminal/terminal-presets";
 import type { LinkPreviewMode } from "../preview/preview-core";
 import type { VaultState, VaultStates } from "../workspace/recent-vaults";
 import { addRecent, moveVaultState, pruneStates, removeRecent } from "../workspace/recent-vaults";
-import type { RecentNotes } from "../switcher/recent-notes";
-import { moveRecentNotes, pruneRecentNotes } from "../switcher/recent-notes";
+import { moveGraphChoices, pruneGraphChoices } from "../graph/graph-choices";
+import { moveRecentNotes, pruneRecentNotes, type RecentNotes } from "../switcher/recent-notes";
 import type {
   CaptureTarget,
   PropertiesDisplay,
@@ -30,6 +30,7 @@ import {
   ZOOM_MAX,
   ZOOM_MIN,
   loadSettings,
+  readLegacy,
   sanitizeDensity,
   sanitizeSettings,
   sanitizeThemeMode,
@@ -42,14 +43,6 @@ export type { ThemeMode };
 export type PanelTab = "outline" | "links" | "related" | "properties" | "result";
 
 const ZOOM_STEP = 10;
-
-function readLegacy(): string | null {
-  try {
-    return localStorage.getItem(LEGACY_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
 
 @Injectable({ providedIn: "root" })
 export class SettingsService {
@@ -78,6 +71,8 @@ export class SettingsService {
   readonly epubTocVisible = signal<boolean>(this.stored.epubTocVisible);
   /** 2D or 3D, as last chosen in the Graph tab; kept for the app, not per vault. */
   readonly graphDimensions = signal<2 | 3>(this.stored.graphDimensions);
+  /** The filters and colors of the last Graph tab of each recent vault (#1476); `GraphService` keeps them. */
+  readonly graphChoices = signal(this.stored.graphChoices);
   /** Width of the navigation column of the Links view; kept per vault. */
   readonly linksNavWidth = signal<number>(this.stored.linksNavWidth);
   /** The status filter of the Links page; kept for the app, not per vault. */
@@ -290,6 +285,7 @@ export class SettingsService {
       linksStatus: this.linksStatus(),
       epubTocVisible: this.epubTocVisible(),
       graphDimensions: this.graphDimensions(),
+      graphChoices: this.graphChoices(),
       linkPreview: this.linkPreview(),
       lastFolder: this.lastFolder(),
       recentVaults: this.recentVaults(),
@@ -371,6 +367,7 @@ export class SettingsService {
     this.linksStatus.set(s.linksStatus);
     this.epubTocVisible.set(s.epubTocVisible);
     this.graphDimensions.set(s.graphDimensions);
+    this.graphChoices.set(s.graphChoices);
     this.linkPreview.set(s.linkPreview);
     this.lastFolder.set(s.lastFolder);
     this.recentVaults.set(s.recentVaults);
@@ -504,6 +501,7 @@ export class SettingsService {
     this.recentVaults.update((list) => addRecent(list, path));
     this.vaultStates.update((states) => pruneStates(states, this.recentVaults()));
     this.recentNotes.update((notes) => pruneRecentNotes(notes, this.recentVaults()));
+    this.graphChoices.update((choices) => pruneGraphChoices(choices, this.recentVaults()));
   }
 
   /** The remembered vault at `from` is at `to` now: the recent list and its state follow. */
@@ -511,6 +509,7 @@ export class SettingsService {
     this.recentVaults.update((list) => [...new Set(list.map((p) => (p === from ? to : p)))]);
     this.vaultStates.update((states) => moveVaultState(states, from, to));
     this.recentNotes.update((notes) => moveRecentNotes(notes, from, to));
+    this.graphChoices.update((choices) => moveGraphChoices(choices, from, to));
     if (this.lastFolder() === from) this.lastFolder.set(to);
   }
 
@@ -518,6 +517,7 @@ export class SettingsService {
     this.recentVaults.update((list) => removeRecent(list, path));
     this.vaultStates.update((states) => pruneStates(states, this.recentVaults()));
     this.recentNotes.update((notes) => pruneRecentNotes(notes, this.recentVaults()));
+    this.graphChoices.update((choices) => pruneGraphChoices(choices, this.recentVaults()));
     if (this.lastFolder() === path) this.lastFolder.set(null);
   }
 

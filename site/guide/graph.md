@@ -52,7 +52,7 @@ Search:   path:Projects/Kitchen/
 Color by: Tag
 ```
 
-The filters stay while the tab is open. Closing it forgets them.
+Nixe remembers the filters, **Color by**, **Local graph** and **Depth** for each vault: the next time you open the graph, also after a restart, they are as you left them. The search text is not kept, and filters for folders or tags that no longer exist are dropped. **Reset** returns to the defaults.
 
 ## The local graph
 
@@ -114,7 +114,7 @@ The diagram shows the tree as it was. The list below it links each note, so the 
 ## Good to know
 
 - The graph and mind maps are only in the desktop app, not on the iPhone.
-- Apart from the choice of 2D or 3D, nothing of the graph is saved: its tab, the filters and the positions are gone after a restart.
+- The choice of 2D or 3D and the filters are saved; the tab itself and the positions of the notes are gone after a restart.
 - With the keyboard, open notes with the quick switcher (`Ctrl/Cmd+O`); the graph needs a mouse.
 - The preview on pointing follows **Settings → Editor → Link preview**: always, or only with `Ctrl/Cmd` held.
 
