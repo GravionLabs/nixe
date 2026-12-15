@@ -29,6 +29,10 @@ in whichever pane it is. The tab is not restored after a restart.
 - Links pull toward 70 layout units and every two nodes push each other apart with -180
   (`LINK_DISTANCE`, `CHARGE` in `graph-layout-core.ts`); d3's defaults (30, -30) packed the circles so
   close that their names overlapped.
+- When *Color by* is not *None*, the notes of a group with a color are pulled toward a center of that group
+  (`GROUP_PULL`), so the groups form islands; notes without a group keep the pull to the origin. Changing
+  *Color by* starts the layout again from the current positions and releases the held nodes (#1479, see
+  [graph-layout.md](graph-layout.md)).
 - A click on a node opens its note in a new tab; the Graph tab stays. A pointer that moved more than
   4 px is a drag (or an orbit) and opens nothing. In 3D, of the nodes under the pointer the one
   nearest to the camera opens.

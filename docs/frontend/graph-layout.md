@@ -13,6 +13,7 @@ The force layout of nodes and edges in 2 or 3 dimensions (#1226), computed by
 ## Use
 
 - `start(nodeCount, edges, dimensions)` lays out a new graph. Edges name their nodes by index; self-links and indexes out of range are ignored. An optional placement (x, y, z per node, `NaN` for none) says where nodes start; a node whose entry of `fixed` is true stays there.
+- `LayoutCommand` `start` takes optional `groups` (per node a number, -1 for none); `GraphLayout.groups` is what the next `start` sends, and `regroup(positions)` starts again when it changed. It gathers the notes of a group (#1479): each group with a color gets a center, on a circle (2D) or a Fibonacci sphere (3D) around the origin with a radius of 15 per root of the node count, and its notes are pulled there with `GROUP_PULL` (0.2). Notes of no group keep the pull to the origin (`ORIGIN_PULL`, 0.1); a single group sits at the origin. Without `groups` the layout is unchanged. The component passes `coloring().groups`, so *Color by* *None* turns the force off; changing *Color by* starts the layout again from the current positions with no node held.
 - `positions` is a `Float32Array` with x, y, z per node (z is 0 in 2D), all 0 until the first batch.
 - `subscribe(listener)` reports `tick` after each batch of 5 ticks and `rest` once the layout stands still. It returns the function that removes the listener.
 - `setDimensions` lays out again from the current positions. `stop` ends the computation and the events.

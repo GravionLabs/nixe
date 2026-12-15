@@ -44,7 +44,11 @@ declare module "d3-force-3d" {
 
   export function forceLink(links: SimulationLink[]): LinkForce;
   export function forceManyBody(): ManyBodyForce;
-  export function forceX(x?: number): Force;
-  export function forceY(y?: number): Force;
-  export function forceZ(z?: number): Force;
+  export type NodeValue = (node: SimulationNode, index: number) => number;
+  export interface PositionForce extends Force {
+    strength(strength: number | NodeValue): PositionForce;
+  }
+  export function forceX(x?: number | NodeValue): PositionForce;
+  export function forceY(y?: number | NodeValue): PositionForce;
+  export function forceZ(z?: number | NodeValue): PositionForce;
 }

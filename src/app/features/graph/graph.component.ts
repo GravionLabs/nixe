@@ -72,6 +72,7 @@ import { SettingsService } from "../../core/settings/settings.service";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { colorOptions, depthOptions, dimensionOptions, filterOptions } from "./filter-options";
 import { wantedNames } from "./graph-names";
+import type { Mark, NodeName, Press } from "./graph-marks";
 import { AUTO_DELAY, GraphGroups, type GroupName } from "./graph-groups";
 
 export const GRAPH_LAYOUT = new InjectionToken<() => GraphLayout>("graph layout", {
@@ -86,29 +87,6 @@ const WHEEL_SPEED = 0.0015;
 const NAME_HEIGHT = 20;
 /** The query is sent this many milliseconds after the last key. */
 export const QUERY_DEBOUNCE = 200;
-
-/** The name of a note, placed below its node. */
-interface NodeName {
-  readonly key: string;
-  readonly title: string;
-  readonly x: number;
-  readonly y: number;
-}
-
-/** The ring around the note of a local graph. */
-interface Mark {
-  readonly x: number;
-  readonly y: number;
-  readonly radius: number;
-}
-
-interface Press {
-  readonly id: number;
-  button: number;
-  x: number;
-  y: number;
-  dragged: boolean;
-}
 
 /** False when the system asks for reduced motion. */
 const motionAllowed = () =>
@@ -339,8 +317,10 @@ export class GraphComponent {
           this.clear();
           return;
         }
+        this.layout.groups = groups ?? [];
         this.draw(renderer, shown, this.centerKey());
         renderer.setGroups(groups ?? []);
+        this.layout.regroup(this.positions);
       });
     });
 
@@ -392,6 +372,7 @@ export class GraphComponent {
 
   protected color(colorBy: ColorBy): void {
     this.groups.foldAll();
+    this.releasePlaces();
     this.choice.update((choice) => ({ ...choice, colorBy }));
   }
 
