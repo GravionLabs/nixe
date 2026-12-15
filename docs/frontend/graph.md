@@ -59,6 +59,33 @@ local mode, or switches the open one), show one note with its neighbors up to a 
 
 Mode and depth are saved with the filters (see [Saved choice](#saved-choice)); *Reset* leaves them.
 
+## Groups
+
+The switch *Groups* in the header collapses every group of *Color by* into one node (#1477): a top-level
+folder, a tag or a root, with *None* by folder. It is a mode of the tab and not saved; *Reset* leaves it.
+
+- `GraphGroups` (`features/graph/graph-groups.ts`) holds the expanded groups of the tab. `collapseGroups` in
+  `graph-core.ts` builds the graph after the [filters](#filter-panel): every group that
+  is not expanded becomes one node of kind `group` with the number of its shown nodes (`count`) at the place
+  of its first node; the nodes of expanded groups and of no group (a note without folder or tag, an
+  unresolved link by folder) stay. Edges are merged: one edge joins two nodes when any of what they stand for
+  are linked, without duplicates (either direction counts once) and without self-links.
+- A node's group is `groupOf`: the first of its groups that has a color, else its first one. All groups
+  collapse, not only the eight with a color; a group node has its group's color, else the shared one.
+- A group node grows with its count like a note with its links (`4 + 1.5 √count`, `radiusOf`). In 2D it is a
+  ring with a double outline: the flat node template has a band between ring and fill (`GAP_INNER` to
+  `GAP_OUTER`) that is the ring's color on every other node and the background on a group. In 3D it is a
+  larger sphere. The nodes stay one mesh: two draw calls.
+- Its name always shows, before the names of the notes and beyond their limit. Hovering it emphasizes its
+  neighbor groups; it has no link preview and no menu.
+- A click on a group node expands it: its notes show in its place, the others stay collapsed. Over the middle
+  of the notes of an expanded group its name is a button; a click on it folds the group again, as does
+  *Collapse all* in the header for every group. Switching *Groups* or *Color by* folds all.
+- The picture does not jump (`groupStarts`): the notes of an expanded group start a little apart around the
+  place of its node, and a group node that folds starts at the mean of the places of its notes. Neither is
+  held, so the layout settles them.
+- The [local graph](#local-graph) ignores the switch.
+
 ## Filter panel
 
 *Filters* in the header shows and hides it. Its choices are kept per vault and survive closing the tab
@@ -153,11 +180,12 @@ out over 150 ms (`FADE_MS`), as does its glow (#1352). With reduced motion both 
 |---|---|
 | `graph.service.ts` | reads `vault_graph`; the newest request wins |
 | `graph-model.ts` | the nodes and links of the answer, node sizes |
-| `graph-core.ts` | filtering, the neighborhood of a note, color groups, the neighbors of a node, nodes ordered by their links |
+| `graph-core.ts` | filtering, the neighborhood of a note, color groups, collapsed groups and their start places, the neighbors of a node, nodes ordered by their links |
 | `local-note.service.ts` | the note of the local graph |
 | `graph-camera.ts` | fit, pan, zoom, the pixel of a node and the node under the pointer in 2D |
 | `graph-renderer.ts` | the `GraphRenderer` interface and its injection token `GRAPH_RENDERER` |
 | `graph-scene.ts` | the three.js renderer: an orthographic camera in 2D; in 3D a perspective camera with `OrbitControls`, its fit and picking |
+| `graph-shapes.ts` | the three.js geometry of a node: ring, fill and the gap of a group; diamond; the rough sphere |
 | `graph-colors.ts` | the computed values of the `--nixe-graph-*` variables |
 
 The positions come from the [force layout](graph-layout.md); a tab owns one and stops it when it closes,

@@ -14,8 +14,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 import { HxSelect } from "@gravionlabs/helix-ui";
 
 import type { IndexStatus, VaultGraph } from "../../core/file/backend";
-import { GraphLayout, type LayoutPortFactory } from "../../core/graph/graph-layout";
-import type { LayoutCommand, LayoutMessage } from "../../core/graph/graph-layout-core";
+import { GraphLayout } from "../../core/graph/graph-layout";
 import {
   GRAPH_RENDERER,
   WebGlUnavailableError,
@@ -30,57 +29,7 @@ import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
 import { GRAPH_LAYOUT, GraphComponent, QUERY_DEBOUNCE } from "./graph.component";
-
-const note = (path: string) => ({
-  root: 0,
-  path,
-  title: path,
-  kind: "note" as const,
-  tags: [],
-});
-const vault = (paths: string[], edges: [number, number][] = []): VaultGraph => ({
-  roots: [{ path: "/v", name: "v" }],
-  nodes: paths.map(note),
-  edges,
-});
-
-/** A layout thread that answers only when the test says so. */
-class FakeThread {
-  readonly commands: LayoutCommand[] = [];
-  open = 0;
-  private receive: ((message: LayoutMessage) => void) | null = null;
-
-  readonly factory: LayoutPortFactory = (receive) => {
-    this.receive = receive;
-    this.open++;
-    return {
-      send: (command) => this.commands.push(command),
-      close: () => this.open--,
-    };
-  };
-
-  get last() {
-    return this.commands.at(-1) as Extract<LayoutCommand, { type: "start" }>;
-  }
-
-  answer(positions: number[]): void {
-    this.tick(positions);
-    this.rest();
-  }
-
-  tick(positions: number[]): void {
-    this.receive!({ type: "tick", run: this.run, positions: new Float32Array(positions) });
-  }
-
-  rest(): void {
-    this.receive!({ type: "rest", run: this.run });
-  }
-
-  /** The run of the newest command, which the layout listens to. */
-  private get run(): number {
-    return this.commands.at(-1)!.run;
-  }
-}
+import { FakeThread, note, vault } from "./graph-test-fakes";
 
 const renderer = {
   setGraph: vi.fn(),

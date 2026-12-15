@@ -49,6 +49,24 @@ export interface GraphPlaces {
   readonly view: GraphView | null;
 }
 
+/** `places` with the nodes of `graph` at `positions`; the nodes a filter hides keep the place they had. */
+export function keptPlaces(
+  places: GraphPlaces | null,
+  graph: NoteGraph,
+  positions: Float32Array,
+  rest: Omit<GraphPlaces, "positions">,
+): GraphPlaces {
+  const at = (i: number) =>
+    [positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!] as const;
+  return {
+    ...rest,
+    positions: new Map([
+      ...(places?.positions ?? []),
+      ...graph.nodes.map((node, i) => [node.key, at(i)] as const),
+    ]),
+  };
+}
+
 /** What the user chose in the filter panel of a Graph tab. */
 export interface GraphChoice {
   readonly filter: GraphFilter;
@@ -60,6 +78,8 @@ export interface GraphChoice {
   readonly local: boolean;
   /** How many links away from that note the local graph goes. */
   readonly depth: number;
+  /** True while every group of *Color by* shows as one node; the local graph ignores it (#1477). */
+  readonly groups: boolean;
 }
 
 export const DEFAULT_CHOICE: GraphChoice = {
@@ -68,6 +88,7 @@ export const DEFAULT_CHOICE: GraphChoice = {
   panel: false,
   local: false,
   depth: 1,
+  groups: false,
 };
 
 /** How long a change of a choice waits before it is saved, so a run of changes writes the settings once. */

@@ -1,4 +1,4 @@
-// The only module that imports three.js; `graph-renderer.ts` loads it on demand.
+// With `graph-shapes.ts` the only module that imports three.js; `graph-renderer.ts` loads it on demand.
 import {
   AmbientLight,
   BufferAttribute,
@@ -7,7 +7,6 @@ import {
   Color,
   DirectionalLight,
   DynamicDrawUsage,
-  IcosahedronGeometry,
   LineBasicMaterial,
   LineSegments,
   Matrix4,
@@ -26,12 +25,12 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
-import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 
 import { MAX_FIT_ZOOM, MIN_HIT_RADIUS, type GraphCamera, type Size } from "./graph-camera";
 import type { Emphasis } from "./graph-core";
 import type { GraphDimensions, GraphEdge } from "./graph-layout-core";
 import type { NoteNode } from "./graph-model";
+import { diamondOf, ringed, roundish } from "./graph-shapes";
 import {
   WebGlUnavailableError,
   type GraphColors,
@@ -70,49 +69,10 @@ export const GROW_MS = 400;
 export const FADE_MS = 150;
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 
-/** The radius of the fill inside the ring of a flat node (#1351). */
-export const FILL = 0.68;
 /** How far the fill of a node goes from its color toward the background. */
 const FILL_FADE = 0.55;
 
 type NodeKind = NoteNode["kind"];
-
-/** Corners of a round template moved onto the diamond (2D) or octahedron (3D) of the same size. */
-function diamondOf(corners: ArrayLike<number>): Float32Array {
-  const moved = new Float32Array(corners.length);
-  for (let i = 0; i < corners.length; i += 3) {
-    const [x, y, z] = [corners[i]!, corners[i + 1]!, corners[i + 2]!];
-    // The fill of a flat node lies a little above the ring: its z is no part of the shape.
-    const flatZ = Math.abs(z) < 0.1 ? 0 : z;
-    const round = Math.hypot(x, y, flatZ);
-    const square = Math.abs(x) + Math.abs(y) + Math.abs(flatZ);
-    const scale = square === 0 ? 0 : round / square;
-    moved.set([x * scale, y * scale, flatZ === 0 ? z : z * scale], i);
-  }
-  return moved;
-}
-
-/** A circle of radius 1 with a smaller one on top of it: the ring and the fill of a flat node. */
-function ringed(segments: number): BufferGeometry {
-  const ring = new CircleGeometry(1, segments);
-  const fill = new CircleGeometry(FILL, segments).translate(0, 0, 0.01);
-  const ringCount = ring.getAttribute("position").count;
-  const corners = new Float32Array([
-    ...(ring.getAttribute("position").array as Float32Array),
-    ...(fill.getAttribute("position").array as Float32Array),
-  ]);
-  const faces = [
-    ...Array.from(ring.getIndex()!.array),
-    ...Array.from(fill.getIndex()!.array, (i) => i + ringCount),
-  ];
-  const shape = new BufferGeometry();
-  shape.setAttribute("position", new BufferAttribute(corners, 3));
-  shape.setIndex(faces);
-  shape.userData["parts"] = new Uint8Array(corners.length / 3).fill(1, ringCount);
-  ring.dispose();
-  fill.dispose();
-  return shape;
-}
 
 export function createThreeRenderer(canvas: HTMLCanvasElement): GraphRenderer {
   // Asked first: three.js writes an error to the console when it gets no context.
@@ -135,15 +95,6 @@ function colorConverter(): (css: string, into: Color) => number {
   };
 }
 
-/** An icosahedron with shared corners: 12 vertices and 20 triangles, round enough for a tiny node. */
-function roundish(): BufferGeometry {
-  const shape = new IcosahedronGeometry(1, 0);
-  // With normals and texture places the corners of two faces differ, and none are shared.
-  shape.deleteAttribute("normal");
-  shape.deleteAttribute("uv");
-  return mergeVertices(shape);
-}
-
 /**
  * All nodes in one geometry: a copy of `template` per node, moved, scaled and colored. Not an instanced
  * mesh: a software WebGL pays for every instance, about 45 ms a frame with 5000 nodes (#1232).
@@ -152,7 +103,10 @@ class NodeMesh extends Mesh<BufferGeometry, MeshBasicMaterial | MeshLambertMater
   /** x, y, z per vertex of one node of radius 1 at the origin, round and as a diamond (#1351). */
   private corners: ArrayLike<number> = [];
   private diamond: ArrayLike<number> = [];
-  /** Per vertex of the template 0 for the ring, 1 for the fill; a template without fill is all ring. */
+  /**
+   * Per vertex of the template 0 for the ring, 1 for the fill, 2 for the gap of a group node; a template
+   * without fill is all ring.
+   */
   private parts: Uint8Array = new Uint8Array(0);
   private shapes: readonly NodeKind[] = [];
 
@@ -214,12 +168,13 @@ class NodeMesh extends Mesh<BufferGeometry, MeshBasicMaterial | MeshLambertMater
     places.needsUpdate = true;
   }
 
-  /** The ring in `ring`, the fill (if the template has one) in `fill`. */
-  setColorAt(node: number, ring: Color, fill: Color = ring): void {
+  /** The ring in `ring`, the fill (if the template has one) in `fill`, the gap in `gap`. */
+  setColorAt(node: number, ring: Color, fill: Color = ring, gap: Color = ring): void {
     const colors = this.geometry.getAttribute("color") as BufferAttribute;
     const vertices = this.corners.length / 3;
+    const parts = [ring, fill, gap];
     for (let i = 0; i < vertices; i++) {
-      const { r, g, b } = this.parts[i] ? fill : ring;
+      const { r, g, b } = parts[this.parts[i]!]!;
       colors.setXYZ(node * vertices + i, r, g, b);
     }
     colors.needsUpdate = true;
@@ -645,7 +600,8 @@ class ThreeGraphRenderer implements GraphRenderer {
         // An unresolved link is hollow: its fill is the background.
         if (this.kinds[i] === "unresolved") fill.copy(this.background);
         else fill.copy(ring).lerp(this.background, FILL_FADE);
-        this.nodes.setColorAt(i, ring, fill);
+        // A group node has two outlines with the background between them (#1477).
+        this.nodes.setColorAt(i, ring, fill, this.kinds[i] === "group" ? this.background : ring);
       }
     }
     const tints = this.edgeGeometry.getAttribute("color") as BufferAttribute | undefined;

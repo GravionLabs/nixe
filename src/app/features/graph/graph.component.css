@@ -119,6 +119,23 @@ canvas:active {
   background: color-mix(in srgb, var(--nixe-graph-background) 85%, transparent);
 }
 
+/* The names of the expanded groups take the pointer: a click folds the group (#1477). */
+.group-names {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.group-name {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  font-weight: 600;
+  pointer-events: auto;
+  background: color-mix(in srgb, var(--nixe-graph-background) 85%, transparent);
+}
+
 /* A ring around the open note, with a soft glow (#1351). */
 .current {
   position: absolute;
