@@ -5,7 +5,21 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.40.0] — 2026-12-15
+
+### Documentation
+- **graph**: Hide orphans by default in a large vault (#1475) (#1497)
+
+
+### Features
+- **graph**: Hide orphans by default in a large vault (#1475) (#1497)
+
+
 ## [1.39.0] — 2026-12-15
+
+### Documentation
+- Update CHANGELOG.md for v1.39.0 [skip ci]
+
 
 ### Features
 - **graph**: Show only notes with at least N links (#1473) (#1493)
