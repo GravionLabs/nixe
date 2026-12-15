@@ -33,6 +33,8 @@ export type LayoutCommand =
       readonly edges: readonly GraphEdge[];
       readonly dimensions: GraphDimensions;
       readonly placed?: GraphPlacement;
+      /** Per node the group it belongs to, -1 for none; the notes of a group gather. */
+      readonly groups?: readonly number[];
     }
   | { readonly type: "dimensions"; readonly run: number; readonly dimensions: GraphDimensions };
 
@@ -48,6 +50,42 @@ const SPREAD = 20;
 export const LINK_DISTANCE = 70;
 /** The push between every two nodes (negative repels); d3's -30 left the names on top of each other. */
 export const CHARGE = -180;
+/** The pull of a note to the center of its group; above `ORIGIN_PULL`, so the groups form islands (#1479). */
+export const GROUP_PULL = 0.2;
+/** The pull of every other note to the origin (d3's default). */
+export const ORIGIN_PULL = 0.1;
+/** The radius of the circle or sphere of the group centers, per root of the node count. */
+const GROUP_RADIUS = 15;
+
+type Center = readonly [number, number, number];
+
+/** One center per group: on a circle (2D) or a Fibonacci sphere (3D) around the origin. */
+function groupCenters(
+  groups: readonly number[],
+  dimensions: GraphDimensions,
+  radius: number,
+): Map<number, Center> {
+  const ids = [...new Set(groups.filter((group) => group >= 0))].sort((a, b) => a - b);
+  const centers = new Map<number, Center>();
+  ids.forEach((id, i) => {
+    if (ids.length === 1) {
+      centers.set(id, [0, 0, 0]);
+    } else if (dimensions === 2) {
+      const angle = (2 * Math.PI * i) / ids.length;
+      centers.set(id, [radius * Math.cos(angle), radius * Math.sin(angle), 0]);
+    } else {
+      const z = 1 - (2 * (i + 0.5)) / ids.length;
+      const ring = Math.sqrt(1 - z * z);
+      const angle = i * Math.PI * (3 - Math.sqrt(5));
+      centers.set(id, [
+        radius * ring * Math.cos(angle),
+        radius * ring * Math.sin(angle),
+        radius * z,
+      ]);
+    }
+  });
+  return centers;
+}
 
 /** mulberry32: small, fast and the same on every machine. */
 function seededRandom(seed: number): () => number {
@@ -66,6 +104,7 @@ export function createSimulation(
   edges: readonly GraphEdge[],
   dimensions: GraphDimensions,
   placed?: GraphPlacement,
+  groups?: readonly number[],
 ) {
   const random = seededRandom(SEED);
   const spread = SPREAD * Math.sqrt(nodeCount);
@@ -100,15 +139,31 @@ export function createSimulation(
     .filter((e) => e.source !== e.target && isNode(e.source) && isNode(e.target))
     .map((e) => ({ source: e.source, target: e.target }));
 
+  // The centers of the groups, when the notes are grouped; else every note is pulled to the origin.
+  const centers = groups
+    ? groupCenters(groups, dimensions, GROUP_RADIUS * Math.sqrt(nodeCount))
+    : new Map<number, Center>();
+  const centerOf = (i: number) => centers.get(groups?.[i] ?? -1);
+  const pull = (axis: 0 | 1 | 2) => {
+    const target = (_: unknown, i: number) => centerOf(i)?.[axis] ?? 0;
+    const strength = (_: unknown, i: number) => (centerOf(i) ? GROUP_PULL : ORIGIN_PULL);
+    return [target, strength] as const;
+  };
+  const axisForce = (axis: 0 | 1 | 2) => {
+    const [target, strength] = pull(axis);
+    const make = axis === 0 ? forceX : axis === 1 ? forceY : forceZ;
+    return make(target).strength(strength);
+  };
+
   // The constructor starts a timer of its own; the ticks here are driven by the caller.
   const simulation = forceSimulation(nodes, dimensions)
     .stop()
     .force("link", forceLink(links).distance(LINK_DISTANCE))
     .force("charge", forceManyBody().strength(CHARGE))
-    // A weak pull to the origin keeps unlinked parts from drifting away.
-    .force("x", forceX(0))
-    .force("y", forceY(0))
-    .force("z", dimensions === 3 ? forceZ(0) : null);
+    // A weak pull to the origin keeps unlinked parts from drifting away; a group pulls to its center.
+    .force("x", axisForce(0))
+    .force("y", axisForce(1))
+    .force("z", dimensions === 3 ? axisForce(2) : null);
 
   const atRest = () => allHeld || simulation.alpha() < simulation.alphaMin();
 
@@ -136,7 +191,7 @@ export function createSimulation(
       }
       simulation
         .numDimensions(next)
-        .force("z", next === 3 ? forceZ(0) : null)
+        .force("z", next === 3 ? axisForce(2) : null)
         .alpha(1);
     },
   };
@@ -168,8 +223,8 @@ export function createLayoutHost(post: (message: LayoutMessage) => void) {
       clearTimeout(timer);
       run = command.run;
       if (command.type === "start") {
-        const { nodeCount, edges, dimensions, placed } = command;
-        simulation = createSimulation(nodeCount, edges, dimensions, placed);
+        const { nodeCount, edges, dimensions, placed, groups } = command;
+        simulation = createSimulation(nodeCount, edges, dimensions, placed, groups);
       } else {
         simulation?.setDimensions(command.dimensions);
       }

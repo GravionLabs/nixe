@@ -225,3 +225,65 @@ describe("GraphLayout with placed nodes (#1227)", () => {
     expect(Math.abs(result[0]! - result[3]!)).toBeLessThan(200);
   });
 });
+
+describe("GraphLayout with groups (#1479)", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  async function grouped(dimensions: GraphDimensions, groups?: number[]): Promise<Float32Array> {
+    const layout = new GraphLayout();
+    const rest = untilRest(layout);
+    if (groups) layout.groups = groups;
+    layout.start(20, [], dimensions);
+    await vi.runAllTimersAsync();
+    await rest;
+    return layout.positions;
+  }
+
+  const within = (p: Float32Array) => {
+    const d: number[] = [];
+    for (let a = 0; a < 20; a++)
+      for (let b = a + 1; b < 20; b++) if (a < 10 === b < 10) d.push(distance(p, a, b));
+    return mean(d);
+  };
+  const between = (p: Float32Array) => {
+    const d: number[] = [];
+    for (let a = 0; a < 10; a++) for (let b = 10; b < 20; b++) d.push(distance(p, a, b));
+    return mean(d);
+  };
+  const groups = Array.from({ length: 20 }, (_, i) => (i < 10 ? 0 : 1));
+
+  it.each([2, 3] as const)("gathers two unlinked groups in %iD", async (dimensions) => {
+    const p = await grouped(dimensions, groups);
+    expect(within(p)).toBeLessThan(between(p));
+  });
+
+  it("does not gather without groups", async () => {
+    const p = await grouped(2);
+    expect(within(p)).toBeGreaterThan(between(p) * 0.8);
+  });
+
+  it("leaves notes of no group to the origin", async () => {
+    const p = await grouped(
+      2,
+      Array.from({ length: 20 }, () => -1),
+    );
+    expect(Array.from(p).every(Number.isFinite)).toBe(true);
+  });
+
+  it("starts again from the positions with no node held when the groups change", async () => {
+    const layout = new GraphLayout();
+    const rest = untilRest(layout);
+    layout.start(20, [], 2);
+    await vi.runAllTimersAsync();
+    await rest;
+    expect(layout.regroup(layout.positions)).toBe(false);
+    layout.groups = groups;
+    const again = untilRest(layout);
+    expect(layout.regroup(layout.positions)).toBe(true);
+    expect(layout.regroup(layout.positions)).toBe(false);
+    await vi.runAllTimersAsync();
+    await again;
+    expect(within(layout.positions)).toBeLessThan(between(layout.positions));
+  });
+});

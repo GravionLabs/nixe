@@ -43,7 +43,7 @@ Press **Filters** in the header:
 | **Unresolved links** | Links to notes that do not exist yet | Off |
 | **Color by** | **None**, **Folder**, **Tag** or **Root** | **Root** in a workspace with several folders, else **Folder** |
 
-The filters combine. **Reset** takes them back. The legend at the lower left says which color stands for what. Up to eight groups get a color of their own; the others share one, named **Other**.
+The filters combine. **Reset** takes them back. The legend at the lower left says which color stands for what. Up to eight groups get a color of their own; the others share one, named **Other**. Notes of one color also gather in the graph, so the folders (or tags) form islands; **None** turns that off.
 
 For example, to see one project with what it links to:
 
