@@ -74,7 +74,7 @@
   "src/app/core/scripts/scripts.service.ts": 536,
   "src/app/core/settings/builtin-sections.ts": 1286,
   "src/app/core/settings/settings-page.service.spec.ts": 824,
-  "src/app/core/settings/settings.service.spec.ts": 557,
+  "src/app/core/settings/settings.service.spec.ts": 544,
   "src/app/core/settings/settings.service.ts": 581,
   "src/app/core/tabs/tabs.service.spec.ts": 1396,
   "src/app/core/tabs/tabs.service.ts": 1132,

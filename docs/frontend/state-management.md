@@ -96,6 +96,10 @@ writes it and `SwitcherService.recentNotes` reads the list of the open vault, so
 and the drawer of the phone find the recent notes again after a restart. The lists follow the recent vaults:
 a vault that leaves the list takes its notes with it, a moved vault keeps them. An older version ignores the field.
 
+`SettingsService.graphChoices` holds the filters, *Color by*, *Local graph* and *Depth* of the last Graph
+tab of each recent vault (`core/graph/graph-choices.ts`, #1476); `GraphService` reads and writes it
+([Graph tab](graph.md#saved-choice)). It follows the recent vaults like `recentNotes`.
+
 ### Tabs and split view
 
 `TabsService` (`core/tabs/`) holds one or two panes (the second one to the right), each with tabs. A

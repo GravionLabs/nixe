@@ -57,12 +57,12 @@ local mode, or switches the open one), show one note with its neighbors up to a 
 - The local graph is fitted anew for each note. Its places are kept apart from those of the whole graph,
   which returns as it was left.
 
-Mode and depth live as long as the tab, like the filters; *Reset* leaves them.
+Mode and depth are saved with the filters (see [Saved choice](#saved-choice)); *Reset* leaves them.
 
 ## Filter panel
 
-*Filters* in the header shows and hides it. Its choices live as long as the tab: they survive a switch to
-another tab, closing the Graph tab forgets them, and nothing is saved. *Reset* returns to the defaults.
+*Filters* in the header shows and hides it. Its choices are kept per vault and survive closing the tab
+and a restart (see [Saved choice](#saved-choice)). *Reset* returns to the defaults and saves those.
 
 | Control | Shows | Default |
 |---|---|---|
@@ -70,7 +70,7 @@ another tab, closing the Graph tab forgets them, and nothing is saved. *Reset* r
 | *Folder* | what is in the folder or its sub folders; the path is relative to its folder of the workspace | all |
 | *Hide folders* | a multi-select (with search) of the folders; a node in a chosen folder or its sub folders does not show, attachments included, and neither do its edges. The match is on `<folder>/`, so `Daily` leaves `Daily-old` alone. It wins over *Folder*, the name hides that folder in every root, the local graph's note stays, and the color groups still read the whole graph (`GraphFilter.hidden`) | none |
 | *Tag* | the notes with the tag or a nested one, in any spelling of case | all |
-| *Orphans* | off removes every node without a link to a shown node | on, off in a vault of more than 500 notes (`LARGE_GRAPH`); *Reset* returns to the default of the current count, and a switch by hand stays while the tab lives |
+| *Orphans* | off removes every node without a link to a shown node | on, off in a vault of more than 500 notes (`LARGE_GRAPH`); *Reset* returns to the default of the current count, and a switch by hand is saved with the other filters |
 | *Min. links* | 0, 1, 2, 3, 5 or 10: removes every node with fewer links to shown nodes (distinct neighbors among those that passed search, folder, tag, attachments and unresolved; one pass, not repeated). *Orphans* off counts as at least 1; the local graph's note always stays | 0 |
 | *Attachments* | the files notes link to or embed | off |
 | *Unresolved links* | the targets that name no file | off |
@@ -93,6 +93,23 @@ by their number of notes in the whole vault, so a filter changes no color. All o
 node color. The legend at the lower left names the shown groups and, as *Other*, the shared color with
 the number of shown groups that got none of their own. A note without a folder or a tag belongs to no
 group: it has the node color and is not counted as *Other*.
+
+## Saved choice
+
+The filters, *Color by*, *Local graph* and *Depth* of a Graph tab are saved per vault folder in the app
+setting `graphChoices` (#1476, `core/graph/graph-choices.ts`), like the recent notes of the switcher. A
+new Graph tab starts with the choice of the last Graph tab of the same vault; another vault has its own.
+
+- `GraphService.choiceOf` reads the entry of the vault open when the tab opens; the tab writes every
+  change back 500 ms after the last one (`SAVE_DELAY`), always under that vault, also after a switch of
+  vaults. A choice that equals the saved one is not written.
+- The search text is not saved (the backend answers it and can be slow), nor whether the panel is open.
+- A stored entry is read field by field (`parseChoice`): a field of the wrong type or value, or an unknown
+  one, is ignored and keeps its default, so an older entry reads later filter fields with their defaults.
+- When the graph of the vault has been read, a folder, a hidden folder or a tag of the restored choice that
+  the graph no longer has is dropped, once.
+- Moving or renaming a vault folder carries its entry; the entries of vaults no longer in the recent list
+  are dropped, as with `recentNotes`.
 
 ## Pointer on a node
 

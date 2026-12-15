@@ -1,12 +1,35 @@
-import { Injectable, computed, inject, signal, type WritableSignal } from "@angular/core";
+import {
+  Injectable,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  type WritableSignal,
+} from "@angular/core";
 
 import type { RootArg } from "../file/backend";
 import { backend } from "../file/backend";
 import { IndexService } from "../index/index.service";
+import { SettingsService } from "../settings/settings.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
 import type { GraphCamera } from "./graph-camera";
-import { DEFAULT_FILTER, orphansByDefault, type ColorBy, type GraphFilter } from "./graph-core";
+import {
+  filterOf as savedFilter,
+  parseChoice,
+  savedChoice,
+  withoutMissing,
+  type SavedChoice,
+} from "./graph-choices";
+import {
+  DEFAULT_FILTER,
+  foldersOf,
+  orphansByDefault,
+  tagsOf,
+  type ColorBy,
+  type GraphFilter,
+} from "./graph-core";
 import type { GraphDimensions } from "./graph-layout";
 import { noteGraph, type NoteGraph } from "./graph-model";
 import type { GraphView } from "./graph-renderer";
@@ -47,12 +70,23 @@ export const DEFAULT_CHOICE: GraphChoice = {
   depth: 1,
 };
 
+/** How long a change of a choice waits before it is saved, so a run of changes writes the settings once. */
+export const SAVE_DELAY = 500;
+
+/** A choice of a tab and the vault it was opened in. */
+interface TabChoice {
+  readonly choice: WritableSignal<GraphChoice>;
+  /** Null without a vault: nothing is read or saved. */
+  readonly root: string | null;
+}
+
 /** The notes of the vault and their links, read from the vault index. */
 @Injectable({ providedIn: "root" })
 export class GraphService {
   private readonly index = inject(IndexService);
   private readonly workspace = inject(WorkspaceService);
   private readonly workspaces = inject(WorkspacesService);
+  private readonly settings = inject(SettingsService);
 
   /** The note of a local graph; followed from the first use of this service on. */
   readonly note = inject(LocalNoteService).path.asReadonly();
@@ -64,16 +98,102 @@ export class GraphService {
   places: GraphPlaces | null = null;
   /** The same for the local graph, so it does not move the notes of the whole one. */
   localPlaces: GraphPlaces | null = null;
-  private readonly choices = new WeakMap<object, WritableSignal<GraphChoice>>();
+  private readonly choices = new WeakMap<object, TabChoice>();
+  /** The restored choices whose folders and tags wait for the graph of their vault. */
+  private readonly unchecked = new Set<TabChoice>();
+  /** The choices that wait for `SAVE_DELAY`, by vault folder. */
+  private readonly saving = new Map<
+    string,
+    { saved: SavedChoice; timer: ReturnType<typeof setTimeout> }
+  >();
 
-  /** The choice of the Graph tab `tab`; it lives as long as that object. */
+  /**
+   * The choice of the Graph tab `tab`; it lives as long as that object. A new one starts with the
+   * saved choice of the vault open now (#1476), without the search text and with the panel closed.
+   */
   choiceOf(tab: object): WritableSignal<GraphChoice> {
-    let choice = this.choices.get(tab);
-    if (!choice) {
-      choice = signal(DEFAULT_CHOICE);
-      this.choices.set(tab, choice);
+    let entry = this.choices.get(tab);
+    if (!entry) {
+      const root = untracked(() => this.workspace.vaultRoot());
+      const saved = root === null ? undefined : this.savedOf(root);
+      entry = { choice: signal(root === null ? DEFAULT_CHOICE : this.restoredOf(root)), root };
+      this.choices.set(tab, entry);
+      if (saved?.filter) {
+        this.unchecked.add(entry);
+        this.check();
+      }
     }
+    return entry.choice;
+  }
+
+  /**
+   * `choiceOf(tab)` for the component of the Graph tab: every change is saved (`remember`) while
+   * that component lives. Call it in the injection context of the component.
+   */
+  tabChoice(tab: object): WritableSignal<GraphChoice> {
+    const choice = this.choiceOf(tab);
+    effect(() => {
+      const current = choice();
+      untracked(() => this.remember(tab, current));
+    });
     return choice;
+  }
+
+  /**
+   * Saves the choice of the tab `tab` for the vault it was opened in, `SAVE_DELAY` after the last
+   * change. A switch of vaults in between does not move it to the new one.
+   */
+  remember(tab: object, choice: GraphChoice): void {
+    const entry = this.choices.get(tab);
+    const root = entry?.root ?? null;
+    if (root === null) return;
+    const saved = savedChoice(choice);
+    const pending = this.saving.get(root);
+    if (pending) clearTimeout(pending.timer);
+    else if (JSON.stringify(saved) === JSON.stringify(savedChoice(this.restoredOf(root)))) return;
+    const timer = setTimeout(() => {
+      this.saving.delete(root);
+      this.settings.graphChoices.update((choices) => ({ ...choices, [root]: saved }));
+    }, SAVE_DELAY);
+    this.saving.set(root, { saved, timer });
+  }
+
+  /** The saved choice of the vault at `root`, a change still waiting first. */
+  private savedOf(root: string): SavedChoice | undefined {
+    const pending = this.saving.get(root);
+    if (pending) return pending.saved;
+    const stored = untracked(() => this.settings.graphChoices())[root];
+    return stored === undefined ? undefined : parseChoice(stored);
+  }
+
+  /** The choice a new tab of the vault at `root` starts with. */
+  private restoredOf(root: string): GraphChoice {
+    const saved = this.savedOf(root);
+    if (saved === undefined) return DEFAULT_CHOICE;
+    return {
+      ...DEFAULT_CHOICE,
+      filter: savedFilter(saved),
+      colorBy: saved.colorBy ?? null,
+      local: saved.local ?? DEFAULT_CHOICE.local,
+      depth: saved.depth ?? DEFAULT_CHOICE.depth,
+    };
+  }
+
+  /** Drops the folders and tags of the restored choices that the graph of their vault no longer has. */
+  private check(): void {
+    const graph = untracked(() => this.graph());
+    if (graph === null || this.unchecked.size === 0) return;
+    const folders = foldersOf(graph);
+    const tags = tagsOf(graph);
+    for (const entry of this.unchecked) {
+      // The graph of another vault says nothing about this one; it waits for its own.
+      if (entry.root !== this.vault) continue;
+      entry.choice.update((choice) => ({
+        ...choice,
+        filter: withoutMissing(choice.filter, folders, tags),
+      }));
+      this.unchecked.delete(entry);
+    }
   }
 
   /** The filter of `choice`, with *Orphans* at the default of this vault until the user chooses it. */
@@ -137,6 +257,7 @@ export class GraphService {
       if (request !== this.request) return;
       this.graph.set(noteGraph(found));
       this.failed.set(false);
+      this.check();
     } catch {
       if (request !== this.request) return;
       this.graph.set(null);
