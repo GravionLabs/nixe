@@ -96,6 +96,26 @@
           />
         </hx-field>
         <hx-field
+          class="hidden-filter"
+          label="Hide folders"
+          i18n-label="Label of the filter that hides folders of the graph@@graph.filter.hidden"
+        >
+          <hx-multi-select
+            fluid
+            filter
+            showClear
+            filterPlaceholder="Search folders"
+            i18n-filterPlaceholder="
+              Field that narrows the folders of the graph filter@@graph.filter.hidden.search"
+            emptyMessage="No folders"
+            i18n-emptyMessage="
+              Shown when no folder matches what was typed@@graph.filter.hidden.none"
+            [options]="hiddenOptions()"
+            [value]="$any(filter().hidden)"
+            (valueChange)="narrow({ hidden: $any($event) })"
+          />
+        </hx-field>
+        <hx-field
           class="tag-filter"
           label="Tag"
           i18n-label="Label of the tag filter of the graph@@graph.filter.tag"
