@@ -71,8 +71,9 @@ describe("createThreeRenderer", () => {
     // The 1 px lines, the wide lines, the accent lines of the emphasis, the light of 3D (ambient and
     // the camera that carries the other one) and the nodes.
     expect(scene.children).toHaveLength(6);
-    // Three copies of the ring and its fill (two circles of 22 corners) in one geometry (#1351).
-    expect(nodes.geometry.getAttribute("position").count).toBe(3 * 2 * 22);
+    // Three copies of the ring and its fill (two circles of 22 corners) and the gap of a group (a band
+    // of 42) in one geometry (#1351, #1477).
+    expect(nodes.geometry.getAttribute("position").count).toBe(3 * (2 * 22 + 42));
     expect(Array.from(lines.geometry.getAttribute("position").array)).toEqual([
       0, 0, 0, 1, 2, 0, 1, 2, 0, 3, 4, 0,
     ]);
@@ -317,7 +318,7 @@ describe("the edges (#1349)", () => {
 });
 
 describe("the nodes (#1351)", () => {
-  async function drawnNodes(kinds: ("note" | "attachment" | "unresolved")[]) {
+  async function drawnNodes(kinds: ("note" | "attachment" | "unresolved" | "group")[]) {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     const renderer = createThreeRenderer(canvas({}));
     const edges = kinds.slice(1).map((_, i) => ({ source: 0, target: i + 1 }));
@@ -350,7 +351,8 @@ describe("the nodes (#1351)", () => {
     renderer.setGroups([-1, -1, -1]);
     renderer.setPositions(new Float32Array(9));
     const places = nodes.geometry.getAttribute("position");
-    const corners = 44;
+    // 22 of the ring, 22 of the fill, 42 of the gap between the outlines of a group.
+    const corners = 86;
     // Corner 2 of the circle is at 18°: on the circle it lies 10 from the center, on the diamond less.
     const reach = (node: number) =>
       Math.hypot(places.getX(node * corners + 2), places.getY(node * corners + 2));
@@ -359,6 +361,22 @@ describe("the nodes (#1351)", () => {
     const colors = nodes.geometry.getAttribute("color");
     expect(colors.getX(2 * corners + 22)).toBeCloseTo(0.2);
     expect(colors.getZ(2 * corners + 22)).toBeCloseTo(0.4);
+    renderer.dispose();
+  });
+
+  it("give a group two outlines with the background between them (#1477)", async () => {
+    const { renderer, nodes } = await drawnNodes(["note", "group"]);
+    const internals = renderer as unknown as { nodeColor: Three.Color; background: Three.Color };
+    internals.nodeColor.setRGB(1, 0, 0);
+    internals.background.setRGB(0, 0, 1);
+    renderer.setGroups([-1, -1]);
+    const colors = nodes.geometry.getAttribute("color");
+    const corners = 86;
+    // Corner 44 is the first of the gap: the ring's color on a note, the background on a group.
+    expect([colors.getX(44), colors.getZ(44)]).toEqual([1, 0]);
+    expect([colors.getX(corners + 44), colors.getZ(corners + 44)]).toEqual([0, 1]);
+    // Its outer outline keeps the color.
+    expect(colors.getX(corners)).toBe(1);
     renderer.dispose();
   });
 
@@ -429,8 +447,8 @@ describe("a large graph (#1232)", () => {
       await vi.waitFor(() => expect(gl.render).toHaveBeenCalled());
       return triangles() / count;
     };
-    // A ring and a fill of 20 triangles each; many nodes are plain.
-    expect(await drawn(MANY_NODES, 2)).toBe(40);
+    // A ring and a fill of 20 triangles each and a gap of 40 (#1477); many nodes are plain.
+    expect(await drawn(MANY_NODES, 2)).toBe(80);
     expect(await drawn(MANY_NODES + 1, 2)).toBe(8);
     expect(await drawn(MANY_NODES, 3)).toBe(360);
     expect(await drawn(MANY_NODES + 1, 3)).toBe(20);

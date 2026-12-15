@@ -10,10 +10,15 @@ export interface NoteNode {
   /** Relative to `root`; null for an unresolved link, which has no file. */
   readonly path: string | null;
   readonly title: string;
-  readonly kind: GraphNode["kind"];
+  /** A `group` stands for the collapsed notes of one group of *Color by* (#1477). */
+  readonly kind: GraphNode["kind"] | "group";
   readonly tags: readonly string[];
   /** Number of links from and to the node. */
   readonly links: number;
+  /** A group node: the id of its group. */
+  readonly group?: string;
+  /** A group node: how many shown nodes it stands for. */
+  readonly count?: number;
 }
 
 /** Nodes and the links between them. */
@@ -53,12 +58,17 @@ export function noteGraph(graph: VaultGraph): NoteGraph {
   return { roots: graph.roots, nodes: withLinks(nodes, edges), edges };
 }
 
-/** True when both have the same nodes in the same order with the same links. */
+/** The key of the node of a collapsed group; no file key starts with a line break. */
+export function groupKey(id: string): string {
+  return `\ngroup\n${id}`;
+}
+
+/** True when both have the same nodes in the same order, of the same size, with the same links. */
 export function sameShape(a: NoteGraph, b: NoteGraph): boolean {
   return (
     a.nodes.length === b.nodes.length &&
     a.edges.length === b.edges.length &&
-    a.nodes.every((node, i) => node.key === b.nodes[i]!.key) &&
+    a.nodes.every((node, i) => node.key === b.nodes[i]!.key && node.count === b.nodes[i]!.count) &&
     a.edges.every((e, i) => e.source === b.edges[i]!.source && e.target === b.edges[i]!.target)
   );
 }
@@ -70,4 +80,9 @@ export const ORPHAN_RADIUS = 3;
 export function nodeRadius(links: number): number {
   // 1.5 instead of 2: a hub of 100 links is 19 rather than 24, so it does not crush its neighbors (#1351).
   return links === 0 ? ORPHAN_RADIUS : 4 + 1.5 * Math.sqrt(links);
+}
+
+/** The radius of `node`: a group grows with its notes, as a note with its links. */
+export function radiusOf(node: NoteNode): number {
+  return node.kind === "group" ? 4 + 1.5 * Math.sqrt(node.count ?? 0) : nodeRadius(node.links);
 }

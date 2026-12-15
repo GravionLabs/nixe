@@ -43,7 +43,6 @@ import {
   byLinks,
   colorGroups,
   filterGraph,
-  MAX_DEPTH,
   foldersOf,
   neighborhood,
   neighborsOf,
@@ -54,7 +53,7 @@ import {
 import { GraphLayout, type GraphDimensions } from "../../core/graph/graph-layout";
 import {
   nodeKey,
-  nodeRadius,
+  radiusOf,
   sameShape,
   type NoteGraph,
   type NoteNode,
@@ -65,13 +64,14 @@ import {
   type GraphRenderer,
   type ScreenNode,
 } from "../../core/graph/graph-renderer";
-import { DEFAULT_CHOICE, GraphService } from "../../core/graph/graph.service";
+import { DEFAULT_CHOICE, GraphService, keptPlaces } from "../../core/graph/graph.service";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 import { isBasePath, isEpubPath, joinPath } from "../../core/markdown/paths";
 import { LinkPreviewService } from "../../core/preview/link-preview.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
-import { filterOptions } from "./filter-options";
+import { colorOptions, depthOptions, dimensionOptions, filterOptions } from "./filter-options";
+import { GraphGroups, type GroupName } from "./graph-groups";
 
 export const GRAPH_LAYOUT = new InjectionToken<() => GraphLayout>("graph layout", {
   providedIn: "root",
@@ -150,18 +150,9 @@ export class GraphComponent {
   private readonly createRenderer = inject(GRAPH_RENDERER);
   private readonly layout = inject(GRAPH_LAYOUT)();
   protected readonly dimensions = inject(SettingsService).graphDimensions;
-  protected readonly dimensionOptions = [
-    { label: $localize`:Option that draws the graph flat@@graph.dimensions.flat:2D`, value: 2 },
-    {
-      label: $localize`:Option that draws the graph in space@@graph.dimensions.space:3D`,
-      value: 3,
-    },
-  ];
+  protected readonly dimensionOptions = dimensionOptions();
 
-  protected readonly depthOptions = Array.from({ length: MAX_DEPTH }, (_, i) => ({
-    value: i + 1,
-    label: $localize`:Option of how many links away from the note the local graph goes@@graph.local.depth:Depth ${i + 1}:depth:`,
-  }));
+  protected readonly depthOptions = depthOptions();
 
   /** The filters and colors of this tab; the next Graph tab of the vault starts with them (#1476). */
   protected readonly choice = this.service.tabChoice(inject(CURRENT_TAB, { optional: true }) ?? {});
@@ -219,9 +210,16 @@ export class GraphComponent {
       // By folder, so a vault shows its structure without a setting (#1348); several roots by root.
       this.choice().colorBy ?? ((this.service.graph()?.roots.length ?? 0) > 1 ? "root" : "folder"),
   );
+  /** *Groups*; the local graph ignores it (#1477). */
+  protected readonly groups = new GraphGroups(this.service.graph, this.choice, this.colorBy);
+  /** What is drawn: what passes the filters, with the groups that are not expanded as one node each. */
+  private readonly displayed = computed(() => {
+    const shown = this.filtered();
+    return !shown || typeof shown === "string" ? shown : this.groups.collapse(shown);
+  });
   protected readonly coloring = computed(() => {
     const graph = this.service.graph();
-    const shown = this.filtered();
+    const shown = this.displayed();
     if (!graph || !shown || typeof shown === "string") return null;
     return colorGroups(graph, shown, this.colorBy());
   });
@@ -238,18 +236,7 @@ export class GraphComponent {
     const graph = this.service.graph();
     return filterOptions(this.filter().tag, graph ? tagsOf(graph) : [], (tag) => `#${tag}`);
   });
-  protected readonly colorOptions: { value: ColorBy; label: string }[] = [
-    { value: "none", label: $localize`:Option that colors all nodes alike@@graph.color.none:None` },
-    {
-      value: "folder",
-      label: $localize`:Option that colors the graph by folder@@graph.color.folder:Folder`,
-    },
-    { value: "tag", label: $localize`:Option that colors the graph by tag@@graph.color.tag:Tag` },
-    {
-      value: "root",
-      label: $localize`:Option that colors the graph by folder of the workspace@@graph.color.root:Root`,
-    },
-  ];
+  protected readonly colorOptions = colorOptions();
 
   /** The node the menu was opened on. */
   private menuNote: NoteNode | null = null;
@@ -275,6 +262,7 @@ export class GraphComponent {
   @ViewChild("menu", { static: true }) private menu!: HxMenu;
 
   protected readonly names = signal<readonly NodeName[]>([]);
+  protected readonly groupNames = signal<readonly GroupName[]>([]);
   protected readonly mark = signal<Mark | null>(null);
   /** The glow around the hovered node (#1351). */
   protected readonly glow = signal<Mark | null>(null);
@@ -351,7 +339,7 @@ export class GraphComponent {
       onCleanup(() => clearTimeout(timer));
     });
     effect(() => {
-      const shown = this.filtered();
+      const shown = this.displayed();
       const groups = this.coloring()?.groups;
       const renderer = this.renderer();
       if (!renderer || shown === "pending") return;
@@ -411,12 +399,21 @@ export class GraphComponent {
   }
 
   protected color(colorBy: ColorBy): void {
+    this.groups.foldAll();
     this.choice.update((choice) => ({ ...choice, colorBy }));
   }
 
-  /** The filters and colors go back to the defaults; the panel stays open and the mode stays. */
+  /** Shows every group as one node, or every note again (#1477). */
+  protected setGroups(groups: boolean): void {
+    this.groups.foldAll();
+    this.choice.update((choice) => ({ ...choice, groups }));
+  }
+
+  /** The filters and colors go back to the defaults; the panel stays open and the modes stay. */
   protected reset(): void {
-    this.choice.update(({ panel, local, depth }) => ({ ...DEFAULT_CHOICE, panel, local, depth }));
+    this.groups.foldAll();
+    const { panel, local, depth, groups } = this.choice();
+    this.choice.set({ ...DEFAULT_CHOICE, panel, local, depth, groups });
   }
 
   protected otherLabel(more: number): string {
@@ -524,6 +521,11 @@ export class GraphComponent {
     const note = hit === null ? null : this.shown.nodes[hit]!;
     // A menu that is open closes, or moves to the other node.
     this.menu.hide(false);
+    // A click on a group shows its notes; a group has no file and no menu (#1477).
+    if (note?.kind === "group") {
+      if (press.button === 0) this.groups.expand(note.group!);
+      return;
+    }
     // An unresolved link has no file to open.
     if (!note || note.path === null) return;
     this.preview.close();
@@ -633,6 +635,7 @@ export class GraphComponent {
   private placeNames(): void {
     const graph = this.shown;
     const names: NodeName[] = [];
+    const groupNames: GroupName[] = [];
     if (graph && this.laidOut) {
       let wanted: readonly number[] = [];
       let most = MAX_NAMES;
@@ -651,15 +654,20 @@ export class GraphComponent {
         }
       }
       const { width, height } = this.size;
-      for (const index of wanted) {
-        if (names.length === most) break;
+      // A group always shows its name, beyond the limit (#1477).
+      const groups = graph.nodes.flatMap((node, index) => (node.kind === "group" ? [index] : []));
+      for (const index of [...groups, ...wanted]) {
+        if (names.length === most + groups.length) break;
         const at = this.screen(index);
         if (!at || at.x < 0 || at.y < 0 || at.x > width || at.y > height) continue;
         const { key, title } = graph.nodes[index]!;
-        names.push({ key, title, x: at.x, y: at.y + at.radius });
+        if (!names.some((name) => name.key === key))
+          names.push({ key, title, x: at.x, y: at.y + at.radius });
       }
+      groupNames.push(...this.groups.names(graph, (index) => this.screen(index), this.size));
     }
     if (names.length > 0 || this.names().length > 0) this.names.set(names);
+    if (groupNames.length > 0 || this.groupNames().length > 0) this.groupNames.set(groupNames);
     this.placeMark();
   }
 
@@ -743,17 +751,24 @@ export class GraphComponent {
     }
     this.centered = center;
     const final = places?.dimensions === dimensions ? places.final : null;
-    this.held = graph.nodes.map((node) => final?.has(node.key) ?? false);
+    const held = graph.nodes.map((node) => final?.has(node.key) ?? false);
     const placed = new Float32Array(graph.nodes.length * 3).fill(NaN);
     graph.nodes.forEach((node, i) => {
       const at = places?.positions.get(node.key);
       if (at) placed.set(at, i * 3);
     });
+    // Notes of an expanded group start at its node, a folded group at the mean of its notes (#1477).
+    const previous = this.laidOut && center === null ? this.shown : null;
+    for (const [i, at] of this.groups.draw(previous, this.positions, graph)) {
+      placed.set(at, i * 3);
+      held[i] = false;
+    }
+    this.held = held;
     this.shown = graph;
     this.ranked = byLinks(graph.nodes);
     this.laidOut = false;
     this.settled = false;
-    this.radii = Float32Array.from(graph.nodes, (node) => nodeRadius(node.links));
+    this.radii = Float32Array.from(graph.nodes, radiusOf);
     this.positions = placed.map((value) => (Number.isNaN(value) ? 0 : value));
     renderer.setGraph(
       this.radii,
@@ -789,27 +804,12 @@ export class GraphComponent {
       if (this.settled || this.held[i]) final.add(node.key);
       else final.delete(node.key);
     });
-    this.service[slot] = {
-      // Nodes a filter hides keep the place they had.
-      positions: new Map([
-        ...(places?.positions ?? []),
-        ...graph.nodes.map(
-          (node, i) =>
-            [
-              node.key,
-              [
-                this.positions[i * 3]!,
-                this.positions[i * 3 + 1]!,
-                this.positions[i * 3 + 2]!,
-              ] as const,
-            ] as const,
-        ),
-      ]),
+    this.service[slot] = keptPlaces(places, graph, this.positions, {
       final,
       dimensions,
-      camera: this.moved && this.dimensions() === 2 ? this.camera : null,
+      camera: this.moved && dimensions === 2 ? this.camera : null,
       view: this.moved ? (this.renderer()?.view() ?? null) : null,
-    };
+    });
   }
 
   /** The layout starts over: no place is final any more, also not that of a hidden node. */

@@ -1,6 +1,6 @@
 /** Questions about a graph, without drawing it. */
 import type { GraphEdge } from "./graph-layout-core";
-import { withLinks, type NoteGraph, type NoteNode } from "./graph-model";
+import { groupKey, withLinks, type NoteGraph, type NoteNode } from "./graph-model";
 
 /** What narrows the graph. An empty text filters nothing. */
 export interface GraphFilter {
@@ -172,13 +172,14 @@ export interface Coloring {
   readonly more: number;
 }
 
-interface Group {
+export interface Group {
   readonly id: string;
   readonly name: string;
 }
 
 /** The groups a node belongs to; the first one with a color decides. */
 function groupsOf(graph: NoteGraph, node: NoteNode, by: ColorBy): Group[] {
+  if (node.kind === "group") return by === "none" ? [] : [{ id: node.group!, name: node.title }];
   if (by === "root") {
     const name = graph.roots.find((root) => root.path === node.root)?.name ?? node.root;
     return [{ id: node.root, name }];
@@ -192,11 +193,11 @@ function groupsOf(graph: NoteGraph, node: NoteNode, by: ColorBy): Group[] {
   return [];
 }
 
-/**
- * Colors the nodes of `shown`. The colors are given over all of `graph`, so a filter does not change
- * them: to the roots in their order, else to the folders or tags with the most notes.
- */
-export function colorGroups(graph: NoteGraph, shown: NoteGraph, by: ColorBy): Coloring {
+/** The groups with a color of their own and the color of each, by group id. */
+function rankGroups(
+  graph: NoteGraph,
+  by: ColorBy,
+): { ranked: { group: Group; notes: number }[]; colors: Map<string, number> } {
   const found = new Map<string, { group: Group; notes: number }>();
   for (const node of graph.nodes) {
     // A tag written twice in two spellings counts once.
@@ -216,7 +217,15 @@ export function colorGroups(graph: NoteGraph, shown: NoteGraph, by: ColorBy): Co
     )
     .slice(0, GROUP_COLORS);
   const colors = new Map(ranked.map(({ group }, color) => [group.id, color]));
+  return { ranked, colors };
+}
 
+/**
+ * Colors the nodes of `shown`. The colors are given over all of `graph`, so a filter does not change
+ * them: to the roots in their order, else to the folders or tags with the most notes.
+ */
+export function colorGroups(graph: NoteGraph, shown: NoteGraph, by: ColorBy): Coloring {
+  const { ranked, colors } = rankGroups(graph, by);
   const used = new Set<number>();
   const others = new Set<string>();
   let shared = false;
@@ -237,6 +246,123 @@ export function colorGroups(graph: NoteGraph, shown: NoteGraph, by: ColorBy): Co
     used.has(color) ? [{ color, name: group.name }] : [],
   );
   return { groups, legend, shared, more: others.size };
+}
+
+/**
+ * The group of a node by `by`, over all of `graph`: the first of its groups with a color, else its first
+ * one; null for a node of no group.
+ */
+export function groupOf(graph: NoteGraph, by: ColorBy): (node: NoteNode) => Group | null {
+  const { colors } = rankGroups(graph, by);
+  return (node) => {
+    const own = groupsOf(graph, node, by);
+    return own.find((group) => colors.has(group.id)) ?? own[0] ?? null;
+  };
+}
+
+/**
+ * `shown` with every group that is not `expanded` as one node of kind `group` at the place of its first
+ * node, counting its nodes. The nodes of an expanded group and of no group stay; one edge joins two
+ * nodes when any of what they stand for are linked, never a node to itself (#1477).
+ */
+export function collapseGroups(
+  shown: NoteGraph,
+  groupOf: (node: NoteNode) => Group | null,
+  expanded: ReadonlySet<string>,
+): NoteGraph {
+  const nodes: Omit<NoteNode, "links">[] = [];
+  const counts: number[] = [];
+  const groupIndex = new Map<string, number>();
+  const index = shown.nodes.map((node) => {
+    const group = node.kind === "group" ? null : groupOf(node);
+    if (!group || expanded.has(group.id)) {
+      nodes.push(node);
+      counts.push(0);
+      return nodes.length - 1;
+    }
+    let at = groupIndex.get(group.id);
+    if (at === undefined) {
+      at = nodes.length;
+      groupIndex.set(group.id, at);
+      nodes.push({
+        key: groupKey(group.id),
+        root: node.root,
+        path: null,
+        title: group.name,
+        kind: "group",
+        tags: [],
+        group: group.id,
+      });
+      counts.push(0);
+    }
+    counts[at]!++;
+    return at;
+  });
+  const seen = new Set<string>();
+  const edges: GraphEdge[] = [];
+  for (const edge of shown.edges) {
+    const source = index[edge.source]!;
+    const target = index[edge.target]!;
+    const pair = source < target ? `${source} ${target}` : `${target} ${source}`;
+    if (source === target || seen.has(pair)) continue;
+    seen.add(pair);
+    edges.push({ source, target });
+  }
+  const counted = nodes.map((node, i) =>
+    node.kind === "group" ? { ...node, count: counts[i]! } : node,
+  );
+  return { roots: shown.roots, nodes: withLinks(counted, edges), edges };
+}
+
+/**
+ * Where the nodes of `next` start when groups expand or collapse, by index into `next.nodes`: the nodes
+ * of a group that showed as one node in `previous` start at its place, a little apart; a group node new
+ * in `next` starts at the mean of the places its nodes had in `previous`. `positions` are x, y, z per
+ * node of `previous`.
+ */
+export function groupStarts(
+  previous: NoteGraph,
+  positions: Float32Array,
+  next: NoteGraph,
+  groupOf: (node: NoteNode) => Group | null,
+): Map<number, [number, number, number]> {
+  const before = new Map(previous.nodes.map((node, i) => [node.key, i]));
+  const at = (i: number): [number, number, number] => [
+    positions[i * 3] ?? 0,
+    positions[i * 3 + 1] ?? 0,
+    positions[i * 3 + 2] ?? 0,
+  ];
+  // The mean place of the nodes of each group in `previous`.
+  const sums = new Map<string, { sum: [number, number, number]; count: number }>();
+  previous.nodes.forEach((node, i) => {
+    if (node.kind === "group") return;
+    const group = groupOf(node);
+    if (!group) return;
+    const entry = sums.get(group.id) ?? { sum: [0, 0, 0], count: 0 };
+    const [x, y, z] = at(i);
+    entry.sum = [entry.sum[0] + x, entry.sum[1] + y, entry.sum[2] + z];
+    entry.count++;
+    sums.set(group.id, entry);
+  });
+  const starts = new Map<number, [number, number, number]>();
+  let spread = 0;
+  next.nodes.forEach((node, i) => {
+    if (before.has(node.key)) return;
+    if (node.kind === "group") {
+      const entry = sums.get(node.group!);
+      if (entry) starts.set(i, entry.sum.map((v) => v / entry.count) as [number, number, number]);
+      return;
+    }
+    const group = groupOf(node);
+    const from = group && before.get(groupKey(group.id));
+    if (from === null || from === undefined) return;
+    // Apart by a golden angle, so the layout does not start with nodes on top of each other.
+    const angle = spread * 2.39996;
+    const reach = 0.5 * Math.sqrt(++spread);
+    const [x, y, z] = at(from);
+    starts.set(i, [x + reach * Math.cos(angle), y + reach * Math.sin(angle), z]);
+  });
+  return starts;
 }
 
 /** The part of a graph that stands out; indices into its nodes and edges. */
