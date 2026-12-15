@@ -47,12 +47,28 @@
       hx-switch
       class="groups"
       [checked]="choice().groups"
-      (change)="setGroups($any($event.target).checked)"
+      (change)="setGroups({ groups: $any($event.target).checked })"
     />
     <span i18n="Switch that shows every group of the colors as one node@@graph.groups.toggle"
       >Groups</span
     >
   </label>
+  @if (choice().groups && !choice().local) {
+    <label hxToolbarStart class="choice">
+      <input
+        type="checkbox"
+        hx-switch
+        class="auto"
+        [checked]="choice().auto"
+        (change)="setGroups({ auto: $any($event.target).checked })"
+      />
+      <span
+        i18n="
+          Switch that lets the zoom collapse and expand the groups of the graph@@graph.groups.auto"
+        >Auto</span
+      >
+    </label>
+  }
   @if (choice().groups && !choice().local && groups.expanded().size > 0) {
     <button
       hxToolbarStart
