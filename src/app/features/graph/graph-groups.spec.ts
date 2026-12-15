@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -112,7 +112,7 @@ async function render() {
     Object.defineProperty(event, "pointerId", { value: 1 });
     canvas.dispatchEvent(event);
   };
-  return { element, settle, pointer };
+  return { element, settle, pointer, canvas };
 }
 
 describe("GraphComponent groups (#1477)", () => {
@@ -247,5 +247,55 @@ describe("GraphComponent groups (#1477)", () => {
     await settle();
     expect(drawn().kinds).toEqual(["note", "note"]);
     expect(element.querySelector<HTMLInputElement>("input.groups")!.checked).toBe(true);
+  });
+});
+
+describe("GraphComponent groups in Auto (#1478)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    answer = async () => ({
+      roots: [{ path: "/v", name: "v" }],
+      nodes: [note("work/a.md"), note("work/b.md"), note("c.md")],
+      edges: [[0, 1]],
+    });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const kinds = () => renderer.setGraph.mock.calls.at(-1)![2];
+
+  it("collapses zoomed out, expands the groups in view zoomed in and folds again", async () => {
+    const { element, settle, canvas } = await render();
+    for (const name of ["groups", "auto"]) {
+      element.querySelector<HTMLInputElement>(`input.${name}`)!.click();
+      await settle();
+    }
+    thread.answer([0, 0, 0, 10, 0, 0]);
+    await settle();
+    expect(kinds()).toEqual(["group", "note"]);
+    const wheel = async (deltaY: number) => {
+      canvas.dispatchEvent(new WheelEvent("wheel", { deltaY, clientX: 100, clientY: 50 }));
+      await vi.advanceTimersByTimeAsync(300);
+      await settle();
+    };
+    // Zoomed in far past GROUP_ZOOM × 1.25: the group in view opens.
+    await wheel(-3000);
+    expect(kinds()).toEqual(["note", "note", "note"]);
+    // Zoomed out far below GROUP_ZOOM: all fold.
+    await wheel(6000);
+    expect(kinds()).toEqual(["group", "note"]);
+  });
+
+  it("waits for the end of a wheel turn", async () => {
+    const { element, settle, canvas } = await render();
+    for (const name of ["groups", "auto"]) {
+      element.querySelector<HTMLInputElement>(`input.${name}`)!.click();
+      await settle();
+    }
+    thread.answer([0, 0, 0, 10, 0, 0]);
+    await settle();
+    const drawn = renderer.setGraph.mock.calls.length;
+    canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -3000, clientX: 100, clientY: 50 }));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(renderer.setGraph.mock.calls.length).toBe(drawn);
   });
 });

@@ -58,6 +58,7 @@ Nixe remembers the filters, **Color by**, **Local graph** and **Depth** for each
 
 A large vault draws thousands of dots, and the colors of its folders mix into one ball. Turn on **Groups** in the header: every folder becomes one dot with its name, a bigger one the more notes it has. With **Color by** set to **Tag** each tag is one dot, with **Root** each folder of a workspace; with **None** the graph groups by folder. A line joins two groups when any of their notes link to each other. Notes without a folder (or tag) stay dots of their own.
 
+- Turn on **Auto** next to **Groups** to let the zoom decide: zoomed out, every group is one dot; zoom in and the groups in view open by themselves, zoom out again and they close. Pan to the groups you want and they open too. **Fit** shows the graph as it is then.
 - Click a group to open it: its notes take its place, the other groups stay closed.
 - Click the name of an open group to close it again, or press **Collapse all**.
 - The filters apply first: a group counts only the notes they show.

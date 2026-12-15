@@ -84,7 +84,15 @@ folder, a tag or a root, with *None* by folder. It is a mode of the tab and not 
 - The picture does not jump (`groupStarts`): the notes of an expanded group start a little apart around the
   place of its node, and a group node that folds starts at the mean of the places of its notes. Neither is
   held, so the layout settles them.
-- The [local graph](#local-graph) ignores the switch.
+- *Auto*, a second switch next to *Groups* (#1478), lets the zoom decide. The zoom is `camera.zoom` in 2D and
+  `renderer.scale()` in 3D, as for the names. Below `GROUP_ZOOM` (0.8 px per layout unit) every group is
+  collapsed; past `GROUP_ZOOM × 1.25` (`GROUP_HYSTERESIS`) the groups whose node is in view expand, and more
+  expand as the view pans to them. Back below `GROUP_ZOOM` all fold again (`groupsOpenAt`: the gap is the
+  hysteresis). The change waits `AUTO_DELAY` (250 ms) after the last zoom or pan, so a wheel turn restarts the
+  layout once; with reduced motion it is made at once. It acts only after the user zoomed or panned, so
+  *Fit* shows the result; expanded notes and folded groups start as with a click (`groupStarts`), and the
+  layout runs for the changed nodes only. Switching *Auto* folds all.
+- The [local graph](#local-graph) ignores the switches.
 
 ## Filter panel
 

@@ -71,7 +71,8 @@ import { LinkPreviewService } from "../../core/preview/link-preview.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { colorOptions, depthOptions, dimensionOptions, filterOptions } from "./filter-options";
-import { GraphGroups, type GroupName } from "./graph-groups";
+import { wantedNames } from "./graph-names";
+import { AUTO_DELAY, GraphGroups, type GroupName } from "./graph-groups";
 
 export const GRAPH_LAYOUT = new InjectionToken<() => GraphLayout>("graph layout", {
   providedIn: "root",
@@ -81,16 +82,6 @@ export const GRAPH_LAYOUT = new InjectionToken<() => GraphLayout>("graph layout"
 /** A pointer that moved further than this many pixels drags instead of clicking. */
 const DRAG_THRESHOLD = 4;
 const WHEEL_SPEED = 0.0015;
-/** From this many pixels per layout unit the graph is zoomed in and names the best linked notes. */
-export const NAME_ZOOM = 1.5;
-/** At most this many names at the best linked notes in view. */
-export const MAX_NAMES = 40;
-/** Zoomed out, the names of this many of the best linked notes still show (#1350). */
-export const HUB_NAMES = 8;
-/** A note with at least this many links is a hub whose name shows at every zoom. */
-export const HUB_LINKS = 3;
-/** At most this many names at the hovered note and its neighbors. */
-export const MAX_HOVER_NAMES = 30;
 /** Room for a name below its node, in pixels; the preview opens under it. */
 const NAME_HEIGHT = 20;
 /** The query is sent this many milliseconds after the last key. */
@@ -372,6 +363,7 @@ export class GraphComponent {
 
     destroy.onDestroy(() => {
       this.destroyed = true;
+      this.groups.cancel();
       this.preview.close();
       this.keepPlaces();
       stopListening();
@@ -403,17 +395,18 @@ export class GraphComponent {
     this.choice.update((choice) => ({ ...choice, colorBy }));
   }
 
-  /** Shows every group as one node, or every note again (#1477). */
-  protected setGroups(groups: boolean): void {
+  /** Shows every group as one node or every note again (#1477); *Auto* lets the zoom decide (#1478). */
+  protected setGroups(change: { groups: boolean } | { auto: boolean }): void {
     this.groups.foldAll();
-    this.choice.update((choice) => ({ ...choice, groups }));
+    this.choice.update((choice) => ({ ...choice, ...change }));
+    this.scheduleAuto();
   }
 
   /** The filters and colors go back to the defaults; the panel stays open and the modes stay. */
   protected reset(): void {
     this.groups.foldAll();
-    const { panel, local, depth, groups } = this.choice();
-    this.choice.set({ ...DEFAULT_CHOICE, panel, local, depth, groups });
+    const { panel, local, depth, groups, auto } = this.choice();
+    this.choice.set({ ...DEFAULT_CHOICE, panel, local, depth, groups, auto });
   }
 
   protected otherLabel(more: number): string {
@@ -637,22 +630,7 @@ export class GraphComponent {
     const names: NodeName[] = [];
     const groupNames: GroupName[] = [];
     if (graph && this.laidOut) {
-      let wanted: readonly number[] = [];
-      let most = MAX_NAMES;
-      if (this.hovered !== null) {
-        const [node, ...neighbors] = neighborsOf(graph.edges, this.hovered).nodes;
-        wanted = [node!, ...byLinks(graph.nodes, neighbors)];
-        most = MAX_HOVER_NAMES;
-      } else {
-        const zoom = this.dimensions() === 3 ? (this.renderer()?.scale() ?? 0) : this.camera.zoom;
-        if (zoom >= NAME_ZOOM) wanted = this.ranked;
-        else {
-          // Zoomed out the hubs keep their names, so the picture still says what it shows.
-          wanted = this.ranked
-            .slice(0, HUB_NAMES)
-            .filter((index) => graph.nodes[index]!.links >= HUB_LINKS);
-        }
-      }
+      const { wanted, most } = wantedNames(graph, this.ranked, this.hovered, this.zoom());
       const { width, height } = this.size;
       // A group always shows its name, beyond the limit (#1477).
       const groups = graph.nodes.flatMap((node, index) => (node.kind === "group" ? [index] : []));
@@ -716,7 +694,10 @@ export class GraphComponent {
         return;
       }
       renderer.setColors(graphColors(this.stage.nativeElement));
-      renderer.onViewChange(() => this.placeNames());
+      renderer.onViewChange(() => {
+        this.placeNames();
+        this.scheduleAuto();
+      });
       renderer.setDimensions(this.dimensions(), motionAllowed());
       this.renderer.set(renderer);
       this.resize();
@@ -832,6 +813,25 @@ export class GraphComponent {
     this.camera = camera;
     this.renderer()?.setCamera(camera);
     this.placeNames();
+    this.scheduleAuto();
+  }
+
+  /** The zoom in pixels per layout unit, in 3D as for the names. */
+  private zoom(): number {
+    return this.dimensions() === 3 ? (this.renderer()?.scale() ?? 0) : this.camera.zoom;
+  }
+
+  /** At the end of a run of zooms and pans, *Auto* collapses or expands the groups (#1478). */
+  private scheduleAuto(): void {
+    const { groups, auto, local } = this.choice();
+    this.groups.schedule(
+      groups && auto && !local && this.moved,
+      motionAllowed() ? AUTO_DELAY : 0,
+      () =>
+        this.shown
+          ? { graph: this.shown, zoom: this.zoom(), screen: (i) => this.screen(i), size: this.size }
+          : null,
+    );
   }
 
   private resize(): void {
