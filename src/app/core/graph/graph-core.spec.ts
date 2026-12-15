@@ -5,10 +5,12 @@ import {
   DEFAULT_FILTER,
   byLinks,
   colorGroups,
+  LARGE_GRAPH,
   filterGraph,
   neighborhood,
   foldersOf,
   neighborsOf,
+  orphansByDefault,
   tagsOf,
   type GraphFilter,
 } from "./graph-core";
@@ -120,6 +122,12 @@ describe("filterGraph", () => {
       nodes: [b],
       edges: [],
     });
+  });
+
+  it("starts orphans off above LARGE_GRAPH notes and on at the limit", () => {
+    expect(LARGE_GRAPH).toBe(500);
+    expect(orphansByDefault(LARGE_GRAPH)).toBe(true);
+    expect(orphansByDefault(LARGE_GRAPH + 1)).toBe(false);
   });
 
   it("removes a node without an edge to a shown node when orphans are off", () => {

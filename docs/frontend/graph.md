@@ -70,7 +70,7 @@ another tab, closing the Graph tab forgets them, and nothing is saved. *Reset* r
 | *Folder* | what is in the folder or its sub folders; the path is relative to its folder of the workspace | all |
 | *Hide folders* | a multi-select (with search) of the folders; a node in a chosen folder or its sub folders does not show, attachments included, and neither do its edges. The match is on `<folder>/`, so `Daily` leaves `Daily-old` alone. It wins over *Folder*, the name hides that folder in every root, the local graph's note stays, and the color groups still read the whole graph (`GraphFilter.hidden`) | none |
 | *Tag* | the notes with the tag or a nested one, in any spelling of case | all |
-| *Orphans* | off removes every node without a link to a shown node | on |
+| *Orphans* | off removes every node without a link to a shown node | on, off in a vault of more than 500 notes (`LARGE_GRAPH`); *Reset* returns to the default of the current count, and a switch by hand stays while the tab lives |
 | *Min. links* | 0, 1, 2, 3, 5 or 10: removes every node with fewer links to shown nodes (distinct neighbors among those that passed search, folder, tag, attachments and unresolved; one pass, not repeated). *Orphans* off counts as at least 1; the local graph's note always stays | 0 |
 | *Attachments* | the files notes link to or embed | off |
 | *Unresolved links* | the targets that name no file | off |

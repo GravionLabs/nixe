@@ -12,8 +12,11 @@ export interface GraphFilter {
   readonly tag: string;
   /** In the syntax of the Search view; the backend answers it. */
   readonly query: string;
-  /** Nodes without a link to a shown node. */
-  readonly orphans: boolean;
+  /**
+   * Nodes without a link to a shown node stay when true. Undefined until the user chooses: the
+   * caller resolves it with `orphansByDefault` for the size of the vault; here it counts as on.
+   */
+  readonly orphans?: boolean;
   /** Nodes with fewer links to shown nodes than this are removed; 0 changes nothing. */
   readonly minLinks: number;
   readonly attachments: boolean;
@@ -25,11 +28,18 @@ export const DEFAULT_FILTER: GraphFilter = {
   hidden: [],
   tag: "",
   query: "",
-  orphans: true,
   minLinks: 0,
   attachments: false,
   unresolved: false,
 };
+
+/** A vault with more notes than this starts with *Orphans* off. */
+export const LARGE_GRAPH = 500;
+
+/** The start value of *Orphans* for a vault of `notes` notes. */
+export function orphansByDefault(notes: number): boolean {
+  return notes <= LARGE_GRAPH;
+}
 
 /**
  * The nodes that pass every filter and the edges between them. `matches` are the keys of the notes
@@ -66,7 +76,7 @@ export function filterGraph(
     neighbors[source]!.add(target);
     neighbors[target]!.add(source);
   }
-  const least = Math.max(filter.minLinks, filter.orphans ? 0 : 1);
+  const least = Math.max(filter.minLinks, filter.orphans === false ? 1 : 0);
   return subgraph(
     graph,
     (i) => passed[i]! && (neighbors[i]!.size >= least || graph.nodes[i]!.key === keep),
