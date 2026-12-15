@@ -13,9 +13,6 @@ version = 2
 # duration like "P90D" counted from the advisory's publish date). After the
 # expiry the advisory is reported again.
 ignore = [
-  { id = "RUSTSEC-2026-0649", reason = "fixed in serde_json 1.0.157 (2026-12-07), younger than the 7 days an update waits; the app deserializes no `RawValue`", expiry = "2026-12-31" },
-  { id = "RUSTSEC-2026-0650", reason = "fixed in serde_json 1.0.157 (2026-12-07), younger than the 7 days an update waits; a denial of service (stack overflow) by crafted JSON, update at once after that", expiry = "2026-12-31" },
-  { id = "RUSTSEC-2026-0659", reason = "fixed in serde_json 1.0.157 (2026-12-07), younger than the 7 days an update waits; the app deserializes no map with `bool` keys", expiry = "2026-12-31" },
   { id = "RUSTSEC-2026-0543", reason = "`chrono` is unmaintained and has no safe upgrade; the app and `rmcp` (through `schemars`) use it, replacing it is work of its own", expiry = "2027-03-31" },
   { id = "RUSTSEC-2024-0370", reason = "`proc-macro-error`: a macro of the GTK 3 crates that Tauri and `webkit2gtk` use on Linux, build time only; no safe upgrade", expiry = "2027-03-31" },
   { id = "RUSTSEC-2024-0449", reason = "`unsafe-libyaml`: comes with `serde_yaml_ng`, which has no newer release; the app and `agent-scripts` use it for YAML", expiry = "2027-03-31" },
