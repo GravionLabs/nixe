@@ -37,3 +37,9 @@ minimumReleaseAgeExclude:
   - markdown-it@15.0.3
 patchedDependencies:
   foliate-js@1.0.1: patches/foliate-js@1.0.1.patch
+overrides:
+  # Dependabot alert 3 (GHSA-238p-pmpm-9mq7, fixed in katex 0.18.2): @vscode/markdown-it-katex 1.1.2 (latest)
+  # and mermaid 11 ask for katex 0.16; both get the version of the direct dependency (#1449).
+  # Remove when both ask for 0.18 (mermaid 12 does).
+  "@vscode/markdown-it-katex>katex": ^0.18.9
+  mermaid>katex: ^0.18.9
