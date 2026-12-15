@@ -37,7 +37,7 @@ Press **Filters** in the header:
 | **Folder** | What is in this folder | All |
 | **Hide folders** | Leaves out one or more folders and their sub folders, for example daily notes or an archive. It wins over **Folder**. **Reset** empties it | None |
 | **Tag** | The notes with this tag. `project` also finds `project/kitchen` | All |
-| **Orphans** | Notes without a link | On |
+| **Orphans** | Notes without a link. In a vault of more than 500 notes they start hidden | On, or off above 500 notes |
 | **Min. links** | Only notes with at least this many links to other shown notes (0, 1, 2, 3, 5 or 10). Raise it to keep the hubs of a large vault | 0 |
 | **Attachments** | Pictures, PDFs and other files your notes link to | Off |
 | **Unresolved links** | Links to notes that do not exist yet | Off |

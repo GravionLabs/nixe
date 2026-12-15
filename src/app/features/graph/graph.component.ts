@@ -165,7 +165,7 @@ export class GraphComponent {
 
   /** The filters and colors of this tab; they are gone with it. */
   protected readonly choice = this.service.choiceOf(inject(CURRENT_TAB, { optional: true }) ?? {});
-  protected readonly filter = computed(() => this.choice().filter);
+  protected readonly filter = computed(() => this.service.filterOf(this.choice()));
   private readonly query = computed(() => this.filter().query.trim());
   /** The keys of the notes the query found; null until the first answer. */
   private readonly matches = signal<ReadonlySet<string> | "failed" | null>(null);
