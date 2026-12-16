@@ -5,7 +5,60 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.45.0] — 2026-12-16
+
+### Bug Fixes
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+
+
+### Features
+- **android**: Platform android in the frontend shows the mobile shell (#1486) (#1512)
+
+
+### Security
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+
+
 ## [1.44.0] — 2026-12-16
+
+### Documentation
+- Update CHANGELOG.md for v1.44.0 [skip ci]
+
 
 ### Features
 - **android**: Android project and a debug build that links (#1485) (#1510)
