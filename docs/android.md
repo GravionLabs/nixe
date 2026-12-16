@@ -36,6 +36,9 @@ background sync. Without a token store, a sync that needs authentication fails.
 - No command line, native menu or single instance ([Desktop-only code](#desktop-only-code)).
 - No guaranteed background sync (see [Sync](#sync)).
 - No token store, no release build and no signing yet.
+- Git over HTTPS trusts all system CAs, also those the user disabled in Android's settings, and no
+  user-installed CA: Nixe brings its own OpenSSL and builds a bundle of the system CA files at every
+  start (`src-tauri/src/android_tls.rs`).
 
 ## Setup
 

@@ -7,6 +7,7 @@ use std::time::Duration;
 use notify::RecursiveMode;
 use tauri::{AppHandle, Emitter, Manager};
 
+pub mod android_tls;
 mod appearance;
 mod attachments;
 mod bases;
@@ -238,28 +239,20 @@ fn log_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .build()
 }
 
-/// Sets the level (`NIXE_LOG`, the `logLevel` setting, else info) and logs the start.
-fn log_start(app: &AppHandle) {
-    let dir = app.path().app_config_dir().ok();
-    let settings = dir
-        .as_deref()
-        .and_then(|d| settings::read_settings(d).ok().flatten());
-    let env = std::env::var(logging::LEVEL_ENV).ok();
-    let level = logging::resolve_level(env.as_deref(), settings.as_deref());
-    log::set_max_level(level);
-    let path = |p: Option<PathBuf>| p.map_or_else(|| "?".into(), |p| path_to_string(&p));
-    log::info!(
-        "nixe {} on {} {}, log level {level}",
-        env!("CARGO_PKG_VERSION"),
-        std::env::consts::OS,
-        std::env::consts::ARCH
-    );
-    log::info!(
-        "config directory {}, data directory {}, log directory {}",
-        path(dir),
-        path(app.path().app_data_dir().ok()),
-        path(app.path().app_log_dir().ok())
-    );
+/// Points libgit2 at the system certificates of Android; a failure is logged and Git goes on.
+#[cfg(target_os = "android")]
+#[expect(
+    unsafe_code,
+    reason = "the certificate file is a global option of libgit2"
+)]
+fn trust_system_certificates(app: &AppHandle) {
+    let Some(bundle) = android_tls::system_bundle(app.path().app_data_dir()) else {
+        return;
+    };
+    // SAFETY: only `setup` calls this, before any Git call, so nothing uses libgit2 yet.
+    if let Err(e) = unsafe { git2::opts::set_ssl_cert_file(&bundle) } {
+        log::warn!("certificate bundle not accepted by libgit2: {e}");
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -364,7 +357,9 @@ pub fn run() {
     let builder = builder.plugin(log_plugin());
 
     let builder = builder.setup(move |app| {
-        log_start(app.handle());
+        logging::log_start(app.handle());
+        #[cfg(target_os = "android")]
+        trust_system_certificates(app.handle());
         let cwd = std::env::current_dir().unwrap_or_default();
         let args: Vec<String> = std::env::args().collect();
         let piped = piped::file_path();
@@ -427,16 +422,16 @@ pub fn run() {
     #[cfg(not(any(debug_assertions, mobile)))]
     let builder = builder.invoke_handler(command_handler![]);
 
-    #[cfg_attr(
-        not(all(desktop, debug_assertions)),
-        expect(unused_mut, reason = "only a desktop debug build changes the windows")
-    )]
-    let mut context = tauri::generate_context!();
+    let context = tauri::generate_context!();
     // The command line render has no main window.
     #[cfg(all(desktop, debug_assertions))]
-    if renders_only {
-        context.config_mut().app.windows.clear();
-    }
+    let context = {
+        let mut context = context;
+        if renders_only {
+            context.config_mut().app.windows.clear();
+        }
+        context
+    };
 
     let app = builder.build(context).expect("error while building nixe");
 

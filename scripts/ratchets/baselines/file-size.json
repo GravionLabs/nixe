@@ -24,7 +24,7 @@
   "src-tauri/src/index/commands.rs": 560,
   "src-tauri/src/index/read.rs": 844,
   "src-tauri/src/index/tests.rs": 1868,
-  "src-tauri/src/lib.rs": 544,
+  "src-tauri/src/lib.rs": 539,
   "src-tauri/src/links/archive.rs": 502,
   "src-tauri/src/links/batch.rs": 780,
   "src-tauri/src/links/collections.rs": 616,
