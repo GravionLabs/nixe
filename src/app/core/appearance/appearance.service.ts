@@ -7,8 +7,8 @@ import {
   MOBILE_MAX_WIDTH,
   RELOAD_MS,
   changed,
-  detectPlatform,
   enabledSnippets,
+  isMobileOs,
   overridesCss,
 } from "./appearance-core";
 import { commandErrorMessage } from "../i18n/command-error";
@@ -106,7 +106,7 @@ export class AppearanceService {
   }
 
   private watchMobile(): void {
-    if (detectPlatform(navigator.userAgent) === "ios") {
+    if (isMobileOs()) {
       this.mobile.set(true);
       return;
     }

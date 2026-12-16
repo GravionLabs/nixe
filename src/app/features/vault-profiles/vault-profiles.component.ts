@@ -11,7 +11,7 @@ import {
   HxSkeleton,
 } from "@gravionlabs/helix-ui";
 
-import { detectPlatform } from "../../core/appearance/appearance-core";
+import { isMobileOs } from "../../core/appearance/appearance-core";
 import type { OwnProfiles, ProfileInfo } from "../../core/file/backend";
 import { commandErrorMessage, commandErrorOf } from "../../core/i18n/command-error";
 import { uiLocale } from "../../core/i18n/ui-locale";
@@ -42,7 +42,7 @@ interface Row {
 /**
  * Dialog of `Vault profiles…` (#1242): the profiles with their source and the faults of the own
  * ones, the copy of a built-in one, and for an own one its manifest (#1243), its folder and its
- * removal. Below them the Git repositories with profiles (#1246). On iOS it only lists the profiles.
+ * removal. Below them the Git repositories with profiles (#1246). On iOS and Android it only lists the profiles.
  */
 @Component({
   selector: "app-vault-profiles",
@@ -69,7 +69,7 @@ export class VaultProfilesComponent implements OnInit {
 
   private readonly repositories = viewChild(ProfileRepositoriesComponent);
 
-  protected readonly canManage = detectPlatform(navigator.userAgent) !== "ios";
+  protected readonly canManage = !isMobileOs();
   private readonly profiles = signal<ProfileInfo[]>([]);
   private readonly own = signal<OwnProfiles>({ folder: null, faults: [] });
   protected readonly error = signal("");

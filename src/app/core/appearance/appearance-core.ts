@@ -16,7 +16,7 @@ export const TEXT_SIZE_MIN = 10;
 export const TEXT_SIZE_MAX = 24;
 
 /** The platforms the default text size is chosen for. */
-export type Platform = "windows" | "macos" | "linux" | "ios";
+export type Platform = "windows" | "macos" | "linux" | "ios" | "android";
 
 /** The text size in px that `styles.scss` sets as `--nixe-note-font-size`; a setting that equals it writes no rule. */
 export const STYLESHEET_TEXT_SIZE = 14;
@@ -24,7 +24,7 @@ export const STYLESHEET_TEXT_SIZE = 14;
 /** The text size in px of the phone, `.nixe-mobile` of `styles.scss` (#153). */
 export const MOBILE_TEXT_SIZE = 17;
 
-/** Viewports up to this width in px (and iOS) get the phone sizes. */
+/** Viewports up to this width in px (and iOS and Android) get the phone sizes. */
 export const MOBILE_MAX_WIDTH = 600;
 
 /**
@@ -37,14 +37,16 @@ export function detectPlatform(
 ): Platform {
   if (/iPhone|iPad|iPod/.test(userAgent)) return "ios";
   if (/Mac/.test(userAgent) && maxTouchPoints > 1) return "ios";
+  if (/Android/.test(userAgent)) return "android";
   if (/Windows/.test(userAgent)) return "windows";
   if (/Mac/.test(userAgent)) return "macos";
   return "linux";
 }
 
-/** True on the iPhone and iPad, where the app has no folder picker. */
-export function isIos(userAgent = navigator.userAgent): boolean {
-  return detectPlatform(userAgent) === "ios";
+/** True on iOS and Android, where the app has no folder picker and keeps its vaults in its own storage. */
+export function isMobileOs(userAgent = navigator.userAgent): boolean {
+  const platform = detectPlatform(userAgent);
+  return platform === "ios" || platform === "android";
 }
 
 /**
@@ -54,6 +56,7 @@ export function isIos(userAgent = navigator.userAgent): boolean {
 export function defaultTextSize(platform: Platform): number {
   switch (platform) {
     case "ios":
+    case "android":
       return MOBILE_TEXT_SIZE;
     case "windows":
     case "macos":

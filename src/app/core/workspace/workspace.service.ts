@@ -3,7 +3,7 @@ import type { WritableSignal } from "@angular/core";
 import { Injectable, computed, effect, inject, signal, untracked } from "@angular/core";
 import { open } from "@tauri-apps/plugin-dialog";
 
-import { isIos } from "../appearance/appearance-core";
+import { isMobileOs } from "../appearance/appearance-core";
 import type { TreeFilter, VaultChange } from "../file/backend";
 import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
@@ -215,12 +215,12 @@ export class WorkspaceService {
   }
 
   /**
-   * The folder of a remembered vault: `path`, or on iOS the place it moved to with the app
+   * The folder of a remembered vault: `path`, or on iOS and Android the place it moved to with the app
    * container (the settings follow). Null when it is gone.
    */
   private async locate(path: string): Promise<string | null> {
     if (await backend.isDir(path)) return path;
-    if (!isIos()) return null;
+    if (!isMobileOs()) return null;
     const moved = await backend.relocateVault(path);
     if (moved !== null) this.settings.moveVault(path, moved);
     return moved;
