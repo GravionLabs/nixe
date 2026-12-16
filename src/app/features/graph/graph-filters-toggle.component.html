@@ -1,0 +1,40 @@
+<button
+  hx-button
+  type="button"
+  class="filters-toggle"
+  size="small"
+  [variant]="choice().panel ? 'filled' : 'outlined'"
+  [severity]="choice().panel ? 'primary' : 'secondary'"
+  [class.filters-open]="choice().panel"
+  aria-label="Filters"
+  i18n-aria-label="Button that shows and hides the filter panel of the graph@@graph.filter.toggle"
+  [attr.aria-expanded]="choice().panel"
+  [attr.aria-describedby]="active() > 0 ? countId : null"
+  (click)="toggle()"
+>
+  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16l-6 7v6l-4 2v-8z" /></svg>
+  <ng-container
+    i18n="Button that shows and hides the filter panel of the graph@@graph.filter.toggle"
+    >Filters</ng-container
+  >
+  @if (active(); as count) {
+    <hx-badge
+      class="filters-count"
+      size="small"
+      aria-hidden="true"
+      [severity]="choice().panel ? 'secondary' : 'primary'"
+      [value]="count.toString()"
+    />
+  }
+</button>
+@if (active(); as count) {
+  <span
+    hidden
+    [id]="countId"
+    i18n="
+      Description of the Filters button of the graph: how many filters differ from the
+      defaults@@graph.filter.active"
+    >Active filters: {{ count }}</span
+  >
+}
+<hx-divider layout="vertical" />

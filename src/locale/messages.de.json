@@ -1121,6 +1121,7 @@
     "graph.menu.mindMap": "Mindmap ab hier",
     "graph.retry": "Erneut versuchen",
     "graph.filter.toggle": "Filter",
+    "graph.filter.active": "Aktive Filter: {$INTERPOLATION}",
     "graph.filter.aria": "Filter des Graphen",
     "graph.filter.query": "Suche",
     "graph.filter.folder": "Ordner",

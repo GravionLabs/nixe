@@ -29,7 +29,9 @@ Right-click a dot for **Open**, **Open in new tab** and **Mind map from here**.
 
 <Screenshot src="graph-filters-dark.png" light="graph-filters-light.png" alt="The Graph tab with the filters open: search, folder, tag, the switches for orphans, attachments and unresolved links, and Color by" caption="The filters of the graph." />
 
-Press **Filters** in the header:
+Press **Filters**, the button with the funnel at the left of the header. It is filled while the filters are open. When filters differ from the defaults, the button shows how many are active, such as **2**, also while the filters are closed, so a hidden folder is not forgotten.
+
+The filters are:
 
 | Filter | Shows | At first |
 |---|---|---|

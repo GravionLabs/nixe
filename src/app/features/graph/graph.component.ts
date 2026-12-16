@@ -71,6 +71,7 @@ import { LinkPreviewService } from "../../core/preview/link-preview.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { colorOptions, depthOptions, dimensionOptions, filterOptions } from "./filter-options";
+import { GraphFiltersToggleComponent } from "./graph-filters-toggle.component";
 import { wantedNames } from "./graph-names";
 import type { Mark, NodeName, Press } from "./graph-marks";
 import { AUTO_DELAY, GraphGroups, type GroupName } from "./graph-groups";
@@ -96,6 +97,7 @@ const motionAllowed = () =>
 @Component({
   selector: "app-graph",
   imports: [
+    GraphFiltersToggleComponent,
     HxButton,
     HxField,
     HxInput,
@@ -352,10 +354,6 @@ export class GraphComponent {
       looks?.disconnect();
       this.renderer()?.dispose();
     });
-  }
-
-  protected togglePanel(): void {
-    this.choice.update((choice) => ({ ...choice, panel: !choice.panel }));
   }
 
   protected narrow(change: Partial<GraphFilter>): void {

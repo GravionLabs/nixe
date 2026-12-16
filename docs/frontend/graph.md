@@ -100,8 +100,13 @@ folder, a tag or a root, with *None* by folder. It is a mode of the tab and not 
 
 ## Filter panel
 
-*Filters* in the header shows and hides it. Its choices are kept per vault and survive closing the tab
-and a restart (see [Saved choice](#saved-choice)). *Reset* returns to the defaults and saves those.
+*Filters* in the header shows and hides it: a button with a funnel icon, outlined while the panel is closed
+and filled while it is open (`aria-expanded`), separated from the switches by a divider. When filters of the
+panel differ from the defaults, the button shows how many in a badge (*Search*, *Folder*, *Hide folders*, *Tag*,
+*Min. links*, *Orphans*, *Attachments* and *Unresolved links* count once each; *Color by* is no filter), also
+with the panel closed. Its accessible name stays *Filters*; the count is its description (*Active filters: 2*).
+The choices of the panel are kept per vault and survive closing the tab and a restart (see
+[Saved choice](#saved-choice)). *Reset* returns to the defaults, saves those and so removes the badge.
 
 | Control | Shows | Default |
 |---|---|---|
