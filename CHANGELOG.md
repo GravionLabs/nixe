@@ -5,10 +5,17 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.44.0] — 2026-12-16
+
+### Features
+- **android**: Android project and a debug build that links (#1485) (#1510)
+
+
 ## [1.43.2] — 2026-12-15
 
 ### Documentation
 - ADR the Git token on Android (#1488) (#1508)
+- Update CHANGELOG.md for v1.43.2 [skip ci]
 
 
 ## [1.43.1] — 2026-12-15
