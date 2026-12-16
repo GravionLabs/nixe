@@ -10,6 +10,7 @@ import {
   sanitizeAccent,
   sanitizeFont,
   sanitizeNames,
+  isMobileOs,
 } from "./appearance-core";
 
 const file = (name: string, css = "", modified = 1) => ({ name, css, modified });
@@ -112,6 +113,7 @@ describe("text size", () => {
       expect(defaultTextSize(p)).toBe(14);
     }
     expect(defaultTextSize("ios")).toBe(17);
+    expect(defaultTextSize("android")).toBe(17);
   });
 
   it("writes no rule for the base size of the phone, and treats the desktop default as unset", () => {
@@ -126,6 +128,28 @@ describe("text size", () => {
     expect(detectPlatform("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)")).toBe("macos");
     expect(detectPlatform("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)")).toBe("ios");
     expect(detectPlatform("Mozilla/5.0 (X11; Linux x86_64)")).toBe("linux");
+  });
+
+  it("takes the Android WebView, which names Linux too, for android", () => {
+    expect(
+      detectPlatform(
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/UD1A.230803.041; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Mobile Safari/537.36",
+        5,
+      ),
+    ).toBe("android");
+    expect(detectPlatform("Mozilla/5.0 (X11; Linux x86_64)", 5)).toBe("linux");
+  });
+
+  it("isMobileOs is true on iOS and Android only", () => {
+    expect(isMobileOs("Mozilla/5.0 (iPhone)")).toBe(true);
+    expect(
+      isMobileOs(
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/UD1A.230803.041; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Mobile Safari/537.36",
+      ),
+    ).toBe(true);
+    for (const agent of ["Windows NT 10.0", "Macintosh", "X11; Linux x86_64"]) {
+      expect(isMobileOs(`Mozilla/5.0 (${agent})`)).toBe(false);
+    }
   });
 
   it("takes a Mac user agent with touch for an iPad", () => {

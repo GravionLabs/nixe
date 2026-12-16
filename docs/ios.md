@@ -68,7 +68,7 @@ on a TestFlight build.
 
 - **No terminal and no agent scripts.** The terminal panel, the Scripts view and the Skills view are desktop only; the iOS build has no script commands and buttons ([agent-scripts.md](agent-scripts.md), [vault-skills.md](vault-skills.md)).
 - **No PDF tab** ([ADR 0013](adr/0013-pdf-tab-pdfjs-sandbox-and-storage.md#platforms)). A PDF goes to the system opener ([pdf.md](frontend/pdf.md)); whether that opens a file of the vault on iOS is not checked on a device.
-- **No folder picker.** iOS has none (`open({ directory: true })` answers `FolderPickerNotImplemented`), so `Open folder`, `New vault`, `Add folder to workspace` and `Export folder as site` are not offered (`isIos` in `core/appearance/appearance-core.ts`).
+- **No folder picker.** iOS has none (`open({ directory: true })` answers `FolderPickerNotImplemented`), so `Open folder`, `New vault`, `Add folder to workspace` and `Export folder as site` are not offered (`isMobileOs` in `core/appearance/appearance-core.ts`).
 - **Vaults only in the app's Documents folder.** A vault in iCloud Drive or in the folder of another app needs native code ([ADR 0004](adr/0004-tauri-on-ios-go-git2-for-git-sync-native-swift-only-for-file-access-outside-the-sandbox.md)); it is not there yet.
 - **No link archive.** A saved link keeps its note and its reader text ([links.md](links.md#share-from-ios)); the screenshot, PDF and HTML copies of a page need the desktop.
 - **No guaranteed background sync** (see [Sync](#sync)).

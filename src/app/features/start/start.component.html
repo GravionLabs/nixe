@@ -56,7 +56,7 @@
       </hx-list>
     }
   } @else {
-    @if (onIos) {
+    @if (onMobileOs) {
       <h2 i18n="@@start.deviceVaults">Vaults in Documents</h2>
       @if (loadError(); as message) {
         <hx-message severity="error" role="alert">
@@ -108,7 +108,7 @@
         }
       </ul>
     }
-    @if (!onIos) {
+    @if (!onMobileOs) {
       <p class="hint" i18n="@@start.drop">or drop a file or folder onto the window</p>
     }
   }

@@ -78,8 +78,14 @@ describe("StartComponent", () => {
     setUiLocale("en-US");
   });
 
-  it("on iOS offers clone vault, open file and the vaults in Documents", async () => {
-    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone)");
+  it.each([
+    ["iOS", "Mozilla/5.0 (iPhone)"],
+    [
+      "Android",
+      "Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/UD1A.230803.041; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Mobile Safari/537.36",
+    ],
+  ])("on %s offers clone vault, open file and the device vaults", async (_os, userAgent) => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
     vi.spyOn(backend, "deviceVaults").mockResolvedValue(["/app/Documents/notes"]);
     const { buttons, el, workspace, fixture } = render({ vaults: ["/old/Documents/gone"] });
     await vi.waitFor(() => {
@@ -90,6 +96,9 @@ describe("StartComponent", () => {
         "notes",
       ]);
     });
+    // primary is the button without a severity class
+    expect(buttons()[0].classList).not.toContain("hx-button-secondary");
+    expect(buttons()[1].classList).toContain("hx-button-secondary");
     expect(el.textContent).toContain("Vaults in Documents");
     expect(el.textContent).not.toContain("Recent vaults");
     expect(el.textContent).not.toContain("drop a file");

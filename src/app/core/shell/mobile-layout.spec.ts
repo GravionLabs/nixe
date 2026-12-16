@@ -16,6 +16,7 @@ describe("isMobileLayout", () => {
   it("is the phone layout on iOS at every width", () => {
     expect(isMobileLayout(1024, "ios")).toBe(true);
     expect(isMobileLayout(390, "ios")).toBe(true);
+    expect(isMobileLayout(1024, "android")).toBe(true);
   });
 
   it("is the phone layout on an iPad, which names a Mac", () => {
