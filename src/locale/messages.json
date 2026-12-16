@@ -954,6 +954,7 @@
     "graph.color.tag": "Tag",
     "graph.color.root": "Root",
     "graph.filter.toggle": "Filters",
+    "graph.filter.active": "Active filters: {$INTERPOLATION}",
     "graph.local.toggle": "Local graph",
     "graph.local.depth.aria": "Depth of the local graph",
     "graph.groups.toggle": "Groups",
