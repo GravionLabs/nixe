@@ -67,3 +67,13 @@ fn every_android_target_has_the_ranlib_of_the_ndk() {
     }
     read("gen/android/ndk-ranlib.sh");
 }
+
+/// The token store (#1489, ADR 0022) is own code in the generated project: a regeneration must
+/// keep it, with its Keystore key and its place outside the backups.
+#[test]
+fn the_token_store_plugin_is_kept() {
+    let plugin = read("gen/android/app/src/main/java/dev/nixe/app/TokenStorePlugin.kt");
+    assert!(plugin.contains("\"AndroidKeyStore\""));
+    assert!(plugin.contains("noBackupFilesDir"));
+    assert!(!plugin.contains("getExternalFilesDir"));
+}

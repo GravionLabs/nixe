@@ -329,12 +329,8 @@ pub fn run() {
         builder = builder
             .plugin(tauri_plugin_helix::init())
             .plugin(tauri_plugin_process::init())
-            .plugin(tauri_plugin_clipboard_manager::init());
-    }
-
-    #[cfg(desktop)]
-    {
-        builder = builder.plugin(capture_app::plugin());
+            .plugin(tauri_plugin_clipboard_manager::init())
+            .plugin(capture_app::plugin());
     }
 
     #[cfg(desktop)]
@@ -355,6 +351,9 @@ pub fn run() {
 
     #[cfg(desktop)]
     let builder = builder.plugin(log_plugin());
+
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(credentials::android_plugin());
 
     let builder = builder.setup(move |app| {
         logging::log_start(app.handle());

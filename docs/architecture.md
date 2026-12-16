@@ -155,7 +155,8 @@ sequenceDiagram
 - **Security**: rendered Markdown is sanitized with DOMPurify before it touches the
   DOM (see [frontend/markdown-pipeline.md](frontend/markdown-pipeline.md)), and the
   CSP in `tauri.conf.json` restricts script/style/connect sources.
-- **Git token**: one generic password per remote host, service `dev.nixe.app.git`, never on disk, in
+- **Git token**: one entry per remote host, service `dev.nixe.app.git`, never on disk in plain text,
+  in
   a log or an error text (`credentials.rs`, `PLATFORM_STORE`). macOS, Windows and Linux use the crate
   `keyring` (macOS Keychain, Credential Manager, Secret Service). iOS uses `security-framework`
   (`credentials/app_group.rs`): the item is in the access group `group.dev.nixe.app`, the app group of
@@ -163,8 +164,10 @@ sequenceDiagram
   can change the default access group, and a locked device keep the sign-in. A read that finds no
   item there takes the one of an earlier build (same service, no access group) and moves it: the
   old item is deleted and the token added under the new attributes, or put back when the add fails
-  ([#1457](https://github.com/GravionLabs/nixe/issues/1457)). Any other system (Android) has no token
-  store yet (`UnavailableStore`): no token is found and storing one fails.
+  ([#1457](https://github.com/GravionLabs/nixe/issues/1457)). Android uses the app-internal Tauri
+  plugin `TokenStorePlugin` (`credentials/android.rs` and Kotlin in `gen/android`): files in the app's
+  private storage, encrypted with a key of the Android Keystore ([android.md](android.md#sign-in-and-token)).
+  Any other system has no token store (`UnavailableStore`).
 - **This very folder** is a plain (non-ADO) nested folder — no `.order` files — so
   opening it exercises the "regular folder" code path in `tree.rs` / `tree-model.ts`,
   complementing `fixtures/wiki`, which exercises the ADO-wiki path.

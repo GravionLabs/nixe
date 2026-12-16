@@ -1,9 +1,7 @@
 # Android
 
 How to build and run Nixe on Android. So far the project builds a debug app; there is no release
-build, no signing and no token store yet. The token store is decided in
-[ADR 0022](adr/0022-the-git-token-on-android.md); until it is there, no token is found (a public
-repository clones) and storing one fails (`UnavailableStore` in `src-tauri/src/credentials.rs`).
+build and no signing yet.
 
 ## Platform
 
@@ -18,14 +16,34 @@ What Android shares with iOS as a phone app without a folder picker asks `isMobi
 There is no folder picker, so `Open folder` and the other actions that need one are not offered. The
 start page shows *Clone vault* as its main action: the vault is cloned into the app's storage, with
 the repository URL alone. The start page and the drawer list these device vaults in place of recent
-vaults. Vault profiles are only listed. Until the token store is there (see above), only a public
-repository clones.
+vaults. Vault profiles are only listed. A private repository needs a token
+([Sign-in and token](#sign-in-and-token)).
+
+## Sign-in and token
+
+The Git token is kept as [ADR 0022](adr/0022-the-git-token-on-android.md) decides, one per remote
+host:
+
+- `TokenStorePlugin.kt` (`gen/android/app/src/main/java/dev/nixe/app/`) encrypts it with a
+  non-exportable AES-256-GCM key of the Android Keystore (alias `dev.nixe.app.git`), with service and
+  host as associated data. The ciphertext is one file per host in `noBackupFilesDir`: private to the
+  app, left out of backups and device transfers, written atomically (`AtomicFile`).
+- `credentials/android.rs` is the `TokenStore` over that plugin. A call that does not answer in 15 s
+  fails.
+- The webview cannot call the plugin: its Rust side rejects every `plugin:token-store|…` command. It
+  has the same three commands as everywhere (`git_token_status`, `_set`, `_delete`), none of which
+  returns a token.
+- An entry that cannot be decrypted (the key is gone or invalid) counts as no token, so Nixe asks
+  for a new one. Uninstalling the app deletes key and tokens.
+
+To check it on an emulator: store a token for a host, stop and start the app
+(`adb shell am force-stop dev.nixe.app`); the host still shows as signed in.
 
 ## Sync
 
 As on iOS ([ios.md](ios.md#sync)): a sync starts when a vault opens or the app becomes visible, and
 when the app is hidden the open notes are saved and one sync starts at once. There is no guaranteed
-background sync. Without a token store, a sync that needs authentication fails.
+background sync.
 
 ## Limits against the desktop app
 
@@ -35,7 +53,7 @@ background sync. Without a token store, a sync that needs authentication fails.
 - Vault profiles can be listed, not managed.
 - No command line, native menu or single instance ([Desktop-only code](#desktop-only-code)).
 - No guaranteed background sync (see [Sync](#sync)).
-- No token store, no release build and no signing yet.
+- No release build and no signing yet.
 - Git over HTTPS trusts all system CAs, also those the user disabled in Android's settings, and no
   user-installed CA: Nixe brings its own OpenSSL and builds a bundle of the system CA files at every
   start (`src-tauri/src/android_tls.rs`).

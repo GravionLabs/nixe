@@ -1,6 +1,7 @@
 //! The HTTPS access token for Git remotes (#74). It lives in the OS keychain (macOS
 //! Keychain, Windows Credential Manager, Secret Service; on iOS the Keychain in the access group
-//! of the app group, see [`app_group`]), one entry per remote host.
+//! of the app group, see [`app_group`]; on Android in files encrypted with a key of the Android
+//! Keystore, see `android`), one entry per remote host.
 //! It never goes to the vault, a settings file or a log, and the webview can only store,
 //! replace or delete it, never read it back.
 
@@ -9,8 +10,14 @@ use std::collections::HashMap;
 #[cfg(test)]
 use std::sync::Mutex;
 
+#[cfg(any(target_os = "android", test))]
+mod android;
 #[cfg(any(target_os = "ios", test))]
 mod app_group;
+
+/// The Tauri plugin behind the token store of Android; `run` registers it.
+#[cfg(target_os = "android")]
+pub use android::init as android_plugin;
 
 const KEYCHAIN_SERVICE: &str = "dev.nixe.app.git";
 
@@ -42,8 +49,8 @@ pub trait TokenStore {
     fn delete(&self, host: &str) -> Result<(), String>;
 }
 
-/// The token store of the platform: [`KeyringStore`], on iOS the app group of the Keychain,
-/// elsewhere (Android) [`UnavailableStore`].
+/// The token store of the platform: [`KeyringStore`], on iOS the app group of the Keychain, on
+/// Android the Keystore store, elsewhere [`UnavailableStore`].
 #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 pub const PLATFORM_STORE: KeyringStore = KeyringStore;
 /// The token store of the platform: the app group of the Keychain (#1457).
@@ -51,7 +58,18 @@ pub const PLATFORM_STORE: KeyringStore = KeyringStore;
 pub const PLATFORM_STORE: app_group::AppGroupStore<app_group::IosKeychain> =
     app_group::AppGroupStore(app_group::IosKeychain);
 
-#[cfg(not(any(target_os = "macos", windows, target_os = "linux", target_os = "ios")))]
+/// The token store of the platform: the Kotlin plugin over the Android Keystore (#1489).
+#[cfg(target_os = "android")]
+pub const PLATFORM_STORE: android::AndroidStore<android::PluginBridge> =
+    android::AndroidStore(android::PluginBridge);
+
+#[cfg(not(any(
+    target_os = "macos",
+    windows,
+    target_os = "linux",
+    target_os = "ios",
+    target_os = "android"
+)))]
 pub const PLATFORM_STORE: UnavailableStore = UnavailableStore;
 
 /// The store of a platform that has no token store yet. It holds nothing, so a public clone
@@ -173,14 +191,16 @@ fn remove(store: &dyn TokenStore, host: &str) -> Result<(), String> {
     Ok(())
 }
 
+// The three commands are `async`: on Android a store call waits for the main thread.
+
 /// Whether a token is stored for `host`. The token itself never leaves the backend.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn git_token_status(host: String) -> Result<bool, crate::command_error::CommandError> {
     Ok(status(&PLATFORM_STORE, &host)?)
 }
 
 /// Stores or replaces the token of `host`.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn git_token_set(
     host: String,
     token: String,
@@ -189,7 +209,7 @@ pub fn git_token_set(
 }
 
 /// Removes the token of `host`.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn git_token_delete(host: String) -> Result<(), crate::command_error::CommandError> {
     Ok(remove(&PLATFORM_STORE, &host)?)
 }
