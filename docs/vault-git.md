@@ -88,6 +88,10 @@ attachments of the working tree. The hint is read only, the size is checked at m
 minutes. `nixe check` lists attachments above 5 MB ([cli](cli.md)). Neither the hint nor the report
 changes or removes a file; removing files or rewriting history is out of scope.
 
+## Certificates on Android
+
+On Android, Git over HTTPS verifies against a bundle of the system CAs that the app builds at every start; the limits are in [android.md](android.md#limits-against-the-desktop-app).
+
 ## Sync on iOS
 
 iOS sends no window focus and no close request, so `AutoSyncService` (`core/git/auto-sync.service.ts`) follows the app instead (the [automatic sync](backend/tauri-commands.md#automatic-sync) settings apply as on the desktop):

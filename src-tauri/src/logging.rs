@@ -18,6 +18,32 @@ pub const LEVEL_SETTING: &str = "logLevel";
 /// Longest error text that the frontend may hand over to the log.
 const MAX_REPORT: usize = 2000;
 
+/// Sets the level (`NIXE_LOG`, the `logLevel` setting, else info) and logs the start.
+pub fn log_start(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    let dir = app.path().app_config_dir().ok();
+    let settings = dir
+        .as_deref()
+        .and_then(|d| crate::settings::read_settings(d).ok().flatten());
+    let env = std::env::var(LEVEL_ENV).ok();
+    let level = resolve_level(env.as_deref(), settings.as_deref());
+    log::set_max_level(level);
+    let path =
+        |p: Option<std::path::PathBuf>| p.map_or_else(|| "?".into(), |p| crate::path_to_string(&p));
+    log::info!(
+        "nixe {} on {} {}, log level {level}",
+        env!("CARGO_PKG_VERSION"),
+        std::env::consts::OS,
+        std::env::consts::ARCH
+    );
+    log::info!(
+        "config directory {}, data directory {}, log directory {}",
+        path(dir),
+        path(app.path().app_data_dir().ok()),
+        path(app.path().app_log_dir().ok())
+    );
+}
+
 /// The level of a name; only the four levels of the log are known.
 pub fn parse_level(name: &str) -> Option<LevelFilter> {
     match name.trim().to_ascii_lowercase().as_str() {
