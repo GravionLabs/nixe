@@ -1,5 +1,5 @@
 import { inject } from "@angular/core";
-import { isIos } from "../appearance/appearance-core";
+import { isMobileOs } from "../appearance/appearance-core";
 import { newLinkCommand } from "../../features/links/new-link.command";
 import { PaletteService } from "./palette.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
@@ -48,8 +48,8 @@ export function fileCommands(): Command[] {
   const run = (action: () => Promise<unknown>) => actions.run(action);
   const inVault = () => workspace.vaultRoot() !== null;
   const noteOpen = () => doc.path() !== null;
-  /** iOS has no folder picker: the commands that open one are not offered there. */
-  const picksFolder = () => !isIos();
+  /** iOS and Android have no folder picker: the commands that open one are not offered there. */
+  const picksFolder = () => !isMobileOs();
   /** A new note in the new-note folder of the vault, opened in the editor. */
   function newNote(): void {
     if (workspace.vaultRoot() === null) return;
@@ -248,8 +248,8 @@ export function fileCommands(): Command[] {
       id: "save-vault-as-profile",
       group: "File",
       title: $localize`:@@command.saveVaultAsProfile:Save vault as profile…`,
-      // On iOS the profiles are only listed.
-      when: () => inVault() && !isIos(),
+      // On iOS and Android the profiles are only listed.
+      when: () => inVault() && !isMobileOs(),
       run: () => vaultProfiles.openSave(),
     },
     {

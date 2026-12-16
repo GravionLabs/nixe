@@ -5,6 +5,41 @@ build, no signing and no token store yet. The token store is decided in
 [ADR 0022](adr/0022-the-git-token-on-android.md); until it is there, no token is found (a public
 repository clones) and storing one fails (`UnavailableStore` in `src-tauri/src/credentials.rs`).
 
+## Platform
+
+The frontend detects Android from the user agent (`detectPlatform` in
+`core/appearance/appearance-core.ts`; checked before Linux, which the WebView names too). The
+platform is `android`: the app always gets the phone layout ([frontend/README.md](frontend/README.md#phone-layout))
+and the phone text size, at any width. `data-platform` is `android`, a `mobile` platform kind of Helix.
+What Android shares with iOS as a phone app without a folder picker asks `isMobileOs()`.
+
+## First start
+
+There is no folder picker, so `Open folder` and the other actions that need one are not offered. The
+start page shows *Clone vault* as its main action: the vault is cloned into the app's storage, with
+the repository URL alone. The start page and the drawer list these device vaults in place of recent
+vaults. Vault profiles are only listed. Until the token store is there (see above), only a public
+repository clones.
+
+## Sync
+
+As on iOS ([ios.md](ios.md#sync)): a sync starts when a vault opens or the app becomes visible, and
+when the app is hidden the open notes are saved and one sync starts at once. There is no guaranteed
+background sync. Without a token store, a sync that needs authentication fails.
+
+## Limits against the desktop app
+
+- No terminal, no agent scripts and no Skills view.
+- No folder picker: vaults live in the app's storage only, and no folder can be added to a workspace.
+- No PDF tab, no app actions and no status bar.
+- Vault profiles can be listed, not managed.
+- No command line, native menu or single instance ([Desktop-only code](#desktop-only-code)).
+- No guaranteed background sync (see [Sync](#sync)).
+- No token store, no release build and no signing yet.
+- Git over HTTPS trusts all system CAs, also those the user disabled in Android's settings, and no
+  user-installed CA: Nixe brings its own OpenSSL and builds a bundle of the system CA files at every
+  start (`src-tauri/src/android_tls.rs`).
+
 ## Setup
 
 1. Install Android Studio, or only the command-line tools, and a JDK 17 (`JAVA_HOME`; the Gradle of

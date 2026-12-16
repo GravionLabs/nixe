@@ -18,7 +18,7 @@ import {
 } from "@gravionlabs/helix-app";
 import { HxListRow, HxSelectButton, HxSelectButtonOption } from "@gravionlabs/helix-ui";
 
-import { isIos } from "../../core/appearance/appearance-core";
+import { isMobileOs } from "../../core/appearance/appearance-core";
 import { CommandRegistry } from "../../core/commands/command-registry";
 import { backend } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
@@ -85,8 +85,8 @@ export class MobileDrawerComponent {
 
   private touchStart: TouchPoint | null = null;
 
-  /** False on iOS, which has no folder picker. */
-  protected readonly picksFolder = !isIos();
+  /** False on iOS and Android, which have no folder picker. */
+  protected readonly picksFolder = !isMobileOs();
 
   /** The label is the accessible name and the tooltip; the button shows the icon, the `d` of its path. */
   protected readonly sections: { id: DrawerSection; label: string; icon: string }[] = [
@@ -114,13 +114,13 @@ export class MobileDrawerComponent {
     return root === null ? $localize`:@@mobile.drawer.noVault:No vault` : basename(root);
   });
 
-  /** The vaults in Documents on iOS; null until read. */
+  /** The device vaults on iOS and Android; null until read. */
   private readonly deviceVaults = signal<string[] | null>(null);
 
-  /** The other vaults to switch to: on iOS those in Documents, elsewhere the recent ones. */
+  /** The other vaults to switch to: on iOS and Android the device vaults, elsewhere the recent ones. */
   protected readonly vaults = computed(() => {
     const current = this.workspace.vaultRoot();
-    const paths = isIos() ? (this.deviceVaults() ?? []) : this.settings.recentVaults();
+    const paths = isMobileOs() ? (this.deviceVaults() ?? []) : this.settings.recentVaults();
     return paths.filter((p) => p !== current).map((path) => ({ path, name: basename(path) }));
   });
 
@@ -159,7 +159,7 @@ export class MobileDrawerComponent {
   protected toggleVaults(): void {
     const open = !this.drawer.vaultsOpen();
     this.drawer.vaultsOpen.set(open);
-    if (open && isIos()) void this.loadDeviceVaults();
+    if (open && isMobileOs()) void this.loadDeviceVaults();
   }
 
   private async loadDeviceVaults(): Promise<void> {

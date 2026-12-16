@@ -122,6 +122,10 @@ javascriptcore-rs = "=1.1"
 gtk = "0.18"
 cairo-rs = { version = "0.18", features = ["png"] }
 
+# The test of the Android certificate bundle (#1487); on Linux `git2` compiles the same vendored OpenSSL.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+openssl = "0.10"
+
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
 codegen-units = 1

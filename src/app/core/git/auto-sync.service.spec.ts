@@ -13,6 +13,8 @@ import { AutoSyncService } from "./auto-sync.service";
 import { GitService, type SyncState } from "./git.service";
 
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)";
+const ANDROID =
+  "Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/UD1A.230803.041; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Mobile Safari/537.36";
 const LINUX = "Mozilla/5.0 (X11; Linux x86_64)";
 
 describe("AutoSyncService", () => {
@@ -141,6 +143,19 @@ describe("AutoSyncService", () => {
     vaultRoot.set("/other");
     await settle();
     expect(sync).toHaveBeenCalledTimes(2);
+  });
+
+  it("syncs on Android when a vault opens and when the app becomes visible", async () => {
+    isRepo.set(false);
+    await start(ANDROID);
+    expect(sync).not.toHaveBeenCalled();
+    isRepo.set(true);
+    await settle();
+    expect(sync).toHaveBeenCalledExactlyOnceWith({ auto: true });
+    reset();
+    await show("visible");
+    await settle(AUTO_SYNC_IDLE_MS);
+    expect(sync).toHaveBeenCalledExactlyOnceWith({ auto: true });
   });
 
   it("requests a sync through the scheduler on visible: it waits for idle", async () => {

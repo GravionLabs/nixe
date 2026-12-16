@@ -2,7 +2,7 @@ import { DOCUMENT } from "@angular/common";
 import { Injectable, effect, inject, untracked } from "@angular/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
-import { isIos } from "../appearance/appearance-core";
+import { isMobileOs } from "../appearance/appearance-core";
 import { SettingsService } from "../settings/settings.service";
 import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
@@ -14,7 +14,7 @@ const QUIT_TIMEOUT_MS = 15_000;
 
 /**
  * Runs `GitService.sync` on an interval and on focus, when the editor is idle; and on quit.
- * iOS has no focus change and no close request: there the opening of a vault and the visibility
+ * iOS and Android have no focus change and no close request: there the opening of a vault and the visibility
  * of the document take their place (#1250).
  */
 @Injectable({ providedIn: "root" })
@@ -24,11 +24,11 @@ export class AutoSyncService {
   private readonly document = inject(DOCUMENT);
   private readonly tabs = inject(TabsService);
   private readonly workspace = inject(WorkspaceService);
-  private readonly ios = isIos();
+  private readonly mobileOs = isMobileOs();
   private readonly scheduler = new AutoSyncScheduler(
-    // On iOS a sync of the background may still run when the app opens again, cut off: the
+    // On a phone a sync of the background may still run when the app opens again, cut off: the
     // request of that open must not be dropped.
-    () => (this.ios ? this.syncNext() : this.git.sync({ auto: true })),
+    () => (this.mobileOs ? this.syncNext() : this.git.sync({ auto: true })),
     AUTO_SYNC_IDLE_MS,
   );
   /** The one sync that waits for the running one. */
@@ -45,7 +45,7 @@ export class AutoSyncService {
       this.document.addEventListener(type, () => this.scheduler.activity(), true);
     }
     // After the effect above: the scheduler ignores a request before it is started.
-    if (this.ios) this.listenMobile();
+    if (this.mobileOs) this.listenMobile();
   }
 
   private listenMobile(): void {
