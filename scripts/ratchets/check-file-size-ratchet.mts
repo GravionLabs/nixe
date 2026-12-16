@@ -22,6 +22,8 @@ const EXCLUDE = [
   /(?:^|\/)(?:node_modules|\.git|dist|build|out|coverage|bin|obj|target|vendor|\.next|\.angular)\//,
   /(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|Cargo\.lock|go\.sum|poetry\.lock|uv\.lock)$/,
   /\.(?:min\.[cm]?js|lock|generated\.\w+|g\.cs|designer\.cs|d\.ts)$/i,
+  // Kotlin that every Android build of Tauri writes (gitignored, docs/android.md).
+  /^src-tauri\/gen\/android\/app\/src\/main\/java\/dev\/nixe\/app\/generated\//,
 ];
 
 function lineCount(text: string): number {
