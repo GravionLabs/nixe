@@ -11,6 +11,10 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **graph**: The Filters button does not look like a button (#1518) (#1519)
 
 
+### Documentation
+- Update CHANGELOG.md for v1.46.0 [skip ci]
+
+
 ### Features
 - **android**: Git token in the Android Keystore (#1489) (#1515)
 
