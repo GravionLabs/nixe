@@ -1,0 +1,8 @@
+# Android: `openssl-src` (the vendored OpenSSL of git2) calls `<target>-ranlib`, which the NDK has not
+# shipped since r23. These point it at `llvm-ranlib` of the NDK in `NDK_HOME`. Target-suffixed, so no
+# other build reads them. See docs/android.md.
+[env]
+RANLIB_aarch64_linux_android = { value = "src-tauri/gen/android/ndk-ranlib.sh", relative = true }
+RANLIB_armv7_linux_androideabi = { value = "src-tauri/gen/android/ndk-ranlib.sh", relative = true }
+RANLIB_i686_linux_android = { value = "src-tauri/gen/android/ndk-ranlib.sh", relative = true }
+RANLIB_x86_64_linux_android = { value = "src-tauri/gen/android/ndk-ranlib.sh", relative = true }

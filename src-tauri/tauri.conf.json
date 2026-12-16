@@ -53,6 +53,9 @@
     "active": true,
     "targets": "all",
     "category": "Productivity",
+    "android": {
+      "minSdkVersion": 29
+    },
     "iOS": {
       "minimumSystemVersion": "15.0"
     },
