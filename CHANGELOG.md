@@ -5,10 +5,24 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.46.0] — 2026-12-16
+
+### Bug Fixes
+- **graph**: The Filters button does not look like a button (#1518) (#1519)
+
+
+### Features
+- **android**: Git token in the Android Keystore (#1489) (#1515)
+
+
 ## [1.45.0] — 2026-12-16
 
 ### Bug Fixes
 - **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.45.0 [skip ci]
 
 
 ### Features
