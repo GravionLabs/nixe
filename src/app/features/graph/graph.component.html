@@ -1,20 +1,5 @@
 <hx-toolbar class="head">
-  <button
-    hxToolbarStart
-    hx-button
-    type="button"
-    class="filters-toggle"
-    variant="text"
-    severity="secondary"
-    size="small"
-    [attr.aria-expanded]="choice().panel"
-    (click)="togglePanel()"
-  >
-    <ng-container
-      i18n="Button that shows and hides the filter panel of the graph@@graph.filter.toggle"
-      >Filters</ng-container
-    >
-  </button>
+  <app-graph-filters-toggle hxToolbarStart [choice]="choice" />
   <label hxToolbarStart class="choice">
     <input
       type="checkbox"

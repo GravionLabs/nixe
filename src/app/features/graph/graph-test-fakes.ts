@@ -16,6 +16,13 @@ export const vault = (paths: string[], edges: [number, number][] = []): VaultGra
   edges,
 });
 
+/** The system asks for reduced motion. */
+export const reduceMotion = () => {
+  window.matchMedia = ((query: string) => ({
+    matches: query === "(prefers-reduced-motion: reduce)",
+  })) as typeof window.matchMedia;
+};
+
 /** A layout thread that answers only when the test says so. */
 export class FakeThread {
   readonly commands: LayoutCommand[] = [];

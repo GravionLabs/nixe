@@ -29,7 +29,7 @@ import { CURRENT_TAB, TabsService } from "../../core/tabs/tabs.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
 import { GRAPH_LAYOUT, GraphComponent, QUERY_DEBOUNCE } from "./graph.component";
-import { FakeThread, note, vault } from "./graph-test-fakes";
+import { FakeThread, note, reduceMotion, vault } from "./graph-test-fakes";
 
 const renderer = {
   setGraph: vi.fn(),
@@ -64,11 +64,6 @@ const noteTab = (path: string | null, view: string | null = null) => ({
 });
 const activeTab = signal(noteTab(null));
 const preview = { hover: vi.fn(), leave: vi.fn(), close: vi.fn() };
-const reduceMotion = () => {
-  window.matchMedia = ((query: string) => ({
-    matches: query === "(prefers-reduced-motion: reduce)",
-  })) as typeof window.matchMedia;
-};
 const notice = signal<string | null>(null);
 let thread: FakeThread;
 let createRenderer: ReturnType<typeof vi.fn>;
@@ -781,13 +776,15 @@ describe("GraphComponent filters and colors (#1230)", () => {
     return { ...view, click, choose, type, debounced, drawn, legend };
   }
 
-  it("narrows by hidden folders, tag and min. links, switches orphans off and resets", async () => {
-    const { choose, click, drawn } = await filtering();
+  it("narrows and resets; the Filters button counts the active filters (#1518)", async () => {
+    const { choose, click, drawn, element } = await filtering();
     await click("input.orphans");
     expect(drawn()).toEqual([3, 2]);
     await choose(".min-links-filter", 2);
     expect(drawn()).toEqual([1, 0]);
+    expect(element.querySelector(".filters-count")?.textContent?.trim()).toBe("2");
     await click("button.reset");
+    expect(element.querySelector(".filters-count")).toBeNull();
     expect(drawn()).toEqual([4, 2]);
     await choose(".hidden-filter", ["work"]);
     expect(drawn()).toEqual([2, 0]);
