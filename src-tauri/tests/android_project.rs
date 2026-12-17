@@ -165,7 +165,8 @@ fn the_share_target_writes_the_queue_of_the_core() {
     assert!(activity.contains("override fun onNewIntent(intent: Intent)"));
     assert!(activity.contains("ShareTarget.handle(this, shared)"));
     // A share that arrives while the app runs: `RunEvent::Resumed` does not tell of it there.
-    assert!(read("src/lib.rs").contains("event: tauri::WindowEvent::Resumed,"));
+    assert!(read("src/links/share/clip.rs").contains("event: tauri::WindowEvent::Resumed,"));
+    assert!(read("src/lib.rs").contains("clip::clip_on_resume(_app, &_event);"));
 }
 
 /// The system bar style (#1533): own code in the generated project, registered by Rust (a Tauri
