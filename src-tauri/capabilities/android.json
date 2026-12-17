@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "android",
+  "description": "Leaving the app with the system back button",
+  "windows": ["main"],
+  "platforms": ["android"],
+  "permissions": ["process:allow-exit"]
+}

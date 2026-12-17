@@ -2,7 +2,10 @@ import { Component, DestroyRef, computed, inject } from "@angular/core";
 import { HxSettingsRegistry } from "@gravionlabs/helix-app";
 import { HxMobileShell } from "@gravionlabs/helix-app/frame";
 import { HxButton, HxTooltip } from "@gravionlabs/helix-ui";
+import { onBackButtonPress } from "@tauri-apps/api/app";
+import { exit } from "@tauri-apps/plugin-process";
 
+import { detectPlatform } from "../../core/appearance/appearance-core";
 import { CommandRegistry } from "../../core/commands/command-registry";
 import { DocumentService } from "../../core/file/document.service";
 import { SettingsPageService } from "../../core/settings/settings-page.service";
@@ -16,9 +19,11 @@ import { ConflictBarComponent } from "../conflict-bar/conflict-bar.component";
 import { MobileDrawerComponent } from "../mobile-drawer/mobile-drawer.component";
 import { NoteBarComponent } from "../note-bar/note-bar.component";
 import { NoteSheetComponent } from "../note-sheet/note-sheet.component";
+import { NoteSheetService } from "../note-sheet/note-sheet.service";
 import { StartComponent } from "../start/start.component";
 import { SyncIndicatorComponent } from "../sync-indicator/sync-indicator.component";
 import { SyncSheetComponent } from "../sync-indicator/sync-sheet.component";
+import { SyncSheetService } from "../sync-indicator/sync-sheet.service";
 import { TerminalPanelComponent } from "../terminal/terminal-panel.component";
 import { breadcrumb } from "../toolbar/breadcrumb";
 import { WorkspaceComponent } from "../workspace/workspace.component";
@@ -30,7 +35,8 @@ import { WorkspaceComponent } from "../workspace/workspace.component";
  * (`app-note-bar`, #1404) in the bottom slot, the drawer with `app-mobile-drawer` in it and the note sheet
  * (`app-note-sheet`, #1406). The settings are a full-screen page: the top bar then holds back and their title,
  * and the note bar is left out; their list has a large title, and a swipe from the left edge goes back like
- * the button (#1460). No status bar, activity bar, sidebar, right panel or rail.
+ * the button (#1460). No status bar, activity bar, sidebar, right panel or rail. On Android it also takes
+ * the system back button and gesture ({@link MobileShellComponent.systemBack}, #1531).
  */
 @Component({
   selector: "app-mobile-shell",
@@ -61,6 +67,8 @@ export class MobileShellComponent {
   private readonly workspace = inject(WorkspaceService);
   private readonly settingsPage = inject(SettingsPageService);
   private readonly settingsRegistry = inject(HxSettingsRegistry);
+  private readonly noteSheet = inject(NoteSheetService);
+  private readonly syncSheet = inject(SyncSheetService);
 
   protected readonly inVault = computed(() => this.workspace.vaultRoot() !== null);
 
@@ -89,7 +97,41 @@ export class MobileShellComponent {
     if (!this.settingsShown()) this.settingsPage.page.set("");
     const shell = inject(MobileShellService);
     shell.active.set(true);
-    inject(DestroyRef).onDestroy(() => shell.active.set(false));
+    const destroyRef = inject(DestroyRef);
+    destroyRef.onDestroy(() => shell.active.set(false));
+    // With a listener Tauri leaves back to the app; without one it goes back in the WebView or finishes.
+    if (detectPlatform(navigator.userAgent) === "android") {
+      const listener = onBackButtonPress(() => this.systemBack());
+      destroyRef.onDestroy(() => void listener.then((registered) => registered.unregister()));
+    }
+  }
+
+  /**
+   * The system back of the phone: the first of these that applies. The drawer closes; else the note or
+   * sync sheet; else the settings go back ({@link back}); else the previous note shows; else the app ends.
+   */
+  private systemBack(): void {
+    if (this.drawer.visible()) this.drawer.close();
+    else if (this.noteSheet.visible()) this.noteSheet.close();
+    else if (this.syncSheet.visible()) this.syncSheet.close();
+    else if (this.settingsShown()) this.back();
+    else if (this.doc.canGoBack()) void this.doc.back();
+    else void this.leave();
+  }
+
+  /**
+   * Ends the app once the open notes are on disk. A note that cannot be written (a failed write, an open
+   * conflict) keeps the app open, so its text is not lost.
+   */
+  private async leave(): Promise<void> {
+    const editors = this.tabs.panes().flatMap((pane) => pane.tabs.map((tab) => tab.editor));
+    await Promise.all(
+      editors.map(async (editor) => {
+        await editor.settling;
+        await editor.handle?.flush();
+      }),
+    );
+    if (!editors.some((editor) => editor.handle?.dirty())) await exit(0);
   }
 
   /**

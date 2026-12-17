@@ -218,27 +218,6 @@ fn clip_shared_links(app: &AppHandle) {
     });
 }
 
-/// The log plugin: `nixe.log` in the app log directory, rotated by size.
-#[cfg(desktop)]
-fn log_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
-    use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
-    // Stderr only in a debug build: the headless `nixe export` keeps its stderr as it is.
-    let mut targets = vec![Target::new(TargetKind::LogDir {
-        file_name: Some(logging::LOG_FILE.into()),
-    })];
-    if cfg!(debug_assertions) {
-        targets.push(Target::new(TargetKind::Stderr));
-    }
-    tauri_plugin_log::Builder::new()
-        .clear_targets()
-        .targets(targets)
-        .rotation_strategy(RotationStrategy::KeepSome(logging::KEEP_FILES))
-        .max_file_size(logging::MAX_FILE_BYTES)
-        // Everything passes the plugin; `log_start` lowers the level to the one in effect.
-        .level(log::LevelFilter::Debug)
-        .build()
-}
-
 /// Points libgit2 at the system certificates of Android; a failure is logged and Git goes on.
 #[cfg(target_os = "android")]
 #[expect(
@@ -350,10 +329,14 @@ pub fn run() {
     }
 
     #[cfg(desktop)]
-    let builder = builder.plugin(log_plugin());
+    let builder = builder.plugin(logging::plugin());
 
     #[cfg(target_os = "android")]
     let builder = builder.plugin(credentials::android_plugin());
+
+    // The system back of the phone ends the app from the start screen (#1531).
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(tauri_plugin_process::init());
 
     let builder = builder.setup(move |app| {
         logging::log_start(app.handle());
