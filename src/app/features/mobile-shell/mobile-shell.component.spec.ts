@@ -12,6 +12,11 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+vi.mock("@tauri-apps/api/app", () => ({ onBackButtonPress: vi.fn(), getVersion: vi.fn() }));
+vi.mock("@tauri-apps/plugin-process", () => ({ exit: vi.fn(), relaunch: vi.fn() }));
+
+import { onBackButtonPress } from "@tauri-apps/api/app";
+import { exit } from "@tauri-apps/plugin-process";
 
 import { CommandRegistry } from "../../core/commands/command-registry";
 import { DocumentService } from "../../core/file/document.service";
@@ -22,6 +27,8 @@ import { MobileShellService } from "../../core/shell/mobile-shell.service";
 import { TabsService } from "../../core/tabs/tabs.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
+import { NoteSheetService } from "../note-sheet/note-sheet.service";
+import { SyncSheetService } from "../sync-indicator/sync-sheet.service";
 import { MobileShellComponent } from "./mobile-shell.component";
 
 const dir = "src/app/features/mobile-shell";
@@ -47,14 +54,24 @@ function render(
   });
   // As the service before the shell: the first page of the desktop.
   const page = signal("appearance");
+  const canGoBack = signal(false);
+  const docBack = vi.fn(async () => {});
+  const dirty = signal(false);
+  const flush = vi.fn(async () => {});
+  const editor = { settling: Promise.resolve(), handle: { flush, dirty } };
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
-      { provide: DocumentService, useValue: { path: docPath } },
+      { provide: DocumentService, useValue: { path: docPath, canGoBack, back: docBack } },
       { provide: WorkspaceService, useValue: { vaultRoot: signal(vaultRoot) } },
       {
         provide: TabsService,
-        useValue: { showWorkspace: signal(true), activeTab: () => ({ view }), closeTab },
+        useValue: {
+          showWorkspace: signal(true),
+          activeTab: () => ({ view }),
+          closeTab,
+          panes: () => [{ tabs: [{ editor }] }],
+        },
       },
       { provide: SettingsPageService, useValue: { page } },
       {
@@ -84,8 +101,27 @@ function render(
     view,
     page,
     closeTab,
+    canGoBack,
+    docBack,
+    dirty,
+    flush,
     drawer: TestBed.inject(MobileDrawerService),
   };
+}
+
+const ANDROID = "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36";
+const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)";
+
+/** The shell on a system of `userAgent`, with the back handler it registered, if it did. */
+function renderOn(userAgent: string, ...args: Parameters<typeof render>) {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
+  const unregister = vi.fn(async () => {});
+  vi.mocked(onBackButtonPress).mockReset();
+  vi.mocked(onBackButtonPress).mockResolvedValue({ unregister } as never);
+  vi.mocked(exit).mockReset();
+  const shell = render(...args);
+  const press = () => vi.mocked(onBackButtonPress).mock.calls[0][0]({ canGoBack: false });
+  return { ...shell, unregister, press };
 }
 
 describe("MobileShellComponent", () => {
@@ -313,6 +349,87 @@ describe("MobileShellComponent", () => {
       ".panel",
     ])
       expect(el.querySelector(tag), tag).toBeNull();
+  });
+
+  it("takes the system back on Android only, and gives it up when destroyed (#1531)", async () => {
+    renderOn(IPHONE);
+    expect(onBackButtonPress).not.toHaveBeenCalled();
+    const { fixture, unregister } = renderOn(ANDROID);
+    expect(onBackButtonPress).toHaveBeenCalledOnce();
+    expect(unregister).not.toHaveBeenCalled();
+    fixture.destroy();
+    await vi.waitFor(() => expect(unregister).toHaveBeenCalledOnce());
+  });
+
+  it("goes back one step per press: drawer, sheets, settings page, settings, note, app (#1531)", async () => {
+    const shell = renderOn(ANDROID);
+    const { press, drawer, view, page, closeTab, canGoBack, docBack, flush } = shell;
+    const noteSheet = TestBed.inject(NoteSheetService);
+    const syncSheet = TestBed.inject(SyncSheetService);
+    drawer.open();
+    noteSheet.open();
+    syncSheet.open();
+    view.set("settings");
+    page.set("sync");
+    canGoBack.set(true);
+    const state = () => ({
+      drawer: drawer.visible(),
+      note: noteSheet.visible(),
+      sync: syncSheet.visible(),
+      page: page(),
+      settings: view() === "settings",
+    });
+
+    press();
+    expect(state()).toEqual({
+      drawer: false,
+      note: true,
+      sync: true,
+      page: "sync",
+      settings: true,
+    });
+    press();
+    expect(state()).toEqual({
+      drawer: false,
+      note: false,
+      sync: true,
+      page: "sync",
+      settings: true,
+    });
+    press();
+    expect(state()).toEqual({
+      drawer: false,
+      note: false,
+      sync: false,
+      page: "sync",
+      settings: true,
+    });
+    press();
+    expect(state()).toEqual({ drawer: false, note: false, sync: false, page: "", settings: true });
+    expect(closeTab).not.toHaveBeenCalled();
+    press();
+    expect(closeTab).toHaveBeenCalledOnce();
+    expect(docBack).not.toHaveBeenCalled();
+    press();
+    expect(docBack).toHaveBeenCalledOnce();
+    expect(exit).not.toHaveBeenCalled();
+    canGoBack.set(false);
+    press();
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
+    expect(flush).toHaveBeenCalledOnce();
+    expect(docBack).toHaveBeenCalledOnce();
+  });
+
+  it("stays in the app while a note cannot be written (#1531)", async () => {
+    const { press, dirty, flush } = renderOn(ANDROID);
+    dirty.set(true);
+    press();
+    await vi.waitFor(() => expect(flush).toHaveBeenCalledOnce());
+    // Once the note is written the next press ends the app: one call, so the first made none.
+    dirty.set(false);
+    press();
+    await vi.waitFor(() => expect(exit).toHaveBeenCalled());
+    expect(exit).toHaveBeenCalledOnce();
   });
 
   it("leaves the safe areas to the shell", () => {

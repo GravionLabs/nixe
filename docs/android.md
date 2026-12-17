@@ -45,6 +45,22 @@ As on iOS ([ios.md](ios.md#sync)): a sync starts when a vault opens or the app b
 when the app is hidden the open notes are saved and one sync starts at once. There is no guaranteed
 background sync.
 
+## Back
+
+The back button and the back gesture do the first of these that applies:
+
+1. the drawer is open: it closes;
+2. the note sheet or the sync sheet is open: it closes;
+3. the settings show: from a page to the list, from the list out of the settings;
+4. there is a previous note: it shows;
+5. else the app ends. The open notes are written first; while one cannot be written (a failed write,
+   a conflict), the app stays open.
+
+An open dialog or menu does not close with back (it closes with *Escape*). `MobileShellComponent`
+registers the listener (`onBackButtonPress` of `@tauri-apps/api/app`) on Android only; the order is its
+`systemBack()`. `exit(0)` of `tauri-plugin-process` needs the plugin, registered on Android in
+`lib.rs`, and `capabilities/android.json`.
+
 ## Limits against the desktop app
 
 - No terminal, no agent scripts and no Skills view.

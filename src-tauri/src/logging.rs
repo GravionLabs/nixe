@@ -18,6 +18,27 @@ pub const LEVEL_SETTING: &str = "logLevel";
 /// Longest error text that the frontend may hand over to the log.
 const MAX_REPORT: usize = 2000;
 
+/// The log plugin: `nixe.log` in the app log directory, rotated by size.
+#[cfg(desktop)]
+pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
+    // Stderr only in a debug build: the headless `nixe export` keeps its stderr as it is.
+    let mut targets = vec![Target::new(TargetKind::LogDir {
+        file_name: Some(LOG_FILE.into()),
+    })];
+    if cfg!(debug_assertions) {
+        targets.push(Target::new(TargetKind::Stderr));
+    }
+    tauri_plugin_log::Builder::new()
+        .clear_targets()
+        .targets(targets)
+        .rotation_strategy(RotationStrategy::KeepSome(KEEP_FILES))
+        .max_file_size(MAX_FILE_BYTES)
+        // Everything passes the plugin; `log_start` lowers the level to the one in effect.
+        .level(log::LevelFilter::Debug)
+        .build()
+}
+
 /// Sets the level (`NIXE_LOG`, the `logLevel` setting, else info) and logs the start.
 pub fn log_start(app: &tauri::AppHandle) {
     use tauri::Manager;
