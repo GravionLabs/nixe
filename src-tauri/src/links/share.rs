@@ -1,15 +1,17 @@
-//! The share queue of iOS (#945, `docs/links.md`, "Share from iOS"): the share extension of the
-//! app ("Share → Nixe") writes each shared URL with its title as one file into the folder
-//! [`DIR`] of the app group [`APP_GROUP`]. The app reads the folder when a vault opens and when
-//! it returns to the foreground and saves every entry as a link note. The page is fetched like
-//! on the desktop (#946): its title, description and reader text fill the note. A page that cannot
-//! be fetched still gives a note with the URL and the shared title; the reason is logged.
+//! The share queue (#945, #1535, `docs/links.md`, "Share from iOS"): the share extension of the
+//! iOS app ("Share → Nixe") writes each shared URL with its title as one file into the folder
+//! [`DIR`] of the app group [`APP_GROUP`]; an entry may also carry a text or an image. The app
+//! reads the folder when a vault opens and when it returns to the foreground. A link becomes a
+//! link note, a text a new note in the capture inbox, an image a file in the inbox. The page of a
+//! link is fetched like on the desktop (#946): its title, description and reader text fill the
+//! note. A page that cannot be fetched still gives a note with the URL and the shared title; the
+//! reason is logged.
 //!
-//! One file per entry, so the two processes never write the same file: the extension writes
-//! `<milliseconds since 1970>-<uuid>.json` atomically, the app reads the files in name order
-//! and removes one only after its note is saved (or found already saved). An entry that cannot
-//! be read, has no `http(s)` URL or another [`VERSION`] is skipped and stays in the folder; the
-//! others are saved.
+//! One file per entry, so two processes never write the same file: the writer writes
+//! `<milliseconds since 1970>-<uuid>.json` atomically (an image lies next to it, written before),
+//! the app reads the files in name order and removes one only after its note or image is written
+//! (or its note found). An entry that cannot be read, has an unknown version or kind, no
+//! `http(s)` URL or no image file is skipped and stays in the folder; the others are saved.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -22,7 +24,7 @@ use super::note::{self, Note};
 use super::url::{self, is_url};
 use super::{free_path, host_of, KnownUrls, DEFAULT_FOLDER};
 use crate::vault::config::Config;
-use crate::{fileops, write};
+use crate::{attachments, capture, fileops, settings, write};
 
 /// The app group of the app and of its share extension (`nixe_iOS.entitlements`). `main.mm` and
 /// the extension name it too; a test keeps them equal.
@@ -38,12 +40,24 @@ pub const APP_GROUP: &str = "group.dev.nixe.app";
 pub const DIR: &str = "share-queue";
 /// The variable through which `main.mm` hands the container of [`APP_GROUP`] to the core.
 pub const CONTAINER_ENV: &str = "NIXE_APP_GROUP_CONTAINER";
-/// The version of an entry that this app reads; the extension writes it as `version`.
+/// The version of a link entry without a `kind`; the iOS share extension writes it as `version`.
 pub const VERSION: u64 = 1;
+/// The version of an entry that names its `kind`.
+const KINDS_VERSION: u64 = 2;
 
-/// One entry of the queue, version 1: `{"version": 1, "url": "…", "title": "…", "shared": "…"}`.
+/// One entry of the queue. Version 1 is a [`Link`] without `kind`; version 2 is
+/// `{"version": 2, "kind": "link" | "text" | "image", …}`.
 #[derive(Debug, Deserialize)]
-struct Entry {
+#[serde(tag = "kind", rename_all = "lowercase")]
+enum Entry {
+    Link(Link),
+    Text(Text),
+    Image(Image),
+}
+
+/// `{"url": "…", "title": "…", "shared": "…"}`.
+#[derive(Debug, Deserialize)]
+struct Link {
     url: String,
     /// The title as the sharing app gave it; empty or missing: the host of the URL.
     #[serde(default)]
@@ -53,11 +67,40 @@ struct Entry {
     shared: Option<String>,
 }
 
+/// `{"text": "…", "subject": "…", "shared": "…"}`.
+#[derive(Debug, Deserialize)]
+struct Text {
+    text: String,
+    /// The first line of the note, when it says more than the text.
+    #[serde(default)]
+    subject: Option<String>,
+    #[serde(default)]
+    shared: Option<String>,
+}
+
+/// `{"file": "…", "name": "…", "shared": "…"}`.
+#[derive(Debug, Deserialize)]
+struct Image {
+    /// The name of the image file next to the entry.
+    file: String,
+    /// The name it gets in the inbox; empty or missing: `file`.
+    #[serde(default)]
+    name: Option<String>,
+}
+
+/// What an entry was saved as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Link,
+    Text,
+    Image,
+}
+
 /// What became of one entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
-    /// A new link note (absolute path).
-    Saved(PathBuf),
+    /// A new link note, text note or image (absolute path).
+    Saved(Kind, PathBuf),
     /// A link note held the URL already (absolute path).
     Existing(PathBuf),
     /// Skipped with the reason; the entry stays in the queue.
@@ -101,19 +144,26 @@ fn entry_files(queue: &Path) -> Vec<PathBuf> {
 fn parse(text: &str) -> Result<Entry, String> {
     let value: serde_json::Value =
         serde_json::from_str(text).map_err(|e| format!("not readable: {e}"))?;
-    match value.get("version").and_then(serde_json::Value::as_u64) {
-        Some(VERSION) => {}
+    let entry = match value.get("version").and_then(serde_json::Value::as_u64) {
+        Some(VERSION) => serde_json::from_value(value).map(Entry::Link),
+        Some(KINDS_VERSION) => serde_json::from_value(value),
         Some(other) => return Err(format!("version {other} is not known")),
         None => return Err("no version".into()),
     }
-    let entry: Entry = serde_json::from_value(value).map_err(|e| format!("not readable: {e}"))?;
-    if !is_url(&entry.url) {
-        return Err(format!(
-            "{}: not an http or https address",
-            entry.url.trim()
-        ));
+    .map_err(|e| format!("not readable: {e}"))?;
+    if let Entry::Link(link) = &entry {
+        if !is_url(&link.url) {
+            return Err(format!("{}: not an http or https address", link.url.trim()));
+        }
     }
     Ok(entry)
+}
+
+/// When an entry was shared, else `now`.
+fn shared_at(shared: Option<&str>, now: &DateTime<FixedOffset>) -> DateTime<FixedOffset> {
+    shared
+        .and_then(|s| DateTime::parse_from_rfc3339(s.trim()).ok())
+        .unwrap_or(*now)
 }
 
 /// The folder of the link notes: the role `links` of `.nixe/config.json`, else [`DEFAULT_FOLDER`].
@@ -136,7 +186,7 @@ fn links_dir(root: &Path) -> Result<PathBuf, String> {
 /// and the shared title and comes back as the second value.
 fn save(
     root: &Path,
-    entry: &Entry,
+    entry: &Link,
     now: &DateTime<FixedOffset>,
     fetcher: Fetcher,
 ) -> Result<(PathBuf, Option<String>), String> {
@@ -166,11 +216,7 @@ fn save(
     .map(|t| t.split_whitespace().collect::<Vec<_>>().join(" "))
     .find(|t| !t.is_empty())
     .unwrap_or_else(|| host.clone());
-    let saved = entry
-        .shared
-        .as_deref()
-        .and_then(|s| DateTime::parse_from_rfc3339(s.trim()).ok())
-        .unwrap_or(*now)
+    let saved = shared_at(entry.shared.as_deref(), now)
         .format("%Y-%m-%dT%H:%M:%S%:z")
         .to_string();
     let favicon = meta
@@ -199,24 +245,99 @@ fn save(
     Ok((path, fetch_error))
 }
 
-/// [`drain_with`] over the network.
+/// Writes the text of `entry` as a new note of the capture inbox, named after the time it was
+/// shared.
+fn save_text(
+    root: &Path,
+    config: &capture::Config,
+    entry: &Text,
+    now: &DateTime<FixedOffset>,
+) -> Result<PathBuf, String> {
+    let inbox = capture::Config {
+        target: capture::Target::Inbox,
+        ..config.clone()
+    };
+    let subject = entry.subject.as_deref().map(str::trim).unwrap_or_default();
+    let text = if subject.is_empty() || subject == entry.text.trim() {
+        entry.text.clone()
+    } else {
+        format!("{subject}\n\n{}", entry.text)
+    };
+    capture::save(
+        root,
+        &inbox,
+        &text,
+        &shared_at(entry.shared.as_deref(), now),
+    )
+}
+
+/// The image file of `entry`: a regular file of the queue folder that is no entry itself.
+fn payload(queue: &Path, entry: &Image) -> Result<PathBuf, String> {
+    let file = Path::new(&entry.file);
+    if file.file_name() != Some(file.as_os_str()) || file.extension().is_some_and(|x| x == "json") {
+        return Err(format!("{}: not an image file of the queue", entry.file));
+    }
+    let path = queue.join(file);
+    match std::fs::symlink_metadata(&path) {
+        Ok(meta) if meta.is_file() => Ok(path),
+        _ => Err(format!("{}: image file missing", entry.file)),
+    }
+}
+
+/// Writes the image `file` of `entry` into the inbox (`attachments::save_to_inbox`).
+fn save_image(root: &Path, file: &Path, entry: &Image) -> Result<PathBuf, String> {
+    let name = entry
+        .name
+        .as_deref()
+        .filter(|n| !n.trim().is_empty())
+        .unwrap_or(&entry.file);
+    let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", entry.file))?;
+    let attached = attachments::save_to_inbox(root, name, &bytes)?;
+    // A failed conversion still wrote the original.
+    if let Some(why) = &attached.warning {
+        log::warn!("share queue: {name} not converted: {why}");
+    }
+    let first = attached
+        .paths
+        .first()
+        .ok_or_else(|| format!("{name}: nothing written"))?;
+    Ok(root.join(first))
+}
+
+/// The capture settings of the app settings in `config_dir`. Unreadable settings give the default
+/// inbox and no template, so a shared text is still saved.
+fn capture_config(config_dir: Option<&Path>) -> capture::Config {
+    let settings = config_dir.and_then(|dir| {
+        settings::read_settings(dir)
+            .inspect_err(|e| log::warn!("share queue: settings not read: {e}"))
+            .ok()
+            .flatten()
+    });
+    capture::parse_config(settings.as_deref())
+}
+
+/// [`drain_with`] over the network and with the app settings.
 pub fn drain(
     queue: &Path,
     root: &Path,
     app_data: &Path,
+    config_dir: Option<&Path>,
     now: &DateTime<FixedOffset>,
 ) -> Result<Report, String> {
-    drain_with(queue, root, app_data, now, &fetch::fetch)
+    let config = capture_config(config_dir);
+    drain_with(queue, root, app_data, &config, now, &fetch::fetch)
 }
 
-/// Saves every readable entry of `queue` as a link note in the vault at `root` (its index is in
-/// `app_data`) and removes the entry afterwards. A URL that a link note holds already gives
-/// that note and no second one. An entry is removed only after its note is saved, also when
-/// the page could not be fetched (the note then holds the URL and the shared title).
+/// Saves every readable entry of `queue` in the vault at `root` (its index is in `app_data`,
+/// `config` names the capture inbox) and removes the entry afterwards. A URL that a link note
+/// holds already gives that note and no second one. An entry, with its image file, is removed
+/// only after its note or image is written, also when the page of a link could not be fetched
+/// (the note then holds the URL and the shared title).
 pub fn drain_with(
     queue: &Path,
     root: &Path,
     app_data: &Path,
+    config: &capture::Config,
     now: &DateTime<FixedOffset>,
     fetcher: Fetcher,
 ) -> Result<Report, String> {
@@ -233,404 +354,58 @@ pub fn drain_with(
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let outcome = match std::fs::read_to_string(&file)
+        let mut image = None;
+        let outcome = std::fs::read_to_string(&file)
             .map_err(|e| format!("not readable: {e}"))
             .and_then(|text| parse(&text))
-        {
-            Err(why) => Outcome::Skipped(why),
-            Ok(entry) => match known.find(&entry.url).map(Path::to_path_buf) {
-                Some(existing) => Outcome::Existing(existing),
-                None => match save(&root, &entry, now, fetcher) {
-                    Ok((path, fetch_error)) => {
-                        if let Some(why) = fetch_error {
-                            log::warn!("share queue: {name} saved without the page: {why}");
-                        }
-                        known.add(&entry.url, path.clone());
-                        Outcome::Saved(path)
+            .and_then(|entry| match entry {
+                Entry::Link(link) => {
+                    if let Some(existing) = known.find(&link.url) {
+                        return Ok(Outcome::Existing(existing.to_path_buf()));
                     }
-                    Err(why) => Outcome::Skipped(why),
-                },
-            },
-        };
-        if matches!(outcome, Outcome::Saved(_) | Outcome::Existing(_)) {
-            // Left behind, the entry finds its note the next time and is removed then.
-            if let Err(e) = std::fs::remove_file(&file) {
-                log::warn!("share queue: {name} not removed: {e}");
-            }
-        }
+                    let (path, fetch_error) = save(&root, &link, now, fetcher)?;
+                    if let Some(why) = fetch_error {
+                        log::warn!("share queue: {name} saved without the page: {why}");
+                    }
+                    known.add(&link.url, path.clone());
+                    Ok(Outcome::Saved(Kind::Link, path))
+                }
+                Entry::Text(text) => save_text(&root, config, &text, now)
+                    .map(|path| Outcome::Saved(Kind::Text, path)),
+                Entry::Image(entry) => {
+                    let source = payload(queue, &entry)?;
+                    let path = save_image(&root, &source, &entry)?;
+                    image = Some(source);
+                    Ok(Outcome::Saved(Kind::Image, path))
+                }
+            })
+            .unwrap_or_else(Outcome::Skipped);
         if let Outcome::Skipped(why) = &outcome {
             log::warn!("share queue: {name} skipped: {why}");
+        } else if let Err(e) = std::fs::remove_file(&file) {
+            // The entry is read again: a link finds its note, a text or an image is saved twice.
+            log::warn!("share queue: {name} not removed: {e}");
+        } else if let Some(source) = image {
+            // Only after its entry: an entry never stays without its image.
+            if let Err(e) = std::fs::remove_file(&source) {
+                log::warn!("share queue: image of {name} not removed: {e}");
+            }
         }
         report.push((name, outcome));
     }
     Ok(report)
 }
 
-/// The note the app opens after a run: the one of the last entry that was saved or found.
+/// The note the app opens after a run: the one of the last link or text entry that was saved or
+/// found.
 pub fn last_note(report: &Report) -> Option<&Path> {
     report.iter().rev().find_map(|(_, outcome)| match outcome {
-        Outcome::Saved(path) | Outcome::Existing(path) => Some(path.as_path()),
-        Outcome::Skipped(_) => None,
+        Outcome::Saved(Kind::Link | Kind::Text, path) | Outcome::Existing(path) => {
+            Some(path.as_path())
+        }
+        Outcome::Saved(Kind::Image, _) | Outcome::Skipped(_) => None,
     })
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_dir::TestDir;
-    use chrono::TimeZone;
-    use std::fs;
-
-    fn now() -> DateTime<FixedOffset> {
-        FixedOffset::east_opt(3600)
-            .unwrap()
-            .with_ymd_and_hms(2026, 12, 5, 14, 0, 0)
-            .unwrap()
-    }
-
-    struct Setup {
-        _dir: TestDir,
-        queue: PathBuf,
-        root: PathBuf,
-        data: PathBuf,
-    }
-
-    fn setup() -> Setup {
-        let dir = TestDir::new("nixe-share-");
-        let queue = dir.join("group").join(DIR);
-        let root = dir.join("vault");
-        let data = dir.join("data");
-        for d in [&queue, &root, &data] {
-            fs::create_dir_all(d).unwrap();
-        }
-        let root = dunce::canonicalize(&root).unwrap();
-        Setup {
-            _dir: dir,
-            queue,
-            root,
-            data,
-        }
-    }
-
-    /// The drain without a page: every fetch fails, so the notes hold what the entry says.
-    fn drain(
-        queue: &Path,
-        root: &Path,
-        app_data: &Path,
-        now: &DateTime<FixedOffset>,
-    ) -> Result<Report, String> {
-        drain_with(queue, root, app_data, now, &|_| Err("offline".into()))
-    }
-
-    fn put(queue: &Path, name: &str, json: &str) {
-        fs::write(queue.join(name), json).unwrap();
-    }
-
-    fn left(queue: &Path) -> Vec<String> {
-        entry_files(queue)
-            .iter()
-            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
-            .collect()
-    }
-
-    #[test]
-    fn an_entry_becomes_a_link_note_and_is_removed() {
-        let s = setup();
-        put(
-            &s.queue,
-            "1-a.json",
-            r#"{"version":1,"url":"https://www.example.org/a/?utm_source=x","title":"  An  article: one ","shared":"2026-12-04T08:15:00+01:00"}"#,
-        );
-        let report = drain(&s.queue, &s.root, &s.data, &now()).unwrap();
-        let path = s.root.join("Links").join("An article- one.md");
-        assert_eq!(
-            report,
-            vec![("1-a.json".into(), Outcome::Saved(path.clone()))]
-        );
-        assert_eq!(
-            fs::read_to_string(&path).unwrap(),
-            "---\ntype: link\nurl: https://www.example.org/a\ntitle: 'An article: one'\ntags: []\n\
-             saved: 2026-12-04T08:15:00+01:00\nstatus: unread\nsite: example.org\n---\n\n## Notes\n"
-        );
-        assert!(left(&s.queue).is_empty());
-        assert_eq!(last_note(&report), Some(path.as_path()));
-    }
-
-    #[test]
-    fn without_title_and_time_the_host_and_now_stand_in() {
-        let s = setup();
-        put(
-            &s.queue,
-            "1.json",
-            r#"{"version":1,"url":"https://example.org/x"}"#,
-        );
-        let report = drain(&s.queue, &s.root, &s.data, &now()).unwrap();
-        let path = s.root.join("Links").join("example.org.md");
-        assert_eq!(report[0].1, Outcome::Saved(path.clone()));
-        let text = fs::read_to_string(path).unwrap();
-        assert!(text.contains("title: example.org\n"), "{text}");
-        assert!(
-            text.contains("saved: 2026-12-05T14:00:00+01:00\n"),
-            "{text}"
-        );
-    }
-
-    #[test]
-    fn the_links_role_names_the_folder() {
-        let s = setup();
-        fs::create_dir_all(s.root.join(".nixe")).unwrap();
-        fs::write(
-            s.root.join(".nixe/config.json"),
-            r#"{"folders":{"links":{"path":"Reading"}}}"#,
-        )
-        .unwrap();
-        put(
-            &s.queue,
-            "1.json",
-            r#"{"version":1,"url":"https://example.org/","title":"T"}"#,
-        );
-        let report = drain(&s.queue, &s.root, &s.data, &now()).unwrap();
-        assert_eq!(
-            report[0].1,
-            Outcome::Saved(s.root.join("Reading").join("T.md"))
-        );
-    }
-
-    #[test]
-    fn a_url_saved_already_gives_the_existing_note() {
-        let s = setup();
-        fs::create_dir_all(s.root.join("Links")).unwrap();
-        let existing = s.root.join("Links").join("Old.md");
-        fs::write(
-            &existing,
-            "---\ntype: link\nurl: https://example.org/a\ntitle: Old\n---\n",
-        )
-        .unwrap();
-        put(
-            &s.queue,
-            "1.json",
-            r#"{"version":1,"url":"https://example.org/a/#top","title":"New"}"#,
-        );
-        // Twice in one run: the second finds the note of the first.
-        put(
-            &s.queue,
-            "2.json",
-            r#"{"version":1,"url":"https://example.org/b","title":"B"}"#,
-        );
-        put(
-            &s.queue,
-            "3.json",
-            r#"{"version":1,"url":"https://example.org/b?utm_medium=s","title":"B again"}"#,
-        );
-        let report = drain(&s.queue, &s.root, &s.data, &now()).unwrap();
-        let b = s.root.join("Links").join("B.md");
-        assert_eq!(
-            report,
-            vec![
-                ("1.json".into(), Outcome::Existing(existing.clone())),
-                ("2.json".into(), Outcome::Saved(b.clone())),
-                ("3.json".into(), Outcome::Existing(b.clone())),
-            ]
-        );
-        assert!(!s.root.join("Links").join("New.md").exists());
-        assert!(!s.root.join("Links").join("B again.md").exists());
-        assert!(left(&s.queue).is_empty());
-        assert_eq!(last_note(&report), Some(b.as_path()));
-    }
-
-    #[test]
-    fn unreadable_entries_are_skipped_and_stay() {
-        let s = setup();
-        put(&s.queue, "1.json", "{not json");
-        put(
-            &s.queue,
-            "2.json",
-            r#"{"version":2,"url":"https://example.org/new","title":"N"}"#,
-        );
-        put(&s.queue, "3.json", r#"{"url":"https://example.org/none"}"#);
-        put(
-            &s.queue,
-            "4.json",
-            r#"{"version":1,"url":"file:///etc/passwd"}"#,
-        );
-        put(&s.queue, "5.json", r#"{"version":1,"title":"no url"}"#);
-        put(
-            &s.queue,
-            "6.json",
-            r#"{"version":1,"url":"https://example.org/ok","title":"Ok"}"#,
-        );
-        put(&s.queue, "7.partial", "partly written");
-        put(&s.queue, ".8.json", "hidden");
-        let report = drain(&s.queue, &s.root, &s.data, &now()).unwrap();
-        let outcomes: Vec<_> = report.iter().map(|(n, o)| (n.as_str(), o)).collect();
-        assert_eq!(outcomes.len(), 6);
-        for (name, outcome) in &outcomes[..5] {
-            assert!(
-                matches!(outcome, Outcome::Skipped(_)),
-                "{name}: {outcome:?}"
-            );
-        }
-        assert_eq!(
-            outcomes[1].1,
-            &Outcome::Skipped("version 2 is not known".into())
-        );
-        assert_eq!(outcomes[2].1, &Outcome::Skipped("no version".into()));
-        assert_eq!(
-            outcomes[5],
-            (
-                "6.json",
-                &Outcome::Saved(s.root.join("Links").join("Ok.md"))
-            )
-        );
-        assert_eq!(
-            left(&s.queue),
-            ["1.json", "2.json", "3.json", "4.json", "5.json"]
-        );
-        assert!(s.queue.join("7.partial").exists());
-    }
-
-    #[test]
-    fn an_entry_whose_note_cannot_be_written_stays() {
-        let s = setup();
-        // A file where the folder of the link notes should be.
-        fs::write(s.root.join("Links"), "").unwrap();
-        put(
-            &s.queue,
-            "1.json",
-            r#"{"version":1,"url":"https://example.org/a","title":"A"}"#,
-        );
-        let report = drain(&s.queue, &s.root, &s.data, &now()).unwrap();
-        assert!(matches!(report[0].1, Outcome::Skipped(_)), "{report:?}");
-        assert_eq!(left(&s.queue), ["1.json"]);
-        assert_eq!(last_note(&report), None);
-    }
-
-    #[test]
-    fn a_missing_or_empty_queue_does_nothing() {
-        let s = setup();
-        assert!(drain(&s.queue.join("none"), &s.root, &s.data, &now())
-            .unwrap()
-            .is_empty());
-        assert!(drain(&s.queue, &s.root, &s.data, &now())
-            .unwrap()
-            .is_empty());
-        assert!(!s.root.join("Links").exists());
-    }
-
-    /// The app, `main.mm` and the share extension name one app group, folder and version.
-    #[test]
-    fn the_xcode_project_agrees_with_the_core() {
-        let apple = Path::new(env!("CARGO_MANIFEST_DIR")).join("gen/apple");
-        let read = |rel: &str| fs::read_to_string(apple.join(rel)).unwrap();
-        for entitlements in [
-            "nixe_iOS/nixe_iOS.entitlements",
-            "ShareExtension/ShareExtension.entitlements",
-        ] {
-            let text = read(entitlements);
-            assert!(
-                text.contains("com.apple.security.application-groups"),
-                "{entitlements}"
-            );
-            assert!(
-                text.contains(&format!("<string>{APP_GROUP}</string>")),
-                "{entitlements}"
-            );
-        }
-        let main = read("Sources/nixe/main.mm");
-        assert!(main.contains(&format!("@\"{APP_GROUP}\"")), "{main}");
-        assert!(main.contains(&format!("\"{CONTAINER_ENV}\"")), "{main}");
-        let swift = read("ShareExtension/ShareViewController.swift");
-        assert!(swift.contains(&format!("appGroup = \"{APP_GROUP}\"")));
-        assert!(swift.contains(&format!("queueDir = \"{DIR}\"")));
-        assert!(swift.contains(&format!("version = {VERSION}\n")));
-        let project = read("project.yml");
-        assert_eq!(project.matches(APP_GROUP).count(), 2, "{project}");
-        assert!(project.contains("- target: ShareExtension"));
-    }
-
-    #[test]
-    fn the_queue_lies_in_the_container_of_the_app_group() {
-        // The only test that touches the variable.
-        std::env::set_var(CONTAINER_ENV, "/group");
-        assert_eq!(queue_dir(), Some(PathBuf::from("/group").join(DIR)));
-        std::env::set_var(CONTAINER_ENV, "");
-        assert_eq!(queue_dir(), None);
-        std::env::remove_var(CONTAINER_ENV);
-        assert_eq!(queue_dir(), None);
-    }
-
-    const PAGE: &str = "<html><head><title>Page title</title>\
-        <meta name=\"description\" content=\"About it\"><meta property=\"og:site_name\" content=\"Site\">\
-        </head><body><article><h1>Page title</h1><p>The text of the page is long enough to read. \
-        It has two sentences, and more words than a stub.</p></article></body></html>";
-
-    #[test]
-    fn a_fetched_page_fills_the_note() {
-        let s = setup();
-        put(
-            &s.queue,
-            "1.json",
-            r#"{"version":1,"url":"https://example.org/p","title":"Shared"}"#,
-        );
-        let fetcher = |url: &str| {
-            assert_eq!(url, "https://example.org/p");
-            Ok(fetch::Page {
-                bytes: PAGE.as_bytes().to_vec(),
-                content_type: Some("text/html; charset=utf-8".into()),
-            })
-        };
-        let report = drain_with(&s.queue, &s.root, &s.data, &now(), &fetcher).unwrap();
-        let Outcome::Saved(path) = &report[0].1 else {
-            panic!("{report:?}")
-        };
-        let text = fs::read_to_string(path).unwrap();
-        assert!(text.contains("title: Page title\n"), "{text}");
-        assert!(text.contains("description: About it\n"), "{text}");
-        assert!(text.contains("site: Site\n"), "{text}");
-        assert!(text.contains("## Archive"), "{text}");
-        assert!(text.contains("The text of the page"), "{text}");
-        assert!(left(&s.queue).is_empty());
-    }
-
-    #[test]
-    fn a_failed_fetch_keeps_the_url_and_the_shared_title() {
-        let s = setup();
-        put(
-            &s.queue,
-            "1.json",
-            r#"{"version":1,"url":"https://example.org/p","title":"Shared","shared":"2026-12-04T08:15:00+01:00"}"#,
-        );
-        let report = drain(&s.queue, &s.root, &s.data, &now()).unwrap();
-        let Outcome::Saved(path) = &report[0].1 else {
-            panic!("{report:?}")
-        };
-        let text = fs::read_to_string(path).unwrap();
-        assert!(text.contains("url: https://example.org/p\n"), "{text}");
-        assert!(text.contains("title: Shared\n"), "{text}");
-        assert!(!text.contains("## Archive"), "{text}");
-        assert!(left(&s.queue).is_empty());
-    }
-
-    #[test]
-    fn a_pdf_keeps_the_shared_title_without_reader_text() {
-        let s = setup();
-        put(
-            &s.queue,
-            "1.json",
-            r#"{"version":1,"url":"https://example.org/a.pdf","title":"Paper"}"#,
-        );
-        let fetcher = |_: &str| {
-            Ok(fetch::Page {
-                bytes: b"%PDF-1.7".to_vec(),
-                content_type: Some("application/pdf".into()),
-            })
-        };
-        let report = drain_with(&s.queue, &s.root, &s.data, &now(), &fetcher).unwrap();
-        let Outcome::Saved(path) = &report[0].1 else {
-            panic!("{report:?}")
-        };
-        let text = fs::read_to_string(path).unwrap();
-        assert!(text.contains("title: Paper\n"), "{text}");
-        assert!(!text.contains("%PDF"), "{text}");
-    }
-}
+mod tests;

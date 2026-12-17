@@ -68,6 +68,17 @@ matches the folder name or an image name still applies.
 Code: `attachments::save_to_inbox` (command `save_to_inbox`),
 `PhotoInboxComponent` (the file input, always in the app) and `PhotoInboxService` (what the command calls).
 
+## Shared text and images
+
+The mobile app has no capture window, but its share queue
+([format](links.md#share-from-ios)) saves into the same inbox:
+
+- A `text` entry is always a new inbox note, also with `captureTarget` `daily`. `captureInbox`
+  and `captureTemplate` apply as above. The note is named after the time it was shared (else
+  now), and a `subject` that differs from the text is its first line.
+- An `image` entry goes the way of a photo: the role `inbox`, else `Inbox/`, converted while
+  `inbox.convert` is on. It does not use `captureInbox`.
+
 ## Saving and sync
 
 The text is written with the atomic write of the editor (temporary file, then rename), confined
