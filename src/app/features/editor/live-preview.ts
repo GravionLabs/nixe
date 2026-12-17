@@ -1,17 +1,25 @@
 import type { EditorLink } from "../../core/editor/editor-core";
 import type { EditorState, Extension, Range } from "@codemirror/state";
-import { StateField } from "@codemirror/state";
+import { Prec, StateField } from "@codemirror/state";
 import type { DecorationSet, ViewUpdate } from "@codemirror/view";
-import { Decoration, EditorView, ViewPlugin, WidgetType } from "@codemirror/view";
+import { Decoration, EditorView, ViewPlugin, WidgetType, keymap } from "@codemirror/view";
 
 import type { BaseOrigin, Block, BlockKind } from "../../core/editor/live-preview-core";
 import { splitFrontmatter } from "../../core/markdown/frontmatter";
-import { TableWidget, drawnLink } from "./table-widget";
+import { TableWidget } from "./table-widget";
+import {
+  BlockWidget,
+  clickedCodeLine,
+  clickedLine,
+  enterSkippedBlock,
+  hasOwnClick,
+} from "./live-block-widget";
 import type { PropertiesDisplay } from "../../core/settings/settings-core";
 import {
   WIDGET_KINDS,
   baseOrigin,
   disjoint,
+  fenceLanguage,
   findBlocks,
   inlineMarks,
   sourceSpan,
@@ -40,6 +48,8 @@ export interface LivePreviewHooks {
    * ⌘/Ctrl). Absent: a click in a table cell edits it.
    */
   openLink?(link: EditorLink, newTab: boolean): void;
+  /** True when a plugin draws fences of `language`: the live preview leaves such a block as source. */
+  handledByPlugin?(language: string): boolean;
 }
 
 /** What the properties block asks the editor to do. */
@@ -61,63 +71,6 @@ export interface BaseHandle {
 
 /** The parts of a base that take their own events; elsewhere a click shows the source. */
 const BASE_OWN_EVENTS = "a, button, input, textarea, .views, .table, .cards-scroll";
-
-/** Elements of a rendered block with a click of their own: links, checkboxes, zoomable images, diagrams. */
-const OWN_CLICK = "a, button, input, summary, img, [data-zoomable], .mermaid-diagram";
-
-function hasOwnClick(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest(OWN_CLICK) !== null;
-}
-
-/**
- * A click on a link of a rendered block opens it like one in a table cell. The browser must not
- * follow the anchor itself: that would only change the URL of the app.
- */
-function openClickedLink(event: MouseEvent, hooks: LivePreviewHooks): void {
-  const anchor = event.target instanceof Element ? event.target.closest("a") : null;
-  if (!hooks.openLink || !anchor) return;
-  event.preventDefault();
-  if (event.shiftKey || event.altKey) return;
-  const link = drawnLink(anchor);
-  if (link) hooks.openLink(link, event.metaKey || event.ctrlKey);
-}
-
-/** Lines of the block source before the clicked row: a table row is its own line, the rest starts at the top. */
-function clickedLine(target: Element): number {
-  const row = target.closest("tr");
-  if (!row) return 0;
-  const rows = [...(row.closest("table")?.rows ?? [])];
-  const i = rows.indexOf(row);
-  // The delimiter row `| - | - |` sits between the header and the first body row and is not rendered.
-  return i <= 0 ? 0 : i + 1;
-}
-
-class BlockWidget extends WidgetType {
-  constructor(
-    private readonly source: string,
-    private readonly kind: BlockKind,
-    private readonly hooks: LivePreviewHooks,
-  ) {
-    super();
-  }
-
-  override eq(other: BlockWidget): boolean {
-    return other.source === this.source && other.kind === this.kind;
-  }
-
-  override toDOM(): HTMLElement {
-    const el = document.createElement("div");
-    el.className = `cm-live-block cm-live-${this.kind}`;
-    this.hooks.render(el, this.source, this.kind);
-    el.addEventListener("click", (e) => openClickedLink(e, this.hooks));
-    return el;
-  }
-
-  /** Pointer events reach the editor, so a click puts the cursor into the block; own clicks stay with the element. */
-  override ignoreEvent(event: Event): boolean {
-    return hasOwnClick(event.target);
-  }
-}
 
 /** A base; its component lives as long as the DOM of the widget. */
 class BaseWidget extends WidgetType {
@@ -355,13 +308,14 @@ function blockDecorations(state: EditorState, hooks: LivePreviewHooks): Decorati
   // How many equal bases came before: counted over all blocks, also those that show their source.
   const bases = new Map<string, number>();
   for (const block of state.field(blocksField)) {
-    if (!WIDGET_KINDS.has(block.kind)) continue;
+    if (!WIDGET_KINDS.has(block.kind) || block.unclosed) continue;
     const { kind } = block;
     const base = kind === "base" || kind === "base-embed";
     if (base && !hooks.mountBase) continue;
     const from = state.doc.line(block.start + 1).from;
     const to = state.doc.line(block.end + 1).to;
     const source = state.sliceDoc(from, to);
+    if (kind === "code" && hooks.handledByPlugin?.(fenceLanguage(source))) continue;
     // Equal by what they show, not by how they are written (`~~~`, `|300`).
     const id = base ? JSON.stringify(baseOrigin(source, kind)) : "";
     const occurrence = bases.get(id) ?? 0;
@@ -479,8 +433,11 @@ const blockClick = EditorView.domEventHandlers({
     const from = view.posAtDOM(el);
     const start = view.state.doc.lineAt(from);
     const block = view.state.field(blocksField).find((b) => b.start === start.number - 1);
+    const offset = el.classList.contains("cm-live-code-block")
+      ? clickedCodeLine(el, event)
+      : clickedLine(target);
     const lineNo = Math.min(
-      start.number + clickedLine(target),
+      start.number + offset,
       view.state.doc.line((block?.end ?? start.number - 1) + 1).number,
     );
     view.dispatch({ selection: { anchor: view.state.doc.line(lineNo).to }, scrollIntoView: true });
@@ -490,6 +447,22 @@ const blockClick = EditorView.domEventHandlers({
   },
 });
 
+/** ArrowUp and ArrowDown go into a drawn code block, not over it. */
+function enterCodeBlock(view: EditorView, forward: boolean): boolean {
+  const blocks = view.state
+    .field(blocksField)
+    .filter((b) => b.kind === "code" && !b.unclosed)
+    .map((b) => ({ first: b.start + 1, last: b.end + 1 }));
+  return enterSkippedBlock(view, forward, blocks);
+}
+
+const codeBlockArrows = Prec.high(
+  keymap.of([
+    { key: "ArrowUp", run: (view) => enterCodeBlock(view, false) },
+    { key: "ArrowDown", run: (view) => enterCodeBlock(view, true) },
+  ]),
+);
+
 /** The live preview: every block but the one with the cursor is drawn, the cursor's block is source. */
 export function livePreview(hooks: LivePreviewHooks): Extension {
   const blockWidgets = StateField.define<DecorationSet>({
@@ -498,5 +471,5 @@ export function livePreview(hooks: LivePreviewHooks): Extension {
       tr.docChanged || tr.selection ? blockDecorations(tr.state, hooks) : value,
     provide: (field) => EditorView.decorations.from(field),
   });
-  return [blocksField, blockWidgets, inlinePreview, taskToggle, blockClick];
+  return [blocksField, blockWidgets, inlinePreview, taskToggle, blockClick, codeBlockArrows];
 }

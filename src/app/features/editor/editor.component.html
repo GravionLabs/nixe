@@ -65,7 +65,11 @@
     (closed)="closeCompare()"
   />
 }
-<div class="surface" [style.--nixe-format-toolbox-space.px]="toolboxSpace()">
+<div
+  class="surface"
+  [class.wrap-code]="wrapCode()"
+  [style.--nixe-format-toolbox-space.px]="toolboxSpace()"
+>
   <div #host class="host"></div>
   @if (toolboxShown()) {
     <app-format-toolbox

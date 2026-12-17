@@ -857,7 +857,7 @@ html .cm-editor.cm-focused {
   }
 }
 
-.markdown-body.wrap-code pre {
+:is(.markdown-body.wrap-code, .wrap-code .cm-live-code-block) pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   overflow-x: hidden;
