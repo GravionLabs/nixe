@@ -88,7 +88,9 @@ For the page the keyboard is therefore a lower window:
   than 100 px lower than the highest one seen at this width. The note bar hides, as on iOS.
 - The editor with the focus scrolls its caret back into view.
 
-`src/index.html` has `interactive-widget=resizes-content` for browsers on Android; iOS ignores it.
+`src/index.html` has `interactive-widget=resizes-content` for browsers on Android. WebKit (iOS)
+ignores it and logs a `console.error` that says so, which the end-to-end tests let pass
+(`e2e/fixtures.ts`).
 
 ## Limits against the desktop app
 
