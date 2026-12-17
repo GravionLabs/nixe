@@ -182,6 +182,12 @@ export interface Highlight {
 
 export const OPEN_FILE_EVENT = "open-file-requested";
 
+/** Shared entries wait for a vault (payload: how many), see `docs/links.md`. */
+export const SHARE_PENDING_EVENT = "share-queue-pending";
+
+/** Shared entries were saved into the vault (payload: how many). */
+export const SHARE_SAVED_EVENT = "share-queue-saved";
+
 /** A `nixe export` reached the running window; `takePendingExport` holds it. */
 export const EXPORT_EVENT = "export-requested";
 
@@ -273,6 +279,8 @@ export const appBackend = {
   scriptTriggerRunOffered: (script: string, file: string) =>
     invoke<void>("script_trigger_run_offered", { script, file }),
   takePendingFile: () => invoke<string | null>("take_pending_file"),
+  /** How many shared entries wait to be saved into a vault; 0 without a share queue. */
+  shareQueuePending: () => invoke<number>("share_queue_pending"),
   /**
    * The bytes of an `.epub` book (#486). The Rust side returns it only from the vault or from one
    * of `roots`, the roots of the open workspace, and refuses a book over its size limit.

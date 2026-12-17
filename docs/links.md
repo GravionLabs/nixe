@@ -672,8 +672,13 @@ entitlements; the queue is the folder `share-queue/` in its container.
   title (else the host), no reader text and the reason as a warning in the log. `saved` comes from
   `shared` (else now), `status` is `unread`. A URL saved
   already ([One note per URL](#one-note-per-url)) gives the existing note and no second one.
-  Afterwards the note of the last link or text entry opens. Without an open vault the entries
-  wait.
+  Afterwards a message says *N shared items saved to the inbox* (saved entries and links a note
+  held already; skipped ones do not count) and the note of the last link or text entry opens.
+- **Without a vault** the entries wait. The start page of the mobile app then says *N shared items
+  wait: open or clone a vault, they go into its inbox.* It asks the command
+  `share_queue_pending` (the entries a run can read) and listens to the event
+  `share-queue-pending`, which a return to the foreground without a vault sends. Opening a vault
+  saves them and sends `share-queue-saved`.
 - **Removal:** an entry, and the image file of an `image` entry, is removed only after its note or
   image is written (or its note found); a crash in between gives at most a second note or image.
   An entry that cannot be read, has another or no `version`, an unknown `kind`, no `http(s)` URL,

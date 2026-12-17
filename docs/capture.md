@@ -79,6 +79,10 @@ The mobile app has no capture window, but its share queue
 - An `image` entry goes the way of a photo: the role `inbox`, else `Inbox/`, converted while
   `inbox.convert` is on. It does not use `captureInbox`.
 
+Without an open vault the entries wait, and the start page says *N shared items wait: open or
+clone a vault, they go into its inbox.* After they are saved, a message says *N shared items saved
+to the inbox* ([details](links.md#share-from-ios)).
+
 ## Saving and sync
 
 The text is written with the atomic write of the editor (temporary file, then rename), confined

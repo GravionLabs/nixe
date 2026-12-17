@@ -12,6 +12,7 @@ import {
   MENU_EVENT,
   OPEN_FILE_EVENT,
   ROOTS_CHANGED_EVENT,
+  SHARE_SAVED_EVENT,
   VAULT_CHANGED_EVENT,
   type VaultChange,
 } from "../file/backend";
@@ -25,6 +26,11 @@ import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
 import { AppActionsService } from "./app-actions.service";
 import { FocusService } from "./focus.service";
+
+const sharedSaved = (count: number): string =>
+  count === 1
+    ? $localize`:@@share.saved.one:${count}:count: shared item saved to the inbox`
+    : $localize`:@@share.saved.other:${count}:count: shared items saved to the inbox`;
 
 /** The keys, the window size and the events of the desktop shell (menu, files, drag and drop). */
 @Injectable({ providedIn: "root" })
@@ -66,6 +72,8 @@ export class AppEventsService {
     // (on iOS some of them are unavailable).
     try {
       await listen(OPEN_FILE_EVENT, () => void actions.openPending());
+      // Before the last folder is restored below: opening it saves the share queue.
+      await listen<number>(SHARE_SAVED_EVENT, (e) => actions.showToast(sharedSaved(e.payload)));
       await listen(EXPORT_EVENT, () => void actions.runPendingExport());
       await listen<string>(FILE_CHANGED_EVENT, (e) => void this.tabs.onExternalChange(e.payload));
       await listen(ROOTS_CHANGED_EVENT, () => void this.workspace.reloadExtraRoots());

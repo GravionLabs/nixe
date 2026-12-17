@@ -145,6 +145,7 @@ macro_rules! command_handler {
             index::commands::link_reader_notes,
             index::commands::tasks,
             links::cards::open_link_archive,
+            links::share::share_queue_pending,
             #[cfg(desktop)]
             links::queue::link_archive_states,
             #[cfg(desktop)]

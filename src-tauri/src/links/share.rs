@@ -26,6 +26,9 @@ use super::{free_path, host_of, KnownUrls, DEFAULT_FOLDER};
 use crate::vault::config::Config;
 use crate::{attachments, capture, fileops, settings, write};
 
+#[cfg(mobile)]
+pub mod clip;
+
 /// The app group of the app and of its share extension (`nixe_iOS.entitlements`). `main.mm` and
 /// the extension name it too; a test keeps them equal.
 #[cfg_attr(
@@ -138,6 +141,27 @@ fn entry_files(queue: &Path) -> Vec<PathBuf> {
         .collect();
     files.sort();
     files
+}
+
+/// How many entries of `queue` wait to be saved: those a run can read. A skipped entry (not
+/// readable, an empty text, no image file) does not count.
+pub fn pending(queue: &Path) -> usize {
+    entry_files(queue)
+        .iter()
+        .filter_map(|file| std::fs::read_to_string(file).ok())
+        .filter_map(|text| parse(&text).ok())
+        .filter(|entry| match entry {
+            Entry::Link(_) => true,
+            Entry::Text(text) => !text.text.trim().is_empty(),
+            Entry::Image(image) => payload(queue, image).is_ok(),
+        })
+        .count()
+}
+
+/// [`pending`] of the queue of this device; 0 where there is none.
+#[tauri::command]
+pub fn share_queue_pending() -> usize {
+    queue_dir().map_or(0, |queue| pending(&queue))
 }
 
 /// The entry of `text`, or why it is skipped.
@@ -394,6 +418,14 @@ pub fn drain_with(
         report.push((name, outcome));
     }
     Ok(report)
+}
+
+/// How many entries a run took out of the queue: those saved, and links a note held already.
+pub fn saved_count(report: &Report) -> usize {
+    report
+        .iter()
+        .filter(|(_, outcome)| !matches!(outcome, Outcome::Skipped(_)))
+        .count()
 }
 
 /// The note the app opens after a run: the one of the last link or text entry that was saved or
