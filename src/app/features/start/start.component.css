@@ -61,6 +61,10 @@ h2 {
   text-align: center;
 }
 
+.pending {
+  margin-top: var(--h-space-5);
+}
+
 /* The vault the notes belong to. */
 .vault {
   display: inline-flex;

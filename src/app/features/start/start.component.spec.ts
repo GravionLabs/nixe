@@ -7,12 +7,14 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => undefined) }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+
+import { listen } from "@tauri-apps/api/event";
 
 import { CommandRegistry } from "../../core/commands/command-registry";
 import { ShortcutService } from "../../core/commands/shortcut.service";
-import { backend } from "../../core/file/backend";
+import { backend, SHARE_PENDING_EVENT } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
 import { SettingsService } from "../../core/settings/settings.service";
 import { SwitcherService } from "../../core/switcher/switcher.service";
@@ -145,6 +147,60 @@ describe("StartComponent", () => {
     expect(el.querySelector("hx-message")).toBeNull();
     expect(list).toHaveBeenCalledTimes(2);
     vi.restoreAllMocks();
+  });
+
+  describe("shared items without a vault", () => {
+    const onIphone = (count: number) => {
+      vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone)");
+      vi.spyOn(backend, "deviceVaults").mockResolvedValue([]);
+      return vi.spyOn(backend, "shareQueuePending").mockResolvedValue(count);
+    };
+    const message = (el: HTMLElement) =>
+      el.querySelector('hx-message[severity="info"]')?.textContent?.trim() ?? null;
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it.each([
+      [1, "1 shared item waits: open or clone a vault, it goes into its inbox."],
+      [2, "2 shared items wait: open or clone a vault, they go into its inbox."],
+    ])("says that %i wait", async (count, text) => {
+      onIphone(count);
+      const { el, fixture } = render();
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(message(el)).toBe(text);
+      });
+    });
+
+    it("says nothing for an empty queue, then what the app found on resume", async () => {
+      const pending = onIphone(0);
+      let resumed: (e: { payload: number }) => void = () => undefined;
+      vi.mocked(listen).mockImplementation((async (_name: string, handler: typeof resumed) => {
+        resumed = handler;
+        return () => undefined;
+      }) as never);
+      const { el, fixture } = render();
+      await vi.waitFor(() => expect(pending).toHaveBeenCalled());
+      fixture.detectChanges();
+      expect(message(el)).toBeNull();
+
+      resumed({ payload: 2 });
+      fixture.detectChanges();
+
+      expect(listen).toHaveBeenCalledWith(SHARE_PENDING_EVENT, expect.any(Function));
+      expect(message(el)).toContain("2 shared items wait");
+    });
+
+    it("asks nothing and says nothing in a vault", async () => {
+      const pending = onIphone(2);
+      const { el, fixture } = render({ vault: "/v" });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(pending).not.toHaveBeenCalled();
+      expect(message(el)).toBeNull();
+    });
   });
 
   it("shows today in the language of the UI", () => {
