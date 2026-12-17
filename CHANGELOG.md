@@ -5,11 +5,21 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.50.0] — 2026-12-17
+
+### Features
+- Android system bars follow the light or dark theme of the app (#1533) (#1547)
+
+
 ## [1.49.0] — 2026-12-17
 
 ### Bug Fixes
 - No control of the mobile shell under the Android system bars or the soft keyboard (#1532) (#1545)
 - No control of the mobile shell under the Android system bars or the soft keyboard (#1532) (#1545)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.49.0 [skip ci]
 
 
 ### Features
