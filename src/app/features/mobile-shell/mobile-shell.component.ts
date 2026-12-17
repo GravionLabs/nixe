@@ -23,6 +23,7 @@ import { NoteSheetService } from "../note-sheet/note-sheet.service";
 import { StartComponent } from "../start/start.component";
 import { SyncIndicatorComponent } from "../sync-indicator/sync-indicator.component";
 import { SyncSheetComponent } from "../sync-indicator/sync-sheet.component";
+import { PhotoInboxService } from "../../core/editor/photo-inbox.service";
 import { SyncSheetService } from "../sync-indicator/sync-sheet.service";
 import { TerminalPanelComponent } from "../terminal/terminal-panel.component";
 import { breadcrumb } from "../toolbar/breadcrumb";
@@ -69,6 +70,7 @@ export class MobileShellComponent {
   private readonly settingsRegistry = inject(HxSettingsRegistry);
   private readonly noteSheet = inject(NoteSheetService);
   private readonly syncSheet = inject(SyncSheetService);
+  private readonly photoInbox = inject(PhotoInboxService);
 
   protected readonly inVault = computed(() => this.workspace.vaultRoot() !== null);
 
@@ -107,13 +109,14 @@ export class MobileShellComponent {
   }
 
   /**
-   * The system back of the phone: the first of these that applies. The drawer closes; else the note or
-   * sync sheet; else the settings go back ({@link back}); else the previous note shows; else the app ends.
+   * The system back of the phone: the first of these that applies. The drawer closes; else the note, sync
+   * or photo sheet; else the settings go back ({@link back}); else the previous note shows; else the app ends.
    */
   private systemBack(): void {
     if (this.drawer.visible()) this.drawer.close();
     else if (this.noteSheet.visible()) this.noteSheet.close();
     else if (this.syncSheet.visible()) this.syncSheet.close();
+    else if (this.photoInbox.choosing()) this.photoInbox.choosing.set(false);
     else if (this.settingsShown()) this.back();
     else if (this.doc.canGoBack()) void this.doc.back();
     else void this.leave();

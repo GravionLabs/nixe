@@ -49,7 +49,9 @@ quits with its last window as before.
 
 The command *Photo to inbox* (`photo-to-inbox`, in a vault: the palette, a shortcut of the user's own,
 and the drawer of the phone layout) opens the system picker; on iOS it
-offers the camera and the photo library, and several photos can be picked at once. Each photo is
+offers the camera and the photo library, and several photos can be picked at once. On Android a sheet
+asks first: *Take photo* opens the camera for one photo, *Choose photos* the picker, for several
+([android.md](android.md#photo-to-inbox)). Each photo is
 written into the folder of the role `inbox`, else into `Inbox/` (created when missing), as
 `Photo YYYYMMDDHHmmss.jpg` in local time (numbered when the name is taken); the name the picker
 gives is not used. While `inbox.convert` is on, also in the `Inbox/` fallback, it is shrunk to a
@@ -66,7 +68,7 @@ included, stay out of the tree. A tap on an image opens it in an image tab
 matches the folder name or an image name still applies.
 
 Code: `attachments::save_to_inbox` (command `save_to_inbox`),
-`PhotoInboxComponent` (the file input, always in the app) and `PhotoInboxService` (what the command calls).
+`PhotoInboxComponent` (the file input and the Android sheet, always in the app) and `PhotoInboxService` (what the command calls).
 
 ## Shared text and images
 
