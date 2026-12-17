@@ -28,6 +28,7 @@ import { TabsService } from "../../core/tabs/tabs.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { NoteSheetService } from "../note-sheet/note-sheet.service";
+import { PhotoInboxService } from "../../core/editor/photo-inbox.service";
 import { SyncSheetService } from "../sync-indicator/sync-sheet.service";
 import { MobileShellComponent } from "./mobile-shell.component";
 
@@ -359,6 +360,16 @@ describe("MobileShellComponent", () => {
     expect(unregister).not.toHaveBeenCalled();
     fixture.destroy();
     await vi.waitFor(() => expect(unregister).toHaveBeenCalledOnce());
+  });
+
+  it("closes the sheet of Photo to inbox on back, and keeps the note (#1538)", () => {
+    const { press, canGoBack, docBack } = renderOn(ANDROID);
+    const photoInbox = TestBed.inject(PhotoInboxService);
+    photoInbox.choosing.set(true);
+    canGoBack.set(true);
+    press();
+    expect(photoInbox.choosing()).toBe(false);
+    expect(docBack).not.toHaveBeenCalled();
   });
 
   it("goes back one step per press: drawer, sheets, settings page, settings, note, app (#1531)", async () => {

@@ -1,4 +1,4 @@
-<!-- The command `photo-to-inbox` clicks the input. The component lists what was picked, so it is reset. -->
+<!-- The command `photo-to-inbox` clicks the input, on Android through the sheet below. The component lists what was picked, so it is reset. -->
 <div hidden>
   <hx-file-upload
     #photos
@@ -8,3 +8,51 @@
     (select)="savePhotos($event); photos.reset()"
   />
 </div>
+
+<hx-drawer
+  [visible]="photoInbox.choosing()"
+  (visibleChange)="photoInbox.choosing.set($event)"
+  position="bottom"
+  height="auto"
+  modal
+  dismissable
+  header="Photo to inbox"
+  i18n-header="@@command.photoToInbox"
+  closeLabel="Close"
+  i18n-closeLabel="@@noteSheet.close"
+>
+  <hx-grouped-list aria-label="Photo source" i18n-aria-label="@@mobile.photo.source">
+    <section hxGroupedGroup aria-label="Photo source" i18n-aria-label="@@mobile.photo.source">
+      <button
+        hx-list-row
+        hxGroupedRow
+        type="button"
+        class="take-photo"
+        [chevron]="false"
+        (click)="choose('camera')"
+      >
+        <span hxGroupedIcon>
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z" />
+          </svg>
+        </span>
+        <span class="hx-list-row-label" i18n="@@mobile.photo.take">Take photo</span>
+      </button>
+      <button
+        hx-list-row
+        hxGroupedRow
+        type="button"
+        class="choose-photos"
+        [chevron]="false"
+        (click)="choose('gallery')"
+      >
+        <span hxGroupedIcon>
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01" />
+          </svg>
+        </span>
+        <span class="hx-list-row-label" i18n="@@mobile.photo.choose">Choose photos</span>
+      </button>
+    </section>
+  </hx-grouped-list>
+</hx-drawer>
