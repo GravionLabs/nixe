@@ -345,10 +345,12 @@ describe("the demo backend of Nixe", () => {
   });
 });
 
-/** The commands the app invokes in the typed wrappers of the Rust core: `invoke<T>("name", …)`. */
+/** The commands the app invokes in the typed wrappers of the Rust core: `invoke<T>("name", …)`, also of a plugin. */
 function commandsOf(file: string): string[] {
   const source = readFileSync(new URL(file, import.meta.url), "utf8");
-  const found = [...source.matchAll(/\binvoke(?:<.*?>)?\(\s*"([a-z0-9_]+)"/g)].map((m) => m[1]!);
+  const found = [
+    ...source.matchAll(/\binvoke(?:<.*?>)?\(\s*"((?:plugin:[a-z-]+\|)?[a-zA-Z0-9_]+)"/g),
+  ].map((m) => m[1]!);
   // Every call of `invoke` must have given a name: a type that the pattern cannot read fails here.
   const calls = [...source.matchAll(/\binvoke\s*[<(]/g)].length;
   expect(found, `${file}: a call of invoke has no readable command name`).toHaveLength(calls);

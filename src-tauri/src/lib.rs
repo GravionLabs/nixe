@@ -98,6 +98,8 @@ mod settings;
 mod site;
 #[cfg(desktop)]
 mod skills;
+#[cfg(target_os = "android")]
+mod system_bars;
 #[cfg(desktop)]
 mod terminal;
 #[cfg(test)]
@@ -307,7 +309,9 @@ pub fn run() {
     let builder = builder.plugin(logging::plugin());
 
     #[cfg(target_os = "android")]
-    let builder = builder.plugin(credentials::android_plugin());
+    let builder = builder
+        .plugin(credentials::android_plugin())
+        .plugin(system_bars::plugin());
 
     // The system back of the phone ends the app from the start screen (#1531).
     #[cfg(target_os = "android")]

@@ -96,3 +96,54 @@ fn the_token_store_plugin_is_kept() {
     assert!(plugin.contains("noBackupFilesDir"));
     assert!(!plugin.contains("getExternalFilesDir"));
 }
+
+/// The system bar style (#1533): own code in the generated project, registered by Rust (a Tauri
+/// mobile plugin needs no entry in `MainActivity` or the manifest), with one command for the webview.
+#[test]
+fn the_system_bars_plugin_is_kept_and_registered() {
+    let plugin = read("gen/android/app/src/main/java/dev/nixe/app/SystemBarsPlugin.kt");
+    for needed in [
+        "@TauriPlugin",
+        "isAppearanceLightStatusBars = !dark",
+        "isAppearanceLightNavigationBars = !dark",
+        "setBackgroundDrawable",
+    ] {
+        assert!(plugin.contains(needed), "{needed}");
+    }
+    assert_eq!(plugin.matches("@Command").count(), 1);
+    assert!(plugin.contains("fun setStyle("));
+    assert!(read("src/system_bars.rs")
+        .contains(r#"register_android_plugin("dev.nixe.app", "SystemBarsPlugin")"#));
+    assert!(read("src/lib.rs").contains(".plugin(system_bars::plugin());"));
+}
+
+/// The webview may call `setStyle` of the plugin and nothing else.
+#[test]
+fn the_webview_may_only_set_the_system_bar_style() {
+    let capability: Value =
+        serde_json::from_str(&read("capabilities/android-system-bars.json")).expect("valid JSON");
+    assert_eq!(capability["platforms"], serde_json::json!(["android"]));
+    assert_eq!(capability["windows"], serde_json::json!(["main"]));
+    assert_eq!(
+        capability["permissions"],
+        serde_json::json!(["system-bars:allow-setStyle"])
+    );
+    assert!(read("build.rs").contains(r#"InlinedPlugin::new().commands(&["setStyle"])"#));
+}
+
+/// The window background shows behind the system bars (#1532): it is the app's background, so
+/// that the start does not flash and the icons stay readable.
+#[test]
+fn the_window_background_is_the_background_of_the_app() {
+    let colors = read("gen/android/app/src/main/res/values/colors.xml");
+    assert!(colors.contains(r#"<color name="app_background_light">#FFFFFFFF</color>"#));
+    assert!(colors.contains(r#"<color name="app_background_dark">#FF1B1B1F</color>"#));
+    for (values, color) in [
+        ("values", "app_background_light"),
+        ("values-night", "app_background_dark"),
+    ] {
+        let theme = read(&format!("gen/android/app/src/main/res/{values}/themes.xml"));
+        let item = format!(r#"<item name="android:windowBackground">@color/{color}</item>"#);
+        assert!(theme.contains(&item), "{values}");
+    }
+}
