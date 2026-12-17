@@ -92,6 +92,23 @@ For the page the keyboard is therefore a lower window:
 ignores it and logs a `console.error` that says so, which the end-to-end tests let pass
 (`e2e/fixtures.ts`).
 
+## System bars
+
+The icons of the status and navigation bar follow the light or dark theme of the app (the *Theme*
+setting), also when it differs from the system's.
+
+- `SystemBarsPlugin.kt` (`gen/android/app/src/main/java/dev/nixe/app/`) has one command,
+  `setStyle({ dark })`: it sets the color of the icons and the window background, which shows behind
+  the bars.
+- `system_bars.rs` registers it as the Tauri plugin `system-bars`. Tauri forwards
+  `plugin:system-bars|setStyle` of the webview to it; `capabilities/android-system-bars.json` allows
+  that command alone, declared in `build.rs`.
+- `AppearanceService` calls it on Android at the start and whenever the effective dark state
+  changes.
+- The window background of `themes.xml` (`values/`, `values-night/`) is the app's light or dark
+  background (`colors.xml`), so the start does not flash. Until the frontend runs, it and the icons
+  follow the system. A CSS theme that changes the background does not change the window's.
+
 ## Limits against the desktop app
 
 - No terminal, no agent scripts and no Skills view.

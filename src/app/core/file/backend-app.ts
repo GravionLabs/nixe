@@ -350,6 +350,8 @@ export const appBackend = {
   readAppearance: (kind: "themes" | "snippets") => invoke<CssFile[]>("read_appearance", { kind }),
   /** The app config directory, which holds `themes/` and `snippets/`. */
   appearanceDir: () => invoke<string>("appearance_dir"),
+  /** Android: the icons of the status and navigation bar and the background behind them (#1533). */
+  setSystemBarStyle: (dark: boolean) => invoke<void>("plugin:system-bars|setStyle", { dark }),
   /** The fold state (`folds.json` in the app data directory, not in the vault); null before the first save. */
   readFolds: () => invoke<string | null>("read_folds"),
   writeFolds: (content: string) => invoke<void>("write_folds", { content }),
