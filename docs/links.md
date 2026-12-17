@@ -636,6 +636,9 @@ native host above.
 
 ## Share from iOS
 
+Android writes the same queue from its own share target
+([android.md](android.md#share-to-nixe)); the entry format and the app's side below hold for both.
+
 On the iPhone, "Share → Nixe" in the share sheet of Safari or another app saves a link (#945).
 Two processes take part: the share extension (`src-tauri/gen/apple/ShareExtension/`, bundle id
 `dev.nixe.app.share`) and the app. Both have the app group `group.dev.nixe.app` in their
@@ -663,7 +666,7 @@ entitlements; the queue is the folder `share-queue/` in its container.
 - **App:** `main.mm` hands the container to the core as `NIXE_APP_GROUP_CONTAINER`.
   `links::share::drain` (`src-tauri/src/links/share.rs`) reads the entries in name order when a
   vault opens (`find_vault_root`) and when the app comes back to the foreground
-  (`RunEvent::Resumed`), into the open vault. Each URL becomes a link note in the links folder
+  (`RunEvent::Resumed`; on Android `WindowEvent::Resumed`), into the open vault. Each URL becomes a link note in the links folder
   ([Folders](#folders)). The app fetches the page with the HTTP client of the clip
   (`links::fetch`, `ureq` with rustls, built on iOS too, #946): the title of the page, its
   description, image, icon and site name and its reader text under `## Archive` fill the note like

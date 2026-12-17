@@ -1,6 +1,7 @@
-//! The share queue (#945, #1535, `docs/links.md`, "Share from iOS"): the share extension of the
-//! iOS app ("Share → Nixe") writes each shared URL with its title as one file into the folder
-//! [`DIR`] of the app group [`APP_GROUP`]; an entry may also carry a text or an image. The app
+//! The share queue (#945, #1535, #1536, `docs/links.md`, "Share from iOS"): the share extension
+//! of the iOS app ("Share → Nixe") writes each shared URL with its title as one file into the
+//! folder [`DIR`] of the app group [`APP_GROUP`]; the share target of the Android app
+//! (`ShareTarget.kt`) writes links, texts and images into [`DIR`] of its private storage. The app
 //! reads the folder when a vault opens and when it returns to the foreground. A link becomes a
 //! link note, a text a new note in the capture inbox, an image a file in the inbox. The page of a
 //! link is fetched like on the desktop (#946): its title, description and reader text fill the
@@ -18,6 +19,7 @@ use std::sync::Mutex;
 
 use chrono::{DateTime, FixedOffset};
 use serde::Deserialize;
+use tauri::{AppHandle, Manager};
 
 use super::fetch::{self, Fetcher};
 use super::note::{self, Note};
@@ -116,8 +118,19 @@ pub type Report = Vec<(String, Outcome)>;
 /// One run at a time: a vault that opens and a return to the foreground may come together.
 static RUN: Mutex<()> = Mutex::new(());
 
+/// The queue folder of this device. Android: [`DIR`] in the private storage of the app, where
+/// `ShareTarget.kt` writes. Else: [`container_queue_dir`].
+pub fn queue_dir(app: &AppHandle) -> Option<PathBuf> {
+    if cfg!(target_os = "android") {
+        // Tauri's `app_data_dir` is `Context.dataDir` there.
+        app.path().app_data_dir().ok().map(|data| data.join(DIR))
+    } else {
+        container_queue_dir()
+    }
+}
+
 /// The queue folder in the container of the app group, from [`CONTAINER_ENV`].
-pub fn queue_dir() -> Option<PathBuf> {
+fn container_queue_dir() -> Option<PathBuf> {
     std::env::var_os(CONTAINER_ENV)
         .filter(|v| !v.is_empty())
         .map(|container| PathBuf::from(container).join(DIR))
@@ -160,8 +173,8 @@ pub fn pending(queue: &Path) -> usize {
 
 /// [`pending`] of the queue of this device; 0 where there is none.
 #[tauri::command]
-pub fn share_queue_pending() -> usize {
-    queue_dir().map_or(0, |queue| pending(&queue))
+pub fn share_queue_pending(app: AppHandle) -> usize {
+    queue_dir(&app).map_or(0, |queue| pending(&queue))
 }
 
 /// The entry of `text`, or why it is skipped.

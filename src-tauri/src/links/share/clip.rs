@@ -14,7 +14,7 @@ const SHARE_SAVED_EVENT: &str = "share-queue-saved";
 /// saved and opens the last link or text note, new or saved before. Without an open vault the
 /// queue waits and the frontend hears how many entries do.
 pub fn clip_shared_links(app: &AppHandle) {
-    let Some(queue) = super::queue_dir() else {
+    let Some(queue) = super::queue_dir(app) else {
         return;
     };
     let Some(root) = app.state::<AppState>().vault_root.lock().unwrap().clone() else {
