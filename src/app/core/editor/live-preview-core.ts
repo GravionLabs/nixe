@@ -19,10 +19,13 @@ export interface Block {
   readonly kind: BlockKind;
   readonly start: number;
   readonly end: number;
+  /** A code fence without its closing line (still being typed): it stays source. */
+  readonly unclosed?: true;
 }
 
 /** Kinds that are drawn as a widget while the cursor is elsewhere. */
 export const WIDGET_KINDS: ReadonlySet<BlockKind> = new Set([
+  "code",
   "mermaid",
   "math",
   "table",
@@ -60,6 +63,11 @@ export function baseOrigin(text: string, kind: "base" | "base-embed"): BaseOrigi
   return { source: lines.map((line) => `${line.replace(strip, "")}\n`).join("") };
 }
 
+/** The language of the fence a block opens with, as written; empty for none. */
+export function fenceLanguage(source: string): string {
+  return FENCE.exec(source)?.[2] ?? "";
+}
+
 function closingFence(marker: string): RegExp {
   return new RegExp(`^ {0,3}${marker[0]}{${marker.length},}\\s*$`);
 }
@@ -84,15 +92,21 @@ export function findBlocks(lines: readonly string[]): Block[] {
     if (fence) {
       const marker = fence[1];
       let end = lines.length - 1;
+      let closed = false;
       const close = closingFence(marker);
       for (let j = i + 1; j < lines.length; j++) {
         if (close.test(lines[j])) {
           end = j;
+          closed = true;
           break;
         }
       }
-      const lang = fence[2].toLowerCase();
-      blocks.push({ kind: FENCE_KINDS.get(lang) ?? "code", start: i, end });
+      const kind = FENCE_KINDS.get(fence[2].toLowerCase()) ?? "code";
+      blocks.push(
+        kind === "code" && !closed
+          ? { kind, start: i, end, unclosed: true }
+          : { kind, start: i, end },
+      );
       i = end + 1;
       continue;
     }

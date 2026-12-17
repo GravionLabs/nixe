@@ -5,7 +5,6 @@ import {
   EnvironmentInjector,
   Injector,
   computed,
-  createComponent,
   effect,
   inject,
   output,
@@ -52,6 +51,7 @@ import { collectAttached, embedFor, pastedImageName } from "../../core/editor/at
 import { headingLineOf } from "../../core/markdown/embed";
 import { MarkdownService } from "../../core/markdown/markdown.service";
 import { MermaidRenderer } from "../../core/markdown/mermaid-renderer";
+import { PluginMarkdown } from "../../core/plugins/plugin-markdown";
 import { insertTemplate } from "../../core/templates/template-core";
 import {
   isMarkdownPath,
@@ -73,11 +73,11 @@ import { FoldStateService } from "../../core/fold/fold-state.service";
 import { editorBehavior, editorTheme } from "./editor-extensions";
 import { dispatchText } from "./text-change";
 import { BaseBlocks } from "../bases/base-blocks";
-import { PropertiesComponent } from "../properties/properties.component";
 import { ExternalCompareComponent } from "./external-compare.component";
-import type { LivePreviewHooks, PropertiesHandle } from "./live-preview";
+import type { LivePreviewHooks } from "./live-preview";
 import { isRenderedLine, livePreview } from "./live-preview";
 import { mountLiveBase } from "./live-bases";
+import { mountLiveProperties } from "./live-properties";
 import type { FoldAction } from "./folding";
 import { foldAction, folding, restoreFolds } from "./folding";
 import { headingLineAt } from "../../core/composer/composer-core";
@@ -137,6 +137,8 @@ export class EditorComponent implements OnDestroy {
   /** The height of the toolbox, which changes when its buttons wrap. */
   protected readonly toolboxHeight = signal(0);
   private readonly windowWidth = signal(window.innerWidth);
+  /** *Wrap lines in code blocks* holds for the drawn blocks of the live preview too. */
+  protected readonly wrapCode = computed(() => this.settings.wrapCode());
   private readonly platform = detectPlatform(navigator.userAgent);
   /** Not in the mobile layout or on iOS (#1211); the reading view has no editor. */
   protected readonly toolboxShown = computed(
@@ -151,6 +153,7 @@ export class EditorComponent implements OnDestroy {
   /** Holds the live preview; empty in source mode. */
   private readonly live = new Compartment();
   private readonly markdown = inject(MarkdownService);
+  private readonly pluginMarkdown = inject(PluginMarkdown);
   private readonly mermaid = new MermaidRenderer();
   /** The bases of the live preview. */
   private readonly bases = new BaseBlocks(this.appRef, this.injector, inject(Injector));
@@ -216,6 +219,8 @@ export class EditorComponent implements OnDestroy {
     effect(() => {
       const source = this.editor.source();
       propertiesHidden();
+      // A plugin that comes or goes takes or gives back the fences of its language.
+      this.pluginMarkdown.version();
       untracked(() =>
         this.view?.dispatch({ effects: this.live.reconfigure(this.liveMode(source)) }),
       );
@@ -465,32 +470,15 @@ export class EditorComponent implements OnDestroy {
   private readonly liveHooks: LivePreviewHooks = {
     propertiesDisplay: () => this.settings.propertiesDisplay(),
     openLink: (link, newTab) => void this.openLink(link, newTab),
-    mountProperties: (el, source, actions): PropertiesHandle => {
-      const ref = createComponent(PropertiesComponent, {
-        environmentInjector: this.injector,
-        hostElement: el,
-      });
-      ref.setInput("sourceText", source);
-      ref.instance.edited.subscribe((next) => actions.edit(next));
-      ref.instance.editSource.subscribe(() => actions.showSource());
-      ref.instance.failed.subscribe((message) => this.failed.emit(message));
-      this.appRef.attachView(ref.hostView);
-      ref.changeDetectorRef.detectChanges();
-      return {
-        update: (text) => {
-          ref.setInput("sourceText", text);
-          ref.changeDetectorRef.detectChanges();
-        },
-        destroy: () => {
-          this.appRef.detachView(ref.hostView);
-          ref.destroy();
-        },
-      };
-    },
+    mountProperties: (el, source, actions) =>
+      mountLiveProperties(this.appRef, this.injector, el, source, actions, (message) =>
+        this.failed.emit(message),
+      ),
     mountBase: (el, origin, occurrence) =>
       mountLiveBase(this.bases, el, origin, occurrence, this.session?.path ?? null, () =>
         this.view?.requestMeasure(),
       ),
+    handledByPlugin: (language) => this.pluginMarkdown.handles(language),
     render: (el, source) => {
       const ctx = {
         filePath: this.doc.path(),

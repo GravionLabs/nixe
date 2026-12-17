@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  WIDGET_KINDS,
   baseOrigin,
   disjoint,
+  fenceLanguage,
   findBlocks,
   inlineMarks,
   sourceSpan,
@@ -49,7 +51,15 @@ describe("findBlocks", () => {
   });
 
   it("closes an unterminated fence at the end of the note", () => {
-    expect(findBlocks(["```", "a", "b"])).toEqual([{ kind: "code", start: 0, end: 2 }]);
+    expect(findBlocks(["```", "a", "b"])).toEqual([
+      { kind: "code", start: 0, end: 2, unclosed: true },
+    ]);
+  });
+
+  it("marks only an unclosed code fence, not a closed one, mermaid or base", () => {
+    const blocks = findBlocks(["~~~~", "~~~", "~~~~", "```mermaid", "graph TD"]);
+    expect(blocks.map((b) => b.unclosed)).toEqual([undefined, undefined]);
+    expect(findBlocks(["```base"])[0].unclosed).toBeUndefined();
   });
 
   it("takes a one-line math block and ignores a plain blockquote", () => {
@@ -107,6 +117,19 @@ describe("bases", () => {
     expect(baseOrigin("  ![[lib/Books.base#Cards|300]] ", "base-embed")).toEqual({
       embed: "lib/Books.base#Cards",
     });
+  });
+});
+
+describe("code blocks as widgets", () => {
+  it("draws code fences as widgets", () => {
+    expect(WIDGET_KINDS.has("code")).toBe(true);
+    expect(WIDGET_KINDS.has("frontmatter")).toBe(false);
+  });
+
+  it("reads the language of a fence as written", () => {
+    expect(fenceLanguage("```Rust title\nx\n```")).toBe("Rust");
+    expect(fenceLanguage("  ~~~ ts\n~~~")).toBe("ts");
+    expect(fenceLanguage("```\n```")).toBe("");
   });
 });
 
