@@ -34,6 +34,52 @@ const TOKENS: [&str; 40] = [
     "m", "s", "S", "A", "a", "Z", "X", "x", "[",
 ];
 
+/// The date format of a template or a daily note that names none.
+pub const DEFAULT_FORMAT: &str = "YYYY-MM-DD";
+const DEFAULT_TIME_FORMAT: &str = "HH:mm";
+
+/// Replaces `{{title}}`, `{{date}}`, `{{time}}`, `{{date:FORMAT}}` and `{{time:FORMAT}}`; other
+/// `{{…}}` text stays.
+pub fn expand_template(text: &str, title: &str, now: &DateTime<FixedOffset>) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("{{") {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 2..];
+        let Some(end) = after.find("}}") else {
+            out.push_str(&rest[start..]);
+            return out;
+        };
+        let inner = &after[..end];
+        let (name, format) = match inner.split_once(':') {
+            Some((n, f)) => (n.trim(), Some(f.trim())),
+            None => (inner.trim(), None),
+        };
+        let replacement = match name {
+            "title" if format.is_none() => Some(title.to_string()),
+            "date" | "time" => {
+                let fallback = if name == "date" {
+                    DEFAULT_FORMAT
+                } else {
+                    DEFAULT_TIME_FORMAT
+                };
+                Some(format_moment(
+                    now,
+                    format.filter(|f| !f.is_empty()).unwrap_or(fallback),
+                ))
+            }
+            _ => None,
+        };
+        match replacement {
+            Some(r) => out.push_str(&r),
+            None => out.push_str(&rest[start..start + 2 + end + 2]),
+        }
+        rest = &after[end + 2..];
+    }
+    out.push_str(rest);
+    out
+}
+
 fn ordinal(n: u32) -> String {
     let suffix = match (n % 100, n % 10) {
         (11..=13, _) => "th",

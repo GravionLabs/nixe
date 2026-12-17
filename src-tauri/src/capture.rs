@@ -1,23 +1,38 @@
 //! Capture from anywhere (#118): the global shortcut opens a small window, its text goes to
 //! today's daily note or becomes a new note in the inbox folder. The settings come from the app
 //! settings file, because the window may open while Nixe has no main window.
+//!
+//! Mobile has no window and no daily target: it saves only inbox notes, for the share queue
+//! (`links::share`).
 
+#[cfg(desktop)]
 use std::io::Read;
 use std::path::{Path, PathBuf};
+#[cfg(desktop)]
 use std::time::Duration;
 
 use chrono::{DateTime, FixedOffset};
 
+#[cfg(desktop)]
 use crate::cli::CliError;
-use crate::cli_write::{appended, inbox_folder};
-use crate::{daily, fileops, vault, write};
+#[cfg(desktop)]
+use crate::{daily, vault};
+use crate::{
+    fileops,
+    inbox_note::{appended, inbox_folder},
+    moment, write,
+};
 
+#[cfg(desktop)]
 pub use crate::links::note::extract_title;
+#[cfg(desktop)]
 pub use crate::links::url::is_url;
 
 /// How long fetching the title of a page may take.
+#[cfg(desktop)]
 pub const TITLE_TIMEOUT: Duration = Duration::from_secs(2);
 /// A page is read only up to here; the title is in the head.
+#[cfg(desktop)]
 const MAX_PAGE_BYTES: u64 = 256 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,6 +45,7 @@ pub enum Target {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     /// Tauri accelerator such as `CommandOrControl+Shift+Space`; empty turns capture off.
+    #[cfg(desktop)]
     pub shortcut: String,
     pub target: Target,
     /// Vault-relative inbox folder; empty uses the new-note folder of the vault, else `Inbox`.
@@ -37,7 +53,9 @@ pub struct Config {
     /// Vault-relative template note of a new inbox note; `{{content}}` marks the captured text.
     pub template: String,
     /// The vault the app had open last.
+    #[cfg(desktop)]
     pub vault: Option<PathBuf>,
+    #[cfg(desktop)]
     pub daily: fileops::DailyNotesConfig,
 }
 
@@ -53,8 +71,10 @@ pub fn parse_config(settings: Option<&str>) -> Config {
             .unwrap_or_default()
             .to_string()
     };
+    #[cfg(desktop)]
     let some = |key: &str| Some(text(key)).filter(|v| !v.is_empty());
     Config {
+        #[cfg(desktop)]
         shortcut: text("captureShortcut"),
         target: if text("captureTarget") == "inbox" {
             Target::Inbox
@@ -63,7 +83,9 @@ pub fn parse_config(settings: Option<&str>) -> Config {
         },
         inbox: text("captureInbox"),
         template: text("captureTemplate"),
+        #[cfg(desktop)]
         vault: some("lastFolder").map(PathBuf::from).filter(|p| p.is_dir()),
+        #[cfg(desktop)]
         daily: fileops::DailyNotesConfig {
             folder: some("dailyFolder"),
             format: some("dailyFormat"),
@@ -73,6 +95,7 @@ pub fn parse_config(settings: Option<&str>) -> Config {
 }
 
 /// The daily notes settings of the vault; the app settings fill each key the vault leaves out.
+#[cfg(desktop)]
 fn daily_config(root: &Path, config: &Config) -> fileops::DailyNotesConfig {
     let vault = fileops::daily_notes_config(root);
     fileops::DailyNotesConfig {
@@ -99,7 +122,7 @@ fn read_template(root: &Path, template: &str) -> Result<String, String> {
 /// The content of a new inbox note: the template with `{{content}}` replaced by the text, or the
 /// template followed by the text when it has no such mark.
 fn inbox_content(template: &str, title: &str, text: &str, now: &DateTime<FixedOffset>) -> String {
-    let expanded = daily::expand_template(template, title, now);
+    let expanded = moment::expand_template(template, title, now);
     if expanded.contains("{{content}}") {
         let mut out = expanded.replace("{{content}}", text);
         if !out.ends_with('\n') {
@@ -138,6 +161,9 @@ pub fn save(
     }
     let root = dunce::canonicalize(root).map_err(|e| format!("{}: {e}", root.display()))?;
     match config.target {
+        #[cfg(not(desktop))]
+        Target::Daily => Err("the daily note target is not available on mobile".into()),
+        #[cfg(desktop)]
         Target::Daily => {
             let target = daily::ensure_with(&root, &daily_config(&root, config), now).map_err(
                 |e| match e {
@@ -163,7 +189,7 @@ pub fn save(
             }
             let dir = root.join(rel);
             fileops::create_dir(&root, &dir)?;
-            let stem = daily::format_moment(now, "YYYY-MM-DD HHmmss");
+            let stem = moment::format_moment(now, "YYYY-MM-DD HHmmss");
             let template = if config.template.is_empty() {
                 String::new()
             } else {
@@ -179,6 +205,7 @@ pub fn save(
 }
 
 /// The names of the notes of the vault (file name without `.md`), for the `[[` completion.
+#[cfg(desktop)]
 pub fn note_names(root: &Path) -> Vec<String> {
     let mut names: Vec<String> = vault::list_vault_files(root)
         .iter()
@@ -193,6 +220,7 @@ pub fn note_names(root: &Path) -> Vec<String> {
 }
 
 /// The title of the page at `url`; `None` when it cannot be fetched within `timeout`.
+#[cfg(desktop)]
 pub fn fetch_title(url: &str, timeout: Duration) -> Option<String> {
     if !is_url(url) {
         return None;

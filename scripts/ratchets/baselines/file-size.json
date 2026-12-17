@@ -34,7 +34,6 @@
   "src-tauri/src/links/note.rs": 507,
   "src-tauri/src/links/queue.rs": 1658,
   "src-tauri/src/links/render.rs": 817,
-  "src-tauri/src/links/share.rs": 636,
   "src-tauri/src/mcp.rs": 599,
   "src-tauri/src/mcp_write.rs": 890,
   "src-tauri/src/mcp_write/branch.rs": 629,
