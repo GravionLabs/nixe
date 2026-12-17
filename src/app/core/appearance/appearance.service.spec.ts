@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
+import { HxTheme } from "@gravionlabs/helix-ui";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -130,6 +131,46 @@ describe("AppearanceService", () => {
     await vi.advanceTimersByTimeAsync(2100);
     TestBed.tick();
     expect(text("nixe-snippets")).toBe("a{color:red}");
+  });
+
+  describe("system bars", () => {
+    const start = (userAgent: string) => {
+      vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
+      const style = vi.spyOn(backend, "setSystemBarStyle").mockResolvedValue(undefined);
+      TestBed.resetTestingModule();
+      TestBed.inject(AppearanceService);
+      const theme = TestBed.inject(HxTheme);
+      return { style, theme };
+    };
+
+    it("sets the effective dark state on Android, at the start and on every change", () => {
+      const { style, theme } = start("Mozilla/5.0 (Linux; Android 16; Pixel 9)");
+      theme.setMode("dark");
+      TestBed.tick();
+      expect(style).toHaveBeenLastCalledWith(true);
+      theme.setMode("light");
+      TestBed.tick();
+      expect(style).toHaveBeenLastCalledWith(false);
+    });
+
+    it("keeps running when the command fails", () => {
+      const { style, theme } = start("Mozilla/5.0 (Linux; Android 16; Pixel 9)");
+      style.mockRejectedValue("not registered");
+      theme.setMode("dark");
+      TestBed.tick();
+      expect(style).toHaveBeenLastCalledWith(true);
+    });
+
+    it.each([
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)",
+      "Mozilla/5.0 (X11; Linux x86_64)",
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+    ])("does not call the command on %s", (userAgent) => {
+      const { style, theme } = start(userAgent);
+      theme.setMode("dark");
+      TestBed.tick();
+      expect(style).not.toHaveBeenCalled();
+    });
   });
 
   it("reports an unreadable folder", async () => {

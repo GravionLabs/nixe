@@ -4,7 +4,13 @@ use std::{env, fs};
 fn main() {
     embed_profiles();
     embed_skill_names();
-    tauri_build::build()
+    // The ACL of the app-internal plugin of the system bars (#1533): the permission of its one
+    // command, which the webview calls.
+    let attributes = tauri_build::Attributes::new().plugin(
+        "system-bars",
+        tauri_build::InlinedPlugin::new().commands(&["setStyle"]),
+    );
+    tauri_build::try_build(attributes).expect("failed to run tauri-build")
 }
 
 /// The built-in vault profiles (ADR 0019, #1086): every file below `profiles/` is embedded with

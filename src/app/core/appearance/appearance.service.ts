@@ -7,6 +7,7 @@ import {
   MOBILE_MAX_WIDTH,
   RELOAD_MS,
   changed,
+  detectPlatform,
   enabledSnippets,
   isMobileOs,
   overridesCss,
@@ -24,7 +25,8 @@ const IDS = {
  * the reading width (#1410). The CSS goes into
  * `<style>` elements of the document head, so the theme comes after the app styles, the snippets
  * after the theme and the settings last. The files are read again every few seconds while the
- * window is visible, so an edit shows up without any action.
+ * window is visible, so an edit shows up without any action. On Android the system bars follow the
+ * light or dark theme (#1533).
  */
 @Injectable({ providedIn: "root" })
 export class AppearanceService {
@@ -44,6 +46,7 @@ export class AppearanceService {
 
   constructor() {
     this.watchMobile();
+    this.styleSystemBars();
     effect(() => document.documentElement.classList.toggle("nixe-mobile", this.mobile()));
     effect(() => {
       const name = this.settings.appearanceTheme();
@@ -103,6 +106,14 @@ export class AppearanceService {
     } catch (err) {
       this.error.set(commandErrorMessage(err));
     }
+  }
+
+  private styleSystemBars(): void {
+    if (detectPlatform(navigator.userAgent) !== "android") return;
+    effect(() => {
+      // a failure is logged by the invoke wrapper; the icons then follow the system
+      void backend.setSystemBarStyle(this.settings.dark()).catch(() => undefined);
+    });
   }
 
   private watchMobile(): void {
