@@ -45,6 +45,50 @@ As on iOS ([ios.md](ios.md#sync)): a sync starts when a vault opens or the app b
 when the app is hidden the open notes are saved and one sync starts at once. There is no guaranteed
 background sync.
 
+## Share to Nixe
+
+*Share → Nixe* in another app takes `text/plain` and `image/*`, one item or several (#1536). The
+app opens as it is, with no view of its own for the share. What is shared goes into the share queue
+of [links.md](links.md#share-from-ios), which the core saves into the open vault; without a vault
+the entries wait.
+
+| Shared | Entry | Becomes |
+|---|---|---|
+| a text that is one `http(s)` URL | `link`, titled after `EXTRA_SUBJECT` | a link note |
+| any other text | `text`, with `EXTRA_SUBJECT` as subject | a note in the capture inbox |
+| images | one `image` entry each, in the order shared | a file in the inbox |
+
+A text shared along with images is not kept.
+
+- The filter for `SEND` and `SEND_MULTIPLE` is on `MainActivity`, outside the
+  `tauri-file-associations` block that `tauri android init` regenerates.
+- `ShareTarget.kt` writes the queue, `share-queue/` in the app's private storage (`Context.dataDir`,
+  which is Tauri's `app_data_dir`). An image is copied there first, then its entry is written as
+  `.partial` and renamed, so the core never reads half of one.
+- It runs in `onCreate` (not for a recreated activity) and `onNewIntent`, and replaces the intent,
+  so one share is queued once, also after Android ended the process or from the recent apps.
+- The core reads the queue when a vault opens and when the activity resumes. Android reports the
+  latter as `WindowEvent::Resumed`, not as `RunEvent::Resumed`.
+
+Every app can send this intent, so what it carries is not trusted:
+
+- only `content://` streams with an image MIME type are read, never a `file://` path, and none of a
+  provider of Nixe itself;
+- at most 50 MB per image, 100 images per share and 500 MB waiting in the queue; what is over is
+  skipped with a line in logcat (tag `ShareTarget`), as is a stream that cannot be read.
+
+The copy runs on the main thread, so that the entry is there when the app resumes. A provider that
+delivers slowly (a photo that is only in the cloud) delays the app for that long.
+
+To check it on an emulator:
+
+```sh
+adb shell am start -a android.intent.action.SEND -t text/plain \
+  --es android.intent.extra.TEXT https://example.org -n dev.nixe.app/.MainActivity
+```
+
+For images share from the Files app: `am start` grants no access to a URI in an extra.
+
 ## Back
 
 The back button and the back gesture do the first of these that applies:

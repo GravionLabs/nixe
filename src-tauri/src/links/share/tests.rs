@@ -331,11 +331,14 @@ fn the_xcode_project_agrees_with_the_core() {
 fn the_queue_lies_in_the_container_of_the_app_group() {
     // The only test that touches the variable.
     std::env::set_var(CONTAINER_ENV, "/group");
-    assert_eq!(queue_dir(), Some(PathBuf::from("/group").join(DIR)));
+    assert_eq!(
+        container_queue_dir(),
+        Some(PathBuf::from("/group").join(DIR))
+    );
     std::env::set_var(CONTAINER_ENV, "");
-    assert_eq!(queue_dir(), None);
+    assert_eq!(container_queue_dir(), None);
     std::env::remove_var(CONTAINER_ENV);
-    assert_eq!(queue_dir(), None);
+    assert_eq!(container_queue_dir(), None);
 }
 
 const PAGE: &str = "<html><head><title>Page title</title>\

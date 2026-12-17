@@ -1,5 +1,6 @@
 package dev.nixe.app
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import androidx.activity.enableEdgeToEdge
@@ -8,9 +9,25 @@ import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
+    // Before the core starts, so the entry is there when a vault opens. A recreated activity gets
+    // the intent it was started with again, which was queued then (#1536).
+    if (savedInstanceState == null) queueShare(intent)
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
     keepWebViewClearOfSystemBars()
+  }
+
+  // Before the resume, on which the core reads the queue.
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    queueShare(intent)
+  }
+
+  // A queued share must not stay the intent of the activity, which would queue it again.
+  private fun queueShare(shared: Intent) {
+    if (ShareTarget.handle(this, shared)) {
+      setIntent(Intent(this, javaClass).setAction(Intent.ACTION_MAIN))
+    }
   }
 
   // WebView reports neither all system bars nor the keyboard to the page (#1532, docs/android.md):

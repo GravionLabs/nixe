@@ -97,6 +97,78 @@ fn the_token_store_plugin_is_kept() {
     assert!(!plugin.contains("getExternalFilesDir"));
 }
 
+/// "Share → Nixe" (#1536): the filter stands outside the block that `tauri android init`
+/// regenerates, and takes text and images only.
+#[test]
+fn the_activity_takes_shared_text_and_images() {
+    let manifest = read("gen/android/app/src/main/AndroidManifest.xml");
+    let generated = manifest
+        .find("<!-- tauri-file-associations.")
+        .expect("the generated block");
+    let filter = manifest[..generated]
+        .split("<intent-filter>")
+        .find(|filter| filter.contains("android.intent.action.SEND\""))
+        .expect("the share filter before the generated block");
+    for needed in [
+        r#"<action android:name="android.intent.action.SEND" />"#,
+        r#"<action android:name="android.intent.action.SEND_MULTIPLE" />"#,
+        r#"<category android:name="android.intent.category.DEFAULT" />"#,
+        r#"<data android:mimeType="text/plain" />"#,
+        r#"<data android:mimeType="image/*" />"#,
+    ] {
+        assert!(filter.contains(needed), "{needed}");
+    }
+    assert_eq!(filter.matches("<data ").count(), 2);
+}
+
+/// The value of `pub const <name>: <type> = <value>;` of the share queue of the core.
+fn share_const(name: &str) -> String {
+    let core = read("src/links/share.rs");
+    let line = core
+        .lines()
+        .find(|line| line.contains(&format!("const {name}: ")))
+        .unwrap_or_else(|| panic!("{name}"));
+    let value = line.split_once(" = ").expect("a value").1;
+    value.trim_end_matches(';').trim_matches('"').to_string()
+}
+
+/// The Kotlin writer and the reader of the core agree on the folder and the entries, and the
+/// writer keeps its guards against what another app sends.
+#[test]
+fn the_share_target_writes_the_queue_of_the_core() {
+    let target = read("gen/android/app/src/main/java/dev/nixe/app/ShareTarget.kt");
+    for needed in [
+        format!(r#"const val QUEUE_DIR = "{}""#, share_const("DIR")),
+        format!("const val VERSION = {}\n", share_const("KINDS_VERSION")),
+        "File(context.dataDir, QUEUE_DIR)".into(),
+        r#".put("kind", "image")"#.into(),
+        r#".put("file", payload.name)"#.into(),
+        r#".put("name", "#.into(),
+        r#"entry.put("kind", "link").put("url", url)"#.into(),
+        r#"entry.put("title", subject)"#.into(),
+        r#"entry.put("kind", "text").put("text", text)"#.into(),
+        r#"entry.put("subject", subject)"#.into(),
+        r#".put("version", VERSION)"#.into(),
+        r#""shared","#.into(),
+        // Only images of other apps, never a file path, and no more than the caps.
+        r#"uri.scheme != "content""#.into(),
+        "authority.startsWith(context.packageName)".into(),
+        r#"startsWith("image/")"#.into(),
+        "MAX_IMAGE_BYTES = 50L * 1024 * 1024".into(),
+        "MAX_QUEUE_BYTES = 500L * 1024 * 1024".into(),
+    ] {
+        assert!(target.contains(&needed), "{needed}");
+    }
+    assert!(read("src/links/share.rs").contains("app_data_dir().ok().map(|data| data.join(DIR))"));
+    let activity = read("gen/android/app/src/main/java/dev/nixe/app/MainActivity.kt");
+    assert!(activity.contains("if (savedInstanceState == null) queueShare(intent)"));
+    assert!(activity.contains("override fun onNewIntent(intent: Intent)"));
+    assert!(activity.contains("ShareTarget.handle(this, shared)"));
+    // A share that arrives while the app runs: `RunEvent::Resumed` does not tell of it there.
+    assert!(read("src/links/share/clip.rs").contains("event: tauri::WindowEvent::Resumed,"));
+    assert!(read("src/lib.rs").contains("clip::clip_on_resume(_app, &_event);"));
+}
+
 /// The system bar style (#1533): own code in the generated project, registered by Rust (a Tauri
 /// mobile plugin needs no entry in `MainActivity` or the manifest), with one command for the webview.
 #[test]
