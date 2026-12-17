@@ -647,7 +647,19 @@ entitlements; the queue is the folder `share-queue/` in its container.
   the app never reads half an entry. It shows no view and closes at once; the page is not
   fetched there.
 - **Entry, version 1:** `{"version": 1, "url": "…", "title": "…", "shared": "<RFC 3339>"}`;
-  `title` and `shared` may be missing. The app reads only `version: 1`.
+  `title` and `shared` may be missing. A link; the iOS extension writes only this.
+- **Entry, version 2:** `{"version": 2, "kind": "…", …}`, for writers that share more than links.
+  `shared` may be missing everywhere.
+
+  | `kind` | Fields | Becomes |
+  |---|---|---|
+  | `link` | `url`, `title` (optional), `shared`: as in version 1 | a link note |
+  | `text` | `text`, `subject` (optional), `shared` | a new note in the capture inbox ([Capture](capture.md#shared-text-and-images)) |
+  | `image` | `file`, `name` (optional), `shared` | an image in the inbox |
+
+  `file` is the plain name of the image file that lies next to the entry in `share-queue/` (not
+  `.json`); the writer writes it before it renames the entry to `.json`. `name` is the name it
+  gets in the inbox, else `file`.
 - **App:** `main.mm` hands the container to the core as `NIXE_APP_GROUP_CONTAINER`.
   `links::share::drain` (`src-tauri/src/links/share.rs`) reads the entries in name order when a
   vault opens (`find_vault_root`) and when the app comes back to the foreground
@@ -660,11 +672,14 @@ entitlements; the queue is the folder `share-queue/` in its container.
   title (else the host), no reader text and the reason as a warning in the log. `saved` comes from
   `shared` (else now), `status` is `unread`. A URL saved
   already ([One note per URL](#one-note-per-url)) gives the existing note and no second one.
-  Afterwards the note of the last entry opens. Without an open vault the entries wait.
-- **Removal:** an entry is removed only after its note is saved or found. An entry that cannot be
-  read, has another or no `version`, or has no `http(s)` URL is skipped with a warning in the log
-  and stays in the folder (an app of a later version may read it); the others are saved. A note
-  that cannot be written leaves its entry for the next run.
+  Afterwards the note of the last link or text entry opens. Without an open vault the entries
+  wait.
+- **Removal:** an entry, and the image file of an `image` entry, is removed only after its note or
+  image is written (or its note found); a crash in between gives at most a second note or image.
+  An entry that cannot be read, has another or no `version`, an unknown `kind`, no `http(s)` URL,
+  an empty `text` or no image file is skipped with a warning in the log and stays in the folder
+  (an app of a later version may read it); the others are saved. A note or image that cannot be
+  written leaves its entry for the next run.
 - The notes go with the next sync of the vault like any other note.
 
 ## Example notes

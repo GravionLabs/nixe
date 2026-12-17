@@ -10,8 +10,8 @@ use crate::index::{self, read, scan};
 use crate::vault::resolve::resolve_link;
 use crate::{fileops, write};
 
-/// The folder `--inbox` writes to when the vault sets no new-note folder.
-pub const DEFAULT_INBOX: &str = "Inbox";
+pub(crate) use crate::inbox_note::{appended, default_folder, inbox_folder};
+
 /// The note of the inbox folder that `append --inbox` appends to.
 const INBOX_NOTE: &str = "Inbox.md";
 
@@ -49,25 +49,6 @@ pub fn run(
         open_in_viewer(&path)?;
     }
     Ok(())
-}
-
-/// The vault-relative folder (no slashes at the ends) a new note goes to by default.
-pub(crate) fn default_folder(root: &Path) -> String {
-    let setting = fileops::new_note_location(root);
-    if setting.location == "folder" {
-        setting.folder
-    } else {
-        String::new()
-    }
-}
-
-pub(crate) fn inbox_folder(root: &Path) -> String {
-    let folder = default_folder(root);
-    if folder.is_empty() {
-        DEFAULT_INBOX.to_string()
-    } else {
-        folder
-    }
 }
 
 /// A note name from the user: no separators or characters that links and file systems reject.
@@ -161,18 +142,6 @@ fn append(
     let write_root = write::write_root(Some(root), None, &target).map_err(failed)?;
     write::write_text_file(&write_root, &target, &content).map_err(failed)?;
     Ok(target)
-}
-
-/// `existing` with `text` on its own line(s) at the end.
-pub(crate) fn appended(mut content: String, text: &str) -> String {
-    if !content.is_empty() && !content.ends_with('\n') {
-        content.push('\n');
-    }
-    content.push_str(text);
-    if !content.ends_with('\n') {
-        content.push('\n');
-    }
-    content
 }
 
 /// The absolute path of `note`: the note it names (a vault-relative path with or without `.md`,
