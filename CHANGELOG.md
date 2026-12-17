@@ -5,7 +5,23 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.49.0] — 2026-12-17
+
+### Bug Fixes
+- No control of the mobile shell under the Android system bars or the soft keyboard (#1532) (#1545)
+- No control of the mobile shell under the Android system bars or the soft keyboard (#1532) (#1545)
+
+
+### Features
+- System back on Android closes the drawer, a sheet, the settings, then goes to the previous note (#1531) (#1542)
+- Shared items that wait for a vault show a message (#1537) (#1544)
+
+
 ## [1.48.0] — 2026-12-17
+
+### Documentation
+- Update CHANGELOG.md for v1.48.0 [skip ci]
+
 
 ### Features
 - The share queue saves shared text and images into the inbox (#1535) (#1540)
