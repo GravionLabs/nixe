@@ -5,6 +5,18 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.47.0] — 2026-12-17
+
+### Features
+- **editor**: Code blocks render like the reading view in the live preview (#1524) (#1526)
+
+
+## [1.46.1] — 2026-12-16
+
+### Documentation
+- Update CHANGELOG.md for v1.46.1 [skip ci]
+
+
 ## [1.46.0] — 2026-12-16
 
 ### Bug Fixes
