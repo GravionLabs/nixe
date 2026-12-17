@@ -89,12 +89,28 @@ adb shell am start -a android.intent.action.SEND -t text/plain \
 
 For images share from the Files app: `am start` grants no access to a URI in an extra.
 
+## Photo to inbox
+
+The file chooser of the WebView (wry, `RustWebChromeClient.onShowFileChooser`) opens the camera for
+an input with `capture` and the gallery or files picker without it, never both. So on Android
+*Photo to inbox* asks first, in a sheet: *Take photo* or *Choose photos*
+([capture.md](capture.md#photos-from-the-phone)).
+
+- *Take photo* sets `capture="environment"` on the file input for that one click.
+- `AndroidManifest.xml` has a `<queries>` entry for `android.media.action.IMAGE_CAPTURE`. Without it
+  Android 11 and higher hide the camera app from wry, which then opens the picker instead, with no
+  message.
+- The app declares no `CAMERA` permission, and `ACTION_IMAGE_CAPTURE` needs none then. A declared one
+  would have to be granted first.
+- wry hands the camera a file in the app's external files (`Pictures/`) and does not delete it, so
+  the full-size original of every taken photo stays there until the app is removed.
+
 ## Back
 
 The back button and the back gesture do the first of these that applies:
 
 1. the drawer is open: it closes;
-2. the note sheet or the sync sheet is open: it closes;
+2. the note sheet, the sync sheet or the sheet of *Photo to inbox* is open: it closes;
 3. the settings show: from a page to the list, from the list out of the settings;
 4. there is a previous note: it shows;
 5. else the app ends. The open notes are written first; while one cannot be written (a failed write,

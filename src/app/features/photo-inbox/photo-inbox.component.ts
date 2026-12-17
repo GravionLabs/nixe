@@ -1,6 +1,8 @@
 import { Component, DestroyRef, ElementRef, inject, output } from "@angular/core";
-import { HxFileUpload } from "@gravionlabs/helix-ui";
+import { HxGroupedGroup, HxGroupedIcon, HxGroupedList, HxGroupedRow } from "@gravionlabs/helix-app";
+import { HxDrawer, HxFileUpload, HxListRow } from "@gravionlabs/helix-ui";
 
+import { detectPlatform } from "../../core/appearance/appearance-core";
 import { collectAttached, photoName } from "../../core/editor/attachment-core";
 import { PhotoInboxService } from "../../core/editor/photo-inbox.service";
 import { backend } from "../../core/file/backend";
@@ -14,25 +16,42 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
  * The hidden file input of *Photo to inbox* (#1396) and what is done with the picked photos. It is outside
  * the drawer of the phone layout: a drawer that closes while the picker is open must not take the input
  * with it, and the palette and the shortcuts open it in the desktop layout too.
+ *
+ * On Android the file chooser of the WebView opens the camera or the gallery, never both, so a sheet asks
+ * which one first (#1538).
  */
 @Component({
   selector: "app-photo-inbox",
-  imports: [HxFileUpload],
+  imports: [
+    HxDrawer,
+    HxFileUpload,
+    HxGroupedGroup,
+    HxGroupedIcon,
+    HxGroupedList,
+    HxGroupedRow,
+    HxListRow,
+  ],
   templateUrl: "./photo-inbox.component.html",
+  styleUrl: "./photo-inbox.component.css",
 })
 export class PhotoInboxComponent {
   private readonly drawer = inject(MobileDrawerService);
   private readonly workspace = inject(WorkspaceService);
+  protected readonly photoInbox = inject(PhotoInboxService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   readonly failed = output<string>();
   readonly warned = output<string>();
 
   constructor() {
-    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    const host = this.host;
     // On iOS the picker offers the camera and the photo library.
-    const detach = inject(PhotoInboxService).attach(() =>
-      host.querySelector<HTMLInputElement>("input[type=file]")?.click(),
-    );
+    const detach = this.photoInbox.attach(() => {
+      if (detectPlatform(navigator.userAgent) !== "android") return this.input()?.click();
+      // The sheet would open over the drawer the command can come from.
+      this.drawer.close();
+      this.photoInbox.choosing.set(true);
+    });
     // The upload component drops a file that is no image and only says so inside itself, which is
     // hidden. Captured, because it empties the input in its own listener.
     const rejected = (event: Event): void => this.reportRejected(event);
@@ -41,6 +60,22 @@ export class PhotoInboxComponent {
       detach();
       host.removeEventListener("change", rejected, { capture: true });
     });
+  }
+
+  private input(): HTMLInputElement | null {
+    return this.host.querySelector<HTMLInputElement>("input[type=file]");
+  }
+
+  /**
+   * A row of the Android sheet: opens the camera or the gallery, in the tap on the row itself.
+   * The attribute "capture" asks for the camera and is read when the input is clicked.
+   */
+  protected choose(source: "camera" | "gallery"): void {
+    const input = this.input();
+    if (source === "camera") input?.setAttribute("capture", "environment");
+    input?.click();
+    input?.removeAttribute("capture");
+    this.photoInbox.choosing.set(false);
   }
 
   /** Names each picked file that the `accept="image/*"` of the upload component drops. */

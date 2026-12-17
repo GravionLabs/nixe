@@ -1,4 +1,4 @@
-import { Injectable } from "@angular/core";
+import { Injectable, signal } from "@angular/core";
 
 /**
  * The way to the system picker of *Photo to inbox* (#1396): its file input is in `PhotoInboxComponent`,
@@ -8,15 +8,20 @@ import { Injectable } from "@angular/core";
 export class PhotoInboxService {
   private opener: (() => void) | null = null;
 
+  /** True while the choice of camera or gallery shows, which only Android has (#1538). */
+  readonly choosing = signal(false);
+
   /** Sets what opens the picker. Returns a function that removes it. */
   attach(opener: () => void): () => void {
     this.opener = opener;
     return () => {
-      if (this.opener === opener) this.opener = null;
+      if (this.opener !== opener) return;
+      this.opener = null;
+      this.choosing.set(false);
     };
   }
 
-  /** Opens the picker; call it in the user's own event, a web view ignores a later click. */
+  /** Opens the picker, or asks first; call it in the user's own event, a web view ignores a later click. */
   pick(): void {
     this.opener?.();
   }

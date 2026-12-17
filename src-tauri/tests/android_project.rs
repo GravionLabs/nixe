@@ -219,3 +219,17 @@ fn the_window_background_is_the_background_of_the_app() {
         assert!(theme.contains(&item), "{values}");
     }
 }
+
+/// "Take photo" (#1538): wry asks the package manager for a camera app, which Android 11+ hides
+/// without the query. A declared `CAMERA` permission would have to be granted before the capture.
+#[test]
+fn the_camera_is_visible_and_needs_no_permission() {
+    let manifest = read("gen/android/app/src/main/AndroidManifest.xml");
+    let queries = manifest
+        .split_once("<queries>")
+        .and_then(|(_, rest)| rest.split_once("</queries>"))
+        .expect("the queries")
+        .0;
+    assert!(queries.contains(r#"<action android:name="android.media.action.IMAGE_CAPTURE" />"#));
+    assert!(!manifest.contains("android.permission.CAMERA"));
+}

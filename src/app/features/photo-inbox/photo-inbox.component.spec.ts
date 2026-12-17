@@ -3,8 +3,9 @@ import "@angular/compiler";
 import { readFileSync } from "node:fs";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import { HxFileUpload } from "@gravionlabs/helix-ui";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { HxGroupedGroup, HxGroupedIcon, HxGroupedList, HxGroupedRow } from "@gravionlabs/helix-app";
+import { HxDrawer, HxFileUpload, HxListRow } from "@gravionlabs/helix-ui";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 const saveToInbox = vi.hoisted(() => vi.fn());
 vi.mock("../../core/file/backend", () => ({ backend: { saveToInbox } }));
@@ -24,7 +25,16 @@ function render() {
   });
   TestBed.overrideComponent(PhotoInboxComponent, {
     set: {
-      imports: [HxFileUpload],
+      imports: [
+        HxDrawer,
+        HxFileUpload,
+        HxGroupedGroup,
+        HxGroupedIcon,
+        HxGroupedList,
+        HxGroupedRow,
+        HxListRow,
+      ],
+      styleUrl: undefined,
       templateUrl: undefined,
       template: readFileSync("src/app/features/photo-inbox/photo-inbox.component.html", "utf8"),
     },
@@ -61,6 +71,8 @@ function render() {
 }
 
 describe("PhotoInboxComponent", () => {
+  afterEach(() => vi.restoreAllMocks());
+
   beforeAll(() => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
@@ -75,6 +87,62 @@ describe("PhotoInboxComponent", () => {
     r.fixture.destroy();
     service.pick();
     expect(opened).toHaveBeenCalledOnce();
+  });
+
+  const agents = {
+    android: "Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 Chrome/133.0 Mobile",
+    ios: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15",
+  };
+
+  /** The command on a device of the given user agent, with `clicks` the `capture` of each click. */
+  function command(userAgent: string) {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
+    const r = render();
+    const clicks: (string | null)[] = [];
+    vi.spyOn(r.input, "click").mockImplementation(() => {
+      clicks.push(r.input.getAttribute("capture"));
+    });
+    const service = TestBed.inject(PhotoInboxService);
+    const drawer = TestBed.inject(MobileDrawerService);
+    drawer.open();
+    service.pick();
+    r.fixture.detectChanges();
+    const row = (name: string) => document.querySelector<HTMLButtonElement>(`button.${name}`);
+    return { ...r, clicks, service, drawer, row };
+  }
+
+  it.each([
+    ["take-photo", "Take photo", "environment"],
+    ["choose-photos", "Choose photos", null],
+  ])("asks first on Android: %s clicks the input with its capture", async (name, label, value) => {
+    const r = command(agents.android);
+    expect(r.clicks).toEqual([]);
+    expect(r.drawer.visible()).toBe(false);
+    expect(r.row(name)!.textContent!.trim()).toBe(label);
+    r.row(name)!.click();
+    expect(r.clicks).toEqual([value]);
+    expect(r.input.hasAttribute("capture")).toBe(false);
+    r.fixture.detectChanges();
+    await vi.waitFor(() => expect(r.row(name)).toBeNull());
+    expect(r.service.choosing()).toBe(false);
+    r.fixture.destroy();
+  });
+
+  it("opens the picker at once on iOS", () => {
+    const r = command(agents.ios);
+    expect(r.clicks).toEqual([null]);
+    expect(r.row("take-photo")).toBeNull();
+    expect(r.service.choosing()).toBe(false);
+    r.fixture.destroy();
+  });
+
+  it("forgets the choice when it is destroyed", () => {
+    const r = command(agents.android);
+    r.fixture.destroy();
+    expect(r.service.choosing()).toBe(false);
+    r.service.pick();
+    expect(r.service.choosing()).toBe(false);
+    expect(r.clicks).toEqual([]);
   });
 
   it("saves every picked photo into the inbox and says how many arrived", async () => {
