@@ -162,7 +162,7 @@ print("Hello")
 ```
 ````
 
-A code block has a copy button. **Settings → Editor → Wrap lines in code blocks** wraps long lines.
+A code block is drawn with syntax colours, its language and a copy button, in live preview too. Click the block to edit it; its ```` ``` ```` lines show while you are in it. **Settings → Editor → Wrap lines in code blocks** wraps long lines.
 
 ### Diagrams
 

@@ -43,6 +43,13 @@ describe("PluginMarkdown", () => {
     markdown = TestBed.inject(PluginMarkdown);
   });
 
+  it("handles a language only while a processor of it is registered", () => {
+    const undo = markdown.addCodeBlockProcessor("p", "chart", () => undefined);
+    expect([markdown.handles("chart"), markdown.handles("js")]).toEqual([true, false]);
+    undo();
+    expect(markdown.handles("chart")).toBe(false);
+  });
+
   it("replaces a block of its language with what the processor renders", async () => {
     markdown.addCodeBlockProcessor("p", "chart", (src, el, ctx) => {
       el.textContent = `${src.trim()} in ${ctx.sourcePath}`;

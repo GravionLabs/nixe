@@ -96,6 +96,11 @@ export class PluginMarkdown {
     return this.add({ plugin, language, order, run: run as Entry["run"] });
   }
 
+  /** Whether a processor of ```` ```language ```` blocks is registered. */
+  handles(language: string): boolean {
+    return this.entries.some((e) => e.language === language);
+  }
+
   /**
    * Runs the code block processors, then the post-processors, on the rendered `root`. Post-processors
    * get `root` itself and may change it (classes, listeners, late output), so it belongs to this one

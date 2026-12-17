@@ -161,6 +161,9 @@ export function editorTheme(dark: boolean, zoomPercent: number): Extension {
       },
       // No margin: the editor measures the height of a widget without it.
       ".cm-live-block.cm-live-base": { margin: "0", padding: "0.4em 0" },
+      ".cm-live-block.cm-live-code-block": { margin: "0", padding: "0.4em 0" },
+      // The space around the block is the padding of the widget, which the editor measures.
+      ".cm-live-block.cm-live-code-block .code-block > pre": { marginBottom: "0" },
       ".cm-live-bullet": { display: "inline-block", width: "1.1em", textAlign: "center" },
       ".cm-live-task": { margin: "0 0.4em 0 0", verticalAlign: "middle", cursor: "pointer" },
       ".cm-live-code": {
