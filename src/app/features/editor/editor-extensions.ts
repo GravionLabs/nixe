@@ -14,6 +14,7 @@ import { Decoration, EditorView, ViewPlugin, drawSelection, keymap } from "@code
 
 import type { CompletionData } from "./completion";
 import { completionExtension } from "./completion";
+import { detectPlatform } from "../../core/appearance/appearance-core";
 import type { EditorLink } from "../../core/editor/editor-core";
 import { classifyHref } from "../../core/markdown/link-resolver";
 import { inlineTokens, linkAt, nodeClass, tokenAt } from "../../core/editor/editor-core";
@@ -343,6 +344,23 @@ function clickableLink(
   return link;
 }
 
+/**
+ * On Android the keyboard makes the window lower (#1532) and nothing scrolls the caret along: the editor
+ * with the focus does.
+ */
+const caretAboveKeyboard = ViewPlugin.define((view) => {
+  if (detectPlatform(navigator.userAgent) !== "android") return {};
+  let height = window.innerHeight;
+  const onResize = () => {
+    const lower = window.innerHeight < height;
+    height = window.innerHeight;
+    if (!lower || !view.hasFocus) return;
+    view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head) });
+  };
+  window.addEventListener("resize", onResize);
+  return { destroy: () => window.removeEventListener("resize", onResize) };
+});
+
 /** Extensions that do not depend on the theme. */
 export function editorBehavior(hooks: EditorHooks): Extension[] {
   return [
@@ -368,6 +386,7 @@ export function editorBehavior(hooks: EditorHooks): Extension[] {
     matchCounter,
     EditorView.lineWrapping,
     markdownStyling,
+    caretAboveKeyboard,
     ...(hooks.completion ? [completionExtension(hooks.completion)] : []),
     EditorView.domEventHandlers({
       blur: () => {

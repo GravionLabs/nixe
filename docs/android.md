@@ -61,6 +61,37 @@ registers the listener (`onBackButtonPress` of `@tauri-apps/api/app`) on Android
 `systemBack()`. `exit(0)` of `tauri-plugin-process` needs the plugin, registered on Android in
 `lib.rs`, and `capabilities/android.json`.
 
+## Edge-to-edge and keyboard
+
+The activity is edge-to-edge (`enableEdgeToEdge()`, enforced by targetSdk 36), and WebView does not
+tell the page enough to keep clear of the system bars and the keyboard. Measured on the API 36
+emulator (WebView 133, gesture navigation) without native handling:
+
+- `env(safe-area-inset-top)` is the status bar height, `env(safe-area-inset-bottom)` is 0 although the
+  navigation bar covers the page;
+- the soft keyboard changes neither `window.innerHeight` nor `visualViewport.height`, also with
+  `interactive-widget=resizes-content`: it covers the note.
+
+So `MainActivity.kt` puts the system bars, the display cutout and the keyboard on the parent of the
+WebView as padding and consumes the insets. The WebView is as high as the space between them, the
+page's `env(safe-area-inset-*)` values are 0, and the strips behind the bars show the window
+background. Android 10 reports the keyboard only with `windowSoftInputMode="adjustResize"`
+(`AndroidManifest.xml`).
+
+On Android 10 (API 29) the padding was checked with a test page: the WebView 74 of the emulator
+image cannot run the app itself (`Uncaught SyntaxError` in the bundle, a blank page). A device
+needs an updated Android System WebView.
+
+For the page the keyboard is therefore a lower window:
+
+- `KeyboardService` reads it as open while a text field has the focus and the visual viewport is more
+  than 100 px lower than the highest one seen at this width. The note bar hides, as on iOS.
+- The editor with the focus scrolls its caret back into view.
+
+`src/index.html` has `interactive-widget=resizes-content` for browsers on Android. WebKit (iOS)
+ignores it and logs a `console.error` that says so, which the end-to-end tests let pass
+(`e2e/fixtures.ts`).
+
 ## Limits against the desktop app
 
 - No terminal, no agent scripts and no Skills view.

@@ -2,10 +2,12 @@ import { test as base, expect } from "@playwright/test";
 import { failures } from "./steps";
 
 // Every test fails on a script error, a `console.error` and a command the backend could not answer.
-// Two messages that are no fault of the app: Chromium reports a script it blocked in the sandboxed
-// frame of an EPUB (the probes of Playwright run one, ADR 0009), and a ResizeObserver that finishes
-// its work in the next frame (foliate-js lays out the book that way).
+// Messages that are no fault of the app: Chromium reports a script it blocked in the sandboxed
+// frame of an EPUB (the probes of Playwright run one, ADR 0009), a ResizeObserver that finishes
+// its work in the next frame (foliate-js lays out the book that way), and WebKit does not know the
+// viewport key that is there for Android (docs/android.md).
 const HARMLESS = [
+  /^Viewport argument key "interactive-widget" not recognized and ignored\.$/,
   /Blocked script execution in .* the 'allow-scripts' permission is not set/,
   /ResizeObserver loop completed with undelivered notifications/,
 ];
