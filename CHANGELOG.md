@@ -5,7 +5,21 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.51.0] — 2026-12-17
+
+### Features
+- Android share target puts shared links, text and images into the share queue (#1536) (#1549)
+
+
+### Refactoring
+- Android share target puts shared links, text and images into the share queue (#1536) (#1549)
+
+
 ## [1.50.0] — 2026-12-17
+
+### Documentation
+- Update CHANGELOG.md for v1.50.0 [skip ci]
+
 
 ### Features
 - Android system bars follow the light or dark theme of the app (#1533) (#1547)
