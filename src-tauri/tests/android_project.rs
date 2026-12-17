@@ -68,6 +68,25 @@ fn every_android_target_has_the_ranlib_of_the_ndk() {
     read("gen/android/ndk-ranlib.sh");
 }
 
+/// WebView does not report the bottom system bar or the keyboard to the page (#1532):
+/// `MainActivity` pads the parent of the WebView with them, and Android 10 needs `adjustResize` to
+/// report the keyboard at all.
+#[test]
+fn the_webview_keeps_clear_of_the_system_bars_and_the_keyboard() {
+    let activity = read("gen/android/app/src/main/java/dev/nixe/app/MainActivity.kt");
+    for needed in [
+        "setOnApplyWindowInsetsListener",
+        "WindowInsetsCompat.Type.systemBars()",
+        "WindowInsetsCompat.Type.displayCutout()",
+        "WindowInsetsCompat.Type.ime()",
+        "setPadding",
+    ] {
+        assert!(activity.contains(needed), "{needed}");
+    }
+    let manifest = read("gen/android/app/src/main/AndroidManifest.xml");
+    assert!(manifest.contains(r#"android:windowSoftInputMode="adjustResize""#));
+}
+
 /// The token store (#1489, ADR 0022) is own code in the generated project: a regeneration must
 /// keep it, with its Keystore key and its place outside the backups.
 #[test]
