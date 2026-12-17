@@ -5,7 +5,17 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.52.0] — 2026-12-17
+
+### Features
+- Photo to inbox offers the camera and the gallery on Android (#1538) (#1551)
+
+
 ## [1.51.0] — 2026-12-17
+
+### Documentation
+- Update CHANGELOG.md for v1.51.0 [skip ci]
+
 
 ### Features
 - Android share target puts shared links, text and images into the share queue (#1536) (#1549)
