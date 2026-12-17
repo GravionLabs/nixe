@@ -427,11 +427,8 @@ pub fn run() {
                 }
             }
         }
-        // Back in the foreground: the links shared meanwhile go into the open vault (#945).
         #[cfg(mobile)]
-        if let tauri::RunEvent::Resumed = &_event {
-            clip_shared_links(_app);
-        }
+        links::share::clip::clip_on_resume(_app, &_event);
         // macOS delivers files opened via Finder / file association as an event.
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         if let tauri::RunEvent::Opened { urls } = &_event {
