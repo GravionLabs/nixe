@@ -5,7 +5,17 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.48.0] — 2026-12-17
+
+### Features
+- The share queue saves shared text and images into the inbox (#1535) (#1540)
+
+
 ## [1.47.0] — 2026-12-17
+
+### Documentation
+- Update CHANGELOG.md for v1.47.0 [skip ci]
+
 
 ### Features
 - **editor**: Code blocks render like the reading view in the live preview (#1524) (#1526)
