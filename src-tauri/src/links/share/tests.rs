@@ -248,6 +248,54 @@ fn a_missing_or_empty_queue_does_nothing() {
     assert!(!s.root.join("Links").exists());
 }
 
+#[test]
+fn pending_counts_the_entries_a_run_can_read() {
+    let s = setup();
+    assert_eq!(pending(&s.queue.join("none")), 0);
+    assert_eq!(pending(&s.queue), 0);
+    put(
+        &s.queue,
+        "1.json",
+        r#"{"version":1,"url":"https://example.org/"}"#,
+    );
+    put(
+        &s.queue,
+        "2.json",
+        r#"{"version":2,"kind":"text","text":"hi"}"#,
+    );
+    put(&s.queue, "3.jpg", "bytes");
+    put(
+        &s.queue,
+        "3.json",
+        r#"{"version":2,"kind":"image","file":"3.jpg"}"#,
+    );
+    put(&s.queue, "4.json", "{not json");
+    put(
+        &s.queue,
+        "5.json",
+        r#"{"version":2,"kind":"text","text":"  "}"#,
+    );
+    put(
+        &s.queue,
+        "6.json",
+        r#"{"version":2,"kind":"image","file":"gone.jpg"}"#,
+    );
+    assert_eq!(pending(&s.queue), 3);
+    // Counting takes nothing out of the queue.
+    assert_eq!(left(&s.queue).len(), 6);
+}
+
+#[test]
+fn saved_count_leaves_out_the_skipped_entries() {
+    let report = vec![
+        ("1".into(), Outcome::Saved(Kind::Image, PathBuf::from("a"))),
+        ("2".into(), Outcome::Existing(PathBuf::from("b"))),
+        ("3".into(), Outcome::Skipped("no".into())),
+    ];
+    assert_eq!(saved_count(&report), 2);
+    assert_eq!(saved_count(&Vec::new()), 0);
+}
+
 /// The app, `main.mm` and the share extension name one app group, folder and version.
 #[test]
 fn the_xcode_project_agrees_with_the_core() {

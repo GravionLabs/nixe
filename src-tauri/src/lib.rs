@@ -108,6 +108,9 @@ mod watcher;
 pub mod workspace;
 mod write;
 
+#[cfg(mobile)]
+use links::share::clip::clip_shared_links;
+
 /// The identifier of `tauri.conf.json`, for the directories that are needed without a running app.
 const APP_IDENTIFIER: &str = "dev.nixe.app";
 
@@ -188,34 +191,6 @@ fn path_from_args(args: &[String], cwd: &Path, piped: Option<&Path>) -> Option<S
 fn queue_file(app: &AppHandle, path: String) {
     *app.state::<AppState>().pending_file.lock().unwrap() = Some(path);
     let _ = app.emit(OPEN_FILE_EVENT, ());
-}
-
-/// Saves the share queue (`links::share`) into the open vault in the background and opens the
-/// last link or text note, new or saved before (#945). Without an open vault the queue waits.
-#[cfg(mobile)]
-fn clip_shared_links(app: &AppHandle) {
-    let Some(queue) = links::share::queue_dir() else {
-        return;
-    };
-    let Some(root) = app.state::<AppState>().vault_root.lock().unwrap().clone() else {
-        return;
-    };
-    let Ok(app_data) = app.path().app_data_dir() else {
-        return;
-    };
-    let config_dir = app.path().app_config_dir().ok();
-    let app = app.clone();
-    std::thread::spawn(move || {
-        let now = chrono::Local::now().fixed_offset();
-        match links::share::drain(&queue, &root, &app_data, config_dir.as_deref(), &now) {
-            Ok(report) => {
-                if let Some(note) = links::share::last_note(&report) {
-                    queue_file(&app, path_to_string(note));
-                }
-            }
-            Err(e) => log::warn!("share queue not read: {e}"),
-        }
-    });
 }
 
 /// Points libgit2 at the system certificates of Android; a failure is logged and Git goes on.

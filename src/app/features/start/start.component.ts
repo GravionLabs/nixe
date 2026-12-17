@@ -1,10 +1,11 @@
-import { Component, computed, inject, output, signal } from "@angular/core";
+import { Component, computed, DestroyRef, effect, inject, output, signal } from "@angular/core";
 import { HxButton, HxKbd, HxList, HxListRow, HxMessage, HxSkeleton } from "@gravionlabs/helix-ui";
+import { listen } from "@tauri-apps/api/event";
 
 import { isMobileOs } from "../../core/appearance/appearance-core";
 import { CommandRegistry } from "../../core/commands/command-registry";
 import { ShortcutService } from "../../core/commands/shortcut.service";
-import { backend } from "../../core/file/backend";
+import { backend, SHARE_PENDING_EVENT } from "../../core/file/backend";
 import { DocumentService } from "../../core/file/document.service";
 import { basename, joinPath } from "../../core/markdown/paths";
 import { SettingsService } from "../../core/settings/settings.service";
@@ -124,6 +125,16 @@ export class StartComponent {
 
   protected readonly fileIcon = FILE_ICON;
 
+  /** Shared items that wait for a vault. */
+  private readonly pending = signal(0);
+  protected readonly pendingMessage = computed(() => {
+    const count = this.pending();
+    if (!count) return null;
+    return count === 1
+      ? $localize`:@@start.sharePending.one:${count}:count: shared item waits: open or clone a vault, it goes into its inbox.`
+      : $localize`:@@start.sharePending.other:${count}:count: shared items wait: open or clone a vault, they go into its inbox.`;
+  });
+
   protected readonly actions = computed(() =>
     (this.inVault()
       ? vaultActions()
@@ -152,7 +163,35 @@ export class StartComponent {
   );
 
   constructor() {
-    if (this.onMobileOs) void this.loadDeviceVaults();
+    if (!this.onMobileOs) return;
+    void this.loadDeviceVaults();
+    // Only the mobile app has a share queue. Asked on each return to "no vault": the queue may
+    // have been saved into a vault meanwhile.
+    effect(() => {
+      if (!this.inVault()) void this.loadPending();
+    });
+    void this.listenPending(inject(DestroyRef));
+  }
+
+  private async loadPending(): Promise<void> {
+    try {
+      this.pending.set(await backend.shareQueuePending());
+    } catch (err) {
+      console.warn("share queue not read", err);
+    }
+  }
+
+  /** The app returned to the foreground and found entries without a vault. */
+  private async listenPending(destroyed: DestroyRef): Promise<void> {
+    try {
+      const unlisten = await listen<number>(SHARE_PENDING_EVENT, (e) =>
+        this.pending.set(e.payload),
+      );
+      if (destroyed.destroyed) unlisten();
+      else destroyed.onDestroy(() => unlisten());
+    } catch (err) {
+      console.warn("share queue events unavailable", err);
+    }
   }
 
   protected async loadDeviceVaults(): Promise<void> {

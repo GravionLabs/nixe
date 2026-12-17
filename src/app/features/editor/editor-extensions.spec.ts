@@ -2,7 +2,7 @@
 import { SearchQuery, setSearchQuery } from "@codemirror/search";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { matchCountLabel } from "./editor-extensions";
 import { editorBehavior, editorTheme } from "./editor-extensions";
@@ -191,6 +191,66 @@ describe("note padding and width (#1401)", () => {
     expect(rule).toContain("var(--nixe-content-width, 980px)");
     expect(rule).toContain("var(--nixe-content-padding-x, 40px)");
     view.destroy();
+  });
+});
+
+describe("caret above the keyboard (#1532)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  function mount(userAgent: string) {
+    vi.stubGlobal("navigator", { userAgent, maxTouchPoints: 5, platform: "", vendor: "" });
+    vi.stubGlobal("innerHeight", 800);
+    const view = new EditorView({
+      parent: document.body,
+      state: EditorState.create({
+        doc: "one\ntwo",
+        extensions: editorBehavior({ onSave: () => {}, onBlur: () => {}, onLink: () => {} }),
+      }),
+    });
+    const scrolled = vi.spyOn(EditorView, "scrollIntoView");
+    return { view, scrolled };
+  }
+
+  function resize(height: number): void {
+    vi.stubGlobal("innerHeight", height);
+    window.dispatchEvent(new Event("resize"));
+  }
+
+  const android = "Mozilla/5.0 (Linux; Android 16; wv)";
+
+  it("scrolls the caret into view when the window of the focused editor gets lower", () => {
+    const { view, scrolled } = mount(android);
+    vi.spyOn(view, "hasFocus", "get").mockReturnValue(true);
+    view.dispatch({ selection: { anchor: 5 } });
+    resize(460);
+    expect(scrolled).toHaveBeenCalledExactlyOnceWith(5);
+    view.destroy();
+  });
+
+  it("leaves the scroll alone for a higher window and without the focus", () => {
+    const { view, scrolled } = mount(android);
+    const focus = vi.spyOn(view, "hasFocus", "get").mockReturnValue(false);
+    resize(460);
+    focus.mockReturnValue(true);
+    resize(800);
+    expect(scrolled).not.toHaveBeenCalled();
+    view.destroy();
+  });
+
+  it("does nothing on other platforms, and nothing once the editor is destroyed", () => {
+    const desktop = mount("Mozilla/5.0 (X11; Linux x86_64)");
+    vi.spyOn(desktop.view, "hasFocus", "get").mockReturnValue(true);
+    resize(460);
+    desktop.view.destroy();
+    const phone = mount(android);
+    vi.spyOn(phone.view, "hasFocus", "get").mockReturnValue(true);
+    phone.view.destroy();
+    resize(300);
+    expect(phone.scrolled).not.toHaveBeenCalled();
   });
 });
 

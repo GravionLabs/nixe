@@ -12,6 +12,9 @@
       {{ vaultName() }}
     </p>
   }
+  @if (!inVault() && pendingMessage(); as message) {
+    <hx-message class="pending" severity="info" role="status">{{ message }}</hx-message>
+  }
   <div class="actions">
     @for (action of actions(); track action.id) {
       <button
