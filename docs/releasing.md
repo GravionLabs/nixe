@@ -81,3 +81,32 @@ certificate or provisioning profile is created.
 2. Update the six secrets in every GravionLabs repository that signs (`gh secret set <NAME> --repo GravionLabs/<repo>`,
    values from the password manager, never from the shell history).
 3. Revoke the old certificate or key after a release from `main` with the new values has passed the verify step.
+
+## Android signing
+
+The release APK is signed with one key of its own (alias `nixe-release`, RSA 4096, valid 30 years). The `android` job
+of `release.yml` (#1530) reads it from these secrets and the variable; like the Apple secrets, only a push to `main`
+gets them.
+
+| Name                        | Kind     | Content                                                                    |
+| --------------------------- | -------- | -------------------------------------------------------------------------- |
+| `ANDROID_KEYSTORE`          | secret   | the keystore (`release.jks`, PKCS12), base64                               |
+| `ANDROID_KEYSTORE_PASSWORD` | secret   | password of the keystore                                                   |
+| `ANDROID_KEY_ALIAS`         | secret   | `nixe-release`                                                             |
+| `ANDROID_KEY_PASSWORD`      | secret   | password of the key: the same as the keystore's (PKCS12 has one for both)  |
+| `ANDROID_CERT_SHA256`       | variable | SHA-256 of the signing certificate, lower-case hex without colons (public) |
+
+`scripts/android/keystore-wizard.sh` creates them: it generates the key in a temporary directory (mode 0700), stores
+the keystore, the password and the fingerprint in 1Password (vault `Dev`, item *Nixe Android release keystore
+(date)*; `OP_VAULT` names another vault, without the 1Password CLI it asks for a backup by hand), reads the keystore
+back to compare it, then sets the secrets through stdin and deletes the keystore. No secret value is on a command
+line or in `.env`. Run it from the repository root: `bash scripts/android/keystore-wizard.sh`. The fingerprint of the
+current key is in [android.md](android.md#verify-the-apk).
+
+### Backup and rotation
+
+The 1Password item is the only copy outside GitHub, and GitHub secrets cannot be read back. A lost key means no
+update installs over the installed app. An APK key cannot be rotated: Android installs an update only when it is
+signed with the same key, so a new key means every user uninstalls Nixe and installs the new APK (unsynced vault
+changes on the phone are lost). The wizard asks before it replaces an existing `ANDROID_KEYSTORE`; replace it only
+when the key has leaked, then update the fingerprint in [android.md](android.md#verify-the-apk).
