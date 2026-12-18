@@ -11,6 +11,10 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - Editor-extensions spec leaves editors alive and fails the release test run (#1556) (#1557)
 
 
+### Documentation
+- Update CHANGELOG.md for v1.53.0 [skip ci]
+
+
 ### Features
 - **toolbar**: Reorder the view modes and group the toolbar buttons (#1553) (#1554)
 
