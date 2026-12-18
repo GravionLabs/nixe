@@ -1,9 +1,12 @@
 <div class="toolbar-setting">
   <ul aria-label="Buttons of the toolbar" i18n-aria-label="@@settings.toolbar.list">
-    @for (command of shown(); track command.id; let first = $first, last = $last) {
-      <li>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="command.icon" /></svg>
-        <span class="title">{{ command.title }}</span>
+    @for (entry of shown(); track entry.key; let first = $first, last = $last) {
+      @let title = entryTitle(entry);
+      <li [class.separator]="!entry.command">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path [attr.d]="entry.command?.icon ?? separatorIcon" />
+        </svg>
+        <span class="title">{{ title }}</span>
         <span class="actions">
           <button
             hx-button
@@ -13,11 +16,11 @@
             size="small"
             iconOnly
             data-action="up"
-            [attr.data-command]="command.id"
-            [attr.aria-label]="upLabel(command.title)"
-            [hx-tooltip]="upLabel(command.title)"
+            [attr.data-command]="entry.key"
+            [attr.aria-label]="upLabel(title)"
+            [hx-tooltip]="upLabel(title)"
             [disabled]="first"
-            (click)="move(command.id, -1)"
+            (click)="move(entry, -1)"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>
           </button>
@@ -29,11 +32,11 @@
             size="small"
             iconOnly
             data-action="down"
-            [attr.data-command]="command.id"
-            [attr.aria-label]="downLabel(command.title)"
-            [hx-tooltip]="downLabel(command.title)"
+            [attr.data-command]="entry.key"
+            [attr.aria-label]="downLabel(title)"
+            [hx-tooltip]="downLabel(title)"
             [disabled]="last"
-            (click)="move(command.id, 1)"
+            (click)="move(entry, 1)"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
           </button>
@@ -45,10 +48,10 @@
             size="small"
             iconOnly
             data-action="remove"
-            [attr.data-command]="command.id"
-            [attr.aria-label]="removeLabel(command.title)"
-            [hx-tooltip]="removeLabel(command.title)"
-            (click)="remove(command.id)"
+            [attr.data-command]="entry.key"
+            [attr.aria-label]="removeLabel(title)"
+            [hx-tooltip]="removeLabel(title)"
+            (click)="remove(entry)"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
@@ -58,31 +61,47 @@
       <li class="empty" i18n="@@settings.toolbar.empty">No button. Add a command below.</li>
     }
   </ul>
-  @if (others().length) {
-    <span class="heading" i18n="@@settings.toolbar.others">Other commands</span>
-    <ul aria-label="Other commands" i18n-aria-label="@@settings.toolbar.others">
-      @for (command of others(); track command.id) {
-        <li>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="command.icon" /></svg>
-          <span class="title">{{ command.title }}</span>
-          <button
-            hx-button
-            type="button"
-            variant="text"
-            severity="secondary"
-            size="small"
-            data-action="add"
-            [attr.data-command]="command.id"
-            [attr.aria-label]="addLabel(command.title)"
-            (click)="add(command.id)"
-            i18n="@@settings.toolbar.add"
-          >
-            Add
-          </button>
-        </li>
-      }
-    </ul>
-  }
+  <span class="heading" i18n="@@settings.toolbar.others">Other commands</span>
+  <ul aria-label="Other commands" i18n-aria-label="@@settings.toolbar.others">
+    @for (command of others(); track command.id) {
+      <li>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="command.icon" /></svg>
+        <span class="title">{{ command.title }}</span>
+        <button
+          hx-button
+          type="button"
+          variant="text"
+          severity="secondary"
+          size="small"
+          data-action="add"
+          [attr.data-command]="command.id"
+          [attr.aria-label]="addLabel(command.title)"
+          (click)="add(command.id)"
+          i18n="@@settings.toolbar.add"
+        >
+          Add
+        </button>
+      </li>
+    }
+    <li class="separator">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="separatorIcon" /></svg>
+      <span class="title">{{ separatorTitle }}</span>
+      <button
+        hx-button
+        type="button"
+        variant="text"
+        severity="secondary"
+        size="small"
+        data-action="add"
+        [attr.data-command]="separator"
+        [attr.aria-label]="addLabel(separatorTitle)"
+        (click)="addSeparator()"
+        i18n="@@settings.toolbar.add"
+      >
+        Add
+      </button>
+    </li>
+  </ul>
   <button
     hx-button
     type="button"

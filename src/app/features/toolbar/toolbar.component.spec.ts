@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { readFileSync } from "node:fs";
-import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
@@ -12,156 +11,13 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
-import type { Command } from "../../core/commands/command-registry";
 import { CommandRegistry } from "../../core/commands/command-registry";
-import { EditorService } from "../../core/editor/editor.service";
-import { DocumentService } from "../../core/file/document.service";
-import { ScriptsService } from "../../core/scripts/scripts.service";
 import { script } from "../../core/scripts/scripts.testing";
-import { ShellService } from "../../core/shell/shell.service";
-import { TerminalService } from "../../core/terminal/terminal.service";
-import { ShortcutService } from "../../core/commands/shortcut.service";
-import { DEFAULT_TOOLBAR_COMMANDS } from "../../core/settings/settings-core";
-import { SettingsService } from "../../core/settings/settings.service";
-import { VaultOpsService } from "../../core/workspace/vault-ops.service";
-import { WorkspaceService } from "../../core/workspace/workspace.service";
-import { ToolbarComponent } from "./toolbar.component";
+import { type ToolbarRenderOptions, renderToolbar } from "./toolbar.testing";
 import { TOOLBAR_MENU } from "./toolbar-commands";
 
-function render(opts: {
-  path: string | null;
-  editing: boolean;
-  blocked?: boolean;
-  vault?: boolean;
-  mode?: "live" | "source" | "reading";
-  terminal?: boolean;
-  pinned?: ReturnType<typeof script>[];
-  unavailable?: string[];
-}) {
-  const start = vi.fn();
-  const back = vi.fn();
-  const forward = vi.fn();
-  const show = vi.fn();
-  const reveal = vi.fn().mockResolvedValue(undefined);
-  const rename = vi.fn().mockResolvedValue("/v/new.md");
-  const editing = signal(opts.editing);
-  const blocked = signal(opts.blocked ?? false);
-  const mode = signal<"live" | "source" | "reading">(opts.mode ?? "live");
-  const propertiesDisplay = signal<"visible" | "folded" | "hidden">("folded");
-  const terminalAvailable = signal(opts.terminal ?? false);
-  const terminalOpen = signal(false);
-  const toolbarCommands = signal([...DEFAULT_TOOLBAR_COMMANDS]);
-  TestBed.resetTestingModule();
-  TestBed.configureTestingModule({
-    providers: [
-      { provide: ScriptsService, useValue: { pinned: signal(opts.pinned ?? []), start } },
-      {
-        provide: TerminalService,
-        useValue: { available: terminalAvailable, open: terminalOpen },
-      },
-      {
-        provide: ShortcutService,
-        useValue: {
-          keys: (id: string) => KEYS[id] ?? [],
-          display: (id: string) => (KEYS[id] ?? []).join("+"),
-          aria: (id: string) => (id === "toggle-terminal" ? "Control+`" : null),
-        },
-      },
-      { provide: EditorService, useValue: { editing, blocked, mode } },
-      {
-        provide: DocumentService,
-        useValue: {
-          path: signal(opts.path),
-          canGoBack: signal(false),
-          canGoForward: signal(true),
-          back,
-          forward,
-        },
-      },
-      {
-        provide: WorkspaceService,
-        useValue: { vaultRoot: signal(opts.vault === false ? null : "/v"), reveal },
-      },
-      { provide: ShellService, useValue: { show } },
-      { provide: VaultOpsService, useValue: { rename } },
-      {
-        provide: SettingsService,
-        useValue: {
-          propertiesDisplay,
-          toolbarCommands,
-        },
-      },
-    ],
-  });
-  TestBed.overrideComponent(ToolbarComponent, {
-    set: {
-      templateUrl: undefined,
-      styleUrl: undefined,
-      template: readFileSync("src/app/features/toolbar/toolbar.component.html", "utf8"),
-    },
-  });
-  const registry = TestBed.inject(CommandRegistry);
-  const execute = vi.spyOn(registry, "execute").mockReturnValue(true);
-  const unavailable = signal(opts.unavailable ?? []);
-  const bookmarked = signal(false);
-  const active: Record<string, () => boolean> = {
-    "bookmark-note": bookmarked,
-    "toggle-terminal": terminalOpen,
-  };
-  for (const id of [...DEFAULT_TOOLBAR_COMMANDS, ...TOOLBAR_MENU.flat()]) {
-    const command: Command = {
-      id,
-      group: "File",
-      title: TITLES[id] ?? id,
-      icon: "M4 4h16",
-      active: active[id],
-      when: () => !unavailable().includes(id),
-      run: () => undefined,
-    };
-    registry.register(command);
-  }
-  const fixture = TestBed.createComponent(ToolbarComponent);
-  fixture.detectChanges();
-  const el = fixture.nativeElement as HTMLElement;
-  const modeButton = (label: string) =>
-    [...el.querySelectorAll<HTMLButtonElement>(".modes button")].find(
-      (b) => b.getAttribute("aria-label") === label,
-    )!;
-  return {
-    fixture,
-    modeButton,
-    execute,
-    editing,
-    blocked,
-    mode,
-    propertiesDisplay,
-    el,
-    back,
-    forward,
-    show,
-    reveal,
-    rename,
-    terminalAvailable,
-    terminalOpen,
-    start,
-    unavailable,
-    bookmarked,
-    toolbarCommands,
-  };
-}
-
-const TITLES: Record<string, string> = {
-  "new-note": "New note",
-  "daily-note": "Open today's daily note",
-  "bookmark-note": "Bookmark the note (or remove it)",
-  "toggle-terminal": "Toggle terminal",
-};
-
-const KEYS: Record<string, string[]> = {
-  "new-note": ["Ctrl", "N"],
-  "new-folder": ["Ctrl", "Shift", "N"],
-  "toggle-editor": ["Ctrl", "E"],
-};
+const TEMPLATE = readFileSync("src/app/features/toolbar/toolbar.component.html", "utf8");
+const render = (opts: ToolbarRenderOptions) => renderToolbar(TEMPLATE, opts);
 
 describe("ToolbarComponent view mode", () => {
   beforeAll(() => {
@@ -172,7 +28,7 @@ describe("ToolbarComponent view mode", () => {
     const { el, modeButton, mode, fixture } = render({ path: "/n.md", editing: true });
     expect(
       [...el.querySelectorAll(".modes button")].map((b) => b.getAttribute("aria-label")),
-    ).toEqual(["Live preview", "Source", "Reading"]);
+    ).toEqual(["Live preview", "Reading", "Source"]);
     expect(modeButton("Live preview").getAttribute("aria-pressed")).toBe("true");
     expect(modeButton("Source").getAttribute("aria-pressed")).toBe("false");
     mode.set("reading");
@@ -267,12 +123,12 @@ describe("ToolbarComponent content", () => {
       "Forward",
       "n.md",
       "Live preview",
-      "Source",
       "Reading",
+      "Source",
       "Toggle properties in document",
+      "Bookmark the note (or remove it)",
       "New note",
       "Open today's daily note",
-      "Bookmark the note (or remove it)",
       "More actions",
     ]);
     expect(el.querySelector(".note")?.textContent?.trim()).toBe("n.md");
@@ -473,6 +329,26 @@ describe("ToolbarComponent chosen buttons (#1213)", () => {
     expect(labels(el)).toEqual(["New note"]);
   });
 
+  it("parts the groups with a separator, after the view modes and where the setting puts one (#1553)", () => {
+    const { el, fixture, toolbarCommands } = render({ path: "/n.md", editing: true });
+    const end = () =>
+      [...el.querySelector(".hx-app-toolbar-end")!.children].map((child) =>
+        child.tagName === "HX-DIVIDER" ? "|" : child.getAttribute("aria-label"),
+      );
+    toolbarCommands.set(["|", "new-note", "|", "|", "print", "|"]);
+    fixture.detectChanges();
+    expect(end()).toEqual([
+      "View mode",
+      "|",
+      "Toggle properties in document",
+      "|",
+      "New note",
+      "|",
+      "print",
+      "More actions",
+    ]);
+  });
+
   it("leaves out a command without an icon", () => {
     const { el, fixture, toolbarCommands } = render({ path: "/n.md", editing: true });
     TestBed.inject(CommandRegistry).register({
@@ -530,9 +406,10 @@ describe("ToolbarComponent narrow window (#1214)", () => {
   const labels = (el: HTMLElement) =>
     [...el.querySelectorAll("button.command")].map((b) => b.getAttribute("aria-label"));
 
-  async function narrow(width: number) {
+  async function narrow(width: number, ids = ["new-note", "daily-note", "bookmark-note"]) {
     barWidth = 1000;
     const r = render({ path: "/n.md", editing: true, unavailable: ["daily-note"] });
+    r.toolbarCommands.set(ids);
     document.body.appendChild(r.el);
     const to = async (next: number) => {
       barWidth = next;
@@ -549,13 +426,13 @@ describe("ToolbarComponent narrow window (#1214)", () => {
   const all = ["New note", "Open today's daily note", "Bookmark the note (or remove it)"];
 
   it("drops the buttons from the end and brings them back at the same width", async () => {
-    const r = await narrow(240);
+    const r = await narrow(270);
     expect(labels(r.el)).toEqual(all);
-    await r.to(239);
+    await r.to(269);
     expect(labels(r.el)).toEqual(all.slice(0, 2));
-    await r.to(240);
+    await r.to(270);
     expect(labels(r.el)).toEqual(all);
-    await r.to(150);
+    await r.to(180);
     expect(labels(r.el)).toEqual([]);
     for (const fixed of [".modes", "button.props", "button.more", ".crumbs"]) {
       expect(r.el.querySelector(fixed), fixed).not.toBeNull();
@@ -565,7 +442,7 @@ describe("ToolbarComponent narrow window (#1214)", () => {
   });
 
   it("lists the buttons that left first in the menu, in order, and runs them", async () => {
-    const r = await narrow(180);
+    const r = await narrow(210);
     r.el.querySelector<HTMLButtonElement>("button.more")!.click();
     r.fixture.detectChanges();
     await r.fixture.whenStable();
@@ -587,16 +464,31 @@ describe("ToolbarComponent narrow window (#1214)", () => {
   });
 
   it("hands the focus of a leaving button to the menu button, and no other focus", async () => {
-    const r = await narrow(240);
+    const r = await narrow(270);
     const button = (name: string) =>
       r.el.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
     button("New note").focus();
-    await r.to(180);
+    await r.to(210);
     expect(document.activeElement).toBe(button("New note"));
-    await r.to(240);
+    await r.to(270);
     button("Bookmark the note (or remove it)").focus();
-    await r.to(180);
+    await r.to(210);
     expect(document.activeElement).toBe(button("More actions"));
+    r.fixture.destroy();
+    r.el.remove();
+  });
+
+  it("counts a separator with its button and never leaves one behind (#1553)", async () => {
+    const r = await narrow(300, ["new-note", "|", "daily-note", "bookmark-note"]);
+    const dividers = () => r.el.querySelectorAll("hx-divider.command").length;
+    expect(labels(r.el)).toEqual(all);
+    expect(dividers()).toBe(1);
+    await r.to(299);
+    expect(labels(r.el)).toEqual(all.slice(0, 2));
+    expect(dividers()).toBe(1);
+    await r.to(269);
+    expect(labels(r.el)).toEqual(all.slice(0, 1));
+    expect(dividers()).toBe(0);
     r.fixture.destroy();
     r.el.remove();
   });
