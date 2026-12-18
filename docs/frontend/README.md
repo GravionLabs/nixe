@@ -116,8 +116,10 @@ into the same registry.
 
 A command may have an `icon` (the `d` of a path in a 24×24 view box, drawn as a stroke) and, when it
 has a state, `active()`. The buttons at the end of the toolbar are commands, chosen by the user (see
-[Toolbar buttons](#toolbar-buttons)); by default `new-note`, `daily-note`, `bookmark-note` and
-`toggle-terminal`. A button takes the title of its command as accessible name and, with the
+[Toolbar buttons](#toolbar-buttons)); by default `bookmark-note` | `new-note`, `daily-note` |
+`toggle-terminal`, three groups parted by a vertical `hx-divider` (#1553). A divider also stands after the view
+modes, so the end of the bar reads *Live preview · Reading · Source* | *Properties · Bookmark* | *New note · Daily
+note* | *Terminal · …*. A button takes the title of its command as accessible name and, with the
 shortcut (also the user's own), as tooltip; it is disabled while `when` does not hold, and a command
 with `active` has `aria-pressed` (the bookmark star is also filled). The terminal toggle is only
 there while the terminal is available. The *More actions* (…) button at the end opens a menu of
@@ -128,19 +130,24 @@ vault operation. The menu is built when it opens; an entry whose `when` does not
 Command buttons that do not fit move into the menu as its first group, in toolbar order, the last of
 the list first (order and what stays: [STYLEGUIDE](../STYLEGUIDE.md#panel-layout)). A `ResizeObserver`
 on the toolbar measures the room left beside the fixed controls and 12 characters of the note name;
-`visibleCount` (`features/toolbar/toolbar-commands.ts`) counts the buttons that fit. A focused button
+`visibleCount` (`features/toolbar/toolbar-commands.ts`) counts the buttons that fit; a separator counts with the
+button after it, so it leaves with that button and never stays behind alone. A focused button
 that leaves hands the focus to *More actions*.
 
 ### Toolbar buttons
 
 Settings → Appearance → *Toolbar* lists the buttons in their order, each with *Move up*, *Move down*
 and *Remove*, and below them the other commands that have an `icon`, with *Add* (a new button goes to
-the end). *Reset* restores the default; a toast offers *Undo*, which brings the previous buttons back. The toolbar follows at once. The choice is `toolbarCommands`
+the end), and *Separator*, which can be added as often as wanted and is moved and removed like a button. *Reset* restores the default; a toast offers *Undo*, which brings the previous buttons back. The toolbar follows at once. The choice is `toolbarCommands`
 (command ids, `DEFAULT_TOOLBAR_COMMANDS` in `core/settings/settings-core.ts`) in `settings.json` of
 the app config directory: the same in every vault, nothing is written into the vault. An id without a
 command, or without an icon, is not shown but stays stored, so the button of a command that returns
-comes back; a duplicate counts once and an empty list stays empty. `toolbarButtons`
-(`core/settings/toolbar-core.ts`) gives the shown commands. The terminal toggle still shows only while
+comes back; a duplicate counts once and an empty list stays empty. A separator is the entry `"|"`
+(`TOOLBAR_SEPARATOR`): separators in a row show as one, one at the end shows none, and one at the start parts the
+list from *Properties*. A stored list equal to the default before #1553 (`new-note`, `daily-note`, `bookmark-note`,
+`toggle-terminal`) is read as the new default; a changed one keeps its order. `toolbarGroups`
+(`core/settings/toolbar-core.ts`) gives the shown commands, each with whether a separator stands before it;
+`toolbarEntries` gives the rows of the setting. The terminal toggle still shows only while
 the terminal is available. The phone layout has no such buttons.
 
 Default shortcuts of the daily views (`shortcut` and `keys`, handled by the webview, no item of the native menu): New link `Mod+Alt+N`, Show links `Mod+Alt+L`, Show bases `Mod+Alt+B`, Show bookmarks `Mod+Alt+M`, Reference the note in the terminal `Mod+Alt+R` ([terminal.md](terminal.md#note-reference)); New base has none. No default key is used by two commands (a test over all registered commands fails otherwise): Print keeps `Mod+Alt+P`, Toggle reading view `Mod+Alt+E`, Filter file tree `Mod+Alt+F`; Toggle properties has none, and Settings → Shortcuts can give it one. The palette, the tooltips of the activity bar and Settings → Shortcuts show them. With `Mod+Alt` an AltGr letter (AltGr+M on a German keyboard) runs the command and types nothing.

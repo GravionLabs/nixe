@@ -65,6 +65,7 @@ describe("ToolbarSettingComponent (#1213)", () => {
     return {
       el,
       ids,
+      settle: () => fixture.whenStable(),
       press,
       button,
       focused,
@@ -76,7 +77,7 @@ describe("ToolbarSettingComponent (#1213)", () => {
   it("lists the buttons in order with icon and controls, and the other commands with Add", async () => {
     const { el, shown, others, button } = await renderToolbar(["b", "a"]);
     expect(shown()).toEqual(["Beta", "Alpha"]);
-    expect(others()).toEqual(["Delta", "Gamma", "Zulu"]);
+    expect(others()).toEqual(["Delta", "Gamma", "Zulu", "Separator"]);
     expect(el.querySelector("li > svg path")!.getAttribute("d")).toBe("M2 2h2");
     for (const name of ["Move Beta up", "Move Beta down", "Remove Beta", "Add Gamma"]) {
       expect(button(name)).not.toBeNull();
@@ -119,6 +120,38 @@ describe("ToolbarSettingComponent (#1213)", () => {
     expect(ids()).toEqual([]);
     expect(el.textContent).toContain("No button");
     expect(focused()).toBe("Add Alpha");
+  });
+
+  it("adds a separator at the end, as often as wanted, and keeps the focus on Add (#1553)", async () => {
+    const { ids, press, focused, shown } = await renderToolbar(["a"]);
+    await press("Add Separator");
+    await press("Add Separator");
+    expect(ids()).toEqual(["a", "|", "|"]);
+    expect(shown()).toEqual(["Alpha", "Separator", "Separator"]);
+    expect(focused()).toBe("Add Separator");
+  });
+
+  it("moves and removes a separator by its place, past an id without a command (#1553)", async () => {
+    const { ids, press, focused, shown, el, settle } = await renderToolbar([
+      "a",
+      "|",
+      "gone",
+      "b",
+      "|",
+    ]);
+    const separatorButton = (action: string, n: number) =>
+      el.querySelector<HTMLButtonElement>(`button[data-action="${action}"][data-command="|${n}"]`)!;
+    separatorButton("down", 1).click();
+    await settle();
+    expect(ids()).toEqual(["a", "b", "gone", "|", "|"]);
+    expect(shown()).toEqual(["Alpha", "Beta", "Separator", "Separator"]);
+    separatorButton("remove", 2).focus();
+    separatorButton("remove", 2).click();
+    await settle();
+    expect(ids()).toEqual(["a", "b", "gone", "|"]);
+    await press("Remove Alpha");
+    expect(ids()).toEqual(["b", "gone", "|"]);
+    expect(focused()).toBe("Remove Beta");
   });
 
   it("resets to the default and offers Undo with the previous buttons", async () => {

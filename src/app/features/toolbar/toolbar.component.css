@@ -108,3 +108,10 @@ svg {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* The separators between the groups of buttons are as tall as an icon, not as the bar (#1553). */
+.divider {
+  align-self: center;
+  min-height: 0;
+  height: 16px;
+}

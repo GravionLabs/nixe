@@ -141,6 +141,7 @@
       </button>
     }
   </div>
+  <hx-divider slot="end" layout="vertical" class="divider fixed" />
   <button
     hx-button
     slot="end"
@@ -161,29 +162,36 @@
   >
     <svg viewBox="0 0 24 24"><path d="M4 7h3M11 7h9M4 12h9M17 12h3M4 17h5M13 17h7" /></svg>
   </button>
-  @for (command of shown(); track command.id) {
-    <button
-      hx-button
-      slot="end"
-      type="button"
-      class="command"
-      [class.terminal-toggle]="command.id === 'toggle-terminal'"
-      [class.bookmark-toggle]="command.id === 'bookmark-note'"
-      [variant]="command.active?.() ? 'outlined' : 'text'"
-      severity="secondary"
-      size="small"
-      iconOnly
-      [attr.aria-pressed]="command.active ? command.active() : null"
-      [attr.aria-label]="command.title"
-      [attr.aria-keyshortcuts]="shortcuts.aria(command.id)"
-      [disabled]="!available(command)"
-      (click)="run(command.id)"
-      [hx-tooltip]="command.title"
-      [hxTooltipShortcut]="shortcuts.keys(command.id)"
-    >
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="command.icon" /></svg>
-    </button>
-  }
+  <!-- One root node per entry: a block with a separator and a button would not reach the slot. -->
+  <ng-container ngProjectAs="[slot=end]">
+    @for (button of shown(); track button.command.id) {
+      @let command = button.command;
+      @if (button.divided) {
+        <hx-divider layout="vertical" class="command divider" />
+      }
+      <button
+        hx-button
+        slot="end"
+        type="button"
+        class="command"
+        [class.terminal-toggle]="command.id === 'toggle-terminal'"
+        [class.bookmark-toggle]="command.id === 'bookmark-note'"
+        [variant]="command.active?.() ? 'outlined' : 'text'"
+        severity="secondary"
+        size="small"
+        iconOnly
+        [attr.aria-pressed]="command.active ? command.active() : null"
+        [attr.aria-label]="command.title"
+        [attr.aria-keyshortcuts]="shortcuts.aria(command.id)"
+        [disabled]="!available(command)"
+        (click)="run(command.id)"
+        [hx-tooltip]="command.title"
+        [hxTooltipShortcut]="shortcuts.keys(command.id)"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="command.icon" /></svg>
+      </button>
+    }
+  </ng-container>
   <button
     hx-button
     slot="end"
