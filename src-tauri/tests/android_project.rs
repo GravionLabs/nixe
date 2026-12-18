@@ -42,6 +42,43 @@ fn the_minimum_sdk_is_android_10() {
     );
 }
 
+/// The release key comes from the environment alone (#1528): without it the release build stays
+/// unsigned, and neither a password nor a keystore is in the repository.
+#[test]
+fn the_release_build_is_signed_from_the_environment() {
+    let script = read("gen/android/app/build.gradle.kts");
+    assert!(script.contains(r#"create("release")"#));
+    assert!(
+        script.contains(r#"val releaseKeystore: String? = System.getenv("ANDROID_KEYSTORE_PATH")"#)
+    );
+    assert_eq!(gradle("storeFile"), "file(releaseKeystore)");
+    assert_eq!(
+        gradle("storePassword"),
+        r#"System.getenv("ANDROID_KEYSTORE_PASSWORD")"#
+    );
+    assert_eq!(gradle("keyAlias"), r#"System.getenv("ANDROID_KEY_ALIAS")"#);
+    assert_eq!(
+        gradle("keyPassword"),
+        r#"System.getenv("ANDROID_KEY_PASSWORD")"#
+    );
+    assert_eq!(
+        gradle("if (releaseKeystore != null) signingConfig"),
+        r#"signingConfigs.getByName("release")"#
+    );
+    assert!(!script.contains(".jks") && !script.contains(".keystore"));
+}
+
+/// The Tauri CLI writes the version code from the app version (1.36.0 is 1036000), so a later
+/// release has a higher one. A fixed `versionCode` in the config would stop that.
+#[test]
+fn the_version_code_follows_the_app_version() {
+    assert!(config()["bundle"]["android"].get("versionCode").is_none());
+    assert_eq!(
+        gradle("versionCode"),
+        r#"tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()"#
+    );
+}
+
 /// `tauri android init` writes the name of the pnpm that ran it, `pnpm-native` with pnpm 12.
 #[test]
 fn gradle_calls_pnpm_by_its_name() {

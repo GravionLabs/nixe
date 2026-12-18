@@ -1,7 +1,7 @@
 # Android
 
-How to build and run Nixe on Android. So far the project builds a debug app; there is no release
-build and no signing yet.
+How to build and run Nixe on Android. The project builds a debug app and a release APK
+([Release build](#release-build)); there is no store build.
 
 ## Platform
 
@@ -177,7 +177,7 @@ setting), also when it differs from the system's.
 - Vault profiles can be listed, not managed.
 - No command line, native menu or single instance ([Desktop-only code](#desktop-only-code)).
 - No guaranteed background sync (see [Sync](#sync)).
-- No release build and no signing yet.
+- No store build: a signed APK only ([Release build](#release-build)).
 - Git over HTTPS trusts all system CAs, also those the user disabled in Android's settings, and no
   user-installed CA: Nixe brings its own OpenSSL and builds a bundle of the system CA files at every
   start (`src-tauri/src/android_tls.rs`).
@@ -219,11 +219,43 @@ setting), also when it differs from the system's.
 - The results are below `src-tauri/gen/android/app/build/outputs/`. A debug build has the frontend
   embedded and runs without the dev server: `adb install -r <apk>`.
 
+## Release build
+
+The release APK is built for arm64 only, minified by R8:
+
+```sh
+pnpm tauri android build --apk --target aarch64
+```
+
+It is signed when these four variables are set:
+
+| Variable | Value |
+|---|---|
+| `ANDROID_KEYSTORE_PATH` | Absolute path of the keystore |
+| `ANDROID_KEYSTORE_PASSWORD` | Password of the keystore |
+| `ANDROID_KEY_ALIAS` | Alias of the signing key |
+| `ANDROID_KEY_PASSWORD` | Password of the key |
+
+Without `ANDROID_KEYSTORE_PATH` the build is unsigned (`app-universal-release-unsigned.apk`), which
+no device installs. Keystore and `key.properties` never go into the repository.
+
+To try it with a throwaway key: create one outside the repository
+(`keytool -genkeypair -keystore <dir>/release.jks -alias nixe -keyalg RSA -keysize 2048 -validity 30`),
+build with the variables set, then check `outputs/apk/universal/release/app-universal-release.apk`
+with `apksigner verify --print-certs` (in the SDK's `build-tools`). An update installs over the app
+only when it is signed with the same key.
+
+The version code follows the app version: the Tauri CLI writes it from `version` of
+`tauri.conf.json` as `major*1000000 + minor*1000 + patch` (1.36.0 is 1036000), so a later release
+always has a higher code. `bundle.android.versionCode` stays unset.
+
 ## The committed project
 
 `applicationId` is `dev.nixe.app` and `minSdk` 29 (Android 10, also `bundle.android.minSdkVersion`
 in `tauri.conf.json`). `src-tauri/tests/android_project.rs` (`cargo test`, no SDK needed) checks
-both and the two changes that the build needs on top of what `tauri android init` writes:
+both, the release signing and version code ([Release build](#release-build)), and the two changes
+that the build needs on top of what `tauri android init` writes. After a regeneration, set the
+`signingConfigs` of `app/build.gradle.kts` back too.
 
 - `buildSrc/.../BuildTask.kt` calls `pnpm`. Init writes the name of the pnpm process, which is
   `pnpm-native` with pnpm 12 and is not on the `PATH`; set it back after a regeneration.
