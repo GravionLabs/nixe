@@ -1,5 +1,5 @@
-// Renovate keeps npm packages, Cargo crates (src-tauri) and GitHub Actions current: one grouped pull request a week for
-// every non-major update (majors on their own) against release/next, gated by CI, merged by a person (no automerge).
+// Renovate keeps npm packages, Cargo crates (src-tauri) and GitHub Actions current: once a week at most two grouped pull
+// requests against release/next (all non-major, all major), gated by CI, merged by a person (no automerge).
 // See AGENTS.md "Setup".
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
@@ -33,7 +33,7 @@
   osvVulnerabilityAlerts: true,
   packageRules: [
     {
-      // Majors get their own pull requests, labelled, and a person decides.
+      // Majors (in the group "all major dependencies" of the preset) are labelled, and a person decides.
       matchUpdateTypes: ["major"],
       addLabels: ["major"],
     },
