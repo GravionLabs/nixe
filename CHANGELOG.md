@@ -5,7 +5,25 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.53.0] — 2026-12-18
+
+### Bug Fixes
+- Editor-extensions spec leaves editors alive and fails the release test run (#1556) (#1557)
+
+
+### Features
+- **toolbar**: Reorder the view modes and group the toolbar buttons (#1553) (#1554)
+
+
+### Reverts
+- Editor-extensions spec leaves editors alive and fails the release test run (#1556) (#1557)
+
+
 ## [1.52.0] — 2026-12-17
+
+### Documentation
+- Update CHANGELOG.md for v1.52.0 [skip ci]
+
 
 ### Features
 - Photo to inbox offers the camera and the gallery on Android (#1538) (#1551)
