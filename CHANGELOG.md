@@ -5,6 +5,18 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.54.0] — 2026-12-18
+
+### Features
+- **android**: Release signing config and version code for the Android build (#1528) (#1558)
+
+
+## [1.53.1] — 2026-12-18
+
+### Documentation
+- Update CHANGELOG.md for v1.53.1 [skip ci]
+
+
 ## [1.53.0] — 2026-12-18
 
 ### Bug Fixes
