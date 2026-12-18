@@ -33,6 +33,7 @@ import type { LinkPreviewMode } from "../preview/preview-core";
 import { sanitizeMode } from "../preview/preview-core";
 import type { TreeSort } from "../workspace/tree-model";
 import { sanitizeTreeSort } from "../workspace/tree-model";
+import { DEFAULT_TOOLBAR_COMMANDS, sanitizeToolbarCommands } from "./toolbar-core";
 import type { VaultStates } from "../workspace/recent-vaults";
 import { sanitizeRecent, sanitizeStates } from "../workspace/recent-vaults";
 import type { GraphChoices } from "../graph/graph-choices";
@@ -50,13 +51,7 @@ export function sanitizeGitSizeLimit(value: unknown): number {
   return Math.round(value);
 }
 
-/** The buttons of the toolbar of a new installation, as command ids in their order (#1213). */
-export const DEFAULT_TOOLBAR_COMMANDS: readonly string[] = [
-  "new-note",
-  "daily-note",
-  "bookmark-note",
-  "toggle-terminal",
-];
+export { DEFAULT_TOOLBAR_COMMANDS };
 
 export type ThemeMode = "system" | "light" | "dark";
 
@@ -422,9 +417,7 @@ export function sanitizeSettings(raw: unknown): StoredSettings {
     treeShowAll: o["treeShowAll"] === true,
     formattingToolbox: bool(o["formattingToolbox"], d.formattingToolbox),
     // An empty list is a choice (no buttons); ids without a command stay, they may come back.
-    toolbarCommands: Array.isArray(o["toolbarCommands"])
-      ? sanitizeNames(o["toolbarCommands"])
-      : [...d.toolbarCommands],
+    toolbarCommands: sanitizeToolbarCommands(o["toolbarCommands"]),
     shortcuts: sanitizeShortcuts(o["shortcuts"]),
     scriptPins: sanitizeScriptPins(o["scriptPins"]),
     scriptTriggersEnabled: bool(o["scriptTriggersEnabled"], d.scriptTriggersEnabled),

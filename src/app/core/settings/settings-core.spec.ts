@@ -362,11 +362,13 @@ describe("sanitizeScriptPins", () => {
 describe("toolbar buttons (#1213)", () => {
   const read = (value: unknown) => sanitizeSettings({ toolbarCommands: value }).toolbarCommands;
 
-  it("defaults to new note, daily note, bookmark and terminal", () => {
+  it("defaults to bookmark, new note and daily note, and terminal, in three groups (#1553)", () => {
     expect(sanitizeSettings({}).toolbarCommands).toEqual([
+      "bookmark-note",
+      "|",
       "new-note",
       "daily-note",
-      "bookmark-note",
+      "|",
       "toggle-terminal",
     ]);
     expect(read("new-note")).toEqual(DEFAULT_SETTINGS.toolbarCommands);
@@ -378,6 +380,22 @@ describe("toolbar buttons (#1213)", () => {
       "print",
       "plugin:gone",
       "new-note",
+    ]);
+  });
+
+  it("keeps every separator (#1553)", () => {
+    expect(read(["|", "print", "|", "|", "print"])).toEqual(["|", "print", "|", "|"]);
+  });
+
+  it("gives the untouched old default the new one, and keeps a changed list (#1553)", () => {
+    expect(read(["new-note", "daily-note", "bookmark-note", "toggle-terminal"])).toEqual(
+      DEFAULT_SETTINGS.toolbarCommands,
+    );
+    expect(read(["new-note", "daily-note", "toggle-terminal", "bookmark-note"])).toEqual([
+      "new-note",
+      "daily-note",
+      "toggle-terminal",
+      "bookmark-note",
     ]);
   });
 

@@ -10,11 +10,15 @@ import {
 import { HxButton, HxMessageService, HxTooltip } from "@gravionlabs/helix-ui";
 
 import type { ToolbarSetting } from "../../core/settings/setting-rows";
-import { toolbarButtons } from "../../core/settings/toolbar-core";
+import {
+  TOOLBAR_SEPARATOR,
+  type ToolbarEntry,
+  toolbarEntries,
+} from "../../core/settings/toolbar-core";
 
 type Action = "up" | "down" | "remove" | "add" | "reset";
 
-/** The buttons of the toolbar in their settings row: add, remove, order and reset. */
+/** The buttons of the toolbar in their settings row: add, remove, order and reset; separators too (#1553). */
 @Component({
   selector: "app-toolbar-setting",
   templateUrl: "./toolbar-setting.component.html",
@@ -28,10 +32,14 @@ export class ToolbarSettingComponent {
   private readonly injector = inject(Injector);
   private readonly messages = inject(HxMessageService);
 
-  /** The buttons of the toolbar, in their order. */
+  /** The buttons and separators of the toolbar, in their order. */
   protected readonly shown = computed(() =>
-    toolbarButtons(this.item().ids(), this.item().commands()),
+    toolbarEntries(this.item().ids(), this.item().commands()),
   );
+  protected readonly separator = TOOLBAR_SEPARATOR;
+  /** A vertical line, as the separator stands in the toolbar. */
+  protected readonly separatorIcon = "M12 5v14";
+  protected readonly separatorTitle = $localize`:A line between two groups of toolbar buttons@@settings.toolbar.separator:Separator`;
   /** The commands with an icon that have no button yet, by title. */
   protected readonly others = computed(() => {
     const ids = new Set(this.item().ids());
@@ -57,36 +65,47 @@ export class ToolbarSettingComponent {
     return $localize`:@@settings.toolbar.addLabel:Add ${title}:title:`;
   }
 
+  protected entryTitle(entry: ToolbarEntry): string {
+    return entry.command?.title ?? this.separatorTitle;
+  }
+
   /**
    * Swaps the entry with its neighbour among the shown ones, so a stored id without a command does not cost a click.
    * The focus stays on the entry: on the same button, or on the other one where the entry reached an end.
    */
-  protected move(id: string, step: -1 | 1): void {
-    const shown = this.shown().map((c) => c.id);
-    const other = shown[shown.indexOf(id) + step];
+  protected move(entry: ToolbarEntry, step: -1 | 1): void {
+    const shown = this.shown();
+    const position = shown.findIndex((e) => e.key === entry.key);
+    const other = shown[position + step];
     if (other === undefined) return;
-    this.item().set(
-      this.item()
-        .ids()
-        .map((i) => (i === id ? other : i === other ? id : i)),
-    );
+    const ids = [...this.item().ids()];
+    [ids[entry.index], ids[other.index]] = [ids[other.index], ids[entry.index]];
+    this.item().set(ids);
+    // A separator keeps its number: it only trades places with a command, or with another separator.
+    const key = entry.key;
     const same: Action = step < 0 ? "up" : "down";
     const opposite: Action = step < 0 ? "down" : "up";
-    this.focusAfterRender(() => this.button(same, id) ?? this.button(opposite, id));
+    this.focusAfterRender(() => this.button(same, key) ?? this.button(opposite, key));
   }
 
   /** The focus goes to the entry that took the place of the removed one. */
-  protected remove(id: string): void {
-    const index = this.shown().findIndex((c) => c.id === id);
+  protected remove(entry: ToolbarEntry): void {
+    const position = this.shown().findIndex((e) => e.key === entry.key);
     this.item().set(
       this.item()
         .ids()
-        .filter((i) => i !== id),
+        .filter((_, i) => i !== entry.index),
     );
     this.focusAfterRender(() => {
-      const next = this.shown()[Math.min(index, this.shown().length - 1)];
-      return next ? this.button("remove", next.id) : this.button("add");
+      const next = this.shown()[Math.min(position, this.shown().length - 1)];
+      return next ? this.button("remove", next.key) : this.button("add");
     });
+  }
+
+  /** A separator goes to the end; the focus stays on its Add button. */
+  protected addSeparator(): void {
+    this.item().set([...this.item().ids(), TOOLBAR_SEPARATOR]);
+    this.focusAfterRender(() => this.button("add", TOOLBAR_SEPARATOR));
   }
 
   /** The focus goes to the next command that can be added. */

@@ -34,6 +34,7 @@ import type { SkillAgentInfo } from "../file/backend";
 import { VaultSkillsService } from "../workspace/vault-skills.service";
 import type { LocationsSetting } from "./setting-rows";
 import { HX_SETTINGS_OPTIONS, SettingsService } from "./settings.service";
+import { DEFAULT_TOOLBAR_COMMANDS } from "./toolbar-core";
 
 const template = (name: string) => ({ name }) as unknown as TemplateRef<unknown>;
 const ROWS = {
@@ -322,12 +323,7 @@ describe("settings page", () => {
     expect(settings.toolbarCommands()).toEqual(["x"]);
     expect(row.ids()).toEqual(["x"]);
     row.reset();
-    expect(settings.toolbarCommands()).toEqual([
-      "new-note",
-      "daily-note",
-      "bookmark-note",
-      "toggle-terminal",
-    ]);
+    expect(settings.toolbarCommands()).toEqual([...DEFAULT_TOOLBAR_COMMANDS]);
   });
 
   it("leaves the custom rows out until the host hands over their templates (#730)", () => {

@@ -14,7 +14,7 @@ import {
 } from "@angular/core";
 import { HxAppToolbar } from "@gravionlabs/helix-app/frame";
 import type { HxMenuItem } from "@gravionlabs/helix-ui";
-import { HxButton, HxInput, HxMenu, HxTooltip } from "@gravionlabs/helix-ui";
+import { HxButton, HxDivider, HxInput, HxMenu, HxTooltip } from "@gravionlabs/helix-ui";
 
 import type { Command } from "../../core/commands/command-registry";
 import { CommandRegistry, isAvailable } from "../../core/commands/command-registry";
@@ -25,7 +25,7 @@ import { ScriptsService } from "../../core/scripts/scripts.service";
 import { ShellService } from "../../core/shell/shell.service";
 import { TerminalService } from "../../core/terminal/terminal.service";
 import { SettingsService } from "../../core/settings/settings.service";
-import { toolbarButtons } from "../../core/settings/toolbar-core";
+import { type ToolbarButton, toolbarGroups } from "../../core/settings/toolbar-core";
 import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import type { Crumb } from "./breadcrumb";
@@ -42,7 +42,7 @@ import { VIEW_MODES, viewModeDisabled } from "./view-modes";
  */
 @Component({
   selector: "app-toolbar",
-  imports: [HxAppToolbar, HxButton, HxInput, HxMenu, HxTooltip],
+  imports: [HxAppToolbar, HxButton, HxDivider, HxInput, HxMenu, HxTooltip],
   templateUrl: "./toolbar.component.html",
   styleUrl: "./toolbar.component.css",
 })
@@ -62,10 +62,13 @@ export class ToolbarComponent {
 
   protected readonly modes = VIEW_MODES;
 
-  /** The commands with a button; the terminal toggle only where the terminal is available. */
-  protected readonly buttons = computed<Command[]>(() =>
-    toolbarButtons(this.settings.toolbarCommands(), this.commands.all()).filter(
-      (command) => command.id !== "toggle-terminal" || this.terminal.available(),
+  /** The commands with a button and the separators before them; the terminal toggle only where the terminal is available. */
+  protected readonly buttons = computed<ToolbarButton[]>(() =>
+    toolbarGroups(
+      this.settings.toolbarCommands(),
+      this.commands
+        .all()
+        .filter((command) => command.id !== "toggle-terminal" || this.terminal.available()),
     ),
   );
   /** How many command buttons fit; all of them until the bar is measured. */
@@ -91,7 +94,9 @@ export class ToolbarComponent {
   protected toggleMenu(menu: HxMenu, event: Event): void {
     const byId = this.commandsById();
     const groups = [
-      this.buttons().slice(this.shown().length),
+      this.buttons()
+        .slice(this.shown().length)
+        .map((button) => button.command),
       ...TOOLBAR_MENU.map((ids) =>
         ids.map((id) => byId.get(id)).filter((command) => command !== undefined),
       ),
@@ -181,6 +186,8 @@ export class ToolbarComponent {
     const style = getComputedStyle(bar);
     const gap = px(getComputedStyle(end).columnGap);
     const fixed = [...end.children].filter((child) => !child.classList.contains("command"));
+    // A separator before a button is as wide as the one after the view modes.
+    const divider = end.querySelector<HTMLElement>(".divider.fixed");
     const available =
       barWidth -
       px(style.paddingLeft) -
@@ -193,7 +200,9 @@ export class ToolbarComponent {
     // The command buttons are icon-only like the "…" button, so its width stands for each.
     const count = visibleCount(
       available,
-      this.buttons().map(() => width(more) + gap),
+      this.buttons().map(
+        (button) => width(more) + gap + (button.divided && divider ? width(divider) + gap : 0),
+      ),
     );
 
     // A focused button that is about to leave hands the focus to "…".
