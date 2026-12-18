@@ -7,6 +7,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { matchCountLabel } from "./editor-extensions";
 import { editorBehavior, editorTheme } from "./editor-extensions";
 
+/**
+ * The editors whose test does not destroy them: each is destroyed after its test, so none answers a later resize of
+ * the window with a timer that outlives the file (#1556).
+ */
+const alive: EditorView[] = [];
+function keep(view: EditorView): EditorView {
+  alive.push(view);
+  return view;
+}
+afterEach(() => {
+  for (const view of alive.splice(0)) view.destroy();
+});
+
 function stateWith(
   doc: string,
   search: string,
@@ -45,18 +58,20 @@ describe("wikilink hover", () => {
   function mount(onWikilinkHover: (h: unknown) => void) {
     const parent = document.createElement("div");
     document.body.append(parent);
-    const view = new EditorView({
-      parent,
-      state: EditorState.create({
-        doc: "see [[Note#Head|Alias]] now",
-        extensions: editorBehavior({
-          onSave: () => {},
-          onBlur: () => {},
-          onLink: () => {},
-          onWikilinkHover,
+    const view = keep(
+      new EditorView({
+        parent,
+        state: EditorState.create({
+          doc: "see [[Note#Head|Alias]] now",
+          extensions: editorBehavior({
+            onSave: () => {},
+            onBlur: () => {},
+            onLink: () => {},
+            onWikilinkHover,
+          }),
         }),
       }),
-    });
+    );
     return view;
   }
 
@@ -91,18 +106,20 @@ describe("link clicks", () => {
     const opened: Array<[string, string, boolean]> = [];
     const parent = document.createElement("div");
     document.body.append(parent);
-    const view = new EditorView({
-      parent,
-      state: EditorState.create({
-        doc: "[[Note]] [t](https://a.b/c) https://d.e plain",
-        extensions: editorBehavior({
-          onSave: () => {},
-          onBlur: () => {},
-          onLink: (l, newTab) => opened.push([l.kind, l.target, newTab]),
-          opensOnPlainClick: () => plain,
+    const view = keep(
+      new EditorView({
+        parent,
+        state: EditorState.create({
+          doc: "[[Note]] [t](https://a.b/c) https://d.e plain",
+          extensions: editorBehavior({
+            onSave: () => {},
+            onBlur: () => {},
+            onLink: (l, newTab) => opened.push([l.kind, l.target, newTab]),
+            opensOnPlainClick: () => plain,
+          }),
         }),
       }),
-    });
+    );
     const click = (pos: number, init: MouseEventInit = {}) => {
       view.posAtCoords = () => pos;
       const e = new MouseEvent("mousedown", { bubbles: true, cancelable: true, ...init });
@@ -140,17 +157,19 @@ describe("link clicks", () => {
     const opened: string[] = [];
     // CodeMirror's own mousedown handling runs for a click nobody takes; jsdom lacks the layout API.
     Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
-    const view = new EditorView({
-      parent: document.body,
-      state: EditorState.create({
-        doc: "[a](#top) [b](javascript:x)",
-        extensions: editorBehavior({
-          onSave: () => {},
-          onBlur: () => {},
-          onLink: (l) => opened.push(l.target),
+    const view = keep(
+      new EditorView({
+        parent: document.body,
+        state: EditorState.create({
+          doc: "[a](#top) [b](javascript:x)",
+          extensions: editorBehavior({
+            onSave: () => {},
+            onBlur: () => {},
+            onLink: (l) => opened.push(l.target),
+          }),
         }),
       }),
-    });
+    );
     for (const pos of [2, 18]) {
       view.posAtCoords = () => pos;
       view.contentDOM.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, ctrlKey: true }));
@@ -258,13 +277,15 @@ describe("frontmatter styling", () => {
   function render(doc: string): HTMLElement {
     const parent = document.createElement("div");
     document.body.append(parent);
-    const view = new EditorView({
-      parent,
-      state: EditorState.create({
-        doc,
-        extensions: editorBehavior({ onSave: () => {}, onBlur: () => {}, onLink: () => {} }),
+    const view = keep(
+      new EditorView({
+        parent,
+        state: EditorState.create({
+          doc,
+          extensions: editorBehavior({ onSave: () => {}, onBlur: () => {}, onLink: () => {} }),
+        }),
       }),
-    });
+    );
     // The parser runs in the first slice; make sure the tree is complete before reading.
     view.requestMeasure();
     return view.dom;
@@ -282,5 +303,19 @@ describe("frontmatter styling", () => {
   it("keeps a rule after a paragraph in the body a Setext heading", () => {
     const dom = render("---\ntitle: Note\n---\n\nBody text\n---\n");
     expect(dom.querySelector(".cm-md-h2")?.textContent).toContain("Body text");
+  });
+});
+
+// Runs last: an editor left alive by a test above would answer this resize with a timer, which fired after jsdom was
+// torn down on a slow runner and failed the run (#1556).
+describe("teardown (#1556)", () => {
+  it("leaves no editor listening on the window", () => {
+    vi.useFakeTimers();
+    try {
+      window.dispatchEvent(new Event("resize"));
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
