@@ -36,7 +36,8 @@ export async function expandEmbeds(
     if (el.dataset["expanded"]) continue;
     el.dataset["expanded"] = "1";
     const target = el.dataset["embed"] ?? "";
-    const resolved = resolveWikilink(target, deps.vaultFiles);
+    // The embed resolves from the note that holds it, the last of the stack.
+    const resolved = resolveWikilink(target, deps.vaultFiles, stack.at(-1));
     if (!resolved) {
       placeholder(el, `Note not found: ${target}`);
       continue;

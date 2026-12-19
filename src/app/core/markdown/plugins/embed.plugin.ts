@@ -10,6 +10,8 @@ export interface EmbedEnv {
   vaultFiles?: readonly string[] | null;
   /** Absolute vault root; lets embedded images resolve to absolute paths. */
   vaultRoot?: string | null;
+  /** Vault-relative path of the rendered note: embeds resolve from it (`./`, `../`, nearest). */
+  notePath?: string | null;
 }
 
 /**
@@ -40,7 +42,7 @@ export function embedPlugin(md: MarkdownIt, options: { bases?: boolean } = {}): 
     if (!silent) {
       const env = (state.env ?? {}) as EmbedEnv;
       const files = env.vaultFiles;
-      const resolved = files ? resolveWikilink(embed.target, files) : null;
+      const resolved = files ? resolveWikilink(embed.target, files, env.notePath) : null;
       if (embed.kind === "note") {
         const t = state.push("embed", "", 0);
         t.content = embed.target;

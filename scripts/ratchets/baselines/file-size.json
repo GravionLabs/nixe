@@ -96,7 +96,7 @@
   "src/app/features/terminal/terminal-panel.component.spec.ts": 668,
   "src/app/features/viewer/viewer-bases.spec.ts": 546,
   "src/app/features/viewer/viewer-link-highlights.spec.ts": 543,
-  "src/app/features/viewer/viewer.component.ts": 1014,
+  "src/app/features/viewer/viewer.component.ts": 1011,
   "src/demo/nixe/demo.ts": 606,
   "src/demo/nixe/vault.ts": 638,
   "src/styles.scss": 941,

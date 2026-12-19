@@ -5,6 +5,8 @@ import { resolveWikilink } from "../wikilink-resolver";
 /** Render environment: the vault's files let the plugin mark unresolved links. */
 export interface WikilinkEnv {
   vaultFiles?: readonly string[] | null;
+  /** Vault-relative path of the rendered note: links resolve from it (`./`, `../`, nearest). */
+  notePath?: string | null;
 }
 
 /**
@@ -29,8 +31,10 @@ export function wikilinkPlugin(md: MarkdownIt): void {
       const alias = pipe >= 0 ? inner.slice(pipe + 1).trim() : "";
       if (!target) return false;
 
-      const files = (state.env as WikilinkEnv | undefined)?.vaultFiles;
-      const resolved = !files || target.startsWith("#") || resolveWikilink(target, files) !== null;
+      const env = state.env as WikilinkEnv | undefined;
+      const files = env?.vaultFiles;
+      const resolved =
+        !files || target.startsWith("#") || resolveWikilink(target, files, env?.notePath) !== null;
 
       const open = state.push("wikilink_open", "a", 1);
       open.attrSet("class", resolved ? "wikilink" : "wikilink unresolved");

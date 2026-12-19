@@ -88,8 +88,9 @@ relative path, a root-anchored `/path` in a Markdown link (so `[x](/Note.md)` in
 when `folder/Note.md` exists) and the full path in a wikilink.
 
 `Resolver::resolve(target)` (and `resolve_link`) is for callers without a source note: no
-relative path, and an ambiguous name resolves to nothing. `wikilink-resolver.ts` still follows
-that rule until #1672.
+relative path, and an ambiguous name resolves to nothing. `resolveWikilink` of
+`wikilink-resolver.ts` follows `resolve_from` when it gets the source note, `resolve` without one
+([frontend](../frontend/markdown-pipeline.md#wikilinks-and-embeds-resolved-from-their-note)).
 
 ## Vault index (`index/`)
 
