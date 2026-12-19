@@ -8,6 +8,12 @@ A pre-release version (GitVersion label, for example `1.1.0-beta004`) builds the
 (`--bundles nsis`): WiX accepts only a numeric pre-release identifier up to 65535 for an MSI. A stable version builds
 every target. `src-tauri/tests/release_workflow.rs` fails when the workflow loses that condition.
 
+Runs of `release.yml` share a concurrency group per ref. Runs on `main` are queued and never cancelled, so two releases
+cannot push the changelog commit to `main` at once (#1598). A pull request run cancels its older run. GitHub keeps one
+pending run per group: a third run queued behind a running one replaces the pending one. Every job has a
+`timeout-minutes` (`release.yml`); `src-tauri/tests/release_workflow.rs` fails when one is missing or the concurrency
+group loses its cancel rule.
+
 After all builds, the `checksums` job downloads the draft release assets, writes `SHA256SUMS` over the binaries (not
 `*.sig`, `latest.json`) with `scripts/release-checksums.sh`, checks it and uploads it. `publish-release` waits for it.
 There is no build provenance attestation: the repository is private.

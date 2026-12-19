@@ -45,6 +45,43 @@ fn a_stable_version_keeps_every_bundle_target() {
     assert_eq!(config["bundle"]["targets"], "all");
 }
 
+/// The parsed workflow (YAML) as a JSON value, so the tests can address keys by path.
+fn parsed_workflow() -> serde_json::Value {
+    serde_yaml_ng::from_str(&workflow()).expect("release.yml is valid YAML")
+}
+
+#[test]
+fn runs_on_main_queue_per_ref_and_only_a_pull_request_cancels_its_predecessor() {
+    let workflow = parsed_workflow();
+    let concurrency = &workflow["concurrency"];
+    assert!(
+        concurrency["group"]
+            .as_str()
+            .is_some_and(|group| group.contains("github.ref")),
+        "the workflow needs a top-level concurrency group per ref: {concurrency}"
+    );
+    assert_eq!(
+        concurrency["cancel-in-progress"].as_str(),
+        Some("${{ github.event_name == 'pull_request' }}"),
+        "only a pull_request run may cancel its predecessor; runs on main are queued"
+    );
+}
+
+#[test]
+fn every_job_of_the_release_workflow_has_a_timeout() {
+    let workflow = parsed_workflow();
+    let jobs = workflow["jobs"].as_object().expect("release.yml has jobs");
+    assert!(!jobs.is_empty());
+    for (name, job) in jobs {
+        assert!(
+            job["timeout-minutes"]
+                .as_u64()
+                .is_some_and(|minutes| minutes > 0),
+            "job `{name}` of release.yml needs timeout-minutes"
+        );
+    }
+}
+
 #[test]
 fn the_version_of_the_job_is_the_one_the_condition_reads() {
     let workflow = workflow();
