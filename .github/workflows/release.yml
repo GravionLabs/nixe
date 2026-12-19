@@ -215,6 +215,9 @@ jobs:
           # Only builds from main upload to the draft release created by the release job; PRs and other
           # branches just build, to validate the matrix. publish-release publishes it once all four are done.
           releaseId: ${{ env.PUBLISH == 'true' && needs.release.outputs.release-id || '' }}
+          # Only with releaseId: latest.json then links releases/download/v<version>/<file>, not
+          # releases/latest/download/<file>, which stops matching once a newer release is out (#1599).
+          tagName: ${{ env.PUBLISH == 'true' && format('v{0}', env.VERSION) || '' }}
           # The MSI bundler rejects pre-release versions (1.1.0-rc021), so a pre-release builds
           # the Windows installer as NSIS only; stable versions keep every bundle target.
           # createUpdaterArtifacts is set only by the release config, so local builds and PR builds need no key.
@@ -419,7 +422,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Write, check and upload SHA256SUMS
+      - name: Check latest.json, then write, check and upload SHA256SUMS
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -427,6 +430,12 @@ jobs:
           tag="v${{ needs.determine-version.outputs.semver }}"
           mkdir "$RUNNER_TEMP/assets"
           gh release download "$tag" --repo "${{ github.repository }}" --dir "$RUNNER_TEMP/assets"
+          # Every updater URL must point at this release; a failure keeps it a draft (#1599).
+          prefix="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/"
+          jq -e --arg prefix "$prefix" \
+            '(.platforms | length) > 0 and all(.platforms[]; .url | startswith($prefix))' \
+            "$RUNNER_TEMP/assets/latest.json" \
+            || { echo "::error::latest.json has no platform or a URL outside $prefix"; cat "$RUNNER_TEMP/assets/latest.json"; exit 1; }
           bash scripts/release-checksums.sh "$RUNNER_TEMP/assets"
           gh release upload "$tag" "$RUNNER_TEMP/assets/SHA256SUMS" --repo "${{ github.repository }}" --clobber
 
