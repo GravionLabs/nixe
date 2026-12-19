@@ -35,3 +35,14 @@ describe("screenshots of the pages", () => {
     }
   });
 });
+
+describe("screenshots of the home hero", () => {
+  it("names a light and a dark picture that `pnpm screenshots` wrote", () => {
+    const hero = readFileSync(join(site, "src/components/Hero.astro"), "utf8");
+    const name = /\/screenshots\/(\w[\w-]*)-\$\{theme\}\.png/.exec(hero)?.[1];
+    expect(name, "the hero names a screenshot").toBeDefined();
+    for (const theme of ["light", "dark"]) {
+      expect(existsSync(join(site, "public/screenshots", `${name}-${theme}.png`))).toBe(true);
+    }
+  });
+});

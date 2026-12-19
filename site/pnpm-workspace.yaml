@@ -9,3 +9,5 @@ minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   # Own design system, pinned on its own (not with the helix packages of the app).
   - "@gravionlabs/helix-starlight@23.6.2"
+  # The showcase hero (GravionLabs/helix#1688); published 2026-12-19, remove after 2026-12-26.
+  - "@gravionlabs/helix-starlight@23.13.0"

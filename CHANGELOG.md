@@ -5,10 +5,431 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.55.1] — 2026-12-19
+
+### Documentation
+- **site**: Home hero like the social preview: brand teal, the backlinks screenshot, backdrop (#1573)
+
+
+## [1.55.0] — 2026-12-19
+
+### Documentation
+- Update CHANGELOG.md for v1.55.0 [skip ci]
+
+
+### Features
+- **android**: Release workflow builds, signs and attaches the Android APK (#1530) (#1565)
+
+
+## [1.54.2] — 2026-12-19
+
+### Bug Fixes
+- License nixe under MIT OR Apache-2.0 (#1570) (#1571)
+
+
+### Documentation
+- **android**: Wizard that creates the Android release keystore and sets its secrets (#1529) (#1564)
+- Update CHANGELOG.md for v1.54.2 [skip ci]
+
+
+### Features
+- **android**: Wizard that creates the Android release keystore and sets its secrets (#1529) (#1564)
+
+
+## [1.54.1] — 2026-12-19
+
+### Documentation
+- Update CHANGELOG.md for v1.54.1 [skip ci]
+
+
+## [1.54.0] — 2026-12-18
+
+### Documentation
+- Update CHANGELOG.md for v1.54.0 [skip ci]
+
+
+### Features
+- **android**: Release signing config and version code for the Android build (#1528) (#1558)
+
+
+## [1.53.1] — 2026-12-18
+
+### Documentation
+- Update CHANGELOG.md for v1.53.1 [skip ci]
+
+
+## [1.53.0] — 2026-12-18
+
+### Bug Fixes
+- Editor-extensions spec leaves editors alive and fails the release test run (#1556) (#1557)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.53.0 [skip ci]
+
+
+### Features
+- **toolbar**: Reorder the view modes and group the toolbar buttons (#1553) (#1554)
+
+
+### Reverts
+- Editor-extensions spec leaves editors alive and fails the release test run (#1556) (#1557)
+
+
+## [1.52.0] — 2026-12-17
+
+### Documentation
+- Update CHANGELOG.md for v1.52.0 [skip ci]
+
+
+### Features
+- Photo to inbox offers the camera and the gallery on Android (#1538) (#1551)
+
+
+## [1.51.0] — 2026-12-17
+
+### Documentation
+- Update CHANGELOG.md for v1.51.0 [skip ci]
+
+
+### Features
+- Android share target puts shared links, text and images into the share queue (#1536) (#1549)
+
+
+### Refactoring
+- Android share target puts shared links, text and images into the share queue (#1536) (#1549)
+
+
+## [1.50.0] — 2026-12-17
+
+### Documentation
+- Update CHANGELOG.md for v1.50.0 [skip ci]
+
+
+### Features
+- Android system bars follow the light or dark theme of the app (#1533) (#1547)
+
+
+## [1.49.0] — 2026-12-17
+
+### Bug Fixes
+- No control of the mobile shell under the Android system bars or the soft keyboard (#1532) (#1545)
+- No control of the mobile shell under the Android system bars or the soft keyboard (#1532) (#1545)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.49.0 [skip ci]
+
+
+### Features
+- System back on Android closes the drawer, a sheet, the settings, then goes to the previous note (#1531) (#1542)
+- Shared items that wait for a vault show a message (#1537) (#1544)
+
+
+## [1.48.0] — 2026-12-17
+
+### Documentation
+- Update CHANGELOG.md for v1.48.0 [skip ci]
+
+
+### Features
+- The share queue saves shared text and images into the inbox (#1535) (#1540)
+
+
+## [1.47.0] — 2026-12-17
+
+### Documentation
+- Update CHANGELOG.md for v1.47.0 [skip ci]
+
+
+### Features
+- **editor**: Code blocks render like the reading view in the live preview (#1524) (#1526)
+
+
+## [1.46.1] — 2026-12-16
+
+### Documentation
+- Update CHANGELOG.md for v1.46.1 [skip ci]
+
+
+## [1.46.0] — 2026-12-16
+
+### Bug Fixes
+- **graph**: The Filters button does not look like a button (#1518) (#1519)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.46.0 [skip ci]
+
+
+### Features
+- **android**: Git token in the Android Keystore (#1489) (#1515)
+
+
+## [1.45.0] — 2026-12-16
+
+### Bug Fixes
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.45.0 [skip ci]
+
+
+### Features
+- **android**: Platform android in the frontend shows the mobile shell (#1486) (#1512)
+
+
+### Security
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
+
+
+## [1.44.0] — 2026-12-16
+
+### Documentation
+- Update CHANGELOG.md for v1.44.0 [skip ci]
+
+
+### Features
+- **android**: Android project and a debug build that links (#1485) (#1510)
+
+
+## [1.43.2] — 2026-12-15
+
+### Documentation
+- ADR the Git token on Android (#1488) (#1508)
+- Update CHANGELOG.md for v1.43.2 [skip ci]
+
+
+## [1.43.1] — 2026-12-15
+
+### Bug Fixes
+- **deps**: Update serde_json to 1.0.157 and drop its cargo-deny ignores (#1453) (#1454)
+- **deps**: Resolve the Dependabot alerts for css-what, minimatch and katex (#1449) (#1455)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.43.1 [skip ci]
+
+
+## [1.43.0] — 2026-12-15
+
+### Documentation
+- Update CHANGELOG.md for v1.43.0 [skip ci]
+
+
+### Features
+- **graph**: Zoomed out the graph shows groups, zoomed in its notes (#1478) (#1503)
+- **graph**: Notes of one group gather in the layout (#1505)
+
+
+## [1.42.0] — 2026-12-15
+
+### Documentation
+- Update CHANGELOG.md for v1.42.0 [skip ci]
+
+
+### Features
+- **graph**: Collapse the graph into one node per group (#1477) (#1501)
+
+
+## [1.41.0] — 2026-12-15
+
+### Documentation
+- Update CHANGELOG.md for v1.41.0 [skip ci]
+
+
+### Features
+- **graph**: Remember the filters and colors per vault (#1476) (#1499)
+
+
+## [1.40.0] — 2026-12-15
+
+### Documentation
+- **graph**: Hide orphans by default in a large vault (#1475) (#1497)
+- Update CHANGELOG.md for v1.40.0 [skip ci]
+
+
+### Features
+- **graph**: Hide orphans by default in a large vault (#1475) (#1497)
+
+
+## [1.39.0] — 2026-12-15
+
+### Documentation
+- Update CHANGELOG.md for v1.39.0 [skip ci]
+
+
+### Features
+- **graph**: Show only notes with at least N links (#1473) (#1493)
+- **graph**: Hide folders from the graph (#1474) (#1495)
+
+
+## [1.38.0] — 2026-12-14
+
+### Documentation
+- Update CHANGELOG.md for v1.38.0 [skip ci]
+
+
+### Features
+- **mobile**: Drawer and settings as grouped lists of helix-app (#1460) (#1470)
+
+
+## [1.37.0] — 2026-12-14
+
+### Bug Fixes
+- A sync conflict of .nixe/config.json cannot be settled on the phone (#1459) (#1468)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.37.0 [skip ci]
+
+
+### Features
+- **tree**: The inbox folder is always shown, with its images (#1458) (#1466)
+
+
+### Reverts
+- A sync conflict of .nixe/config.json cannot be settled on the phone (#1459) (#1468)
+
+
+## [1.36.1] — 2026-12-14
+
+### Bug Fixes
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.36.1 [skip ci]
+
+
+### Security
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
+
+
+## [1.36.0] — 2026-12-14
+
+### Documentation
+- Update CHANGELOG.md for v1.36.0 [skip ci]
+
+
+### Features
+- **site**: Build the docs site with Astro Starlight and helix-starlight (#1426) (#1462)
+
+
 ## [1.35.0] — 2026-12-14
 
 ### Bug Fixes
 - **mobile**: Keep the open settings page on narrowing, raise tauri-plugin-helix (#1442)
+
+
+### Documentation
+- Update CHANGELOG.md for v1.35.0 [skip ci]
 
 
 ### Features
