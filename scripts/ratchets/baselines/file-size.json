@@ -17,7 +17,6 @@
   "src-tauri/src/git/status.rs": 538,
   "src-tauri/src/gitprovider.rs": 722,
   "src-tauri/src/gitprovider/device.rs": 544,
-  "src-tauri/src/highlights.rs": 775,
   "src-tauri/src/index/commands.rs": 555,
   "src-tauri/src/index/read.rs": 844,
   "src-tauri/src/index/tests.rs": 1868,
