@@ -169,6 +169,23 @@ setting), also when it differs from the system's.
   background (`colors.xml`), so the start does not flash. Until the frontend runs, it and the icons
   follow the system. A CSS theme that changes the background does not change the window's.
 
+## Install from the release
+
+Every release has a signed APK for arm64 phones with Android 10 or later: `Nixe_<version>_android_arm64.apk`.
+
+1. Download the APK of the [latest release](https://github.com/GravionLabs/nixe/releases/latest) and its
+   `SHA256SUMS`, and check it on a computer: `sha256sum -c SHA256SUMS --ignore-missing`.
+2. Compare the certificate: `apksigner verify --print-certs Nixe_<version>_android_arm64.apk` must show
+   `Signer #1 certificate SHA-256 digest` with the fingerprint of [Verify the APK](#verify-the-apk).
+3. Open the APK on the phone. Android asks to allow installing unknown apps for the browser or file
+   manager that opens it; allow it for that app, then install.
+
+## Update
+
+Install the APK of the newer release over the installed app, as above. The vaults stay, since the
+update is signed with the same key. A debug build (`pnpm tauri android build --debug`, `adb install`)
+is signed with another key: uninstall it first, which deletes its vaults (push them before).
+
 ## Limits against the desktop app
 
 - No terminal, no agent scripts and no Skills view.
