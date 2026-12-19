@@ -9,6 +9,7 @@
 //! - `history`: the history of a note, deleted and recent notes, the vault log
 //! - `review`: branches that wait for review and their changes
 //! - `size`: the size of `.git` and the largest attachments (#760)
+//! - `lock`: the lock of a vault that every Git writer takes (#1588)
 
 use std::path::Path;
 
@@ -18,6 +19,7 @@ use serde::Serialize;
 mod commit;
 mod history;
 mod init;
+pub mod lock;
 mod operation;
 mod review;
 mod size;

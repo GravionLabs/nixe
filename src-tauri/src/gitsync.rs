@@ -335,8 +335,17 @@ pub struct SyncReport {
 }
 
 /// Commits open changes, fetches, rebases local commits onto the remote branch and pushes.
-/// Every step that fails leaves the repository clean (a rebase is aborted).
+/// Every step that fails leaves the repository clean (a rebase is aborted). Runs under the lock
+/// of the vault (#1588), checkout of a fast-forward included.
 pub fn sync_vault(
+    dir: &Path,
+    fallback: Option<&crate::git::Identity>,
+    store: &dyn TokenStore,
+) -> Result<SyncReport, String> {
+    crate::git::lock::locked(dir, || sync_locked(dir, fallback, store))
+}
+
+fn sync_locked(
     dir: &Path,
     fallback: Option<&crate::git::Identity>,
     store: &dyn TokenStore,

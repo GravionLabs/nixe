@@ -55,6 +55,13 @@ describe("commandErrorMessage", () => {
     expect(message).not.toContain("push-rejected:");
   });
 
+  it("asks to try again when another Git action holds the vault", () => {
+    const raw = "vault-busy: another Git action of the vault is still running, try again";
+    expect(commandErrorMessage(error("vault-busy", {}, raw))).toBe(
+      "Another Git action of the vault is still running. Try again in a moment.",
+    );
+  });
+
   it("has its own message for the file errors", () => {
     const codes = [
       "not-found",

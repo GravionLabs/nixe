@@ -283,6 +283,7 @@
     "error.invalidName": "The name is not valid",
     "error.readFailed": "The file could not be read",
     "error.writeFailed": "The file could not be written",
+    "error.vaultBusy": "Another Git action of the vault is still running. Try again in a moment.",
     "replace.confirm.note.one": "{$count} note",
     "replace.confirm.note.other": "{$count} notes",
     "replace.confirm.replacement.one": "{$count} replacement",
