@@ -123,6 +123,10 @@ links::share::share_queue_pending
 list_dir
 list_folders
 list_vault_files
+locations_choose_onedrive
+locations_list
+locations_remove
+locations_set
 logging::log_command_error
 logging::log_path
 logging::log_read

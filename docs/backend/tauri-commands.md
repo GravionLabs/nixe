@@ -1,6 +1,6 @@
 # Tauri commands
 
-All commands are registered once in `commands/mod.rs` (`command_handler!`; `lib.rs` adds the debug and mobile ones to it) and given a typed
+All commands are registered once in `commands/mod.rs` (`command_handler!`, the same list in debug and release builds) and given a typed
 wrapper on the frontend in `src/app/core/file/backend-*.ts` (split by topic, re-exported by
 `backend.ts`), so nothing outside those files calls `invoke()` directly.
 
