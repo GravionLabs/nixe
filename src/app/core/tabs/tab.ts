@@ -86,6 +86,13 @@ export interface Tab {
   scrollLine: number | null;
 }
 
+/** The first visible line of the tab: of its viewer or editor, else the one kept while hidden. */
+export function lineOf(tab: Tab): number | null {
+  return (
+    tab.viewer?.topLine() ?? tab.editor.handle?.topLine() ?? tab.scrollLine ?? tab.doc.pendingLine()
+  );
+}
+
 export interface Pane {
   readonly id: number;
   readonly tabs: readonly Tab[];

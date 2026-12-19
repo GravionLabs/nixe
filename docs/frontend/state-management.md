@@ -135,6 +135,12 @@ reading the note again; the file watcher follows the shown note. A trashed file 
 in both panes (`TabsService.closeFileTabs`). Renames made outside the app reach the tabs through the
 watcher only.
 
+Leaving a tab (switching, adding or showing another tab in its pane) writes its editor's unsaved text
+first: the file watcher moves to the newly shown note only after that write (#1597). The core allows a
+write outside the vault only in the folder of the watched note, so the last edits of a note outside the
+vault would otherwise be refused once the watch has moved. A failed write does not hold the watch back.
+Focusing the other pane of a split does not write the unfocused pane's editor (follow-up).
+
 - Preview and pinned tabs (#416): a tab is *preview* (`Tab.pinned` is false; its title is italic, the
   tooltip adds "(preview)") or pinned. A click on a note (file tree, search, backlinks, related notes, bookmarks,
   quick switcher, wikilinks, link preview) calls `TabsService.openPreview`: a pinned tab that shows the
