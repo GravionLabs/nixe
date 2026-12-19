@@ -1,0 +1,258 @@
+use super::*;
+use crate::git::test_support::{commit_file, repo_with_commit, temp};
+use crate::git::*;
+use std::fs;
+use std::path::Path;
+
+fn changes_of(dir: &Path) -> Vec<(String, ChangeKind)> {
+    vault_status(dir)
+        .unwrap()
+        .unwrap()
+        .changes
+        .into_iter()
+        .map(|c| (c.path, c.kind))
+        .collect()
+}
+
+#[test]
+fn an_operation_of_paths_commits_only_them_and_undo_takes_it_back() {
+    let (dir, backend) = repo_with_commit("op-paths");
+    fs::write(dir.join("b.md"), "b").unwrap();
+    backend.commit(Some("add b"), None).unwrap();
+    fs::write(dir.join("a.md"), "a2").unwrap();
+    fs::write(dir.join("b.md"), "b2").unwrap();
+    commit_operation_paths(&dir, "tags", "tags: x -> y", &["a.md".to_owned()], None).unwrap();
+    let op = last_operation(&dir).unwrap().unwrap();
+    assert_eq!(
+        (op.kind.as_str(), op.message.as_str()),
+        ("tags", "tags: x -> y")
+    );
+    // `b.md` stays open.
+    assert_eq!(changes_of(&dir).len(), 1);
+    undo_operation(&dir, None).unwrap();
+    assert_eq!(fs::read_to_string(dir.join("a.md")).unwrap(), "a");
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn an_undo_without_an_operation_id_still_matches_its_operation_by_the_commit_id() {
+    let (dir, backend) = repo_with_commit("op-legacy");
+    fs::write(dir.join("a.md"), "renamed").unwrap();
+    backend
+        .commit(Some("rename: a -> b\n\nNixe-Operation: rename\n"), None)
+        .unwrap();
+    let op = last_operation(&dir).unwrap().unwrap();
+    fs::write(dir.join("a.md"), "a").unwrap();
+    backend
+        .commit(Some(&format!("undo: x\n\nNixe-Undo: {}\n", op.id)), None)
+        .unwrap();
+    assert_eq!(last_operation(&dir).unwrap(), None);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn an_undo_matches_its_operation_by_the_operation_id_when_the_commit_id_changed() {
+    let (dir, backend) = repo_with_commit("op-id");
+    fs::write(dir.join("a.md"), "older").unwrap();
+    backend
+        .commit(
+            Some("older\n\nNixe-Operation: rename\nNixe-Operation-Id: 0000000000000001\n"),
+            None,
+        )
+        .unwrap();
+    fs::write(dir.join("a.md"), "newer").unwrap();
+    backend
+        .commit(
+            Some("newer\n\nNixe-Operation: rename\nNixe-Operation-Id: 0000000000000002\n"),
+            None,
+        )
+        .unwrap();
+    // The undo names a commit id that no longer exists (as after a rebase).
+    fs::write(dir.join("a.md"), "older").unwrap();
+    backend
+        .commit(
+            Some(
+                "undo: newer\n\nNixe-Undo: 1111111111111111111111111111111111111111\n\
+                 Nixe-Operation-Id: 0000000000000002\n",
+            ),
+            None,
+        )
+        .unwrap();
+    let op = last_operation(&dir).unwrap().unwrap();
+    assert_eq!(op.message, "older");
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn two_operations_get_different_operation_ids_and_the_undo_repeats_its_id() {
+    let (dir, _backend) = repo_with_commit("op-ids");
+    let repo = git2::Repository::open(&dir).unwrap();
+    let head_message = || {
+        repo.head()
+            .unwrap()
+            .peel_to_commit()
+            .unwrap()
+            .message()
+            .unwrap()
+            .to_owned()
+    };
+    fs::write(dir.join("a.md"), "a2").unwrap();
+    commit_operation(&dir, "rename", "first", None).unwrap();
+    let first = head_message();
+    fs::write(dir.join("a.md"), "a3").unwrap();
+    commit_operation(&dir, "rename", "second", None).unwrap();
+    let second = head_message();
+    let (first_id, second_id) = (
+        trailer(&first, OPERATION_ID_TRAILER).unwrap(),
+        trailer(&second, OPERATION_ID_TRAILER).unwrap(),
+    );
+    assert_eq!(second_id.len(), 16);
+    assert_ne!(first_id, second_id);
+    undo_operation(&dir, None).unwrap();
+    assert_eq!(
+        trailer(&head_message(), OPERATION_ID_TRAILER),
+        Some(second_id)
+    );
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn restore_writes_an_older_version_keeps_the_current_one_and_undo_brings_it_back() {
+    let (dir, backend) = repo_with_commit("restore-ver");
+    let old = backend.repo.head().unwrap().peel_to_commit().unwrap().id();
+    fs::write(dir.join("a.md"), "second").unwrap();
+    backend.commit(Some("second"), None).unwrap();
+    fs::write(dir.join("a.md"), "third, unsaved").unwrap();
+    let op = restore_note(&dir, "a.md", "a.md", &old.to_string(), None).unwrap();
+    assert_eq!(op.kind, "restore");
+    assert_eq!(fs::read_to_string(dir.join("a.md")).unwrap(), "a");
+    assert!(changes_of(&dir).is_empty());
+    // The unsaved state was committed before, so it is in the history.
+    let history = note_history(&dir, "a.md", 0, 10).unwrap();
+    assert_eq!(history.len(), 4);
+    undo_operation(&dir, None).unwrap();
+    assert_eq!(
+        fs::read_to_string(dir.join("a.md")).unwrap(),
+        "third, unsaved"
+    );
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn restore_refuses_a_bad_path_a_missing_version_and_the_same_content() {
+    let (dir, backend) = repo_with_commit("restore-bad");
+    let head = backend
+        .repo
+        .head()
+        .unwrap()
+        .peel_to_commit()
+        .unwrap()
+        .id()
+        .to_string();
+    assert!(restore_note(&dir, "../x.md", "a.md", &head, None).is_err());
+    assert!(restore_note(&dir, "a.md", "nope.md", &head, None).is_err());
+    assert!(restore_note(&dir, "a.md", "a.md", "deadbeef", None).is_err());
+    assert!(restore_note(&dir, "a.md", "a.md", &head, None)
+        .unwrap_err()
+        .contains("already"));
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn discard_gives_a_changed_note_its_saved_version_and_undo_brings_the_edit_back() {
+    let (dir, _backend) = repo_with_commit("discard-mod");
+    fs::write(dir.join("a.md"), "edited").unwrap();
+    let op = discard_note(&dir, "a.md", None).unwrap();
+    assert_eq!(op.kind, "discard");
+    assert_eq!(fs::read_to_string(dir.join("a.md")).unwrap(), "a");
+    assert!(changes_of(&dir).is_empty());
+    undo_operation(&dir, None).unwrap();
+    assert_eq!(fs::read_to_string(dir.join("a.md")).unwrap(), "edited");
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn discard_removes_a_new_note_and_its_empty_folder_and_undo_restores_it() {
+    let (dir, _backend) = repo_with_commit("discard-new");
+    fs::create_dir_all(dir.join("sub/deep")).unwrap();
+    fs::write(dir.join("sub/deep/n.md"), "new").unwrap();
+    fs::write(dir.join("other.md"), "keep").unwrap();
+    discard_note(&dir, "sub/deep/n.md", None).unwrap();
+    assert!(!dir.join("sub").exists());
+    // The other open change stays.
+    assert_eq!(fs::read_to_string(dir.join("other.md")).unwrap(), "keep");
+    assert_eq!(
+        changes_of(&dir),
+        [("other.md".to_string(), ChangeKind::Added)]
+    );
+    undo_operation(&dir, None).unwrap();
+    assert_eq!(
+        fs::read_to_string(dir.join("sub/deep/n.md")).unwrap(),
+        "new"
+    );
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn discard_restores_a_deleted_note_also_in_a_removed_folder() {
+    let (dir, backend) = repo_with_commit("discard-del");
+    fs::create_dir_all(dir.join("old")).unwrap();
+    commit_file(&dir, &backend, "old/d.md", "deleted text", "add d");
+    fs::remove_dir_all(dir.join("old")).unwrap();
+    assert_eq!(
+        changes_of(&dir),
+        [("old/d.md".to_string(), ChangeKind::Deleted)]
+    );
+    discard_note(&dir, "old/d.md", None).unwrap();
+    assert_eq!(
+        fs::read_to_string(dir.join("old/d.md")).unwrap(),
+        "deleted text"
+    );
+    assert!(changes_of(&dir).is_empty());
+    undo_operation(&dir, None).unwrap();
+    assert!(!dir.join("old/d.md").exists());
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn discard_handles_the_two_sides_of_a_rename_one_at_a_time() {
+    let (dir, _backend) = repo_with_commit("discard-rename");
+    fs::rename(dir.join("a.md"), dir.join("b.md")).unwrap();
+    let seen = changes_of(&dir);
+    assert_eq!(
+        seen,
+        [
+            ("a.md".to_string(), ChangeKind::Deleted),
+            ("b.md".to_string(), ChangeKind::Added)
+        ]
+    );
+    // The new name goes away, the old note stays deleted.
+    discard_note(&dir, "b.md", None).unwrap();
+    assert!(!dir.join("b.md").exists());
+    assert_eq!(
+        changes_of(&dir),
+        [("a.md".to_string(), ChangeKind::Deleted)]
+    );
+    // The old name comes back.
+    discard_note(&dir, "a.md", None).unwrap();
+    assert_eq!(fs::read_to_string(dir.join("a.md")).unwrap(), "a");
+    assert!(changes_of(&dir).is_empty());
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn discard_refuses_unchanged_notes_and_paths_outside_the_vault() {
+    let (dir, _backend) = repo_with_commit("discard-refuse");
+    assert!(discard_note(&dir, "a.md", None)
+        .unwrap_err()
+        .contains("no changes"));
+    for bad in ["", "../x.md", "/etc/passwd", ".git/config", "sub/../a.md"] {
+        assert!(discard_note(&dir, bad, None).is_err(), "{bad}");
+    }
+    let plain = temp("discard-nogit");
+    assert!(discard_note(&plain, "a.md", None)
+        .unwrap_err()
+        .contains("not a Git repository"));
+    let _ = fs::remove_dir_all(dir);
+    let _ = fs::remove_dir_all(plain);
+}
