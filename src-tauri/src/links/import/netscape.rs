@@ -94,4 +94,16 @@ mod tests {
         assert!(entries[3].folders.is_empty());
         assert_eq!(entries[3].tags, Vec::<String>::new());
     }
+
+    #[test]
+    fn a_dotted_i_in_a_script_or_style_body_leaves_no_rest_of_the_closing_tag() {
+        for tag in ["script", "style"] {
+            let html = format!(
+                "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<DL><p>\n<DT><A HREF=\"https://example.com/a\">\
+                 Before <{tag}>İ</{tag}>after</A>\n</DL><p>\n"
+            );
+            let entries = super::super::parse(&html).unwrap();
+            assert_eq!(entries[0].title.as_deref(), Some("Before after"), "{tag}");
+        }
+    }
 }

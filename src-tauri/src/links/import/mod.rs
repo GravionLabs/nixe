@@ -241,7 +241,7 @@ pub(super) fn tokens(html: &str) -> Vec<Token> {
         }
         if !closing && (name == "script" || name == "style") {
             let close = format!("</{name}");
-            let lower = rest.to_lowercase();
+            let lower = rest.to_ascii_lowercase(); // keeps the byte offsets of `rest`
             rest = lower.find(&close).map_or("", |i| &rest[i..]);
             continue;
         }
