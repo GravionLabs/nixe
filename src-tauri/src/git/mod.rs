@@ -25,6 +25,7 @@ mod review;
 mod size;
 mod status;
 
+pub(crate) use commit::default_message;
 pub(crate) use commit::signature;
 pub use commit::{vault_commit, vault_commit_paths};
 pub(crate) use history::notes_changed;

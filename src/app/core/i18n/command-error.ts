@@ -33,6 +33,7 @@ export const COMMAND_ERROR_CODES = [
   "read-failed",
   "write-failed",
   "vault-busy",
+  "repair-failed",
   "unknown",
 ] as const;
 
@@ -86,6 +87,8 @@ const MESSAGES: Record<CommandErrorCode, (params: Params, detail: string) => str
   "write-failed": () => $localize`:@@error.writeFailed:The file could not be written`,
   "vault-busy": () =>
     $localize`:Error of a Git action (save, sync, undo) that waited too long for another one of the same vault@@error.vaultBusy:Another Git action of the vault is still running. Try again in a moment.`,
+  "repair-failed": (p) =>
+    $localize`:Error of a sync that found the Git repository of the vault left broken (by an interrupted sync or by Git) and could not repair it without guessing; reason is the core's English text@@error.repairFailed:The sync could not repair the vault's Git repository: ${p["reason"] ?? ""}:reason:`,
   unknown: (_, detail) => detail,
 };
 

@@ -4,6 +4,7 @@ use std::fs;
 
 mod fast_forward;
 mod first_push;
+mod interrupted_sync;
 mod undo_rebase;
 mod vault_lock;
 
@@ -185,7 +186,8 @@ fn sync_commits_pulls_and_pushes() {
             pulled: true,
             pushed: true,
             pulled_from: report.pulled_from.clone(),
-            conflicts: vec![]
+            conflicts: vec![],
+            repaired: vec![]
         }
     );
     // The start is b's own commit of y.md; from there the pull brought x.md.

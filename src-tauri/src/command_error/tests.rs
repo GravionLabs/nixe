@@ -152,6 +152,22 @@ fn a_busy_vault_is_vault_busy_also_with_words_of_another_code() {
 }
 
 #[test]
+fn a_failed_repair_is_repair_failed_with_its_reason_also_with_words_of_another_code() {
+    let raw = "repair-failed: HEAD is detached and continues no branch; network conflict";
+    let e = CommandError::classify(raw);
+    assert_eq!(e.code, ErrorCode::RepairFailed);
+    assert_eq!(
+        e.params.get("reason").map(String::as_str),
+        Some("HEAD is detached and continues no branch; network conflict")
+    );
+    assert_eq!(e.detail, raw);
+    assert_eq!(
+        serde_json::to_value(CommandError::classify("repair-failed: x")).unwrap()["code"],
+        "repair-failed"
+    );
+}
+
+#[test]
 fn repository_missing() {
     assert_eq!(
         code_of(crate::vault::profile::REPOSITORY_MISSING),
