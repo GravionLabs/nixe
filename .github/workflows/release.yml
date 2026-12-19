@@ -8,9 +8,17 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Runs of one ref share a group. Runs on main (the release pushes) are queued, never cancelled: two releases must
+# not push the changelog commit to main at once (#1598). A pull request cancels its older run instead.
+# GitHub keeps one pending run per group, so a third run queued behind a running one replaces the pending one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   determine-version:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       semver: ${{ steps.version.outputs.semver }}
     steps:
@@ -26,6 +34,7 @@ jobs:
 
   test:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -55,6 +64,7 @@ jobs:
     needs: [determine-version, test]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       release-id: ${{ steps.release-id.outputs.id }}
     permissions:
@@ -88,6 +98,7 @@ jobs:
   build:
     needs: [determine-version, test, release]
     if: ${{ !cancelled() && needs.determine-version.result == 'success' && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) }}
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -234,6 +245,7 @@ jobs:
     needs: [determine-version, test, release]
     if: ${{ !cancelled() && needs.determine-version.result == 'success' && needs.test.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.release.result) }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: write
     env:
@@ -402,6 +414,7 @@ jobs:
     needs: [determine-version, build, extension, android]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
@@ -421,6 +434,7 @@ jobs:
     needs: [determine-version, build, extension, android, checksums]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
