@@ -1,8 +1,14 @@
 //! The import of the `.obsidian/` settings into `.nixe/` (ADR 0007, #441). When a vault has
 //! `.obsidian/` and no `.nixe/config.json`, `.nixe/config.json` is written from `app.json`,
 //! `templates.json` and `daily-notes.json`, and `.obsidian/bookmarks.json` is copied to
-//! `.nixe/bookmarks.json` when that does not exist. It runs once: an existing
-//! `.nixe/config.json` is never touched, `.obsidian/` is only read, and nothing is committed.
+//! `.nixe/bookmarks.json` when that does not exist. It runs once: `.obsidian/` is only read and
+//! nothing is committed.
+//!
+//! An existing `.nixe/config.json` of `schemaVersion` 1 (or without one) is topped up once
+//! (#1621): the values of `app.json` that version 1 had no key for (`newNotes.linkFormat`,
+//! `newNotes.location`, `attachments.folder`) are added where the file does not decide them yet,
+//! and the file becomes version 2. Every other key stays as it is, in its order; a file of version
+//! 2 or newer, or one that is no JSON object, is never touched.
 
 use std::fs;
 use std::io::Write;
@@ -11,7 +17,7 @@ use std::path::Path;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
-use super::config::SOURCE;
+use super::config::{self, SCHEMA_VERSION, SOURCE};
 
 const BOOKMARKS: &str = ".nixe/bookmarks.json";
 
@@ -78,6 +84,46 @@ fn put(section: &mut Map<String, Value>, key: &str, value: Option<String>) {
     }
 }
 
+/// The values of `app.json` that version 2 added (#1621): `newNotes.linkFormat` from
+/// `newLinkFormat`, `newNotes.location` `current` from `newFileLocation`, and `attachments.folder`
+/// from an `attachmentFolderPath` relative to the note (`./`, `./<sub>`).
+struct AppValues {
+    link_format: Option<String>,
+    current: bool,
+    note_relative_attachments: Option<String>,
+}
+
+fn app_values(app: &Map<String, Value>) -> AppValues {
+    let link_format = text(app, "newLinkFormat")
+        .filter(|v| ["shortest", "relative", "absolute"].contains(&v.as_str()));
+    let current = text(app, "newFileLocation").as_deref() == Some("current");
+    let note_relative_attachments = app
+        .get("attachmentFolderPath")
+        .and_then(Value::as_str)
+        .and_then(config::note_relative)
+        .and_then(Result::ok)
+        .map(|tail| format!("./{tail}"));
+    AppValues {
+        link_format,
+        current,
+        note_relative_attachments,
+    }
+}
+
+/// The object `key` of `json`, created when missing; `None` when it is something else.
+fn object<'a>(json: &'a mut Map<String, Value>, key: &str) -> Option<&'a mut Map<String, Value>> {
+    json.entry(key)
+        .or_insert_with(|| Value::Object(Map::new()))
+        .as_object_mut()
+}
+
+/// Whether `json` sets `section.key`.
+fn has(json: &Map<String, Value>, section: &str, key: &str) -> bool {
+    json.get(section)
+        .and_then(Value::as_object)
+        .is_some_and(|o| o.contains_key(key))
+}
+
 /// Writes `content` to `target` as a file that does not exist yet (temp file, then rename).
 fn write_new(root: &Path, rel: &str, content: &str) -> std::io::Result<()> {
     let target = root.join(rel);
@@ -113,7 +159,12 @@ fn write_new(root: &Path, rel: &str, content: &str) -> std::io::Result<()> {
 /// Imports the `.obsidian/` settings of the vault `root`; see the module comment.
 pub fn import_obsidian(root: &Path) -> ImportReport {
     let mut report = ImportReport::default();
-    if !root.join(".obsidian").is_dir() || root.join(SOURCE).exists() {
+    if !root.join(".obsidian").is_dir() {
+        return report;
+    }
+    if root.join(SOURCE).exists() {
+        top_up(root, &mut report);
+        log_report(&report);
         return report;
     }
 
@@ -136,7 +187,19 @@ pub fn import_obsidian(root: &Path) -> ImportReport {
                 folders.insert("inbox".into(), Value::String(path));
             }
         }
-        if folders.len() > before {
+        let values = app_values(app);
+        let mut new_notes = Map::new();
+        put(&mut new_notes, "linkFormat", values.link_format);
+        if values.current {
+            new_notes.insert("location".into(), Value::from("current"));
+        }
+        if !new_notes.is_empty() {
+            config.insert("newNotes".into(), Value::Object(new_notes));
+        }
+        if let Some(folder) = values.note_relative_attachments {
+            config.insert("attachments".into(), json!({ "folder": folder }));
+        }
+        if folders.len() > before || !config.is_empty() {
             from.push("app.json");
         }
     }
@@ -170,9 +233,9 @@ pub fn import_obsidian(root: &Path) -> ImportReport {
         }
     }
 
-    if !folders.is_empty() || config.contains_key("templates") || config.contains_key("daily") {
+    if !folders.is_empty() || !config.is_empty() {
         let mut out = Map::new();
-        out.insert("schemaVersion".into(), json!(1));
+        out.insert("schemaVersion".into(), json!(SCHEMA_VERSION));
         if !folders.is_empty() {
             out.insert("folders".into(), Value::Object(folders));
         }
@@ -192,6 +255,11 @@ pub fn import_obsidian(root: &Path) -> ImportReport {
     }
 
     import_bookmarks(root, &mut report);
+    log_report(&report);
+    report
+}
+
+fn log_report(report: &ImportReport) {
     if !report.written.is_empty() {
         log::info!(
             "imported {} from {:?}",
@@ -202,7 +270,62 @@ pub fn import_obsidian(root: &Path) -> ImportReport {
     for warning in &report.warnings {
         log::warn!("import of .obsidian: {warning}");
     }
-    report
+}
+
+/// Tops up a `.nixe/config.json` of version 1 from `.obsidian/app.json`; see the module comment.
+/// A value the file already decides is not added: `attachments.folder` not over the role
+/// `attachments`, `newNotes.location` not over `newNotes.folder` or the role `inbox`, so what is in
+/// effect stays. Without a readable `app.json` the file is left as it is.
+fn top_up(root: &Path, report: &mut ImportReport) {
+    let Ok(mut json) = config::load_for_write(root) else {
+        return;
+    };
+    match json.get("schemaVersion") {
+        None => {}
+        Some(version) if version.as_i64().is_some_and(|v| v < SCHEMA_VERSION) => {}
+        Some(_) => return,
+    }
+    let Some(app) = read_object(root, "app.json", report) else {
+        return;
+    };
+    let values = app_values(&app);
+    let mut added = false;
+    if let Some(format) = values.link_format {
+        if !has(&json, "newNotes", "linkFormat") {
+            if let Some(section) = object(&mut json, "newNotes") {
+                section.insert("linkFormat".into(), Value::String(format));
+                added = true;
+            }
+        }
+    }
+    let decided = has(&json, "newNotes", "location")
+        || has(&json, "newNotes", "folder")
+        || has(&json, "folders", "inbox");
+    if values.current && !decided {
+        if let Some(section) = object(&mut json, "newNotes") {
+            section.insert("location".into(), Value::from("current"));
+            added = true;
+        }
+    }
+    if let Some(folder) = values.note_relative_attachments {
+        if !has(&json, "attachments", "folder") && !has(&json, "folders", "attachments") {
+            if let Some(section) = object(&mut json, "attachments") {
+                section.insert("folder".into(), Value::String(folder));
+                added = true;
+            }
+        }
+    }
+    json.insert("schemaVersion".into(), json!(SCHEMA_VERSION));
+    match config::write_merged(root, json) {
+        Ok(()) if added => {
+            report.written.push(SOURCE.into());
+            report.sources.push(".obsidian/app.json".into());
+        }
+        Ok(()) => {}
+        Err(e) => report
+            .warnings
+            .push(format!("{SOURCE} was not topped up: {e}")),
+    }
 }
 
 fn import_bookmarks(root: &Path, report: &mut ImportReport) {
@@ -237,223 +360,4 @@ fn import_bookmarks(root: &Path, report: &mut ImportReport) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_dir::TestDir;
-
-    fn vault(name: &str) -> TestDir {
-        let root = TestDir::new(&format!("nixe-import-{name}-"));
-        fs::create_dir_all(root.join(".obsidian")).unwrap();
-        root
-    }
-
-    fn obsidian(root: &Path, name: &str, content: &str) {
-        fs::write(root.join(".obsidian").join(name), content).unwrap();
-    }
-
-    fn config(root: &Path) -> Value {
-        serde_json::from_str(&fs::read_to_string(root.join(SOURCE)).unwrap()).unwrap()
-    }
-
-    const APP: &str = r#"{"newFileLocation":"folder","newFileFolderPath":"/Inbox/","attachmentFolderPath":"Assets"}"#;
-
-    #[test]
-    fn imports_every_file_as_roles() {
-        let root = vault("all");
-        obsidian(&root, "app.json", APP);
-        obsidian(
-            &root,
-            "templates.json",
-            r#"{"folder":"Templates","dateFormat":"YYYY"}"#,
-        );
-        obsidian(
-            &root,
-            "daily-notes.json",
-            r#"{"folder":"Journal","format":"YYYY-MM-DD","template":"Templates/Daily"}"#,
-        );
-        obsidian(&root, "bookmarks.json", r#"{"items":[]}"#);
-        let report = import_obsidian(&root);
-        assert_eq!(report.written, [SOURCE, BOOKMARKS]);
-        assert_eq!(
-            report.sources,
-            [
-                ".obsidian/app.json",
-                ".obsidian/templates.json",
-                ".obsidian/daily-notes.json",
-                ".obsidian/bookmarks.json"
-            ]
-        );
-        assert!(report.warnings.is_empty());
-        assert_eq!(
-            config(&root),
-            json!({
-                "schemaVersion": 1,
-                "folders": {
-                    "attachments": "Assets",
-                    "inbox": "Inbox",
-                    "templates": "Templates",
-                    "journal": "Journal"
-                },
-                "templates": {"dateFormat": "YYYY"},
-                "daily": {"format": "YYYY-MM-DD", "template": "Templates/Daily"}
-            })
-        );
-        assert_eq!(
-            fs::read_to_string(root.join(BOOKMARKS)).unwrap(),
-            r#"{"items":[]}"#
-        );
-        assert!(!root.join(".nixe/.config.json.nixe-tmp").exists());
-    }
-
-    #[test]
-    fn the_imported_config_is_read_back_by_the_reader() {
-        let root = vault("readback");
-        obsidian(&root, "app.json", APP);
-        obsidian(
-            &root,
-            "daily-notes.json",
-            r#"{"folder":"Journal","format":"YYYY"}"#,
-        );
-        import_obsidian(&root);
-        let config = super::super::config::Config::load(&root);
-        assert_eq!(config.new_note_folder().as_deref(), Some("Inbox"));
-        assert_eq!(config.attachment_folder().as_deref(), Some("Assets"));
-        assert_eq!(config.daily_folder().as_deref(), Some("Journal"));
-        assert_eq!(config.daily_format().as_deref(), Some("YYYY"));
-    }
-
-    #[test]
-    fn only_the_files_that_are_present_are_imported() {
-        let root = vault("some");
-        obsidian(&root, "templates.json", r#"{"folder":"Templates"}"#);
-        let report = import_obsidian(&root);
-        assert_eq!(report.written, [SOURCE]);
-        assert_eq!(report.sources, [".obsidian/templates.json"]);
-        assert_eq!(
-            config(&root),
-            json!({"schemaVersion": 1, "folders": {"templates": "Templates"}})
-        );
-        assert!(!root.join(BOOKMARKS).exists());
-    }
-
-    #[test]
-    fn only_the_bookmarks_are_copied_without_settings() {
-        let root = vault("bookmarks");
-        obsidian(&root, "bookmarks.json", r#"{"items":[]}"#);
-        let report = import_obsidian(&root);
-        assert_eq!(report.written, [BOOKMARKS]);
-        assert!(!root.join(SOURCE).exists());
-    }
-
-    #[test]
-    fn nothing_to_import_writes_nothing() {
-        let root = vault("none");
-        obsidian(
-            &root,
-            "app.json",
-            r#"{"newFileLocation":"current","attachmentFolderPath":"./"}"#,
-        );
-        assert_eq!(import_obsidian(&root), ImportReport::default());
-        assert!(!root.join(".nixe").exists());
-    }
-
-    #[test]
-    fn a_vault_without_obsidian_is_left_alone() {
-        let root = vault("noobsidian");
-        fs::remove_dir_all(root.join(".obsidian")).unwrap();
-        assert_eq!(import_obsidian(&root), ImportReport::default());
-        assert!(!root.join(".nixe").exists());
-    }
-
-    #[test]
-    fn an_existing_config_is_never_overwritten_or_completed() {
-        let root = vault("existing");
-        obsidian(&root, "app.json", APP);
-        obsidian(&root, "bookmarks.json", r#"{"items":[]}"#);
-        fs::create_dir_all(root.join(".nixe")).unwrap();
-        fs::write(root.join(SOURCE), r#"{"language":"de"}"#).unwrap();
-        let report = import_obsidian(&root);
-        assert_eq!(report, ImportReport::default());
-        assert_eq!(
-            fs::read_to_string(root.join(SOURCE)).unwrap(),
-            r#"{"language":"de"}"#
-        );
-        assert!(!root.join(BOOKMARKS).exists());
-    }
-
-    #[test]
-    fn existing_bookmarks_are_kept() {
-        let root = vault("keepbookmarks");
-        obsidian(&root, "templates.json", r#"{"folder":"T"}"#);
-        obsidian(&root, "bookmarks.json", r#"{"items":[]}"#);
-        fs::create_dir_all(root.join(".nixe")).unwrap();
-        fs::write(root.join(BOOKMARKS), "mine").unwrap();
-        let report = import_obsidian(&root);
-        assert_eq!(report.written, [SOURCE]);
-        assert_eq!(fs::read_to_string(root.join(BOOKMARKS)).unwrap(), "mine");
-    }
-
-    #[test]
-    fn an_invalid_source_is_a_warning_and_the_others_are_imported() {
-        let root = vault("invalid");
-        obsidian(&root, "app.json", "{nope");
-        obsidian(&root, "templates.json", r#"{"folder":"Templates"}"#);
-        obsidian(&root, "bookmarks.json", "[[");
-        let report = import_obsidian(&root);
-        assert_eq!(report.written, [SOURCE]);
-        assert_eq!(report.warnings.len(), 2);
-        assert!(report.warnings[0].contains("app.json"));
-        assert!(report.warnings[1].contains("bookmarks.json"));
-        assert!(!root.join(BOOKMARKS).exists());
-    }
-
-    #[test]
-    fn obsidian_is_never_changed() {
-        let root = vault("readonly-source");
-        obsidian(&root, "app.json", APP);
-        let before = fs::read_to_string(root.join(".obsidian/app.json")).unwrap();
-        import_obsidian(&root);
-        assert_eq!(
-            fs::read_to_string(root.join(".obsidian/app.json")).unwrap(),
-            before
-        );
-        let mut names: Vec<_> = fs::read_dir(root.join(".obsidian"))
-            .unwrap()
-            .map(|e| e.unwrap().file_name())
-            .collect();
-        names.sort();
-        assert_eq!(names, ["app.json"]);
-    }
-
-    #[test]
-    fn a_folder_outside_the_vault_or_relative_to_the_note_is_not_imported() {
-        let root = vault("outside");
-        obsidian(
-            &root,
-            "app.json",
-            r#"{"attachmentFolderPath":"./files","newFileLocation":"folder","newFileFolderPath":"../Out"}"#,
-        );
-        obsidian(&root, "templates.json", r#"{"folder":"C:/Templates"}"#);
-        assert_eq!(import_obsidian(&root), ImportReport::default());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_read_only_vault_is_a_warning_and_writes_nothing() {
-        use std::os::unix::fs::PermissionsExt;
-        let root = vault("readonly");
-        obsidian(&root, "templates.json", r#"{"folder":"Templates"}"#);
-        let mode = fs::metadata(&root).unwrap().permissions();
-        fs::set_permissions(&root, fs::Permissions::from_mode(0o555)).unwrap();
-        // Running as root ignores the mode; the check only holds where it applies.
-        let enforced = fs::create_dir(root.join("probe")).is_err();
-        let report = import_obsidian(&root);
-        fs::set_permissions(&root, mode).unwrap();
-        if enforced {
-            assert!(report.written.is_empty());
-            assert_eq!(report.warnings.len(), 1);
-            assert!(report.warnings[0].contains(SOURCE));
-            assert!(!root.join(".nixe").exists());
-        }
-    }
-}
+mod tests;

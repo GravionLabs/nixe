@@ -112,7 +112,7 @@ CodeMirror completion for links and tags; nothing is offered in code.
   `[[Note|Alias]]`. `[[Note#` lists the headings of the note (`[[#` those of the open note) and
   `[[Note#^` its block ids (`^id` at the end of a line); both are read from the note's text, so
   unsaved edits of the open note count. The link is closed with `]]`.
-- The note part follows `newLinkFormat` of `.nixe/config.json` (else `.obsidian/app.json`) (`shortest`, `relative`,
+- The note part follows `newNotes.linkFormat` of `.nixe/config.json` (else `newLinkFormat` of `.obsidian/app.json`) (`shortest`, `relative`,
   `absolute`; the `link_format` command reads it, the same reader the rename relinking uses).
 - `#` at a word start lists the vault's tags (the `tags` command) by frequency, filtered fuzzily.
 
@@ -167,7 +167,7 @@ The command `Insert template` (open in the editor) lists the Markdown files in t
 
 Pasting an image or dropping a file into the editor (or the command *Insert attachment…*) copies it into the vault and inserts `![[name]]` at the cursor. Code: `attachments.rs` (commands `save_attachment`, `import_attachment`), `core/editor/attachment-core.ts`.
 
-- **Folder:** `attachmentFolderPath` of `.nixe/config.json` (else `.obsidian/app.json`): missing, empty or `/` is the vault root; `./` is the folder of the open note; `./sub` a subfolder of it; any other value a fixed vault folder. The folder is created when missing; a path that leads out of the vault is refused.
+- **Folder:** `attachments.folder` (else the role `attachments`) of `.nixe/config.json`, else `attachmentFolderPath` of `.obsidian/app.json`: missing, empty or `/` is the vault root; `./` is the folder of the open note; `./sub` a subfolder of it; any other value a fixed vault folder. The folder is created when missing; a path that leads out of the vault is refused.
 - **Names:** a pasted image is `Pasted image YYYYMMDDHHmmss.png` (the extension follows the image type); a pasted or dropped file keeps its name. A taken name gets a number (`name 1.png`), nothing is overwritten.
 - **Links:** the link holds the file name, or the vault-relative path when another file of the vault has the same name.
 - **Inbox:** when the folder is the folder of the role `inbox` and `inbox.convert` is on (setting **Shrink photos and scans in the inbox** on the Vault page), a photo becomes a small JPEG and a scanned PDF one JPEG per page; every page gets its own `![[…]]`. A failed conversion writes the original and shows why ([backend](../backend/README.md#inbox-conversion-attachmentsrs)).

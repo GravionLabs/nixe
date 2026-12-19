@@ -117,6 +117,18 @@ describe("completion", () => {
     expect(complete('{"links": {"colors": {"Reading": "')?.options).toContain("blue");
   });
 
+  it("offers the keys and values of version 2", () => {
+    expect(complete('{"')?.options).toContain("attachments");
+    expect(complete('{"newNotes": {"')?.options).toEqual(["folder", "location", "linkFormat"]);
+    expect(complete('{"attachments": {"')?.options).toEqual(["folder"]);
+    expect(complete('{"newNotes": {"linkFormat": "')?.options).toEqual([
+      "shortest",
+      "relative",
+      "absolute",
+    ]);
+    expect(complete('{"newNotes": {"location": "')?.options).toEqual(["folder", "current"]);
+  });
+
   it("offers nothing outside a text or for free text", () => {
     expect(complete('{"language": ')).toBeNull();
     expect(complete('{"language": "')).toBeNull();

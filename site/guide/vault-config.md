@@ -66,7 +66,7 @@ The configuration is the file `.nixe/config.json` in the vault. It is part of th
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "language": "en",
   "folders": {
     "inbox": "Inbox",
@@ -78,7 +78,8 @@ The configuration is the file `.nixe/config.json` in the vault. It is part of th
       "description": "Recipes I cook, one note each"
     }
   },
-  "newNotes": { "folder": "Inbox" },
+  "newNotes": { "folder": "Inbox", "linkFormat": "shortest" },
+  "attachments": { "folder": "./" },
   "daily": { "folder": "Journal", "format": "YYYY-MM-DD", "template": "Templates/Daily.md" },
   "inbox": { "convert": true },
   "links": { "archive": ["html"] }
@@ -91,6 +92,9 @@ The configuration is the file `.nixe/config.json` in the vault. It is part of th
 | `folders` | The folder roles. A role is a folder name, or `path` and `description` |
 | `files` | The file roles |
 | `newNotes`, `templates`, `daily` | Folders and format; without them the roles `inbox`, `templates` and `journal` decide |
+| `newNotes` → `location` | `current` puts a new note into the folder of the note you are in; `folder` (the default) uses `newNotes.folder` or the role `inbox` |
+| `newNotes` → `linkFormat` | How new links and the links a rename rewrites name their note: `shortest` (default), `relative` or `absolute` |
+| `attachments` → `folder` | Where pasted and dropped files go: a folder, or `./` for the folder of the note and `./sub` for a subfolder of it. Wins over the role `attachments` |
 | `inbox` → `convert` | Shrink photos and scans dropped into the inbox to small JPEGs. On unless set to `false`; also the switch **Shrink photos and scans in the inbox** |
 | `links` → `archive` | What a saved web page keeps besides its text: `html`, `screenshot`, `pdf` |
 
@@ -98,7 +102,9 @@ Keys Nixe does not know stay in the file when it saves.
 
 ## Coming from Obsidian
 
-When you open a folder that has `.obsidian/` but no `.nixe/config.json`, Nixe copies what it can use once: the folder of new notes, the attachment folder, the template folder, the daily notes and the bookmarks. A message says what it imported. The new files show up in your next Git commit.
+When you open a folder that has `.obsidian/` but no `.nixe/config.json`, Nixe copies what it can use once: the folder of new notes (or that they go next to the current note), the link format, the attachment folder, the template folder, the daily notes and the bookmarks. A message says what it imported. The new files show up in your next Git commit.
+
+A `.nixe/config.json` from an older Nixe (`schemaVersion` 1) gets the link format, "next to the current note" and an attachment folder next to the note from `.obsidian/app.json` once, where it does not set them yet; then it says `schemaVersion: 2`.
 
 Nixe never writes into `.obsidian/`. Whatever `.nixe/config.json` sets wins. See [Coming from Obsidian](./obsidian).
 
