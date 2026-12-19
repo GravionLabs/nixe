@@ -93,7 +93,9 @@ impl Stamp {
 /// paths (vault-relative) of the notes that conflicted. A remote without the branch (an empty
 /// one) is not an error: nothing is pulled and the result is `Pulled::NoRemoteBranch`.
 ///
-/// The working tree must be clean (commit first). A conflict never stops the sync: the remote
+/// Commit first. A change saved after that commit survives a fast-forward: one the remote did
+/// not touch stays uncommitted, one it did is committed and rebased (`fast_forward`). A
+/// conflict never stops the sync: the remote
 /// version stays in the file and the local version is written next to it as
 /// `Name (conflict <date> <device>).ext`; both are part of the rebased commit. A rebase that
 /// fails for another reason is aborted, so the branch and the working tree are left as they were.
@@ -113,10 +115,17 @@ pub fn pull_rebase_keeping_both(
         return Ok((Pulled::UpToDate, Vec::new()));
     }
     if analysis.is_fast_forward() {
-        let mut head = repo.head()?;
-        head.set_target(upstream.id(), "sync: fast-forward")?;
-        repo.checkout_head(Some(git2::build::CheckoutBuilder::new().force()))?;
-        return Ok((Pulled::FastForward, Vec::new()));
+        match fast_forward(&repo, upstream.id()) {
+            Ok(()) => return Ok((Pulled::FastForward, Vec::new())),
+            // A note changed since the sync's commit that the remote changed too: commit it
+            // and rebase, so both versions stay.
+            Err(e) if e.code() == git2::ErrorCode::Conflict => {
+                commit_open_changes(dir)?;
+                // The commit wrote the index through another handle.
+                repo.index()?.read(true)?;
+            }
+            Err(e) => return Err(e),
+        }
     }
     let head = repo.reference_to_annotated_commit(&repo.head()?)?;
     let mut opts = RebaseOptions::new();
@@ -140,6 +149,107 @@ pub fn pull_rebase_keeping_both(
         return Err(e);
     }
     Ok((Pulled::Rebased, conflicts))
+}
+
+/// Moves the branch to `target`, a descendant of HEAD, as `git merge --ff-only` does: the
+/// working tree first, HEAD only after it. The checkout is safe: a file changed since the last
+/// commit and not changed by the remote stays as it is; one the remote changed too stops the
+/// checkout before it writes anything (`ErrorCode::Conflict`). A checkout that fails while
+/// writing is undone, so HEAD and the working tree stay at the old commit.
+fn fast_forward(repo: &Repository, target: git2::Oid) -> Result<(), git2::Error> {
+    let old = repo.head()?.peel_to_commit()?;
+    let new = repo.find_commit(target)?;
+    let mut checkout = git2::build::CheckoutBuilder::new();
+    checkout.safe();
+    if let Err(e) = repo.checkout_tree(new.as_object(), Some(&mut checkout)) {
+        if e.code() != git2::ErrorCode::Conflict {
+            undo_partial_checkout(repo, &old, &new).map_err(|undo| {
+                git2::Error::from_str(&format!(
+                    "{}; undoing the checkout failed: {}",
+                    e.message(),
+                    undo.message()
+                ))
+            })?;
+        }
+        return Err(e);
+    }
+    repo.head()?.set_target(target, "sync: fast-forward")?;
+    Ok(())
+}
+
+/// Puts back what a failed checkout from `old` to `new` already wrote: every path the two
+/// commits differ in that already holds the version of `new` (or is gone where `new` deleted
+/// it) gets the version of `old` again, in the working tree and in the index. A path that
+/// holds anything else (the checkout did not reach it, or the user changed it) is left alone.
+fn undo_partial_checkout(
+    repo: &Repository,
+    old: &git2::Commit<'_>,
+    new: &git2::Commit<'_>,
+) -> Result<(), git2::Error> {
+    let (old_tree, new_tree) = (old.tree()?, new.tree()?);
+    let changed: Vec<_> = repo
+        .diff_tree_to_tree(Some(&old_tree), Some(&new_tree), None)?
+        .deltas()
+        .filter_map(|d| {
+            d.new_file()
+                .path()
+                .or(d.old_file().path())
+                .map(Path::to_path_buf)
+        })
+        .collect();
+    if changed.is_empty() {
+        return Ok(());
+    }
+    let mut opts = git2::DiffOptions::new();
+    opts.include_untracked(true)
+        .recurse_untracked_dirs(true)
+        .disable_pathspec_match(true);
+    for path in &changed {
+        opts.pathspec(path);
+    }
+    let differs: std::collections::HashSet<_> = repo
+        .diff_tree_to_workdir(Some(&new_tree), Some(&mut opts))?
+        .deltas()
+        .filter_map(|d| {
+            d.new_file()
+                .path()
+                .or(d.old_file().path())
+                .map(Path::to_path_buf)
+        })
+        .collect();
+    let written: Vec<_> = changed
+        .into_iter()
+        .filter(|p| !differs.contains(p))
+        .collect();
+    if written.is_empty() {
+        return Ok(());
+    }
+    repo.reset_default(Some(old.as_object()), &written)?;
+    let mut checkout = git2::build::CheckoutBuilder::new();
+    checkout
+        .force()
+        .remove_untracked(true)
+        .disable_pathspec_match(true);
+    for path in &written {
+        checkout.path(path);
+    }
+    repo.checkout_tree(old.as_object(), Some(&mut checkout))
+}
+
+/// Commits every change of the working tree, like the commit at the start of a sync. The
+/// author is the one of the Git config, else Nixe, as for the commits of a rebase.
+fn commit_open_changes(dir: &Path) -> Result<(), git2::Error> {
+    use crate::git::{Git2Backend, GitBackend, Identity};
+    let backend = Git2Backend::open(dir)
+        .ok_or_else(|| git2::Error::from_str("the vault is not a Git repository"))?;
+    let nixe = Identity {
+        name: "Nixe".into(),
+        email: "nixe@localhost".into(),
+    };
+    backend
+        .commit(None, Some(&nixe))
+        .map(drop)
+        .map_err(|e| git2::Error::from_str(&e))
 }
 
 /// Fetches `branch` from `origin` and returns its commit there, `None` when the remote has no
