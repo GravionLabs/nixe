@@ -701,9 +701,8 @@ filters:
     - file.folder == this.file.folder
 ```
 
-Compared with `this` (`==`, `!=` and the `contains` functions of a list), a property that is a
-wikilink (`"[[Ann]]"`) counts as the file it names; `contains(this)` also takes a property that is a
-single text instead of a list. `this` can be used in filters and formulas, not
+A property that is a wikilink (`"[[Ann]]"`) [counts as that file](#links) when compared with `this`.
+`this` can be used in filters and formulas, not
 as an entry of `order`, `sort` or `groupBy`; put it into a [formula](#formulas) for that.
 
 ### File fields
@@ -718,9 +717,9 @@ as an entry of `order`, `sort` or `groupBy`; put it into a [formula](#formulas) 
 | `file.size` | The size in bytes |
 | `file.ctime`, `file.mtime` | When the file was created and last changed. Where the file system records no creation time, `ctime` is the change time; a save that replaces the file can renew it |
 | `file.tags` | The tags of the text and the frontmatter, without `#`; none for a file that is no note |
-| `file.links` | The targets of the wikilinks and Markdown links: the path of the file, else the target as written |
+| `file.links` | [Links](#links) to the targets of the wikilinks and Markdown links: shown as the path of the file, else as the target as written |
 | `file.embeds` | The same for embeds (`![[…]]`) |
-| `file.backlinks` | The paths of the other notes that link to or embed this file, also for a file that is no note |
+| `file.backlinks` | [Links](#links) to the other notes that link to or embed this file, also for a file that is no note; shown as their paths |
 | `file.properties` | The frontmatter properties; none for a file that is no note |
 
 Links inside frontmatter values are not indexed and count in none of these.
@@ -856,6 +855,19 @@ formulas:
 cell opens the note in a tab or the address outside the app; a link to another kind of file or to no
 file is plain text, as is a link inside a list. Two links are equal when they name the same file, or,
 where there is no file, the same text ignoring case. `file.hasLink` takes a link too.
+
+Compared with a link (`==`, `!=` and the `contains` functions of a list), a text that is a wikilink
+(`"[[Ann]]"`), also inside a list, counts as the file it names; a property that is a single text is
+searched like a list of one. So these match:
+
+```yaml
+file.links.contains(this.file)          # the notes that link to `this`
+file.backlinks.contains(link("Ann"))    # the notes that Ann links to
+related.contains(link("A"))             # related: ["[[A]]"]
+```
+
+A link of `file.links`, `file.embeds` or `file.backlinks` also equals the text of its path (of its
+target where there is no file), and `toString` and `join` give that text.
 
 ### Values
 
