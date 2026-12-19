@@ -192,6 +192,7 @@
     "export.dialog.site.folder.title": "Ordner zum Veröffentlichen",
     "export.dialog.site.out.title": "Website schreiben nach",
     "export.error.cannotPrint": "Drucken nicht möglich",
+    "file.error.changedNotWritten": "Die Notiz wurde auf der Festplatte geändert, deshalb wurde die Änderung nicht geschrieben. Die Notiz zeigt die neue Fassung; nimm die Änderung noch einmal vor.",
     "file.error.noteClosed": "Die Notiz wurde geschlossen, während sie geändert wurde.",
     "file.error.noteUnsaved": "Die Notiz hat nicht gespeicherte Änderungen: Öffne zuerst ihren Tab.",
     "find.invalidRegex": "Ungültiger regulärer Ausdruck",

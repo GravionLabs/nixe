@@ -266,7 +266,8 @@ export class PropertiesComponent {
         return true;
       }
       if (!path) return false;
-      if (next !== text) await this.doc.write(path, next);
+      // Only over the text the edit was made from: a change made meanwhile stays (#1665).
+      if (next !== text) await this.doc.writeOver(path, text, next);
       return true;
     } catch (err) {
       this.failed.emit(commandErrorMessage(err));
