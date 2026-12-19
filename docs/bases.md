@@ -495,6 +495,9 @@ automatic order (without `groupOrder`) that gets no row does not show.
 - Numbers, dates and durations by their size, `false` before `true`, texts alphabetically without
   regard to case, lists item by item. Values of different types are grouped as by
   [`sort()`](#functions) of a list.
+- Texts (also links, and in `sort()`) sort a letter with a diacritic with its base letter, as German
+  and English dictionaries do: `Ärger`, `Öl` and `Über` come before `Zebra`, `ß` sorts as `ss`.
+  `<` and `>` in expressions compare texts by their characters.
 - Rows without a value (also an empty text or list) come last in both directions.
 - Rows that are equal stay sorted by path.
 - Groups follow the `direction` of `groupBy` in the same order, the group `No value` last. An entry

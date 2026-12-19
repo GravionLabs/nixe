@@ -4,6 +4,8 @@
 use rusqlite::{params_from_iter, types::Value as Sql, Connection};
 use serde::Serialize;
 
+use crate::diacritics::fold_match;
+
 /// Notes returned per search.
 pub const MAX_HITS: usize = 50;
 /// Snippets shown per note.
@@ -376,8 +378,18 @@ fn snippets(body: &str, terms: &[String]) -> (Vec<SearchSnippet>, usize) {
     let mut matches = 0;
     for (i, line) in body.lines().enumerate() {
         let chars: Vec<char> = line.chars().collect();
-        let lower: Vec<char> = chars.iter().map(|c| fold(*c)).collect();
-        let ranges = match_ranges(&lower, terms);
+        // The line as the index compares it, with the position of each char in the line.
+        let (folded, at): (Vec<char>, Vec<usize>) = chars
+            .iter()
+            .enumerate()
+            .filter_map(|(i, c)| Some((fold_match(*c)?, i)))
+            .unzip();
+        // A range ends before the next kept char, so it takes the marks of its last letter.
+        let position = |i: usize| at.get(i).copied().unwrap_or(chars.len());
+        let ranges: Vec<(usize, usize)> = match_ranges(&folded, terms)
+            .into_iter()
+            .map(|(s, e)| (position(s), position(e)))
+            .collect();
         if ranges.is_empty() {
             continue;
         }
@@ -415,21 +427,12 @@ fn snippets(body: &str, terms: &[String]) -> (Vec<SearchSnippet>, usize) {
     (out, matches)
 }
 
-/// Single-char lower-casing, so char positions stay aligned with the original line.
-fn fold(c: char) -> char {
-    let mut l = c.to_lowercase();
-    match (l.next(), l.next()) {
-        (Some(x), None) => x,
-        _ => c,
-    }
-}
-
-/// Sorted, non-overlapping `[start, end)` char ranges where a term occurs. A word term also
-/// matches as a prefix, like the FTS query does.
+/// Sorted, non-overlapping `[start, end)` char ranges where a term occurs in a folded line. A word
+/// term also matches as a prefix, like the FTS query does.
 fn match_ranges(line: &[char], terms: &[String]) -> Vec<(usize, usize)> {
     let mut ranges: Vec<(usize, usize)> = Vec::new();
     for term in terms {
-        let t: Vec<char> = term.chars().collect();
+        let t: Vec<char> = term.chars().filter_map(fold_match).collect();
         if t.is_empty() || t.len() > line.len() {
             continue;
         }

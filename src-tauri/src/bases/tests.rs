@@ -6,7 +6,7 @@ use serde_json::json;
 use super::*;
 use crate::index;
 use crate::test_dir::TestDir;
-
+mod collation;
 mod this;
 
 /// The query with the real clock, for what does not depend on the time.
