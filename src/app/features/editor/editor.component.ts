@@ -29,14 +29,13 @@ import { noteBarSpace } from "../../core/shell/note-bar-space";
 import { belowFrontmatter, type FormatAction } from "../../core/editor/format-core";
 import { editAndSave, editsDone, watchedChange } from "../../core/editor/buffer-edit";
 import {
-  AutoSaver,
-  ExternalChangeTracker,
   UNDO_RELOAD_MS,
   changedRange,
   clampLine,
   discardedByReload,
   toCrlf,
 } from "../../core/editor/editor-core";
+import { openSession, type Session } from "./editor-session";
 import { blocksOf, headingsOf } from "../../core/editor/completion-core";
 import { LinkPreviewService } from "../../core/preview/link-preview.service";
 import { targetOf } from "../../core/preview/preview-core";
@@ -82,17 +81,6 @@ import type { FoldAction } from "./folding";
 import { foldAction, folding, restoreFolds } from "./folding";
 import { headingLineAt } from "../../core/composer/composer-core";
 import { commandErrorMessage } from "../../core/i18n/command-error";
-
-/** The note being edited: its saver, its view of the disk and the folder a write may reach. */
-interface Session {
-  path: string;
-  /** The note had CRLF line endings; CodeMirror normalizes them, so they are restored on save. */
-  crlf: boolean;
-  saver: AutoSaver;
-  tracker: ExternalChangeTracker;
-  /** Why the last write failed; null after one that worked. */
-  failure: string | null;
-}
 
 /** Pause after the last change before the counts are recomputed. */
 const STATS_DELAY_MS = 150;
@@ -321,20 +309,16 @@ export class EditorComponent implements OnDestroy {
       return;
     }
     const text = this.doc.content();
-    const session: Session = {
-      path: current,
-      crlf: text.includes("\r\n"),
-      tracker: new ExternalChangeTracker(text),
-      failure: null,
-      saver: new AutoSaver({
-        write: (t, expected) => this.write(session, t, expected),
-        onError: (e) =>
-          this.failed.emit(
-            $localize`:@@editor.save.failed:Saving failed: ${commandErrorMessage(e)}:reason:`,
-          ),
-        onDirtyChange: (dirty) => this.editor.unsaved.set(dirty),
-      }),
-    };
+    const session = openSession(current, text, {
+      write: (path, t, expected) => this.doc.write(path, t, expected),
+      readDisk: (path) => backend.readTextFile(path),
+      failed: (e) =>
+        this.failed.emit(
+          $localize`:@@editor.save.failed:Saving failed: ${commandErrorMessage(e)}:reason:`,
+        ),
+      unsaved: (dirty) => this.editor.unsaved.set(dirty),
+      refused: (s, disk) => this.onRefused(s, disk),
+    });
     this.session = session;
     this.editor.unsaved.set(false);
     // Also for a note without a base, which drops the chosen views of the one before.
@@ -551,20 +535,6 @@ export class EditorComponent implements OnDestroy {
     return backend.readTextFile(joinPath(root, rel)).catch(() => "");
   }
 
-  private async write(session: Session, text: string, expected?: string): Promise<void> {
-    const out = session.crlf ? toCrlf(text) : text;
-    session.tracker.willWrite(out);
-    try {
-      await this.doc.write(session.path, out, expected);
-      session.tracker.written(out);
-      session.failure = null;
-    } catch (error) {
-      session.tracker.failed(out);
-      session.failure = commandErrorMessage(error);
-      throw error;
-    }
-  }
-
   /**
    * Before the note is left or the window closes: write pending changes. While an external change
    * is unresolved the note itself must not be overwritten, so the text goes to a copy next to it.
@@ -573,8 +543,11 @@ export class EditorComponent implements OnDestroy {
     const session = this.session;
     // An edit that is under way may take itself back or raise a conflict: decide after it.
     if (session?.saver.busy) await editsDone(session.saver);
-    const pending = session?.saver.pendingText ?? null;
-    if (!session || this.conflict() === null || pending === null) return this.flush();
+    if (!session) return;
+    // The write may be refused because the note changed on disk: that raises the conflict.
+    if (this.conflict() === null) await session.saver.flush();
+    const pending = session.saver.pendingText;
+    if (this.conflict() === null || pending === null) return;
     const copy = unsavedCopyPath(session.path);
     try {
       await backend.writeTextFile(copy, session.crlf ? toCrlf(pending) : pending);
@@ -774,9 +747,15 @@ export class EditorComponent implements OnDestroy {
         void this.reloadIfUtf8(session, diskText);
         return;
       case "conflict":
-        session.saver.hold(true);
-        this.conflict.set(diskText);
+        this.onRefused(session, diskText);
     }
+  }
+
+  /** The disk holds `diskText`, not what the unsaved text was made from: the user chooses. */
+  private onRefused(session: Session, diskText: string): void {
+    if (this.session !== session) return;
+    session.saver.hold(true);
+    this.conflict.set(diskText);
   }
 
   /**
@@ -884,7 +863,10 @@ export class EditorComponent implements OnDestroy {
 
   protected keepMine(): void {
     const session = this.session;
+    const disk = this.conflict();
     if (!session) return;
+    // Mine goes over the disk text the user saw, and only over it.
+    if (disk !== null) session.tracker.accept(disk);
     this.conflict.set(null);
     session.saver.hold(this.doc.missing());
     void session.saver.flush();
