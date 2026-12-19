@@ -18,11 +18,11 @@ use regex::Regex;
 use serde_json::Value;
 
 use crate::vault::meta::{extract, split_frontmatter};
-
-mod comments;
 use crate::vault::resolve::{is_markdown_path, parse_target, Resolver};
 use crate::vault::walk_vault;
 use comments::strip_comments;
+
+mod comments;
 
 /// Directory of the generated files inside the output; the vault's own paths cannot collide with it
 /// unless a note folder is named the same.
