@@ -2,7 +2,8 @@
 //! note with working wikilinks, a navigation tree, backlinks and a client-side search. The output
 //! has no server-side part: every link is relative, so the site works from a subpath (GitHub
 //! Pages) and from `file://`. The search index is a script (`search-index.js`), not a JSON file
-//! to fetch, for the same reason.
+//! to fetch, for the same reason. `_nixe/manifest.json` lists the files of the export; the next one
+//! removes those it does not write again (`manifest`).
 //!
 //! Left out of a page: Mermaid (the source stays a code block), math (the source stays text),
 //! callout styling, and the content of `![[note]]` embeds (they become a link).
@@ -21,8 +22,11 @@ use crate::vault::meta::{extract, split_frontmatter};
 use crate::vault::resolve::{is_markdown_path, parse_target, Resolver};
 use crate::vault::walk_vault;
 use comments::strip_comments;
+use percent::{decode, encode_path};
 
 mod comments;
+mod manifest;
+mod percent;
 
 /// Directory of the generated files inside the output; the vault's own paths cannot collide with it
 /// unless a note folder is named the same.
@@ -48,9 +52,20 @@ pub struct SiteSummary {
     pub pages: usize,
     pub files: usize,
     pub excluded: usize,
+    /// Files of the last export into the same folder that this one did not write again, removed
+    /// (`site::manifest`).
+    pub removed: usize,
     /// Notes left out for a reason the user should see: not UTF-8, or a page path another note
     /// already has. One line each, naming the note.
     pub warnings: Vec<String>,
+}
+
+/// The counts as the CLI prints them: `3 pages, 1 files, 2 left out, 0 removed`.
+impl std::fmt::Display for SiteSummary {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (pages, files, n, r) = (self.pages, self.files, self.excluded, self.removed);
+        write!(f, "{pages} pages, {files} files, {n} left out, {r} removed")
+    }
 }
 
 struct Note {
@@ -182,8 +197,38 @@ pub fn export_site(opts: &SiteOptions) -> Result<SiteSummary, String> {
         .folder
         .file_name()
         .map_or_else(|| "Notes".to_string(), |n| n.to_string_lossy().into_owned());
-    fs::create_dir_all(opts.out.join(ASSET_DIR))
-        .map_err(|e| format!("{}: {e}", opts.out.display()))?;
+    let index: Vec<Value> = notes
+        .iter()
+        .map(|n| {
+            serde_json::json!({
+                "t": n.title,
+                "p": encode_path(&n.page),
+                "x": n.plain.chars().take(SEARCH_TEXT_MAX).collect::<String>(),
+            })
+        })
+        .collect();
+    let index_js = format!(
+        "window.NIXE_SEARCH = {};\n",
+        serde_json::to_string(&index).map_err(|e| e.to_string())?
+    );
+    let generated: [(&str, &[u8]); 4] = [
+        ("_nixe/search-index.js", index_js.as_bytes()),
+        ("_nixe/search.js", SEARCH_JS.as_bytes()),
+        ("_nixe/site.css", CSS.as_bytes()),
+        // GitHub Pages would run Jekyll over files that start with an underscore otherwise.
+        (".nojekyll", b""),
+    ];
+
+    // Every file this run writes, `/`-separated. The stale files of the last run go first, so that
+    // on a case-insensitive disk `Note.html` is removed before `note.html` replaces it.
+    let mut written: BTreeSet<String> = notes.iter().map(|n| n.page.clone()).collect();
+    if !has_home {
+        written.insert("index.html".into());
+    }
+    written.extend(files.iter().map(|v| asset_path(&prefix, v)));
+    written.extend(generated.iter().map(|(p, _)| p.to_string()));
+    let removed = manifest::replace(&opts.out, &written, &mut warnings)?;
+
     let titles: HashMap<&str, &str> = notes
         .iter()
         .map(|n| (n.vault.as_str(), n.title.as_str()))
@@ -246,36 +291,15 @@ pub fn export_site(opts: &SiteOptions) -> Result<SiteSummary, String> {
         copied += 1;
     }
 
-    let index: Vec<Value> = notes
-        .iter()
-        .map(|n| {
-            serde_json::json!({
-                "t": n.title,
-                "p": encode_path(&n.page),
-                "x": n.plain.chars().take(SEARCH_TEXT_MAX).collect::<String>(),
-            })
-        })
-        .collect();
-    let index_js = format!(
-        "window.NIXE_SEARCH = {};\n",
-        serde_json::to_string(&index).map_err(|e| e.to_string())?
-    );
-    write(
-        &opts.out.join(ASSET_DIR).join("search-index.js"),
-        index_js.as_bytes(),
-    )?;
-    write(
-        &opts.out.join(ASSET_DIR).join("search.js"),
-        SEARCH_JS.as_bytes(),
-    )?;
-    write(&opts.out.join(ASSET_DIR).join("site.css"), CSS.as_bytes())?;
-    // GitHub Pages would run Jekyll over files that start with an underscore otherwise.
-    write(&opts.out.join(".nojekyll"), b"")?;
+    for (path, bytes) in generated {
+        write(&opts.out.join(path), bytes)?;
+    }
 
     Ok(SiteSummary {
         pages: notes.len() + usize::from(!has_home),
         files: copied,
         excluded,
+        removed,
         warnings,
     })
 }
@@ -393,37 +417,6 @@ impl Ctx<'_> {
 fn relative(from: &str, to: &str) -> String {
     let depth = from.matches('/').count();
     format!("{}{}", "../".repeat(depth), encode_path(to))
-}
-
-fn encode_path(path: &str) -> String {
-    let mut out = String::new();
-    for b in path.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~' | b'/') {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
-}
-
-fn decode(s: &str) -> String {
-    let bytes = s.as_bytes();
-    let hex = |b: u8| (b as char).to_digit(16).map(|d| d as u8);
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let (Some(h), Some(l)) = (hex(bytes[i + 1]), hex(bytes[i + 2])) {
-                out.push(h * 16 + l);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn escape(s: &str) -> String {

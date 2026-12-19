@@ -53,6 +53,8 @@ Every note becomes a page. Links between notes work, and every page has the list
 
 The site needs no server: open its `index.html` in a browser, or put it on [GitHub Pages](https://pages.github.com).
 
+Export into the same folder again to update the site. Pages of notes you deleted, renamed or hid since the last export are removed; other files you put into the folder yourself stay.
+
 To keep a note out, give it this property:
 
 ```markdown

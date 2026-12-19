@@ -125,6 +125,147 @@ fn an_export_without_problems_has_no_warnings() {
     assert!(summary.warnings.is_empty(), "{:?}", summary.warnings);
 }
 
+/// Exports the vault of `dir` whole again (after `export_notes`).
+fn export_again(dir: &crate::test_dir::TestDir) -> SiteSummary {
+    let vault = dir.join("vault");
+    export_site(&SiteOptions {
+        root: vault.clone(),
+        folder: vault,
+        out: dir.join("out"),
+        exclude: Vec::new(),
+    })
+    .unwrap()
+}
+
+#[test]
+fn an_unpublished_note_disappears_on_the_next_export_and_a_foreign_file_stays() {
+    let dir = crate::test_dir::TestDir::new("nixe-site-stale-unpublish-");
+    let (out, first) = export_notes(
+        &dir,
+        &[("Keep.md", b"keep\n"), ("Secret.md", b"the hidden word\n")],
+    );
+    assert_eq!(first.removed, 0);
+    assert!(out.join("Secret.html").is_file());
+    fs::write(out.join("CNAME"), "notes.example.org").unwrap();
+    fs::create_dir_all(out.join("extra")).unwrap();
+    fs::write(out.join("extra/own.html"), "mine").unwrap();
+    fs::write(
+        dir.join("vault/Secret.md"),
+        "---\npublish: false\n---\nthe hidden word\n",
+    )
+    .unwrap();
+
+    let second = export_again(&dir);
+
+    assert!(!out.join("Secret.html").exists());
+    assert!(out.join("Keep.html").is_file());
+    assert_eq!(
+        fs::read_to_string(out.join("CNAME")).unwrap(),
+        "notes.example.org"
+    );
+    assert_eq!(
+        fs::read_to_string(out.join("extra/own.html")).unwrap(),
+        "mine"
+    );
+    let index = fs::read_to_string(out.join("_nixe/search-index.js")).unwrap();
+    assert!(!index.contains("hidden word"), "{index}");
+    assert_eq!(second.removed, 1);
+}
+
+#[test]
+fn a_renamed_note_leaves_no_old_page_or_empty_folder() {
+    let dir = crate::test_dir::TestDir::new("nixe-site-stale-rename-");
+    let (out, _) = export_notes(
+        &dir,
+        &[("old/Note.md", b"![[pic.png]]\n"), ("old/pic.png", b"png")],
+    );
+    assert!(out.join("old/Note.html").is_file() && out.join("old/pic.png").is_file());
+    fs::create_dir_all(dir.join("vault/new")).unwrap();
+    fs::rename(dir.join("vault/old/Note.md"), dir.join("vault/new/Note.md")).unwrap();
+    fs::remove_file(dir.join("vault/old/pic.png")).unwrap();
+    fs::remove_dir(dir.join("vault/old")).unwrap();
+
+    let summary = export_again(&dir);
+
+    assert!(out.join("new/Note.html").is_file());
+    assert!(!out.join("old").exists());
+    assert_eq!(summary.removed, 2);
+}
+
+#[test]
+fn a_folder_with_a_foreign_file_stays_when_its_pages_go() {
+    let dir = crate::test_dir::TestDir::new("nixe-site-stale-folder-");
+    let (out, _) = export_notes(&dir, &[("a/Note.md", b"x\n"), ("Top.md", b"y\n")]);
+    fs::write(out.join("a/notes.txt"), "mine").unwrap();
+    fs::remove_file(dir.join("vault/a/Note.md")).unwrap();
+
+    export_again(&dir);
+
+    assert!(!out.join("a/Note.html").exists());
+    assert!(out.join("a/notes.txt").is_file());
+}
+
+#[test]
+fn a_first_export_without_a_manifest_removes_nothing() {
+    let dir = crate::test_dir::TestDir::new("nixe-site-stale-first-");
+    let out = dir.join("out");
+    fs::create_dir_all(&out).unwrap();
+    fs::write(out.join("Old.html"), "from somewhere else").unwrap();
+
+    let (_, summary) = export_notes(&dir, &[("Note.md", b"x\n")]);
+
+    assert!(out.join("Old.html").is_file());
+    assert_eq!(summary.removed, 0);
+}
+
+#[test]
+fn a_broken_manifest_removes_nothing_and_warns() {
+    let dir = crate::test_dir::TestDir::new("nixe-site-stale-broken-");
+    let (out, _) = export_notes(&dir, &[("Gone.md", b"x\n"), ("Keep.md", b"y\n")]);
+    fs::write(out.join("_nixe/manifest.json"), "{ cut off").unwrap();
+    fs::remove_file(dir.join("vault/Gone.md")).unwrap();
+
+    let summary = export_again(&dir);
+
+    assert!(out.join("Gone.html").is_file());
+    assert_eq!(summary.removed, 0);
+    assert_eq!(
+        summary.warnings,
+        ["_nixe/manifest.json: not a manifest of this version, nothing removed"]
+    );
+}
+
+#[test]
+fn the_manifest_lists_every_file_the_export_wrote() {
+    let dir = crate::test_dir::TestDir::new("nixe-site-manifest-list-");
+    let (out, _) = export_notes(
+        &dir,
+        &[("a/Note.md", b"![[pic.png]]\n"), ("a/pic.png", b"png")],
+    );
+    let manifest: Value =
+        serde_json::from_str(&fs::read_to_string(out.join("_nixe/manifest.json")).unwrap())
+            .unwrap();
+    let listed: Vec<&str> = manifest["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f.as_str().unwrap())
+        .collect();
+    assert_eq!(manifest["version"], 1);
+    assert_eq!(
+        listed,
+        [
+            ".nojekyll",
+            "_nixe/search-index.js",
+            "_nixe/search.js",
+            "_nixe/site.css",
+            "a/Note.html",
+            "a/pic.png",
+            "index.html",
+        ]
+    );
+}
+
 #[test]
 fn paths_are_encoded_and_decoded() {
     assert_eq!(encode_path("a b/Ü.html"), "a%20b/%C3%9C.html");

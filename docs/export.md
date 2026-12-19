@@ -132,6 +132,15 @@ The command "Export folder as site" (it asks for the folder and for where to wri
   not stop the export.
 - Every link is relative and the output has no server part: it works from a subpath (GitHub Pages) and
   from `file://`. The file `.nojekyll` keeps GitHub Pages from dropping the `_nixe` folder.
+- `_nixe/manifest.json` lists every file the export wrote (`{"version": 1, "files": [...]}`, paths
+  relative to the output, `/`-separated; `site::manifest`). The next export into the same folder
+  first removes the files of that manifest it does not write again (a note set to `publish: false`,
+  excluded, deleted or renamed, and a file no page uses any more), then the folders this left empty,
+  and writes the new manifest. Nothing else is touched: a file the manifest does not name (a
+  `CNAME`, a page of your own) stays, and a first export into a folder without a manifest removes
+  nothing. A manifest entry that is not a plain relative path, leads through a symbolic link or is
+  not a regular file is skipped. An unreadable manifest removes nothing and is named in a warning.
+  The CLI prints the count (`… left out, 2 removed`); the app logs it.
 - Raw HTML in a note is shown as text. Mermaid diagrams stay code blocks, a `base` block becomes a note that it is shown in the
   reading view, math stays source text and
   embedded notes become links.
