@@ -372,15 +372,6 @@ pub fn run() {
         Ok(())
     });
 
-    // The own locations are reachable only in debug and mobile builds; every other command is in `commands::command_handler!`.
-    #[cfg(any(debug_assertions, mobile))]
-    let builder = builder.invoke_handler(command_handler![
-        commands::workspace::locations_list,
-        commands::workspace::locations_set,
-        commands::workspace::locations_remove,
-        commands::workspace::locations_choose_onedrive,
-    ]);
-    #[cfg(not(any(debug_assertions, mobile)))]
     let builder = builder.invoke_handler(command_handler![]);
 
     let context = tauri::generate_context!();
