@@ -40,7 +40,36 @@ mod run;
 #[cfg(all(test, unix))]
 use git2::StatusOptions;
 use run::remove_worktree;
-pub use run::run_triggered;
+
+/// A triggered run of the script `script` (`name`, trusted with `sha256`) for the vault file `file`
+/// on a new branch from `HEAD`: a temporary worktree in the app data directory, the input commit,
+/// the run with the triggered flag, the commit of the changed notes. The user's working tree,
+/// index and branch are not written. A run that does not end `ok` or changes no note leaves no
+/// branch. Its Git steps take the lock of the vault, the script runs without it (#1658).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the parts of one run that the engine settled"
+)]
+pub fn run_triggered(
+    ctx: &Context,
+    script: &str,
+    name: &str,
+    sha256: &str,
+    file: &str,
+    prefix: &str,
+    now: i64,
+    cancel: &AtomicBool,
+) -> Ended {
+    let job = run::Job {
+        script,
+        name,
+        sha256,
+        file,
+        prefix,
+        now,
+    };
+    run::run(ctx, &job, cancel)
+}
 
 /// The file of the handled files in the app data directory.
 pub const HANDLED_FILE: &str = "scripts-handled.json";

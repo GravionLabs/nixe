@@ -90,25 +90,26 @@ fn branch_name(repo: &Repository, prefix: &str, name: &str, now: i64) -> String 
     candidate
 }
 
-/// A triggered run of the script `script` (`name`, trusted with `sha256`) for the vault file `file`
-/// on a new branch from `HEAD`: a temporary worktree in the app data directory, the input commit,
-/// the run with the triggered flag, the commit of the changed notes. The user's working tree,
-/// index and branch are not written. A run that does not end `ok` or changes no note leaves no
-/// branch.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the parts of one run that the engine settled"
-)]
-pub fn run_triggered(
-    ctx: &Context,
-    script: &str,
-    name: &str,
-    sha256: &str,
-    file: &str,
-    prefix: &str,
-    now: i64,
-    cancel: &AtomicBool,
-) -> Ended {
+/// The parts of one run that the engine settled.
+pub(super) struct Job<'a> {
+    pub script: &'a str,
+    pub name: &'a str,
+    pub sha256: &'a str,
+    pub file: &'a str,
+    pub prefix: &'a str,
+    pub now: i64,
+}
+
+/// [`super::run_triggered`].
+pub(super) fn run(ctx: &Context, job: &Job, cancel: &AtomicBool) -> Ended {
+    let Job {
+        script,
+        name,
+        sha256,
+        file,
+        prefix,
+        now,
+    } = *job;
     let script_file = match script_path(&ctx.vault, script) {
         Ok(path) => path,
         Err(e) => return Ended::refused(e),
