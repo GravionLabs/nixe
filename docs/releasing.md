@@ -46,7 +46,26 @@ A push to `main` (the merge of the release pull request) releases in this order 
 When a job fails, the release stays a draft and nothing is closed. The tag and the changelog commit are already on
 `main`; rerun the failed jobs, or delete the draft and the tag when the version is not shipped.
 `src-tauri/tests/release_workflow.rs` fails when `gh-release` loses `publish: "false"` or a close step moves before
-publishing. There is no build provenance attestation: the repository is private.
+publishing.
+
+## Build provenance
+
+The installers, the update packages, the extension zips, the APK, `sbom.spdx.json` and `SHA256SUMS` carry a build
+provenance attestation (#1602): a signed statement that `release.yml` of this repository built or assembled the file
+with exactly this content. `checksums` creates it with `actions/attest-build-provenance`, first for every file that
+`SHA256SUMS` lists, then for `SHA256SUMS` itself; when that fails, the release stays a draft. `*.sig` and `latest.json`
+are not attested. Only `checksums` gets `id-token: write` and `attestations: write`;
+`src-tauri/tests/release_workflow.rs` checks it. Releases made before #1602 have no build provenance.
+
+Check a downloaded file with the [GitHub CLI](https://cli.github.com/) (signed in with `gh auth login`):
+
+```sh
+gh attestation verify <file> --repo GravionLabs/nixe
+```
+
+It exits 0 when an attestation of this repository matches the content of the file. Add
+`--signer-workflow GravionLabs/nixe/.github/workflows/release.yml` to accept only one signed by the release workflow.
+This does not replace the code signature of the installers: the Windows and Linux installers are not signed.
 
 The release build also signs the update packages and uploads `latest.json` for the in-app updater; see
 [updater.md](updater.md).
