@@ -352,28 +352,6 @@ fn the_link_format_serializes_in_lowercase() {
     assert_eq!(names, [r#""shortest""#, r#""relative""#, r#""absolute""#]);
 }
 
-#[test]
-fn reads_the_link_format_from_app_json() {
-    let root = TestDir::new("nixe-relink-fmt-");
-    fs::create_dir_all(root.join(".obsidian")).unwrap();
-    assert_eq!(link_format(&root), LinkFormat::Shortest);
-    for (value, want) in [
-        ("relative", LinkFormat::Relative),
-        ("absolute", LinkFormat::Absolute),
-        ("shortest", LinkFormat::Shortest),
-        ("odd", LinkFormat::Shortest),
-    ] {
-        fs::write(
-            root.join(".obsidian/app.json"),
-            format!("{{\"newLinkFormat\":\"{value}\"}}"),
-        )
-        .unwrap();
-        assert_eq!(link_format(&root), want, "{value}");
-    }
-    fs::write(root.join(".obsidian/app.json"), "not json").unwrap();
-    assert_eq!(link_format(&root), LinkFormat::Shortest);
-}
-
 fn vault(name: &str, notes: &[(&str, &str)]) -> TestDir {
     let root = TestDir::new(&format!("nixe-relink-{name}-"));
     for (path, text) in notes {

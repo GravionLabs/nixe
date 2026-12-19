@@ -757,7 +757,7 @@ fn apply_with(
     };
 
     if json.is_empty() {
-        json.insert("schemaVersion".into(), Value::from(1));
+        json.insert("schemaVersion".into(), config::SCHEMA_VERSION.into());
     }
     if current.is_none() {
         json.insert("language".into(), Value::String(language.clone()));

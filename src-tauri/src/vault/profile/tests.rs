@@ -144,7 +144,7 @@ fn every_profile_and_language_makes_the_vault_of_the_script() {
                     assert!(vault_validator.is_valid(&got), "{name}: the vault schema");
                     assert!(config::validate(&read(&vault, rel)).is_empty(), "{name}");
                     let object = got.as_object_mut().unwrap();
-                    assert_eq!(object.remove("schemaVersion"), Some(Value::from(1)));
+                    assert_eq!(object.remove("schemaVersion"), Some(Value::from(2)));
                     let recorded = object.remove("profiles").unwrap();
                     let applied: Map<String, Value> = ids
                         .iter()

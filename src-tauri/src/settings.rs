@@ -135,7 +135,8 @@ pub fn obsidian_settings(root: &Path) -> Vec<ObsidianSetting> {
         "current" => "Same folder as the current note".to_string(),
         _ => "Vault root".to_string(),
     };
-    let link_format = match relink::link_format(root) {
+    let (link_format, link_format_source) = relink::link_format_sourced(root);
+    let link_format = match link_format {
         LinkFormat::Shortest => "Shortest path when possible",
         LinkFormat::Relative => "Relative path to the note",
         LinkFormat::Absolute => "Absolute path in the vault",
@@ -168,7 +169,7 @@ pub fn obsidian_settings(root: &Path) -> Vec<ObsidianSetting> {
             "link-format",
             "New link format",
             Some(link_format.to_string()),
-            ".obsidian/app.json",
+            link_format_source,
         ),
         entry(
             "template-folder",
@@ -377,6 +378,36 @@ mod tests {
         );
         assert_eq!(value(&list, "template-folder").source, ".nixe/config.json");
         assert_eq!(value(&list, "daily-folder").value, None);
+    }
+
+    #[test]
+    fn link_format_location_and_note_relative_attachments_come_from_the_config() {
+        let root = tmp("new-keys");
+        fs::create_dir_all(root.join(".nixe")).unwrap();
+        fs::create_dir_all(root.join(".obsidian")).unwrap();
+        fs::write(
+            root.join(".obsidian/app.json"),
+            r#"{"newLinkFormat":"relative","newFileLocation":"folder","newFileFolderPath":"Old","attachmentFolderPath":"Old"}"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join(".nixe/config.json"),
+            r#"{"newNotes":{"linkFormat":"absolute","location":"current"},"attachments":{"folder":"./files"}}"#,
+        )
+        .unwrap();
+        let list = obsidian_settings(&root);
+        let format = value(&list, "link-format");
+        assert_eq!(format.value.as_deref(), Some("Absolute path in the vault"));
+        assert_eq!(format.source, ".nixe/config.json");
+        let new_note = value(&list, "new-note-location");
+        assert_eq!(
+            new_note.value.as_deref(),
+            Some("Same folder as the current note")
+        );
+        assert_eq!(new_note.source, ".nixe/config.json");
+        let attachments = value(&list, "attachment-folder");
+        assert_eq!(attachments.value.as_deref(), Some("./files"));
+        assert_eq!(attachments.source, ".nixe/config.json");
     }
 
     #[test]

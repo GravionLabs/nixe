@@ -1,5 +1,5 @@
 //! The vault configuration `.nixe/config.json` (ADR 0007, #439): `language`, `folders`, `files`
-//! and the sections `newNotes`, `templates` and `daily`. It is read per key; a key it does not
+//! and the sections `newNotes`, `attachments`, `templates` and `daily`. It is read per key; a key it does not
 //! set comes from `.obsidian/` (until the expiry of the fallback). The writers (#446) set and remove
 //! a folder role and follow a rename; they keep the other keys and their order.
 
@@ -100,6 +100,22 @@ impl Default for Layout {
 #[derive(Debug, Default, Clone)]
 pub struct Config {
     json: Map<String, Value>,
+}
+
+/// A folder relative to the note (`.`, `./`, `./<sub>`): `Some(Ok(sub))` with the subfolder (empty
+/// for the folder of the note), `Some(Err(()))` when the subfolder leaves the vault, `None` when the
+/// value is not relative to the note.
+pub(crate) fn note_relative(raw: &str) -> Option<Result<String, ()>> {
+    let value = raw.trim().replace('\\', "/");
+    let tail = if value == "." {
+        ""
+    } else {
+        value.strip_prefix("./")?
+    };
+    if tail.trim_start().starts_with('/') {
+        return Some(Err(()));
+    }
+    Some(vault_path(tail).map(Option::unwrap_or_default))
 }
 
 /// A vault-relative path with forward slashes and without outer slashes. `None` for an empty one;
@@ -233,9 +249,56 @@ impl Config {
         self.section_path("daily", "template")
     }
 
-    /// The attachment folder: the role `attachments`.
+    /// The attachment folder: `attachments.folder`, else the role `attachments`. A value relative
+    /// to the note is given as `./` or `./<sub>` (#1621); the caller resolves it per note.
     pub fn attachment_folder(&self) -> Option<String> {
-        self.role_folder("attachments")
+        self.attachments_folder()
+            .or_else(|| self.role_folder("attachments"))
+    }
+
+    /// `attachments.folder` (#1621): a vault path, or `./` and `./<sub>` relative to the note.
+    fn attachments_folder(&self) -> Option<String> {
+        let raw = self.section("attachments", "folder")?.as_str()?;
+        match note_relative(raw) {
+            Some(Ok(tail)) => Some(format!("./{tail}")),
+            Some(Err(())) => {
+                log::warn!("{SOURCE}: attachments.folder \"{raw}\" is outside the vault; ignored");
+                None
+            }
+            None => self.checked("attachments.folder", raw),
+        }
+    }
+
+    /// `newNotes.location` (#1621): `folder` or `current`; `None` when unset, an unknown value is a
+    /// warning and unset.
+    pub fn new_note_location(&self) -> Option<&'static str> {
+        let value = self.section("newNotes", "location")?;
+        match value.as_str().map(str::trim) {
+            Some("folder") => Some("folder"),
+            Some("current") => Some("current"),
+            _ => {
+                log::warn!("{SOURCE}: newNotes.location {value} is not folder or current; ignored");
+                None
+            }
+        }
+    }
+
+    /// `newNotes.linkFormat` (#1621): the path form of new links; `None` when unset, an unknown
+    /// value is a warning and unset.
+    pub fn link_format(&self) -> Option<super::relink::LinkFormat> {
+        use super::relink::LinkFormat;
+        let value = self.section("newNotes", "linkFormat")?;
+        match value.as_str().map(str::trim) {
+            Some("shortest") => Some(LinkFormat::Shortest),
+            Some("relative") => Some(LinkFormat::Relative),
+            Some("absolute") => Some(LinkFormat::Absolute),
+            _ => {
+                log::warn!(
+                    "{SOURCE}: newNotes.linkFormat {value} is not shortest, relative or absolute; ignored"
+                );
+                None
+            }
+        }
     }
 
     /// The folder of new link notes (#504): the role `links`; `None` leaves it to the caller.
@@ -335,6 +398,7 @@ pub const KNOWN_KEYS: &[&str] = &[
     "folders",
     "files",
     "newNotes",
+    "attachments",
     "templates",
     "daily",
     "links",
@@ -425,6 +489,23 @@ pub fn validate(text: &str) -> Vec<Fault> {
             ));
         }
     }
+    if let Some(raw) = json
+        .get("attachments")
+        .and_then(Value::as_object)
+        .and_then(|o| o.get("folder"))
+        .and_then(Value::as_str)
+    {
+        let outside = match note_relative(raw) {
+            Some(tail) => tail.is_err(),
+            None => vault_path(raw).is_err(),
+        };
+        if outside {
+            faults.push(fault(
+                "attachments.folder",
+                format!("The path \"{raw}\" is outside the vault."),
+            ));
+        }
+    }
     faults
 }
 
@@ -437,8 +518,10 @@ pub fn validate_vault(root: &Path) -> Result<Vec<Fault>, String> {
     }
 }
 
-/// The `schemaVersion` this Nixe writes; a file with a newer one is not written.
-const SCHEMA_VERSION: i64 = 1;
+/// The `schemaVersion` this Nixe writes; a file with a newer one is not written. Version 2 (#1621)
+/// adds `newNotes.linkFormat`, `newNotes.location` and `attachments.folder`; the import tops up a
+/// file of version 1 from `.obsidian/` once and sets it to 2.
+pub(crate) const SCHEMA_VERSION: i64 = 2;
 
 /// Reads the file for a write: a missing file is an empty object, an invalid or newer one an error
 /// (it is never overwritten).
@@ -498,11 +581,33 @@ fn effective_text(root: &Path) -> String {
     json.insert("folders".into(), roles(config.folders()));
     json.insert("files".into(), roles(config.files()));
     let location = crate::fileops::new_note_location(root);
-    if location.location == "folder" {
-        json.insert(
-            "newNotes".into(),
-            serde_json::json!({ "folder": location.folder }),
+    let mut new_notes = Map::new();
+    match location.location.as_str() {
+        "folder" => {
+            new_notes.insert("folder".into(), Value::String(location.folder));
+        }
+        "current" => {
+            new_notes.insert("location".into(), Value::from("current"));
+        }
+        _ => {}
+    }
+    let format = super::relink::link_format(root);
+    if format != super::relink::LinkFormat::default() {
+        new_notes.insert(
+            "linkFormat".into(),
+            serde_json::to_value(format).unwrap_or_default(),
         );
+    }
+    if !new_notes.is_empty() {
+        json.insert("newNotes".into(), Value::Object(new_notes));
+    }
+    if let Some((folder, _)) = crate::attachments::attachment_setting(root) {
+        if let Some(Ok(tail)) = note_relative(&folder) {
+            json.insert(
+                "attachments".into(),
+                serde_json::json!({ "folder": format!("./{tail}") }),
+            );
+        }
     }
     if let Some(folder) = crate::fileops::template_folder(root) {
         json.insert("templates".into(), serde_json::json!({ "folder": folder }));
@@ -997,6 +1102,8 @@ pub fn rename_roles(root: &Path, from: &str, to: &str) -> Result<usize, String> 
 }
 
 #[cfg(test)]
+mod schema_tests;
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::test_dir::TestDir;
@@ -1034,12 +1141,12 @@ mod tests {
             .unwrap_err()
             .contains("needs a description"));
         assert!(write_text(&root, "{\"folders\":{\"in/box\":\"M\"}}", None).is_err());
-        assert!(write_text(&root, "{\"schemaVersion\":2}", None)
+        assert!(write_text(&root, "{\"schemaVersion\":3}", None)
             .unwrap_err()
             .contains("newer"));
         assert!(!root.join(SOURCE).exists());
         write_text(&root, "{\"folders\":{\"inbox\":\"In\"}}", None).unwrap();
-        assert!(on_disk(&root).contains("\"schemaVersion\": 1"));
+        assert!(on_disk(&root).contains("\"schemaVersion\": 2"));
     }
 
     #[test]
@@ -1070,6 +1177,51 @@ mod tests {
         write_text(&root, &read.text, None).unwrap();
         let again = read_text(&root).unwrap();
         assert!(again.exists);
+    }
+
+    #[test]
+    fn the_configuration_in_effect_carries_link_format_location_and_a_note_relative_folder() {
+        let root = vault("read-text-new-keys", None);
+        fs::create_dir_all(root.join(".obsidian")).unwrap();
+        fs::write(
+            root.join(".obsidian/app.json"),
+            r#"{"newLinkFormat":"absolute","newFileLocation":"current","attachmentFolderPath":"./att"}"#,
+        )
+        .unwrap();
+        let read = read_text(&root).unwrap();
+        let json: Value = serde_json::from_str(&read.text).unwrap();
+        assert_eq!(
+            json["newNotes"],
+            serde_json::json!({"location":"current","linkFormat":"absolute"})
+        );
+        assert_eq!(json["attachments"], serde_json::json!({"folder":"./att"}));
+        assert_eq!(json["schemaVersion"], 2);
+        write_text(&root, &read.text, None).unwrap();
+        let config = Config::load(&root);
+        assert_eq!(
+            config.link_format(),
+            Some(crate::vault::relink::LinkFormat::Absolute)
+        );
+        assert_eq!(config.new_note_location(), Some("current"));
+        assert_eq!(config.attachment_folder().as_deref(), Some("./att"));
+    }
+
+    #[test]
+    fn validate_reports_an_attachment_folder_outside_the_vault() {
+        for (folder, outside) in [
+            ("./", false),
+            ("./sub/dir", false),
+            ("Media", false),
+            ("./../x", true),
+            ("../x", true),
+            ("C:/x", true),
+        ] {
+            let faults = validate(&format!(r#"{{"attachments":{{"folder":"{folder}"}}}}"#));
+            assert_eq!(!faults.is_empty(), outside, "{folder}: {faults:?}");
+            if outside {
+                assert_eq!(faults[0].path, "attachments.folder");
+            }
+        }
     }
 
     fn vault(name: &str, config: Option<&str>) -> TestDir {
@@ -1284,7 +1436,7 @@ mod tests {
         set_inbox_convert(&root, false).unwrap();
         assert_eq!(
             read_json(&root),
-            serde_json::json!({"inbox":{"convert":false},"schemaVersion":1})
+            serde_json::json!({"inbox":{"convert":false},"schemaVersion":2})
         );
         let bad = vault("convert-bad-section", Some(r#"{"inbox":"off"}"#));
         assert!(set_inbox_convert(&bad, false).is_err());
@@ -1298,7 +1450,7 @@ mod tests {
         set_folder_role(&root, "Inbox", "inbox", None, false).unwrap();
         assert_eq!(
             read_json(&root),
-            serde_json::json!({"folders":{"inbox":"Inbox"},"schemaVersion":1})
+            serde_json::json!({"folders":{"inbox":"Inbox"},"schemaVersion":2})
         );
     }
 
@@ -1346,7 +1498,7 @@ mod tests {
 
     #[test]
     fn an_invalid_or_newer_file_is_not_overwritten() {
-        for text in ["{ not json", "[1]", r#"{"schemaVersion":2,"folders":{}}"#] {
+        for text in ["{ not json", "[1]", r#"{"schemaVersion":3,"folders":{}}"#] {
             let root = vault("keep", Some(text));
             assert!(
                 set_folder_role(&root, "A", "inbox", None, false).is_err(),
@@ -1497,10 +1649,10 @@ mod tests {
         set_link_color(&root, "Recipes", Some("teal")).unwrap();
         assert_eq!(
             read_json(&root),
-            serde_json::json!({"links":{"colors":{"Recipes":"teal"}},"schemaVersion":1})
+            serde_json::json!({"links":{"colors":{"Recipes":"teal"}},"schemaVersion":2})
         );
         set_link_color(&root, "Recipes", None).unwrap();
-        assert_eq!(read_json(&root), serde_json::json!({"schemaVersion":1}));
+        assert_eq!(read_json(&root), serde_json::json!({"schemaVersion":2}));
     }
 
     #[test]
@@ -1508,7 +1660,7 @@ mod tests {
         for text in [
             "{ not json",
             "[1]",
-            r#"{"schemaVersion":2}"#,
+            r#"{"schemaVersion":3}"#,
             r#"{"links":"x"}"#,
             r#"{"links":{"colors":"x"}}"#,
         ] {
@@ -1602,7 +1754,7 @@ mod tests {
 
     #[test]
     fn deleting_never_writes_a_newer_file_and_ignores_one_without_colors() {
-        let text = r#"{"schemaVersion":2,"links":{"colors":{"A":"red"}}}"#;
+        let text = r#"{"schemaVersion":3,"links":{"colors":{"A":"red"}}}"#;
         let root = vault("colors-newer", Some(text));
         assert!(forget_link_colors(&root, "Links/A").is_err());
         assert_eq!(forget_link_colors(&root, "Links/B").unwrap(), 0);
@@ -1620,225 +1772,5 @@ mod tests {
         let json = read_json(&root);
         assert_eq!(keys(&json["folders"]), ["exams", "archive"]);
         assert_eq!(json["folders"]["archive"], "In");
-    }
-
-    // The schema of the file (#1090) and the core describe one file.
-    const SCHEMA: &str = include_str!("../../../schemas/vault-config.schema.json");
-
-    fn fixtures(dir: &str) -> Vec<(String, String)> {
-        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../schemas/fixtures/vault-config");
-        let mut out: Vec<(String, String)> = fs::read_dir(base.join(dir))
-            .unwrap()
-            .map(|e| e.unwrap().path())
-            .map(|p| {
-                (
-                    p.file_name().unwrap().to_string_lossy().into_owned(),
-                    fs::read_to_string(&p).unwrap(),
-                )
-            })
-            .collect();
-        out.sort();
-        assert!(!out.is_empty(), "no fixtures in {dir}");
-        out
-    }
-
-    fn schema() -> Value {
-        serde_json::from_str(SCHEMA).unwrap()
-    }
-
-    fn keys_of(value: &Value) -> Vec<String> {
-        let mut keys: Vec<String> = value.as_object().unwrap().keys().cloned().collect();
-        keys.sort();
-        keys
-    }
-
-    fn sorted(list: &[&str]) -> Vec<String> {
-        let mut v: Vec<String> = list.iter().map(|s| s.to_string()).collect();
-        v.sort();
-        v
-    }
-
-    /// The top-level keys the reading code names as string literals: the first argument of
-    /// `section(…)` / `section_path(…)` and the key of `json.get(…)`, outside the tests.
-    fn top_level_keys_read_by_the_core() -> std::collections::BTreeSet<String> {
-        let source = include_str!("config.rs");
-        let code = source.split("#[cfg(test)]").next().unwrap();
-        let mut keys = std::collections::BTreeSet::new();
-        for prefix in ["section(\"", "section_path(\"", "json.get(\""] {
-            for (at, _) in code.match_indices(prefix) {
-                let rest = &code[at + prefix.len()..];
-                keys.insert(rest[..rest.find('"').unwrap()].to_string());
-            }
-        }
-        keys
-    }
-
-    #[test]
-    fn every_top_level_key_the_core_reads_is_known_and_in_the_schema() {
-        let read = top_level_keys_read_by_the_core();
-        // The scan finds the keys at all (a guard against a renamed helper).
-        assert!(
-            read.contains("daily") && read.contains("language"),
-            "{read:?}"
-        );
-        let schema = schema();
-        for key in &read {
-            assert!(
-                KNOWN_KEYS.contains(&key.as_str()),
-                "{key} is read but not in KNOWN_KEYS"
-            );
-            assert!(
-                schema["properties"].get(key).is_some(),
-                "{key} is read but not in the schema"
-            );
-        }
-    }
-
-    #[test]
-    fn the_schema_names_the_keys_and_roles_of_the_core() {
-        let schema = schema();
-        assert_eq!(keys_of(&schema["properties"]), sorted(KNOWN_KEYS));
-        assert_eq!(
-            keys_of(&schema["properties"]["folders"]["properties"]),
-            sorted(STANDARD_FOLDER_ROLES)
-        );
-        // Every key has a title or a description.
-        for (key, value) in schema["properties"].as_object().unwrap() {
-            assert!(
-                value.get("title").is_some() || value.get("description").is_some(),
-                "{key} has neither title nor description"
-            );
-        }
-    }
-
-    #[test]
-    fn the_fixtures_that_validate_are_read_without_loss() {
-        let validator = jsonschema::validator_for(&schema()).unwrap();
-        for (name, text) in fixtures("valid") {
-            let json: Value = serde_json::from_str(&text).unwrap();
-            assert!(validator.is_valid(&json), "{name} does not validate");
-            assert!(validate(&text).is_empty(), "{name}: {:?}", validate(&text));
-            let root = vault(&name, Some(&text));
-            let config = Config::load(&root);
-            let layout = config.layout();
-            assert_eq!(
-                layout.language.as_deref(),
-                json["language"].as_str(),
-                "{name}"
-            );
-            for (section, read) in [("folders", &layout.folders), ("files", &layout.files)] {
-                let wanted = json.get(section).and_then(Value::as_object);
-                assert_eq!(
-                    read.len(),
-                    wanted.map_or(0, |o| o.len()),
-                    "{name}: {section}"
-                );
-                for (role, value) in wanted.into_iter().flatten() {
-                    let entry = Entry::from_value(value).unwrap();
-                    let got = &read[role];
-                    assert_eq!(
-                        got.path,
-                        entry.path.trim_matches('/'),
-                        "{name}: {section}.{role}"
-                    );
-                    assert_eq!(
-                        got.description, entry.description,
-                        "{name}: {section}.{role}"
-                    );
-                }
-            }
-            let section = |s: &str, k: &str| json[s][k].as_str().map(str::to_string);
-            assert_eq!(
-                config.new_note_folder().or(None),
-                section("newNotes", "folder").or_else(|| config.role_folder("inbox")),
-                "{name}"
-            );
-            assert_eq!(
-                config.template_folder(),
-                section("templates", "folder").or_else(|| config.role_folder("templates")),
-                "{name}"
-            );
-            assert_eq!(config.daily_format(), section("daily", "format"), "{name}");
-            assert_eq!(
-                config.daily_template(),
-                section("daily", "template"),
-                "{name}"
-            );
-            let archive: Vec<String> = json["links"]["archive"]
-                .as_array()
-                .map(|a| a.iter().map(|v| v.as_str().unwrap().to_string()).collect())
-                .unwrap_or_default();
-            assert_eq!(config.links_archive(), archive, "{name}");
-            let colors: BTreeMap<String, String> = json["links"]["colors"]
-                .as_object()
-                .map(|o| {
-                    o.iter()
-                        .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string()))
-                        .collect()
-                })
-                .unwrap_or_default();
-            assert_eq!(config.link_colors(), colors, "{name}");
-            assert_eq!(
-                config.inbox_convert(),
-                json["inbox"]["convert"].as_bool().unwrap_or(true),
-                "{name}"
-            );
-        }
-    }
-
-    #[test]
-    fn the_fixtures_that_break_the_schema_do_not_validate() {
-        let validator = jsonschema::validator_for(&schema()).unwrap();
-        for (name, text) in fixtures("invalid") {
-            let json: Value = serde_json::from_str(&text).unwrap();
-            assert!(!validator.is_valid(&json), "{name} validates");
-        }
-    }
-
-    #[test]
-    fn a_file_the_core_faults_still_validates_against_the_schema() {
-        // The rules of the core are the ones a schema cannot carry.
-        let validator = jsonschema::validator_for(&schema()).unwrap();
-        for (name, text) in fixtures("faults") {
-            let json: Value = serde_json::from_str(&text).unwrap();
-            assert!(validator.is_valid(&json), "{name} does not validate");
-            assert!(!validate(&text).is_empty(), "{name} has no fault");
-        }
-    }
-
-    #[test]
-    fn validate_reports_two_roles_on_one_folder_at_the_second_role() {
-        let text = fs::read_to_string(
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../schemas/fixtures/vault-config/faults/two-roles-one-folder.json"),
-        )
-        .unwrap();
-        let faults = validate(&text);
-        assert_eq!(faults.len(), 1, "{faults:?}");
-        assert_eq!(faults[0].path, "folders.journal");
-        assert!(faults[0].message.contains("inbox"), "{}", faults[0].message);
-    }
-
-    #[test]
-    fn validate_reports_the_other_rules_of_the_core() {
-        let outside =
-            validate(r#"{ "folders": { "inbox": "../x" }, "daily": { "folder": "C:/x" } }"#);
-        let paths: Vec<&str> = outside.iter().map(|f| f.path.as_str()).collect();
-        assert_eq!(paths, ["folders.inbox", "daily.folder"]);
-        let shared = validate(r#"{ "folders": { "inbox": "Files", "attachments": "Files/" } }"#);
-        assert_eq!(shared.len(), 1);
-        assert_eq!(shared[0].path, "folders.attachments");
-        assert!(shared[0].message.contains("inbox"));
-        assert_eq!(validate("[]")[0].path, "$");
-        assert_eq!(validate("{").len(), 1);
-        assert!(validate("{}").is_empty());
-    }
-
-    #[test]
-    fn validating_a_vault_without_a_file_has_no_faults() {
-        let root = vault("no-config", None);
-        assert_eq!(validate_vault(&root), Ok(Vec::new()));
-        let root = vault("two", Some(r#"{ "folders": { "a": "X", "b": "X" } }"#));
-        assert_eq!(validate_vault(&root).unwrap().len(), 1);
     }
 }
