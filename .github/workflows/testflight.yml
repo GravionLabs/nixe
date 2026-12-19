@@ -39,15 +39,14 @@ jobs:
   # No secrets here: this job runs the install and build scripts of all dependencies.
   archive:
     needs: version
-    # App Store Connect wants an app built with the iOS 27 SDK or later from April 2027 (warning 90725, #1365).
-    # Xcode 26.6 (iOS 26.5 SDK) is pinned until then, so a new default Xcode of the image does not change the SDK.
-    # Not Xcode 27 yet: swift-rs 1.0.9 loses the @_cdecl symbols of the Swift plugins there, the link fails (Brendonovich/swift-rs#86).
-    runs-on: macos-26
+    # App Store Connect wants an app built with the iOS 27 SDK or later from April 2027 (warning 90725, #1375).
+    # Xcode 27.2 is pinned, so a new default Xcode of the image does not change the SDK.
+    runs-on: xcode-27
     timeout-minutes: 60
     permissions:
       contents: read
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -58,9 +57,11 @@ jobs:
         with:
           node-version-file: .nvmrc
       # Reads the pinned toolchain of rust-toolchain.toml.
+      # llvm-tools: swift-rs needs llvm-objcopy with Xcode 27, see ios.yml (#1375).
       - uses: GravionLabs/ci/rust/setup@v1
         with:
           targets: aarch64-apple-ios
+          components: llvm-tools
           cache: "false"
       - run: pnpm install --frozen-lockfile
       - name: Set the version and the build number
@@ -68,7 +69,7 @@ jobs:
           VERSION: ${{ needs.version.outputs.semver }}
         run: node scripts/ios/set-version.mjs "$VERSION" "$GITHUB_RUN_NUMBER"
       # The Tauri CLI runs the xcodebuild of `xcode-select -p`, not of DEVELOPER_DIR (#1365).
-      - name: Select Xcode 26.6
+      - name: Select Xcode 27.2
         run: sudo xcode-select --switch "$DEVELOPER_DIR"
       # Puts the Xcode and the iOS SDK of the build into the log.
       - name: Show Xcode and the iOS SDK
@@ -97,7 +98,7 @@ jobs:
     needs: archive
     if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release/next')
     # The Xcode of the archive; DEVELOPER_DIR is set per step, as the job has no env (testflight-workflow.spec.ts).
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     permissions:
       contents: read
@@ -140,14 +141,14 @@ jobs:
           IOS_ASC_ISSUER_ID: ${{ secrets.IOS_ASC_ISSUER_ID }}
           IOS_ASC_KEY_CONTENT: ${{ secrets.IOS_ASC_KEY_CONTENT }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+          DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
         run: scripts/ios/export.sh "$RUNNER_TEMP/nixe_iOS.xcarchive" "$RUNNER_TEMP/ipa"
       - name: Upload to TestFlight
         env:
           IOS_ASC_KEY_ID: ${{ secrets.IOS_ASC_KEY_ID }}
           IOS_ASC_ISSUER_ID: ${{ secrets.IOS_ASC_ISSUER_ID }}
           IOS_ASC_KEY_CONTENT: ${{ secrets.IOS_ASC_KEY_CONTENT }}
-          DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+          DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
         run: |
           set -euo pipefail
           umask 077
