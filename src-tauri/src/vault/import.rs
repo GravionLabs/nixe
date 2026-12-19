@@ -203,20 +203,13 @@ pub fn import_obsidian(root: &Path) -> ImportReport {
             from.push("app.json");
         }
     }
-    if let Some(templates) = &templates {
-        let mut section = Map::new();
-        if let Some(path) = plain_path(templates, "folder") {
-            folders.insert("templates".into(), Value::String(path));
-            from.push("templates.json");
-        }
-        put(&mut section, "dateFormat", text(templates, "dateFormat"));
-        put(&mut section, "timeFormat", text(templates, "timeFormat"));
-        if !section.is_empty() {
-            if !from.contains(&"templates.json") {
-                from.push("templates.json");
-            }
-            config.insert("templates".into(), Value::Object(section));
-        }
+    // Only the folder: Nixe reads no `dateFormat` or `timeFormat` of templates.
+    if let Some(path) = templates
+        .as_ref()
+        .and_then(|templates| plain_path(templates, "folder"))
+    {
+        folders.insert("templates".into(), Value::String(path));
+        from.push("templates.json");
     }
     if let Some(daily) = &daily {
         let mut section = Map::new();

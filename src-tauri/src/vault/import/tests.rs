@@ -55,7 +55,6 @@ fn imports_every_file_as_roles() {
                 "templates": "Templates",
                 "journal": "Journal"
             },
-            "templates": {"dateFormat": "YYYY"},
             "daily": {"format": "YYYY-MM-DD", "template": "Templates/Daily"}
         })
     );
@@ -95,6 +94,20 @@ fn only_the_files_that_are_present_are_imported() {
         json!({"schemaVersion": 2, "folders": {"templates": "Templates"}})
     );
     assert!(!root.join(BOOKMARKS).exists());
+}
+
+#[test]
+fn the_date_and_time_formats_of_templates_are_not_imported() {
+    let root = vault("template-formats");
+    obsidian(
+        &root,
+        "templates.json",
+        r#"{"dateFormat":"YYYY","timeFormat":"HH"}"#,
+    );
+    let report = import_obsidian(&root);
+    assert!(report.written.is_empty());
+    assert!(report.sources.is_empty());
+    assert!(!root.join(SOURCE).exists());
 }
 
 #[test]
