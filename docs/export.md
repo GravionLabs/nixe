@@ -123,6 +123,13 @@ The command "Export folder as site" (it asks for the folder and for where to wri
   (`_nixe/search-index.js` and `_nixe/search.js`, no server).
 - Excluded: a folder named by `--exclude` (relative to the exported folder or to the vault) and every
   note with `publish: false` (or `no`) in its frontmatter.
+- Comments (`%%…%%`) are removed from the note before it is rendered (`site::comments::strip_comments`),
+  also those over several lines or with Markdown inside; a `%%` in a fenced block or a code span
+  stays. Neither the page nor the search index has them.
+- Left out with a warning (CLI: `nixe: warning: …` on stderr; app: the log) and counted as left out:
+  a note that is not UTF-8, and a note whose page path another note already has (`Note.md` and
+  `Note.markdown` both give `Note.html`; the first in path order keeps the page). One such note does
+  not stop the export.
 - Every link is relative and the output has no server part: it works from a subpath (GitHub Pages) and
   from `file://`. The file `.nojekyll` keeps GitHub Pages from dropping the `_nixe` folder.
 - Raw HTML in a note is shown as text. Mermaid diagrams stay code blocks, a `base` block becomes a note that it is shown in the

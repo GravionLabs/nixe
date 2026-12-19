@@ -61,7 +61,9 @@ publish: false
 ---
 ```
 
-Mermaid diagrams and math stay as text on the site; embedded notes become links.
+Comments (`%%…%%`) never reach the site, also those over several lines. Mermaid diagrams and math stay as text on the site; embedded notes become links.
+
+A note that is not saved as UTF-8 is left out, and so is the second of two notes that would get the same page, such as `Note.md` and `Note.markdown`. The terminal names each one in a warning.
 
 ## From the terminal
 
