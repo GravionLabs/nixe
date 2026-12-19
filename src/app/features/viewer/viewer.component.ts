@@ -52,6 +52,7 @@ import { HighlightsNoteService } from "../../core/highlights/highlights-note.ser
 import { HighlightsService } from "../../core/highlights/highlights.service";
 import { locateInRoots } from "../../core/workspace/reading-root";
 import { parseWikilinkTarget, resolveWikilink } from "../../core/markdown/wikilink-resolver";
+import { vaultRelative } from "../../core/terminal/note-reference";
 import { setTaskState, taskShape } from "../../core/markdown/task-toggle";
 import { LinkPreviewService } from "../../core/preview/link-preview.service";
 import { OutlineService } from "../../core/outline/outline.service";
@@ -914,8 +915,10 @@ export class ViewerComponent {
     }
     const root = this.workspace.vaultRoot();
     const files = this.workspace.vaultFiles();
-    const resolved = root && files && other === undefined ? resolveWikilink(target, files) : null;
     if (!root || !files) return;
+    // The link resolves from this note, as the index resolves it.
+    const source = vaultRelative(root, this.doc.path());
+    const resolved = other === undefined ? resolveWikilink(target, files, source) : null;
     if (!resolved) {
       if (isReaderPath(note))
         this.notify.emit($localize`:@@viewer.error.fileNotFound:File not found: ${note}:path:`);
@@ -926,15 +929,9 @@ export class ViewerComponent {
       return;
     }
     const path = joinPath(root, resolved);
-    if (isReaderPath(path)) {
-      await this.openReader(path, heading);
-      return;
-    }
-    if (!isMarkdownPath(path)) {
-      await openPath(path);
-      return;
-    }
-    await this.openNote(path, { anchor: heading }, newTab);
+    if (isReaderPath(path)) await this.openReader(path, heading);
+    else if (!isMarkdownPath(path)) await openPath(path);
+    else await this.openNote(path, { anchor: heading }, newTab);
   }
 
   /** `done`: the layout is final (diagrams rendered), so the anchor is consumed. */
