@@ -263,8 +263,8 @@ pub fn apply(root: &Path, opts: &Options, excluded: &Exclusions) -> Result<Appli
     })
 }
 
-/// `apply`, after a commit of the open changes when the vault is a Git repository. Nothing to
-/// commit is fine; any other failure of the commit stops before the first write.
+/// `apply` under the vault lock (#1588), after a commit of the open changes in a Git vault.
+/// Nothing to commit is fine; any other failure of the commit stops before the first write.
 pub fn apply_with_checkpoint(
     root: &Path,
     opts: &Options,
@@ -272,18 +272,18 @@ pub fn apply_with_checkpoint(
     fallback: Option<&crate::git::Identity>,
 ) -> Result<Applied, String> {
     build(opts)?;
-    if crate::git::vault_status(root)?.is_some() {
-        let message = format!(
-            "Before replacing \"{}\"",
-            opts.find.lines().next().unwrap_or("")
-        );
-        match crate::git::vault_commit(root, Some(&message), fallback) {
-            Ok(_) => {}
-            Err(e) if e == "nothing to commit" => {}
-            Err(e) => return Err(format!("could not commit before the replacement: {e}")),
+    crate::git::lock::locked(root, || {
+        if crate::git::vault_status(root)?.is_some() {
+            let first = opts.find.lines().next().unwrap_or("");
+            let message = format!("Before replacing \"{first}\"");
+            match crate::git::vault_commit(root, Some(&message), fallback) {
+                Ok(_) => {}
+                Err(e) if e == "nothing to commit" => {}
+                Err(e) => return Err(format!("could not commit before the replacement: {e}")),
+            }
         }
-    }
-    apply(root, opts, excluded)
+        apply(root, opts, excluded)
+    })
 }
 
 #[cfg(test)]

@@ -15,7 +15,7 @@ use super::manage::{
     TrashedFile, TRASH_ARCHIVE_DIR,
 };
 use super::ARCHIVE_DIR;
-use crate::command_error::CommandError;
+use crate::command_error::{blocking, CommandError};
 use crate::git::{self, Identity};
 use crate::vault::{frontmatter, ops, relink};
 
@@ -388,26 +388,24 @@ pub fn restore_links_in_git(
     )
 }
 
-/// [`move_links_in_git`] in the open vault.
+/// [`move_links_in_git`] in the open vault, on the blocking pool (it may wait for the vault lock).
 #[tauri::command]
-pub fn move_links_batch(
+pub async fn move_links_batch(
+    app: tauri::AppHandle,
     state: State<'_, crate::AppState>,
-    index: State<'_, crate::index::commands::IndexState>,
     moves: Vec<LinkMove>,
     name: Option<String>,
     email: Option<String>,
 ) -> Result<LinkMoves, CommandError> {
     let root = crate::commands::files::vault_root_of(&state)?;
     let fallback = crate::commands::vault_git::identity_of(name, email);
-    (move_links_in_git(&root, &moves, fallback.as_ref(), |targets| {
-        index.referrers(targets)
-    }))
-    .map_err(CommandError::from)
+    let referrers = crate::commands::files::referrers_of(app);
+    blocking(move || move_links_in_git(&root, &moves, fallback.as_ref(), referrers)).await
 }
 
-/// [`trash_links_in_git`] in the open vault.
+/// [`trash_links_in_git`] in the open vault, on the blocking pool.
 #[tauri::command]
-pub fn trash_links_batch(
+pub async fn trash_links_batch(
     state: State<'_, crate::AppState>,
     notes: Vec<LinkTrash>,
     name: Option<String>,
@@ -415,12 +413,12 @@ pub fn trash_links_batch(
 ) -> Result<LinkTrashes, CommandError> {
     let root = crate::commands::files::vault_root_of(&state)?;
     let fallback = crate::commands::vault_git::identity_of(name, email);
-    (trash_links_in_git(&root, &notes, fallback.as_ref())).map_err(CommandError::from)
+    blocking(move || trash_links_in_git(&root, &notes, fallback.as_ref())).await
 }
 
-/// [`restore_links_in_git`] in the open vault.
+/// [`restore_links_in_git`] in the open vault, on the blocking pool.
 #[tauri::command]
-pub fn restore_links_batch(
+pub async fn restore_links_batch(
     state: State<'_, crate::AppState>,
     notes: Vec<TrashedLink>,
     name: Option<String>,
@@ -428,7 +426,7 @@ pub fn restore_links_batch(
 ) -> Result<LinkRestores, CommandError> {
     let root = crate::commands::files::vault_root_of(&state)?;
     let fallback = crate::commands::vault_git::identity_of(name, email);
-    (restore_links_in_git(&root, &notes, fallback.as_ref())).map_err(CommandError::from)
+    blocking(move || restore_links_in_git(&root, &notes, fallback.as_ref())).await
 }
 
 #[cfg(test)]

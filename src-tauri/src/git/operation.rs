@@ -74,6 +74,14 @@ pub(super) fn operation_of(commit: &git2::Commit) -> Option<Operation> {
 /// Commits the open changes so that the next commit holds nothing but one operation. Nothing
 /// to commit is fine. `false` when the vault is no Git repository.
 pub fn checkpoint(root: &Path, reason: &str, fallback: Option<&Identity>) -> Result<bool, String> {
+    super::lock::locked(root, || checkpoint_locked(root, reason, fallback))
+}
+
+fn checkpoint_locked(
+    root: &Path,
+    reason: &str,
+    fallback: Option<&Identity>,
+) -> Result<bool, String> {
     let Some(backend) = Git2Backend::open(root) else {
         return Ok(false);
     };
@@ -94,6 +102,7 @@ pub fn commit_operation(
     fallback: Option<&Identity>,
 ) -> Result<(), String> {
     let message = operation_message(summary, kind);
+    // `vault_commit` takes the lock of the vault.
     match vault_commit(root, Some(&message), fallback) {
         Ok(_) => Ok(()),
         Err(m) if m == "nothing to commit" => Ok(()),
@@ -158,6 +167,10 @@ pub fn last_operation(root: &Path) -> Result<Option<Operation>, String> {
 /// Reverts the last operation as a new commit, also when edits came after it. Open changes
 /// are committed first. A revert that conflicts is refused and changes nothing.
 pub fn undo_operation(root: &Path, fallback: Option<&Identity>) -> Result<Operation, String> {
+    super::lock::locked(root, || undo_locked(root, fallback))
+}
+
+fn undo_locked(root: &Path, fallback: Option<&Identity>) -> Result<Operation, String> {
     let backend =
         Git2Backend::open(root).ok_or_else(|| "the vault is not a Git repository".to_string())?;
     let op = last_operation(root)?.ok_or_else(|| "no vault operation to undo".to_string())?;
@@ -232,6 +245,14 @@ pub fn discard_note(
     path: &str,
     fallback: Option<&Identity>,
 ) -> Result<Operation, String> {
+    super::lock::locked(root, || discard_locked(root, path, fallback))
+}
+
+fn discard_locked(
+    root: &Path,
+    path: &str,
+    fallback: Option<&Identity>,
+) -> Result<Operation, String> {
     let rel = Path::new(path);
     let plain = !path.is_empty()
         && rel
@@ -293,6 +314,18 @@ pub fn discard_note(
 /// committed as one operation commit, so Undo brings the replaced version back. `from` is the
 /// path of the note in `revision` (it differs after a rename). Other open changes stay open.
 pub fn restore_note(
+    root: &Path,
+    path: &str,
+    from: &str,
+    revision: &str,
+    fallback: Option<&Identity>,
+) -> Result<Operation, String> {
+    super::lock::locked(root, || {
+        restore_locked(root, path, from, revision, fallback)
+    })
+}
+
+fn restore_locked(
     root: &Path,
     path: &str,
     from: &str,

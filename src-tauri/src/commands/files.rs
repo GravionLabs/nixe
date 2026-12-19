@@ -64,6 +64,17 @@ pub(crate) fn vault_root_of(state: &State<'_, AppState>) -> Result<PathBuf, Stri
         .ok_or_else(|| "no vault is open".to_string())
 }
 
+/// The `referrers` of the index for a vault operation on the blocking pool, where the `State` of
+/// the command cannot go: an operation may wait for the vault lock, never on the main thread
+/// (#1588). `None` (scan the vault) while the index is missing, as `IndexState::referrers`.
+pub(crate) fn referrers_of(app: tauri::AppHandle) -> impl Fn(&[String]) -> Option<Vec<String>> {
+    use tauri::Manager;
+    move |targets| {
+        app.try_state::<index::commands::IndexState>()?
+            .referrers(targets)
+    }
+}
+
 /// The conflict pair a note belongs to (as the original or the copy); `None` for other notes.
 #[tauri::command]
 pub(crate) fn conflict_pair(path: String) -> Option<conflict::Pair> {
@@ -97,10 +108,11 @@ pub(crate) fn create_dir(state: State<'_, AppState>, path: String) -> Result<(),
 /// Renames or moves a file or folder inside the vault and rewrites the links to it in the notes
 /// that contain them (one batch). Returns the notes that were rewritten. In a Git vault the
 /// operation is one commit (#241).
+/// Runs on the blocking pool: it may wait for the vault lock (#1588).
 #[tauri::command]
-pub(crate) fn rename_path(
+pub(crate) async fn rename_path(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
-    index: State<'_, index::commands::IndexState>,
     from: String,
     to: String,
     name: Option<String>,
@@ -108,19 +120,23 @@ pub(crate) fn rename_path(
 ) -> Result<Vec<vault::relink::Change>, CommandError> {
     let root = vault_root_of(&state)?;
     let fallback = identity_of(name, email);
-    (vault::ops::rename(
-        &root,
-        Path::new(&from),
-        Path::new(&to),
-        fallback.as_ref(),
-        |targets| index.referrers(targets),
-    ))
-    .map_err(CommandError::from)
+    let referrers = referrers_of(app);
+    crate::command_error::blocking(move || {
+        vault::ops::rename(
+            &root,
+            Path::new(&from),
+            Path::new(&to),
+            fallback.as_ref(),
+            referrers,
+        )
+    })
+    .await
 }
 
-/// Moves a file or folder to `.trash/` in the vault; returns its new path.
+/// Moves a file or folder to `.trash/` in the vault; returns its new path. Runs on the blocking
+/// pool: it may wait for the vault lock (#1588).
 #[tauri::command]
-pub(crate) fn trash_path(
+pub(crate) async fn trash_path(
     state: State<'_, AppState>,
     path: String,
     name: Option<String>,
@@ -128,23 +144,31 @@ pub(crate) fn trash_path(
 ) -> Result<String, CommandError> {
     let root = vault_root_of(&state)?;
     let fallback = identity_of(name, email);
-    let rel = vault::ops::display(&root, Path::new(&path));
-    (vault::ops::commit_around(
-        &root,
+    crate::command_error::blocking(move || trash_in_git(&root, &path, fallback.as_ref())).await
+}
+
+/// [`fileops::trash_path`] as one operation: in a Git vault one commit.
+fn trash_in_git(
+    root: &Path,
+    path: &str,
+    fallback: Option<&git::Identity>,
+) -> Result<String, String> {
+    let rel = vault::ops::display(root, Path::new(path));
+    vault::ops::commit_around(
+        root,
         "delete",
-        fallback.as_ref(),
+        fallback,
         || {
-            let trashed = fileops::trash_path(&root, Path::new(&path))?;
+            let trashed = fileops::trash_path(root, Path::new(path))?;
             // The colors of a deleted collection go (#681). The folder is in the trash already:
             // a file that cannot be written must not look like a failed delete.
-            if let Err(e) = vault::config::forget_link_colors(&root, &rel) {
+            if let Err(e) = vault::config::forget_link_colors(root, &rel) {
                 log::warn!("the collection colors of {rel} stayed: {e}");
             }
             Ok(path_to_string(&trashed))
         },
         |_| ("delete", format!("delete: {rel}")),
-    ))
-    .map_err(CommandError::from)
+    )
 }
 
 /// False when the file holds bytes that are not UTF-8 (`read_text_file` would replace them).

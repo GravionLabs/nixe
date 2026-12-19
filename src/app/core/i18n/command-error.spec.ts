@@ -55,6 +55,20 @@ describe("commandErrorMessage", () => {
     expect(message).not.toContain("push-rejected:");
   });
 
+  it("asks to try again when another Git action holds the vault", () => {
+    const raw = "vault-busy: another Git action of the vault is still running, try again";
+    expect(commandErrorMessage(error("vault-busy", {}, raw))).toBe(
+      "Another Git action of the vault is still running. Try again in a moment.",
+    );
+  });
+
+  it("names the reason when a sync cannot repair the repository", () => {
+    const reason = "HEAD is detached and continues no branch; check out a branch with Git";
+    expect(
+      commandErrorMessage(error("repair-failed", { reason }, `repair-failed: ${reason}`)),
+    ).toBe(`The sync could not repair the vault's Git repository: ${reason}`);
+  });
+
   it("has its own message for the file errors", () => {
     const codes = [
       "not-found",

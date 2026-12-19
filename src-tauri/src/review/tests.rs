@@ -4,6 +4,7 @@ use crate::test_dir::TestDir;
 
 mod atomic;
 mod remote;
+mod vault_lock;
 
 fn temp(name: &str) -> TestDir {
     TestDir::new(&format!("nixe-review-{name}-"))

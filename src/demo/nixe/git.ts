@@ -376,7 +376,14 @@ export class DemoGit {
     const committed = this.open.length > 0;
     if (committed) this.commit(null, null);
     this.ahead = 0;
-    return { committed, pulled: false, pushed: true, pulledFrom: null, conflicts: [] };
+    return {
+      committed,
+      pulled: false,
+      pushed: true,
+      pulledFrom: null,
+      conflicts: [],
+      repaired: [],
+    };
   }
 
   /** The demo has no conflicting copies. */
