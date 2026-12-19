@@ -8,6 +8,7 @@ import { MarkdownService } from "../markdown/markdown.service";
 import { isMarkdownPath, joinPath } from "../markdown/paths";
 import { parseWikilinkTarget, resolveWikilink } from "../markdown/wikilink-resolver";
 import { SettingsService } from "../settings/settings.service";
+import { vaultRelative } from "../terminal/note-reference";
 import { WorkspaceService } from "../workspace/workspace.service";
 import type { Anchor } from "./preview-core";
 import { PreviewCache, previewAllowed } from "./preview-core";
@@ -93,14 +94,17 @@ export class LinkPreviewService {
   /**
    * Renders the part of the note `target` names, from the cache when the note is unchanged. With
    * `root` (a folder of the workspace), `target` is the path of the note below it and nothing is
-   * resolved, so a `#` in the file name is part of the name.
+   * resolved, so a `#` in the file name is part of the name. Otherwise `target` resolves from the
+   * open note, which holds the hovered link, as the index resolves it.
    */
   async render(target: string, noteRoot?: string): Promise<{ html: string; path: string } | null> {
     const root = this.workspace.vaultRoot();
     const files = this.workspace.vaultFiles();
     if (!root || !files) return null;
     const note = noteRoot === undefined ? parseWikilinkTarget(target).note : target;
-    const rel = noteRoot !== undefined ? target : note ? resolveWikilink(target, files) : null;
+    const source = vaultRelative(root, this.doc.path());
+    const rel =
+      noteRoot !== undefined ? target : note ? resolveWikilink(target, files, source) : null;
     if (!rel || !isMarkdownPath(rel)) return null;
     const path = joinPath(noteRoot ?? root, rel);
     /** The heading or block of a link; empty for the whole note. */

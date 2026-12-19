@@ -959,8 +959,8 @@ export class EditorComponent implements OnDestroy {
     if (note && isReaderPath(note) && other === null) return this.failed.emit(fileNotFound(note));
     const root = this.workspace.vaultRoot();
     const files = this.workspace.vaultFiles();
-    const resolved = note && root && files ? resolveWikilink(value, files) : null;
     if (!root || !files) return;
+    const resolved = resolveWikilink(value, files, this.relativePath(this.session?.path ?? null));
     if (!resolved && isReaderPath(note)) return this.failed.emit(fileNotFound(note));
     if (!resolved) {
       await this.settle();

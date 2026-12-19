@@ -26,16 +26,17 @@ function setup(mode: "modifier" | "always" = "modifier") {
   });
   const render = vi.fn((text: string) => `<p>${text.trim()}</p>`);
   const files = signal<readonly string[] | null>(["A.md", "img.png"]);
+  const open = signal<string | null>(null);
   const injector = Injector.create({
     providers: [
       { provide: SettingsService, useValue: { linkPreview: signal(mode), math: signal(true) } },
       { provide: WorkspaceService, useValue: { vaultRoot: signal("/v"), vaultFiles: files } },
-      { provide: DocumentService, useValue: { wikiRoot: () => null } },
+      { provide: DocumentService, useValue: { wikiRoot: () => null, path: open } },
       { provide: MarkdownService, useValue: { render } },
       { provide: LinkPreviewService, useClass: LinkPreviewService, deps: [] },
     ],
   });
-  return { service: injector.get(LinkPreviewService), notes, read, render, files };
+  return { service: injector.get(LinkPreviewService), notes, read, render, files, open };
 }
 
 const settle = async (ms: number) => {
@@ -74,6 +75,25 @@ describe("LinkPreviewService", () => {
       html: "<p># A\n\nintro\n\n## Sec\n\nsection text</p>",
       path: "/v/A.md",
     });
+  });
+
+  it("resolves the link from the open note that holds it (#1672)", async () => {
+    const { service, notes, files, open } = setup();
+    notes["/v/f/A.md"] = "sibling";
+    files.set(["A.md", "f/A.md", "f/Here.md", "g/A.md"]);
+    open.set("/v/f/Here.md");
+    service.hover("./A", anchor, true);
+    await settle(PREVIEW_DELAY_MS);
+    expect(service.shown()).toMatchObject({ html: "<p>sibling</p>", path: "/v/f/A.md" });
+    expect((await service.render("../A"))?.path).toBe("/v/A.md");
+
+    open.set("/v/Root.md");
+    expect((await service.render("./A"))?.path).toBe("/v/A.md");
+    // From the root, `f/A.md` and `g/A.md` are as near: no nearest, no preview.
+    files.set(["f/A.md", "g/A.md"]);
+    expect(await service.render("A")).toBeNull();
+    open.set(null);
+    expect(await service.render("./A")).toBeNull();
   });
 
   it("shows nothing without the modifier in modifier mode, and always in always mode", async () => {

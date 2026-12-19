@@ -13,7 +13,7 @@ fn temp_dir(name: &str) -> TestDir {
 }
 
 /// The `vault` folder of a scratch directory; the scratch directory goes with it.
-struct Vault {
+pub(super) struct Vault {
     root: PathBuf,
     _base: TestDir,
 }
@@ -32,14 +32,14 @@ impl AsRef<Path> for Vault {
     }
 }
 
-fn write(root: &Path, rel: &str, text: &str) {
+pub(super) fn write(root: &Path, rel: &str, text: &str) {
     let path = root.join(rel);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, text).unwrap();
 }
 
 /// A vault and an index database next to it (outside the vault).
-fn setup(name: &str) -> (Vault, Connection) {
+pub(super) fn setup(name: &str) -> (Vault, Connection) {
     let base = temp_dir(name);
     let root = base.join("vault");
     fs::create_dir_all(&root).unwrap();
@@ -47,7 +47,7 @@ fn setup(name: &str) -> (Vault, Connection) {
     (Vault { root, _base: base }, conn)
 }
 
-fn run(conn: &mut Connection, root: &Path) -> ScanSummary {
+pub(super) fn run(conn: &mut Connection, root: &Path) -> ScanSummary {
     scan(conn, root, |_| {}).unwrap()
 }
 
@@ -1161,7 +1161,7 @@ mod highlight_files {
             [id],
         )
         .unwrap();
-        conn.execute("INSERT INTO tags (note_id, tag) VALUES (?1, 'old')", [id])
+        conn.execute("INSERT INTO tags VALUES (?1, 'old', 'old')", [id])
             .unwrap();
         conn.execute(
             "INSERT INTO properties (note_id, key, type, value) VALUES (?1, 'type', 'text', '\"highlight\"')",

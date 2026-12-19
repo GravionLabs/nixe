@@ -89,8 +89,9 @@ relative path, a root-anchored `/path` in a Markdown link (so `[x](/Note.md)` in
 when `folder/Note.md` exists) and the full path in a wikilink.
 
 `Resolver::resolve(target)` (and `resolve_link`) is for callers without a source note: no
-relative path, and an ambiguous name resolves to nothing. `wikilink-resolver.ts` still follows
-that rule until #1672.
+relative path, and an ambiguous name resolves to nothing. `resolveWikilink` of
+`wikilink-resolver.ts` follows `resolve_from` when it gets the source note, `resolve` without one
+([frontend](../frontend/markdown-pipeline.md#wikilinks-and-embeds-resolved-from-their-note)).
 
 ## Vault index (`index/`)
 
@@ -99,6 +100,10 @@ A SQLite file per vault at `<app-data>/index/<vault-hash>.sqlite` (`rusqlite`, b
 `tags`, `headings`, `tasks` (line, state, text, source line, heading, tags as JSON; `index/tasks.rs` lists them), typed `properties` and the FTS5 table `notes_fts` (rowid = note id). The
 schema version is `PRAGMA user_version`; a different version, or a file that is not a database,
 is deleted and rebuilt. The index is derived data and is never written into the vault.
+
+Tags compare without regard to case, by Unicode rules (`index::tags::fold_case`; SQLite's `lower` folds
+ASCII only). `tags` stores each tag as written and folded; filters, related notes and the tag list
+use the folded form. The list shows the spelling that sorts first by bytes (`Work` before `work`).
 
 `scan` walks the vault (`vault::walk_vault`, which skips `.obsidian/`, `.git/`, `.trash/` and
 `.gitignore`d paths) and re-extracts only notes whose mtime or size changed, in one transaction.
