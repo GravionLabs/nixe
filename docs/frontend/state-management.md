@@ -125,6 +125,16 @@ ignored (`ExternalChangeTracker`). An editor that is still opening its note take
 the content it is built from. Activating a tab reads its note again, so a change no event reported
 is shown too, and the editor that is built then and its autosave start from the text on disk.
 
+A rename, move or trash made in the app reaches every tab of the file, shown or hidden, in either pane
+(#1595). Before the file moves or goes, `TabsService.flushFiles` writes what the tabs of it (or below a
+folder) hold unsaved: the YAML of base tabs and the text of every open editor, so no editor writes to
+the old path afterwards and recreates the note. After a rename or move, `VaultOpsService.follow` calls
+`TabsService.renameFileTabs`: base and image tabs take the new path, and each tab's
+`DocumentService.relocate` points its note and its back/forward entries to the new path without
+reading the note again; the file watcher follows the shown note. A trashed file empties its note tabs
+in both panes (`TabsService.closeFileTabs`). Renames made outside the app reach the tabs through the
+watcher only.
+
 - Preview and pinned tabs (#416): a tab is *preview* (`Tab.pinned` is false; its title is italic, the
   tooltip adds "(preview)") or pinned. A click on a note (file tree, search, backlinks, related notes, bookmarks,
   quick switcher, wikilinks, link preview) calls `TabsService.openPreview`: a pinned tab that shows the

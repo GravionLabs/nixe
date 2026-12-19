@@ -15,14 +15,7 @@ import { commandErrorMessage } from "../i18n/command-error";
 import { DocumentService } from "../file/document.service";
 import { BookmarksService } from "../bookmarks/bookmarks.service";
 import { basename, dirname, joinPath } from "../markdown/paths";
-import {
-  folderBase,
-  noteFromLinkTarget,
-  planMove,
-  remapPath,
-  renamedName,
-  uniqueName,
-} from "./file-ops";
+import { folderBase, noteFromLinkTarget, planMove, renamedName, uniqueName } from "./file-ops";
 import { TabsService } from "../tabs/tabs.service";
 import { LocalNoteService } from "../graph/local-note.service";
 import { type FolderRole, FolderRolesService, roleMoves } from "./folder-roles.service";
@@ -62,17 +55,17 @@ export class VaultOpsService {
     if (!vault || old === undefined)
       throw new Error($localize`:@@workspace.error.noVault:No vault is open.`);
     const [abs, target] = [joinPath(vault, old), joinPath(vault, to)];
-    await this.tabs.flushBases(abs);
+    await this.tabs.flushFiles(abs);
     try {
       await backend.renameRoleFolder(role, to, from, this.undo.author());
     } catch (err) {
       if (commandErrorMessage(err).includes("target-exists")) return "exists";
       // The folder may have moved before the roles failed to follow: the UI catches up with the disk.
-      if (await backend.pathExists(target).catch(() => false)) await this.follow(abs, target);
+      if (await backend.pathExists(target).catch(() => false)) this.follow(abs, target);
       await this.changed();
       throw err;
     }
-    await this.follow(abs, target);
+    this.follow(abs, target);
     await this.changed();
     return "renamed";
   }
@@ -318,10 +311,12 @@ export class VaultOpsService {
     const vault = this.workspace.vaultRoot();
     if (!vault) throw new Error($localize`:@@workspace.error.noVault:No vault is open.`);
     await this.editor.handle?.flush();
+    // `collection` is relative to the links folder: every tab of the vault writes its text first.
+    await this.tabs.flushFiles(vault);
     try {
       const moved = await backend.dissolveCollection(collection, this.undo.author());
       for (const { from, to } of moved) {
-        await this.follow(joinPath(vault, from), joinPath(vault, to));
+        this.follow(joinPath(vault, from), joinPath(vault, to));
       }
     } finally {
       await this.changed();
@@ -356,10 +351,11 @@ export class VaultOpsService {
         return null;
       }
     }
+    for (const m of moves) await this.tabs.flushFiles(joinPath(vault, m.from));
     try {
       const done = await backend.moveLinks(moves, this.undo.author());
       for (const { from, to } of done.moved) {
-        await this.follow(joinPath(vault, from), joinPath(vault, to));
+        this.follow(joinPath(vault, from), joinPath(vault, to));
       }
       return done;
     } finally {
@@ -376,16 +372,11 @@ export class VaultOpsService {
   ): ReturnType<typeof backend.trashLinks> {
     const vault = this.workspace.vaultRoot();
     if (!vault) throw new Error($localize`:@@workspace.error.noVault:No vault is open.`);
-    const open = this.doc.path();
-    const affected = open !== null && notes.some((n) => joinPath(vault, n.path) === open);
-    // Pending text is written first, so closing the editor cannot recreate the note afterwards.
-    if (affected) await this.editor.handle?.flush();
+    // Pending text is written first, so closing an editor cannot recreate the note afterwards.
+    for (const n of notes) await this.tabs.flushFiles(joinPath(vault, n.path));
     try {
       const done = await backend.trashLinks(notes, this.undo.author());
-      if (affected && done.trashed.some((t) => joinPath(vault, t.path) === open)) {
-        this.editor.editing.set(false);
-        this.doc.close();
-      }
+      this.tabs.closeFileTabs(done.trashed.map((t) => joinPath(vault, t.path)));
       return done;
     } finally {
       await this.changed();
@@ -401,22 +392,20 @@ export class VaultOpsService {
     }
   }
 
-  /** Renames on disk and brings the bookmarks and the open note along. */
+  /** Renames on disk and brings the bookmarks and the tabs along. */
   private async apply(path: string, to: string): Promise<void> {
-    await this.tabs.flushBases(path);
+    // Every tab of the entry writes its text first: none may write it to the old path afterwards.
+    await this.tabs.flushFiles(path);
     await backend.renamePath(path, to, this.undo.author());
-    await this.follow(path, to);
+    this.follow(path, to);
   }
 
-  /** Brings the bookmarks and the open note along with an entry that moved. */
-  private async follow(path: string, to: string): Promise<void> {
+  /** Brings the bookmarks and the tabs (notes and back/forward lists) along with an entry that moved. */
+  private follow(path: string, to: string): void {
     const [relFrom, relTo] = [this.bookmarks.relative(path), this.bookmarks.relative(to)];
     if (relFrom !== null && relTo !== null) this.bookmarks.renamed(relFrom, relTo);
     this.tabs.renameFileTabs(path, to);
     this.localNote.renamed(path, to);
-    const open = this.doc.path();
-    const moved = open ? remapPath(open, path, to) : null;
-    if (open && moved && moved !== open) await this.doc.open(moved, { addToHistory: false });
   }
 
   /**
@@ -447,15 +436,11 @@ export class VaultOpsService {
     offer: boolean,
   ): Promise<{ warning: string | null; trashed: string }> {
     const warning = this.roles.deleteWarning(path);
-    const open = this.doc.path();
-    const affected = open !== null && remapPath(open, path, "") !== open;
-    // Pending text is written first, so closing the editor cannot recreate the note afterwards.
-    if (affected) await this.editor.handle?.flush();
+    // Pending text is written first, so closing an editor cannot recreate the note afterwards.
+    await this.tabs.flushFiles(path);
     const trashed = await backend.trashPath(path, this.undo.author());
-    if (affected) {
-      this.editor.editing.set(false);
-      this.doc.close();
-    }
+    // Its tabs in either pane show no note any more (#1595).
+    this.tabs.closeFileTabs([path]);
     await this.changed();
     if (offer) await this.undo.offer();
     return { warning, trashed };

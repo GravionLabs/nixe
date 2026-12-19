@@ -2,6 +2,7 @@ import { Injectable, computed, signal } from "@angular/core";
 import { open } from "@tauri-apps/plugin-dialog";
 
 import { basename, toSlashes } from "../markdown/paths";
+import { remapPath } from "../workspace/file-ops";
 import { backend } from "./backend";
 
 export const MARKDOWN_FILTER = {
@@ -136,6 +137,31 @@ export class DocumentService {
     const next = [...kept, entry].slice(-MAX_HISTORY);
     this.history.set(next);
     this.historyIndex.set(next.length - 1);
+  }
+
+  /**
+   * The file `from` (or a folder above the note) was renamed or moved to `to` by the app: the note
+   * and the back/forward list point to the new path. Nothing is read again; the text is the same.
+   * True when the shown note moved.
+   */
+  relocate(from: string, to: string): boolean {
+    const remap = (path: string) => remapPath(path, toSlashes(from), toSlashes(to));
+    const list = this.history();
+    if (list.some((e) => remap(e.path) !== e.path))
+      this.history.set(list.map((e) => ({ ...e, path: remap(e.path) })));
+    const path = this.path();
+    if (path === null || remap(path) === path) return false;
+    const moved = remap(path);
+    this.path.set(moved);
+    this.missing.set(false);
+    // A move into another wiki resolves the links of the note there.
+    void backend
+      .findWikiRoot(moved)
+      .then((root) => {
+        if (this.path() === moved) this.wikiRoot.set(toSlashes(root));
+      })
+      .catch(() => undefined);
+    return true;
   }
 
   /** Shows no note (the open one was deleted). */
