@@ -82,7 +82,7 @@ describe("DocumentService writing", () => {
       if (cmd === "replace_text_file") throw "changed";
       return cmd === "read_text_file" ? "from elsewhere" : undefined;
     });
-    await expect(doc.writeOver("/v/a.md", "old", "new")).rejects.toThrow();
+    await expect(doc.writeOver("/v/a.md", "old", "new")).rejects.toThrow("The note changed on disk");
     expect(hook).toHaveBeenCalledWith("/v/a.md", "from elsewhere");
   });
 

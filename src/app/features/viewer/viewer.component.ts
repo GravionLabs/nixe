@@ -854,7 +854,6 @@ export class ViewerComponent {
         return;
       }
       if (isOpenNote) this.toggledText = next;
-      // Only over the text the toggle was made from: a change made meanwhile stays (#1665).
       await this.doc.writeOver(path, text, next);
     } catch (err) {
       this.toggledText = null;
