@@ -10,7 +10,7 @@ use serde::Serialize;
 use crate::index::{self, read, scan, search, tasks};
 use crate::vault::{find_vault_root, resolve::resolve_link};
 use crate::workspace::WorkspaceRoot;
-use crate::APP_IDENTIFIER;
+use crate::{moment::DailyPattern, APP_IDENTIFIER};
 
 const SUBCOMMANDS: &[&str] = &[
     "search",
@@ -845,7 +845,7 @@ fn check(p: &Parsed, cwd: &Path, app_data: &Path, out: &mut dyn Write) -> Result
     let root = one_root("check", p, cwd, app_data)?;
     let mut conn = index::open(&index::index_path(app_data, &root))?;
     scan(&mut conn, &root, |_| {})?;
-    let report = index::health::report(&conn, &p.exclude)?;
+    let report = index::health::report(&conn, &p.exclude, &DailyPattern::of_vault(&root))?;
     // Opt-in: the only part of `check` that uses the network.
     let dead = if p.links {
         let notes = index::health::link_notes(&conn, &p.exclude)?;

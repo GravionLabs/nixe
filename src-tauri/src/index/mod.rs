@@ -6,6 +6,7 @@ pub mod base_commands;
 pub mod commands;
 pub mod graph;
 pub mod health;
+pub mod health_commands;
 pub mod mind_map;
 pub mod read;
 mod reader;

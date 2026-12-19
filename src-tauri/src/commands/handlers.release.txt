@@ -106,7 +106,7 @@ index::commands::search_workspace
 index::commands::tags
 index::commands::properties
 index::commands::unlinked_mentions
-index::commands::vault_health
+index::health_commands::vault_health
 index::commands::workspace_index
 index::commands::workspace_notes
 index::commands::mind_map

@@ -1131,7 +1131,7 @@ mod highlight_files {
         assert!(read::notes_by_property(&conn, "type", Some("highlight"))
             .unwrap()
             .is_empty());
-        let report = health::report(&conn, &[]).unwrap();
+        let report = health::plain_report(&conn).unwrap();
         assert!(report.broken_links.is_empty());
         assert!(report.orphans.iter().all(|n| n.path == "Note.md"));
         assert!(report.duplicates.is_empty());
@@ -1174,7 +1174,7 @@ mod highlight_files {
         assert!(read::notes_by_property(&conn, "type", None)
             .unwrap()
             .is_empty());
-        assert!(health::report(&conn, &[]).unwrap().broken_links.is_empty());
+        assert!(health::plain_report(&conn).unwrap().broken_links.is_empty());
     }
 
     #[test]

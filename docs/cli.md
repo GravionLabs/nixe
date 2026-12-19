@@ -65,7 +65,7 @@ vault has broken links, so it can run in CI or a pre-commit hook.
 | Section | Lists |
 |---|---|
 | Broken links | Links, embeds and Markdown links that resolve to no file (missing or ambiguous), with note, line and the linking line. |
-| Orphan notes | Notes with no link to or from another note. Daily notes (`YYYY-MM-DD`) never count. |
+| Orphan notes | Notes with no link to or from another note. Daily notes never count: names in the daily format below the daily folder of the vault (`daily` in `.nixe/config.json`, else `.obsidian/daily-notes.json`; defaults `YYYY-MM-DD`, and without a folder any folder). The app settings are not read, and a format without year, month and day names no daily note. |
 | Duplicate basenames | Notes sharing a name (case-insensitive), which makes `[[name]]` ambiguous. |
 | Unused attachments | Non-Markdown files that no note links or embeds. Hidden paths (`.something/`) and `.base` files ([bases](bases.md)) are skipped. |
 | Large attachments | Non-Markdown files above 5 MB, used or not, biggest first with their size (`largeAttachments`, size in bytes, in `--json`). Hidden paths are skipped. Nothing is changed or removed. |

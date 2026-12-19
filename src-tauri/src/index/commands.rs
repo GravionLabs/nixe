@@ -13,7 +13,7 @@ use super::watch::{apply_changes, known_files, map_events};
 use crate::watcher::{self, Watch};
 
 use super::graph::{self, VaultGraph};
-use super::health::{self, HealthReport};
+use super::health;
 use super::mind_map::{self, MindMap, Start};
 use super::read::{self, IndexStatus, UnlinkedMention};
 use super::reader::Reader;
@@ -476,14 +476,6 @@ fn open_roots(data_dir: &Path, roots: &[RootArg]) -> rusqlite::Result<Vec<rusqli
         .iter()
         .map(|r| open(&index_path(data_dir, Path::new(&r.path))))
         .collect()
-}
-
-#[tauri::command]
-pub async fn vault_health(
-    state: State<'_, IndexState>,
-    exclude: Vec<String>,
-) -> Result<HealthReport, CommandError> {
-    state.read(move |conn| health::report(conn, &exclude)).await
 }
 
 /// The dead links of the link notes in the vault at `root` (requests the network; see
