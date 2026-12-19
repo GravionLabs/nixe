@@ -69,3 +69,9 @@ pnpm tauri build                                     # installer for the current
 ```
 
 All checks of a pull request are in [AGENTS.md](AGENTS.md#checks). The architecture and the map of the docs are in [docs/README.md](docs/README.md); releases are described in [docs/releasing.md](docs/releasing.md).
+
+## License
+
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT) at your option.
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this project, as defined in the Apache-2.0 license, is dual licensed as above, without any additional terms or conditions.
