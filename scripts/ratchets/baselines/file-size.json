@@ -47,7 +47,7 @@
   "src-tauri/src/vault/profile/remote.rs": 1077,
   "src-tauri/src/vault/profile/remote/tests.rs": 895,
   "src-tauri/src/vault/profile/tests.rs": 930,
-  "src-tauri/src/vault/relink.rs": 595,
+  "src-tauri/src/vault/relink.rs": 587,
   "src-tauri/src/vault/replace.rs": 553,
   "src-tauri/src/workspace.rs": 1529,
   "src-tauri/tests/cli.rs": 1194,

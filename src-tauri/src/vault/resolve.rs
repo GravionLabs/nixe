@@ -2,6 +2,8 @@
 
 use std::collections::HashMap;
 
+use unicode_normalization::UnicodeNormalization;
+
 /// A wikilink target split into note, heading and block id.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinkTarget {
@@ -52,71 +54,42 @@ pub fn is_markdown_path(path: &str) -> bool {
 }
 
 /// Maps a wikilink target to a path in `files` (vault-relative, forward slashes): an exact
-/// relative path first, then a unique basename anywhere in the vault; case-insensitive.
-/// Returns `None` when the target is missing or ambiguous.
+/// relative path first, then a unique basename anywhere in the vault; case-insensitive, names
+/// compared in NFC. Returns the path as stored, `None` when the target is missing or ambiguous.
 pub fn resolve_link<S: AsRef<str>>(target: &str, files: &[S]) -> Option<String> {
-    let note = parse_target(target).note;
-    if note.is_empty() {
-        return None;
-    }
-    let names: Vec<String> = if is_markdown_path(&note) {
-        vec![note]
-    } else {
-        vec![format!("{note}.md"), note]
-    };
+    Resolver::new(files).resolve(target)
+}
 
-    for name in &names {
-        if let Some(f) = files.iter().find(|f| f.as_ref() == name) {
-            return Some(f.as_ref().to_string());
-        }
-    }
-    for name in &names {
-        let lower = name.to_lowercase();
-        let exact: Vec<&str> = files
-            .iter()
-            .map(AsRef::as_ref)
-            .filter(|f| f.to_lowercase() == lower)
-            .collect();
-        match exact.len() {
-            1 => return Some(exact[0].to_string()),
-            0 => {}
-            _ => return None,
-        }
-        // "folder/Note" or "Note": the path or basename anywhere in the vault.
-        let suffix_key = format!("/{lower}");
-        let suffix: Vec<&str> = files
-            .iter()
-            .map(AsRef::as_ref)
-            .filter(|f| f.to_lowercase().ends_with(&suffix_key))
-            .collect();
-        match suffix.len() {
-            1 => return Some(suffix[0].to_string()),
-            0 => {}
-            _ => return None,
-        }
-    }
-    None
+/// The key paths are compared by ignoring case: lowercased, then NFC (a file name may be
+/// stored decomposed, a link is usually typed composed).
+pub(super) fn fold(path: &str) -> String {
+    path.to_lowercase().nfc().collect()
+}
+
+fn nfc(path: &str) -> String {
+    path.nfc().collect()
 }
 
 /// `resolve_link` with the file list indexed once, for resolving many links against one vault.
 pub struct Resolver {
     files: Vec<String>,
-    exact: HashMap<String, usize>,
-    /// Lowercased path to the files with that path.
+    /// NFC path to the files with that path.
+    exact: HashMap<String, Vec<usize>>,
+    /// Folded path (`fold`) to the files with that path.
     lower: HashMap<String, Vec<usize>>,
-    /// Lowercased tail after each `/` to the files ending with it.
+    /// Folded tail after each `/` to the files ending with it.
     tails: HashMap<String, Vec<usize>>,
 }
 
 impl Resolver {
     pub fn new<S: AsRef<str>>(files: &[S]) -> Self {
         let files: Vec<String> = files.iter().map(|f| f.as_ref().to_string()).collect();
-        let mut exact = HashMap::new();
+        let mut exact: HashMap<String, Vec<usize>> = HashMap::new();
         let mut lower: HashMap<String, Vec<usize>> = HashMap::new();
         let mut tails: HashMap<String, Vec<usize>> = HashMap::new();
         for (i, f) in files.iter().enumerate() {
-            exact.entry(f.clone()).or_insert(i);
-            let l = f.to_lowercase();
+            exact.entry(nfc(f)).or_default().push(i);
+            let l = fold(f);
             for (pos, _) in l.match_indices('/') {
                 tails.entry(l[pos + 1..].to_string()).or_default().push(i);
             }
@@ -177,12 +150,12 @@ impl Resolver {
     fn at_path(&self, path: &str, source: &str) -> Option<String> {
         let names = candidate_names(path);
         for name in &names {
-            if let Some(&i) = self.exact.get(name) {
-                return Some(self.files[i].clone());
+            if let Some(hits) = self.exact.get(&nfc(name)) {
+                return self.pick_exact(name, hits, Some(source));
             }
         }
         names.iter().find_map(|name| {
-            let hits = self.lower.get(&name.to_lowercase())?;
+            let hits = self.lower.get(&fold(name))?;
             self.pick(hits, Some(source))
         })
     }
@@ -192,12 +165,12 @@ impl Resolver {
     fn find(&self, note: &str, source: Option<&str>) -> Option<String> {
         let names = candidate_names(note);
         for name in &names {
-            if let Some(&i) = self.exact.get(name) {
-                return Some(self.files[i].clone());
+            if let Some(hits) = self.exact.get(&nfc(name)) {
+                return self.pick_exact(name, hits, source);
             }
         }
         for name in &names {
-            let lower = name.to_lowercase();
+            let lower = fold(name);
             for map in [&self.lower, &self.tails] {
                 match map.get(&lower) {
                     Some(hits) if !hits.is_empty() => return self.pick(hits, source),
@@ -206,6 +179,14 @@ impl Resolver {
             }
         }
         None
+    }
+
+    /// Of the files whose path equals `name` in NFC, the byte-identical one, else as `pick`.
+    fn pick_exact(&self, name: &str, hits: &[usize], source: Option<&str>) -> Option<String> {
+        match hits.iter().find(|&&i| self.files[i] == name) {
+            Some(&i) => Some(self.files[i].clone()),
+            None => self.pick(hits, source),
+        }
     }
 
     /// The only hit; of several, the one nearest to `source` when no other is as near.
@@ -266,11 +247,9 @@ pub fn normalize(path: &str) -> Option<String> {
 /// folder, then down. 0 for a sibling.
 fn distance(source: &str, file: &str) -> usize {
     let folders = |p: &str| -> Vec<String> {
-        p.to_lowercase()
-            .rsplit_once('/')
-            .map_or(Vec::new(), |(d, _)| {
-                d.split('/').map(str::to_string).collect()
-            })
+        fold(p).rsplit_once('/').map_or(Vec::new(), |(d, _)| {
+            d.split('/').map(str::to_string).collect()
+        })
     };
     let (from, to) = (folders(source), folders(file));
     let common = from.iter().zip(&to).take_while(|(a, b)| a == b).count();
@@ -334,29 +313,6 @@ mod tests {
         assert_eq!(r("Twin"), None);
         assert_eq!(r("#Heading"), None);
         assert_eq!(r("other/Twin").as_deref(), Some("other/Twin.md"));
-    }
-
-    #[test]
-    fn resolver_agrees_with_resolve_link() {
-        let resolver = Resolver::new(FILES);
-        for t in [
-            "Note",
-            "folder/Deep",
-            "Deep",
-            "Deep.md",
-            "image.svg",
-            "note",
-            "note.MD",
-            "FOLDER/deep",
-            "Missing",
-            "Twin",
-            "#Heading",
-            "other/Twin",
-            "Note#H",
-            "doc.pdf",
-        ] {
-            assert_eq!(resolver.resolve(t), resolve_link(t, FILES), "{t}");
-        }
     }
 
     /// The files of `fixtures/vault/`.
@@ -441,6 +397,41 @@ mod tests {
         );
         assert_eq!(md("./Index.md"), None);
         assert_eq!(md("../../Note.md"), None);
+    }
+
+    #[test]
+    fn nfc_and_nfd_name_the_same_file() {
+        const NFC: &str = "\u{dc}bersicht";
+        const NFD: &str = "U\u{308}bersicht";
+        for (stored, typed) in [(NFD, NFC), (NFC, NFD)] {
+            for folder in ["", "a/"] {
+                let file = format!("{folder}{stored}.md");
+                let files = [file.as_str()];
+                for target in [typed.to_string(), typed.to_lowercase()] {
+                    assert_eq!(resolve_link(&target, &files), Some(file.clone()));
+                    let r = Resolver::new(&files);
+                    assert_eq!(r.resolve_from("S.md", &target), Some(file.clone()));
+                }
+            }
+        }
+        // A folder stored in NFD: the source folder and the typed path still match.
+        let r = Resolver::new(&["U\u{308}/Note.md", "b/Note.md"]);
+        let nearest = r.resolve_from("\u{dc}/S.md", "Note");
+        assert_eq!(nearest.as_deref(), Some("U\u{308}/Note.md"));
+        let relative = r.resolve_from("\u{dc}/S.md", "./Note");
+        assert_eq!(relative.as_deref(), Some("U\u{308}/Note.md"));
+    }
+
+    #[test]
+    fn of_two_normalization_forms_the_typed_bytes_win() {
+        let files = ["\u{dc}.md", "U\u{308}.md"];
+        assert_eq!(resolve_link("\u{dc}", &files).as_deref(), Some("\u{dc}.md"));
+        assert_eq!(
+            resolve_link("U\u{308}", &files).as_deref(),
+            Some("U\u{308}.md")
+        );
+        // Neither form is byte-identical to the lowercase name.
+        assert_eq!(resolve_link("\u{fc}", &files), None);
     }
 
     #[test]

@@ -43,6 +43,8 @@ ignore = "0.4"
 # `--include` of the folder PDF export (#600); `ignore` already brings it.
 globset = "0.4"
 regex = "1"
+# Link resolution compares paths in NFC (#1614).
+unicode-normalization = "0.1"
 git2 = { version = "0.21.0", features = ["https", "vendored-libgit2", "vendored-openssl"] }
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 # `nixe mcp`: read-only MCP server over stdio (protocol 2026-07-28, checked against the spec).

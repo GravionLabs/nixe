@@ -16,7 +16,7 @@ use serde::Serialize;
 
 use super::meta::{closes_fence, find_backtick_run, has_scheme, opens_fence, percent_decode};
 use super::meta::{split_frontmatter, Fence};
-use super::resolve::{is_markdown_path, normalize, Resolver};
+use super::resolve::{fold, is_markdown_path, normalize, Resolver};
 use crate::write;
 
 mod format;
@@ -76,10 +76,7 @@ pub fn plan(
         moved: &moved,
         format,
         old_files: files.iter().map(String::as_str).collect(),
-        old_lower: files
-            .iter()
-            .map(|f| (f.to_lowercase(), f.as_str()))
-            .collect(),
+        old_lower: files.iter().map(|f| (fold(f), f.as_str())).collect(),
         old: Resolver::new(files),
         new: Resolver::new(&new_files),
     };
@@ -337,7 +334,7 @@ fn markdown_edit(
 }
 
 /// The file a Markdown link path names relative to the note `from` (or the vault root for a
-/// leading `/`), found by exact path first, then ignoring case.
+/// leading `/`), found by exact path first, then ignoring case (and NFC/NFD).
 fn relative_target(path: &str, from: &str, ctx: &Context) -> Option<String> {
     let joined = match path.strip_prefix('/') {
         Some(rooted) => normalize(rooted)?,
@@ -349,9 +346,7 @@ fn relative_target(path: &str, from: &str, ctx: &Context) -> Option<String> {
     if ctx.old_files.contains(joined.as_str()) {
         return Some(joined);
     }
-    ctx.old_lower
-        .get(&joined.to_lowercase())
-        .map(|f| f.to_string())
+    ctx.old_lower.get(&fold(&joined)).map(|f| f.to_string())
 }
 
 /// The kind of link a path is written into; each resolves by its own rules from the source.
@@ -474,10 +469,7 @@ pub(super) fn relocate_links(
         moved: &moved,
         format,
         old_files: files.iter().map(String::as_str).collect(),
-        old_lower: files
-            .iter()
-            .map(|f| (f.to_lowercase(), f.as_str()))
-            .collect(),
+        old_lower: files.iter().map(|f| (fold(f), f.as_str())).collect(),
         old: Resolver::new(files),
         new: Resolver::new(files),
     };

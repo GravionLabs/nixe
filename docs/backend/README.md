@@ -70,7 +70,9 @@ values are not extracted. In a table Obsidian writes the alias separator as `\|`
 `vault/resolve.rs` resolves a link target to a file. `Resolver::resolve_from(source, target)`
 takes the note that holds a wikilink, `resolve_markdown_from(source, path)` the one that holds a
 Markdown link; the index (`scan`, `reresolve_all`), the rename rewrite (`vault::relink`) and the
-published site use them. The order:
+published site use them. Paths and targets are compared in NFC, so a file stored in NFD (old
+macOS volumes, zip archives) is found by a link typed in NFC; the result is the path as stored.
+Of two files that differ only in normalization, the one with the typed bytes wins. The order:
 
 1. A target starting with `./` or `../` resolves against the folder of the source note only
    (exact, then ignoring case); one that leaves the vault resolves to nothing.
