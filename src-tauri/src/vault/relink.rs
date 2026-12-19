@@ -301,7 +301,7 @@ fn wikilink_edit(
 ) -> Option<Edit> {
     let inner = &line[inner_start..inner_end];
     let target_end = inner.find(['#', '|']).unwrap_or(inner.len());
-    let raw = &inner[..target_end];
+    let raw = inner[..target_end].trim_end_matches('\\'); // the `\` of `\|` in a table stays
     let target = raw.trim();
     if target.is_empty() {
         return None;
