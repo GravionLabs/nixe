@@ -5,6 +5,28 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.56.0] — 2026-12-19
+
+### Bug Fixes
+- **release**: Release/next lacks the commits that went straight to main (#1603) (#1679)
+- The Locations settings do not work in the desktop release build (#1643) (#1680)
+- **ci**: Two release runs on main collide (#1598) (#1681)
+- **updater**: Latest.json links through releases/latest/download (#1599) (#1683)
+- **git**: A push the server rejects is reported as synced (#1586) (#1684)
+- **release**: CHANGELOG.md repeats entries and lists its own commits (#1601) (#1686)
+- **git**: A new vault with a remote never pushes (#1587) (#1687)
+- **git**: Undo offers an operation again after a sync rebased it (#1592) (#1688)
+- **git**: The fast-forward of a sync overwrites notes saved during the fetch (#1589) (#1694)
+- **git**: A sync does not recover from an interrupted rebase or a detached HEAD (#1591) (#1695)
+- **git**: A note commit takes staged changes along, and a failed review finish leaves notes half applied (#1593) (#1692)
+- **git**: An identical commit on two devices breaks the sync for good (#1590) (#1690)
+
+
+### Features
+- **git**: Vault lock with timeout and busy error code, taken by sync, commit, operations and undo (#1588) (#1693)
+- **git**: Review finish, MCP branch writes and script triggers take the vault lock (#1658) (#1696)
+
+
 ## [1.55.1] — 2026-12-19
 
 ### Documentation
@@ -1167,6 +1189,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - Drop the Obsidian rewrite, keep Nixe a lean viewer (#9)
 
 
-## [1.0.1] — 2026-09-28
+## [1.0.0] — 2026-09-28
 
 
