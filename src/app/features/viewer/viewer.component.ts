@@ -854,7 +854,7 @@ export class ViewerComponent {
         return;
       }
       if (isOpenNote) this.toggledText = next;
-      await this.doc.write(path, next);
+      await this.doc.writeOver(path, text, next);
     } catch (err) {
       this.toggledText = null;
       box.checked = !checked;

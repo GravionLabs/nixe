@@ -20,7 +20,7 @@ const NOTE =
 
 function render(text: string) {
   const content = signal(text);
-  const write = vi.fn(async (_path: string, next: string) => content.set(next));
+  const write = vi.fn(async (_path: string, _read: string, next: string) => content.set(next));
   const errors: string[] = [];
   vi.mocked(invoke).mockImplementation(async (cmd: string) =>
     cmd === "tags"
@@ -35,7 +35,10 @@ function render(text: string) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
-      { provide: DocumentService, useValue: { path: signal("/v/n.md"), content, write } },
+      {
+        provide: DocumentService,
+        useValue: { path: signal("/v/n.md"), content, writeOver: write },
+      },
     ],
   });
   TestBed.overrideComponent(ScriptPropertiesComponent, { set: { styleUrl: undefined } });
@@ -85,7 +88,7 @@ describe("PropertiesComponent", () => {
   it("writes an edited text value and keeps the rest of the frontmatter", async () => {
     const { el, write, change } = render(NOTE);
     await change(el.querySelector<HTMLInputElement>('input[aria-label="title"]')!, "Bye");
-    expect(write).toHaveBeenCalledWith("/v/n.md", NOTE.replace("title: Hi", "title: Bye"));
+    expect(write).toHaveBeenCalledWith("/v/n.md", NOTE, NOTE.replace("title: Hi", "title: Bye"));
   });
 
   it("writes a checkbox and a number", async () => {
@@ -384,6 +387,58 @@ describe("PropertiesComponent", () => {
       const { el } = panel("---\na: [1\n---\nBody\n");
       expect(el.querySelector(".frontmatter-warning")).not.toBeNull();
       expect(el.querySelector("input")).toBeNull();
+    });
+  });
+
+  // The open note changed on disk after it was shown (#1665): the edit must not write the old text.
+  describe("after an external change", () => {
+    async function shownThenChanged(changed: string) {
+      let disk = "---\ntitle: Hi\n---\nBody\n";
+      vi.mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) => {
+        const a = args as { expected?: string; content?: string };
+        if (cmd === "read_text_file") return disk;
+        if (cmd === "find_wiki_root") return "/v";
+        if (cmd === "write_text_file") disk = a.content!;
+        if (cmd === "replace_text_file") {
+          if (a.expected !== disk) throw "/v/n.md: the note changed on disk; nothing was written";
+          disk = a.content!;
+        }
+        return cmd === "tags" || cmd === "notes" ? [] : null;
+      });
+      TestBed.resetTestingModule();
+      TestBed.overrideComponent(ScriptPropertiesComponent, { set: { styleUrl: undefined } });
+      TestBed.overrideComponent(PropertiesComponent, { set: { styleUrl: undefined, styles: [] } });
+      TestBed.inject(SettingsService).propertiesDisplay.set("visible");
+      const doc = TestBed.inject(DocumentService);
+      await doc.open("/v/n.md", { watch: false });
+      const fixture = TestBed.createComponent(PropertiesComponent);
+      const errors: string[] = [];
+      fixture.componentInstance.failed.subscribe((e) => errors.push(e));
+      fixture.detectChanges();
+      disk = changed;
+      const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+        'input[aria-label="title"]',
+      )!;
+      input.value = "Bye";
+      input.dispatchEvent(new Event("change"));
+      await fixture.whenStable();
+      return { disk: () => disk, doc, errors };
+    }
+
+    it("keeps the external change and shows the note as it is on disk", async () => {
+      const external = "---\ntitle: Hi\n---\nBody\nAdded elsewhere\n";
+      const { disk, doc, errors } = await shownThenChanged(external);
+      expect(disk()).toBe(external);
+      expect(doc.content()).toBe(external);
+      expect(errors).toEqual([
+        "The note changed on disk, so the change was not written. The note shows the new version; make the change again.",
+      ]);
+    });
+
+    it("writes the edit when the disk still holds the shown text", async () => {
+      const { disk, errors } = await shownThenChanged("---\ntitle: Hi\n---\nBody\n");
+      expect(disk()).toBe("---\ntitle: Bye\n---\nBody\n");
+      expect(errors).toEqual([]);
     });
   });
 });

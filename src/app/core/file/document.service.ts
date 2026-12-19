@@ -217,6 +217,25 @@ export class DocumentService {
     this.tabsHook?.wrote(this, path, text);
   }
 
+  /**
+   * Writes `text`, made from `read`, only while the disk still holds `read` (a toggle or a property
+   * edit of the reading view, #1665). When the note changed meanwhile nothing is written: the note
+   * takes the text on disk (an open editor reloads or shows the conflict bar) and the error says so.
+   */
+  async writeOver(path: string, read: string, text: string): Promise<void> {
+    try {
+      await this.write(path, text, read);
+    } catch (err) {
+      const disk = await backend.readTextFile(path).catch(() => null);
+      if (disk === null || disk === read) throw err;
+      await this.onExternalChange(path);
+      throw new Error(
+        $localize`:@@file.error.changedNotWritten:The note changed on disk, so the change was not written. The note shows the new version; make the change again.`,
+        { cause: err },
+      );
+    }
+  }
+
   /** The back/forward list, for restoring the tab after a restart. */
   historyState(): { history: HistoryEntry[]; index: number } {
     return this.snapshot();

@@ -187,6 +187,7 @@
     "export.dialog.site.folder.title": "Folder to publish",
     "export.dialog.site.out.title": "Write the site into",
     "export.error.cannotPrint": "cannot print",
+    "file.error.changedNotWritten": "The note changed on disk, so the change was not written. The note shows the new version; make the change again.",
     "file.error.noteClosed": "The note was closed while it was changed.",
     "file.error.noteUnsaved": "The note has changes that are not saved: open its tab first.",
     "find.invalidRegex": "Invalid regular expression",
