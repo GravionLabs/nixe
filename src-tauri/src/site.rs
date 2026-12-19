@@ -589,15 +589,15 @@ fn render(ctx: &Ctx, vault: &str, body: &str) -> Rendered {
                         },
                         str::to_string,
                     );
-                    let dest = if parsed.note.is_empty() {
-                        Dest::Page(page.clone())
-                    } else {
-                        ctx.dest(ctx.resolver.resolve(target))
-                    };
                     let resolved = if parsed.note.is_empty() {
                         Some(vault.to_string())
                     } else {
-                        ctx.resolver.resolve(target)
+                        ctx.resolver.resolve_from(vault, target)
+                    };
+                    let dest = if parsed.note.is_empty() {
+                        Dest::Page(page.clone())
+                    } else {
+                        ctx.dest(resolved.clone())
                     };
                     let html = match dest {
                         Dest::Page(p) => {

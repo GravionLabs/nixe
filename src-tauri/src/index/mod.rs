@@ -226,4 +226,6 @@ fn remove_files(path: &Path) {
 }
 
 #[cfg(test)]
+mod resolve_tests;
+#[cfg(test)]
 mod tests;
