@@ -118,6 +118,9 @@ pub(crate) async fn export_site(
             out: PathBuf::from(out),
             exclude,
         })?;
+        for warning in &summary.warnings {
+            log::warn!("site export: {warning}");
+        }
         Ok(summary.pages)
     })
     .await
