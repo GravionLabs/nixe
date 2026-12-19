@@ -11,6 +11,7 @@ use serde_yaml_ng::Value as Yaml;
 use super::eval::Value;
 use super::functions;
 use super::parse::View;
+use crate::diacritics::collate;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 pub enum Direction {
@@ -127,13 +128,12 @@ pub fn compare(a: &Value, b: &Value, direction: Direction) -> Ordering {
     }
 }
 
-/// As the `sort` of a list, but texts ignore case and lists are compared item by item.
-fn ascending(a: &Value, b: &Value) -> Ordering {
+/// The order of the rows and of `sort()`: texts and links by `collate` (the operators `<` and `>`
+/// compare texts by their chars), lists item by item, the rest as `functions::ascending`.
+pub(super) fn ascending(a: &Value, b: &Value) -> Ordering {
     match (a, b) {
-        (Value::Text(a), Value::Text(b)) => a
-            .to_lowercase()
-            .cmp(&b.to_lowercase())
-            .then_with(|| a.cmp(b)),
+        (Value::Text(a), Value::Text(b)) => collate(a, b),
+        (Value::Link(a), Value::Link(b)) => collate(a.text(), b.text()),
         (Value::List(a), Value::List(b)) => a
             .iter()
             .zip(b)

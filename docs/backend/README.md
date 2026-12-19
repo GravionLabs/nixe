@@ -99,7 +99,9 @@ A SQLite file per vault at `<app-data>/index/<vault-hash>.sqlite` (`rusqlite`, b
 `files` (scan state, size, modification and creation time), `notes`, `links` (target, resolved path, kind `link`/`embed`/`markdown`),
 `tags`, `headings`, `tasks` (line, state, text, source line, heading, tags as JSON; `index/tasks.rs` lists them), typed `properties` and the FTS5 table `notes_fts` (rowid = note id; columns `title`, `aliases`,
 `body`). The search ranks with `bm25`, weighting title over aliases over body (`index/search.rs`
-`RANK`); a hit in the title or an alias alone has no body snippet. A highlight file is indexed with
+`RANK`); a hit in the title or an alias alone has no body snippet. The match ranges of the snippets
+fold case and diacritics like the tokenizer (`diacritics::fold_match`), so `uber` marks `über`. A
+highlight file is indexed with
 its body only. The
 schema version is `PRAGMA user_version`; a different version, or a file that is not a database,
 is deleted and rebuilt. The index is derived data and is never written into the vault.

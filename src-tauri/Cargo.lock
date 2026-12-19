@@ -3467,6 +3467,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "trash",
+ "unicode-normalization",
  "ureq",
  "webkit2gtk",
  "webview2-com",

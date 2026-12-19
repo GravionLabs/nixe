@@ -379,7 +379,7 @@ fn list_method(mut items: Vec<Value>, method: Method, args: &[Value]) -> Result<
             Value::List(items)
         }
         Method::Sort => {
-            items.sort_by(ascending);
+            items.sort_by(super::arrange::ascending);
             Value::List(items)
         }
         Method::Reverse => {
