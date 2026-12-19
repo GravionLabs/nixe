@@ -1,41 +1,15 @@
 ---
-// The hero of the theme shows no image: the logo of the site is set beside it here, as the home page
-// had it (above the name on a narrow screen).
+// The home hero: the theme's showcase hero (GravionLabs/helix#1688) with the backlinks screenshot of the guide, one
+// per theme, as wide media in a window frame. The screenshots are served under the base of the site, which the front
+// matter cannot know, so the html is set here.
 import ThemeHero from "@gravionlabs/helix-starlight/components/Hero.astro";
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const { data } = Astro.locals.starlightRoute.entry;
+const shot = (theme: "light" | "dark", hiddenIn: "light" | "dark") =>
+  `<img class="${hiddenIn}:sl-hidden" src="${base}/screenshots/backlinks-${theme}.png" ` +
+  `alt="A note in Nixe with its backlinks beside the editor" width="1280" height="800" loading="eager" decoding="async">`;
+if (data.hero) data.hero = { ...data.hero, image: { html: shot("light", "dark") + shot("dark", "light") } };
 ---
 
-<div class="nixe-hero">
-  <img src={`${base}/logo.png`} alt="Nixe" width="320" height="320" />
-  <ThemeHero />
-</div>
-
-<style>
-  .nixe-hero {
-    position: relative;
-    width: 100%;
-    max-width: 1152px;
-    margin: 0 auto;
-  }
-  img {
-    display: block;
-    width: 192px;
-    height: auto;
-    margin: 32px auto 0;
-  }
-  @media (min-width: 960px) {
-    img {
-      position: absolute;
-      top: 130px;
-      right: 0;
-      width: 256px;
-      margin: 0;
-    }
-  }
-  @media (min-width: 1200px) {
-    img {
-      right: 184px;
-    }
-  }
-</style>
+<ThemeHero />

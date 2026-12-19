@@ -25,10 +25,22 @@ pull request. When there is none, start the workflow CI by hand on `release/next
 
 ## Back-merge of `main` into `release/next`
 
-After a hotfix on `main`, merge `main` back into `release/next` through a pull request, with a **merge commit**. A
-squash drops the ancestry and the release pull request conflicts again. Before merging, check the commit message
-GitHub proposes: it must not hold the skip-CI marker of the changelog commits (`skip ci` in square brackets, also
-when it only quotes a commit title), else no check runs on `release/next` and the release pull request is not updated.
+Every merge into `main` that is not the release pull request is followed by a back-merge of `main` into `release/next`:
+a hotfix, a site or licence change, a `docs: update CHANGELOG.md` commit. `release/next` does not get these commits by
+itself: the release pull request only merges `release/next` into `main`, so without the back-merge `release/next`
+works on stale files (for example `CHANGELOG.md`, the licence files) until the next release.
+
+Open the back-merge as a pull request from `main` into `release/next` and merge it with a **merge commit**. A squash
+drops the ancestry and the release pull request conflicts again. Before merging, check the commit message GitHub
+proposes: it must not hold the skip-CI marker of the changelog commits (`skip ci` in square brackets, also when it
+only quotes a commit title), else no check runs on `release/next` and the release pull request is not updated.
+
+Check that `release/next` holds all of `main`; the command exits 0 when it does and 1 when a commit of `main` is missing:
+
+```sh
+git fetch origin main release/next
+git merge-base --is-ancestor origin/main origin/release/next
+```
 
 ## iOS
 
