@@ -88,6 +88,18 @@ attachments of the working tree. The hint is read only, the size is checked at m
 minutes. `nixe check` lists attachments above 5 MB ([cli](cli.md)). Neither the hint nor the report
 changes or removes a file; removing files or rewriting history is out of scope.
 
+## A push the server refuses
+
+The server can refuse one ref of a push while the connection succeeds: a protected branch, a file
+over GitHub's 100 MB limit, a pre-receive hook. libgit2 reports that only per ref
+(`push_update_reference`), so `gitsync::push_refspecs` checks it and fails the push with
+`push-rejected:<ref>: <server message>`. The sync then ends with the error code `push-rejected`
+(params `ref` and `message`; the message names the ref and the server's reason) instead of
+"synced". Nothing is rolled back or retried: the local commits stay, the remote-tracking ref stays
+where it was, and the next sync tries the push again. The delete of a review branch on the remote
+(`review_finish` with *delete branch*) uses the same check: a refused delete keeps the remote branch
+and its tracking ref and shows as the warning of the review.
+
 ## Certificates on Android
 
 On Android, Git over HTTPS verifies against a bundle of the system CAs that the app builds at every start; the limits are in [android.md](android.md#limits-against-the-desktop-app).

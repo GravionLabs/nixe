@@ -263,6 +263,7 @@
     "error.noRemote": "The vault has no remote to sync with",
     "error.authRequired": "An access token is needed for {$host}",
     "error.authFailed": "{$host} did not accept the access token",
+    "error.pushRejected": "The server refused the push of {$ref}: {$reason}",
     "error.network": "The server could not be reached",
     "error.conflict": "Notes were changed in two places and could not be joined",
     "error.nothingToSave": "Nothing to save",
