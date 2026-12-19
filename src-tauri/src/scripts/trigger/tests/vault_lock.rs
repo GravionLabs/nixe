@@ -1,9 +1,11 @@
 //! A triggered run takes the lock of the vault for its Git steps (#1658): it waits for the holder
 //! and then runs, or is refused with the busy error after the timeout; the script itself runs
-//! without the lock.
+//! without the lock. The cleanup of stale worktrees at vault open does not wait for it.
 
 use super::*;
 use crate::git::lock::{probe, with_vault_lock, VAULT_BUSY};
+use crate::scripts::trigger::run::commit_paths;
+use git2::WorktreeAddOptions;
 
 fn run(fx: &Fx, file: &str) -> Ended {
     let sha = fx.info(SCRIPT).sha256;
@@ -90,4 +92,47 @@ fn the_script_runs_without_the_lock() {
     let ended = running.join().unwrap();
     assert_eq!(ended.status, "ok", "{ended:?}");
     assert!(ended.branch.is_some());
+}
+
+#[test]
+fn stale_worktrees_of_an_ended_session_are_removed_with_their_input_only_branches() {
+    let fx = Fx::new();
+    let repo = Repository::open(fx.vault()).unwrap();
+    let head = repo.head().unwrap().peel_to_commit().unwrap();
+    repo.branch("claude/script-inbox-20270101-000000", &head, false)
+        .unwrap();
+    let reference = repo
+        .find_reference("refs/heads/claude/script-inbox-20270101-000000")
+        .unwrap();
+    let dir = fx
+        .data()
+        .join(RUNS_DIR)
+        .join("nixe-script-inbox-20270101-000000");
+    fs::create_dir_all(dir.parent().unwrap()).unwrap();
+    let mut opts = WorktreeAddOptions::new();
+    opts.reference(Some(&reference));
+    repo.worktree("nixe-script-inbox-20270101-000000", &dir, Some(&opts))
+        .unwrap();
+    let wt = Repository::open(&dir).unwrap();
+    fs::write(dir.join("in.md"), "in\n").unwrap();
+    commit_paths(
+        &wt,
+        &["in.md".into()],
+        "script input: in.md\n\nNixe-Script-Input: in.md\n",
+    )
+    .unwrap();
+
+    // A held lock of the vault: the open does not wait for it and leaves them for the next one.
+    let holder = probe::hold(&fx.vault());
+    let started = Instant::now();
+    drop(fx.engine());
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(dir.exists());
+    assert_eq!(fx.branches().len(), 1);
+    drop(holder);
+
+    let _engine = fx.engine();
+    assert!(!dir.exists());
+    assert!(repo.worktrees().unwrap().is_empty());
+    assert!(fx.branches().is_empty());
 }

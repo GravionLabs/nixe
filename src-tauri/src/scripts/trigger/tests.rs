@@ -851,49 +851,6 @@ fn a_start_refused_because_the_script_runs_elsewhere_keeps_the_file_waiting() {
 }
 
 #[test]
-fn stale_worktrees_of_an_ended_session_are_removed_with_their_input_only_branches() {
-    let fx = Fx::new();
-    let repo = Repository::open(fx.vault()).unwrap();
-    let head = repo.head().unwrap().peel_to_commit().unwrap();
-    repo.branch("claude/script-inbox-20270101-000000", &head, false)
-        .unwrap();
-    let reference = repo
-        .find_reference("refs/heads/claude/script-inbox-20270101-000000")
-        .unwrap();
-    let dir = fx
-        .data()
-        .join(RUNS_DIR)
-        .join("nixe-script-inbox-20270101-000000");
-    fs::create_dir_all(dir.parent().unwrap()).unwrap();
-    let mut opts = WorktreeAddOptions::new();
-    opts.reference(Some(&reference));
-    repo.worktree("nixe-script-inbox-20270101-000000", &dir, Some(&opts))
-        .unwrap();
-    let wt = Repository::open(&dir).unwrap();
-    fs::write(dir.join("in.md"), "in\n").unwrap();
-    commit_paths(
-        &wt,
-        &["in.md".into()],
-        "script input: in.md\n\nNixe-Script-Input: in.md\n",
-    )
-    .unwrap();
-
-    // A held lock of the vault: the open does not wait for it and leaves them for the next one.
-    let holder = crate::git::lock::probe::hold(&fx.vault());
-    let started = Instant::now();
-    drop(fx.engine());
-    assert!(started.elapsed() < Duration::from_secs(5));
-    assert!(dir.exists());
-    assert_eq!(fx.branches().len(), 1);
-    drop(holder);
-
-    let _engine = fx.engine();
-    assert!(!dir.exists());
-    assert!(repo.worktrees().unwrap().is_empty());
-    assert!(fx.branches().is_empty());
-}
-
-#[test]
 fn watch_entries_are_folders_with_subfolders_or_globs_inside_the_vault() {
     let set = matcher(&["inbox".into()]).unwrap();
     assert!(set.is_match("inbox/a.md"));
