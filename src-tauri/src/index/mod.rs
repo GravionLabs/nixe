@@ -235,3 +235,5 @@ fn remove_files(path: &Path) {
 mod resolve_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod title_search_tests;
