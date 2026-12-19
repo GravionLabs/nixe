@@ -82,6 +82,11 @@ published site use them. The order:
    folder and down again (a sibling is 0). A tie, as from the root to `a/X.md` and `b/X.md`,
    resolves to nothing and is reported as a broken link.
 
+The rename rewrite writes a link in the form of `newLinkFormat` only when that text resolves by
+these rules from the note that holds it to the moved file. Otherwise it writes `./` before a
+relative path, a root-anchored `/path` in a Markdown link (so `[x](/Note.md)` in `folder/X.md`
+when `folder/Note.md` exists) and the full path in a wikilink.
+
 `Resolver::resolve(target)` (and `resolve_link`) is for callers without a source note: no
 relative path, and an ambiguous name resolves to nothing. `wikilink-resolver.ts` still follows
 that rule until #1672.
