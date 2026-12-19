@@ -63,9 +63,28 @@ Continue with [tauri-commands.md](tauri-commands.md) for the full IPC surface, o
 (target, heading, block, alias), Markdown links to notes, inline and frontmatter tags, headings,
 block ids, tasks (the line rule of `task-toggle.ts`), typed frontmatter properties (text, number, checkbox, date, list) and aliases. Code
 spans, fences and `%%comments%%` are skipped. Invalid frontmatter gives a note without
-properties and the warning `invalid-frontmatter`, never an error. `vault/resolve.rs` resolves a
-link target to a file (exact path, then unique basename, case-insensitive) like
-`wikilink-resolver.ts`. Links inside frontmatter values are not extracted.
+properties and the warning `invalid-frontmatter`, never an error. Links inside frontmatter
+values are not extracted.
+
+`vault/resolve.rs` resolves a link target to a file. `Resolver::resolve_from(source, target)`
+takes the note that holds a wikilink, `resolve_markdown_from(source, path)` the one that holds a
+Markdown link; the index (`scan`, `reresolve_all`), the rename rewrite (`vault::relink`) and the
+published site use them. The order:
+
+1. A target starting with `./` or `../` resolves against the folder of the source note only
+   (exact, then ignoring case); one that leaves the vault resolves to nothing.
+2. A Markdown link path without a leading `/` is tried relative to the folder of the source
+   first, so `[x](Note.md)` in `folder/A.md` names `folder/Note.md` before a root `Note.md`.
+   A leading `/` starts at the vault root.
+3. Otherwise: the exact path from the vault root, then the path ignoring case, then the path or
+   basename anywhere in the vault, case-insensitive.
+4. Several matches: the file nearest to the source wins, counted in folder steps up to the common
+   folder and down again (a sibling is 0). A tie, as from the root to `a/X.md` and `b/X.md`,
+   resolves to nothing and is reported as a broken link.
+
+`Resolver::resolve(target)` (and `resolve_link`) is for callers without a source note: no
+relative path, and an ambiguous name resolves to nothing. `wikilink-resolver.ts` still follows
+that rule until #1672.
 
 ## Vault index (`index/`)
 

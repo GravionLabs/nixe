@@ -1,0 +1,61 @@
+{
+  "aliases": [],
+  "blocks": [],
+  "headings": [
+    {
+      "level": 1,
+      "text": "Relative"
+    }
+  ],
+  "links": [
+    {
+      "alias": null,
+      "block": null,
+      "embed": false,
+      "heading": null,
+      "target": "./Twin"
+    },
+    {
+      "alias": null,
+      "block": null,
+      "embed": false,
+      "heading": null,
+      "target": "../Note"
+    },
+    {
+      "alias": null,
+      "block": null,
+      "embed": false,
+      "heading": null,
+      "target": "Note"
+    },
+    {
+      "alias": null,
+      "block": null,
+      "embed": false,
+      "heading": null,
+      "target": "Twin"
+    }
+  ],
+  "markdownLinks": [
+    {
+      "heading": null,
+      "target": "Note.md"
+    },
+    {
+      "heading": null,
+      "target": "/Note.md"
+    },
+    {
+      "heading": null,
+      "target": "../Note.md"
+    },
+    {
+      "heading": null,
+      "target": "./Deep.md"
+    }
+  ],
+  "properties": [],
+  "tags": [],
+  "warnings": []
+}

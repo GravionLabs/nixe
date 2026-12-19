@@ -16,7 +16,7 @@ use serde::Serialize;
 
 use super::meta::{closes_fence, find_backtick_run, has_scheme, opens_fence, percent_decode};
 use super::meta::{split_frontmatter, Fence};
-use super::resolve::{is_markdown_path, Resolver};
+use super::resolve::{is_markdown_path, normalize, Resolver};
 use crate::write;
 
 /// The path form of new links, from `newLinkFormat` of `.obsidian/app.json`.
@@ -248,7 +248,7 @@ fn link_edits(line: &str, masked: &str, from: &str, to: &str, ctx: &Context) -> 
                         && !inner.contains('[')
                         && !inner.trim().eq_ignore_ascii_case("_toc_")
                     {
-                        edits.extend(wikilink_edit(line, i + 2, end, to, ctx));
+                        edits.extend(wikilink_edit(line, i + 2, end, from, to, ctx));
                         i = end + 2;
                         continue;
                     }
@@ -295,6 +295,7 @@ fn wikilink_edit(
     line: &str,
     inner_start: usize,
     inner_end: usize,
+    from: &str,
     to: &str,
     ctx: &Context,
 ) -> Option<Edit> {
@@ -305,7 +306,7 @@ fn wikilink_edit(
     if target.is_empty() {
         return None;
     }
-    let old = ctx.old.resolve(target)?;
+    let old = ctx.old.resolve_from(from, target)?;
     let new = ctx.moved.get(old.as_str())?;
     let start = inner_start + (raw.len() - raw.trim_start().len());
     // A note is written without `.md` unless the link had an extension.
@@ -334,7 +335,7 @@ fn markdown_edit(
     let path = percent_decode(&dest[..path_len]);
     let (old, relative) = match relative_target(&path, from, ctx) {
         Some(found) => (found, true),
-        None => (ctx.old.resolve(&path)?, false),
+        None => (ctx.old.resolve_from(from, &path)?, false),
     };
     let target_moved = ctx.moved.get(old.as_str()).copied();
     // A moved note keeps its relative links working by recomputing them.
@@ -374,29 +375,6 @@ fn relative_target(path: &str, from: &str, ctx: &Context) -> Option<String> {
     ctx.old_lower
         .get(&joined.to_lowercase())
         .map(|f| f.to_string())
-}
-
-/// Folds `.` and `..`; `None` when the path leaves the vault.
-fn normalize(path: &str) -> Option<String> {
-    let mut parts: Vec<&str> = Vec::new();
-    let unified = path.replace('\\', "/");
-    for part in unified.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                parts.pop()?;
-            }
-            p => parts.push(p),
-        }
-    }
-    // `parts` borrows from the temporary above, so join through owned strings.
-    Some(
-        parts
-            .iter()
-            .map(|p| p.to_string())
-            .collect::<Vec<_>>()
-            .join("/"),
-    )
 }
 
 /// How `target` (vault-relative, after the move) is written in the note `source` (after the move).
@@ -747,6 +725,28 @@ mod tests {
             |p| texts.get(p).cloned(),
         );
         assert_eq!(sibling[0].content, "[[New#H|x]] [m](New.md)");
+        // The relative links resolve from d/a.md, so the next rename rewrites them again.
+        let texts = HashMap::from([("d/a.md".to_string(), rel[0].content.clone())]);
+        let again = plan(
+            &files(&["d/a.md", "x/y/New.md"]),
+            &mv("x/y/New.md", "z/Last.md"),
+            LinkFormat::Relative,
+            &["d/a.md".to_string()],
+            |p| texts.get(p).cloned(),
+        );
+        assert_eq!(again[0].content, "[[../z/Last#H|x]] [m](../z/Last.md)");
+    }
+
+    #[test]
+    fn an_ambiguous_wikilink_follows_the_nearest_note() {
+        let got = plan(
+            &files(&["d/a.md", "d/Twin.md", "e/Twin.md"]),
+            &mv("d/Twin.md", "d/Moved.md"),
+            LinkFormat::Shortest,
+            &["d/a.md".to_string()],
+            |p| (p == "d/a.md").then(|| "[[Twin]]".to_string()),
+        );
+        assert_eq!(got[0].content, "[[Moved]]");
     }
 
     #[test]

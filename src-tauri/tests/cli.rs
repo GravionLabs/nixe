@@ -61,13 +61,10 @@ fn the_vault_argument_wins_over_the_current_directory() {
 
 #[test]
 fn notes_json_shape() {
-    let notes = json_of("notes", &["notes", "--path", "folder/"]);
+    let notes = json_of("notes", &["notes", "--path", "other/"]);
     assert_eq!(
         notes,
-        json!([
-            {"path": "folder/Deep.md", "title": "Deep", "aliases": []},
-            {"path": "folder/Twin.md", "title": "Twin", "aliases": []},
-        ])
+        json!([{"path": "other/Twin.md", "title": "Twin", "aliases": []}])
     );
 }
 
@@ -86,7 +83,8 @@ fn notes_filter_by_tag() {
 #[test]
 fn notes_text_prints_one_line_per_note() {
     let text = run("notes-text", &["notes", "--path", "folder/"]).unwrap();
-    assert_eq!(text, "folder/Deep.md  Deep\nfolder/Twin.md  Twin\n");
+    let lines = ["Deep", "Note", "Relative", "Twin"].map(|n| format!("folder/{n}.md  {n}\n"));
+    assert_eq!(text, lines.concat());
 }
 
 #[test]
