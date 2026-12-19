@@ -19,13 +19,13 @@ import { DocumentService } from "../file/document.service";
 import { OutlineService } from "../outline/outline.service";
 import { SettingsService } from "../settings/settings.service";
 import { isImagePath, isPdfPath, isRemoteEpubUrl, joinPath, toSlashes } from "../markdown/paths";
-import { remapPath } from "../workspace/file-ops";
 import type { CompareInput } from "../compare/compare";
 import type { EpubBook } from "../epub/epub";
 import { EpubService } from "../epub/epub.service";
 import { highlightIdOf } from "../highlights/highlight-link";
 import { HighlightsService } from "../highlights/highlights.service";
 import { MobileDrawerService } from "../shell/mobile-drawer.service";
+import { closeFileTabs, flushFileTabs, relocateFileTabs } from "./file-tabs";
 import type { PdfFile } from "../pdf/pdf-file";
 import { PdfService } from "../pdf/pdf.service";
 import type { LayoutState, TabState, TabView } from "./layout";
@@ -417,28 +417,20 @@ export class TabsService {
     return tab;
   }
 
-  /** Writes the typed YAML of the base tabs at `path` or below it, before the file moves (#969). */
-  async flushBases(path: string): Promise<void> {
-    for (const tab of this.allTabs()) {
-      const file = tab.base();
-      if (tab.view() === "base" && file && remapPath(file, path, "") !== file)
-        await tab.injector.get(BaseSourceService).flush();
-    }
+  /** Writes the unsaved YAML and text of the tabs of `path` (or below it) before it moves or goes. */
+  flushFiles(path: string): Promise<void> {
+    return flushFileTabs(this.allTabs(), path);
   }
 
-  /** The base and image tabs of `from` (or below it) follow it to `to` (#969). */
+  /** Every tab of `from` (or below it), with its history, follows it to `to` (#969, #1595). */
   renameFileTabs(from: string, to: string): void {
-    for (const tab of this.allTabs()) {
-      const image = tab.image();
-      if (tab.view() === "image" && image) tab.image.set(remapPath(image, from, to));
-      const file = tab.base();
-      if (tab.view() !== "base" || !file) continue;
-      const next = remapPath(file, from, to);
-      if (next === file) continue;
-      // The YAML session of the tab writes to the new path from now on.
-      tab.injector.get(BaseSourceService).relocate(next);
-      tab.base.set(next);
-    }
+    // The watcher follows the shown note to its new path.
+    if (relocateFileTabs(this.allTabs(), from, to).includes(this.activeTab())) this.watch();
+  }
+
+  /** Empties the note tabs of trashed files in either pane, after `flushFiles`; returns them. */
+  closeFileTabs(paths: readonly string[]): Tab[] {
+    return closeFileTabs(this.allTabs(), paths);
   }
 
   /**

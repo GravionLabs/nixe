@@ -41,8 +41,9 @@ describe("VaultOpsService", () => {
     deleteWarning: vi.fn((p: string) => (p === "/v/In" ? "a role stays" : null)),
   };
   const tabs = {
-    flushBases: vi.fn(),
+    flushFiles: vi.fn(),
     renameFileTabs: vi.fn(),
+    closeFileTabs: vi.fn(),
     notice: signal<string | null>(null),
     savedHook: null as ((path: string) => void) | null,
   };
@@ -62,8 +63,9 @@ describe("VaultOpsService", () => {
     path.set(null);
     bookmarks.renamed.mockReset();
     localNote.renamed.mockReset();
-    tabs.flushBases = vi.fn().mockResolvedValue(undefined);
+    tabs.flushFiles = vi.fn().mockResolvedValue(undefined);
     tabs.renameFileTabs = vi.fn();
+    tabs.closeFileTabs = vi.fn();
     tabs.notice.set(null);
     undo.offer = vi.fn().mockResolvedValue(undefined);
     editor.editing.set(false);
@@ -238,28 +240,30 @@ describe("VaultOpsService", () => {
     expect(backend.createDir).toHaveBeenCalledWith("/v/Recipes");
   });
 
-  it("dissolves a collection and follows the open note", async () => {
-    path.set("/v/Links/A/Sub/a.md");
+  it("dissolves a collection and the tabs follow what moved", async () => {
     const dissolve = vi
       .spyOn(backend, "dissolveCollection")
       .mockResolvedValue([{ from: "Links/A/Sub", to: "Links/Sub" }]);
     await ops.dissolveCollection("A");
     expect(dissolve).toHaveBeenCalledWith("A", undo.author());
-    expect(doc.open).toHaveBeenCalledWith("/v/Links/Sub/a.md", { addToHistory: false });
+    expect(tabs.flushFiles).toHaveBeenCalledWith("/v");
+    expect(tabs.flushFiles.mock.invocationCallOrder[0]).toBeLessThan(
+      dissolve.mock.invocationCallOrder[0],
+    );
+    expect(tabs.renameFileTabs).toHaveBeenCalledWith("/v/Links/A/Sub", "/v/Links/Sub");
     expect(workspace.reloadTree).toHaveBeenCalled();
   });
 
-  it("renames and follows the open note", async () => {
-    path.set("/v/d/a.md");
+  it("renames and the tabs follow", async () => {
     await expect(ops.rename("/v/d", "e")).resolves.toBe("/v/e");
     expect(backend.renamePath).toHaveBeenCalledWith("/v/d", "/v/e", undo.author());
-    expect(doc.open).toHaveBeenCalledWith("/v/e/a.md", { addToHistory: false });
+    expect(tabs.renameFileTabs).toHaveBeenCalledWith("/v/d", "/v/e");
   });
 
-  it("writes the YAML of a base tab first and the tab follows the renamed base", async () => {
+  it("writes the unsaved text of the tabs first and the tabs follow the renamed base", async () => {
     await ops.rename("/v/Books.base", "Reads.base");
-    expect(tabs.flushBases).toHaveBeenCalledWith("/v/Books.base");
-    expect(tabs.flushBases.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(tabs.flushFiles).toHaveBeenCalledWith("/v/Books.base");
+    expect(tabs.flushFiles.mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(backend.renamePath).mock.invocationCallOrder[0],
     );
     expect(tabs.renameFileTabs).toHaveBeenCalledWith("/v/Books.base", "/v/Reads.base");
@@ -334,13 +338,14 @@ describe("VaultOpsService", () => {
     expect(backend.renamePath).not.toHaveBeenCalled();
   });
 
-  it("trashes a note and closes it when it was open", async () => {
-    path.set("/v/a.md");
-    editor.editing.set(true);
+  it("trashes a note after its tabs wrote their text, then closes its tabs", async () => {
     await ops.trash("/v/a.md");
+    expect(tabs.flushFiles).toHaveBeenCalledWith("/v/a.md");
+    expect(tabs.flushFiles.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(backend.trashPath).mock.invocationCallOrder[0],
+    );
     expect(backend.trashPath).toHaveBeenCalledWith("/v/a.md", undo.author());
-    expect(doc.close).toHaveBeenCalled();
-    expect(editor.editing()).toBe(false);
+    expect(tabs.closeFileTabs).toHaveBeenCalledWith(["/v/a.md"]);
   });
 
   it("returns the warning of a folder with a role and reads the roles again", async () => {
@@ -354,13 +359,6 @@ describe("VaultOpsService", () => {
     roles.reload.mockClear();
     await ops.rename("/v/In", "Eingang");
     expect(roles.reload).toHaveBeenCalled();
-  });
-
-  it("keeps the open note when another one is trashed", async () => {
-    path.set("/v/a.md");
-    await ops.trash("/v/b.md");
-    expect(doc.close).not.toHaveBeenCalled();
-    expect(workspace.reloadTree).toHaveBeenCalled();
   });
 
   describe("relocate", () => {
@@ -413,7 +411,6 @@ describe("VaultOpsService", () => {
             ],
       );
       const batch = vi.spyOn(backend, "moveLinks").mockResolvedValue(moved);
-      path.set("/v/Links/B.md");
       await expect(ops.moveLinks(moves)).resolves.toEqual(moved);
       expect(ask).toHaveBeenCalledTimes(1);
       const [text] = vi.mocked(ask).mock.calls[0]!;
@@ -423,7 +420,8 @@ describe("VaultOpsService", () => {
       expect(batch).toHaveBeenCalledTimes(1);
       expect(batch).toHaveBeenCalledWith(moves, undo.author());
       expect(bookmarks.renamed).toHaveBeenCalledWith("Links/A.md", "Links/R/A.md");
-      expect(doc.open).toHaveBeenCalledWith("/v/Links/R/B.md", { addToHistory: false });
+      expect(tabs.flushFiles).toHaveBeenCalledWith("/v/Links/B.md");
+      expect(tabs.renameFileTabs).toHaveBeenCalledWith("/v/Links/B.md", "/v/Links/R/B.md");
       expect(workspace.reloadTree).toHaveBeenCalled();
     });
 
@@ -439,8 +437,7 @@ describe("VaultOpsService", () => {
       expect(batch).toHaveBeenCalledTimes(1);
     });
 
-    it("closes the open note when it is deleted with the others", async () => {
-      path.set("/v/Links/A.md");
+    it("closes the tabs of the notes that went to the trash, not of those that failed", async () => {
       vi.spyOn(backend, "trashLinks").mockResolvedValue({
         trashed: [{ path: "Links/A.md", trashed: ".trash/A.md", files: [] }],
         failed: [],
@@ -451,7 +448,8 @@ describe("VaultOpsService", () => {
         { path: "Links/B.md", archive: [] },
       ]);
       expect(backend.trashLinks).toHaveBeenCalledTimes(1);
-      expect(doc.close).toHaveBeenCalled();
+      expect(tabs.flushFiles).toHaveBeenCalledWith("/v/Links/B.md");
+      expect(tabs.closeFileTabs).toHaveBeenCalledWith(["/v/Links/A.md"]);
       expect(undo.offer).not.toHaveBeenCalled();
       expect(workspace.reloadTree).toHaveBeenCalled();
     });
@@ -500,10 +498,9 @@ describe("VaultOpsService", () => {
       expect(backend.renamePath).not.toHaveBeenCalled();
     });
 
-    it("follows the open note", async () => {
-      path.set("/v/b/x.md");
+    it("the tabs follow a moved folder", async () => {
       await ops.move(["/v/b"], "/v/d");
-      expect(doc.open).toHaveBeenCalledWith("/v/d/b/x.md", { addToHistory: false });
+      expect(tabs.renameFileTabs).toHaveBeenCalledWith("/v/b", "/v/d/b");
     });
 
     it("does nothing for an entry already in the folder", async () => {
@@ -589,18 +586,17 @@ describe("VaultOpsService", () => {
       await settle();
       expect(tabs.notice()).toContain("checkpoint failed");
       expect(error).toHaveBeenCalled();
-      expect(doc.open).not.toHaveBeenCalled();
+      expect(tabs.renameFileTabs).not.toHaveBeenCalled();
     });
 
-    it("brings the tree and the open note along after a rename the roles could not follow", async () => {
-      path.set("/v/Areas/n.md");
+    it("brings the tree and the tabs along after a rename the roles could not follow", async () => {
       vi.spyOn(backend, "renameRoleFolder").mockRejectedValue(
         "renamed, but the folder roles could not follow",
       );
       vi.spyOn(backend, "pathExists").mockResolvedValue(true);
       vi.spyOn(console, "error").mockImplementation(() => undefined);
       await expect(ops.renameRoleFolder("areas", "Bereiche", "Areas")).rejects.toBeDefined();
-      expect(doc.open).toHaveBeenCalledWith("/v/Bereiche/n.md", { addToHistory: false });
+      expect(tabs.renameFileTabs).toHaveBeenCalledWith("/v/Areas", "/v/Bereiche");
       expect(workspace.reloadTree).toHaveBeenCalled();
     });
 

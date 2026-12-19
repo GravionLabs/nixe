@@ -125,6 +125,43 @@ describe("DocumentService history", () => {
   }
   const paths = (d: DocumentService) => d.historyState().history.map((e) => e.path);
 
+  it("relocate moves the note and its history entries with a renamed folder, without a read (#1595)", async () => {
+    const d = await doc();
+    line = 7;
+    await d.open("/v/d/x.md");
+    await d.open("/v/dx.md");
+    await d.open("/v/d/y.md");
+    d.missing.set(true);
+    invoke.mockClear();
+
+    expect(d.relocate("/v/d", "/v/e")).toBe(true);
+
+    expect(d.path()).toBe("/v/e/y.md");
+    expect(d.missing()).toBe(false);
+    // A sibling whose name only starts like the folder stays; positions stay too.
+    expect(d.historyState().history).toEqual([
+      { path: "/v/a.md", line: 7, anchor: null },
+      { path: "/v/e/x.md", line: 7, anchor: null },
+      { path: "/v/dx.md", line: 7, anchor: null },
+      { path: "/v/e/y.md", line: 7, anchor: null },
+    ]);
+    expect(invoke).not.toHaveBeenCalledWith("read_text_file", expect.anything());
+    // Back reaches the moved note at its new path.
+    await d.back();
+    await d.back();
+    expect(d.path()).toBe("/v/e/x.md");
+  });
+
+  it("relocate of another note changes only the history and says so", async () => {
+    const d = await doc();
+    await d.open("/v/b.md");
+    expect(d.relocate("/v/a.md", "/v/c.md")).toBe(false);
+    expect(d.path()).toBe("/v/b.md");
+    expect(paths(d)).toEqual(["/v/c.md", "/v/b.md"]);
+    expect(d.relocate("/v/none.md", "/v/z.md")).toBe(false);
+    expect(paths(d)).toEqual(["/v/c.md", "/v/b.md"]);
+  });
+
   it("stores the position of the note that is left and returns to it", async () => {
     const d = await doc();
     line = 12;
