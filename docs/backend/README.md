@@ -64,7 +64,8 @@ Continue with [tauri-commands.md](tauri-commands.md) for the full IPC surface, o
 block ids, tasks (the line rule of `task-toggle.ts`), typed frontmatter properties (text, number, checkbox, date, list) and aliases. Code
 spans, fences and `%%comments%%` are skipped. Invalid frontmatter gives a note without
 properties and the warning `invalid-frontmatter`, never an error. Links inside frontmatter
-values are not extracted.
+values are not extracted. In a table Obsidian writes the alias separator as `\|`
+(`[[Note\|Alias]]`): the `\` is not part of the target, and the rename rewrite keeps it.
 
 `vault/resolve.rs` resolves a link target to a file. `Resolver::resolve_from(source, target)`
 takes the note that holds a wikilink, `resolve_markdown_from(source, path)` the one that holds a

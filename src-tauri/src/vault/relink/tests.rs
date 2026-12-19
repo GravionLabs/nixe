@@ -45,6 +45,17 @@ fn renames_wikilinks_and_keeps_alias_heading_and_block() {
 }
 
 #[test]
+fn renames_a_table_link_and_keeps_the_escaped_pipe() {
+    let got = shortest(
+        &["a.md", "Old.md"],
+        "Old.md",
+        "New.md",
+        "| [[Old\\|shown]] | ![[Old\\|100]] | [[Old#H\\|x]] |",
+    );
+    assert_eq!(got, "| [[New\\|shown]] | ![[New\\|100]] | [[New#H\\|x]] |");
+}
+
+#[test]
 fn an_explicit_extension_stays() {
     let got = shortest(
         &["a.md", "Old.md"],

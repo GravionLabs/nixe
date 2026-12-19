@@ -35,12 +35,22 @@ function dayOfYear(d: Date): number {
   );
 }
 
-/** ISO 8601 week number. */
-function isoWeek(d: Date): number {
+/** The Thursday (in UTC) of the ISO 8601 week of a date; its year is the week-year. */
+function isoThursday(d: Date): Date {
   const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
   t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
+  return t;
+}
+
+const isoWeekYear = (d: Date) => isoThursday(d).getUTCFullYear();
+
+/** ISO 8601 week number. */
+function isoWeek(d: Date): number {
+  const t = isoThursday(d);
   return Math.ceil(((t.getTime() - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86_400_000 + 1) / 7);
 }
+
+const quarter = (d: Date) => Math.floor(d.getMonth() / 3) + 1;
 
 function offset(d: Date, colon: boolean): string {
   const minutes = -d.getTimezoneOffset();
@@ -51,7 +61,10 @@ function offset(d: Date, colon: boolean): string {
 const TOKENS: Record<string, (d: Date) => string> = {
   YYYY: (d) => pad(d.getFullYear(), 4),
   YY: (d) => pad(d.getFullYear() % 100),
-  Q: (d) => String(Math.floor(d.getMonth() / 3) + 1),
+  GGGG: (d) => pad(isoWeekYear(d), 4),
+  GG: (d) => pad(isoWeekYear(d) % 100),
+  Q: (d) => String(quarter(d)),
+  Qo: (d) => ordinal(quarter(d)),
   MMMM: (d) => MONTHS[d.getMonth()],
   MMM: (d) => MONTHS[d.getMonth()].slice(0, 3),
   MM: (d) => pad(d.getMonth() + 1),
@@ -59,6 +72,7 @@ const TOKENS: Record<string, (d: Date) => string> = {
   M: (d) => String(d.getMonth() + 1),
   DDDD: (d) => pad(dayOfYear(d), 3),
   DDD: (d) => String(dayOfYear(d)),
+  DDDo: (d) => ordinal(dayOfYear(d)),
   DD: (d) => pad(d.getDate()),
   Do: (d) => ordinal(d.getDate()),
   D: (d) => String(d.getDate()),
@@ -66,9 +80,11 @@ const TOKENS: Record<string, (d: Date) => string> = {
   ddd: (d) => DAYS[d.getDay()].slice(0, 3),
   dd: (d) => DAYS[d.getDay()].slice(0, 2),
   d: (d) => String(d.getDay()),
+  do: (d) => ordinal(d.getDay()),
   E: (d) => String(d.getDay() || 7),
   WW: (d) => pad(isoWeek(d)),
   W: (d) => String(isoWeek(d)),
+  Wo: (d) => ordinal(isoWeek(d)),
   HH: (d) => pad(d.getHours()),
   H: (d) => String(d.getHours()),
   hh: (d) => pad(d.getHours() % 12 || 12),

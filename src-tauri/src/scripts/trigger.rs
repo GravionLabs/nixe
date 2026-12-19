@@ -1088,7 +1088,7 @@ impl Engine {
         Ok(())
     }
 
-    /// No file waits for the debounce or in a queue, and no triggered run goes on.
+    /// No file waits for the debounce, in a queue or to be offered, and no triggered run goes on.
     #[cfg(test)]
     pub fn idle(&self) -> bool {
         let st = self.lock();
@@ -1096,7 +1096,7 @@ impl Engine {
             && st
                 .slots
                 .values()
-                .all(|s| s.queue.is_empty() && s.running.is_none())
+                .all(|s| s.queue.is_empty() && s.running.is_none() && s.tainted.is_empty())
     }
 
     /// Removes the worktrees an earlier session left behind (the app ended during a run), and their

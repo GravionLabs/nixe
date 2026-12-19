@@ -1,0 +1,25 @@
+{
+  "aliases": [],
+  "blocks": [],
+  "headings": [],
+  "links": [
+    {
+      "alias": "Alias",
+      "block": null,
+      "embed": false,
+      "heading": null,
+      "target": "Note"
+    },
+    {
+      "alias": "100",
+      "block": null,
+      "embed": true,
+      "heading": null,
+      "target": "assets/image.svg"
+    }
+  ],
+  "markdownLinks": [],
+  "properties": [],
+  "tags": [],
+  "warnings": []
+}

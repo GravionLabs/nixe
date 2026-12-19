@@ -149,6 +149,35 @@ mod tests {
     }
 
     #[test]
+    fn formats_the_iso_week_year_across_the_year_boundary() {
+        // 2026 has 53 ISO weeks, so 1 January 2027 is still in 2026-W53.
+        for (date, format, expected) in [
+            (at(2027, 1, 1, 9, 0), "GGGG-[W]WW", "2026-W53"),
+            (at(2026, 12, 31, 9, 0), "GGGG-[W]WW", "2026-W53"),
+            (at(2027, 1, 1, 9, 0), "GG YYYY", "26 2027"),
+            (at(2024, 12, 30, 9, 0), "GGGG GG YYYY", "2025 25 2024"),
+        ] {
+            assert_eq!(format_moment(&date, format), expected, "{format}");
+        }
+    }
+
+    #[test]
+    fn formats_the_ordinal_tokens() {
+        // Monday 2 March 2026: ISO week 10, day 61 of the year.
+        let d = at(2026, 3, 2, 14, 7);
+        for (format, expected) in [
+            ("Wo", "10th"),
+            ("Qo", "1st"),
+            ("DDDo", "61st"),
+            ("do", "1st"),
+        ] {
+            assert_eq!(format_moment(&d, format), expected, "{format}");
+        }
+        // Sunday is day 0 of the week.
+        assert_eq!(format_moment(&at(2026, 3, 1, 14, 7), "do"), "0th");
+    }
+
+    #[test]
     fn expands_template_variables() {
         let d = at(2026, 3, 2, 14, 7);
         let t = "# {{title}} {{date}} {{ time }} {{date:dddd}} {{unknown}} {{";
