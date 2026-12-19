@@ -830,17 +830,11 @@ fn execute_roots(
             })
         }
         _ => {
-            let mut sums: std::collections::BTreeMap<String, usize> = Default::default();
-            for conn in &conns {
-                for t in read::tags(conn)? {
-                    *sums.entry(t.tag).or_default() += t.count;
-                }
-            }
-            let mut tags: Vec<read::TagCount> = sums
-                .into_iter()
-                .map(|(tag, count)| read::TagCount { tag, count })
-                .collect();
-            tags.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.tag.cmp(&b.tag)));
+            let lists = conns
+                .iter()
+                .map(read::tags)
+                .collect::<Result<Vec<_>, _>>()?;
+            let tags = crate::index::tags::merge_tags(lists);
             emit(out, p.json, &tags, |t| {
                 format!("{:>5}  #{}\n", t.count, t.tag)
             })

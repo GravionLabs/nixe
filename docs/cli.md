@@ -12,7 +12,7 @@ named `search`.
 | `nixe search <query>` | Notes matching the query, best first (at most 50), with up to 3 matching lines each. Same syntax as the in-app search: words match as prefixes, `"a phrase"`, `tag:#name`, `path:folder/`. Highlights are found too (`highlight` in `--json`; [highlights.md](highlights.md#index-and-search-828)). |
 | `nixe backlinks <note>` | Links that point to the note (a note linking to itself excluded). |
 | `nixe links <note>` | Links, embeds and Markdown links inside the note, with their resolved target. |
-| `nixe tags` | Every tag with the number of notes using it, most used first. |
+| `nixe tags` | Every tag with the number of notes using it, most used first. Tags that differ only in case are one; filtering by a tag (`--tag`, `tag:`) ignores case too. |
 | `nixe notes [--tag <tag>]… [--path <prefix>]` | Notes carrying every given tag (nested tags match) below the vault-relative path prefix, sorted by path. |
 | `nixe tasks [text] [--path <prefix>] [--tag <tag>]… [--done]` | The open tasks as `path:line  [ ] text`, sorted by path and line; see [Tasks](#tasks). |
 | `nixe props <note>` | The typed frontmatter properties of the note. |
