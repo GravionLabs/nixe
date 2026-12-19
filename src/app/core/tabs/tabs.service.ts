@@ -26,13 +26,14 @@ import { highlightIdOf } from "../highlights/highlight-link";
 import { HighlightsService } from "../highlights/highlights.service";
 import { MobileDrawerService } from "../shell/mobile-drawer.service";
 import { closeFileTabs, flushFileTabs, relocateFileTabs } from "./file-tabs";
+import { SaveQueue } from "./save-queue";
 import type { PdfFile } from "../pdf/pdf-file";
 import { PdfService } from "../pdf/pdf.service";
 import type { LayoutState, TabState, TabView } from "./layout";
 import { TAB_VIEWS } from "./layout";
 import { MAX_TABS, clampRatio } from "./layout";
 import type { BaseChoice, CloseScope, Pane, Tab } from "./tab";
-import { CURRENT_TAB } from "./tab";
+import { CURRENT_TAB, lineOf } from "./tab";
 
 export { CURRENT_TAB } from "./tab";
 export type { BaseChoice, CloseScope, Pane, Tab, ViewerHandle } from "./tab";
@@ -135,6 +136,7 @@ export class TabsService {
 
   /** Set by the vault operations: called after the editor of any tab wrote the file at `path`. */
   savedHook: ((path: string) => void) | null = null;
+  private readonly saves = new SaveQueue();
 
   /** The tabs that were given a PDF; their documents are destroyed when the tabs let go of them. */
   private readonly pdfTabs = new Set<Tab>();
@@ -840,7 +842,7 @@ export class TabsService {
       await copy.doc.open(path, { addToHistory: false, watch: false });
       const { history, index } = source.doc.historyState();
       copy.doc.restoreHistory(history, index);
-      const line = this.lineOf(source);
+      const line = lineOf(source);
       copy.editor.copyModeFrom(source.editor);
       if (source.editor.editing()) {
         copy.editor.startLine.set(line);
@@ -1015,22 +1017,14 @@ export class TabsService {
       history,
       index,
       editing: path !== null && tab.editor.editing(),
-      line: this.lineOf(tab),
+      line: lineOf(tab),
       preview: path !== null && view === null && !tab.pinned(),
     };
   }
 
-  private lineOf(tab: Tab): number | null {
-    return (
-      tab.viewer?.topLine() ??
-      tab.editor.handle?.topLine() ??
-      tab.scrollLine ??
-      tab.doc.pendingLine()
-    );
-  }
-
-  /** Remembers where the tab is scrolled to, so it comes back there when it is shown again. */
+  /** Writes the typed text before the watch moves on; keeps the scroll position for the return. */
   private leave(tab: Tab): void {
+    this.saves.awaitSave(tab.editor.handle?.flush());
     const line = tab.viewer?.topLine() ?? tab.editor.handle?.topLine() ?? null;
     if (line === null) return;
     tab.scrollLine = line;
@@ -1053,7 +1047,7 @@ export class TabsService {
   /** Only one file is watched: the note of the shown tab of the focused pane. */
   private watch(): void {
     const path = this.activeTab().doc.path();
-    if (path) backend.watchFile(path).catch(() => undefined);
+    if (path) this.saves.run(() => backend.watchFile(path));
     // Only the watched note reports a deletion: look at the others when the focus moves.
     for (const tab of this.allTabs()) void tab.doc.checkMissing();
   }
