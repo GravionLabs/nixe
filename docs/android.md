@@ -245,6 +245,18 @@ build with the variables set, then check `outputs/apk/universal/release/app-univ
 with `apksigner verify --print-certs` (in the SDK's `build-tools`). An update installs over the app
 only when it is signed with the same key.
 
+### Verify the APK
+
+The release APKs are signed with the key of [releasing.md](releasing.md#android-signing). Its
+certificate has this SHA-256 fingerprint (also the repository variable `ANDROID_CERT_SHA256`):
+
+```text
+859ca8dc5c8d8b214615e96d2ff67d494e09a79ce6622c1a07145b44a33a2652
+```
+
+`apksigner verify --print-certs <apk>` prints it as `Signer #1 certificate SHA-256 digest`. An APK
+with another fingerprint does not come from a Nixe release.
+
 The version code follows the app version: the Tauri CLI writes it from `version` of
 `tauri.conf.json` as `major*1000000 + minor*1000 + patch` (1.36.0 is 1036000), so a later release
 always has a higher code. `bundle.android.versionCode` stays unset.
