@@ -10,6 +10,8 @@ use super::*;
 use crate::scripts::{list_with, trust, trust_with, ScriptInfo};
 use crate::test_dir::TestDir;
 
+mod vault_lock;
+
 /// The start of the injected clock: 2027-01-15, ms since the epoch.
 const T0: i64 = 1_800_000_000_000;
 /// The argument the fake host adds to a triggered call only.
@@ -846,40 +848,6 @@ fn a_start_refused_because_the_script_runs_elsewhere_keeps_the_file_waiting() {
     fx.settle(&engine);
     assert_eq!(fx.calls().len(), 1);
     assert_eq!(fx.states("inbox/a.md").last(), Some(&FileState::Done));
-}
-
-#[test]
-fn stale_worktrees_of_an_ended_session_are_removed_with_their_input_only_branches() {
-    let fx = Fx::new();
-    let repo = Repository::open(fx.vault()).unwrap();
-    let head = repo.head().unwrap().peel_to_commit().unwrap();
-    repo.branch("claude/script-inbox-20270101-000000", &head, false)
-        .unwrap();
-    let reference = repo
-        .find_reference("refs/heads/claude/script-inbox-20270101-000000")
-        .unwrap();
-    let dir = fx
-        .data()
-        .join(RUNS_DIR)
-        .join("nixe-script-inbox-20270101-000000");
-    fs::create_dir_all(dir.parent().unwrap()).unwrap();
-    let mut opts = WorktreeAddOptions::new();
-    opts.reference(Some(&reference));
-    repo.worktree("nixe-script-inbox-20270101-000000", &dir, Some(&opts))
-        .unwrap();
-    let wt = Repository::open(&dir).unwrap();
-    fs::write(dir.join("in.md"), "in\n").unwrap();
-    commit_paths(
-        &wt,
-        &["in.md".into()],
-        "script input: in.md\n\nNixe-Script-Input: in.md\n",
-    )
-    .unwrap();
-
-    let _engine = fx.engine();
-    assert!(!dir.exists());
-    assert!(repo.worktrees().unwrap().is_empty());
-    assert!(fx.branches().is_empty());
 }
 
 #[test]

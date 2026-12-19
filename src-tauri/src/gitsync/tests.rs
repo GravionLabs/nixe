@@ -3,7 +3,11 @@ use crate::test_dir::TestDir;
 use std::fs;
 
 mod already_applied;
+mod fast_forward;
 mod first_push;
+mod interrupted_sync;
+mod undo_rebase;
+mod vault_lock;
 
 fn tmp(name: &str) -> TestDir {
     TestDir::new(&format!("nixe-gitsync-{name}-"))
@@ -183,7 +187,8 @@ fn sync_commits_pulls_and_pushes() {
             pulled: true,
             pushed: true,
             pulled_from: report.pulled_from.clone(),
-            conflicts: vec![]
+            conflicts: vec![],
+            repaired: vec![]
         }
     );
     // The start is b's own commit of y.md; from there the pull brought x.md.
@@ -439,4 +444,23 @@ fn a_configured_enterprise_host_gets_the_token_and_another_does_not() {
         Ok(auth.is_none())
     });
     assert_eq!(gone, Ok(true));
+}
+
+/// Renames `from` to `to` in `root` as one vault operation (its commit carries the trailers).
+fn rename_operation(root: &Path, from: &str, to: &str) {
+    crate::vault::ops::commit_around(
+        root,
+        "rename",
+        Some(&ident()),
+        || fs::rename(root.join(from), root.join(to)).map_err(|e| e.to_string()),
+        |_| ("rename", format!("rename: {from} -> {to}")),
+    )
+    .unwrap();
+}
+
+/// `a` pushes a commit that `b` has not seen, so the next sync of `b` rebases.
+fn push_remote_commit(a: &Path) {
+    fs::write(a.join("remote.md"), "remote").unwrap();
+    commit_all(a, "remote commit").unwrap();
+    push(a, None).unwrap();
 }

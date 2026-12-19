@@ -2,7 +2,7 @@
 //! stored in `.nixe/config.json` (`vault::config`). A deleted collection that is not empty is
 //! dissolved: everything in it moves into its parent, in one operation, and the folder goes.
 
-use crate::command_error::CommandError;
+use crate::command_error::{blocking, CommandError};
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -327,23 +327,20 @@ pub fn collection_contents(
         .map_err(CommandError::from)
 }
 
-/// [`dissolve`] in the open vault; in a Git vault one commit that Undo takes back.
+/// [`dissolve`] in the open vault, on the blocking pool (it may wait for the vault lock); in a Git
+/// vault one commit that Undo takes back.
 #[tauri::command]
-pub fn dissolve_collection(
+pub async fn dissolve_collection(
+    app: tauri::AppHandle,
     state: State<'_, crate::AppState>,
-    index: State<'_, index::commands::IndexState>,
     collection: String,
     name: Option<String>,
     email: Option<String>,
 ) -> Result<Vec<Moved>, CommandError> {
     let root = crate::commands::files::vault_root_of(&state)?;
-    let fallback = name
-        .zip(email)
-        .map(|(name, email)| git::Identity { name, email });
-    (dissolve_in_git(&root, &collection, fallback.as_ref(), |targets| {
-        index.referrers(targets)
-    }))
-    .map_err(CommandError::from)
+    let fallback = crate::commands::vault_git::identity_of(name, email);
+    let referrers = crate::commands::files::referrers_of(app);
+    blocking(move || dissolve_in_git(&root, &collection, fallback.as_ref(), referrers)).await
 }
 
 /// [`dissolve`] as one operation: in a Git vault one commit that Undo takes back.

@@ -1,10 +1,14 @@
 //! The sync cycle (commit, pull --rebase, push) and the token handling of remote operations
 //! with libgit2, because iOS has no Git CLI. The token lives in the Keychain, never on disk.
 
+mod checkout;
+pub mod repair;
+
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 
 use crate::credentials::{self, TokenStore};
+use checkout::{commit_open_changes, fast_forward};
 use git2::{
     Cred, FetchOptions, PushOptions, RebaseOptions, RemoteCallbacks, Repository, Signature,
 };
@@ -93,7 +97,9 @@ impl Stamp {
 /// paths (vault-relative) of the notes that conflicted. A remote without the branch (an empty
 /// one) is not an error: nothing is pulled and the result is `Pulled::NoRemoteBranch`.
 ///
-/// The working tree must be clean (commit first). A conflict never stops the sync: the remote
+/// Commit first. A change saved after that commit survives a fast-forward: one the remote did
+/// not touch stays uncommitted, one it did is committed and rebased (`fast_forward`). A
+/// conflict never stops the sync: the remote
 /// version stays in the file and the local version is written next to it as
 /// `Name (conflict <date> <device>).ext`; both are part of the rebased commit. A local commit
 /// whose change the remote already has is skipped, so no empty commit is made. A rebase that
@@ -114,10 +120,17 @@ pub fn pull_rebase_keeping_both(
         return Ok((Pulled::UpToDate, Vec::new()));
     }
     if analysis.is_fast_forward() {
-        let mut head = repo.head()?;
-        head.set_target(upstream.id(), "sync: fast-forward")?;
-        repo.checkout_head(Some(git2::build::CheckoutBuilder::new().force()))?;
-        return Ok((Pulled::FastForward, Vec::new()));
+        match fast_forward(&repo, upstream.id()) {
+            Ok(()) => return Ok((Pulled::FastForward, Vec::new())),
+            // A note changed since the sync's commit that the remote changed too: commit it
+            // and rebase, so both versions stay.
+            Err(e) if e.code() == git2::ErrorCode::Conflict => {
+                commit_open_changes(dir)?;
+                // The commit wrote the index through another handle.
+                repo.index()?.read(true)?;
+            }
+            Err(e) => return Err(e),
+        }
     }
     let head = repo.reference_to_annotated_commit(&repo.head()?)?;
     let mut opts = RebaseOptions::new();
@@ -340,24 +353,48 @@ pub struct SyncReport {
     pub pulled_from: Option<String>,
     /// Notes (vault-relative) that both sides changed; each kept both versions.
     pub conflicts: Vec<String>,
+    /// What an earlier, interrupted sync had left broken and this one repaired first.
+    pub repaired: Vec<repair::Repair>,
 }
 
 /// Commits open changes, fetches, rebases local commits onto the remote branch and pushes.
-/// Every step that fails leaves the repository clean (a rebase is aborted).
+/// Every step that fails leaves the repository clean (a rebase is aborted). A rebase or a
+/// detached HEAD that an interrupted sync left behind is repaired first (`repair`). Runs under
+/// the lock of the vault (#1588), checkout of a fast-forward included.
 pub fn sync_vault(
     dir: &Path,
     fallback: Option<&crate::git::Identity>,
     store: &dyn TokenStore,
 ) -> Result<SyncReport, String> {
+    crate::git::lock::locked(dir, || sync_locked(dir, fallback, store))
+}
+
+fn sync_locked(
+    dir: &Path,
+    fallback: Option<&crate::git::Identity>,
+    store: &dyn TokenStore,
+) -> Result<SyncReport, String> {
     use crate::git::{Git2Backend, GitBackend};
-    let backend = Git2Backend::open(dir).ok_or("the vault is not a Git repository")?;
+    if Repository::open(dir).is_err() {
+        return Err("the vault is not a Git repository".into());
+    }
+    let stamp = Stamp::now();
     let mut report = SyncReport::default();
+    if let Some(repaired) = repair::interrupted_rebase(dir, fallback, &stamp)? {
+        report.repaired.push(repair::Repair::InterruptedRebase);
+        report.committed = repaired.committed;
+        report.conflicts = repaired.conflicts;
+    }
+    // Opened after the repair, which changed the repository through its own handle.
+    let backend = Git2Backend::open(dir).ok_or("the vault is not a Git repository")?;
     if !backend.status()?.changes.is_empty() {
         backend.commit(None, fallback)?;
         report.committed = true;
     }
+    if repair::detached_head(dir)? {
+        report.repaired.push(repair::Repair::DetachedHead);
+    }
     let url = origin_url(dir).map_err(|_| "the repository has no remote named origin")?;
-    let stamp = Stamp::now();
     let head_before = git2::Repository::open(dir)
         .ok()
         .and_then(|r| r.head().ok().and_then(|h| h.target()))
@@ -369,7 +406,7 @@ pub fn sync_vault(
     if report.pulled {
         report.pulled_from = head_before;
     }
-    report.conflicts = conflicts;
+    report.conflicts.extend(conflicts);
     // Decided from the branch on the remote, not from `ahead`: a new vault has no upstream yet.
     if pulled == Pulled::NoRemoteBranch || !remote_has_head(dir).map_err(err)? {
         with_auth(&url, store, |auth| push(dir, auth))?;
