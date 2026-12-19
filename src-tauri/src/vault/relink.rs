@@ -19,31 +19,8 @@ use super::meta::{split_frontmatter, Fence};
 use super::resolve::{is_markdown_path, normalize, Resolver};
 use crate::write;
 
-/// The path form of new links, from `newLinkFormat` of `.obsidian/app.json`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum LinkFormat {
-    /// The shortest path that still names the note (Obsidian's default).
-    #[default]
-    Shortest,
-    /// Relative to the note that holds the link.
-    Relative,
-    /// From the vault root.
-    Absolute,
-}
-
-/// `newLinkFormat` of the vault; `Shortest` when the file or the key is missing or unknown.
-pub fn link_format(root: &Path) -> LinkFormat {
-    let value = fs::read_to_string(root.join(".obsidian").join("app.json"))
-        .ok()
-        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-        .and_then(|j| j.get("newLinkFormat")?.as_str().map(str::to_string));
-    match value.as_deref() {
-        Some("relative") => LinkFormat::Relative,
-        Some("absolute") => LinkFormat::Absolute,
-        _ => LinkFormat::Shortest,
-    }
-}
+mod format;
+pub use format::{link_format, link_format_sourced, LinkFormat};
 
 /// A file that changes its path; both vault-relative with forward slashes.
 #[derive(Debug, Clone, PartialEq, Eq)]

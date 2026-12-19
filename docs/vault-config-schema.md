@@ -26,6 +26,33 @@ is no single Rust type the schema could be derived from. The tests in `config.rs
 
 When a key is added: the reading code, `KNOWN_KEYS`, the schema, the Zod schema and a fixture.
 
+## Versions
+
+`schemaVersion` is the version of the file; `SCHEMA_VERSION` in `config.rs` is the one this Nixe
+writes, and a writer refuses a file with a newer one. A writer sets it on a file without one.
+
+- **1**: `language`, `folders`, `files`, `newNotes.folder`, `templates`, `daily`, `links`, `inbox`.
+- **2** (#1621): adds the values that only `.obsidian/app.json` had: `newNotes.linkFormat`
+  (`shortest` | `relative` | `absolute`, the path form of new links and of rewritten ones),
+  `newNotes.location` (`folder` | `current`; `current` puts a new note into the folder of the
+  current note and wins over `newNotes.folder` and the role `inbox`) and `attachments.folder` (a
+  vault path, or `./` and `./<sub>` relative to the note; wins over the role `attachments`). An
+  unknown value of the first two is a warning and unset.
+
+The import (`vault/import.rs`) writes version 2. A vault that was imported before has a file of
+version 1 without these keys and the import never runs again, so a vault with `.obsidian/` and a
+file of version 1 (or without `schemaVersion`) is topped up once from `.obsidian/app.json`: each of
+the three keys is added where the file does not decide it yet (`newNotes.location` not over
+`newNotes.folder` or the role `inbox`, `attachments.folder` not over the role `attachments`), the
+other keys stay in their order, and the file becomes version 2, also when nothing was added. A file
+of version 2 or newer, one that is no JSON object, or a vault without a readable `app.json` is not
+touched.
+
+The top-up is part of the one-time import, not a fallback: the readers take these keys from
+`.nixe/config.json`. Until #1674 removes it, a reader still falls back to `.obsidian/app.json`
+when the config leaves a key unset; after it, `.obsidian/` is read only by the import and the vault
+detection (ADR 0007).
+
 ## Zod: tested against the fixtures, not generated
 
 The Zod schema is written by hand and `vault-config-schema.spec.ts` runs it over the same fixtures
@@ -41,7 +68,8 @@ it reads the file of the vault; with `text` it checks what an editor holds.
 
 - one role per folder: the fault sits on the **second** role (file order); `attachments` and `inbox`
   on one folder report that they cannot share it;
-- a path outside the vault (`..`, a drive, a UNC path) or the vault root as a role;
+- a path outside the vault (`..`, a drive, a UNC path) or the vault root as a role; for
+  `attachments.folder` also below `./`;
 - text that is no JSON object: one fault at `$`.
 
 ## No `$schema` key

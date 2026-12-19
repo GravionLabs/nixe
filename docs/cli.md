@@ -220,7 +220,8 @@ extension (`Projects.md`).
 
 `nixe export <folder> --site <out> [--exclude <dir>]... [--vault <dir>]` writes a folder as a static
 website, see [export.md](export.md#folder-as-a-static-site). It needs no window and no running app,
-and prints the number of pages. `--site` cannot be combined with `--format` or `--out`.
+and prints the number of pages, files, notes left out and stale files of the last export removed.
+`--site` cannot be combined with `--format` or `--out`.
 
 ## Options
 

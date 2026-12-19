@@ -771,7 +771,7 @@ mod site {
         );
         let search = fs::read_to_string(out.join("_nixe/search-index.js")).unwrap();
         assert!(!search.contains("secret") && !search.contains("hidden"));
-        assert!(String::from_utf8(sink).unwrap().contains("2 left out"));
+        assert!(String::from_utf8_lossy(&sink).contains("2 left out, 0 removed"));
     }
 
     #[test]
