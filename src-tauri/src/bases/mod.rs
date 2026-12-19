@@ -440,7 +440,7 @@ pub fn query(
     view: Option<usize>,
     clicked: Option<&SortKey>,
     this: Option<&str>,
-    now: i64,
+    now: impl Into<crate::moment::Now> + Copy,
 ) -> Result<BaseResult, String> {
     let base = parse::parse(source)?;
     let view = pick(&base, view)?;
@@ -520,7 +520,7 @@ pub fn query(
     // A sort by a click has its own, so it takes nothing from the keys of the view.
     let mut click_room = MAX_FORMULA_KEYS;
     'notes: for note in &index.notes {
-        let context = Context::new(note, &resolver, &formulas, now).with_this(this);
+        let context = Context::new(note, &resolver, &formulas, now.into()).with_this(this);
         for (place, filter) in filters.iter().flatten() {
             let matches = context.matches(filter).map_err(|e| {
                 format!(
@@ -597,7 +597,7 @@ pub fn query(
     let rows = matches
         .into_iter()
         .map(|m| {
-            let context = Context::new(m.note, &resolver, &formulas, now).with_this(this);
+            let context = Context::new(m.note, &resolver, &formulas, now.into()).with_this(this);
             let cells = sources
                 .iter()
                 .map(|s| cell(&context, s, &mut room))

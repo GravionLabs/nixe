@@ -149,8 +149,8 @@ impl Date {
     }
 
     /// Formatted with Moment.js tokens.
-    pub fn format(self, format: &str) -> Option<String> {
-        Some(crate::moment::format_moment(&self.fixed()?, format))
+    pub fn format(self, format: &str, locale: crate::moment::Locale) -> Option<String> {
+        Some(crate::moment::format_moment(&self.fixed()?, format, locale))
     }
 
     /// `hh:mm:ss`.

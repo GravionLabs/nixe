@@ -69,13 +69,40 @@ describe("DailyService", () => {
       folder: "Journal",
       format: "YYYY",
       template: "T/Vault",
+      locale: "en",
     });
+  });
+
+  it("names and fills the note in the language of the vault", async () => {
+    vi.spyOn(backend, "vaultLayout").mockResolvedValue({
+      language: "de",
+      folders: {},
+      files: {},
+      inboxConvert: true,
+    });
+    vi.spyOn(backend, "dailyNotesConfig").mockResolvedValue({
+      folder: null,
+      format: "gggg-[W]ww",
+      template: "T/Week",
+    });
+    vi.spyOn(backend, "isFile").mockResolvedValue(false);
+    vi.spyOn(backend, "readTextFile").mockResolvedValue("{{date:LL}}");
+    vi.spyOn(backend, "createDir").mockResolvedValue();
+    vi.spyOn(backend, "createFile").mockResolvedValue();
+    const write = vi.spyOn(backend, "writeTextFile").mockResolvedValue();
+    await daily.openToday(new Date(2027, 0, 1));
+    expect(write).toHaveBeenCalledWith("/v/2026-W53.md", "1. Januar 2027");
   });
 
   it("uses the settings when the vault has no daily-notes.json", async () => {
     vi.spyOn(backend, "dailyNotesConfig").mockRejectedValue("x");
     setting.dailyFolder.set("/Days/");
-    expect(await daily.config()).toEqual({ folder: "Days", format: "", template: "" });
+    expect(await daily.config()).toEqual({
+      folder: "Days",
+      format: "",
+      template: "",
+      locale: "en",
+    });
   });
 
   it("opens today's note when it exists", async () => {
