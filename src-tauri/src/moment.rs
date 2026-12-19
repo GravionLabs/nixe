@@ -1,7 +1,52 @@
 //! Dates in the format of Moment.js, as in `src/app/core/templates/template-core.ts`: for the daily
 //! note and the formulas of a base. Builds on every platform.
 
-use chrono::{DateTime, Datelike, FixedOffset, Timelike};
+use std::path::Path;
+
+use chrono::{DateTime, Datelike, Days, FixedOffset, Timelike};
+
+use crate::vault::config::Config;
+
+/// The locale of the locale tokens (`gggg`, `ww`, `e`, `L`, `LL`, `LT`): the `language` key of the
+/// vault. Names of days and months are English in every other token.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum Locale {
+    #[default]
+    En,
+    De,
+}
+
+impl Locale {
+    /// German for `de` and `de-…`, else English.
+    pub fn of_language(language: Option<&str>) -> Locale {
+        match language.and_then(|l| l.split(['-', '_']).next()) {
+            Some(l) if l.eq_ignore_ascii_case("de") => Locale::De,
+            _ => Locale::En,
+        }
+    }
+
+    pub fn of_vault(root: &Path) -> Locale {
+        Locale::of_language(Config::load(root).language().as_deref())
+    }
+}
+
+/// What a formula of a base takes from outside: the current time and the locale of `format()`.
+#[derive(Debug, Clone, Copy)]
+pub struct Now {
+    /// Milliseconds since the Unix epoch.
+    pub millis: i64,
+    pub locale: Locale,
+}
+
+/// English.
+impl From<i64> for Now {
+    fn from(millis: i64) -> Now {
+        Now {
+            millis,
+            locale: Locale::En,
+        }
+    }
+}
 
 const MONTHS: [&str; 12] = [
     "January",
@@ -17,6 +62,20 @@ const MONTHS: [&str; 12] = [
     "November",
     "December",
 ];
+const GERMAN_MONTHS: [&str; 12] = [
+    "Januar",
+    "Februar",
+    "März",
+    "April",
+    "Mai",
+    "Juni",
+    "Juli",
+    "August",
+    "September",
+    "Oktober",
+    "November",
+    "Dezember",
+];
 const DAYS: [&str; 7] = [
     "Sunday",
     "Monday",
@@ -27,11 +86,13 @@ const DAYS: [&str; 7] = [
     "Saturday",
 ];
 
-/// Moment tokens, longest first so that `YYYY` wins over `YY`.
-const TOKENS: [&str; 46] = [
-    "YYYY", "GGGG", "DDDD", "DDDo", "MMMM", "dddd", "SSS", "YY", "GG", "MMM", "DDD", "ddd", "Mo",
-    "MM", "Do", "DD", "dd", "do", "Qo", "Wo", "WW", "HH", "hh", "kk", "mm", "ss", "SS", "ZZ", "Q",
-    "M", "D", "d", "E", "W", "H", "h", "k", "m", "s", "S", "A", "a", "Z", "X", "x", "[",
+/// Moment tokens, longest first so that `YYYY` wins over `YY`. `LLLL`, `LLL` and `LTS` stay as
+/// they are: they are listed so that they are not read as `LL` or `LT` and more.
+const TOKENS: [&str; 58] = [
+    "YYYY", "GGGG", "gggg", "DDDD", "DDDo", "MMMM", "dddd", "LLLL", "SSS", "LLL", "LTS", "YY",
+    "GG", "gg", "MMM", "DDD", "ddd", "Mo", "MM", "Do", "DD", "dd", "do", "Qo", "Wo", "WW", "wo",
+    "ww", "LL", "LT", "HH", "hh", "kk", "mm", "ss", "SS", "ZZ", "Q", "M", "D", "d", "E", "e", "W",
+    "w", "L", "H", "h", "k", "m", "s", "S", "A", "a", "Z", "X", "x", "[",
 ];
 
 /// The date format of a template or a daily note that names none.
@@ -40,7 +101,12 @@ const DEFAULT_TIME_FORMAT: &str = "HH:mm";
 
 /// Replaces `{{title}}`, `{{date}}`, `{{time}}`, `{{date:FORMAT}}` and `{{time:FORMAT}}`; other
 /// `{{…}}` text stays.
-pub fn expand_template(text: &str, title: &str, now: &DateTime<FixedOffset>) -> String {
+pub fn expand_template(
+    text: &str,
+    title: &str,
+    now: &DateTime<FixedOffset>,
+    locale: Locale,
+) -> String {
     let mut out = String::new();
     let mut rest = text;
     while let Some(start) = rest.find("{{") {
@@ -66,6 +132,7 @@ pub fn expand_template(text: &str, title: &str, now: &DateTime<FixedOffset>) -> 
                 Some(format_moment(
                     now,
                     format.filter(|f| !f.is_empty()).unwrap_or(fallback),
+                    locale,
                 ))
             }
             _ => None,
@@ -102,7 +169,31 @@ fn offset(d: &DateTime<FixedOffset>, colon: bool) -> String {
     }
 }
 
-fn token(t: &str, d: &DateTime<FixedOffset>) -> String {
+/// The week-year and week of the locale: ISO 8601 in German; in English a week starts on Sunday
+/// and week 1 holds 1 January.
+fn locale_week(d: &DateTime<FixedOffset>, locale: Locale) -> (i32, u32) {
+    match locale {
+        Locale::De => (d.iso_week().year(), d.iso_week().week()),
+        Locale::En => {
+            let date = d.date_naive();
+            let to_saturday = Days::new(u64::from(6 - date.weekday().num_days_from_sunday()));
+            // The last week of the last year `chrono` knows stays in its year.
+            let saturday = date.checked_add_days(to_saturday).unwrap_or(date);
+            (saturday.year(), saturday.ordinal0() / 7 + 1)
+        }
+    }
+}
+
+/// `LL`: the date with the name of the month.
+fn long_date(d: &DateTime<FixedOffset>, locale: Locale) -> String {
+    let (day, month, year) = (d.day(), d.month0() as usize, d.year());
+    match locale {
+        Locale::En => format!("{} {day}, {year:04}", MONTHS[month]),
+        Locale::De => format!("{day}. {} {year:04}", GERMAN_MONTHS[month]),
+    }
+}
+
+fn token(t: &str, d: &DateTime<FixedOffset>, locale: Locale) -> String {
     let hour = d.hour();
     let weekday = d.weekday();
     let day_name = DAYS[weekday.num_days_from_sunday() as usize];
@@ -113,6 +204,31 @@ fn token(t: &str, d: &DateTime<FixedOffset>) -> String {
         "YY" => format!("{:02}", d.year().rem_euclid(100)),
         "GGGG" => format!("{:04}", d.iso_week().year()),
         "GG" => format!("{:02}", d.iso_week().year().rem_euclid(100)),
+        "gggg" => format!("{:04}", locale_week(d, locale).0),
+        "gg" => format!("{:02}", locale_week(d, locale).0.rem_euclid(100)),
+        "ww" => format!("{:02}", locale_week(d, locale).1),
+        "w" => locale_week(d, locale).1.to_string(),
+        "wo" => match locale {
+            Locale::En => ordinal(locale_week(d, locale).1),
+            Locale::De => format!("{}.", locale_week(d, locale).1),
+        },
+        "e" => match locale {
+            Locale::En => weekday.num_days_from_sunday().to_string(),
+            Locale::De => weekday.num_days_from_monday().to_string(),
+        },
+        "L" => match locale {
+            Locale::En => format!("{:02}/{:02}/{:04}", d.month(), d.day(), d.year()),
+            Locale::De => format!("{:02}.{:02}.{:04}", d.day(), d.month(), d.year()),
+        },
+        "LL" => long_date(d, locale),
+        "LT" => format_moment(
+            d,
+            match locale {
+                Locale::En => "h:mm A",
+                Locale::De => DEFAULT_TIME_FORMAT,
+            },
+            locale,
+        ),
         "Q" => (d.month0() / 3 + 1).to_string(),
         "Qo" => ordinal(d.month0() / 3 + 1),
         "MMMM" => month_name.to_string(),
@@ -170,8 +286,9 @@ fn token(t: &str, d: &DateTime<FixedOffset>) -> String {
     }
 }
 
-/// Formats a date with Moment.js tokens (English); text in `[brackets]` stays as it is.
-pub fn format_moment(date: &DateTime<FixedOffset>, format: &str) -> String {
+/// Formats a date with Moment.js tokens (English names; the locale tokens follow `locale`); text in
+/// `[brackets]` stays as it is.
+pub fn format_moment(date: &DateTime<FixedOffset>, format: &str, locale: Locale) -> String {
     let mut out = String::new();
     let mut rest = format;
     while !rest.is_empty() {
@@ -193,9 +310,55 @@ pub fn format_moment(date: &DateTime<FixedOffset>, format: &str) -> String {
                 }
             }
         } else {
-            out.push_str(&token(t, date));
+            out.push_str(&token(t, date, locale));
             rest = &rest[t.len()..];
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_dir::TestDir;
+
+    #[test]
+    fn german_is_de_and_its_regions_only() {
+        for (language, locale) in [
+            (Some("de"), Locale::De),
+            (Some("de-CH"), Locale::De),
+            (Some("DE"), Locale::De),
+            (Some("en"), Locale::En),
+            (Some("fr"), Locale::En),
+            (Some("den"), Locale::En),
+            (None, Locale::En),
+        ] {
+            assert_eq!(Locale::of_language(language), locale, "{language:?}");
+        }
+    }
+
+    #[test]
+    fn format_of_a_base_takes_the_locale() {
+        let dir = TestDir::new("nixe-moment-");
+        let vault = dir.join("vault");
+        std::fs::create_dir_all(&vault).unwrap();
+        std::fs::write(vault.join("Done.md"), "---\ndue: 2026-06-10\n---\n").unwrap();
+        let mut conn = crate::index::open(&dir.join("index.sqlite")).unwrap();
+        crate::index::scan(&mut conn, &vault, |_| {}).unwrap();
+        let source = serde_json::json!({
+            "formulas": { "x": "due.format(\"gggg-[W]ww e LL\")" },
+            "views": [{ "type": "table", "order": ["formula.x"] }],
+        })
+        .to_string();
+        for (locale, wanted) in [
+            (Locale::En, "2026-W24 3 June 10, 2026"),
+            (Locale::De, "2026-W24 2 10. Juni 2026"),
+        ] {
+            let now = Now { millis: 0, locale };
+            let result = crate::bases::query(&conn, &source, None, None, None, now).unwrap();
+            let result = serde_json::to_value(result).unwrap();
+            let cell = &result["rows"][0]["cells"][0];
+            assert_eq!(cell["value"], wanted, "{locale:?}");
+        }
+    }
 }

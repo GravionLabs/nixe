@@ -784,7 +784,7 @@ negative (`(-5).abs()`).
 | `d.hour`, `d.minute`, `d.second`, `d.millisecond` | The parts of the time (0–23, 0–59, 0–59, 0–999) |
 | `d.date()` | The day without the time |
 | `d.time()` | The time as `hh:mm:ss` |
-| `d.format(format)` | The date written with [Moment.js tokens](https://momentjs.com/docs/#/displaying/format/) in English (`"DD.MM.YYYY"`); text in `[brackets]` stays; a format has at most 1000 bytes |
+| `d.format(format)` | The date written with [Moment.js tokens](https://momentjs.com/docs/#/displaying/format/) in English (`"DD.MM.YYYY"`), except the locale tokens `gggg gg ww w wo e L LL LT`, which follow the `language` of the vault (German or English); text in `[brackets]` stays; a format has at most 1000 bytes |
 | `d.relative()` | The distance from now in words (`3 days ago`, `in a month`) |
 | `d.isEmpty()` | `false` |
 

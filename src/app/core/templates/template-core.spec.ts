@@ -1,7 +1,15 @@
 import moment from "moment";
+// Registers the German locale; the tests name the locale they compare in.
+import "moment/dist/locale/de";
 import { describe, expect, it } from "vitest";
 
-import { applyChanges, expandTemplate, formatMoment, insertTemplate } from "./template-core";
+import {
+  applyChanges,
+  dateLocale,
+  expandTemplate,
+  formatMoment,
+  insertTemplate,
+} from "./template-core";
 
 // Wednesday 7 May 2025, 14:05:09.042 local time.
 const NOW = new Date(2025, 4, 7, 14, 5, 9, 42);
@@ -55,9 +63,63 @@ describe("formatMoment", () => {
     for (let year = 2020; year < 2028; year++) {
       for (let day = -5; day <= 10; day++) {
         const date = new Date(year, 0, day, 12);
-        expect(formatMoment(date, token), date.toDateString()).toBe(moment(date).format(token));
+        expect(formatMoment(date, token), date.toDateString()).toBe(
+          moment(date).locale("en").format(token),
+        );
       }
     }
+  });
+
+  // Sunday 1 March 2026: the first day of an English week, the last of a German one.
+  it.each([
+    ["gggg", "2026", "2026"],
+    ["gg", "26", "26"],
+    ["ww", "10", "09"],
+    ["w", "10", "9"],
+    ["wo", "10th", "9."],
+    ["e", "0", "6"],
+    ["L", "03/01/2026", "01.03.2026"],
+    ["LL", "March 1, 2026", "1. März 2026"],
+    ["LT", "2:07 PM", "14:07"],
+    ["LLL LLLL LTS", "LLL LLLL LTS", "LLL LLLL LTS"],
+    ["[w L] dddd", "w L Sunday", "w L Sunday"],
+  ])("%s -> %s in English, %s in German", (format, english, german) => {
+    const date = new Date(2026, 2, 1, 14, 7);
+    expect(formatMoment(date, format, "en")).toBe(english);
+    expect(formatMoment(date, format, "de")).toBe(german);
+  });
+
+  it.each([
+    [new Date(2026, 11, 26), "2026-W52 6", "2026-W52 5"],
+    [new Date(2026, 11, 27), "2027-W01 0", "2026-W52 6"],
+    [new Date(2026, 11, 31), "2027-W01 4", "2026-W53 3"],
+    [new Date(2027, 0, 1), "2027-W01 5", "2026-W53 4"],
+    [new Date(2027, 0, 3), "2027-W02 0", "2026-W53 6"],
+    [new Date(2027, 0, 4), "2027-W02 1", "2027-W01 0"],
+  ])("%s is %s in English, %s in German", (date, english, german) => {
+    expect(formatMoment(date, "gggg-[W]ww e", "en")).toBe(english);
+    expect(formatMoment(date, "gggg-[W]ww e", "de")).toBe(german);
+  });
+
+  it.each(["gggg", "gg", "ww", "w", "wo", "e", "L", "LL", "LT"])(
+    "%s gives what moment.js gives in English and German",
+    (token) => {
+      for (const locale of ["en", "de"] as const) {
+        for (let year = 2020; year < 2028; year++) {
+          for (let day = -8; day <= 10; day++) {
+            const date = new Date(year, 0, day, 14, 7);
+            expect(formatMoment(date, token, locale), `${locale} ${date.toDateString()}`).toBe(
+              moment(date).locale(locale).format(token),
+            );
+          }
+        }
+      }
+    },
+  );
+
+  it("is German for de and its regions only", () => {
+    expect(["de", "de-CH", "DE", "de_AT"].map(dateLocale)).toEqual(["de", "de", "de", "de"]);
+    expect(["en", "fr", "den", "", null].map(dateLocale)).toEqual(["en", "en", "en", "en", "en"]);
   });
 
   it("keeps text in brackets and unknown characters", () => {

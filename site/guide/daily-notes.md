@@ -40,6 +40,19 @@ The format uses these letters:
 
 For weekly notes, use `GGGG-[W]WW`, not `YYYY-[W]WW`: around New Year the two years differ.
 
+These letters follow the **language** of the [vault configuration](./vault-config): German for `de`, else English.
+
+| Letters | English | German |
+|---|---|---|
+| `ww` / `w` / `wo` | the week, starting on Sunday; week 1 holds 1 January: 09 / 9 / 9th | the ISO week, starting on Monday: 09 / 9 / 9. |
+| `gggg` / `gg` | the year that week belongs to: 2026 / 26 | the same, for the German week |
+| `e` | the day of the week, Sunday is 0 | the day of the week, Monday is 0 |
+| `L` | 03/09/2026 | 09.03.2026 |
+| `LL` | March 9, 2026 | 9. März 2026 |
+| `LT` | 2:30 PM | 14:30 |
+
+The English `L` has slashes, so in the format of daily notes it makes folders.
+
 A `/` makes folders, so a format like this keeps one folder per month:
 
 ```text
@@ -140,7 +153,7 @@ Captured {{date}} at {{time}}
 ## Good to know
 
 - Captures are synced with [Git](./git-sync) the next time Nixe syncs.
-- The date letters are English, so `dddd` is always *Monday*, not the day in your language.
+- Names of days and months are English, so `dddd` is always *Monday*, not the day in your language. Only `LL` writes the German month in a German vault.
 - Your [tasks](./tasks) in the template folder do not show in the Tasks view.
 
 ## When something goes wrong
