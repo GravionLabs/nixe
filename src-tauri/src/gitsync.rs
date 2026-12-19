@@ -95,7 +95,8 @@ impl Stamp {
 ///
 /// The working tree must be clean (commit first). A conflict never stops the sync: the remote
 /// version stays in the file and the local version is written next to it as
-/// `Name (conflict <date> <device>).ext`; both are part of the rebased commit. A rebase that
+/// `Name (conflict <date> <device>).ext`; both are part of the rebased commit. A local commit
+/// whose change the remote already has is skipped, so no empty commit is made. A rebase that
 /// fails for another reason is aborted, so the branch and the working tree are left as they were.
 pub fn pull_rebase_keeping_both(
     dir: &Path,
@@ -131,7 +132,14 @@ pub fn pull_rebase_keeping_both(
             if repo.index()?.has_conflicts() {
                 keep_both(&repo, stamp, &mut conflicts)?;
             }
-            rebase.commit(None, &sig, None)?;
+            // A commit whose change the remote already has (the same edit made on two devices)
+            // leaves the tree as it was: skip it, as `git rebase` does, and commit nothing.
+            match rebase.commit(None, &sig, None) {
+                Err(e) if e.code() == git2::ErrorCode::Applied => {}
+                other => {
+                    other?;
+                }
+            }
         }
         rebase.finish(None)
     })();

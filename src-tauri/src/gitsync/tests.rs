@@ -2,6 +2,7 @@ use super::*;
 use crate::test_dir::TestDir;
 use std::fs;
 
+mod already_applied;
 mod first_push;
 
 fn tmp(name: &str) -> TestDir {
