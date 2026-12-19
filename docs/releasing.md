@@ -19,7 +19,9 @@ group loses its cancel rule.
 A push to `main` (the merge of the release pull request) releases in this order (#1600):
 
 1. `release`: `GravionLabs/ci` `gh-release` with `publish: "false"` writes `CHANGELOG.md`, pushes the changelog commit
-   and the tag `v<version>` to `main` and creates the GitHub release as a **draft** with the git-cliff notes and the
+   and the tag `v<version>` to `main` and creates the GitHub release as a **draft** with the git-cliff notes (`cliff.toml`:
+   each change once under its version; the `docs: update CHANGELOG.md` commit and the bodies of squash merges are no
+   entries, #1601; `src-tauri/tests/changelog.rs` checks the file) and the
    SBOM (`sbom.spdx.json`). A draft is not public: watchers are not notified, and `releases/latest/download/latest.json`
    still serves the previous release. Nothing is closed yet. `tauri/draft-release` then looks up the id of the
    draft in the release list by tag name and draft (`releases/tags/<tag>` does not find a draft).

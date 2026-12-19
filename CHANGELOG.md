@@ -13,10 +13,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [1.55.0] — 2026-12-19
 
-### Documentation
-- Update CHANGELOG.md for v1.55.0 [skip ci]
-
-
 ### Features
 - **android**: Release workflow builds, signs and attaches the Android APK (#1530) (#1565)
 
@@ -27,35 +23,14 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - License nixe under MIT OR Apache-2.0 (#1570) (#1571)
 
 
-### Documentation
-- **android**: Wizard that creates the Android release keystore and sets its secrets (#1529) (#1564)
-- Update CHANGELOG.md for v1.54.2 [skip ci]
-
-
 ### Features
 - **android**: Wizard that creates the Android release keystore and sets its secrets (#1529) (#1564)
-
-
-## [1.54.1] — 2026-12-19
-
-### Documentation
-- Update CHANGELOG.md for v1.54.1 [skip ci]
 
 
 ## [1.54.0] — 2026-12-18
 
-### Documentation
-- Update CHANGELOG.md for v1.54.0 [skip ci]
-
-
 ### Features
 - **android**: Release signing config and version code for the Android build (#1528) (#1558)
-
-
-## [1.53.1] — 2026-12-18
-
-### Documentation
-- Update CHANGELOG.md for v1.53.1 [skip ci]
 
 
 ## [1.53.0] — 2026-12-18
@@ -64,23 +39,11 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - Editor-extensions spec leaves editors alive and fails the release test run (#1556) (#1557)
 
 
-### Documentation
-- Update CHANGELOG.md for v1.53.0 [skip ci]
-
-
 ### Features
 - **toolbar**: Reorder the view modes and group the toolbar buttons (#1553) (#1554)
 
 
-### Reverts
-- Editor-extensions spec leaves editors alive and fails the release test run (#1556) (#1557)
-
-
 ## [1.52.0] — 2026-12-17
-
-### Documentation
-- Update CHANGELOG.md for v1.52.0 [skip ci]
-
 
 ### Features
 - Photo to inbox offers the camera and the gallery on Android (#1538) (#1551)
@@ -88,23 +51,11 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [1.51.0] — 2026-12-17
 
-### Documentation
-- Update CHANGELOG.md for v1.51.0 [skip ci]
-
-
 ### Features
 - Android share target puts shared links, text and images into the share queue (#1536) (#1549)
 
 
-### Refactoring
-- Android share target puts shared links, text and images into the share queue (#1536) (#1549)
-
-
 ## [1.50.0] — 2026-12-17
-
-### Documentation
-- Update CHANGELOG.md for v1.50.0 [skip ci]
-
 
 ### Features
 - Android system bars follow the light or dark theme of the app (#1533) (#1547)
@@ -114,11 +65,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Bug Fixes
 - No control of the mobile shell under the Android system bars or the soft keyboard (#1532) (#1545)
-- No control of the mobile shell under the Android system bars or the soft keyboard (#1532) (#1545)
-
-
-### Documentation
-- Update CHANGELOG.md for v1.49.0 [skip ci]
 
 
 ### Features
@@ -128,38 +74,20 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [1.48.0] — 2026-12-17
 
-### Documentation
-- Update CHANGELOG.md for v1.48.0 [skip ci]
-
-
 ### Features
 - The share queue saves shared text and images into the inbox (#1535) (#1540)
 
 
 ## [1.47.0] — 2026-12-17
 
-### Documentation
-- Update CHANGELOG.md for v1.47.0 [skip ci]
-
-
 ### Features
 - **editor**: Code blocks render like the reading view in the live preview (#1524) (#1526)
-
-
-## [1.46.1] — 2026-12-16
-
-### Documentation
-- Update CHANGELOG.md for v1.46.1 [skip ci]
 
 
 ## [1.46.0] — 2026-12-16
 
 ### Bug Fixes
 - **graph**: The Filters button does not look like a button (#1518) (#1519)
-
-
-### Documentation
-- Update CHANGELOG.md for v1.46.0 [skip ci]
 
 
 ### Features
@@ -172,58 +100,11 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
 
 
-### Documentation
-- Update CHANGELOG.md for v1.45.0 [skip ci]
-
-
 ### Features
 - **android**: Platform android in the frontend shows the mobile shell (#1486) (#1512)
 
 
-### Security
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-- **android**: Git over HTTPS trusts the system certificates (#1487) (#1514)
-
-
 ## [1.44.0] — 2026-12-16
-
-### Documentation
-- Update CHANGELOG.md for v1.44.0 [skip ci]
-
 
 ### Features
 - **android**: Android project and a debug build that links (#1485) (#1510)
@@ -233,7 +114,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - ADR the Git token on Android (#1488) (#1508)
-- Update CHANGELOG.md for v1.43.2 [skip ci]
 
 
 ## [1.43.1] — 2026-12-15
@@ -243,15 +123,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **deps**: Resolve the Dependabot alerts for css-what, minimatch and katex (#1449) (#1455)
 
 
-### Documentation
-- Update CHANGELOG.md for v1.43.1 [skip ci]
-
-
 ## [1.43.0] — 2026-12-15
-
-### Documentation
-- Update CHANGELOG.md for v1.43.0 [skip ci]
-
 
 ### Features
 - **graph**: Zoomed out the graph shows groups, zoomed in its notes (#1478) (#1503)
@@ -260,19 +132,11 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [1.42.0] — 2026-12-15
 
-### Documentation
-- Update CHANGELOG.md for v1.42.0 [skip ci]
-
-
 ### Features
 - **graph**: Collapse the graph into one node per group (#1477) (#1501)
 
 
 ## [1.41.0] — 2026-12-15
-
-### Documentation
-- Update CHANGELOG.md for v1.41.0 [skip ci]
-
 
 ### Features
 - **graph**: Remember the filters and colors per vault (#1476) (#1499)
@@ -280,20 +144,11 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [1.40.0] — 2026-12-15
 
-### Documentation
-- **graph**: Hide orphans by default in a large vault (#1475) (#1497)
-- Update CHANGELOG.md for v1.40.0 [skip ci]
-
-
 ### Features
 - **graph**: Hide orphans by default in a large vault (#1475) (#1497)
 
 
 ## [1.39.0] — 2026-12-15
-
-### Documentation
-- Update CHANGELOG.md for v1.39.0 [skip ci]
-
 
 ### Features
 - **graph**: Show only notes with at least N links (#1473) (#1493)
@@ -301,10 +156,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 
 ## [1.38.0] — 2026-12-14
-
-### Documentation
-- Update CHANGELOG.md for v1.38.0 [skip ci]
-
 
 ### Features
 - **mobile**: Drawer and settings as grouped lists of helix-app (#1460) (#1470)
@@ -316,16 +167,8 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - A sync conflict of .nixe/config.json cannot be settled on the phone (#1459) (#1468)
 
 
-### Documentation
-- Update CHANGELOG.md for v1.37.0 [skip ci]
-
-
 ### Features
 - **tree**: The inbox folder is always shown, with its images (#1458) (#1466)
-
-
-### Reverts
-- A sync conflict of .nixe/config.json cannot be settled on the phone (#1459) (#1468)
 
 
 ## [1.36.1] — 2026-12-14
@@ -334,89 +177,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - The GitHub sign-in is lost after every iOS update (#1457) (#1463)
 
 
-### Documentation
-- Update CHANGELOG.md for v1.36.1 [skip ci]
-
-
-### Security
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-- The GitHub sign-in is lost after every iOS update (#1457) (#1463)
-
-
 ## [1.36.0] — 2026-12-14
-
-### Documentation
-- Update CHANGELOG.md for v1.36.0 [skip ci]
-
 
 ### Features
 - **site**: Build the docs site with Astro Starlight and helix-starlight (#1426) (#1462)
@@ -428,39 +189,12 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **mobile**: Keep the open settings page on narrowing, raise tauri-plugin-helix (#1442)
 
 
-### Documentation
-- Update CHANGELOG.md for v1.35.0 [skip ci]
-
-
 ### Features
 - **mobile**: Settings in one column on the phone (#1442)
 - **mobile**: Settings in one column on the phone (#1442) (#1456)
-- **mobile**: Settings in one column on the phone (#1442)
-
-
-## [1.34.3] — 2026-12-14
-
-### Documentation
-- Update CHANGELOG.md for v1.34.3 [skip ci]
-
-
-## [1.34.2] — 2026-12-14
-
-### Documentation
-- Update CHANGELOG.md for v1.34.2 [skip ci]
-
-
-## [1.34.1] — 2026-12-13
-
-### Documentation
-- Update CHANGELOG.md for v1.34.1 [skip ci]
 
 
 ## [1.34.0] — 2026-12-13
-
-### Documentation
-- Update CHANGELOG.md for v1.34.0 [skip ci]
-
 
 ### Features
 - **mobile**: Drawer with icon tabs and only the file tree (#1443) (#1444)
@@ -471,20 +205,9 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - **roadmap**: Planned milestones M019 and M020 (#1425) (#1435)
-- Update CHANGELOG.md for v1.33.3 [skip ci]
-
-
-## [1.33.2] — 2026-12-13
-
-### Documentation
-- Update CHANGELOG.md for v1.33.2 [skip ci]
 
 
 ## [1.33.1] — 2026-12-13
-
-### Documentation
-- Update CHANGELOG.md for v1.33.1 [skip ci]
-
 
 ### Refactoring
 - **mobile**: Build the mobile shell on hx-mobile-shell (#1411) (#1429)
@@ -493,13 +216,11 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 ## [1.33.0] — 2026-12-13
 
 ### Bug Fixes
-- **settings**: Option to limit the reading width (#1410) (#1424)
 - **mobile**: The text size setting has no effect in the mobile layout (#1427) (#1428)
 
 
 ### Documentation
 - **adr**: A mobile shell of its own for the iPhone and the iPad (#1400) (#1412)
-- Update CHANGELOG.md for v1.33.0 [skip ci]
 
 
 ### Features
@@ -529,8 +250,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - **ios**: Name the pinned Xcode 26.6 of CI and Xcode 26 for local builds (#1368) (#1376)
-- **ios**: Export.sh verifies the signature of the IPA (#1381) (#1383)
-- Update CHANGELOG.md for v1.32.0 [skip ci]
 
 
 ### Features
@@ -547,7 +266,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - **site**: Graph screenshots with the wider layout (#1338) (#1343)
-- Update CHANGELOG.md for v1.31.0 [skip ci]
 
 
 ### Features
@@ -564,15 +282,9 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **graph**: Spread the nodes and let Fit zoom in further (#1338) (#1339) (#1340)
 
 
-### Documentation
-- Update CHANGELOG.md for v1.30.1 [skip ci]
-
-
 ## [1.30.0] — 2026-12-09
 
 ### Bug Fixes
-- **mind-map**: Create a mind map of a note, a tag or a search in a tab (#1234) (#1310)
-- **mind-map**: Save a mind map as a note (#1235) (#1311)
 - **deps**: Update the packages with open security alerts (#1316)
 
 
@@ -581,7 +293,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **adr**: Accept ADR 0020 on fetched vault profiles (#1314)
 - Guide for a vault of a retired template (#1318)
 - **site**: User guide with how-tos, screenshots and a skill catalog (#1319) (#1329)
-- Update CHANGELOG.md for v1.30.0 [skip ci]
 
 
 ### Features
@@ -606,14 +317,9 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **profiles**: Style guide findings of the repository dialog (#1246)
 
 
-### Documentation
-- Update CHANGELOG.md for v1.29.0 [skip ci]
-
-
 ### Features
 - **profiles**: Profiles from a Git repository (#1246)
 - **profiles**: Profiles from a Git repository (#1246) (#1317)
-- **profiles**: Profiles from a Git repository (#1246)
 
 
 ## [1.28.0] — 2026-12-08
@@ -622,14 +328,12 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **ci**: Run the e2e tests in three parallel jobs (#1199) (#1200)
 - **ci**: Install the Linux packages of rust (test) directly (#1257) (#1258)
 - **ios**: The app bundle meets the upload rules of App Store Connect (#1248) (#1263)
-- **profiles**: Save the open vault as a profile (#1244) (#1287)
 - **links**: The selected collection does not look like the selected row of the navigation bar (#1001) (#1259)
 - **ios**: Release/next does not compile for iOS (#1294) (#1296)
 
 
 ### Documentation
 - **adr**: What a profile from a Git repository may bring (#1245) (#1278)
-- Update CHANGELOG.md for v1.28.0 [skip ci]
 
 
 ### Features
@@ -678,13 +382,11 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **bases**: Choosing a folder, property or operator in the filter bar is not taken over (#1162)
 - **skills**: The filter of the Skills view fills the width of the sidebar (#1158) (#1165)
 - Tooltip of the New tab button is cut off at the top, open it below (#921) (#1172)
-- Plugin compatibility matrix and a test per target plugin (#918) (#1186)
 - Links e2e expects the table with the Archive column (#1190) (#1191)
 
 
 ### Documentation
 - Plugin compatibility matrix and a test per target plugin (#918) (#1186)
-- Update CHANGELOG.md for v1.27.0 [skip ci]
 
 
 ### Features
@@ -727,8 +429,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **adr**: The vault skills move from GravionLabs/skills to this repository (#1067) (#1101)
 - **spike**: Can the textbooks of the publisher apps be used as a source? (#1082) (#1106)
 - **spike**: Can HelixDynamicForm carry the vault configuration? (#1093) (#1108)
-- **settings**: Edit .nixe/config.json as JSON with validation (#1091) (#1113)
-- Update CHANGELOG.md for v1.26.0 [skip ci]
 
 
 ### Features
@@ -767,12 +467,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **vault-setup**: The skill applies a profile through nixe (#1087) (#1139)
 
 
-### Reverts
-- **adr**: The teach group and the teacher vault (#1073) (#1102)
-- **adr**: The profile manifest and who applies it (#1084) (#1103)
-- **adr**: The vault skills move from GravionLabs/skills to this repository (#1067) (#1101)
-
-
 ## [1.25.0] — 2026-12-06
 
 ### Bug Fixes
@@ -781,9 +475,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 
 ### Documentation
-- **ios**: Share extension and app-group queue for links from the iOS share sheet (#945) (#1040)
 - **cutover**: Record the cutover week, its gaps and timings (#746) (#1032)
-- Update CHANGELOG.md for v1.25.0 [skip ci]
 
 
 ### Features
@@ -822,58 +514,10 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **bases**: Property conditions in the filter bar (#1030) (#1063)
 
 
-### Security
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-- Renovate opens one grouped pull request on release/next (#989) (#991)
-
-
 ## [1.24.2] — 2026-12-05
 
 ### Bug Fixes
 - **terminal**: Tabs and actions of the terminal panel are told apart (#988) (#990)
-
-
-### Documentation
-- Update CHANGELOG.md for v1.24.2 [skip ci]
 
 
 ## [1.24.1] — 2026-12-05
@@ -890,11 +534,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - A copied URL cannot be pasted into the Links view and the list has no keyboard actions (#975) (#987)
 
 
-### Documentation
-- A copied URL cannot be pasted into the Links view and the list has no keyboard actions (#975) (#987)
-- Update CHANGELOG.md for v1.24.1 [skip ci]
-
-
 ## [1.24.0] — 2026-12-05
 
 ### Bug Fixes
@@ -906,7 +545,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - **adr**: I18n with @angular/localize and translations loaded at startup (#327) (#950)
-- Update CHANGELOG.md for v1.24.0 [skip ci]
 
 
 ### Features
@@ -938,25 +576,11 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **ci**: Issues runs on pull_request instead of pull_request_target (#906)
 
 
-### Documentation
-- Update CHANGELOG.md for v1.23.2 [skip ci]
-
-
 ### Refactoring
 - Split git.rs into a module directory by topic (#748) (#901)
 - Move the Tauri commands of lib.rs into modules by topic (#895) (#902)
 - Hand the commands, shortcuts and window state of app.component.ts to services (#896) (#903)
 - Split core/file/backend.ts by topic behind the same exports (#897) (#904)
-
-
-### Reverts
-- Move the Tauri commands of lib.rs into modules by topic (#895) (#902)
-
-
-## [1.23.1] — 2026-12-03
-
-### Documentation
-- Update CHANGELOG.md for v1.23.1 [skip ci]
 
 
 ## [1.23.0] — 2026-12-03
@@ -967,21 +591,11 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - A click on a link to a heading of the same note does nothing in live preview (#881) (#883)
 
 
-### Documentation
-- Update CHANGELOG.md for v1.23.0 [skip ci]
-
-
 ### Features
 - **start**: Start page with the app icon, action cards and the date of today (#882) (#884)
 
 
 ## [1.22.0] — 2026-12-02
-
-### Documentation
-- **epub**: Context menu for highlighting and for a highlight in a book (#824) (#876)
-- **links**: Highlight passages in the reader text of a saved link (#827) (#879)
-- Update CHANGELOG.md for v1.22.0 [skip ci]
-
 
 ### Features
 - **epub**: Highlight the selected passage of a book, show it again and remove it (#823) (#873)
@@ -991,10 +605,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **highlights**: The search and nixe mcp find highlights and lead to the passage (#828) (#878)
 - **links**: Highlight passages in the reader text of a saved link (#827) (#879)
 - **pdf**: Highlights in a PDF tab (#829) (#880)
-
-
-### Reverts
-- **links**: Highlight passages in the reader text of a saved link (#827) (#879)
 
 
 ## [1.21.0] — 2026-12-02
@@ -1008,8 +618,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 ### Documentation
 - List .nixe/epub in what a vault commits (#767) (#859)
 - **adr**: Web pages open in the system browser, no web tab (#561) (#861)
-- Zoom, fit to width and themed chrome for the PDF tab (#837) (#868)
-- Update CHANGELOG.md for v1.21.0 [skip ci]
 
 
 ### Features
@@ -1034,10 +642,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **tree**: New folder shows no folder (#844) (#846)
 
 
-### Documentation
-- Update CHANGELOG.md for v1.20.0 [skip ci]
-
-
 ### Features
 - **scripts**: Folder trigger UI: trust statement, offered files, settings, status (#794) (#819)
 - **bases**: Show every file of the vault as a row (#667) (#841)
@@ -1045,10 +649,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **tabs**: Close others, to the right and all from the tab menu (#845) (#850)
 - **bases**: Create a new base (#669) (#851)
 - **bases**: List all bases in a view of the activity bar (#670) (#852)
-
-
-### Reverts
-- **tree**: New folder shows no folder (#844) (#846)
 
 
 ## [1.19.0] — 2026-11-30
@@ -1061,10 +661,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **tree**: CLAUDE.md and AGENTS.md show in the file tree (#676) (#785)
 - A link in a table inside a callout does not open (#781) (#801)
 - Ctrl+click on a URL in a table cell opens it twice (#782) (#802)
-
-
-### Documentation
-- Update CHANGELOG.md for v1.19.0 [skip ci]
 
 
 ### Features
@@ -1096,114 +692,11 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **settings**: Remove the own settings registry and the old settings layout (#731) (#806)
 
 
-### Reverts
-- **epub**: Book CSS from the theme tokens of the app (#620) (#769)
-- **links**: Link cards with favicon, archive badges and collection (#679) (#788)
-- **settings**: Adopt provideHxSettings and make HxTheme.mode the color mode (#728) (#796)
-
-
 ## [1.18.3] — 2026-11-30
 
 ### Bug Fixes
 - **deps**: Update dependency zod to v4 [security]
 - **deps**: Update dependency zod to v4 [security] (#807)
-- **types**: Declare record output and input as members, not base type
-- **v4**: Check array, set and map size bounds before parsing elements
-- **v4**: Make z.properties() a check again
-- Preserve undefined prefault outputs and object keys
-- Preserve unique tags with defaulted discriminators
-- **v4**: Defer recursive object index inference
-- **v4**: Stop the memoizer from pinning a finished parse
-- **compile**: Unwind the doc indent when a child generator throws
-- **v4**: Derive JSON Schema constraints by folding checks in the
-- **v4**: Don't let format checks overwrite tighter min/max bounds
-- **v4**: Parse recursive schemas built by a factory
-- **v4**: Enforce the six JSON Schema keywords fromJSONSchema silently
-- **v4**: Reject component-only strings from z.emoji()
-- **ci**: Read zod's latest version with npm view when picking the
-- **docs**: Render the docs 404 page inside the (doc) layout once by
-- **docs**: Retry the GitHub stars fetch and log the real status by
-- **v4**: Stop the cycle walk from firing a default factory
-- **docs**: Drop the OG description when the title wraps past two lines
-- **v4**: Emit record numeric keys as strings in toJSONSchema
-- **docs**: Keep blog posts out of the docs collection
-- **v4**: Let a prototype method getter answer a bare call so vi.spyOn
-- **docs**: Match the blog TOC hover bar to the 2px active indicator
-
-
-### Documentation
-- Load the en locale directly in Zod Mini
-- Import locales from zod/locales, not z.locales
-- Tighten the z.locales tree-shaking note
-- Add Code for Japan to bronze sponsors
-- Crop the Code for Japan logo and list it first in bronze
-- Square the Code for Japan logo to match the other bronze tiles
-- Add the 4.6.x patch highlights to the 4.6 post
-- Fold the 4.6.x patch highlights into the 4.6 post's own sections
-- Lead the properties section with the check and add a Zod Mini tab
-- Show only the `.properties()` method form in the 4.6 post
-- Match the error-message examples to what the parsers emit
-- The [Zod 4.6 announcement post](https://zod.dev/blog/zod-4-6)
-- Use Trigger.dev's brand-kit lockups for the platinum card
-- Make the 9thCO logo visible on the light theme by
-- Reconcile the sponsor listings against every active sponsorship
-- Reconcile the sponsor listings with active sponsorships
-- **ecosystem**: Add
-- Move the release procedure to the maintainer-local notes by
-- Attribute the compiled failure cost to the fallback, not the
-- Cover the 4.5 API surface that never made it into the reference by
-- Use a Response example for z.properties() by
-- Bump the star pill's GitHub mark to 20px by
-- Drop the toZod enum block from basics and pin the page's curation
-- Add an RSS feed to the blog at /blog/rss.xml by
-- Drop the circle around the star pill's GitHub mark and center it
-- Replace the blog navbar's GitHub icon with a star-count pill by
-- Tighten the memory chart callout, pad the canvas, say "less
-- Center the memory chart callout labels and pad them off the number
-- Center the memory chart callout labels by
-- Label the memory chart like the compile chart by
-- Surface the blog on the home page and in the sidebar by
-- Drop the bound-methods section from the Zod package page by
-- Drop the traits section and the compilation feature bullet by
-- Bring the 4.5 charts and worked examples into the docs pages by
-- **wiki**: Move plans and comparisons into a gitignored internal/
-- **wiki**: Drop the zod-compiler benchmark
-- **blog**: Widen the z.compile example to a 20-property schema
-- **v4**: Record the email regex and container output-shape findings
-- **blog**: Drop the reading time and put a GitHub link in the navbar
-- **blog**: Let the page show through the navbar in dark mode
-- **blog**: Soften the "method memoization" attribution
-- Update CHANGELOG.md for v1.18.3 [skip ci]
-
-
-### Features
-- **instanceof**: Key the .properties() shape off the instance type
-- Add `z.currencyCode()` over a vendored ISO 4217 list, refreshed
-- **lang**: Add Tajik (`tg`) locale
-- **compile**: Add z.withParser for externally generated parsers
-- **v4**: Add z.iban() string format with mod-97 checksum
-- **v4**: Add .validate() and .validateAsync() to Zod Classic
-- **v4**: Make z.properties() a schema, and give z.instanceof() a
-- **mini**: Publish Zod Mini as the standalone
-
-
-### Performance
-- `z.url()` rejects an invalid URL with `URL.canParse()` instead of
-- **v4**: Drop the lookaheads from the email regex
-- **compile**: For-in record walk, cheaper issue finalization, and a
-- Seal the CommonJS exports so require("zod") stops reading through
-- **v4**: Settle z.validate on the first failure in parse order
-- Answer z.validate from the compiled fast path on invalid input
-- Move util.cached's accessor to a prototype
-- **v4**: Build the safeParse error on first read
-- Build literal and enum pattern regexes lazily
-- **v4**: Read Luhn digits with charCodeAt instead of string indexing
-- **v4**: Report Standard Schema issues without constructing a ZodError
-
-
-### Refactoring
-- Collapse cachedInternal back into cached
-- Collapse toZod's enum leaf normalizer to a dummy union
 
 
 ## [1.18.2] — 2026-11-27
@@ -1211,10 +704,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 ### Bug Fixes
 - **ui**: A size class for every hx-dialog (#721) (#723)
 - **settings**: Search in the navigation column, aligned locations and token rows, no redundant card titles (#722) (#725)
-
-
-### Documentation
-- Update CHANGELOG.md for v1.18.2 [skip ci]
 
 
 ## [1.18.1] — 2026-11-27
@@ -1229,7 +718,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 ### Documentation
 - UI rules in AGENTS.md (UX rules, Helix primitives) (#686) (#703)
 - App style guide on the Helix base guide (#696) (#711)
-- Update CHANGELOG.md for v1.18.1 [skip ci]
 
 
 ### Refactoring
@@ -1243,15 +731,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **ui**: Bookmarks and changes controls on helix-ui, allowlist entries removed (#713) (#714)
 
 
-### Reverts
-- **clone**: Footer buttons with the severity of their job, no repeated retry (#717) (#720)
-
-
 ## [1.18.0] — 2026-11-26
-
-### Documentation
-- Update CHANGELOG.md for v1.18.0 [skip ci]
-
 
 ### Features
 - **links**: Links view with cards, table and an unread inbox (#516) (#671)
@@ -1260,15 +740,11 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 ## [1.17.0] — 2026-11-26
 
 ### Bug Fixes
-- **bases**: Cards view (#635) (#646)
 - **properties**: A numeric or boolean key is duplicated or quoted when its value is set (#652) (#655)
 
 
 ### Documentation
-- Update CHANGELOG.md for v1.16.0 [skip ci]
-- **bases**: Embed a .base file in a note (#638) (#649)
 - **adr**: Keep the role suffixes of Angular classes (#657) (#660)
-- Update CHANGELOG.md for v1.17.0 [skip ci]
 
 
 ### Features
@@ -1289,73 +765,16 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **app**: Move NavIconDirective into its own file (#659) (#663)
 
 
-### Reverts
-- **bases**: Switch views, sort, limit and group (#634) (#645)
-
-
-### Security
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-- **terminal**: Offer to enable the terminal and fall back to the shell when an agent CLI is missing (#661) (#664)
-
-
 ## [1.16.0] — 2026-11-25
 
 ### Bug Fixes
 - Nixe export --format html returns before the file exists when Nixe is running (#596) (#608)
-- **export**: Vertical layout for Mermaid timelines that do not fit the page (#597) (#610)
 
 
 ### Documentation
 - **adr**: Agent scripts in Nixe (#296)
 - **adr**: Close the review findings on agent scripts (#296)
 - **adr**: Define handled files and runner needs for agent scripts (#296)
-- Update CHANGELOG.md for v1.16.0 [skip ci]
 
 
 ### Features
@@ -1367,17 +786,13 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Bug Fixes
 - Added folders show no books, the tree misses file changes and EPUB links do not open (#568) (#572)
-- Added folders show no books, the tree misses file changes and EPUB links do not open (#568) (#572)
-- **links**: The links folder comes from the folder role links (#504) (#576)
 - **extension**: The Firefox add-on id does not match the native host (#602) (#604)
 
 
 ### Documentation
 - ADR and vault convention for link notes (#500) (#569)
-- **extension**: Save the current page with its rendered HTML (#514) (#587)
 - How to back-merge main into release/next (#606)
 - How to back-merge main into release/next (#606) (#607)
-- Update CHANGELOG.md for v1.15.0 [skip ci]
 
 
 ### Features
@@ -1395,49 +810,10 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **extension**: Save the current page with its rendered HTML (#514) (#587)
 
 
-### Reverts
-- ADR and vault convention for link notes (#500) (#569)
-- **links**: Clip a web page into a link note with nixe clip (#502) (#574)
-- **extension**: Save the current page with its rendered HTML (#514) (#587)
-
-
-### Security
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-- **links**: Native Messaging host nixe native-host (#513) (#585)
-
-
 ## [1.14.1] — 2026-11-24
 
 ### Bug Fixes
 - **tests**: Remove test directories when the test ends (#581)
-
-
-### Documentation
-- Update CHANGELOG.md for v1.14.1 [skip ci]
 
 
 ## [1.14.0] — 2026-11-24
@@ -1448,7 +824,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - ADR 0009 EPUB reader: foliate-js, sandbox and storage (#484) (#551)
-- Update CHANGELOG.md for v1.14.0 [skip ci]
 
 
 ### Features
@@ -1459,36 +834,11 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **epub**: Remote EPUB URLs are downloaded to a folder outside git (#491) (#559)
 
 
-### Reverts
-- **epub**: Links to .epub and the file tree open the reader (#488) (#556)
-- A click on a link in live preview still starts editing instead of opening it (#550) (#560)
-
-
-## [1.12.3] — 2026-11-23
-
-### Documentation
-- Update CHANGELOG.md for v1.12.3 [skip ci]
-
-
 ## [1.13.0] — 2026-11-23
 
 ### Bug Fixes
 - **e2e**: The fake and the demo backend answer the log and gitignore commands (#542) (#543)
 - **deps**: Update dependency zod to ^3.25.76 [security] (#476)
-- Cleanup \_idmap of $ZodRegistry
-- **v4**: Add exact to length check issue
-- **docs**: Prevent FOUC on website homepage logo
-- **docs**: Use array as argument of templateLiteral
-- Issc type at ZodCheckLessThan
-- **util**: Cross realm IsPlainObject check
-- **v4**: Reflect inclusive boundaries in minLength/maxLength issue
-- **docs**: Remove z.literal(Symbol)
-- Add type to literal enum
-- **JSONSchema**: Add type for enum
-- Basics.mdx typo
-- Add check for requiredKeys before assigning to json.required
-- **deps**: Update dependency zod to ^3.25.76 [security] (#476)
-- Rollup comment warning.
 - **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
 
 
@@ -1497,15 +847,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - Cutover, settings texts and vault docs for .nixe (#442) (#528)
 - What a vault commits and what not (#444) (#530)
 - ADR location variables and own root names (#492) (#532)
-- Fix typo in flattenError example on error-formatting page
-- Fix Lambda spelling
-- Fix broken link in Zod Core errors docs
-- Updated name and link of `regle` library
-- Fix some typos on the "Defining schemas" page
-- Fix mini-v4 docs related to min/max validation
-- Add conform to the ecosystem page
-- Fix typos in "Per-parse error customization"
-- Update CHANGELOG.md for v1.13.0 [skip ci]
 
 
 ### Features
@@ -1522,1179 +863,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **log**: Failed commands go to the log without wrapping Tauri's invoke (#522) (#539)
 - **vault**: Update the vault skills from Nixe (#445) (#545)
 - **settings**: The settings pages keep a readable width on a wide window (#544) (#546)
-- **locale**: Add Esperanto (eo) locale
-- Add zod-xlsx back to the ecosystem.tsx
-- **locale**: Add Pashto (ps) locale support
-- **locales**: Add nl
-
-
-### Refactoring
-- Remove unnecessary assertion
-- Change if in else to else if
-- Remove unused import & imported multiple times
-
-
-### Reverts
-- **vault**: Import the .obsidian settings into .nixe at start (#441) (#527)
-
-
-### Security
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency markdown-it to v15.0.3 [security] (#472)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-- **deps**: Update dependency @modelcontextprotocol/sdk to ^1.32.2 [security] (#475)
-
-
-## [1.12.2] — 2026-11-23
-
-### Documentation
-- Update CHANGELOG.md for v1.12.2 [skip ci]
 
 
 ## [1.12.1] — 2026-11-23
@@ -2703,32 +871,16 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - The app starts although Tauri's invoke is read-only (#520)
 
 
-### Documentation
-- Update CHANGELOG.md for v1.12.1 [skip ci]
-- Update CHANGELOG.md for v1.12.1 [skip ci]
-
-
 ## [1.12.0] — 2026-11-23
 
 ### Bug Fixes
 - Links do not open from the editor, a click starts editing (#459) (#469)
-- Links do not open from the editor, a click starts editing (#459) (#469)
-
-
-### Documentation
-- Update CHANGELOG.md for v1.12.0 [skip ci]
 
 
 ### Features
 - **log**: Frontend errors and failed commands go to the log (#411) (#478)
 - **log**: Show log, Copy log and the log level setting (#412) (#481)
 - **navigation**: Back and forward return to the position of a link click (#480) (#482)
-
-
-## [1.11.1] — 2026-11-22
-
-### Documentation
-- Update CHANGELOG.md for v1.11.1 [skip ci]
 
 
 ## [1.11.0] — 2026-11-22
@@ -2741,10 +893,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **toolbar**: The toolbar path is off centre and the view mode switch is wide (#447) (#456)
 
 
-### Documentation
-- Update CHANGELOG.md for v1.11.0 [skip ci]
-
-
 ### Features
 - **tabs**: Preview tab on a single click, pinned tab on a double click (#416) (#453)
 
@@ -2753,40 +901,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Bug Fixes
 - **ci**: The e2e job of the CI never ends (#427) (#433)
-
-
-### Documentation
-- Update CHANGELOG.md for v1.10.2 [skip ci]
-
-
-### Security
-- **app**: Keep Tauri from rewriting style-src in the CSP (#426) (#431)
-- **app**: Keep Tauri from rewriting style-src in the CSP (#426) (#431)
-- **app**: Keep Tauri from rewriting style-src in the CSP (#426) (#431)
-- **app**: Keep Tauri from rewriting style-src in the CSP (#426) (#431)
-- **app**: Keep Tauri from rewriting style-src in the CSP (#426) (#431)
-- **app**: Keep Tauri from rewriting style-src in the CSP (#426) (#431)
-- **app**: Keep Tauri from rewriting style-src in the CSP (#426) (#431)
-- **app**: Keep Tauri from rewriting style-src in the CSP (#426) (#431)
-- **app**: Keep Tauri from rewriting style-src in the CSP (#426) (#431)
-- **app**: Keep Tauri from rewriting style-src in the CSP (#426) (#431)
-- **app**: Keep Tauri from rewriting style-src in the CSP (#426) (#431)
-- **app**: Keep Tauri from rewriting style-src in the CSP (#426) (#431)
-- **app**: Keep Tauri from rewriting style-src in the CSP (#426) (#431)
-- **app**: Keep Tauri from rewriting style-src in the CSP (#426) (#431)
-- **app**: Keep Tauri from rewriting style-src in the CSP (#426) (#431)
-- **app**: Keep Tauri from rewriting style-src in the CSP (#426) (#431)
-- **app**: Keep Tauri from rewriting style-src in the CSP (#426) (#431)
-- **app**: Keep Tauri from rewriting style-src in the CSP (#426) (#431)
-- **app**: Keep Tauri from rewriting style-src in the CSP (#426) (#431)
-- **app**: Keep Tauri from rewriting style-src in the CSP (#426) (#431)
-- **app**: Keep Tauri from rewriting style-src in the CSP (#426) (#431)
-
-
-## [1.10.1] — 2026-11-22
-
-### Documentation
-- Update CHANGELOG.md for v1.10.1 [skip ci]
 
 
 ## [1.10.0] — 2026-11-21
@@ -2801,7 +915,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - **roadmap**: Add the milestone M005.1 to the roadmap (#380) (#381)
-- Update CHANGELOG.md for v1.10.0 [skip ci]
 
 
 ### Features
@@ -2814,15 +927,10 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **sidebar**: Show the file filter field only after a click on a magnifier button (#383) (#396)
 
 
-### Reverts
-- **appearance**: Text size setting for notes with a smaller desktop default (#374) (#389)
-
-
 ## [1.9.0] — 2026-11-21
 
 ### Documentation
 - ADR 0006 for the terminal and agent panel (#358) (#364)
-- Update CHANGELOG.md for v1.9.0 [skip ci]
 
 
 ### Features
@@ -2834,33 +942,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **terminal**: Claude and Copilot presets start the CLI in the vault (#362) (#369)
 
 
-### Reverts
-- **vault**: Watch the whole vault so changes by an agent show up (#363) (#366)
-
-
-### Security
-- ADR 0006 for the terminal and agent panel (#358) (#364)
-- ADR 0006 for the terminal and agent panel (#358) (#364)
-- ADR 0006 for the terminal and agent panel (#358) (#364)
-- ADR 0006 for the terminal and agent panel (#358) (#364)
-- ADR 0006 for the terminal and agent panel (#358) (#364)
-- ADR 0006 for the terminal and agent panel (#358) (#364)
-- ADR 0006 for the terminal and agent panel (#358) (#364)
-- ADR 0006 for the terminal and agent panel (#358) (#364)
-- ADR 0006 for the terminal and agent panel (#358) (#364)
-- ADR 0006 for the terminal and agent panel (#358) (#364)
-- ADR 0006 for the terminal and agent panel (#358) (#364)
-- ADR 0006 for the terminal and agent panel (#358) (#364)
-- ADR 0006 for the terminal and agent panel (#358) (#364)
-- ADR 0006 for the terminal and agent panel (#358) (#364)
-- ADR 0006 for the terminal and agent panel (#358) (#364)
-
-
 ## [1.8.0] — 2026-11-21
-
-### Documentation
-- Update CHANGELOG.md for v1.8.0 [skip ci]
-
 
 ### Features
 - **compare**: Compare two versions of a note in the main area (#317) (#338)
@@ -2880,12 +962,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **ui**: Shared sections, note rows and empty states for the side panels (#316) (#336)
 
 
-## [1.7.0] — 2026-11-20
-
-### Documentation
-- Update CHANGELOG.md for v1.7.0 [skip ci]
-
-
 ## [1.6.1] — 2026-11-20
 
 ### Bug Fixes
@@ -2897,7 +973,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - ADR 0003, Nixe as a vault app with editing and Git sync (#44) (#45)
-- Update CHANGELOG.md for v1.6.1 [skip ci]
 
 
 ### Features
@@ -2915,16 +990,8 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 ## [1.6.0] — 2026-11-20
 
 ### Bug Fixes
-- **appearance**: Themes and CSS snippets (#114) (#262)
-- **panel**: Tabs for outline and links, and unlinked mentions (#235) (#269)
-- **panel**: Resizable right panel and collapse the outline to a level (#250) (#280)
-- Templates move to .html files, lint findings fixed (#273)
 - **tabs**: Check the file of every tab when the focus moves (#283)
 - **editor**: Compare opens when the editor text is empty (#247)
-
-
-### Documentation
-- Update CHANGELOG.md for v1.6.0 [skip ci]
 
 
 ### Features
@@ -2964,10 +1031,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **shell**: Helix desktop shell is not fully styled, tab bar renders unstyled (#222) (#224)
 
 
-### Documentation
-- Update CHANGELOG.md for v1.5.0 [skip ci]
-
-
 ### Features
 - **viewer**: Center the note content like Obsidian (#223) (#226)
 - **git**: History of a note with a diff between versions (#105) (#227)
@@ -2981,10 +1044,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Bug Fixes
 - **deps**: Exempt the helix packages from the minimum release age (#212)
-
-
-### Documentation
-- Update CHANGELOG.md for v1.4.0 [skip ci]
 
 
 ### Features
@@ -3005,24 +1064,10 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **index**: Retry the WAL switch while another opener holds the new database (#207)
 
 
-### Documentation
-- Update CHANGELOG.md for v1.3.4 [skip ci]
-
-
-## [1.3.3] — 2026-11-18
-
-### Documentation
-- Update CHANGELOG.md for v1.3.3 [skip ci]
-
-
 ## [1.3.2] — 2026-11-18
 
 ### Bug Fixes
 - **deps**: Renovate opens its pull requests against the default branch (#203)
-
-
-### Documentation
-- Update CHANGELOG.md for v1.3.2 [skip ci]
 
 
 ## [1.3.1] — 2026-11-18
@@ -3031,21 +1076,12 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **deps**: 7-day minimum release age (#193)
 
 
-### Documentation
-- Update CHANGELOG.md for v1.3.1 [skip ci]
-
-
 ## [1.3.0] — 2026-11-17
 
 ### Bug Fixes
-- **git**: Keep both versions on a conflict and mark the note (#76) (#173)
 - **ci**: Grant pull-requests: write to the pr-checks job (#191) (#192)
 - **updater**: Set the updater public key (#168) (#190)
 - **updater**: Align the npm plugin with the crate version (#194) (#195)
-
-
-### Documentation
-- Update CHANGELOG.md for v1.3.0 [skip ci]
 
 
 ### Features
@@ -3076,10 +1112,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **ci**: Add release notes to the GitHub release (#167) (#159)
 
 
-### Documentation
-- Update CHANGELOG.md for v1.2.0 [skip ci]
-
-
 ### Features
 - **cli**: Query the vault from the command line (#101) (#161)
 - **mcp**: Read-only MCP server for the vault (#102) (#163)
@@ -3091,7 +1123,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 ## [1.1.0] — 2026-11-16
 
 ### Bug Fixes
-- Link fragments created a wrong note name, and the inline rename
 - **release**: Build the Windows MSI with a numeric pre-release version (#150)
 - **release**: Derive the MSI version from any pre-release label
 - **release**: Build pre-releases without an MSI
@@ -3129,39 +1160,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **adr**: Record the iOS go/no-go and the Git strategy (#61) (#127)
 
 
-### Security
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-- **ios**: Clone, commit and push a repository with git2 on the iPhone (#60) (#125)
-
-
 ## [1.0.5] — 2026-11-01
 
 ### Documentation
@@ -3169,6 +1167,6 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - Drop the Obsidian rewrite, keep Nixe a lean viewer (#9)
 
 
-## [1.0.0] — 2026-09-28
+## [1.0.1] — 2026-09-28
 
 
