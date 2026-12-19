@@ -1,5 +1,6 @@
-//! The Windows installer of a pre-release version must not be an MSI.
+//! The release workflow: the order of the release (draft, check, publish, close) and its build matrix.
 //!
+//! The Windows installer of a pre-release version must not be an MSI.
 //! WiX accepts only a numeric pre-release identifier up to 65535 for an MSI, but GitVersion
 //! produces versions like `1.1.0-beta004` (#124). `release.yml` therefore builds a pre-release as
 //! NSIS only; a stable version keeps every bundle target.
@@ -43,6 +44,184 @@ fn a_stable_version_keeps_every_bundle_target() {
         .expect("tauri.conf.json is readable");
     let config: serde_json::Value = serde_json::from_str(&config).expect("valid JSON");
     assert_eq!(config["bundle"]["targets"], "all");
+}
+
+/// The parsed workflow (YAML) as a JSON value, so the tests can address keys by path.
+fn parsed_workflow() -> serde_json::Value {
+    serde_yaml_ng::from_str(&workflow()).expect("release.yml is valid YAML")
+}
+
+#[test]
+fn runs_on_main_queue_per_ref_and_only_a_pull_request_cancels_its_predecessor() {
+    let workflow = parsed_workflow();
+    let concurrency = &workflow["concurrency"];
+    assert!(
+        concurrency["group"]
+            .as_str()
+            .is_some_and(|group| group.contains("github.ref")),
+        "the workflow needs a top-level concurrency group per ref: {concurrency}"
+    );
+    assert_eq!(
+        concurrency["cancel-in-progress"].as_str(),
+        Some("${{ github.event_name == 'pull_request' }}"),
+        "only a pull_request run may cancel its predecessor; runs on main are queued"
+    );
+}
+
+#[test]
+fn every_job_of_the_release_workflow_has_a_timeout() {
+    let workflow = parsed_workflow();
+    let jobs = workflow["jobs"].as_object().expect("release.yml has jobs");
+    assert!(!jobs.is_empty());
+    for (name, job) in jobs {
+        assert!(
+            job["timeout-minutes"]
+                .as_u64()
+                .is_some_and(|minutes| minutes > 0),
+            "job `{name}` of release.yml needs timeout-minutes"
+        );
+    }
+}
+
+/// The steps of a job.
+fn steps<'a>(workflow: &'a serde_json::Value, job: &str) -> &'a [serde_json::Value] {
+    workflow["jobs"][job]["steps"]
+        .as_array()
+        .unwrap_or_else(|| panic!("job `{job}` has steps"))
+}
+
+/// Without `tagName`, tauri-action writes `releases/latest/download/<file>` into latest.json (#1599).
+#[test]
+fn the_updater_manifest_links_to_the_tag_of_its_own_release() {
+    let workflow = parsed_workflow();
+    let with = &steps(&workflow, "build")
+        .iter()
+        .find(|step| {
+            step["uses"]
+                .as_str()
+                .is_some_and(|uses| uses.starts_with("tauri-apps/tauri-action@"))
+        })
+        .expect("the build job runs tauri-action")["with"];
+    assert!(with["releaseId"].is_string());
+    assert_eq!(
+        with["tagName"].as_str(),
+        Some("${{ env.PUBLISH == 'true' && format('v{0}', env.VERSION) || '' }}"),
+        "tauri-action needs the tag of the release whenever it gets its releaseId"
+    );
+}
+
+#[test]
+fn a_release_is_published_only_after_the_urls_of_latest_json_were_checked() {
+    let workflow = parsed_workflow();
+    let script = steps(&workflow, "checksums")
+        .iter()
+        .filter_map(|step| step["run"].as_str())
+        .find(|run| run.contains("latest.json"))
+        .expect("the checksums job checks latest.json");
+    assert!(script.contains("set -euo pipefail"), "{script}");
+    assert!(
+        script
+            .contains(r#"prefix="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/""#),
+        "{script}"
+    );
+    assert!(script.contains("jq -e"), "{script}");
+    assert!(
+        workflow["jobs"]["publish-release"]["needs"]
+            .as_array()
+            .is_some_and(|needs| needs.iter().any(|job| job == "checksums")),
+        "publish-release must wait for the check"
+    );
+}
+
+/// The index of the first step of `job` that `matches`.
+fn step_index(
+    workflow: &serde_json::Value,
+    job: &str,
+    matches: impl Fn(&serde_json::Value) -> bool,
+) -> usize {
+    steps(workflow, job)
+        .iter()
+        .position(matches)
+        .unwrap_or_else(|| panic!("job `{job}` lacks the step"))
+}
+
+fn uses(step: &serde_json::Value, action: &str) -> bool {
+    step["uses"]
+        .as_str()
+        .is_some_and(|uses| uses.starts_with(action))
+}
+
+fn runs(step: &serde_json::Value, needle: &str) -> bool {
+    step["run"].as_str().is_some_and(|run| run.contains(needle))
+}
+
+/// gh-release creates the release as a draft and closes nothing; the build uploads into that draft (#1600).
+#[test]
+fn the_release_is_created_as_a_draft_and_found_as_one() {
+    let workflow = parsed_workflow();
+    let release = steps(&workflow, "release");
+    let gh_release = release
+        .iter()
+        .find(|step| uses(step, "GravionLabs/ci/versioning/gh-release@"))
+        .expect("the release job runs gh-release");
+    assert_eq!(gh_release["with"]["publish"].as_str(), Some("false"));
+    assert!(
+        gh_release["with"]["close-issues"].is_null(),
+        "gh-release skips closing for a draft; publish-release closes"
+    );
+    assert!(
+        release
+            .iter()
+            .any(|step| uses(step, "GravionLabs/ci/tauri/draft-release@")),
+        "the release id is looked up among the drafts (draft-release)"
+    );
+    let text = workflow["jobs"]["release"].to_string();
+    assert!(
+        !text.contains("releases/tags/"),
+        "releases/tags/<tag> does not find a draft: {text}"
+    );
+    assert!(
+        !text.contains("--draft"),
+        "a published release is never turned back into a draft: {text}"
+    );
+}
+
+/// publish-release checks the assets, then publishes, then closes the issues and milestones (#1600).
+#[test]
+fn publish_release_checks_then_publishes_then_closes() {
+    let workflow = parsed_workflow();
+    let job = "publish-release";
+    let check = step_index(&workflow, job, |step| {
+        runs(step, "node scripts/check-release-assets.mts")
+    });
+    let publish = step_index(&workflow, job, |step| runs(step, "draft=false"));
+    let issues = step_index(&workflow, job, |step| {
+        uses(step, "GravionLabs/ci/versioning/close-release-issues@v1")
+    });
+    let milestones = step_index(&workflow, job, |step| {
+        uses(step, "GravionLabs/ci/versioning/close-milestones@v1")
+    });
+    assert!(check < publish, "the assets are checked before publishing");
+    assert!(publish < issues, "issues close after publishing");
+    assert!(publish < milestones, "milestones close after publishing");
+    assert!(
+        steps(&workflow, job)[check]["run"]
+            .as_str()
+            .is_some_and(|run| run.contains("set -euo pipefail")),
+        "a failed lookup fails the check"
+    );
+    let needs = workflow["jobs"][job]["needs"]
+        .as_array()
+        .expect("publish-release has needs");
+    for other in ["release", "build", "extension", "android", "checksums"] {
+        assert!(
+            needs.iter().any(|need| need == other),
+            "publish-release must wait for {other}"
+        );
+    }
+    let permissions = &workflow["jobs"][job]["permissions"];
+    assert_eq!(permissions["issues"].as_str(), Some("write"));
+    assert_eq!(permissions["pull-requests"].as_str(), Some("read"));
 }
 
 #[test]

@@ -284,6 +284,7 @@
     "error.noRemote": "Der Vault hat kein Remote zum Synchronisieren",
     "error.authRequired": "Für {$host} ist ein Zugriffstoken nötig",
     "error.authFailed": "{$host} hat das Zugriffstoken nicht akzeptiert",
+    "error.pushRejected": "Der Server hat den Push von {$ref} abgelehnt: {$reason}",
     "error.network": "Der Server war nicht erreichbar",
     "error.conflict": "Notizen wurden an zwei Stellen geändert und konnten nicht zusammengeführt werden",
     "error.nothingToSave": "Nichts zu speichern",

@@ -12,6 +12,7 @@ export const COMMAND_ERROR_CODES = [
   "no-remote",
   "auth-required",
   "auth-failed",
+  "push-rejected",
   "network",
   "conflict",
   "nothing-to-save",
@@ -54,6 +55,8 @@ const MESSAGES: Record<CommandErrorCode, (params: Params, detail: string) => str
     $localize`:@@error.authRequired:An access token is needed for ${p["host"] ?? ""}:host:`,
   "auth-failed": (p) =>
     $localize`:@@error.authFailed:${p["host"] ?? ""}:host: did not accept the access token`,
+  "push-rejected": (p) =>
+    $localize`:Error of a sync; ref is a Git ref like refs/heads/main, reason is the server's English text@@error.pushRejected:The server refused the push of ${p["ref"] ?? ""}:ref:: ${p["message"] ?? ""}:reason:`,
   network: () => $localize`:@@error.network:The server could not be reached`,
   conflict: () =>
     $localize`:@@error.conflict:Notes were changed in two places and could not be joined`,
