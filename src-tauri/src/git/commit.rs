@@ -71,7 +71,15 @@ impl Git2Backend {
         // `add_all` does not stage deletions.
         index.update_all(["*"], None).map_err(e)?;
         index.write().map_err(e)?;
-        self.commit_index(&mut index, message, fallback)
+        let tree = index.write_tree().map_err(e)?;
+        let message = message
+            .map(str::trim)
+            .filter(|m| !m.is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(default_message);
+        commit_tree(repo, tree, &message, fallback)?
+            .map(|oid| oid.to_string())
+            .ok_or_else(|| "nothing to commit".into())
     }
 
     /// Commits only the given paths; `GitBackend::commit_paths` calls it.
@@ -81,16 +89,7 @@ impl Git2Backend {
         message: Option<&str>,
         fallback: Option<&Identity>,
     ) -> Result<String, String> {
-        let repo = &self.repo;
-        let mut index = repo.index().map_err(e)?;
-        // Start from the saved state, so nothing staged earlier slips in.
-        match repo.head().ok().and_then(|h| h.peel_to_tree().ok()) {
-            Some(tree) => index.read_tree(&tree).map_err(e)?,
-            None => index.clear().map_err(e)?,
-        }
-        let workdir = repo
-            .workdir()
-            .ok_or("the repository has no working directory")?;
+        let mut rels = Vec::with_capacity(paths.len());
         for path in paths {
             let rel = Path::new(path);
             if rel.is_absolute()
@@ -100,45 +99,77 @@ impl Git2Backend {
             {
                 return Err(format!("not a path of the vault: {path}"));
             }
-            if workdir.join(rel).is_file() {
-                index.add_path(rel).map_err(e)?;
-            } else if index.get_path(rel, 0).is_some() {
-                index.remove_path(rel).map_err(e)?;
-            }
+            rels.push(rel);
         }
-        index.write().map_err(e)?;
-        self.commit_index(&mut index, message, fallback)
-    }
-
-    /// Writes the tree of the index as a commit on HEAD.
-    fn commit_index(
-        &self,
-        index: &mut git2::Index,
-        message: Option<&str>,
-        fallback: Option<&Identity>,
-    ) -> Result<String, String> {
-        let repo = &self.repo;
-        let tree = repo.find_tree(index.write_tree().map_err(e)?).map_err(e)?;
-        let parent = repo.head().ok().and_then(|h| h.peel_to_commit().ok());
-        if let Some(p) = &parent {
-            if p.tree_id() == tree.id() {
-                return Err("nothing to commit".into());
-            }
-        } else if tree.is_empty() {
-            return Err("nothing to commit".into());
-        }
-        let sig = signature(repo, fallback)?;
         let message = message
             .map(str::trim)
             .filter(|m| !m.is_empty())
             .map(str::to_owned)
             .unwrap_or_else(default_message);
-        let parents: Vec<&git2::Commit> = parent.iter().collect();
-        let oid = repo
-            .commit(Some("HEAD"), &sig, &sig, &message, &tree, &parents)
-            .map_err(e)?;
-        Ok(oid.to_string())
+        commit_only(&self.repo, &rels, &message, fallback)?
+            .map(|oid| oid.to_string())
+            .ok_or_else(|| "nothing to commit".into())
     }
+}
+
+/// Commits `paths` (relative to the working folder) as they are there now on top of HEAD, and
+/// nothing else: what was staged before, e.g. with `git add` outside the app, neither goes into
+/// the commit nor leaves the index (#1593). The tree is built in an in-memory index from HEAD;
+/// the index of the repository changes only at `paths`. `None` when that changes no tree.
+pub(super) fn commit_only(
+    repo: &Repository,
+    paths: &[&Path],
+    message: &str,
+    fallback: Option<&Identity>,
+) -> Result<Option<git2::Oid>, String> {
+    let workdir = repo.workdir().ok_or("the vault has no working folder")?;
+    let mut live = repo.index().map_err(e)?;
+    let mut tree_index = git2::Index::new().map_err(e)?;
+    if let Some(tree) = repo.head().ok().and_then(|h| h.peel_to_tree().ok()) {
+        tree_index.read_tree(&tree).map_err(e)?;
+    }
+    for rel in paths {
+        if workdir.join(rel).is_file() {
+            // Through the index of the repository, so its filters and file mode apply.
+            live.add_path(rel).map_err(e)?;
+            let entry = live
+                .get_path(rel, 0)
+                .ok_or_else(|| format!("could not stage {}", rel.display()))?;
+            tree_index.add(&entry).map_err(e)?;
+        } else {
+            // A path that is not in an index is already gone from it.
+            let _ = live.remove_path(rel);
+            let _ = tree_index.remove_path(rel);
+        }
+    }
+    live.write().map_err(e)?;
+    let tree = tree_index.write_tree_to(repo).map_err(e)?;
+    commit_tree(repo, tree, message, fallback)
+}
+
+/// Writes `tree` as a commit on HEAD. `None` when it equals the tree of HEAD, or is empty
+/// without a HEAD.
+fn commit_tree(
+    repo: &Repository,
+    tree: git2::Oid,
+    message: &str,
+    fallback: Option<&Identity>,
+) -> Result<Option<git2::Oid>, String> {
+    let tree = repo.find_tree(tree).map_err(e)?;
+    let parent = repo.head().ok().and_then(|h| h.peel_to_commit().ok());
+    let unchanged = match &parent {
+        Some(p) => p.tree_id() == tree.id(),
+        None => tree.is_empty(),
+    };
+    if unchanged {
+        return Ok(None);
+    }
+    let sig = signature(repo, fallback)?;
+    let parents: Vec<&git2::Commit> = parent.iter().collect();
+    let oid = repo
+        .commit(Some("HEAD"), &sig, &sig, message, &tree, &parents)
+        .map_err(e)?;
+    Ok(Some(oid))
 }
 
 pub fn vault_commit(
@@ -257,6 +288,32 @@ mod tests {
         let tree = backend.repo.head().unwrap().peel_to_tree().unwrap();
         assert!(tree.get_name("b.md").is_some());
         assert!(tree.get_name("staged.md").is_none());
+        // It stays staged (#1593).
+        let status = backend.repo.status_file(Path::new("staged.md")).unwrap();
+        assert_eq!(status, git2::Status::INDEX_NEW);
+        let status = backend.repo.status_file(Path::new("b.md")).unwrap();
+        assert_eq!(status, git2::Status::CURRENT);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_partial_save_of_a_deleted_note_keeps_what_was_staged_before() {
+        let (dir, backend) = repo_with_commit("partial-del-staged");
+        commit_file(&dir, &backend, "d.md", "d", "add d");
+        fs::write(dir.join("staged.md"), "s").unwrap();
+        let mut index = backend.repo.index().unwrap();
+        index.add_path(Path::new("staged.md")).unwrap();
+        index.write().unwrap();
+        fs::remove_file(dir.join("d.md")).unwrap();
+        backend
+            .commit_paths(&["d.md".to_string()], None, None)
+            .unwrap();
+        let tree = backend.repo.head().unwrap().peel_to_tree().unwrap();
+        assert!(tree.get_name("d.md").is_none());
+        assert!(tree.get_name("staged.md").is_none());
+        let status = backend.repo.status_file(Path::new("staged.md")).unwrap();
+        assert_eq!(status, git2::Status::INDEX_NEW);
+        assert!(backend.repo.status_file(Path::new("d.md")).is_err());
         let _ = fs::remove_dir_all(dir);
     }
 

@@ -2,6 +2,7 @@ use super::*;
 use crate::credentials::MemoryStore;
 use crate::test_dir::TestDir;
 
+mod atomic;
 mod remote;
 
 fn temp(name: &str) -> TestDir {
