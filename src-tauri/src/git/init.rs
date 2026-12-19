@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use git2::{IndexAddOption, Repository};
+use git2::{IndexAddOption, Repository, RepositoryInitOptions};
 
 use super::{e, Identity};
 
@@ -24,7 +24,8 @@ pub(crate) const GITIGNORE: &str = "# Nixe
 ";
 
 /// Turns `root` into a Git repository with the `.gitignore` block and a first commit of its
-/// files; the working tree is clean afterwards. `remote` becomes `origin` (nothing is pushed).
+/// files on the branch `main`; the working tree is clean afterwards. `remote` becomes `origin`
+/// (nothing is pushed here: the first sync pushes `main` and makes `origin/main` its upstream).
 /// Refuses a folder that already is a repository. Returns the id of the commit.
 pub fn init_vault(
     root: &Path,
@@ -38,7 +39,9 @@ pub fn init_vault(
     if !gitignore.exists() {
         std::fs::write(&gitignore, GITIGNORE).map_err(|err| format!(".gitignore: {err}"))?;
     }
-    let repo = Repository::init(root).map_err(e)?;
+    // Always `main`, whatever `init.defaultBranch` says: the first sync pushes this branch.
+    let repo = Repository::init_opts(root, RepositoryInitOptions::new().initial_head("main"))
+        .map_err(e)?;
     if let Some(url) = remote.map(str::trim).filter(|u| !u.is_empty()) {
         repo.remote("origin", url).map_err(e)?;
     }
@@ -113,6 +116,15 @@ mod tests {
             .collect();
         assert!(dirty.is_empty(), "the tree is clean: {dirty:?}");
         assert!(repo.find_remote("origin").is_err());
+    }
+
+    #[test]
+    fn the_branch_of_a_new_vault_is_main() {
+        let dir = TestDir::new("nixe-git-init-");
+        std::fs::write(dir.join("a.md"), "a").unwrap();
+        init_vault(&dir, Some("https://example.com/v.git"), Some(&identity())).unwrap();
+        let repo = Repository::open(&*dir).unwrap();
+        assert_eq!(repo.head().unwrap().name(), Ok("refs/heads/main"));
     }
 
     #[test]

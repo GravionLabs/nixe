@@ -88,6 +88,22 @@ attachments of the working tree. The hint is read only, the size is checked at m
 minutes. `nixe check` lists attachments above 5 MB ([cli](cli.md)). Neither the hint nor the report
 changes or removes a file; removing files or rewriting history is out of scope.
 
+## The first push
+
+A vault from **New vault** is on the branch `main` and has `origin` but no upstream yet; one made
+with `git init` and `git remote add` is in the same state. The sync (`gitsync::sync_vault`) handles it
+without a manual `git push -u`:
+
+- It fetches the branch and takes its tip from the refs the remote advertises. A remote without the
+  branch (a new, empty repository) is not an error: nothing is pulled.
+- It pushes when the remote has no branch of that name or its tip is not the local HEAD, not by
+  the ahead count, which needs an upstream. So the first sync pushes, and later syncs push new
+  local commits.
+- A remote that already has the branch with other history is pulled first: the local commits are
+  rebased onto it (conflicts keep both versions as usual), then pushed.
+- After the sync, a branch without an upstream gets `origin/<branch>` as its upstream, as
+  `git push -u` would set it; from then on the Git view counts ahead and behind.
+
 ## A push the server refuses
 
 The server can refuse one ref of a push while the connection succeeds: a protected branch, a file
