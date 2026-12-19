@@ -66,6 +66,8 @@ fn branch_name(repo: &Repository) -> Result<String, git2::Error> {
 /// What `pull_rebase_keeping_both` did to the local branch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pulled {
+    /// The remote has no branch of this name yet (a new, empty remote): nothing to pull.
+    NoRemoteBranch,
     UpToDate,
     FastForward,
     Rebased,
@@ -88,7 +90,8 @@ impl Stamp {
 }
 
 /// `git pull --rebase`: fetch the branch and replay local commits on top of it. Also returns the
-/// paths (vault-relative) of the notes that conflicted.
+/// paths (vault-relative) of the notes that conflicted. A remote without the branch (an empty
+/// one) is not an error: nothing is pulled and the result is `Pulled::NoRemoteBranch`.
 ///
 /// The working tree must be clean (commit first). A conflict never stops the sync: the remote
 /// version stays in the file and the local version is written next to it as
@@ -101,11 +104,10 @@ pub fn pull_rebase_keeping_both(
 ) -> Result<(Pulled, Vec<String>), git2::Error> {
     let repo = Repository::open(dir)?;
     let branch = branch_name(&repo)?;
-    let mut fo = FetchOptions::new();
-    fo.remote_callbacks(callbacks(auth));
-    repo.find_remote("origin")?
-        .fetch(&[&branch], Some(&mut fo), None)?;
-    let upstream = repo.reference_to_annotated_commit(&repo.find_reference("FETCH_HEAD")?)?;
+    let Some(tip) = fetch_branch(&repo, &branch, auth)? else {
+        return Ok((Pulled::NoRemoteBranch, Vec::new()));
+    };
+    let upstream = repo.find_annotated_commit(tip)?;
     let (analysis, _) = repo.merge_analysis(&[&upstream])?;
     if analysis.is_up_to_date() {
         return Ok((Pulled::UpToDate, Vec::new()));
@@ -138,6 +140,35 @@ pub fn pull_rebase_keeping_both(
         return Err(e);
     }
     Ok((Pulled::Rebased, conflicts))
+}
+
+/// Fetches `branch` from `origin` and returns its commit there, `None` when the remote has no
+/// such branch. Also points the remote-tracking ref `refs/remotes/origin/<branch>` at it.
+/// (On a remote without the branch libgit2 leaves an empty FETCH_HEAD, so the tip is taken
+/// from the refs the remote advertised.)
+fn fetch_branch(
+    repo: &Repository,
+    branch: &str,
+    auth: Option<&Auth>,
+) -> Result<Option<git2::Oid>, git2::Error> {
+    let mut remote = repo.find_remote("origin")?;
+    let mut fo = FetchOptions::new();
+    fo.remote_callbacks(callbacks(auth));
+    remote.fetch(&[branch], Some(&mut fo), None)?;
+    let wanted = format!("refs/heads/{branch}");
+    let tip = remote
+        .list()?
+        .iter()
+        .find(|head| head.name() == wanted)
+        .map(|head| head.oid());
+    if let Some(tip) = tip {
+        repo.reference(&tracking_ref(branch), tip, true, "sync: fetch")?;
+    }
+    Ok(tip)
+}
+
+fn tracking_ref(branch: &str) -> String {
+    format!("refs/remotes/origin/{branch}")
 }
 
 /// Resolves every conflict of the index of a running rebase: the remote side ("ours" while
@@ -326,16 +357,38 @@ pub fn sync_vault(
     let (pulled, conflicts) = with_auth(&url, store, |auth| {
         pull_rebase_keeping_both(dir, auth, &stamp)
     })?;
-    report.pulled = pulled != Pulled::UpToDate;
+    report.pulled = matches!(pulled, Pulled::FastForward | Pulled::Rebased);
     if report.pulled {
         report.pulled_from = head_before;
     }
     report.conflicts = conflicts;
-    if backend.status()?.ahead > 0 {
+    // Decided from the branch on the remote, not from `ahead`: a new vault has no upstream yet.
+    if pulled == Pulled::NoRemoteBranch || !remote_has_head(dir).map_err(err)? {
         with_auth(&url, store, |auth| push(dir, auth))?;
         report.pushed = true;
     }
+    set_missing_upstream(dir).map_err(err)?;
     Ok(report)
+}
+
+/// True when the branch on the remote (as just fetched) is the local HEAD.
+fn remote_has_head(dir: &Path) -> Result<bool, git2::Error> {
+    let repo = Repository::open(dir)?;
+    let head = repo.head()?.target();
+    let remote = repo.refname_to_id(&tracking_ref(&branch_name(&repo)?)).ok();
+    Ok(head.is_some() && head == remote)
+}
+
+/// Makes `origin/<branch>` the upstream of the branch when it has none and the remote has the
+/// branch, as `git push -u` does; `git::status` counts ahead and behind against it.
+fn set_missing_upstream(dir: &Path) -> Result<(), git2::Error> {
+    let repo = Repository::open(dir)?;
+    let name = branch_name(&repo)?;
+    let mut branch = repo.find_branch(&name, git2::BranchType::Local)?;
+    if branch.upstream().is_ok() || repo.find_reference(&tracking_ref(&name)).is_err() {
+        return Ok(());
+    }
+    branch.set_upstream(Some(&format!("origin/{name}")))
 }
 
 /// Clone, commit and pull as the tests of this crate need them; the app itself clones in

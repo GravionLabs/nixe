@@ -2,6 +2,8 @@ use super::*;
 use crate::test_dir::TestDir;
 use std::fs;
 
+mod first_push;
+
 fn tmp(name: &str) -> TestDir {
     TestDir::new(&format!("nixe-gitsync-{name}-"))
 }
