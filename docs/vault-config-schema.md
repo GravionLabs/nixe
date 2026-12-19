@@ -48,6 +48,11 @@ other keys stay in their order, and the file becomes version 2, also when nothin
 of version 2 or newer, one that is no JSON object, or a vault without a readable `app.json` is not
 touched.
 
+The top-up is part of the one-time import, not a fallback: the readers take these keys from
+`.nixe/config.json`. Until #1674 removes it, a reader still falls back to `.obsidian/app.json`
+when the config leaves a key unset; after it, `.obsidian/` is read only by the import and the vault
+detection (ADR 0007).
+
 ## Zod: tested against the fixtures, not generated
 
 The Zod schema is written by hand and `vault-config-schema.spec.ts` runs it over the same fixtures
