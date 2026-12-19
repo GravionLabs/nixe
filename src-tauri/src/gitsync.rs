@@ -1,10 +1,13 @@
 //! The sync cycle (commit, pull --rebase, push) and the token handling of remote operations
 //! with libgit2, because iOS has no Git CLI. The token lives in the Keychain, never on disk.
 
+mod checkout;
+
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 
 use crate::credentials::{self, TokenStore};
+use checkout::{commit_open_changes, fast_forward};
 use git2::{
     Cred, FetchOptions, PushOptions, RebaseOptions, RemoteCallbacks, Repository, Signature,
 };
@@ -93,7 +96,9 @@ impl Stamp {
 /// paths (vault-relative) of the notes that conflicted. A remote without the branch (an empty
 /// one) is not an error: nothing is pulled and the result is `Pulled::NoRemoteBranch`.
 ///
-/// The working tree must be clean (commit first). A conflict never stops the sync: the remote
+/// Commit first. A change saved after that commit survives a fast-forward: one the remote did
+/// not touch stays uncommitted, one it did is committed and rebased (`fast_forward`). A
+/// conflict never stops the sync: the remote
 /// version stays in the file and the local version is written next to it as
 /// `Name (conflict <date> <device>).ext`; both are part of the rebased commit. A rebase that
 /// fails for another reason is aborted, so the branch and the working tree are left as they were.
@@ -113,10 +118,17 @@ pub fn pull_rebase_keeping_both(
         return Ok((Pulled::UpToDate, Vec::new()));
     }
     if analysis.is_fast_forward() {
-        let mut head = repo.head()?;
-        head.set_target(upstream.id(), "sync: fast-forward")?;
-        repo.checkout_head(Some(git2::build::CheckoutBuilder::new().force()))?;
-        return Ok((Pulled::FastForward, Vec::new()));
+        match fast_forward(&repo, upstream.id()) {
+            Ok(()) => return Ok((Pulled::FastForward, Vec::new())),
+            // A note changed since the sync's commit that the remote changed too: commit it
+            // and rebase, so both versions stay.
+            Err(e) if e.code() == git2::ErrorCode::Conflict => {
+                commit_open_changes(dir)?;
+                // The commit wrote the index through another handle.
+                repo.index()?.read(true)?;
+            }
+            Err(e) => return Err(e),
+        }
     }
     let head = repo.reference_to_annotated_commit(&repo.head()?)?;
     let mut opts = RebaseOptions::new();

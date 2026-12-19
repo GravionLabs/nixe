@@ -2,6 +2,7 @@ use super::*;
 use crate::test_dir::TestDir;
 use std::fs;
 
+mod fast_forward;
 mod first_push;
 mod undo_rebase;
 mod vault_lock;

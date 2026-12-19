@@ -104,6 +104,23 @@ without a manual `git push -u`:
 - After the sync, a branch without an upstream gets `origin/<branch>` as its upstream, as
   `git push -u` would set it; from then on the Git view counts ahead and behind.
 
+## Changes saved during a sync
+
+The sync commits the open changes first, then fetches. A note saved after that commit (autosave, an
+MCP write, a script, the CLI) is never reset by the pull (#1589). When the remote is only ahead,
+`gitsync::pull_rebase_keeping_both` fast-forwards like `git merge --ff-only`:
+
+- It checks out the remote's tree safely first and moves the branch only afterwards. A file changed
+  since the commit that the remote did not change stays as it is and uncommitted; the next sync
+  commits it.
+- When the remote changed such a file too, the checkout writes nothing. The sync commits the open
+  changes (`vault backup: <timestamp>`) and rebases instead, so a note both sides changed keeps
+  both versions as a conflict copy.
+- A checkout that fails while writing (a locked file, no permission) is undone: the files it
+  already wrote get their old version back, HEAD stays where it was, and the sync fails with the
+  error. The next sync starts from the same state, so it never commits the half-old tree as a
+  revert of the remote's edits.
+
 ## A push the server refuses
 
 The server can refuse one ref of a push while the connection succeeds: a protected branch, a file
