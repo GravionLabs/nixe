@@ -300,6 +300,31 @@ several lines.
 Specs: `core/highlights/highlights-note.spec.ts`, `core/highlights/highlights-note.service.spec.ts`,
 `features/epub/epub.component.spec.ts`.
 
+## Rename and move (#1651)
+
+A rename or move of a book or a PDF in the app (`rename_path`, and `rename_role_folder` for the
+folder of a role, both `vault::ops::rename`) takes its highlights and its reading position along,
+and a folder takes those of every book and PDF below it:
+
+- Each highlight file keeps its id, its quote and its comment; it moves into the folder of the new
+  key and its `path` is rewritten (`highlights::rename`). An emptied folder is removed. A damaged
+  file stays where it is, as does one whose id the new folder holds already: nothing is
+  overwritten.
+- The position file (`.nixe/epub/`, `.nixe/pdf/`) takes the name of the new key and its `path` the
+  new path (`reading::rename`); a position at the new key is replaced. A damaged file stays.
+- Only keys of the vault root (`<name of the vault folder>:<path>`) follow. A book of a further root
+  nested in the vault is keyed by that root and is not touched. Link highlights stay: they are found
+  by their `url` ([above](#anchors-per-kind)).
+- It runs inside the operation, so in a Git vault the rename, the highlights and the positions are
+  one commit and *Undo* moves all of them back. A failure leaves the rename done and says
+  *renamed, but the highlights and reading positions could not follow*; a file is always written at
+  the new place before the old one is removed.
+- A rename outside the app is not followed: the watcher reports changed paths, not renames. The
+  highlights of such a book stay under its old key until it is renamed back.
+
+Specs: `highlights.rs`, `reading.rs` and `vault/ops.rs` (`a_moved_book_keeps_its_highlights_…`,
+`a_renamed_folder_takes_the_highlights_and_positions_…`).
+
 ## Index and search (#828)
 
 Highlight files are indexed as Markdown files (`vault::walk_vault` and `index::watch` walk
