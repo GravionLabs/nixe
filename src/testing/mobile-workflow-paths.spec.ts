@@ -68,7 +68,7 @@ describe("mod tests declarations below src-tauri/src", () => {
     for (const file of rustFiles(resolve(ROOT, "src-tauri/src"))) {
       const lines = readFileSync(file, "utf8").split("\n");
       lines.forEach((line, i) => {
-        if (!/^\s*mod tests\s*[;{]/.test(line)) return;
+        if (!/^\s*(pub(\([^)]*\))?\s+)?mod tests\s*[;{]/.test(line)) return;
         declarations.push(relative(ROOT, file).split(sep).join("/"));
         let previous = i - 1;
         while (previous >= 0 && lines[previous].trim() === "") previous--;
