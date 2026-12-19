@@ -39,6 +39,32 @@ pub struct IndexState {
     scan_lock: Arc<Mutex<()>>,
     /// Watches the whole vault; replacing it stops the previous watch.
     watcher: Mutex<Option<Watch>>,
+    /// The read connection the read commands share (#1659), with the index file it is open on.
+    reader: Reader,
+}
+
+/// One connection that is opened on the first read and reused by the next ones. The reads take
+/// turns on it, as they did on the main thread before; a read of another index file, or one that
+/// failed, opens it anew.
+type Reader = Arc<Mutex<Option<(PathBuf, rusqlite::Connection)>>>;
+
+/// Runs `read` on the connection of `reader` to the index at `db`, opening it when needed.
+fn read_shared<T>(
+    reader: &Mutex<Option<(PathBuf, rusqlite::Connection)>>,
+    db: &Path,
+    read: impl FnOnce(&rusqlite::Connection) -> Result<T, String>,
+) -> Result<T, String> {
+    let mut slot = reader.lock().unwrap_or_else(|e| e.into_inner());
+    if slot.as_ref().is_none_or(|(open_on, _)| open_on != db) {
+        *slot = None;
+        *slot = Some((db.to_path_buf(), open(db).map_err(|e| e.to_string())?));
+    }
+    let (_, conn) = slot.as_ref().expect("the reader was just opened");
+    let answer = read(conn);
+    if answer.is_err() {
+        *slot = None;
+    }
+    answer
 }
 
 #[derive(Default)]
@@ -49,9 +75,32 @@ struct Tracked {
 
 impl IndexState {
     pub(crate) fn conn(&self) -> Result<rusqlite::Connection, String> {
+        open(&self.db()?).map_err(|e| e.to_string())
+    }
+
+    fn db(&self) -> Result<PathBuf, String> {
         let db = self.db.lock().unwrap().clone();
-        let db = db.ok_or("no vault is indexed yet")?;
-        open(&db).map_err(|e| e.to_string())
+        Ok(db.ok_or("no vault is indexed yet")?)
+    }
+
+    /// Runs `read` on the shared read connection of the indexed vault, in the calling thread.
+    pub(crate) fn read_now<T>(
+        &self,
+        read: impl FnOnce(&rusqlite::Connection) -> Result<T, String>,
+    ) -> Result<T, String> {
+        read_shared(&self.reader, &self.db()?, read)
+    }
+
+    /// Runs `read` on the shared read connection of the indexed vault on the blocking pool, so
+    /// the main thread stays free (#1659).
+    pub(crate) async fn read<T, F>(&self, read: F) -> Result<T, CommandError>
+    where
+        T: Send + 'static,
+        F: FnOnce(&rusqlite::Connection) -> Result<T, String> + Send + 'static,
+    {
+        let db = self.db()?;
+        let reader = self.reader.clone();
+        crate::command_error::blocking(move || read_shared(&reader, &db, read)).await
     }
 }
 
@@ -203,32 +252,40 @@ fn run_scan(app: &AppHandle, shared: &Mutex<Tracked>, generation: u64, db: &Path
 }
 
 #[tauri::command]
-pub fn notes(state: State<'_, IndexState>) -> Result<Vec<NoteSummary>, CommandError> {
-    (read::notes(&state.conn()?).map_err(|e| e.to_string())).map_err(CommandError::from)
+pub async fn notes(state: State<'_, IndexState>) -> Result<Vec<NoteSummary>, CommandError> {
+    state
+        .read(|conn| read::notes(conn).map_err(|e| e.to_string()))
+        .await
 }
 
 #[tauri::command]
-pub fn note_meta(
+pub async fn note_meta(
     state: State<'_, IndexState>,
     path: String,
 ) -> Result<Option<NoteRecord>, CommandError> {
-    (read::note_meta(&state.conn()?, &path).map_err(|e| e.to_string())).map_err(CommandError::from)
+    state
+        .read(move |conn| read::note_meta(conn, &path).map_err(|e| e.to_string()))
+        .await
 }
 
 #[tauri::command]
-pub fn backlinks(
+pub async fn backlinks(
     state: State<'_, IndexState>,
     path: String,
 ) -> Result<Vec<Backlink>, CommandError> {
-    (read::backlinks(&state.conn()?, &path).map_err(|e| e.to_string())).map_err(CommandError::from)
+    state
+        .read(move |conn| read::backlinks(conn, &path).map_err(|e| e.to_string()))
+        .await
 }
 
 #[tauri::command]
-pub fn related_notes(
+pub async fn related_notes(
     state: State<'_, IndexState>,
     path: String,
 ) -> Result<Vec<RelatedNote>, CommandError> {
-    (read::related(&state.conn()?, &path).map_err(|e| e.to_string())).map_err(CommandError::from)
+    state
+        .read(move |conn| read::related(conn, &path).map_err(|e| e.to_string()))
+        .await
 }
 
 #[tauri::command]
@@ -303,13 +360,16 @@ pub async fn tasks(
 /// The notes with the frontmatter property `key`; with `value` only those whose value equals it
 /// (case-insensitive) or, for a list, contains it (#826: the note of the highlights of a source).
 #[tauri::command]
-pub fn notes_by_property(
+pub async fn notes_by_property(
     state: State<'_, IndexState>,
     key: String,
     value: Option<String>,
 ) -> Result<Vec<read::PropertyMatch>, CommandError> {
-    (read::notes_by_property(&state.conn()?, &key, value.as_deref()).map_err(|e| e.to_string()))
-        .map_err(CommandError::from)
+    state
+        .read(move |conn| {
+            read::notes_by_property(conn, &key, value.as_deref()).map_err(|e| e.to_string())
+        })
+        .await
 }
 
 /// The answer of `properties`: the names, or with `property` the values of that property.
@@ -324,32 +384,38 @@ pub enum PropertiesAnswer {
 /// limits it to the notes in it and below. With `property` the distinct values of that property
 /// with their counts instead (at most 200).
 #[tauri::command]
-pub fn properties(
+pub async fn properties(
     state: State<'_, IndexState>,
     folder: Option<String>,
     property: Option<String>,
 ) -> Result<PropertiesAnswer, CommandError> {
-    let conn = state.conn()?;
-    let answer = match property {
-        Some(name) => {
-            read::property_values(&conn, &name, folder.as_deref()).map(PropertiesAnswer::Values)
-        }
-        None => read::properties(&conn, folder.as_deref()).map(PropertiesAnswer::Names),
-    };
-    answer.map_err(|e| CommandError::from(e.to_string()))
+    state
+        .read(move |conn| {
+            match property {
+                Some(name) => read::property_values(conn, &name, folder.as_deref())
+                    .map(PropertiesAnswer::Values),
+                None => read::properties(conn, folder.as_deref()).map(PropertiesAnswer::Names),
+            }
+            .map_err(|e| e.to_string())
+        })
+        .await
 }
 
 #[tauri::command]
-pub fn tags(state: State<'_, IndexState>) -> Result<Vec<TagCount>, CommandError> {
-    (read::tags(&state.conn()?).map_err(|e| e.to_string())).map_err(CommandError::from)
+pub async fn tags(state: State<'_, IndexState>) -> Result<Vec<TagCount>, CommandError> {
+    state
+        .read(|conn| read::tags(conn).map_err(|e| e.to_string()))
+        .await
 }
 
 #[tauri::command]
-pub fn search_notes(
+pub async fn search_notes(
     state: State<'_, IndexState>,
     query: String,
 ) -> Result<Vec<SearchHit>, CommandError> {
-    (search::search(&state.conn()?, &query).map_err(|e| e.to_string())).map_err(CommandError::from)
+    state
+        .read(move |conn| search::search(conn, &query).map_err(|e| e.to_string()))
+        .await
 }
 
 /// A folder of the workspace a search or the switcher covers.
@@ -515,12 +581,13 @@ fn open_roots(data_dir: &Path, roots: &[RootArg]) -> rusqlite::Result<Vec<rusqli
 }
 
 #[tauri::command]
-pub fn vault_health(
+pub async fn vault_health(
     state: State<'_, IndexState>,
     exclude: Vec<String>,
 ) -> Result<HealthReport, CommandError> {
-    (health::report(&state.conn()?, &exclude).map_err(|e| e.to_string()))
-        .map_err(CommandError::from)
+    state
+        .read(move |conn| health::report(conn, &exclude).map_err(|e| e.to_string()))
+        .await
 }
 
 /// The dead links of the link notes in the vault at `root` (requests the network; see
@@ -558,3 +625,6 @@ pub fn index_status(state: State<'_, IndexState>) -> IndexStatus {
         .clone()
         .unwrap_or_else(IndexStatus::idle)
 }
+
+#[cfg(test)]
+mod tests;
