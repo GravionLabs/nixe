@@ -185,7 +185,7 @@ macro_rules! command_handler {
             index::commands::mind_map,
             index::commands::vault_graph,
             index::commands::graph_matches,
-            index::commands::vault_health,
+            index::health_commands::vault_health,
             index::commands::check_dead_links,
             #[cfg(desktop)]
             links::render::clip_link,

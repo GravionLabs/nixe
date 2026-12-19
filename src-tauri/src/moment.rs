@@ -7,6 +7,9 @@ use chrono::{DateTime, Datelike, Days, FixedOffset, Timelike};
 
 use crate::vault::config::Config;
 
+mod daily_pattern;
+pub use daily_pattern::DailyPattern;
+
 /// The locale of the locale tokens (`gggg`, `ww`, `e`, `L`, `LL`, `LT`): the `language` key of the
 /// vault. Names of days and months are English in every other token.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
