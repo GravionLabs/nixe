@@ -6,7 +6,7 @@ use std::path::Path;
 use git2::{Repository, Signature};
 use serde::Serialize;
 
-use super::commit::vault_commit;
+use super::commit::{commit_only, vault_commit};
 use super::status::kind_of;
 use super::{e, Git2Backend, GitBackend, Identity};
 
@@ -211,42 +211,15 @@ pub fn undo_operation(root: &Path, fallback: Option<&Identity>) -> Result<Operat
 }
 
 /// Commits only `rel` (its file as it is now, or its removal) and nothing else of the open
-/// changes. `false` when that changes nothing in the tree.
+/// changes, also nothing staged outside the app, which stays staged (#1593). `false` when that
+/// changes nothing in the tree.
 fn commit_path(
     repo: &Repository,
     rel: &Path,
     message: &str,
     fallback: Option<&Identity>,
 ) -> Result<bool, String> {
-    let workdir = repo.workdir().ok_or("the vault has no working folder")?;
-    let mut index = repo.index().map_err(e)?;
-    if workdir.join(rel).is_file() {
-        index.add_path(rel).map_err(e)?;
-    } else {
-        // A path that is not in the index is already gone.
-        let _ = index.remove_path(rel);
-    }
-    index.write().map_err(e)?;
-    let tree = repo.find_tree(index.write_tree().map_err(e)?).map_err(e)?;
-    let parent = repo.head().ok().and_then(|h| h.peel_to_commit().ok());
-    if parent.as_ref().is_some_and(|p| p.tree_id() == tree.id()) {
-        return Ok(false);
-    }
-    let sig = match repo.signature() {
-        Ok(sig) => sig,
-        Err(_) => {
-            let id = fallback
-                .filter(|i| !i.name.trim().is_empty() && !i.email.trim().is_empty())
-                .ok_or(
-                    "no author: set user.name and user.email in the Git config or in the settings",
-                )?;
-            Signature::now(id.name.trim(), id.email.trim()).map_err(e)?
-        }
-    };
-    let parents: Vec<&git2::Commit> = parent.iter().collect();
-    repo.commit(Some("HEAD"), &sig, &sig, message, &tree, &parents)
-        .map_err(e)?;
-    Ok(true)
+    Ok(commit_only(repo, &[rel], message, fallback)?.is_some())
 }
 
 /// Takes the changes of one note back (#319): a changed or deleted note gets its saved version

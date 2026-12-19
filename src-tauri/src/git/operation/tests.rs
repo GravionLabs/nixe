@@ -240,6 +240,81 @@ fn discard_handles_the_two_sides_of_a_rename_one_at_a_time() {
     let _ = fs::remove_dir_all(dir);
 }
 
+/// Stages `name` with `text` the way `git add` outside the app does.
+fn stage(dir: &Path, name: &str, text: &str) {
+    fs::write(dir.join(name), text).unwrap();
+    let repo = git2::Repository::open(dir).unwrap();
+    let mut index = repo.index().unwrap();
+    index.add_path(Path::new(name)).unwrap();
+    index.write().unwrap();
+}
+
+/// `true` when the index holds `name` with `text`.
+fn staged_with(dir: &Path, name: &str, text: &str) -> bool {
+    let repo = git2::Repository::open(dir).unwrap();
+    let index = repo.index().unwrap();
+    index
+        .get_path(Path::new(name), 0)
+        .is_some_and(|entry| repo.find_blob(entry.id).unwrap().content() == text.as_bytes())
+}
+
+/// Whether one of the commits on HEAD has `name` in its tree.
+fn in_any_commit(dir: &Path, name: &str) -> bool {
+    let repo = git2::Repository::open(dir).unwrap();
+    let mut walk = repo.revwalk().unwrap();
+    walk.push_head().unwrap();
+    let found = walk
+        .map(|oid| repo.find_commit(oid.unwrap()).unwrap())
+        .any(|c| c.tree().unwrap().get_path(Path::new(name)).is_ok());
+    found
+}
+
+#[test]
+fn discard_leaves_a_file_staged_outside_the_app_out_of_its_commits_and_staged() {
+    let (dir, _backend) = repo_with_commit("discard-staged");
+    stage(&dir, "b.md", "staged");
+    fs::write(dir.join("a.md"), "edited").unwrap();
+    discard_note(&dir, "a.md", None).unwrap();
+    assert!(!in_any_commit(&dir, "b.md"));
+    assert!(staged_with(&dir, "b.md", "staged"));
+    // The note itself is committed and its index entry matches the commit.
+    assert!(staged_with(&dir, "a.md", "a"));
+    assert_eq!(changes_of(&dir), [("b.md".to_string(), ChangeKind::Added)]);
+    undo_operation(&dir, None).unwrap();
+    assert_eq!(fs::read_to_string(dir.join("a.md")).unwrap(), "edited");
+}
+
+#[test]
+fn discard_of_a_new_note_removes_it_from_the_index_and_keeps_the_other_staged_file() {
+    let (dir, _backend) = repo_with_commit("discard-new-staged");
+    stage(&dir, "b.md", "staged");
+    stage(&dir, "n.md", "new");
+    discard_note(&dir, "n.md", None).unwrap();
+    assert!(!dir.join("n.md").exists());
+    let repo = git2::Repository::open(&dir).unwrap();
+    assert!(repo
+        .index()
+        .unwrap()
+        .get_path(Path::new("n.md"), 0)
+        .is_none());
+    assert!(!in_any_commit(&dir, "b.md"));
+    assert!(staged_with(&dir, "b.md", "staged"));
+}
+
+#[test]
+fn restore_leaves_a_file_staged_outside_the_app_out_of_its_commits_and_staged() {
+    let (dir, backend) = repo_with_commit("restore-staged");
+    let old = backend.repo.head().unwrap().peel_to_commit().unwrap().id();
+    fs::write(dir.join("a.md"), "second").unwrap();
+    backend.commit(Some("second"), None).unwrap();
+    stage(&dir, "b.md", "staged");
+    fs::write(dir.join("a.md"), "unsaved").unwrap();
+    restore_note(&dir, "a.md", "a.md", &old.to_string(), None).unwrap();
+    assert_eq!(fs::read_to_string(dir.join("a.md")).unwrap(), "a");
+    assert!(!in_any_commit(&dir, "b.md"));
+    assert!(staged_with(&dir, "b.md", "staged"));
+}
+
 #[test]
 fn discard_refuses_unchanged_notes_and_paths_outside_the_vault() {
     let (dir, _backend) = repo_with_commit("discard-refuse");
