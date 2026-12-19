@@ -9,6 +9,16 @@ export interface WikilinkTarget {
   block: string | null;
 }
 
+/** A path compared as typed: in NFC (a file name may be stored decomposed). */
+function nfc(path: string): string {
+  return path.normalize("NFC");
+}
+
+/** A path compared ignoring case: lowercased, then NFC. */
+function fold(path: string): string {
+  return nfc(path.toLowerCase());
+}
+
 /** Splits the `data-target` of a wikilink into note, heading and block id. */
 export function parseWikilinkTarget(target: string): WikilinkTarget {
   const hash = target.indexOf("#");
@@ -24,7 +34,8 @@ export function parseWikilinkTarget(target: string): WikilinkTarget {
 /**
  * Maps a wikilink target to a path in `files` (vault-relative, forward slashes) by Obsidian's rules,
  * like `Resolver::resolve_from` of the core (`vault/resolve.rs`): an exact relative path first,
- * then the path ignoring case, then the path or basename anywhere in the vault.
+ * then the path ignoring case, then the path or basename anywhere in the vault. Paths are compared
+ * in NFC; the returned path is the stored one.
  *
  * With `source` (the vault-relative note that holds the link), a target starting with `./` or `../`
  * resolves against the folder of `source` only, and of several matches the one nearest to `source`
@@ -50,15 +61,23 @@ function candidateNames(note: string): string[] {
   return isMarkdownPath(note) ? [note] : [`${note}.md`, note];
 }
 
+/** The byte-identical path alone, else every file whose path equals `name` in NFC. */
+function exactHits(name: string, files: readonly string[]): string[] {
+  if (files.includes(name)) return [name];
+  const wanted = nfc(name);
+  return files.filter((f) => nfc(f) === wanted);
+}
+
 /** The file at the vault path `path`, exact first, then ignoring case. */
 function atPath(path: string, files: readonly string[], source: string): string | null {
   const names = candidateNames(path);
   for (const name of names) {
-    if (files.includes(name)) return name;
+    const hits = exactHits(name, files);
+    if (hits.length > 0) return pick(hits, source);
   }
   for (const name of names) {
-    const lower = name.toLowerCase();
-    const hits = files.filter((f) => f.toLowerCase() === lower);
+    const lower = fold(name);
+    const hits = files.filter((f) => fold(f) === lower);
     if (hits.length > 0) return pick(hits, source);
   }
   return null;
@@ -68,14 +87,15 @@ function atPath(path: string, files: readonly string[], source: string): string 
 function find(note: string, files: readonly string[], source: string | null): string | null {
   const names = candidateNames(note);
   for (const name of names) {
-    if (files.includes(name)) return name;
+    const hits = exactHits(name, files);
+    if (hits.length > 0) return pick(hits, source);
   }
   for (const name of names) {
-    const lower = name.toLowerCase();
-    const exact = files.filter((f) => f.toLowerCase() === lower);
+    const lower = fold(name);
+    const exact = files.filter((f) => fold(f) === lower);
     if (exact.length > 0) return pick(exact, source);
     // "folder/Note" or "Note": the path or basename anywhere in the vault.
-    const suffix = files.filter((f) => f.toLowerCase().endsWith(`/${lower}`));
+    const suffix = files.filter((f) => fold(f).endsWith(`/${lower}`));
     if (suffix.length > 0) return pick(suffix, source);
   }
   return null;
@@ -113,7 +133,7 @@ function join(source: string, path: string): string | null {
 
 /** Folder steps from the folder of `source` to the folder of `file`: up to their common folder, then down. */
 function distance(source: string, file: string): number {
-  const folders = (p: string): string[] => p.toLowerCase().split("/").slice(0, -1);
+  const folders = (p: string): string[] => fold(p).split("/").slice(0, -1);
   const from = folders(source);
   const to = folders(file);
   let common = 0;

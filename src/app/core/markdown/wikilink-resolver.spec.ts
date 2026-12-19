@@ -65,6 +65,26 @@ describe("resolveWikilink", () => {
   it("resolves non-markdown files by full name", () => {
     expect(resolveWikilink("pic.png", files)).toBe("img/pic.png");
   });
+  it.each([
+    ["U\u0308bersicht", "\u00dcbersicht"],
+    ["\u00dcbersicht", "U\u0308bersicht"],
+  ])("finds the file %j for the link %j (NFC/NFD), returning the stored path", (stored, typed) => {
+    for (const file of [`${stored}.md`, `a/${stored}.md`]) {
+      expect(resolveWikilink(typed, [file])).toBe(file);
+      expect(resolveWikilink(typed.toLowerCase(), [file], "S.md")).toBe(file);
+    }
+  });
+  it("matches a source folder and a typed path across NFC and NFD", () => {
+    const nfd = ["U\u0308/Note.md", "b/Note.md"];
+    expect(resolveWikilink("Note", nfd, "\u00dc/S.md")).toBe("U\u0308/Note.md");
+    expect(resolveWikilink("./Note", nfd, "\u00dc/S.md")).toBe("U\u0308/Note.md");
+  });
+  it("prefers the typed bytes when both forms exist", () => {
+    const both = ["\u00dc.md", "U\u0308.md"];
+    expect(resolveWikilink("\u00dc", both)).toBe("\u00dc.md");
+    expect(resolveWikilink("U\u0308", both)).toBe("U\u0308.md");
+    expect(resolveWikilink("\u00fc", both)).toBeNull();
+  });
 });
 
 // The same cases as the Rust tests of `vault/resolve.rs` (`Resolver::resolve_from`), so the

@@ -74,6 +74,20 @@ fn matches_case_insensitively_and_by_path() {
 }
 
 #[test]
+fn a_moved_note_keeps_its_relative_link_to_a_file_stored_in_nfd() {
+    let vault = files(&["d/a.md", "d/U\u{308}.md", "x/U\u{308}.md"]);
+    let got = plan(
+        &vault,
+        &mv("d/a.md", "e/a.md"),
+        LinkFormat::Shortest,
+        &[],
+        |_| Some("[t](\u{dc}.md)".to_string()),
+    );
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].content, "[t](d/U\u{308}.md)");
+}
+
+#[test]
 fn rewrites_markdown_links_and_images() {
     let v = ["a.md", "Old note.md", "img.png"];
     let got = shortest(
