@@ -1,5 +1,6 @@
-//! Settings page (#99): the app settings file in the app config directory, and the Obsidian
-//! settings of a vault (`.nixe/config.json`, else `.obsidian/`) that the page shows read-only with their source.
+//! Settings page (#99): the app settings file in the app config directory, and the settings of a
+//! vault that Obsidian also has (`.nixe/config.json`, else the default) that the page shows
+//! read-only with their source. `.obsidian/` is not read (ADR 0007).
 
 use std::fs;
 use std::io::Write;
@@ -8,8 +9,8 @@ use std::path::Path;
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
-use crate::attachments;
 use crate::fileops;
+use crate::vault::config::{self, Config};
 use crate::vault::relink::{self, LinkFormat};
 
 /// File name of the app settings inside the app config directory.
@@ -105,96 +106,58 @@ pub struct ObsidianSetting {
     pub label: String,
     /// The value in effect; `None` when the file does not set it.
     pub value: Option<String>,
-    /// The file it is read from, vault-relative.
+    /// The file it is read from, vault-relative: always `.nixe/config.json`.
     pub source: String,
 }
 
-fn sourced(value: Option<fileops::Sourced>, fallback: &str) -> (Option<String>, String) {
-    match value {
-        Some((v, source)) => (Some(v), source.to_string()),
-        None => (None, fallback.to_string()),
-    }
-}
-
-fn entry(id: &str, label: &str, value: Option<String>, source: &str) -> ObsidianSetting {
+fn entry(id: &str, label: &str, value: Option<String>) -> ObsidianSetting {
     ObsidianSetting {
         id: id.into(),
         label: label.into(),
         value,
-        source: source.into(),
+        source: config::SOURCE.into(),
     }
 }
 
 /// The settings of the vault that Obsidian also has: new-note folder, attachment folder, link
-/// format, templates and daily notes. Each comes with the file it is read from: `.nixe/config.json`
-/// when that sets it, else `.obsidian/`.
+/// format, templates and daily notes, from `.nixe/config.json` or else the default.
 pub fn obsidian_settings(root: &Path) -> Vec<ObsidianSetting> {
-    let (location, new_note_source) = fileops::new_note_location_sourced(root);
+    let location = fileops::new_note_location(root);
     let new_note = match location.location.as_str() {
         "folder" => format!("Folder: {}", location.folder),
         "current" => "Same folder as the current note".to_string(),
         _ => "Vault root".to_string(),
     };
-    let (link_format, link_format_source) = relink::link_format_sourced(root);
-    let link_format = match link_format {
+    let link_format = match relink::link_format(root) {
         LinkFormat::Shortest => "Shortest path when possible",
         LinkFormat::Relative => "Relative path to the note",
         LinkFormat::Absolute => "Absolute path in the vault",
     };
-    let daily = fileops::daily_notes_sourced(root);
-    let (attachment, attachment_source) =
-        sourced(attachments::attachment_setting(root), ".obsidian/app.json");
-    let (template, template_source) = sourced(
-        fileops::template_folder_sourced(root),
-        ".obsidian/templates.json",
-    );
-    let daily_default = ".obsidian/daily-notes.json";
-    let (daily_folder, daily_folder_source) = sourced(daily.folder, daily_default);
-    let (daily_format, daily_format_source) = sourced(daily.format, daily_default);
-    let (daily_template, daily_template_source) = sourced(daily.template, daily_default);
+    let daily = fileops::daily_notes_config(root);
     vec![
         entry(
             "new-note-location",
             "Default location for new notes",
             Some(new_note),
-            new_note_source,
         ),
         entry(
             "attachment-folder",
             "Attachment folder",
-            attachment,
-            &attachment_source,
+            Config::load(root).attachment_folder(),
         ),
         entry(
             "link-format",
             "New link format",
             Some(link_format.to_string()),
-            link_format_source,
         ),
         entry(
             "template-folder",
             "Template folder",
-            template,
-            &template_source,
+            fileops::template_folder(root),
         ),
-        entry(
-            "daily-folder",
-            "Daily notes folder",
-            daily_folder,
-            &daily_folder_source,
-        ),
-        entry(
-            "daily-format",
-            "Daily notes date format",
-            daily_format,
-            &daily_format_source,
-        ),
-        entry(
-            "daily-template",
-            "Daily notes template",
-            daily_template,
-            &daily_template_source,
-        ),
+        entry("daily-folder", "Daily notes folder", daily.folder),
+        entry("daily-format", "Daily notes date format", daily.format),
+        entry("daily-template", "Daily notes template", daily.template),
     ]
 }
 
@@ -247,7 +210,7 @@ mod tests {
     }
 
     #[test]
-    fn a_vault_without_obsidian_files_shows_the_defaults() {
+    fn a_vault_without_a_config_shows_the_defaults() {
         let root = tmp("plain");
         let list = obsidian_settings(&root);
         assert_eq!(
@@ -264,10 +227,35 @@ mod tests {
     }
 
     #[test]
-    fn values_and_sources_come_from_the_obsidian_files() {
+    fn values_and_sources_come_from_the_config() {
         let root = tmp("vault");
+        fs::create_dir_all(root.join(".nixe")).unwrap();
+        fs::write(
+            root.join(".nixe/config.json"),
+            r#"{"folders":{"templates":"Templates","inbox":"Inbox","attachments":"Files"},"daily":{"folder":"Journal","format":"YYYY-MM-DD"}}"#,
+        )
+        .unwrap();
+        let list = obsidian_settings(&root);
+        for (id, want) in [
+            ("template-folder", Some("Templates")),
+            ("daily-folder", Some("Journal")),
+            ("daily-format", Some("YYYY-MM-DD")),
+            ("daily-template", None),
+            ("new-note-location", Some("Folder: Inbox")),
+            ("attachment-folder", Some("Files")),
+        ] {
+            let setting = value(&list, id);
+            assert_eq!(setting.value.as_deref(), want, "{id}");
+            assert_eq!(setting.source, ".nixe/config.json", "{id}");
+        }
+    }
+
+    #[test]
+    fn the_obsidian_files_next_to_a_config_are_ignored() {
+        let root = tmp("both");
         let obsidian = root.join(".obsidian");
         fs::create_dir_all(&obsidian).unwrap();
+        fs::create_dir_all(root.join(".nixe")).unwrap();
         fs::write(
             obsidian.join("app.json"),
             r#"{"newFileLocation":"folder","newFileFolderPath":"Inbox","attachmentFolderPath":"Assets","newLinkFormat":"relative"}"#,
@@ -279,105 +267,26 @@ mod tests {
             r#"{"folder":"Daily","format":"YYYY-MM-DD","template":"Templates/Daily"}"#,
         )
         .unwrap();
+        fs::write(root.join(".nixe/config.json"), r#"{"schemaVersion":2}"#).unwrap();
         let list = obsidian_settings(&root);
         assert_eq!(
             value(&list, "new-note-location").value.as_deref(),
-            Some("Folder: Inbox")
-        );
-        assert_eq!(
-            value(&list, "new-note-location").source,
-            ".obsidian/app.json"
-        );
-        assert_eq!(
-            value(&list, "attachment-folder").value.as_deref(),
-            Some("Assets")
+            Some("Vault root")
         );
         assert_eq!(
             value(&list, "link-format").value.as_deref(),
-            Some("Relative path to the note")
+            Some("Shortest path when possible")
         );
-        assert_eq!(
-            value(&list, "template-folder").value.as_deref(),
-            Some("Templates")
-        );
-        assert_eq!(
-            value(&list, "template-folder").source,
-            ".obsidian/templates.json"
-        );
-        assert_eq!(
-            value(&list, "daily-format").value.as_deref(),
-            Some("YYYY-MM-DD")
-        );
-        assert_eq!(
-            value(&list, "daily-template").source,
-            ".obsidian/daily-notes.json"
-        );
-    }
-
-    #[test]
-    fn nixe_wins_per_key_and_obsidian_fills_the_rest() {
-        let root = tmp("both");
-        let obsidian = root.join(".obsidian");
-        fs::create_dir_all(&obsidian).unwrap();
-        fs::create_dir_all(root.join(".nixe")).unwrap();
-        fs::write(
-            obsidian.join("templates.json"),
-            r#"{"folder":"OldTemplates"}"#,
-        )
-        .unwrap();
-        fs::write(
-            obsidian.join("daily-notes.json"),
-            r#"{"folder":"OldDaily","format":"YYYY-MM-DD"}"#,
-        )
-        .unwrap();
-        fs::write(
-            obsidian.join("app.json"),
-            r#"{"attachmentFolderPath":"Assets","newFileLocation":"folder","newFileFolderPath":"Old"}"#,
-        )
-        .unwrap();
-        fs::write(
-            root.join(".nixe/config.json"),
-            r#"{"folders":{"templates":"Templates","inbox":"Inbox"},"daily":{"folder":"Journal"}}"#,
-        )
-        .unwrap();
-        let list = obsidian_settings(&root);
-        let tpl = value(&list, "template-folder");
-        assert_eq!(tpl.value.as_deref(), Some("Templates"));
-        assert_eq!(tpl.source, ".nixe/config.json");
-        let folder = value(&list, "daily-folder");
-        assert_eq!(folder.value.as_deref(), Some("Journal"));
-        assert_eq!(folder.source, ".nixe/config.json");
-        let format = value(&list, "daily-format");
-        assert_eq!(format.value.as_deref(), Some("YYYY-MM-DD"));
-        assert_eq!(format.source, ".obsidian/daily-notes.json");
-        let new_note = value(&list, "new-note-location");
-        assert_eq!(new_note.value.as_deref(), Some("Folder: Inbox"));
-        assert_eq!(new_note.source, ".nixe/config.json");
-        let attachments = value(&list, "attachment-folder");
-        assert_eq!(attachments.value.as_deref(), Some("Assets"));
-        assert_eq!(attachments.source, ".obsidian/app.json");
-    }
-
-    #[test]
-    fn only_nixe_is_read_without_obsidian() {
-        let root = tmp("only-nixe");
-        fs::create_dir_all(root.join(".nixe")).unwrap();
-        fs::write(
-            root.join(".nixe/config.json"),
-            r#"{"folders":{"attachments":"Files"},"templates":{"folder":"T"}}"#,
-        )
-        .unwrap();
-        let list = obsidian_settings(&root);
-        assert_eq!(
-            value(&list, "attachment-folder").value.as_deref(),
-            Some("Files")
-        );
-        assert_eq!(
-            value(&list, "attachment-folder").source,
-            ".nixe/config.json"
-        );
-        assert_eq!(value(&list, "template-folder").source, ".nixe/config.json");
-        assert_eq!(value(&list, "daily-folder").value, None);
+        for id in [
+            "attachment-folder",
+            "template-folder",
+            "daily-folder",
+            "daily-format",
+            "daily-template",
+        ] {
+            assert_eq!(value(&list, id).value, None, "{id}");
+        }
+        assert!(list.iter().all(|s| s.source == ".nixe/config.json"));
     }
 
     #[test]
@@ -411,7 +320,7 @@ mod tests {
     }
 
     #[test]
-    fn an_invalid_nixe_config_falls_back_to_obsidian() {
+    fn an_invalid_nixe_config_shows_the_defaults() {
         let root = tmp("invalid-nixe");
         fs::create_dir_all(root.join(".nixe")).unwrap();
         fs::create_dir_all(root.join(".obsidian")).unwrap();
@@ -423,8 +332,8 @@ mod tests {
         .unwrap();
         let list = obsidian_settings(&root);
         let tpl = value(&list, "template-folder");
-        assert_eq!(tpl.value.as_deref(), Some("Templates"));
-        assert_eq!(tpl.source, ".obsidian/templates.json");
+        assert_eq!(tpl.value, None);
+        assert_eq!(tpl.source, ".nixe/config.json");
     }
 
     #[test]

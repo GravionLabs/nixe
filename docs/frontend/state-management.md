@@ -271,7 +271,7 @@ warning and the window closes anyway. Phones send no close request.
   its own state (token field, location form) as long as the row is shown; a shortcut row cancels its
   recording and drops its unsaved shortcut when it goes.
 - **Obsidian settings** (new-note folder, attachment folder, link format, templates, daily notes) are
-  read from `.nixe/config.json`, else `.obsidian/`, by `obsidian_settings` and shown read-only with their source file.
+  read from `.nixe/config.json` (else their default) by `obsidian_settings` and shown read-only with their source file.
 - **Apply at once.** Items read and write the `SettingsService` signals with the same sanitizers as
   before, so changes need no restart. The search (`hxFilterSettings`) matches the group, page and
   section titles, the label, the description and the keywords.

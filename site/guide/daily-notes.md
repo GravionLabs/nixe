@@ -20,7 +20,7 @@ Previous and next skip the days without a note.
 
 ### Where the daily notes go
 
-Set it in the vault configuration: run **Edit vault configuration…** and fill in **Folder of daily notes**, **Format of daily notes** and **Template of daily notes** (see [Vault configuration](./vault-config)). Without a vault configuration, Nixe takes what Obsidian set for the vault, and then **Settings → Vault → Files and links**.
+Set it in the vault configuration: run **Edit vault configuration…** and fill in **Folder of daily notes**, **Format of daily notes** and **Template of daily notes** (see [Vault configuration](./vault-config)). What the vault configuration does not set comes from **Settings → Vault → Files and links**.
 
 Without any setting, daily notes go to the top of the vault and are named like `2026-12-09.md`.
 
@@ -69,7 +69,7 @@ A template is a normal note in your template folder. Insert one into the note yo
 2. Run **Insert template**, press its button in the formatting toolbox, or type `/` in the quick switcher.
 3. Choose the template.
 
-The template folder is **Template folder** in the vault configuration, else the one Obsidian set, else **Settings → Vault → Files and links → Template folder**.
+The template folder is **Template folder** in the vault configuration, else **Settings → Vault → Files and links → Template folder**.
 
 These placeholders are filled in:
 
@@ -148,7 +148,7 @@ Captured {{date}} at {{time}}
 
 ## Where new notes go
 
-`Ctrl/Cmd+N` or **New note** creates a note named `Untitled.md`. It goes to the **Folder of new notes** of the vault configuration, else to the folder of the inbox role, else where Obsidian puts new notes, else to the top of the vault. A note you create from a link or the quick switcher follows the same rule.
+`Ctrl/Cmd+N` or **New note** creates a note named `Untitled.md`. It goes to the **Folder of new notes** of the vault configuration, else to the folder of the inbox role, else to the top of the vault. A note you create from a link or the quick switcher follows the same rule.
 
 ## Good to know
 
