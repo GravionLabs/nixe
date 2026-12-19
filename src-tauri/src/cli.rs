@@ -216,15 +216,13 @@ fn export_site(p: &Parsed, cwd: &Path, out: &mut dyn Write) -> Result<(), CliErr
         exclude: p.exclude.clone(),
     })
     .map_err(CliError::Failed)?;
-    writeln!(
-        out,
-        "{}: {} pages, {} files, {} left out",
-        crate::path_to_string(&cwd.join(site)),
-        summary.pages,
-        summary.files,
-        summary.excluded
-    )
-    .map_err(|e| CliError::Failed(e.to_string()))
+    for warning in &summary.warnings {
+        eprintln!("nixe: warning: {warning}");
+    }
+    let site = crate::path_to_string(&cwd.join(site));
+    let (pages, files, n) = (summary.pages, summary.files, summary.excluded);
+    writeln!(out, "{site}: {pages} pages, {files} files, {n} left out")
+        .map_err(|e| CliError::Failed(e.to_string()))
 }
 
 /// The export the arguments after `export` ask for.
