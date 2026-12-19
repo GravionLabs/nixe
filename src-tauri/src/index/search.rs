@@ -17,7 +17,7 @@ pub struct Query {
     pub fts: Option<String>,
     /// Lower-cased words and phrases to highlight.
     pub terms: Vec<String>,
-    /// `tag:` operands without `#`, lower-cased.
+    /// `tag:` operands without `#`, case-folded.
     pub tags: Vec<String>,
     /// `path:` operands: a vault-relative prefix.
     pub paths: Vec<String>,
@@ -92,7 +92,7 @@ pub fn parse_query(input: &str) -> Query {
         } else if let Some(tag) = token.strip_prefix("tag:") {
             let tag = tag.trim_start_matches('#').trim_end_matches('/');
             if !tag.is_empty() {
-                q.tags.push(tag.to_lowercase());
+                q.tags.push(super::tags::fold_case(tag));
             }
         } else if let Some(root) = token.strip_prefix("root:") {
             let root = root.trim();
@@ -283,7 +283,7 @@ fn candidates(
     for tag in &q.tags {
         wheres.push(
             "EXISTS (SELECT 1 FROM tags t WHERE t.note_id = n.id \
-             AND (lower(t.tag) = ? OR lower(t.tag) LIKE ? ESCAPE '\\'))"
+             AND (t.folded = ? OR t.folded LIKE ? ESCAPE '\\'))"
                 .into(),
         );
         args.push(tag.clone().into());

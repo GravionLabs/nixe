@@ -10,6 +10,7 @@ pub mod read;
 mod reader;
 mod scan;
 pub mod search;
+pub mod tags;
 pub mod tasks;
 pub mod watch;
 
@@ -35,8 +36,8 @@ pub(crate) const NOT_HIGHLIGHT: &str = "n.path NOT LIKE '.nixe/highlights/%'";
 
 /// Bump on every schema change; a different version on disk means "drop and rebuild".
 /// 4: highlight files carry no links, tags or properties; an older index still holds them.
-/// 5: the table `tasks`.
-pub const SCHEMA_VERSION: i32 = 5;
+/// 5: the table `tasks`. 6: `tags.folded`.
+pub const SCHEMA_VERSION: i32 = 6;
 
 const SCHEMA: &str = "
 CREATE TABLE files (
@@ -68,10 +69,11 @@ CREATE INDEX links_source ON links(source_id);
 CREATE INDEX links_resolved ON links(resolved);
 CREATE TABLE tags (
     note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
-    tag TEXT NOT NULL
+    tag TEXT NOT NULL,
+    folded TEXT NOT NULL
 );
 CREATE INDEX tags_note ON tags(note_id);
-CREATE INDEX tags_tag ON tags(tag);
+CREATE INDEX tags_folded ON tags(folded);
 CREATE TABLE headings (
     note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
     position INTEGER NOT NULL,

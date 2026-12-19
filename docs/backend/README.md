@@ -99,6 +99,10 @@ A SQLite file per vault at `<app-data>/index/<vault-hash>.sqlite` (`rusqlite`, b
 schema version is `PRAGMA user_version`; a different version, or a file that is not a database,
 is deleted and rebuilt. The index is derived data and is never written into the vault.
 
+Tags compare without regard to case, by Unicode rules (`index::tags::fold_case`; SQLite's `lower` folds
+ASCII only). `tags` stores each tag as written and folded; filters, related notes and the tag list
+use the folded form. The list shows the spelling that sorts first by bytes (`Work` before `work`).
+
 `scan` walks the vault (`vault::walk_vault`, which skips `.obsidian/`, `.git/`, `.trash/` and
 `.gitignore`d paths) and re-extracts only notes whose mtime or size changed, in one transaction.
 When files appear or vanish, all links are resolved again.
