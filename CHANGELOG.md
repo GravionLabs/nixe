@@ -5,6 +5,12 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.55.0] — 2026-12-19
+
+### Features
+- **android**: Release workflow builds, signs and attaches the Android APK (#1530) (#1565)
+
+
 ## [1.54.2] — 2026-12-19
 
 ### Bug Fixes
@@ -13,6 +19,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 - **android**: Wizard that creates the Android release keystore and sets its secrets (#1529) (#1564)
+- Update CHANGELOG.md for v1.54.2 [skip ci]
 
 
 ### Features
