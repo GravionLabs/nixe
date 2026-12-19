@@ -57,8 +57,9 @@ jobs:
       - run: cargo test --manifest-path src-tauri/Cargo.toml
 
   # Push to main (the merge of the release PR): git-cliff writes CHANGELOG.md and commits it to main ([skip ci]),
-  # the version is tagged, the GitHub release is created with the git-cliff notes and the issues delivered by the
-  # release PR are closed (GravionLabs/ci gh-release, as in poimen). The release stays a draft until publish-release.
+  # the version is tagged and the GitHub release is created as a draft with the git-cliff notes and the SBOM
+  # (GravionLabs/ci gh-release, publish: "false"). Nothing is public and nothing is closed yet: publish-release
+  # checks the assets, publishes the release and then closes the issues and milestones (#1600).
   # GH_PAT pushes the changelog commit past the main ruleset.
   release:
     needs: [determine-version, test]
@@ -66,34 +67,28 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
-      release-id: ${{ steps.release-id.outputs.id }}
+      release-id: ${{ steps.draft.outputs.release-id }}
     permissions:
       contents: write # changelog commit, tag, GitHub release
-      issues: write # close-issues
-      pull-requests: read # close-issues reads the release PR
     steps:
-      - name: Create GitHub release
+      - name: Create the draft GitHub release
         uses: GravionLabs/ci/versioning/gh-release@v1
         with:
           version: ${{ needs.determine-version.outputs.semver }}
           changelog-file: CHANGELOG.md
           cliff-config: cliff.toml
           update-changelog: "true"
-          close-issues: "true"
+          # publish-release publishes it and closes the issues and milestones afterwards.
+          publish: "false"
           token: ${{ secrets.GH_PAT }}
 
-      # The installers are uploaded to this release (tauri-action releaseId).
-      - name: Find the release id
-        id: release-id
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: v${{ needs.determine-version.outputs.semver }}
-        run: |
-          set -euo pipefail
-          id="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .id)"
-          echo "id=$id" >> "$GITHUB_OUTPUT"
-          # Hidden until every installer is built and verified; publish-release makes it public.
-          gh release edit "$TAG" --draft --repo "$GITHUB_REPOSITORY"
+      # The installers are uploaded to this release (tauri-action releaseId). `releases/tags/<tag>` does not find a
+      # draft; draft-release looks it up in the release list by tag name and draft.
+      - name: Find the draft release
+        id: draft
+        uses: GravionLabs/ci/tauri/draft-release@v1
+        with:
+          version: ${{ needs.determine-version.outputs.semver }}
 
   build:
     needs: [determine-version, test, release]
@@ -439,18 +434,61 @@ jobs:
           bash scripts/release-checksums.sh "$RUNNER_TEMP/assets"
           gh release upload "$tag" "$RUNNER_TEMP/assets/SHA256SUMS" --repo "${{ github.repository }}" --clobber
 
+  # The draft is published only when latest.json has the four desktop platforms and every asset is attached
+  # (scripts/check-release-assets.mts); the issues and milestones of the release are closed after publishing.
   publish-release:
-    needs: [determine-version, build, extension, android, checksums]
+    needs: [determine-version, release, build, extension, android, checksums]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write
+      contents: write # read the draft, publish it
+      issues: write # close-release-issues, close-milestones
+      pull-requests: read # close-release-issues reads the release PR
+    env:
+      VERSION: ${{ needs.determine-version.outputs.semver }}
+      RELEASE_ID: ${{ needs.release.outputs.release-id }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - name: Check latest.json and the assets of the draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          [ -n "$RELEASE_ID" ] || { echo "::error::the release job found no draft release"; exit 1; }
+          # By id: `releases/tags/<tag>` does not find a draft.
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate --jq '.[] | [.id, .name] | @tsv' \
+            > "$RUNNER_TEMP/assets.tsv"
+          cut -f2 "$RUNNER_TEMP/assets.tsv" > "$RUNNER_TEMP/assets.txt"
+          latest="$(awk -F'\t' '$2 == "latest.json" { print $1 }' "$RUNNER_TEMP/assets.tsv")"
+          if [ -n "$latest" ]; then
+            gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$latest" \
+              > "$RUNNER_TEMP/latest.json"
+          else
+            : > "$RUNNER_TEMP/latest.json"
+          fi
+          node scripts/check-release-assets.mts "$VERSION" "$RUNNER_TEMP/latest.json" "$RUNNER_TEMP/assets.txt"
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release edit "v${{ needs.determine-version.outputs.semver }}" \
-            --repo "${{ github.repository }}" \
-            --draft=false
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -F draft=false --silent
+      # gh-release skips both with publish: "false"; they run only after the release is public. Like there, a
+      # failure only warns: the release itself is done.
+      - name: Close the issues delivered by the release
+        continue-on-error: true
+        uses: GravionLabs/ci/versioning/close-release-issues@v1
+        with:
+          version: ${{ needs.determine-version.outputs.semver }}
+          token: ${{ secrets.GH_PAT }}
+      - name: Close the milestones shipped with the release
+        continue-on-error: true
+        uses: GravionLabs/ci/versioning/close-milestones@v1
+        with:
+          version: ${{ needs.determine-version.outputs.semver }}
+          token: ${{ secrets.GH_PAT }}
