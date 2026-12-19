@@ -11,7 +11,7 @@
   "src-tauri/src/bases/tests.rs": 2225,
   "src-tauri/src/cli.rs": 1064,
   "src-tauri/src/cli_export.rs": 619,
-  "src-tauri/src/commands/vault_ops.rs": 936,
+  "src-tauri/src/commands/vault_ops.rs": 931,
   "src-tauri/src/fileops.rs": 573,
   "src-tauri/src/git/history.rs": 577,
   "src-tauri/src/git/status.rs": 538,

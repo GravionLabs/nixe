@@ -103,20 +103,24 @@ pub(crate) fn write_export_file(path: String, content: String) -> Result<(), Com
 }
 
 /// Exports `folder` of a vault as a static website into `out`; the answer is the page count.
+/// Runs on the blocking pool (#1647).
 #[tauri::command]
-pub(crate) fn export_site(
+pub(crate) async fn export_site(
     folder: String,
     out: String,
     exclude: Vec<String>,
 ) -> Result<usize, CommandError> {
-    let folder = dunce::canonicalize(&folder).map_err(|e| format!("{folder}: {e}"))?;
-    let summary = site::export_site(&site::SiteOptions {
-        root: vault::find_vault_root(&folder),
-        folder,
-        out: PathBuf::from(out),
-        exclude,
-    })?;
-    Ok(summary.pages)
+    crate::command_error::blocking(move || {
+        let folder = dunce::canonicalize(&folder).map_err(|e| format!("{folder}: {e}"))?;
+        let summary = site::export_site(&site::SiteOptions {
+            root: vault::find_vault_root(&folder),
+            folder,
+            out: PathBuf::from(out),
+            exclude,
+        })?;
+        Ok(summary.pages)
+    })
+    .await
 }
 
 pub(crate) fn write_export(path: &Path, bytes: &[u8]) -> std::io::Result<()> {

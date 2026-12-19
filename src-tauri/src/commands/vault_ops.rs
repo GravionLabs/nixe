@@ -30,41 +30,36 @@ pub(crate) async fn undo_vault_operation(
     crate::command_error::blocking(move || git::undo_operation(&root, fallback.as_ref())).await
 }
 
-/// The notes whose links a rename of `from` to `to` would rewrite; changes nothing.
+/// The notes whose links a rename of `from` to `to` would rewrite; changes nothing. Walks the
+/// vault on the blocking pool (#1647).
 #[tauri::command]
-pub(crate) fn relink_preview(
+pub(crate) async fn relink_preview(
+    app: AppHandle,
     state: State<'_, AppState>,
-    index: State<'_, index::commands::IndexState>,
     from: String,
     to: String,
 ) -> Result<Vec<vault::relink::Change>, CommandError> {
-    Ok(vault::relink::preview(
-        &vault_root_of(&state)?,
-        Path::new(&from),
-        Path::new(&to),
-        |targets| index.referrers(targets),
-    ))
+    let (root, referrers) = (vault_root_of(&state)?, referrers_of(app));
+    let preview =
+        move || vault::relink::preview(&root, Path::new(&from), Path::new(&to), referrers);
+    blocking(move || Ok(preview())).await
 }
 
-/// The notes an extraction would change; changes nothing.
+/// The notes an extraction would change; changes nothing. Runs on the blocking pool (#1647).
 #[tauri::command]
-pub(crate) fn extract_preview(
+pub(crate) async fn extract_preview(
+    app: AppHandle,
     state: State<'_, AppState>,
-    index: State<'_, index::commands::IndexState>,
     source: String,
     target: String,
     what: vault::composer::What,
     embed: bool,
 ) -> Result<Vec<vault::composer::Change>, CommandError> {
-    (vault::composer::preview_extract(
-        &vault_root_of(&state)?,
-        &source,
-        &what,
-        &target,
-        embed,
-        |t| index.referrers(t),
-    ))
-    .map_err(CommandError::from)
+    let root = vault_root_of(&state)?;
+    blocking(move || {
+        vault::composer::preview_extract(&root, &source, &what, &target, embed, referrers_of(app))
+    })
+    .await
 }
 
 /// Moves a selection or a section of `source` into the note `target` (created when missing) and
@@ -108,18 +103,18 @@ pub(crate) async fn extract_text(
     .await
 }
 
-/// The notes a merge of `source` into `target` would change; changes nothing.
+/// The notes a merge of `source` into `target` would change; changes nothing. Runs on the
+/// blocking pool (#1647).
 #[tauri::command]
-pub(crate) fn merge_preview(
+pub(crate) async fn merge_preview(
+    app: AppHandle,
     state: State<'_, AppState>,
-    index: State<'_, index::commands::IndexState>,
     source: String,
     target: String,
 ) -> Result<Vec<vault::composer::Change>, CommandError> {
-    (vault::composer::preview_merge(&vault_root_of(&state)?, &source, &target, |t| {
-        index.referrers(t)
-    }))
-    .map_err(CommandError::from)
+    let root = vault_root_of(&state)?;
+    blocking(move || vault::composer::preview_merge(&root, &source, &target, referrers_of(app)))
+        .await
 }
 
 /// Appends `source` to `target`, rewrites the links to it and moves it to `.trash/`.
