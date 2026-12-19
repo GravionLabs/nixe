@@ -224,6 +224,61 @@ fn publish_release_checks_then_publishes_then_closes() {
     assert_eq!(permissions["pull-requests"].as_str(), Some("read"));
 }
 
+/// Every file of SHA256SUMS and SHA256SUMS itself get a build provenance attestation (#1602).
+#[test]
+fn the_release_assets_are_attested_after_their_checksums_were_written() {
+    let workflow = parsed_workflow();
+    let job = "checksums";
+    let written = step_index(&workflow, job, |step| {
+        runs(step, "scripts/release-checksums.sh")
+    });
+    let attests: Vec<(usize, &serde_json::Value)> = steps(&workflow, job)
+        .iter()
+        .enumerate()
+        .filter(|(_, step)| uses(step, "actions/attest-build-provenance@"))
+        .collect();
+    for (index, step) in &attests {
+        assert!(written < *index, "SHA256SUMS is written before attesting");
+        let (_, pin) = step["uses"]
+            .as_str()
+            .and_then(|uses| uses.split_once('@'))
+            .expect("an action reference");
+        assert!(
+            pin.len() == 40 && pin.chars().all(|c| c.is_ascii_hexdigit()),
+            "attest-build-provenance is pinned to a commit SHA: {pin}"
+        );
+    }
+    let sums = "${{ runner.temp }}/assets/SHA256SUMS";
+    for input in ["subject-checksums", "subject-path"] {
+        assert!(
+            attests
+                .iter()
+                .any(|(_, step)| step["with"][input].as_str() == Some(sums)),
+            "no attest step with {input}: {sums}"
+        );
+    }
+}
+
+#[test]
+fn only_the_jobs_that_attest_may_request_an_oidc_token() {
+    let workflow = parsed_workflow();
+    assert!(
+        workflow["permissions"].is_null(),
+        "no workflow-wide permissions: {}",
+        workflow["permissions"]
+    );
+    let jobs = workflow["jobs"].as_object().expect("release.yml has jobs");
+    for permission in ["id-token", "attestations"] {
+        let mut granted: Vec<&str> = jobs
+            .iter()
+            .filter(|(_, job)| job["permissions"][permission].as_str() == Some("write"))
+            .map(|(name, _)| name.as_str())
+            .collect();
+        granted.sort_unstable();
+        assert_eq!(granted, ["checksums", "release"], "{permission}: write");
+    }
+}
+
 #[test]
 fn the_version_of_the_job_is_the_one_the_condition_reads() {
     let workflow = workflow();

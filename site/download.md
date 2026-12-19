@@ -26,6 +26,14 @@ Get-FileHash .\Nixe_<version>_x64-setup.exe -Algorithm SHA256
 
 `--ignore-missing` skips the installers for other platforms that you did not download.
 
+The checksum shows that the download is complete and matches the release. To also check where a file comes from, use the build provenance attestation: the installers, `SHA256SUMS` and the SBOM (`sbom.spdx.json`) have one. With the [GitHub CLI](https://cli.github.com/), signed in with `gh auth login`:
+
+```bash
+gh attestation verify <file> --repo GravionLabs/nixe
+```
+
+The command succeeds when the file was attested by a workflow of the Nixe repository. Older releases have no attestation.
+
 ## Updates
 
 Nixe updates itself from the latest release, only when you ask: *Nixe → Check for Updates…* (macOS), *Help → Check for Updates…* or the update item in the status bar.

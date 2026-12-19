@@ -70,6 +70,8 @@ jobs:
       release-id: ${{ steps.draft.outputs.release-id }}
     permissions:
       contents: write # changelog commit, tag, GitHub release
+      id-token: write # gh-release signs the attestation of the SBOM
+      attestations: write # gh-release stores it
     steps:
       - name: Create the draft GitHub release
         uses: GravionLabs/ci/versioning/gh-release@v1
@@ -415,6 +417,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      id-token: write # signs the build provenance attestations
+      attestations: write # stores them
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Check latest.json, then write, check and upload SHA256SUMS
@@ -433,6 +437,17 @@ jobs:
             || { echo "::error::latest.json has no platform or a URL outside $prefix"; cat "$RUNNER_TEMP/assets/latest.json"; exit 1; }
           bash scripts/release-checksums.sh "$RUNNER_TEMP/assets"
           gh release upload "$tag" "$RUNNER_TEMP/assets/SHA256SUMS" --repo "${{ github.repository }}" --clobber
+      # Build provenance for every file SHA256SUMS lists (installers, update packages, extension zips, APK,
+      # SBOM) and for SHA256SUMS itself (#1602). A failure keeps the release a draft (publish-release needs
+      # this job).
+      - name: Attest the files listed in SHA256SUMS
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/assets/SHA256SUMS
+      - name: Attest SHA256SUMS
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/assets/SHA256SUMS
 
   # The draft is published only when latest.json has the four desktop platforms and every asset is attached
   # (scripts/check-release-assets.mts); the issues and milestones of the release are closed after publishing.
