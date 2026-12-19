@@ -70,8 +70,6 @@ jobs:
       release-id: ${{ steps.draft.outputs.release-id }}
     permissions:
       contents: write # changelog commit, tag, GitHub release
-      id-token: write # gh-release signs the attestation of the SBOM
-      attestations: write # gh-release stores it
     steps:
       - name: Create the draft GitHub release
         uses: GravionLabs/ci/versioning/gh-release@v1

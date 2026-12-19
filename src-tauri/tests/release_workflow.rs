@@ -260,7 +260,7 @@ fn the_release_assets_are_attested_after_their_checksums_were_written() {
 }
 
 #[test]
-fn only_the_jobs_that_attest_may_request_an_oidc_token() {
+fn only_the_job_that_attests_may_request_an_oidc_token() {
     let workflow = parsed_workflow();
     assert!(
         workflow["permissions"].is_null(),
@@ -275,7 +275,7 @@ fn only_the_jobs_that_attest_may_request_an_oidc_token() {
             .map(|(name, _)| name.as_str())
             .collect();
         granted.sort_unstable();
-        assert_eq!(granted, ["checksums", "release"], "{permission}: write");
+        assert_eq!(granted, ["checksums"], "{permission}: write");
     }
 }
 
