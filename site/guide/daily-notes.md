@@ -34,7 +34,11 @@ The format uses these letters:
 | `DD` / `D` | 09 / 9 |
 | `Do` | 9th |
 | `dddd` | Monday |
+| `WW` / `W` | the ISO week, 09 / 9 |
+| `GGGG` | the year that week belongs to: 1 January 2027 is in week 53 of 2026 |
 | `[text]` | the text as it is |
+
+For weekly notes, use `GGGG-[W]WW`, not `YYYY-[W]WW`: around New Year the two years differ.
 
 A `/` makes folders, so a format like this keeps one folder per month:
 

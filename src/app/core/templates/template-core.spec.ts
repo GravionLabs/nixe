@@ -1,3 +1,4 @@
+import moment from "moment";
 import { describe, expect, it } from "vitest";
 
 import { applyChanges, expandTemplate, formatMoment, insertTemplate } from "./template-core";
@@ -33,6 +34,30 @@ describe("formatMoment", () => {
     ["x", String(NOW.getTime())],
   ])("%s -> %s", (format, expected) => {
     expect(formatMoment(NOW, format)).toBe(expected);
+  });
+
+  it.each([
+    [new Date(2027, 0, 1), "GGGG-[W]WW", "2026-W53"],
+    [new Date(2026, 11, 31), "GGGG-[W]WW", "2026-W53"],
+    [new Date(2027, 0, 1), "GG YYYY", "26 2027"],
+    [new Date(2024, 11, 30), "GGGG GG YYYY", "2025 25 2024"],
+    [NOW, "Wo", "19th"],
+    [NOW, "Qo", "2nd"],
+    [NOW, "DDDo", "127th"],
+    [NOW, "do", "3rd"],
+    [new Date(2025, 4, 4), "do", "0th"],
+  ])("%s %s -> %s", (date, format, expected) => {
+    expect(formatMoment(date, format)).toBe(expected);
+  });
+
+  it.each(["GGGG", "GG", "Wo", "Qo", "DDDo", "do"])("%s gives what moment.js gives", (token) => {
+    // Every day around eight year boundaries, with 52- and 53-week years.
+    for (let year = 2020; year < 2028; year++) {
+      for (let day = -5; day <= 10; day++) {
+        const date = new Date(year, 0, day, 12);
+        expect(formatMoment(date, token), date.toDateString()).toBe(moment(date).format(token));
+      }
+    }
   });
 
   it("keeps text in brackets and unknown characters", () => {
