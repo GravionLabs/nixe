@@ -198,9 +198,10 @@ pub(super) fn insert_note(
             context(l.line)
         ])?;
     }
-    let mut tag = tx.prepare_cached("INSERT INTO tags (note_id, tag) VALUES (?1, ?2)")?;
+    let mut tag =
+        tx.prepare_cached("INSERT INTO tags (note_id, tag, folded) VALUES (?1, ?2, ?3)")?;
     for t in &meta.tags {
-        tag.execute(params![id, t])?;
+        tag.execute(params![id, t, super::tags::fold_case(t)])?;
     }
     let mut heading = tx.prepare_cached(
         "INSERT INTO headings (note_id, position, level, text) VALUES (?1, ?2, ?3, ?4)",

@@ -6,7 +6,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use serde_json::Value;
 
-use super::NOT_HIGHLIGHT;
+use super::{tags::fold_case, NOT_HIGHLIGHT};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct NoteSummary {
@@ -458,9 +458,9 @@ pub fn related(conn: &Connection, path: &str) -> rusqlite::Result<Vec<RelatedNot
     }
 
     let mut stmt = conn.prepare(
-        "SELECT n2.path, COUNT(DISTINCT t2.tag)
+        "SELECT n2.path, COUNT(DISTINCT t2.folded)
          FROM notes n1 JOIN tags t1 ON t1.note_id = n1.id
-         JOIN tags t2 ON t2.tag = t1.tag
+         JOIN tags t2 ON t2.folded = t1.folded
          JOIN notes n2 ON n2.id = t2.note_id
          WHERE n1.path = ?1 AND n2.path <> ?1
          GROUP BY n2.path",
@@ -657,11 +657,12 @@ pub fn link_note_urls(conn: &Connection) -> rusqlite::Result<Vec<(String, String
         .collect())
 }
 
-/// Every tag with the number of notes using it, most used first.
+/// Every tag with the number of notes using it, most used first. Tags that differ only in case are
+/// one, spelled like the first of them in byte order (`Work` before `work`).
 pub fn tags(conn: &Connection) -> rusqlite::Result<Vec<TagCount>> {
     let mut stmt = conn.prepare(
-        "SELECT t.tag, COUNT(DISTINCT t.note_id) AS c FROM tags t JOIN notes n ON n.id = t.note_id
-         WHERE n.path NOT LIKE '.nixe/highlights/%' GROUP BY t.tag ORDER BY c DESC, t.tag",
+        "SELECT MIN(t.tag), COUNT(DISTINCT t.note_id) AS c FROM tags t JOIN notes n ON n.id = t.note_id
+         WHERE n.path NOT LIKE '.nixe/highlights/%' GROUP BY t.folded ORDER BY c DESC, t.folded",
     )?;
     let rows = stmt.query_map([], |r| {
         Ok(TagCount {
@@ -815,13 +816,10 @@ pub fn notes_filtered(
     let mut sql = format!("SELECT n.path, n.title, n.aliases FROM notes n WHERE {NOT_HIGHLIGHT}");
     let mut args: Vec<String> = Vec::new();
     for tag in tags {
-        let tag = tag
-            .trim_start_matches('#')
-            .trim_end_matches('/')
-            .to_lowercase();
+        let tag = fold_case(tag.trim_start_matches('#').trim_end_matches('/'));
         sql.push_str(
             " AND EXISTS (SELECT 1 FROM tags t WHERE t.note_id = n.id \
-             AND (lower(t.tag) = ? OR lower(t.tag) LIKE ? ESCAPE '\\'))",
+             AND (t.folded = ? OR t.folded LIKE ? ESCAPE '\\'))",
         );
         args.push(tag.clone());
         args.push(format!("{}/%", like(&tag)));

@@ -365,20 +365,14 @@ impl VaultServer {
             Some(n) => vec![self.pick(Some(n))?],
             None => self.roots.iter().collect(),
         };
-        let mut sums: std::collections::BTreeMap<String, usize> = Default::default();
+        let mut lists = Vec::new();
         for r in roots {
             let mut conn = r.conn.lock().map_err(|_| "index is unavailable")?;
             scan(&mut conn, &r.path, |_| {}).map_err(|e| format!("index: {e}"))?;
-            for t in db(read::tags(&conn))? {
-                *sums.entry(t.tag).or_default() += t.count;
-            }
+            lists.push(db(read::tags(&conn))?);
         }
-        let mut tags: Vec<read::TagCount> = sums
-            .into_iter()
-            .map(|(tag, count)| read::TagCount { tag, count })
-            .collect();
-        tags.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.tag.cmp(&b.tag)));
-        serde_json::to_string_pretty(&tags).map_err(|e| e.to_string())
+        serde_json::to_string_pretty(&crate::index::tags::merge_tags(lists))
+            .map_err(|e| e.to_string())
     }
 
     #[tool(
