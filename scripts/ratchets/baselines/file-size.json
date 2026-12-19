@@ -37,7 +37,7 @@
   "src-tauri/src/plugins.rs": 630,
   "src-tauri/src/scripts/mod.rs": 882,
   "src-tauri/src/scripts/tests.rs": 516,
-  "src-tauri/src/scripts/trigger.rs": 1229,
+  "src-tauri/src/scripts/trigger.rs": 1258,
   "src-tauri/src/scripts/trigger/tests.rs": 882,
   "src-tauri/src/site.rs": 889,
   "src-tauri/src/terminal.rs": 1218,
