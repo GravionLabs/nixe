@@ -167,6 +167,20 @@ between its two commits, `vault::replace::apply_with_checkpoint`), Undo (`undo_o
 discard and restore of a note. So a sync never runs while another writer changes the working tree
 or the index; a second writer waits.
 
+Every writer that takes the lock:
+
+| Writer | Where | Takes it for |
+|---|---|---|
+| Sync | `gitsync::sync_vault` | the whole sync, the checkout of a fast-forward included |
+| Commits | `git::vault_commit`, `git::vault_commit_paths` | the commit |
+| Structural operations | `git::checkpoint`, `git::commit_operation*`, `vault::ops::commit_around`, `vault::replace::apply_with_checkpoint` | the commits and the operation between them |
+| Undo | `git::undo_operation` | the whole Undo |
+| Discard and restore | `git::discard_note`, `git::restore_note` | the whole call |
+| Review finish | `review::review_finish` | the whole finish: the writes, the commit and the deletion of the branch (#1658) |
+| MCP branch writes | `mcp_write::branch::BranchTarget::create`, `replace` (`nixe mcp --review-branch`) | the read of the tip and the commit onto the branch (#1658) |
+| Folder triggers | `scripts::trigger::run_triggered` | the branch from `HEAD` with the input commit, then the commit of the changed notes; the script runs between them without the lock, so a long run never holds up a sync (#1658) |
+| Stale trigger worktrees | `scripts::trigger` at vault open | their removal; it does not wait: a busy vault leaves them for the next open |
+
 - The lock is reentrant per thread: the writers call each other (`undo_operation` takes a
   `checkpoint`), and the inner call does not wait.
 - A writer waits at most 30 s (`git::lock::TIMEOUT`), then fails with
@@ -181,8 +195,13 @@ or the index; a second writer waits.
   `no_command_waits_for_the_vault_lock_on_the_main_thread` (`commands/main_thread.rs`) fails when
   one calls a writer.
 - File saves of the editor do not take the lock.
-- The lock serialises the threads of the app only, not the CLI and the app at the same time.
-- Review finish, the MCP branch writes and the script triggers do not take it yet (#1658).
+- The lock serialises the threads of the app only, not the CLI and the app at the same time. The
+  MCP server (`nixe mcp`) is a process of its own: its branch writes serialise among themselves;
+  against the app the compare-and-swap of the branch ref still guards them, and they never touch
+  the working tree or the index.
+- A triggered run the lock refuses ends `refused` with the busy error and is offered again; a run
+  whose commit of the notes the lock refuses ends `failed` with it, and its worktree and branch are
+  removed all the same (no sync touches them).
 
 ## Certificates on Android
 
