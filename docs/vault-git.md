@@ -100,7 +100,9 @@ without a manual `git push -u`:
   the ahead count, which needs an upstream. So the first sync pushes, and later syncs push new
   local commits.
 - A remote that already has the branch with other history is pulled first: the local commits are
-  rebased onto it (conflicts keep both versions as usual), then pushed.
+  rebased onto it (conflicts keep both versions as usual), then pushed. A local commit whose
+  change the remote already has (the same edit made on two devices) is skipped, as `git rebase`
+  does: no empty commit, and the sync goes on.
 - After the sync, a branch without an upstream gets `origin/<branch>` as its upstream, as
   `git push -u` would set it; from then on the Git view counts ahead and behind.
 
