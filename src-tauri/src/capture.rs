@@ -121,8 +121,14 @@ fn read_template(root: &Path, template: &str) -> Result<String, String> {
 
 /// The content of a new inbox note: the template with `{{content}}` replaced by the text, or the
 /// template followed by the text when it has no such mark.
-fn inbox_content(template: &str, title: &str, text: &str, now: &DateTime<FixedOffset>) -> String {
-    let expanded = moment::expand_template(template, title, now);
+fn inbox_content(
+    template: &str,
+    title: &str,
+    text: &str,
+    now: &DateTime<FixedOffset>,
+    locale: moment::Locale,
+) -> String {
+    let expanded = moment::expand_template(template, title, now, locale);
     if expanded.contains("{{content}}") {
         let mut out = expanded.replace("{{content}}", text);
         if !out.ends_with('\n') {
@@ -189,14 +195,15 @@ pub fn save(
             }
             let dir = root.join(rel);
             fileops::create_dir(&root, &dir)?;
-            let stem = moment::format_moment(now, "YYYY-MM-DD HHmmss");
+            let locale = moment::Locale::of_vault(&root);
+            let stem = moment::format_moment(now, "YYYY-MM-DD HHmmss", locale);
             let template = if config.template.is_empty() {
                 String::new()
             } else {
                 read_template(&root, &config.template)?
             };
             let target = free_note_path(&dir, &stem);
-            let content = inbox_content(&template, &stem, text, now);
+            let content = inbox_content(&template, &stem, text, now, locale);
             let write_root = write::write_root(Some(&root), None, &target)?;
             write::write_text_file(&write_root, &target, &content)?;
             Ok(target)

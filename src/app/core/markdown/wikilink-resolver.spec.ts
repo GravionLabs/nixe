@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseWikilinkTarget, resolveWikilink } from "./wikilink-resolver";
 
@@ -11,6 +12,18 @@ const files = [
   "b/Same.md",
   "img/pic.png",
 ];
+
+/** The files of `fixtures/vault/` (vault-relative, without dot folders), as the Rust tests see them. */
+function vaultFiles(dir = ""): string[] {
+  return readdirSync(`fixtures/vault/${dir}`, { withFileTypes: true }).flatMap((e) =>
+    e.name.startsWith(".")
+      ? []
+      : e.isDirectory()
+        ? vaultFiles(`${dir}${e.name}/`)
+        : [`${dir}${e.name}`],
+  );
+}
+const fixture = vaultFiles();
 
 describe("parseWikilinkTarget", () => {
   it("splits note, heading and block", () => {
@@ -51,5 +64,62 @@ describe("resolveWikilink", () => {
   });
   it("resolves non-markdown files by full name", () => {
     expect(resolveWikilink("pic.png", files)).toBe("img/pic.png");
+  });
+});
+
+// The same cases as the Rust tests of `vault/resolve.rs` (`Resolver::resolve_from`), so the
+// reading view, embeds, link preview and mind map agree with the index (#1610, #1672).
+describe("resolveWikilink from a source note, over fixtures/vault/", () => {
+  const from = (target: string) => resolveWikilink(target, fixture, "folder/Relative.md");
+
+  it("resolves a target with dot segments from the folder of the source", () => {
+    expect(from("./Twin")).toBe("folder/Twin.md");
+    expect(from("../Note")).toBe("Note.md");
+    expect(from("../other/Twin#Twin")).toBe("other/Twin.md");
+    expect(from("./deep.MD")).toBe("folder/Deep.md");
+  });
+
+  it("resolves no dot-segment target without a source", () => {
+    expect(resolveWikilink("../Note", fixture)).toBeNull();
+    expect(resolveWikilink("./Twin", fixture)).toBeNull();
+  });
+
+  it("looks only in the source folder for a dot-segment target, and never above the root", () => {
+    expect(from("./Index")).toBeNull();
+    expect(from("../../Note")).toBeNull();
+  });
+
+  it("starts a target without dot segments at the root", () => {
+    expect(from("Note")).toBe("Note.md");
+    expect(from("folder/Note")).toBe("folder/Note.md");
+  });
+
+  it("resolves an ambiguous name to the nearest file", () => {
+    expect(from("Twin")).toBe("folder/Twin.md");
+    expect(resolveWikilink("twin", fixture, "other/Twin.md")).toBe("other/Twin.md");
+  });
+
+  it("resolves an ambiguous name to nothing when two files are as near", () => {
+    expect(resolveWikilink("Twin", fixture, "Index.md")).toBeNull();
+    expect(resolveWikilink("Twin", fixture)).toBeNull();
+  });
+
+  it("counts folder steps up to the common folder and down", () => {
+    const deep = ["a/b/X.md", "a/c/d/X.md", "e/X.md"];
+    expect(resolveWikilink("X", deep, "a/b/c/S.md")).toBe("a/b/X.md");
+    expect(resolveWikilink("X", deep, "a/c/S.md")).toBe("a/c/d/X.md");
+    expect(resolveWikilink("X", deep, "S.md")).toBe("e/X.md");
+  });
+
+  it("prefers an exact path over a nearer basename", () => {
+    expect(resolveWikilink("Twin", ["Twin.md", "a/Twin.md"], "a/S.md")).toBe("Twin.md");
+  });
+
+  it("resolves an unambiguous name anywhere in the vault", () => {
+    expect(from("Deep")).toBe("folder/Deep.md");
+    expect(from("image.svg")).toBe("assets/image.svg");
+    expect(from("doc.pdf#page=2")).toBe("assets/doc.pdf");
+    expect(from("Missing")).toBeNull();
+    expect(from("#Heading")).toBeNull();
   });
 });

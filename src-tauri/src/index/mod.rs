@@ -2,6 +2,7 @@
 //! one SQLite file below the app data directory. Derived data only: it is rebuilt from the
 //! vault when missing or when `SCHEMA_VERSION` changes, and nothing is ever written into the vault.
 
+pub mod base_commands;
 pub mod commands;
 pub mod graph;
 pub mod health;

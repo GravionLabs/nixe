@@ -19,6 +19,37 @@ const MONTHS = [
   "December",
 ];
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+export const GERMAN_MONTHS = [
+  "Januar",
+  "Februar",
+  "März",
+  "April",
+  "Mai",
+  "Juni",
+  "Juli",
+  "August",
+  "September",
+  "Oktober",
+  "November",
+  "Dezember",
+];
+
+/**
+ * The locale of the locale tokens (`gggg`, `ww`, `e`, `L`, `LL`, `LT`): the `language` key of the
+ * vault. Names of days and months are English in every other token.
+ */
+export type DateLocale = "en" | "de";
+
+/** German for `de` and `de-…`, else English. */
+export function dateLocale(language: string | null | undefined): DateLocale {
+  return language?.split(/[-_]/)[0].toLowerCase() === "de" ? "de" : "en";
+}
+
+/** The formats `L` and `LL` stand for. */
+export const LONG_FORMATS: Record<DateLocale, { L: string; LL: string }> = {
+  en: { L: "MM/DD/YYYY", LL: "MMMM D, YYYY" },
+  de: { L: "DD.MM.YYYY", LL: "D. MMMM YYYY" },
+};
 
 const pad = (n: number, width = 2) => String(Math.abs(n)).padStart(width, "0");
 
@@ -50,6 +81,18 @@ function isoWeek(d: Date): number {
   return Math.ceil(((t.getTime() - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86_400_000 + 1) / 7);
 }
 
+/**
+ * The week-year and week of the locale: ISO 8601 in German; in English a week starts on Sunday and
+ * week 1 holds 1 January.
+ */
+function localeWeek(d: Date, locale: DateLocale): { year: number; week: number } {
+  if (locale === "de") return { year: isoWeekYear(d), week: isoWeek(d) };
+  const saturday = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate() + 6 - d.getDay()));
+  const year = saturday.getUTCFullYear();
+  const days = (saturday.getTime() - Date.UTC(year, 0, 1)) / 86_400_000;
+  return { year, week: Math.floor(days / 7) + 1 };
+}
+
 const quarter = (d: Date) => Math.floor(d.getMonth() / 3) + 1;
 
 function offset(d: Date, colon: boolean): string {
@@ -58,7 +101,32 @@ function offset(d: Date, colon: boolean): string {
   return `${sign}${pad(Math.floor(Math.abs(minutes) / 60))}${colon ? ":" : ""}${pad(Math.abs(minutes) % 60)}`;
 }
 
-const TOKENS: Record<string, (d: Date) => string> = {
+/** `LL`: the date with the name of the month. */
+function longDate(d: Date, locale: DateLocale): string {
+  const year = pad(d.getFullYear(), 4);
+  return locale === "de"
+    ? `${d.getDate()}. ${GERMAN_MONTHS[d.getMonth()]} ${year}`
+    : `${MONTHS[d.getMonth()]} ${d.getDate()}, ${year}`;
+}
+
+// `LLLL`, `LLL` and `LTS` stay as they are: they are listed so that they are not read as `LL` or
+// `LT` and more.
+const TOKENS: Record<string, (d: Date, locale: DateLocale) => string> = {
+  LLLL: () => "LLLL",
+  LLL: () => "LLL",
+  LTS: () => "LTS",
+  L: (d, locale) => formatMoment(d, LONG_FORMATS[locale].L, locale),
+  LL: longDate,
+  LT: (d, locale) => formatMoment(d, locale === "de" ? DEFAULT_TIME_FORMAT : "h:mm A", locale),
+  gggg: (d, locale) => pad(localeWeek(d, locale).year, 4),
+  gg: (d, locale) => pad(localeWeek(d, locale).year % 100),
+  ww: (d, locale) => pad(localeWeek(d, locale).week),
+  w: (d, locale) => String(localeWeek(d, locale).week),
+  wo: (d, locale) => {
+    const { week } = localeWeek(d, locale);
+    return locale === "de" ? `${week}.` : ordinal(week);
+  },
+  e: (d, locale) => String(locale === "de" ? (d.getDay() + 6) % 7 : d.getDay()),
   YYYY: (d) => pad(d.getFullYear(), 4),
   YY: (d) => pad(d.getFullYear() % 100),
   GGGG: (d) => pad(isoWeekYear(d), 4),
@@ -112,10 +180,13 @@ export const FORMAT_SOURCE = `\\[([^\\]]*)\\]|${Object.keys(TOKENS)
   .join("|")}`;
 const FORMAT_RE = new RegExp(FORMAT_SOURCE, "g");
 
-/** Formats a date with Moment.js tokens (English); text in `[brackets]` stays as it is. */
-export function formatMoment(date: Date, format: string): string {
+/**
+ * Formats a date with Moment.js tokens (English names; the locale tokens follow `locale`); text in
+ * `[brackets]` stays as it is.
+ */
+export function formatMoment(date: Date, format: string, locale: DateLocale = "en"): string {
   return format.replace(FORMAT_RE, (match: string, literal: string | undefined) =>
-    literal !== undefined ? literal : TOKENS[match](date),
+    literal !== undefined ? literal : TOKENS[match](date, locale),
   );
 }
 
@@ -123,6 +194,8 @@ export interface TemplateContext {
   /** Name of the note without extension. */
   title: string;
   now: Date;
+  /** Of the locale tokens; English without one. */
+  locale?: DateLocale;
 }
 
 /**
@@ -135,7 +208,7 @@ export function expandTemplate(text: string, ctx: TemplateContext): string {
     (_m, name: string, format: string | undefined) => {
       if (name === "title") return ctx.title;
       const fallback = name === "date" ? DEFAULT_DATE_FORMAT : DEFAULT_TIME_FORMAT;
-      return formatMoment(ctx.now, format?.trim() ? format.trim() : fallback);
+      return formatMoment(ctx.now, format?.trim() ? format.trim() : fallback, ctx.locale);
     },
   );
 }

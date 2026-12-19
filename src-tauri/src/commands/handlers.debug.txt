@@ -90,8 +90,8 @@ highlight_set_comment
 import_attachment
 import_obsidian_settings
 index::commands::backlinks
-index::commands::base_query
-index::commands::base_views
+index::base_commands::base_query
+index::base_commands::base_views
 index::commands::check_dead_links
 index::commands::index_start
 index::commands::index_status

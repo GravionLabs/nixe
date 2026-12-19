@@ -1,4 +1,11 @@
-import { DEFAULT_DATE_FORMAT, FORMAT_SOURCE, formatMoment } from "../templates/template-core";
+import type { DateLocale } from "../templates/template-core";
+import {
+  DEFAULT_DATE_FORMAT,
+  FORMAT_SOURCE,
+  GERMAN_MONTHS,
+  LONG_FORMATS,
+  formatMoment,
+} from "../templates/template-core";
 
 export interface DailyConfig {
   /** Vault-relative folder without slashes at the ends; empty is the vault root. */
@@ -7,6 +14,8 @@ export interface DailyConfig {
   format: string;
   /** Vault-relative path of the template note without `.md`; empty for none. */
   template: string;
+  /** Of the locale tokens in `format`; English without one. */
+  locale?: DateLocale;
 }
 
 const MONTHS = [
@@ -29,8 +38,12 @@ export function trimSlashes(path: string): string {
 }
 
 /** Vault-relative path of the daily note of `date`, with `.md`. */
-export function dailyPath(date: Date, config: Pick<DailyConfig, "folder" | "format">): string {
-  const name = trimSlashes(formatMoment(date, config.format.trim() || DEFAULT_DATE_FORMAT));
+export function dailyPath(
+  date: Date,
+  config: Pick<DailyConfig, "folder" | "format" | "locale">,
+): string {
+  const format = config.format.trim() || DEFAULT_DATE_FORMAT;
+  const name = trimSlashes(formatMoment(date, format, config.locale));
   const folder = trimSlashes(config.folder);
   const path = folder ? `${folder}/${name}` : name;
   if (!name || path.split("/").some((part) => part === "" || part === "." || part === "..")) {
@@ -50,7 +63,13 @@ interface Matcher {
 }
 
 /** A pattern for the note names of a format: year, month and day are read, other tokens match anything. */
-function matcherFor(format: string): Matcher | null {
+function matcherFor(format: string, locale: DateLocale = "en"): Matcher | null {
+  // `L` and `LL` are read like the formats they stand for.
+  const long = LONG_FORMATS[locale];
+  const expanded = format.replace(new RegExp(FORMAT_SOURCE, "g"), (t) =>
+    t === "L" ? long.L : t === "LL" ? long.LL : t,
+  );
+  const monthNames = locale === "de" ? [...MONTHS, ...GERMAN_MONTHS] : MONTHS;
   const token = new RegExp(FORMAT_SOURCE, "g");
   const groups: Matcher["groups"] = [];
   let source = "";
@@ -59,8 +78,8 @@ function matcherFor(format: string): Matcher | null {
     groups.push({ kind, index: groups.length + 1 });
     return `(${pattern})`;
   };
-  for (let m = token.exec(format); m; m = token.exec(format)) {
-    source += escapeRe(format.slice(at, m.index));
+  for (let m = token.exec(expanded); m; m = token.exec(expanded)) {
+    source += escapeRe(expanded.slice(at, m.index));
     at = m.index + m[0].length;
     const t = m[0];
     if (m[1] !== undefined) source += escapeRe(m[1]);
@@ -68,7 +87,7 @@ function matcherFor(format: string): Matcher | null {
     else if (t === "YY") source += capture("YY", "\\d{2}");
     else if (t === "MM") source += capture("month", "\\d{2}");
     else if (t === "M") source += capture("month", "\\d{1,2}");
-    else if (t === "MMMM") source += capture("monthName", MONTHS.join("|"));
+    else if (t === "MMMM") source += capture("monthName", monthNames.join("|"));
     else if (t === "MMM")
       source += capture("monthName", MONTHS.map((n) => n.slice(0, 3)).join("|"));
     else if (t === "DD") source += capture("day", "\\d{2}");
@@ -76,7 +95,7 @@ function matcherFor(format: string): Matcher | null {
     else if (t === "Do") source += `${capture("day", "\\d{1,2}")}(?:st|nd|rd|th)`;
     else source += "[^/]+?";
   }
-  source += escapeRe(format.slice(at));
+  source += escapeRe(expanded.slice(at));
   const kinds = new Set(groups.map((g) => g.kind));
   const hasYear = kinds.has("YYYY") || kinds.has("YY");
   const hasMonth = kinds.has("month") || kinds.has("monthName");
@@ -90,9 +109,9 @@ function matcherFor(format: string): Matcher | null {
  */
 export function parseDailyPath(
   path: string,
-  config: Pick<DailyConfig, "folder" | "format">,
+  config: Pick<DailyConfig, "folder" | "format" | "locale">,
 ): Date | null {
-  const matcher = matcherFor(config.format.trim() || DEFAULT_DATE_FORMAT);
+  const matcher = matcherFor(config.format.trim() || DEFAULT_DATE_FORMAT, config.locale);
   if (!matcher || !path.toLowerCase().endsWith(".md")) return null;
   const folder = trimSlashes(config.folder);
   let rest = path.slice(0, -3);
@@ -110,8 +129,10 @@ export function parseDailyPath(
     if (kind === "YYYY") year = Number(v);
     else if (kind === "YY") year = 2000 + Number(v);
     else if (kind === "month") month = Number(v);
-    else if (kind === "monthName") month = MONTHS.findIndex((n) => n.startsWith(v)) + 1;
-    else day = Number(v);
+    else if (kind === "monthName") {
+      const english = MONTHS.findIndex((n) => n.startsWith(v));
+      month = (english < 0 ? GERMAN_MONTHS.indexOf(v) : english) + 1;
+    } else day = Number(v);
   }
   const date = new Date(year, month - 1, day);
   const valid =
@@ -131,7 +152,7 @@ export function neighborDaily(
   files: readonly string[],
   from: Date,
   direction: -1 | 1,
-  config: Pick<DailyConfig, "folder" | "format">,
+  config: Pick<DailyConfig, "folder" | "format" | "locale">,
 ): string | null {
   const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const origin = day(from);

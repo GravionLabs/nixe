@@ -22,7 +22,6 @@ use super::tasks::{self, TaskFilter, TaskRow};
 use super::{
     index_path, open, scan, Backlink, NoteRecord, NoteSummary, RelatedNote, SearchHit, TagCount,
 };
-use crate::bases::{self, BaseResult, BaseView, SortKey};
 use crate::links::dead::{self, DeadLink};
 use crate::AppState;
 
@@ -234,37 +233,6 @@ pub async fn unlinked_mentions(
     let conn = state.conn()?;
     crate::command_error::blocking(move || {
         read::unlinked_mentions(&conn, &path).map_err(|e| e.to_string())
-    })
-    .await
-}
-
-/// The views of the `.base` file with the text `source`, in the order of the file.
-#[tauri::command]
-pub fn base_views(source: String) -> Result<Vec<BaseView>, CommandError> {
-    (bases::views(&source)).map_err(CommandError::from)
-}
-
-/// The table of a view (index in `base_views`; default: the first table view) of the `.base` file
-/// with the text `source`, answered from the index. `sort` comes before the sort of the view.
-#[tauri::command]
-pub async fn base_query(
-    state: State<'_, IndexState>,
-    source: String,
-    view: Option<usize>,
-    sort: Option<SortKey>,
-    this_file: Option<String>,
-) -> Result<BaseResult, CommandError> {
-    let conn = state.conn()?;
-    let now = chrono::Utc::now().timestamp_millis();
-    crate::command_error::blocking(move || {
-        bases::query(
-            &conn,
-            &source,
-            view,
-            sort.as_ref(),
-            this_file.as_deref(),
-            now,
-        )
     })
     .await
 }
