@@ -42,13 +42,14 @@ pub enum ErrorCode {
     ReadFailed,
     WriteFailed,
     VaultBusy,
+    RepairFailed,
     Unknown,
 }
 
 impl ErrorCode {
     /// Every code, for the tests.
     #[cfg(test)]
-    pub const ALL: [ErrorCode; 27] = [
+    pub const ALL: [ErrorCode; 28] = [
         ErrorCode::NoVault,
         ErrorCode::NotARepository,
         ErrorCode::NoRemote,
@@ -75,6 +76,7 @@ impl ErrorCode {
         ErrorCode::ReadFailed,
         ErrorCode::WriteFailed,
         ErrorCode::VaultBusy,
+        ErrorCode::RepairFailed,
         ErrorCode::Unknown,
     ];
 
@@ -107,6 +109,7 @@ impl ErrorCode {
             ErrorCode::ReadFailed => "read-failed",
             ErrorCode::WriteFailed => "write-failed",
             ErrorCode::VaultBusy => "vault-busy",
+            ErrorCode::RepairFailed => "repair-failed",
             ErrorCode::Unknown => "unknown",
         }
     }
@@ -209,6 +212,11 @@ impl CommandError {
         // `vault-busy: …` (`git::lock`): another Git writer held the vault past the timeout.
         if text.starts_with(crate::git::lock::VAULT_BUSY) {
             return Self::new(ErrorCode::VaultBusy, raw);
+        }
+        // `repair-failed: <reason>` (`gitsync::repair`): the state an interrupted sync left
+        // cannot be repaired without a guess; the reason may hold words of another code.
+        if let Some(reason) = text.strip_prefix(crate::gitsync::repair::REPAIR_FAILED) {
+            return Self::new(ErrorCode::RepairFailed, raw).with("reason", reason.trim());
         }
         // The rest of the text is of a library and may hold words of another code.
         if text.starts_with("network:") {

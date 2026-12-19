@@ -133,6 +133,30 @@ where it was, and the next sync tries the push again. The delete of a review bra
 (`review_finish` with *delete branch*) uses the same check: a refused delete keeps the remote branch
 and its tracking ref and shows as the warning of the review.
 
+## An interrupted sync
+
+A sync killed in the middle (iOS suspends the app, the process is killed) can leave the repository
+in the middle of its rebase, with HEAD detached. The next sync repairs that first (`gitsync::repair`,
+#1591), then runs as usual:
+
+- **Unfinished rebase.** The rebase is aborted: the branch is checked out at its own commits again
+  and the replayed copies are dropped (the pull replays them anew). What came after the rebase's
+  last commit is kept: notes written in the working tree after the interruption and commits made on
+  the detached HEAD (by a sync of an older version) are committed (`vault backup: <timestamp>`) and
+  replayed onto the branch; a note the branch changed too keeps both versions as a conflict copy. A
+  rebase step that was applied but not committed is no change of the user and is dropped with the
+  rebase; its commit is still on the branch.
+- **Detached HEAD.** The open changes are committed on the detached HEAD, then the local branch it
+  continues (whose tip it is or descends from) is moved to it and checked out. Several such
+  branches: the nearest one, else the one with an upstream. A HEAD that continues no branch, or
+  several equally, is not guessed at: the sync fails with
+  `repair-failed: <reason>` (error code `repair-failed`, param `reason`) and changes nothing.
+- The result of the sync tells what was repaired (`SyncReport.repaired`: `interrupted-rebase`,
+  `detached-head`), e.g. "Synced (received, sent); repaired first: the interrupted last sync was
+  cleaned up".
+- Other unfinished states (a merge, a cherry-pick) are not repaired. A rebase libgit2 cannot open
+  (one of the Git CLI) fails the sync with `repair-failed`.
+
 ## The vault lock
 
 Every path of the Rust core that writes to the Git repository of a vault takes the lock of that
@@ -174,6 +198,6 @@ iOS sends no window focus and no close request, so `AutoSyncService` (`core/git/
 | `document.visibilityState` becomes `hidden` | `autoSyncOnQuit` | The open notes are saved, then one sync starts at once. A note that cannot be saved (failed write, open conflict) starts none. |
 
 - At most one sync runs. What is asked for during a running sync runs after it.
-- iOS gives a background app little time and may suspend it in the middle of a sync; no extra background time is asked for. The sync of the next open takes it up.
+- iOS gives a background app little time and may suspend it in the middle of a sync; no extra background time is asked for. The sync of the next open takes it up: it first repairs a rebase or a detached HEAD the interrupted sync left ([An interrupted sync](#an-interrupted-sync)).
 - There is no status bar on iOS; the sync icon of the top bar and its sheet show the state ([ios.md](ios.md#sync)), and the drawer has the *Sync* button with the result of the last sync.
 - A conflict shows as on the desktop. It can also be settled in the sync sheet, without opening the file: *Keep this version* keeps the original and moves the copy to `.trash/`, *Keep the other version* replaces the original with the copy first. This is the only way for a file that no tab shows, such as `.nixe/config.json` ([ios.md](ios.md#sync)).
