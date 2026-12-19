@@ -5,6 +5,26 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.54.2] — 2026-12-19
+
+### Bug Fixes
+- License nixe under MIT OR Apache-2.0 (#1570) (#1571)
+
+
+### Documentation
+- **android**: Wizard that creates the Android release keystore and sets its secrets (#1529) (#1564)
+
+
+### Features
+- **android**: Wizard that creates the Android release keystore and sets its secrets (#1529) (#1564)
+
+
+## [1.54.1] — 2026-12-19
+
+### Documentation
+- Update CHANGELOG.md for v1.54.1 [skip ci]
+
+
 ## [1.54.0] — 2026-12-18
 
 ### Documentation
