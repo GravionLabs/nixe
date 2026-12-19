@@ -1,8 +1,7 @@
-import { Injectable } from "@angular/core";
-
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { Injectable, inject } from "@angular/core";
 
 import { backend } from "../file/backend";
+import { CloseCoordinatorService } from "../shell/close-coordinator.service";
 import type { FoldState } from "./fold-core";
 import { normalizeLines, parseFoldState, serializeFoldState } from "./fold-core";
 
@@ -21,6 +20,11 @@ export class FoldStateService {
   private writable = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private writing: Promise<void> = Promise.resolve();
+
+  constructor() {
+    // A pending change is written before the window closes.
+    inject(CloseCoordinatorService).register(() => this.flush());
+  }
 
   private load(): Promise<void> {
     this.loading ??= backend
@@ -57,24 +61,6 @@ export class FoldStateService {
     if (clean.length) this.state[path] = clean;
     else delete this.state[path];
     void this.load().then(() => this.schedule());
-    this.watchClose();
-  }
-
-  private watching = false;
-
-  /** A pending change is written before the window closes. */
-  private watchClose(): void {
-    if (this.watching) return;
-    this.watching = true;
-    try {
-      void getCurrentWindow()
-        .onCloseRequested(async () => {
-          await this.flush();
-        })
-        .catch(() => undefined);
-    } catch {
-      // No window API (tests): the timer still writes.
-    }
   }
 
   /** Writes at once what is pending. */

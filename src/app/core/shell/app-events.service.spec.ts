@@ -29,6 +29,7 @@ import { WorkspaceService } from "../workspace/workspace.service";
 import { WorkspacesService } from "../workspace/workspaces.service";
 import { AppActionsService } from "./app-actions.service";
 import { AppEventsService } from "./app-events.service";
+import { CloseCoordinatorService } from "./close-coordinator.service";
 import { FocusService } from "./focus.service";
 
 describe("AppEventsService", () => {
@@ -37,6 +38,7 @@ describe("AppEventsService", () => {
   });
 
   const showToast = vi.fn();
+  const closeListen = vi.fn(async () => undefined);
 
   function setup(vaultRoot: string | null = null) {
     const init = { init: async () => undefined };
@@ -51,6 +53,7 @@ describe("AppEventsService", () => {
           showToast,
         }),
         stub(AutoSyncService, { listenWindow: () => Promise.reject(new Error("no window")) }),
+        stub(CloseCoordinatorService, { listen: closeListen }),
         stub(IndexService, init),
         stub(BookmarksService, init),
         stub(WorkspacesService, { refreshSaved: async () => undefined }),
@@ -74,6 +77,13 @@ describe("AppEventsService", () => {
 
     expect(listen).toHaveBeenCalledWith(MENU_EVENT, expect.any(Function));
     expect(onDragDropEvent).toHaveBeenCalled();
+  });
+
+  it("hands the close of the window to the close coordinator (#1596)", async () => {
+    closeListen.mockClear();
+    await setup();
+
+    expect(closeListen).toHaveBeenCalledOnce();
   });
 
   it.each([

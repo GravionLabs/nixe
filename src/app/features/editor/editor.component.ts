@@ -17,13 +17,13 @@ import type { Extension } from "@codemirror/state";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { HxButton, HxMessageService } from "@gravionlabs/helix-ui";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 
 import { countText } from "../../core/editor/text-stats";
 import { formatView, formatsAt } from "./format-view";
 import { FormatToolboxComponent, TOOLBOX_OFFSET } from "./format-toolbox.component";
 import { detectPlatform } from "../../core/appearance/appearance-core";
+import { CloseCoordinatorService } from "../../core/shell/close-coordinator.service";
 import { isMobileLayout } from "../../core/shell/mobile-layout";
 import { noteBarSpace } from "../../core/shell/note-bar-space";
 import { belowFrontmatter, type FormatAction } from "../../core/editor/format-core";
@@ -160,7 +160,8 @@ export class EditorComponent implements OnDestroy {
   private view: EditorView | undefined;
   private session: Session | null = null;
   private loading = false;
-  private unlistenClose: (() => void) | undefined;
+  /** The window closes only after this editor wrote its note. */
+  private readonly unlistenClose = inject(CloseCoordinatorService).register(() => this.settle());
   private destroyed = false;
   private statsTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -237,8 +238,6 @@ export class EditorComponent implements OnDestroy {
       this.toolboxSpace();
       untracked(() => this.revealCursor());
     });
-
-    void this.watchWindowClose();
   }
 
   private revealCursor(): void {
@@ -288,7 +287,7 @@ export class EditorComponent implements OnDestroy {
     this.destroyed = true;
     clearTimeout(this.statsTimer);
     this.editor.stats.set(null);
-    this.unlistenClose?.();
+    this.unlistenClose();
     this.dropUndo();
     this.editor.settling = this.settle();
     this.editor.handle = null;
@@ -299,18 +298,6 @@ export class EditorComponent implements OnDestroy {
     this.doc.remoteHook = null;
     this.view?.destroy();
     this.bases.dispose();
-  }
-
-  private async watchWindowClose(): Promise<void> {
-    try {
-      const unlisten = await getCurrentWindow().onCloseRequested(async () => {
-        await this.settle();
-      });
-      if (this.destroyed) unlisten();
-      else this.unlistenClose = unlisten;
-    } catch {
-      // No window API (tests, mobile): the other triggers still write.
-    }
   }
 
   /** The note switched: write the old one, then show the new one. */

@@ -3,12 +3,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
+import { Injector } from "@angular/core";
+
 import { backend } from "../file/backend";
+import { CloseCoordinatorService } from "../shell/close-coordinator.service";
 import { FoldStateService } from "./fold-state.service";
 
 describe("FoldStateService", () => {
   const read = vi.spyOn(backend, "readFolds");
   const write = vi.spyOn(backend, "writeFolds");
+  let injector: Injector;
+
+  function make(): FoldStateService {
+    injector = Injector.create({ providers: [FoldStateService, CloseCoordinatorService] });
+    return injector.get(FoldStateService);
+  }
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -19,7 +28,7 @@ describe("FoldStateService", () => {
 
   it("reads the stored lines of a note", async () => {
     read.mockResolvedValue('{"/v/a.md":[4,2]}');
-    const s = new FoldStateService();
+    const s = make();
     expect(s.peek("/v/a.md")).toBeNull();
     expect(await s.linesOf("/v/a.md")).toEqual([2, 4]);
     expect(await s.linesOf("/v/b.md")).toEqual([]);
@@ -28,7 +37,7 @@ describe("FoldStateService", () => {
 
   it("writes the changed state after a pause, all notes together", async () => {
     read.mockResolvedValue('{"/v/a.md":[1]}');
-    const s = new FoldStateService();
+    const s = make();
     s.set("/v/b.md", [5, 3]);
     await vi.advanceTimersByTimeAsync(600);
     expect(write).toHaveBeenCalledTimes(1);
@@ -37,7 +46,7 @@ describe("FoldStateService", () => {
 
   it("drops a note without folds and writes once for quick changes", async () => {
     read.mockResolvedValue('{"/v/a.md":[1]}');
-    const s = new FoldStateService();
+    const s = make();
     s.set("/v/a.md", [2]);
     s.set("/v/a.md", []);
     await vi.advanceTimersByTimeAsync(600);
@@ -47,17 +56,26 @@ describe("FoldStateService", () => {
 
   it("flush writes at once", async () => {
     read.mockResolvedValue(null);
-    const s = new FoldStateService();
+    const s = make();
     s.set("/v/a.md", [2]);
     await vi.advanceTimersByTimeAsync(0);
     await s.flush();
     expect(write).toHaveBeenCalledTimes(1);
   });
 
+  it("writes a pending change when the window closes", async () => {
+    read.mockResolvedValue(null);
+    const s = make();
+    s.set("/v/a.md", [2]);
+    await vi.advanceTimersByTimeAsync(0);
+    await injector.get(CloseCoordinatorService).settle();
+    expect(write).toHaveBeenCalledExactlyOnceWith('{"/v/a.md":[2]}');
+  });
+
   it("never overwrites a file that could not be read", async () => {
     read.mockRejectedValue("denied");
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const s = new FoldStateService();
+    const s = make();
     s.set("/v/a.md", [2]);
     await vi.advanceTimersByTimeAsync(600);
     expect(write).not.toHaveBeenCalled();

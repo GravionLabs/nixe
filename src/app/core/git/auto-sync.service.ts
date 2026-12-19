@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import { isMobileOs } from "../appearance/appearance-core";
 import { SettingsService } from "../settings/settings.service";
+import { CloseCoordinatorService } from "../shell/close-coordinator.service";
 import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { AUTO_SYNC_IDLE_MS, AutoSyncScheduler } from "./auto-sync";
@@ -46,6 +47,7 @@ export class AutoSyncService {
     }
     // After the effect above: the scheduler ignores a request before it is started.
     if (this.mobileOs) this.listenMobile();
+    inject(CloseCoordinatorService).registerLast(() => this.onQuit());
   }
 
   private listenMobile(): void {
@@ -73,6 +75,14 @@ export class AutoSyncService {
   /** The app went to the background: saves the open notes, then syncs at once. Never throws. */
   private async onHidden(): Promise<void> {
     if (!this.syncsOnQuit()) return;
+    // `flush` swallows a failed write and writes nothing while a conflict is open: then the
+    // note is not on disk and no sync starts.
+    if (!(await this.saveEditors())) return;
+    await this.syncNext();
+  }
+
+  /** Writes the open notes, also the last save of a closed editor; true when all are on disk. */
+  private async saveEditors(): Promise<boolean> {
     const editors = this.tabs.panes().flatMap((pane) => pane.tabs.map((tab) => tab.editor));
     await Promise.all(
       editors.map(async (editor) => {
@@ -80,10 +90,7 @@ export class AutoSyncService {
         await editor.handle?.flush();
       }),
     );
-    // `flush` swallows a failed write and writes nothing while a conflict is open: then the
-    // note is not on disk and no sync starts.
-    if (editors.some((editor) => editor.handle?.dirty())) return;
-    await this.syncNext();
+    return !editors.some((editor) => editor.handle?.dirty());
   }
 
   private syncsOnQuit(): boolean {
@@ -104,26 +111,25 @@ export class AutoSyncService {
     })());
   }
 
-  /** Syncs once before the window closes (without waiting for idle). Never throws. */
+  /**
+   * Syncs once before the window closes (without waiting for idle), after the open notes are
+   * written. Never throws.
+   */
   async onQuit(): Promise<void> {
     if (!this.syncsOnQuit()) return;
     await Promise.race([
-      this.syncNext(),
+      this.saveEditors().then(() => this.syncNext()),
       new Promise((resolve) => setTimeout(resolve, QUIT_TIMEOUT_MS)),
     ]);
   }
 
-  /** Hooks the window events of the desktop app. */
+  /**
+   * Hooks the focus of the desktop window. The close is `CloseCoordinatorService`'s: it runs
+   * `onQuit` after the editors, folds and bases are written.
+   */
   async listenWindow(): Promise<void> {
-    const win = getCurrentWindow();
-    await win.onFocusChanged((e) => {
+    await getCurrentWindow().onFocusChanged((e) => {
       if (e.payload) this.onFocus();
-    });
-    await win.onCloseRequested(async (event) => {
-      if (!this.syncsOnQuit()) return;
-      event.preventDefault();
-      await this.onQuit();
-      await win.destroy();
     });
   }
 }

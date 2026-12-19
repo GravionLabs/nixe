@@ -189,6 +189,24 @@ watcher only.
   vault state (`VaultState.layout`, `core/tabs/layout.ts`) and opened again by `WorkspaceService.openFolder`;
   notes that are gone are left out.
 
+## Closing the window
+
+Tauri destroys the window as soon as one `onCloseRequested` listener returns without
+`preventDefault`, so only `CloseCoordinatorService` (`core/shell/close-coordinator.service.ts`)
+listens; `AppEventsService.initDesktopIntegration` starts it. What must land before the window
+closes registers with it and unregisters when it is gone:
+
+- `register(flush)`: the writes. Each `EditorComponent` writes its note (`settle`, a conflict goes
+  to a copy), each `BaseComponent` with a YAML source its typed YAML, `FoldStateService` the folds.
+- `registerLast(step)`: runs after every flush has landed. `AutoSyncService` registers the sync on
+  quit (`onQuit`: it also awaits the last save of a closed editor, then syncs; off unless the
+  settings ask for it).
+
+A close request prevents the default, awaits all flushes together, then the last steps, and destroys
+the window once; a request that comes while closing waits for the first. A step that rejects or does
+not end within its time (flushes 10 s, last steps 20 s; the sync holds itself to 15 s) is logged as a
+warning and the window closes anyway. Phones send no close request.
+
 ## Settings
 
 `⌘/Ctrl+,` (command `open-settings`, also in the native menu) opens the settings page.
