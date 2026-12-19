@@ -82,6 +82,56 @@ fn every_job_of_the_release_workflow_has_a_timeout() {
     }
 }
 
+/// The steps of a job.
+fn steps<'a>(workflow: &'a serde_json::Value, job: &str) -> &'a [serde_json::Value] {
+    workflow["jobs"][job]["steps"]
+        .as_array()
+        .unwrap_or_else(|| panic!("job `{job}` has steps"))
+}
+
+/// Without `tagName`, tauri-action writes `releases/latest/download/<file>` into latest.json (#1599).
+#[test]
+fn the_updater_manifest_links_to_the_tag_of_its_own_release() {
+    let workflow = parsed_workflow();
+    let with = &steps(&workflow, "build")
+        .iter()
+        .find(|step| {
+            step["uses"]
+                .as_str()
+                .is_some_and(|uses| uses.starts_with("tauri-apps/tauri-action@"))
+        })
+        .expect("the build job runs tauri-action")["with"];
+    assert!(with["releaseId"].is_string());
+    assert_eq!(
+        with["tagName"].as_str(),
+        Some("${{ env.PUBLISH == 'true' && format('v{0}', env.VERSION) || '' }}"),
+        "tauri-action needs the tag of the release whenever it gets its releaseId"
+    );
+}
+
+#[test]
+fn a_release_is_published_only_after_the_urls_of_latest_json_were_checked() {
+    let workflow = parsed_workflow();
+    let script = steps(&workflow, "checksums")
+        .iter()
+        .filter_map(|step| step["run"].as_str())
+        .find(|run| run.contains("latest.json"))
+        .expect("the checksums job checks latest.json");
+    assert!(script.contains("set -euo pipefail"), "{script}");
+    assert!(
+        script
+            .contains(r#"prefix="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/""#),
+        "{script}"
+    );
+    assert!(script.contains("jq -e"), "{script}");
+    assert!(
+        workflow["jobs"]["publish-release"]["needs"]
+            .as_array()
+            .is_some_and(|needs| needs.iter().any(|job| job == "checksums")),
+        "publish-release must wait for the check"
+    );
+}
+
 #[test]
 fn the_version_of_the_job_is_the_one_the_condition_reads() {
     let workflow = workflow();

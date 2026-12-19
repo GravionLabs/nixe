@@ -14,8 +14,10 @@ pending run per group: a third run queued behind a running one replaces the pend
 `timeout-minutes` (`release.yml`); `src-tauri/tests/release_workflow.rs` fails when one is missing or the concurrency
 group loses its cancel rule.
 
-After all builds, the `checksums` job downloads the draft release assets, writes `SHA256SUMS` over the binaries (not
-`*.sig`, `latest.json`) with `scripts/release-checksums.sh`, checks it and uploads it. `publish-release` waits for it.
+After all builds, the `checksums` job downloads the draft release assets and checks that every URL in `latest.json`
+points to `releases/download/v<version>/` of this release ([updater.md](updater.md)). It then writes `SHA256SUMS` over
+the binaries (not `*.sig`, `latest.json`) with `scripts/release-checksums.sh`, checks it and uploads it.
+`publish-release` waits for it.
 There is no build provenance attestation: the repository is private.
 
 The release build also signs the update packages and uploads `latest.json` for the in-app updater; see
