@@ -94,7 +94,7 @@ pub trait GitBackend {
     /// `message` defaults to `vault backup: <timestamp>`.
     fn commit(&self, message: Option<&str>, fallback: Option<&Identity>) -> Result<String, String>;
     /// Commits only the given paths (vault-relative; a changed, new or deleted note); every other
-    /// change stays in the working tree. Anything staged before is left out.
+    /// change stays in the working tree. Anything staged before is left out and stays staged.
     fn commit_paths(
         &self,
         paths: &[String],

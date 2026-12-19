@@ -10,13 +10,14 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
-use git2::{BranchType, DiffOptions, IndexEntry, Patch, Repository, Signature};
+use git2::{BranchType, DiffOptions, IndexEntry, Patch, Repository};
 use serde::{Deserialize, Serialize};
 
 use crate::credentials::TokenStore;
-use crate::git::{notes_changed, review_range, ChangeKind, Identity};
+use crate::git::{notes_changed, review_range, signature, ChangeKind, Identity};
 use crate::gitsync;
 
+mod apply;
 mod state;
 use state::clear_state;
 pub use state::{review_state_load, review_state_save};
@@ -376,48 +377,21 @@ fn finish_locked(
         return Ok(outcome);
     }
 
-    for (path, action) in &actions {
-        let abs = root.join(path);
-        match action {
-            Action::Write(text) => {
-                if let Some(parent) = abs.parent() {
-                    fs::create_dir_all(parent).map_err(|err| err.to_string())?;
-                }
-                fs::write(&abs, text).map_err(|err| err.to_string())?;
-            }
-            Action::Delete => fs::remove_file(&abs).map_err(|err| err.to_string())?,
-        }
-        outcome.applied.push(path.clone());
-    }
     if !actions.is_empty() {
-        let head = repo.head().map_err(e)?.peel_to_commit().map_err(e)?;
-        let mut index = repo.index().map_err(e)?;
-        index.read_tree(&head.tree().map_err(e)?).map_err(e)?;
-        for (path, action) in &actions {
-            match action {
-                Action::Write(_) => index.add_path(Path::new(path)).map_err(e)?,
-                Action::Delete => index.remove_path(Path::new(path)).map_err(e)?,
-            }
-        }
-        index.write().map_err(e)?;
-        let tree = repo.find_tree(index.write_tree().map_err(e)?).map_err(e)?;
-        let sig = match repo.signature() {
-            Ok(sig) => sig,
-            Err(_) => {
-                let id = fallback
-                    .filter(|i| !i.name.trim().is_empty() && !i.email.trim().is_empty())
-                    .ok_or("no author: set user.name and user.email in the Git config or in the settings")?;
-                Signature::now(id.name.trim(), id.email.trim()).map_err(e)?
-            }
-        };
+        // Before any note is touched: a missing author changes nothing.
+        let sig = signature(&repo, fallback)?;
         let message = format!(
             "review: accept changes from {name}\n\nAccepted {} of {} changed notes.",
             actions.len(),
             changes.len()
         );
-        let oid = repo
-            .commit(Some("HEAD"), &sig, &sig, &message, &tree, &[&head])
-            .map_err(e)?;
+        // All notes or none (#1593).
+        let (oid, mut index) = apply::apply_and_commit(&repo, root, &actions, &sig, &message)?;
+        // The commit stands; an index that is not saved only shows the notes as staged again.
+        if let Err(err) = index.write() {
+            outcome.warning = Some(format!("the Git index could not be updated: {}", e(err)));
+        }
+        outcome.applied = actions.iter().map(|(path, _)| path.clone()).collect();
         outcome.commit = Some(oid.to_string());
     }
     if delete_branch {
