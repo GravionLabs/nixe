@@ -125,6 +125,14 @@ ignored (`ExternalChangeTracker`). An editor that is still opening its note take
 the content it is built from. Activating a tab reads its note again, so a change no event reported
 is shown too, and the editor that is built then and its autosave start from the text on disk.
 
+No save of the editor overwrites a change it has not seen (#1666). Every write of its `AutoSaver`
+passes the disk text it expects (`checked`: the text the editor was built from, last wrote or took
+over, `ExternalChangeTracker.shared`), and the core writes only while the disk holds it
+(`replace_text_file`). A refused save keeps the text unsaved and shows the conflict bar with the disk
+text: "Reload" takes it, "Keep mine" writes over exactly that text (refused again when the disk
+changed once more). A note that is left while its save is refused gets the typing as a copy next to
+it, as with any open conflict.
+
 A rename, move or trash made in the app reaches every tab of the file, shown or hidden, in either pane
 (#1595). Before the file moves or goes, `TabsService.flushFiles` writes what the tabs of it (or below a
 folder) hold unsaved: the YAML of base tabs and the text of every open editor, so no editor writes to
