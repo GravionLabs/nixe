@@ -114,18 +114,9 @@ fn write_checked(
         return Err(format!("note too large: {}", path.display()));
     }
     let target = checked_target(root, path)?;
-    let name = target
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let tmp = target.with_file_name(format!(".{name}.nixe-tmp"));
+    let tmp =
+        write_temp(&target, content.as_bytes()).map_err(|e| format!("{}: {e}", path.display()))?;
     let result = (|| {
-        let mut file = fs::File::create(&tmp)?;
-        file.write_all(content.as_bytes())?;
-        file.sync_all()?;
-        if let Ok(meta) = fs::metadata(&target) {
-            let _ = fs::set_permissions(&tmp, meta.permissions());
-        }
         // As late as possible: right before the new text replaces the file.
         if let Some(expected) = expected {
             let current = fs::read(&target)?;
@@ -145,6 +136,33 @@ fn write_checked(
         let _ = fs::remove_file(&tmp);
         format!("{}: {e}", path.display())
     })
+}
+
+/// Writes `content` to a new temp file next to `target` (`.<name>.nixe-tmp`), synced to disk and
+/// with the permissions of `target` when it exists. The caller renames it over `target`, which
+/// replaces the file in one step, or removes it. On an error no temp file is left.
+pub(crate) fn write_temp(target: &Path, content: &[u8]) -> std::io::Result<PathBuf> {
+    let name = target
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let tmp = target.with_file_name(format!(".{name}.nixe-tmp"));
+    let result = (|| {
+        let mut file = fs::File::create(&tmp)?;
+        file.write_all(content)?;
+        file.sync_all()?;
+        if let Ok(meta) = fs::metadata(target) {
+            let _ = fs::set_permissions(&tmp, meta.permissions());
+        }
+        Ok(())
+    })();
+    match result {
+        Ok(()) => Ok(tmp),
+        Err(err) => {
+            let _ = fs::remove_file(&tmp);
+            Err(err)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -364,5 +382,32 @@ mod tests {
             }
             assert!(leftovers(&root).is_empty());
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_temp_file_holds_the_text_and_takes_the_permissions_of_its_note() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tmp("temp");
+        let note = root.join("a.md");
+        fs::write(&note, "old").unwrap();
+        fs::set_permissions(&note, fs::Permissions::from_mode(0o600)).unwrap();
+        let temp = write_temp(&note, b"new").unwrap();
+        assert_eq!(temp, root.join(".a.md.nixe-tmp"));
+        assert_eq!(fs::read(&temp).unwrap(), b"new");
+        assert_eq!(
+            fs::metadata(&temp).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        // The note itself is untouched until the caller renames the temp file.
+        assert_eq!(fs::read_to_string(&note).unwrap(), "old");
+    }
+
+    #[test]
+    fn a_temp_file_in_a_missing_folder_fails_and_leaves_nothing() {
+        let root = tmp("temp-missing");
+        assert!(write_temp(&root.join("nope").join("a.md"), b"x").is_err());
+        assert!(!root.join("nope").exists());
+        assert!(leftovers(&root).is_empty());
     }
 }

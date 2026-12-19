@@ -1,0 +1,108 @@
+//! The fast-forward of a sync: it never discards a change of the working tree that is not
+//! committed yet (#1589).
+
+use std::collections::HashSet;
+use std::path::Path;
+
+use git2::{build::CheckoutBuilder, Commit, DiffOptions, ErrorCode, Oid, Repository};
+
+/// Moves the branch to `target`, a descendant of HEAD, as `git merge --ff-only` does: the
+/// working tree first, HEAD only after it. The checkout is safe: a file changed since the last
+/// commit and not changed by the remote stays as it is; one the remote changed too stops the
+/// checkout before it writes anything (`ErrorCode::Conflict`). A checkout that fails while
+/// writing is undone, so HEAD and the working tree stay at the old commit.
+pub(super) fn fast_forward(repo: &Repository, target: Oid) -> Result<(), git2::Error> {
+    let old = repo.head()?.peel_to_commit()?;
+    let new = repo.find_commit(target)?;
+    let mut checkout = CheckoutBuilder::new();
+    checkout.safe();
+    if let Err(e) = repo.checkout_tree(new.as_object(), Some(&mut checkout)) {
+        if e.code() != ErrorCode::Conflict {
+            undo_partial_checkout(repo, &old, &new).map_err(|undo| {
+                git2::Error::from_str(&format!(
+                    "{}; undoing the checkout failed: {}",
+                    e.message(),
+                    undo.message()
+                ))
+            })?;
+        }
+        return Err(e);
+    }
+    repo.head()?.set_target(target, "sync: fast-forward")?;
+    Ok(())
+}
+
+/// Puts back what a failed checkout from `old` to `new` already wrote: every path the two
+/// commits differ in that already holds the version of `new` (or is gone where `new` deleted
+/// it) gets the version of `old` again, in the working tree and in the index. A path that
+/// holds anything else (the checkout did not reach it, or the user changed it) is left alone.
+fn undo_partial_checkout(
+    repo: &Repository,
+    old: &Commit<'_>,
+    new: &Commit<'_>,
+) -> Result<(), git2::Error> {
+    let (old_tree, new_tree) = (old.tree()?, new.tree()?);
+    let changed: Vec<_> = repo
+        .diff_tree_to_tree(Some(&old_tree), Some(&new_tree), None)?
+        .deltas()
+        .filter_map(|d| {
+            d.new_file()
+                .path()
+                .or(d.old_file().path())
+                .map(Path::to_path_buf)
+        })
+        .collect();
+    if changed.is_empty() {
+        return Ok(());
+    }
+    let mut opts = DiffOptions::new();
+    opts.include_untracked(true)
+        .recurse_untracked_dirs(true)
+        .disable_pathspec_match(true);
+    for path in &changed {
+        opts.pathspec(path);
+    }
+    let differs: HashSet<_> = repo
+        .diff_tree_to_workdir(Some(&new_tree), Some(&mut opts))?
+        .deltas()
+        .filter_map(|d| {
+            d.new_file()
+                .path()
+                .or(d.old_file().path())
+                .map(Path::to_path_buf)
+        })
+        .collect();
+    let written: Vec<_> = changed
+        .into_iter()
+        .filter(|p| !differs.contains(p))
+        .collect();
+    if written.is_empty() {
+        return Ok(());
+    }
+    repo.reset_default(Some(old.as_object()), &written)?;
+    let mut checkout = CheckoutBuilder::new();
+    checkout
+        .force()
+        .remove_untracked(true)
+        .disable_pathspec_match(true);
+    for path in &written {
+        checkout.path(path);
+    }
+    repo.checkout_tree(old.as_object(), Some(&mut checkout))
+}
+
+/// Commits every change of the working tree, like the commit at the start of a sync. The
+/// author is the one of the Git config, else Nixe, as for the commits of a rebase.
+pub(super) fn commit_open_changes(dir: &Path) -> Result<(), git2::Error> {
+    use crate::git::{Git2Backend, GitBackend, Identity};
+    let backend = Git2Backend::open(dir)
+        .ok_or_else(|| git2::Error::from_str("the vault is not a Git repository"))?;
+    let nixe = Identity {
+        name: "Nixe".into(),
+        email: "nixe@localhost".into(),
+    };
+    backend
+        .commit(None, Some(&nixe))
+        .map(drop)
+        .map_err(|e| git2::Error::from_str(&e))
+}

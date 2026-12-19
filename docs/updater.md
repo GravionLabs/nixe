@@ -61,6 +61,15 @@ Update packages are signed with a Tauri updater key pair. It is **not** the Appl
 the two secrets, and the job fails when `TAURI_SIGNING_PRIVATE_KEY` is missing. `tauri-action` then uploads the
 signed packages (`*.sig`) and `latest.json` with the installers to the release.
 
+The app reads `releases/latest/download/latest.json`. The package URLs inside it name their own release,
+`releases/download/v<version>/<file>`, so a `latest.json` read earlier keeps matching its signatures after a newer
+release is out. `tauri-action` builds these URLs only when it gets `tagName` besides `releaseId`; without it they point to
+`releases/latest/download/`. The `checksums` job of `release.yml` fails when `latest.json` has no platform or a URL
+elsewhere, and `publish-release` fails when it lacks one of `darwin-aarch64`, `darwin-x86_64`, `linux-x86_64` and
+`windows-x86_64` or a package it names is not attached with its `.sig`; the release then stays a draft
+([releasing.md](releasing.md#order-of-a-release)). The release is a draft from its creation, so the app never reads a
+`latest.json` of a release whose packages are still being built.
+
 ### Rotating the key
 
 Installed apps trust the old public key only. After a change of `pubkey` they cannot verify a new release, so

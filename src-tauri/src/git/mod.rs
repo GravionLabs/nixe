@@ -9,6 +9,7 @@
 //! - `history`: the history of a note, deleted and recent notes, the vault log
 //! - `review`: branches that wait for review and their changes
 //! - `size`: the size of `.git` and the largest attachments (#760)
+//! - `lock`: the lock of a vault that every Git writer takes (#1588)
 
 use std::path::Path;
 
@@ -18,11 +19,13 @@ use serde::Serialize;
 mod commit;
 mod history;
 mod init;
+pub mod lock;
 mod operation;
 mod review;
 mod size;
 mod status;
 
+pub(crate) use commit::default_message;
 pub(crate) use commit::signature;
 pub use commit::{vault_commit, vault_commit_paths};
 pub(crate) use history::notes_changed;
@@ -91,7 +94,7 @@ pub trait GitBackend {
     /// `message` defaults to `vault backup: <timestamp>`.
     fn commit(&self, message: Option<&str>, fallback: Option<&Identity>) -> Result<String, String>;
     /// Commits only the given paths (vault-relative; a changed, new or deleted note); every other
-    /// change stays in the working tree. Anything staged before is left out.
+    /// change stays in the working tree. Anything staged before is left out and stays staged.
     fn commit_paths(
         &self,
         paths: &[String],

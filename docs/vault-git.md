@@ -88,6 +88,123 @@ attachments of the working tree. The hint is read only, the size is checked at m
 minutes. `nixe check` lists attachments above 5 MB ([cli](cli.md)). Neither the hint nor the report
 changes or removes a file; removing files or rewriting history is out of scope.
 
+## The first push
+
+A vault from **New vault** is on the branch `main` and has `origin` but no upstream yet; one made
+with `git init` and `git remote add` is in the same state. The sync (`gitsync::sync_vault`) handles it
+without a manual `git push -u`:
+
+- It fetches the branch and takes its tip from the refs the remote advertises. A remote without the
+  branch (a new, empty repository) is not an error: nothing is pulled.
+- It pushes when the remote has no branch of that name or its tip is not the local HEAD, not by
+  the ahead count, which needs an upstream. So the first sync pushes, and later syncs push new
+  local commits.
+- A remote that already has the branch with other history is pulled first: the local commits are
+  rebased onto it (conflicts keep both versions as usual), then pushed. A local commit whose
+  change the remote already has (the same edit made on two devices) is skipped, as `git rebase`
+  does: no empty commit, and the sync goes on.
+- After the sync, a branch without an upstream gets `origin/<branch>` as its upstream, as
+  `git push -u` would set it; from then on the Git view counts ahead and behind.
+
+## Changes saved during a sync
+
+The sync commits the open changes first, then fetches. A note saved after that commit (autosave, an
+MCP write, a script, the CLI) is never reset by the pull (#1589). When the remote is only ahead,
+`gitsync::pull_rebase_keeping_both` fast-forwards like `git merge --ff-only`:
+
+- It checks out the remote's tree safely first and moves the branch only afterwards. A file changed
+  since the commit that the remote did not change stays as it is and uncommitted; the next sync
+  commits it.
+- When the remote changed such a file too, the checkout writes nothing. The sync commits the open
+  changes (`vault backup: <timestamp>`) and rebases instead, so a note both sides changed keeps
+  both versions as a conflict copy.
+- A checkout that fails while writing (a locked file, no permission) is undone: the files it
+  already wrote get their old version back, HEAD stays where it was, and the sync fails with the
+  error. The next sync starts from the same state, so it never commits the half-old tree as a
+  revert of the remote's edits.
+
+## A push the server refuses
+
+The server can refuse one ref of a push while the connection succeeds: a protected branch, a file
+over GitHub's 100 MB limit, a pre-receive hook. libgit2 reports that only per ref
+(`push_update_reference`), so `gitsync::push_refspecs` checks it and fails the push with
+`push-rejected:<ref>: <server message>`. The sync then ends with the error code `push-rejected`
+(params `ref` and `message`; the message names the ref and the server's reason) instead of
+"synced". Nothing is rolled back or retried: the local commits stay, the remote-tracking ref stays
+where it was, and the next sync tries the push again. The delete of a review branch on the remote
+(`review_finish` with *delete branch*) uses the same check: a refused delete keeps the remote branch
+and its tracking ref and shows as the warning of the review.
+
+## An interrupted sync
+
+A sync killed in the middle (iOS suspends the app, the process is killed) can leave the repository
+in the middle of its rebase, with HEAD detached. The next sync repairs that first (`gitsync::repair`,
+#1591), then runs as usual:
+
+- **Unfinished rebase.** The rebase is aborted: the branch is checked out at its own commits again
+  and the replayed copies are dropped (the pull replays them anew). What came after the rebase's
+  last commit is kept: notes written in the working tree after the interruption and commits made on
+  the detached HEAD (by a sync of an older version) are committed (`vault backup: <timestamp>`) and
+  replayed onto the branch; a note the branch changed too keeps both versions as a conflict copy. A
+  rebase step that was applied but not committed is no change of the user and is dropped with the
+  rebase; its commit is still on the branch.
+- **Detached HEAD.** The open changes are committed on the detached HEAD, then the local branch it
+  continues (whose tip it is or descends from) is moved to it and checked out. Several such
+  branches: the nearest one, else the one with an upstream. A HEAD that continues no branch, or
+  several equally, is not guessed at: the sync fails with
+  `repair-failed: <reason>` (error code `repair-failed`, param `reason`) and changes nothing.
+- The result of the sync tells what was repaired (`SyncReport.repaired`: `interrupted-rebase`,
+  `detached-head`), e.g. "Synced (received, sent); repaired first: the interrupted last sync was
+  cleaned up".
+- Other unfinished states (a merge, a cherry-pick) are not repaired. A rebase libgit2 cannot open
+  (one of the Git CLI) fails the sync with `repair-failed`.
+
+## The vault lock
+
+Every path of the Rust core that writes to the Git repository of a vault takes the lock of that
+vault (`git::lock`, one per vault root, #1588): the sync (`gitsync::sync_vault`, the checkout of a
+fast-forward included), the commits (`git::vault_commit`, `vault_commit_paths`), the structural
+operations (`git::checkpoint`, `commit_operation*`, `vault::ops::commit_around` with the operation
+between its two commits, `vault::replace::apply_with_checkpoint`), Undo (`undo_operation`) and the
+discard and restore of a note. So a sync never runs while another writer changes the working tree
+or the index; a second writer waits.
+
+Every writer that takes the lock:
+
+| Writer | Where | Takes it for |
+|---|---|---|
+| Sync | `gitsync::sync_vault` | the whole sync, the checkout of a fast-forward included |
+| Commits | `git::vault_commit`, `git::vault_commit_paths` | the commit |
+| Structural operations | `git::checkpoint`, `git::commit_operation*`, `vault::ops::commit_around`, `vault::replace::apply_with_checkpoint` | the commits and the operation between them |
+| Undo | `git::undo_operation` | the whole Undo |
+| Discard and restore | `git::discard_note`, `git::restore_note` | the whole call |
+| Review finish | `review::review_finish` | the whole finish: the writes, the commit and the deletion of the branch (#1658) |
+| MCP branch writes | `mcp_write::branch::BranchTarget::create`, `replace` (`nixe mcp --review-branch`) | the read of the tip and the commit onto the branch (#1658) |
+| Folder triggers | `scripts::trigger::run_triggered` | the branch from `HEAD` with the input commit, then the commit of the changed notes; the script runs between them without the lock, so a long run never holds up a sync (#1658) |
+| Stale trigger worktrees | `scripts::trigger` at vault open | their removal; it does not wait: a busy vault leaves them for the next open |
+
+- The lock is reentrant per thread: the writers call each other (`undo_operation` takes a
+  `checkpoint`), and the inner call does not wait.
+- A writer waits at most 30 s (`git::lock::TIMEOUT`), then fails with
+  `vault-busy: another Git action of the vault is still running, try again` and changes nothing.
+  The command ends with the error code `vault-busy`; the app shows "Another Git action of the vault
+  is still running. Try again in a moment."
+- Every command that reaches a writer runs on the blocking pool (`async` with
+  `command_error::blocking`), so a wait never freezes the UI: the Git commands, and the vault
+  operations around `commit_around` (`rename_path`, `trash_path`, `extract_text`, `merge_note`,
+  `rename_role_folder`, `move_links_batch`, `trash_links_batch`, `restore_links_batch`,
+  `dissolve_collection`). A synchronous `#[tauri::command] fn` runs on the main thread; the test
+  `no_command_waits_for_the_vault_lock_on_the_main_thread` (`commands/main_thread.rs`) fails when
+  one calls a writer.
+- File saves of the editor do not take the lock.
+- The lock serialises the threads of the app only, not the CLI and the app at the same time. The
+  MCP server (`nixe mcp`) is a process of its own: its branch writes serialise among themselves;
+  against the app the compare-and-swap of the branch ref still guards them, and they never touch
+  the working tree or the index.
+- A triggered run the lock refuses ends `refused` with the busy error and is offered again; a run
+  whose commit of the notes the lock refuses ends `failed` with it, and its worktree and branch are
+  removed all the same (no sync touches them).
+
 ## Certificates on Android
 
 On Android, Git over HTTPS verifies against a bundle of the system CAs that the app builds at every start; the limits are in [android.md](android.md#limits-against-the-desktop-app).
@@ -102,6 +219,6 @@ iOS sends no window focus and no close request, so `AutoSyncService` (`core/git/
 | `document.visibilityState` becomes `hidden` | `autoSyncOnQuit` | The open notes are saved, then one sync starts at once. A note that cannot be saved (failed write, open conflict) starts none. |
 
 - At most one sync runs. What is asked for during a running sync runs after it.
-- iOS gives a background app little time and may suspend it in the middle of a sync; no extra background time is asked for. The sync of the next open takes it up.
+- iOS gives a background app little time and may suspend it in the middle of a sync; no extra background time is asked for. The sync of the next open takes it up: it first repairs a rebase or a detached HEAD the interrupted sync left ([An interrupted sync](#an-interrupted-sync)).
 - There is no status bar on iOS; the sync icon of the top bar and its sheet show the state ([ios.md](ios.md#sync)), and the drawer has the *Sync* button with the result of the last sync.
 - A conflict shows as on the desktop. It can also be settled in the sync sheet, without opening the file: *Keep this version* keeps the original and moves the copy to `.trash/`, *Keep the other version* replaces the original with the copy first. This is the only way for a file that no tab shows, such as `.nixe/config.json` ([ios.md](ios.md#sync)).

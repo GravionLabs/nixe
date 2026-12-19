@@ -12,6 +12,7 @@ export const COMMAND_ERROR_CODES = [
   "no-remote",
   "auth-required",
   "auth-failed",
+  "push-rejected",
   "network",
   "conflict",
   "nothing-to-save",
@@ -31,6 +32,8 @@ export const COMMAND_ERROR_CODES = [
   "invalid-name",
   "read-failed",
   "write-failed",
+  "vault-busy",
+  "repair-failed",
   "unknown",
 ] as const;
 
@@ -54,6 +57,8 @@ const MESSAGES: Record<CommandErrorCode, (params: Params, detail: string) => str
     $localize`:@@error.authRequired:An access token is needed for ${p["host"] ?? ""}:host:`,
   "auth-failed": (p) =>
     $localize`:@@error.authFailed:${p["host"] ?? ""}:host: did not accept the access token`,
+  "push-rejected": (p) =>
+    $localize`:Error of a sync; ref is a Git ref like refs/heads/main, reason is the server's English text@@error.pushRejected:The server refused the push of ${p["ref"] ?? ""}:ref:: ${p["message"] ?? ""}:reason:`,
   network: () => $localize`:@@error.network:The server could not be reached`,
   conflict: () =>
     $localize`:@@error.conflict:Notes were changed in two places and could not be joined`,
@@ -80,6 +85,10 @@ const MESSAGES: Record<CommandErrorCode, (params: Params, detail: string) => str
   "invalid-name": () => $localize`:@@error.invalidName:The name is not valid`,
   "read-failed": () => $localize`:@@error.readFailed:The file could not be read`,
   "write-failed": () => $localize`:@@error.writeFailed:The file could not be written`,
+  "vault-busy": () =>
+    $localize`:Error of a Git action (save, sync, undo) that waited too long for another one of the same vault@@error.vaultBusy:Another Git action of the vault is still running. Try again in a moment.`,
+  "repair-failed": (p) =>
+    $localize`:Error of a sync that found the Git repository of the vault left broken (by an interrupted sync or by Git) and could not repair it without guessing; reason is the core's English text@@error.repairFailed:The sync could not repair the vault's Git repository: ${p["reason"] ?? ""}:reason:`,
   unknown: (_, detail) => detail,
 };
 

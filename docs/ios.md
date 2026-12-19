@@ -92,7 +92,7 @@ on a TestFlight build.
 
 ## Which parts exist in which build
 
-- The own-location commands (`locations_*`) are registered only under `cfg(any(debug_assertions, mobile))`: debug builds on every platform and all iOS builds (including release). A desktop release build does not register them. Check with `cargo check --release --manifest-path src-tauri/Cargo.toml`.
+- Debug and release builds register the same commands, the own locations (`locations_*`) among them (`commands/mod.rs`). Only the desktop-only code below differs between the systems.
 
 ## Desktop-only code
 

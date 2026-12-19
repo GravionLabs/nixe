@@ -9,11 +9,13 @@ pub(crate) mod vault_ops;
 pub(crate) mod watch;
 pub(crate) mod workspace;
 
-/// The command handler of the app: every command that is in each build, plus the `extra` ones of
-/// the build (the own locations of a debug or mobile build). The only list of commands, so a
-/// command cannot be in one build and missing from the other. Paths are those seen from `lib.rs`.
+#[cfg(test)]
+mod main_thread;
+
+/// The command handler of the app: the only list of commands, the same in debug and release
+/// builds. Paths are those seen from `lib.rs`.
 macro_rules! command_handler {
-    ($($extra:tt)*) => {
+    () => {
         tauri::generate_handler![
             commands::export::take_pending_file,
             #[cfg(desktop)]
@@ -77,6 +79,10 @@ macro_rules! command_handler {
             commands::workspace::workspace_variable_choices,
             commands::workspace::workspace_rename_root,
             commands::workspace::workspace_resolve_links,
+            commands::workspace::locations_list,
+            commands::workspace::locations_set,
+            commands::workspace::locations_remove,
+            commands::workspace::locations_choose_onedrive,
             commands::settings::read_folds,
             commands::settings::write_folds,
             commands::settings::read_vault_workspace,
@@ -269,7 +275,6 @@ macro_rules! command_handler {
             scripts::trigger::script_trigger_offered,
             #[cfg(desktop)]
             scripts::trigger::script_trigger_run_offered,
-            $($extra)*
         ]
     };
 }
@@ -288,7 +293,7 @@ mod tests {
             let line = line.trim().trim_end_matches(',');
             if line == "#[cfg(desktop)]" {
                 cfg = true;
-            } else if !line.is_empty() && !line.starts_with("//") && !line.starts_with('$') {
+            } else if !line.is_empty() && !line.starts_with("//") {
                 let line = line
                     .strip_prefix("commands::")
                     .and_then(|rest| rest.split_once("::"))
@@ -323,33 +328,78 @@ mod tests {
         file.lines().map(str::to_string).collect()
     }
 
-    /// The common list of the macro plus the extra commands of the debug and mobile build.
-    fn registered() -> (BTreeSet<String>, BTreeSet<String>) {
-        let common = entries(list_after(
+    /// The list of the macro.
+    fn registered() -> BTreeSet<String> {
+        entries(list_after(
             include_str!("mod.rs"),
             "macro_rules! command_handler",
             "generate_handler![",
-        ));
-        let extra = entries(list_after(
-            include_str!("../lib.rs"),
-            "#[cfg(any(debug_assertions, mobile))]\n    let builder = builder.invoke_handler(",
-            "command_handler![",
-        ));
-        let debug = common.union(&extra).cloned().collect();
-        (debug, common)
+        ))
     }
 
     #[test]
     fn every_build_registers_the_commands_it_registered_before_the_split() {
-        let (debug, release) = registered();
-        assert_eq!(debug, expected(include_str!("handlers.debug.txt")));
-        assert_eq!(release, expected(include_str!("handlers.release.txt")));
+        assert_eq!(registered(), expected(include_str!("handlers.debug.txt")));
+        assert_eq!(registered(), expected(include_str!("handlers.release.txt")));
+    }
+
+    /// The command names of the `invoke("…")` and `invoke<…>("…")` calls of a TypeScript source.
+    /// Plugin commands (`plugin:…`) are not registered by the app and left out.
+    fn invoked_names(source: &str) -> BTreeSet<String> {
+        let mut out = BTreeSet::new();
+        for (at, _) in source.match_indices("invoke") {
+            let mut rest = &source[at + "invoke".len()..];
+            if rest.starts_with('<') {
+                let mut depth = 0;
+                let end = rest.find(|c| {
+                    match c {
+                        '<' => depth += 1,
+                        '>' => depth -= 1,
+                        _ => {}
+                    }
+                    depth == 0
+                });
+                rest = &rest[end.expect("the type argument does not end") + 1..];
+            }
+            let Some(args) = rest.strip_prefix('(') else {
+                continue;
+            };
+            let name = args
+                .trim_start()
+                .strip_prefix('"')
+                .and_then(|a| a.split_once('"'))
+                .map(|(name, _)| name)
+                .unwrap_or_else(|| panic!("invoke without a literal name: {args:.40}"));
+            if !name.starts_with("plugin:") {
+                out.insert(name.to_string());
+            }
+        }
+        out
     }
 
     #[test]
-    fn the_release_commands_are_a_subset_of_the_debug_commands() {
-        let (debug, release) = registered();
-        assert!(release.is_subset(&debug));
+    fn every_command_the_frontend_backend_calls_is_in_the_release_build() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/app/core/file");
+        let mut invoked = BTreeSet::new();
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy();
+            if name.starts_with("backend-") && name.ends_with(".ts") && !name.ends_with(".spec.ts")
+            {
+                invoked.extend(invoked_names(&std::fs::read_to_string(&path).unwrap()));
+            }
+        }
+        // The calls with a nested and with no type argument are read.
+        assert!(invoked.contains("link_colors") && invoked.contains("locations_list"));
+        let release: BTreeSet<&str> = include_str!("handlers.release.txt")
+            .lines()
+            .map(|line| line.rsplit([' ', ':']).next().unwrap())
+            .collect();
+        let missing: Vec<_> = invoked
+            .iter()
+            .filter(|name| !release.contains(name.as_str()))
+            .collect();
+        assert!(missing.is_empty(), "not in the release build: {missing:?}");
     }
 
     fn command_functions(dir: &Path, out: &mut BTreeSet<String>) {
@@ -374,14 +424,14 @@ mod tests {
     }
 
     #[test]
-    fn a_command_function_is_registered_in_the_debug_build() {
+    fn a_command_function_is_registered() {
         let mut functions = BTreeSet::new();
         command_functions(
             &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
             &mut functions,
         );
-        let (debug, _) = registered();
-        let names: BTreeSet<&str> = debug
+        let registered = registered();
+        let names: BTreeSet<&str> = registered
             .iter()
             .map(|e| e.rsplit(['/', ' ', ':']).next().unwrap())
             .collect();

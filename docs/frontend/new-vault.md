@@ -31,8 +31,10 @@ Escape closes (off while creating). The dialog has the `md` size class and fits 
    workflows of the profile (`/vault-inbox`, …). Several profiles give one note with a section for each. It is
    written with the vault, so it is in the first commit, and the vault opens on it.
 2. **Git.** `vault_init_git` makes the folder a repository with the `.gitignore` block of
-   [vault-git.md](../vault-git.md) and one commit of the created files: the working tree is clean. The optional field
-   **Git remote** becomes `origin`; empty skips it, nothing is pushed (signing in to a host is #352).
+   [vault-git.md](../vault-git.md) and one commit of the created files on the branch `main` (whatever
+   `init.defaultBranch` says): the working tree is clean. The optional field **Git remote** becomes `origin`; empty
+   skips it. Creating pushes nothing; the first sync pushes `main` to the remote, also an empty one, and makes
+   `origin/main` its upstream ([vault-git.md](../vault-git.md#the-first-push), signing in to a host is #352).
 3. **Skills.** On the desktop the checkbox **Install the skills of the profiles** (on by default) opens a terminal
    tab that runs `npx skills add GravionLabs/nixe --skill … -y` with the skills of the chosen profiles
    (`skillsAddPreset`, the id `skills-add:a,b` that `terminal.rs` turns into the command; the names are checked).
