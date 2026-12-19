@@ -26,12 +26,13 @@ describe("ci of the release pull request", () => {
 
   it("saves no cargo cache on a pull request", () => {
     const release = readFileSync(".github/workflows/release.yml", "utf8");
-    for (const [text, ref] of [
-      [ci, "release/next"],
-      [release, "main"],
+    // release.yml: test, build and android (#1530).
+    for (const [text, ref, count] of [
+      [ci, "release/next", 2],
+      [release, "main", 3],
     ] as const) {
       const setups = text.split("GravionLabs/ci/rust/setup@v1").slice(1);
-      expect(setups).toHaveLength(2);
+      expect(setups).toHaveLength(count);
       for (const setup of setups)
         expect(setup.split("      - ")[0]).toContain(
           `cache-save: \${{ github.ref == 'refs/heads/${ref}' }}`,

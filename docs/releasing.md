@@ -2,7 +2,7 @@
 
 `.github/workflows/release.yml` builds the bundles on every pull request and manual run (`workflow_dispatch`): unsigned,
 without secrets, and nothing is published. Only a push to `main` signs and notarizes the macOS bundles (aarch64 and
-x86_64) and creates and publishes the release.
+x86_64), signs the Android APK and creates and publishes the release.
 
 A pre-release version (GitVersion label, for example `1.1.0-beta004`) builds the Windows installer as NSIS only
 (`--bundles nsis`): WiX accepts only a numeric pre-release identifier up to 65535 for an MSI. A stable version builds
@@ -36,6 +36,23 @@ The iPhone app is not part of this workflow. Its builds go to TestFlight by the 
 they are signed with the App Store Connect key and the team id, not with the Developer ID certificate above:
 the Developer ID Application certificate cannot sign iOS. The secrets of that workflow are listed in
 [ios.md](ios.md#owners-setup-at-apple-in-order).
+
+## Android APK
+
+The `android` job of `release.yml` builds the release APK for arm64 (`pnpm tauri android build --apk --target aarch64
+--ci`, JDK 17, NDK 29.0.14206865) with the version of the release, which also sets the version code
+([android.md](android.md#release-build)), and names it `Nixe_<version>_android_arm64.apk`. It has the same `needs` and
+condition as `extension`; `checksums` and `publish-release` wait for it, so the APK is in `SHA256SUMS` and a release
+is published only with it.
+
+Only a push to `main` signs. The job then fails when one of the secrets `ANDROID_KEYSTORE`,
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` or the repository variable
+`ANDROID_CERT_SHA256` is empty. After `pnpm install` it decodes the keystore with `umask 077` into
+`$RUNNER_TEMP/release.jks` and exports `ANDROID_KEYSTORE_PATH` and the three others for `app/build.gradle.kts`. After
+the build, `apksigner verify --print-certs` (build-tools 36.0.0) must show exactly one signer with the SHA-256 of
+`ANDROID_CERT_SHA256`; only then is the APK uploaded to the draft release. An `always()` step removes the keystore.
+Other runs, among them the release pull request, build the APK unsigned, get no secret and upload nothing. The
+secrets, how they are made and why the key cannot be rotated: [Android signing](#android-signing).
 
 ## Browser extension
 
