@@ -433,10 +433,20 @@ mod tests {
     }
 
     /// Tauri runs a command without `async` on the main thread: these walk or rewrite the vault
-    /// and froze the window on a large one (#1647).
+    /// and froze the window on a large one (#1647), the index reads froze it while typing a search
+    /// (#1659).
     #[test]
     fn the_commands_that_walk_the_vault_are_async() {
         let walking = [
+            "search_notes",
+            "notes",
+            "note_meta",
+            "backlinks",
+            "related_notes",
+            "notes_by_property",
+            "properties",
+            "tags",
+            "vault_health",
             "rename_path",
             "trash_path",
             "list_vault_files",
