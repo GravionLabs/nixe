@@ -62,6 +62,8 @@ export default defineConfig({
       },
       plugins: [
         helixStarlight({
+          // The teal of the logo; a lighter step on dark ground.
+          brand: { light: "#0f766e", dark: "#5eead4" },
           logo: "./public/logo.png",
           nav: [
             { text: "Guide", link: "/guide/" },
