@@ -111,8 +111,19 @@ editor inside need no knowledge of tabs.
 The app-wide `DocumentService`, `EditorService` and `OutlineService` (`ACTIVE_TAB_PROVIDERS` in
 `app.config.ts`) are stand-ins that forward to the shown tab of the focused pane. Everything outside
 the panes (backlinks, outline, commands, the toolbar, the vault operations) therefore follows the
-focus without change. A click or focus inside a pane focuses it. Only the note of the focused pane
-is watched for external changes; the watcher event goes to every tab showing that note.
+focus without change. A click or focus inside a pane focuses it.
+
+External changes reach every tab of a note, shown or hidden, in either pane (#1594). Two sources
+report them: the file watcher of the note of the focused pane (`file-changed`, to
+`TabsService.onExternalChange`) and the vault watcher (`vault-changed`): `AppEventsService` hands its
+batches with the vault root to `TabsService.onVaultChanged`, which takes the `modify` entries. They
+cover the app's own vault-wide writes too (relink after a rename, replace, undo, a pulled version), not
+only the tabs' own saves. Each tab's `DocumentService.onExternalChange` reads the disk text: a tab
+without an open editor (hidden, or in the reading view) takes it as its content; an open editor
+reloads when it is clean and shows the conflict bar when it has unsaved text; its own writes are
+ignored (`ExternalChangeTracker`). An editor that is still opening its note takes the disk text as
+the content it is built from. Activating a tab reads its note again, so a change no event reported
+is shown too, and the editor that is built then and its autosave start from the text on disk.
 
 - Preview and pinned tabs (#416): a tab is *preview* (`Tab.pinned` is false; its title is italic, the
   tooltip adds "(preview)") or pinned. A click on a note (file tree, search, backlinks, related notes, bookmarks,

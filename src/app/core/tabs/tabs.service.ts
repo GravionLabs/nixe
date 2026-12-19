@@ -14,11 +14,11 @@ import {
 
 import { BaseSourceService } from "../editor/base-source.service";
 import { EditorService } from "../editor/editor.service";
-import { backend, type Highlight } from "../file/backend";
+import { backend, type Highlight, type VaultChange } from "../file/backend";
 import { DocumentService } from "../file/document.service";
 import { OutlineService } from "../outline/outline.service";
 import { SettingsService } from "../settings/settings.service";
-import { isImagePath, isPdfPath, isRemoteEpubUrl, toSlashes } from "../markdown/paths";
+import { isImagePath, isPdfPath, isRemoteEpubUrl, joinPath, toSlashes } from "../markdown/paths";
 import { remapPath } from "../workspace/file-ops";
 import type { CompareInput } from "../compare/compare";
 import type { EpubBook } from "../epub/epub";
@@ -177,14 +177,23 @@ export class TabsService {
 
   /** Shows a view as a tab: the one that exists (in either pane) is focused, else a new tab opens. */
   openView(view: TabView): Tab {
+    return this.focusOrOpen(view);
+  }
+
+  /**
+   * Focuses the tab (in either pane) of `view` that `match` accepts; else a new tab opens that
+   * `fill` sets up before it shows `view`.
+   */
+  private focusOrOpen(view: TabView, match = (_: Tab) => true, fill = (_: Tab) => {}): Tab {
     for (const pane of this.panes()) {
-      const found = pane.tabs.find((t) => t.view() === view);
+      const found = pane.tabs.find((t) => t.view() === view && match(t));
       if (found) {
         this.activate(pane.id, found.id);
         return found;
       }
     }
     const tab = this.newTab();
+    fill(tab);
     tab.view.set(view);
     return tab;
   }
@@ -340,84 +349,54 @@ export class TabsService {
 
   private showBase(path: string): Tab {
     path = toSlashes(path);
-    for (const pane of this.panes()) {
-      const found = pane.tabs.find((t) => t.view() === "base" && t.base() === path);
-      if (found) {
-        this.activate(pane.id, found.id);
-        return found;
-      }
-    }
-    const tab = this.newTab();
-    tab.base.set(path);
-    tab.view.set("base");
-    return tab;
+    return this.focusOrOpen(
+      "base",
+      (t) => t.base() === path,
+      (t) => t.base.set(path),
+    );
   }
 
   /** Opens the image at `path` in its own tab; the tab that shows it already is focused. */
   openImage(path: string): Tab {
     path = toSlashes(path);
     this.drawer.close();
-    for (const pane of this.panes()) {
-      const found = pane.tabs.find((t) => t.view() === "image" && t.image() === path);
-      if (found) {
-        this.activate(pane.id, found.id);
-        return found;
-      }
-    }
-    const tab = this.newTab();
-    tab.image.set(path);
-    tab.view.set("image");
-    return tab;
+    return this.focusOrOpen(
+      "image",
+      (t) => t.image() === path,
+      (t) => t.image.set(path),
+    );
   }
 
   /** Opens the skill whose `SKILL.md` is `file` (vault-relative) in its own tab; the tab that shows it already is focused. */
   openSkill(file: string): Tab {
     file = toSlashes(file);
-    for (const pane of this.panes()) {
-      const found = pane.tabs.find((t) => t.view() === "skill" && t.skill() === file);
-      if (found) {
-        this.activate(pane.id, found.id);
-        this.drawer.close();
-        return found;
-      }
-    }
-    const tab = this.newTab();
-    tab.skill.set(file);
-    tab.view.set("skill");
+    const tab = this.focusOrOpen(
+      "skill",
+      (t) => t.skill() === file,
+      (t) => t.skill.set(file),
+    );
     this.drawer.close();
     return tab;
   }
 
   /** Opens the mind map of `start` in its own tab; the tab that shows that start already is focused. */
   openMindMap(start: MindMapStart): Tab {
-    for (const pane of this.panes()) {
-      const found = pane.tabs.find((t) => t.view() === "mind-map" && sameStart(t.mindMap(), start));
-      if (found) {
-        this.activate(pane.id, found.id);
-        this.drawer.close();
-        return found;
-      }
-    }
-    const tab = this.newTab();
-    tab.mindMap.set(start);
-    tab.view.set("mind-map");
+    const tab = this.focusOrOpen(
+      "mind-map",
+      (t) => sameStart(t.mindMap(), start),
+      (t) => t.mindMap.set(start),
+    );
     this.drawer.close();
     return tab;
   }
 
   /** Opens the manifest of the own profile `id` in its own tab; the tab that shows it already is focused. */
   openProfile(id: string): Tab {
-    for (const pane of this.panes()) {
-      const found = pane.tabs.find((t) => t.view() === "profile" && t.profile() === id);
-      if (found) {
-        this.activate(pane.id, found.id);
-        this.drawer.close();
-        return found;
-      }
-    }
-    const tab = this.newTab();
-    tab.profile.set(id);
-    tab.view.set("profile");
+    const tab = this.focusOrOpen(
+      "profile",
+      (t) => t.profile() === id,
+      (t) => t.profile.set(id),
+    );
     this.drawer.close();
     return tab;
   }
@@ -822,10 +801,13 @@ export class TabsService {
   /** Shows a tab and focuses its pane. */
   activate(paneId: number, tabId: number): void {
     const pane = this.panes().find((p) => p.id === paneId);
-    if (!pane || !pane.tabs.some((t) => t.id === tabId)) return;
+    const tab = pane?.tabs.find((t) => t.id === tabId);
+    if (!pane || !tab) return;
     if (pane.activeId !== tabId) {
       this.leave(this.shownTab(pane));
       this.updatePane(paneId, (p) => ({ ...p, activeId: tabId }));
+      // Its note may have changed on disk while the tab was hidden (#1594).
+      void tab.doc.onExternalChange(tab.doc.path() ?? "");
     }
     this.focusPane(paneId);
     this.watch();
@@ -917,6 +899,15 @@ export class TabsService {
   async onExternalChange(path: string): Promise<void> {
     const tabs = this.tabsOf(path);
     await Promise.all(tabs.map((t) => t.doc.onExternalChange(path)));
+  }
+
+  /**
+   * A batch of the vault watcher (paths relative to `root`): a modified note reaches every tab
+   * that shows it, also a hidden one and the other pane; a clean tab reloads, a dirty one asks.
+   */
+  async onVaultChanged(root: string, changes: readonly VaultChange[]): Promise<void> {
+    const modified = changes.filter((c) => c.kind === "modify");
+    await Promise.all(modified.map((c) => this.onExternalChange(joinPath(root, c.path))));
   }
 
   /** The tabs and the split, as stored per vault. */

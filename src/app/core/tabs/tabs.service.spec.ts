@@ -24,7 +24,8 @@ import { BaseSourceService } from "../editor/base-source.service";
 import { MobileDrawerService } from "../shell/mobile-drawer.service";
 import { ACTIVE_TAB_PROVIDERS, TabsService } from "./tabs.service";
 
-const FILES: Record<string, string> = { "/v/a.md": "# A", "/v/b.md": "# B", "/v/c.md": "# C" };
+const START: Record<string, string> = { "/v/a.md": "# A", "/v/b.md": "# B", "/v/c.md": "# C" };
+let FILES: Record<string, string>;
 
 describe("TabsService", () => {
   let tabs: TabsService;
@@ -37,7 +38,9 @@ describe("TabsService", () => {
     // The settings read the color scheme.
     window.matchMedia ??= (() => ({ matches: false, addEventListener: vi.fn() })) as never;
     invoke.mockReset();
+    FILES = { ...START };
     invoke.mockImplementation(async (cmd: string, args: { path: string }) => {
+      if (cmd === "path_exists") return args.path in FILES;
       if (cmd === "read_text_file") {
         if (!(args.path in FILES)) throw new Error("missing");
         return FILES[args.path];
@@ -60,6 +63,13 @@ describe("TabsService", () => {
   });
 
   const shown = () => tabs.activeTab().doc.path();
+  const answer = (highlight: unknown) => {
+    const before = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (cmd: string, args: { path: string }) =>
+      cmd === "highlight_get" ? highlight : before(cmd, args),
+    );
+  };
+  const notice = () => TestBed.inject(HighlightsService).notice()?.text;
 
   it("starts with one empty tab", () => {
     expect(tabs.panes().length).toBe(1);
@@ -420,19 +430,33 @@ describe("TabsService", () => {
       expect(right.doc.content()).toBe("# B");
     });
 
-    it("gives an external change to every tab that shows the note", async () => {
+    it("gives a modify of the vault watcher to every tab of the note, shown or hidden (#1594)", async () => {
       await tabs.activeTab().doc.open("/v/a.md");
       await tabs.splitRight();
+      await tabs.openInNewTab("/v/b.md");
+      const [[left], [hidden, other]] = tabs.panes().map((p) => p.tabs);
+      const editor = (left.doc.editorHook = vi.fn());
       FILES["/v/a.md"] = "# A on disk";
-      try {
-        await tabs.onExternalChange("/v/a.md");
-        expect(tabs.panes().map((p) => p.tabs[0].doc.content())).toEqual([
-          "# A on disk",
-          "# A on disk",
-        ]);
-      } finally {
-        FILES["/v/a.md"] = "# A";
-      }
+      FILES["/v/b.md"] = "# B on disk";
+      await tabs.onVaultChanged("/v", [
+        { path: "a.md", kind: "modify" },
+        { path: "b.md", kind: "create" },
+      ]);
+      expect(editor).toHaveBeenCalledWith("/v/a.md", "# A on disk");
+      expect(hidden.doc.content()).toBe("# A on disk");
+      expect(other.doc.content()).toBe("# B");
+    });
+  });
+
+  describe("a note that changed on disk while its tab was hidden (#1594)", () => {
+    it.each([true, false])("shows the new text when activated (event: %s)", async (event) => {
+      const first = tabs.activeTab();
+      await first.doc.open("/v/a.md");
+      await tabs.openInNewTab("/v/b.md");
+      FILES["/v/a.md"] = "# A on disk";
+      if (event) await tabs.onVaultChanged("/v", [{ path: "a.md", kind: "modify" }]);
+      tabs.activate(tabs.panes()[0].id, first.id);
+      await vi.waitFor(() => expect(first.doc.content()).toBe("# A on disk"));
     });
   });
 
@@ -442,23 +466,11 @@ describe("TabsService", () => {
       await tabs.splitRight();
       const [left, right] = tabs.panes().map((p) => p.tabs[0]);
       await right.doc.open("/v/b.md");
-      const read = FILES["/v/a.md"];
       delete FILES["/v/a.md"];
-      invoke.mockImplementation(async (cmd: string, args: { path: string }) => {
-        if (cmd === "path_exists") return args.path in FILES;
-        if (cmd === "read_text_file") {
-          if (!(args.path in FILES)) throw new Error("missing");
-          return FILES[args.path];
-        }
-        return undefined;
-      });
-      try {
-        await tabs.onExternalChange("/v/a.md");
-        expect(left.doc.missing()).toBe(true);
-        expect(right.doc.missing()).toBe(false);
-      } finally {
-        FILES["/v/a.md"] = read;
-      }
+      await tabs.onExternalChange("/v/a.md");
+      expect(left.doc.missing()).toBe(true);
+      expect(right.doc.missing()).toBe(false);
+      FILES["/v/a.md"] = "# A";
       await tabs.onExternalChange("/v/a.md");
       expect(left.doc.missing()).toBe(false);
     });
@@ -1056,13 +1068,6 @@ describe("TabsService", () => {
         cfi: "epubcfi(/6/4!/4/2,/1:0,/1:5)",
         ...over,
       });
-      const answer = (highlight: unknown) => {
-        const before = invoke.getMockImplementation()!;
-        invoke.mockImplementation(async (cmd: string, args: { path: string }) =>
-          cmd === "highlight_get" ? highlight : before(cmd, args),
-        );
-      };
-      const notice = () => TestBed.inject(HighlightsService).notice()?.text;
 
       beforeEach(() => TestBed.inject(WorkspaceService).vaultRoot.set("/v"));
 
@@ -1340,13 +1345,6 @@ describe("TabsService", () => {
         comment: "",
         ...over,
       });
-      const answer = (highlight: unknown) => {
-        const before = invoke.getMockImplementation()!;
-        invoke.mockImplementation(async (cmd: string, args: { path: string }) =>
-          cmd === "highlight_get" ? highlight : before(cmd, args),
-        );
-      };
-      const notice = () => TestBed.inject(HighlightsService).notice()?.text;
 
       it("hands the highlight to a new tab", async () => {
         answer(stored());
