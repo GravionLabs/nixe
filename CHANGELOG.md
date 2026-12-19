@@ -5,7 +5,17 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.55.1] — 2026-12-19
+
+### Documentation
+- **site**: Home hero like the social preview: brand teal, the backlinks screenshot, backdrop (#1573)
+
+
 ## [1.55.0] — 2026-12-19
+
+### Documentation
+- Update CHANGELOG.md for v1.55.0 [skip ci]
+
 
 ### Features
 - **android**: Release workflow builds, signs and attaches the Android APK (#1530) (#1565)
