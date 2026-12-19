@@ -304,6 +304,7 @@
     "error.invalidName": "Der Name ist nicht gültig",
     "error.readFailed": "Die Datei konnte nicht gelesen werden",
     "error.writeFailed": "Die Datei konnte nicht geschrieben werden",
+    "error.vaultBusy": "Eine andere Git-Aktion des Vaults läuft noch. Versuche es gleich noch einmal.",
     "replace.confirm.note.one": "{$count} Notiz",
     "replace.confirm.note.other": "{$count} Notizen",
     "replace.confirm.replacement.one": "{$count} Ersetzung",

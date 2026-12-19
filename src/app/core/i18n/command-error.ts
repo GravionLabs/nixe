@@ -32,6 +32,7 @@ export const COMMAND_ERROR_CODES = [
   "invalid-name",
   "read-failed",
   "write-failed",
+  "vault-busy",
   "unknown",
 ] as const;
 
@@ -83,6 +84,8 @@ const MESSAGES: Record<CommandErrorCode, (params: Params, detail: string) => str
   "invalid-name": () => $localize`:@@error.invalidName:The name is not valid`,
   "read-failed": () => $localize`:@@error.readFailed:The file could not be read`,
   "write-failed": () => $localize`:@@error.writeFailed:The file could not be written`,
+  "vault-busy": () =>
+    $localize`:Error of a Git action (save, sync, undo) that waited too long for another one of the same vault@@error.vaultBusy:Another Git action of the vault is still running. Try again in a moment.`,
   unknown: (_, detail) => detail,
 };
 

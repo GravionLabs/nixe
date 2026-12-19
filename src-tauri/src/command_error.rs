@@ -41,13 +41,14 @@ pub enum ErrorCode {
     InvalidName,
     ReadFailed,
     WriteFailed,
+    VaultBusy,
     Unknown,
 }
 
 impl ErrorCode {
     /// Every code, for the tests.
     #[cfg(test)]
-    pub const ALL: [ErrorCode; 26] = [
+    pub const ALL: [ErrorCode; 27] = [
         ErrorCode::NoVault,
         ErrorCode::NotARepository,
         ErrorCode::NoRemote,
@@ -73,6 +74,7 @@ impl ErrorCode {
         ErrorCode::InvalidName,
         ErrorCode::ReadFailed,
         ErrorCode::WriteFailed,
+        ErrorCode::VaultBusy,
         ErrorCode::Unknown,
     ];
 
@@ -104,6 +106,7 @@ impl ErrorCode {
             ErrorCode::InvalidName => "invalid-name",
             ErrorCode::ReadFailed => "read-failed",
             ErrorCode::WriteFailed => "write-failed",
+            ErrorCode::VaultBusy => "vault-busy",
             ErrorCode::Unknown => "unknown",
         }
     }
@@ -202,6 +205,10 @@ impl CommandError {
             return Self::new(ErrorCode::PushRejected, raw)
                 .with("ref", reference.trim())
                 .with("message", message.trim());
+        }
+        // `vault-busy: …` (`git::lock`): another Git writer held the vault past the timeout.
+        if text.starts_with(crate::git::lock::VAULT_BUSY) {
+            return Self::new(ErrorCode::VaultBusy, raw);
         }
         // The rest of the text is of a library and may hold words of another code.
         if text.starts_with("network:") {

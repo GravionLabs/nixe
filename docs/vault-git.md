@@ -116,6 +116,33 @@ where it was, and the next sync tries the push again. The delete of a review bra
 (`review_finish` with *delete branch*) uses the same check: a refused delete keeps the remote branch
 and its tracking ref and shows as the warning of the review.
 
+## The vault lock
+
+Every path of the Rust core that writes to the Git repository of a vault takes the lock of that
+vault (`git::lock`, one per vault root, #1588): the sync (`gitsync::sync_vault`, the checkout of a
+fast-forward included), the commits (`git::vault_commit`, `vault_commit_paths`), the structural
+operations (`git::checkpoint`, `commit_operation*`, `vault::ops::commit_around` with the operation
+between its two commits, `vault::replace::apply_with_checkpoint`), Undo (`undo_operation`) and the
+discard and restore of a note. So a sync never runs while another writer changes the working tree
+or the index; a second writer waits.
+
+- The lock is reentrant per thread: the writers call each other (`undo_operation` takes a
+  `checkpoint`), and the inner call does not wait.
+- A writer waits at most 30 s (`git::lock::TIMEOUT`), then fails with
+  `vault-busy: another Git action of the vault is still running, try again` and changes nothing.
+  The command ends with the error code `vault-busy`; the app shows "Another Git action of the vault
+  is still running. Try again in a moment."
+- Every command that reaches a writer runs on the blocking pool (`async` with
+  `command_error::blocking`), so a wait never freezes the UI: the Git commands, and the vault
+  operations around `commit_around` (`rename_path`, `trash_path`, `extract_text`, `merge_note`,
+  `rename_role_folder`, `move_links_batch`, `trash_links_batch`, `restore_links_batch`,
+  `dissolve_collection`). A synchronous `#[tauri::command] fn` runs on the main thread; the test
+  `no_command_waits_for_the_vault_lock_on_the_main_thread` (`commands/main_thread.rs`) fails when
+  one calls a writer.
+- File saves of the editor do not take the lock.
+- The lock serialises the threads of the app only, not the CLI and the app at the same time.
+- Review finish, the MCP branch writes and the script triggers do not take it yet (#1658).
+
 ## Certificates on Android
 
 On Android, Git over HTTPS verifies against a bundle of the system CAs that the app builds at every start; the limits are in [android.md](android.md#limits-against-the-desktop-app).

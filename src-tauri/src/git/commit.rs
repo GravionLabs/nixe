@@ -146,9 +146,11 @@ pub fn vault_commit(
     message: Option<&str>,
     fallback: Option<&Identity>,
 ) -> Result<String, String> {
-    Git2Backend::open(root)
-        .ok_or_else(|| "the vault is not a Git repository".to_string())?
-        .commit(message, fallback)
+    super::lock::locked(root, || {
+        Git2Backend::open(root)
+            .ok_or_else(|| "the vault is not a Git repository".to_string())?
+            .commit(message, fallback)
+    })
 }
 
 /// Commits only the notes at `paths`; the other changes stay open (#326).
@@ -158,9 +160,11 @@ pub fn vault_commit_paths(
     message: Option<&str>,
     fallback: Option<&Identity>,
 ) -> Result<String, String> {
-    Git2Backend::open(root)
-        .ok_or_else(|| "the vault is not a Git repository".to_string())?
-        .commit_paths(paths, message, fallback)
+    super::lock::locked(root, || {
+        Git2Backend::open(root)
+            .ok_or_else(|| "the vault is not a Git repository".to_string())?
+            .commit_paths(paths, message, fallback)
+    })
 }
 
 #[cfg(test)]

@@ -37,7 +37,8 @@ pub fn rename_kind(from: &str, to: &str) -> &'static str {
 }
 
 /// Runs `op` between a checkpoint and the commit of the operation. `describe` returns the kind
-/// (`rename`, ...) and the first line of the message from the result of `op`.
+/// (`rename`, ...) and the first line of the message from the result of `op`. The whole of it
+/// runs under the lock of the vault (#1588), so no sync commits half of the operation.
 pub fn commit_around<T>(
     root: &Path,
     reason: &str,
@@ -45,16 +46,18 @@ pub fn commit_around<T>(
     op: impl FnOnce() -> Result<T, String>,
     describe: impl FnOnce(&T) -> (&'static str, String),
 ) -> Result<T, String> {
-    let git = git::checkpoint(root, reason, fallback)?;
-    let done = op()?;
-    if git {
-        let (kind, summary) = describe(&done);
-        // The operation is done: a failing commit must not hide it from the UI.
-        if let Err(e) = git::commit_operation(root, kind, &summary, fallback) {
-            log::warn!("the commit of the {kind} failed: {e}");
+    git::lock::locked(root, || {
+        let git = git::checkpoint(root, reason, fallback)?;
+        let done = op()?;
+        if git {
+            let (kind, summary) = describe(&done);
+            // The operation is done: a failing commit must not hide it from the UI.
+            if let Err(e) = git::commit_operation(root, kind, &summary, fallback) {
+                log::warn!("the commit of the {kind} failed: {e}");
+            }
         }
-    }
-    Ok(done)
+        Ok(done)
+    })
 }
 
 /// Renames or moves a file or folder and rewrites the links to it, as one operation (#241).
