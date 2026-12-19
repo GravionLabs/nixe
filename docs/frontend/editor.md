@@ -151,7 +151,7 @@ CodeMirror completion for links and tags; nothing is offered in code.
 The command `Insert template` (open in the editor) lists the Markdown files in the template folder and inserts the chosen one at the cursor.
 
 - **Folder:** `templates.folder` of `.nixe/config.json`, else `folder` of `.obsidian/templates.json` (fallback, ADR 0007), else the setting `templateFolder`.
-- **Variables** (`core/templates/template-core.ts`): `{{title}}` (note name), `{{date}}`, `{{time}}`, `{{date:FORMAT}}` and `{{time:FORMAT}}`. `FORMAT` uses Moment tokens in English (`YYYY MM DD Do dddd HH hh mm ss A Q W Z X …`, the ISO week-year `GGGG` and `GG`, the ordinals `Mo Do do DDDo Wo Qo`; text in `[brackets]` stays). `moment::format_moment` in the core formats the same tokens. Without a format: `YYYY-MM-DD` and `HH:mm`; `dateFormat` and `timeFormat` of `templates.json` are not read. Other `{{…}}` text stays.
+- **Variables** (`core/templates/template-core.ts`): `{{title}}` (note name), `{{date}}`, `{{time}}`, `{{date:FORMAT}}` and `{{time:FORMAT}}`. `FORMAT` uses Moment tokens in English (`YYYY MM DD Do dddd HH hh mm ss A Q W Z X …`, the ISO week-year `GGGG` and `GG`, the ordinals `Mo Do do DDDo Wo Qo`; text in `[brackets]` stays). The locale tokens `gggg gg ww w wo e L LL LT` give what Moment.js gives in English or German (`dateLocale`: the `language` key of `.nixe/config.json`, `de`/`de-…` is German, else English); all other names stay English. `LLL`, `LLLL` and `LTS` are not supported and stay as they are. `moment::format_moment` in the core formats the same tokens with `moment::Locale`. Without a format: `YYYY-MM-DD` and `HH:mm`; `dateFormat` and `timeFormat` of `templates.json` are not read. Other `{{…}}` text stays.
 - **Frontmatter:** the template's frontmatter is merged into the note's, not inserted in the body. The note keeps its own values; empty ones and missing properties come from the template; lists are joined without duplicates. A note with invalid frontmatter is refused.
 
 ## Daily notes
@@ -159,7 +159,7 @@ The command `Insert template` (open in the editor) lists the Markdown files in t
 `Open today's daily note` (`Mod+Shift+D`) opens the note of today and creates it first when it does not exist; `Open previous daily note` and `Open next daily note` open the nearest existing daily note before or after the open one (before or after today when the open note is none). Code: `core/daily/`.
 
 - **Settings:** `folder`, `format` and `template` of `daily` in `.nixe/config.json` (else `.obsidian/daily-notes.json`) (`daily_notes_config`); a key it does not set comes from the settings `dailyFolder`, `dailyFormat` and `dailyTemplate`. Default: the vault root and `YYYY-MM-DD`.
-- **Format:** Moment tokens as in templates. A `/` nests folders: `YYYY/MM/YYYY-MM-DD` gives `2026/03/2026-03-02.md`, and the folders are created. Previous and next read year, month and day (`YYYY YY MM M MMMM MMM DD D Do`) back from the paths; a format without them has no previous or next note.
+- **Format:** Moment tokens as in templates. A `/` nests folders: `YYYY/MM/YYYY-MM-DD` gives `2026/03/2026-03-02.md`, and the folders are created. Previous and next read year, month and day (`YYYY YY MM M MMMM MMM DD D Do`, and `L`/`LL` as the formats they stand for) back from the paths; a format without them has no previous or next note.
 - **Template:** expanded as in `Insert template` (`{{title}}` is the note name); the whole template, frontmatter included, becomes the new note. A missing template is an error and creates nothing.
 
 

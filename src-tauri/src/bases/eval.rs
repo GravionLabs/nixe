@@ -16,7 +16,7 @@ use super::functions;
 /// Most size of the values of all formulas of one note, which are kept while its row is built.
 const MAX_NOTE_SIZE: usize = 1_000_000;
 use crate::index::read::{IndexedProperty, NoteFile};
-use crate::vault::resolve::{parse_target, Resolver};
+use crate::{moment::Now, vault::resolve::parse_target, vault::resolve::Resolver};
 
 /// A value of the language.
 #[derive(Debug, Clone, PartialEq)]
@@ -101,8 +101,8 @@ pub struct Context<'a> {
     /// Resolves link targets against the files of the vault.
     resolver: &'a Resolver,
     formulas: &'a Formulas,
-    /// The current time, in milliseconds since the Unix epoch.
-    now: i64,
+    /// The current time and the locale of `format()`.
+    now: Now,
     /// The file of `this`; without one `this` has no value.
     this: Option<&'a NoteFile>,
     /// The formulas evaluated on this note so far, by index.
@@ -124,7 +124,7 @@ impl<'a> Context<'a> {
         note: &'a NoteFile,
         resolver: &'a Resolver,
         formulas: &'a Formulas,
-        now: i64,
+        now: Now,
     ) -> Self {
         Context {
             note,

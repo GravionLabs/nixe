@@ -63,6 +63,19 @@ describe("parseDailyPath", () => {
   });
 });
 
+describe("L and LL formats", () => {
+  it.each([
+    ["en", "L", "03/02/2026"],
+    ["de", "L", "02.03.2026"],
+    ["en", "LL", "March 2, 2026"],
+    ["de", "LL", "2. März 2026"],
+  ] as const)("%s %s: the path of a day is read back", (locale, format, name) => {
+    const config = { folder: "", format, locale };
+    expect(dailyPath(new Date(2026, 2, 2), config)).toBe(`${name}.md`);
+    expect(parseDailyPath(`${name}.md`, config)).toEqual(new Date(2026, 2, 2));
+  });
+});
+
 describe("neighborDaily", () => {
   const config = { folder: "", format: "YYYY/MM/YYYY-MM-DD" };
   const files = [
