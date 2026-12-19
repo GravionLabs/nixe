@@ -28,10 +28,10 @@ const DAYS: [&str; 7] = [
 ];
 
 /// Moment tokens, longest first so that `YYYY` wins over `YY`.
-const TOKENS: [&str; 40] = [
-    "YYYY", "DDDD", "MMMM", "dddd", "SSS", "YY", "MMM", "DDD", "ddd", "Mo", "MM", "Do", "DD", "dd",
-    "WW", "HH", "hh", "kk", "mm", "ss", "SS", "ZZ", "Q", "M", "D", "d", "E", "W", "H", "h", "k",
-    "m", "s", "S", "A", "a", "Z", "X", "x", "[",
+const TOKENS: [&str; 46] = [
+    "YYYY", "GGGG", "DDDD", "DDDo", "MMMM", "dddd", "SSS", "YY", "GG", "MMM", "DDD", "ddd", "Mo",
+    "MM", "Do", "DD", "dd", "do", "Qo", "Wo", "WW", "HH", "hh", "kk", "mm", "ss", "SS", "ZZ", "Q",
+    "M", "D", "d", "E", "W", "H", "h", "k", "m", "s", "S", "A", "a", "Z", "X", "x", "[",
 ];
 
 /// The date format of a template or a daily note that names none.
@@ -111,7 +111,10 @@ fn token(t: &str, d: &DateTime<FixedOffset>) -> String {
     match t {
         "YYYY" => format!("{:04}", d.year()),
         "YY" => format!("{:02}", d.year().rem_euclid(100)),
+        "GGGG" => format!("{:04}", d.iso_week().year()),
+        "GG" => format!("{:02}", d.iso_week().year().rem_euclid(100)),
         "Q" => (d.month0() / 3 + 1).to_string(),
+        "Qo" => ordinal(d.month0() / 3 + 1),
         "MMMM" => month_name.to_string(),
         "MMM" => month_name[..3].to_string(),
         "MM" => format!("{:02}", d.month()),
@@ -119,6 +122,7 @@ fn token(t: &str, d: &DateTime<FixedOffset>) -> String {
         "M" => d.month().to_string(),
         "DDDD" => format!("{:03}", d.ordinal()),
         "DDD" => d.ordinal().to_string(),
+        "DDDo" => ordinal(d.ordinal()),
         "DD" => format!("{:02}", d.day()),
         "Do" => ordinal(d.day()),
         "D" => d.day().to_string(),
@@ -126,9 +130,11 @@ fn token(t: &str, d: &DateTime<FixedOffset>) -> String {
         "ddd" => day_name[..3].to_string(),
         "dd" => day_name[..2].to_string(),
         "d" => weekday.num_days_from_sunday().to_string(),
+        "do" => ordinal(weekday.num_days_from_sunday()),
         "E" => weekday.number_from_monday().to_string(),
         "WW" => format!("{:02}", d.iso_week().week()),
         "W" => d.iso_week().week().to_string(),
+        "Wo" => ordinal(d.iso_week().week()),
         "HH" => format!("{hour:02}"),
         "H" => hour.to_string(),
         "hh" => format!(
