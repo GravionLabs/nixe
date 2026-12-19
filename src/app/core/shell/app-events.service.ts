@@ -78,6 +78,8 @@ export class AppEventsService {
       await listen<string>(FILE_CHANGED_EVENT, (e) => void this.tabs.onExternalChange(e.payload));
       await listen(ROOTS_CHANGED_EVENT, () => void this.workspace.reloadExtraRoots());
       await listen<VaultChange[]>(VAULT_CHANGED_EVENT, (e) => {
+        const root = this.workspace.vaultRoot();
+        if (root) void this.tabs.onVaultChanged(root, e.payload ?? []);
         void this.workspace.onVaultChanged(e.payload ?? []);
         void this.scripts.onVaultChanged(e.payload ?? []);
         void this.skills.onVaultChanged(e.payload ?? []);

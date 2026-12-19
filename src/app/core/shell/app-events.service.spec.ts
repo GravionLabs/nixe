@@ -12,7 +12,12 @@ vi.mock("@tauri-apps/api/webview", () => ({ getCurrentWebview: () => ({ onDragDr
 import { BookmarksService } from "../bookmarks/bookmarks.service";
 import { CommandRegistry } from "../commands/command-registry";
 import { EditorService } from "../editor/editor.service";
-import { MENU_EVENT, SHARE_SAVED_EVENT } from "../file/backend";
+import {
+  MENU_EVENT,
+  SHARE_SAVED_EVENT,
+  VAULT_CHANGED_EVENT,
+  type VaultChange,
+} from "../file/backend";
 import { AutoSyncService } from "../git/auto-sync.service";
 import { IndexService } from "../index/index.service";
 import { ScriptsService } from "../scripts/scripts.service";
@@ -33,8 +38,9 @@ describe("AppEventsService", () => {
 
   const showToast = vi.fn();
 
-  function setup() {
+  function setup(vaultRoot: string | null = null) {
     const init = { init: async () => undefined };
+    const changed = () => ({ onVaultChanged: vi.fn(async () => undefined) });
     const stub = (provide: unknown, useValue: object = {}) => ({ provide, useValue });
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -50,10 +56,10 @@ describe("AppEventsService", () => {
         stub(WorkspacesService, { refreshSaved: async () => undefined }),
         stub(CommandRegistry),
         stub(FocusService),
-        stub(TabsService),
-        stub(WorkspaceService),
-        stub(ScriptsService),
-        stub(SkillsService),
+        stub(TabsService, changed()),
+        stub(WorkspaceService, { ...changed(), vaultRoot: () => vaultRoot }),
+        stub(ScriptsService, changed()),
+        stub(SkillsService, changed()),
         stub(EditorService),
         stub(SettingsService),
         stub(RecentPickerService),
@@ -80,5 +86,29 @@ describe("AppEventsService", () => {
     call[1]({ event: SHARE_SAVED_EVENT, id: 1, payload: count });
 
     expect(showToast).toHaveBeenLastCalledWith(message);
+  });
+
+  /** Delivers one batch of the vault watcher to the registered listener. */
+  function vaultChanged(payload: VaultChange[]): void {
+    const call = vi.mocked(listen).mock.calls.findLast(([name]) => name === VAULT_CHANGED_EVENT)!;
+    call[1]({ event: VAULT_CHANGED_EVENT, id: 1, payload });
+  }
+
+  it("hands the changes of the vault watcher to the tabs with the vault root (#1594)", async () => {
+    await setup("/v");
+    const changes: VaultChange[] = [{ path: "a.md", kind: "modify" }];
+
+    vaultChanged(changes);
+
+    expect(TestBed.inject(TabsService).onVaultChanged).toHaveBeenCalledWith("/v", changes);
+    expect(TestBed.inject(WorkspaceService).onVaultChanged).toHaveBeenCalledWith(changes);
+  });
+
+  it("gives the tabs nothing while no vault is open", async () => {
+    await setup(null);
+
+    vaultChanged([{ path: "a.md", kind: "modify" }]);
+
+    expect(TestBed.inject(TabsService).onVaultChanged).not.toHaveBeenCalled();
   });
 });

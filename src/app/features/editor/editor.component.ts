@@ -765,6 +765,8 @@ export class EditorComponent implements OnDestroy {
   /** The watcher reported a change of the note; `diskText` is what is on disk now. */
   private onWatched(path: string, diskText: string): void {
     const session = this.session;
+    // A note that is still opening is built from the content: it takes the disk text (#1594).
+    if (!session && this.doc.path() === path) this.doc.content.set(diskText);
     if (!session || session.path !== path) return;
     watchedChange(
       session.saver,
@@ -985,18 +987,12 @@ export class EditorComponent implements OnDestroy {
       else await this.openAt(other, heading, newTab);
       return;
     }
-    if (note && isReaderPath(note) && other === null) {
-      this.failed.emit(fileNotFound(note));
-      return;
-    }
+    if (note && isReaderPath(note) && other === null) return this.failed.emit(fileNotFound(note));
     const root = this.workspace.vaultRoot();
     const files = this.workspace.vaultFiles();
     const resolved = note && root && files ? resolveWikilink(value, files) : null;
     if (!root || !files) return;
-    if (!resolved && isReaderPath(note)) {
-      this.failed.emit(fileNotFound(note));
-      return;
-    }
+    if (!resolved && isReaderPath(note)) return this.failed.emit(fileNotFound(note));
     if (!resolved) {
       await this.settle();
       await this.ops
