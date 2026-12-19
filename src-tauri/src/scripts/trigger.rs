@@ -1065,8 +1065,20 @@ impl Engine {
     }
 
     /// Removes the worktrees an earlier session left behind (the app ended during a run), and their
-    /// branches when they hold no more than the input commit.
+    /// branches when they hold no more than the input commit. Under the lock of the vault, without
+    /// waiting for it (opening the vault must not wait for a sync): a busy vault leaves them for
+    /// the next open.
     fn clean_stale_worktrees(&self) {
+        let cleaned = crate::git::lock::with_vault_lock(&self.ctx.vault, Duration::ZERO, || {
+            self.clean_stale_worktrees_locked();
+            Ok(())
+        });
+        if let Err(e) = cleaned {
+            log::warn!("folder triggers: stale worktrees stay: {e}");
+        }
+    }
+
+    fn clean_stale_worktrees_locked(&self) {
         let runs = self.ctx.data_dir.join(RUNS_DIR);
         let Ok(repo) = Repository::open(&self.ctx.vault) else {
             return;
@@ -1226,20 +1238,26 @@ pub fn run_triggered(
         _ => return Ended::refused(format!("{file} is gone")),
     };
     let input_sha = sha256_hex(&input);
-    let repo = match Repository::open(&ctx.vault) {
-        Ok(repo) => repo,
-        Err(e) => {
-            return Ended::refused(format!("the vault is no Git repository: {}", e.message()))
-        }
+    // The Git steps of the run take the lock of the vault (#1658): the branch from `HEAD` and the
+    // input commit, then the commit of the changed notes. The script runs between them without
+    // it, so a long run never holds up a sync. A busy vault refuses or fails the run.
+    let started = crate::git::lock::locked(&ctx.vault, || {
+        let repo = Repository::open(&ctx.vault)
+            .map_err(|e| format!("the vault is no Git repository: {}", e.message()))?;
+        let head = repo
+            .head()
+            .and_then(|h| h.peel_to_commit())
+            .map_err(|e| format!("the vault has no commit: {}", e.message()))?;
+        let branch = branch_name(&repo, prefix, name, now);
+        repo.branch(&branch, &head, false)
+            .map_err(|e| format!("{branch}: {}", e.message()))?;
+        drop(head);
+        Ok((repo, branch))
+    });
+    let (repo, branch) = match started {
+        Ok(started) => started,
+        Err(e) => return Ended::refused(e),
     };
-    let head = match repo.head().and_then(|h| h.peel_to_commit()) {
-        Ok(head) => head,
-        Err(e) => return Ended::refused(format!("the vault has no commit: {}", e.message())),
-    };
-    let branch = branch_name(&repo, prefix, name, now);
-    if let Err(e) = repo.branch(&branch, &head, false) {
-        return Ended::refused(format!("{branch}: {}", e.message()));
-    }
     let wt_name = format!(
         "{WORKTREE_PREFIX}{}",
         branch
@@ -1250,27 +1268,30 @@ pub fn run_triggered(
     );
     let wt_dir = ctx.data_dir.join(RUNS_DIR).join(&wt_name);
     let mut ended = (|| {
-        fs::create_dir_all(ctx.data_dir.join(RUNS_DIR))
-            .map_err(|e| format!("{}: {e}", ctx.data_dir.display()))?;
-        let reference = repo
-            .find_reference(&format!("refs/heads/{branch}"))
-            .map_err(|e| e.message().to_owned())?;
-        let mut opts = WorktreeAddOptions::new();
-        opts.reference(Some(&reference));
-        repo.worktree(&wt_name, &wt_dir, Some(&opts))
-            .map_err(|e| format!("the worktree of the run: {}", e.message()))?;
-        let wt = Repository::open(&wt_dir).map_err(|e| e.message().to_owned())?;
-        let target = wt_dir.join(file);
-        if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent).map_err(|e| format!("{file}: {e}"))?;
-        }
-        fs::write(&target, &input).map_err(|e| format!("{file}: {e}"))?;
-        let message = format!(
-            "script input: {file}\n\n{}: {file}\n",
-            crate::git::SCRIPT_INPUT_TRAILER
-        );
-        commit_paths(&wt, &[file.to_owned()], &message)
-            .map_err(|e| format!("the input commit: {}", e.message()))?;
+        let wt = crate::git::lock::locked(&ctx.vault, || {
+            fs::create_dir_all(ctx.data_dir.join(RUNS_DIR))
+                .map_err(|e| format!("{}: {e}", ctx.data_dir.display()))?;
+            let reference = repo
+                .find_reference(&format!("refs/heads/{branch}"))
+                .map_err(|e| e.message().to_owned())?;
+            let mut opts = WorktreeAddOptions::new();
+            opts.reference(Some(&reference));
+            repo.worktree(&wt_name, &wt_dir, Some(&opts))
+                .map_err(|e| format!("the worktree of the run: {}", e.message()))?;
+            let wt = Repository::open(&wt_dir).map_err(|e| e.message().to_owned())?;
+            let target = wt_dir.join(file);
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent).map_err(|e| format!("{file}: {e}"))?;
+            }
+            fs::write(&target, &input).map_err(|e| format!("{file}: {e}"))?;
+            let message = format!(
+                "script input: {file}\n\n{}: {file}\n",
+                crate::git::SCRIPT_INPUT_TRAILER
+            );
+            commit_paths(&wt, &[file.to_owned()], &message)
+                .map_err(|e| format!("the input commit: {}", e.message()))?;
+            Ok(wt)
+        })?;
         let request = Request {
             script: script_file.to_string_lossy().into_owned(),
             dir: wt_dir.clone(),
@@ -1294,13 +1315,16 @@ pub fn run_triggered(
         if outcome.record.status != Status::Ok {
             return Ok(ended);
         }
-        let (notes, others) = changed(&wt).map_err(|e| e.message().to_owned())?;
-        ended.dropped_files = others;
-        if !notes.is_empty() {
-            commit_paths(&wt, &notes, &format!("script {name}: {file}"))
-                .map_err(|e| format!("the commit of the run: {}", e.message()))?;
-            ended.branch = Some(branch.clone());
-        }
+        crate::git::lock::locked(&ctx.vault, || {
+            let (notes, others) = changed(&wt).map_err(|e| e.message().to_owned())?;
+            ended.dropped_files = others;
+            if !notes.is_empty() {
+                commit_paths(&wt, &notes, &format!("script {name}: {file}"))
+                    .map_err(|e| format!("the commit of the run: {}", e.message()))?;
+                ended.branch = Some(branch.clone());
+            }
+            Ok(())
+        })?;
         Ok::<_, String>(ended)
     })()
     .unwrap_or_else(|e| Ended {
@@ -1311,6 +1335,8 @@ pub fn run_triggered(
         input_sha256: None,
         busy: false,
     });
+    // Without the lock: only the run's own worktree and branch, which no sync touches, so a busy
+    // vault never leaves them behind.
     remove_worktree(&repo, &wt_name, &wt_dir);
     if ended.branch.is_none() {
         match repo.find_branch(&branch, BranchType::Local) {

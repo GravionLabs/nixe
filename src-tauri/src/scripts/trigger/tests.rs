@@ -10,6 +10,8 @@ use super::*;
 use crate::scripts::{list_with, trust, trust_with, ScriptInfo};
 use crate::test_dir::TestDir;
 
+mod vault_lock;
+
 /// The start of the injected clock: 2027-01-15, ms since the epoch.
 const T0: i64 = 1_800_000_000_000;
 /// The argument the fake host adds to a triggered call only.
@@ -875,6 +877,15 @@ fn stale_worktrees_of_an_ended_session_are_removed_with_their_input_only_branche
         "script input: in.md\n\nNixe-Script-Input: in.md\n",
     )
     .unwrap();
+
+    // A held lock of the vault: the open does not wait for it and leaves them for the next one.
+    let holder = crate::git::lock::probe::hold(&fx.vault());
+    let started = Instant::now();
+    drop(fx.engine());
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(dir.exists());
+    assert_eq!(fx.branches().len(), 1);
+    drop(holder);
 
     let _engine = fx.engine();
     assert!(!dir.exists());

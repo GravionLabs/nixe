@@ -3,6 +3,7 @@ use crate::credentials::MemoryStore;
 use crate::test_dir::TestDir;
 
 mod remote;
+mod vault_lock;
 
 fn temp(name: &str) -> TestDir {
     TestDir::new(&format!("nixe-review-{name}-"))

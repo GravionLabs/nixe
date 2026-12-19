@@ -197,15 +197,18 @@ impl BranchTarget {
     }
 
     /// Creates the note `rel` on the branch; refused when the branch tip has a file of that name.
+    /// Runs under the lock of the vault, like every write of this target (#1658).
     pub(crate) fn create(&self, root: &Path, rel: &str, content: &str) -> Result<String, String> {
         let rel = checked_rel(rel)?;
         check_size(content)?;
-        let repo = Self::repo(root)?;
-        let tree = self.tree(&repo)?;
-        if tree.get_path(Path::new(&rel)).is_ok() {
-            return Err(exists(&rel));
-        }
-        self.commit(&repo, &tree, &rel, content)?;
+        git::lock::locked(root, || {
+            let repo = Self::repo(root)?;
+            let tree = self.tree(&repo)?;
+            if tree.get_path(Path::new(&rel)).is_ok() {
+                return Err(exists(&rel));
+            }
+            self.commit(&repo, &tree, &rel, content)
+        })?;
         Ok(rel)
     }
 
@@ -219,17 +222,19 @@ impl BranchTarget {
     ) -> Result<(), String> {
         let rel = checked_rel(rel)?;
         check_size(content)?;
-        let repo = Self::repo(root)?;
-        match self.text_at(&repo, &rel)? {
-            None => Err(format!("{rel}: no such note on {}", self.name)),
-            Some(text) if text != expected => Err(format!(
-                "{rel}: the note changed since it was read; nothing was written"
-            )),
-            Some(_) => {
-                let tree = self.tree(&repo)?;
-                self.commit(&repo, &tree, &rel, content)
+        git::lock::locked(root, || {
+            let repo = Self::repo(root)?;
+            match self.text_at(&repo, &rel)? {
+                None => Err(format!("{rel}: no such note on {}", self.name)),
+                Some(text) if text != expected => Err(format!(
+                    "{rel}: the note changed since it was read; nothing was written"
+                )),
+                Some(_) => {
+                    let tree = self.tree(&repo)?;
+                    self.commit(&repo, &tree, &rel, content)
+                }
             }
-        }
+        })
     }
 
     /// Commits `tree` with `content` at `rel` onto the base and moves the branch ref there, when
@@ -524,6 +529,54 @@ mod tests {
         let err = t.create(&dir, "A.md", "a\n").unwrap_err();
         assert!(err.contains("the branch moved"), "{err}");
         assert_eq!(tip(&repo, "claude/notes"), theirs);
+    }
+
+    #[test]
+    fn a_branch_write_during_a_held_lock_gets_the_busy_error_and_writes_nothing() {
+        use crate::git::lock::{probe, VAULT_BUSY};
+        let (dir, repo) = vault("lock-busy");
+        target("create_note").create(&dir, "A.md", "a\n").unwrap();
+        let before = tip(&repo, "claude/notes");
+        let t = target("append_note");
+        let read = t.read(&dir, "A.md").unwrap().unwrap();
+        let holder = probe::hold(&dir);
+
+        probe::with_timeout(std::time::Duration::from_millis(50), || {
+            let err = target("create_note")
+                .create(&dir, "B.md", "b\n")
+                .unwrap_err();
+            assert!(err.starts_with(VAULT_BUSY), "{err}");
+            let err = t.replace(&dir, "A.md", &read, "a\nmore\n").unwrap_err();
+            assert!(err.starts_with(VAULT_BUSY), "{err}");
+        });
+
+        assert_eq!(tip(&repo, "claude/notes"), before);
+        assert_eq!(on_branch(&repo, "claude/notes", "B.md"), None);
+        drop(holder);
+        // Once the lock is free the same call goes through.
+        t.replace(&dir, "A.md", &read, "a\nmore\n").unwrap();
+        assert_eq!(
+            on_branch(&repo, "claude/notes", "A.md").unwrap(),
+            "a\nmore\n"
+        );
+    }
+
+    #[test]
+    fn a_branch_write_during_a_held_lock_waits_and_then_runs() {
+        use crate::git::lock::probe;
+        let (dir, repo) = vault("lock-wait");
+        let holder = probe::hold(&dir);
+        let root = dir.to_path_buf();
+        let writing = std::thread::spawn(move || {
+            BranchTarget::new("claude/notes", "create_note").create(&root, "A.md", "a\n")
+        });
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert!(!writing.is_finished(), "it wrote while the lock was held");
+        assert!(repo.find_reference("refs/heads/claude/notes").is_err());
+        drop(holder);
+
+        assert_eq!(writing.join().unwrap().unwrap(), "A.md");
+        assert_eq!(on_branch(&repo, "claude/notes", "A.md").unwrap(), "a\n");
     }
 
     #[test]

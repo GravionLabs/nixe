@@ -269,7 +269,22 @@ enum Action {
 
 /// Commits the accepted changes of the branch onto the working branch and, when asked, deletes the
 /// branch. Without conflicts the vault changes in one step; with conflicts nothing changes.
+/// Runs under the lock of the vault (#1658): a busy vault gives the `vault-busy` error.
 pub fn review_finish(
+    root: &Path,
+    name: &str,
+    tip: &str,
+    decisions: &[NoteDecision],
+    delete_branch: bool,
+    fallback: Option<&Identity>,
+    store: &dyn TokenStore,
+) -> Result<ReviewOutcome, String> {
+    crate::git::lock::locked(root, || {
+        finish_locked(root, name, tip, decisions, delete_branch, fallback, store)
+    })
+}
+
+fn finish_locked(
     root: &Path,
     name: &str,
     tip: &str,
