@@ -1,4 +1,5 @@
-//! Vault-wide full-text search: query translation to FTS5 and result snippets.
+//! Vault-wide full-text search over titles, aliases and bodies: query translation to FTS5 and
+//! result snippets.
 
 use rusqlite::{params_from_iter, types::Value as Sql, Connection};
 use serde::Serialize;
@@ -9,6 +10,9 @@ pub const MAX_HITS: usize = 50;
 const MAX_SNIPPETS: usize = 3;
 /// Characters kept around a match.
 const CONTEXT_CHARS: usize = 60;
+/// Order of the text hits, lower is better: BM25 with the weights of `title`, `aliases` and `body`.
+/// The weights are large so that a title or alias hit beats a term the body merely repeats.
+const RANK: &str = "bm25(notes_fts, 100.0, 50.0, 1.0)";
 
 /// A user query split into its parts.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -264,11 +268,7 @@ fn candidates(
     limit: Option<usize>,
 ) -> rusqlite::Result<Vec<Candidate>> {
     // Operands that only name a root leave every note of the root.
-    let rank = if q.fts.is_some() {
-        "notes_fts.rank"
-    } else {
-        "0.0"
-    };
+    let rank = if q.fts.is_some() { RANK } else { "0.0" };
     let mut sql = format!(
         "SELECT n.id, n.path, n.title, COALESCE(f.mtime_ns / 1000000, 0), {rank} FROM notes n \
          LEFT JOIN files f ON f.path = n.path"
@@ -298,11 +298,8 @@ fn candidates(
     }
     sql.push_str(" WHERE ");
     sql.push_str(&wheres.join(" AND "));
-    sql.push_str(if q.fts.is_some() {
-        " ORDER BY notes_fts.rank, n.path"
-    } else {
-        " ORDER BY n.path"
-    });
+    // Without text terms the rank is the same for every note.
+    sql.push_str(&format!(" ORDER BY {rank}, n.path"));
     if let Some(limit) = limit {
         sql.push_str(&format!(" LIMIT {limit}"));
     }

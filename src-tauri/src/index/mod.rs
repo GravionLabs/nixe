@@ -40,7 +40,8 @@ pub(crate) const NOT_HIGHLIGHT: &str = "n.path NOT LIKE '.nixe/highlights/%'";
 /// 5: the table `tasks`.
 /// 6: `[[Note\|Alias]]` links `Note`; an older index holds the target `Note/`.
 /// 7: `tags.folded`.
-pub const SCHEMA_VERSION: i32 = 7;
+/// 8: `notes_fts` holds `title` and `aliases` next to `body`.
+pub const SCHEMA_VERSION: i32 = 8;
 
 const SCHEMA: &str = "
 CREATE TABLE files (
@@ -101,7 +102,7 @@ CREATE TABLE properties (
     value TEXT NOT NULL
 );
 CREATE INDEX properties_note ON properties(note_id);
-CREATE VIRTUAL TABLE notes_fts USING fts5(body);
+CREATE VIRTUAL TABLE notes_fts USING fts5(title, aliases, body);
 ";
 
 /// `<app-data>/index/<vault-hash>.sqlite` for the vault at `root`.

@@ -751,6 +751,62 @@ mod searching {
     }
 
     #[test]
+    fn finds_a_note_by_its_title_alone() {
+        let (root, mut conn) = setup("s-title");
+        write(&root, "dir/Zeppelin.md", "nothing about airships");
+        run(&mut conn, &root);
+        let hits = search(&conn, "zepp").unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].path, "dir/Zeppelin.md");
+        // No body line matches, so there is no snippet.
+        assert_eq!((hits[0].matches, hits[0].snippets.len()), (0, 0));
+        // The folder is not part of the title.
+        assert!(search(&conn, "dir").unwrap().is_empty());
+    }
+
+    #[test]
+    fn finds_a_note_by_an_alias_alone() {
+        let (root, mut conn) = setup("s-alias");
+        // The YAML escape keeps the alias itself out of the text of the note.
+        write(&root, "a.md", "---\naliases: [\"Zeppe\\u006Cin\"]\n---\n");
+        write(&root, "b.md", "airship");
+        run(&mut conn, &root);
+        assert_eq!(paths(&conn, "zeppelin"), ["a.md"]);
+    }
+
+    #[test]
+    fn title_and_alias_hits_rank_above_body_hits() {
+        let (root, mut conn) = setup("s-rank");
+        // Named so that neither path order nor document length gives the result away.
+        write(&root, "a.md", "zeppelin zeppelin zeppelin zeppelin zeppelin");
+        write(
+            &root,
+            "b.md",
+            &format!("---\naliases: [Zeppelin]\n---\n{}", "filler ".repeat(100)),
+        );
+        write(&root, "Zeppelin.md", &"filler ".repeat(100));
+        for i in 0..10 {
+            write(&root, &format!("other{i}.md"), "unrelated");
+        }
+        run(&mut conn, &root);
+        let ranked: Vec<String> = search(&conn, "zeppelin")
+            .unwrap()
+            .into_iter()
+            .map(|h| h.path)
+            .collect();
+        assert_eq!(ranked, ["Zeppelin.md", "b.md", "a.md"]);
+    }
+
+    #[test]
+    fn a_highlight_file_is_not_found_by_its_own_name() {
+        let (root, mut conn) = setup("s-highlight-name");
+        write(&root, ".nixe/highlights/zeppelin.md", "a quote");
+        run(&mut conn, &root);
+        assert!(search(&conn, "zeppelin").unwrap().is_empty());
+        assert_eq!(search(&conn, "quote").unwrap().len(), 1);
+    }
+
+    #[test]
     fn hits_carry_the_modification_time_in_milliseconds() {
         let (_r, conn) = vault("s-mtime");
         let hits = search(&conn, "lazy").unwrap();
