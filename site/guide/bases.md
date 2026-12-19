@@ -56,6 +56,8 @@ views:
 ```
 ````
 
+To compare links, use `link("…")` or `this.file`. `file.links.contains(link("Ann"))` finds the notes that link to Ann, `file.backlinks.contains(link("Ann"))` the notes Ann links to.
+
 ## Examples to copy
 
 Save the text as a file that ends in `.base` in your vault, and change the folder names to yours.
