@@ -18,7 +18,7 @@
 # library: do not hand-edit it. Author the per-step stages below the STAGES marker.
 
 # Library functions are used by the stages a wizard adds below; keep them all.
-# shellcheck disable=SC2329
+# shellcheck disable=SC2329,SC2317  # SC2317 is the same check in shellcheck before 0.11 (the CI runner)
 set -euo pipefail
 
 # ──────────────────────────────────────────────────────────────────────────
@@ -243,7 +243,8 @@ done
 gh auth status >/dev/null 2>&1 || fail "gh is not signed in: run gh auth login"
 REPO=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
 say "Repository: $REPO"
-if gh secret list --json name --jq '.[].name' | grep -qx ANDROID_KEYSTORE; then
+# The list as a string, not a pipe: under pipefail grep -q would end the pipe early (SC2337).
+if grep -qx ANDROID_KEYSTORE <<<"$(gh secret list --json name --jq '.[].name')"; then
   warn "ANDROID_KEYSTORE is already set. A new key cannot update the installed apps:"
   warn "every user has to uninstall Nixe first (their vaults stay on the phone only if synced)."
   confirm "Replace the signing key of $REPO?" || fail "stopped, nothing changed"
