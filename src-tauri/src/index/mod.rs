@@ -7,6 +7,7 @@ pub mod graph;
 pub mod health;
 pub mod mind_map;
 pub mod read;
+mod reader;
 mod scan;
 pub mod search;
 pub mod tasks;
