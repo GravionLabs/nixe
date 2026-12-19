@@ -8,6 +8,9 @@ on:
     branches: [main, "release/**"]
     paths:
       - "src-tauri/**"
+      - "!src-tauri/tests/**"
+      - "!src-tauri/src/**/tests/**"
+      - "!src-tauri/src/**/tests.rs"
       - package.json
       - pnpm-lock.yaml
       - rust-toolchain.toml
