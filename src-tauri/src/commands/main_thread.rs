@@ -21,6 +21,7 @@ const LOCK_TAKERS: &[&str] = &[
     "ops::rename(",
     "ops::rename_role_folder(",
     "_in_git(",
+    "review_finish(",
 ];
 
 /// The synchronous commands of a source text whose body calls one of [`LOCK_TAKERS`].

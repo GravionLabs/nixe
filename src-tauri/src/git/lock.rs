@@ -1,5 +1,6 @@
 //! One lock per vault root (#1588): every path that writes to the Git repository of a vault
-//! (sync, commits, structural operations, Undo, discard and restore) runs under it, so a sync
+//! (sync, commits, structural operations, Undo, discard and restore, review finish, MCP branch
+//! writes and the Git steps of folder triggers; `docs/vault-git.md`) runs under it, so a sync
 //! never interleaves with a commit. A second writer waits up to `TIMEOUT` and then gets an error
 //! that starts with `VAULT_BUSY` (the command code `vault-busy`) instead of hanging.
 //!
