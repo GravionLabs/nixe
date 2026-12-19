@@ -36,7 +36,7 @@ describe("ci changes filter", () => {
     dirs.push(dir);
     const bin = join(dir, "bin");
     mkdirSync(bin);
-    writeFileSync(join(dir, "files"), files ? files.join("\n") + "\n" : "");
+    writeFileSync(join(dir, "files"), files ? `${files.join("\n")}\n` : "");
     for (const [path, content] of Object.entries(head)) {
       mkdirSync(dirname(join(dir, "head", path)), { recursive: true });
       writeFileSync(join(dir, "head", path), content);
