@@ -9,6 +9,9 @@ pub(crate) mod vault_ops;
 pub(crate) mod watch;
 pub(crate) mod workspace;
 
+#[cfg(test)]
+mod main_thread;
+
 /// The command handler of the app: the only list of commands, the same in debug and release
 /// builds. Paths are those seen from `lib.rs`.
 macro_rules! command_handler {

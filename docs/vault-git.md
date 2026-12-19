@@ -132,7 +132,13 @@ or the index; a second writer waits.
   `vault-busy: another Git action of the vault is still running, try again` and changes nothing.
   The command ends with the error code `vault-busy`; the app shows "Another Git action of the vault
   is still running. Try again in a moment."
-- The Git commands run on the blocking pool, so a wait never freezes the UI.
+- Every command that reaches a writer runs on the blocking pool (`async` with
+  `command_error::blocking`), so a wait never freezes the UI: the Git commands, and the vault
+  operations around `commit_around` (`rename_path`, `trash_path`, `extract_text`, `merge_note`,
+  `rename_role_folder`, `move_links_batch`, `trash_links_batch`, `restore_links_batch`,
+  `dissolve_collection`). A synchronous `#[tauri::command] fn` runs on the main thread; the test
+  `no_command_waits_for_the_vault_lock_on_the_main_thread` (`commands/main_thread.rs`) fails when
+  one calls a writer.
 - File saves of the editor do not take the lock.
 - The lock serialises the threads of the app only, not the CLI and the app at the same time.
 - Review finish, the MCP branch writes and the script triggers do not take it yet (#1658).
