@@ -111,10 +111,7 @@ pub fn text_of(value: &Value) -> String {
             .map(|(key, value)| format!("{key}: {}", text_of(value)))
             .collect::<Vec<_>>()
             .join(", "),
-        Value::Link(link) => match &link.display {
-            Some(display) => format!("[[{}|{display}]]", link.target),
-            None => format!("[[{}]]", link.target),
-        },
+        Value::Link(link) => link.written(),
     }
 }
 
@@ -229,6 +226,7 @@ pub fn link(args: &[Value], resolver: &Resolver) -> Result<Value, String> {
         display,
         path,
         url,
+        listed: false,
     }))
 }
 

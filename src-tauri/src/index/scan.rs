@@ -141,9 +141,15 @@ pub(super) fn insert_note(
         ],
     )?;
     let id = tx.last_insert_rowid();
+    // The hit of a highlight file shows its source, not the id the file is named by.
+    let (fts_title, fts_aliases) = if super::is_highlight(path) {
+        ("", String::new())
+    } else {
+        (title, meta.aliases.join("\n"))
+    };
     tx.execute(
-        "INSERT INTO notes_fts (rowid, body) VALUES (?1, ?2)",
-        params![id, body],
+        "INSERT INTO notes_fts (rowid, title, aliases, body) VALUES (?1, ?2, ?3, ?4)",
+        params![id, fts_title, fts_aliases, body],
     )?;
     // A highlight file is searchable, nothing more: no links, tags, properties, headings or tasks.
     if super::is_highlight(path) {
