@@ -1208,7 +1208,7 @@ fn date_functions_and_fields() {
         &conn,
         "text",
         &[
-            ("due.format(\"DD.MM.YYYY\")", json!("10.06.2026")),
+            ("due.format(\"DD.MM.GGGG do\")", json!("10.06.2026 3rd")),
             (
                 "now().format(\"dddd, MMM D [at] HH:mm\")",
                 json!("Monday, Jun 15 at 13:45"),
