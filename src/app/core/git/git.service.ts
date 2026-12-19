@@ -77,9 +77,17 @@ export function describeSync(report: SyncReport): string {
       : "",
   ].filter(Boolean);
   const n = report.conflicts?.length ?? 0;
-  const text = parts.length
+  const synced = parts.length
     ? $localize`:@@sync.done.parts:Synced (${parts.join(", ")}:parts:)`
     : $localize`:@@sync.done.nothing:Everything is synced`;
+  const repairs = (report.repaired ?? []).map((repair) =>
+    repair === "interrupted-rebase"
+      ? $localize`:Part of the sync result "Synced; repaired first ..." - an earlier sync was cut off (app suspended) in the middle; its leftovers were cleaned up, no note was lost@@sync.repaired.interruptedRebase:the interrupted last sync was cleaned up`
+      : $localize`:Part of the sync result "Synced; repaired first ..." - the vault's Git repository was on no branch (detached HEAD) and was put back on its branch with all versions@@sync.repaired.detachedHead:the versions on no branch were put back on the branch`,
+  );
+  const text = repairs.length
+    ? $localize`:@@sync.done.repaired:${synced}:done:; repaired first: ${repairs.join("; ")}:repairs:`
+    : synced;
   if (n === 0) return text;
   return pluralForm(n) === "one"
     ? $localize`:@@sync.done.conflicts.one:${text}:done:; ${n}:count: note changed on both sides, both versions kept`

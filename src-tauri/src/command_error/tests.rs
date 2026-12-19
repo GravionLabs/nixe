@@ -136,6 +136,38 @@ fn a_network_prefix_wins_over_the_words_after_it() {
 }
 
 #[test]
+fn a_busy_vault_is_vault_busy_also_with_words_of_another_code() {
+    for raw in [
+        "vault-busy: another Git action of the vault is still running, try again",
+        "vault-busy: the sync timed out waiting for a conflict",
+    ] {
+        let e = CommandError::classify(raw);
+        assert_eq!(e.code, ErrorCode::VaultBusy, "{raw}");
+        assert_eq!(e.detail, raw);
+    }
+    assert_eq!(
+        serde_json::to_value(CommandError::classify("vault-busy: x")).unwrap()["code"],
+        "vault-busy"
+    );
+}
+
+#[test]
+fn a_failed_repair_is_repair_failed_with_its_reason_also_with_words_of_another_code() {
+    let raw = "repair-failed: HEAD is detached and continues no branch; network conflict";
+    let e = CommandError::classify(raw);
+    assert_eq!(e.code, ErrorCode::RepairFailed);
+    assert_eq!(
+        e.params.get("reason").map(String::as_str),
+        Some("HEAD is detached and continues no branch; network conflict")
+    );
+    assert_eq!(e.detail, raw);
+    assert_eq!(
+        serde_json::to_value(CommandError::classify("repair-failed: x")).unwrap()["code"],
+        "repair-failed"
+    );
+}
+
+#[test]
 fn repository_missing() {
     assert_eq!(
         code_of(crate::vault::profile::REPOSITORY_MISSING),

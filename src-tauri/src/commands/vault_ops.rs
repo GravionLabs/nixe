@@ -1,11 +1,11 @@
 //! Commands of the vault operations: relink, extract, merge, replace, folder roles, attachments.
 
-use crate::command_error::CommandError;
+use crate::command_error::{blocking, CommandError};
 use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Manager, State};
 
-use super::files::vault_root_of;
+use super::files::{referrers_of, vault_root_of};
 use super::vault_git::identity_of;
 use crate::*;
 
@@ -74,9 +74,9 @@ pub(crate) fn extract_preview(
     reason = "one argument per field of the frontend call: the names are the IPC contract"
 )]
 #[tauri::command]
-pub(crate) fn extract_text(
+pub(crate) async fn extract_text(
+    app: AppHandle,
     state: State<'_, AppState>,
-    index: State<'_, index::commands::IndexState>,
     source: String,
     target: String,
     what: vault::composer::What,
@@ -91,23 +91,21 @@ pub(crate) fn extract_text(
         vault::ops::display(&root, Path::new(&source)),
         vault::ops::display(&root, Path::new(&target))
     );
-    (vault::ops::commit_around(
-        &root,
-        "extraction",
-        fallback.as_ref(),
-        || {
-            vault::composer::extract(&root, &source, &what, &target, embed, |t| {
-                index.referrers(t)
-            })
-        },
-        |changes| {
-            (
-                "extract",
-                format!("{summary}, {} notes changed", changes.len()),
-            )
-        },
-    ))
-    .map_err(CommandError::from)
+    blocking(move || {
+        vault::ops::commit_around(
+            &root,
+            "extraction",
+            fallback.as_ref(),
+            || vault::composer::extract(&root, &source, &what, &target, embed, referrers_of(app)),
+            |changes| {
+                (
+                    "extract",
+                    format!("{summary}, {} notes changed", changes.len()),
+                )
+            },
+        )
+    })
+    .await
 }
 
 /// The notes a merge of `source` into `target` would change; changes nothing.
@@ -126,9 +124,9 @@ pub(crate) fn merge_preview(
 
 /// Appends `source` to `target`, rewrites the links to it and moves it to `.trash/`.
 #[tauri::command]
-pub(crate) fn merge_note(
+pub(crate) async fn merge_note(
+    app: AppHandle,
     state: State<'_, AppState>,
-    index: State<'_, index::commands::IndexState>,
     source: String,
     target: String,
     name: Option<String>,
@@ -136,26 +134,26 @@ pub(crate) fn merge_note(
 ) -> Result<Vec<vault::composer::Change>, CommandError> {
     let root = vault_root_of(&state)?;
     let fallback = identity_of(name, email);
-    let (rel_source, rel_target) = (
+    let summary = format!(
+        "merge: {} -> {}",
         vault::ops::display(&root, Path::new(&source)),
-        vault::ops::display(&root, Path::new(&target)),
+        vault::ops::display(&root, Path::new(&target))
     );
-    (vault::ops::commit_around(
-        &root,
-        "merge",
-        fallback.as_ref(),
-        || vault::composer::merge(&root, &source, &target, |t| index.referrers(t)),
-        |changes| {
-            (
-                "merge",
-                format!(
-                    "merge: {rel_source} -> {rel_target}{}",
-                    vault::ops::links_suffix(changes.len())
-                ),
-            )
-        },
-    ))
-    .map_err(CommandError::from)
+    blocking(move || {
+        vault::ops::commit_around(
+            &root,
+            "merge",
+            fallback.as_ref(),
+            || vault::composer::merge(&root, &source, &target, referrers_of(app)),
+            |changes| {
+                (
+                    "merge",
+                    format!("{summary}{}", vault::ops::links_suffix(changes.len())),
+                )
+            },
+        )
+    })
+    .await
 }
 
 /// Every replacement a find and replace would make, per note; changes nothing (#115).
@@ -317,26 +315,28 @@ pub(crate) fn set_inbox_convert(
 /// when the config names the new one already. Refused with `target-exists: <path>` when the
 /// target exists. Returns the new layout.
 #[tauri::command]
-pub(crate) fn rename_role_folder(
+pub(crate) async fn rename_role_folder(
+    app: AppHandle,
     state: State<'_, AppState>,
-    index: State<'_, index::commands::IndexState>,
     role: String,
     path: String,
     from: Option<String>,
     name: Option<String>,
     email: Option<String>,
 ) -> Result<vault::config::Layout, CommandError> {
-    let root = vault_root_of(&state)?;
-    let fallback = identity_of(name, email);
-    vault::ops::rename_role_folder(
-        &root,
-        &role,
-        &path,
-        from.as_deref(),
-        fallback.as_ref(),
-        |targets| index.referrers(targets),
-    )?;
-    Ok(vault::config::layout(&root))
+    let (root, fallback) = (vault_root_of(&state)?, identity_of(name, email));
+    blocking(move || {
+        vault::ops::rename_role_folder(
+            &root,
+            &role,
+            &path,
+            from.as_deref(),
+            fallback.as_ref(),
+            referrers_of(app),
+        )?;
+        Ok(vault::config::layout(&root))
+    })
+    .await
 }
 
 /// Removes the role of the folder `path` from `.nixe/config.json` (#446).

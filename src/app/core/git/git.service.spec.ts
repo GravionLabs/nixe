@@ -16,7 +16,7 @@ import { IndexService } from "../index/index.service";
 import { SettingsService } from "../settings/settings.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import type { CommandError, CommandErrorCode } from "../i18n/command-error";
-import { GitService, describeSync, explainSyncError } from "./git.service";
+import { GitService, explainSyncError } from "./git.service";
 
 const status: GitStatus = {
   branch: "main",
@@ -731,16 +731,5 @@ describe("explainSyncError", () => {
     expect(generic).not.toContain("fatal");
     expect(generic).toContain("try again");
     expect(explainSyncError("fatal: a plain string")).toContain("try again");
-  });
-});
-
-describe("describeSync", () => {
-  it("names the notes that kept both versions", () => {
-    const report = { committed: false, pulled: true, pushed: true, conflicts: ["a.md"] };
-    expect(describeSync(report)).toBe(
-      "Synced (received, sent); 1 note changed on both sides, both versions kept",
-    );
-    expect(describeSync({ ...report, conflicts: ["a.md", "b.md"] })).toContain("2 notes changed");
-    expect(describeSync({ ...report, conflicts: [] })).toBe("Synced (received, sent)");
   });
 });

@@ -80,7 +80,12 @@ export interface SyncReport {
   pulledFrom?: string | null;
   /** Vault-relative notes that both sides changed; each kept both versions. */
   conflicts: string[];
+  /** What an interrupted earlier sync had left broken and this one repaired first (#1591). */
+  repaired?: SyncRepair[];
 }
+
+/** A repair of `SyncReport.repaired`: an unfinished rebase, a detached HEAD. */
+export type SyncRepair = "interrupted-rebase" | "detached-head";
 
 /** A note changed on two sides: the original holds the remote text, the copy the local text. */
 export interface ConflictPair {
