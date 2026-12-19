@@ -42,6 +42,19 @@ describe("commandErrorMessage", () => {
     );
   });
 
+  it("names the refused ref and the server's reason of a refused push", () => {
+    const message = commandErrorMessage(
+      error(
+        "push-rejected",
+        { ref: "refs/heads/main", message: "protected branch hook declined" },
+        "push-rejected:refs/heads/main: protected branch hook declined",
+      ),
+    );
+    expect(message).toContain("refs/heads/main");
+    expect(message).toContain("protected branch hook declined");
+    expect(message).not.toContain("push-rejected:");
+  });
+
   it("has its own message for the file errors", () => {
     const codes = [
       "not-found",
