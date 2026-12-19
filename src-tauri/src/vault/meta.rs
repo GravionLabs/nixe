@@ -295,7 +295,7 @@ fn push_unique(list: &mut Vec<String>, item: String) {
 // Body
 // ---------------------------------------------------------------------------------------------
 
-pub(super) struct Fence {
+pub(crate) struct Fence {
     marker: u8,
     len: usize,
 }
@@ -593,7 +593,7 @@ fn fence_start(line: &str) -> Option<(u8, usize, &str)> {
     (len >= 3).then(|| (marker, len, &trimmed[len..]))
 }
 
-pub(super) fn opens_fence(line: &str) -> Option<Fence> {
+pub(crate) fn opens_fence(line: &str) -> Option<Fence> {
     let (marker, len, info) = fence_start(line)?;
     // An info string with a backtick makes it an inline code span instead of a fence.
     if marker == b'`' && info.contains('`') {
@@ -602,7 +602,7 @@ pub(super) fn opens_fence(line: &str) -> Option<Fence> {
     Some(Fence { marker, len })
 }
 
-pub(super) fn closes_fence(line: &str, open: &Fence) -> bool {
+pub(crate) fn closes_fence(line: &str, open: &Fence) -> bool {
     fence_start(line).is_some_and(|(marker, len, rest)| {
         marker == open.marker && len >= open.len && rest.trim().is_empty()
     })
@@ -653,7 +653,7 @@ fn mask(line: &str, in_comment: &mut bool) -> (String, String) {
 }
 
 /// Offset of the next run of exactly `n` backticks.
-pub(super) fn find_backtick_run(s: &str, n: usize) -> Option<usize> {
+pub(crate) fn find_backtick_run(s: &str, n: usize) -> Option<usize> {
     let bytes = s.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
