@@ -119,8 +119,17 @@ pub(crate) async fn rename_path(
     email: Option<String>,
 ) -> Result<Vec<vault::relink::Change>, CommandError> {
     let root = vault_root_of(&state)?;
-    let fallback = identity_of(name, email);
-    let referrers = referrers_of(app);
+    rename_in_vault(root, from, to, identity_of(name, email), referrers_of(app)).await
+}
+
+/// [`vault::ops::rename`] on the blocking pool: the thread that awaits it stays free (#1647).
+async fn rename_in_vault(
+    root: PathBuf,
+    from: String,
+    to: String,
+    fallback: Option<git::Identity>,
+    referrers: impl Fn(&[String]) -> Option<Vec<String>> + Send + 'static,
+) -> Result<Vec<vault::relink::Change>, CommandError> {
     crate::command_error::blocking(move || {
         vault::ops::rename(
             &root,
@@ -261,9 +270,10 @@ pub(crate) fn find_vault_root(
 }
 
 /// All files below the vault root (relative, forward slashes), see `vault::list_vault_files`.
+/// Walks the vault on the blocking pool (#1647).
 #[tauri::command]
-pub(crate) fn list_vault_files(root: String) -> Vec<String> {
-    vault::list_vault_files(Path::new(&root))
+pub(crate) async fn list_vault_files(root: String) -> Result<Vec<String>, CommandError> {
+    crate::command_error::blocking(move || Ok(vault::list_vault_files(Path::new(&root)))).await
 }
 
 #[cfg(test)]
@@ -298,5 +308,49 @@ mod tests {
         fs::create_dir_all(root.join(".git")).unwrap();
         let file = sub.join("deep/a.md");
         assert_eq!(find_wiki_root(path_to_string(&file)), path_to_string(&root));
+    }
+
+    /// The thread that awaits a rename keeps running other work while the vault is rewritten
+    /// (#1647): a single-threaded runtime stands in for the main thread of the app.
+    #[test]
+    fn a_rename_in_a_vault_of_5000_notes_leaves_the_awaiting_thread_free() {
+        let dir = temp_dir("rename-5000");
+        let root = dunce::canonicalize(&*dir).unwrap();
+        for i in 0..5000 {
+            fs::write(root.join(format!("note {i}.md")), "See [[Target]].\n").unwrap();
+        }
+        fs::write(root.join("Target.md"), "# Target\n").unwrap();
+        let from = path_to_string(&root.join("Target.md"));
+        let to = path_to_string(&root.join("Renamed.md"));
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let (changes, ticks) = runtime.block_on(async {
+            let rename = rename_in_vault(root.clone(), from, to, None, |_: &[String]| None);
+            tokio::pin!(rename);
+            let mut ticks = 0_u64;
+            loop {
+                tokio::select! {
+                    biased;
+                    changes = &mut rename => break (changes, ticks),
+                    // The pause keeps the loop from taking a core from the parallel tests.
+                    () = tokio::task::yield_now() => {
+                        ticks += 1;
+                        std::thread::sleep(std::time::Duration::from_millis(1));
+                    }
+                }
+            }
+        });
+
+        assert_eq!(changes.unwrap().len(), 5000);
+        assert!(
+            ticks > 0,
+            "the awaiting thread was blocked for the whole rename"
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("note 4999.md")).unwrap(),
+            "See [[Renamed]].\n"
+        );
     }
 }
