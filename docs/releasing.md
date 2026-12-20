@@ -14,6 +14,21 @@ pending run per group: a third run queued behind a running one replaces the pend
 `timeout-minutes` (`release.yml`); `src-tauri/tests/release_workflow.rs` fails when one is missing or the concurrency
 group loses its cancel rule.
 
+## Installer metadata
+
+`bundle` in `tauri.conf.json` names the description, the publisher (GravionLabs), the copyright and the license
+(`MIT OR Apache-2.0`); `src/testing/bundle-metadata.spec.ts` checks them.
+
+The publisher is part of the Windows registry key that keeps the install folder, `Software\<publisher>\Nixe`.
+Releases before #1638 used `Software\nixe\Nixe`. Upgrading from one of them:
+
+- **NSIS (`setup.exe`, also through the updater):** `src-tauri/windows/installer-hooks.nsh` takes the folder over from
+  the old key. Remove the hook only when no such installation is left.
+- **MSI through MSI:** the upgrade code does not depend on the publisher, so the old installation is replaced. A folder
+  the user chose is not found again: the new version goes to the default folder.
+- **`setup.exe` run by hand over an MSI installation:** the installer finds an MSI by name and publisher, so it does not
+  find one of an older release. Uninstall it first.
+
 ## Order of a release
 
 A push to `main` (the merge of the release pull request) releases in this order (#1600):

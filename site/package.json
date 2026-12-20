@@ -1,6 +1,7 @@
 {
   "name": "nixe-site",
   "private": true,
+  "license": "MIT OR Apache-2.0",
   "version": "0.0.0",
   "description": "The public site of Nixe (GitHub Pages), built with Astro Starlight.",
   "type": "module",
