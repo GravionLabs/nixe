@@ -1,4 +1,7 @@
 import type { OnDestroy } from "@angular/core";
+import { menuText } from "../../core/highlights/highlight-menu-text";
+import { PDF_HIGHLIGHT_MESSAGES } from "./pdf-highlight-messages";
+export { PDF_HIGHLIGHT_MESSAGES } from "./pdf-highlight-messages";
 import type { HxMenuItem } from "@gravionlabs/helix-ui";
 import { HxButton, HxInput, HxMenu, HxToggleButton, HxTooltip } from "@gravionlabs/helix-ui";
 import {
@@ -74,15 +77,6 @@ interface Mounted {
   readonly abort: AbortController;
   readonly eventBus: InstanceType<PdfViewerModule["EventBus"]>;
 }
-
-/** The messages of the highlight commands in a PDF tab when they write nothing (#829). */
-export const PDF_HIGHLIGHT_MESSAGES = {
-  noSelection: "Select a passage of the PDF first",
-  noText: "This page has no text layer (a scan): it cannot be highlighted",
-  acrossPages: "A selection across pages cannot be highlighted: select a passage of one page",
-  outsideRoots: "Only a PDF in the vault or a folder of the workspace can be highlighted",
-  noHighlight: "The selection is in no highlight",
-} as const;
 
 /** The selected passage of one page: the page, its text layer and the range. */
 interface PageSelection {
@@ -174,7 +168,8 @@ export class PdfComponent implements OnDestroy {
   protected readonly findStatus: Signal<string> = computed(() => {
     if (!this.findQuery()) return "";
     const { current, total } = this.findCounts();
-    if (total === 0) return this.findPending() ? "" : "No matches";
+    if (total === 0)
+      return this.findPending() ? "" : $localize`:@@viewer.find.noMatches:No matches`;
     return `${current} / ${total}`;
   });
 
@@ -520,7 +515,7 @@ export class PdfComponent implements OnDestroy {
     const run = this.generation;
     let comment = "";
     if (withComment) {
-      const answer = await this.store.askComment("Highlight with comment");
+      const answer = await this.store.askComment(menuText.withCommentTitle);
       if (answer === null) return;
       comment = answer;
     }
@@ -548,7 +543,7 @@ export class PdfComponent implements OnDestroy {
 
   private async editComment(highlight: Highlight): Promise<void> {
     const run = this.generation;
-    const comment = await this.store.askComment("Edit highlight comment", highlight.comment);
+    const comment = await this.store.askComment(menuText.editCommentTitle, highlight.comment);
     if (comment === null) return;
     const updated = await this.store.setComment(highlight.id, comment);
     if (!updated || run !== this.generation) return;
@@ -607,16 +602,16 @@ export class PdfComponent implements OnDestroy {
     const items: HxMenuItem[] = [];
     if (selected) {
       items.push(
-        { label: "Highlight", command: () => void this.highlightSelection(false) },
-        { label: "Highlight with comment", command: () => void this.highlightSelection(true) },
+        { label: menuText.highlight, command: () => void this.highlightSelection(false) },
+        { label: menuText.withComment, command: () => void this.highlightSelection(true) },
       );
     }
     if (highlight) {
       if (items.length > 0) items.push({ separator: true });
       items.push(
-        { label: highlight.comment.trim().slice(0, 200) || "No comment", disabled: true },
-        { label: "Edit comment", command: () => void this.editComment(highlight) },
-        { label: "Remove highlight", command: () => void this.removeOne(highlight) },
+        { label: highlight.comment.trim().slice(0, 200) || menuText.noComment, disabled: true },
+        { label: menuText.editComment, command: () => void this.editComment(highlight) },
+        { label: menuText.remove, command: () => void this.removeOne(highlight) },
       );
     }
     return items;
@@ -686,16 +681,13 @@ export class PdfComponent implements OnDestroy {
   protected openHighlightMenu(event: Event): void {
     // The commands say why nothing happens without a selection or a highlight.
     this.menuItems.set([
-      { label: "Highlight", command: () => void this.highlightSelection(false) },
-      { label: "Highlight with comment", command: () => void this.highlightSelection(true) },
+      { label: menuText.highlight, command: () => void this.highlightSelection(false) },
+      { label: menuText.withComment, command: () => void this.highlightSelection(true) },
       { separator: true },
-      { label: "Edit comment", command: () => void this.editHighlightComment() },
-      { label: "Remove highlight", command: () => void this.removeHighlight() },
+      { label: menuText.editComment, command: () => void this.editHighlightComment() },
+      { label: menuText.remove, command: () => void this.removeHighlight() },
       { separator: true },
-      {
-        label: "Create note from highlights",
-        command: () => void this.createNoteFromHighlights(),
-      },
+      { label: menuText.createNote, command: () => void this.createNoteFromHighlights() },
     ]);
     this.changes.detectChanges();
     this.highlightMenu?.toggle(event);
@@ -710,7 +702,9 @@ export class PdfComponent implements OnDestroy {
       pdfjs = await loadPdfViewer();
     } catch (error) {
       if (generation === this.generation)
-        this.error.set(`The PDF viewer could not be loaded: ${commandErrorMessage(error)}`);
+        this.error.set(
+          $localize`:@@pdf.error.viewer:The PDF viewer could not be loaded: ${commandErrorMessage(error)}:error:`,
+        );
       return;
     }
     // The tab was closed, hidden or given another document while the viewer loaded.

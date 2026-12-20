@@ -1,5 +1,5 @@
 <header>
-  <span>Bases</span>
+  <span i18n="@@bases.title">Bases</span>
   <button
     hx-button
     type="button"
@@ -10,6 +10,8 @@
     iconOnly
     aria-label="New base"
     hx-tooltip="New base"
+    i18n-aria-label="@@bases.new"
+    i18n-hx-tooltip="@@bases.new"
     (click)="newBase()"
   >
     <span class="hx-button-icon" aria-hidden="true">+</span>
@@ -17,14 +19,16 @@
 </header>
 @if (rows().length === 0) {
   <div class="empty">
-    <p class="status">
+    <p class="status" i18n="@@bases.empty">
       No bases in this vault yet. A base shows the files of the vault as a table.
     </p>
-    <button hx-button type="button" size="small" (click)="newBase()">New base</button>
+    <button hx-button type="button" size="small" (click)="newBase()">
+      <ng-container i18n="@@bases.new">New base</ng-container>
+    </button>
   </div>
 } @else {
   <hx-list>
-    <ul aria-label="Bases">
+    <ul aria-label="Bases" i18n-aria-label="@@bases.list.aria">
       @for (row of rows(); track row.path) {
         <li>
           @if (isRenaming(row)) {

@@ -16,7 +16,7 @@
     fluid
     type="button"
     class="value"
-    [attr.aria-label]="'Edit ' + label + (text ? ': ' + text : '')"
+    [attr.aria-label]="editLabel"
     (click)="start()"
   >
     {{ text }}
@@ -32,7 +32,7 @@
           severity="secondary"
           size="small"
           type="button"
-          [attr.aria-label]="'Remove ' + item"
+          [attr.aria-label]="removeLabel(item)"
           (mousedown)="$event.preventDefault()"
           (click)="remove(item, field)"
         >
@@ -48,7 +48,9 @@
       #field
       type="text"
       placeholder="Add…"
-      [attr.aria-label]="'Add to ' + label"
+      i18n-placeholder="
+        Placeholder of the field that adds an item to a list cell@@base.cell.add.placeholder"
+      [attr.aria-label]="addLabel"
       (keydown)="onListKey($event, field)"
     />
   </span>

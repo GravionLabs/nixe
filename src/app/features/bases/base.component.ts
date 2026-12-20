@@ -81,6 +81,7 @@ import { BaseCellComponent } from "./base-cell.component";
 import { BaseSourceComponent } from "./base-source.component";
 import { cellEditor, cellOfValue, type CellEditor } from "./cell-edit";
 import { cellText } from "./cell-text";
+import { baseText } from "./base-texts";
 import { coverImage } from "./cover-image";
 import { commandErrorMessage } from "../../core/i18n/command-error";
 
@@ -293,7 +294,7 @@ export class BaseComponent {
 
   protected readonly name = computed(() => {
     if (!this.block) return basename(this.file() ?? "");
-    return this.embed ? basename(this.embed.note) : "Base";
+    return this.embed ? basename(this.embed.note) : baseText.name();
   });
   /** The last answered table; null while loading and after a failure. */
   protected readonly result = signal<BaseResult | null>(null);
@@ -304,7 +305,7 @@ export class BaseComponent {
   /** The index of the shown view in `views`. */
   protected readonly active = signal<number | null>(null);
   protected readonly viewOptions = computed(() =>
-    this.views().map((view, index) => ({ index, label: view.name ?? `View ${index + 1}` })),
+    this.views().map((view, index) => ({ index, label: view.name ?? baseText.viewDefault(index) })),
   );
 
   protected readonly columns = computed<HxColumn[]>(() =>
@@ -334,9 +335,7 @@ export class BaseComponent {
   });
   /** The header the **+** is drawn in: the last one. */
   protected readonly lastField = computed(() => this.columns().at(-1)?.field ?? "");
-  protected readonly addColumnLabel = $localize`:@@base.column.add:Add column`;
-  protected readonly filterLabel = $localize`:@@base.column.filter:Filter`;
-  protected readonly noColumnLabel = $localize`:@@base.column.none:No more columns`;
+  protected readonly text = baseText;
   /** The property names of the notes, most used first; loaded when the list opens. */
   private readonly vaultProperties = signal<string[]>([]);
   /** The formulas of the shown base. */
@@ -765,7 +764,7 @@ export class BaseComponent {
         if (!column || !property || !row.note) return view;
         const editor = readOnly ? null : cellEditor(property, shown, columnCells[i] ?? []);
         if (editor) {
-          const label = `${column.label} of ${title}`;
+          const label = baseText.cellLabel(column.label, title);
           view.edit = { editor, property, label, value: shown.value };
         }
         return view;
@@ -1000,17 +999,17 @@ export class BaseComponent {
     const prefix = root === null ? null : `${root.replace(/\/$/, "")}/`;
     if (path === null || prefix === null || !path.startsWith(prefix)) {
       this.result.set(null);
-      this.error.set("Bases outside the open vault are not supported yet.");
+      this.error.set(baseText.outsideVault());
       return;
     }
     const state = this.index.status().state;
     if (state !== "ready") {
       this.result.set(null);
-      this.error.set(state === "error" ? "The vault index is not available." : null);
+      this.error.set(state === "error" ? baseText.indexUnavailable() : null);
       return;
     }
     if (this.embed && !embedded) {
-      if (embedded === null) this.missing(`Base not found: ${this.embed.note}`);
+      if (embedded === null) this.missing(baseText.notFound(this.embed.note));
       return;
     }
     try {
@@ -1044,7 +1043,7 @@ export class BaseComponent {
       if (!this.block) this.filters.set(baseFilters(source, index ?? 0));
       if (named !== null && index === null) {
         this.result.set(null);
-        this.error.set(`View not found: ${named} in ${embedded}`);
+        this.error.set(baseText.viewNotFound(named, embedded));
         this.keep(key);
         return;
       }
@@ -1125,7 +1124,7 @@ export class BaseComponent {
       if (now && now.pending > 1) this.setEdited(key, { ...now, pending: now.pending - 1 });
       else this.setEdited(key, before && !before.pending ? before : null);
       const reason = commandErrorMessage(err);
-      const message = `${cell.label} was not changed: ${reason}`;
+      const message = baseText.cellFailed(cell.label, reason);
       console.error(message);
       // The tab may be another one by now: the notice goes to the app.
       this.tabs.notice.set(message);
@@ -1215,7 +1214,7 @@ export class BaseComponent {
 
   /** The label of view `index` as the switcher shows it. */
   private viewLabel(index: number): string {
-    return this.views()[index]?.name ?? `View ${index + 1}`;
+    return this.views()[index]?.name ?? baseText.viewDefault(index);
   }
 
   /** `View n` for the first n that no view has, from the number after the last view. */
@@ -1519,7 +1518,7 @@ function changedOnDisk(what: Written): string {
 function groupRow(label: string, group: BaseGroup, index: number): ViewRow {
   return {
     key: `group ${index}`,
-    group: { label, value: cellText(group.value) || "No value", count: group.rows },
+    group: { label, value: cellText(group.value) || baseText.noValue(), count: group.rows },
     cells: [],
     path: "",
     title: "",

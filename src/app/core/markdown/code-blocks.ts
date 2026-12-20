@@ -24,13 +24,16 @@ function language(pre: HTMLElement): string {
   return cls ? cls.slice("language-".length) : "";
 }
 
+const copyLabel = (): string => $localize`:@@code.copy:Copy`;
+
 function makeButton(): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
   button.className = COPY_BUTTON_CLASS;
-  button.textContent = "Copy";
-  button.title = "Copy the source";
-  button.setAttribute("aria-label", "Copy the source");
+  button.textContent = copyLabel();
+  const source = $localize`:@@code.copy.source:Copy the source`;
+  button.title = source;
+  button.setAttribute("aria-label", source);
   return button;
 }
 
@@ -87,14 +90,14 @@ export async function handleCopyClick(
   if (!button || !block) return false;
   try {
     await write(sourceOf(block));
-    button.textContent = "Copied";
+    button.textContent = $localize`:@@code.copied:Copied`;
   } catch {
-    button.textContent = "Failed";
+    button.textContent = $localize`:@@code.copyFailed:Failed`;
   }
   clearTimeout(Number(button.dataset["timer"]));
   button.dataset["timer"] = String(
     setTimeout(() => {
-      button.textContent = "Copy";
+      button.textContent = copyLabel();
       delete button.dataset["timer"];
     }, COPIED_MS),
   );

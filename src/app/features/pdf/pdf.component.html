@@ -10,7 +10,9 @@
       size="small"
       iconOnly
       hx-tooltip="Highlights"
+      i18n-hx-tooltip="Tooltip of the highlights button@@pdf.highlights"
       aria-label="Highlights"
+      i18n-aria-label="Label of the highlights button@@pdf.highlights.aria"
       aria-haspopup="menu"
       (click)="openHighlightMenu($event)"
     >
@@ -18,7 +20,12 @@
         <path d="M9 11l6 6M4 20l4-1 11-11-3-3L5 16zM14 6l3 3" />
       </svg>
     </button>
-    <div class="pages" role="group" aria-label="Pages">
+    <div
+      class="pages"
+      role="group"
+      aria-label="Pages"
+      i18n-aria-label="Label of the group of the page controls@@pdf.pages.aria"
+    >
       <button
         hx-button
         type="button"
@@ -28,7 +35,9 @@
         iconOnly
         class="prev"
         hx-tooltip="Previous page"
+        i18n-hx-tooltip="Tooltip of the button to the previous page@@pdf.page.previous"
         aria-label="Previous page"
+        i18n-aria-label="Label of the button to the previous page@@pdf.page.previous.aria"
         [disabled]="page() <= 1"
         (click)="goTo(page() - 1)"
       >
@@ -46,6 +55,7 @@
           size="small"
           fluid
           aria-label="Page number"
+          i18n-aria-label="Label of the field of the page number@@pdf.page.number.aria"
           [value]="page()"
           (change)="jump(pageField)"
           (keydown.enter)="jump(pageField)"
@@ -63,7 +73,9 @@
         iconOnly
         class="next"
         hx-tooltip="Next page"
+        i18n-hx-tooltip="Tooltip of the button to the next page@@pdf.page.next"
         aria-label="Next page"
+        i18n-aria-label="Label of the button to the next page@@pdf.page.next.aria"
         [disabled]="page() >= pageCount()"
         (click)="goTo(page() + 1)"
       >
@@ -72,7 +84,12 @@
         </svg>
       </button>
     </div>
-    <div class="zoom" role="group" aria-label="Zoom">
+    <div
+      class="zoom"
+      role="group"
+      aria-label="Zoom"
+      i18n-aria-label="Label of the group of the zoom controls@@pdf.zoom.aria"
+    >
       <button
         hx-button
         type="button"
@@ -82,9 +99,11 @@
         size="small"
         iconOnly
         hx-tooltip="Zoom out"
+        i18n-hx-tooltip="Tooltip of the zoom out button@@pdf.zoom.out"
         [hxTooltipShortcut]="shortcuts.keys('zoom-out')"
         [attr.aria-keyshortcuts]="shortcuts.aria('zoom-out')"
         aria-label="Zoom out"
+        i18n-aria-label="Label of the zoom out button@@pdf.zoom.out.aria"
         [disabled]="!canZoomOut()"
         (click)="f.zoomOut()"
       >
@@ -102,9 +121,11 @@
         size="small"
         iconOnly
         hx-tooltip="Zoom in"
+        i18n-hx-tooltip="Tooltip of the zoom in button@@pdf.zoom.in"
         [hxTooltipShortcut]="shortcuts.keys('zoom-in')"
         [attr.aria-keyshortcuts]="shortcuts.aria('zoom-in')"
         aria-label="Zoom in"
+        i18n-aria-label="Label of the zoom in button@@pdf.zoom.in.aria"
         [disabled]="!canZoomIn()"
         (click)="f.zoomIn()"
       >
@@ -120,9 +141,11 @@
         onLabel=""
         offLabel=""
         hx-tooltip="Fit width"
+        i18n-hx-tooltip="Tooltip of the fit width toggle@@pdf.zoom.fit"
         [hxTooltipShortcut]="shortcuts.keys('zoom-reset')"
         [attr.aria-keyshortcuts]="shortcuts.aria('zoom-reset')"
         ariaLabel="Fit width"
+        i18n-ariaLabel="Label of the fit width toggle@@pdf.zoom.fit.aria"
         [value]="f.zoom() === null"
         (valueChange)="setFit(f, $event)"
       />
@@ -138,7 +161,9 @@
       size="small"
       class="find-input"
       placeholder="Find"
+      i18n-placeholder="Placeholder of the find field@@pdf.find.placeholder"
       aria-label="Find in PDF"
+      i18n-aria-label="Label of the find field@@pdf.find.aria"
       [value]="findQuery()"
       (input)="setFindQuery($any($event.target).value)"
     />
@@ -151,7 +176,9 @@
       size="small"
       iconOnly
       hx-tooltip="Previous match"
+      i18n-hx-tooltip="Tooltip of the button to the previous match@@pdf.find.previous"
       aria-label="Previous match"
+      i18n-aria-label="Label of the button to the previous match@@pdf.find.previous.aria"
       (click)="findStep(-1)"
     >
       <span aria-hidden="true">↑</span>
@@ -164,7 +191,9 @@
       size="small"
       iconOnly
       hx-tooltip="Next match"
+      i18n-hx-tooltip="Tooltip of the button to the next match@@pdf.find.next"
       aria-label="Next match"
+      i18n-aria-label="Label of the button to the next match@@pdf.find.next.aria"
       (click)="findStep(1)"
     >
       <span aria-hidden="true">↓</span>
@@ -178,11 +207,15 @@
       size="small"
       iconOnly
       hx-tooltip="Match case"
+      i18n-hx-tooltip="Tooltip of the match case toggle@@pdf.find.case"
       aria-label="Match case"
+      i18n-aria-label="Label of the match case toggle@@pdf.find.case.aria"
       [attr.aria-pressed]="findCase()"
       (click)="toggleFindCase()"
     >
-      <span aria-hidden="true">Aa</span>
+      <span aria-hidden="true" i18n="Symbol of the match case toggle@@pdf.find.case.symbol"
+        >Aa</span
+      >
     </button>
     <button
       hx-button
@@ -192,7 +225,9 @@
       size="small"
       iconOnly
       hx-tooltip="Close"
+      i18n-hx-tooltip="Tooltip of the button to close the find bar@@pdf.find.close"
       aria-label="Close find bar"
+      i18n-aria-label="Label of the button to close the find bar@@pdf.find.close.aria"
       (click)="closeFind()"
     >
       <span aria-hidden="true">✕</span>
@@ -208,4 +243,10 @@
     <div class="pdfViewer"></div>
   </div>
 </div>
-<hx-menu popup ariaLabel="Highlights" [model]="menuItems()" (hidden)="restoreFocus()" />
+<hx-menu
+  popup
+  ariaLabel="Highlights"
+  i18n-ariaLabel="Label of the highlights menu@@pdf.highlights.menu.aria"
+  [model]="menuItems()"
+  (hidden)="restoreFocus()"
+/>

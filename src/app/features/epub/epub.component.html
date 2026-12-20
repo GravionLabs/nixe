@@ -8,7 +8,9 @@
       onLabel=""
       offLabel=""
       hx-tooltip="Table of contents"
+      i18n-hx-tooltip="Tooltip of the button that shows the table of contents@@epub.toc.toggle"
       ariaLabel="Table of contents"
+      i18n-ariaLabel="Label of the button that shows the table of contents@@epub.toc.toggle.aria"
       [value]="settings.epubTocVisible()"
       (valueChange)="toggleToc()"
     />
@@ -27,7 +29,9 @@
       size="small"
       iconOnly
       hx-tooltip="Highlights"
+      i18n-hx-tooltip="Tooltip of the highlights button@@pdf.highlights"
       aria-label="Highlights"
+      i18n-aria-label="Label of the highlights button@@pdf.highlights.aria"
       aria-haspopup="menu"
       (click)="openHighlightMenu($event)"
     >
@@ -38,6 +42,7 @@
     <hx-select-button
       class="modes"
       ariaLabel="Reading mode"
+      i18n-ariaLabel="Label of the choice of the reading mode@@epub.flow.aria"
       size="small"
       optionTooltip
       [options]="flowOptions"
@@ -60,9 +65,19 @@
   </header>
   <div class="main">
     @if (settings.epubTocVisible()) {
-      <nav class="toc" aria-label="Table of contents" [style.width.px]="tocWidth()">
+      <nav
+        class="toc"
+        aria-label="Table of contents"
+        i18n-aria-label="Label of the table of contents@@epub.toc.aria"
+        [style.width.px]="tocWidth()"
+      >
         <hx-list>
-          <ul class="tree" role="tree" aria-label="Chapters">
+          <ul
+            class="tree"
+            role="tree"
+            aria-label="Chapters"
+            i18n-aria-label="Label of the list of chapters@@epub.chapters.aria"
+          >
             @for (node of rows(); track node.id) {
               <li
                 role="treeitem"
@@ -79,9 +94,7 @@
                     type="button"
                     class="fold"
                     [style.left.px]="2 + node.depth * 12"
-                    [attr.aria-label]="
-                      (folded().has(node.id) ? 'Expand ' : 'Collapse ') + node.label
-                    "
+                    [attr.aria-label]="foldLabel(node)"
                     (click)="toggle(node)"
                   >
                     {{ folded().has(node.id) ? "▸" : "▾" }}
@@ -107,12 +120,19 @@
       <app-panel-resizer
         side="left"
         label="Resize table of contents"
+        i18n-label="Label of the handle that resizes the table of contents@@epub.toc.resize"
         [width]="tocWidth()"
         [windowWidth]="readerWidth()"
         (widthChange)="settings.epubTocWidth.set($event)"
       />
     }
-    <div class="reader" tabindex="0" aria-label="Book" (blur)="reclaimFocus()">
+    <div
+      class="reader"
+      tabindex="0"
+      aria-label="Book"
+      i18n-aria-label="Label of the reader of the book@@epub.reader.aria"
+      (blur)="reclaimFocus()"
+    >
       @if (error(); as message) {
         <p class="error" role="alert">{{ message }}</p>
       }
@@ -126,7 +146,9 @@
             iconOnly
             class="turn prev"
             hx-tooltip="Previous page"
+            i18n-hx-tooltip="Tooltip of the button to the previous page@@pdf.page.previous"
             aria-label="Previous page"
+            i18n-aria-label="Label of the button to the previous page@@pdf.page.previous.aria"
             (click)="prev()"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -144,7 +166,9 @@
             iconOnly
             class="turn next"
             hx-tooltip="Next page"
+            i18n-hx-tooltip="Tooltip of the button to the next page@@pdf.page.next"
             aria-label="Next page"
+            i18n-aria-label="Label of the button to the next page@@pdf.page.next.aria"
             (click)="next()"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -162,6 +186,11 @@
     </div>
   </div>
 } @else {
-  <app-empty-state text="No book" />
+  <app-empty-state text="No book" i18n-text="Text of the empty state without a book@@epub.empty" />
 }
-<hx-menu popup ariaLabel="Highlights" [model]="menuItems()" />
+<hx-menu
+  popup
+  ariaLabel="Highlights"
+  i18n-ariaLabel="Label of the highlights menu@@pdf.highlights.menu.aria"
+  [model]="menuItems()"
+/>
