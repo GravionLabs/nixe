@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 /**
  * #1700: the `changes` job of ci.yml decides with its `filter` step which jobs a pull request runs.
- * `pdf-export` is the only job that builds the crate on macOS and Windows, so `pdf` must stay `true`
- * for every input of the export and of the platform build. The script runs here as CI runs it, with a
+ * `pdf-export` is the only job that builds the app on macOS and Windows, so `pdf` must stay `true`
+ * for every input of the export and of the platform build; `crate` decides `rust-platform` (#1605). The script runs here as CI runs it, with a
  * stub `gh` that answers the file list of the pull request and the content of a file at the head.
  */
 describe("ci changes filter", () => {
@@ -111,7 +111,37 @@ describe("ci changes filter", () => {
       "src-tauri/src/gitsync.rs": noCfg,
       "src-tauri/src/gitsync/checkout.rs": noCfg,
     };
-    expect(filter({ files, head })).toEqual({ native: "true", frontend: "false", pdf: "false" });
+    expect(filter({ files, head })).toEqual({
+      native: "true",
+      frontend: "false",
+      pdf: "false",
+      crate: "true",
+    });
+  });
+
+  it.each([
+    "src-tauri/src/epub.rs",
+    "src-tauri/tests/changelog.rs",
+    "src-tauri/Cargo.lock",
+    ".cargo/config.toml",
+    "rust-toolchain.toml",
+    ".github/workflows/ci.yml",
+  ])("runs the crate tests on macOS and Windows for %s", (file) => {
+    expect(filter({ files: [file, "docs/README.md"] })["crate"]).toBe("true");
+  });
+
+  it("skips the crate tests on macOS and Windows without a change of the crate", () => {
+    const files = ["src/app/app.ts", "docs/src-tauri/notes.md", ".github/workflows/release.yml"];
+    expect(filter({ files })["crate"]).toBe("false");
+  });
+
+  it("runs clippy and the tests on macOS and Windows, required by the ci job", () => {
+    const job = /^ {2}rust-platform:\n(?: {3,}.*\n|\n| {2}#.*\n)*/m.exec(ci)![0];
+    expect(job).toContain("    if: needs.changes.outputs.crate == 'true'\n");
+    expect(job).toContain("        platform: [macos-latest, windows-latest]\n");
+    expect(job).toContain("--all-targets --locked -- -D warnings\n");
+    expect(job).toContain("cargo test --manifest-path src-tauri/Cargo.toml --locked\n");
+    expect(ci).toContain("      crate: ${{ steps.filter.outputs.crate }}\n");
   });
 
   it.each([
@@ -172,7 +202,12 @@ describe("ci changes filter", () => {
   });
 
   it("runs everything when gh fails", () => {
-    expect(filter({ files: null })).toEqual({ native: "true", frontend: "true", pdf: "true" });
+    expect(filter({ files: null })).toEqual({
+      native: "true",
+      frontend: "true",
+      pdf: "true",
+      crate: "true",
+    });
   });
 
   it("runs everything on a push", () => {
@@ -180,19 +215,25 @@ describe("ci changes filter", () => {
       native: "true",
       frontend: "true",
       pdf: "true",
+      crate: "true",
     });
   });
 
   it("keeps skipping rust and the export for a skills-only pull request", () => {
     const files = ["skills/vault/SKILL.md", "test/skills/vault.test.ts", "docs/skills/vault.md"];
-    expect(filter({ files })).toEqual({ native: "false", frontend: "false", pdf: "false" });
+    expect(filter({ files })).toEqual({
+      native: "false",
+      frontend: "false",
+      pdf: "false",
+      crate: "false",
+    });
     const job = /^ {2}pdf-export:\n(?: {3,}.*\n|\n| {2}#.*\n)*/m.exec(ci)![0];
     expect(job).toContain(
       "    if: needs.changes.outputs.native == 'true' && needs.changes.outputs.pdf == 'true'\n",
     );
     expect(ci).toContain("      pdf: ${{ steps.filter.outputs.pdf }}\n");
     const gate = /^ {2}ci:\n(?: {3,}.*\n|\n| {2}#.*\n)*/m.exec(ci)![0];
-    expect(gate).toContain("needs: [changes, frontend, e2e, rust, pdf-export]");
+    expect(gate).toContain("needs: [changes, frontend, e2e, rust, rust-platform, pdf-export]");
     expect(gate).toContain("success|skipped) ;;");
   });
 
