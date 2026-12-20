@@ -4,9 +4,12 @@
 // a fixed clock and no animation, so two runs give the same images. It is rendered between the
 // status bar and the home indicator, as on the device: under the status bar the top row of the app
 // goes on (the bar of the note, or the drawer), under the home indicator the frame color. The pictures are PNG without an alpha channel, as App Store Connect wants them.
+// The view `header` is the header image of the product page (#1742), written next to the folder of
+// the screenshots (`docs/app-store/en-US/header.png`); without names all views and the header run.
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { TARGETS, withBrowser } from "./browser/playwright.mjs";
+import { renderHeader } from "./screenshots/store-header.mjs";
 import { DEVICES, IPHONE_USER_AGENT, STORE_VIEWS } from "./screenshots/store-views.mjs";
 import { TIME } from "./screenshots/views.mjs";
 
@@ -56,16 +59,24 @@ async function frame(browser, device, shot, background) {
 }
 
 async function main() {
-  const unknown = wanted.filter((n) => !STORE_VIEWS.some((v) => v.name === n));
+  const unknown = wanted.filter((n) => n !== "header" && !STORE_VIEWS.some((v) => v.name === n));
   if (unknown.length) {
     console.error(
-      `unknown view: ${unknown.join(", ")} (${STORE_VIEWS.map((v) => v.name).join(", ")})`,
+      `unknown view: ${unknown.join(", ")} (${STORE_VIEWS.map((v) => v.name).join(", ")}, header)`,
     );
     return 2;
   }
   const views = wanted.length ? STORE_VIEWS.filter((v) => wanted.includes(v.name)) : STORE_VIEWS;
   const failures = [];
+  const header = !wanted.length || wanted.includes("header");
   const code = await withBrowser(TARGETS.demo, async ({ open, browser }) => {
+    if (header) {
+      const file = join(dirname(out), "header.png");
+      await renderHeader(browser, file).then(
+        () => console.log(file),
+        (err) => failures.push(`header: ${err.message}`),
+      );
+    }
     for (const device of DEVICES) {
       mkdirSync(join(out, device.name), { recursive: true });
       for (const view of views) {
