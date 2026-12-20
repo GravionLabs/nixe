@@ -1,6 +1,6 @@
 # ADR 0015: Highlights: one Markdown file each in the vault
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-19)
 - Date: 2026-12-02
 - Issues: #753 (PBI #822)
 

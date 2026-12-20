@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed
+Superseded by [ADR 0024](0024-releases-from-main-with-gitversion-built-and-published-by-release-yml.md)
 
 ## Context
 

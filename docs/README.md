@@ -61,7 +61,8 @@ does not cover is listed in [AGENTS.md](../AGENTS.md#checks).
 - [ADR 0016: i18n](adr/0016-i18n-with-angular-localize-and-translations-at-startup.md) — `@angular/localize`, translations loaded at startup, the id scheme and the missing-translation check
 - [ADR 0017: vault skills](adr/0017-the-vault-skills-live-in-this-repository.md) — the groups `vault`, `school` and `teach` in `skills/`, the release channel, their checks, moving a vault from the old source
 - [adr/](adr/) — architecture decisions
-  - [ADR 0001](adr/0001-release-versioning-automation.md) — Automated, GitVersion-driven releases via GravionLabs/ci
+  - [ADR 0024](adr/0024-releases-from-main-with-gitversion-built-and-published-by-release-yml.md) — Releases from main with GitVersion, built and published by release.yml
+  - [ADR 0001](adr/0001-release-versioning-automation.md) — Automated, GitVersion-driven releases via GravionLabs/ci (superseded by ADR 0024)
   - [ADR 0002](adr/0002-nixe-stays-a-lean-markdown-viewer-no-obsidian-rewrite.md) — Nixe stays a lean Markdown viewer; no Obsidian rewrite
   - [ADR 0003](adr/0003-nixe-becomes-a-vault-app-with-editing-and-git-sync.md) — Nixe becomes an Obsidian-compatible vault app with editing and Git sync
   - [ADR 0004](adr/0004-tauri-on-ios-go-git2-for-git-sync-native-swift-only-for-file-access-outside-the-sandbox.md) — Tauri on iOS: go, git2 for Git sync, native Swift only for file access outside the sandbox

@@ -1,6 +1,6 @@
 # ADR 0011: Agent scripts in Nixe
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-19)
 - Date: 2026-11-25
 - Issues: #296 (Feature #295)
 - Builds on: GravionLabs/poimen [ADR 0019](https://github.com/GravionLabs/poimen/blob/release/next/docs/adr/0019-agent-scripts-format-and-runner.md) (format and runner) and, for runs nobody watches, [ADR 0020](https://github.com/GravionLabs/poimen/blob/release/next/docs/adr/0020-triggered-runs-of-agent-scripts.md); [ADR 0003](0003-nixe-becomes-a-vault-app-with-editing-and-git-sync.md)
@@ -202,7 +202,7 @@ the limits of poimen ADR 0020, which the runner enforces for a run the host mark
   so a trusted script, or injected text in a note it reads, can read and write other files of the
   user. This includes the files that carry the consent itself: the trust store in the app data
   directory, the user's agent settings with their hooks (which a manual run loads), the runner's
-  user config and `.git/` of the vault. See "Open for the owner".
+  user config and `.git/` of the vault. See "Writes outside the vault".
 - A manual change can be committed by auto-sync before the user looked at it; the history of the
   note brings the old text back. A vault without Git has no undo for it.
 - A granted MCP tool has no server in version 1 of the runner, which starts `claude` without MCP
@@ -219,16 +219,15 @@ the limits of poimen ADR 0020, which the runner enforces for a run the host mark
 - Needed from the runner before #299: the `watch` form of `triggers` as a valid entry, the
   triggered mode of poimen ADR 0020 and the names of the tools it drops.
 
-## Open for the owner
+## Writes outside the vault
 
-To decide before this ADR is accepted: **may a manual run write outside the vault?**
+A manual run is not confined to the vault: Nixe keeps the decision above, and the trust dialog says that `Edit` and
+`Write` are not limited to the vault (#297). The trust and grant rules therefore hold only against a script whose file
+tools are not misused.
 
-- Recommended: no. `Edit` and `Write` of a manual run stay inside `{dir}` and out of the paths
-  poimen ADR 0020 denies, without changing which tools need a grant. The runner has to enforce
-  this, so #297 would wait for it. It narrows "Manual runs keep the listed tools" (ADR 0020) and
-  "`tools` is the whole permission" (ADR 0019) for Nixe.
-- Otherwise: keep the decision above and accept that the trust and grant rules hold only against a
-  script whose file tools are not misused.
+Not built: keeping `Edit` and `Write` of a manual run inside `{dir}` and out of the paths poimen ADR 0020 denies. The
+runner would have to enforce it; it would narrow "Manual runs keep the listed tools" (ADR 0020) and "`tools` is the
+whole permission" (ADR 0019) for Nixe.
 
 ## Alternatives
 

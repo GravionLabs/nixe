@@ -1,6 +1,6 @@
 # ADR 0008: Location variables and own root names for portable workspaces
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-19)
 - Date: 2026-11-23
 - Supplements: [workspaces.md](../workspaces.md)
 - Issues: #462 (PBI #492)
