@@ -1,0 +1,28 @@
+Nixe keeps your notes as plain Markdown files in a Git repository that belongs to you. On the iPhone you read and write them; Git sync carries them to your computer and back. No account with us, no lock-in: every note is a text file that any editor can open.
+
+WRITE IN MARKDOWN
+- An editor with live preview: headings, lists, tables, quotes, callouts, code and math look like the finished note while you type.
+- A reading view for long notes.
+- Task lists you tick off with a tap.
+
+CONNECT YOUR NOTES
+- Link notes with [[wiki links]] and see the links of a note and the notes that link to it.
+- Tags and front matter, as in the vault on your computer.
+- Search across all notes of the vault.
+
+SYNC WITH GIT
+- Clone your vault from GitHub with its HTTPS address.
+- Sign in with GitHub, or keep a personal access token in the keychain of the iPhone.
+- Sync runs when you open the vault, after a pause in typing, and when you leave the app.
+- A note changed on the phone and on the computer keeps both versions; nothing is lost.
+
+SAVE WHAT YOU FIND
+- Share a web page from Safari or any other app to Nixe: it becomes a note with the title, the description and the text of the page.
+- Your vaults are in the Files app, so a photo saved into the Inbox of a vault reaches your computer with the next sync.
+
+YOUR DATA STAYS YOURS
+- No tracking, no analytics, no ads.
+- Your notes go only to the Git host you choose.
+- Nixe is open source under the MIT or Apache 2.0 license.
+
+Nixe also runs on macOS, Windows and Linux, where the same vault adds a terminal, agent scripts and more. Download it from https://gravionlabs.github.io/nixe/.

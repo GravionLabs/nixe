@@ -40,6 +40,7 @@ does not cover is listed in [AGENTS.md](../AGENTS.md#checks).
 - [ratchets.md](ratchets.md) — the debt that may only shrink: file size, skipped tests, lint suppressions, waits in specs
 - [releasing.md](releasing.md) — the release workflow, signing and notarization
 - [ios.md](ios.md) — the iPhone app: install through TestFlight, first start, sync, limits against the desktop, the share extension, the toolchain, the TestFlight workflow and the owner's setup at Apple
+- [app-store/README.md](app-store/README.md) — the texts of the App Store product page, one file per field, and which field of App Store Connect each one fills
 - [android.md](android.md) — the Android app: setup of SDK and NDK, run on an emulator or a device, the debug build
 - [Portable workspaces](adr/0008-location-variables-and-own-root-names-for-portable-workspaces.md) — location variables in root paths, own root names
 - [EPUB reader](adr/0009-epub-reader-foliate-js-sandbox-and-storage.md) — foliate-js, the sandboxed iframe, files through the Rust core, books outside git

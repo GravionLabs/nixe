@@ -1,7 +1,13 @@
 /** Which Markdown files of `site/` are pages, and at which address each one is. */
 
 /** The pages, relative to `site/`. */
-export const PAGE_PATTERN = ["index.md", "download.md", "guide/**/*.md"];
+export const PAGE_PATTERN = [
+  "index.md",
+  "download.md",
+  "support.md",
+  "privacy.md",
+  "guide/**/*.md",
+];
 
 /** The id of the page of a file: `guide/editor.md` gives `guide/editor`. */
 export function pageId(entry: string): string {
