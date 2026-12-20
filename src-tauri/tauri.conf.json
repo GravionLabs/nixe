@@ -87,7 +87,8 @@
         "name": "Markdown",
         "description": "Markdown document",
         "role": "Editor",
-        "mimeType": "text/markdown"
+        "mimeType": "text/markdown",
+        "contentTypes": ["net.daringfireball.markdown", "public.plain-text"]
       }
     ]
   }
