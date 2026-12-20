@@ -10,6 +10,7 @@ import { PluginModals } from "../../core/plugins/plugin-modals";
 import { ScriptTriggersService } from "../../core/scripts/script-triggers.service";
 import { ScriptsService } from "../../core/scripts/scripts.service";
 import { AppActionsService } from "../../core/shell/app-actions.service";
+import { LicensesService } from "../../core/settings/licenses.service";
 import { SkillsService } from "../../core/skills/skills.service";
 import { FolderRolesService } from "../../core/workspace/folder-roles.service";
 import { NewVaultService } from "../../core/workspace/new-vault.service";
@@ -18,6 +19,7 @@ import { CloneComponent } from "../clone/clone.component";
 import { ComposerComponent } from "../composer/composer.component";
 import { FolderRoleComponent } from "../folder-role/folder-role.component";
 import { HighlightCommentDialogComponent } from "../highlights/highlight-comment-dialog.component";
+import { LicensesDialogComponent } from "../licenses/licenses-dialog.component";
 import { LinkPreviewComponent } from "../link-preview/link-preview.component";
 import { LinkActionsService } from "../links/link-actions.service";
 import { LinkDialogComponent } from "../links/link-dialog.component";
@@ -48,6 +50,7 @@ import { RootChoiceComponent } from "../workspace/root-choice.component";
     ComposerComponent,
     FolderRoleComponent,
     HighlightCommentDialogComponent,
+    LicensesDialogComponent,
     LinkDialogComponent,
     LinkPreviewComponent,
     NewLinkComponent,
@@ -81,5 +84,6 @@ export class AppOverlaysComponent {
   protected readonly highlights = inject(HighlightsService);
   protected readonly skills = inject(SkillsService);
   protected readonly palette = inject(PaletteService);
+  protected readonly licenses = inject(LicensesService);
   protected readonly pluginModals = inject(PluginModals);
 }

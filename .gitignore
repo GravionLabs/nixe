@@ -44,6 +44,9 @@ Thumbs.db
 /test-results
 /playwright-report
 
+# Third-party notices, written by `pnpm build` (#1662)
+/src/third-party-notices
+
 # Browser extension (#499)
 /extension/dist
 /extension/node_modules

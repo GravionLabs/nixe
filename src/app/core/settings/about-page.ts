@@ -1,0 +1,63 @@
+import type { HxSettingsPage } from "@gravionlabs/helix-app";
+import { HX_SETTINGS_GROUP_GENERAL } from "@gravionlabs/helix-app";
+
+import { LOG_LEVELS, sanitizeLogLevel } from "../log/log-level";
+import type { SectionSources } from "./builtin-sections";
+import type { SettingsService } from "./settings.service";
+
+/** The About page: the version, the third-party notices (#1662) and the log. */
+export function aboutPage(src: SectionSources, s: SettingsService): HxSettingsPage {
+  return {
+    id: "about",
+    group: HX_SETTINGS_GROUP_GENERAL,
+    title: $localize`:@@settings.about.page:About`,
+    order: 10,
+    sections: () => [
+      {
+        id: "about",
+        items: [
+          {
+            kind: "readonly",
+            id: "version",
+            label: $localize`:@@settings.about.version.label:Version`,
+            description: $localize`:@@settings.about.version.description:The running version of Nixe.`,
+            keywords: ["about", "release", "build"],
+            value: () => src.version() || $localize`:@@settings.common.unknown:Unknown`,
+          },
+          {
+            kind: "action",
+            id: "licenses",
+            label: $localize`:@@settings.about.licenses.label:Licenses`,
+            description: $localize`:@@settings.about.licenses.description:The third-party packages of Nixe with their licenses and copyright notices.`,
+            keywords: ["about", "license", "copyright", "third-party", "open source"],
+            buttonLabel: $localize`:@@settings.about.licenses.button:Show licenses`,
+            severity: "secondary",
+            run: () => src.licenses(),
+          },
+          ...(src.logFolder?.()
+            ? [
+                {
+                  kind: "readonly" as const,
+                  id: "log-folder",
+                  label: $localize`:@@settings.about.logFolder.label:Log folder`,
+                  description: $localize`:@@settings.about.logFolder.description:Where nixe.log is. Help → Reveal Log Folder opens it.`,
+                  keywords: ["log", "about", "bug report", "debug"],
+                  value: () => src.logFolder?.() ?? "",
+                },
+              ]
+            : []),
+          {
+            kind: "select",
+            id: "log-level",
+            label: $localize`:@@settings.about.logLevel.label:Log level`,
+            description: $localize`:@@settings.about.logLevel.description:How much nixe.log records. It applies at once. The environment variable NIXE_LOG, when set, wins.`,
+            keywords: ["log", "debug", "verbose", "errors", "warn", "info"],
+            options: LOG_LEVELS.map((v) => ({ value: v, label: v })),
+            get: () => s.logLevel(),
+            set: (v: string) => s.logLevel.set(sanitizeLogLevel(v)),
+          },
+        ],
+      },
+    ],
+  };
+}

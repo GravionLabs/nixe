@@ -60,7 +60,7 @@
   "src/app/core/plugins/plugin-vault.ts": 591,
   "src/app/core/scripts/scripts.service.spec.ts": 602,
   "src/app/core/scripts/scripts.service.ts": 536,
-  "src/app/core/settings/builtin-sections.ts": 1227,
+  "src/app/core/settings/builtin-sections.ts": 1192,
   "src/app/core/settings/settings-page.service.spec.ts": 777,
   "src/app/core/settings/settings.service.spec.ts": 544,
   "src/app/core/settings/settings.service.ts": 581,

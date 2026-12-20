@@ -74,6 +74,7 @@ describe("helix overlays", () => {
     "app/features/editor/external-compare.component.html": "lg",
     "app/features/folder-role/folder-role.component.html": "md",
     "app/features/highlights/highlight-comment-dialog.component.html": "md",
+    "app/features/licenses/licenses-dialog.component.html": "lg",
     "app/features/links/collection-move-dialog.component.html": "md",
     "app/features/links/link-dialog.component.html": "md",
     "app/features/links/new-link.component.html": "md",

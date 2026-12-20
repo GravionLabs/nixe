@@ -7,13 +7,13 @@ import {
   sanitizeTextSize,
 } from "../appearance/appearance-core";
 import { LANGUAGE_SETTINGS, sanitizeLanguageSetting } from "../i18n/language";
-import { LOG_LEVELS, sanitizeLogLevel } from "../log/log-level";
 import type { ObsidianSetting } from "../file/backend";
 import type { Command } from "../commands/command-registry";
 import { SAVED_SEARCH_COMMAND_PREFIX } from "../index/saved-search-commands.service";
 import { PAGE_SIZES, sanitizePageSize } from "../export/export-core";
 import { clampMinutes } from "../git/auto-sync";
 import { BUILTIN_LOCATIONS } from "./locations.service";
+import { aboutPage } from "./about-page";
 import { type PluginsSource, pluginsPage } from "./plugins-page";
 import { sanitizeMode } from "../preview/preview-core";
 import { RUNS_PER_DAY_MAX, RUNS_PER_DAY_MIN, sanitizeRunsPerDay } from "../scripts/triggers-core";
@@ -53,6 +53,8 @@ export interface SectionSources {
   restart?: () => void;
   /** The running app version; empty until known. */
   version: () => string;
+  /** Opens the third-party notices (#1662). */
+  licenses: () => void;
   /** The folder of `nixe.log`; absent or empty where there is no log file. */
   logFolder?: () => string;
   /** The access token of the Git sync; without it the Sync page has no token entry. */
@@ -1165,44 +1167,7 @@ export function builtinSettings(
     ],
   );
 
-  const about = page(
-    "about",
-    HX_SETTINGS_GROUP_GENERAL,
-    $localize`:@@settings.about.page:About`,
-    10,
-    () => [
-      {
-        kind: "readonly",
-        id: "version",
-        label: $localize`:@@settings.about.version.label:Version`,
-        description: $localize`:@@settings.about.version.description:The running version of Nixe.`,
-        keywords: ["about", "release", "build"],
-        value: () => src.version() || $localize`:@@settings.common.unknown:Unknown`,
-      },
-      ...(src.logFolder?.()
-        ? [
-            {
-              kind: "readonly" as const,
-              id: "log-folder",
-              label: $localize`:@@settings.about.logFolder.label:Log folder`,
-              description: $localize`:@@settings.about.logFolder.description:Where nixe.log is. Help → Reveal Log Folder opens it.`,
-              keywords: ["log", "about", "bug report", "debug"],
-              value: () => src.logFolder?.() ?? "",
-            },
-          ]
-        : []),
-      {
-        kind: "select",
-        id: "log-level",
-        label: $localize`:@@settings.about.logLevel.label:Log level`,
-        description: $localize`:@@settings.about.logLevel.description:How much nixe.log records. It applies at once. The environment variable NIXE_LOG, when set, wins.`,
-        keywords: ["log", "debug", "verbose", "errors", "warn", "info"],
-        options: LOG_LEVELS.map((v) => ({ value: v, label: v })),
-        get: () => s.logLevel(),
-        set: (v: string) => s.logLevel.set(sanitizeLogLevel(v)),
-      },
-    ],
-  );
+  const about = aboutPage(src, s);
 
   return {
     groups: settingsGroups(),
