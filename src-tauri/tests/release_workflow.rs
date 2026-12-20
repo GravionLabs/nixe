@@ -262,10 +262,10 @@ fn the_release_assets_are_attested_after_their_checksums_were_written() {
 #[test]
 fn only_the_job_that_attests_may_request_an_oidc_token() {
     let workflow = parsed_workflow();
-    assert!(
-        workflow["permissions"].is_null(),
-        "no workflow-wide permissions: {}",
-        workflow["permissions"]
+    assert_eq!(
+        workflow["permissions"],
+        serde_json::json!({}),
+        "no workflow-wide permissions"
     );
     let jobs = workflow["jobs"].as_object().expect("release.yml has jobs");
     for permission in ["id-token", "attestations"] {

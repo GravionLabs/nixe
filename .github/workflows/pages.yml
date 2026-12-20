@@ -4,7 +4,9 @@ name: Pages
 # its own with its own lockfile, apart from the app's workspace). docs/ stays in the repository and is not published.
 # Pull requests to main or release/** that touch the site build it as a dry run, so a dead link fails before
 # the merge; a push to main deploys it (Settings -> Pages -> Source must be "GitHub Actions"). A manual run is a
-# dry run too. Build, deploy and concurrency live in GravionLabs/ci; its input `deploy` (default true) is the switch.
+# dry run too. Build, deploy and concurrency of a push live in GravionLabs/ci. The dry run is a job of its own: that
+# reusable workflow has a deploy job that asks for `pages: write` and `id-token: write`, so every caller of it has to
+# grant both, also when the job is skipped.
 on:
   push:
     branches: [main]
@@ -16,13 +18,48 @@ on:
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+permissions: {}
 
 jobs:
+  dry-run:
+    name: Build the site (dry run)
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    concurrency:
+      group: pages-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      # https://<owner>.github.io/<repository>/
+      SITE_BASE: /${{ github.event.repository.name }}/
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          package_json_file: site/package.json
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: site/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      # Dead links fail this step.
+      - run: pnpm run build
+
   pages:
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     uses: GravionLabs/ci/.github/workflows/pages.yml@v1
     with:
       site-path: site

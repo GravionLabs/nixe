@@ -1,6 +1,7 @@
 # Pull request checks of GravionLabs/ci (pr-checks.yml): the PR must close a ready issue (no needs-refinement or
 # needs-decision label, no open blocker; release PRs are exempt), its title must be a Conventional Commit that agrees
-# with the commits, and ADR and spec changes follow the governance of .agents/config.json (skipped green without it).
+# with the commits, and ADR and spec changes follow the governance of .agents/config.json (skipped green without it). A change below .github/ is linted
+# with actionlint and zizmor.
 # The rulesets main and release require the aggregate check "pr-checks / PR checks"; keep the job id pr-checks.
 name: PR checks
 
@@ -18,3 +19,6 @@ jobs:
       issues: read
       pull-requests: read
     uses: GravionLabs/ci/.github/workflows/pr-checks.yml@v1
+    with:
+      # actionlint and zizmor on a change below .github/, against .github/workflows-baseline.json (#1604).
+      workflows: true
