@@ -1,11 +1,12 @@
 # Auto update
 
-Nixe updates itself from the latest GitHub release. Everything here is desktop only.
+Nixe updates itself from the latest GitHub release on the desktop. On [Android](#android) it only tells about a newer
+release; the other sections are desktop only.
 
 | Part | What it does |
 | --- | --- |
 | `HxUpdateService` (`@gravionlabs/helix-app`), `HxStatusUpdate` (its `/frame` entry) | The state machine and the item in the status bar. |
-| `provideTauriUpdater()` (`@gravionlabs/helix-tauri`), in `src/app/app.config.ts` | Connects the service to the Rust commands. **Without it no update is ever found and no error is shown**; `app.config.spec.ts` guards it. In a browser (the demo build) it does nothing. |
+| `updateBackend` (`core/updater/android-update.ts`), in `src/app/app.config.ts` | Connects the service to the Rust commands (`tauriUpdateBackend()` of `@gravionlabs/helix-tauri`, on Android the [release check](#android)). **Without it no update is ever found and no error is shown**; `app.config.spec.ts` guards it. In a browser (the demo build) it does nothing. |
 | `tauri-plugin-helix` (Rust crate), registered in `src-tauri/src/lib.rs` | The commands `update_check` and `update_install` (download, verify, install, restart). It sets [`tauri-plugin-updater`](https://v2.tauri.app/plugin/updater/) up itself, so Nixe must not register that plugin too. |
 | `core/updater/save-before-install.ts` (`HX_UPDATE_BEFORE_INSTALL`) | Saves the open note before the install. |
 
@@ -28,6 +29,20 @@ version; raise them together (`src-tauri/tests/updater.rs` fails otherwise).
 - On iOS the status bar is not rendered; the version is on the About page of the settings (group General).
 - Pre-releases (`1.2.0-rc011`) are not offered to a stable install: the endpoint is `releases/latest`, which GitHub
   resolves to the newest non-pre-release.
+
+## Android
+
+The APK is installed by hand, so the Android app only tells that there is a newer release (#1627). It checks **only**
+when you ask: **Check for updates** on the About page of the settings (group General), or *Check for updates…* in the
+command palette. Never at startup and never on a timer.
+
+- `AndroidUpdateBackend` feeds `HxUpdateService` from the command `android_release_check`: the Rust core reads
+  `https://api.github.com/repos/GravionLabs/nixe/releases/latest` (the webview CSP does not allow the request) and
+  compares its tag with the version of the app.
+- `AndroidUpdateNotice` shows the result: a newer release as a notice with **Download APK** (opens the link to
+  `Nixe_<version>_android_arm64.apk` in the browser), else *Nixe is up to date*, or why the check failed. The phone has
+  no status bar.
+- Nixe downloads and installs nothing; [install the APK](android.md#update) yourself.
 
 ## Configuration
 

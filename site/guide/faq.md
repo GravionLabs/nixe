@@ -66,7 +66,7 @@ Yes. For Android there is a signed APK to install by hand, not from an app store
 
 ### How do I update?
 
-On Android, [install the APK of the newer release](./android#update) over the app; the iPhone gets new test versions from TestFlight. On the computer, run **Check for Updates…** from the **Help** menu (on macOS the **Nixe** menu), or click **Check for updates** at the right of the status bar. If there is a new version, choose **Install and restart**. Your open note is saved first. Nixe looks for updates only when you ask, never by itself.
+On Android, choose **Check for updates** under **Settings** → **About** and [install the APK of the newer release](./android#update) over the app; the iPhone gets new test versions from TestFlight. On the computer, run **Check for Updates…** from the **Help** menu (on macOS the **Nixe** menu), or click **Check for updates** at the right of the status bar. If there is a new version, choose **Install and restart**. Your open note is saved first. Nixe looks for updates only when you ask, never by itself.
 
 ### How do I know the download is genuine?
 

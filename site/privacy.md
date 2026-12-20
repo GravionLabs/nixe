@@ -18,7 +18,7 @@ Nixe connects to a server only for something you asked for:
 
 What these servers do with a request is up to their own privacy policies, for example [GitHub's](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 
-The desktop app also checks for updates on GitHub when you ask it to. The iPhone app does not; TestFlight and the App Store offer new versions. The Android app does not either; you install the APK of a newer release yourself.
+The desktop app also checks for updates on GitHub when you ask it to. The iPhone app does not; TestFlight and the App Store offer new versions. The Android app asks GitHub for the newest release only when you choose **Check for updates**; you install the APK of a newer release yourself.
 
 ## What stays on your device
 

@@ -49,7 +49,7 @@ describe("the support and privacy pages", () => {
 
   it("name the Android app", () => {
     expect(read("support.md")).toContain("](./guide/android)");
-    expect(privacy).toContain("The Android app does not either");
+    expect(privacy).toContain("The Android app asks GitHub for the newest release only when you choose");
   });
 
   // The manifest of the Android app declares network access only; the page says the same.

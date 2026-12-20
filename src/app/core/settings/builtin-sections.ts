@@ -13,7 +13,7 @@ import { SAVED_SEARCH_COMMAND_PREFIX } from "../index/saved-search-commands.serv
 import { PAGE_SIZES, sanitizePageSize } from "../export/export-core";
 import { clampMinutes } from "../git/auto-sync";
 import { BUILTIN_LOCATIONS } from "./locations.service";
-import { aboutPage } from "./about-page";
+import { type AboutSources, aboutPage } from "./about-page";
 import { type PluginsSource, pluginsPage } from "./plugins-page";
 import { sanitizeMode } from "../preview/preview-core";
 import { RUNS_PER_DAY_MAX, RUNS_PER_DAY_MIN, sanitizeRunsPerDay } from "../scripts/triggers-core";
@@ -44,7 +44,7 @@ import {
 } from "./settings-core";
 
 /** What the built-in settings read besides the settings themselves. */
-export interface SectionSources {
+export interface SectionSources extends AboutSources {
   settings: SettingsService;
   /** The Obsidian settings of the open vault; null when no vault is open. */
   obsidian: () => readonly ObsidianSetting[] | null;

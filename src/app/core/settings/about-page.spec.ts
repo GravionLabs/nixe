@@ -15,4 +15,22 @@ describe("about page", () => {
     (entry as unknown as { run(): void }).run();
     expect(licenses).toHaveBeenCalledOnce();
   });
+
+  it("has a check for updates only where the app gives one (#1627)", () => {
+    const checkUpdates = vi.fn();
+    const items = (extra: object) =>
+      aboutPage(
+        { version: () => "1.0.0", ...extra } as unknown as SectionSources,
+        {} as SettingsService,
+      )
+        .sections()
+        .flatMap((s) => s.items);
+    expect(items({}).some((i) => i.id === "check-updates")).toBe(false);
+
+    const entry = items({ checkUpdates }).find((i) => i.id === "check-updates");
+    expect(entry).toMatchObject({ kind: "action", buttonLabel: "Check for updates" });
+    expect(checkUpdates).not.toHaveBeenCalled();
+    (entry as unknown as { run(): void }).run();
+    expect(checkUpdates).toHaveBeenCalledOnce();
+  });
 });
