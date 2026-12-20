@@ -19,7 +19,7 @@ import { TabsService } from "../tabs/tabs.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { enablePlugin, providePluginCodeStand } from "../../../testing/plugin-code";
-import { PluginHost } from "./plugin-host";
+import type { PluginHost } from "./plugin-host";
 import type { ObsidianMetadataCache, ObsidianVault } from "./plugin-vault";
 import { TFile, type TFolder } from "./vault-files";
 
