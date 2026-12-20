@@ -248,6 +248,26 @@ dragging it with a mouse or trackpad.
   (Tauri sets `TAURI_DEV_HOST`, `pnpm run start:tauri` binds to it); both must be on the same
   network.
 
+## Gradle cache in CI
+
+The jobs `android (debug build)` (`android.yml`) and `android` (`release.yml`) restore
+`~/.gradle/caches` and the wrapper distribution (`~/.gradle/wrapper`) with
+`gradle/actions/setup-gradle` (`cache-provider: basic`), so a run does not download the dependencies
+from Maven Central and the Gradle Plugin Portal again, which refuse several runs at once with `429`
+(#1697).
+
+- Only `release/next` (`android.yml`) and `main` (`release.yml`) save the cache. Pull requests only
+  restore it. `android.yml` runs on a push to `release/next` when a Gradle file or the workflow changes;
+  when GitHub has evicted the cache (unused for 7 days, or over the limit of the repository), start it
+  by hand: `gh workflow run android.yml --ref release/next`.
+- The key is a hash of the Gradle files (`*.gradle*`, `gradle-wrapper.properties`), so a change to one
+  starts with an empty cache until a saving run. A dependency that only comes with a new Tauri plugin
+  does not change the key: it is downloaded on every run until a Gradle file changes.
+- The job summary and the log of *Post Run gradle/actions/setup-gradle* show whether an entry was
+  restored.
+- The action also checks `gradle-wrapper.jar` against the checksums of Gradle and fails on an unknown
+  one.
+
 ## Debug build
 
 - All ABIs, APK and AAB: `pnpm tauri android build --debug`
