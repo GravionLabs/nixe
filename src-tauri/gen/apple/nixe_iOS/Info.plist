@@ -21,7 +21,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Nixe takes photos for the inbox of your vault.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Nixe connects to the development server on your Mac in the local network.</string>
+	<string>Nixe connects to Git servers in your local network to sync your vault.</string>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
@@ -59,6 +59,11 @@
 				<string>markdown</string>
 				<string>mdown</string>
 				<string>mkd</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>net.daringfireball.markdown</string>
+				<string>public.plain-text</string>
 			</array>
 			<key>CFBundleTypeName</key>
 			<string>Markdown</string>

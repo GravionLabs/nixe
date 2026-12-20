@@ -134,7 +134,7 @@ The phone does not have these; [Views](#views) says where the other views are.
 
 - Simulator (verified, iOS 27.2 runtime): `pnpm tauri ios dev` archives with signing and fails on a Mac without a development team ("Signing ... requires a development team"). Without a team use: `pnpm run start:tauri` in one terminal, then `pnpm tauri ios build --debug --target aarch64-sim --ci`, `xcrun simctl boot <udid>`, `xcrun simctl install booted src-tauri/gen/apple/build/arm64-sim/Nixe.app`, `xcrun simctl launch booted dev.nixe.app`.
 - Real iPhone: enable Developer Mode (Settings > Privacy & Security), connect via USB and trust the Mac. Export your team id as the `APPLE_DEVELOPMENT_TEAM` environment variable (never write it into a file of the repository; the committed Xcode project and `project.yml` have no team, and `pnpm tauri ios init` with the variable set does not write it into any tracked file), then `pnpm tauri ios dev --host` and pick the device. Xcode must be signed in to the Apple ID (Xcode > Settings > Accounts, personal team).
-- A device reaches the dev server over the LAN only with `NSLocalNetworkUsageDescription` in `Info.plist` (set in `project.yml` and `nixe_iOS/Info.plist`); without it iOS blocks the connection and the app shows a network error. Only dev builds need it.
+- A device reaches the dev server over the LAN only with `NSLocalNetworkUsageDescription` in `Info.plist` (set in `project.yml` and `nixe_iOS/Info.plist`); without it iOS blocks the connection and the app shows a network error. The release build keeps it too: a Git server on the LAN (self-hosted) needs Local Network access as well, so the text names Git servers in the local network (#1626).
 - The device must stay unlocked during the build; the device is a positional argument: `pnpm tauri ios dev "<device name>" --host`.
 - `--host` makes Tauri set `TAURI_DEV_HOST` to the Mac's LAN IP; `pnpm run start:tauri` binds `ng serve` to it, so the phone must be on the same network.
 
@@ -173,7 +173,18 @@ archiving a page (`links::clip_with`, the archive queue) stay desktop only.
   declares file timestamps (`C617.1`) and system boot time (`35F9.1`), the extension no
   required-reason API. Code that starts to use one adds it to the manifest of its target.
 - `ITSAppUsesNonExemptEncryption` is `false`: Nixe uses only standard encryption (TLS, Git over
-  HTTPS).
+  HTTPS). The app bundles its own TLS (rustls, the OpenSSL of git2) instead of only Apple's, but uses
+  it only for authentication and transport with standard algorithms, no own cryptography; that
+  falls under the exemption. The owner confirmed this answer to the export compliance questions of
+  App Store Connect on 2026-12-20 (#1626). France asks for its own declaration for apps with
+  encryption: check it before France is in the availability of the app.
+- The app and the extension target the iPhone only (`TARGETED_DEVICE_FAMILY` `1` in `project.yml`
+  and four times in `nixe.xcodeproj/project.pbxproj`): the first App Store build ships without the
+  iPad, which follows once it is checked. `pnpm tauri ios init` writes `1,2` again; keep `1`.
+- Markdown files offer "Open in Nixe": the file association in `tauri.conf.json` has `contentTypes`
+  (`net.daringfireball.markdown`, `public.plain-text`), which become `LSItemContentTypes` of
+  `CFBundleDocumentTypes` in `nixe_iOS/Info.plist`; iOS matches document types by content type, not by extension.
+- `NSLocalNetworkUsageDescription` names Git servers in the local network, not the dev server.
 - App and extension have the same `CFBundleShortVersionString` and `CFBundleVersion`.
 
 ## Scripts for TestFlight
