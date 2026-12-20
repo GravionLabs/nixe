@@ -1,6 +1,6 @@
 //! The vault configuration `.nixe/config.json` (ADR 0007, #439): `language`, `folders`, `files`
 //! and the sections `newNotes`, `attachments`, `templates` and `daily`. It is read per key; a key it does not
-//! set comes from `.obsidian/` (until the expiry of the fallback). The writers (#446) set and remove
+//! set has its default. `.obsidian/` is only read by the import (`vault::import`, ADR 0007). The writers (#446) set and remove
 //! a folder role and follow a rename; they keep the other keys and their order.
 
 use std::collections::BTreeMap;
@@ -345,8 +345,8 @@ impl Config {
         }
     }
 
-    /// The folder of new notes: `newNotes.folder`, else the role `inbox`; `None` leaves the
-    /// decision to `.obsidian/` and then to the vault root.
+    /// The folder of new notes: `newNotes.folder`, else the role `inbox`; `None` is the vault
+    /// root.
     pub fn new_note_folder(&self) -> Option<String> {
         self.section_path("newNotes", "folder")
             .or_else(|| self.role_folder("inbox"))
@@ -555,82 +555,22 @@ fn save(root: &Path, json: Map<String, Value>) -> Result<(), String> {
 /// What the editor of the configuration opens with (#1091).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ConfigText {
-    /// The file, or without one the configuration in effect (defaults and what `.obsidian/` gave).
+    /// The file, or without one the configuration in effect (the defaults).
     pub text: String,
     /// The file exists; the first save creates it otherwise.
     pub exists: bool,
 }
 
-/// The configuration in effect as the text of a file: what `.nixe/config.json` and else
-/// `.obsidian/` set, with `inbox.convert` at its default.
-fn effective_text(root: &Path) -> String {
-    let config = Config::load(root);
-    let mut json = Map::new();
-    json.insert("schemaVersion".into(), Value::from(SCHEMA_VERSION));
-    if let Some(language) = config.language() {
-        json.insert("language".into(), Value::String(language));
-    }
-    let roles = |entries: BTreeMap<String, Entry>| {
-        Value::Object(
-            entries
-                .into_iter()
-                .map(|(role, entry)| (role, entry.to_value()))
-                .collect(),
-        )
-    };
-    json.insert("folders".into(), roles(config.folders()));
-    json.insert("files".into(), roles(config.files()));
-    let location = crate::fileops::new_note_location(root);
-    let mut new_notes = Map::new();
-    match location.location.as_str() {
-        "folder" => {
-            new_notes.insert("folder".into(), Value::String(location.folder));
-        }
-        "current" => {
-            new_notes.insert("location".into(), Value::from("current"));
-        }
-        _ => {}
-    }
-    let format = super::relink::link_format(root);
-    if format != super::relink::LinkFormat::default() {
-        new_notes.insert(
-            "linkFormat".into(),
-            serde_json::to_value(format).unwrap_or_default(),
-        );
-    }
-    if !new_notes.is_empty() {
-        json.insert("newNotes".into(), Value::Object(new_notes));
-    }
-    if let Some((folder, _)) = crate::attachments::attachment_setting(root) {
-        if let Some(Ok(tail)) = note_relative(&folder) {
-            json.insert(
-                "attachments".into(),
-                serde_json::json!({ "folder": format!("./{tail}") }),
-            );
-        }
-    }
-    if let Some(folder) = crate::fileops::template_folder(root) {
-        json.insert("templates".into(), serde_json::json!({ "folder": folder }));
-    }
-    let daily = crate::fileops::daily_notes_config(root);
-    let mut section = Map::new();
-    for (key, value) in [
-        ("folder", daily.folder),
-        ("format", daily.format),
-        ("template", daily.template),
-    ] {
-        if let Some(value) = value {
-            section.insert(key.into(), Value::String(value));
-        }
-    }
-    if !section.is_empty() {
-        json.insert("daily".into(), Value::Object(section));
-    }
-    json.insert(
-        "inbox".into(),
-        serde_json::json!({ "convert": config.inbox_convert() }),
-    );
-    let mut text = serde_json::to_string_pretty(&Value::Object(json)).unwrap_or_default();
+/// The configuration in effect without a file, as the text of one: the defaults. `.obsidian/` is
+/// not read (ADR 0007); the import writes the file from it when the vault is opened.
+fn default_text() -> String {
+    let json = serde_json::json!({
+        "schemaVersion": SCHEMA_VERSION,
+        "folders": {},
+        "files": {},
+        "inbox": { "convert": true },
+    });
+    let mut text = serde_json::to_string_pretty(&json).unwrap_or_default();
     text.push('\n');
     text
 }
@@ -640,7 +580,7 @@ pub fn read_text(root: &Path) -> Result<ConfigText, String> {
     match fs::read_to_string(root.join(SOURCE)) {
         Ok(text) => Ok(ConfigText { text, exists: true }),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(ConfigText {
-            text: effective_text(root),
+            text: default_text(),
             exists: false,
         }),
         Err(e) => Err(format!("{SOURCE}: {e}")),
@@ -1160,7 +1100,7 @@ mod tests {
     }
 
     #[test]
-    fn without_the_file_the_editor_starts_from_the_configuration_in_effect() {
+    fn without_the_file_the_editor_starts_from_the_defaults_and_ignores_obsidian() {
         let root = vault("read-text", None);
         fs::create_dir_all(root.join(".obsidian")).unwrap();
         fs::write(
@@ -1168,42 +1108,27 @@ mod tests {
             "{\"folder\":\"Vorlagen\"}",
         )
         .unwrap();
-        let read = read_text(&root).unwrap();
-        assert!(!read.exists);
-        let json: Value = serde_json::from_str(&read.text).unwrap();
-        assert_eq!(json["templates"]["folder"], "Vorlagen");
-        assert_eq!(json["inbox"]["convert"], true);
-        // What it shows is valid, so the first save works.
-        write_text(&root, &read.text, None).unwrap();
-        let again = read_text(&root).unwrap();
-        assert!(again.exists);
-    }
-
-    #[test]
-    fn the_configuration_in_effect_carries_link_format_location_and_a_note_relative_folder() {
-        let root = vault("read-text-new-keys", None);
-        fs::create_dir_all(root.join(".obsidian")).unwrap();
         fs::write(
             root.join(".obsidian/app.json"),
             r#"{"newLinkFormat":"absolute","newFileLocation":"current","attachmentFolderPath":"./att"}"#,
         )
         .unwrap();
         let read = read_text(&root).unwrap();
+        assert!(!read.exists);
         let json: Value = serde_json::from_str(&read.text).unwrap();
         assert_eq!(
-            json["newNotes"],
-            serde_json::json!({"location":"current","linkFormat":"absolute"})
+            json,
+            serde_json::json!({
+                "schemaVersion": 2,
+                "folders": {},
+                "files": {},
+                "inbox": { "convert": true },
+            })
         );
-        assert_eq!(json["attachments"], serde_json::json!({"folder":"./att"}));
-        assert_eq!(json["schemaVersion"], 2);
+        // What it shows is valid, so the first save works.
         write_text(&root, &read.text, None).unwrap();
-        let config = Config::load(&root);
-        assert_eq!(
-            config.link_format(),
-            Some(crate::vault::relink::LinkFormat::Absolute)
-        );
-        assert_eq!(config.new_note_location(), Some("current"));
-        assert_eq!(config.attachment_folder().as_deref(), Some("./att"));
+        let again = read_text(&root).unwrap();
+        assert!(again.exists);
     }
 
     #[test]

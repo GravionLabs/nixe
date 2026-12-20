@@ -37,7 +37,7 @@ export class TemplateService {
   private readonly editor = inject(EditorService);
   private readonly settings = inject(SettingsService);
 
-  /** The template folder: `.obsidian/templates.json` first, then the setting; null when neither names one. */
+  /** The template folder: `.nixe/config.json` first, then the setting; null when neither names one. */
   async folder(): Promise<string | null> {
     const fromVault = await backend.templateFolder().catch(() => null);
     return trimSlashes(fromVault ?? "") || trimSlashes(this.settings.templateFolder()) || null;

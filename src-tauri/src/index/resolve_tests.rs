@@ -102,8 +102,8 @@ fn a_relative_link_is_rewritten_on_every_rename() {
     let root = base.join("vault");
     write(
         &root,
-        ".obsidian/app.json",
-        r#"{"newLinkFormat":"relative"}"#,
+        ".nixe/config.json",
+        r#"{"newNotes":{"linkFormat":"relative"}}"#,
     );
     write(&root, "d/a.md", "[[Old#H|x]] [m](../Old.md)\n");
     write(&root, "Old.md", "# H\n");

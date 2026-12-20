@@ -1,10 +1,10 @@
 # ADR 0007: Vault configuration in `.nixe`
 
-- Status: Proposed
-- Date: 2026-11-23
+- Status: Accepted
+- Date: 2026-11-23, amended 2026-12-20 (#1674: the fallback ended)
 - Supplements: [ADR 0003](0003-nixe-becomes-a-vault-app-with-editing-and-git-sync.md)
 - Supersedes in part: the rule "Nixe never writes into a vault: no `.nixe/` directory" of [ADR 0002](0002-nixe-stays-a-lean-markdown-viewer-no-obsidian-rewrite.md)
-- Issues: #438 (Feature #435, Feature #436)
+- Issues: #438 (Feature #435, Feature #436), #1621, #1674
 
 ## Context
 
@@ -32,10 +32,21 @@ What stays in the app data directory, not in the vault: the folds of notes, the 
 settings of the app, the index and the caches. They belong to the machine or the user, not to the
 vault.
 
-### Fallback to `.obsidian/`
+### No fallback to `.obsidian/`
 
-`.obsidian/` is read only, for the keys `.nixe/config.json` does not set, until release **1.16.0**
-(the expiry). From that release on `.obsidian/` is no longer read. Nixe never writes `.obsidian/`.
+`.obsidian/` was read, for the keys `.nixe/config.json` did not set, until release **1.16.0**
+(the expiry). Amendment of 2026-12-20 (#1674, owner decision of 2026-12-19): the fallback has
+ended. Every value comes from `.nixe/config.json` or its default; a key it does not set is not
+looked up in `.obsidian/`. Nixe still reads `.obsidian/` in exactly these places, and a guard
+test (`src-tauri/tests/obsidian_reads.rs`) fails on a new one:
+
+- the import below (`vault::import`);
+- the vault detection: a folder with `.obsidian/` is a vault root (`workspace::RootKind::Obsidian`,
+  `vault::find_vault_root`);
+- the scan, which skips `.obsidian/` (`SKIPPED_DIRS`), and the note composer, which refuses a
+  target inside it.
+
+Nixe never writes `.obsidian/`.
 
 ### Automatic import at start
 
@@ -44,7 +55,10 @@ holds and maps to a key: the new-note folder and link format (`app.json`), the t
 (`templates.json`), the daily note folder, format and template (`daily-notes.json`) and the
 bookmarks (`bookmarks.json`). It writes `.nixe/config.json` and `.nixe/bookmarks.json`; a file that
 exists is never replaced, so the import does not run twice. The import writes into the vault, so
-the new files appear in the next Git commit. Nixe says so when it imports.
+the new files appear in the next Git commit. Nixe says so when it imports. The import stays after
+the fallback has ended: it is the one way the values of `.obsidian/` reach Nixe. A file of
+`schemaVersion` 1 is topped up once from `.obsidian/app.json` (#1621,
+[vault-config-schema.md](../vault-config-schema.md)).
 
 ### Folder roles and file roles
 
@@ -85,7 +99,7 @@ The full list and the `.gitignore` block are in [vault-git.md](../vault-git.md).
 | `.nixe/config.json`, `.nixe/bookmarks.json` | yes | the layout is the same on every machine |
 | `.nixe/epub/` | yes | the reading position of a book is the same on every machine |
 | `.nixe/local/` | no | state of one machine |
-| `.obsidian/` | the user's choice | Nixe only reads it (until the expiry) |
+| `.obsidian/` | the user's choice | Nixe reads it only to detect the vault and for the import |
 | `.<name>.nixe-tmp` | no | temp file of an atomic save |
 | conflict copies | yes | they are notes the user must resolve |
 | index, caches, folds, window, app settings | no | not in the vault at all (app data) |
@@ -108,5 +122,7 @@ Because the Git sync commits the whole vault, the vault's `.gitignore` must list
 - The sentence "Nixe never writes into a vault" no longer holds; the docs say "Nixe never writes
   `.obsidian/`" instead.
 - Skills, agents and Nixe share one source for folder names and the note language.
-- A user of Obsidian keeps working: the fallback covers the time until the expiry.
+- A user of Obsidian keeps working: the import carries the values over when the vault is opened.
+- Since #1674 a value that exists only in `.obsidian/` (a vault whose `.nixe/config.json` was
+  written before the value was set in Obsidian) is no longer seen; set it in `.nixe/config.json`.
 - Following issues implement the reader, the writer, the import and the `.gitignore` warning.

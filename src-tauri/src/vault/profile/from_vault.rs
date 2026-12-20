@@ -656,11 +656,13 @@ mod tests {
     }
 
     #[test]
-    fn the_template_folder_of_obsidian_is_saved_too() {
+    fn the_template_folder_of_the_config_is_saved_and_obsidian_is_ignored() {
         let vault = TestDir::new("nixe-from-vault-obsidian-");
-        put(&vault, ".nixe/config.json", r#"{"folders":{"inbox":"In"}}"#);
-        put(&vault, ".obsidian/templates.json", r#"{"folder":"T/"}"#);
+        let config = r#"{"folders":{"inbox":"In"},"templates":{"folder":"T/"}}"#;
+        put(&vault, ".nixe/config.json", config);
+        put(&vault, ".obsidian/templates.json", r#"{"folder":"O"}"#);
         put(&vault, "T/A.md", "a");
+        put(&vault, "O/B.md", "b");
         let listed = contents(&vault).unwrap();
         assert_eq!(listed.template_folder.as_deref(), Some("T"));
         assert_eq!(listed.templates, ["A.md"]);
@@ -671,9 +673,7 @@ mod tests {
         apply_all(Some(&data), &["mine".into()], None, &made, false).unwrap();
         assert_eq!(fs::read_to_string(made.join("T/A.md")).unwrap(), "a");
         assert_eq!(fileops::template_folder(&made).as_deref(), Some("T"));
-
-        put(&vault, ".obsidian/templates.json", r#"{"folder":"../out"}"#);
-        assert!(contents(&vault).unwrap_err().contains("outside the vault"));
+        assert!(!made.join("O").exists());
     }
 
     #[test]
