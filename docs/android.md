@@ -257,9 +257,10 @@ from Maven Central and the Gradle Plugin Portal again, which refuse several runs
 (#1697).
 
 - Only `release/next` (`android.yml`) and `main` (`release.yml`) save the cache. Pull requests only
-  restore it. `android.yml` runs on a push to `release/next` when a Gradle file or the workflow changes;
-  when GitHub has evicted the cache (unused for 7 days, or over the limit of the repository), start it
-  by hand: `gh workflow run android.yml --ref release/next`.
+  restore it. `android.yml` runs on a push to `release/next` for the same paths as its pull requests
+  (#1608), so the Gradle and the cargo cache are saved by the first push that changes them; when GitHub
+  has evicted the cache (unused for 7 days, or over the limit of the repository), start it by hand:
+  `gh workflow run android.yml --ref release/next`.
 - The key is a hash of the Gradle files (`*.gradle*`, `gradle-wrapper.properties`), so a change to one
   starts with an empty cache until a saving run. A dependency that only comes with a new Tauri plugin
   does not change the key: it is downloaded on every run until a Gradle file changes.

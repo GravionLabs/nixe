@@ -4,12 +4,18 @@ name: Android
 # Advisory: not part of the `ci` check of ci.yml and not a required check.
 on:
   workflow_dispatch:
-  # Only to save the Gradle cache that pull requests restore: its key changes with these files (#1697).
+  # Only a run on the base branch saves the caches that pull requests restore: the Gradle cache (#1697) and the
+  # cargo cache (#1608). Same paths as the pull request below.
   push:
     branches: [release/next]
     paths:
-      - "src-tauri/gen/android/**/*.gradle*"
-      - "src-tauri/gen/android/**/gradle-wrapper.properties"
+      - "src-tauri/**"
+      - "!src-tauri/tests/**"
+      - "!src-tauri/src/**/tests/**"
+      - "!src-tauri/src/**/tests.rs"
+      - package.json
+      - pnpm-lock.yaml
+      - rust-toolchain.toml
       - .github/workflows/android.yml
   pull_request:
     branches: [main, "release/**"]

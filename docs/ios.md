@@ -259,7 +259,7 @@ own. The iOS 27 SDK of Xcode 27.2 meets the upload rule of App Store Connect (no
 
 - `cd src-tauri && cargo test` and `pnpm test` (desktop)
 - `cargo check --target aarch64-apple-ios-sim` (iOS compiles)
-- CI: `.github/workflows/ios.yml` builds the unsigned debug app for the simulator on `xcode-27` with the pinned Xcode 27.2 and `llvm-tools` (cargo cache key `xcode-27.2`; `testflight.yml` has no cargo cache), fails without `PlugIns/ShareExtension.appex`, starts `dev.nixe.app`, fails when it is not running 20 s later and uploads a screenshot (artifact `ios-simulator-screenshot`). It runs on pull requests into `main` and `release/**` that change `src-tauri/**`, `package.json`, `pnpm-lock.yaml`, `rust-toolchain.toml` or the workflow, and by hand. It is advisory (not a required check) and uses no secret.
+- CI: `.github/workflows/ios.yml` builds the unsigned debug app for the simulator on `xcode-27` with the pinned Xcode 27.2 and `llvm-tools` (cargo cache key `xcode-27.2`; `testflight.yml` has no cargo cache), fails without `PlugIns/ShareExtension.appex`, starts `dev.nixe.app`, fails when it is not running 20 s later and uploads a screenshot (artifact `ios-simulator-screenshot`). It runs on pull requests into `main` and `release/**` that change `src-tauri/**`, `package.json`, `pnpm-lock.yaml`, `rust-toolchain.toml` or the workflow, on a push to `release/next` with the same paths (it saves the cargo cache that those pull requests restore, #1608), and by hand. It is advisory (not a required check) and uses no secret.
 
 ## Measurements
 
