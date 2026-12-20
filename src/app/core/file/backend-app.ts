@@ -88,6 +88,12 @@ export interface OfferedFile {
 
 export type ScriptStatus = "ok" | "error" | "failed" | "timeout" | "cancelled" | "refused";
 
+/** A release newer than the running app, with the link to its APK (`commands/release.rs`). */
+export interface AndroidRelease {
+  version: string;
+  url: string;
+}
+
 /** The end of a script run. */
 export interface ScriptRunResult {
   status: ScriptStatus;
@@ -286,6 +292,8 @@ export const appBackend = {
   scriptTriggerOffered: () => invoke<OfferedFile[]>("script_trigger_offered"),
   scriptTriggerRunOffered: (script: string, file: string) =>
     invoke<void>("script_trigger_run_offered", { script, file }),
+  /** Android: the latest release when it is newer than the app, else null. Reaches GitHub. */
+  androidReleaseCheck: () => invoke<AndroidRelease | null>("android_release_check"),
   takePendingFile: () => invoke<string | null>("take_pending_file"),
   /** How many shared entries wait to be saved into a vault; 0 without a share queue. */
   shareQueuePending: () => invoke<number>("share_queue_pending"),

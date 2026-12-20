@@ -5,6 +5,12 @@ import { LOG_LEVELS, sanitizeLogLevel } from "../log/log-level";
 import type { SectionSources } from "./builtin-sections";
 import type { SettingsService } from "./settings.service";
 
+/** What the About page takes besides the sources of every page. */
+export interface AboutSources {
+  /** Looks for a newer release (Android, #1627); without it no button is shown. */
+  checkUpdates?: () => void;
+}
+
 /** The About page: the version, the third-party notices (#1662) and the log. */
 export function aboutPage(src: SectionSources, s: SettingsService): HxSettingsPage {
   return {
@@ -24,6 +30,20 @@ export function aboutPage(src: SectionSources, s: SettingsService): HxSettingsPa
             keywords: ["about", "release", "build"],
             value: () => src.version() || $localize`:@@settings.common.unknown:Unknown`,
           },
+          ...(src.checkUpdates
+            ? [
+                {
+                  kind: "action" as const,
+                  id: "check-updates",
+                  label: $localize`:@@settings.about.updates.label:Updates`,
+                  description: $localize`:@@settings.about.updates.description:Asks GitHub for a newer release and links to its APK. Nixe never checks on its own.`,
+                  keywords: ["about", "update", "release", "apk"],
+                  buttonLabel: $localize`:@@settings.about.updates.button:Check for updates`,
+                  severity: "secondary" as const,
+                  run: () => src.checkUpdates?.(),
+                },
+              ]
+            : []),
           {
             kind: "action",
             id: "licenses",

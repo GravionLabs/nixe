@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from "@angular/core";
 import { HX_SETTINGS_PAGE_APPEARANCE, HxSettingsRegistry } from "@gravionlabs/helix-app";
 
+import { detectPlatform } from "../appearance/appearance-core";
 import { AppearanceService } from "../appearance/appearance.service";
 import { CommandRegistry } from "../commands/command-registry";
 import type { ObsidianSetting } from "../file/backend";
@@ -116,6 +117,11 @@ export class SettingsPageService {
         commands: () => commands.all(),
         restart: () => void relaunch(),
         version: () => updater.version,
+        // The desktop checks from its menu and status bar; on Android this is the button.
+        checkUpdates:
+          detectPlatform(navigator.userAgent) === "android"
+            ? () => void updater.check({ manual: true })
+            : undefined,
         licenses: () => licenses.visible.set(true),
         logFolder: () => logActions.folder(),
       },
