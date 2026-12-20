@@ -1,5 +1,5 @@
 //! The attachment folder of `.nixe/config.json` (#1621): `attachments.folder`, also relative to
-//! the note, over the role `attachments` and `.obsidian/app.json`.
+//! the note, over the role `attachments`; `.obsidian/app.json` is ignored.
 
 use super::*;
 use crate::test_dir::TestDir;
@@ -15,7 +15,7 @@ fn setting(root: &Path, json: &str) {
 
 fn nixe(root: &Path, json: &str) {
     fs::create_dir_all(root.join(".nixe")).unwrap();
-    fs::write(root.join(config::SOURCE), json).unwrap();
+    fs::write(root.join(crate::vault::config::SOURCE), json).unwrap();
 }
 
 #[test]
@@ -28,10 +28,6 @@ fn the_folder_of_the_config_follows_the_note_and_wins_over_the_role() {
     );
     assert_eq!(attachment_folder(&root, "Notes/Deep"), "Notes/Deep");
     assert_eq!(attachment_folder(&root, ""), "");
-    assert_eq!(
-        attachment_setting(&root),
-        Some(("./".to_string(), config::SOURCE))
-    );
     nixe(&root, r#"{"attachments":{"folder":"./files/"}}"#);
     assert_eq!(attachment_folder(&root, "Notes"), "Notes/files");
     assert_eq!(attachment_folder(&root, ""), "files");

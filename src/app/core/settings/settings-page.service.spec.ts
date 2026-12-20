@@ -492,20 +492,20 @@ describe("settings page", () => {
     ]);
   });
 
-  it("shows the Obsidian settings read-only with their source", async () => {
+  it("shows the vault settings read-only with their source", async () => {
     vaultRoot.set("/v");
     obsidian.mockResolvedValue([
       {
         id: "template-folder",
         label: "Template folder",
         value: "T",
-        source: ".obsidian/templates.json",
+        source: ".nixe/config.json",
       },
       {
         id: "daily-folder",
         label: "Daily notes folder",
         value: null,
-        source: ".obsidian/daily-notes.json",
+        source: ".nixe/config.json",
       },
     ]);
     await page.open();
@@ -514,11 +514,11 @@ describe("settings page", () => {
     const daily = files.find((i) => i.id === "obsidian-daily-folder")!;
     if (tpl.kind !== "readonly" || daily.kind !== "readonly") throw new Error("readonly expected");
     expect(tpl.value()).toBe("T");
-    expect(tpl.source?.()).toBe(".obsidian/templates.json");
+    expect(tpl.source?.()).toBe(".nixe/config.json");
     expect(daily.value()).toBe("Not set");
   });
 
-  it("shows `.nixe/config.json` as the source where it sets a value", async () => {
+  it("promises no fallback to `.obsidian/`", async () => {
     vaultRoot.set("/v");
     obsidian.mockResolvedValue([
       {
@@ -531,7 +531,7 @@ describe("settings page", () => {
         id: "daily-format",
         label: "Daily notes date format",
         value: "YYYY-MM-DD",
-        source: ".obsidian/daily-notes.json",
+        source: ".nixe/config.json",
       },
     ]);
     await page.open();
@@ -541,8 +541,8 @@ describe("settings page", () => {
     if (tpl.kind !== "readonly" || format.kind !== "readonly") throw new Error("readonly expected");
     expect(tpl.source?.()).toBe(".nixe/config.json");
     expect(tpl.description).toContain(".nixe/config.json");
-    expect(format.source?.()).toBe(".obsidian/daily-notes.json");
-    expect(format.description).toContain(".obsidian/");
+    expect(format.source?.()).toBe(".nixe/config.json");
+    for (const item of files) expect(item.description ?? "").not.toContain(".obsidian");
     const own = files.find((i) => i.id === "template-folder")!;
     expect(own.description).toContain(".nixe/config.json");
   });

@@ -124,7 +124,7 @@ export class VaultOpsService {
     }
   }
 
-  /** The folder a new note goes to: `.obsidian/app.json`, else the vault root. */
+  /** The folder a new note goes to: `.nixe/config.json`, else the vault root. */
   async newNoteFolder(): Promise<string> {
     const vault = this.workspace.vaultRoot();
     if (!vault) throw new Error($localize`:@@workspace.error.noVault:No vault is open.`);

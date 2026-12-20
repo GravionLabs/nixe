@@ -39,8 +39,7 @@ dunce = "1"
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 serde_yaml_ng = "0.10"
-# Link resolution compares paths in NFC (#1614); diacritics of search snippets and base sorting
-# (#1673).
+# Diacritics of search snippets and base sorting (#1673); link resolution compares paths in NFC (#1614).
 unicode-normalization = "0.1"
 ignore = "0.4"
 # `--include` of the folder PDF export (#600); `ignore` already brings it.
