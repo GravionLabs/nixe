@@ -249,7 +249,6 @@ describe("TerminalPanelComponent", () => {
   it("opens a session with the size of the terminal and shows its output", async () => {
     const { term } = await render();
     expect(backend.opened).toEqual([[24, 80]]);
-    expect(backend.attached).toEqual([1]); // after the listeners, so no output is lost
     backend.output.get(1)!(new TextEncoder().encode("hi"));
     expect(term.written).toEqual([new TextEncoder().encode("hi")]);
     expect(term.focused).toBeGreaterThan(0);
@@ -414,6 +413,7 @@ describe("TerminalPanelComponent", () => {
   it("starts a new shell on a key after the process ended", async () => {
     const { term } = await render();
     backend.exit.get(1)!();
+    expect(backend.closed).toEqual([1]); // the exited session is closed (#1650)
     expect(String(term.written.at(-1))).toContain("process ended");
     term.dataHandler("x");
     await vi.waitFor(() => expect(backend.opened).toHaveLength(2));

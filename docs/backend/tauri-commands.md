@@ -192,13 +192,13 @@ Desktop only (`cfg(desktop)`, `terminal.rs`; not compiled on iOS). Every command
 | `terminal_skill_check` | `(agent: String, skill: String, args: String) -> Result<(), CommandError>` | Checks the start of a skill of the open vault (#1123): the agent of `skills::SKILL_AGENTS`, the name of the pattern `[a-z0-9][a-z0-9-]{0,63}` and of `skills::list_with`, the program on the `PATH` (else its install hint). |
 | `terminal_open_skill` | `(rows: u16, cols: u16, agent: String, skill: String, args: String) -> Result<u64, CommandError>` | Starts the agent in the vault root with the skill call as its initial prompt (`terminal::skill_shell`; one argv entry, no shell) and returns the session id; events as `terminal_open`. See [vault-skills.md](../vault-skills.md#running-a-skill-1123). |
 | `terminal_attach` | `(id: u64) -> Result<(), CommandError>` | Starts the output of the session. The reader thread emits nothing until the frontend has registered its listeners and calls this, so no early output or exit is lost. |
-| `terminal_write` | `(id: u64, data: String) -> Result<(), CommandError>` | Input for the shell. |
+| `terminal_write` | `(id: u64, data: String) -> Result<(), CommandError>` | Input for the shell. It is queued for the writer thread of the session and the call does not wait until the child reads it; a failed write is only logged. |
 | `terminal_resize` | `(id: u64, rows: u16, cols: u16) -> Result<(), CommandError>` | Resizes the PTY. |
 | `terminal_close` | `(id: u64) -> Result<(), CommandError>` | Kills and reaps the child, frees the session. |
 
 **Login-shell `PATH` (#970).** On macOS and Linux the programs of the presets (`claude`, `copilot`, `npx`) and `gh` of the Git sign-in are looked up in, and started with, the `PATH` of the user's login shell (`$SHELL -lic`, read once and cached, `login_path.rs`; 5 s timeout; the value sits between markers so a motd does not matter). When the shell fails or times out, the `PATH` of the process is used. Windows always uses the process `PATH`. An app started from the desktop launcher has no `~/.local/bin` in its own `PATH`.
 
-Output arrives as the event `terminal-output-<id>` with `{ data }` (base64 of the raw bytes, a read may end inside a UTF-8 sequence); the end of the output as `terminal-exit-<id>`. Every session has one reader thread that ends with the child or the close. Closing twice or writing to a closed session is an error. All sessions are closed when the app exits.
+Output arrives as the event `terminal-output-<id>` with `{ data }` (base64 of the raw bytes, a read may end inside a UTF-8 sequence); the end of the output as `terminal-exit-<id>`. Every session has one reader thread that ends with the child or the close, and one writer thread for the input. A session whose child ends by itself is reaped and removed before `terminal-exit-<id>`. Closing twice, closing an exited session or writing to it is an error (the panel ignores the one of its close call after the exit event). All sessions are closed when the app exits.
 
 ## Agent scripts
 
