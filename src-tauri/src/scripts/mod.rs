@@ -2,7 +2,7 @@
 //! root, whether each can run, the trust per script by content hash, and a run of a trusted script
 //! through the embedded runner (GravionLabs/agent-scripts) with Stop.
 //!
-//! The runner of `v0.1.0` has no check that says without a run whether a script can run, so
+//! The runner of `v0.3.0` has no check that says without a run whether a script can run, so
 //! [`runnable`] does it with its public API (ADR 0011 "Needed from the runner library").
 //!
 //! [`trigger`] runs trusted scripts with a folder trigger (#299).
