@@ -143,7 +143,10 @@
           } @else if (body === null) {
             <hx-skeleton />
           } @else {
-            <div class="md instructions-md" [innerHTML]="instructionsHtml(body)"></div>
+            <div
+              class="md instructions-md"
+              [innerHTML]="instructionsHtml(body)"
+            ></div>
           }
         </div>
       }

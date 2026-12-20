@@ -7,6 +7,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+const openUrl = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl, openPath: vi.fn() }));
 
 import type { SkillInfo } from "../../core/file/backend";
 import { SettingsService } from "../../core/settings/settings.service";
@@ -31,6 +33,8 @@ const skill = (over: Partial<SkillInfo> = {}): SkillInfo => ({
 const terminal = { supported: true, openSkill: vi.fn() };
 const tabsStub = {
   openPinned: vi.fn(),
+  openPreview: vi.fn(async () => {}),
+  notice: signal(""),
   closeTab: vi.fn(),
   panes: () => [{ id: "p1", tabs: [{ id: "t1" }] }],
 };
@@ -152,6 +156,34 @@ describe("SkillDetailComponent", () => {
     await TestBed.inject(SkillsService).onVaultChanged([{ path: FILE, kind: "modified" } as never]);
     await settle(fixture);
     expect(el.querySelector(".instructions-md")?.textContent).toContain("Two");
+  });
+
+  it.each([
+    ["examples", ".examples .md a"],
+    ["instructions", ".instructions-md a"],
+  ])("a relative and a web link in the %s do not navigate", async (_place, selector) => {
+    openUrl.mockClear();
+    tabsStub.openPreview.mockClear();
+    const links = "[x](other.md) [web](https://example.com)\n";
+    examplesText = links;
+    skillText = links;
+    const { fixture, el } = await detail();
+    (el.querySelector("button.instructions-toggle") as HTMLButtonElement).click();
+    await settle(fixture);
+    invoke.mockImplementation(async (command: string) => command === "is_file");
+    const [relative, web] = Array.from(el.querySelectorAll(selector)).map((link) => {
+      const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+      link.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+    expect(relative).toBe(true);
+    expect(web).toBe(true);
+    expect(openUrl).toHaveBeenCalledWith("https://example.com");
+    await vi.waitFor(() =>
+      expect(tabsStub.openPreview).toHaveBeenCalledWith("/v/.agents/skills/vault-clip/other.md", {
+        anchor: null,
+      }),
+    );
   });
 
   it("shows a message when SKILL.md cannot be read", async () => {

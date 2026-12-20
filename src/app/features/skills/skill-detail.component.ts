@@ -2,7 +2,10 @@ import { Component, computed, effect, inject, signal, untracked } from "@angular
 import { HxButton, HxMessage, HxSkeleton } from "@gravionlabs/helix-ui";
 
 import { commandErrorMessage } from "../../core/i18n/command-error";
+import { LinkClickService } from "../../core/links/link-click.service";
+import { keepWikiTargets } from "../../core/links/link-targets";
 import { MarkdownService } from "../../core/markdown/markdown.service";
+import { joinPath } from "../../core/markdown/paths";
 import {
   errorOf,
   partsOf,
@@ -16,6 +19,8 @@ import { TerminalService } from "../../core/terminal/terminal.service";
 /** The tab of one skill: its call, origin, description, actions and examples (#1159). */
 @Component({
   selector: "app-skill-detail",
+  // A click on a link of the rendered Markdown; the link itself takes the keyboard.
+  host: { "(click)": "onLinkClick($event)" },
   templateUrl: "./skill-detail.component.html",
   styleUrl: "./skill-detail.component.css",
   imports: [HxButton, HxMessage, HxSkeleton],
@@ -26,6 +31,7 @@ export class SkillDetailComponent {
   private readonly markdown = inject(MarkdownService);
   private readonly tab = inject(CURRENT_TAB);
   private readonly tabs = inject(TabsService);
+  private readonly links = inject(LinkClickService);
 
   /** The skill the tab shows; null when it is gone (or the list is not read yet). */
   protected readonly skill = computed(() => {
@@ -88,6 +94,16 @@ export class SkillDetailComponent {
     if (pane) this.tabs.closeTab(pane.id, this.tab.id);
   }
 
+  /** A link of the rendered examples or instructions, relative to the skill's `SKILL.md`. */
+  protected onLinkClick(event: Event): Promise<void> {
+    const root = this.skills.vaultRoot();
+    const skill = this.skill();
+    return this.links.handle(event, {
+      from: root && skill ? joinPath(root, skill.file) : null,
+      notify: (message) => this.tabs.notice.set(message),
+    });
+  }
+
   private async load(file: string): Promise<void> {
     const skill = this.skill();
     if (skill === null || skill.examples === null) return;
@@ -96,11 +112,13 @@ export class SkillDetailComponent {
       skill.name,
       () => this.skills.readExamples(skill),
       (text) =>
-        this.markdown.render(text, {
-          filePath: base === null || skill.examples === null ? null : `${base}/${skill.examples}`,
-          wikiRoot: null,
-          math: false,
-        }),
+        keepWikiTargets(
+          this.markdown.render(text, {
+            filePath: base === null || skill.examples === null ? null : `${base}/${skill.examples}`,
+            wikiRoot: null,
+            math: false,
+          }),
+        ),
       commandErrorMessage,
     );
     if (this.skill()?.file === file) this.examples.set(state);
@@ -114,11 +132,13 @@ export class SkillDetailComponent {
       const text = (await this.skills.readInstructions(skill)) ?? "";
       const base = this.skills.vaultRoot();
       state = {
-        html: this.markdown.renderNote(text, {
-          filePath: base === null ? null : `${base}/${skill.file}`,
-          wikiRoot: null,
-          math: false,
-        }).body,
+        html: keepWikiTargets(
+          this.markdown.renderNote(text, {
+            filePath: base === null ? null : `${base}/${skill.file}`,
+            wikiRoot: null,
+            math: false,
+          }).body,
+        ),
       };
     } catch (err) {
       state = { error: commandErrorMessage(err) };
