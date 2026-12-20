@@ -5,15 +5,13 @@ import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { invoke, openPath, platform } = vi.hoisted(() => ({
+const { invoke, platform } = vi.hoisted(() => ({
   invoke: vi.fn(),
-  openPath: vi.fn(),
   platform: { kind: "desktop" },
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openPath }));
 vi.mock("@gravionlabs/helix-app", () => ({
   getHxPlatform: () => platform.kind,
   getHxPlatformKind: (p: string) => p,
@@ -32,7 +30,6 @@ describe("PdfService", () => {
 
   beforeEach(() => {
     invoke.mockReset();
-    openPath.mockReset().mockResolvedValue(undefined);
     platform.kind = "desktop";
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -92,7 +89,7 @@ describe("PdfService", () => {
   it("hands a file to the system opener", async () => {
     await TestBed.inject(PdfService).openWithSystem("/papers/doc.pdf");
 
-    expect(openPath).toHaveBeenCalledWith("/papers/doc.pdf");
+    expect(invoke).toHaveBeenCalledWith("open_file", { path: "/papers/doc.pdf" });
   });
 
   describe("reading position", () => {

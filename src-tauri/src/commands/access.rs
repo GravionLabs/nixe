@@ -4,8 +4,11 @@ use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_opener::OpenerExt;
 
 use crate::access::{shown_folder, Access};
+use crate::command_error::{CommandError, ErrorCode};
+use crate::open::{open_rule, OpenRule};
 use crate::settings::{self, Language};
 use crate::vault;
 
@@ -137,4 +140,59 @@ pub(crate) async fn request_folder_access(app: AppHandle, path: String) -> bool 
         ask_folder(&app, &root).await;
     }
     true
+}
+
+/// Opens the file at `path` with the app of the system, the only way the webview has to do that.
+/// The file must be one it may read; a program or script is refused, and anything that is no known
+/// document asks natively first. Declining does nothing.
+#[tauri::command]
+pub(crate) async fn open_file(app: AppHandle, path: String) -> Result<(), CommandError> {
+    let real = app.state::<Access>().readable(Path::new(&path))?;
+    match open_rule(&real) {
+        OpenRule::Open => {}
+        OpenRule::Ask => {
+            let (title, text, ok) = if german(&app) {
+                (
+                    "Datei öffnen",
+                    "Diese Datei mit der App des Systems öffnen? Öffne nur Dateien, denen du vertraust.",
+                    "Öffnen",
+                )
+            } else {
+                (
+                    "Open file",
+                    "Open this file with the app of the system? Only open files you trust.",
+                    "Open",
+                )
+            };
+            let message = format!("{text}\n\n{}", real.display());
+            if !confirm(&app, title, message, ok).await {
+                return Ok(());
+            }
+        }
+        OpenRule::Refuse => {
+            return Err(CommandError::coded(
+                ErrorCode::NotOpenable,
+                format!("not opened, it can run code: {}", real.display()),
+            )
+            .with("path", &path));
+        }
+    }
+    app.opener()
+        .open_path(real.to_string_lossy(), None::<&str>)
+        .map_err(|e| CommandError::from(e.to_string()))
+}
+
+/// Shows the file or folder at `path` in the file manager, which runs nothing.
+#[tauri::command]
+pub(crate) async fn reveal_path(app: AppHandle, path: String) -> Result<(), CommandError> {
+    if !app.state::<Access>().may_probe(Path::new(&path)) {
+        return Err(CommandError::coded(
+            ErrorCode::NotChosen,
+            format!("not in a folder that was chosen: {path}"),
+        )
+        .with("path", &path));
+    }
+    app.opener()
+        .reveal_item_in_dir(&path)
+        .map_err(|e| CommandError::from(e.to_string()))
 }

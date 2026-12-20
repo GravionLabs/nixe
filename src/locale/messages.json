@@ -289,6 +289,7 @@
     "error.writeFailed": "The file could not be written",
     "error.vaultBusy": "Another Git action of the vault is still running. Try again in a moment.",
     "error.repairFailed": "The sync could not repair the vault's Git repository: {$reason}",
+    "error.notOpenable": "Nixe does not open programs and scripts: {$path}",
     "error.notChosen": "Nixe has no access to {$path}. Open its folder or add it to the workspace.",
     "replace.confirm.note.one": "{$count} note",
     "replace.confirm.note.other": "{$count} notes",

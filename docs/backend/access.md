@@ -42,3 +42,11 @@ settings file does not turn it on.
 
 Trusting a script of the vault (`script_trust`) asks natively too: a trusted script runs an agent
 with the rights of the user.
+
+## Opening with the system
+
+The webview has no permission to open a path; `open_file` is the only way (GHSA-wx9j-gr79-wfmv).
+The file must be readable. A known document opens at once. Anything else asks natively with the
+full path, also SVG and HTML, which carry script, and macro formats. Programs, scripts,
+shortcuts, installers, folders (`.app` bundles) and, on Unix, executable files of an unknown type
+are never opened. A link is judged by the target of its symlinks.

@@ -5,9 +5,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const files = new Set<string>();
 vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(async (cmd: string, args: { path?: string }) =>
-    cmd === "is_file" ? files.has(args.path ?? "") : undefined,
-  ),
+  invoke: vi.fn(async (cmd: string, args: { path?: string }) => {
+    if (cmd === "open_file") openPath(args.path);
+    return cmd === "is_file" ? files.has(args.path ?? "") : undefined;
+  }),
 }));
 const openPath = vi.fn();
 const openUrl = vi.fn();

@@ -86,6 +86,7 @@ mod moment;
 #[cfg(desktop)]
 mod native_host;
 mod navigation;
+mod open;
 mod pdf;
 #[cfg(desktop)]
 mod pdf_print;

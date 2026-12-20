@@ -25,6 +25,8 @@ The other modules still word their errors in English, and `CommandError::from(St
 
 | Command             | Rust signature                                   | Called from                    | Purpose |
 | -------------------- | ------------------------------------------------- | ------------------------------- | ------- |
+| `open_file` | `(path: String) -> Result<(), CommandError>` | Links, the reader, bases | Opens a readable file with the app of the system: a known document at once, anything else (also SVG and HTML) after a native question with the full path; programs, scripts, shortcuts, installers and folders are refused (`open.rs`, [access.md](access.md)). |
+| `reveal_path` | `(path: String) -> Result<(), CommandError>` | "Reveal in file manager" | Shows the file in the file manager; a network path that was not chosen is refused. |
 | `request_folder_access` | `(path: String) -> bool` | `WorkspaceService`, `WorkspacesService` | Whether the folder may be opened; a folder the user never chose asks natively first ([access.md](access.md)). False for a missing or declined one. |
 | `take_pending_file`  | `() -> Option<String>`                            | `AppComponent` (startup)        | Drains a path queued by CLI args / file association / second instance. |
 | `read_text_file`     | `(path: String) -> Result<String, CommandError>`        | `DocumentService.open/reload`   | Reads a file as UTF-8 (lossy). |

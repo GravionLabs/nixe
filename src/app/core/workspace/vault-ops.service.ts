@@ -1,6 +1,5 @@
 import { Injectable, inject } from "@angular/core";
 import { ask } from "@tauri-apps/plugin-dialog";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
 
 import type {
   LinkMoveRequest,
@@ -470,7 +469,7 @@ export class VaultOpsService {
   }
 
   reveal(path: string): Promise<void> {
-    return revealItemInDir(path);
+    return backend.revealPath(path);
   }
 
   private async openNote(path: string): Promise<void> {

@@ -21,6 +21,8 @@ macro_rules! command_handler {
     () => {
         tauri::generate_handler![
             commands::access::request_folder_access,
+            commands::access::open_file,
+            commands::access::reveal_path,
             commands::export::take_pending_file,
             #[cfg(desktop)]
             commands::export::take_pending_export,

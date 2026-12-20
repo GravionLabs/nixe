@@ -3,11 +3,9 @@ import "@angular/compiler";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { invoke } from "@tauri-apps/api/core";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn() }));
 
 import type { ProfileInfo, ProfileReport } from "../file/backend";
 import {
@@ -120,7 +118,7 @@ describe("VaultProfilesService", () => {
 
   it("shows the folder of an own profile", async () => {
     await service.reveal("/data/profiles", "mine");
-    expect(revealItemInDir).toHaveBeenCalledWith("/data/profiles/mine");
+    expect(invoke).toHaveBeenLastCalledWith("reveal_path", { path: "/data/profiles/mine" });
   });
 
   it("refuses an invalid, reserved or taken id", () => {

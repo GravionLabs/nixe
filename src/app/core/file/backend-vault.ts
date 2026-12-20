@@ -656,6 +656,13 @@ export const vaultBackend = {
   pathExists: (path: string) => invoke<boolean>("path_exists", { path }),
   isDir: (path: string) => invoke<boolean>("is_dir", { path }),
   /**
+   * Opens a file with the app of the system. The core asks before anything that is no document and
+   * refuses programs and scripts.
+   */
+  openFile: (path: string) => invoke<void>("open_file", { path }),
+  /** Shows a file or folder in the file manager. */
+  revealPath: (path: string) => invoke<void>("reveal_path", { path }),
+  /**
    * Whether the core may open the folder at `path`. A folder the user never chose in a dialog asks
    * natively first; false for a missing or declined one.
    */

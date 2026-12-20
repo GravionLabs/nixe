@@ -36,6 +36,7 @@ export const COMMAND_ERROR_CODES = [
   "vault-busy",
   "repair-failed",
   "not-chosen",
+  "not-openable",
   "base",
   "unknown",
 ] as const;
@@ -93,6 +94,8 @@ const MESSAGES: Record<CommandErrorCode, (params: Params, detail: string) => str
   "repair-failed": (p) =>
     $localize`:Error of a sync that found the Git repository of the vault left broken (by an interrupted sync or by Git) and could not repair it without guessing; reason is the core's English text@@error.repairFailed:The sync could not repair the vault's Git repository: ${p["reason"] ?? ""}:reason:`,
   // A `.base` file names its own error (`docs/bases.md`, Errors); its text is no other code's.
+  "not-openable": (p) =>
+    $localize`:@@error.notOpenable:Nixe does not open programs and scripts: ${p["path"] ?? ""}:path:`,
   "not-chosen": (p) =>
     $localize`:@@error.notChosen:Nixe has no access to ${p["path"] ?? ""}:path:. Open its folder or add it to the workspace.`,
   base: (_, detail) => detail,

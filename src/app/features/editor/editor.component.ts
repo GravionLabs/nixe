@@ -17,7 +17,7 @@ import type { Extension } from "@codemirror/state";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { HxButton, HxMessageService } from "@gravionlabs/helix-ui";
-import { openPath, openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "@tauri-apps/plugin-opener";
 
 import { countText } from "../../core/editor/text-stats";
 import { formatView, formatsAt } from "./format-view";
@@ -911,7 +911,7 @@ export class EditorComponent implements OnDestroy {
           if (!resolved) this.failed.emit(fileNotFound(href.path));
           else if (isMarkdownPath(resolved)) await this.openAt(resolved, href.anchor, newTab);
           else if (isReaderPath(resolved)) await this.openReader(resolved, href.anchor);
-          else await openPath(resolved);
+          else await backend.openFile(resolved);
           break;
         }
         default:

@@ -305,6 +305,7 @@
     "error.notFound": "Die Datei oder der Ordner wurde nicht gefunden",
     "error.noPermission": "Nixe darf diese Datei oder diesen Ordner nicht ändern",
     "error.outsideVault": "Der Pfad liegt außerhalb des Vaults",
+    "error.notOpenable": "Nixe öffnet keine Programme und Skripte: {$path}",
     "error.notChosen": "Nixe hat keinen Zugriff auf {$path}. Öffne den Ordner oder füge ihn zum Arbeitsbereich hinzu.",
     "error.invalidName": "Der Name ist nicht gültig",
     "error.readFailed": "Die Datei konnte nicht gelesen werden",

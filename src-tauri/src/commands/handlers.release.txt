@@ -1,4 +1,6 @@
 request_folder_access
+open_file
+reveal_path
 appearance_dir
 capture_app::capture_apply
 capture_app::capture_hide

@@ -9,8 +9,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 const openUrl = vi.hoisted(() => vi.fn());
-const openPath = vi.hoisted(() => vi.fn());
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl, openPath }));
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
 
 import { backend } from "../../core/file/backend";
 import { LinkClickService } from "../../core/links/link-click.service";
@@ -142,7 +141,7 @@ describe("DiffComponent", () => {
       const isFile = vi
         .spyOn(backend, "isFile")
         .mockImplementation(async (p) => p === "/vault/folder/setup.command");
-      openPath.mockClear();
+      const openPath = vi.spyOn(backend, "openFile");
       const click = links('<a href="setup.command">x</a>');
       const handled = vi.spyOn(TestBed.inject(LinkClickService), "handle");
       expect(click().defaultPrevented).toBe(true);
@@ -155,6 +154,7 @@ describe("DiffComponent", () => {
 
     it("does not follow a link of an unknown scheme", () => {
       const click = links('<a href="ftp://example.com/x">x</a>');
+      const openPath = vi.spyOn(backend, "openFile");
       expect(click().defaultPrevented).toBe(true);
       expect(openUrl).not.toHaveBeenCalled();
       expect(openPath).not.toHaveBeenCalled();

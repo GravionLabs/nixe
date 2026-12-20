@@ -19,6 +19,6 @@ describe("image zoom dialog", () => {
 
   it("offers the default app and the file manager for a local image", () => {
     expect(component).toContain("Open with default app");
-    expect(component).toContain("revealItemInDir");
+    expect(component).toContain("revealPath");
   });
 });

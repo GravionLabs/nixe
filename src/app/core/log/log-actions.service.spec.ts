@@ -4,10 +4,9 @@ import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { invoke, reveal } = vi.hoisted(() => ({ invoke: vi.fn(), reveal: vi.fn() }));
+const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: reveal }));
 
 import { ACTIVE_TAB_PROVIDERS, TabsService } from "../tabs/tabs.service";
 import { LogActionsService, folderOf } from "./log-actions.service";
@@ -22,7 +21,6 @@ describe("LogActionsService", () => {
   beforeEach(() => {
     window.matchMedia ??= (() => ({ matches: false, addEventListener: vi.fn() })) as never;
     invoke.mockReset();
-    reveal.mockReset();
     writeText.mockReset();
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     TestBed.resetTestingModule();
@@ -59,7 +57,7 @@ describe("LogActionsService", () => {
   it("reveals the log file in the file manager", async () => {
     invoke.mockResolvedValue("/logs/nixe.log");
     await logs.reveal();
-    expect(reveal).toHaveBeenCalledWith("/logs/nixe.log");
+    expect(invoke).toHaveBeenCalledWith("reveal_path", { path: "/logs/nixe.log" });
   });
 
   it("reads the log folder for the settings page", async () => {
