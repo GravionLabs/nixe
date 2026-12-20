@@ -575,7 +575,7 @@ pub struct Context {
     /// The directory of `settings.json`.
     pub config_dir: PathBuf,
     pub host: Host,
-    /// The `PATH` the harness programs are looked up in.
+    /// The `PATH` the harness programs are looked up in and started with.
     pub path: Option<OsString>,
     /// The registry shared with the manual runs.
     pub runs: Runs,
@@ -1176,7 +1176,7 @@ pub fn open_vault(app: &AppHandle, root: &Path) {
         data_dir,
         config_dir,
         host: nixe_host(),
-        path: std::env::var_os("PATH"),
+        path: crate::login_path::login_path(),
         runs: scripts.runs(),
         clock: system_clock(),
         emit: Arc::new(move |event| {

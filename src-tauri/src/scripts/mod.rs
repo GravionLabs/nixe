@@ -7,12 +7,13 @@
 //!
 //! [`trigger`] runs trusted scripts with a folder trigger (#299).
 
+mod program;
 pub mod trigger;
 pub mod trust;
 
 use crate::command_error::CommandError;
 use std::collections::{BTreeMap, HashMap};
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -27,7 +28,9 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager, State};
 
+use crate::login_path::login_path;
 use crate::AppState;
+use program::find_program;
 
 /// The tools that trusting a script allows; every other tool entry needs a grant (ADR 0011 "Tools").
 const WITHOUT_GRANT: [&str; 5] = ["Read", "Grep", "Glob", "Edit", "Write"];
@@ -256,37 +259,6 @@ fn uses_selection(script: &Script) -> bool {
         .any(|text| expand::placeholders(text).contains(&"selection"))
 }
 
-/// The program of a harness command as the runner resolves it: an absolute path, or a name in a
-/// directory of `path`.
-fn find_program(program: &str, path: Option<&OsStr>) -> Option<PathBuf> {
-    let p = Path::new(program);
-    if p.is_absolute() {
-        return is_program(p).then(|| p.to_owned());
-    }
-    let name: OsString = if cfg!(windows) && p.extension().is_none() {
-        format!("{program}.exe").into()
-    } else {
-        program.into()
-    };
-    std::env::split_paths(path?)
-        .filter(|dir| dir.is_absolute())
-        .map(|dir| dir.join(&name))
-        .find(|file| is_program(file))
-}
-
-#[cfg(unix)]
-fn is_program(p: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    p.metadata()
-        .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-        .unwrap_or(false)
-}
-
-#[cfg(not(unix))]
-fn is_program(p: &Path) -> bool {
-    p.is_file()
-}
-
 /// Whether the script can run with `grants`, else why not, without starting anything: valid,
 /// a known harness that is not `copilot` and can be limited, its program found on `path`, and a
 /// grant for every tool entry that needs one.
@@ -310,6 +282,7 @@ pub fn runnable(
     }
     harness.argv(Call {
         model: script.model.as_deref(),
+        max_turns: script.max_turns,
         tools: &script.tools,
         prompt: &script.prompt,
     })?;
@@ -670,6 +643,9 @@ pub fn run(
         // The runner reads the file once more and refuses any other content.
         expect_sha256: Some(sha),
         triggered: false,
+        event: None,
+        // The harness and the runner's `git` are found where `runnable` looked.
+        path: path.map(OsStr::to_owned),
     };
     let outcome = runner::run(&request, host, cancel);
     RunResult {
@@ -796,7 +772,7 @@ pub async fn scripts_list(
             &vault,
             &store,
             &nixe_host(),
-            std::env::var_os("PATH").as_deref(),
+            login_path().as_deref(),
             &config,
         )
     })
@@ -856,7 +832,7 @@ pub async fn script_run(
             &vault,
             &store,
             &nixe_host(),
-            std::env::var_os("PATH").as_deref(),
+            login_path().as_deref(),
             &file,
             args,
             slot.cancel(),
