@@ -63,7 +63,7 @@ targets:
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         NSCameraUsageDescription: Nixe takes photos for the inbox of your vault.
-        NSLocalNetworkUsageDescription: Nixe connects to the development server on your Mac in the local network.
+        NSLocalNetworkUsageDescription: Nixe connects to Git servers in your local network to sync your vault.
     entitlements:
       path: nixe_iOS/nixe_iOS.entitlements
       properties:
@@ -74,6 +74,8 @@ targets:
         RUST_LOG: info
     settings:
       base:
+        # iPhone only until the iPad is checked (#1626).
+        TARGETED_DEVICE_FAMILY: "1"
         ENABLE_BITCODE: false
         ARCHS: [arm64]
         VALID_ARCHS: arm64 
@@ -131,6 +133,6 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.nixe.app.share
         PRODUCT_NAME: ShareExtension
-        TARGETED_DEVICE_FAMILY: "1,2"
+        TARGETED_DEVICE_FAMILY: "1"
         APPLICATION_EXTENSION_API_ONLY: true
         SWIFT_VERSION: "5.0"

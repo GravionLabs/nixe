@@ -57,3 +57,14 @@ describe("the App Store screenshots", () => {
     expect(chunks).not.toContain("tRNS");
   });
 });
+
+// The header image of the product page (#1742): the universal asset of
+// https://developer.apple.com/help/app-store-connect/reference/app-information/creative-assets-specifications/
+describe("the header image", () => {
+  it("is the universal asset, 5244×2950, without an alpha channel", () => {
+    const { width, height, colorType, chunks } = png(join(dir, "../header.png"));
+    expect([width, height]).toEqual([5244, 2950]);
+    expect([0, 2]).toContain(colorType);
+    expect(chunks).not.toContain("tRNS");
+  });
+});
