@@ -2,20 +2,21 @@
   [visible]="true"
   (hidden)="close()"
   header="New link"
+  i18n-header="@@links.newLink.header"
   position="top"
   size="md"
   [closable]="!busy()"
   [closeOnEscape]="!busy()"
 >
   @if (unfetched(); as saved) {
-    <hx-message severity="warn">
+    <hx-message severity="warn" i18n="@@links.newLink.unfetched">
       The link is saved with its URL only, without reader text. The page was not fetched:
       {{ saved.reason }}
     </hx-message>
   } @else {
     <!-- novalidate: the dialog says itself what is wrong with the URL. -->
     <form id="new-link-form" class="form" novalidate (submit)="submit($event)">
-      <hx-field label="URL" required>
+      <hx-field label="URL" i18n-label="@@links.dialog.url" required>
         <input
           hx-input
           type="url"
@@ -27,10 +28,11 @@
           (input)="url.set($any($event.target).value)"
         />
       </hx-field>
-      <hx-field label="Collection">
+      <hx-field label="Collection" i18n-label="@@links.dialog.collection">
         <hx-select
           class="collection"
           ariaLabel="Collection"
+          i18n-ariaLabel="@@links.dialog.collection"
           optionLabel="label"
           optionValue="value"
           [options]="options()"
@@ -40,7 +42,11 @@
         />
       </hx-field>
       @if (choice.creating()) {
-        <hx-field label="Name of the new collection" [hint]="'In ' + choice.parent()">
+        <hx-field
+          label="Name of the new collection"
+          i18n-label="@@links.dialog.newCollectionName"
+          [hint]="newCollectionHint()"
+        >
           <input
             hx-input
             type="text"
@@ -54,20 +60,20 @@
         </hx-field>
       }
       @if (tagInput.tags().length) {
-        <ul class="tags" aria-label="Tags of the link">
+        <ul class="tags" aria-label="Tags of the link" i18n-aria-label="@@links.dialog.tagsOfLink">
           @for (tag of tagInput.tags(); track tag) {
             <li>
               <hx-chip
                 [label]="tag"
                 [removable]="!busy()"
-                [removeLabel]="'Remove ' + tag"
+                [removeLabel]="removeTagLabel(tag)"
                 (remove)="tagInput.remove(tag)"
               />
             </li>
           }
         </ul>
       }
-      <hx-field label="Tags">
+      <hx-field label="Tags" i18n-label="@@links.dialog.tags">
         <input
           hx-input
           type="text"
@@ -87,7 +93,12 @@
           }
         </datalist>
       </hx-field>
-      <hx-field label="Description" hint="Empty takes the description of the page">
+      <hx-field
+        label="Description"
+        i18n-label="@@links.dialog.description"
+        hint="Empty takes the description of the page"
+        i18n-hint="@@links.newLink.descriptionHint"
+      >
         <textarea
           hx-input
           class="description"
@@ -98,8 +109,12 @@
         ></textarea>
       </hx-field>
       @if (busy()) {
-        <p class="status" role="status">Fetching the page…</p>
-        <hx-progress-bar ariaLabel="Fetching the page" mode="indeterminate" />
+        <p class="status" role="status" i18n="@@links.newLink.fetching">Fetching the page…</p>
+        <hx-progress-bar
+          ariaLabel="Fetching the page"
+          i18n-ariaLabel="@@links.newLink.fetchingLabel"
+          mode="indeterminate"
+        />
       }
       @if (error()) {
         <hx-message severity="error">{{ error() }}</hx-message>
@@ -116,13 +131,19 @@
     [disabled]="busy()"
     (click)="close()"
   >
-    {{ unfetched() ? "Close" : "Cancel" }}
+    @if (unfetched()) {
+      <ng-container i18n="@@links.newLink.close">Close</ng-container>
+    } @else {
+      <ng-container i18n="@@links.dialog.cancel">Cancel</ng-container>
+    }
   </button>
   @if (unfetched(); as saved) {
-    <button hxDialogFooter hx-button type="button" (click)="openNote(saved.path)">Open note</button>
+    <button hxDialogFooter hx-button type="button" (click)="openNote(saved.path)">
+      <ng-container i18n="@@links.newLink.openNote">Open note</ng-container>
+    </button>
   } @else {
     <button hxDialogFooter hx-button type="submit" form="new-link-form" [loading]="busy()">
-      Save
+      <ng-container i18n="@@links.dialog.save">Save</ng-container>
     </button>
   }
 </hx-dialog>

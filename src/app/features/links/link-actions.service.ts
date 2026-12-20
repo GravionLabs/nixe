@@ -31,6 +31,7 @@ import {
 } from "./link-note";
 import { changeProperty } from "../../core/markdown/property-change";
 import { commandErrorMessage } from "../../core/i18n/command-error";
+import * as t from "./link-action-texts";
 
 /** The dialog of a link: all its fields, or only the collection. */
 export interface LinkDialog {
@@ -42,8 +43,6 @@ export interface LinkDialog {
 }
 
 const reasonOf = (err: unknown): string => commandErrorMessage(err);
-
-const links = (n: number): string => `${n} ${n === 1 ? "link" : "links"}`;
 
 /** The name of a note path without its folder and `.md`. */
 const noteName = (path: string): string => basename(path).replace(/\.md$/i, "");
@@ -94,7 +93,7 @@ export class LinkActionsService {
     await Promise.all(this.tabs.tabsOf(absolute).map(async (tab) => tab.editor.handle?.flush()));
     const text = await backend.readTextFile(absolute);
     const note = readLinkNote(path, text, this.newLink.linksFolder());
-    if (!note) throw new Error(`${path} is not a link note.`);
+    if (!note) throw new Error(t.notLinkNote(path));
     return note;
   }
 
@@ -104,29 +103,28 @@ export class LinkActionsService {
    * nothing. The toast counts the links.
    */
   async exportLinks(collection: string | null = null): Promise<void> {
-    await this.attempt("The links were not exported", async () => {
+    await this.attempt(t.exportFailed(), async () => {
       const root = this.workspace.vaultRoot();
-      if (root === null) throw new Error("No vault is open.");
+      if (root === null) throw new Error(t.noVault());
       const file = await save({
-        title: "Export links as bookmarks",
+        title: t.exportTitle(),
         defaultPath: `${basename(root)} links.html`,
-        filters: [{ name: "Bookmarks", extensions: ["html"] }],
+        filters: [{ name: t.exportFilter(), extensions: ["html"] }],
       });
       if (file === null) return;
       const { links, skipped } = await backend.exportLinks(file, collection);
-      const left = skipped ? `, ${skipped} without a web address left out` : "";
-      this.tabs.notice.set(`Exported ${links} ${links === 1 ? "link" : "links"}${left}.`);
+      this.tabs.notice.set(t.exported(links, skipped));
     });
   }
 
   async setStatus(link: LinkItem, status: LinkStatus): Promise<void> {
-    await this.attempt(`${link.title} was not marked ${status}`, async () => {
+    await this.attempt(t.markFailed(link.title, status), async () => {
       await this.notes.editProperty(this.absolute(link.path), "status", () => status);
     });
   }
 
   async setPinned(link: LinkItem, pinned: boolean): Promise<void> {
-    await this.attempt(`${link.title} was not ${pinned ? "pinned" : "unpinned"}`, () =>
+    await this.attempt(t.pinFailed(link.title, pinned), () =>
       this.notes.editText(this.absolute(link.path), (text) => setPinnedText(text, pinned)),
     );
   }
@@ -135,19 +133,19 @@ export class LinkActionsService {
   setStatusOf(links: readonly LinkItem[], status: LinkStatus): Promise<string[]> {
     return this.each(
       links,
-      `marked ${status}`,
+      t.notMarked(status),
       (text) => changeProperty(text, "status", () => status).text,
     );
   }
 
   /** Pins or unpins the links one after the other; the paths of those that failed come back. */
   setPinnedOf(links: readonly LinkItem[], pinned: boolean): Promise<string[]> {
-    return this.each(links, pinned ? "pinned" : "unpinned", (text) => setPinnedText(text, pinned));
+    return this.each(links, t.notPinned(pinned), (text) => setPinnedText(text, pinned));
   }
 
   /** Adds the tag to the links one after the other; the paths of those that failed come back. */
   addTagTo(links: readonly LinkItem[], tag: string): Promise<string[]> {
-    return this.each(links, "tagged", (text) => addTagText(text, tag));
+    return this.each(links, t.notTagged(), (text) => addTagText(text, tag));
   }
 
   /**
@@ -156,7 +154,7 @@ export class LinkActionsService {
    */
   private async each(
     links: readonly LinkItem[],
-    done: string,
+    failure: string,
     edit: (text: string) => string,
   ): Promise<string[]> {
     const failed: { link: LinkItem; reason: string }[] = [];
@@ -169,7 +167,7 @@ export class LinkActionsService {
     }
     if (failed.length) {
       const list = failed.map(({ link, reason }) => `${link.title} (${reason})`).join("; ");
-      const message = `Not ${done}: ${list}`;
+      const message = t.failedList(failure, list);
       console.error(message);
       this.tabs.notice.set(message);
     }
@@ -178,28 +176,24 @@ export class LinkActionsService {
 
   async openOriginal(link: LinkItem): Promise<void> {
     const url = link.url;
-    if (!url) return this.tabs.notice.set(`${link.title} has no web address.`);
-    await this.attempt(`${url} was not opened`, () => openUrl(url));
+    if (!url) return this.tabs.notice.set(t.noAddress(link.title));
+    await this.attempt(t.openFailed(url), () => openUrl(url));
   }
 
   async copyUrl(link: LinkItem): Promise<void> {
     const url = link.url;
-    if (!url) return this.tabs.notice.set(`${link.title} has no web address.`);
-    await this.attempt("The URL was not copied", () => navigator.clipboard.writeText(url));
+    if (!url) return this.tabs.notice.set(t.noAddress(link.title));
+    await this.attempt(t.copyFailed(), () => navigator.clipboard.writeText(url));
   }
 
   /** Makes the archive copies of the link again; the old ones stay until the new ones are made. */
   async archiveAgain(link: LinkItem): Promise<void> {
-    if (!link.url) return this.tabs.notice.set(`${link.title} has no web address.`);
-    await this.attempt(`${link.title} was not archived again`, async () => {
+    if (!link.url) return this.tabs.notice.set(t.noAddress(link.title));
+    await this.attempt(t.archiveFailed(link.title), async () => {
       // Flushes an open editor first: the core reads the note from the disk.
       await this.read(link.path);
       const queued = await backend.archiveLinkAgain(link.path);
-      this.tabs.notice.set(
-        queued.length
-          ? `Archiving “${link.title}” again…`
-          : `Nothing to archive: “${link.title}” has its reader text, and links.archive asks for no copies.`,
-      );
+      this.tabs.notice.set(t.archiving(link.title, queued.length > 0));
     });
   }
 
@@ -209,17 +203,17 @@ export class LinkActionsService {
    */
   async delete(link: LinkItem): Promise<void> {
     const root = this.workspace.vaultRoot();
-    await this.attempt(`${link.title} was not deleted`, async () => {
+    await this.attempt(t.deleteFailed(link.title), async () => {
       const { link: now } = await this.read(link.path);
       const trashed = await this.ops.trashRestorable(this.absolute(link.path));
       const archive = now.archive.length
         ? await backend.trashLinkArchive(link.path, now.archive)
         : { trashed: [], failed: [] };
       if (archive.failed.length) {
-        this.tabs.notice.set(`Archive files of ${link.title} stayed: ${archive.failed.join("; ")}`);
+        this.tabs.notice.set(t.archiveStayed(link.title, archive.failed.join("; ")));
       }
       this.undo.notice.set({
-        text: `Deleted “${link.title}”`,
+        text: t.deleted(link.title),
         undo: true,
         error: false,
         run: () => this.restore(root, link, trashed, archive.trashed),
@@ -236,16 +230,16 @@ export class LinkActionsService {
   ): Promise<void> {
     // Another vault may be open meanwhile: the paths mean other notes there.
     if (this.workspace.vaultRoot() !== root) return;
-    await this.attempt(`${link.title} was not restored`, async () => {
+    await this.attempt(t.restoreFailed(link.title), async () => {
       await this.ops.restore(trashed, this.absolute(link.path));
       if (files.length) {
         const failed = await backend.restoreLinkArchive(link.path, files);
         if (failed.length) {
-          this.tabs.notice.set(`Archive files of ${link.title} stayed: ${failed.join("; ")}`);
+          this.tabs.notice.set(t.archiveStayed(link.title, failed.join("; ")));
         }
       }
       this.undo.notice.set({
-        text: `Restored “${link.title}”`,
+        text: t.restored(link.title),
         undo: false,
         error: false,
       });
@@ -285,10 +279,10 @@ export class LinkActionsService {
     }
     const moved = done?.moved ?? [];
     failed.push(...(done?.failed ?? []));
-    this.report("Not moved", failed, done?.warnings ?? [], titles);
+    this.report(t.notMoved(), failed, done?.warnings ?? [], titles);
     if (moved.length) {
       this.undo.notice.set({
-        text: `Moved ${links(moved.length)} to “${basename(folder) || folder}”`,
+        text: t.moved(moved.length, basename(folder) || folder),
         undo: true,
         error: false,
         run: () => this.moveBack(root, done!),
@@ -300,15 +294,15 @@ export class LinkActionsService {
   /** Undo of `moveAll`: the links that moved go back to their places, without asking. */
   private async moveBack(root: string | null, done: LinkMoves): Promise<void> {
     if (this.workspace.vaultRoot() !== root) return;
-    await this.attempt("The links were not moved back", async () => {
+    await this.attempt(t.moveBackFailed(), async () => {
       const back = await this.ops.moveLinks(
         done.moved.map(({ from, to, archive }) => ({ from: to, to: from, archive })),
         false,
       );
       if (!back) return;
-      this.report("Not moved back", back.failed, back.warnings);
+      this.report(t.notMovedBack(), back.failed, back.warnings);
       this.undo.notice.set({
-        text: `Moved back ${links(back.moved.length)}`,
+        text: t.movedBack(back.moved.length),
         undo: false,
         error: false,
       });
@@ -325,10 +319,10 @@ export class LinkActionsService {
     if (!selected.length) return [];
     if (
       selected.length > 1 &&
-      !(await ask(`Delete ${links(selected.length)}? They go to the trash of the vault.`, {
-        title: "Delete links",
+      !(await ask(t.deleteAllConfirm(selected.length), {
+        title: t.deleteAllTitle(),
         kind: "warning",
-        okLabel: `Delete ${links(selected.length)}`,
+        okLabel: t.deleteAllOk(selected.length),
       }))
     ) {
       return [];
@@ -357,13 +351,13 @@ export class LinkActionsService {
         failed.push(...notes.map(({ path }) => ({ path, reason: reasonOf(err) })));
       }
     }
-    this.report("Not deleted", failed, warnings, titles);
+    this.report(t.notDeleted(), failed, warnings, titles);
     if (trashed.length) {
       this.undo.notice.set({
         text:
           trashed.length === 1
-            ? `Deleted “${titles.get(trashed[0]!.path) ?? noteName(trashed[0]!.path)}”`
-            : `Deleted ${links(trashed.length)}`,
+            ? t.deleted(titles.get(trashed[0]!.path) ?? noteName(trashed[0]!.path))
+            : t.deletedMany(trashed.length),
         undo: true,
         error: false,
         run: () => this.restoreAll(root, trashed, titles),
@@ -379,11 +373,11 @@ export class LinkActionsService {
     titles: ReadonlyMap<string, string>,
   ): Promise<void> {
     if (this.workspace.vaultRoot() !== root) return;
-    await this.attempt("The links were not restored", async () => {
+    await this.attempt(t.restoreAllFailed(), async () => {
       const done = await this.ops.restoreLinks(trashed);
-      this.report("Not restored", done.failed, done.warnings, titles);
+      this.report(t.notRestored(), done.failed, done.warnings, titles);
       this.undo.notice.set({
-        text: `Restored ${links(done.restored.length)}`,
+        text: t.restoredMany(done.restored.length),
         undo: false,
         error: false,
       });
@@ -405,9 +399,9 @@ export class LinkActionsService {
       const list = failed
         .map(({ path, reason }) => `${titles.get(path) ?? noteName(path)} (${reason})`)
         .join("; ");
-      parts.push(`${verb}: ${list}.`);
+      parts.push(t.reportFailed(verb, list));
     }
-    if (warnings.length) parts.push(`Archive files or links stayed: ${warnings.join("; ")}.`);
+    if (warnings.length) parts.push(t.reportStayed(warnings.join("; ")));
     if (!parts.length) return;
     const message = parts.join(" ");
     console.error(message);
@@ -419,7 +413,7 @@ export class LinkActionsService {
    * submenu of the link does, and a choice moves the note there at once.
    */
   async pickCollection(link: LinkItem): Promise<void> {
-    await this.attempt(`${link.title} was not moved`, async () => {
+    await this.attempt(t.moveFailed(link.title), async () => {
       const root = this.workspace.vaultRoot();
       const folder = this.newLink.linksFolder();
       const folders = root === null ? [] : await backend.listFolders(joinPath(root, folder));
@@ -429,7 +423,7 @@ export class LinkActionsService {
 
   /** Moves the link into `folder` (relative to the vault) in place of the dialog. */
   async move(link: LinkItem, folder: string): Promise<void> {
-    await this.attempt(`${link.title} was not moved`, async () => {
+    await this.attempt(t.moveFailed(link.title), async () => {
       await this.save(link.path, {}, folder);
     });
   }
@@ -462,7 +456,7 @@ export class LinkActionsService {
     if (!(await this.ops.relocate(absolute, target, write))) return false;
     if (!link.archive.length) return true;
     // The note has moved: what fails from here on is reported, not thrown.
-    await this.attempt(`The archive of ${link.title} did not follow the note`, async () => {
+    await this.attempt(t.archiveFollowFailed(link.title), async () => {
       const { files, failed } = await backend.moveLinkArchive(path, to, link.archive);
       await this.notes.editProperty(target, "archive", () => files);
       if (failed.length) throw new Error(failed.join("; "));
@@ -475,14 +469,14 @@ export class LinkActionsService {
    * becomes a notice; a declined update of the links changes nothing.
    */
   async rename(link: LinkItem, title: string, folder: string): Promise<void> {
-    await this.attempt(`${link.title} was not renamed`, async () => {
+    await this.attempt(t.renameFailed(link.title), async () => {
       await this.save(link.path, { title }, folder);
     });
   }
 
   private absolute(path: string): string {
     const root = this.workspace.vaultRoot();
-    if (root === null) throw new Error("No vault is open.");
+    if (root === null) throw new Error(t.noVault());
     return joinPath(root, path);
   }
 

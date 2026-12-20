@@ -1,7 +1,7 @@
 <hx-dialog
   [visible]="true"
   (hidden)="close()"
-  [header]="request.mode === 'edit' ? 'Edit link' : 'Move to collection'"
+  [header]="header"
   position="top"
   size="md"
   [closable]="!busy()"
@@ -11,7 +11,7 @@
   <form id="link-form" class="form" novalidate (submit)="submit($event)">
     @if (note()) {
       @if (request.mode === "edit") {
-        <hx-field label="Title" required>
+        <hx-field label="Title" i18n-label="@@links.dialog.title" required>
           <input
             hx-input
             type="text"
@@ -22,7 +22,7 @@
             (input)="title.set($any($event.target).value)"
           />
         </hx-field>
-        <hx-field label="URL" required>
+        <hx-field label="URL" i18n-label="@@links.dialog.url" required>
           <input
             hx-input
             type="url"
@@ -34,7 +34,7 @@
             (input)="url.set($any($event.target).value)"
           />
         </hx-field>
-        <hx-field label="Description">
+        <hx-field label="Description" i18n-label="@@links.dialog.description">
           <textarea
             hx-input
             class="description"
@@ -45,20 +45,24 @@
           ></textarea>
         </hx-field>
         @if (tagInput.tags().length) {
-          <ul class="tags" aria-label="Tags of the link">
+          <ul
+            class="tags"
+            aria-label="Tags of the link"
+            i18n-aria-label="@@links.dialog.tagsOfLink"
+          >
             @for (tag of tagInput.tags(); track tag) {
               <li>
                 <hx-chip
                   [label]="tag"
                   [removable]="!busy()"
-                  [removeLabel]="'Remove ' + tag"
+                  [removeLabel]="removeTagLabel(tag)"
                   (remove)="tagInput.remove(tag)"
                 />
               </li>
             }
           </ul>
         }
-        <hx-field label="Tags">
+        <hx-field label="Tags" i18n-label="@@links.dialog.tags">
           <input
             hx-input
             type="text"
@@ -79,10 +83,11 @@
           </datalist>
         </hx-field>
       }
-      <hx-field label="Collection">
+      <hx-field label="Collection" i18n-label="@@links.dialog.collection">
         <hx-select
           class="collection"
           ariaLabel="Collection"
+          i18n-ariaLabel="@@links.dialog.collection"
           optionLabel="label"
           optionValue="value"
           [options]="options()"
@@ -92,7 +97,11 @@
         />
       </hx-field>
       @if (choice.creating()) {
-        <hx-field label="Name of the new collection" [hint]="'In ' + choice.parent()">
+        <hx-field
+          label="Name of the new collection"
+          i18n-label="@@links.dialog.newCollectionName"
+          [hint]="newCollectionHint()"
+        >
           <input
             hx-input
             type="text"
@@ -106,7 +115,7 @@
         </hx-field>
       }
     } @else if (!error()) {
-      <p role="status">Loading…</p>
+      <p role="status" i18n="@@links.dialog.loading">Loading…</p>
     }
     @if (error()) {
       <hx-message severity="error">{{ error() }}</hx-message>
@@ -122,7 +131,7 @@
     [disabled]="busy()"
     (click)="close()"
   >
-    Cancel
+    <ng-container i18n="@@links.dialog.cancel">Cancel</ng-container>
   </button>
   <button
     hxDialogFooter
@@ -132,6 +141,6 @@
     [disabled]="!note()"
     [loading]="busy()"
   >
-    {{ request.mode === "edit" ? "Save" : "Move" }}
+    {{ submitLabel }}
   </button>
 </hx-dialog>

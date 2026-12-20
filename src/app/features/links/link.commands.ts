@@ -26,54 +26,60 @@ export function linkCommands(actions: LinkActionsService): Command[] {
     {
       id: "export-links",
       group: "File",
-      title: "Export links as bookmarks…",
+      title: $localize`:@@command.exportLinks:Export links as bookmarks…`,
       when: () => actions.canExport(),
       run: () => actions.exportLinks(),
     },
-    command("edit-link", "Edit link", (link) => actions.open("edit", link.path)),
+    command("edit-link", $localize`:@@command.editLink:Edit link`, (link) =>
+      actions.open("edit", link.path),
+    ),
     command(
       "pin-link",
-      "Pin link",
+      $localize`:@@command.pinLink:Pin link`,
       (link) => actions.setPinned(link, true),
       (link) => !link.pinned,
     ),
     command(
       "unpin-link",
-      "Unpin link",
+      $localize`:@@command.unpinLink:Unpin link`,
       (link) => actions.setPinned(link, false),
       (link) => link.pinned,
     ),
     command(
       "mark-link-read",
-      "Mark link read",
+      $localize`:@@command.markLinkRead:Mark link read`,
       (link) => actions.setStatus(link, "read"),
       (link) => link.status !== "read",
     ),
     command(
       "mark-link-unread",
-      "Mark link unread",
+      $localize`:@@command.markLinkUnread:Mark link unread`,
       (link) => actions.setStatus(link, "unread"),
       (link) => link.status === "read",
     ),
-    command("move-link", "Move link to collection", (link) => actions.pickCollection(link)),
+    command("move-link", $localize`:@@command.moveLink:Move link to collection`, (link) =>
+      actions.pickCollection(link),
+    ),
     command(
       "open-link-original",
-      "Open original page of the link",
+      $localize`:@@command.openLinkOriginal:Open original page of the link`,
       (link) => actions.openOriginal(link),
       (link) => link.url !== null,
     ),
     command(
       "copy-link-url",
-      "Copy link URL",
+      $localize`:@@command.copyLinkUrl:Copy link URL`,
       (link) => actions.copyUrl(link),
       (link) => link.url !== null,
     ),
     command(
       "archive-link-again",
-      "Archive link again",
+      $localize`:@@command.archiveLinkAgain:Archive link again`,
       (link) => actions.archiveAgain(link),
       (link) => link.url !== null,
     ),
-    command("delete-link", "Delete link", (link) => actions.delete(link)),
+    command("delete-link", $localize`:@@command.deleteLink:Delete link`, (link) =>
+      actions.delete(link),
+    ),
   ];
 }

@@ -80,6 +80,8 @@ import { LinksDashboardComponent } from "./links-dashboard.component";
 import { LinksNavigationComponent } from "./links-navigation.component";
 import { LinksViewService } from "./links-view.service";
 import { commandErrorMessage } from "../../core/i18n/command-error";
+import { noAddress } from "./link-action-texts";
+import { linksTexts } from "./links-texts";
 
 /** The base that lists the link notes. */
 const SOURCE = JSON.stringify(base);
@@ -168,27 +170,27 @@ export class LinksComponent {
   private readonly workspace = inject(WorkspaceService);
 
   protected readonly statusOptions = [
-    { value: "unread", label: "Unread" },
-    { value: "read", label: "Read" },
-    { value: "all", label: "All" },
+    { value: "unread", label: $localize`:@@links.status.unread:Unread` },
+    { value: "read", label: $localize`:@@links.status.read:Read` },
+    { value: "all", label: $localize`:@@links.status.all:All` },
   ];
   protected readonly sortOptions = [
-    { value: "saved", label: "Saved" },
-    { value: "title", label: "Title" },
-    { value: "site", label: "Site" },
+    { value: "saved", label: $localize`:@@links.sort.saved:Saved` },
+    { value: "title", label: $localize`:@@links.sort.title:Title` },
+    { value: "site", label: $localize`:@@links.sort.site:Site` },
   ];
   protected readonly layoutOptions = [
-    { value: "cards", label: "Cards" },
-    { value: "table", label: "Table" },
+    { value: "cards", label: $localize`:@@links.layout.cards:Cards` },
+    { value: "table", label: $localize`:@@links.layout.table:Table` },
   ];
   protected readonly columns: HxColumn[] = [
-    { field: "title", header: "Title" },
-    { field: "site", header: "Site" },
-    { field: "tags", header: "Tags" },
-    { field: "saved", header: "Saved" },
-    { field: "archive", header: "Archive" },
-    { field: "status", header: "Status" },
-    { field: "actions", header: "Actions" },
+    { field: "title", header: $localize`:@@links.sort.title:Title` },
+    { field: "site", header: $localize`:@@links.sort.site:Site` },
+    { field: "tags", header: $localize`:@@links.column.tags:Tags` },
+    { field: "saved", header: $localize`:@@links.sort.saved:Saved` },
+    { field: "archive", header: $localize`:@@links.column.archive:Archive` },
+    { field: "status", header: $localize`:@@links.column.status:Status` },
+    { field: "actions", header: $localize`:@@links.column.actions:Actions` },
   ];
 
   /** The last answered list; null while loading and after a failure. */
@@ -296,12 +298,16 @@ export class LinksComponent {
   /** The title of the page; on the Links page it names the filter. */
   protected readonly title = computed(() => {
     const page = this.view.page();
-    if (page === "dashboard") return "Dashboard";
-    if (page === "pinned") return "Pinned";
+    if (page === "dashboard") return $localize`:@@links.nav.dashboard:Dashboard`;
+    if (page === "pinned") return $localize`:@@links.nav.pinned:Pinned`;
     const collection = this.collection();
-    if (collection !== null) return `Collection: ${collection}`;
+    if (collection !== null) {
+      return $localize`:@@links.title.collection:Collection: ${collection}:name:`;
+    }
     const tag = this.tag();
-    return tag === null ? "Links" : `Tag: ${tag}`;
+    return tag === null
+      ? $localize`:@@links.nav.links:Links`
+      : $localize`:@@links.title.tag:Tag: ${tag}:tag:`;
   });
   protected readonly pinned = computed(() => (this.links() ?? []).filter((link) => link.pinned));
   /** The links of the Links page or of the Pinned page. */
@@ -494,13 +500,13 @@ export class LinksComponent {
     }
     if (root === null) {
       this.result.set(null);
-      this.error.set("Open a vault to see its links.");
+      this.error.set($localize`:@@links.error.noVault:Open a vault to see its links.`);
       return;
     }
     const state = this.index.status().state;
     if (state !== "ready") {
       this.result.set(null);
-      this.error.set(state === "error" ? "The vault index is not available." : null);
+      this.error.set(state === "error" ? linksTexts.indexUnavailable() : null);
       return;
     }
     const revision = this.index.revision();
@@ -547,7 +553,7 @@ export class LinksComponent {
       if (now && now.pending > 1) this.mark(link.path, { ...now, pending: now.pending - 1 });
       else this.mark(link.path, before && !before.pending ? before : null);
       const reason = commandErrorMessage(err);
-      const message = `${link.title} was not marked ${status}: ${reason}`;
+      const message = linksTexts.markFailed(link.title, status, reason);
       console.error(message);
       this.tabs.notice.set(message);
     }
@@ -576,7 +582,7 @@ export class LinksComponent {
     try {
       if (external) {
         if (link.url) await openUrl(link.url);
-        else this.tabs.notice.set(`${link.title} has no web address.`);
+        else this.tabs.notice.set(noAddress(link.title));
       } else if (root) {
         const path = joinPath(root, link.path);
         const options = anchor ? { anchor } : {};
@@ -633,7 +639,8 @@ export class LinksComponent {
   protected async commitEdit(link: LinkItem, input: HTMLInputElement): Promise<void> {
     if (this.editDone) return;
     const title = input.value.trim();
-    if (title === "") return this.editError.set("A link needs a title.");
+    if (title === "")
+      return this.editError.set($localize`:@@links.dialog.titleRequired:A link needs a title.`);
     this.editDone = true;
     this.editing.set(null);
     this.editError.set("");
@@ -667,12 +674,7 @@ export class LinksComponent {
     return archiveBadges(link, this.readers().has(link.path), this.archiveStates().get(link.path));
   }
 
-  protected badgeLabel(badge: ArchiveBadge, link: LinkItem): string {
-    if (badge.state === "queued") return `${badge.label} of ${link.title} is being made`;
-    if (badge.state === "unavailable")
-      return `${badge.label} of ${link.title} is unavailable: ${badge.reason}`;
-    return `Open ${badge.label} of ${link.title}`;
-  }
+  protected readonly texts = linksTexts;
 
   protected async openFormat(
     link: LinkItem,
@@ -688,9 +690,7 @@ export class LinksComponent {
     try {
       await backend.openLinkArchive(root, link.path, badge.file);
     } catch (err) {
-      this.tabs.notice.set(
-        `The ${badge.label} archive of ${link.title} was not opened: ${commandErrorMessage(err)}`,
-      );
+      this.tabs.notice.set(linksTexts.badgeOpenFailed(badge, link, commandErrorMessage(err)));
     }
   }
 

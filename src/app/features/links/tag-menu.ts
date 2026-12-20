@@ -17,8 +17,14 @@ export function tagMenu(
     {
       label: tag,
       items: [
-        { label: "Rename", command: () => later(() => actions.beginRename(tag)) },
-        { label: "Remove from all links", command: () => void actions.remove(tag, links()) },
+        {
+          label: $localize`:@@links.menu.rename:Rename`,
+          command: () => later(() => actions.beginRename(tag)),
+        },
+        {
+          label: $localize`:@@links.tag.removeFromAll:Remove from all links`,
+          command: () => void actions.remove(tag, links()),
+        },
       ],
     },
   ];
