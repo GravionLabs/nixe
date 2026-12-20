@@ -28,6 +28,13 @@ than one touch point for an iPad. Not yet checked on an iPad.
 
 On iOS the status bar is not rendered.
 
+## Views
+
+The drawer switches between the files, the search, the bookmarks, the tasks and the bases of a vault, and
+in a vault under Git also *Git* (commit, discard, review) and the note history. Every other command is in
+the command palette, which the *…* menu of the note bar opens
+([frontend/README.md](frontend/README.md#phone-layout)).
+
 ## Sync
 
 In a vault with a Git repository the top bar shows the sync state as an icon: up to date, syncing,

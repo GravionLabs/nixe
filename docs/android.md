@@ -19,6 +19,10 @@ the repository URL alone. The start page and the drawer list these device vaults
 vaults. Vault profiles are only listed. A private repository needs a token
 ([Sign-in and token](#sign-in-and-token)).
 
+## Views
+
+The drawer and the note bar offer the views as on iOS ([ios.md](ios.md#views)).
+
 ## Sign-in and token
 
 The Git token is kept as [ADR 0022](adr/0022-the-git-token-on-android.md) decides, one per remote

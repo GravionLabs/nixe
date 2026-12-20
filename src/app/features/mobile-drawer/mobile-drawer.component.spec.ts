@@ -1,18 +1,9 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { readFileSync } from "node:fs";
-import { Component, signal } from "@angular/core";
+import { Component } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
-import {
-  HxGroupedFooter,
-  HxGroupedGroup,
-  HxGroupedIcon,
-  HxGroupedList,
-  HxGroupedRow,
-  HxGroupedValue,
-} from "@gravionlabs/helix-app";
-import { HxListRow, HxSelectButton, HxSelectButtonOption } from "@gravionlabs/helix-ui";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -21,15 +12,9 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import { CommandRegistry } from "../../core/commands/command-registry";
 import { backend } from "../../core/file/backend";
-import { DocumentService } from "../../core/file/document.service";
-import { GitService } from "../../core/git/git.service";
-import { MobileDrawerService } from "../../core/shell/mobile-drawer.service";
-import { SettingsService } from "../../core/settings/settings.service";
-import { SwitcherService } from "../../core/switcher/switcher.service";
-import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { NoteSheetService } from "../note-sheet/note-sheet.service";
 import { SyncSheetService } from "../sync-indicator/sync-sheet.service";
-import { MobileDrawerComponent } from "./mobile-drawer.component";
+import { renderDrawer } from "./mobile-drawer.testing";
 
 @Component({ selector: "app-sidebar", template: "tree" })
 class StubSidebarComponent {}
@@ -37,114 +22,31 @@ class StubSidebarComponent {}
 class StubSearchComponent {}
 @Component({ selector: "app-bookmarks", template: "bookmarks" })
 class StubBookmarksComponent {}
+@Component({ selector: "app-tasks", template: "tasks" })
+class StubTasksComponent {}
+@Component({ selector: "app-bases", template: "bases" })
+class StubBasesComponent {}
+@Component({ selector: "app-git", template: "git" })
+class StubGitComponent {}
+@Component({ selector: "app-history", template: "history" })
+class StubHistoryComponent {}
 
-function render(
-  opts: {
-    vaultRoot?: string | null;
-    root?: string | null;
-    repository?: boolean;
-    recent?: string[];
-    vaults?: string[];
-  } = {},
-) {
-  const sync = vi.fn();
-  const syncState = signal({ phase: "idle", message: "" });
-  const path = signal<string | null>("/vault/a.md");
-  const open = vi.fn((p: string) => {
-    path.set(p);
-    return Promise.resolve();
-  });
-  const openWithDialog = vi.fn().mockResolvedValue(undefined);
-  const openFolderWithDialog = vi.fn().mockResolvedValue(undefined);
-  const openRecent = vi.fn().mockResolvedValue(true);
-  const vaultRoot = opts.vaultRoot === undefined ? "/vault" : opts.vaultRoot;
-  TestBed.resetTestingModule();
-  TestBed.configureTestingModule({
-    providers: [
-      { provide: DocumentService, useValue: { path, open, openWithDialog } },
-      {
-        provide: WorkspaceService,
-        useValue: {
-          vaultRoot: signal(vaultRoot),
-          root: signal(opts.root === undefined ? vaultRoot : opts.root),
-          openFolderWithDialog,
-          openRecent,
-        },
-      },
-      {
-        provide: GitService,
-        useValue: { status: signal(opts.repository ? {} : null), syncState, sync },
-      },
-      {
-        provide: SettingsService,
-        useValue: { recentVaults: signal(opts.vaults ?? ["/vault", "/other/Work"]) },
-      },
-      { provide: SwitcherService, useValue: { recentNotes: signal(opts.recent ?? []) } },
-    ],
-  });
-  TestBed.overrideComponent(MobileDrawerComponent, {
-    set: {
-      imports: [
-        HxGroupedFooter,
-        HxGroupedGroup,
-        HxGroupedIcon,
-        HxGroupedList,
-        HxGroupedRow,
-        HxGroupedValue,
-        HxListRow,
-        HxSelectButton,
-        HxSelectButtonOption,
-        StubSidebarComponent,
-        StubSearchComponent,
-        StubBookmarksComponent,
-      ],
-      templateUrl: undefined,
-      styleUrl: undefined,
-      template: readFileSync("src/app/features/mobile-drawer/mobile-drawer.component.html", "utf8"),
-    },
-  });
-  const fixture = TestBed.createComponent(MobileDrawerComponent);
-  fixture.detectChanges();
-  const drawer = TestBed.inject(MobileDrawerService);
-  const el = fixture.nativeElement as HTMLElement;
-  const q = (s: string) => el.querySelector<HTMLElement>(s);
-  const all = (s: string) => [...el.querySelectorAll<HTMLElement>(s)];
-  const text = (s: string) => all(s).map((e) => e.textContent?.trim());
-  const click = (s: string) => {
-    q(s)!.click();
-    fixture.detectChanges();
-  };
-  const show = () => {
-    drawer.open();
-    fixture.detectChanges();
-  };
-  const touch = (type: string, x: number, y: number) => {
-    const e = new Event(type, { bubbles: true });
-    const t = [{ clientX: x, clientY: y }];
-    Object.assign(e, { touches: t, changedTouches: t });
-    document.dispatchEvent(e);
-    fixture.detectChanges();
-  };
-  const sections = () => all("hx-select-button button");
-  return {
-    fixture,
-    drawer,
-    path,
-    open,
-    openWithDialog,
-    openFolderWithDialog,
-    openRecent,
-    sync,
-    syncState,
-    q,
-    all,
-    text,
-    click,
-    show,
-    touch,
-    sections,
-  };
-}
+const template = readFileSync(
+  "src/app/features/mobile-drawer/mobile-drawer.component.html",
+  "utf8",
+);
+
+const STUBS = [
+  StubSidebarComponent,
+  StubSearchComponent,
+  StubBookmarksComponent,
+  StubTasksComponent,
+  StubBasesComponent,
+  StubGitComponent,
+  StubHistoryComponent,
+];
+
+const render = (opts?: Parameters<typeof renderDrawer>[2]) => renderDrawer(STUBS, template, opts);
 
 /** Lets the promises of a click settle. */
 const settle = () => new Promise((resolve) => setTimeout(resolve));
@@ -169,7 +71,7 @@ describe("MobileDrawerComponent", () => {
     expect(r.fixture.nativeElement.firstElementChild.className).toBe("drawer");
   });
 
-  it("has the vault at the top, the sections Files, Search and Bookmarks and Settings in the footer", () => {
+  it("has the vault at the top, the sections of the views and Settings in the footer", () => {
     const r = render();
     r.show();
     expect(r.q(".vault-name")?.textContent?.trim()).toBe("vault");
@@ -177,6 +79,8 @@ describe("MobileDrawerComponent", () => {
       "Files",
       "Search",
       "Bookmarks",
+      "Tasks",
+      "Bases",
     ]);
     expect(r.q("footer .settings")?.textContent?.trim()).toBe("Settings");
     // LaTeX, the theme and the photo are no longer drawer actions.
@@ -194,7 +98,7 @@ describe("MobileDrawerComponent", () => {
       expect(button.querySelector("svg[aria-hidden='true'] path")?.getAttribute("d")).toBeTruthy();
     }
     const icons = r.all("hx-select-button path").map((p) => p.getAttribute("d"));
-    expect(new Set(icons).size).toBe(3);
+    expect(new Set(icons).size).toBe(5);
     r.sections()[1].dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
     r.sections()[1].dispatchEvent(new MouseEvent("mouseenter"));
     await vi.waitFor(() =>
@@ -219,6 +123,43 @@ describe("MobileDrawerComponent", () => {
     r.show();
     expect(r.q("app-bookmarks")).not.toBeNull();
     expect(r.sections()[2].getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it.each([
+    ["tasks", "Tasks", "app-tasks"],
+    ["bases", "Bases", "app-bases"],
+    ["git", "Git", "app-git"],
+    ["history", "Note history", "app-history"],
+  ])("opens the %s view from its entry (#1624)", (id, label, tag) => {
+    const r = render({ git: true });
+    r.show();
+    r.sections()
+      .find((b) => b.getAttribute("aria-label") === label)!
+      .click();
+    r.fixture.detectChanges();
+    expect(r.drawer.section()).toBe(id);
+    expect([...r.q(".section")!.children].map((c) => c.tagName.toLowerCase())).toEqual([tag]);
+  });
+
+  it("offers Git and the history only in a vault under Git, else shows the files (#1624)", () => {
+    const r = render({ git: true });
+    r.drawer.section.set("history");
+    r.show();
+    expect(r.sections()).toHaveLength(7);
+    r.gitAvailable.set(false);
+    r.fixture.detectChanges();
+    expect(r.sections()).toHaveLength(5);
+    expect(r.q("app-history")).toBeNull();
+    expect(r.q("app-sidebar")).not.toBeNull();
+  });
+
+  it("closes when a view opens in the note area, such as a comparison of versions (#1624)", async () => {
+    const r = render();
+    r.show();
+    await r.fixture.whenStable();
+    r.view.set("compare");
+    await r.fixture.whenStable();
+    expect(r.drawer.visible()).toBe(false);
   });
 
   it("shows only the file tree in Files, without the recently opened notes", () => {

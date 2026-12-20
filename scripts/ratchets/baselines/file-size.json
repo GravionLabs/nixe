@@ -83,7 +83,6 @@
   "src/app/features/links/link-actions.service.spec.ts": 632,
   "src/app/features/links/links.component.spec.ts": 1937,
   "src/app/features/links/links.component.ts": 968,
-  "src/app/features/note-bar/note-bar.component.spec.ts": 580,
   "src/app/features/pdf/pdf.component.spec.ts": 1533,
   "src/app/features/pdf/pdf.component.ts": 930,
   "src/app/features/search/search.component.spec.ts": 828,

@@ -8,6 +8,8 @@ import { scriptsSupported } from "../scripts/scripts-platform";
 import { SettingsService } from "../settings/settings.service";
 import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
+import { isDrawerSection, MobileDrawerService } from "./mobile-drawer.service";
+import { MobileShellService } from "./mobile-shell.service";
 import type { NixeView, ViewContext } from "./views";
 import { availableViews, findView, isSidebarView, resolveView } from "./views";
 
@@ -20,6 +22,8 @@ export class ShellService {
   private readonly tabs = inject(TabsService);
   private readonly commands = inject(CommandRegistry);
   private readonly pluginViews = inject(PluginViewRegistry);
+  private readonly mobileShell = inject(MobileShellService);
+  private readonly drawer = inject(MobileDrawerService);
 
   /** Views of the desktop only are left out on iOS. */
   private readonly desktop = scriptsSupported();
@@ -150,11 +154,18 @@ export class ShellService {
     else this.show(id);
   }
 
-  /** Makes a view of the sidebar the active one and opens the sidebar. */
+  /**
+   * Makes a view of the sidebar the active one and opens the sidebar. The phone has no sidebar: there the
+   * drawer opens with the view, when it has a section for it (#1624).
+   */
   show(id: string): void {
     if (!this.fillsSidebar(id)) return;
     this.settings.activeView.set(id);
     this.settings.sidebarVisible.set(true);
+    if (this.mobileShell.active() && isDrawerSection(id)) {
+      this.drawer.section.set(id);
+      this.drawer.open();
+    }
   }
 
   private fillsSidebar(id: string): boolean {
