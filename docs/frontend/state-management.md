@@ -169,6 +169,13 @@ Focusing the other pane of a split does not write the unfocused pane's editor (f
   `closeAll`); *Close all* takes one of two panes with it and leaves one empty tab in the last one.
   `canClose` hides an entry that has nothing to close. Typed text is written as with *Close*: the
   editor of the shown tab writes it when it goes, and a hidden tab wrote it when it was left.
+- Tab limit (#1622): a pane holds at most `MAX_TABS` (50, `core/tabs/layout.ts`) tabs. On the desktop,
+  opening one more fails with "At most 50 tabs can be open". In the phone shell (`MobileShellService.active`),
+  which shows no tab bar, `addTab` first closes the tab shown least recently that is clean, pinned or not:
+  not the shown one, none with unsaved text or YAML (`EditorService.unsaved`) and no profile tab (its form
+  keeps its edits in the view). `ShownOrder` (`core/tabs/tab-limit.ts`) marks the shown tab on every
+  `watch`; a tab restored with the layout and never shown counts as the oldest, in its order. Only when no
+  tab qualifies does the open fail as on the desktop.
 - Commands: `new-tab` (⌘/Ctrl+T), `close-tab` (⌘/Ctrl+W; closes the window when only an empty tab is
   left), `close-other-tabs`, `close-tabs-right` and `close-all-tabs` (for the shown tab of the focused
   pane; they never close the window), `next-tab` / `previous-tab` (⌃Tab, ⌃⇧Tab), `split-right`,
