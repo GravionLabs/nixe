@@ -10,12 +10,13 @@
 | `site/guide-sidebar.ts` | The sidebar of the guide; `site/tests/guide.test.ts` fails when a page of `site/guide/` is missing from it |
 | `site/skill-catalog.ts`, `site/src/pages/guide/skills/[group].astro` | The skill catalog: one page per group of `skills/`, made from each `SKILL.md` (name, description, `argument-hint`, else the first line of its body) and `EXAMPLES.md` when the site is built |
 | `site/downloads.ts` | Which asset of the latest release is the installer of a platform (matched by kind and architecture, never by the version) |
-| `site/astro.config.mjs` | Title, navigation, logo, `base` from `SITE_BASE` (the workflow sets `/nixe/`); `starlight-links-validator` fails the build on a broken link or anchor |
+| `site/astro.config.mjs` | Title, navigation, logo, `site`, `base` from `SITE_BASE` (the workflow sets `/nixe/`), `og:image`; `starlight-links-validator` fails the build on a broken link or anchor |
 | `site/src/content.config.ts` | The two collections: the Markdown pages (title from the first heading) and the skill catalog |
-| `site/src/lib/` | The remark plugin of the pages (links, anchors, components) and the sidebar |
+| `site/src/lib/` | The remark plugin of the pages (links, anchors, components), the sidebar and the pages that are a folder |
+| `site/src/route-data.ts` | The canonical address of a page |
 | `site/src/components/` | `<Screenshot>`, `<Downloads>`, and the overrides of `MarkdownContent` (puts them into a page) and `Hero` (the logo) |
 | `site/public/screenshots/` | The pictures, written by `pnpm screenshots` |
-| `site/tests/` | Tests of the download resolution, the sidebar, the skill catalog, the Markdown plugin and the pictures the pages name |
+| `site/tests/` | Tests of the download resolution, the sidebar, the skill catalog, the Markdown plugin, the pictures the pages name, and of a built site the `og:image`, the canonical addresses and the sitemap |
 
 ## Screenshots
 
@@ -58,6 +59,10 @@ The search (Pagefind) works in a built site only: `pnpm preview`.
 A page is plain Markdown. It needs no front matter; its first `# ` heading is the title. Callouts are Starlight asides (`:::tip[Title]`, `:::caution[Title]`). Links are written relative to the address of the page (`./git-sync#sync`, `../download`) or from the root of the site (`/download`); the plugin adds the base. A heading keeps the anchor VitePress gave it (`Sync & Tools` is `#sync-tools`), so links from outside stay valid. `<Screenshot … />` and `<Downloads />` stand on a line of their own.
 
 The addresses have no `.html` and no trailing slash (`build.format: "preserve"`), except the folders `/guide/` and `/guide/skills/`, whose files the config moves to `index.html`.
+
+## Shared links and search engines
+
+Every page names `logo.png` as its `og:image`. Its canonical link and `og:url` are its published address: `site/src/route-data.ts` sets them, because Starlight would take the built file (`download.html/`). Starlight writes `sitemap-index.xml` because `site` is set. There is no `robots.txt`: crawlers read it at the host root only, which a project site does not own, so the sitemap (<https://gravionlabs.github.io/nixe/sitemap-index.xml>) is submitted in Google Search Console instead.
 
 ## Deployment
 
