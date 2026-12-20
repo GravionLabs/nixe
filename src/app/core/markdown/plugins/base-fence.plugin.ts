@@ -1,5 +1,7 @@
 import type { MarkdownIt } from "markdown-it";
 
+import { appData } from "../app-attributes";
+
 /** The class of the element a ```base fence renders to. */
 export const BASE_BLOCK_CLASS = "base-block";
 
@@ -29,8 +31,8 @@ export function baseFencePlugin(md: MarkdownIt): void {
     if (lang !== "base") {
       return fallback(tokens, idx, options, env, self);
     }
-    const line = token.map ? ` data-line="${token.map[0]}"` : "";
+    const line = token.map ? ` ${appData("line")}="${token.map[0]}"` : "";
     const source = encodeBaseAttribute(token.content);
-    return `${baseBlockHtml(`data-base="${source}"${line}`)}\n`;
+    return `${baseBlockHtml(`${appData("base")}="${source}"${line}`)}\n`;
   };
 }

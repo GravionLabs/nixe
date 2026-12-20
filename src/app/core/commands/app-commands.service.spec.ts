@@ -90,6 +90,8 @@ describe("the commands of the app by topic", () => {
     TestBed.configureTestingModule({
       providers: STUBBED.map((token) => ({ provide: token, useValue: {} })),
     });
+    // The terminal service watches its setting from the start.
+    TestBed.overrideProvider(SettingsService, { useValue: { terminalEnabled: () => false } });
   });
 
   const ids = (topic: () => Command[]): string[] =>

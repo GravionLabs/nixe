@@ -202,6 +202,12 @@ fn append_gitignore(root: &Path, entries: &[String]) -> Result<()> {
         block.push_str(entry);
         block.push('\n');
     }
+    // A link would append the lines to whatever file it names.
+    if std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(crate::command_error::CommandError::plain(
+            ".gitignore is a link and is not changed",
+        ));
+    }
     std::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -247,10 +253,7 @@ pub fn gitignore_ensure(root: &Path, dir: &str) -> Result<bool> {
 /// Hides the `.gitignore` hint for this vault; the choice lives in `.nixe/local/`.
 pub fn gitignore_dismiss(root: &Path) -> Result<()> {
     let path = root.join(GITIGNORE_DISMISSED);
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(write_failed(dir))?;
-    }
-    std::fs::write(&path, "").map_err(write_failed(&path))
+    crate::write::write_in_root(root, &path, b"").map_err(write_failed(&path))
 }
 
 #[cfg(test)]

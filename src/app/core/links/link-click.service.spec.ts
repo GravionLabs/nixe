@@ -8,8 +8,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 const openUrl = vi.hoisted(() => vi.fn());
-const openPath = vi.hoisted(() => vi.fn());
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl, openPath }));
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
 
 import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
@@ -97,6 +96,7 @@ describe("LinkClickService", () => {
     ['<a class="wikilink" data-target="setup.command">x</a>'],
   ])("hands %s to the system only in the reading view", async (link) => {
     vi.spyOn(backend, "isFile").mockImplementation(async (p) => p.endsWith("setup.command"));
+    const openPath = vi.spyOn(backend, "openFile").mockResolvedValue();
     TestBed.inject(WorkspaceService).vaultFiles = signal(["setup.command"]) as never;
     await click(link);
     expect(openPath).not.toHaveBeenCalled();

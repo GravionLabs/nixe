@@ -1,14 +1,15 @@
 import { Injectable } from "@angular/core";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import DOMPurify from "dompurify";
 import type { MarkdownIt } from "markdown-it";
 
+import { withMark } from "./app-attributes";
 import { expandEmbeds } from "./embed-expander";
 import { backend } from "../file/backend";
 import { classifyHref } from "./link-resolver";
 import { createMarkdownRenderer } from "./markdown-renderer";
 import { renderNote, type RenderedNote } from "./note";
-import { dirname, isAbsolutePath, joinPath } from "./paths";
+import { dirname, isAbsolutePath, isUncPath, joinPath } from "./paths";
+import { createSanitizer } from "./sanitize";
 import { vaultRelative } from "../terminal/note-reference";
 
 export interface RenderContext {
@@ -23,24 +24,20 @@ export interface RenderContext {
   bases?: boolean;
 }
 
-/** DOMPurify keeps the TeX source of a math block (`<annotation>`), which its copy button reads. */
-export const SANITIZE = { ADD_TAGS: ["annotation"], ADD_ATTR: ["encoding"] };
+export { SANITIZE } from "./sanitize";
 
 /** Markdown → sanitized HTML, with local image paths mapped to Tauri's asset protocol. */
 @Injectable({ providedIn: "root" })
 export class MarkdownService {
   private readonly renderers = new Map<string, MarkdownIt>();
-  /** Context of the render in progress, read by the (global) DOMPurify hook. */
+  /** Context of the render in progress, read by the sanitizer hook. */
   private current: RenderContext | null = null;
-
-  constructor() {
-    DOMPurify.addHook("afterSanitizeAttributes", (node) => {
-      if (node.tagName === "IMG") {
-        const url = this.imageUrl(node.getAttribute("src"));
-        if (url) node.setAttribute("src", url);
-      }
-    });
-  }
+  private readonly sanitize = createSanitizer((node) => {
+    if (node.tagName === "IMG") {
+      const url = this.imageUrl(node.getAttribute("src"));
+      if (url) node.setAttribute("src", url);
+    }
+  });
 
   render(text: string, ctx: RenderContext): string {
     return this.renderNote(text, ctx).html;
@@ -57,18 +54,20 @@ export class MarkdownService {
     }
     this.current = ctx;
     try {
-      const note = renderNote(
-        md,
-        text,
-        ctx.vaultFiles ?? undefined,
-        ctx.vaultRoot ?? undefined,
-        vaultRelative(ctx.vaultRoot ?? null, ctx.filePath) ?? undefined,
-      );
-      return {
-        ...note,
-        html: DOMPurify.sanitize(note.html, SANITIZE),
-        body: DOMPurify.sanitize(note.body, SANITIZE),
-      };
+      return withMark((prefix) => {
+        const note = renderNote(
+          md,
+          text,
+          ctx.vaultFiles ?? undefined,
+          ctx.vaultRoot ?? undefined,
+          vaultRelative(ctx.vaultRoot ?? null, ctx.filePath) ?? undefined,
+        );
+        return {
+          ...note,
+          html: this.sanitize(note.html, prefix),
+          body: this.sanitize(note.body, prefix),
+        };
+      });
     } finally {
       this.current = null;
     }
@@ -109,6 +108,8 @@ export class MarkdownService {
     } catch {
       path = target.path;
     }
+    // A note names no server to load from.
+    if (isUncPath(path)) return null;
 
     const { filePath, wikiRoot } = this.current;
     if (path.startsWith("/") && wikiRoot && !path.startsWith(wikiRoot)) {

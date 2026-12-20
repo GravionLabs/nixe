@@ -381,6 +381,8 @@ pub async fn clip_link(
 ) -> Result<super::LinkSaved, CommandError> {
     use tauri::Manager;
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    app.state::<crate::access::Access>()
+        .folder(std::path::Path::new(&root))?;
     crate::command_error::blocking(move || {
         let (mut saved, deferred) = super::save_link(
             std::path::Path::new(&root),

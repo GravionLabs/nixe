@@ -523,13 +523,7 @@ fn save(path: &Path, state: &VaultState) -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     let text = serde_json::to_string_pretty(state).map_err(|e| e.to_string())?;
-    let tmp = path.with_extension("json.nixe-tmp");
-    std::fs::write(&tmp, text)
-        .and_then(|()| std::fs::rename(&tmp, path))
-        .map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            e.to_string()
-        })
+    crate::write::write_atomic(path, text.as_bytes()).map_err(|e| e.to_string())
 }
 
 /// The frontmatter of a note as a mapping; `None` without one or when it is no mapping.
@@ -695,7 +689,7 @@ fn store(job: &Job, suffix: &str, bytes: &[u8]) -> Result<(), String> {
             .filter(|s| *s != stem)
             .is_some_and(|s| path.with_file_name(format!("{s}.md")).exists());
         if !other {
-            return write_archive_bytes(&dir.join(name), bytes);
+            return write_archive_bytes(&job.root, &dir.join(name), bytes);
         }
     }
     let name = std::iter::once(format!("{stem}.{suffix}"))
@@ -703,7 +697,7 @@ fn store(job: &Job, suffix: &str, bytes: &[u8]) -> Result<(), String> {
         .find(|name| !dir.join(name).exists())
         .ok_or("no free name for the copy")?;
     let file = dir.join(&name);
-    write_archive_bytes(&file, bytes)?;
+    write_archive_bytes(&job.root, &file, bytes)?;
     let entry = format!("{ARCHIVE_DIR}/{name}");
     let replaces = listed.map(|name| format!("{ARCHIVE_DIR}/{name}"));
     add_to_archive(job, &entry, replaces.as_deref()).inspect_err(|_| {
@@ -806,8 +800,10 @@ pub fn start(app: &tauri::AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub fn link_archive_states(
     queue: tauri::State<'_, std::sync::Arc<Queue>>,
+    access: tauri::State<'_, crate::access::Access>,
     root: String,
 ) -> Result<BTreeMap<String, BTreeMap<String, FormatState>>, crate::command_error::CommandError> {
+    access.folder(std::path::Path::new(&root))?;
     let root = dunce::canonicalize(&root).map_err(|e| format!("{root}: {e}"))?;
     Ok(archive_states(&queue, &root))
 }

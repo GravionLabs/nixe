@@ -5,9 +5,9 @@ import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const ask = vi.hoisted(() => vi.fn());
+/** The native question of the core before it turns the terminal on. */
+const ask = vi.fn<() => Promise<boolean>>();
 const platform = vi.hoisted(() => ({ kind: "desktop" }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask }));
 vi.mock("@gravionlabs/helix-app", () => ({
   getHxPlatform: () => platform.kind,
   getHxPlatformKind: (p: string) => p,
@@ -18,12 +18,7 @@ import { SettingsService } from "../settings/settings.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { TerminalBackend, type SkillStart } from "./terminal-backend";
 import { SKILLS_UPDATE_PRESET, TERMINAL_PRESETS, VAULT_SETUP_PRESET } from "./terminal-presets";
-import {
-  TERMINAL_CONFIRM,
-  TERMINAL_OFF_CONFIRM,
-  TERMINAL_OFF_QUESTION,
-  TerminalService,
-} from "./terminal.service";
+import { TerminalService } from "./terminal.service";
 
 describe("TerminalService", () => {
   const terminalEnabled = signal(false);
@@ -36,6 +31,8 @@ describe("TerminalService", () => {
     installedPresets: vi.fn<(ids: readonly string[]) => Promise<string[]>>(),
     checkPreset: vi.fn<(id: string) => Promise<void>>(),
     checkSkill: vi.fn<(start: SkillStart) => Promise<void>>(),
+    isEnabled: vi.fn<() => Promise<boolean>>(),
+    setEnabled: vi.fn<(enabled: boolean) => Promise<boolean>>(),
   };
   const save = vi.fn<() => Promise<void>>();
 
@@ -81,6 +78,8 @@ describe("TerminalService", () => {
     terminalOpenWith.set("agent");
     installed([]);
     ask.mockReset();
+    backend.isEnabled.mockReset().mockResolvedValue(true);
+    backend.setEnabled.mockReset().mockImplementation(async (on) => on && (await ask()));
     backend.checkPreset.mockReset().mockResolvedValue(undefined);
     backend.checkSkill.mockReset().mockResolvedValue(undefined);
     save.mockReset().mockResolvedValue(undefined);
@@ -150,7 +149,6 @@ describe("TerminalService", () => {
       commands.execute(id);
       await settled();
       expect(ask).toHaveBeenCalledTimes(1);
-      expect(ask.mock.calls[0][0]).toBe(TERMINAL_OFF_CONFIRM);
       expect(terminalEnabled()).toBe(true);
       expect(terminalConfirmed()).toBe(true);
       expect(service.open()).toBe(true);
@@ -174,16 +172,6 @@ describe("TerminalService", () => {
       commands.execute(id);
       await settled();
       expect(ask).toHaveBeenCalledTimes(2);
-    });
-
-    it("carries the security warning only while never confirmed", async () => {
-      expect(TERMINAL_OFF_CONFIRM).toContain(TERMINAL_CONFIRM);
-      terminalConfirmed.set(true);
-      ask.mockResolvedValue(false);
-      const { service } = create();
-      service.toggle();
-      await settled();
-      expect(ask.mock.calls[0][0]).toBe(TERMINAL_OFF_QUESTION);
     });
 
     it("shows the panel after yes, also when it was stored as visible", async () => {
@@ -249,19 +237,26 @@ describe("TerminalService", () => {
     );
   });
 
-  it("asks once before the terminal is enabled", async () => {
+  it("has the core ask each time the terminal is turned on", async () => {
     ask.mockResolvedValue(true);
     const { service } = create();
     expect(await service.setEnabled(true)).toBe(true);
-    expect(ask).toHaveBeenCalledTimes(1);
     expect(terminalEnabled()).toBe(true);
     expect(terminalConfirmed()).toBe(true);
 
     await service.setEnabled(false);
+    expect(backend.setEnabled).toHaveBeenLastCalledWith(false);
     expect(terminalEnabled()).toBe(false);
     expect(await service.setEnabled(true)).toBe(true);
-    expect(ask).toHaveBeenCalledTimes(1);
-    expect(terminalEnabled()).toBe(true);
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it("turns off a setting that the core does not confirm", async () => {
+    backend.isEnabled.mockResolvedValue(false);
+    terminalEnabled.set(true);
+    create();
+    TestBed.tick();
+    await vi.waitFor(() => expect(terminalEnabled()).toBe(false));
   });
 
   it("stays off when the confirmation is declined, and asks again next time", async () => {

@@ -82,6 +82,17 @@ parameters (`utm_*`, `fbclid`, `gclid`, `mc_cid`, `mc_eid`, `ref`, `igshid`; the
 written: `clip` returns `created: false` with the path of the existing note, and `nixe clip`
 prints `exists: <path>` (exit code 0; `--open` opens that note).
 
+### Which addresses are fetched
+
+An address that the user gives (`nixe clip`, `nixe import-links`, the New Link dialog, the capture
+window, a share on iOS, the [archive queue](#archive-queue-app)) is fetched whatever its host, also
+an intranet page. The MCP tool `clip_link` and the browser host take the address from an agent or a
+browser message, so they connect to public addresses only (`fetch_public` in
+`src-tauri/src/links/fetch.rs`): loopback, private, shared (`100.64.0.0/10`), link-local (cloud
+metadata) and reserved addresses are refused, for the page, its images and style sheets and every
+redirect (at most 5). They use no proxy of the environment. A refused page gives an error and no
+note; a refused asset stays a link in the HTML copy.
+
 ### Clip stages
 
 Every entry point (`nixe clip`, `nixe import-links`, the New Link dialog `clip_link`, the capture
@@ -139,8 +150,9 @@ ignored with a warning in the log. `screenshot` and `pdf` are made by the deskto
 ```
 
 With `html`, `nixe clip` writes `<folder>/.archive/<note stem>.html`: the page as one file, with
-images and style sheets (also their `url(…)`) inlined as data URIs and scripts, event handlers, `javascript:` addresses, frames and meta refresh removed
-(`src-tauri/src/links/archive.rs`). An asset that cannot be fetched, is larger than 2 MiB
+images and style sheets (also their `url(…)`) inlined as data URIs and scripts, event handlers, `javascript:` addresses, frames, `noscript`, comments and meta refresh removed
+(`src-tauri/src/links/archive.rs`). The page is parsed as HTML, cleaned as a tree and written out again, and a
+Content Security Policy at the top of the file forbids scripts too. An asset that cannot be fetched, is larger than 2 MiB
 (`MAX_ASSET_BYTES`) or would take the file over 10 MiB (`MAX_ARCHIVE_BYTES`) stays a link to its
 absolute address; a page that is larger than 10 MiB on its own gets no file. A copy that fails
 never fails the clip: the note is saved without `archive` and the clip prints a warning.
@@ -383,7 +395,8 @@ The cards have one width and fill the row with as many as fit. A card shows, fro
 
 - **Reader** opens the note at `## Archive`. The other badges open the file with the application of
   the system (command `open_link_archive`), which accepts only `.archive/<name>.html`, `.png`, `.pdf`, `.jpg`,
-  `.jpeg`, `.gif`, `.webp` or `.svg` next to the note and inside the vault; a file that is missing on this device is reported.
+  `.jpeg`, `.gif` or `.webp` next to the note and inside the vault (an archived page asks first,
+  [access.md](backend/access.md)); a file that is missing on this device is reported.
 - Which notes have reader text comes from the index (command `link_reader_notes`).
 - A format the archive queue has not made yet shows a muted badge with a spinner (`queued`), one it could
   not make a muted, struck-through badge with the reason as tooltip (`unavailable`). The states come from

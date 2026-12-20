@@ -1,5 +1,4 @@
 import { Injectable, signal } from "@angular/core";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
 
 import type {
   OwnProfiles,
@@ -122,7 +121,7 @@ export class VaultProfilesService {
 
   /** Shows the folder of the own profile `id` in the file manager; `folder`: of `own()`. */
   reveal(folder: string, id: string): Promise<void> {
-    return revealItemInDir(joinPath(folder, id));
+    return backend.revealPath(joinPath(folder, id));
   }
 
   /**

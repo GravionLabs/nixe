@@ -3,7 +3,6 @@
 //! read-only with their source. `.obsidian/` is not read (ADR 0007).
 
 use std::fs;
-use std::io::Write;
 use std::path::Path;
 
 use serde::Serialize;
@@ -86,17 +85,8 @@ pub fn write_settings(dir: &Path, content: &str) -> Result<(), String> {
     }
     fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let target = dir.join(SETTINGS_FILE);
-    let tmp = dir.join(format!(".{SETTINGS_FILE}.nixe-tmp"));
-    let result = (|| {
-        let mut file = fs::File::create(&tmp)?;
-        file.write_all(content.as_bytes())?;
-        file.sync_all()?;
-        fs::rename(&tmp, &target)
-    })();
-    result.map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("{}: {e}", target.display())
-    })
+    crate::write::write_atomic(&target, content.as_bytes())
+        .map_err(|e| format!("{}: {e}", target.display()))
 }
 
 /// One Obsidian setting as the page shows it.

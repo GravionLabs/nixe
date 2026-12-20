@@ -142,6 +142,7 @@ export const FAKE_VAULT: Record<string, unknown> = {
   related_notes: [],
   unlinked_mentions: [],
   is_dir: true,
+  request_folder_access: true,
   is_file: true,
   path_exists: true,
   list_dir: [{ name: "Home.md", path: FAKE_NOTE, isDir: false, hasOrder: false, modified: 0 }],

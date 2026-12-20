@@ -11,6 +11,15 @@ import { commandErrorMessage } from "../i18n/command-error";
 /** Command id of "open the saved workspace `name`". */
 export const OPEN_WORKSPACE_PREFIX = "open-workspace:";
 
+/** Command id of "ask for the folders of the workspace that are not open to the app". */
+export const ALLOW_FOLDERS_COMMAND = "workspace-allow-folders";
+
+/** The roots that exist: the ones the core opens, and the ones it would have to ask for. */
+interface CheckedRoots {
+  present: WorkspaceRoot[];
+  locked: WorkspaceRoot[];
+}
+
 /** The roots a workspace opened without, because their location variable has no value here (#496). */
 export interface SkippedRoots {
   workspace: string;
@@ -73,6 +82,9 @@ export class WorkspacesService {
   readonly indexRevision = signal(0);
   /** Set when a workspace opened without some roots; the shell shows one message and clears it. */
   readonly skipped = signal<SkippedRoots | null>(null);
+  /** The names of folders a vault stores that the app may not read yet; the shell shows one message. */
+  readonly lockedNotice = signal<string[] | null>(null);
+  private unregisterAllow: (() => void) | null = null;
   /** Why the stored folders of the opened vault could not be read; the shell shows and clears it. */
   readonly loadFailed = signal<string | null>(null);
   /** Set while the user picks between the absolute path and a `$Variable` form of a folder. */
@@ -86,7 +98,10 @@ export class WorkspacesService {
       const first = this.workspace.root();
       untracked(() => {
         const ws = this.current();
-        if (ws && !ws.roots.some((r) => r.path === first)) this.current.set(null);
+        if (ws && !ws.roots.some((r) => r.path === first)) {
+          this.current.set(null);
+          this.offerAccess([]);
+        }
         if (first) void this.restore();
       });
     });
@@ -99,11 +114,14 @@ export class WorkspacesService {
     try {
       const ws = await backend.readVaultWorkspace();
       if (!ws) return;
-      const present = await this.presentRoots(ws);
+      // A file of the vault names these folders: nothing is asked without the user's action.
+      const roots = await this.checkRoots(ws, false);
       // Another folder or a workspace may have been opened while reading.
       if (this.workspace.vaultRoot() !== vault || this.holds(vault)) return;
       this.report(ws);
-      this.apply(ws, present);
+      this.apply(ws, roots);
+      if (roots.locked.length > 0)
+        this.lockedNotice.set(roots.locked.map((r) => r.name || basename(r.path)));
     } catch (err) {
       this.loadFailed.set(commandErrorMessage(err));
     }
@@ -117,16 +135,43 @@ export class WorkspacesService {
    * Makes `ws` the workspace of the window and shows its `present` roots. The skipped roots stay
    * in `current`, so storing the workspace writes them back untouched.
    */
-  private apply(ws: Workspace, present: Workspace["roots"]): void {
+  private apply(ws: Workspace, { present, locked }: CheckedRoots): void {
     this.current.set(ws);
     this.show({ ...ws, roots: present });
+    this.offerAccess(locked);
   }
 
-  private async presentRoots(ws: Workspace): Promise<Workspace["roots"]> {
-    const checked = await Promise.all(
-      ws.roots.map(async (r) => ((await backend.isDir(r.path)) ? r : null)),
-    );
-    return checked.filter((r) => r !== null);
+  /** With `ask` the core asks for a folder it does not know yet; only after a user's action. */
+  private async checkRoots(ws: Workspace, ask: boolean): Promise<CheckedRoots> {
+    const roots: CheckedRoots = { present: [], locked: [] };
+    // One after the other: the questions of the core must not pile up.
+    for (const root of ws.roots) {
+      if (!(await backend.isDir(root.path))) continue;
+      const open = (await backend.requestFolderAccess(root.path, ask)) !== false;
+      (open ? roots.present : roots.locked).push(root);
+    }
+    return roots;
+  }
+
+  /** Lists the command that asks for the `locked` roots while there are some. */
+  private offerAccess(locked: WorkspaceRoot[]): void {
+    this.unregisterAllow?.();
+    this.unregisterAllow = null;
+    if (locked.length === 0) return;
+    this.unregisterAllow = this.commands.register({
+      id: ALLOW_FOLDERS_COMMAND,
+      group: "File",
+      title: $localize`:@@command.allowWorkspaceFolders:Allow access to the folders of the workspace…`,
+      run: () => this.allowFolders(),
+    });
+  }
+
+  /** The user's action for the folders the core has not opened: it asks for each. */
+  async allowFolders(): Promise<void> {
+    const ws = this.current();
+    if (!ws) return;
+    const roots = await this.checkRoots(ws, true);
+    if (this.current() === ws) this.apply(ws, roots);
   }
 
   private report(ws: Workspace): void {
@@ -168,7 +213,7 @@ export class WorkspacesService {
       ws = await backend.workspaceAddRoot({ name: "", roots: [] }, first);
     }
     ws = await backend.workspaceAddRoot(ws, path);
-    this.apply(ws, await this.presentRoots(ws));
+    this.apply(ws, await this.checkRoots(ws, false));
     await backend.writeVaultWorkspace(ws);
   }
 
@@ -177,7 +222,7 @@ export class WorkspacesService {
     const ws = this.current();
     if (!ws || path === this.workspace.vaultRoot()) return;
     const left = { ...ws, roots: ws.roots.filter((r) => r.path !== path) };
-    this.apply(left, await this.presentRoots(left));
+    this.apply(left, await this.checkRoots(left, false));
     await backend.writeVaultWorkspace(left);
   }
 
@@ -234,14 +279,16 @@ export class WorkspacesService {
   /** Reopens a saved workspace: its first root as the folder, the others below it. */
   async openSaved(name: string): Promise<void> {
     const ws = await backend.workspaceLoad(name);
-    const present = await this.presentRoots(ws);
+    // Opening a saved workspace is the user's action, so the core may ask.
+    const roots = await this.checkRoots(ws, true);
+    const { present } = roots;
     this.report(ws);
     if (present.length === 0)
       throw new Error(
         $localize`:@@workspace.error.noFolder:No folder of the workspace "${name}":name: exists.`,
       );
     await this.workspace.openFolder(present[0].path);
-    this.apply(ws, present);
+    this.apply(ws, roots);
   }
 
   async forget(name: string): Promise<void> {

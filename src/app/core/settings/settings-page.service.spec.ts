@@ -8,7 +8,12 @@ import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const ask = vi.hoisted(() => vi.fn());
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+// The core turns the terminal on after its own question, which `ask` answers here.
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(async (command: string, args?: { enabled?: boolean }) =>
+    command === "terminal_set_enabled" ? args?.enabled === true && (await ask()) : undefined,
+  ),
+}));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ ask }));
 
 import { AppearanceService } from "../appearance/appearance.service";

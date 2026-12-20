@@ -7,8 +7,10 @@ use std::time::Duration;
 use notify::RecursiveMode;
 use tauri::{AppHandle, Emitter, Manager};
 
+mod access;
 pub mod android_tls;
 mod appearance;
+mod asset;
 mod attachments;
 mod bases;
 mod bookmarks;
@@ -84,6 +86,8 @@ mod menu;
 mod moment;
 #[cfg(desktop)]
 mod native_host;
+mod navigation;
+mod open;
 mod pdf;
 #[cfg(desktop)]
 mod pdf_print;
@@ -193,7 +197,52 @@ fn path_from_args(args: &[String], cwd: &Path, piped: Option<&Path>) -> Option<S
         .map(|path| path_to_string(&path))
 }
 
+/// What the earlier runs may still open. The first start with grants takes over what the
+/// settings of the version before had open.
+fn load_access(app: &AppHandle) {
+    let Ok(data) = app.path().app_data_dir() else {
+        return;
+    };
+    let home = app.path().home_dir().ok();
+    app.state::<access::Access>().set_home(home.as_deref());
+    app.state::<access::Access>().load(&data, || {
+        let settings = app
+            .path()
+            .app_config_dir()
+            .ok()
+            .and_then(|dir| settings::read_settings(&dir).ok().flatten());
+        access::from_settings(settings.as_deref(), home.as_deref())
+    });
+    // A phone has no folder picker: its vaults are in the folders of the app.
+    #[cfg(mobile)]
+    for dir in [
+        app.path().document_dir(),
+        app.path().app_data_dir(),
+        app.path().app_cache_dir(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        app.state::<access::Access>().grant_session_folder(&dir);
+    }
+}
+
+/// Grants what `nixe export` reads and writes, for this run.
+#[cfg(desktop)]
+fn grant_export(app: &AppHandle, request: &cli_export::ExportRequest) {
+    let access = app.state::<access::Access>();
+    let vault = Path::new(&request.vault_root);
+    access.grant_session_folder(vault);
+    if let Some(out) = &request.out {
+        access.grant_output(Path::new(out));
+    }
+    for note in request.notes.iter().flatten() {
+        access.grant_output(Path::new(&note.out));
+    }
+}
+
 fn queue_file(app: &AppHandle, path: String) {
+    commands::access::choose(app, Path::new(&path));
     *app.state::<AppState>().pending_file.lock().unwrap() = Some(path);
     let _ = app.emit(OPEN_FILE_EVENT, ());
 }
@@ -253,6 +302,7 @@ pub fn run() {
                         .ok()
                 });
                 if let Some(request) = request {
+                    grant_export(app, &request);
                     *app.state::<AppState>().pending_export.lock().unwrap() = Some(request);
                     let _ = app.emit(EXPORT_EVENT, ());
                 }
@@ -269,9 +319,12 @@ pub fn run() {
     }
 
     builder = builder
+        .register_asynchronous_uri_scheme_protocol("asset", asset::handle)
+        .plugin(navigation::plugin())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
+        .manage(access::Access::default())
         .manage(index::commands::IndexState::default());
 
     #[cfg(desktop)]
@@ -322,6 +375,8 @@ pub fn run() {
 
     let builder = builder.setup(move |app| {
         logging::log_start(app.handle());
+        commands::access::observe_choices(app.handle());
+        load_access(app.handle());
         // The login shell may take seconds to print its `PATH`: ask before the vault opens, whose
         // folder triggers look programs up in it (#1649).
         #[cfg(desktop)]
@@ -345,6 +400,7 @@ pub fn run() {
             state
                 .headless_export
                 .store(request.headless, std::sync::atomic::Ordering::SeqCst);
+            grant_export(app.handle(), request);
             *state.pending_export.lock().unwrap() = Some(request.clone());
             if request.headless {
                 if let Some(window) = app.get_webview_window("main") {
@@ -352,11 +408,11 @@ pub fn run() {
                 }
             }
         } else if let Some(path) = path_from_args(&args, &cwd, piped.as_deref()) {
-            *app.state::<AppState>().pending_file.lock().unwrap() = Some(path);
+            queue_file(app.handle(), path);
         }
         #[cfg(not(desktop))]
         if let Some(path) = path_from_args(&args, &cwd, piped.as_deref()) {
-            *app.state::<AppState>().pending_file.lock().unwrap() = Some(path);
+            queue_file(app.handle(), path);
         }
         #[cfg(all(desktop, debug_assertions))]
         if let Some(request) = render_e2e.clone() {

@@ -2,7 +2,7 @@
 
 The Rust core is a single crate, `nixe_lib`, exposing `run()` from `lib.rs`. It holds the
 logic of the vault (index, Git, links, export) and gives the frontend safe, narrow access to the
-filesystem and the OS.
+filesystem and the OS. What the webview may read and write: [access.md](access.md).
 
 ```mermaid
 flowchart TB

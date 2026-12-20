@@ -36,16 +36,16 @@ Stored in `settings.json` (`SettingsService`), next to `sidebarVisible` and `pan
 
 | Key | Default | Meaning |
 |---|---|---|
-| `terminalEnabled` | `false` | The terminal may be used. The Rust core refuses every command while this is `false`. |
+| `terminalEnabled` | `false` | The terminal is shown. The Rust core keeps its own answer ([access.md](../backend/access.md)) and refuses every command until it asked; a `true` it does not confirm is set back. |
 | `terminalConfirmed` | `false` | The user confirmed once. |
 | `terminalVisible` | `false` | The panel is shown; survives a restart. |
 | `terminalHeight` | `240` | Height of the panel in px; survives a restart. |
 | `terminalMainAgent` | `claude` | The main agent: the preset of the first tab and of the agent button of the toolbar (setting "Main agent", page Terminal); an unknown id is `claude`. The setting marks a preset whose CLI is not installed ("Copilot (not installed)"); it stays selectable, so the choice survives installing the CLI later. |
 | `terminalOpenWith` | `agent` | What the first tab runs (setting "Open the terminal with", page Terminal): `agent` the main agent, `shell` the default shell as before #1361; anything else is `agent`. |
 
-The setting "Enable terminal" (page Terminal, group Sync & Tools, of the settings) asks for a confirmation the
-first time it is turned on, because a shell runs arbitrary code with the rights of the user. Declining
-leaves it off and asks again next time; once confirmed it never asks again. Turning it off hides the
+The setting "Enable terminal" (page Terminal, group Sync & Tools, of the settings) has the core ask natively each time
+it is turned on, because a shell runs arbitrary code with the rights of the user. Declining
+leaves it off and asks again next time. Turning it off hides the
 panel and ends the session.
 
 ## Behaviour
@@ -59,12 +59,10 @@ panel and ends the session.
   the tabs and their sessions live on and show unchanged. The visibility is stored
   (`terminalVisible`) and survives a restart.
 - **Terminal off:** `toggle-terminal`, `new-terminal-tab`, `open-claude-in-vault` and
-  `open-copilot-in-vault` (also "Update vault skills" and the vault setup) show a dialog that says the
-  terminal is off and asks whether to enable it. While the user never confirmed, it carries the
-  security warning, and accepting sets `terminalConfirmed`, so there is only this one dialog. After
-  "Enable" the setting is saved (the Rust core reads it) and the action runs: the panel opens, with the
+  `open-copilot-in-vault` (also "Update vault skills" and the vault setup) have the core show its
+  native warning. After "Enable" the setting is saved and the action runs: the panel opens, with the
   new tab or the preset tab. Declining changes nothing and the next attempt asks again. While the
-  dialog is open, a further trigger does nothing.
+  question is open, a further trigger does nothing.
 - **Missing agent CLI:** when the CLI of the `claude` or `copilot` preset is not installed, a tab with
   the default shell opens in the vault root instead, and a toast shows the install hint.
 - **Tab row:** the tabs (title and ×) are on the left, the actions in a toolbar of their own on the right, set off by a line: the icon button "New terminal" (the terminal icon of Poimen), the split button of the main agent (`+ Claude`; one click opens it, its menu lists the other presets; the setting `terminalMainAgent` picks the main agent) and "Hide terminal". The active tab has a line below it; no action button sits among the tabs.

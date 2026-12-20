@@ -779,10 +779,46 @@ pub async fn scripts_list(
     .await
 }
 
+/// The native question before a script of the vault is trusted.
+async fn confirm_trust(app: &AppHandle, file: &str, grants: &[String], trigger: bool) -> bool {
+    let german = crate::commands::access::german(app);
+    let mut lines = vec![file.to_string()];
+    if !grants.is_empty() {
+        let label = if german { "Rechte" } else { "Grants" };
+        lines.push(format!("{label}: {}", grants.join(", ")));
+    }
+    if trigger {
+        lines.push(
+            if german {
+                "Läuft auch von selbst, wenn Dateien eintreffen."
+            } else {
+                "Also runs by itself when files arrive."
+            }
+            .to_string(),
+        );
+    }
+    let (title, text, ok) = if german {
+        (
+            "Skript vertrauen",
+            "Dieses Skript des Vaults darf mit deinen Rechten laufen:",
+            "Vertrauen",
+        )
+    } else {
+        (
+            "Trust script",
+            "This script of the vault may run with your rights:",
+            "Trust",
+        )
+    };
+    let message = format!("{text}\n\n{}", lines.join("\n"));
+    crate::commands::access::confirm(app, title, message, ok).await
+}
+
 /// Trusts the script `file` of the open vault as the dialog showed it (`sha256`) with `grants`;
-/// `trigger` is the statement that it then runs when files arrive (#299).
+/// `trigger` is the statement that it then runs when files arrive (#299). The core asks natively:
+/// a trusted script runs an agent with the rights of the user.
 #[tauri::command]
-pub fn script_trust(
+pub async fn script_trust(
     app: AppHandle,
     state: State<'_, AppState>,
     scripts: State<'_, Scripts>,
@@ -793,6 +829,12 @@ pub fn script_trust(
 ) -> Result<(), CommandError> {
     let vault = crate::commands::files::vault_root_of(&state)?;
     let store = store_dir(&app)?;
+    if !confirm_trust(&app, &file, &grants, trigger.unwrap_or(false)).await {
+        return Err(CommandError::coded(
+            crate::command_error::ErrorCode::Cancelled,
+            "the script was not trusted",
+        ));
+    }
     let _lock = scripts.trust.lock().unwrap();
     (trust_with(
         &vault,

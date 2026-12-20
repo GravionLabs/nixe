@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Emitter, State};
 
+use crate::access::Access;
 use crate::*;
 
 /// True when a change at `path` below one of the watched `roots` shows in the file tree: not
@@ -26,8 +27,10 @@ pub(crate) fn shows_in_tree(roots: &[PathBuf], path: &Path) -> bool {
 pub(crate) fn watch_roots(
     app: AppHandle,
     state: State<'_, AppState>,
-    paths: Vec<String>,
+    access: State<'_, Access>,
+    mut paths: Vec<String>,
 ) -> Result<(), CommandError> {
+    paths.retain(|path| access.covers_folder(Path::new(path)));
     if paths.is_empty() {
         *state.roots_watcher.lock().unwrap() = None;
         return Ok(());
@@ -57,8 +60,11 @@ pub(crate) fn watch_roots(
 pub(crate) fn watch_file(
     app: AppHandle,
     state: State<'_, AppState>,
+    access: State<'_, Access>,
     path: String,
 ) -> Result<(), CommandError> {
+    // The folder of the watched note may be written, so only a readable file is watched.
+    access.readable(Path::new(&path))?;
     let target = PathBuf::from(&path);
     let dir = target
         .parent()
@@ -81,7 +87,9 @@ pub(crate) fn watch_file(
     )
     .map_err(|e| e.to_string())?;
 
-    *state.open_file.lock().unwrap() = dunce::canonicalize(&target).ok();
+    *state.open_file.lock().unwrap() = dunce::canonicalize(&target)
+        .ok()
+        .filter(|file| crate::write::is_note(file));
 
     // Replacing the old watch drops (and stops) it.
     *state.watcher.lock().unwrap() = Some(watch);

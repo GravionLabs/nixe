@@ -13,6 +13,19 @@ export interface SkillStart {
 /** The commands and events of the PTY in the Rust core (`terminal.rs`); a spec provides a fake. */
 @Injectable({ providedIn: "root" })
 export class TerminalBackend {
+  /** Whether the core has the terminal on; the setting alone does not turn it on. */
+  isEnabled(): Promise<boolean> {
+    return invoke<boolean>("terminal_is_enabled");
+  }
+
+  /**
+   * Turns the terminal on or off. The core asks the user natively, with the warning, before it
+   * turns it on; resolves to whether it is on.
+   */
+  setEnabled(enabled: boolean): Promise<boolean> {
+    return invoke<boolean>("terminal_set_enabled", { enabled });
+  }
+
   /** Starts the shell, or the CLI of `preset`, in the vault root. */
   open(rows: number, cols: number, preset: string | null = null): Promise<number> {
     return invoke<number>("terminal_open", { rows, cols, preset });

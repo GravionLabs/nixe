@@ -207,7 +207,7 @@ fn clip(msg: &Value, vaults: &[KnownVault], app_data: &Path) -> Result<Value, St
             folder,
             ..ClipRequest::default()
         },
-        &fetch::fetch,
+        &fetch::fetch_public,
     )?;
     let path = result
         .path
@@ -671,6 +671,22 @@ mod tests {
         let again = handle(&body, &[vault], &data);
         assert_eq!(again["created"], false);
         assert_eq!(again["path"], first["path"]);
+    }
+
+    #[test]
+    fn clip_does_not_fetch_an_address_of_this_machine_or_network() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/secret", listener.local_addr().unwrap());
+        listener.set_nonblocking(true).unwrap();
+        let dir = crate::test_dir::TestDir::new("host-local");
+        let vaults = vec![KnownVault {
+            name: "v".into(),
+            path: dir.to_path_buf(),
+        }];
+        let msg = serde_json::json!({"type": "clip", "url": url});
+        let answer = handle(msg.to_string().as_bytes(), &vaults, &dir.join(".app"));
+        assert_eq!(answer["ok"], false, "{answer}");
+        assert!(listener.accept().is_err(), "the address was connected to");
     }
 
     #[test]

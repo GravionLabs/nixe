@@ -70,6 +70,7 @@ does not cover is listed in [AGENTS.md](../AGENTS.md#checks).
   - [ADR 0006](adr/0006-terminal-and-agent-panel.md) — Terminal and agent panel
 - [backend/README.md](backend/README.md) — the Rust core (`src-tauri/`)
   - [backend/tauri-commands.md](backend/tauri-commands.md) — the command surface
+  - [backend/access.md](backend/access.md) — what the webview may read and write
   - [backend/logging.md](backend/logging.md) — the log file `nixe.log`
   - [backend/file-watching.md](backend/file-watching.md) — live reload
   - [backend/tests.md](backend/tests.md) — scratch directories in Rust tests, Clippy and cargo-deny

@@ -17,7 +17,6 @@ import {
 } from "@angular/core";
 import type { HxMenuItem } from "@gravionlabs/helix-ui";
 import { HxButton, HxInput, HxMenu, HxTooltip } from "@gravionlabs/helix-ui";
-import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
 
 import { viewerTopLine } from "../../core/editor/editor-core";
 import { FoldStateService } from "../../core/fold/fold-state.service";
@@ -622,7 +621,7 @@ export class ViewerComponent {
 
   protected async openDialogFile(path: string): Promise<void> {
     try {
-      await openPath(path);
+      await backend.openFile(path);
     } catch (err) {
       this.notify.emit(commandErrorMessage(err));
     }
@@ -630,7 +629,7 @@ export class ViewerComponent {
 
   protected async revealDialogFile(path: string): Promise<void> {
     try {
-      await revealItemInDir(path);
+      await backend.revealPath(path);
     } catch (err) {
       this.notify.emit(commandErrorMessage(err));
     }

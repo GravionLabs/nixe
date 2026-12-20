@@ -46,6 +46,7 @@ describe("WorkspacesService", () => {
       async (ws) => void vaultStored.set(workspace.vaultRoot()!, ws),
     );
     vi.spyOn(backend, "isFile").mockResolvedValue(false);
+    vi.spyOn(backend, "requestFolderAccess").mockResolvedValue(true);
     vi.spyOn(backend, "isDir").mockResolvedValue(true);
     vi.spyOn(backend, "listDir").mockResolvedValue([]);
     vi.spyOn(backend, "findVaultRoot").mockImplementation(async (p) => p);
@@ -153,6 +154,29 @@ describe("WorkspacesService", () => {
       expect(extra()).toEqual([]);
       await service.addFolder("/c");
       expect(vaultStored.get("/a")?.roots).toContainEqual(unset);
+    });
+
+    it("opens a stored folder the core does not know only after the user allows it", async () => {
+      await service.addFolder("/b");
+      const granted = new Set(["/a", "/z"]);
+      const asked: string[] = [];
+      vi.spyOn(backend, "requestFolderAccess").mockImplementation(async (path, ask) => {
+        if (ask && !granted.has(path)) {
+          asked.push(path);
+          granted.add(path);
+        }
+        return granted.has(path);
+      });
+      await reopen();
+      await vi.waitFor(() => expect(service.lockedNotice()).toEqual(["b"]));
+      expect(asked).toEqual([]);
+      expect(extra()).toEqual([]);
+      expect(service.current()?.roots.map((r) => r.path)).toEqual(["/a", "/b"]);
+
+      expect(commands.execute("workspace-allow-folders")).toBe(true);
+      await vi.waitFor(() => expect(extra()).toEqual(["/b"]));
+      expect(asked).toEqual(["/b"]);
+      expect(commands.get("workspace-allow-folders")).toBeUndefined();
     });
 
     it("reports a file that cannot be read", async () => {

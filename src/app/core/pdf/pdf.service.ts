@@ -1,6 +1,5 @@
 import { Injectable, inject } from "@angular/core";
 import { getHxPlatform, getHxPlatformKind } from "@gravionlabs/helix-app";
-import { openPath } from "@tauri-apps/plugin-opener";
 
 import { backend } from "../file/backend";
 import type { RootedPath } from "../workspace/reading-root";
@@ -37,7 +36,7 @@ export class PdfService {
 
   /** Hands the PDF at `path` to the system opener (where there is no PDF tab). */
   async openWithSystem(path: string): Promise<void> {
-    await openPath(path);
+    await backend.openFile(path);
   }
 
   /** The root and the relative path of the PDF (`locateInRoots`); `null` outside every root. */

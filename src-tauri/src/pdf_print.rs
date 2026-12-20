@@ -59,7 +59,9 @@ pub fn write_pdf(
     }
     let part = part_path(target);
     // The platform may only report that it failed: find an unwritable folder here, with a reason.
-    fs::File::create(&part).map_err(|e| e.to_string())?;
+    // Whatever has this name goes first (a link, too): the probe creates the file, never opens one.
+    let _ = fs::remove_file(&part);
+    fs::File::create_new(&part).map_err(|e| e.to_string())?;
     let _ = fs::remove_file(&part);
     let result = print(&part).and_then(|()| {
         let mut head = [0u8; 5];

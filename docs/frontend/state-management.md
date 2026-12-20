@@ -33,7 +33,7 @@ sequenceDiagram
         App->>WS: reveal(path)
         WS->>WS: expand tree nodes down to the file
     else resolved to another file type
-        Viewer->>Viewer: openPath(resolved) — hands off to the OS
+        Viewer->>Viewer: open_file(resolved) — the core opens, asks or refuses
     else not found
         Viewer->>Viewer: notify("File not found: …")
     end

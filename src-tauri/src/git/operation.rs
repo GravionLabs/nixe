@@ -280,10 +280,7 @@ fn discard_locked(
     let file = root.join(rel);
     let summary = match &saved {
         Some(bytes) => {
-            if let Some(dir) = file.parent() {
-                std::fs::create_dir_all(dir).map_err(write_failed(dir))?;
-            }
-            std::fs::write(&file, bytes).map_err(write_failed(&file))?;
+            crate::write::write_in_root(root, &file, bytes).map_err(write_failed(&file))?;
             format!("discard changes: {path}")
         }
         None => {
@@ -362,10 +359,7 @@ fn restore_locked(
     let bytes = repo.find_blob(entry.id()).map_err(e)?.content().to_vec();
     commit_path(repo, rel, "checkpoint before restore", fallback)?;
     let file = root.join(rel);
-    if let Some(dir) = file.parent() {
-        std::fs::create_dir_all(dir).map_err(write_failed(dir))?;
-    }
-    std::fs::write(&file, bytes).map_err(write_failed(&file))?;
+    crate::write::write_in_root(root, &file, &bytes).map_err(write_failed(&file))?;
     let short: String = revision.chars().take(7).collect();
     let message = operation_message(&format!("restore: {path} to {short}"), "restore");
     if !commit_path(repo, rel, &message, fallback)? {

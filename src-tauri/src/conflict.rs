@@ -163,7 +163,11 @@ pub fn resolve(root: &Path, path: &Path, keep: Keep) -> Result<PathBuf, String> 
     let open_is_copy = path == copy;
     let chosen_is_copy = open_is_copy == (keep == Keep::This);
     if chosen_is_copy {
-        fs::copy(&copy, &original).map_err(|e| format!("{}: {e}", original.display()))?;
+        let text = fs::read(fileops::confined(root, &copy).map_err(|e| e.to_string())?)
+            .map_err(|e| format!("{}: {e}", copy.display()))?;
+        // A link at the original is replaced by the text, never written through.
+        crate::write::write_atomic(&original, &text)
+            .map_err(|e| format!("{}: {e}", original.display()))?;
     }
     fileops::trash_path(root, &copy)?;
     Ok(original)

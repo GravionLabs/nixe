@@ -5,13 +5,12 @@ use crate::command_error::CommandError;
 use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
-use tauri_plugin_opener::OpenerExt;
 
 use super::ARCHIVE_DIR;
 use crate::index::read;
 
 /// The extensions of the archive files a clip writes.
-const ARCHIVE_EXTENSIONS: &[&str] = &["html", "png", "pdf", "jpg", "jpeg", "gif", "webp", "svg"];
+const ARCHIVE_EXTENSIONS: &[&str] = &["html", "png", "pdf", "jpg", "jpeg", "gif", "webp"];
 
 /// Whether the note has text below its `## Archive` heading.
 pub(super) fn has_reader_text(text: &str) -> bool {
@@ -35,7 +34,7 @@ pub fn reader_notes(conn: &Connection) -> rusqlite::Result<Vec<String>> {
 }
 
 /// The file `file` of the archive of `note` (vault-relative) below `root`. The name comes from
-/// the frontmatter, so only `.archive/<name>.<html|png|pdf|jpg|jpeg|gif|webp|svg>` next to the note is accepted, and
+/// the frontmatter, so only `.archive/<name>.<html|png|pdf|jpg|jpeg|gif|webp>` next to the note is accepted, and
 /// it must stay in the vault after links are followed.
 pub fn archive_path(root: &Path, note: &str, file: &str) -> Result<PathBuf, String> {
     let refused = || format!("{file}: not an archive file of {note}");
@@ -63,19 +62,20 @@ pub fn archive_path(root: &Path, note: &str, file: &str) -> Result<PathBuf, Stri
     Ok(path)
 }
 
-/// Opens an archive file of a link note with the application of the system.
+/// Opens an archive file of a link note with the application of the system, by the rule of any
+/// file: a page asks first, as the vault may have brought it.
 #[tauri::command]
-pub fn open_link_archive(
+pub async fn open_link_archive(
     app: tauri::AppHandle,
     root: String,
     note: String,
     file: String,
 ) -> Result<(), CommandError> {
+    use tauri::Manager;
+    app.state::<crate::access::Access>()
+        .folder(Path::new(&root))?;
     let path = archive_path(Path::new(&root), &note, &file)?;
-    (app.opener()
-        .open_path(crate::path_to_string(&path), None::<&str>)
-        .map_err(|e| e.to_string()))
-    .map_err(CommandError::from)
+    crate::commands::access::open_checked(&app, &path, &file).await
 }
 
 #[cfg(test)]
@@ -85,10 +85,27 @@ mod tests {
     use crate::test_dir::TestDir;
 
     #[test]
+    fn a_planted_html_archive_asks_and_a_screenshot_opens() {
+        let root = vault(&[
+            ("Links/.archive/A.html", "<!doctype html><script></script>"),
+            ("Links/.archive/A.png", "x"),
+            ("Links/A.md", ""),
+        ]);
+        let rule = |file| {
+            let path = archive_path(&root, "Links/A.md", file).unwrap();
+            crate::open::open_rule(&path)
+        };
+        assert_eq!(rule(".archive/A.html"), crate::open::OpenRule::Ask);
+        assert_eq!(rule(".archive/A.png"), crate::open::OpenRule::Open);
+    }
+
+    #[test]
     fn the_names_of_clipped_files_are_accepted() {
         let root = vault(&[("Links/.archive/A.file.webp", "x"), ("Links/A.md", "")]);
         assert!(archive_path(&root, "Links/A.md", ".archive/A.file.webp").is_ok());
         assert!(archive_path(&root, "Links/A.md", ".archive/A.file.exe").is_err());
+        // An SVG file can carry script, and the browser would run it.
+        assert!(archive_path(&root, "Links/A.md", ".archive/A.file.svg").is_err());
     }
 
     fn vault(files: &[(&str, &str)]) -> TestDir {

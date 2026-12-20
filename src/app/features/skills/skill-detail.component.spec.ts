@@ -8,8 +8,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 const openUrl = vi.hoisted(() => vi.fn());
-const openPath = vi.hoisted(() => vi.fn());
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl, openPath }));
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
 
 import type { SkillInfo } from "../../core/file/backend";
 import { SettingsService } from "../../core/settings/settings.service";
@@ -192,7 +191,6 @@ describe("SkillDetailComponent", () => {
     ["instructions", ".instructions-md a"],
   ])("a link to a local file in the %s opens nothing", async (_place, selector) => {
     openUrl.mockClear();
-    openPath.mockClear();
     tabsStub.openPreview.mockClear();
     examplesText = skillText = "[run](setup.command)\n";
     const { fixture, el } = await detail();
@@ -207,7 +205,7 @@ describe("SkillDetailComponent", () => {
       expect(invoke.mock.calls.some(([command]) => command === "is_file")).toBe(true),
     );
     await settle(fixture);
-    expect(openPath).not.toHaveBeenCalled();
+    expect(invoke.mock.calls.some(([command]) => command === "open_file")).toBe(false);
     expect(openUrl).not.toHaveBeenCalled();
     expect(tabsStub.openPreview).not.toHaveBeenCalled();
   });

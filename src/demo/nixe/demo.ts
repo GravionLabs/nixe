@@ -3,7 +3,7 @@ import type { BaseSort, TaskFilter } from "../../app/core/file/backend";
 // vault, shows a note and edits it, and those of the Git views, the workspaces and the terminal. A command that is not answered here fails the run with its name
 // (`kit/backend.ts`), so a new feature shows up as a red e2e test, not as a silent empty panel.
 import { DemoBackend } from "../kit/backend";
-import { openPath } from "../tauri/opener";
+import { openPath, revealItemInDir } from "../tauri/opener";
 import type {
   MindMapStart,
   NewHighlight,
@@ -254,6 +254,11 @@ export function createNixeDemo(): NixeDemo {
       return layout();
     },
     is_dir: (a) => vault.isDir(str(a, "path")),
+    // The demo has one vault and no other folder to ask about.
+    request_folder_access: (a) => vault.isDir(str(a, "path")),
+    // The demo only records what the app wanted to open.
+    open_file: (a) => openPath(str(a, "path")),
+    reveal_path: (a) => revealItemInDir(str(a, "path")),
     is_file: (a) => vault.isFile(str(a, "path")),
     path_exists: (a) => vault.exists(str(a, "path")),
     list_dir: (a) => vault.listDir(str(a, "path"), roles.get("inbox")?.path),
@@ -521,6 +526,9 @@ export function createNixeDemo(): NixeDemo {
     },
 
     // Terminal: a session that echoes what is typed; `shell.ts` answers the few commands it knows.
+    // The demo has no core that could ask: the answer is yes.
+    terminal_is_enabled: () => true,
+    terminal_set_enabled: (a) => a?.["enabled"] === true,
     terminal_open: () => {
       const id = nextSession++;
       sessions.set(id, "");

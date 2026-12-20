@@ -1,5 +1,5 @@
 import { Injectable, Injector, inject } from "@angular/core";
-import { openPath, openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "@tauri-apps/plugin-opener";
 
 import { backend } from "../file/backend";
 import { DocumentService } from "../file/document.service";
@@ -177,7 +177,7 @@ export class LinkClickService {
 
   /** Only the reading view hands a file to the application of the system. */
   private async openFile(path: string, context: LinkClickContext): Promise<void> {
-    if (context.readingView) await openPath(path);
+    if (context.readingView) await backend.openFile(path);
   }
 
   private notFound(path: string, context: LinkClickContext): void {

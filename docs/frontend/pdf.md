@@ -24,7 +24,7 @@ openPdf(path) ── mobile? ──> PdfService.openWithSystem (system opener, n
   read opens no tab, and the error (of the core or of PDF.js) reaches the caller. At most one tab
   shows a path, also when `openPdf` is called twice before the first read ends (`pdfLoads`).
 - **Platform.** `PdfService.tabSupported` is the one check: on a mobile system (`getHxPlatformKind`)
-  `openPdf` hands the file to the system opener (`openPath`) and returns `null`.
+  `openPdf` hands the file to the system opener (`open_file`) and returns `null`.
 - **Title.** The tab and its header show the file name without folders (`PdfFile.title`), not the
   title of the PDF's metadata; the tooltip of the tab shows the path.
 - **Not stored.** The view `pdf` is not one of the `TAB_VIEWS`: the layout of the vault does not keep

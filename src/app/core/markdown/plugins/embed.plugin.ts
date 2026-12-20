@@ -1,5 +1,6 @@
 import type { MarkdownIt } from "markdown-it";
 
+import { appData } from "../app-attributes";
 import { parseEmbed } from "../embed";
 import { joinPath } from "../paths";
 import { resolveWikilink } from "../wikilink-resolver";
@@ -81,15 +82,15 @@ export function embedPlugin(md: MarkdownIt, options: { bases?: boolean } = {}): 
   });
 
   md.renderer.rules["base_embed"] = (tokens, idx) =>
-    baseBlockHtml(`data-base-embed="${encodeBaseAttribute(tokens[idx].content)}"`);
+    baseBlockHtml(`${appData("base-embed")}="${encodeBaseAttribute(tokens[idx].content)}"`);
 
   md.renderer.rules["embed"] = (tokens, idx) => {
     const t = tokens[idx];
     const target = md.utils.escapeHtml(t.content);
     const cls = t.meta?.["unresolved"] ? "embed unresolved" : "embed";
     return (
-      `<div class="${cls}" data-embed="${target}">` +
-      `<div class="embed-title"><a class="wikilink${t.meta?.["unresolved"] ? " unresolved" : ""}" data-target="${target}" href="#">${target}</a></div>` +
+      `<div class="${cls}" ${appData("embed")}="${target}">` +
+      `<div class="embed-title"><a class="wikilink${t.meta?.["unresolved"] ? " unresolved" : ""}" ${appData("target")}="${target}" href="#">${target}</a></div>` +
       `<div class="embed-body"></div></div>`
     );
   };

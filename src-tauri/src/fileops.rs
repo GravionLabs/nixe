@@ -108,7 +108,7 @@ pub(crate) fn confined(root: &Path, path: &Path) -> Result<PathBuf, CommandError
     for name in missing.into_iter().rev() {
         resolved.push(name);
     }
-    if resolved == root || !resolved.starts_with(&root) {
+    if resolved == root || !resolved.starts_with(&root) || crate::access::holds_grants(&resolved) {
         return Err(outside(path));
     }
     Ok(resolved)
@@ -121,6 +121,9 @@ fn confined_entry(root: &Path, path: &Path) -> Result<PathBuf, CommandError> {
     let parent = path.parent().ok_or_else(|| outside(path))?;
     let parent = confined_or_root(root, parent)?;
     let entry = parent.join(name);
+    if crate::access::holds_grants(&entry) {
+        return Err(outside(path));
+    }
     if fs::symlink_metadata(&entry).is_err() {
         return Err(CommandError::coded(
             ErrorCode::NotFound,

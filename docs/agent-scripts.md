@@ -102,6 +102,9 @@ trusted* and asks for trust again.
 
 ## Trust and grants
 
+After the trust dialog the core asks natively once more, with the file and the grants: a script in the
+webview cannot trust a script of the vault by itself ([access.md](backend/access.md)).
+
 A script runs only while its content is what you trusted. A new script, and one whose file changed
 (also by your own edit or a pull), opens the trust dialog. It shows the frontmatter, the prompt and
 the tools of exactly the read whose SHA-256 is stored. The trust is kept in the app data directory,

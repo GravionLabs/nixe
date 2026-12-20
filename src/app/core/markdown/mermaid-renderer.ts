@@ -1,5 +1,7 @@
 import type { Mermaid } from "mermaid";
 
+import { cleanDiagram } from "./sanitize";
+
 let mermaidLoader: Promise<Mermaid> | null = null;
 
 /** Mermaid is large, so it is only loaded once a document contains a diagram. */
@@ -59,6 +61,7 @@ export class MermaidRenderer {
       if (node.dataset["line"]) figure.dataset["line"] = node.dataset["line"];
       figure.dataset["source"] = source;
       figure.innerHTML = svg;
+      cleanDiagram(figure);
       node.replaceWith(figure);
     }
   }

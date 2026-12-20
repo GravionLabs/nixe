@@ -32,7 +32,7 @@ import {
   HxTooltip,
 } from "@gravionlabs/helix-ui";
 import { ask } from "@tauri-apps/plugin-dialog";
-import { openPath, openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "@tauri-apps/plugin-opener";
 
 import { baseFilters, baseFormulas, baseSort, editBase, propertyColumn } from "./base-edit";
 import type { BaseEdit, BaseEditRefusal, SortEntry } from "./base-edit";
@@ -1450,7 +1450,7 @@ export class BaseComponent {
       if (isEpubPath(path)) await this.tabs.openEpub(path);
       else if (isPdfPath(path)) await this.tabs.openPdf(path);
       else if (isBasePath(path)) this.tabs.openBase(path);
-      else if (!isMarkdownPath(path)) await openPath(path);
+      else if (!isMarkdownPath(path)) await backend.openFile(path);
       else if (this.settings.previewTabs()) await this.tabs.openPreview(path);
       else await this.tabs.openInNewTab(path);
     } catch (err) {

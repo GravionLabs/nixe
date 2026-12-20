@@ -1,6 +1,8 @@
 #[cfg(unix)]
 use super::session_tests::collect;
 use super::*;
+use crate::access::Access;
+use crate::settings;
 use crate::test_dir::TestDir;
 #[cfg(unix)]
 use std::sync::mpsc;
@@ -95,25 +97,17 @@ fn unix_resolution_is_unchanged() {
     );
 }
 
+/// GHSA-rp85-wvxh-r8x6: the webview writes the settings file, so it must not turn the terminal on.
 #[test]
-fn enabled_only_by_an_explicit_true() {
-    assert!(!is_enabled(None));
-    assert!(!is_enabled(Some("not json")));
-    assert!(!is_enabled(Some("{}")));
-    assert!(!is_enabled(Some(r#"{"terminalEnabled":"yes"}"#)));
-    assert!(!is_enabled(Some(r#"{"terminalEnabled":false}"#)));
-    assert!(is_enabled(Some(r#"{"terminalEnabled":true}"#)));
-}
-
-#[test]
-fn commands_are_refused_unless_enabled_in_the_settings_file() {
+fn the_settings_file_does_not_enable_the_terminal() {
     let dir = TestDir::new("nixe-term-set-");
-    let err = check_enabled(&dir).unwrap_err();
-    assert!(err.contains("turned off"), "{err}");
-    settings::write_settings(&dir, r#"{"terminalEnabled":false}"#).unwrap();
-    assert!(check_enabled(&dir).is_err());
+    let access = Access::default();
+    access.load(&dir.join("data"), crate::access::Grants::default);
     settings::write_settings(&dir, r#"{"terminalEnabled":true}"#).unwrap();
-    assert!(check_enabled(&dir).is_ok());
+    let err = check_enabled(&access).unwrap_err();
+    assert!(err.contains("turned off"), "{err}");
+    access.set_terminal(true);
+    assert!(check_enabled(&access).is_ok());
 }
 
 #[cfg(unix)]
