@@ -140,7 +140,9 @@ describe("ci changes filter", () => {
     expect(job).toContain("    if: needs.changes.outputs.crate == 'true'\n");
     expect(job).toContain("        platform: [macos-latest, windows-latest]\n");
     expect(job).toContain("--all-targets --locked -- -D warnings\n");
-    expect(job).toContain("cargo test --manifest-path src-tauri/Cargo.toml --locked --no-fail-fast\n");
+    expect(job).toContain(
+      "cargo test --manifest-path src-tauri/Cargo.toml --locked --no-fail-fast\n",
+    );
     expect(ci).toContain("      crate: ${{ steps.filter.outputs.crate }}\n");
   });
 

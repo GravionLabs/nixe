@@ -283,7 +283,7 @@ fn write_cmd(name: &str, root: &Path, args: &[&str], stdin: &str) -> Result<Stri
 fn new_creates_a_note_in_the_root_and_prints_its_path() {
     let root = scratch("new");
     let out = write_cmd("new", &root, &["new", "Idea"], "").unwrap();
-    assert_eq!(out.trim(), root.join("Idea.md").to_str().unwrap());
+    assert_eq!(Path::new(out.trim()), root.join("Idea.md"));
     assert_eq!(std::fs::read_to_string(root.join("Idea.md")).unwrap(), "");
     // An existing note is never replaced.
     assert!(write_cmd("new", &root, &["new", "Idea"], "").is_err());
@@ -334,7 +334,7 @@ fn append_adds_text_to_an_existing_note_by_name_or_path() {
     );
     // A unique name resolves like a wikilink; a missing final newline is added first.
     let out = write_cmd("a", &root, &["append", "Deep"], "from stdin\n").unwrap();
-    assert_eq!(out.trim(), root.join("folder/Deep.md").to_str().unwrap());
+    assert_eq!(Path::new(out.trim()), root.join("folder/Deep.md"));
     assert_eq!(
         std::fs::read_to_string(root.join("folder/Deep.md")).unwrap(),
         "# Deep\nbody\nfrom stdin\n"
@@ -827,7 +827,7 @@ mod clip {
         )
         .unwrap();
         let path = root.join("Links/Keeping notes as plain files.md");
-        assert_eq!(out.trim(), path.to_str().unwrap());
+        assert_eq!(Path::new(out.trim()), path);
         let text = std::fs::read_to_string(path).unwrap();
         assert!(text.contains("tags:\n  - reading\n  - web\n"));
     }
@@ -849,7 +849,7 @@ mod clip {
         )
         .unwrap();
         let path = root.join("Links/Keeping notes as plain files.md");
-        assert_eq!(first.trim(), path.to_str().unwrap());
+        assert_eq!(Path::new(first.trim()), path);
         // The page names its own canonical address: clip of another page that has the same one.
         let text = std::fs::read_to_string(&path).unwrap();
         let url = text
@@ -906,10 +906,9 @@ mod clip {
         .unwrap();
         let json: Value = serde_json::from_str(&out).unwrap();
         let path = root.join("Reading/Later/Mine.md");
-        assert_eq!(
-            json,
-            json!({"path": path.to_str().unwrap(), "created": true})
-        );
+        // As paths: Windows prints the separators of `--folder` as given.
+        assert_eq!(Path::new(json["path"].as_str().unwrap()), path);
+        assert_eq!(json["created"], true);
         assert!(path.is_file());
     }
 
