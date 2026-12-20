@@ -34,6 +34,7 @@ export const COMMAND_ERROR_CODES = [
   "write-failed",
   "vault-busy",
   "repair-failed",
+  "base",
   "unknown",
 ] as const;
 
@@ -89,6 +90,8 @@ const MESSAGES: Record<CommandErrorCode, (params: Params, detail: string) => str
     $localize`:Error of a Git action (save, sync, undo) that waited too long for another one of the same vault@@error.vaultBusy:Another Git action of the vault is still running. Try again in a moment.`,
   "repair-failed": (p) =>
     $localize`:Error of a sync that found the Git repository of the vault left broken (by an interrupted sync or by Git) and could not repair it without guessing; reason is the core's English text@@error.repairFailed:The sync could not repair the vault's Git repository: ${p["reason"] ?? ""}:reason:`,
+  // A `.base` file names its own error (`docs/bases.md`, Errors); its text is no other code's.
+  base: (_, detail) => detail,
   unknown: (_, detail) => detail,
 };
 
@@ -122,7 +125,7 @@ export function errorDetail(error: unknown): string {
 
 /**
  * The message of an error in the language of the app. A command error gets the message of its
- * code (`unknown` shows its raw text); a command that still returns a plain string shows as before.
+ * code (`base` and `unknown` show their raw text); a command that still returns a plain string shows as before.
  */
 export function commandErrorMessage(error: unknown): string {
   if (isCommandError(error)) return MESSAGES[error.code](error.params, error.detail);

@@ -3,7 +3,9 @@
 //! The core still builds English sentences (`Result<_, String>`; CLI and MCP print them as
 //! before). A command turns that sentence into a code at its edge: `CommandError::from(String)`
 //! recognises the errors a user can meet, everything else is `unknown` with the raw text as
-//! `detail`. The frontend maps `code` and `params` to a `$localize` message
+//! `detail`. A module that knows the code of its errors carries it from the source instead
+//! (`CommandError::coded`; the bases with `bases::Error`, #1645), so no word of its message is
+//! read as another code. The frontend maps `code` and `params` to a `$localize` message
 //! (`src/app/core/i18n/command-error.ts`); `detail` is the English text for the log.
 
 use std::collections::BTreeMap;
@@ -43,13 +45,15 @@ pub enum ErrorCode {
     WriteFailed,
     VaultBusy,
     RepairFailed,
+    /// An error of a `.base` file; the frontend shows its own message (`detail`).
+    Base,
     Unknown,
 }
 
 impl ErrorCode {
     /// Every code, for the tests.
     #[cfg(test)]
-    pub const ALL: [ErrorCode; 28] = [
+    pub const ALL: [ErrorCode; 29] = [
         ErrorCode::NoVault,
         ErrorCode::NotARepository,
         ErrorCode::NoRemote,
@@ -77,6 +81,7 @@ impl ErrorCode {
         ErrorCode::WriteFailed,
         ErrorCode::VaultBusy,
         ErrorCode::RepairFailed,
+        ErrorCode::Base,
         ErrorCode::Unknown,
     ];
 
@@ -110,6 +115,7 @@ impl ErrorCode {
             ErrorCode::WriteFailed => "write-failed",
             ErrorCode::VaultBusy => "vault-busy",
             ErrorCode::RepairFailed => "repair-failed",
+            ErrorCode::Base => "base",
             ErrorCode::Unknown => "unknown",
         }
     }
@@ -130,6 +136,11 @@ fn serialize_code<S: serde::Serializer>(code: &ErrorCode, s: S) -> Result<S::Ok,
 }
 
 impl CommandError {
+    /// The error of a module that knows its code: `classify` never reads its text.
+    pub fn coded(code: ErrorCode, detail: &str) -> Self {
+        Self::new(code, detail)
+    }
+
     fn new(code: ErrorCode, detail: &str) -> Self {
         Self {
             code,
@@ -298,10 +309,21 @@ where
     T: Send + 'static,
     F: FnOnce() -> Result<T, String> + Send + 'static,
 {
+    blocking_coded(job).await
+}
+
+/// `blocking` for a job whose error carries its code (`bases::Error`): it converts by its own
+/// `From`, a text by `classify`.
+pub async fn blocking_coded<T, E, F>(job: F) -> Result<T, CommandError>
+where
+    T: Send + 'static,
+    E: Into<CommandError> + Send + 'static,
+    F: FnOnce() -> Result<T, E> + Send + 'static,
+{
     tauri::async_runtime::spawn_blocking(job)
         .await
         .map_err(|e| CommandError::classify(&e.to_string()))?
-        .map_err(CommandError::from)
+        .map_err(Into::into)
 }
 
 #[cfg(test)]
