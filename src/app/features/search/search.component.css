@@ -25,6 +25,16 @@ header {
   color: var(--h-text-muted-color);
 }
 
+/* The phone (`.nixe-mobile`): the icon buttons grow to touch size and do not fit beside the title in the
+   narrow drawer, so the row grows and the actions wrap to their own row (#1748). */
+:host-context(.nixe-mobile) header {
+  height: auto;
+  min-height: 34px;
+  flex-wrap: wrap;
+  row-gap: var(--h-space-1);
+  padding-block: var(--h-space-1);
+}
+
 .query,
 .replacement {
   margin: var(--h-space-2) var(--h-space-3);
