@@ -1199,7 +1199,7 @@
     "mobile.photo.take": "Take photo",
     "mobile.photo.choose": "Choose photos",
     "mobile.photo.rejected": "{$name} was not saved: it is not recognized as an image.",
-    "mobile.photo.failed": "Saving the photo failed: {$reason}",
+    "mobile.photo.failed": "{$name} was not saved: {$reason}",
     "mobile.photo.saved.one": "{$count} photo saved to the inbox",
     "mobile.photo.saved.other": "{$count} photos saved to the inbox",
     "plugins.modal.close": "Close",

@@ -88,19 +88,22 @@ export class PhotoInboxComponent {
     }
   }
 
-  /** Writes the picked photos into the inbox one by one and says how many arrived. */
+  /**
+   * Writes the picked photos into the inbox one by one and says how many arrived. A photo that fails is
+   * named and does not stop the ones after it.
+   */
   protected async savePhotos(files: File[]): Promise<void> {
     this.drawer.close();
     const saved: Attached[] = [];
-    try {
-      for (const file of files) {
+    for (const file of files) {
+      try {
         const bytes = Array.from(new Uint8Array(await file.arrayBuffer()));
         saved.push(await backend.saveToInbox(photoName(new Date()), bytes));
+      } catch (err) {
+        this.failed.emit(
+          $localize`:@@mobile.photo.failed:${file.name}:name: was not saved: ${commandErrorMessage(err)}:reason:`,
+        );
       }
-    } catch (err) {
-      this.failed.emit(
-        $localize`:@@mobile.photo.failed:Saving the photo failed: ${commandErrorMessage(err)}:reason:`,
-      );
     }
     if (saved.length === 0) return;
     for (const warning of collectAttached(saved).warnings) this.failed.emit(warning);
