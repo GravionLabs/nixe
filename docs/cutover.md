@@ -44,6 +44,8 @@ Obsidian for a daily workflow above.
 
 The cutover is done when no blocking gap is open.
 
+The gaps found in the cutover week are all closed; the table is the record of them.
+
 | Gap | Issue | Blocking |
 |---|---|---|
 | A link in a table inside a callout does not open | #781 | no |
@@ -68,7 +70,7 @@ The cutover is done when no blocking gap is open.
 
 The cutover week ran from 2026-11-25 to 2026-12-05 on the real vaults; since then the owner works in
 Nixe only and no longer opens Obsidian. No gap was blocking: every gap above was filed and fixed as it
-came up, the last three (#1024, #1001, #921) are small and stay open as normal Bugs. No search missed
+came up; the last one (#1001) was closed on 2026-12-08. No search missed
 the note it should have found (#744).
 
 Measured on the largest vault (248 notes, 1.2 MB without `.git`), 2026-12-05:
