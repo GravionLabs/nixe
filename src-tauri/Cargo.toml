@@ -54,6 +54,9 @@ tokio = { version = "1", features = ["rt", "macros"] }
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 # Links (#499): reader text of a saved web page (Readability port, Mozilla's algorithm).
 dom_smoothie = "0.19.0"
+# The HTML archive of a link note: parses, cleans and writes the page (`links/archive.rs`); the
+# version `dom_smoothie` uses.
+dom_query = "0.29"
 # Links (#499): the reader text as Markdown for the `## Archive` section of a link note.
 htmd = "0.5.6"
 log = "0.4"

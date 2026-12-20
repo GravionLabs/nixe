@@ -2,11 +2,14 @@
 //! `<links folder>/.archive/`, images and style sheets inlined as data URIs. Scripts are dropped,
 //! so the file shows the page as it was saved and runs nothing (no scripts, event handlers, `javascript:` addresses, frames). The folder is not synced by Git
 //! (see `crate::git::gitignore_ensure`).
+//!
+//! The page is parsed as HTML, cleaned as a tree and written out again: no byte of the source is
+//! copied as it is. A Content Security Policy at the top of the file forbids scripts too.
 
 use base64::Engine;
+use dom_query::{Document, NodeData, NodeRef};
 
 use super::fetch::{Fetcher, Page};
-use super::note::attributes;
 use super::url::resolve;
 
 pub use super::ARCHIVE_DIR;
@@ -16,6 +19,23 @@ pub const HTML: &str = "html";
 pub const MAX_ARCHIVE_BYTES: usize = 10 * 1024 * 1024;
 /// A single asset above this size stays a link to its address.
 pub const MAX_ASSET_BYTES: usize = 2 * 1024 * 1024;
+/// The first element of the file: nothing runs, also if the cleaning missed something.
+const HEAD: &str = "<meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'\">";
+/// Elements that are removed with their content: they run or load something, or (`noscript`,
+/// `noembed`, `noframes`, `plaintext`) a browser may read their text differently than the parser.
+const REMOVED: &[&str] = &[
+    "script",
+    "noscript",
+    "iframe",
+    "object",
+    "embed",
+    "applet",
+    "frame",
+    "frameset",
+    "noembed",
+    "noframes",
+    "plaintext",
+];
 
 struct Inliner<'a> {
     fetcher: Fetcher<'a>,
@@ -112,202 +132,171 @@ fn mime_of(url: &str, content_type: Option<&str>) -> String {
     .to_string()
 }
 
-/// The end of the tag that starts at `start` (`<`): the index after its `>`; quoted attribute
-/// values may hold a `>`.
-fn tag_end(html: &str, start: usize) -> Option<usize> {
-    let mut quote = None;
-    for (i, c) in html[start..].char_indices() {
-        match (quote, c) {
-            (None, '"' | '\'') => quote = Some(c),
-            (Some(q), c) if c == q => quote = None,
-            (None, '>') => return Some(start + i + 1),
-            _ => {}
+/// `css` as the text of a `<style>` element: no `<` of it can start or end a tag (`\3C ` is the
+/// CSS escape of `<`, so strings and addresses keep their value).
+fn style_text(css: &str) -> String {
+    let mut out = String::with_capacity(css.len());
+    let mut chars = css.chars().peekable();
+    while let Some(c) = chars.next() {
+        let tag = c == '<'
+            && chars
+                .peek()
+                .is_some_and(|n| n.is_ascii_alphabetic() || matches!(n, '/' | '!' | '?'));
+        if tag {
+            out.push_str("\\3C ");
+        } else {
+            out.push(c);
         }
     }
-    None
+    out
 }
 
-fn escape(value: &str) -> String {
-    value.replace('&', "&amp;").replace('"', "&quot;")
-}
-
+/// An event handler, a frame source or an address that runs a script.
 fn is_active(key: &str, value: &str) -> bool {
     let v: String = value
         .chars()
         .filter(|c| !c.is_whitespace() && !c.is_control())
-        .collect();
-    key.starts_with("on") || v.to_ascii_lowercase().starts_with("javascript:")
+        .collect::<String>()
+        .to_ascii_lowercase();
+    let key = key.to_ascii_lowercase();
+    key.starts_with("on")
+        || key == "srcdoc"
+        || v.starts_with("javascript:")
+        || v.starts_with("vbscript:")
 }
 
-fn needs_cleaning(attrs: &[(String, String)]) -> bool {
-    attrs.iter().any(|(k, v)| is_active(k, v))
-}
-
-/// The attributes without event handlers and without `javascript:` addresses.
-fn safe(mut attrs: Vec<(String, String)>) -> Vec<(String, String)> {
-    attrs.retain(|(k, v)| !is_active(k, v));
-    attrs
-}
-
-/// The tag `name` with the attributes `attrs`.
-fn render_tag(name: &str, attrs: &[(String, String)]) -> String {
-    let mut out = format!("<{name}");
-    for (key, value) in attrs {
-        if value.is_empty() {
-            out.push_str(&format!(" {key}"));
-        } else {
-            out.push_str(&format!(" {key}=\"{}\"", escape(value)));
+impl Inliner<'_> {
+    /// Removes what runs and inlines the assets of everything below `root`. A stack and not
+    /// recursion: a page may nest deeper than the thread's stack holds.
+    fn clean(&mut self, root: NodeRef, page_url: &str) {
+        let mut open = vec![root];
+        while let Some(node) = open.pop() {
+            if node.is_comment() {
+                node.remove_from_parent();
+                continue;
+            }
+            let mut contents = None;
+            if node.is_element() {
+                contents = self.element(&node, page_url);
+                // Removed, or a style whose text is final.
+                if node.parent().is_none() || node.has_name("style") {
+                    continue;
+                }
+            }
+            // Reversed: the assets are fetched, and use the budget, in the order of the page.
+            open.extend(node.children().into_iter().rev());
+            open.extend(contents);
         }
     }
-    out.push('>');
-    out
+
+    /// Cleans `node` itself; returns the contents of a `template`, which are not its children.
+    fn element<'a>(&mut self, node: &NodeRef<'a>, page_url: &str) -> Option<NodeRef<'a>> {
+        let name = node
+            .node_name()
+            .map(|n| n.to_ascii_lowercase())
+            .unwrap_or_default();
+        // The charset is ours (`HEAD`); every `http-equiv` acts on the file.
+        let meta = name == "meta" && (node.has_attr("http-equiv") || node.has_attr("charset"));
+        if REMOVED.contains(&name.as_str()) || meta {
+            node.remove_from_parent();
+            return None;
+        }
+        // By the attribute itself: `href` and `xlink:href` share their local name.
+        node.update(|n| {
+            if let NodeData::Element(e) = &mut n.data {
+                e.attrs.retain(|a| !is_active(&a.name.local, &a.value));
+            }
+        });
+        if let Some(style) = node.attr("style").filter(|s| s.contains("url(")) {
+            let css = self.css(&style, page_url);
+            node.set_attr("style", &css);
+        }
+        match name.as_str() {
+            "style" => {
+                let css = self.css(&node.text(), page_url);
+                node.set_text(style_text(&css));
+            }
+            "img" => self.image(node, page_url),
+            "link" => self.sheet(node, page_url),
+            "template" => {
+                let contents = node.element_ref().and_then(|e| e.template_contents);
+                return contents.and_then(|id| node.tree.get(&id));
+            }
+            _ => {}
+        }
+        None
+    }
+
+    fn image(&mut self, node: &NodeRef, page_url: &str) {
+        let Some(src) = node.attr("src") else {
+            return;
+        };
+        if let Some(uri) = self.data_uri(page_url, &src) {
+            node.set_attr("src", &uri);
+            // The candidates of `srcset` would load from the network.
+            node.remove_attr("srcset");
+        } else if let Some(url) = resolve(page_url, &src) {
+            node.set_attr("src", &url);
+        }
+    }
+
+    /// Turns a style sheet `<link>` into a `<style>` with its content, when it can be fetched.
+    fn sheet(&mut self, node: &NodeRef, page_url: &str) {
+        let has_token = |wanted: &str| {
+            node.attr("rel")
+                .is_some_and(|r| r.split_whitespace().any(|t| t.eq_ignore_ascii_case(wanted)))
+        };
+        if !has_token("stylesheet") || has_token("alternate") {
+            return;
+        }
+        let Some(css) = node
+            .attr("href")
+            .and_then(|href| resolve(page_url, &href))
+            .and_then(|url| self.stylesheet(&url))
+        else {
+            return;
+        };
+        let media = node.attr("media");
+        node.remove_all_attrs();
+        node.rename("style");
+        if let Some(media) = media {
+            node.set_attr("media", &media);
+        }
+        node.set_text(style_text(&css));
+    }
 }
 
 /// The page as one file: `<img>` and `<link rel=stylesheet>` inlined, `url(…)` of the style
-/// sheets and of `style` attributes and elements inlined, `<script>` removed. An asset that
-/// cannot be fetched or does not fit the budget keeps its absolute address. `Err` when the page
-/// alone is larger than [`MAX_ARCHIVE_BYTES`].
+/// sheets and of `style` attributes and elements inlined, everything that runs removed. An asset
+/// that cannot be fetched or does not fit the budget keeps its absolute address. `Err` when the
+/// page or the file is larger than [`MAX_ARCHIVE_BYTES`].
 pub fn inline_page(html: &str, page_url: &str, fetcher: Fetcher) -> Result<String, String> {
-    if html.len() > MAX_ARCHIVE_BYTES {
-        return Err(format!(
+    let too_large = || {
+        format!(
             "the page is larger than {} MiB",
             MAX_ARCHIVE_BYTES / (1024 * 1024)
-        ));
+        )
+    };
+    if html.len() > MAX_ARCHIVE_BYTES {
+        return Err(too_large());
     }
     let mut inl = Inliner {
         fetcher,
         budget: MAX_ARCHIVE_BYTES - html.len(),
     };
-    let lower = html.to_ascii_lowercase();
-    let mut out = String::with_capacity(html.len());
-    let mut at = 0;
-    while let Some(found) = html[at..].find('<') {
-        let start = at + found;
-        out.push_str(&html[at..start]);
-        let is_tag = html[start + 1..]
-            .chars()
-            .next()
-            .is_some_and(|c| c.is_ascii_alphabetic());
-        if !is_tag {
-            out.push('<');
-            at = start + 1;
-            continue;
-        }
-        if html[start..].starts_with("<!--") {
-            // A comment holds no tags: `<!-- <script src=a.js> -->` is text.
-            let end = html[start + 4..]
-                .find("-->")
-                .map_or(html.len(), |i| start + 4 + i + 3);
-            out.push_str(&html[start..end]);
-            at = end;
-            continue;
-        }
-        let Some(end) = tag_end(html, start) else {
-            out.push_str(&html[start..]);
-            at = html.len();
-            break;
-        };
-        let inner = &html[start + 1..end - 1];
-        let name = inner
-            .split(|c: char| c.is_whitespace() || c == '/')
-            .next()
-            .unwrap_or_default()
-            .to_ascii_lowercase();
-        at = end;
-        match name.as_str() {
-            "script" => {
-                // Gone with its content.
-                // An unclosed one loses only its own tag, never the rest of the page.
-                at = lower[end..]
-                    .find("</script")
-                    .and_then(|i| tag_end(html, end + i))
-                    .unwrap_or(end);
-            }
-            "style" => {
-                let close = lower[end..].find("</style").map_or(html.len(), |i| end + i);
-                out.push_str(&html[start..end]);
-                out.push_str(&inl.css(&html[end..close], page_url));
-                at = close;
-            }
-            // Frames, plug-ins and a meta refresh load or run what the archive must not.
-            "iframe" | "object" | "embed" | "frame" | "frameset" => {}
-            "meta" if inner.to_ascii_lowercase().contains("http-equiv") => {}
-            "img" => {
-                let mut attrs = attributes(inner);
-                let src = attrs.iter().position(|(k, _)| k == "src");
-                if let Some(i) = src {
-                    if let Some(uri) = inl.data_uri(page_url, &attrs[i].1) {
-                        attrs[i].1 = uri;
-                        // The candidates of `srcset` would load from the network.
-                        attrs.retain(|(k, _)| k != "srcset");
-                    } else if let Some(url) = resolve(page_url, &attrs[i].1) {
-                        attrs[i].1 = url;
-                    }
-                }
-                out.push_str(&render_tag("img", &safe(attrs)));
-            }
-            "link" => {
-                let attrs = attributes(inner);
-                let alternate = attrs.iter().any(|(k, v)| {
-                    k == "rel"
-                        && v.split_whitespace()
-                            .any(|t| t.eq_ignore_ascii_case("alternate"))
-                });
-                let get = |key: &str| {
-                    attrs
-                        .iter()
-                        .find(|(k, _)| k == key)
-                        .map(|(_, v)| v.as_str())
-                };
-                let is_sheet = get("rel").is_some_and(|r| {
-                    r.split_whitespace()
-                        .any(|t| t.eq_ignore_ascii_case("stylesheet"))
-                });
-                let sheet = (is_sheet && !alternate)
-                    .then(|| get("href"))
-                    .flatten()
-                    .and_then(|href| resolve(page_url, href))
-                    .and_then(|url| inl.stylesheet(&url));
-                match sheet {
-                    Some(css) => {
-                        let media = get("media").map(|m| format!(" media=\"{}\"", escape(m)));
-                        out.push_str(&format!(
-                            "<style{}>{css}</style>",
-                            media.unwrap_or_default()
-                        ));
-                    }
-                    None => out.push_str(&render_tag("link", &safe(attrs.clone()))),
-                }
-            }
-            _ => {
-                let mut attrs = attributes(inner);
-                if inner.to_ascii_lowercase().contains("style") && inner.contains("url(") {
-                    for (key, value) in &mut attrs {
-                        if key == "style" {
-                            *value = inl.css(value, page_url);
-                        }
-                    }
-                }
-                if needs_cleaning(&attrs) || inner.contains("url(") {
-                    out.push_str(&render_tag(&name, &safe(attrs)));
-                } else {
-                    out.push_str(&html[start..end]);
-                }
-            }
-        }
+    let document = Document::from(html);
+    inl.clean(document.root(), page_url);
+    // The parser gives every document a head.
+    document
+        .tree
+        .head()
+        .ok_or("the page has no head")?
+        .prepend_html(HEAD);
+    let out = document.html().to_string();
+    if out.len() > MAX_ARCHIVE_BYTES {
+        return Err(too_large());
     }
-    out.push_str(&html[at..]);
-    Ok(with_utf8_charset(out))
-}
-
-/// The page is UTF-8 now whatever it declared: the first `<meta charset>` wins in a browser.
-fn with_utf8_charset(html: String) -> String {
-    let lower = html.to_ascii_lowercase();
-    let head = lower.find("<head").and_then(|i| tag_end(&html, i));
-    match head {
-        Some(end) => format!("{}<meta charset=\"utf-8\">{}", &html[..end], &html[end..]),
-        None => format!("<meta charset=\"utf-8\">{html}"),
-    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -365,7 +354,7 @@ mod tests {
 
     #[test]
     fn drops_scripts_and_keeps_missing_assets_as_absolute_links() {
-        let out = inline_page(&page(), PAGE_URL, &site).unwrap();
+        let out = cleaned(&page());
         assert!(!out.contains("<script") && !out.contains("alert") && !out.contains("app.js"));
         assert!(
             out.contains("src=\"https://cdn.test/missing.png\""),
@@ -374,15 +363,17 @@ mod tests {
     }
 
     #[test]
-    fn the_file_declares_utf8_first() {
+    fn the_file_declares_utf8_and_its_policy_first() {
         let out = inline_page(&page(), PAGE_URL, &site).unwrap();
         assert!(
-            out.contains("<head><meta charset=\"utf-8\">\n<meta charset=\"utf-8\">"),
+            out.starts_with(&format!("<!DOCTYPE html><html lang=\"en\"><head>{HEAD}")),
             "{out}"
         );
+        assert_eq!(out.matches("charset").count(), 1, "{out}");
+        let out = inline_page("<p>plain</p>", PAGE_URL, &site).unwrap();
         assert_eq!(
-            inline_page("<p>plain</p>", PAGE_URL, &site).unwrap(),
-            "<meta charset=\"utf-8\"><p>plain</p>"
+            out,
+            format!("<html><head>{HEAD}</head><body><p>plain</p></body></html>")
         );
     }
 
@@ -391,7 +382,7 @@ mod tests {
         let html = "<body onload=\"x()\"><img src=\"a.png\" onerror=\"x()\">\
                     <a href=\"JavaScript:x()\" title=t>l</a><iframe src=f></iframe>\
                     <meta http-equiv=refresh content=\"0;url=//e\"><p>ok</p>";
-        let out = inline_page(html, PAGE_URL, &site).unwrap();
+        let out = cleaned(html);
         for bad in ["onload", "onerror", "avascript", "<iframe", "http-equiv"] {
             assert!(!out.contains(bad), "{bad}: {out}");
         }
@@ -401,13 +392,96 @@ mod tests {
         );
     }
 
+    /// The output without the policy, which names `script` itself.
+    fn cleaned(html: &str) -> String {
+        inline_page(html, PAGE_URL, &site)
+            .unwrap()
+            .replace(HEAD, "")
+    }
+
+    /// The elements and attributes a browser would read from `html` that run something.
+    fn runs(html: &str) -> Vec<String> {
+        let document = Document::from(html);
+        let mut found = Vec::new();
+        for node in document.root().descendants() {
+            let name = node.node_name().unwrap_or_default().to_string();
+            if node.is_element() && REMOVED.contains(&name.as_str()) {
+                found.push(name.clone());
+            }
+            for a in node.attrs() {
+                if is_active(&a.name.local, &a.value) {
+                    found.push(format!("{name} {}", a.name.local));
+                }
+            }
+        }
+        found
+    }
+
     #[test]
-    fn a_script_in_a_comment_or_unclosed_keeps_the_page() {
-        let out = inline_page("<!-- <script src=a.js> --><p>content</p>", PAGE_URL, &site).unwrap();
-        assert!(out.contains("<p>content</p>"), "{out}");
-        let out = inline_page("<script src=a.js><p>content</p>", PAGE_URL, &site).unwrap();
+    fn a_quote_that_opens_no_value_does_not_hide_a_script() {
+        let out = cleaned("<a b=c' ><script>alert(1)</script><p title='>x</p>");
+        assert!(!out.contains("<script") && !out.contains("alert"), "{out}");
+    }
+
+    #[test]
+    fn markup_that_confuses_a_scanner_stays_inert() {
+        for html in [
+            "<a b=c' ><img src=x onerror=alert(1)><p title='>x</p>",
+            "<a b=\"><script>alert(1)</script>\">x</a>",
+            "<p a'b><script>alert(1)</script>",
+            "<!--> <script>alert(1)</script> -->",
+            "<!-- a --!><script>alert(1)</script> -->",
+            "<title></title ><script>alert(1)</script>",
+            "<style></style/><script>alert(1)</script>",
+            "<svg><style><img src=x onerror=alert(1)></style></svg>",
+            "<svg><style>&lt;img src=x onerror=alert(1)&gt;</style></svg>",
+            "<math><mtext><table><mglyph><style><img src=x onerror=alert(1)>",
+            "<noscript><p title=\"</noscript><img src=x onerror=alert(1)>\"></noscript>",
+            "<template><img src=x onerror=alert(1)><script>alert(1)</script></template>",
+            "<iframe srcdoc=\"<script>alert(1)</script>\"></iframe>",
+            "<a href=\"java\tscript&#58;alert(1)\">l</a>",
+            "<svg><a xlink:href=\"javascript:alert(1)\">l</a></svg>",
+            "<svg><a href=\"#a\" xlink:href=\"javascript:alert(1)\">l</a></svg>",
+            "<form><button formaction=javascript:alert(1)>b</button></form>",
+        ] {
+            let out = cleaned(html);
+            assert_eq!(runs(&out), Vec::<String>::new(), "{html}: {out}");
+        }
+    }
+
+    #[test]
+    fn a_deeply_nested_page_is_cleaned() {
+        let html = format!("{}<script>alert(1)</script>", "<span>".repeat(20_000));
+        let out = cleaned(&html);
+        assert!(!out.contains("<script"), "script kept");
+    }
+
+    #[test]
+    fn a_fetched_style_sheet_cannot_close_its_element() {
+        let evil = |_: &str| {
+            Ok(Page {
+                bytes: b"a::after { content: \"</style><script>alert(1)</script>\" }".to_vec(),
+                content_type: Some("text/css".into()),
+            })
+        };
+        let out = inline_page("<link rel=stylesheet href=a.css>", PAGE_URL, &evil)
+            .unwrap()
+            .replace(HEAD, "");
+        assert!(!out.contains("<script"), "{out}");
+        assert_eq!(out.matches("</style>").count(), 1, "{out}");
+    }
+
+    #[test]
+    fn a_comment_is_dropped_and_an_unclosed_script_takes_the_rest() {
+        let out = cleaned("<!-- <script src=a.js> --><p>content</p>");
         assert!(
-            out.contains("<p>content</p>") && !out.contains("<script"),
+            out.contains("<p>content</p>") && !out.contains("a.js"),
+            "{out}"
+        );
+        // As in a browser: everything after the tag is the script.
+        let out = cleaned("<p>before</p><script src=a.js><p>content</p>");
+        assert!(
+            out.contains("<p>before</p>") && !out.contains("content"),
             "{out}"
         );
     }
@@ -434,7 +508,7 @@ mod tests {
     fn a_greater_than_in_an_attribute_does_not_end_the_tag() {
         let html = "<img alt=\"a > b\" src=\"img/pic.png\"><p>after</p>";
         let out = inline_page(html, PAGE_URL, &site).unwrap();
-        assert!(out.contains("alt=\"a > b\""), "{out}");
+        assert!(out.contains("alt=\"a &gt; b\""), "{out}");
         assert!(out.contains("<p>after</p>"));
     }
 
@@ -448,7 +522,7 @@ mod tests {
         };
         let out = inline_page("<img src=\"a.png\">", PAGE_URL, &big).unwrap();
         assert!(
-            out.ends_with("<img src=\"https://example.com/articles/a.png\">"),
+            out.contains("<img src=\"https://example.com/articles/a.png\">"),
             "{out}"
         );
 
