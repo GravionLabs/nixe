@@ -19,7 +19,7 @@ export class DailyService {
   private readonly editor = inject(EditorService);
   private readonly settings = inject(SettingsService);
 
-  /** Each key from `.obsidian/daily-notes.json`, else from the settings. */
+  /** Each key from `.nixe/config.json`, else from the settings. */
   async config(): Promise<DailyConfig> {
     const vault = await backend.dailyNotesConfig().catch(() => null);
     return {

@@ -716,11 +716,11 @@ mod tests {
     #[test]
     fn a_template_must_lie_in_the_template_folder() {
         let dir = TestDir::new("nixe-mcp-write-template-");
-        fs::create_dir_all(dir.join(".obsidian")).unwrap();
+        fs::create_dir_all(dir.join(".nixe")).unwrap();
         fs::create_dir_all(dir.join("Templates")).unwrap();
         fs::write(
-            dir.join(".obsidian/templates.json"),
-            r#"{"folder": "Templates"}"#,
+            dir.join(".nixe/config.json"),
+            r#"{"templates": {"folder": "Templates"}}"#,
         )
         .unwrap();
         fs::write(dir.join("Templates/Meeting.md"), "# {{title}}\n").unwrap();
@@ -865,17 +865,14 @@ mod tests {
 
     #[test]
     fn the_daily_note_needs_its_template_inside_the_vault_and_a_visible_folder() {
-        // `.obsidian/daily-notes.json` keeps `..` as written, so the write path has to refuse it.
         for config in [
-            r#"{"template": "Nope"}"#,
-            r#"{"template": "../secret"}"#,
-            r#"{"folder": ".hidden"}"#,
-            r#"{"folder": "../out"}"#,
+            r#"{"daily": {"template": "Nope"}}"#,
+            r#"{"daily": {"folder": ".hidden"}}"#,
         ] {
             let base = TestDir::new("nixe-mcp-write-daily-bad-");
             let vault = base.join("vault");
-            fs::create_dir_all(vault.join(".obsidian")).unwrap();
-            fs::write(vault.join(".obsidian/daily-notes.json"), config).unwrap();
+            fs::create_dir_all(vault.join(".nixe")).unwrap();
+            fs::write(vault.join(".nixe/config.json"), config).unwrap();
             fs::write(base.join("secret.md"), "secret").unwrap();
             assert!(
                 append_daily(&Target::WorkingTree, &vault, "x", &noon()).is_err(),

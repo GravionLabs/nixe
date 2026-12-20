@@ -1,13 +1,13 @@
 //! Bookmarks (#111): notes, headings and searches. They live in `.nixe/bookmarks.json` of the
 //! vault (Obsidian's format) when the user lets Nixe write there, else in `bookmarks.json` of the
-//! app data directory, one entry per vault. `.obsidian/bookmarks.json` is only read, as a fallback
-//! until the expiry (ADR 0007); Nixe never writes into `.obsidian/`.
+//! app data directory, one entry per vault. `.obsidian/bookmarks.json` is only copied by the
+//! import (`vault::import`, ADR 0007); it is neither read here nor written.
 
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-/// File name of the bookmarks inside `.nixe/`, `.obsidian/` and inside the app data directory.
+/// File name of the bookmarks inside `.nixe/` and inside the app data directory.
 pub const BOOKMARKS_FILE: &str = "bookmarks.json";
 /// Upper bound for either file.
 const MAX_BYTES: usize = 8 * 1024 * 1024;
@@ -15,11 +15,6 @@ const MAX_BYTES: usize = 8 * 1024 * 1024;
 /// The bookmarks file Nixe writes: `.nixe/bookmarks.json`.
 fn vault_file(root: &Path) -> PathBuf {
     root.join(".nixe").join(BOOKMARKS_FILE)
-}
-
-/// The bookmarks file of Obsidian, read as a fallback only.
-fn obsidian_file(root: &Path) -> PathBuf {
-    root.join(".obsidian").join(BOOKMARKS_FILE)
 }
 
 fn read(path: &Path) -> Result<Option<String>, String> {
@@ -55,12 +50,9 @@ fn write(target: &Path, content: &str) -> Result<(), String> {
     })
 }
 
-/// `.nixe/bookmarks.json` of the vault, else `.obsidian/bookmarks.json`; `None` when it has neither.
+/// `.nixe/bookmarks.json` of the vault; `None` when it has none.
 pub fn read_vault(root: &Path) -> Result<Option<String>, String> {
-    match read(&vault_file(root))? {
-        Some(text) => Ok(Some(text)),
-        None => read(&obsidian_file(root)),
-    }
+    read(&vault_file(root))
 }
 
 /// Replaces `.nixe/bookmarks.json` (`.nixe/` is created when missing); `.obsidian/` is not touched.
@@ -129,12 +121,12 @@ mod tests {
     }
 
     #[test]
-    fn reads_obsidian_as_fallback_and_never_writes_it() {
+    fn ignores_obsidian_and_never_writes_it() {
         let root = tmp("fallback");
         fs::create_dir_all(root.join(".obsidian")).unwrap();
         let old = r#"{"items":[{"type":"file","path":"old.md"}]}"#;
         fs::write(root.join(".obsidian").join(BOOKMARKS_FILE), old).unwrap();
-        assert_eq!(read_vault(&root).unwrap().as_deref(), Some(old));
+        assert_eq!(read_vault(&root), Ok(None));
         write_vault(&root, r#"{"items":[]}"#).unwrap();
         assert_eq!(
             read_vault(&root).unwrap().as_deref(),
