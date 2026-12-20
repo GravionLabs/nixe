@@ -21,7 +21,9 @@
 
 ; The installer's own search for an MSI compares name and publisher, so it misses an MSI from before
 ; #1638, whose publisher was `nixe`. Like that search: not in a silent install, and the MSI goes.
-; The switch `/passive` shows its progress and needs no click.
+; `/passive` shows its progress and needs no click, `/norestart` keeps it from restarting Windows.
+; A running app is closed first: the template checks that only later, and a cancel there would leave
+; no installation at all.
 !macro NIXE_REMOVE_OLD_MSI
   Push $0
   Push $1
@@ -35,15 +37,17 @@
     IntOp $0 $0 + 1
     ReadRegStr $R0 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$1" "DisplayName"
     ReadRegStr $R1 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$1" "Publisher"
-    StrCmp "$R0|$R1" "Nixe|nixe" 0 nixe_msi_loop
+    StrCmpS "$R0|$R1" "Nixe|nixe" 0 nixe_msi_loop
     ReadRegStr $R0 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$1" "UninstallString"
     ${StrCase} $R1 $R0 "L"
     ${StrLoc} $R2 $R1 "msiexec" ">"
     StrCmp $R2 0 0 nixe_msi_loop
 
   ${IfThen} $PassiveMode != 1 ${|} MessageBox MB_OKCANCEL|MB_ICONINFORMATION "An earlier MSI installation of Nixe was found. It is uninstalled first." IDCANCEL nixe_msi_cancel ${|}
+  ; Overwrites $R0 to $R3; $1 keeps the product code, the name of the uninstall key.
+  !insertmacro CheckIfAppIsRunning "${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
   ClearErrors
-  ExecWait '$R0 /passive' $R1
+  ExecWait '"$SYSDIR\msiexec.exe" /x $1 /passive /norestart' $R1
   ${If} ${Errors}
     Goto nixe_msi_failed
   ${EndIf}

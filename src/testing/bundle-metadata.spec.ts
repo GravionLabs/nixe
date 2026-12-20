@@ -74,7 +74,15 @@ describe("bundle metadata", () => {
 
   it("has setup.exe remove an MSI of those releases unless the install is silent", () => {
     const hooks = read(`src-tauri/${bundle.windows.nsis.installerHooks}`);
-    expect(hooks).toContain(`StrCmp "$R0|$R1" "Nixe|${oldPublisher}"`);
+    expect(hooks).toContain(`StrCmpS "$R0|$R1" "Nixe|${oldPublisher}"`);
     expect(hooks).toMatch(/\$\{IfNot\} \$\{Silent\}\s+!insertmacro NIXE_REMOVE_OLD_MSI/);
+  });
+
+  it("closes a running app before it removes the MSI, which never restarts Windows", () => {
+    const hooks = read(`src-tauri/${bundle.windows.nsis.installerHooks}`);
+    const check = hooks.indexOf("!insertmacro CheckIfAppIsRunning");
+    const uninstall = hooks.indexOf('msiexec.exe" /x $1 /passive /norestart');
+    expect(check).toBeGreaterThan(hooks.indexOf("IDCANCEL nixe_msi_cancel"));
+    expect(uninstall).toBeGreaterThan(check);
   });
 });
