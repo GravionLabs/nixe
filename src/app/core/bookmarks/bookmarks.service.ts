@@ -43,7 +43,7 @@ export type BookmarkStore = "vault" | "app";
 /**
  * The bookmarks of the open vault: notes, headings and searches in groups. They are kept in
  * `.nixe/bookmarks.json` when the setting allows it, else in the app data directory (one entry per
- * vault). The vault file (`.nixe/`, else the `.obsidian/` fallback) is read either way, to start the
+ * vault). The vault file (`.nixe/bookmarks.json`) is read either way, to start the
  * app data copy; a file that cannot be read is never overwritten.
  */
 @Injectable({ providedIn: "root" })

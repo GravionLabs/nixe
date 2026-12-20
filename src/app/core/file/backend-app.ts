@@ -243,9 +243,14 @@ export interface SkillAgentInfo {
 export interface PluginFolder {
   id: string;
   manifest: string | null;
-  /** Why the manifest was not read. */
-  fault: "missing" | "link" | "unreadable" | null;
+  /** Why the manifest was not read; `code`: `main.js` is missing or it or `styles.css` cannot be read. */
+  fault: "missing" | "link" | "unreadable" | "code" | null;
+  /** The SHA-256 of `manifest.json`, `main.js` and `styles.css`; null with a fault (#1617). */
+  sha256: string | null;
+  /** Enabled on this machine for the files as they are now. */
   enabled: boolean;
+  /** Enabled on this machine, but the files changed since: not enabled until confirmed again. */
+  changed: boolean;
 }
 
 /** The plugin folders of the vault `vault`, the key `pluginSetEnabled` wants back. */
@@ -260,9 +265,12 @@ export const appBackend = {
   scriptsList: () => invoke<ScriptInfo[]>("scripts_list"),
   skillsList: () => invoke<SkillInfo[]>("skills_list"),
   pluginsList: () => invoke<PluginList>("plugins_list"),
-  /** Enables a plugin on this machine; rejects when `vault` is no longer the open one. */
-  pluginSetEnabled: (vault: string, id: string, enabled: boolean) =>
-    invoke<void>("plugin_set_enabled", { vault, id, enabled }),
+  /**
+   * Enables a plugin on this machine for the files with `sha256` (the hash of the list the user
+   * answered for); rejects when `vault` is no longer the open one or the files changed meanwhile.
+   */
+  pluginSetEnabled: (vault: string, id: string, enabled: boolean, sha256: string | null) =>
+    invoke<void>("plugin_set_enabled", { vault, id, enabled, sha256 }),
   /** The text of `.nixe/plugins/<id>/data.json`; null when the plugin has no data yet. */
   pluginDataLoad: (id: string) => invoke<string | null>("plugin_data_load", { id }),
   /** Replaces `data.json` of the plugin; `text` must be JSON. */
@@ -355,7 +363,7 @@ export const appBackend = {
   /** The fold state (`folds.json` in the app data directory, not in the vault); null before the first save. */
   readFolds: () => invoke<string | null>("read_folds"),
   writeFolds: (content: string) => invoke<void>("write_folds", { content }),
-  /** `.nixe/bookmarks.json` of the vault, else `.obsidian/bookmarks.json`; null when it has neither. */
+  /** `.nixe/bookmarks.json` of the vault; null when it has none. */
   readVaultBookmarks: () => invoke<string | null>("read_vault_bookmarks"),
   /** Replaces `.nixe/bookmarks.json` (`.nixe/` is created when missing). */
   writeVaultBookmarks: (content: string) => invoke<void>("write_vault_bookmarks", { content }),

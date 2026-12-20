@@ -1,0 +1,76 @@
+import "@angular/compiler";
+import { signal } from "@angular/core";
+import type { HxSettingItem } from "@gravionlabs/helix-app";
+import { describe, expect, it, vi } from "vitest";
+
+import type { PluginEntry } from "../plugins/plugin-discovery";
+import { pluginsPage } from "./plugins-page";
+
+const entry = (over: Partial<PluginEntry> & Pick<PluginEntry, "id">): PluginEntry => ({
+  name: over.id,
+  version: "1.0.0",
+  error: null,
+  enabled: false,
+  changed: false,
+  sha256: "ab",
+  ...over,
+});
+
+function setup() {
+  const setEnabled = vi.fn(async () => undefined);
+  const error = signal<string | null>(null);
+  const failure = vi.fn((_id: string): string | null => null);
+  const list = signal<PluginEntry[]>([]);
+  const page = pluginsPage({ list, error, failure, setEnabled });
+  const section = () => page.sections()[0];
+  const toggles = () =>
+    section().items.map((item: HxSettingItem) => {
+      if (item.kind !== "toggle") throw new Error("toggle expected");
+      return item;
+    });
+  return { setEnabled, error, failure, list, page, section, toggles };
+}
+
+describe("pluginsPage", () => {
+  it("lists the plugins, an invalid one with its error and not to be enabled (#910)", () => {
+    const { setEnabled, error, list, page, section, toggles } = setup();
+    expect([page.id, page.group]).toEqual(["plugins", "vault"]);
+    expect(section().items.map((i) => i.id)).toEqual(["plugins-none"]);
+
+    list.set([
+      entry({ id: "broken", version: "", error: "No manifest", sha256: null }),
+      entry({ id: "demo", name: "Demo" }),
+    ]);
+    const [broken, demo] = toggles();
+    expect([broken.description, broken.disabled?.(), broken.get()]).toEqual([
+      "No manifest",
+      true,
+      false,
+    ]);
+    expect([demo.label, demo.description, demo.disabled?.(), demo.get()]).toEqual([
+      "Demo",
+      "demo 1.0.0",
+      false,
+      false,
+    ]);
+    void demo.set(true);
+    expect(setEnabled).toHaveBeenCalledWith("demo", true);
+
+    error.set("disk full");
+    expect(section().description).toBe("disk full");
+  });
+
+  it("shows a plugin whose files changed since it was enabled as off, to be enabled again (#1617)", () => {
+    const { setEnabled, failure, list, toggles } = setup();
+    failure.mockReturnValue("boom");
+    list.set([entry({ id: "pulled", changed: true })]);
+    const [pulled] = toggles();
+    expect([pulled.description, pulled.disabled?.(), pulled.get()]).toEqual([
+      "Changed since you enabled it: disabled until you enable it again.",
+      false,
+      false,
+    ]);
+    void pulled.set(true);
+    expect(setEnabled).toHaveBeenCalledWith("pulled", true);
+  });
+});

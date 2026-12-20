@@ -106,7 +106,7 @@ When you open a folder that has `.obsidian/` but no `.nixe/config.json`, Nixe co
 
 A `.nixe/config.json` from an older Nixe (`schemaVersion` 1) gets the link format, "next to the current note" and an attachment folder next to the note from `.obsidian/app.json` once, where it does not set them yet; then it says `schemaVersion: 2`.
 
-Nixe never writes into `.obsidian/`. Whatever `.nixe/config.json` sets wins. See [Coming from Obsidian](./obsidian).
+After that Nixe reads these settings only from `.nixe/config.json`; a setting you change in Obsidian later does not reach Nixe. Nixe never writes into `.obsidian/`. See [Coming from Obsidian](./obsidian).
 
 ## Several folders in one window
 
@@ -147,4 +147,4 @@ The same folder has another path on each computer: `D:\Cloud\Books` here, `/User
 | "The role … is already set on …" | A role belongs to one folder. Take it off the other folder first |
 | The settings mark a role as missing | Its folder was renamed or deleted. Set the role again, or restore the folder |
 | "This file changed on disk while you were editing." | A sync or an agent changed it. **Reload** takes the new file; **Keep mine** saves yours over it |
-| "Warning: import of .obsidian/ incomplete" | Nixe keeps reading `.obsidian/`. Set the missing parts in the form |
+| "Warning: import of .obsidian/ incomplete" | Nixe does not read `.obsidian/`, so what was not imported has its default. Set the missing parts in the form |

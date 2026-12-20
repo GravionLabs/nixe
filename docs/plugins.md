@@ -9,8 +9,9 @@ does not run a plugin yet: nothing calls the host below.
 Enabling asks first, with the warning that a plugin runs with the full access of the app; disabling does not ask.
 
 A folder is listed with its error and cannot be enabled when it is a link, when its `manifest.json` is missing,
-unreadable or no valid manifest (see [Loading](#loading)), or when the `id` in it is not the name of the folder.
-Hidden folders are not listed.
+unreadable or no valid manifest (see [Loading](#loading)), when the `id` in it is not the name of the folder, or
+when `main.js` is missing or it or `styles.css` is no regular file or larger than 32 MiB. Hidden folders are not
+listed.
 
 The enabled ids are in `.nixe/local/plugins.json` (`{ "enabled": ["<id>"] }`). In a Git repository, enabling adds
 `.nixe/local/` to `.gitignore` when Git does not ignore it yet. A vault can still bring the file along (committed,
@@ -18,7 +19,17 @@ or copied by another sync), so it alone enables nothing: an id counts only when 
 data directory of this machine lists it for the path of the vault too. On a second machine, in another clone and
 after `.nixe/local/` was deleted, a plugin is disabled.
 
-The confirmation is for the id, not for the code: a changed `main.js`, for example after a Git pull, stays enabled.
+The confirmation holds only for the code it was given for (#1617). `plugins-confirmed.json` stores, per vault path
+and id, a SHA-256 over `manifest.json`, `main.js` and `styles.css` (when present; each file with its name and length,
+so bytes cannot shift from one file to another). A plugin whose files no longer have that hash, for example after a
+Git pull, is not enabled: the list shows it switched off with "Changed since you enabled it", and switching it on asks
+again, with a warning that names the change. It stays in `.nixe/local/plugins.json` until then. The list sends the
+hash it read along with the answer: when the files changed between the list and the answer, the core refuses to
+enable the plugin. An entry of the format before #1617 (a list of ids, without hash) counts as changed.
+
+```json
+{ "vaults": { "/path/of/the/vault": { "<id>": "<sha-256, hex>" } } }
+```
 
 The core reads and writes the state (`src-tauri/src/plugins.rs`); `plugin-discovery.ts` validates the manifest and
 `PluginState` (`plugin-state.ts`) asks and keeps the list, both in `src/app/core/plugins/`.
@@ -43,7 +54,10 @@ The plugin runs in the WebView with the full access of the app; there is no sand
 ## Lifecycle
 
 `PluginRegistrations` (`plugin-registrations.ts`) holds one undo function for everything a run of a plugin
-registered. A new registry hooks in by handing its undo function to it (`onDisable` of the `ObsidianBridge`).
+registered. A new registry hooks in by handing its undo function to it (`onDisable` of the `ObsidianBridge`, which
+returns the function that drops it again: what is finished earlier, such as a closed `Modal` or a detached event,
+leaves the list). What an `ItemView` registers is kept in a `ViewRegistrations` of the view and released when the view
+closes, at the latest on disable. All `Notice`s of a run share one undo function.
 
 - `enable` rejects when a step of [Loading](#loading) fails: everything registered so far is undone, and the
   plugin is marked failed. `onunload` does not run then.
@@ -79,7 +93,7 @@ The plugin list shows it; the plugin can still be switched.
 | `Setting.setName`, `setDesc`, `addText`, `addToggle`, `addDropdown`, `addSlider`, `addButton` | a row of the page: a text field, a switch, a select, a number field (`setLimits`) and a button (`setCta`, `setWarning`); `onChange` and `onClick` run as in Obsidian. `setTooltip` of a `Setting` or one of its controls is the tooltip of the name of the row. The tab builds no DOM: `containerEl` only collects the settings, and its other members are stubs |
 | `Plugin.registerView` with an `ItemView` (`app`, `leaf`, `containerEl`, `contentEl`, `getViewType`, `getDisplayText`, `onOpen`, `onClose`) | a view of the sidebar, see [Views](#views). A type that is already registered is an error |
 | `app.workspace.getRightLeaf`, `getLeftLeaf`, `getLeavesOfType`, `detachLeavesOfType`, `revealLeaf`; `WorkspaceLeaf.view`, `setViewState`, `detach` | a leaf holds one view of the sidebar, whichever side the plugin asks for |
-| `app.workspace.getActiveFile`, `openLinkText(linktext, sourcePath, newLeaf?)`, `getLeaf(newLeaf?)` with `openFile`, `getLeavesOfType("markdown")`, `on`, `offref` | the notes of the tabs (`plugin-workspace.ts`). `getActiveFile` is the `TFile` of the note of the active tab; null for a view, a note outside the vault or no note. `openLinkText` resolves the link as the editor does: `[[Root name:Note]]` and links of a further root through the workspace, else the unique name of the vault (an ambiguous name opens nothing); a note opens in a tab and scrolls to a `#heading`, a PDF or an EPUB book in the reader (a `#highlight=<id>` passes on), a `[[#Heading]]` link scrolls the note `sourcePath` names, any other file and a link that leads nowhere open nothing. `getLeaf()` and `getUnpinnedLeaf()` are the active tab, `getLeaf(true)` and `splitActiveLeaf()` (or `"tab"`, `"split"`, `"window"`) a new tab; `leaf.view.file` is the note it shows. The events `file-open` (the `TFile`, or null) and `active-leaf-change` (the leaf) fire when the active note or tab changes, not at start (`file-open` waits for a note that was just created to reach the vault); the tabs are watched only while a plugin listens. Not mapped: splits, pinned leaves, layout persistence. `ItemView` has `registerEvent`, `registerDomEvent`, `registerInterval` and `register`. |
+| `app.workspace.getActiveFile`, `openLinkText(linktext, sourcePath, newLeaf?)`, `getLeaf(newLeaf?)` with `openFile`, `getLeavesOfType("markdown")`, `on`, `offref` | the notes of the tabs (`plugin-workspace.ts`). `getActiveFile` is the `TFile` of the note of the active tab; null for a view, a note outside the vault or no note. `openLinkText` resolves the link as the editor does: `[[Root name:Note]]` and links of a further root through the workspace, else the unique name of the vault (an ambiguous name opens nothing); a note opens in a tab and scrolls to a `#heading`, a PDF or an EPUB book in the reader (a `#highlight=<id>` passes on), a `[[#Heading]]` link scrolls the note `sourcePath` names, any other file and a link that leads nowhere open nothing. `getLeaf()` and `getUnpinnedLeaf()` are the active tab, `getLeaf(true)` and `splitActiveLeaf()` (or `"tab"`, `"split"`, `"window"`) a new tab; `leaf.view.file` is the note it shows. The events `file-open` (the `TFile`, or null) and `active-leaf-change` (the leaf) fire when the active note or tab changes, not at start (`file-open` waits for a note that was just created to reach the vault); the tabs are watched only while a plugin listens. Not mapped: splits, pinned leaves, layout persistence. `ItemView` has `registerEvent`, `registerDomEvent`, `registerInterval` and `register`; they are undone when the view closes. |
 | `window.app`, `window.moment` | while at least one plugin is enabled: the `app` of the plugin enabled last that still is, and Moment.js (only its English locale) |
 | `app.internalPlugins.getPluginById("daily-notes")`, `.plugins["daily-notes"]` with `instance.options` | the folder, format and template of the daily notes of Nixe, read when the plugin is enabled |
 | `Vault.recurseChildren`, `normalizePath`, `app.isMobile` | as in Obsidian; `isMobile` is always `false` |
@@ -113,8 +127,9 @@ list above, `SuggestModal` and `FuzzySuggestModal` are not mapped.
   activity bar. A second leaf of the same type joins the open view. `revealLeaf` shows the view in the sidebar
   (`app-plugin-view` in `src/app/features/sidebar/`).
 - The view closes with its **Close view** button, `detach`, `detachLeavesOfType`, or when the plugin is disabled:
-  `onClose` runs once, the entry and the `containerEl` go, and the sidebar falls back to the files. Nothing waits for
-  a pending `onOpen` or `onClose`.
+  `onClose` runs once, what the view registered is released, the entry and the `containerEl` go, and the sidebar
+  falls back to the files. Nothing waits for a pending `onOpen` or `onClose`; what they register after the close is
+  undone at once.
 - Choosing another view or collapsing the sidebar only hides the view; it stays open, as in Obsidian.
 - A view whose `onOpen` fails is closed and `setViewState` rejects. The plugin is marked failed, also after an
   `onClose` that fails.
@@ -193,12 +208,13 @@ Every row of [Supported API](#supported-api) has a spec: `editor-facade.spec.ts`
 
 **Plugin folder:** `.nixe/plugins/<id>/` of the vault holds `manifest.json` and `main.js`; see
 [The plugin list](#the-plugin-list). **Trust model:** a plugin runs with the full access of the app, without a
-sandbox; the user confirms enabling it, and the confirmation is per id, not per code (see
-[The plugin list](#the-plugin-list) and [Loading](#loading)).
+sandbox; the user confirms enabling it, and the confirmation holds for the SHA-256 of its files: changed files ask
+again (see [The plugin list](#the-plugin-list) and [Loading](#loading)).
 
-## Open: the CSP
+## The CSP
 
 The host runs `main.js` with `new Function`. The CSP of the packaged app (`script-src 'self'` in
-`src-tauri/tauri.conf.json`) refuses that; the dev app has no CSP. Before a plugin can run for users, a
-decision is needed on how its code gets past the CSP, for example `'unsafe-eval'` for the whole app or
-scripts served by a custom protocol.
+`src-tauri/tauri.conf.json`) refuses that; the dev app has no CSP. So a plugin does not run in the packaged
+app yet. [ADR 0023](adr/0023-plugin-code-runs-from-a-custom-protocol-under-the-csp.md) decides how its code
+gets past the CSP: the core serves it over a custom protocol, on the desktop only at first, and only in
+the version the user confirmed. It is not implemented yet.
