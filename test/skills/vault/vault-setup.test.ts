@@ -139,7 +139,7 @@ describe("vault-setup (#925)", () => {
       const r = await setup(v, env, "para", "-Language", "de");
       expect(r.status).toBe(0);
       const call = lines(log).find((l) => l.startsWith("vault setup"))!;
-      expect(call).toBe(`vault setup para --language de --vault ${fs.realpathSync(v)}`);
+      expect(call).toBe(`vault setup para --language de --vault ${v}`);
       expect(r.stdout).toContain("profile para (language en)");
       expect(r.stdout).toContain("created  Inbox");
       expect(fs.existsSync(path.join(v, "setup-para"))).toBe(true);

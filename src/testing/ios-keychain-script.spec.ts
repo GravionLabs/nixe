@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -19,7 +20,8 @@ const root = resolve(__dirname, "../..");
 
 let dir: string;
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "nixe-ios-"));
+  // Resolved, as the script prints its folder (`pwd -P`): on macOS the temp folder is below a symlink.
+  dir = realpathSync(mkdtempSync(join(tmpdir(), "nixe-ios-")));
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -197,11 +199,20 @@ esac
     expectNoSecrets(output);
   });
 
-  it("exits 1 when a profile is not base64", () => {
-    const { status, output } = run("create", { IOS_PROFILE_SHARE_BASE64: "not base64!" });
-    expect(status).toBe(1);
-    expect(output).toContain("IOS_PROFILE_SHARE_BASE64 is not base64");
-    expect(existsSync(signing())).toBe(false);
+  it.each(["not base64!", "abc", "====", "ab=c"])(
+    "exits 1 when a profile is not base64: %j",
+    (value) => {
+      const { status, output } = run("create", { IOS_PROFILE_SHARE_BASE64: value });
+      expect(status).toBe(1);
+      expect(output).toContain("IOS_PROFILE_SHARE_BASE64 is not base64");
+      expect(existsSync(signing())).toBe(false);
+    },
+  );
+
+  it("decodes a profile whose base64 is wrapped over lines", () => {
+    const wrapped = secrets["IOS_PROFILE_APP_BASE64"]!.replace(/.{8}/g, "$&\r\n");
+    expect(run("create", { IOS_PROFILE_APP_BASE64: wrapped }).status).toBe(0);
+    expect(readFileSync(join(signing(), "app.mobileprovision"), "utf8")).toBe(PROFILE_APP);
   });
 
   it.each(["import", "set-key-partition-list"])(

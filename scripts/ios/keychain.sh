@@ -37,8 +37,12 @@ step() {
 }
 
 # decode <variable> <file>
+# The base64 of macOS exits 0 for invalid input and writes garbage, so the value is checked first.
 decode() {
-  printf '%s' "${!1}" | base64 --decode > "$2" 2> /dev/null && [ -s "$2" ] || fail "$1 is not base64"
+  local data
+  data="$(printf '%s' "${!1}" | tr -d '[:space:]')"
+  [[ $data =~ ^[A-Za-z0-9+/]+={0,2}$ ]] && [ $((${#data} % 4)) -eq 0 ] &&
+    printf '%s' "$data" | base64 --decode > "$2" 2> /dev/null || fail "$1 is not base64"
 }
 
 create() {
