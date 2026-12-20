@@ -9,15 +9,15 @@ import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
-    // Before the core starts, so the entry is there when a vault opens. A recreated activity gets
-    // the intent it was started with again, which was queued then (#1536).
+    // Hands the share to the writer of the queue and returns at once (#1629). A recreated activity
+    // gets the intent it was started with again, which was queued then (#1536).
     if (savedInstanceState == null) queueShare(intent)
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
     keepWebViewClearOfSystemBars()
   }
 
-  // Before the resume, on which the core reads the queue.
+  // The core reads the queue on resume and again when the writer is done.
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     queueShare(intent)

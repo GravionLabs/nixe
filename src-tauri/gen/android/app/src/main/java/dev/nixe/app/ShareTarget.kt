@@ -13,6 +13,8 @@ import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.UUID
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import org.json.JSONObject
 
 /**
@@ -20,8 +22,9 @@ import org.json.JSONObject
  * which the core saves into the vault (src-tauri/src/links/share.rs). Everything in the intent
  * comes from another app and is not trusted.
  *
- * It runs on the main thread before the app resumes, so the entry is there when the core reads the
- * queue on resume.
+ * Only the intent is read on the main thread. The queue is written on [writer], one share after the
+ * other, so the app starts at once however many images arrive (#1629); when a share is written,
+ * [shareQueued] makes the core read the queue again.
  */
 object ShareTarget {
   /** The folder of the queue in the private storage of the app (`links::share::DIR`). */
@@ -38,18 +41,25 @@ object ShareTarget {
   private const val PARTIAL_SUFFIX = ".partial"
   private const val TAG = "ShareTarget"
 
-  /** Queues what [intent] shares; true when it was a share of text or images. */
-  fun handle(context: Context, intent: Intent): Boolean {
-    return try {
-      queue(context, intent)
-    } catch (e: Exception) {
-      // Also an intent whose extras cannot be read.
-      Log.w(TAG, "share not queued", e)
-      true
-    }
-  }
+  /**
+   * Writes the queue off the main thread, one share at a time and in the order they came: a share
+   * never removes the half written files of another as leftovers.
+   */
+  private val writer: ExecutorService =
+    Executors.newSingleThreadExecutor { Thread(it, "ShareTarget") }
 
-  private fun queue(context: Context, intent: Intent): Boolean {
+  /** What an intent shares, read on the main thread; the copy follows on [writer]. */
+  private sealed interface Share
+
+  private class Text(val text: String, val subject: String) : Share
+
+  private class Images(val uris: List<Uri>) : Share
+
+  /**
+   * Queues what [intent] shares; true when it was a share of text or images. It returns before
+   * anything is copied: [writer] writes the queue.
+   */
+  fun handle(context: Context, intent: Intent): Boolean {
     val multiple = intent.action == Intent.ACTION_SEND_MULTIPLE
     if (!multiple && intent.action != Intent.ACTION_SEND) return false
     // Opened again from the recent apps: the share was queued the first time.
@@ -57,15 +67,54 @@ object ShareTarget {
     val type = intent.type ?: return false
     // Markdown files are opened through the file association, not queued.
     if (type.startsWith("text/") && type != "text/plain") return false
-    val dir = File(context.dataDir, QUEUE_DIR)
-    if (!dir.isDirectory && !dir.mkdirs()) throw IOException("$dir: not created")
-    removeLeftovers(dir)
-    if (type == "text/plain") {
-      queueText(dir, intent)
-    } else {
-      queueImages(context, dir, streams(intent, multiple))
-    }
+    val share: Share? =
+      try {
+        if (type == "text/plain") text(intent) else Images(streams(intent, multiple))
+      } catch (e: Exception) {
+        // An intent whose extras cannot be read.
+        Log.w(TAG, "share not queued", e)
+        return true
+      }
+    // The read grant of the URIs belongs to the activity, not to this callback: it holds until the
+    // activity is destroyed, and the grant is to the app, so its context reads them as well.
+    val app = context.applicationContext
+    if (share != null) writer.execute { write(app, share) }
     return true
+  }
+
+  /** On [writer]: writes [share] into the queue and tells the core, also when it failed. */
+  private fun write(context: Context, share: Share) {
+    try {
+      val dir = File(context.dataDir, QUEUE_DIR)
+      if (!dir.isDirectory && !dir.mkdirs()) throw IOException("$dir: not created")
+      removeLeftovers(dir)
+      when (share) {
+        is Text -> queueText(dir, share)
+        is Images -> queueImages(context, dir, share.uris)
+      }
+    } catch (e: Exception) {
+      Log.w(TAG, "share not queued", e)
+    }
+    try {
+      shareQueued()
+    } catch (e: UnsatisfiedLinkError) {
+      // The core is not loaded: it reads the queue when it starts.
+      Log.w(TAG, "core not told of the share", e)
+    }
+  }
+
+  /**
+   * Makes the core read the queue again (`links::share::clip`, `Java_dev_nixe_app_ShareTarget_…`):
+   * it may have read it on resume, before this share was written.
+   */
+  @JvmStatic private external fun shareQueued()
+
+  /** The text of a `text/plain` share; null when it is empty. */
+  private fun text(intent: Intent): Text? {
+    val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() ?: return null
+    if (text.isBlank()) return null
+    val subject = intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString()?.trim().orEmpty()
+    return Text(text, subject)
   }
 
   private fun streams(intent: Intent, multiple: Boolean): List<Uri> {
@@ -80,10 +129,9 @@ object ShareTarget {
   }
 
   /** One `http(s)` URL becomes a `link` entry, any other text a `text` entry. */
-  private fun queueText(dir: File, intent: Intent) {
-    val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() ?: return
-    if (text.isBlank()) return
-    val subject = intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString()?.trim().orEmpty()
+  private fun queueText(dir: File, share: Text) {
+    val text = share.text
+    val subject = share.subject
     val url = text.trim()
     // As `links::url::is_url`.
     val isUrl =

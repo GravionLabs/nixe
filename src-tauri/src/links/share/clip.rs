@@ -10,6 +10,36 @@ const SHARE_PENDING_EVENT: &str = "share-queue-pending";
 /// Shared entries were saved into the vault (payload: how many).
 const SHARE_SAVED_EVENT: &str = "share-queue-saved";
 
+/// The app for [`Java_dev_nixe_app_ShareTarget_shareQueued`], kept by [`keep_app_for_shares`].
+#[cfg(target_os = "android")]
+static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
+
+/// Lets `ShareTarget.kt` reach the core once it has written a share (#1629); before this the core
+/// has not read the queue yet, so a share written earlier is not missed.
+#[cfg(target_os = "android")]
+pub fn keep_app_for_shares(app: &AppHandle) {
+    let _ = APP.set(app.clone());
+}
+
+/// `ShareTarget.shareQueued()` of `ShareTarget.kt`, called on its writer thread when a share is in
+/// the queue: Android writes it off the main thread (#1629), so it may come after the read on
+/// resume. A panic must not cross into the JVM.
+#[cfg(target_os = "android")]
+#[no_mangle]
+#[allow(non_snake_case)]
+pub extern "system" fn Java_dev_nixe_app_ShareTarget_shareQueued(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+) {
+    if let Some(app) = APP.get() {
+        let read =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| clip_shared_links(app)));
+        if read.is_err() {
+            log::warn!("share queue not read after a share");
+        }
+    }
+}
+
 /// Back in the foreground: the links shared meanwhile go into the open vault (#945).
 pub fn clip_on_resume(app: &AppHandle, event: &RunEvent) {
     let resumed = match event {

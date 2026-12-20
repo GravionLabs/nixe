@@ -84,8 +84,17 @@ A text shared along with images is not kept.
   `.partial` and renamed, so the core never reads half of one.
 - It runs in `onCreate` (not for a recreated activity) and `onNewIntent`, and replaces the intent,
   so one share is queued once, also after Android ended the process or from the recent apps.
+- On the main thread it only reads the intent; the copy runs on a writer thread of its own, one
+  share after the other in the order they came, so the app starts at once however many images
+  arrive (#1629). A provider that delivers slowly (a photo that is only in the cloud) delays the
+  entries, not the app. The read grant of the URIs belongs to the activity, not to the callback, so
+  it holds while the copy runs.
 - The core reads the queue when a vault opens and when the activity resumes. Android reports the
-  latter as `WindowEvent::Resumed`, not as `RunEvent::Resumed`.
+  latter as `WindowEvent::Resumed`, not as `RunEvent::Resumed`. As the copy may still run then, the
+  writer calls the core when a share is written (`ShareTarget.shareQueued`, a JNI function of the
+  core in `links/share/clip.rs`), which reads the queue again. One run at a time
+  (`links::share::RUN`) and an entry that is renamed into place only once complete keep a share from
+  being saved twice or half.
 
 Every app can send this intent, so what it carries is not trusted:
 
@@ -93,9 +102,6 @@ Every app can send this intent, so what it carries is not trusted:
   provider of Nixe itself;
 - at most 50 MB per image, 100 images per share and 500 MB waiting in the queue; what is over is
   skipped with a line in logcat (tag `ShareTarget`), as is a stream that cannot be read.
-
-The copy runs on the main thread, so that the entry is there when the app resumes. A provider that
-delivers slowly (a photo that is only in the cloud) delays the app for that long.
 
 To check it on an emulator:
 
@@ -105,6 +111,12 @@ adb shell am start -a android.intent.action.SEND -t text/plain \
 ```
 
 For images share from the Files app: `am start` grants no access to a URI in an extra.
+
+The manual check of the copy off the main thread (#1629), on a device with a vault open: select 50
+large photos in the Files or Photos app and share them to Nixe. The app shows its view at once and
+answers taps while the copy still runs; no "app not responding" dialog appears;
+once the copy ends, the inbox holds the 50 images, each once, without leaving the app or opening
+the vault again.
 
 ## Photo to inbox
 
