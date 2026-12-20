@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { STANDARD_FOLDER_ROLES as DIALOG_ROLES } from "./folder-roles.service";
 import { STANDARD_FOLDER_ROLES, vaultConfigSchema } from "./vault-config-schema";
 
 const ROOT = resolve(__dirname, "../../../../schemas");
@@ -36,6 +37,10 @@ describe("vaultConfigSchema", () => {
     expect(Object.keys(vaultConfigSchema.shape).sort()).toEqual(
       Object.keys(json.properties).sort(),
     );
+  });
+
+  it("offers the same standard roles in the folder role dialog", () => {
+    expect([...DIALOG_ROLES]).toEqual([...STANDARD_FOLDER_ROLES]);
   });
 
   it("points at the own role that has no description", () => {

@@ -93,6 +93,11 @@ fn the_schema_names_the_keys_and_roles_of_the_core() {
         keys_of(&schema["properties"]["folders"]["properties"]),
         sorted(STANDARD_FOLDER_ROLES)
     );
+    let skill: Vec<&str> = serde_json::from_str(include_str!(
+        "../../../../skills/vault/vault-setup/assets/standard-roles.json"
+    ))
+    .unwrap();
+    assert_eq!(sorted(&skill), sorted(STANDARD_FOLDER_ROLES));
     // Every key has a title or a description.
     for (key, value) in schema["properties"].as_object().unwrap() {
         assert!(

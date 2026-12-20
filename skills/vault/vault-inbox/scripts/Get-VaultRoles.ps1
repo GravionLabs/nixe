@@ -23,6 +23,7 @@ $defaults = [ordered]@{
   projects = 'Projects'; areas = 'Areas'; resources = 'Resources'; archive = 'Archive'
   clippings = 'Resources/Clippings'; subjects = 'Subjects'; sources = 'Sources'; exams = 'Exams'
   teaching = 'Teaching'; assessments = 'Assessments'; curricula = 'Curricula'; classes = 'Classes'
+  links = 'Links'
 }
 $cfg = $null
 $cfgFile = Join-Path $root '.nixe/config.json'

@@ -9,7 +9,8 @@ the frontend, so a JSON editor and a form cannot drift from what the core accept
 |---|---|
 | `schemas/vault-config.schema.json` | the JSON Schema (draft 2020-12): titles and descriptions of every key, the standard folder roles as known keys of `folders`, an own role as any other key with `path` and a non-empty `description`, the role name pattern (letters, digits, `-`, `_`). Unknown keys are allowed, as the core keeps them. |
 | `schemas/fixtures/vault-config/` | the fixtures both sides run: `valid/` (schema accepts, core reads without loss), `invalid/` (schema rejects), `faults/` (schema accepts, the core rejects). |
-| `src-tauri/src/vault/config.rs` | `KNOWN_KEYS`, `STANDARD_FOLDER_ROLES`, `validate`, `validate_vault` and the agreement tests. |
+| `src-tauri/src/vault/config.rs` | `KNOWN_KEYS`, `validate`, `validate_vault` and the agreement tests. |
+| `src-tauri/src/vault/config/roles.rs` | `STANDARD_FOLDER_ROLES`. |
 | `src/app/core/workspace/vault-config-schema.ts` | the Zod schema and `ConfigFault`. |
 
 ## The agreement of core and schema
@@ -19,6 +20,8 @@ is no single Rust type the schema could be derived from. The tests in `config.rs
 
 - the keys of the schema are exactly `KNOWN_KEYS`, the keys of `folders` exactly
   `STANDARD_FOLDER_ROLES`: a key added to the core only fails the test until the schema has it;
+- the standard roles of `skills/vault/vault-setup/assets/standard-roles.json` are the same (the
+  other lists of the skills and of the frontend are compared by their Vitest tests);
 - every fixture of `valid/` validates against the schema (`jsonschema`, a dev-dependency) and the
   core reads it without loss (language, roles, paths, descriptions, sections);
 - every fixture of `invalid/` is rejected by the schema, every one of `faults/` is accepted by the

@@ -38,7 +38,7 @@
   "src-tauri/src/site.rs": 844,
   "src-tauri/src/terminal.rs": 1218,
   "src-tauri/src/vault/composer.rs": 1113,
-  "src-tauri/src/vault/config.rs": 1701,
+  "src-tauri/src/vault/config.rs": 1687,
   "src-tauri/src/vault/frontmatter.rs": 673,
   "src-tauri/src/vault/meta.rs": 1147,
   "src-tauri/src/vault/profile.rs": 1267,
