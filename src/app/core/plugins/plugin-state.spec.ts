@@ -23,7 +23,9 @@ const folder = (id: string, manifest?: string): PluginFolder => ({
   id,
   manifest: manifest ?? JSON.stringify({ id, name: `Plugin ${id}`, version: "1.0.0" }),
   fault: null,
+  sha256: `sha-${id}`,
   enabled: false,
+  changed: false,
 });
 const changes = () => invoke.mock.calls.filter(([command]) => command === "plugin_set_enabled");
 const enabled = (state: PluginState) =>
@@ -51,7 +53,7 @@ describe("PluginState", () => {
       if (command === "plugins_list")
         return { vault: `core:${vaultRoot()}`, plugins: folders.map((f) => ({ ...f })) };
       const { id, enabled: on } = args as { id: string; enabled: boolean };
-      folders = folders.map((f) => (f.id === id ? { ...f, enabled: on } : f));
+      folders = folders.map((f) => (f.id === id ? { ...f, enabled: on, changed: false } : f));
     });
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -76,9 +78,22 @@ describe("PluginState", () => {
     expect(confirmAsync.mock.calls[0][0].message).toContain("full access of Nixe");
     expect(confirmAsync.mock.calls[0][0].message).toContain("Plugin demo");
     expect(changes()).toEqual([
-      ["plugin_set_enabled", { vault: "core:/v", id: "demo", enabled: true }],
+      ["plugin_set_enabled", { vault: "core:/v", id: "demo", enabled: true, sha256: "sha-demo" }],
     ]);
     expect(enabled(state)).toEqual(["demo"]);
+  });
+
+  it("asks again for a plugin whose files changed since it was enabled (#1617)", async () => {
+    folders[1] = { ...folders[1], changed: true, sha256: "sha-new" };
+    const state = await create();
+    expect(state.plugins()[1]).toMatchObject({ enabled: false, changed: true });
+    await state.setEnabled("demo", true);
+    expect(confirmAsync).toHaveBeenCalledTimes(1);
+    expect(confirmAsync.mock.calls[0][0].message).toContain("changed since you enabled it");
+    expect(changes()).toEqual([
+      ["plugin_set_enabled", { vault: "core:/v", id: "demo", enabled: true, sha256: "sha-new" }],
+    ]);
+    expect(state.plugins()[1]).toMatchObject({ enabled: true, changed: false });
   });
 
   it("changes nothing before the answer or when it is no", async () => {

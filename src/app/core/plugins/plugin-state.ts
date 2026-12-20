@@ -58,8 +58,8 @@ export class PluginState {
   }
 
   /**
-   * Enables or disables a plugin on this machine. Enabling asks first, with a warning; an invalid
-   * or unknown plugin stays disabled.
+   * Enables or disables a plugin on this machine. Enabling asks first, with a warning, also a
+   * plugin whose files changed since it was enabled; an invalid or unknown plugin stays disabled.
    */
   async setEnabled(id: string, enabled: boolean): Promise<void> {
     const plugin = this.plugins().find((p) => p.id === id);
@@ -69,7 +69,8 @@ export class PluginState {
     if (enabled && !(await this.confirm(plugin))) return;
     let failure: string | null = null;
     try {
-      await backend.pluginSetEnabled(vault, id, enabled);
+      // The files the user was asked about: the core refuses when they changed by then.
+      await backend.pluginSetEnabled(vault, id, enabled, plugin.sha256);
     } catch (err) {
       console.warn("the plugin state cannot be saved", err);
       failure = commandErrorMessage(err);
@@ -81,7 +82,9 @@ export class PluginState {
   private confirm(plugin: PluginEntry): Promise<boolean> {
     return this.confirmation.confirmAsync({
       header: $localize`:@@plugins.enable.header:Enable plugin`,
-      message: $localize`:@@plugins.enable.message:Enable "${plugin.name}:name:" (${plugin.id}:id:)? A plugin runs with the full access of Nixe: it can read, change and delete your files and use the network. Enable it only if you trust its author.`,
+      message: plugin.changed
+        ? $localize`:@@plugins.enable.changed:The files of "${plugin.name}:name:" (${plugin.id}:id:) changed since you enabled it, so it is disabled. Enable it again? A plugin runs with the full access of Nixe: it can read, change and delete your files and use the network. Enable it only if you trust the change.`
+        : $localize`:@@plugins.enable.message:Enable "${plugin.name}:name:" (${plugin.id}:id:)? A plugin runs with the full access of Nixe: it can read, change and delete your files and use the network. Enable it only if you trust its author.`,
       acceptLabel: $localize`:@@plugins.enable.accept:Enable`,
       acceptSeverity: "danger",
       rejectLabel: $localize`:@@common.cancel:Cancel`,

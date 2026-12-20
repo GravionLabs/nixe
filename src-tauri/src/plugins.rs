@@ -3,7 +3,8 @@
 //!
 //! The enabled ids are in `.nixe/local/plugins.json` of the vault. A vault from Git may bring that
 //! file along, so it alone enables nothing: an id counts only when the app data directory of this
-//! machine lists it for the vault too.
+//! machine lists it for the vault too, with the SHA-256 of the plugin's files the user confirmed
+//! (#1617): a plugin whose files changed since is not enabled.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -11,7 +12,8 @@ use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager, State};
 
 use crate::command_error::{blocking, CommandError};
@@ -27,6 +29,10 @@ const CONFIRMED_FILE: &str = "plugins-confirmed.json";
 const DATA_FILE: &str = "data.json";
 /// A larger file is not read.
 const MAX_BYTES: u64 = 1024 * 1024;
+/// The files the confirmation holds for, in this order; only `styles.css` may be missing.
+const CODE_FILES: [&str; 3] = ["manifest.json", "main.js", "styles.css"];
+/// A larger `main.js` or `styles.css` is not read.
+const MAX_CODE_BYTES: u64 = 32 * 1024 * 1024;
 
 /// Held while the two files change.
 static CHANGE: Mutex<()> = Mutex::new(());
@@ -41,6 +47,8 @@ pub enum PluginFault {
     Link,
     /// `manifest.json` is no regular file, too large or no UTF-8 text.
     Unreadable,
+    /// `main.js` is missing, or it or `styles.css` is no regular file or too large.
+    Code,
 }
 
 /// One folder of `.nixe/plugins/`.
@@ -50,7 +58,14 @@ pub struct PluginFolder {
     /// The text of `manifest.json`; the frontend validates it.
     pub manifest: Option<String>,
     pub fault: Option<PluginFault>,
+    /// The SHA-256 of the plugin's files (`read_folder`); `plugin_set_enabled` wants it back.
+    /// `None` with a fault.
+    pub sha256: Option<String>,
+    /// Enabled on this machine, for the files as they are now.
     pub enabled: bool,
+    /// Enabled on this machine, but its files changed since: it is not enabled until the user
+    /// confirms again.
+    pub changed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -65,10 +80,38 @@ struct Enabled {
     enabled: BTreeSet<String>,
 }
 
+/// Plugin id → the SHA-256 of its files the user confirmed.
+type Hashes = BTreeMap<String, String>;
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Confirmed {
-    /// Canonical vault path → the ids the user enabled there.
-    vaults: BTreeMap<String, BTreeSet<String>>,
+    /// Canonical vault path → the plugins the user enabled there.
+    #[serde(deserialize_with = "vaults_of_any_version")]
+    vaults: BTreeMap<String, Hashes>,
+}
+
+/// Reads the entries of a vault also in the format before #1617, a list of ids: those have no
+/// hash, so they count as changed and the user is asked again.
+fn vaults_of_any_version<'de, D: Deserializer<'de>>(
+    d: D,
+) -> Result<BTreeMap<String, Hashes>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Entry {
+        Hashes(Hashes),
+        Ids(BTreeSet<String>),
+    }
+    let vaults = BTreeMap::<String, Entry>::deserialize(d)?;
+    Ok(vaults
+        .into_iter()
+        .map(|(vault, entry)| {
+            let hashes = match entry {
+                Entry::Hashes(hashes) => hashes,
+                Entry::Ids(ids) => ids.into_iter().map(|id| (id, String::new())).collect(),
+            };
+            (vault, hashes)
+        })
+        .collect())
 }
 
 fn vault_key(vault: &Path) -> Result<String, String> {
@@ -103,8 +146,8 @@ fn own_dir(vault: &Path, rel: &str, create: bool) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-/// The text of the regular file `path` (no link); `None` when there is none.
-fn read_text(path: &Path) -> Result<Option<String>, String> {
+/// The bytes of the regular file `path` (no link) up to `max`; `None` when there is none.
+fn read_bytes(path: &Path, max: u64) -> Result<Option<Vec<u8>>, String> {
     let fail = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
     match fs::symlink_metadata(path) {
         Ok(meta) if !meta.is_file() => return Err(fail(&"not a regular file")),
@@ -112,14 +155,21 @@ fn read_text(path: &Path) -> Result<Option<String>, String> {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(fail(&e)),
     }
-    let mut text = String::new();
+    let mut bytes = Vec::new();
     fs::File::open(path)
-        .and_then(|f| f.take(MAX_BYTES + 1).read_to_string(&mut text))
+        .and_then(|f| f.take(max + 1).read_to_end(&mut bytes))
         .map_err(|e| fail(&e))?;
-    if text.len() as u64 > MAX_BYTES {
+    if bytes.len() as u64 > max {
         return Err(fail(&"too large"));
     }
-    Ok(Some(text))
+    Ok(Some(bytes))
+}
+
+/// The text of the regular file `path` (no link); `None` when there is none.
+fn read_text(path: &Path) -> Result<Option<String>, String> {
+    read_bytes(path, MAX_BYTES)?
+        .map(|bytes| String::from_utf8(bytes).map_err(|e| format!("{}: {e}", path.display())))
+        .transpose()
 }
 
 /// Replaces `dir/name` atomically.
@@ -165,37 +215,75 @@ fn read_confirmed(store: &Path) -> Result<Confirmed, String> {
     }
 }
 
-/// The ids that are in the vault's file and confirmed on this machine.
-fn enabled_ids(vault: &Path, key: &str, confirmed: &Confirmed) -> BTreeSet<String> {
+/// The plugins that are in the vault's file and confirmed on this machine, with the hash each was
+/// confirmed for, whether or not the files still have it.
+fn confirmed_here(vault: &Path, key: &str, confirmed: &Confirmed) -> Hashes {
     let Some(here) = confirmed.vaults.get(key) else {
-        return BTreeSet::new();
+        return Hashes::new();
     };
-    enabled_in_vault(vault)
-        .intersection(here)
-        .cloned()
+    let listed = enabled_in_vault(vault);
+    here.iter()
+        .filter(|(id, _)| listed.contains(*id))
+        .map(|(id, sha)| (id.clone(), sha.clone()))
         .collect()
 }
 
-fn read_folder(dir: &Path) -> Result<String, PluginFault> {
+/// A plugin folder as read: the text of `manifest.json` and the SHA-256 over the files of
+/// `CODE_FILES` (each with its name and length, a missing one marked), from the same bytes.
+struct FolderRead {
+    manifest: String,
+    sha256: String,
+}
+
+fn read_folder(dir: &Path) -> Result<FolderRead, PluginFault> {
     match fs::symlink_metadata(dir) {
         Ok(meta) if meta.is_dir() => {}
         _ => return Err(PluginFault::Link),
     }
-    match read_text(&dir.join("manifest.json")) {
-        Ok(Some(text)) => Ok(text),
-        Ok(None) => Err(PluginFault::Missing),
-        Err(_) => Err(PluginFault::Unreadable),
+    let [manifest_file, main_file, styles_file] = CODE_FILES;
+    let manifest = match read_bytes(&dir.join(manifest_file), MAX_BYTES) {
+        Ok(Some(bytes)) => bytes,
+        Ok(None) => return Err(PluginFault::Missing),
+        Err(_) => return Err(PluginFault::Unreadable),
+    };
+    let code =
+        |name: &str| read_bytes(&dir.join(name), MAX_CODE_BYTES).map_err(|_| PluginFault::Code);
+    let main = code(main_file)?.ok_or(PluginFault::Code)?;
+    let styles = code(styles_file)?;
+    let mut hasher = Sha256::new();
+    for (name, bytes) in [
+        (manifest_file, Some(&manifest)),
+        (main_file, Some(&main)),
+        (styles_file, styles.as_ref()),
+    ] {
+        hasher.update(name.as_bytes());
+        hasher.update([0]);
+        match bytes {
+            Some(bytes) => {
+                hasher.update(bytes.len().to_string().as_bytes());
+                hasher.update([0]);
+                hasher.update(bytes);
+            }
+            None => hasher.update(b"-\0"),
+        }
     }
+    let sha256 = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let manifest = String::from_utf8(manifest).map_err(|_| PluginFault::Unreadable)?;
+    Ok(FolderRead { manifest, sha256 })
 }
 
 /// The plugin folders of `vault`, sorted by id; `store` is the app data directory.
 pub fn list_with(vault: &Path, store: &Path) -> Result<PluginList, String> {
     let key = vault_key(vault)?;
-    let enabled = match read_confirmed(store) {
-        Ok(confirmed) => enabled_ids(vault, &key, &confirmed),
+    let confirmed = match read_confirmed(store) {
+        Ok(confirmed) => confirmed_here(vault, &key, &confirmed),
         Err(e) => {
             log::warn!("no plugin counts as enabled: {e}");
-            BTreeSet::new()
+            Hashes::new()
         }
     };
     let mut plugins = Vec::new();
@@ -211,16 +299,29 @@ pub fn list_with(vault: &Path, store: &Path) -> Result<PluginList, String> {
             if id.starts_with('.') || !path.is_dir() {
                 continue;
             }
-            let (manifest, fault) = match read_folder(&path) {
-                Ok(text) => (Some(text), None),
-                Err(fault) => (None, Some(fault)),
+            let folder = match read_folder(&path) {
+                Ok(read) => {
+                    let confirmed_for = confirmed.get(&id);
+                    let enabled = confirmed_for == Some(&read.sha256);
+                    PluginFolder {
+                        enabled,
+                        changed: confirmed_for.is_some() && !enabled,
+                        id,
+                        manifest: Some(read.manifest),
+                        fault: None,
+                        sha256: Some(read.sha256),
+                    }
+                }
+                Err(fault) => PluginFolder {
+                    id,
+                    manifest: None,
+                    fault: Some(fault),
+                    sha256: None,
+                    enabled: false,
+                    changed: false,
+                },
             };
-            plugins.push(PluginFolder {
-                enabled: fault.is_none() && enabled.contains(&id),
-                id,
-                manifest,
-                fault,
-            });
+            plugins.push(folder);
         }
     }
     plugins.sort_by(|a, b| a.id.cmp(&b.id));
@@ -230,14 +331,23 @@ pub fn list_with(vault: &Path, store: &Path) -> Result<PluginList, String> {
     })
 }
 
+/// What `set_with` does to a plugin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Change<'a> {
+    /// Enables it for the files with this SHA-256, the one of the list the user answered for.
+    Enable(&'a str),
+    Disable,
+}
+
 /// Enables or disables the plugin `id` of `vault` on this machine. `expected` is the vault of the
-/// list the user answered for: another one that opened meanwhile is not changed.
+/// list the user answered for: another one that opened meanwhile is not changed, nor a plugin whose
+/// files changed meanwhile.
 pub fn set_with(
     vault: &Path,
     store: &Path,
     expected: &str,
     id: &str,
-    enabled: bool,
+    change: Change<'_>,
 ) -> Result<(), String> {
     let key = vault_key(vault)?;
     if key != expected {
@@ -247,7 +357,7 @@ pub fn set_with(
         return Err(format!("invalid plugin id: {id}"));
     }
     let _lock = CHANGE.lock().unwrap_or_else(|e| e.into_inner());
-    if !enabled {
+    let Change::Enable(sha256) = change else {
         // The vault's file first: without its entry the plugin is off, whatever happens next.
         let mut ids = enabled_in_vault(vault);
         ids.remove(id);
@@ -259,13 +369,19 @@ pub fn set_with(
             write_json(store, CONFIRMED_FILE, &confirmed)?;
         }
         return Ok(());
-    }
+    };
     let dir = own_dir(vault, PLUGINS_DIR, false)?.join(id);
-    read_folder(&dir).map_err(|fault| format!("the plugin {id} cannot be enabled: {fault:?}"))?;
+    let read = read_folder(&dir)
+        .map_err(|fault| format!("the plugin {id} cannot be enabled: {fault:?}"))?;
+    if !read.sha256.eq_ignore_ascii_case(sha256) {
+        return Err(format!(
+            "the files of the plugin {id} changed; open the plugin list again"
+        ));
+    }
     let mut confirmed = read_confirmed(store)?;
     // Only what was enabled before plus `id`: a foreign entry of either file does not become valid.
-    let mut ids = enabled_ids(vault, &key, &confirmed);
-    ids.insert(id.to_owned());
+    let mut here = confirmed_here(vault, &key, &confirmed);
+    here.insert(id.to_owned(), read.sha256);
     if vault.join(".git").exists() {
         crate::git::gitignore_ensure(vault, LOCAL_DIR)?;
     }
@@ -274,10 +390,10 @@ pub fn set_with(
         &local,
         ENABLED_FILE,
         &Enabled {
-            enabled: ids.clone(),
+            enabled: here.keys().cloned().collect(),
         },
     )?;
-    confirmed.vaults.insert(key, ids);
+    confirmed.vaults.insert(key, here);
     fs::create_dir_all(store).map_err(|e| format!("{}: {e}", store.display()))?;
     write_json(store, CONFIRMED_FILE, &confirmed)
 }
@@ -342,7 +458,8 @@ pub async fn plugins_list(
     blocking(move || list_with(&vault, &store)).await
 }
 
-/// Enables or disables a plugin of the open vault, which must be `vault`.
+/// Enables or disables a plugin of the open vault, which must be `vault`. Enabling needs `sha256`,
+/// the hash of the plugin in the list the user answered for.
 #[tauri::command]
 pub async fn plugin_set_enabled(
     app: AppHandle,
@@ -350,281 +467,20 @@ pub async fn plugin_set_enabled(
     vault: String,
     id: String,
     enabled: bool,
+    sha256: Option<String>,
 ) -> Result<(), CommandError> {
     let root = crate::commands::files::vault_root_of(&state)?;
     let store = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    blocking(move || set_with(&root, &store, &vault, &id, enabled)).await
+    blocking(move || {
+        let change = match (enabled, sha256.as_deref()) {
+            (false, _) => Change::Disable,
+            (true, Some(sha256)) => Change::Enable(sha256),
+            (true, None) => return Err("enabling a plugin needs the hash of its files".into()),
+        };
+        set_with(&root, &store, &vault, &id, change)
+    })
+    .await
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_dir::TestDir;
-
-    const MANIFEST: &str = r#"{"id":"demo","name":"Demo","version":"1.0.0"}"#;
-
-    /// A vault with the plugins `demo` and `other`, and the app data directory of one machine.
-    fn setup() -> (TestDir, TestDir) {
-        let vault = TestDir::new("nixe-plugins-vault-");
-        for id in ["demo", "other"] {
-            write(
-                &vault,
-                &format!(".nixe/plugins/{id}/manifest.json"),
-                MANIFEST,
-            );
-        }
-        (vault, TestDir::new("nixe-plugins-app-"))
-    }
-
-    fn write(root: &Path, rel: &str, text: &str) {
-        let path = root.join(rel);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, text).unwrap();
-    }
-
-    fn set(vault: &Path, store: &Path, id: &str, on: bool) -> Result<(), String> {
-        set_with(vault, store, &vault_key(vault).unwrap(), id, on)
-    }
-
-    fn enabled(vault: &Path, store: &Path) -> Vec<String> {
-        let list = list_with(vault, store).unwrap();
-        list.plugins
-            .into_iter()
-            .filter(|p| p.enabled)
-            .map(|p| p.id)
-            .collect()
-    }
-
-    #[test]
-    fn data_is_none_without_a_file_and_comes_back_after_saving() {
-        let (vault, _) = setup();
-        assert_eq!(data_load_with(&vault, "demo").unwrap(), None);
-        data_save_with(&vault, "demo", r#"{"color":"red"}"#).unwrap();
-        let text = data_load_with(&vault, "demo").unwrap().unwrap();
-        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
-        assert_eq!(value, serde_json::json!({ "color": "red" }));
-        assert!(vault.join(".nixe/plugins/demo/data.json").is_file());
-        assert_eq!(data_load_with(&vault, "other").unwrap(), None);
-    }
-
-    #[test]
-    fn data_refuses_bad_ids_bad_json_and_a_missing_folder() {
-        let (vault, _) = setup();
-        assert!(data_save_with(&vault, "../demo", "{}").is_err());
-        assert!(data_load_with(&vault, "").is_err());
-        assert!(data_save_with(&vault, "demo", "{nope").is_err());
-        // Under the limit compact, over it pretty-printed.
-        let compact = format!("[{}0]", "1,".repeat(MAX_BYTES as usize / 4));
-        assert!((compact.len() as u64) < MAX_BYTES);
-        assert!(data_save_with(&vault, "demo", &compact).is_err());
-        assert_eq!(data_load_with(&vault, "demo").unwrap(), None);
-        assert!(data_save_with(&vault, "ghost", "{}").is_err());
-        assert!(!vault.join(".nixe/plugins/ghost").exists());
-        assert_eq!(data_load_with(&vault, "demo").unwrap(), None);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn data_does_not_follow_a_linked_plugin_folder() {
-        let (vault, _) = setup();
-        let outside = TestDir::new("nixe-plugins-outside-");
-        fs::remove_dir_all(vault.join(".nixe/plugins/other")).unwrap();
-        std::os::unix::fs::symlink(&*outside, vault.join(".nixe/plugins/other")).unwrap();
-        assert!(data_save_with(&vault, "other", "{}").is_err());
-        assert!(data_load_with(&vault, "other").is_err());
-        assert!(!outside.join("data.json").exists());
-    }
-
-    #[test]
-    fn a_vault_without_plugins_lists_none() {
-        let vault = TestDir::new("nixe-plugins-vault-");
-        let store = TestDir::new("nixe-plugins-app-");
-        assert!(list_with(&vault, &store).unwrap().plugins.is_empty());
-        assert!(!vault.join(".nixe").exists());
-    }
-
-    #[test]
-    fn plugins_are_listed_disabled_with_their_manifest() {
-        let (vault, store) = setup();
-        let list = list_with(&vault, &store).unwrap();
-        let ids: Vec<_> = list.plugins.iter().map(|p| p.id.as_str()).collect();
-        assert_eq!(ids, ["demo", "other"]);
-        assert_eq!(list.plugins[0].manifest.as_deref(), Some(MANIFEST));
-        assert_eq!(list.plugins[0].fault, None);
-        assert!(list.plugins.iter().all(|p| !p.enabled));
-    }
-
-    #[test]
-    fn enabling_writes_to_nixe_local_and_disabling_takes_it_back() {
-        let (vault, store) = setup();
-        set(&vault, &store, "demo", true).unwrap();
-        assert_eq!(enabled(&vault, &store), ["demo"]);
-        let text = fs::read_to_string(vault.join(".nixe/local/plugins.json")).unwrap();
-        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
-        assert_eq!(value, serde_json::json!({ "enabled": ["demo"] }));
-        set(&vault, &store, "other", true).unwrap();
-        set(&vault, &store, "demo", false).unwrap();
-        assert_eq!(enabled(&vault, &store), ["other"]);
-    }
-
-    #[test]
-    fn a_vault_copied_to_a_second_machine_is_disabled() {
-        let (vault, store) = setup();
-        set(&vault, &store, "demo", true).unwrap();
-        // Same vault with its `.nixe/local/`, another app data directory.
-        let second = TestDir::new("nixe-plugins-app-");
-        assert!(enabled(&vault, &second).is_empty());
-    }
-
-    #[test]
-    fn a_committed_state_file_enables_nothing() {
-        let (vault, store) = setup();
-        let forged = r#"{"enabled":["demo","other"]}"#;
-        write(&vault, ".nixe/local/plugins.json", forged);
-        assert!(enabled(&vault, &store).is_empty());
-        // Enabling one plugin does not let the forged entry of the other through, now or later.
-        set(&vault, &store, "demo", true).unwrap();
-        assert_eq!(enabled(&vault, &store), ["demo"]);
-        write(&vault, ".nixe/local/plugins.json", forged);
-        assert_eq!(enabled(&vault, &store), ["demo"]);
-        // Nor does disabling, which keeps the other entries of the file.
-        set(&vault, &store, "demo", false).unwrap();
-        assert!(enabled(&vault, &store).is_empty());
-    }
-
-    #[test]
-    fn a_vault_without_its_local_state_is_disabled() {
-        let (vault, store) = setup();
-        set(&vault, &store, "demo", true).unwrap();
-        fs::remove_dir_all(vault.join(".nixe/local")).unwrap();
-        assert!(enabled(&vault, &store).is_empty());
-    }
-
-    #[test]
-    fn another_vault_with_the_same_plugin_is_disabled() {
-        let (vault, store) = setup();
-        let (clone, _) = setup();
-        set(&vault, &store, "demo", true).unwrap();
-        write(
-            &clone,
-            ".nixe/local/plugins.json",
-            r#"{"enabled":["demo"]}"#,
-        );
-        assert!(enabled(&clone, &store).is_empty());
-        set(&clone, &store, "demo", true).unwrap();
-        set(&clone, &store, "demo", false).unwrap();
-        assert_eq!(enabled(&vault, &store), ["demo"]);
-    }
-
-    #[test]
-    fn an_answer_for_another_vault_changes_nothing() {
-        let (vault, store) = setup();
-        let (asked, _) = setup();
-        let key = vault_key(&asked).unwrap();
-        assert!(set_with(&vault, &store, &key, "demo", true).is_err());
-        assert!(enabled(&vault, &store).is_empty());
-        assert!(!vault.join(".nixe/local").exists());
-    }
-
-    #[test]
-    fn unknown_and_path_like_ids_are_refused() {
-        let (vault, store) = setup();
-        for id in ["", ".", "..", "../demo", "a/b", "a\\b", "missing"] {
-            assert!(set(&vault, &store, id, true).is_err(), "{id}");
-        }
-        assert!(!vault.join(".nixe/local").exists());
-    }
-
-    #[test]
-    fn a_folder_without_readable_manifest_has_a_fault_and_cannot_be_enabled() {
-        let (vault, store) = setup();
-        fs::create_dir_all(vault.join(".nixe/plugins/empty")).unwrap();
-        fs::create_dir_all(vault.join(".nixe/plugins/folder/manifest.json")).unwrap();
-        write(
-            &vault,
-            ".nixe/plugins/huge/manifest.json",
-            &" ".repeat(MAX_BYTES as usize + 1),
-        );
-        write(&vault, ".nixe/plugins/.hidden/manifest.json", MANIFEST);
-        write(&vault, ".nixe/plugins/file.txt", "x");
-        let list = list_with(&vault, &store).unwrap().plugins;
-        let faults: Vec<_> = list.iter().map(|p| (p.id.as_str(), p.fault)).collect();
-        assert_eq!(
-            faults,
-            [
-                ("demo", None),
-                ("empty", Some(PluginFault::Missing)),
-                ("folder", Some(PluginFault::Unreadable)),
-                ("huge", Some(PluginFault::Unreadable)),
-                ("other", None),
-            ]
-        );
-        for id in ["empty", "folder", "huge"] {
-            assert!(set(&vault, &store, id, true).is_err(), "{id}");
-        }
-    }
-
-    #[test]
-    fn damaged_state_files_enable_nothing() {
-        let (vault, store) = setup();
-        set(&vault, &store, "demo", true).unwrap();
-        fs::write(store.join(CONFIRMED_FILE), "{ not json").unwrap();
-        assert!(enabled(&vault, &store).is_empty());
-        // Enabling would drop what the file held for other vaults.
-        assert!(set(&vault, &store, "other", true).is_err());
-        fs::remove_file(store.join(CONFIRMED_FILE)).unwrap();
-        set(&vault, &store, "demo", true).unwrap();
-        write(&vault, ".nixe/local/plugins.json", "{ not json");
-        assert!(enabled(&vault, &store).is_empty());
-        set(&vault, &store, "other", true).unwrap();
-        assert_eq!(enabled(&vault, &store), ["other"]);
-    }
-
-    #[test]
-    fn enabling_in_a_repository_ignores_nixe_local() {
-        let (vault, store) = setup();
-        let repo = git2::Repository::init(&*vault).unwrap();
-        set(&vault, &store, "demo", true).unwrap();
-        assert!(repo.is_path_ignored(".nixe/local/plugins.json").unwrap());
-        assert!(!repo
-            .is_path_ignored(".nixe/plugins/demo/manifest.json")
-            .unwrap());
-    }
-
-    #[test]
-    fn enabling_outside_a_repository_writes_no_gitignore() {
-        let (vault, store) = setup();
-        set(&vault, &store, "demo", true).unwrap();
-        assert!(!vault.join(".gitignore").exists());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn links_do_not_lead_out_of_the_vault() {
-        use std::os::unix::fs::symlink;
-        let (vault, store) = setup();
-        let outside = TestDir::new("nixe-plugins-outside-");
-        write(&outside, "manifest.json", MANIFEST);
-        symlink(&*outside, vault.join(".nixe/plugins/linked")).unwrap();
-        let list = list_with(&vault, &store).unwrap().plugins;
-        let linked = list.iter().find(|p| p.id == "linked").unwrap();
-        assert_eq!(linked.fault, Some(PluginFault::Link));
-        assert_eq!(linked.manifest, None);
-        assert!(set(&vault, &store, "linked", true).is_err());
-
-        // A linked `.nixe/local/` is not written through.
-        symlink(&*outside, vault.join(".nixe/local")).unwrap();
-        assert!(set(&vault, &store, "demo", true).is_err());
-        assert!(!outside.join(ENABLED_FILE).exists());
-        fs::remove_file(vault.join(".nixe/local")).unwrap();
-
-        // Nor is a planted temp file.
-        fs::create_dir(vault.join(".nixe/local")).unwrap();
-        let target = outside.join("target");
-        fs::write(&target, "keep").unwrap();
-        symlink(&target, vault.join(".nixe/local/.plugins.json.nixe-tmp")).unwrap();
-        set(&vault, &store, "demo", true).unwrap();
-        assert_eq!(fs::read_to_string(&target).unwrap(), "keep");
-        assert_eq!(enabled(&vault, &store), ["demo"]);
-    }
-}
+mod tests;

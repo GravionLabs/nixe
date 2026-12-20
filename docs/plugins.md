@@ -9,8 +9,9 @@ does not run a plugin yet: nothing calls the host below.
 Enabling asks first, with the warning that a plugin runs with the full access of the app; disabling does not ask.
 
 A folder is listed with its error and cannot be enabled when it is a link, when its `manifest.json` is missing,
-unreadable or no valid manifest (see [Loading](#loading)), or when the `id` in it is not the name of the folder.
-Hidden folders are not listed.
+unreadable or no valid manifest (see [Loading](#loading)), when the `id` in it is not the name of the folder, or
+when `main.js` is missing or it or `styles.css` is no regular file or larger than 32 MiB. Hidden folders are not
+listed.
 
 The enabled ids are in `.nixe/local/plugins.json` (`{ "enabled": ["<id>"] }`). In a Git repository, enabling adds
 `.nixe/local/` to `.gitignore` when Git does not ignore it yet. A vault can still bring the file along (committed,
@@ -18,7 +19,17 @@ or copied by another sync), so it alone enables nothing: an id counts only when 
 data directory of this machine lists it for the path of the vault too. On a second machine, in another clone and
 after `.nixe/local/` was deleted, a plugin is disabled.
 
-The confirmation is for the id, not for the code: a changed `main.js`, for example after a Git pull, stays enabled.
+The confirmation holds only for the code it was given for (#1617). `plugins-confirmed.json` stores, per vault path
+and id, a SHA-256 over `manifest.json`, `main.js` and `styles.css` (when present; each file with its name and length,
+so bytes cannot shift from one file to another). A plugin whose files no longer have that hash, for example after a
+Git pull, is not enabled: the list shows it switched off with "Changed since you enabled it", and switching it on asks
+again, with a warning that names the change. It stays in `.nixe/local/plugins.json` until then. The list sends the
+hash it read along with the answer: when the files changed between the list and the answer, the core refuses to
+enable the plugin. An entry of the format before #1617 (a list of ids, without hash) counts as changed.
+
+```json
+{ "vaults": { "/path/of/the/vault": { "<id>": "<sha-256, hex>" } } }
+```
 
 The core reads and writes the state (`src-tauri/src/plugins.rs`); `plugin-discovery.ts` validates the manifest and
 `PluginState` (`plugin-state.ts`) asks and keeps the list, both in `src/app/core/plugins/`.
@@ -197,8 +208,8 @@ Every row of [Supported API](#supported-api) has a spec: `editor-facade.spec.ts`
 
 **Plugin folder:** `.nixe/plugins/<id>/` of the vault holds `manifest.json` and `main.js`; see
 [The plugin list](#the-plugin-list). **Trust model:** a plugin runs with the full access of the app, without a
-sandbox; the user confirms enabling it, and the confirmation is per id, not per code (see
-[The plugin list](#the-plugin-list) and [Loading](#loading)).
+sandbox; the user confirms enabling it, and the confirmation holds for the SHA-256 of its files: changed files ask
+again (see [The plugin list](#the-plugin-list) and [Loading](#loading)).
 
 ## The CSP
 
