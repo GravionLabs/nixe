@@ -36,6 +36,12 @@ describe("LogActionsService", () => {
     expect(tabs.panes().flatMap((p) => p.tabs.filter((t) => t.view() === "log"))).toHaveLength(1);
   });
 
+  it("says one line in the singular", async () => {
+    invoke.mockResolvedValue("only");
+    await logs.copy();
+    expect(tabs.notice()).toBe("Copied the last line of the log.");
+  });
+
   it("copies the last 500 lines", async () => {
     invoke.mockResolvedValue("a\nb\nc");
     await logs.copy();

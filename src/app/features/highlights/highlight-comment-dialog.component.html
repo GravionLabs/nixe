@@ -6,7 +6,7 @@
   size="md"
 >
   <form id="highlight-comment-form" (submit)="submit($event)">
-    <hx-field label="Comment">
+    <hx-field label="Comment" i18n-label="@@highlights.comment.label">
       <textarea
         hx-input
         class="comment"
@@ -29,7 +29,9 @@
     severity="secondary"
     (click)="cancel()"
   >
-    Cancel
+    <ng-container i18n="@@highlights.comment.cancel">Cancel</ng-container>
   </button>
-  <button hxDialogFooter hx-button type="submit" form="highlight-comment-form">Save</button>
+  <button hxDialogFooter hx-button type="submit" form="highlight-comment-form">
+    <ng-container i18n="@@highlights.comment.save">Save</ng-container>
+  </button>
 </hx-dialog>

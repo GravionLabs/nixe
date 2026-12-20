@@ -5,6 +5,7 @@ import { TabsService } from "../tabs/tabs.service";
 import { COPY_LOG_LINES } from "./log-level";
 import type { LogLevel } from "./log-level";
 import { commandErrorMessage } from "../i18n/command-error";
+import { pluralForm } from "../i18n/ui-locale";
 
 /** The log commands (#412): show the log in a tab, copy its end, open its folder, set its level. */
 @Injectable({ providedIn: "root" })
@@ -24,14 +25,20 @@ export class LogActionsService {
     try {
       const text = await backend.logRead(COPY_LOG_LINES);
       if (text === "") {
-        this.tabs.notice.set("The log is empty.");
+        this.tabs.notice.set($localize`:@@log.empty:The log is empty.`);
         return;
       }
       await navigator.clipboard.writeText(text);
       const count = text.split("\n").length;
-      this.tabs.notice.set(`Copied the last ${count} lines of the log.`);
+      this.tabs.notice.set(
+        pluralForm(count) === "one"
+          ? $localize`:@@log.copied.one:Copied the last line of the log.`
+          : $localize`:@@log.copied.other:Copied the last ${count}:count: lines of the log.`,
+      );
     } catch (err) {
-      this.tabs.notice.set(`Copy failed: ${commandErrorMessage(err)}`);
+      this.tabs.notice.set(
+        $localize`:@@log.copyFailed:Copy failed: ${commandErrorMessage(err)}:detail:`,
+      );
     }
   }
 
@@ -40,7 +47,9 @@ export class LogActionsService {
     try {
       await backend.revealPath(await backend.logPath());
     } catch (err) {
-      this.tabs.notice.set(`Could not open the log folder: ${commandErrorMessage(err)}`);
+      this.tabs.notice.set(
+        $localize`:@@log.revealFailed:Could not open the log folder: ${commandErrorMessage(err)}:detail:`,
+      );
     }
   }
 
