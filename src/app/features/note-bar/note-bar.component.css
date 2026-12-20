@@ -1,6 +1,7 @@
 /*
  * A pill floating and centered at the bottom, over the end of the note; the bottom slot of the mobile shell
- * keeps it above the safe area. The buttons wrap into rows on a window too narrow for one.
+ * keeps it above the safe area. The buttons wrap into rows on a window too narrow for one. They sit side
+ * by side without a gap (their own padding keeps them apart), so all eight fit into one row from 390 px wide.
  */
 :host {
   position: absolute;
@@ -11,7 +12,7 @@
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: var(--h-space-1);
+  gap: var(--h-space-1) 0;
   width: fit-content;
   margin-inline: auto;
   padding: var(--h-space-1);
@@ -44,6 +45,21 @@
     transform: none;
     opacity: 0;
   }
+}
+
+/* The number of open tabs in a rounded square, as the tab switcher of a phone browser shows it (#1667). */
+.tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 18px;
+  block-size: 18px;
+  padding-inline: 2px;
+  border: 1.8px solid currentColor;
+  border-radius: var(--h-border-radius-sm);
+  font-size: var(--h-font-size-xs);
+  font-weight: 600;
+  line-height: 1;
 }
 
 .zoom-row {

@@ -1,0 +1,54 @@
+<hx-drawer
+  [visible]="overview.visible()"
+  (visibleChange)="$event ? overview.open() : overview.close()"
+  position="bottom"
+  height="70dvh"
+  panelClass="tab-overview"
+  modal
+  dismissable
+  header="Tabs"
+  i18n-header="@@tabOverview.header"
+  closeLabel="Close"
+  i18n-closeLabel="@@tabOverview.closeSheet"
+>
+  <hx-list aria-label="Open tabs" i18n-aria-label="@@tabOverview.list">
+    @for (row of rows(); track row.tab.id) {
+      <div hxListItem class="tab">
+        <button hx-list-row type="button" [current]="row.current" (click)="show(row)">
+          <span class="hx-list-row-label" [hx-tooltip]="row.title" hxTooltipWhenTruncated>{{
+            row.title
+          }}</span>
+          <span class="hx-list-row-meta">{{ row.kind }}</span>
+        </button>
+        <button
+          hx-button
+          hxListRowAction
+          type="button"
+          class="close"
+          variant="text"
+          severity="secondary"
+          size="small"
+          iconOnly
+          [attr.aria-label]="closeLabel(row)"
+          [hx-tooltip]="closeLabel(row)"
+          (click)="close(row)"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+    }
+  </hx-list>
+  <button
+    hxDialogFooter
+    hx-button
+    type="button"
+    class="close-all"
+    variant="text"
+    severity="secondary"
+    [loading]="closing()"
+    [disabled]="closing()"
+    (click)="closeAll()"
+  >
+    <ng-container i18n="@@tabOverview.closeAll">Close all</ng-container>
+  </button>
+</hx-drawer>

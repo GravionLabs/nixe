@@ -35,6 +35,8 @@ interface Options {
   canGoForward?: boolean;
   editing?: boolean;
   blocked?: boolean;
+  /** The number of open tabs of each pane. */
+  tabs?: readonly number[];
 }
 
 export function renderNoteBar(template: string, options: Options = {}) {
@@ -48,6 +50,9 @@ export function renderNoteBar(template: string, options: Options = {}) {
   const rename = vi.fn().mockResolvedValue("");
   const showError = vi.fn();
   const keyboardOpen = signal(false);
+  const panes = signal(
+    (options.tabs ?? [1]).map((count) => ({ tabs: Array.from({ length: count }) })),
+  );
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -73,6 +78,7 @@ export function renderNoteBar(template: string, options: Options = {}) {
         provide: TabsService,
         useValue: {
           activeTab: () => ({ view }),
+          panes,
           activePdf: () => (view() === "pdf" ? { scale } : null),
         },
       },
@@ -122,6 +128,7 @@ export function renderNoteBar(template: string, options: Options = {}) {
     rename,
     showError,
     keyboardOpen,
+    panes,
   };
 }
 

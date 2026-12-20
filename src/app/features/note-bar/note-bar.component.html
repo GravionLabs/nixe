@@ -78,6 +78,22 @@
   variant="text"
   severity="secondary"
   iconOnly
+  class="tabs"
+  aria-haspopup="dialog"
+  [attr.aria-expanded]="overviewOpen()"
+  [attr.aria-label]="tabsLabel()"
+  hx-tooltip="Tabs"
+  i18n-hx-tooltip="@@noteBar.tabs"
+  (click)="openOverview()"
+>
+  <span class="tab-count" aria-hidden="true">{{ tabCount() }}</span>
+</button>
+<button
+  hx-button
+  type="button"
+  variant="text"
+  severity="secondary"
+  iconOnly
   class="more"
   aria-haspopup="menu"
   [attr.aria-expanded]="moreMenu.open()"

@@ -35,6 +35,23 @@ in a vault under Git also *Git* (commit, discard, review) and the note history. 
 the command palette, which the *…* menu of the note bar opens
 ([frontend/README.md](frontend/README.md#phone-layout)).
 
+## Tabs
+
+The phone has no tab bar, but opening a note adds a tab and typing keeps it, as on the desktop. The
+note bar shows the number of open tabs in a small square, as the tab switcher of a phone browser does;
+a tap opens the tab overview, a sheet from the bottom (`features/tab-overview/`, #1667). It lists every
+open tab with its title and its type (note, settings, book, image, …); the shown one is marked.
+
+- A tap on a tab shows it and closes the sheet.
+- The close action of a tab closes it once its text is written.
+- *Close all* writes the text of every tab first, then closes them all and leaves one empty tab (the
+  start screen). A tab whose text cannot be written (a failed write, a conflict) stays open, and a
+  message says how many stayed.
+
+Its close button or a tap beside it closes the sheet. The app keeps up to 50 tabs; at that limit, opening a note or a
+view closes the tab shown longest ago that has no unsaved text
+([state-management.md](frontend/state-management.md), #1622).
+
 ## Sync
 
 In a vault with a Git repository the top bar shows the sync state as an icon: up to date, syncing,
@@ -102,7 +119,7 @@ The phone does not have these; [Views](#views) says where the other views are.
 - **Vaults only in the app's Documents folder.** A vault in iCloud Drive or in the folder of another app needs native code ([ADR 0004](adr/0004-tauri-on-ios-go-git2-for-git-sync-native-swift-only-for-file-access-outside-the-sandbox.md)); it is not there yet.
 - **No link archive.** A saved link keeps its note and its reader text ([links.md](links.md#share-from-ios)); the screenshot, PDF and HTML copies of a page need the desktop.
 - **No guaranteed background sync** (see [Sync](#sync)).
-- **No tab bar.** The app still keeps up to 50 tabs; at that limit, opening a note or a view closes the tab shown longest ago that has no unsaved text ([state-management.md](frontend/state-management.md), #1622).
+- **No tab bar.** The tab count of the note bar opens the tab overview instead ([Tabs](#tabs)).
 
 ## Setup
 
