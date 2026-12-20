@@ -21,11 +21,16 @@ export interface TriggerState {
 export function triggerState(script: ScriptInfo, enabled: boolean): TriggerState | null {
   if (script.watch.length === 0) return null;
   if (!enabled)
-    return { state: "off", text: "Off: folder triggers are switched off in the settings" };
-  if (script.triggerActive) return { state: "active", text: "Active" };
+    return {
+      state: "off",
+      text: $localize`:@@scripts.trigger.state.off:Off: folder triggers are switched off in the settings`,
+    };
+  if (script.triggerActive)
+    return { state: "active", text: $localize`:@@scripts.trigger.state.active:Active` };
+  const reason = script.triggerReason ?? $localize`:@@scripts.trigger.noReason:no reason given`;
   return {
     state: "ineligible",
-    text: `Not eligible: ${script.triggerReason ?? "no reason given"}`,
+    text: $localize`:@@scripts.trigger.state.ineligible:Not eligible: ${reason}:reason:`,
   };
 }
 
@@ -40,7 +45,12 @@ export interface TriggerResult {
 }
 
 export function resultText({ state, file, reason, branch }: TriggerResult): string {
-  if (state === "failed") return `Failed on ${file}: ${reason ?? "no reason given"}`;
-  const end = branch === null ? ", no note changed" : "";
-  return `Finished on ${file}${end}${reason === null ? "" : ` (${reason})`}`;
+  if (state === "failed") {
+    const why = reason ?? $localize`:@@scripts.trigger.noReason:no reason given`;
+    return $localize`:@@scripts.trigger.result.failed:Failed on ${file}:file:: ${why}:reason:`;
+  }
+  const end =
+    branch === null ? $localize`:@@scripts.trigger.result.noChange:, no note changed` : "";
+  const because = reason === null ? "" : ` (${reason})`;
+  return $localize`:@@scripts.trigger.result.finished:Finished on ${file}:file:${end}:end:${because}:reason:`;
 }

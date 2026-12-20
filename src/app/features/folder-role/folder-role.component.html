@@ -2,6 +2,7 @@
   [visible]="true"
   (hidden)="onHidden()"
   header="Set folder role"
+  i18n-header="@@folderRole.header"
   dismissableMask
   position="top"
   size="md"
@@ -9,7 +10,7 @@
   @if (dialog(); as d) {
     <form id="folder-role-form" (submit)="submit($event)">
       <p class="folder" [title]="d.rel">{{ basename(d.rel) }}</p>
-      <hx-field label="Role">
+      <hx-field label="Role" i18n-label="@@folderRole.role.label">
         <input
           hx-input
           type="text"
@@ -17,6 +18,7 @@
           autocomplete="off"
           spellcheck="false"
           placeholder="inbox, or an own name"
+          i18n-placeholder="@@folderRole.role.placeholder"
           [value]="name()"
           (input)="name.set($any($event.target).value)"
         />
@@ -26,12 +28,13 @@
           }
         </datalist>
       </hx-field>
-      <hx-field [label]="'Description' + (needsDescription() ? ' (required for an own role)' : '')">
+      <hx-field [label]="descriptionLabel()">
         <input
           hx-input
           type="text"
           autocomplete="off"
           placeholder="What belongs into this folder"
+          i18n-placeholder="@@folderRole.description.placeholder"
           [value]="description()"
           (input)="description.set($any($event.target).value)"
         />
@@ -43,12 +46,16 @@
   }
 
   <div hxDialogFooter>
-    <button hx-button type="button" variant="text" (click)="onHidden()">Cancel</button>
+    <button hx-button type="button" variant="text" (click)="onHidden()">
+      <ng-container i18n="@@folderRole.cancel">Cancel</ng-container>
+    </button>
     @if (dialog()?.current) {
       <button hx-button type="button" variant="outlined" severity="danger" (click)="remove()">
-        Remove folder role
+        <ng-container i18n="@@folderRole.remove">Remove folder role</ng-container>
       </button>
     }
-    <button hx-button type="submit" form="folder-role-form">Save</button>
+    <button hx-button type="submit" form="folder-role-form">
+      <ng-container i18n="@@folderRole.save">Save</ng-container>
+    </button>
   </div>
 </hx-dialog>

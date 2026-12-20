@@ -1,4 +1,11 @@
-<hx-dialog [visible]="true" (hidden)="cancel()" header="New agent script" position="top" size="md">
+<hx-dialog
+  [visible]="true"
+  (hidden)="cancel()"
+  header="New agent script"
+  i18n-header="@@scripts.new.header"
+  position="top"
+  size="md"
+>
   <!-- novalidate: the dialog says itself what is wrong. -->
   <form id="script-name-form" novalidate (submit)="submit($event)">
     <hx-field
@@ -20,7 +27,13 @@
         </label>
       }
     </hx-field>
-    <hx-field label="Name" [hint]="rule" [error]="error() || null" required>
+    <hx-field
+      label="Name"
+      i18n-label="@@scripts.new.name.label"
+      [hint]="rule"
+      [error]="error() || null"
+      required
+    >
       <input
         hx-input
         type="text"
@@ -42,9 +55,9 @@
     severity="secondary"
     (click)="cancel()"
   >
-    Cancel
+    <ng-container i18n="@@scripts.new.cancel">Cancel</ng-container>
   </button>
   <button hxDialogFooter hx-button type="submit" form="script-name-form" [loading]="busy()">
-    Create
+    <ng-container i18n="@@scripts.new.create">Create</ng-container>
   </button>
 </hx-dialog>

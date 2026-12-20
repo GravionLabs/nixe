@@ -9,10 +9,15 @@ import { SettingsService } from "../../core/settings/settings.service";
 import type { TriggerResult, TriggerState } from "../../core/scripts/triggers-core";
 import { resultText, triggerState } from "../../core/scripts/triggers-core";
 
-const TRUST: Record<ScriptInfo["trust"], string> = {
-  trusted: "Trusted",
-  untrusted: "Not trusted",
-  changed: "Changed since trusted",
+const trustLabel = (trust: ScriptInfo["trust"]): string => {
+  switch (trust) {
+    case "trusted":
+      return $localize`:@@scripts.trust.state.trusted:Trusted`;
+    case "untrusted":
+      return $localize`:@@scripts.trust.state.untrusted:Not trusted`;
+    case "changed":
+      return $localize`:@@scripts.trust.state.changed:Changed since trusted`;
+  }
 };
 
 /** One row of the Scripts view. */
@@ -28,6 +33,10 @@ export interface ScriptRow {
   /** The last triggered run since Nixe started. */
   lastRun: { text: string; failed: boolean; branch: string | null } | null;
   trust: string;
+  /** The accessible names of the buttons of the row. */
+  runLabel: string;
+  editLabel: string;
+  reviewLabel: string;
   /** The validation message of an invalid script, else why it cannot run. */
   reason: string | null;
   /** Nothing the user can grant would let it run (ADR 0011 "Harness refused"). */
@@ -55,7 +64,10 @@ export function scriptRow(
       last === null
         ? null
         : { text: resultText(last), failed: last.state === "failed", branch: last.branch },
-    trust: TRUST[script.trust],
+    trust: trustLabel(script.trust),
+    runLabel: $localize`:@@scripts.row.run.label:Run ${script.name}:name:`,
+    editLabel: $localize`:@@scripts.row.edit.label:Edit ${script.name}:name:`,
+    reviewLabel: $localize`:@@scripts.row.review.label:Review the changes of ${script.name}:name:`,
     reason: script.validation ?? (script.runnable ? null : script.reason),
     blocked: script.blocked !== null,
   };

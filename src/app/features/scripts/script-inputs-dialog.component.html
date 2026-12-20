@@ -1,10 +1,4 @@
-<hx-dialog
-  [visible]="true"
-  (hidden)="cancel()"
-  [header]="'Run ' + script.name"
-  position="top"
-  size="md"
->
+<hx-dialog [visible]="true" (hidden)="cancel()" [header]="header" position="top" size="md">
   <!-- novalidate: the dialog says itself what is missing. -->
   <form id="script-inputs-form" novalidate (submit)="submit($event)">
     @for (input of script.inputs; track input.name) {
@@ -33,7 +27,9 @@
     severity="secondary"
     (click)="cancel()"
   >
-    Cancel
+    <ng-container i18n="@@scripts.inputs.cancel">Cancel</ng-container>
   </button>
-  <button hxDialogFooter hx-button type="submit" form="script-inputs-form">Run</button>
+  <button hxDialogFooter hx-button type="submit" form="script-inputs-form">
+    <ng-container i18n="@@scripts.inputs.run">Run</ng-container>
+  </button>
 </hx-dialog>

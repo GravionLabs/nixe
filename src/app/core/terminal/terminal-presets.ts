@@ -8,20 +8,31 @@ export interface TerminalPreset {
   readonly icon?: string;
 }
 
-/** The presets are data: a new entry adds a command and a button, with a matching entry in `PRESETS` in Rust. */
+/**
+ * The presets are data: a new entry adds a command and a button, with a matching entry in `PRESETS` in Rust.
+ * The texts are getters: a constant is evaluated before the translation is loaded.
+ */
 export const TERMINAL_PRESETS: readonly TerminalPreset[] = [
   {
     id: "claude",
-    title: "Claude",
+    get title() {
+      return $localize`:the name of the agent@@terminal.preset.claude:Claude`;
+    },
     commandId: "open-claude-in-vault",
-    commandTitle: "Open Claude in the vault",
+    get commandTitle() {
+      return $localize`:@@terminal.preset.claude.command:Open Claude in the vault`;
+    },
     icon: "asterisk",
   },
   {
     id: "copilot",
-    title: "Copilot",
+    get title() {
+      return $localize`:the name of the agent@@terminal.preset.copilot:Copilot`;
+    },
     commandId: "open-copilot-in-vault",
-    commandTitle: "Open Copilot in the vault",
+    get commandTitle() {
+      return $localize`:@@terminal.preset.copilot.command:Open Copilot in the vault`;
+    },
     icon: "plane",
   },
 ];
@@ -29,25 +40,37 @@ export const TERMINAL_PRESETS: readonly TerminalPreset[] = [
 /** Presets that no button or command lists; the Rust core knows them by `id`. */
 export const SKILLS_UPDATE_PRESET: TerminalPreset = {
   id: "skills-update",
-  title: "Skills update",
+  get title() {
+    return $localize`:@@terminal.preset.skillsUpdate:Skills update`;
+  },
   commandId: "update-vault-skills",
-  commandTitle: "Update vault skills",
+  get commandTitle() {
+    return $localize`:@@terminal.preset.skillsUpdate.command:Update vault skills`;
+  },
   icon: "asterisk",
 };
 
 /** Installs the `vault-setup` of GravionLabs/nixe into a vault whose lock still names GravionLabs/skills (#1070). */
 export const VAULT_SETUP_INSTALL_PRESET: TerminalPreset = {
   id: "vault-setup-install",
-  title: "Vault setup install",
+  get title() {
+    return $localize`:@@terminal.preset.setupInstall:Vault setup install`;
+  },
   commandId: "install-vault-setup",
-  commandTitle: "Install the vault setup skill",
+  get commandTitle() {
+    return $localize`:@@terminal.preset.setupInstall.command:Install the vault setup skill`;
+  },
 };
 
 export const VAULT_SETUP_PRESET: TerminalPreset = {
   id: "claude-vault-setup",
-  title: "Vault setup",
+  get title() {
+    return $localize`:@@terminal.preset.setup:Vault setup`;
+  },
   commandId: "vault-setup-update",
-  commandTitle: "Update the vault setup with Claude",
+  get commandTitle() {
+    return $localize`:@@terminal.preset.setup.command:Update the vault setup with Claude`;
+  },
   icon: "asterisk",
 };
 
@@ -55,9 +78,13 @@ export const VAULT_SETUP_PRESET: TerminalPreset = {
 export function skillsAddPreset(skills: readonly string[]): TerminalPreset {
   return {
     id: `skills-add:${skills.join(",")}`,
-    title: "Skills install",
+    get title() {
+      return $localize`:@@terminal.preset.skillsInstall:Skills install`;
+    },
     commandId: "install-vault-skills",
-    commandTitle: "Install the vault skills",
+    get commandTitle() {
+      return $localize`:@@terminal.preset.skillsInstall.command:Install the vault skills`;
+    },
   };
 }
 

@@ -1,4 +1,4 @@
-<section aria-label="Script result" aria-live="polite">
+<section aria-label="Script result" i18n-aria-label="@@scripts.result.label" aria-live="polite">
   @if (scripts.outcome(); as outcome) {
     <header>
       <h2>{{ outcome.name }}</h2>
@@ -7,7 +7,7 @@
     @if (outcome.status !== "ok" || outcome.reason) {
       <hx-message severity="error">
         {{ labels[outcome.status] }} ({{ outcome.status }}):
-        {{ outcome.reason ?? "no reason was given" }}
+        {{ outcome.reason ?? noReason }}
       </hx-message>
     }
     @if (outcome.note) {
@@ -24,7 +24,7 @@
           size="small"
           (click)="copy(outcome.text)"
         >
-          Copy
+          <ng-container i18n="@@scripts.result.copy">Copy</ng-container>
         </button>
       }
       @if (outcome.review) {
@@ -37,7 +37,7 @@
           size="small"
           (click)="scripts.start(outcome.file, { review: true })"
         >
-          Review grants
+          <ng-container i18n="@@scripts.result.reviewGrants">Review grants</ng-container>
         </button>
       }
       <button
@@ -49,7 +49,7 @@
         size="small"
         (click)="scripts.dismiss()"
       >
-        Close
+        <ng-container i18n="@@scripts.result.close">Close</ng-container>
       </button>
     </div>
     @if (outcome.text) {
@@ -58,6 +58,6 @@
       <article class="markdown-body" [innerHTML]="html()" (click)="onClick($event)"></article>
     }
   } @else {
-    <p class="empty">No script result.</p>
+    <p class="empty" i18n="@@scripts.result.empty">No script result.</p>
   }
 </section>

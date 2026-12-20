@@ -25,6 +25,8 @@ The recurring terms of `src/locale/messages.de.json`. A new German text uses the
 | tab | Tab | |
 | panel, pane | Bereich, Ansicht | panel of the right side: Bereich; a split of the tabs: Ansicht |
 | sidebar | Seitenleiste | |
+| toolbar | Symbolleiste | not „Werkzeugleiste“ |
+| button | Schaltfläche | not „Button“; the agent button of the terminal: Agent-Schaltfläche |
 | outline | Gliederung | |
 | backlinks | Backlinks | |
 | bookmark | Lesezeichen | to bookmark: als Lesezeichen setzen |

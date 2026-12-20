@@ -72,7 +72,7 @@ export class TerminalService {
     this.commands.register({
       id: "new-terminal-tab",
       group: "View",
-      title: "New terminal tab",
+      title: $localize`:@@terminal.command.new:New terminal tab`,
       when: () => this.workspace.vaultRoot() !== null,
       run: () => this.newTab(),
     });
@@ -88,7 +88,7 @@ export class TerminalService {
     this.commands.register({
       id: "close-terminal-tab",
       group: "View",
-      title: "Close terminal tab",
+      title: $localize`:@@terminal.command.close:Close terminal tab`,
       when: () => this.open() && this.activeKey() !== null,
       run: () => this.closeTab(),
     });
@@ -300,7 +300,8 @@ export class TerminalService {
   private addTab(preset: TerminalPreset | null = null, skill?: SkillStart): number {
     this.seeded = true;
     const key = this.nextKey++;
-    const title = skill?.skill ?? preset?.title ?? `Terminal ${key}`;
+    const title =
+      skill?.skill ?? preset?.title ?? $localize`:@@terminal.tab.title:Terminal ${key}:key:`;
     const tab: TerminalTab = skill
       ? { key, title, preset: null, skill }
       : { key, title, preset: preset?.id ?? null, icon: preset?.icon };
