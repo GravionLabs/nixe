@@ -205,6 +205,87 @@ fn the_share_target_writes_the_queue_of_the_core() {
     assert!(read("src/lib.rs").contains("clip::clip_on_resume(_app, &_event);"));
 }
 
+/// The body of the function `fun <name>(` of a Kotlin file at an indent of two: up to its `  }`.
+fn kotlin_fun(source: &str, name: &str) -> String {
+    let start = source
+        .find(&format!("fun {name}("))
+        .unwrap_or_else(|| panic!("fun {name}"));
+    let end = start
+        + source[start..]
+            .find("\n  }\n")
+            .unwrap_or_else(|| panic!("end of fun {name}"));
+    source[start..end].to_string()
+}
+
+/// Many large images must not freeze the start of the app (#1629): `MainActivity` hands a share to
+/// `ShareTarget.handle`, which only reads the intent and leaves the copy to its writer thread; when
+/// that is done, the core reads the queue again through the JNI function of the same name.
+#[test]
+fn the_share_target_copies_off_the_main_thread() {
+    let activity = read("gen/android/app/src/main/java/dev/nixe/app/MainActivity.kt");
+    let on_create = kotlin_fun(&activity, "onCreate");
+    assert!(on_create.contains("queueShare(intent)"), "{on_create}");
+    assert!(kotlin_fun(&activity, "queueShare").contains("ShareTarget.handle(this, shared)"));
+
+    let target = read("gen/android/app/src/main/java/dev/nixe/app/ShareTarget.kt");
+    assert!(target.contains("Executors.newSingleThreadExecutor"));
+    let handle = kotlin_fun(&target, "handle");
+    assert!(
+        handle.contains("writer.execute { write(app, share) }"),
+        "{handle}"
+    );
+    // Nothing that reads a stream or writes a file runs on the caller's thread.
+    for copying in ["queueImages(", "queueText(", "copy(", "queue(", "File("] {
+        assert!(!handle.contains(copying), "handle calls {copying}");
+    }
+    let write = kotlin_fun(&target, "write");
+    for needed in ["queueImages(dir, share)", "shareQueued()"] {
+        assert!(write.contains(needed), "{needed}");
+    }
+
+    assert!(target.starts_with("package dev.nixe.app\n"));
+    assert!(target.contains("@JvmStatic private external fun shareQueued()"));
+    let clip = read("src/links/share/clip.rs");
+    // The JNI name of `shareQueued` in `object ShareTarget` of package `dev.nixe.app`.
+    assert!(clip.contains("android_fn!(dev_nixe, app, ShareTarget, shareQueued, []);"));
+    assert!(clip.contains("use super::share_queued as shareQueued;"));
+    // The handle is there before the core reads the queue: from the first event of the run loop.
+    assert!(clip.contains("APP.get_or_init(|| app.clone());"));
+    assert!(read("src/lib.rs").contains("links::share::clip::clip_on_resume(_app, &_event);"));
+}
+
+/// The read grant of a shared URI belongs to the activity and ends when it is finished, e.g. by Back
+/// right after sharing, while the writer may still copy (#1629). So each image is opened on the
+/// main thread, in `handle`, and the writer only reads the open descriptors, which stay readable.
+#[test]
+fn the_share_target_opens_the_images_while_the_grant_holds() {
+    let target = read("gen/android/app/src/main/java/dev/nixe/app/ShareTarget.kt");
+    let handle = kotlin_fun(&target, "handle");
+    assert!(
+        handle.contains("open(context, streams(intent, multiple))"),
+        "{handle}"
+    );
+    let open = kotlin_fun(&target, "open");
+    assert!(
+        open.contains("contentResolver.openAssetFileDescriptor(uri, \"r\")"),
+        "{open}"
+    );
+    // The name is read under the grant as well; the writer gets no URI to resolve.
+    assert!(open.contains("imageName(context, uri, mime)"), "{open}");
+    assert!(target.contains("private class Images(val images: List<Opened>"));
+
+    for on_writer in ["queueImages", "copy"] {
+        let body = kotlin_fun(&target, on_writer);
+        for resolving in ["contentResolver", "openInputStream", "Uri"] {
+            assert!(!body.contains(resolving), "{on_writer} uses {resolving}");
+        }
+    }
+    assert!(kotlin_fun(&target, "copy").contains("file.createInputStream()"));
+    // Every opened image is closed once the share is written, also when it failed.
+    let write = kotlin_fun(&target, "write");
+    assert!(write.contains("} finally {\n      close(share)"), "{write}");
+}
+
 /// The system bar style (#1533): own code in the generated project, registered by Rust (a Tauri
 /// mobile plugin needs no entry in `MainActivity` or the manifest), with one command for the webview.
 #[test]
