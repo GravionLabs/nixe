@@ -28,8 +28,6 @@ The desktop app also checks for updates on GitHub when you ask it to. The iPhone
 
 Delete the app, and they are gone. Your vault stays in the Git repository.
 
-On Android, the system's own backup, if it is turned on for your phone, can copy files of the app, your vaults and settings among them, to your Google account and restore them when you install Nixe again. The token is not part of it.
-
 ## Permissions on Android
 
 The Android app asks for one permission of the system, access to the network. It has no permission for the camera, your photos or your files: **Photo to inbox** uses the camera app or the picker of the system.

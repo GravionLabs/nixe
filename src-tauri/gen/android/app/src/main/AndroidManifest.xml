@@ -2,9 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- AndroidTV support -->
-    <uses-feature android:name="android.software.leanback" android:required="false" />
-
     <!-- Photo to inbox (#1538): without it Android 11+ hides the camera app, and the file chooser
          of the WebView opens the picker instead. No CAMERA permission, on purpose. -->
     <queries>
@@ -13,7 +10,13 @@
         </intent>
     </queries>
 
+    <!-- No system backup and no device-to-device transfer (#1628, docs/android.md): allowBackup and
+         fullBackupContent for Android 10 and 11, dataExtractionRules from Android 12 on, where
+         allowBackup alone does not stop a transfer. -->
     <application
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:theme="@style/Theme.nixe"
@@ -28,8 +31,6 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
-                <!-- AndroidTV support -->
-                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
             <!-- Share to Nixe (#1536, docs/android.md): outside the generated block below. -->
             <intent-filter>
