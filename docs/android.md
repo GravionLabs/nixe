@@ -191,6 +191,8 @@ is signed with another key: uninstall it first, which deletes its vaults (push t
 - No terminal, no agent scripts and no Skills view.
 - No folder picker: vaults live in the app's storage only, and no folder can be added to a workspace.
 - No PDF tab, no app actions and no status bar.
+- No tab bar: the app still keeps up to 50 tabs; at that limit, opening a note or a view closes the
+  tab shown longest ago that has no unsaved text ([state-management.md](frontend/state-management.md), #1622).
 - Vault profiles can be listed, not managed.
 - No command line, native menu or single instance ([Desktop-only code](#desktop-only-code)).
 - No guaranteed background sync (see [Sync](#sync)).

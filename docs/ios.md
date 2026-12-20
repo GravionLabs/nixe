@@ -72,6 +72,7 @@ on a TestFlight build.
 - **Vaults only in the app's Documents folder.** A vault in iCloud Drive or in the folder of another app needs native code ([ADR 0004](adr/0004-tauri-on-ios-go-git2-for-git-sync-native-swift-only-for-file-access-outside-the-sandbox.md)); it is not there yet.
 - **No link archive.** A saved link keeps its note and its reader text ([links.md](links.md#share-from-ios)); the screenshot, PDF and HTML copies of a page need the desktop.
 - **No guaranteed background sync** (see [Sync](#sync)).
+- **No tab bar.** The app still keeps up to 50 tabs; at that limit, opening a note or a view closes the tab shown longest ago that has no unsaved text ([state-management.md](frontend/state-management.md), #1622).
 
 ## Setup
 
