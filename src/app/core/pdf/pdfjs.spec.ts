@@ -51,6 +51,17 @@ describe("openPdfDocument", () => {
     );
   });
 
+  it("closes the loading task and its worker of a PDF that fails to open", async () => {
+    const { PDFWorker } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const destroy = vi.spyOn(PDFWorker.prototype, "destroy");
+
+    await expect(openPdfDocument(new TextEncoder().encode("not a pdf"))).rejects.toThrow(
+      /not a valid PDF/,
+    );
+
+    expect(destroy).toHaveBeenCalledOnce();
+  });
+
   it("rejects a password-protected PDF as not supported", async () => {
     await expect(openPdfDocument(bytes("fixtures/pdf/protected.pdf"))).rejects.toThrow(
       "Password-protected PDFs are not supported.",
