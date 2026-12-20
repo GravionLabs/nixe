@@ -221,7 +221,7 @@ iOS sends no window focus and no close request, so `AutoSyncService` (`core/git/
 | Moment | Setting (with `autoSync`) | What happens |
 |---|---|---|
 | A vault opens, or `document.visibilityState` becomes `visible` | `autoSyncOnFocus` | A sync is requested; it starts after 5 s without input. |
-| `document.visibilityState` becomes `hidden` | `autoSyncOnQuit` | The open notes are saved, then one sync starts at once. A note that cannot be saved (failed write, open conflict) starts none. |
+| `document.visibilityState` becomes `hidden` | `autoSyncOnQuit` for the sync; none for the save | The open notes are always saved, also with these settings off or without Git: a phone may end a background app without a close event. Then one sync starts at once. A note that cannot be saved (failed write, open conflict) starts none. |
 
 - At most one sync runs. What is asked for during a running sync runs after it.
 - iOS gives a background app little time and may suspend it in the middle of a sync; no extra background time is asked for. The sync of the next open takes it up: it first repairs a rebase or a detached HEAD the interrupted sync left ([An interrupted sync](#an-interrupted-sync)).

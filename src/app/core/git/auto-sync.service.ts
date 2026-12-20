@@ -72,13 +72,15 @@ export class AutoSyncService {
       this.scheduler.request();
   }
 
-  /** The app went to the background: saves the open notes, then syncs at once. Never throws. */
+  /**
+   * The app went to the background: always saves the open notes (a phone may suspend or end the
+   * app without a close event), then syncs at once when sync on quit is on. Never throws.
+   */
   private async onHidden(): Promise<void> {
-    if (!this.syncsOnQuit()) return;
     // `flush` swallows a failed write and writes nothing while a conflict is open: then the
     // note is not on disk and no sync starts.
     if (!(await this.saveEditors())) return;
-    await this.syncNext();
+    if (this.syncsOnQuit()) await this.syncNext();
   }
 
   /** Writes the open notes, also the last save of a closed editor; true when all are on disk. */
