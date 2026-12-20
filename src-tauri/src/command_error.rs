@@ -188,12 +188,15 @@ impl CommandError {
     }
 
     /// A libgit2 error, by its class and code and never by its message: a failure of the
-    /// network or of the transport is `network`, a conflict `conflict`, a folder without a
-    /// repository `not-a-repository`; any other is `unknown` with the message as `detail`.
+    /// network (class `Net`, code `Timeout`) is `network`, a conflict `conflict`, a folder
+    /// without a repository `not-a-repository`; any other is `unknown` with the message as
+    /// `detail`. The classes `Http` and `Ssh` are not `network`: libgit2 also uses them for the
+    /// answer of a server it reached (an HTTP 403 or 404, a rejected login, code `Auth`), whose
+    /// text the user has to see.
     pub fn git(error: &git2::Error) -> Self {
         use git2::{ErrorClass as Class, ErrorCode as Git};
         let code = match (error.class(), error.code()) {
-            (Class::Net | Class::Http | Class::Ssh, _) | (_, Git::Timeout) => ErrorCode::Network,
+            (Class::Net, _) | (_, Git::Timeout) => ErrorCode::Network,
             (_, Git::Conflict | Git::MergeConflict | Git::Unmerged) => ErrorCode::Conflict,
             (Class::Repository, Git::NotFound) => ErrorCode::NotARepository,
             _ => ErrorCode::Unknown,

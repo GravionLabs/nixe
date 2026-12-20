@@ -334,12 +334,47 @@ fn a_libgit2_error_is_coded_by_its_class_and_code_not_its_message() {
         "could not find repository at '/x/Network'",
     ));
     assert_eq!(open.code, ErrorCode::NotARepository);
-    let http = CommandError::git(&git_error(
-        Class::Http,
+    let net = CommandError::git(&git_error(
+        Class::Net,
         Git::GenericError,
-        "unexpected http status code: 502",
+        "failed to resolve address for github.com",
     ));
-    assert_eq!(http.code, ErrorCode::Network);
+    assert_eq!(net.code, ErrorCode::Network);
+    let timeout = CommandError::git(&git_error(Class::Http, Git::Timeout, "timed out"));
+    assert_eq!(timeout.code, ErrorCode::Network);
+}
+
+#[test]
+fn a_git_error_of_a_server_that_answered_is_no_network_error() {
+    use git2::{ErrorClass as Class, ErrorCode as Git};
+    let answers = [
+        (
+            Class::Http,
+            Git::GenericError,
+            "unexpected http status code: 403",
+        ),
+        (
+            Class::Http,
+            Git::GenericError,
+            "unexpected http status code: 404",
+        ),
+        (
+            Class::Http,
+            Git::GenericError,
+            "unexpected http status code: 502",
+        ),
+        (
+            Class::Http,
+            Git::Auth,
+            "remote authentication required but no callback set",
+        ),
+        (Class::Ssh, Git::Auth, "Failed to authenticate SSH session"),
+    ];
+    for (class, code, message) in answers {
+        let e = CommandError::git(&git_error(class, code, message));
+        assert_eq!(e.code, ErrorCode::Unknown, "{message}");
+        assert_eq!(e.detail, message);
+    }
 }
 
 #[test]
