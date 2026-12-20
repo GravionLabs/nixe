@@ -5,7 +5,8 @@ use std::path::Path;
 
 use git2::{IndexAddOption, Repository, RepositoryInitOptions};
 
-use super::{e, Identity};
+use super::{e, write_failed, Identity};
+use crate::command_error::CommandError;
 
 /// The `.gitignore` block of `docs/vault-git.md`; a test keeps both the same.
 pub(crate) const GITIGNORE: &str = "# Nixe
@@ -31,13 +32,15 @@ pub fn init_vault(
     root: &Path,
     remote: Option<&str>,
     fallback: Option<&Identity>,
-) -> Result<String, String> {
+) -> Result<String, CommandError> {
     if root.join(".git").exists() {
-        return Err("the folder is a Git repository already".into());
+        return Err(CommandError::plain(
+            "the folder is a Git repository already",
+        ));
     }
     let gitignore = root.join(".gitignore");
     if !gitignore.exists() {
-        std::fs::write(&gitignore, GITIGNORE).map_err(|err| format!(".gitignore: {err}"))?;
+        std::fs::write(&gitignore, GITIGNORE).map_err(write_failed(Path::new(".gitignore")))?;
     }
     // Always `main`, whatever `init.defaultBranch` says: the first sync pushes this branch.
     let repo = Repository::init_opts(root, RepositoryInitOptions::new().initial_head("main"))

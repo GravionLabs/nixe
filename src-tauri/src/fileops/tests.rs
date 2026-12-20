@@ -183,7 +183,10 @@ fn read_file_stays_inside_the_vault() {
 
     assert_eq!(read_file(&root, &root.join("sub/a.md")).unwrap(), "in");
     for path in [dir.join("secret.md"), root.join("../secret.md")] {
-        assert!(read_file(&root, &path).unwrap_err().contains("outside"));
+        assert_eq!(
+            read_file(&root, &path).unwrap_err().code,
+            ErrorCode::OutsideVault
+        );
     }
     assert!(read_file(&root, &root.join("sub")).is_err());
     assert!(read_file(&root, &root.join("missing.md")).is_err());
@@ -199,9 +202,7 @@ fn read_file_follows_no_link_out_of_the_vault() {
     std::os::unix::fs::symlink(dir.join("secret.md"), root.join("file.md")).unwrap();
     std::os::unix::fs::symlink(dir.as_os_str(), root.join("up")).unwrap();
     for path in ["file.md", "up/secret.md"] {
-        assert!(read_file(&root, &root.join(path))
-            .unwrap_err()
-            .contains("outside"));
+        assert!(read_file(&root, &root.join(path)).unwrap_err().code == ErrorCode::OutsideVault);
     }
 }
 
@@ -310,4 +311,46 @@ fn symlinks_do_not_lead_out_of_the_root() {
     // The link itself may be trashed; the folder it points to stays untouched.
     trash_path(&root, &root.join("dir")).unwrap();
     assert!(other.join("s.md").exists());
+}
+
+#[test]
+fn every_error_carries_its_code_also_for_a_path_named_network_plan() {
+    let dir = tmp("codes");
+    let root = dir.join("vault");
+    fs::create_dir_all(root.join("Projects")).unwrap();
+    let plan = root.join("Projects/Network plan.md");
+    fs::write(&plan, "plan").unwrap();
+    fs::write(root.join("Projects/Conflict resolved.md"), "x").unwrap();
+
+    let err = create_file(&root, &plan).unwrap_err();
+    assert_eq!(err.code, ErrorCode::AlreadyExists, "{err}");
+    let err = rename_path(&root, &plan, &root.join("Projects/Conflict resolved.md")).unwrap_err();
+    assert_eq!(err.code, ErrorCode::AlreadyExists, "{err}");
+    assert_eq!(
+        err.params["path"],
+        root.join("Projects/Conflict resolved.md")
+            .display()
+            .to_string()
+    );
+    let missing = root.join("Projects/Network down.md");
+    assert_eq!(
+        trash_path(&root, &missing).unwrap_err().code,
+        ErrorCode::NotFound
+    );
+    assert_eq!(
+        read_file(&root, &missing).unwrap_err().code,
+        ErrorCode::NotFound
+    );
+    assert_eq!(
+        read_file(&root, &root.join("Projects")).unwrap_err().code,
+        ErrorCode::ReadFailed
+    );
+    assert_eq!(
+        create_file(&root, &root.join("../Network plan.md"))
+            .unwrap_err()
+            .code,
+        ErrorCode::OutsideVault
+    );
+    let err = rename_path(&root, &root.join("Projects"), &root.join("Projects/Sub")).unwrap_err();
+    assert_eq!(err.code, ErrorCode::Unknown, "{err}");
 }

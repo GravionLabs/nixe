@@ -6,6 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use git2::{IndexAddOption, Repository, Signature};
 
 use super::{e, Git2Backend, GitBackend, Identity};
+use crate::command_error::{CommandError, ErrorCode};
 
 /// `YYYY-MM-DD HH:MM:SS` in UTC.
 pub fn format_timestamp(secs: i64) -> String {
@@ -37,20 +38,26 @@ pub fn default_message() -> String {
     format!("vault backup: {}", format_timestamp(secs))
 }
 
+/// The error `no-author`.
+pub(crate) fn no_author() -> CommandError {
+    CommandError::coded(
+        ErrorCode::NoAuthor,
+        "no author: set user.name and user.email in the Git config or in the settings",
+    )
+}
+
 /// The author of a commit in `repo`: `user.name` and `user.email` of its Git config, else
 /// `fallback` (the identity of the settings, or a fixed one such as that of `nixe mcp`).
 pub(crate) fn signature(
     repo: &Repository,
     fallback: Option<&Identity>,
-) -> Result<Signature<'static>, String> {
+) -> Result<Signature<'static>, CommandError> {
     match repo.signature() {
         Ok(sig) => Ok(sig),
         Err(_) => {
             let id = fallback
                 .filter(|i| !i.name.trim().is_empty() && !i.email.trim().is_empty())
-                .ok_or(
-                    "no author: set user.name and user.email in the Git config or in the settings",
-                )?;
+                .ok_or_else(no_author)?;
             Signature::now(id.name.trim(), id.email.trim()).map_err(e)
         }
     }
@@ -62,7 +69,7 @@ impl Git2Backend {
         &self,
         message: Option<&str>,
         fallback: Option<&Identity>,
-    ) -> Result<String, String> {
+    ) -> Result<String, CommandError> {
         let repo = &self.repo;
         let mut index = repo.index().map_err(e)?;
         index
@@ -79,7 +86,7 @@ impl Git2Backend {
             .unwrap_or_else(default_message);
         commit_tree(repo, tree, &message, fallback)?
             .map(|oid| oid.to_string())
-            .ok_or_else(|| "nothing to commit".into())
+            .ok_or_else(super::nothing_to_commit)
     }
 
     /// Commits only the given paths; `GitBackend::commit_paths` calls it.
@@ -88,7 +95,7 @@ impl Git2Backend {
         paths: &[String],
         message: Option<&str>,
         fallback: Option<&Identity>,
-    ) -> Result<String, String> {
+    ) -> Result<String, CommandError> {
         let mut rels = Vec::with_capacity(paths.len());
         for path in paths {
             let rel = Path::new(path);
@@ -97,7 +104,10 @@ impl Git2Backend {
                     .components()
                     .any(|c| matches!(c, std::path::Component::ParentDir))
             {
-                return Err(format!("not a path of the vault: {path}"));
+                return Err(CommandError::coded(
+                    ErrorCode::OutsideVault,
+                    format!("not a path of the vault: {path}"),
+                ));
             }
             rels.push(rel);
         }
@@ -108,7 +118,7 @@ impl Git2Backend {
             .unwrap_or_else(default_message);
         commit_only(&self.repo, &rels, &message, fallback)?
             .map(|oid| oid.to_string())
-            .ok_or_else(|| "nothing to commit".into())
+            .ok_or_else(super::nothing_to_commit)
     }
 }
 
@@ -121,8 +131,10 @@ pub(super) fn commit_only(
     paths: &[&Path],
     message: &str,
     fallback: Option<&Identity>,
-) -> Result<Option<git2::Oid>, String> {
-    let workdir = repo.workdir().ok_or("the vault has no working folder")?;
+) -> Result<Option<git2::Oid>, CommandError> {
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| CommandError::plain("the vault has no working folder"))?;
     let mut live = repo.index().map_err(e)?;
     let mut tree_index = git2::Index::new().map_err(e)?;
     if let Some(tree) = repo.head().ok().and_then(|h| h.peel_to_tree().ok()) {
@@ -134,7 +146,7 @@ pub(super) fn commit_only(
             live.add_path(rel).map_err(e)?;
             let entry = live
                 .get_path(rel, 0)
-                .ok_or_else(|| format!("could not stage {}", rel.display()))?;
+                .ok_or_else(|| CommandError::plain(format!("could not stage {}", rel.display())))?;
             tree_index.add(&entry).map_err(e)?;
         } else {
             // A path that is not in an index is already gone from it.
@@ -154,7 +166,7 @@ fn commit_tree(
     tree: git2::Oid,
     message: &str,
     fallback: Option<&Identity>,
-) -> Result<Option<git2::Oid>, String> {
+) -> Result<Option<git2::Oid>, CommandError> {
     let tree = repo.find_tree(tree).map_err(e)?;
     let parent = repo.head().ok().and_then(|h| h.peel_to_commit().ok());
     let unchanged = match &parent {
@@ -176,10 +188,10 @@ pub fn vault_commit(
     root: &Path,
     message: Option<&str>,
     fallback: Option<&Identity>,
-) -> Result<String, String> {
+) -> Result<String, CommandError> {
     super::lock::locked(root, || {
         Git2Backend::open(root)
-            .ok_or_else(|| "the vault is not a Git repository".to_string())?
+            .ok_or_else(super::not_a_repository)?
             .commit(message, fallback)
     })
 }
@@ -190,10 +202,10 @@ pub fn vault_commit_paths(
     paths: &[String],
     message: Option<&str>,
     fallback: Option<&Identity>,
-) -> Result<String, String> {
+) -> Result<String, CommandError> {
     super::lock::locked(root, || {
         Git2Backend::open(root)
-            .ok_or_else(|| "the vault is not a Git repository".to_string())?
+            .ok_or_else(super::not_a_repository)?
             .commit_paths(paths, message, fallback)
     })
 }
@@ -326,8 +338,8 @@ mod tests {
         let (dir, backend) = repo_with_commit("partial-empty");
         fs::write(dir.join("b.md"), "b").unwrap();
         assert_eq!(
-            backend.commit_paths(&[], None, None).unwrap_err(),
-            "nothing to commit"
+            backend.commit_paths(&[], None, None).unwrap_err().code,
+            ErrorCode::NothingToSave
         );
         assert!(backend
             .commit_paths(&["../x.md".to_string()], None, None)
@@ -359,7 +371,10 @@ mod tests {
     #[test]
     fn commit_uses_the_default_message_and_refuses_an_empty_commit() {
         let (dir, backend) = repo_with_commit("default");
-        assert_eq!(backend.commit(None, None).unwrap_err(), "nothing to commit");
+        assert_eq!(
+            backend.commit(None, None).unwrap_err().code,
+            ErrorCode::NothingToSave
+        );
         fs::write(dir.join("b.md"), "b").unwrap();
         backend.commit(Some("  "), None).unwrap();
         let head = backend.repo.head().unwrap().peel_to_commit().unwrap();
@@ -395,7 +410,7 @@ mod tests {
         fs::write(dir.join("a.md"), "a").unwrap();
         let backend = Git2Backend { repo };
         let err = backend.commit(Some("m"), None).unwrap_err();
-        assert!(err.contains("no author"), "{err}");
+        assert_eq!(err.code, ErrorCode::NoAuthor, "{err}");
         let blank = Identity {
             name: " ".into(),
             email: "x@y".into(),

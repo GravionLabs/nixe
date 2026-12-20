@@ -4,7 +4,7 @@ use std::path::Path;
 
 use git2::{Status, StatusOptions};
 
-use super::{e, ChangeKind, Git2Backend, GitChange, GitStatus};
+use super::{e, write_failed, ChangeKind, Git2Backend, GitChange, GitStatus, Result};
 
 pub(super) fn kind_of(s: Status) -> Option<ChangeKind> {
     if s.intersects(Status::WT_DELETED | Status::INDEX_DELETED) {
@@ -27,7 +27,7 @@ pub(super) fn kind_of(s: Status) -> Option<ChangeKind> {
 
 impl Git2Backend {
     /// The status of the working tree; `GitBackend::status` calls it.
-    pub(super) fn read_status(&self) -> Result<GitStatus, String> {
+    pub(super) fn read_status(&self) -> Result<GitStatus> {
         let repo = &self.repo;
         let head = repo.head().ok();
         let branch: Option<String> = match &head {
@@ -129,7 +129,7 @@ impl Git2Backend {
 }
 
 /// `None` when the vault is not a Git repository: the UI then shows nothing of Git.
-pub fn vault_status(root: &Path) -> Result<Option<GitStatus>, String> {
+pub fn vault_status(root: &Path) -> Result<Option<GitStatus>> {
     Git2Backend::open(root).map(|b| b.read_status()).transpose()
 }
 
@@ -146,7 +146,7 @@ const GITIGNORE_DISMISSED: &str = ".nixe/local/gitignore-hint-dismissed";
 /// The standard entries the vault's Git ignore rules do not cover; `None` when the vault is no
 /// Git repository. Asks Git itself (like `git check-ignore`), so a pattern in any form counts.
 /// Empty when the hint was dismissed.
-pub fn gitignore_missing(root: &Path) -> Result<Option<Vec<String>>, String> {
+pub fn gitignore_missing(root: &Path) -> Result<Option<Vec<String>>> {
     let Some(backend) = Git2Backend::open(root) else {
         return Ok(None);
     };
@@ -164,10 +164,10 @@ pub fn gitignore_missing(root: &Path) -> Result<Option<Vec<String>>, String> {
 
 /// Appends the missing entries under a `# Nixe` comment to `.gitignore`; existing lines stay as
 /// they are. Returns the entries that were added.
-pub fn gitignore_add(root: &Path) -> Result<Vec<String>, String> {
+pub fn gitignore_add(root: &Path) -> Result<Vec<String>> {
     let missing = {
         let Some(backend) = Git2Backend::open(root) else {
-            return Err("the vault is not a Git repository".to_string());
+            return Err(super::not_a_repository());
         };
         let mut missing = Vec::new();
         for (entry, probe) in GITIGNORE_ENTRIES {
@@ -186,7 +186,7 @@ pub fn gitignore_add(root: &Path) -> Result<Vec<String>, String> {
 
 /// Appends `entries` under a `# Nixe` comment to the `.gitignore` of the vault; the lines that
 /// are there stay as they are.
-fn append_gitignore(root: &Path, entries: &[String]) -> Result<(), String> {
+fn append_gitignore(root: &Path, entries: &[String]) -> Result<()> {
     use std::io::Write;
     let path = root.join(".gitignore");
     let existing = std::fs::read_to_string(&path).unwrap_or_default();
@@ -207,7 +207,7 @@ fn append_gitignore(root: &Path, entries: &[String]) -> Result<(), String> {
         .append(true)
         .open(&path)
         .and_then(|mut f| f.write_all(block.as_bytes()))
-        .map_err(|err| format!(".gitignore: {err}"))
+        .map_err(write_failed(Path::new(".gitignore")))
 }
 
 /// The `.gitignore` pattern that matches the path `path` itself: the characters of a name that
@@ -226,7 +226,7 @@ fn literal_pattern(path: &str) -> String {
 /// Makes sure the vault-relative folder `dir` (with a trailing `/`, like `Links/.archive/`) is
 /// ignored: appends it to `.gitignore` when Git does not ignore it yet (without a repository: when
 /// no line of the file names it). Returns whether a line was added. Never rewrites the file.
-pub fn gitignore_ensure(root: &Path, dir: &str) -> Result<bool, String> {
+pub fn gitignore_ensure(root: &Path, dir: &str) -> Result<bool> {
     let dir = format!("{}/", dir.trim_matches('/'));
     let pattern = literal_pattern(&dir);
     let covered = match Git2Backend::open(root) {
@@ -245,12 +245,12 @@ pub fn gitignore_ensure(root: &Path, dir: &str) -> Result<bool, String> {
 }
 
 /// Hides the `.gitignore` hint for this vault; the choice lives in `.nixe/local/`.
-pub fn gitignore_dismiss(root: &Path) -> Result<(), String> {
+pub fn gitignore_dismiss(root: &Path) -> Result<()> {
     let path = root.join(GITIGNORE_DISMISSED);
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|err| err.to_string())?;
+        std::fs::create_dir_all(dir).map_err(write_failed(dir))?;
     }
-    std::fs::write(&path, "").map_err(|err| err.to_string())
+    std::fs::write(&path, "").map_err(write_failed(&path))
 }
 
 #[cfg(test)]

@@ -272,13 +272,13 @@ pub fn apply_with_checkpoint(
     fallback: Option<&crate::git::Identity>,
 ) -> Result<Applied, String> {
     build(opts)?;
-    crate::git::lock::locked(root, || {
+    crate::git::lock::locked(root, || -> Result<Applied, String> {
         if crate::git::vault_status(root)?.is_some() {
             let first = opts.find.lines().next().unwrap_or("");
             let message = format!("Before replacing \"{first}\"");
             match crate::git::vault_commit(root, Some(&message), fallback) {
                 Ok(_) => {}
-                Err(e) if e == "nothing to commit" => {}
+                Err(e) if e.code == crate::command_error::ErrorCode::NothingToSave => {}
                 Err(e) => return Err(format!("could not commit before the replacement: {e}")),
             }
         }

@@ -9,6 +9,7 @@ use git2::{build::RepoBuilder, FetchOptions};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::command_error::{CommandError, ErrorCode};
 use crate::credentials::{TokenStore, PLATFORM_STORE};
 use crate::gitsync::{callbacks, is_github_https, with_auth};
 
@@ -61,18 +62,24 @@ pub fn clone_vault(
     store: &dyn TokenStore,
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(CloneProgress),
-) -> Result<PathBuf, String> {
+) -> Result<PathBuf, CommandError> {
     if !parent.is_dir() {
-        return Err("the target folder does not exist".into());
+        return Err(CommandError::coded(
+            ErrorCode::TargetMissing,
+            "the target folder does not exist",
+        ));
     }
-    let name = repo_name(url).ok_or("the url has no repository name")?;
+    let name =
+        repo_name(url).ok_or_else(|| CommandError::plain("the url has no repository name"))?;
     let dest = parent.join(name);
     // Claim the folder atomically: only a folder this call created is ever removed.
     std::fs::create_dir(&dest).map_err(|e| {
         if e.kind() == std::io::ErrorKind::AlreadyExists {
-            format!("{} already exists", dest.display())
+            let shown = dest.display().to_string();
+            CommandError::coded(ErrorCode::AlreadyExists, format!("{shown} already exists"))
+                .with("path", &shown)
         } else {
-            e.to_string()
+            CommandError::io(&dest, &e, ErrorCode::WriteFailed)
         }
     })?;
     let result = with_auth(url, store, |auth| {
@@ -97,7 +104,9 @@ pub fn clone_vault(
             // This call created the folder, so everything in it is ours.
             let _ = std::fs::remove_dir_all(&dest);
             match other {
-                _ if cancel.load(Ordering::SeqCst) => Err(CANCELLED.into()),
+                _ if cancel.load(Ordering::SeqCst) => {
+                    Err(CommandError::coded(ErrorCode::Cancelled, CANCELLED))
+                }
                 Err(e) => Err(e),
                 Ok(()) => unreachable!(),
             }
@@ -122,7 +131,7 @@ pub async fn git_clone_vault(
     let parent = target_folder(cfg!(mobile), parent, app.path().document_dir().ok())?;
     let cancel: Arc<AtomicBool> = state.clone_cancel.clone();
     cancel.store(false, Ordering::SeqCst);
-    crate::command_error::blocking(move || {
+    crate::command_error::blocking_coded(move || {
         let mut last = None;
         let mut emit = |p: CloneProgress| {
             // Once per percent, not once per object.
@@ -133,7 +142,7 @@ pub async fn git_clone_vault(
             }
         };
         let dest = clone_vault(&url, &parent, &PLATFORM_STORE, &cancel, &mut emit)?;
-        Ok(crate::path_to_string(&dest))
+        Ok::<_, CommandError>(crate::path_to_string(&dest))
     })
     .await
 }
@@ -240,7 +249,8 @@ mod tests {
             cancel.store(true, Ordering::SeqCst)
         })
         .unwrap_err();
-        assert_eq!(err, CANCELLED);
+        assert_eq!(err.code, ErrorCode::Cancelled);
+        assert_eq!(err.detail, CANCELLED);
         assert!(!parent.join("cancel-src").exists());
     }
 
@@ -277,7 +287,8 @@ mod tests {
             &mut |_| {},
         )
         .unwrap_err();
-        assert!(err.contains("already exists"));
+        assert_eq!(err.code, ErrorCode::AlreadyExists);
+        assert!(err.detail.ends_with("already exists"), "{err}");
         assert!(parent.join("exists-src/keep.md").exists());
         assert!(clone_vault(
             &url,
@@ -300,7 +311,9 @@ mod tests {
             &mut |_| {},
         )
         .unwrap_err();
-        assert_eq!(err, "auth-required:github.com");
+        assert_eq!(err.code, ErrorCode::AuthRequired);
+        assert_eq!(err.params["host"], "github.com");
+        assert_eq!(err.detail, "auth-required:github.com");
         assert_eq!(fs::read_dir(&parent).unwrap().count(), 0);
     }
 }

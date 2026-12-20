@@ -170,7 +170,7 @@ fn create_in_tree(root: &Path, rel: &str, content: &str) -> Result<String, Strin
         if fs::symlink_metadata(&abs).is_ok() {
             exists(&rel)
         } else {
-            failed_on(&rel, &e)
+            failed_on(&rel, &e.detail)
         }
     })?;
     if !content.is_empty() {

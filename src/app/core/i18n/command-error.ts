@@ -1,8 +1,9 @@
 /**
- * The error of a Rust command that carries a code (#333): `{ code, params, detail }`. The core
- * still words its errors in English; `CommandError` in `src-tauri/src/command_error.rs` turns them
- * into a code at the edge of a command, and this file turns the code into a message of the
- * language of the app. `detail` is the raw English text, for the log.
+ * The error of a Rust command that carries a code (#333): `{ code, params, detail }`. Git, sync,
+ * the file operations and the bases raise their errors with the code (#1676); the other modules
+ * word theirs in English and `CommandError` in `src-tauri/src/command_error.rs` turns them into a
+ * code at the edge of a command. This file turns the code into a message of the language of the
+ * app. `detail` is the raw English text, for the log.
  */
 
 /** The codes of `src-tauri/src/command_error.rs`. A spec fails when one has no message. */

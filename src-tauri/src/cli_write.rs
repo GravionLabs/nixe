@@ -26,6 +26,15 @@ fn failed(e: impl ToString) -> CliError {
     CliError::Failed(e.to_string())
 }
 
+/// The message of a CLI error, for a caller that returns text (`links::batch`).
+impl From<CliError> for String {
+    fn from(e: CliError) -> Self {
+        match e {
+            CliError::Usage(m) | CliError::Failed(m) => m,
+        }
+    }
+}
+
 fn usage(msg: &str) -> CliError {
     CliError::Usage(msg.to_string())
 }
@@ -221,5 +230,14 @@ mod tests {
         assert!(note_file_name("a/b").is_err());
         assert!(note_file_name("..").is_err());
         assert!(note_file_name("x#y").is_err());
+    }
+
+    #[test]
+    fn a_cli_error_gives_its_message_as_text() {
+        assert_eq!(String::from(CliError::Usage("no title".into())), "no title");
+        assert_eq!(
+            String::from(CliError::Failed("a.md: gone".into())),
+            "a.md: gone"
+        );
     }
 }

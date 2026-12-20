@@ -84,7 +84,14 @@ fn file_errors() {
         ErrorCode::NoPermission
     );
     assert_eq!(c("not allowed to write: /x/a.txt"), ErrorCode::NoPermission);
-    assert_eq!(c("/x/a.md: no such file or folder"), ErrorCode::NotFound);
+    assert_eq!(
+        c("a.md: Access is denied. (os error 5)"),
+        ErrorCode::NoPermission
+    );
+    assert_eq!(
+        c("Projects/Network plan.md: no such file or folder"),
+        ErrorCode::NotFound
+    );
     assert_eq!(
         c("a.md: No such file or directory (os error 2)"),
         ErrorCode::NotFound
@@ -112,10 +119,13 @@ fn already_exists_prefix_carries_the_path() {
 #[test]
 fn no_remote() {
     assert_eq!(
-        code_of("the repository has no remote named origin"),
+        code_of("remote 'origin' does not exist"),
         ErrorCode::NoRemote
     );
-    assert_eq!(code_of("no upstream configured"), ErrorCode::NoRemote);
+    assert_eq!(
+        code_of("no upstream configured for branch 'main'"),
+        ErrorCode::NoRemote
+    );
 }
 
 #[test]
@@ -177,10 +187,7 @@ fn repository_missing() {
 
 #[test]
 fn conflict() {
-    assert_eq!(
-        code_of("rebase stopped by a conflict in a.md"),
-        ErrorCode::Conflict
-    );
+    assert_eq!(code_of("1 conflict prevents checkout"), ErrorCode::Conflict);
 }
 
 #[test]
@@ -265,6 +272,123 @@ fn unknown_keeps_the_raw_text() {
     assert_eq!(e.code, ErrorCode::Unknown);
     assert!(e.params.is_empty());
     assert_eq!(e.detail, "something odd happened");
+}
+
+#[test]
+fn a_text_that_names_a_path_with_the_word_network_is_no_network_error() {
+    for raw in [
+        "Projects/Network plan.md has no changes to discard",
+        "Projects/Network plan.md does not exist in HEAD~1",
+        "cannot undo \"rename: Projects/Network plan.md -> Projects/Plan.md\"",
+    ] {
+        assert_eq!(code_of(raw), ErrorCode::Unknown, "{raw}");
+    }
+    assert_eq!(
+        code_of("Projects/Network plan.md: Is a directory (os error 21)"),
+        ErrorCode::WriteFailed
+    );
+}
+
+#[test]
+fn no_word_of_a_path_or_a_note_is_read_as_a_code() {
+    for raw in [
+        "Notes/resolved conflict.md has no changes to discard",
+        "Remote work/not done.md does not exist in HEAD~1",
+        "Upstream/Offline DNS.md has no changes to discard",
+        "Timeouts/Connect.md has no changes to discard",
+        "Big/too large.md has no changes to discard",
+    ] {
+        assert_eq!(code_of(raw), ErrorCode::Unknown, "{raw}");
+    }
+}
+
+fn git_error(class: git2::ErrorClass, code: git2::ErrorCode, message: &str) -> git2::Error {
+    git2::Error::new(code, class, message)
+}
+
+#[test]
+fn a_libgit2_error_is_coded_by_its_class_and_code_not_its_message() {
+    use git2::{ErrorClass as Class, ErrorCode as Git};
+    let net = CommandError::git(&git_error(
+        Class::Net,
+        Git::GenericError,
+        "failed to resolve address for github.com",
+    ));
+    assert_eq!(net.code, ErrorCode::Network);
+    assert_eq!(net.detail, "failed to resolve address for github.com");
+    let tree = CommandError::git(&git_error(
+        Class::Tree,
+        Git::NotFound,
+        "the path 'Projects/Network plan.md' does not exist in the given tree",
+    ));
+    assert_eq!(tree.code, ErrorCode::Unknown);
+    let checkout = CommandError::git(&git_error(
+        Class::Checkout,
+        Git::Conflict,
+        "1 conflict prevents checkout",
+    ));
+    assert_eq!(checkout.code, ErrorCode::Conflict);
+    let open = CommandError::git(&git_error(
+        Class::Repository,
+        Git::NotFound,
+        "could not find repository at '/x/Network'",
+    ));
+    assert_eq!(open.code, ErrorCode::NotARepository);
+    let http = CommandError::git(&git_error(
+        Class::Http,
+        Git::GenericError,
+        "unexpected http status code: 502",
+    ));
+    assert_eq!(http.code, ErrorCode::Network);
+}
+
+#[test]
+fn an_io_error_is_coded_by_its_kind_and_names_the_path() {
+    use std::io::{Error, ErrorKind};
+    let path = std::path::Path::new("Projects/Network plan.md");
+    let io = |kind: ErrorKind| CommandError::io(path, &Error::from(kind), ErrorCode::WriteFailed);
+    assert_eq!(io(ErrorKind::NotFound).code, ErrorCode::NotFound);
+    assert_eq!(
+        io(ErrorKind::PermissionDenied).code,
+        ErrorCode::NoPermission
+    );
+    let exists = io(ErrorKind::AlreadyExists);
+    assert_eq!(exists.code, ErrorCode::AlreadyExists);
+    assert_eq!(exists.params["path"], "Projects/Network plan.md");
+    let other = io(ErrorKind::TimedOut);
+    assert_eq!(other.code, ErrorCode::WriteFailed);
+    assert!(
+        other.detail.starts_with("Projects/Network plan.md: "),
+        "{other}"
+    );
+    assert_eq!(
+        CommandError::io(path, &Error::from(ErrorKind::Other), ErrorCode::ReadFailed).code,
+        ErrorCode::ReadFailed
+    );
+}
+
+#[test]
+fn a_coded_error_keeps_its_code_when_prefixed_and_gives_its_text_to_a_string() {
+    let e = CommandError::coded(ErrorCode::NoAuthor, "no author: set user.name")
+        .prefixed("could not commit before the undo: ");
+    assert_eq!(e.code, ErrorCode::NoAuthor);
+    assert_eq!(
+        String::from(e),
+        "could not commit before the undo: no author: set user.name"
+    );
+}
+
+#[test]
+fn the_size_limits_of_the_modules_are_still_write_failed() {
+    for raw in [
+        "settings too large",
+        "note too large: /x/a.md",
+        "PDF too large (limit 200 MB)",
+        "/x/plugin/main.js: too large",
+        "not a regular file: /x/a.md",
+    ] {
+        assert_eq!(code_of(raw), ErrorCode::WriteFailed, "{raw}");
+    }
 }
 
 #[test]

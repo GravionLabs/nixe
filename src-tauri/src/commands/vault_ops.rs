@@ -1,6 +1,6 @@
 //! Commands of the vault operations: relink, extract, merge, replace, folder roles, attachments.
 
-use crate::command_error::{blocking, CommandError};
+use crate::command_error::{blocking, blocking_coded, CommandError};
 use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Manager, State};
@@ -15,7 +15,7 @@ pub(crate) async fn last_vault_operation(
     state: State<'_, AppState>,
 ) -> Result<Option<git::Operation>, CommandError> {
     let root = vault_root_of(&state)?;
-    crate::command_error::blocking(move || git::last_operation(&root)).await
+    blocking_coded(move || git::last_operation(&root)).await
 }
 
 /// Reverts the last vault operation as a new commit; refused when it conflicts (#241).
@@ -27,7 +27,7 @@ pub(crate) async fn undo_vault_operation(
 ) -> Result<git::Operation, CommandError> {
     let root = vault_root_of(&state)?;
     let fallback = identity_of(name, email);
-    crate::command_error::blocking(move || git::undo_operation(&root, fallback.as_ref())).await
+    blocking_coded(move || git::undo_operation(&root, fallback.as_ref())).await
 }
 
 /// The notes whose links a rename of `from` to `to` would rewrite; changes nothing. Walks the
@@ -704,7 +704,7 @@ pub(crate) async fn vault_init_git(
             email: "nixe@localhost".into(),
         })
     });
-    crate::command_error::blocking(move || {
+    blocking_coded(move || {
         git::init_vault(Path::new(&folder), remote.as_deref(), fallback.as_ref())
     })
     .await

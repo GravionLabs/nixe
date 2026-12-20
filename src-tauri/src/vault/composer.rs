@@ -641,7 +641,7 @@ fn apply(root: &Path, plan: Plan) -> Result<Vec<Change>, String> {
     for (i, (path, content)) in plan.writes.iter().enumerate() {
         let abs = root.join(path);
         let result = match abs.parent() {
-            Some(dir) if !dir.exists() => crate::fileops::create_dir(root, dir),
+            Some(dir) if !dir.exists() => crate::fileops::create_dir(root, dir).map_err(Into::into),
             _ => Ok(()),
         }
         .and_then(|()| write::write_text_file(root, &abs, content));
@@ -654,7 +654,7 @@ fn apply(root: &Path, plan: Plan) -> Result<Vec<Change>, String> {
     }
     // The text is in the target now, so a failed link rewrite does not hold back the trash.
     if let Some(source) = &plan.trash {
-        if let Err(e) = crate::fileops::trash_path(root, &root.join(source)) {
+        if let Err(e) = crate::fileops::trash_path(root, &root.join(source)).map_err(String::from) {
             failed.push(e);
         }
     }
