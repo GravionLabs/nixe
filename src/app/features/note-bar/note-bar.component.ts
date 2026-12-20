@@ -294,6 +294,9 @@ export class NoteBarComponent implements OnInit, OnDestroy {
       ];
     };
     this.menuItems.set([
+      // The only way to the palette of a phone without a keyboard (#1624).
+      ...command("command-palette"),
+      { separator: true },
       ...command("forward", !this.doc.canGoForward()),
       ...command("bookmark-note"),
       ...command("find"),

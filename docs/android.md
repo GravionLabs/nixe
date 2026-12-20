@@ -19,6 +19,10 @@ the repository URL alone. The start page and the drawer list these device vaults
 vaults. Vault profiles are only listed. A private repository needs a token
 ([Sign-in and token](#sign-in-and-token)).
 
+## Views
+
+The drawer and the note bar offer the views as on iOS ([ios.md](ios.md#views)).
+
 ## Sign-in and token
 
 The Git token is kept as [ADR 0022](adr/0022-the-git-token-on-android.md) decides, one per remote
@@ -42,8 +46,8 @@ To check it on an emulator: store a token for a host, stop and start the app
 ## Sync
 
 As on iOS ([ios.md](ios.md#sync)): a sync starts when a vault opens or the app becomes visible, and
-when the app is hidden the open notes are saved and one sync starts at once. There is no guaranteed
-background sync.
+when the app is hidden the open notes are saved (always, whatever the sync settings) and one sync
+starts at once (`autoSyncOnQuit`). There is no guaranteed background sync.
 
 ## Share to Nixe
 
@@ -109,14 +113,19 @@ an input with `capture` and the gallery or files picker without it, never both. 
 
 The back button and the back gesture do the first of these that applies:
 
-1. the drawer is open: it closes;
-2. the note sheet, the sync sheet or the sheet of *Photo to inbox* is open: it closes;
-3. the settings show: from a page to the list, from the list out of the settings;
-4. there is a previous note: it shows;
-5. else the app ends. The open notes are written first; while one cannot be written (a failed write,
-   a conflict), the app stays open.
+1. a dialog is open: the topmost one closes, as with *Escape*. A dialog that is busy (a running
+   clone, a vault being created) stays open, and one with unsaved input asks first. The zoom of a
+   diagram is such a dialog;
+2. the drawer is open: it closes;
+3. the note sheet, the sync sheet or the sheet of *Photo to inbox* is open: it closes;
+4. the settings show: from a page to the list, from the list out of the settings;
+5. a tab other than a note shows (image, base, book, graph, …): it closes, as with its close button, and
+   the tab before it shows (the one after it when others follow);
+6. there is a previous note: it shows;
+7. else the app ends: from the start page or the first note with nothing open. The open notes are
+   written first; while one cannot be written (a failed write, a conflict), the app stays open.
 
-An open dialog or menu does not close with back (it closes with *Escape*). `MobileShellComponent`
+An open menu does not close with back (it closes with *Escape*). `MobileShellComponent`
 registers the listener (`onBackButtonPress` of `@tauri-apps/api/app`) on Android only; the order is its
 `systemBack()`. `exit(0)` of `tauri-plugin-process` needs the plugin, registered on Android in
 `lib.rs`, and `capabilities/android.json`.
@@ -186,11 +195,21 @@ Install the APK of the newer release over the installed app, as above. The vault
 update is signed with the same key. A debug build (`pnpm tauri android build --debug`, `adb install`)
 is signed with another key: uninstall it first, which deletes its vaults (push them before).
 
+## File tree
+
+A long press (half a second) on an entry of the file tree opens its menu, the one a right click opens
+on the desktop: rename, delete, folder role and the rest (`features/sidebar/long-press.ts`). The Android WebView sends
+`contextmenu` for a long press itself; the menu opens once, whichever of the two comes first.
+A finger does not drag rows, and the menu has no entry to move, so a file or folder is moved only by
+dragging it with a mouse or trackpad.
+
 ## Limits against the desktop app
 
 - No terminal, no agent scripts and no Skills view.
 - No folder picker: vaults live in the app's storage only, and no folder can be added to a workspace.
 - No PDF tab, no app actions and no status bar.
+- No tab bar: the app still keeps up to 50 tabs; at that limit, opening a note or a view closes the
+  tab shown longest ago that has no unsaved text ([state-management.md](frontend/state-management.md), #1622).
 - Vault profiles can be listed, not managed.
 - No command line, native menu or single instance ([Desktop-only code](#desktop-only-code)).
 - No guaranteed background sync (see [Sync](#sync)).

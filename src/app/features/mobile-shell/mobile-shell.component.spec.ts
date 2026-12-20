@@ -443,6 +443,22 @@ describe("MobileShellComponent", () => {
     expect(exit).toHaveBeenCalledOnce();
   });
 
+  it.each(["image", "base", "epub"])(
+    "returns from a %s tab to the note on back, and stays in the app (#1623)",
+    (kind) => {
+      const { press, fixture, el, view, closeTab, docBack } = renderOn(ANDROID);
+      view.set(kind);
+      fixture.detectChanges();
+      press();
+      fixture.detectChanges();
+      expect(closeTab).toHaveBeenCalledOnce();
+      expect(view()).toBeNull();
+      expect(el.querySelector(".title")!.textContent!.trim()).toBe("Nixe.md");
+      expect(docBack).not.toHaveBeenCalled();
+      expect(exit).not.toHaveBeenCalled();
+    },
+  );
+
   it("leaves the safe areas to the shell", () => {
     expect(css).not.toContain("safe-area-inset");
   });

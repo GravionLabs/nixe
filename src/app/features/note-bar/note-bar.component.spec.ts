@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@angular/compiler";
 import { readFileSync } from "node:fs";
-import { ViewChild, signal } from "@angular/core";
+import { ViewChild } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,19 +10,11 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
-import { CommandRegistry } from "../../core/commands/command-registry";
-import { EditorService } from "../../core/editor/editor.service";
-import { DocumentService } from "../../core/file/document.service";
-import { SettingsService } from "../../core/settings/settings.service";
-import type { ViewMode } from "../../core/settings/settings-core";
-import { AppActionsService } from "../../core/shell/app-actions.service";
-import { KeyboardService } from "../../core/shell/keyboard.service";
 import { MobileDrawerService } from "../../core/shell/mobile-drawer.service";
 import { NOTE_BAR_SPACE, noteBarSpace } from "../../core/shell/note-bar-space";
-import { TabsService } from "../../core/tabs/tabs.service";
-import { VaultOpsService } from "../../core/workspace/vault-ops.service";
 import { NoteSheetService } from "../note-sheet/note-sheet.service";
 import { NoteBarComponent } from "./note-bar.component";
+import { renderNoteBar, scroller } from "./note-bar.testing";
 
 const dir = "src/app/features/note-bar";
 
@@ -30,137 +22,8 @@ const dir = "src/app/features/note-bar";
 for (const name of ["zoomPopover", "moreMenu"])
   ViewChild(name, { isSignal: true } as ViewChild)(NoteBarComponent.prototype, name);
 
-const IDS = [
-  "view-reading",
-  "view-live",
-  "view-source",
-  "zoom-in",
-  "zoom-out",
-  "zoom-reset",
-  "forward",
-  "bookmark-note",
-  "find",
-  "export-html",
-  "export-pdf",
-];
-
-interface Options {
-  view?: "pdf" | "epub" | null;
-  path?: string | null;
-  canGoBack?: boolean;
-  canGoForward?: boolean;
-  editing?: boolean;
-  blocked?: boolean;
-}
-
-function render(options: Options = {}) {
-  const ran: string[] = [];
-  const path = signal<string | null>(options.path === undefined ? "/vault/Nixe.md" : options.path);
-  const mode = signal<ViewMode>("live");
-  const view = signal(options.view ?? null);
-  const zoom = signal(150);
-  const scale = signal(80.4);
-  const back = vi.fn();
-  const rename = vi.fn().mockResolvedValue("");
-  const showError = vi.fn();
-  const keyboardOpen = signal(false);
-  TestBed.resetTestingModule();
-  TestBed.configureTestingModule({
-    providers: [
-      {
-        provide: DocumentService,
-        useValue: {
-          path,
-          canGoBack: signal(options.canGoBack ?? true),
-          canGoForward: signal(options.canGoForward ?? false),
-          back,
-        },
-      },
-      {
-        provide: EditorService,
-        useValue: {
-          mode,
-          editing: signal(options.editing ?? false),
-          blocked: signal(options.blocked ?? false),
-        },
-      },
-      { provide: SettingsService, useValue: { zoom } },
-      {
-        provide: TabsService,
-        useValue: {
-          activeTab: () => ({ view }),
-          activePdf: () => (view() === "pdf" ? { scale } : null),
-        },
-      },
-      { provide: VaultOpsService, useValue: { rename } },
-      { provide: AppActionsService, useValue: { showError } },
-      { provide: KeyboardService, useValue: { open: keyboardOpen, inset: signal(0) } },
-    ],
-  });
-  TestBed.overrideComponent(NoteBarComponent, {
-    set: {
-      templateUrl: undefined,
-      styleUrl: undefined,
-      template: readFileSync(`${dir}/note-bar.component.html`, "utf8"),
-    },
-  });
-  const registry = TestBed.inject(CommandRegistry);
-  for (const id of IDS)
-    registry.register({ id, group: "View", title: id, run: () => void ran.push(id) });
-  const fixture = TestBed.createComponent(NoteBarComponent);
-  const settle = () => fixture.detectChanges();
-  settle();
-  const el = fixture.nativeElement as HTMLElement;
-  const q = <T extends HTMLElement = HTMLButtonElement>(s: string) => document.querySelector<T>(s)!;
-  const click = (s: string) => {
-    q(s).click();
-    settle();
-  };
-  const modes = () => [...el.querySelectorAll<HTMLButtonElement>(".modes button")];
-  const menuItem = (label: string) =>
-    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-      (item) => item.textContent!.trim() === label,
-    )!;
-  return {
-    fixture,
-    el,
-    q,
-    click,
-    settle,
-    modes,
-    menuItem,
-    ran,
-    path,
-    mode,
-    view,
-    zoom,
-    back,
-    rename,
-    showError,
-    keyboardOpen,
-  };
-}
-
-/**
- * A scroll container next to the bar, as the editor and the reading view are, scrolled by `to`. `to` takes any
- * scrollTop, also one below 0 or past the end, as the iOS rubber band reports it.
- */
-function scroller(r: ReturnType<typeof render>, tag = "div", scrollHeight = 2000) {
-  const box = document.createElement(tag);
-  const inner = document.createElement("div");
-  box.append(inner);
-  r.el.parentElement!.append(box);
-  let scrollTop = 0;
-  Object.defineProperty(inner, "clientHeight", { value: 600 });
-  Object.defineProperty(inner, "scrollHeight", { value: scrollHeight });
-  Object.defineProperty(inner, "scrollTop", { get: () => scrollTop });
-  const to = (top: number) => {
-    scrollTop = top;
-    inner.dispatchEvent(new Event("scroll"));
-    r.settle();
-  };
-  return { box, inner, to };
-}
+const template = readFileSync(`${dir}/note-bar.component.html`, "utf8");
+const render = (options?: Parameters<typeof renderNoteBar>[1]) => renderNoteBar(template, options);
 
 describe("NoteBarComponent", () => {
   beforeAll(() => {
@@ -289,13 +152,22 @@ describe("NoteBarComponent", () => {
     expect(r.q(".zoom-level").textContent).toContain("80%");
   });
 
-  it("holds forward, bookmark, find, rename and export in the more menu", () => {
+  it("opens the command palette from the more menu (#1624)", () => {
+    const r = render({ path: null });
+    r.click(".more");
+    r.menuItem("command-palette").click();
+    r.settle();
+    expect(r.ran).toEqual(["command-palette"]);
+  });
+
+  it("holds the palette, forward, bookmark, find, rename and export in the more menu", () => {
     const r = render({ canGoForward: true });
     r.click(".more");
     const labels = [...document.querySelectorAll('[role="menuitem"]')].map((i) =>
       i.textContent!.trim(),
     );
     expect(labels).toEqual([
+      "command-palette",
       "forward",
       "bookmark-note",
       "find",

@@ -27,30 +27,7 @@ import type { TreeNode } from "../../core/workspace/workspace.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { WorkspacesService } from "../../core/workspace/workspaces.service";
 import { SidebarComponent } from "./sidebar.component";
-
-function node(name: string, kind: "dir" | "file", depth = 0, expanded = false): TreeNode {
-  const path = `/v/${name}`;
-  return {
-    name,
-    dirPath: kind === "dir" ? path : null,
-    filePath: kind === "file" ? path : null,
-    hasOrder: false,
-    modified: 0,
-    depth,
-    expanded: signal(expanded),
-    children: signal(null),
-  };
-}
-
-function key(name: string, init: KeyboardEventInit = {}): KeyboardEvent {
-  return new KeyboardEvent("keydown", { key: name, cancelable: true, ...init });
-}
-
-const KEYS: Record<string, string[]> = {
-  "new-note": ["Ctrl", "N"],
-  "new-folder": ["Ctrl", "Shift", "N"],
-  "toggle-editor": ["Ctrl", "E"],
-};
+import { KEYS, key, node } from "./sidebar.component.testing";
 
 describe("SidebarComponent tree", () => {
   const rows = [
@@ -196,6 +173,25 @@ describe("SidebarComponent tree", () => {
   });
 
   const focusedPath = () => (document.activeElement as HTMLElement | null)?.dataset["path"];
+
+  it("opens the menu of the entry on a long press (#1668)", () => {
+    vi.useFakeTimers();
+    try {
+      const openMenu = vi.spyOn(sidebar as any, "openMenu");
+      const row = host.querySelector(".row")!;
+      row.addEventListener("pointerdown", (e) =>
+        sidebar.longPress.press(e as PointerEvent, rows[1]),
+      );
+      const touch = { pointerType: "touch", isPrimary: true, bubbles: true };
+      row.dispatchEvent(new PointerEvent("pointerdown", touch));
+      vi.advanceTimersByTime(500);
+      expect(openMenu).toHaveBeenCalledWith(expect.any(PointerEvent), rows[1], row);
+      expect(sidebar.menu()).toEqual({ node: rows[1] });
+    } finally {
+      sidebar.longPress.cancel();
+      vi.useRealTimers();
+    }
+  });
 
   it("has one tab stop: the first row until another has the focus", () => {
     expect(rows.map((r) => sidebar.rowTabindex(r))).toEqual([0, -1, -1, -1]);

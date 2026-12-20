@@ -28,6 +28,13 @@ than one touch point for an iPad. Not yet checked on an iPad.
 
 On iOS the status bar is not rendered.
 
+## Views
+
+The drawer switches between the files, the search, the bookmarks, the tasks and the bases of a vault, and
+in a vault under Git also *Git* (commit, discard, review) and the note history. Every other command is in
+the command palette, which the *…* menu of the note bar opens
+([frontend/README.md](frontend/README.md#phone-layout)).
+
 ## Sync
 
 In a vault with a Git repository the top bar shows the sync state as an icon: up to date, syncing,
@@ -41,7 +48,8 @@ the result of the last sync as its value too. Sync also runs when the app comes 
 ([vault-git.md](vault-git.md#sync-on-ios), `AutoSyncService`):
 
 - A vault opens, or the app becomes visible: a sync starts after 5 s without input (`autoSyncOnFocus`).
-- The app is hidden: the open notes are saved and one sync starts at once (`autoSyncOnQuit`).
+- The app is hidden: the open notes are always saved, also with sync on quit or automatic sync off
+  and in a vault without Git; then one sync starts at once (`autoSyncOnQuit`).
 - Conflicts show as on the desktop: the remote version stays in the note and the local one is written next to it as a conflict copy.
 
 There is **no guaranteed background sync**. iOS gives a background app little time and may suspend it
@@ -64,6 +72,14 @@ the inbox of the vault ([capture.md](capture.md#photos-from-the-phone)). The cam
 app. iOS normally hands a picked photo to the app as JPEG; whether a HEIC can arrive is to be checked
 on a TestFlight build.
 
+## File tree
+
+A long press (half a second) on an entry of the file tree opens its menu, the one a right click opens
+on the desktop: rename, delete, folder role and the rest (`features/sidebar/long-press.ts`). WKWebView sends no
+`contextmenu` for a long press, so the app times it itself.
+A finger does not drag rows, and the menu has no entry to move, so a file or folder is moved only by
+dragging it with a mouse or trackpad.
+
 ## Limits against the desktop app
 
 - **No terminal and no agent scripts.** The terminal panel, the Scripts view and the Skills view are desktop only; the iOS build has no script commands and buttons ([agent-scripts.md](agent-scripts.md), [vault-skills.md](vault-skills.md)).
@@ -72,6 +88,7 @@ on a TestFlight build.
 - **Vaults only in the app's Documents folder.** A vault in iCloud Drive or in the folder of another app needs native code ([ADR 0004](adr/0004-tauri-on-ios-go-git2-for-git-sync-native-swift-only-for-file-access-outside-the-sandbox.md)); it is not there yet.
 - **No link archive.** A saved link keeps its note and its reader text ([links.md](links.md#share-from-ios)); the screenshot, PDF and HTML copies of a page need the desktop.
 - **No guaranteed background sync** (see [Sync](#sync)).
+- **No tab bar.** The app still keeps up to 50 tabs; at that limit, opening a note or a view closes the tab shown longest ago that has no unsaved text ([state-management.md](frontend/state-management.md), #1622).
 
 ## Setup
 
