@@ -239,7 +239,7 @@ fn the_share_target_copies_off_the_main_thread() {
         assert!(!handle.contains(copying), "handle calls {copying}");
     }
     let write = kotlin_fun(&target, "write");
-    for needed in ["queueImages(context, dir, share.uris)", "shareQueued()"] {
+    for needed in ["queueImages(dir, share)", "shareQueued()"] {
         assert!(write.contains(needed), "{needed}");
     }
 
@@ -252,6 +252,38 @@ fn the_share_target_copies_off_the_main_thread() {
     // The handle is there before the core reads the queue: from the first event of the run loop.
     assert!(clip.contains("APP.get_or_init(|| app.clone());"));
     assert!(read("src/lib.rs").contains("links::share::clip::clip_on_resume(_app, &_event);"));
+}
+
+/// The read grant of a shared URI belongs to the activity and ends when it is finished, e.g. by Back
+/// right after sharing, while the writer may still copy (#1629). So each image is opened on the
+/// main thread, in `handle`, and the writer only reads the open descriptors, which stay readable.
+#[test]
+fn the_share_target_opens_the_images_while_the_grant_holds() {
+    let target = read("gen/android/app/src/main/java/dev/nixe/app/ShareTarget.kt");
+    let handle = kotlin_fun(&target, "handle");
+    assert!(
+        handle.contains("open(context, streams(intent, multiple))"),
+        "{handle}"
+    );
+    let open = kotlin_fun(&target, "open");
+    assert!(
+        open.contains("contentResolver.openAssetFileDescriptor(uri, \"r\")"),
+        "{open}"
+    );
+    // The name is read under the grant as well; the writer gets no URI to resolve.
+    assert!(open.contains("imageName(context, uri, mime)"), "{open}");
+    assert!(target.contains("private class Images(val images: List<Opened>"));
+
+    for on_writer in ["queueImages", "copy"] {
+        let body = kotlin_fun(&target, on_writer);
+        for resolving in ["contentResolver", "openInputStream", "Uri"] {
+            assert!(!body.contains(resolving), "{on_writer} uses {resolving}");
+        }
+    }
+    assert!(kotlin_fun(&target, "copy").contains("file.createInputStream()"));
+    // Every opened image is closed once the share is written, also when it failed.
+    let write = kotlin_fun(&target, "write");
+    assert!(write.contains("} finally {\n      close(share)"), "{write}");
 }
 
 /// The system bar style (#1533): own code in the generated project, registered by Rust (a Tauri

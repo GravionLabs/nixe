@@ -2,6 +2,7 @@ package dev.nixe.app
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.AssetFileDescriptor
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
@@ -22,9 +23,10 @@ import org.json.JSONObject
  * which the core saves into the vault (src-tauri/src/links/share.rs). Everything in the intent
  * comes from another app and is not trusted.
  *
- * Only the intent is read on the main thread. The queue is written on [writer], one share after the
- * other, so the app starts at once however many images arrive (#1629); when a share is written,
- * [shareQueued] makes the core read the queue again.
+ * On the main thread the intent is read and its images are opened, while the read grant of the
+ * activity holds. The queue is written on [writer], one share after the other, so the app starts at
+ * once however many images arrive (#1629); when a share is written, [shareQueued] makes the core
+ * read the queue again.
  */
 object ShareTarget {
   /** The folder of the queue in the private storage of the app (`links::share::DIR`). */
@@ -53,11 +55,18 @@ object ShareTarget {
 
   private class Text(val text: String, val subject: String) : Share
 
-  private class Images(val uris: List<Uri>) : Share
+  /** The images of a share, each opened on the main thread; [skipped] is the count over the cap. */
+  private class Images(val images: List<Opened>, val skipped: Int) : Share
 
   /**
-   * Queues what [intent] shares; true when it was a share of text or images. It returns before
-   * anything is copied: [writer] writes the queue.
+   * One shared image at [index], opened while the read grant holds. Android revokes the grant when
+   * the activity is finished (Back right after sharing), but a stream opened before stays readable.
+   */
+  private class Opened(val index: Int, val file: AssetFileDescriptor, val name: String)
+
+  /**
+   * Queues what [intent] shares; true when it was a share of text or images. On the caller's thread
+   * it only reads the intent and opens the images; [writer] copies them into the queue.
    */
   fun handle(context: Context, intent: Intent): Boolean {
     val multiple = intent.action == Intent.ACTION_SEND_MULTIPLE
@@ -69,17 +78,56 @@ object ShareTarget {
     if (type.startsWith("text/") && type != "text/plain") return false
     val share: Share? =
       try {
-        if (type == "text/plain") text(intent) else Images(streams(intent, multiple))
+        if (type == "text/plain") text(intent) else open(context, streams(intent, multiple))
       } catch (e: Exception) {
         // An intent whose extras cannot be read.
         Log.w(TAG, "share not queued", e)
         return true
       }
-    // The read grant of the URIs belongs to the activity, not to this callback: it holds until the
-    // activity is destroyed, and the grant is to the app, so its context reads them as well.
     val app = context.applicationContext
     if (share != null) writer.execute { write(app, share) }
     return true
+  }
+
+  /**
+   * Opens each image for reading, on the main thread: only here does the read grant of the activity
+   * hold for sure. What is not a `content://` image of another app or cannot be opened is skipped.
+   */
+  private fun open(context: Context, uris: List<Uri>): Images {
+    val opened = mutableListOf<Opened>()
+    try {
+      uris.take(MAX_IMAGES).forEachIndexed { index, uri ->
+        val mime = imageType(context, uri)
+        if (mime == null) {
+          Log.w(TAG, "image $index skipped: not a content:// image of another app")
+          return@forEachIndexed
+        }
+        try {
+          val file =
+            context.contentResolver.openAssetFileDescriptor(uri, "r")
+              ?: throw IOException("no stream")
+          opened += Opened(index, file, imageName(context, uri, mime))
+        } catch (e: Exception) {
+          Log.w(TAG, "image $index skipped", e)
+        }
+      }
+    } catch (e: Exception) {
+      opened.forEach { closeQuietly(it.file) }
+      throw e
+    }
+    return Images(opened, maxOf(0, uris.size - MAX_IMAGES))
+  }
+
+  private fun close(share: Share) {
+    if (share is Images) share.images.forEach { closeQuietly(it.file) }
+  }
+
+  private fun closeQuietly(file: AssetFileDescriptor) {
+    try {
+      file.close()
+    } catch (e: IOException) {
+      Log.w(TAG, "image not closed", e)
+    }
   }
 
   /** On [writer]: writes [share] into the queue and tells the core, also when it failed. */
@@ -90,10 +138,12 @@ object ShareTarget {
       removeLeftovers(dir)
       when (share) {
         is Text -> queueText(dir, share)
-        is Images -> queueImages(context, dir, share.uris)
+        is Images -> queueImages(dir, share)
       }
     } catch (e: Exception) {
       Log.w(TAG, "share not queued", e)
+    } finally {
+      close(share)
     }
     try {
       shareQueued()
@@ -149,29 +199,22 @@ object ShareTarget {
     writeEntry(dir, entryId(0), entry)
   }
 
-  private fun queueImages(context: Context, dir: File, uris: List<Uri>) {
-    if (uris.size > MAX_IMAGES) Log.w(TAG, "${uris.size - MAX_IMAGES} images skipped: too many")
+  private fun queueImages(dir: File, share: Images) {
+    if (share.skipped > 0) Log.w(TAG, "${share.skipped} images skipped: too many")
     var free = MAX_QUEUE_BYTES - dir.listFiles().orEmpty().sumOf { it.length() }
-    uris.take(MAX_IMAGES).forEachIndexed { index, uri ->
+    share.images.forEach { image ->
+      val index = image.index
       val id = entryId(index)
       val payload = File(dir, id + PAYLOAD_SUFFIX)
       val partial = File(dir, id + PAYLOAD_SUFFIX + PARTIAL_SUFFIX)
       try {
-        val mime = imageType(context, uri)
-        if (mime == null) {
-          Log.w(TAG, "image $index skipped: not a content:// image of another app")
-          return@forEachIndexed
-        }
-        if (!copy(context, uri, partial, minOf(MAX_IMAGE_BYTES, free))) {
+        if (!copy(image.file, partial, minOf(MAX_IMAGE_BYTES, free))) {
           Log.w(TAG, "image $index skipped: larger than the limit of an image or of the queue")
-          return@forEachIndexed
+          return@forEach
         }
         if (!partial.renameTo(payload)) throw IOException("$payload: not renamed")
         val entry =
-          JSONObject()
-            .put("kind", "image")
-            .put("file", payload.name)
-            .put("name", imageName(context, uri, mime))
+          JSONObject().put("kind", "image").put("file", payload.name).put("name", image.name)
         writeEntry(dir, id, entry)
         free -= payload.length()
       } catch (e: Exception) {
@@ -194,10 +237,9 @@ object ShareTarget {
     return context.contentResolver.getType(uri)?.takeIf { it.startsWith("image/") }
   }
 
-  /** Copies [uri] into [target]; false when it has more than [limit] bytes. */
-  private fun copy(context: Context, uri: Uri, target: File, limit: Long): Boolean {
-    val input = context.contentResolver.openInputStream(uri) ?: throw IOException("no stream")
-    input.use { source ->
+  /** Copies the opened [file] into [target]; false when it has more than [limit] bytes. */
+  private fun copy(file: AssetFileDescriptor, target: File, limit: Long): Boolean {
+    file.createInputStream().use { source ->
       target.outputStream().use { out ->
         val buffer = ByteArray(64 * 1024)
         var copied = 0L

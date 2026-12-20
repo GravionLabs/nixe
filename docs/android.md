@@ -84,11 +84,14 @@ A text shared along with images is not kept.
   `.partial` and renamed, so the core never reads half of one.
 - It runs in `onCreate` (not for a recreated activity) and `onNewIntent`, and replaces the intent,
   so one share is queued once, also after Android ended the process or from the recent apps.
-- On the main thread it only reads the intent; the copy runs on a writer thread of its own, one
-  share after the other in the order they came, so the app starts at once however many images
-  arrive (#1629). A provider that delivers slowly (a photo that is only in the cloud) delays the
-  entries, not the app. The read grant of the URIs belongs to the activity, not to the callback, so
-  it holds while the copy runs.
+- On the main thread it only reads the intent and opens each image (`openAssetFileDescriptor`,
+  with its name); the copy runs on a writer thread of its own, one share after the other in the
+  order they came, so the app starts at once however many images arrive (#1629). The read grant of
+  the URIs belongs to the activity and ends when it is finished, e.g. by Back right after sharing,
+  while the copy may still run; a stream opened before stays readable, so the images are opened
+  while the grant holds and the writer reads only the open streams, closing each when the share is
+  written. A provider that delivers slowly while copying delays the entries, not the app; one that
+  only opens a photo once it has downloaded it from the cloud delays the start by that time.
 - The core reads the queue when a vault opens and when the activity resumes. Android reports the
   latter as `WindowEvent::Resumed`, not as `RunEvent::Resumed`. As the copy may still run then, the
   writer calls the core when a share is written (`ShareTarget.shareQueued`, a JNI function of the
@@ -116,7 +119,9 @@ The manual check of the copy off the main thread (#1629), on a device with a vau
 large photos in the Files or Photos app and share them to Nixe. The app shows its view at once and
 answers taps while the copy still runs; no "app not responding" dialog appears;
 once the copy ends, the inbox holds the 50 images, each once, without leaving the app or opening
-the vault again.
+the vault again. Then share the 50 photos again and press Back at once, back to the app that
+shared them: logcat (tag `ShareTarget`) shows no `SecurityException`, and on the next start of Nixe
+the inbox holds the 50 images of the second share as well.
 
 ## Photo to inbox
 
