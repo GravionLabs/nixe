@@ -1,0 +1,50 @@
+name: Bug report
+description: Something in Nixe does not work as expected.
+title: "[Bug] fix: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Do not include private notes, tokens or other personal data.
+        For a vulnerability, do not use this form: [report it privately](https://github.com/GravionLabs/nixe/security/advisories/new).
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: From the start of Nixe to the problem. A small example note helps.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Nixe
+      description: Shown in the status bar; on the iPhone under Settings, General, About.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - macOS
+        - Windows
+        - Linux
+        - iPhone or iPad
+        - Android
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: >-
+        Desktop only: run "Copy log" from the command palette or the Help menu and paste the lines
+        that belong to the problem. Read them first: they can contain file names and folder paths.
+      render: text
