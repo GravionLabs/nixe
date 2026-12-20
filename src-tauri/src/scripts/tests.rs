@@ -1,4 +1,5 @@
 use std::ffi::OsString;
+#[cfg(unix)]
 use std::time::{Duration, Instant};
 
 use agent_scripts::harness::Harness;

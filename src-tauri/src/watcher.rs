@@ -119,6 +119,9 @@ mod tests {
     fn reading_a_folder_and_its_files_is_not_reported() {
         let dir = dir("read");
         let (_watch, batches) = start(&dir);
+        // macOS also reports what was written just before the watch started (FSEvents).
+        settle();
+        batches.lock().unwrap().clear();
         for entry in fs::read_dir(dir.join("sub")).unwrap() {
             fs::read(entry.unwrap().path()).unwrap();
         }

@@ -45,7 +45,7 @@ pub use operation::{
     checkpoint, commit_operation, commit_operation_paths, discard_note, last_operation,
     restore_note, undo_operation, Operation,
 };
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) use review::review_base;
 pub(crate) use review::review_range;
 pub use review::{review_branches, review_changes, ReviewBranch, ReviewChanges};
