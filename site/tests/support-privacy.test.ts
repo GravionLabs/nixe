@@ -46,4 +46,17 @@ describe("the support and privacy pages", () => {
       expect(privacy).toContain(text);
     },
   );
+
+  it("name the Android app", () => {
+    expect(read("support.md")).toContain("](./guide/android)");
+    expect(privacy).toContain("The Android app does not either");
+  });
+
+  // The manifest of the Android app declares network access only; the page says the same.
+  it("agree with the manifest of the Android app", () => {
+    const android = read("../src-tauri/gen/android/app/src/main/AndroidManifest.xml");
+    const permissions = [...android.matchAll(/<uses-permission android:name="([^"]+)"/g)];
+    expect(permissions.map((match) => match[1])).toEqual(["android.permission.INTERNET"]);
+    expect(privacy).toContain("asks for one permission");
+  });
 });

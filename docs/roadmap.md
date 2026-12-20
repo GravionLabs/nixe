@@ -89,12 +89,12 @@ editor did not wait for it.
 
 | Milestone | Content | Features |
 |---|---|---|
-| M017.1 | Release: a release is complete before it is published (Feature closed, milestone open) | #1579 |
-| M017.2 | Sync: Git sync reports what reached the remote and never loses a save (Feature closed, milestone open) | #1577 |
-| M017.3 | Tabs and saving: open tabs follow the files on disk (Feature closed, milestone open) | #1578 |
-| M017.4 | Links and index: links resolve like in Obsidian (Feature closed, milestone open) | #1581 |
+| M017.1 | Release: a release is complete before it is published (closed) | #1579 |
+| M017.2 | Sync: Git sync reports what reached the remote and never loses a save (closed) | #1577 |
+| M017.3 | Tabs and saving: open tabs follow the files on disk (closed) | #1578 |
+| M017.4 | Links and index: links resolve like in Obsidian (closed) | #1581 |
 | M017.5 | Plugins run in the app ([ADR 0023](adr/0023-plugin-code-runs-from-a-custom-protocol-under-the-csp.md)) | #1582 |
-| M017.6 | Phone: every view reachable and the tabs under control (Feature closed, milestone open) | #1583 |
+| M017.6 | Phone: every view reachable and the tabs under control (closed) | #1583 |
 | M017.7 | The German UI covers every view | #1584 |
 | M017.8 | CI and docs: CI checks what ships; docs, site and README describe the app as it is | #1580, #1585 |
 | M019 | App Store: product page texts, screenshots and header image of the iPhone app, built with the iOS 27 SDK | #1384 |

@@ -18,14 +18,21 @@ Nixe connects to a server only for something you asked for:
 
 What these servers do with a request is up to their own privacy policies, for example [GitHub's](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 
-The desktop app also checks for updates on GitHub when you ask it to. The iPhone app does not; TestFlight and the App Store offer new versions.
+The desktop app also checks for updates on GitHub when you ask it to. The iPhone app does not; TestFlight and the App Store offer new versions. The Android app does not either; you install the APK of a newer release yourself.
 
 ## What stays on your device
 
 - Your token, in the keychain of the iPhone (on the desktop, in the keychain of the system), never in the vault.
+- On Android, the token is encrypted with a key of the Android Keystore and kept out of backups and device transfers.
 - The settings of the app and the list of your vaults.
 
 Delete the app, and they are gone. Your vault stays in the Git repository.
+
+On Android, the system's own backup, if it is turned on for your phone, can copy files of the app, your vaults and settings among them, to your Google account and restore them when you install Nixe again. The token is not part of it.
+
+## Permissions on Android
+
+The Android app asks for one permission of the system, access to the network. It has no permission for the camera, your photos or your files: **Photo to inbox** uses the camera app or the picker of the system.
 
 ## Questions
 
