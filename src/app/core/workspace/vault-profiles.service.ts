@@ -17,11 +17,16 @@ export type ProfileIdProblem = "invalid" | "reserved" | "taken";
 /** The longest id of an own profile, as the core has it. */
 const ID_LIMIT = 64;
 
-const ID_PROBLEMS: Record<ProfileIdProblem, string> = {
-  invalid: $localize`:@@vaultProfiles.id.invalid:Use lowercase letters a–z, digits and hyphens, starting with a letter.`,
-  reserved: $localize`:@@vaultProfiles.id.reserved:A built-in profile has this id.`,
-  taken: $localize`:@@vaultProfiles.id.taken:An own profile has this id already.`,
-};
+function idProblemMessage(problem: ProfileIdProblem): string {
+  switch (problem) {
+    case "invalid":
+      return $localize`:@@vaultProfiles.id.invalid:Use lowercase letters a–z, digits and hyphens, starting with a letter.`;
+    case "reserved":
+      return $localize`:@@vaultProfiles.id.reserved:A built-in profile has this id.`;
+    case "taken":
+      return $localize`:@@vaultProfiles.id.taken:An own profile has this id already.`;
+  }
+}
 
 /**
  * The vault profiles (#1099, ADR 0019): the typed wrapper of their commands, and whether the
@@ -170,5 +175,5 @@ export function profileIdError(
   taken: readonly string[],
 ): { kind: ProfileIdProblem; message: string } | undefined {
   const problem = profileIdProblem(id, reserved, taken);
-  return problem === null ? undefined : { kind: problem, message: ID_PROBLEMS[problem] };
+  return problem === null ? undefined : { kind: problem, message: idProblemMessage(problem) };
 }
