@@ -37,12 +37,15 @@ not become a script.
      must not read plugin code),
    - for an id that is not valid, or not enabled and confirmed on this machine (the rule of
      [`plugins.rs`](../../src-tauri/src/plugins.rs)),
+   - when the code is not the one the user confirmed (decision 4),
    - when a part of the path is a link, the file is no regular file or it exceeds a size limit of
      its own (released plugins are larger than the limit of `data.json` allows for data).
 4. **The trust confirmation stays the gate, and the core now enforces it.** Enabling still asks,
-   with the warning that a plugin has the full access of the app. The confirmation stays per id and
-   per machine, not per code: a changed `main.js` stays enabled. Binding it to a hash of the code,
-   as agent scripts do ([ADR 0011](0011-agent-scripts-in-nixe.md)), is not decided here.
+   with the warning that a plugin has the full access of the app. The confirmation is per machine
+   and holds only for the code it was given for, as for agent scripts
+   ([ADR 0011](0011-agent-scripts-in-nixe.md)): #1617 stores a hash of `manifest.json`, `main.js`
+   and `styles.css`, and a plugin whose files changed asks again. The handler checks that hash on
+   the very text it answers with, so no change between the check and the load gets through.
 5. **Plugins run on the desktop only, at first.** iOS and Android do not register the protocol, the
    app loads no plugin there and `script-src` stays `'self'`. Phones are a later decision of their
    own.
@@ -53,8 +56,10 @@ For the CSP in `tauri.conf.json`:
 
 - `script-src` becomes `'self' nixe-plugin: http://nixe-plugin.localhost`. Tauri serves a custom
   protocol as `nixe-plugin://localhost/` on macOS and Linux and as `http://nixe-plugin.localhost/`
-  on Windows, so both forms are listed. Tauri still adds its hashes and nonces to the directive.
-- No other directive changes. `tauri.ios.conf.json` and `tauri.android.conf.json` set
+  on Windows, so both forms are listed. A window with `useHttpsScheme` would get
+  `https://nixe-plugin.localhost` there; the app sets none. Tauri still adds its hashes and nonces
+  to the directive.
+- No other directive changes. New files `tauri.ios.conf.json` and `tauri.android.conf.json` set
   `script-src` back to `'self'`.
 - [`src-tauri/tests/csp.rs`](../../src-tauri/tests/csp.rs) asserts the whole CSP and changes with
   it. The EPUB frames inherit the policy; they still run no script, because their `sandbox` has
@@ -63,7 +68,7 @@ For the CSP in `tauri.conf.json`:
 For the rest of the app:
 
 - Injected markup still cannot run inline code or evaluate a string. What it gains is a `<script>`
-  that loads the code of a plugin the user already confirmed.
+  that loads the code of a plugin, in the version the user already confirmed.
 - The new source is only as narrow as the handler. A handler that served other paths would let
   any file of the vault run as script, so its refusals are tested as security code.
 

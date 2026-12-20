@@ -201,5 +201,5 @@ sandbox; the user confirms enabling it, and the confirmation is per id, not per 
 The host runs `main.js` with `new Function`. The CSP of the packaged app (`script-src 'self'` in
 `src-tauri/tauri.conf.json`) refuses that; the dev app has no CSP. So a plugin does not run in the packaged
 app yet. [ADR 0023](adr/0023-plugin-code-runs-from-a-custom-protocol-under-the-csp.md) decides how its code
-gets past the CSP: the core serves it over a custom protocol, on the desktop only at first. It is not
-implemented yet.
+gets past the CSP: the core serves it over a custom protocol, on the desktop only at first, and only in
+the version the user confirmed. It is not implemented yet.
