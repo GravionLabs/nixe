@@ -52,9 +52,7 @@ pub fn write(root: &Path, content: &str) -> Result<(), String> {
         _ => return Err("saved searches must be a JSON object".into()),
     }
     let target = file_of(root);
-    let dir = target.parent().ok_or("no folder")?;
-    fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    crate::write::write_atomic(&target, content.as_bytes())
+    crate::write::write_in_root(root, &target, content.as_bytes())
         .map_err(|e| format!("{}: {e}", target.display()))
 }
 

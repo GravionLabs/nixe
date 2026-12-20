@@ -94,9 +94,7 @@ pub fn write_position(vault: &Path, kind: Kind, key: &str, content: &str) -> Res
         _ => return Err("reading position must be a JSON object".into()),
     }
     let target = file_of(vault, kind, key)?;
-    let dir = target.parent().ok_or("no folder")?;
-    fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    crate::write::write_atomic(&target, content.as_bytes())
+    crate::write::write_in_root(vault, &target, content.as_bytes())
         .map_err(|e| format!("{}: {e}", target.display()))
 }
 

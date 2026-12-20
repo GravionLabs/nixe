@@ -151,3 +151,92 @@ fn the_state_of_a_review() {
     let _ = crate::review::review_state_save(&vault, "victim", Some("{}"));
     assert_untouched(&victim);
 }
+
+/// The folder `rel` of the vault is a link to the folder of the victim.
+fn link_folder(vault: &Path, rel: &str, victim: &Path) {
+    let link = vault.join(rel);
+    fs::create_dir_all(link.parent().unwrap()).unwrap();
+    symlink(victim.parent().unwrap(), link).unwrap();
+}
+
+#[test]
+fn the_folder_of_the_bookmarks() {
+    let (_base, vault, victim) = setup("bookmarks-dir");
+    link_folder(&vault, ".nixe", &victim);
+    assert!(crate::bookmarks::write_vault(&vault, "{}").is_err());
+    assert_untouched(&victim);
+}
+
+#[test]
+fn the_folder_of_the_saved_searches() {
+    let (_base, vault, victim) = setup("searches-dir");
+    link_folder(&vault, ".nixe", &victim);
+    assert!(crate::searches::write(&vault, "{}").is_err());
+    assert_untouched(&victim);
+}
+
+#[test]
+fn the_folder_of_the_workspace_of_a_vault() {
+    let (_base, vault, victim) = setup("workspace-dir");
+    link_folder(&vault, ".nixe", &victim);
+    let stored = victim.with_file_name("workspace.json");
+    let ws = crate::workspace::Workspace {
+        name: String::new(),
+        roots: Vec::new(),
+    };
+    // Nothing to keep: the file is removed, but not the one behind the link.
+    fs::write(&stored, r#"{"name":"","roots":[]}"#).unwrap();
+    assert!(crate::workspace::save_vault(&vault, &ws).is_err());
+    assert!(stored.is_file());
+}
+
+#[test]
+fn the_folder_of_the_reading_positions() {
+    let (_base, vault, victim) = setup("position-dir");
+    link_folder(&vault, ".nixe", &victim);
+    let kind = crate::reading::Kind::Pdf;
+    assert!(crate::reading::write_position(&vault, kind, "V:a.pdf", "{}").is_err());
+    assert_untouched(&victim);
+}
+
+#[test]
+fn the_folder_of_the_plugin_settings() {
+    let (_base, vault, victim) = setup("plugin-dir");
+    link_folder(&vault, ".nixe/plugins/p", &victim);
+    assert!(crate::plugins::data_save_with(&vault, "p", "{}").is_err());
+    assert_untouched(&victim);
+}
+
+#[test]
+fn the_folder_of_the_imported_settings() {
+    let (_base, vault, victim) = setup("import-dir");
+    link_folder(&vault, ".nixe", &victim);
+    fs::create_dir_all(vault.join(".obsidian")).unwrap();
+    fs::write(
+        vault.join(".obsidian/app.json"),
+        r#"{"attachmentFolderPath":"files"}"#,
+    )
+    .unwrap();
+    crate::vault::import::import_obsidian(&vault);
+    assert_untouched(&victim);
+}
+
+#[test]
+fn the_folder_of_the_highlights() {
+    let (_base, vault, victim) = setup("highlights-dir");
+    link_folder(&vault, ".nixe", &victim);
+    let new = crate::highlights::NewHighlight {
+        kind: Some(crate::highlights::Kind::Pdf),
+        root: "V".into(),
+        path: "a.pdf".into(),
+        cfi: None,
+        url: None,
+        page: Some(1),
+        prefix: None,
+        suffix: None,
+        quote: "q".into(),
+        comment: String::new(),
+    };
+    assert!(crate::highlights::add(&vault, new).is_err());
+    assert_untouched(&victim);
+}

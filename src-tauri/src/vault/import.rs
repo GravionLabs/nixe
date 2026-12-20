@@ -125,9 +125,7 @@ fn has(json: &Map<String, Value>, section: &str, key: &str) -> bool {
 
 /// Writes `content` to `target` as a file that does not exist yet (temp file, then rename).
 fn write_new(root: &Path, rel: &str, content: &str) -> std::io::Result<()> {
-    let target = root.join(rel);
-    let dir = target.parent().unwrap_or(root);
-    fs::create_dir_all(dir)?;
+    let target = crate::write::create_parents_in_root(root, &root.join(rel))?;
     let tmp = crate::write::write_temp(&target, content.as_bytes())?;
     let result = (|| {
         if target.exists() {

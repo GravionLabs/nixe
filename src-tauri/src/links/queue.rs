@@ -689,7 +689,7 @@ fn store(job: &Job, suffix: &str, bytes: &[u8]) -> Result<(), String> {
             .filter(|s| *s != stem)
             .is_some_and(|s| path.with_file_name(format!("{s}.md")).exists());
         if !other {
-            return write_archive_bytes(&dir.join(name), bytes);
+            return write_archive_bytes(&job.root, &dir.join(name), bytes);
         }
     }
     let name = std::iter::once(format!("{stem}.{suffix}"))
@@ -697,7 +697,7 @@ fn store(job: &Job, suffix: &str, bytes: &[u8]) -> Result<(), String> {
         .find(|name| !dir.join(name).exists())
         .ok_or("no free name for the copy")?;
     let file = dir.join(&name);
-    write_archive_bytes(&file, bytes)?;
+    write_archive_bytes(&job.root, &file, bytes)?;
     let entry = format!("{ARCHIVE_DIR}/{name}");
     let replaces = listed.map(|name| format!("{ARCHIVE_DIR}/{name}"));
     add_to_archive(job, &entry, replaces.as_deref()).inspect_err(|_| {

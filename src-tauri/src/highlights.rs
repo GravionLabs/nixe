@@ -289,6 +289,13 @@ fn file_of_id(vault: &Path, id: &str) -> Result<Option<PathBuf>, String> {
         .find(|f| fs::symlink_metadata(f).is_ok_and(|m| m.is_file())))
 }
 
+/// Creates the folders of `target` and refuses one that a link leads out of the vault.
+fn inside(vault: &Path, target: &Path) -> Result<(), String> {
+    crate::write::create_parents_in_root(vault, target)
+        .map(drop)
+        .map_err(|e| format!("{}: {e}", target.display()))
+}
+
 /// Writes `text` to a temp file next to `target` and moves it into place. With `replace`
 /// false an existing `target` is never overwritten: the error kind is then `AlreadyExists`.
 fn write_atomic(target: &Path, text: &str, replace: bool) -> std::io::Result<()> {
@@ -347,7 +354,7 @@ pub fn add(vault: &Path, new: NewHighlight) -> Result<Highlight, String> {
     // Checked before the folder is made, so a refused highlight leaves nothing behind.
     h.id = new_id();
     render(&h)?;
-    fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    inside(vault, &dir.join(format!("{}.md", h.id)))?;
     for attempt in 0..8 {
         if attempt > 0 {
             h.id = new_id();
@@ -399,6 +406,7 @@ pub fn set_comment(vault: &Path, id: &str, comment: &str) -> Result<Highlight, S
     let mut h = read_file(&file).ok_or_else(|| format!("damaged highlight {id}"))?;
     h.comment = normalize(comment).trim_matches('\n').to_string();
     let text = render(&h)?;
+    inside(vault, &file)?;
     write_atomic(&file, &text, true).map_err(|e| format!("{}: {e}", file.display()))?;
     Ok(h)
 }
@@ -446,9 +454,8 @@ pub fn rename(
             h.path = path;
             let target_dir = folder_of(vault, root, &h.path)?;
             let text = render(&h)?;
-            fs::create_dir_all(&target_dir)
-                .map_err(|e| format!("{}: {e}", target_dir.display()))?;
             let target = target_dir.join(format!("{}.md", h.id));
+            inside(vault, &target)?;
             match write_atomic(&target, &text, false) {
                 Ok(()) => {}
                 Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,

@@ -721,7 +721,15 @@ pub fn save_vault(vault: &Path, workspace: &Workspace) -> Result<(), String> {
             stored
         })
         .collect();
+    // Neither the removal nor the write follows a link out of the vault.
+    let within = || {
+        crate::write::create_parents_in_root(vault, &target)
+            .map_err(|e| format!("{}: {e}", target.display()))
+    };
     if plain {
+        if fs::symlink_metadata(&target).is_ok() {
+            within()?;
+        }
         return match fs::remove_file(&target) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -733,9 +741,7 @@ pub fn save_vault(vault: &Path, workspace: &Workspace) -> Result<(), String> {
         roots,
     };
     let json = serde_json::to_string_pretty(&stored).map_err(|e| e.to_string())?;
-    let folder = target.parent().expect("a file below .nixe");
-    fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-    crate::write::write_atomic(&target, json.as_bytes())
+    crate::write::write_atomic(&within()?, json.as_bytes())
         .map_err(|e| format!("{}: {e}", target.display()))
 }
 
