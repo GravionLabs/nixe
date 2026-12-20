@@ -124,7 +124,7 @@ jobs:
           foreach ($folder in $pf, $custom) {
             "--- setup.exe /P over an MSI in $folder"
             Reset
-            Msi old "/qn INSTALLDIR=$folder"
+            Msi old "/qn INSTALLDIR=`"$folder`""
             Run "$out\new.exe" '/P'
             Assert 'the MSI is gone, one installation is left' ((OnlyIn $local) -and (Is GravionLabs 1.0.1))
             Assert 'start menu shortcut' (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Nixe.lnk")
