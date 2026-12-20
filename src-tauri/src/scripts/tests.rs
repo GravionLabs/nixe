@@ -1,6 +1,4 @@
 use std::ffi::OsString;
-#[cfg(unix)]
-use std::time::{Duration, Instant};
 
 use agent_scripts::harness::Harness;
 
@@ -468,6 +466,7 @@ fn stop_during_a_run_ends_it_as_cancelled() {
     let slot = scripts.start(&key, &file).unwrap();
     assert!(scripts.start(&key, &file).is_err(), "one run per script");
 
+    use std::time::{Duration, Instant};
     let started = Instant::now();
     let result = std::thread::scope(|scope| {
         let running = scope.spawn(|| fx.run(&host, &file, slot.cancel()));
