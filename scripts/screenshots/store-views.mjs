@@ -127,7 +127,7 @@ export const STORE_VIEWS = [
     },
   },
   {
-    // The search of the drawer with a query: its header shows the title and the icon buttons in its row (#1748).
+    // The search of the drawer with a query: its header shows the title, and the icon buttons wrap to a row below it (#1748).
     name: "07-search",
     theme: "light",
     run: async (page) => {
