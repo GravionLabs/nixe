@@ -11,7 +11,7 @@ use crate::AppState;
 /// The views of the `.base` file with the text `source`, in the order of the file.
 #[tauri::command]
 pub fn base_views(source: String) -> Result<Vec<BaseView>, CommandError> {
-    (bases::views(&source)).map_err(CommandError::from)
+    bases::views(&source).map_err(CommandError::from)
 }
 
 /// The table of a view (index in `base_views`; default: the first table view) of the `.base` file
@@ -29,7 +29,7 @@ pub async fn base_query(
     let conn = state.conn()?;
     let millis = chrono::Utc::now().timestamp_millis();
     let root = crate::commands::files::vault_root_of(&app_state).ok();
-    crate::command_error::blocking(move || {
+    crate::command_error::blocking_coded(move || {
         let locale = root.map_or_else(Locale::default, |r| Locale::of_vault(&r));
         bases::query(
             &conn,

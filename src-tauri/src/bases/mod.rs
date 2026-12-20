@@ -1,14 +1,13 @@
-//! Bases: a `.base` file shows the files of the vault as a table or as cards (`cards`). The file is parsed (`parse`) and
-//! its view is answered from the vault index; the frontend only renders the result. The rows are
-//! the files, notes and others, that match the filters (`filter`, `expr`, `eval`) of the base and
-//! of the view; hidden files are none. The
-//! `formulas` of the base (`formula`) are columns and values in filters and other formulas. Dates
-//! and durations are in `date`; the current time is given to the query. `arrange` sorts, groups
-//! and cuts the rows as the view says.
+//! Bases: a `.base` file shows the files of the vault as a table or as cards (`cards`). The file
+//! is parsed (`parse`) and its view answered from the vault index; the frontend only renders it.
+//! The rows are the files (notes and others; hidden files are none) that match the filters
+//! (`filter`, `expr`, `eval`) of base and view. The `formulas` (`formula`) are columns and values;
+//! dates and durations are in `date`, the clock comes with the query; `arrange` sorts and groups.
 
 mod arrange;
 mod cards;
 mod date;
+mod error;
 mod eval;
 mod expr;
 mod filter;
@@ -27,6 +26,7 @@ use crate::vault::resolve::Resolver;
 pub use arrange::SortKey;
 use arrange::{Arrangement, Direction, Groups};
 pub use cards::{BaseCards, BaseCover};
+pub use error::Error;
 use eval::Context;
 use expr::Field;
 use formula::Formulas;
@@ -190,7 +190,7 @@ fn pick(base: &Base, index: Option<usize>) -> Result<&View, String> {
 }
 
 /// All views of the base `source`, in the order of the file.
-pub fn views(source: &str) -> Result<Vec<BaseView>, String> {
+pub fn views(source: &str) -> Result<Vec<BaseView>, Error> {
     Ok(parse::parse(source)?
         .views
         .into_iter()
@@ -416,10 +416,10 @@ fn this_file<'a>(
     conn: &Connection,
     notes: &'a [NoteFile],
     path: &str,
-) -> Result<Cow<'a, NoteFile>, String> {
+) -> Result<Cow<'a, NoteFile>, Error> {
     Ok(match notes.iter().find(|n| n.path == path) {
         Some(note) => Cow::Borrowed(note),
-        None => Cow::Owned(read::base_file(conn, path).map_err(|e| e.to_string())?),
+        None => Cow::Owned(read::base_file(conn, path).map_err(Error::index)?),
     })
 }
 
@@ -441,7 +441,7 @@ pub fn query(
     clicked: Option<&SortKey>,
     this: Option<&str>,
     now: impl Into<crate::moment::Now> + Copy,
-) -> Result<BaseResult, String> {
+) -> Result<BaseResult, Error> {
     let base = parse::parse(source)?;
     let view = pick(&base, view)?;
     let formulas = Formulas::compile(&base.formulas);
@@ -509,7 +509,7 @@ pub fn query(
         .as_ref()
         .map(|key| Groups::new(key.direction, group_order.as_deref()));
 
-    let index = read::base_notes(conn).map_err(|e| e.to_string())?;
+    let index = read::base_notes(conn).map_err(Error::index)?;
     let resolver = Resolver::new(&index.files);
     let this = this
         .map(|path| this_file(conn, &index.notes, path))

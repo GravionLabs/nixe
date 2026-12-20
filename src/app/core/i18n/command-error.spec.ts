@@ -87,6 +87,11 @@ describe("commandErrorMessage", () => {
     expect(commandErrorMessage(error("unknown", {}, "fatal: oops"))).toBe("fatal: oops");
   });
 
+  it("shows the own message of a base error", () => {
+    const raw = "The values to sort and group by are too large.";
+    expect(commandErrorMessage(error("base", {}, raw))).toBe(raw);
+  });
+
   it("shows a plain string or an Error as before", () => {
     expect(commandErrorMessage("nothing to commit")).toBe("nothing to commit");
     expect(commandErrorMessage(new Error("Error: boom"))).toBe("boom");
