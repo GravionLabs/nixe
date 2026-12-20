@@ -12,7 +12,10 @@ interface Bundle {
   publisher: string;
   copyright: string;
   license: string;
-  windows: { nsis: { installerHooks: string } };
+  windows: {
+    nsis: { installerHooks: string };
+    wix: { fragmentPaths: string[]; componentGroupRefs: string[] };
+  };
 }
 
 /** #1638: what the installers and manifests say about the app. */
@@ -50,5 +53,36 @@ describe("bundle metadata", () => {
     const hooks = read(`src-tauri/${bundle.windows.nsis.installerHooks}`);
     expect(hooks).toContain('ReadRegStr $R8 SHCTX "Software\\nixe\\Nixe" ""');
     expect(hooks).toContain(`WriteRegStr SHCTX "Software\\${bundle.publisher}\\Nixe" "" $R8`);
+  });
+
+  // Before #1638 the publisher was derived from the identifier, `dev.nixe.app` (#1782).
+  const oldPublisher = json<{ identifier: string }>("src-tauri/tauri.conf.json").identifier.split(
+    ".",
+  )[1];
+
+  it("keeps the MSI install folder of the releases without a publisher", () => {
+    const [path] = bundle.windows.wix.fragmentPaths;
+    const fragment = read(`src-tauri/${path}`);
+    for (const group of bundle.windows.wix.componentGroupRefs) {
+      expect(fragment).toContain(`<ComponentGroup Id="${group}" />`);
+    }
+    expect(fragment).toContain(`Key="Software\\${oldPublisher}\\Nixe" Name="InstallDir"`);
+    expect(fragment).toContain(
+      '<SetProperty Id="INSTALLDIR" Value="[NIXE_OLD_INSTALLDIR]" After="AppSearch">',
+    );
+  });
+
+  it("has setup.exe remove an MSI of those releases unless the install is silent", () => {
+    const hooks = read(`src-tauri/${bundle.windows.nsis.installerHooks}`);
+    expect(hooks).toContain(`StrCmpS "$R0|$R1" "Nixe|${oldPublisher}"`);
+    expect(hooks).toMatch(/\$\{IfNot\} \$\{Silent\}\s+!insertmacro NIXE_REMOVE_OLD_MSI/);
+  });
+
+  it("closes a running app before it removes the MSI, which never restarts Windows", () => {
+    const hooks = read(`src-tauri/${bundle.windows.nsis.installerHooks}`);
+    const check = hooks.indexOf("!insertmacro CheckIfAppIsRunning");
+    const uninstall = hooks.indexOf('msiexec.exe" /x $1 /passive /norestart');
+    expect(check).toBeGreaterThan(hooks.indexOf("IDCANCEL nixe_msi_cancel"));
+    expect(uninstall).toBeGreaterThan(check);
   });
 });
