@@ -1583,7 +1583,7 @@
     "mobile.photo.take": "Foto aufnehmen",
     "mobile.photo.choose": "Fotos auswählen",
     "mobile.photo.rejected": "{$name} wurde nicht gespeichert: Die Datei wird nicht als Bild erkannt.",
-    "mobile.photo.failed": "Foto konnte nicht gespeichert werden: {$reason}",
+    "mobile.photo.failed": "{$name} wurde nicht gespeichert: {$reason}",
     "mobile.photo.saved.one": "{$count} Foto im Eingang gespeichert",
     "mobile.photo.saved.other": "{$count} Fotos im Eingang gespeichert",
     "mobile.menu.openFile": "Datei öffnen",
