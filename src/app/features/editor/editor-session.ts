@@ -67,3 +67,11 @@ async function write(
     throw error;
   }
 }
+
+/** A sibling of `path` for text that must not overwrite the note. */
+export function unsavedCopyPath(path: string): string {
+  return path.replace(
+    /(\.[^./]+)?$/,
+    ` (unsaved copy ${new Date().toISOString().replace(/[:.]/g, "-")}).md`,
+  );
+}
