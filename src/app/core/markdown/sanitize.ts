@@ -1,6 +1,8 @@
 /** What HTML from a note may hold. */
 import DOMPurify from "dompurify";
 
+import { cssNamesAsset, dropAssetAddresses } from "./asset-refs";
+
 /**
  * The DOMPurify profile. It keeps the TeX source of a math block (`<annotation>`), which its copy
  * button reads. Beyond the defaults it drops what restyles the app or leads away from it.
@@ -84,6 +86,8 @@ export function createSanitizer(
     }
     keepInPlace(node);
     keepAppData(node, mark);
+    // Before `finish`, which writes the addresses of the app.
+    dropAssetAddresses(node);
     finish(node);
   });
   return (html, prefix) => {
@@ -99,6 +103,10 @@ export function createSanitizer(
 export function cleanDiagram(diagram: Element): void {
   for (const el of Array.from(diagram.querySelectorAll("*"))) {
     if (["form", "button", "map", "area", "input"].includes(el.localName)) el.remove();
-    else for (const name of APP_ATTRIBUTES) el.removeAttribute(name);
+    else if (el.localName === "style" && cssNamesAsset(el.textContent ?? "")) el.remove();
+    else {
+      for (const name of APP_ATTRIBUTES) el.removeAttribute(name);
+      dropAssetAddresses(el);
+    }
   }
 }

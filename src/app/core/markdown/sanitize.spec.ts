@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { MarkdownService, type RenderContext } from "./markdown.service";
 import { MermaidRenderer } from "./mermaid-renderer";
@@ -160,5 +160,56 @@ describe("a Mermaid diagram", () => {
     expect(figure.querySelector("style")).not.toBeNull();
     expect(figure.querySelector('[data-id="n"]')).not.toBeNull();
     root.remove();
+  });
+});
+
+describe("asset addresses written into a note", () => {
+  beforeAll(() => {
+    (window as unknown as { __TAURI_INTERNALS__: unknown }).__TAURI_INTERNALS__ = {
+      convertFileSrc: (path: string) => `asset://localhost/${encodeURIComponent(path)}`,
+    };
+  });
+
+  const unc = "%5C%3F%3F%5CUNC%5Chost%5Cshare%5Ca.png";
+
+  it.each([
+    `<img src="http://asset.localhost/${unc}">`,
+    `<img src="HTTPS://ASSET.localhost./${unc}">`,
+    `<img src="//%61sset.localhost/${unc}">`,
+    `<img src="asset://localhost/${unc}">`,
+    `<img src="a.png" srcset="https://example.com/a.png 1x, http://asset.localhost/${unc} 2x">`,
+    `<picture><source srcset="http://asset.localhost/${unc}"><img src="a.png"></picture>`,
+    `<video poster="http://asset.localhost/${unc}"></video>`,
+    `<svg><image href="http://asset.localhost/${unc}"></image></svg>`,
+    `<div style="background: url(http://asset.localhost/${unc})">x</div>`,
+    `<div style="background: url('asset://localhost/${unc}')">x</div>`,
+    `<div style="background: u\\72l(http://\\61sset.localhost/${unc})">x</div>`,
+    `<div style="background-image: image-set('http://%61sset.localhost/${unc}' 1x)">x</div>`,
+    `<svg><rect fill="url(http://asset.localhost/${unc})"></rect></svg>`,
+  ])("are dropped: %s", (html) => {
+    const rendered = render(html).innerHTML.toLowerCase();
+    expect(rendered).not.toContain("host%5cshare");
+  });
+
+  it("keeps the addresses the app makes and ordinary ones", () => {
+    const service = new MarkdownService();
+    const root = document.createElement("div");
+    root.innerHTML = service.render(
+      '![a](img/a.png)\n\n<img src="https://example.com/b.png">\n\n<span style="height: 1em">x</span>',
+      { ...ctx, filePath: "/v/n.md" },
+    );
+    const [own, remote] = Array.from(root.querySelectorAll("img"));
+    expect(own!.getAttribute("src")).toContain("img%2Fa.png");
+    expect(remote!.getAttribute("src")).toBe("https://example.com/b.png");
+    expect(root.querySelector("span[style]")).not.toBeNull();
+  });
+
+  it("loads no image from an NT name", () => {
+    const root = document.createElement("div");
+    root.innerHTML = new MarkdownService().render(
+      "![a](%5C%3F%3F%5CUNC%5Chost%5Cshare%5Ca.png)\n\n![b](/%3F%3F/UNC/host/share/a.png)",
+      { ...ctx, filePath: "/v/n.md", wikiRoot: "/v" },
+    );
+    expect(root.innerHTML).not.toContain("asset:");
   });
 });

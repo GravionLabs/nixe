@@ -12,9 +12,10 @@ export function isAbsolutePath(p: string): boolean {
   return s.startsWith("/") || DRIVE_RE.test(s);
 }
 
-/** A Windows share (`\\host\share`): merely loading it signs in to its server. */
+/** A Windows share (`\\host\share`, or an NT name `\??\…`): loading it signs in to its server. */
 export function isUncPath(p: string): boolean {
-  return toSlashes(p).startsWith("//");
+  const s = toSlashes(p);
+  return s.startsWith("//") || s.startsWith("/??/");
 }
 
 export function dirname(p: string): string {
