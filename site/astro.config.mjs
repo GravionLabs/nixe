@@ -53,7 +53,7 @@ export default defineConfig({
     starlight({
       title: "Nixe",
       description:
-        "A desktop app for a vault of plain Markdown notes: editor, links and backlinks, search, Git sync, and a reader for books, PDFs and saved web pages.",
+        "An app for macOS, Windows, Linux, Android and the iPhone for a vault of plain Markdown notes: editor, links and backlinks, search and Git sync.",
       favicon: "/logo.png",
       // The picture of a shared link; crawlers take an absolute address only.
       head: [{ tag: "meta", attrs: { property: "og:image", content: `${SITE}${prefix}/logo.png` } }],

@@ -40,7 +40,7 @@ More ways to save a link:
 | Quick switcher | Paste an address into the quick switcher (`Ctrl/Cmd+O`). `Enter` runs **Save as link**; `Ctrl/Cmd+Enter` opens **New link** with it |
 | Capture window | Paste an address and press `Alt+Enter` (see below) |
 | Terminal | `nixe clip <address>` |
-| iPhone | **Share** in Safari or another app, then **Nixe**. The link is saved when Nixe opens |
+| iPhone and Android | **Share** in the browser or another app, then **Nixe**. The link is saved when Nixe opens |
 
 ### From anywhere on the desktop
 

@@ -1,6 +1,6 @@
 # Nixe
 
-A vault app for Markdown notes on macOS, Windows, Linux and the iPhone, built with [Tauri 2](https://tauri.app) and Angular. Nixe works on the same plain `.md` files as Obsidian, so both apps can use one vault, and syncs it with Git.
+A vault app for Markdown notes on macOS, Windows, Linux, Android and the iPhone, built with [Tauri 2](https://tauri.app) and Angular. Nixe works on the same plain `.md` files as Obsidian, so both apps can use one vault, and syncs it with Git.
 
 ![The Nixe window: the file tree, a note in live preview and the panels of the open note](site/public/screenshots/editor-light.png)
 
@@ -23,14 +23,15 @@ Nixe writes only the notes you edit, its vault layout in `.nixe/` and the Git me
 | Agents | A terminal in the vault, agent scripts, skills | [docs/frontend/terminal.md](docs/frontend/terminal.md), [docs/agent-scripts.md](docs/agent-scripts.md), [docs/vault-skills.md](docs/vault-skills.md) |
 | CLI and MCP | `nixe` on the command line, a read-only MCP server for agents | [docs/cli.md](docs/cli.md), [docs/mcp.md](docs/mcp.md) |
 | Export | PDF and HTML | [docs/export.md](docs/export.md) |
-| iPhone | Read, edit, search and sync a vault; save links from the share sheet | [docs/ios.md](docs/ios.md) |
+| Android | Read, edit, search and sync a vault; photos into the inbox; save links, text and images from the share sheet. A signed APK for arm64, Android 10 or later | [Guide](https://gravionlabs.github.io/nixe/guide/android), [docs/android.md](docs/android.md) |
+| iPhone | Read, edit, search and sync a vault; photos into the inbox; save links from the share sheet. In testing through TestFlight | [Guide](https://gravionlabs.github.io/nixe/guide/iphone), [docs/ios.md](docs/ios.md) |
 | Look | Light and dark, themes, English and German | [docs/theming.md](docs/theming.md), [docs/frontend/i18n.md](docs/frontend/i18n.md) |
 
 The keyboard shortcuts are in the [guide](https://gravionlabs.github.io/nixe/guide/shortcuts).
 
 ## Updates
 
-Nixe updates itself from the latest GitHub release, only when you ask: *Nixe → Check for Updates…* (macOS), *Help → Check for Updates…* or the update item in the status bar. See [docs/updater.md](docs/updater.md).
+On macOS, Windows and Linux, Nixe updates itself from the latest GitHub release, only when you ask: *Nixe → Check for Updates…* (macOS), *Help → Check for Updates…* or the update item in the status bar. See [docs/updater.md](docs/updater.md). On Android, [install the APK of the newer release](docs/android.md#update) over the app.
 
 ## Verify the download
 
@@ -48,7 +49,7 @@ sha256sum -c SHA256SUMS --ignore-missing
 Get-FileHash .\Nixe_<version>_x64-setup.exe -Algorithm SHA256
 ```
 
-`--ignore-missing` skips the installers for other platforms that you did not download.
+`--ignore-missing` skips the installers for other platforms that you did not download. For the Android APK, also [check its signing certificate](docs/android.md#verify-the-apk).
 
 ## Development
 
@@ -58,6 +59,7 @@ Prerequisites:
 - Rust from `rust-toolchain.toml`; `rustup` installs it on the first build
 - the Tauri prerequisites of your platform, see <https://tauri.app/start/prerequisites/>. On Linux, e.g. `libwebkit2gtk-4.1-dev`
 - for the iPhone: Xcode and the steps in [docs/ios.md](docs/ios.md#setup)
+- for Android: the steps in [docs/android.md](docs/android.md#setup)
 
 ```bash
 pnpm install --frozen-lockfile

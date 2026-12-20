@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { detectPlatform, LATEST_URL, PLATFORMS, resolveDownloads, type ReleaseAsset } from "../downloads";
 
 const base = "https://github.com/GravionLabs/nixe/releases/download/v1.2.3/";
-// The assets of a release: the installers, the updater signatures and packages, the browser extension.
+// The assets of a release: the installers, the APK, the updater signatures and packages, the browser extension.
 const names = [
   "latest.json",
   "SHA256SUMS",
@@ -14,6 +14,7 @@ const names = [
   "Nixe_1.2.3_amd64.AppImage.sig",
   "Nixe_1.2.3_amd64.deb",
   "Nixe_1.2.3_amd64.deb.sig",
+  "Nixe_1.2.3_android_arm64.apk",
   "Nixe_1.2.3_x64-setup.exe",
   "Nixe_1.2.3_x64-setup.exe.sig",
   "Nixe_1.2.3_x64.dmg",
@@ -39,6 +40,16 @@ describe("resolveDownloads", () => {
     expect(resolveDownloads(platform("windows"), assets).map((d) => d.url)).toEqual([
       base + "Nixe_1.2.3_x64-setup.exe",
       base + "Nixe_1.2.3_x64_en-US.msi",
+    ]);
+    expect(resolveDownloads(platform("android"), assets)).toEqual([
+      { label: ".apk", url: base + "Nixe_1.2.3_android_arm64.apk", direct: true },
+    ]);
+  });
+
+  it("keeps the .apk on the release page for a release without the arm64 APK", () => {
+    const other = [{ name: "Nixe_1.2.3_android_x86_64.apk", browser_download_url: base + "x" }];
+    expect(resolveDownloads(platform("android"), other)).toEqual([
+      { label: ".apk", url: LATEST_URL, direct: false },
     ]);
   });
 
@@ -67,7 +78,7 @@ describe("detectPlatform", () => {
     ["Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "windows"],
     ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", "macos"],
     ["Mozilla/5.0 (X11; Linux x86_64)", "linux"],
-    ["Mozilla/5.0 (Linux; Android 14)", undefined],
+    ["Mozilla/5.0 (Linux; Android 14)", "android"],
     ["", undefined],
   ])("%s", (ua, id) => {
     expect(detectPlatform(ua)).toBe(id);

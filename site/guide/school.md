@@ -8,7 +8,7 @@ A school vault turns what you get in class into study material: photos of the bo
 
 - Nixe on a computer.
 - An agent that runs the [skills](./skills/), for example [Claude Code](https://claude.com/claude-code), and [Node.js](https://nodejs.org), which installs them. The skills also need [PowerShell 7](https://learn.microsoft.com/powershell/).
-- Optional: a private repository on GitHub, so the vault is backed up and reaches your [iPhone](./iphone).
+- Optional: a private repository on GitHub, so the vault is backed up and reaches your [iPhone](./iphone) or [Android phone](./android).
 
 The agent sends what it reads to its provider. A parent should look at its terms before a child uses it.
 
@@ -129,7 +129,7 @@ A second `/school-exercises` on the same topic adds a new round; a second `/scho
 
 ## Good to know
 
-- **Photos from the phone:** with the vault [on the iPhone](./iphone), save the photos into its `Inbox` in the Files app. They reach the computer with the next sync.
+- **Photos from the phone:** with the vault [on the iPhone](./iphone), or [on Android](./android#photos-into-the-inbox), take them with **Photo to inbox**. They reach the computer with the next sync.
 - **Small files:** on the computer, a photo or a scan that you paste or drop into the inbox in Nixe is saved as a small picture, so the sync stays fast (**Settings → Vault → Vault → Shrink photos and scans in the inbox**).
 - **Unreadable spots** are marked `[illegible]` or `[?]` in the transcription. The agent never guesses them. Fix them by hand, then run the skill again.
 - **Flashcards** are written for the Obsidian plugin *Spaced Repetition*. Nixe shows them as a normal note; to learn with the plugin, open the vault in [Obsidian](./obsidian) too.
