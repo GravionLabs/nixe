@@ -966,6 +966,8 @@
     "health.broken.aria": "Defekte Links",
     "health.broken.title": "Defekte Links {$START_TAG_SPAN}{$INTERPOLATION}{$CLOSE_TAG_SPAN}",
     "health.none": "Keine",
+    "health.anchors.aria": "Fehlende Überschriften und Blöcke",
+    "health.anchors.title": "Fehlende Überschriften und Blöcke {$START_TAG_SPAN}{$INTERPOLATION}{$CLOSE_TAG_SPAN}",
     "health.orphans.aria": "Verwaiste Notizen",
     "health.orphans.title": "Verwaiste Notizen {$START_TAG_SPAN}{$INTERPOLATION}{$CLOSE_TAG_SPAN}",
     "health.duplicates.aria": "Doppelte Basisnamen",

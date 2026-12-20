@@ -20,6 +20,9 @@ import { HealthComponent } from "./health.component";
 
 const report: HealthReport = {
   brokenLinks: [{ source: "a.md", line: 4, target: "Gone", kind: "link", context: "see [[Gone]]" }],
+  missingAnchors: [
+    { source: "b.md", line: 2, target: "a#Nope", kind: "embed", context: "![[a#Nope]]" },
+  ],
   orphans: [{ path: "work/lonely.md", title: "lonely" }],
   duplicates: [{ name: "Twin", paths: ["x/Twin.md", "y/Twin.md"] }],
   unusedAttachments: ["assets/old.png"],
@@ -91,11 +94,12 @@ describe("HealthComponent", () => {
     TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   });
 
-  it("lists the four categories with their counts", () => {
+  it("lists the five categories with their counts", () => {
     const { el, refresh } = render("ready", report);
     expect(refresh).toHaveBeenCalled();
     for (const label of [
       "Broken links",
+      "Missing headings and blocks",
       "Orphan notes",
       "Duplicate basenames",
       "Unused attachments",
@@ -103,6 +107,7 @@ describe("HealthComponent", () => {
       expect(el.querySelector(`section[aria-label="${label}"] .count`)?.textContent).toBe("1");
     }
     expect(el.textContent).toContain("see [[Gone]]");
+    expect(el.textContent).toContain("![[a#Nope]]");
     expect(el.textContent).toContain("assets/old.png");
   });
 
@@ -114,6 +119,7 @@ describe("HealthComponent", () => {
     buttons.forEach((b) => b.click());
     expect(open.mock.calls).toEqual([
       ["/vault/a.md", { line: 4 }],
+      ["/vault/b.md", { line: 2 }],
       ["/vault/work/lonely.md", { line: null }],
       ["/vault/x/Twin.md", { line: null }],
       ["/vault/y/Twin.md", { line: null }],

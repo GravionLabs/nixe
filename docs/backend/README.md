@@ -102,7 +102,7 @@ relative path, and an ambiguous name resolves to nothing. `resolveWikilink` of
 
 A SQLite file per vault at `<app-data>/index/<vault-hash>.sqlite` (`rusqlite`, bundled). It holds
 `files` (scan state, size, modification and creation time), `notes`, `links` (target, resolved path, kind `link`/`embed`/`markdown`),
-`tags`, `headings`, `tasks` (line, state, text, source line, heading, tags as JSON; `index/tasks.rs` lists them), typed `properties` and the FTS5 table `notes_fts` (rowid = note id; columns `title`, `aliases`,
+`tags`, `headings`, `blocks` (block ids), `tasks` (line, state, text, source line, heading, tags as JSON; `index/tasks.rs` lists them), typed `properties` and the FTS5 table `notes_fts` (rowid = note id; columns `title`, `aliases`,
 `body`). The search ranks with `bm25`, weighting title over aliases over body (`index/search.rs`
 `RANK`); a hit in the title or an alias alone has no body snippet. The match ranges of the snippets
 fold case and diacritics like the tokenizer (`diacritics::fold_match`), so `uber` marks `über`. A

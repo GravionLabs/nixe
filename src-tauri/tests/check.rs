@@ -190,6 +190,22 @@ fn exit_is_1_with_broken_links_and_0_without() {
 }
 
 #[test]
+fn a_missing_heading_or_block_is_its_own_section_and_fails_the_check() {
+    let vault = temp("anchors");
+    fs::write(vault.join("A.md"), "[[B#Gone]]\n[[B#^gone]]\n").unwrap();
+    fs::write(vault.join("B.md"), "[[A]]\n").unwrap();
+    let (text, result) = check("anchors-run", &vault, &[]);
+    assert_eq!(
+        result,
+        Err(CliError::Failed("2 missing heading(s) or block(s)".into()))
+    );
+    assert!(text.contains("Broken links (0)"));
+    assert!(text.contains("Missing headings and blocks (2)\n  A.md:1  [[B#Gone]]\n"));
+    let r = report("anchors-json", &vault, &[]);
+    assert_eq!(r["missingAnchors"][1]["target"], "B#^gone");
+}
+
+#[test]
 fn check_takes_no_positional_argument() {
     let (_, result) = check("usage", &fixture(), &["stray"]);
     assert!(matches!(result, Err(CliError::Usage(_))));

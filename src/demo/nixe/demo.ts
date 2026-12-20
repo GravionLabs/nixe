@@ -18,6 +18,7 @@ import { DemoGit } from "./git";
 import { DEMO_PROFILES, previewProfiles } from "./profiles";
 import { DemoHighlights } from "./highlights";
 import { DEMO_PDF } from "./pdf";
+import { EMPTY_HEALTH } from "./health";
 import { DemoScripts, SCRIPT_FILES } from "./scripts";
 import { DEMO_EXAMPLES, DEMO_SKILLS, DEMO_SKILL_AGENTS } from "./skills";
 import { shellOutput } from "./shell";
@@ -391,13 +392,7 @@ export function createNixeDemo(): NixeDemo {
     capture_apply: () => null,
     capture_link_title: () => null,
     check_dead_links: () => [],
-    vault_health: () => ({
-      brokenLinks: [],
-      orphans: [],
-      duplicates: [],
-      unusedAttachments: [],
-      largeAttachments: [],
-    }),
+    vault_health: () => EMPTY_HEALTH,
 
     // Git: a seeded history (`git.ts`), the open changes and a branch to review.
     git_vault_status: () => git.status(),

@@ -43,7 +43,8 @@ pub(crate) const NOT_HIGHLIGHT: &str = "n.path NOT LIKE '.nixe/highlights/%'";
 /// 7: `tags.folded`.
 /// 8: `notes_fts` holds `title` and `aliases` next to `body`.
 /// 9: `links` holds Markdown images, links to any file and HTML `img`/`a` (#1613).
-pub const SCHEMA_VERSION: i32 = 9;
+/// 10: the table `blocks`.
+pub const SCHEMA_VERSION: i32 = 10;
 
 const SCHEMA: &str = "
 CREATE TABLE files (
@@ -87,6 +88,11 @@ CREATE TABLE headings (
     text TEXT NOT NULL
 );
 CREATE INDEX headings_note ON headings(note_id);
+CREATE TABLE blocks (
+    note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    block TEXT NOT NULL
+);
+CREATE INDEX blocks_note ON blocks(note_id);
 CREATE TABLE tasks (
     note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
     line INTEGER NOT NULL,

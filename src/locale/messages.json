@@ -1015,6 +1015,8 @@
     "health.broken.aria": "Broken links",
     "health.broken.title": "Broken links {$START_TAG_SPAN}{$INTERPOLATION}{$CLOSE_TAG_SPAN}",
     "health.none": "None",
+    "health.anchors.aria": "Missing headings and blocks",
+    "health.anchors.title": "Missing headings and blocks {$START_TAG_SPAN}{$INTERPOLATION}{$CLOSE_TAG_SPAN}",
     "health.orphans.aria": "Orphan notes",
     "health.orphans.title": "Orphan notes {$START_TAG_SPAN}{$INTERPOLATION}{$CLOSE_TAG_SPAN}",
     "health.duplicates.aria": "Duplicate basenames",
