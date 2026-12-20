@@ -71,6 +71,8 @@
     "@angular-eslint/directive-class-suffix": "error",
     "nixe/service-class-suffix": "error",
     "nixe/one-angular-class-per-file": "error",
+    // `$localize` at module load stays English (#1634).
+    "nixe/no-module-level-localize": "error",
     "@angular-eslint/component-selector": [
       "error",
       { "type": "element", "prefix": "app", "style": "kebab-case" }
