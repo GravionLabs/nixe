@@ -82,6 +82,17 @@ parameters (`utm_*`, `fbclid`, `gclid`, `mc_cid`, `mc_eid`, `ref`, `igshid`; the
 written: `clip` returns `created: false` with the path of the existing note, and `nixe clip`
 prints `exists: <path>` (exit code 0; `--open` opens that note).
 
+### Which addresses are fetched
+
+An address that the user gives (`nixe clip`, `nixe import-links`, the New Link dialog, the capture
+window, a share on iOS, the [archive queue](#archive-queue-app)) is fetched whatever its host, also
+an intranet page. The MCP tool `clip_link` and the browser host take the address from an agent or a
+browser message, so they connect to public addresses only (`fetch_public` in
+`src-tauri/src/links/fetch.rs`): loopback, private, shared (`100.64.0.0/10`), link-local (cloud
+metadata) and reserved addresses are refused, for the page, its images and style sheets and every
+redirect (at most 5). They use no proxy of the environment. A refused page gives an error and no
+note; a refused asset stays a link in the HTML copy.
+
 ### Clip stages
 
 Every entry point (`nixe clip`, `nixe import-links`, the New Link dialog `clip_link`, the capture
