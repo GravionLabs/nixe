@@ -1,6 +1,6 @@
 # ADR 0006: Terminal and agent panel
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-19)
 - Date: 2026-11-21
 - Issues: #291, #358
 

@@ -1,6 +1,6 @@
 # ADR 0021: A mobile shell of its own for the iPhone and the iPad
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-19)
 - Date: 2026-12-12
 - Issues: #1400 (PBI of Feature #1395)
 
