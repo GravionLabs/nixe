@@ -195,6 +195,14 @@ Install the APK of the newer release over the installed app, as above. The vault
 update is signed with the same key. A debug build (`pnpm tauri android build --debug`, `adb install`)
 is signed with another key: uninstall it first, which deletes its vaults (push them before).
 
+## File tree
+
+A long press (half a second) on an entry of the file tree opens its menu, the one a right click opens
+on the desktop: rename, delete, folder role and the rest (`features/sidebar/long-press.ts`). The Android WebView sends
+`contextmenu` for a long press itself; the menu opens once, whichever of the two comes first.
+A finger does not drag rows, and the menu has no entry to move, so a file or folder is moved only by
+dragging it with a mouse or trackpad.
+
 ## Limits against the desktop app
 
 - No terminal, no agent scripts and no Skills view.
