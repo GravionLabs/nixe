@@ -1,0 +1,21 @@
+{
+  "links": [],
+  "markdownLinks": [],
+  "tags": [],
+  "headings": [
+    {
+      "level": 1,
+      "text": "Attachments"
+    }
+  ],
+  "blocks": [],
+  "properties": [
+    {
+      "key": "publish",
+      "type": "checkbox",
+      "value": false
+    }
+  ],
+  "aliases": [],
+  "warnings": []
+}
