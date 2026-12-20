@@ -10,27 +10,26 @@ const SHARE_PENDING_EVENT: &str = "share-queue-pending";
 /// Shared entries were saved into the vault (payload: how many).
 const SHARE_SAVED_EVENT: &str = "share-queue-saved";
 
-/// The app for [`Java_dev_nixe_app_ShareTarget_shareQueued`], kept by [`keep_app_for_shares`].
+/// The app for [`share_queued`], kept from the first event of the run loop on (#1629).
 #[cfg(target_os = "android")]
 static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
 
-/// Lets `ShareTarget.kt` reach the core once it has written a share (#1629); before this the core
-/// has not read the queue yet, so a share written earlier is not missed.
+/// `ShareTarget.shareQueued()` of `ShareTarget.kt` (package `dev.nixe.app`), exported by the JNI
+/// macro of tao as Tauri exports its own: the crate has no unsafe code of its own for it.
 #[cfg(target_os = "android")]
-pub fn keep_app_for_shares(app: &AppHandle) {
-    let _ = APP.set(app.clone());
+mod jni {
+    use super::share_queued as shareQueued;
+    use tauri::wry::prelude::{android_fn, JClass, JNIEnv};
+
+    android_fn!(dev_nixe, app, ShareTarget, shareQueued, []);
 }
 
-/// `ShareTarget.shareQueued()` of `ShareTarget.kt`, called on its writer thread when a share is in
-/// the queue: Android writes it off the main thread (#1629), so it may come after the read on
-/// resume. A panic must not cross into the JVM.
+/// Called on the writer thread of `ShareTarget.kt` when a share is in the queue: Android writes it
+/// off the main thread (#1629), so it may come after the read on resume. A call before the run
+/// loop is dropped: the core has not read the queue yet then, and its first read finds the share.
+/// A panic must not cross into the JVM.
 #[cfg(target_os = "android")]
-#[no_mangle]
-#[allow(non_snake_case)]
-pub extern "system" fn Java_dev_nixe_app_ShareTarget_shareQueued(
-    _env: *mut std::ffi::c_void,
-    _class: *mut std::ffi::c_void,
-) {
+fn share_queued(_env: tauri::wry::prelude::JNIEnv, _class: tauri::wry::prelude::JClass) {
     if let Some(app) = APP.get() {
         let read =
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| clip_shared_links(app)));
@@ -40,8 +39,11 @@ pub extern "system" fn Java_dev_nixe_app_ShareTarget_shareQueued(
     }
 }
 
-/// Back in the foreground: the links shared meanwhile go into the open vault (#945).
+/// Back in the foreground: the links shared meanwhile go into the open vault (#945). Called with
+/// every event of the run loop; on Android it also keeps the app for [`share_queued`].
 pub fn clip_on_resume(app: &AppHandle, event: &RunEvent) {
+    #[cfg(target_os = "android")]
+    APP.get_or_init(|| app.clone());
     let resumed = match event {
         RunEvent::Resumed => true,
         // Android reports the return of the activity as an event of its window only (#1536).

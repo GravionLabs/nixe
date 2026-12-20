@@ -246,9 +246,12 @@ fn the_share_target_copies_off_the_main_thread() {
     assert!(target.starts_with("package dev.nixe.app\n"));
     assert!(target.contains("@JvmStatic private external fun shareQueued()"));
     let clip = read("src/links/share/clip.rs");
-    assert!(clip.contains("pub extern \"system\" fn Java_dev_nixe_app_ShareTarget_shareQueued("));
-    assert!(clip.contains("#[no_mangle]"));
-    assert!(read("src/lib.rs").contains("links::share::clip::keep_app_for_shares(app.handle());"));
+    // The JNI name of `shareQueued` in `object ShareTarget` of package `dev.nixe.app`.
+    assert!(clip.contains("android_fn!(dev_nixe, app, ShareTarget, shareQueued, []);"));
+    assert!(clip.contains("use super::share_queued as shareQueued;"));
+    // The handle is there before the core reads the queue: from the first event of the run loop.
+    assert!(clip.contains("APP.get_or_init(|| app.clone());"));
+    assert!(read("src/lib.rs").contains("links::share::clip::clip_on_resume(_app, &_event);"));
 }
 
 /// The system bar style (#1533): own code in the generated project, registered by Rust (a Tauri

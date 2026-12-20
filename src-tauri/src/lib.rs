@@ -380,8 +380,6 @@ pub fn run() {
         std::thread::spawn(login_path::login_path);
         #[cfg(target_os = "android")]
         trust_system_certificates(app.handle());
-        #[cfg(target_os = "android")]
-        links::share::clip::keep_app_for_shares(app.handle());
         let cwd = std::env::current_dir().unwrap_or_default();
         let args: Vec<String> = std::env::args().collect();
         let piped = piped::file_path();
