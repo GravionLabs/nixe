@@ -196,9 +196,10 @@ Every row of [Supported API](#supported-api) has a spec: `editor-facade.spec.ts`
 sandbox; the user confirms enabling it, and the confirmation is per id, not per code (see
 [The plugin list](#the-plugin-list) and [Loading](#loading)).
 
-## Open: the CSP
+## The CSP
 
 The host runs `main.js` with `new Function`. The CSP of the packaged app (`script-src 'self'` in
-`src-tauri/tauri.conf.json`) refuses that; the dev app has no CSP. Before a plugin can run for users, a
-decision is needed on how its code gets past the CSP, for example `'unsafe-eval'` for the whole app or
-scripts served by a custom protocol.
+`src-tauri/tauri.conf.json`) refuses that; the dev app has no CSP. So a plugin does not run in the packaged
+app yet. [ADR 0023](adr/0023-plugin-code-runs-from-a-custom-protocol-under-the-csp.md) decides how its code
+gets past the CSP: the core serves it over a custom protocol, on the desktop only at first, and only in
+the version the user confirmed. It is not implemented yet.
