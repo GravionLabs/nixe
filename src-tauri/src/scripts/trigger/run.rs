@@ -193,6 +193,8 @@ pub(super) fn run(ctx: &Context, job: &Job, cancel: &AtomicBool) -> Ended {
             expect_sha256: Some(sha256.to_owned()),
             // nobody started or watches it: the runner limits it or refuses it
             triggered: true,
+            event: None,
+            path: ctx.path.clone(),
         };
         let outcome = runner::run(&request, &ctx.host, cancel);
         let mut ended = Ended {

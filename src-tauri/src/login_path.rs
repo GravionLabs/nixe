@@ -83,7 +83,8 @@ pub fn login_path() -> Option<OsString> {
                     }
                 }
             }
-            std::env::var_os("PATH")
+            // none rather than empty: an empty search path finds nothing
+            std::env::var_os("PATH").filter(|path| !path.is_empty())
         })
         .clone()
 }

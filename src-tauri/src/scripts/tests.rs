@@ -6,6 +6,8 @@ use agent_scripts::harness::Harness;
 use super::*;
 use crate::test_dir::TestDir;
 
+mod host;
+
 /// A vault, the app data directory with the trust store, the runner state and the fake harness.
 struct Fixture {
     root: TestDir,
@@ -51,30 +53,6 @@ impl Fixture {
         )
         .unwrap();
         rel
-    }
-
-    /// The runner host with the harness `claude` replaced by `command`, no user config and the
-    /// state directory of the fixture.
-    fn host(&self, command: &str) -> Host {
-        Host {
-            harnesses: vec![Harness {
-                id: "claude".into(),
-                command: vec![command.into()],
-                model_args: vec!["--model".into(), "{model}".into()],
-                print_args: vec!["-p".into(), "{prompt}".into()],
-                tools_args: vec!["--tools".into(), "{tools}".into()],
-                allow_tool_args: vec!["--allow".into(), "{tool}".into()],
-                isolate_args: vec!["--isolated".into()],
-                triggered: None,
-            }],
-            config_file: None,
-            user_scripts: None,
-            state_dir: Some(self.root.join("state")),
-            replace: true,
-            events: false,
-            events_dir: None,
-            events_run: None,
-        }
     }
 
     fn list(&self, host: &Host) -> Vec<ScriptInfo> {
@@ -474,7 +452,10 @@ fn stop_during_a_run_ends_it_as_cancelled() {
     let fx = Fixture::new();
     let host = fx.host(&fake_harness(
         &fx,
-        &format!("touch '{}'\nsleep 30", fx.started().display()),
+        &format!(
+            "PATH=/usr/bin:/bin\ntouch '{}'\nsleep 30",
+            fx.started().display()
+        ),
     ));
     let file = fx.script("slow", "", "Wait.");
     trust_current(&fx, &host, &file, &[]);

@@ -320,6 +320,10 @@ pub fn run() {
 
     let builder = builder.setup(move |app| {
         logging::log_start(app.handle());
+        // The login shell may take seconds to print its `PATH`: ask before the vault opens, whose
+        // folder triggers look programs up in it (#1649).
+        #[cfg(desktop)]
+        std::thread::spawn(login_path::login_path);
         #[cfg(target_os = "android")]
         trust_system_certificates(app.handle());
         let cwd = std::env::current_dir().unwrap_or_default();
