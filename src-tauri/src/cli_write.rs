@@ -1,5 +1,5 @@
 //! Capture from the terminal: `nixe new` and `nixe append` (#103). Both go through the vault
-//! rules of the app: the new-note folder of `.obsidian/app.json`, writes confined to the vault
+//! rules of the app: the new-note folder of `.nixe/config.json`, writes confined to the vault
 //! root, and atomic replacement of a note (a running window sees it through its file watcher).
 
 use std::io::{Read, Write};

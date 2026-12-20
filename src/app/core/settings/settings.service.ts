@@ -128,10 +128,10 @@ export class SettingsService {
   /** Vault-relative folders (templates, archive) the vault health report leaves out. */
   readonly healthExclude = signal<string[]>(this.stored.healthExclude);
 
-  /** Vault-relative template folder, used when `.obsidian/templates.json` names none. */
+  /** Vault-relative template folder, used when `.nixe/config.json` names none. */
   readonly templateFolder = signal<string>(this.stored.templateFolder);
 
-  /** Daily notes: used for each key `.obsidian/daily-notes.json` does not set. Empty is the default. */
+  /** Daily notes: used for each key `.nixe/config.json` does not set. Empty is the default. */
   readonly dailyFolder = signal<string>(this.stored.dailyFolder);
   readonly dailyFormat = signal<string>(this.stored.dailyFormat);
   readonly dailyTemplate = signal<string>(this.stored.dailyTemplate);

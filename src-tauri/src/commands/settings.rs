@@ -52,7 +52,7 @@ pub(crate) fn write_folds(app: AppHandle, content: String) -> Result<(), Command
     (folds::write_folds(&dir, &content)).map_err(CommandError::from)
 }
 
-/// `.nixe/bookmarks.json` of the open vault, else `.obsidian/bookmarks.json`; `None` when it has none.
+/// `.nixe/bookmarks.json` of the open vault; `None` when it has none.
 #[tauri::command]
 pub(crate) fn read_vault_bookmarks(
     state: State<'_, AppState>,
@@ -138,7 +138,7 @@ pub(crate) fn set_menu_shortcuts(
     }
 }
 
-/// The Obsidian settings of the open vault, with the file each one comes from.
+/// The settings of the open vault that Obsidian also has, with the file they come from.
 #[tauri::command]
 pub(crate) fn obsidian_settings(
     state: State<'_, AppState>,

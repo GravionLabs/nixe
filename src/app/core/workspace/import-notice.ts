@@ -18,7 +18,7 @@ export function importNotice(report: ImportReport): string | null {
   if (report.warnings.length > 0) {
     parts.push(
       $localize`:@@workspace.import.warning:Warning: import of .obsidian/ incomplete (${report.warnings.join("; ")}:warnings:). ` +
-        $localize`:@@workspace.import.warningHint:Nixe keeps reading .obsidian/.`,
+        $localize`:@@workspace.import.warningHint:Nixe does not read .obsidian/; what was not imported has its default until you set it in .nixe/config.json.`,
     );
   }
   return parts.length > 0 ? parts.join(" ") : null;
