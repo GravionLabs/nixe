@@ -14,6 +14,8 @@ The group serves a teacher and builds on the `vault` group (`vault-inbox` transc
 
 `teach-exam <subject> <class or year> <units> [date|duration]` (a class test in the `assessments` folder from `Test.md`, in three notes: the test with header, tasks by operator, requirement level and points and no solution, the marking scheme with expected content and partial points, and the grade scale; one message asks for duration, kind, practised task types, weak points of the class and variants; a table of the level shares (middle school mostly I and II, upper school about 30/40/30) is shown before writing; the points add up, a time estimate per task is checked against the duration, every solution is recomputed; variants on request, each with its own marking scheme: a second level, a version B with changed numbers, an adapted version; new tasks, not those of the worksheets; notes carry `status: draft` and the date until the test is written, and the skill reminds that the remote must be private; a pupil's mock exam stays with `school-exam`).
 
+Every skill has an `argument-hint` and an `EXAMPLES.md`, by the convention in [vault.md](vault.md#arguments-and-examples).
+
 ## Install and tests
 
 The group lives in `skills/teach/` and installs with `npx skills add GravionLabs/nixe --skill teach-summary -y` (likewise `--skill teach-unit`, `--skill teach-lesson`, `--skill teach-worksheet`, `--skill teach-exam`). The tests are `test/skills/teach/` (run by `pnpm test`; they need `pwsh`). The trigger evals are in `evals/` (`evals/README.md`).

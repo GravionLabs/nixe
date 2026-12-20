@@ -12,12 +12,12 @@ All skills find folders only through the roles of `.nixe/config.json` of the vau
 
 ## Arguments and examples
 
-Every skill of `skills/vault/` and `skills/school/` that takes arguments follows two rules (#1125); the Skills view shows both:
+Every skill of `skills/vault/`, `skills/school/` and `skills/teach/` that takes arguments follows two rules (#1125); the Skills view shows both:
 
 - `argument-hint` in the frontmatter of `SKILL.md`, the call's arguments in the notation of the harnesses, e.g. `'<URL> [<URL> ...] [--summary]'`.
 - `EXAMPLES.md` in the skill folder, for people: a `##` heading per example, one fenced block with the call `/<name> …`, one or two sentences on what happens. At least two examples. The calls use only arguments and flags that `SKILL.md` describes. `SKILL.md` does not mention the file, so the agent never loads it.
 
-The skill tests (`test/skills/vault/`, `test/skills/school/`) fail on a missing `argument-hint` or `EXAMPLES.md`, on a call of another name and on a link in `SKILL.md`. The new files ship with the next `npx skills update`.
+The skill tests (`test/skills/vault/`, `test/skills/school/`, `test/skills/teach/`) fail on a missing `argument-hint` or `EXAMPLES.md`, on a call of another name and on a link in `SKILL.md`. The new files ship with the next `npx skills update`.
 
 ## Probing Nixe
 

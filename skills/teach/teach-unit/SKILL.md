@@ -1,6 +1,7 @@
 ---
 name: teach-unit
 description: 'Plan a unit of lessons for a teacher: goals, curriculum link, prerequisites, a table of lessons with sources, homework, the assessment and level differences. Use when a teacher says "plan a unit on fractions for year 6" or "plan the unit series".'
+argument-hint: '<subject> <year> <unit> [weeks|lessons]'
 ---
 
 # teach-unit
