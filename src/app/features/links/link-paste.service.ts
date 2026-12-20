@@ -35,7 +35,9 @@ export class LinkPasteService {
       // Another vault is open meanwhile: its tabs and view are not the place for this note.
       if (this.workspace.vaultRoot() !== root) return true;
       if (!saved.created) {
-        this.tabs.notice.set(`Already saved: ${saved.path.slice(saved.path.lastIndexOf("/") + 1)}`);
+        this.tabs.notice.set(
+          $localize`:@@links.paste.alreadySaved:Already saved: ${saved.path.slice(saved.path.lastIndexOf("/") + 1)}:name:`,
+        );
         await this.tabs.openPinned(saved.path);
         return true;
       }
@@ -43,17 +45,28 @@ export class LinkPasteService {
       this.view.search.set("");
       await this.workspace.reloadTree().catch(() => undefined);
       if (saved.fetchError) {
-        this.tabs.notice.set(`Link saved, but its page was not fetched: ${saved.fetchError}`);
+        this.tabs.notice.set(
+          $localize`:@@links.paste.fetchFailed:Link saved, but its page was not fetched: ${saved.fetchError}:reason:`,
+        );
       } else if (saved.archiving) {
         this.tabs.notice.set(
-          saved.warning ? `Saved, archiving… ${saved.warning}` : "Saved, archiving…",
+          saved.warning
+            ? $localize`:@@links.paste.archivingWarning:Saved, archiving… ${saved.warning}:warning:`
+            : $localize`:@@links.paste.archiving:Saved, archiving…`,
         );
       } else {
-        this.tabs.notice.set(saved.warning ? `Link saved. ${saved.warning}` : "Link saved.");
+        this.tabs.notice.set(
+          saved.warning
+            ? $localize`:@@links.paste.savedWarning:Link saved. ${saved.warning}:warning:`
+            : $localize`:@@links.paste.saved:Link saved.`,
+        );
       }
     } catch (err) {
       this.tabs.notice.set(
-        `The link was not saved: ${commandErrorMessage(err)}`.replace(/: Error: /, ": "),
+        $localize`:@@links.paste.failed:The link was not saved: ${commandErrorMessage(err)}:reason:`.replace(
+          /: Error: /,
+          ": ",
+        ),
       );
     }
     return true;

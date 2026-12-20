@@ -44,7 +44,7 @@ export class CollectionChoice {
     const all = [...folders, ...this.created().filter((folder) => !folders.includes(folder))];
     return [
       ...all.map((folder) => ({ label: folder, value: folder })),
-      { label: "New collection…", value: NEW_COLLECTION },
+      { label: $localize`:@@links.collection.new:New collection…`, value: NEW_COLLECTION },
     ];
   }
 
