@@ -27,6 +27,7 @@ import { RecentPickerService } from "../workspace/recent-picker.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { PluginFailures } from "./plugin-failures";
+import { enablePlugin, providePluginCodeStand } from "../../../testing/plugin-code";
 import { PluginHost } from "./plugin-host";
 import { PluginMarkdown } from "./plugin-markdown";
 
@@ -63,6 +64,7 @@ describe("Plugin compatibility", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        providePluginCodeStand(),
         { provide: DocumentService, useValue: { path } },
         {
           provide: DailyService,
@@ -103,7 +105,7 @@ describe("Plugin compatibility", () => {
 
   it("Number Headings loads and registers its four commands", async () => {
     const { manifest, mainJs } = load("number-headings-obsidian");
-    await host.enable(manifest, mainJs);
+    await enablePlugin(manifest, mainJs);
     expect(failures.of("number-headings-obsidian")).toBeNull();
     expect(registry.all().map((c) => c.id)).toEqual([
       "number-headings-obsidian:number-headings-with-options",
@@ -115,7 +117,7 @@ describe("Plugin compatibility", () => {
 
   it("Calendar loads and registers its commands", async () => {
     const { manifest, mainJs } = load("calendar");
-    await host.enable(manifest, mainJs);
+    await enablePlugin(manifest, mainJs);
     expect(failures.of("calendar")).toBeNull();
     expect(registry.all().map((c) => c.id).length).toBeGreaterThan(0);
     expect(registry.all().every((c) => c.id.startsWith("calendar:"))).toBe(true);
@@ -124,7 +126,7 @@ describe("Plugin compatibility", () => {
   it("reads the small API that the matrix maps: daily notes, isMobile, normalizePath, recurseChildren, toggleClass", async () => {
     const seen: Record<string, unknown> = {};
     (globalThis as { compatSeen?: object }).compatSeen = seen;
-    await host.enable(
+    await enablePlugin(
       { id: "small", name: "Small", version: "1.0.0" },
       `const o = require("obsidian"); module.exports = class extends o.Plugin {
         onload() {
@@ -156,7 +158,7 @@ describe("Plugin compatibility", () => {
   describe("Obsidian Charts (stand-in)", () => {
     it("draws a chart block in the preview", async () => {
       const { manifest, mainJs } = load("obsidian-charts");
-      await host.enable(manifest, mainJs);
+      await enablePlugin(manifest, mainJs);
       const markdown = TestBed.inject(PluginMarkdown);
       const root = document.createElement("div");
       root.innerHTML = '<pre><code class="language-chart">type: bar\n</code></pre>';
@@ -166,7 +168,7 @@ describe("Plugin compatibility", () => {
 
     it("inserts a chart block with its editor command", async () => {
       const { manifest, mainJs } = load("obsidian-charts");
-      await host.enable(manifest, mainJs);
+      await enablePlugin(manifest, mainJs);
       path.set("/v/Note.md");
       view = new EditorView({ state: EditorState.create({ doc: "", extensions: [history()] }) });
       expect(registry.execute("obsidian-charts:insert-chart")).toBe(true);
@@ -177,7 +179,7 @@ describe("Plugin compatibility", () => {
   describe("Highlightr (stand-in)", () => {
     it("marks the code blocks of the preview", async () => {
       const { manifest, mainJs } = load("highlightr");
-      await host.enable(manifest, mainJs);
+      await enablePlugin(manifest, mainJs);
       const markdown = TestBed.inject(PluginMarkdown);
       const root = document.createElement("div");
       root.innerHTML = "<pre><code>let a = 1;</code></pre>";
@@ -187,7 +189,7 @@ describe("Plugin compatibility", () => {
 
     it("wraps the selection in highlight marks with its editor command", async () => {
       const { manifest, mainJs } = load("highlightr");
-      await host.enable(manifest, mainJs);
+      await enablePlugin(manifest, mainJs);
       path.set("/v/Note.md");
       view = new EditorView({
         state: EditorState.create({ doc: "a word b", selection: { anchor: 2, head: 6 } }),

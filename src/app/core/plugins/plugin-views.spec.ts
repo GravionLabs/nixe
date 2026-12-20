@@ -11,6 +11,7 @@ import { EditorService } from "../editor/editor.service";
 import { DocumentService } from "../file/document.service";
 import { ShellService } from "../shell/shell.service";
 import { PluginFailures } from "./plugin-failures";
+import { enablePlugin, providePluginCodeStand } from "../../../testing/plugin-code";
 import { PluginHost } from "./plugin-host";
 import { type PluginLeaf, type PluginView, PluginViewRegistry } from "./plugin-views";
 
@@ -271,6 +272,7 @@ module.exports = class extends Plugin {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        providePluginCodeStand(),
         { provide: EditorService, useValue: { handle: null } },
         { provide: DocumentService, useValue: { path: () => null } },
         { provide: ShellService, useValue: { show } },
@@ -278,7 +280,7 @@ module.exports = class extends Plugin {
     });
     host = TestBed.inject(PluginHost);
     views = TestBed.inject(PluginViewRegistry);
-    await host.enable(DEMO, MAIN);
+    await enablePlugin(DEMO, MAIN);
   });
 
   it("open, reveal and detach", async () => {
@@ -317,7 +319,7 @@ module.exports = class extends Plugin {
   });
 
   it("can be registered again by a reload", async () => {
-    await host.reload(DEMO, MAIN);
+    await host.reload(DEMO);
     run("open");
     await vi.waitFor(() => expect(views.panels()).toHaveLength(1));
   });

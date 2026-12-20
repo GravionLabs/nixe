@@ -22,6 +22,7 @@ import { RecentPickerService } from "../workspace/recent-picker.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { PluginFailures } from "./plugin-failures";
+import { enablePlugin, providePluginCodeStand } from "../../../testing/plugin-code";
 import { PluginHost } from "./plugin-host";
 
 const DEMO = { id: "demo", name: "Demo", version: "1.0.0" };
@@ -76,6 +77,7 @@ describe("PluginHost: what a view, a notice and a modal leave behind", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        providePluginCodeStand(),
         { provide: DocumentService, useValue: { path } },
         {
           provide: DailyService,
@@ -107,7 +109,7 @@ describe("PluginHost: what a view, a notice and a modal leave behind", () => {
     hooks.target = new EventTarget();
     hooks.calls.length = 0;
     demo.viewHooks = hooks;
-    await host.enable(DEMO, VIEW_PLUGIN);
+    await enablePlugin(DEMO, VIEW_PLUGIN);
   });
 
   afterEach(async () => {
@@ -134,7 +136,7 @@ describe("PluginHost: what a view, a notice and a modal leave behind", () => {
 
   it("marks the plugin failed whose view fails to release", async () => {
     await host.disable("demo");
-    await host.enable(
+    await enablePlugin(
       DEMO,
       VIEW_PLUGIN.replace(
         "async onOpen() {",

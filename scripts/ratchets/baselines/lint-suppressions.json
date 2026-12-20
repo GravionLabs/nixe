@@ -13,7 +13,6 @@
   "src-tauri/src/vault/profile/copy.rs": 1,
   "src-tauri/src/watcher.rs": 1,
   "src/app/core/index/search.service.ts": 1,
-  "src/app/core/plugins/plugin-host.ts": 1,
   "src/app/core/plugins/plugin-settings.ts": 3,
   "src/app/features/bookmarks/bookmarks.component.html": 1,
   "src/app/features/epub/epub-links.spec.ts": 1,

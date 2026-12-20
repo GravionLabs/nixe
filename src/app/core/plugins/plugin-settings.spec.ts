@@ -23,6 +23,7 @@ import { RecentPickerService } from "../workspace/recent-picker.service";
 import { VaultOpsService } from "../workspace/vault-ops.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { PluginFailures } from "./plugin-failures";
+import { enablePlugin, providePluginCodeStand } from "../../../testing/plugin-code";
 import { PluginHost } from "./plugin-host";
 import { tooltipOf } from "./plugin-settings";
 import { PluginTooltips } from "./plugin-tooltips";
@@ -90,6 +91,7 @@ describe("plugin data, settings tab and notices", () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        providePluginCodeStand(),
         {
           provide: DailyService,
           useValue: { config: () => Promise.resolve({ folder: "", format: "", template: "" }) },
@@ -129,7 +131,7 @@ describe("plugin data, settings tab and notices", () => {
       .flatMap((s) => s.items);
 
   it("answers loadData with null when there is no data file", async () => {
-    await host.enable(
+    await enablePlugin(
       DEMO,
       `const o = require("obsidian"); module.exports = class extends o.Plugin {
         async onload() { this.first = await this.loadData(); } };`,
@@ -140,7 +142,7 @@ describe("plugin data, settings tab and notices", () => {
 
   it("saves and loads data as JSON", async () => {
     stored.set("highlightr", '{"color":"red"}');
-    await host.enable(DEMO, HIGHLIGHTR);
+    await enablePlugin(DEMO, HIGHLIGHTR);
     const color = items().find((i) => i.kind === "text")!;
     expect(color.kind === "text" && color.get()).toBe("red");
     if (color.kind === "text") await color.set("green");
@@ -148,7 +150,7 @@ describe("plugin data, settings tab and notices", () => {
   });
 
   it("keeps saves of one plugin in order", async () => {
-    await host.enable(
+    await enablePlugin(
       DEMO,
       `const o = require("obsidian"); module.exports = class extends o.Plugin {
         async onload() { await Promise.all([this.saveData({ n: 1 }), this.saveData({ n: 2 }), this.saveData(undefined)]); } };`,
@@ -159,7 +161,7 @@ describe("plugin data, settings tab and notices", () => {
 
   it("shows the settings tab of an enabled plugin as a page with its controls", async () => {
     expect(hasPage()).toBe(false);
-    await host.enable(DEMO, HIGHLIGHTR);
+    await enablePlugin(DEMO, HIGHLIGHTR);
     expect(hasPage()).toBe(true);
     expect(registry.groups().find((g) => g.id === "plugins")?.pages[0]?.title).toBe("Highlightr");
     const list = items();
@@ -185,7 +187,7 @@ describe("plugin data, settings tab and notices", () => {
   });
 
   it("puts the tooltips of setTooltip on the names of the rows", async () => {
-    await host.enable(DEMO, HIGHLIGHTR);
+    await enablePlugin(DEMO, HIGHLIGHTR);
     expect(items().map(tooltipOf)).toEqual([
       undefined,
       "Bold text",
@@ -205,7 +207,7 @@ describe("plugin data, settings tab and notices", () => {
   });
 
   it("persists a changed toggle and shows it again", async () => {
-    await host.enable(DEMO, HIGHLIGHTR);
+    await enablePlugin(DEMO, HIGHLIGHTR);
     const toggle = items().find((i) => i.kind === "toggle")!;
     if (toggle.kind !== "toggle") throw new Error("toggle");
     await toggle.set(true);
@@ -217,7 +219,7 @@ describe("plugin data, settings tab and notices", () => {
   });
 
   it("runs the button and shows its notice", async () => {
-    await host.enable(DEMO, HIGHLIGHTR);
+    await enablePlugin(DEMO, HIGHLIGHTR);
     const button = items().find((i) => i.kind === "action")!;
     if (button.kind !== "action") throw new Error("action");
     expect(button.buttonLabel).toBe("Reset now");
@@ -227,7 +229,7 @@ describe("plugin data, settings tab and notices", () => {
   });
 
   it("removes the settings tab when the plugin is disabled", async () => {
-    await host.enable(DEMO, HIGHLIGHTR);
+    await enablePlugin(DEMO, HIGHLIGHTR);
     expect(hasPage()).toBe(true);
     await host.disable("highlightr");
     expect(hasPage()).toBe(false);
@@ -235,7 +237,7 @@ describe("plugin data, settings tab and notices", () => {
 
   it("removes the tab of a plugin whose onload fails afterwards", async () => {
     await expect(
-      host.enable(
+      enablePlugin(
         DEMO,
         `const o = require("obsidian"); module.exports = class extends o.Plugin {
           onload() { this.addSettingTab(new o.PluginSettingTab(this.app, this)); throw new Error("no"); } };`,
@@ -245,7 +247,7 @@ describe("plugin data, settings tab and notices", () => {
   });
 
   it("shows several tabs of one plugin as sections of one page", async () => {
-    await host.enable(
+    await enablePlugin(
       DEMO,
       `const o = require("obsidian"); module.exports = class extends o.Plugin {
         onload() {
@@ -266,7 +268,7 @@ describe("plugin data, settings tab and notices", () => {
   });
 
   it("shows an error item for a tab whose display throws", async () => {
-    await host.enable(
+    await enablePlugin(
       DEMO,
       `const o = require("obsidian"); module.exports = class extends o.Plugin {
         onload() { const tab = new o.PluginSettingTab(this.app, this);
@@ -278,7 +280,7 @@ describe("plugin data, settings tab and notices", () => {
   });
 
   it("shows the controls of a tab that builds DOM like Highlightr does", async () => {
-    await host.enable(
+    await enablePlugin(
       DEMO,
       `const o = require("obsidian");
       class Tab extends o.PluginSettingTab {
@@ -329,7 +331,7 @@ describe("plugin data, settings tab and notices", () => {
 
   describe("Notice", () => {
     it("shows no Notice of onunload and none after the plugin is disabled", async () => {
-      await host.enable(
+      await enablePlugin(
         DEMO,
         `const o = require("obsidian"); module.exports = class extends o.Plugin {
           onload() { globalThis.__later = () => new o.Notice("late"); }
@@ -342,7 +344,7 @@ describe("plugin data, settings tab and notices", () => {
     });
 
     const notice = (args: string, body = "") =>
-      host.enable(
+      enablePlugin(
         DEMO,
         `const o = require("obsidian"); module.exports = class extends o.Plugin {
           onload() { const n = new o.Notice(${args}); ${body} } };`,
