@@ -139,6 +139,15 @@ The store upload is manual; no store credentials are in CI:
 4. After the first upload, enter the extension IDs of the stores in `src-tauri/src/native_host.rs`
    ([links.md](links.md#browser-extension-host)).
 
+## Third-party notices
+
+`pnpm build` runs `scripts/third-party-notices.mts` before `ng build`, so every bundle carries
+`third-party-notices.txt`; *Settings → About → Licenses* shows it. It lists the production npm dependencies and the
+Rust crates that the app links, each with its license and authors, and the license and notice files of the packages
+(with the vendored libgit2 and OpenSSL). A package without such a file is named under the standard MIT and Apache-2.0
+texts. The script needs `pnpm install` and cargo; the file is not committed. The dev server does not generate it, so
+the dialog says that the build has none; `node scripts/third-party-notices.mts` writes it by hand.
+
 ## macOS signing and notarization
 
 Only the `build` job of a push to `main` gets the Apple secrets. Tauri signs with the hardened runtime, notarizes

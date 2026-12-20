@@ -55,6 +55,12 @@
   }
 }
 
+@if (licenses.visible()) {
+  @defer (on immediate) {
+    <app-licenses-dialog />
+  }
+}
+
 @if (palette.visible()) {
   <app-palette (failed)="actions.showError($event)" />
 }

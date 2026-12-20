@@ -1,0 +1,21 @@
+<hx-dialog [visible]="true" (hidden)="close()" [header]="title" [closeLabel]="closeLabel" size="lg">
+  @if (notices(); as text) {
+    <pre class="notices" tabindex="0">{{ text }}</pre>
+  } @else if (notices() === null) {
+    <p>{{ missing }}</p>
+  } @else {
+    <p>{{ loading }}</p>
+  }
+
+  <button
+    hxDialogFooter
+    hx-button
+    type="button"
+    class="close"
+    variant="text"
+    severity="secondary"
+    (click)="close()"
+  >
+    {{ closeLabel }}
+  </button>
+</hx-dialog>

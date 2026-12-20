@@ -1,0 +1,205 @@
+// Writes the third-party notices (license and copyright per package) of the npm and cargo dependencies that the
+// app ships, for Settings → About → Licenses (#1662). `pnpm build` runs it; the build copies the file into the
+// frontend (`angular.json`).
+//
+// npm: the production dependencies of the app (`pnpm licenses list`). cargo: what the crate links on any target
+// (normal dependencies; no build or dev dependencies). Copyright lines come from the license files of the packages.
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+export interface Package {
+  source: "npm" | "cargo";
+  name: string;
+  version: string;
+  license: string;
+  authors: string;
+  /** The texts of the license and notice files of the package. */
+  texts: string[];
+}
+
+const root = resolve(import.meta.dirname, "..");
+const OUTPUT = resolve(root, "src/third-party-notices/third-party-notices.txt");
+
+const LICENSE_NAME = /^(licen[cs]es?|copying|notice|copyright|unlicense)([-._].*)?$/i;
+const CODE = /\.(m?[jt]s|cjs|cts|json|rs|map)$/i;
+
+/** License files that a package holds below its root: bundled assets and vendored C sources. */
+export const EXTRA_FILES: Record<string, string[]> = {
+  "pdfjs-dist": [
+    "cmaps/LICENSE",
+    "standard_fonts/LICENSE_FOXIT",
+    "standard_fonts/LICENSE_LIBERATION",
+    "wasm/LICENSE_JBIG2",
+    "wasm/LICENSE_OPENJPEG",
+  ],
+  "libgit2-sys": ["libgit2/COPYING"],
+  "openssl-src": ["openssl/LICENSE.txt"],
+};
+
+/** Build dependencies whose sources end up in the app: `openssl-src` is the vendored OpenSSL. */
+const LINKED_BUILD_DEPENDENCIES = ["openssl-src"];
+
+const read = (path: string) => readFileSync(path, "utf8").replace(/\r\n?/g, "\n").trim();
+
+/** The texts of the license files of the package in `dir`, and of `extra` paths below it. */
+export function licenseTexts(dir: string, extra: readonly string[] = []): string[] {
+  const own = readdirSync(dir)
+    .filter((name) => LICENSE_NAME.test(name) && !CODE.test(name))
+    .sort()
+    .flatMap((name) => {
+      const path = join(dir, name);
+      if (!statSync(path).isDirectory()) return [path];
+      return readdirSync(path)
+        .sort()
+        .map((f) => join(path, f))
+        .filter((f) => statSync(f).isFile());
+    });
+  const paths = [...own, ...extra.map((f) => join(dir, f)).filter((f) => existsSync(f))];
+  return [...new Set(paths.map(read).filter(Boolean))];
+}
+
+interface CargoPackage {
+  id: string;
+  name: string;
+  version: string;
+  license: string | null;
+  license_file: string | null;
+  authors: string[];
+  manifest_path: string;
+}
+
+export interface CargoMetadata {
+  packages: CargoPackage[];
+  resolve: {
+    root: string;
+    nodes: { id: string; deps: { pkg: string; dep_kinds: { kind: string | null }[] }[] }[];
+  };
+}
+
+/** The packages of `cargo metadata` that the root crate links: reached over normal dependencies, without the root. */
+export function linkedCrates(metadata: CargoMetadata): CargoPackage[] {
+  const nodes = new Map(metadata.resolve.nodes.map((n) => [n.id, n]));
+  const reached = new Set([metadata.resolve.root]);
+  for (const id of reached) {
+    for (const dep of nodes.get(id)?.deps ?? [])
+      if (dep.dep_kinds.some((k) => k.kind === null)) reached.add(dep.pkg);
+  }
+  reached.delete(metadata.resolve.root);
+  return metadata.packages.filter(
+    (p) => reached.has(p.id) || LINKED_BUILD_DEPENDENCIES.includes(p.name),
+  );
+}
+
+const key = (p: Package) => `${p.name} ${p.version}`;
+
+/**
+ * The notices: every package with its license and authors, then every license text once with the packages it
+ * belongs to. Packages without a license file are listed with `standard`, the texts of the common licenses.
+ */
+export function render(packages: readonly Package[], standard: readonly string[]): string {
+  const all = [...new Map(packages.map((p) => [`${p.source} ${key(p)}`, p])).values()].sort(
+    (a, b) => key(a).localeCompare(key(b), "en"),
+  );
+  const users = new Map<string, string[]>();
+  for (const p of all)
+    for (const text of p.texts) users.set(text, [...(users.get(text) ?? []), key(p)]);
+  const rule = "-".repeat(80);
+  const list = (source: Package["source"]) =>
+    all
+      .filter((p) => p.source === source)
+      .map((p) => `${key(p)}: ${p.license}${p.authors ? ` (${p.authors})` : ""}`);
+  const without = all.filter((p) => p.texts.length === 0).map(key);
+  return [
+    "Third-party notices",
+    "Nixe contains the following third-party packages.",
+    "",
+    "npm packages",
+    rule,
+    ...list("npm"),
+    "",
+    "Rust crates",
+    rule,
+    ...list("cargo"),
+    "",
+    "License texts",
+    ...[...users].flatMap(([text, names]) => [rule, `Used by: ${names.join(", ")}`, "", text]),
+    rule,
+    "Standard license texts",
+    `For the packages without a license file of their own: ${without.join(", ") || "none"}.`,
+    ...standard.flatMap((text) => [rule, text]),
+    "",
+  ].join("\n");
+}
+
+function run(command: string, args: string[]): string {
+  const r = spawnSync(command, args, {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 256 * 1024 * 1024,
+    // `pnpm` is a `.cmd` file on Windows.
+    shell: process.platform === "win32",
+  });
+  if (r.status !== 0)
+    throw new Error(`${command} ${args.join(" ")} failed: ${r.error?.message ?? r.stderr}`);
+  return r.stdout;
+}
+
+interface NpmEntry {
+  name: string;
+  versions: string[];
+  paths: string[];
+  license: string;
+  author?: string;
+}
+
+function npmPackages(): Package[] {
+  const json = run("pnpm", ["--filter", "nixe", "licenses", "list", "--prod", "--json"]);
+  return Object.values(JSON.parse(json) as Record<string, NpmEntry[]>)
+    .flat()
+    .flatMap((e) =>
+      e.versions.map((version, i) => ({
+        source: "npm" as const,
+        name: e.name,
+        version,
+        license: e.license,
+        authors: e.author ?? "",
+        texts: licenseTexts(e.paths[i], EXTRA_FILES[e.name]),
+      })),
+    );
+}
+
+function cargoPackages(): Package[] {
+  // No `--locked`: the release workflow writes the version into `Cargo.toml` before the build.
+  const json = run("cargo", [
+    "metadata",
+    "--format-version",
+    "1",
+    "--manifest-path",
+    "src-tauri/Cargo.toml",
+  ]);
+  return linkedCrates(JSON.parse(json) as CargoMetadata).map((p) => {
+    const extra = [...(EXTRA_FILES[p.name] ?? []), ...(p.license_file ? [p.license_file] : [])];
+    return {
+      source: "cargo" as const,
+      name: p.name,
+      version: p.version,
+      license: p.license ?? "see license text",
+      authors: p.authors.join(", "),
+      texts: licenseTexts(dirname(p.manifest_path), extra),
+    };
+  });
+}
+
+function main(): void {
+  const packages = [...npmPackages(), ...cargoPackages()];
+  // The MIT text of the repository without its copyright line.
+  const mit = read(resolve(root, "LICENSE-MIT")).replace(/^Copyright .*\n+/m, "");
+  const standard = [mit, read(resolve(root, "LICENSE-APACHE"))];
+  mkdirSync(dirname(OUTPUT), { recursive: true });
+  writeFileSync(OUTPUT, render(packages, standard));
+  console.log(`third-party notices: ${packages.length} packages -> ${OUTPUT}`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
