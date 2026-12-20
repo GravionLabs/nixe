@@ -90,6 +90,7 @@ does not cover is listed in [AGENTS.md](../AGENTS.md#checks).
   - [frontend/graph.md](frontend/graph.md) — the Graph tab: the notes and links of the vault, drawn with three.js
   - [frontend/graph-layout.md](frontend/graph-layout.md) — the force layout of a graph and its web worker
   - [frontend/demo.md](frontend/demo.md) — the demo build, e2e tests and screenshots
+- [CONTRIBUTING.md](../CONTRIBUTING.md), [SECURITY.md](../SECURITY.md), [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) — how to contribute, to report a vulnerability and to treat each other; the issue forms are in `.github/ISSUE_TEMPLATE/`
 - [site.md](site.md) — the public site on GitHub Pages (`site/`): pages, screenshots, downloads, build and deployment
 - [theming.md](theming.md) — themes, CSS snippets and the CSS variables
 - [STYLEGUIDE.md](STYLEGUIDE.md) — UI rules of Nixe and its deviations from the Helix base guide

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question about using Nixe
+    url: https://gravionlabs.github.io/nixe/guide/
+    about: Read the user guide first. If it does not answer your question, open a blank issue.
+  - name: Report a vulnerability
+    url: https://github.com/GravionLabs/nixe/security/advisories/new
+    about: Report security problems privately, never in a public issue.
