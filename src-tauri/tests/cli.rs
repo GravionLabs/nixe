@@ -294,10 +294,10 @@ fn new_uses_the_folder_option_and_the_vault_setting() {
     let root = scratch("new-folder");
     write_cmd("nf", &root, &["new", "A", "--folder", "x/y"], "").unwrap();
     assert!(root.join("x/y/A.md").is_file());
-    std::fs::create_dir_all(root.join(".obsidian")).unwrap();
+    std::fs::create_dir_all(root.join(".nixe")).unwrap();
     std::fs::write(
-        root.join(".obsidian/app.json"),
-        r#"{"newFileLocation":"folder","newFileFolderPath":"Notes"}"#,
+        root.join(".nixe/config.json"),
+        r#"{"newNotes":{"folder":"Notes"}}"#,
     )
     .unwrap();
     write_cmd("nf", &root, &["new", "B"], "").unwrap();
@@ -389,10 +389,10 @@ fn append_inbox_writes_to_the_inbox_folder() {
         std::fs::read_to_string(root.join("Inbox/Inbox.md")).unwrap(),
         "first\nsecond\n"
     );
-    std::fs::create_dir_all(root.join(".obsidian")).unwrap();
+    std::fs::create_dir_all(root.join(".nixe")).unwrap();
     std::fs::write(
-        root.join(".obsidian/app.json"),
-        r#"{"newFileLocation":"folder","newFileFolderPath":"Capture"}"#,
+        root.join(".nixe/config.json"),
+        r#"{"newNotes":{"folder":"Capture"}}"#,
     )
     .unwrap();
     write_cmd("i", &root, &["append", "--inbox", "third"], "").unwrap();
@@ -1086,7 +1086,7 @@ fn task_vault(name: &str) -> TestDir {
         ("Workshop.md", "no tasks, #urgent\n"),
         ("Templates/Day.md", "- [ ] from the template\n"),
         ("Templates2/Day.md", "- [ ] kept\n"),
-        (".obsidian/templates.json", "{\"folder\": \"Templates\"}"),
+        (".nixe/config.json", r#"{"templates":{"folder":"Templates"}}"#),
     ] {
         let file = base.join("vault").join(path);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();

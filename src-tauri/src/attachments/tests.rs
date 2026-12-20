@@ -11,45 +11,54 @@ fn tmp(name: &str) -> TestDir {
     TestDir::new(&format!("nixe-attach-{name}-"))
 }
 
-fn setting(root: &Path, json: &str) {
-    fs::create_dir_all(root.join(".obsidian")).unwrap();
-    fs::write(root.join(".obsidian/app.json"), json).unwrap();
+/// `.nixe/config.json` with the text `json`.
+fn nixe(root: &Path, json: &str) {
+    fs::create_dir_all(root.join(".nixe")).unwrap();
+    fs::write(root.join(crate::vault::config::SOURCE), json).unwrap();
+}
+
+/// `.nixe/config.json` with `attachments.folder` set to `folder`.
+fn setting(root: &Path, folder: &str) {
+    nixe(
+        root,
+        &serde_json::json!({ "attachments": { "folder": folder } }).to_string(),
+    );
 }
 
 #[test]
 fn the_folder_defaults_to_the_vault_root() {
     let root = tmp("default");
     assert_eq!(attachment_folder(&root, "Notes"), "");
-    setting(&root, "not json");
+    nixe(&root, "not json");
     assert_eq!(attachment_folder(&root, "Notes"), "");
-    setting(&root, r#"{"attachmentFolderPath":"/"}"#);
+    setting(&root, "/");
     assert_eq!(attachment_folder(&root, "Notes"), "");
-    setting(&root, r#"{"attachmentFolderPath":""}"#);
+    setting(&root, "");
     assert_eq!(attachment_folder(&root, "Notes"), "");
 }
 
 #[test]
 fn a_fixed_folder_ignores_the_note() {
     let root = tmp("fixed");
-    setting(&root, r#"{"attachmentFolderPath":"/Assets/Img/"}"#);
+    setting(&root, "/Assets/Img/");
     assert_eq!(attachment_folder(&root, "Notes/Deep"), "Assets/Img");
-    setting(&root, r#"{"attachmentFolderPath":"Assets"}"#);
+    setting(&root, "Assets");
     assert_eq!(attachment_folder(&root, ""), "Assets");
 }
 
 #[test]
 fn the_same_folder_and_subfolders_follow_the_note() {
     let root = tmp("relative");
-    setting(&root, r#"{"attachmentFolderPath":"./"}"#);
+    setting(&root, "./");
     assert_eq!(attachment_folder(&root, "Notes/Deep"), "Notes/Deep");
     assert_eq!(attachment_folder(&root, ""), "");
-    setting(&root, r#"{"attachmentFolderPath":"./attachments"}"#);
+    setting(&root, "./attachments");
     assert_eq!(
         attachment_folder(&root, "Notes/Deep"),
         "Notes/Deep/attachments"
     );
     assert_eq!(attachment_folder(&root, ""), "attachments");
-    setting(&root, r#"{"attachmentFolderPath":".\\files\\img"}"#);
+    setting(&root, r".\files\img");
     assert_eq!(attachment_folder(&root, "A"), "A/files/img");
 }
 
@@ -69,7 +78,7 @@ fn a_taken_name_gets_a_number() {
 #[test]
 fn pasted_bytes_land_in_the_folder_and_never_overwrite() {
     let root = tmp("save");
-    setting(&root, r#"{"attachmentFolderPath":"Assets"}"#);
+    setting(&root, "Assets");
     fs::create_dir_all(root.join("Notes")).unwrap();
     let note = root.join("Notes/n.md");
     fs::write(&note, "").unwrap();
@@ -88,7 +97,7 @@ fn pasted_bytes_land_in_the_folder_and_never_overwrite() {
 #[test]
 fn a_note_subfolder_is_created_next_to_the_note() {
     let root = tmp("sub");
-    setting(&root, r#"{"attachmentFolderPath":"./att"}"#);
+    setting(&root, "./att");
     fs::create_dir_all(root.join("Notes")).unwrap();
     let note = root.join("Notes/n.md");
     let path = save_bytes(&root, &note, "x.png", b"x").map(only).unwrap();
@@ -111,9 +120,25 @@ fn a_name_cannot_leave_the_folder() {
 #[test]
 fn a_fixed_folder_cannot_lead_out_of_the_vault() {
     let root = tmp("escape");
-    setting(&root, r#"{"attachmentFolderPath":"../outside"}"#);
+    setting(&root, "../outside");
     let note = root.join("n.md");
-    assert!(save_bytes(&root, &note, "x.png", b"x").is_err());
+    let path = save_bytes(&root, &note, "x.png", b"x").map(only).unwrap();
+    assert_eq!(path, "x.png");
+    assert!(root.join("x.png").is_file());
+}
+
+#[test]
+fn the_attachment_folder_of_app_json_is_ignored() {
+    let root = tmp("obsidian");
+    fs::create_dir_all(root.join(".obsidian")).unwrap();
+    fs::write(
+        root.join(".obsidian/app.json"),
+        r#"{"attachmentFolderPath":"Assets"}"#,
+    )
+    .unwrap();
+    assert_eq!(attachment_folder(&root, "Notes"), "");
+    nixe(&root, r#"{"schemaVersion":2}"#);
+    assert_eq!(attachment_folder(&root, "Notes"), "");
 }
 
 #[test]
@@ -136,7 +161,7 @@ fn a_dropped_file_is_copied_with_its_name() {
 #[test]
 fn a_dropped_file_inside_the_vault_is_not_copied() {
     let root = tmp("drop-vault");
-    setting(&root, r#"{"attachmentFolderPath":"Assets"}"#);
+    setting(&root, "Assets");
     fs::create_dir_all(root.join("Pics")).unwrap();
     fs::write(root.join("Pics/a.png"), b"a").unwrap();
     let note = root.join("n.md");
