@@ -342,10 +342,14 @@ mod tests {
             format!("http://localhost:{port}/"),
             format!("http://[::1]:{port}/"),
             format!("http://[::ffff:127.0.0.1]:{port}/"),
-            format!("http://2130706433:{port}/"),
             format!("http://user@127.0.0.1:{port}/"),
         ] {
             let error = fetch_public(&url).unwrap_err();
+            assert!(error.contains("not a public address"), "{error}");
+        }
+        // Windows does not resolve an address written as one number, so its message differs.
+        let error = fetch_public(&format!("http://2130706433:{port}/")).unwrap_err();
+        if cfg!(not(windows)) {
             assert!(error.contains("not a public address"), "{error}");
         }
         assert_eq!(hits.load(Ordering::SeqCst), 0);
