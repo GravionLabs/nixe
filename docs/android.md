@@ -109,14 +109,19 @@ an input with `capture` and the gallery or files picker without it, never both. 
 
 The back button and the back gesture do the first of these that applies:
 
-1. the drawer is open: it closes;
-2. the note sheet, the sync sheet or the sheet of *Photo to inbox* is open: it closes;
-3. the settings show: from a page to the list, from the list out of the settings;
-4. there is a previous note: it shows;
-5. else the app ends. The open notes are written first; while one cannot be written (a failed write,
-   a conflict), the app stays open.
+1. a dialog is open: the topmost one closes, as with *Escape*. A dialog that is busy (a running
+   clone, a vault being created) stays open, and one with unsaved input asks first. The zoom of a
+   diagram is such a dialog;
+2. the drawer is open: it closes;
+3. the note sheet, the sync sheet or the sheet of *Photo to inbox* is open: it closes;
+4. the settings show: from a page to the list, from the list out of the settings;
+5. a tab other than a note shows (image, base, book, graph, …): it closes, as with its close button, and
+   the tab before it shows (the one after it when others follow);
+6. there is a previous note: it shows;
+7. else the app ends: from the start page or the first note with nothing open. The open notes are
+   written first; while one cannot be written (a failed write, a conflict), the app stays open.
 
-An open dialog or menu does not close with back (it closes with *Escape*). `MobileShellComponent`
+An open menu does not close with back (it closes with *Escape*). `MobileShellComponent`
 registers the listener (`onBackButtonPress` of `@tauri-apps/api/app`) on Android only; the order is its
 `systemBack()`. `exit(0)` of `tauri-plugin-process` needs the plugin, registered on Android in
 `lib.rs`, and `capabilities/android.json`.
