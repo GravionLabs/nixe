@@ -37,7 +37,7 @@ An APK with another fingerprint does not come from a Nixe release.
 The app does not update itself. Install the APK of the newer release over the installed app, as above. Your vaults stay.
 
 :::caution[Uninstalling deletes your vaults]
-The vaults and the sign-in are in the app's own storage. Sync before you uninstall Nixe.
+The vaults and the sign-in are in the app's own storage. Android does not back them up or copy them to a new phone. Sync before you uninstall Nixe or change phones.
 :::
 
 ## The first start

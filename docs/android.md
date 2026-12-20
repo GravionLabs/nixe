@@ -52,6 +52,16 @@ As on iOS ([ios.md](ios.md#sync)): a sync starts when a vault opens or the app b
 when the app is hidden the open notes are saved (always, whatever the sync settings) and one sync
 starts at once (`autoSyncOnQuit`). There is no guaranteed background sync.
 
+## Backup
+
+Android copies nothing of Nixe: no cloud backup and no device-to-device transfer, neither of the
+vaults and the share queue nor of the settings and the token. Git sync is the backup of a vault, so
+push before uninstalling or changing phones; on a new phone, clone the vault and sign in again.
+
+- `android:allowBackup="false"` and `android:fullBackupContent="false"` cover Android 10 and 11.
+- From Android 12 on, `allowBackup` does not stop a device-to-device transfer on every device, so
+  `res/xml/data_extraction_rules.xml` excludes every domain from both.
+
 ## Share to Nixe
 
 *Share → Nixe* in another app takes `text/plain` and `image/*`, one item or several (#1536). The
