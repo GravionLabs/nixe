@@ -5,14 +5,13 @@ import { CommandRegistry } from "../commands/command-registry";
 import type { ScriptInfo, ScriptRunResult, VaultChange } from "../file/backend";
 import { backend } from "../file/backend";
 import { SettingsService } from "../settings/settings.service";
-import type { Tab } from "../tabs/tabs.service";
 import { TabsService } from "../tabs/tabs.service";
 import { WorkspaceService } from "../workspace/workspace.service";
-import type { ScriptTemplate, Selection } from "./scripts-core";
+import type { ScriptTemplate } from "./scripts-core";
 import {
-  NAME_RULE,
   SCRIPTS_FOLDER,
   isScriptName,
+  nameRule,
   replaceSelection,
   scriptDetail,
   scriptFile,
@@ -20,54 +19,12 @@ import {
   startRefusal,
   touchesScripts,
 } from "./scripts-core";
+import type { Context, Run, ScriptOutcome, ScriptRequest, TrustAnswer } from "./scripts-types";
 import { scriptsSupported } from "./scripts-platform";
 import { mindMapTemplate } from "./templates/mind-map";
 import { commandErrorMessage } from "../i18n/command-error";
 
-/** The result panel: what a run ended with, or why it did not start. */
-export interface ScriptOutcome {
-  /** The script, by name and file. */
-  name: string;
-  file: string;
-  status: ScriptRunResult["status"];
-  reason: string | null;
-  text: string;
-  /** Why an answer that was meant for the note shows here. */
-  note: string | null;
-  /** The script misses grants: the panel offers the trust dialog again. */
-  review: boolean;
-}
-
-/** What the user trusts a script with. */
-export interface TrustAnswer {
-  /** The granted tool entries. */
-  grants: string[];
-  /** The dialog showed that the script then runs when files arrive (the folder trigger). */
-  trigger: boolean;
-}
-
-/** A question of the start of a run that a dialog answers; null cancels. */
-export interface ScriptRequest<T> {
-  script: ScriptInfo;
-  answer(value: T | null): void;
-}
-
-interface Run {
-  readonly id: number;
-  readonly vault: string;
-  readonly file: string;
-  readonly name: string;
-}
-
-/** The note a run was started on. */
-interface Context {
-  tab: Tab;
-  /** Absolute path of the note; null without one. */
-  path: string | null;
-  /** The text of the note when the run started, with LF line ends like the editor. */
-  text: string;
-  selection: Selection | null;
-}
+export type { ScriptOutcome, ScriptRequest, TrustAnswer } from "./scripts-types";
 
 /** A trusted script without all grants: the trust dialog can give them. */
 function missesGrants(script: ScriptInfo): boolean {
@@ -140,7 +97,7 @@ export class ScriptsService {
     const removeNew = this.commands.register({
       id: "new-agent-script",
       group: "Scripts",
-      title: "New agent script",
+      title: $localize`:@@scripts.command.new:New agent script`,
       when: () => this.workspace.vaultRoot() !== null,
       run: () => this.askName(),
     });
@@ -212,24 +169,29 @@ export class ScriptsService {
    */
   async create(name: string, template: ScriptTemplate = "empty"): Promise<string | null> {
     const vault = this.workspace.vaultRoot();
-    if (!this.supported || vault === null) return "No vault is open.";
-    if (!isScriptName(name)) return `A name has ${NAME_RULE}.`;
-    if (this.creating) return "A script is being created.";
+    if (!this.supported || vault === null)
+      return $localize`:@@scripts.create.noVault:No vault is open.`;
+    if (!isScriptName(name)) {
+      const rule = nameRule();
+      return $localize`:@@scripts.create.badName:A name has ${rule}:rule:.`;
+    }
+    if (this.creating) return $localize`:@@scripts.create.busy:A script is being created.`;
     this.creating = true;
     const file = scriptFile(name);
     const path = `${vault}/${file}`;
     try {
       await this.refresh();
-      if (this.workspace.vaultRoot() !== vault) return "The vault was closed.";
+      if (this.workspace.vaultRoot() !== vault)
+        return $localize`:@@scripts.create.vaultClosed:The vault was closed.`;
       // A script may set a name that is not its file name; two of one name would both be invalid.
       if (this.scripts().some((s) => s.name === name) || (await backend.pathExists(path)))
-        return `A script named ${name} already exists.`;
+        return $localize`:@@scripts.create.exists:A script named ${name}:name: already exists.`;
       await backend.createDir(`${vault}/${SCRIPTS_FOLDER}`);
       await backend.createFile(path);
       const content = template === "mind-map" ? mindMapTemplate(name) : scriptTemplate(name);
       await backend.replaceTextFile(path, "", content);
     } catch (err) {
-      return `The script was not created: ${commandErrorMessage(err)}`;
+      return $localize`:@@scripts.create.failed:The script was not created: ${commandErrorMessage(err)}:error:`;
     } finally {
       this.creating = false;
     }
@@ -248,7 +210,9 @@ export class ScriptsService {
       const editor = this.tabs.activeTab().editor;
       if (!editor.editing()) await editor.toggle(null);
     } catch (err) {
-      this.notice.set(`The script could not be opened: ${commandErrorMessage(err)}`);
+      this.notice.set(
+        $localize`:@@scripts.edit.failed:The script could not be opened: ${commandErrorMessage(err)}:error:`,
+      );
     }
   }
 
@@ -281,7 +245,9 @@ export class ScriptsService {
     try {
       prepared = await this.prepare(vault, file, options.review ?? false);
     } catch (err) {
-      this.notice.set(`The script did not start: ${commandErrorMessage(err)}`);
+      this.notice.set(
+        $localize`:@@scripts.start.failed:The script did not start: ${commandErrorMessage(err)}:error:`,
+      );
     } finally {
       this.starting = false;
     }
@@ -301,7 +267,7 @@ export class ScriptsService {
     if (!context || left()) return null;
     let script = this.scripts().find((s) => s.file === file);
     if (!script) {
-      this.notice.set(`The script ${file} was not found.`);
+      this.notice.set($localize`:@@scripts.start.notFound:The script ${file}:file: was not found.`);
       return null;
     }
     // A hash trusted without the trigger statement does not trigger: ask again with it.
@@ -315,7 +281,8 @@ export class ScriptsService {
     if (script.usesSelection && !context.selection) {
       this.refuse(
         script,
-        "The script uses {selection}: select text in the editor, then start it again.",
+        // `{selection}` is the placeholder of the script, written as it stands there.
+        $localize`:@@scripts.start.needsSelection:The script uses ${"{selection}"}:placeholder:: select text in the editor, then start it again.`,
       );
       return null;
     }
@@ -356,7 +323,9 @@ export class ScriptsService {
         if (!editor) continue;
         await editor.flush();
         if (editor.blocked() || editor.dirty()) {
-          this.notice.set("The script did not start: the open note is not saved.");
+          this.notice.set(
+            $localize`:@@scripts.start.unsaved:The script did not start: the open note is not saved.`,
+          );
           return null;
         }
       }
@@ -435,13 +404,16 @@ export class ScriptsService {
         // The runner wrote it; the open note reloads like after every change on disk.
         this.notice.set(
           result.target === "file"
-            ? `${script.name}: the result was written to a new note.`
-            : `${script.name}: the result was appended to the note.`,
+            ? $localize`:@@scripts.result.written:${script.name}:name:: the result was written to a new note.`
+            : $localize`:@@scripts.result.appended:${script.name}:name:: the result was appended to the note.`,
         );
         return;
       case "replace": {
         const why = await this.replace(context, result.text);
-        if (why === null) this.notice.set(`${script.name}: the selection was replaced.`);
+        if (why === null)
+          this.notice.set(
+            $localize`:@@scripts.result.replaced:${script.name}:name:: the selection was replaced.`,
+          );
         else show(why);
         return;
       }
@@ -453,22 +425,26 @@ export class ScriptsService {
   /** Replaces the selection of the start in its editor; else says why not. */
   private async replace(context: Context, replacement: string): Promise<string | null> {
     const { tab, path, selection, text } = context;
-    if (!selection) return "There was no selection to replace.";
+    if (!selection)
+      return $localize`:@@scripts.replace.noSelection:There was no selection to replace.`;
     const open = this.tabs.panes().some((p) => p.tabs.includes(tab));
     const handle = open && tab.editor.editing() ? tab.editor.handle : null;
     if (tab.doc.path() !== path || !handle?.editText || handle.holdsNote?.() === false)
-      return "The editor of the note is not open any more, so the selection was not replaced.";
+      return $localize`:@@scripts.replace.editorGone:The editor of the note is not open any more, so the selection was not replaced.`;
     // The answer of an agent ends with a line break the selection did not have.
     const answer = selection.text.endsWith("\n") ? replacement : replacement.replace(/\r?\n$/, "");
     try {
       await handle.editText((now) => {
         const next = replaceSelection(text, selection, now, answer);
-        if (next === null) throw new Error("The selected text changed during the run.");
+        if (next === null)
+          throw new Error(
+            $localize`:@@scripts.replace.changed:The selected text changed during the run.`,
+          );
         return next;
       });
     } catch (err) {
       const reason = commandErrorMessage(err);
-      return `${reason} The selection was not replaced.`;
+      return $localize`:@@scripts.replace.failed:${reason}:reason: The selection was not replaced.`;
     }
     return null;
   }
@@ -502,7 +478,9 @@ export class ScriptsService {
     try {
       await backend.scriptStop(file);
     } catch (err) {
-      this.notice.set(`The script could not be stopped: ${commandErrorMessage(err)}`);
+      this.notice.set(
+        $localize`:@@scripts.stop.failed:The script could not be stopped: ${commandErrorMessage(err)}:error:`,
+      );
     }
   }
 
@@ -519,14 +497,16 @@ export class ScriptsService {
         {
           id: `script:${script.file}`,
           group: "Scripts",
-          title: `Script: ${script.name}`,
+          title: $localize`:@@scripts.command.run:Script: ${script.name}:name:`,
           detail: scriptDetail(script),
           run: () => this.start(script.file),
         },
         {
           id: `script-pin:${script.file}`,
           group: "Scripts",
-          title: `${pinned ? "Unpin script from" : "Pin script to"} toolbar: ${script.name}`,
+          title: pinned
+            ? $localize`:@@scripts.command.unpin:Unpin script from toolbar: ${script.name}:name:`
+            : $localize`:@@scripts.command.pin:Pin script to toolbar: ${script.name}:name:`,
           run: () => this.togglePin(script.file),
         },
       ];

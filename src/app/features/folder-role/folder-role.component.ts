@@ -31,6 +31,12 @@ export class FolderRoleComponent {
       !(STANDARD_FOLDER_ROLES as readonly string[]).includes(this.name().trim()),
   );
 
+  protected readonly descriptionLabel = computed(() =>
+    this.needsDescription()
+      ? $localize`:@@folderRole.description.labelRequired:Description (required for an own role)`
+      : $localize`:@@folderRole.description.label:Description`,
+  );
+
   protected onHidden(): void {
     this.roles.closeDialog();
   }

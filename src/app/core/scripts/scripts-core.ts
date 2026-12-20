@@ -6,7 +6,8 @@ import type { ScriptInfo } from "../file/backend";
 export const SCRIPTS_FOLDER = ".agents/scripts";
 
 /** The rule of the runner for the name of a script, as the message says it. */
-export const NAME_RULE = "lowercase letters, digits and `-`, not starting with `-`, at most 64";
+export const nameRule = (): string =>
+  $localize`:@@scripts.nameRule:lowercase letters, digits and \`-\`, not starting with \`-\`, at most 64`;
 
 export function isScriptName(name: string): boolean {
   return /^[a-z0-9][a-z0-9-]{0,63}$/.test(name);
@@ -48,11 +49,14 @@ export function scriptOfPath(vault: string | null, path: string | null): string 
 export function triggerLabel(trigger: unknown): string {
   if (typeof trigger === "object" && trigger !== null) {
     const entry = trigger as Record<string, unknown>;
-    if (typeof entry["watch"] === "string") return `watch: ${entry["watch"]}`;
+    const watch = entry["watch"];
+    if (typeof watch === "string")
+      return $localize`:@@scripts.trigger.watch:watch: ${watch}:folder:`;
     // Nixe runs no schedule; poimen does.
-    if ("schedule" in entry) return "schedule: runs in poimen";
+    if ("schedule" in entry) return $localize`:@@scripts.trigger.schedule:schedule: runs in poimen`;
   }
-  return `unknown: ${JSON.stringify(trigger)}`;
+  const unknown = JSON.stringify(trigger);
+  return $localize`:@@scripts.trigger.unknown:unknown: ${unknown}:trigger:`;
 }
 
 /** The triggers of a script, each kind of text once; null without one. */

@@ -2,13 +2,14 @@
   orientation="horizontal"
   inverse
   label="Resize terminal"
+  i18n-label="@@terminal.resize"
   [value]="height()"
   [min]="min"
   [max]="max()"
   (valueChange)="settings.terminalHeight.set($event)"
 />
 <div class="bar">
-  <div class="tabs" role="tablist" aria-label="Terminals">
+  <div class="tabs" role="tablist" aria-label="Terminals" i18n-aria-label="@@terminal.tabs">
     @for (tab of terminal.tabs(); track tab.key) {
       <div class="tab" [class.active]="tab.key === terminal.activeKey()">
         <button
@@ -39,8 +40,8 @@
           severity="secondary"
           size="small"
           iconOnly
-          [attr.aria-label]="'Close ' + tab.title"
-          [hx-tooltip]="'Close ' + tab.title"
+          [attr.aria-label]="closeLabel(tab.title)"
+          [hx-tooltip]="closeLabel(tab.title)"
           (click)="terminal.closeTab(tab.key)"
         >
           <span aria-hidden="true">×</span>
@@ -48,7 +49,12 @@
       </div>
     }
   </div>
-  <div class="actions" role="toolbar" aria-label="Terminal actions">
+  <div
+    class="actions"
+    role="toolbar"
+    aria-label="Terminal actions"
+    i18n-aria-label="@@terminal.actions"
+  >
     <button
       hx-button
       type="button"
@@ -58,7 +64,9 @@
       size="small"
       iconOnly
       aria-label="New terminal"
+      i18n-aria-label="@@terminal.new"
       hx-tooltip="New terminal"
+      i18n-hx-tooltip="@@terminal.new"
       (click)="terminal.newTab()"
     >
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l6-6-6-6M12 19h8" /></svg>
@@ -68,10 +76,11 @@
       variant="text"
       severity="secondary"
       size="small"
-      [label]="'+ ' + mainAgent().title"
+      [label]="agentLabel()"
       [icon]="agentIconClass(mainAgent())"
       [model]="agentMenu()"
       menuButtonLabel="More agents"
+      i18n-menuButtonLabel="@@terminal.moreAgents"
       [hx-tooltip]="mainAgent().commandTitle"
       (click)="terminal.openPreset(mainAgent())"
     />
@@ -84,7 +93,9 @@
       size="small"
       iconOnly
       aria-label="Hide terminal"
+      i18n-aria-label="@@terminal.hide"
       hx-tooltip="Hide terminal"
+      i18n-hx-tooltip="@@terminal.hide"
       [hxTooltipShortcut]="shortcuts.keys('toggle-terminal')"
       [attr.aria-keyshortcuts]="shortcuts.aria('toggle-terminal')"
       (click)="terminal.hide()"
@@ -104,7 +115,7 @@
       size="small"
       (click)="terminal.newTab()"
     >
-      New terminal
+      <ng-container i18n="@@terminal.new">New terminal</ng-container>
     </button>
   </div>
 }

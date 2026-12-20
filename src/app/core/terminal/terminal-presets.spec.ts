@@ -52,3 +52,16 @@ describe("icons of the agent presets", () => {
     expect(skillsAddPreset(["vault-setup"]).icon).toBeUndefined();
   });
 });
+
+describe("the texts of a preset", () => {
+  it("are read when asked, so a translation loaded at startup applies", () => {
+    expect(TERMINAL_PRESETS.map((p) => [p.title, p.commandTitle])).toEqual([
+      ["Claude", "Open Claude in the vault"],
+      ["Copilot", "Open Copilot in the vault"],
+    ]);
+    expect(SKILLS_UPDATE_PRESET.title).toBe("Skills update");
+    expect(Object.getOwnPropertyDescriptor(SKILLS_UPDATE_PRESET, "title")?.get).toBeTypeOf(
+      "function",
+    );
+  });
+});

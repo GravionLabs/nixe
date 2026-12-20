@@ -14,6 +14,7 @@ import { scriptsSupported } from "./scripts-platform";
 import { ScriptsService } from "./scripts.service";
 import type { TriggerResult } from "./triggers-core";
 import { commandErrorMessage } from "../i18n/command-error";
+import { pluralForm } from "../i18n/ui-locale";
 
 /** A script of a vault, and for a run its input. */
 interface ScriptOf {
@@ -80,7 +81,7 @@ export class ScriptTriggersService {
     const removeCommand = this.commands.register({
       id: "show-offered-files",
       group: "Scripts",
-      title: "Show files offered by folder triggers",
+      title: $localize`:@@scripts.command.showOffered:Show files offered by folder triggers`,
       when: () => this.offered().length > 0,
       run: () => this.openOffered(),
     });
@@ -213,9 +214,15 @@ export class ScriptTriggersService {
     const count = this.offered().length;
     this.toast = this.messages.add({
       severity: "info",
-      summary: `${count} ${count === 1 ? "file waits" : "files wait"} for a folder trigger`,
+      summary:
+        pluralForm(count) === "one"
+          ? $localize`:@@scripts.offered.notice.one:${count}:count: file waits for a folder trigger`
+          : $localize`:@@scripts.offered.notice.other:${count}:count: files wait for a folder trigger`,
       sticky: true,
-      action: { label: "Show files", run: () => this.openOffered() },
+      action: {
+        label: $localize`:@@scripts.offered.notice.show:Show files`,
+        run: () => this.openOffered(),
+      },
     });
   }
 
@@ -276,7 +283,9 @@ export class ScriptTriggersService {
     await this.review.refresh();
     const found = this.review.branches().find((b) => b.name === branch);
     if (!found) {
-      this.scripts.notice.set(`The branch ${branch} is not waiting for review.`);
+      this.scripts.notice.set(
+        $localize`:@@scripts.review.gone:The branch ${branch}:branch: is not waiting for review.`,
+      );
       return;
     }
     this.shell.show("git");

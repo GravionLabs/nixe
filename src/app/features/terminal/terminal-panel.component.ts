@@ -108,6 +108,13 @@ export class TerminalPanelComponent {
       TERMINAL_PRESETS.find((p) => p.id === sanitizeMainAgent(this.settings.terminalMainAgent())) ??
       TERMINAL_PRESETS[0],
   );
+  /** The label of the one-click button: a plus and the name of the main agent. */
+  protected readonly agentLabel = computed(
+    () => $localize`:@@terminal.agentButton:+ ${this.mainAgent().title}:agent:`,
+  );
+  protected closeLabel(title: string): string {
+    return $localize`:@@terminal.closeTab:Close ${title}:title:`;
+  }
   /** The other agents, in the menu of the agent button. */
   protected readonly agentMenu = computed<HxMenuItem[]>(() =>
     TERMINAL_PRESETS.filter((p) => p !== this.mainAgent()).map((p) => ({
@@ -291,7 +298,8 @@ export class TerminalPanelComponent {
     el.setAttribute("role", "region");
     el.setAttribute(
       "aria-label",
-      this.terminal.tabs().find((t) => t.key === key)?.title ?? "Terminal",
+      this.terminal.tabs().find((t) => t.key === key)?.title ??
+        $localize`:@@terminal.region:Terminal`,
     );
     // xterm opens in an element without padding: FitAddon counts the padding of that parent as
     // room for cells.
