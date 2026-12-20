@@ -91,11 +91,15 @@ pub fn login_path() -> Option<OsString> {
 
 /// A command for `program` that runs with the login `PATH` (unix); Windows is left as it is.
 pub fn command(program: &str) -> Command {
-    let mut cmd = Command::new(program);
+    let cmd = Command::new(program);
     #[cfg(unix)]
-    if let Some(path) = login_path() {
-        cmd.env("PATH", path);
-    }
+    let cmd = {
+        let mut cmd = cmd;
+        if let Some(path) = login_path() {
+            cmd.env("PATH", path);
+        }
+        cmd
+    };
     cmd
 }
 

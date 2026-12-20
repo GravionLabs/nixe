@@ -105,6 +105,8 @@ mod system_bars;
 mod terminal;
 #[cfg(test)]
 mod test_dir;
+#[cfg(test)]
+mod test_url;
 mod tree;
 mod vault;
 mod watcher;
@@ -480,6 +482,7 @@ mod tests {
         assert_eq!(path_from_args(&args, &root, None), None);
     }
 
+    #[cfg(unix)]
     #[test]
     fn dash_argument_does_not_follow_a_symlink() {
         let root = temp_dir("stdin-link");

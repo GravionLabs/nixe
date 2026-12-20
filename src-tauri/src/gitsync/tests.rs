@@ -21,7 +21,7 @@ fn remote(name: &str) -> (TestDir, String) {
     let mut opts = git2::RepositoryInitOptions::new();
     opts.bare(true).initial_head("main");
     Repository::init_opts(&bare, &opts).unwrap();
-    let url = format!("file://{}", bare.display());
+    let url = crate::test_url::file_url(&bare);
     let seed = tmp(&format!("{name}-seed"));
     let repo = Repository::init_opts(
         &seed,

@@ -611,7 +611,7 @@ async fn create_note_refuses_folders_outside_the_vault_and_hidden_ones() {
     let outside = base.join("outside");
     std::fs::create_dir_all(&outside).unwrap();
     std::fs::create_dir_all(vault.join(".git")).unwrap();
-    let mut folders = vec![
+    let folders = vec![
         "../x",
         "/abs",
         "C:\\x",
@@ -621,11 +621,10 @@ async fn create_note_refuses_folders_outside_the_vault_and_hidden_ones() {
         "a/.hidden",
     ];
     #[cfg(unix)]
-    {
+    let folders = {
         std::os::unix::fs::symlink(&outside, vault.join("escape")).unwrap();
-        folders.push("escape");
-        folders.push("escape/deeper");
-    }
+        [folders, vec!["escape", "escape/deeper"]].concat()
+    };
     let before = tree(&vault);
     for folder in folders {
         let err = call(

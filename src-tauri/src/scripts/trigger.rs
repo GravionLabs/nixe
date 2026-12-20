@@ -1089,7 +1089,7 @@ impl Engine {
     }
 
     /// No file waits for the debounce, in a queue or to be offered, and no triggered run goes on.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub fn idle(&self) -> bool {
         let st = self.lock();
         st.pending.is_empty()

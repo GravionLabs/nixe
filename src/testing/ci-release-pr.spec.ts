@@ -28,7 +28,7 @@ describe("ci of the release pull request", () => {
     const release = readFileSync(".github/workflows/release.yml", "utf8");
     // release.yml: test, build and android (#1530).
     for (const [text, ref, count] of [
-      [ci, "release/next", 2],
+      [ci, "release/next", 3],
       [release, "main", 3],
     ] as const) {
       const setups = text.split("GravionLabs/ci/rust/setup@v1").slice(1);

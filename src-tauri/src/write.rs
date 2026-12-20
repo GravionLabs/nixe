@@ -364,24 +364,22 @@ mod tests {
         write_text_file(&root, &note, &"x".repeat(MAX_BYTES)).unwrap();
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_failed_rename_removes_the_temp_file() {
+        use std::os::unix::fs::PermissionsExt;
         let root = tmp("fail");
         // A non-empty directory cannot be replaced by a file; checked_target rejects it first,
         // so provoke the failure through a read-only folder instead.
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let note = root.join("a.md");
-            fs::write(&note, "old").unwrap();
-            fs::set_permissions(&root, fs::Permissions::from_mode(0o555)).unwrap();
-            let result = write_text_file(&root, &note, "new");
-            fs::set_permissions(&root, fs::Permissions::from_mode(0o755)).unwrap();
-            if result.is_err() {
-                assert_eq!(fs::read_to_string(&note).unwrap(), "old");
-            }
-            assert!(leftovers(&root).is_empty());
+        let note = root.join("a.md");
+        fs::write(&note, "old").unwrap();
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o555)).unwrap();
+        let result = write_text_file(&root, &note, "new");
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o755)).unwrap();
+        if result.is_err() {
+            assert_eq!(fs::read_to_string(&note).unwrap(), "old");
         }
+        assert!(leftovers(&root).is_empty());
     }
 
     #[cfg(unix)]

@@ -28,8 +28,9 @@ pub struct CloneProgress {
 /// Name of the folder a url clones into: its last path segment without `.git`.
 /// `None` when that is empty or not a plain folder name.
 pub fn repo_name(url: &str) -> Option<String> {
-    let trimmed = url.trim().trim_end_matches('/');
-    let last = trimmed.rsplit(['/', ':']).next()?;
+    // A local repository on Windows is a path with backslashes.
+    let trimmed = url.trim().trim_end_matches(['/', '\\']);
+    let last = trimmed.rsplit(['/', '\\', ':']).next()?;
     let name = last.strip_suffix(".git").unwrap_or(last);
     let plain = !name.is_empty()
         && !name.starts_with('.')
@@ -178,7 +179,7 @@ mod tests {
         repo.commit(Some("HEAD"), &sig, &sig, "init", &tree, &[])
             .unwrap();
         // file:// goes through the pack transport, which reports progress; a bare path does not.
-        let url = format!("file://{}", dir.display());
+        let url = crate::test_url::file_url(&dir);
         (root, url)
     }
 
