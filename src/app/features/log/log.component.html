@@ -1,5 +1,5 @@
 <header>
-  <span class="title">Log</span>
+  <span class="title" i18n="@@log.title">Log</span>
   <span class="actions">
     <button
       hx-button
@@ -9,7 +9,7 @@
       size="small"
       (click)="reload()"
     >
-      Refresh
+      <ng-container i18n="@@log.refresh">Refresh</ng-container>
     </button>
     <button
       hx-button
@@ -19,7 +19,7 @@
       size="small"
       (click)="copy()"
     >
-      Copy last 500 lines
+      <ng-container i18n="@@log.copyLast">Copy last 500 lines</ng-container>
     </button>
     <button
       hx-button
@@ -29,20 +29,26 @@
       size="small"
       (click)="reveal()"
     >
-      Reveal folder
+      <ng-container i18n="@@log.reveal">Reveal folder</ng-container>
     </button>
   </span>
 </header>
 
 @switch (state()) {
   @case ("error") {
-    <p class="status" role="alert">The log is not available.</p>
+    <p class="status" role="alert" i18n="@@log.unavailable">The log is not available.</p>
   }
   @default {
     @if (state() === "ready" && text() === "") {
-      <p class="status" role="status">The log is empty.</p>
+      <p class="status" role="status" i18n="@@log.empty">The log is empty.</p>
     } @else {
-      <pre #body class="text" tabindex="0" aria-label="nixe.log">{{ text() }}</pre>
+      <pre
+        #body
+        class="text"
+        tabindex="0"
+        aria-label="nixe.log"
+        i18n-aria-label="@@log.body.aria"
+        >{{ text() }}</pre>
     }
   }
 }

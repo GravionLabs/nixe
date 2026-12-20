@@ -66,8 +66,8 @@ export class HighlightsService {
     this.notice.set({ text, error: false });
   }
 
-  private fail(text: string, err: unknown): void {
-    this.notice.set({ text: `${text}: ${commandErrorMessage(err)}`, error: true });
+  private fail(text: (detail: string) => string, err: unknown): void {
+    this.notice.set({ text: text(commandErrorMessage(err)), error: true });
   }
 
   /** Opens the comment dialog with `comment`; the comment, or null when it is cancelled. */
@@ -97,7 +97,7 @@ export class HighlightsService {
       const highlight = await backend.getHighlight(id);
       return highlight ? { kind: highlight.kind, highlight } : null;
     } catch (err) {
-      this.fail("Highlight not loaded", err);
+      this.fail((d) => $localize`:@@highlights.error.load:Highlight not loaded: ${d}:detail:`, err);
       return null;
     }
   }
@@ -107,7 +107,10 @@ export class HighlightsService {
     try {
       return await backend.listHighlights(root, path, url);
     } catch (err) {
-      this.fail("Highlights not loaded", err);
+      this.fail(
+        (d) => $localize`:@@highlights.error.list:Highlights not loaded: ${d}:detail:`,
+        err,
+      );
       return [];
     }
   }
@@ -117,7 +120,7 @@ export class HighlightsService {
     try {
       return await backend.addHighlight(highlight);
     } catch (err) {
-      this.fail("Highlight not saved", err);
+      this.fail((d) => $localize`:@@highlights.error.save:Highlight not saved: ${d}:detail:`, err);
       return null;
     }
   }
@@ -127,7 +130,10 @@ export class HighlightsService {
     try {
       return await backend.setHighlightComment(id, comment);
     } catch (err) {
-      this.fail("Comment not saved", err);
+      this.fail(
+        (d) => $localize`:@@highlights.error.saveComment:Comment not saved: ${d}:detail:`,
+        err,
+      );
       return null;
     }
   }
@@ -140,11 +146,14 @@ export class HighlightsService {
     try {
       await backend.removeHighlight(highlight.id);
     } catch (err) {
-      this.fail("Highlight not removed", err);
+      this.fail(
+        (d) => $localize`:@@highlights.error.remove:Highlight not removed: ${d}:detail:`,
+        err,
+      );
       return false;
     }
     this.notice.set({
-      text: "Highlight removed",
+      text: $localize`:@@highlights.removed:Highlight removed`,
       error: false,
       undo: () =>
         void this.add(toNewHighlight(highlight)).then((back) => {
