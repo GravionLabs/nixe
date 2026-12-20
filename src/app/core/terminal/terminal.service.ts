@@ -1,5 +1,4 @@
-import { Injectable, computed, inject, signal } from "@angular/core";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { Injectable, computed, effect, inject, signal } from "@angular/core";
 import { getHxPlatform, getHxPlatformKind } from "@gravionlabs/helix-app";
 
 import { CommandRegistry } from "../commands/command-registry";
@@ -9,15 +8,6 @@ import { TerminalBackend, type SkillStart } from "./terminal-backend";
 import { TERMINAL_PRESETS, firstTabPreset, type TerminalPreset } from "./terminal-presets";
 import { commandErrorMessage } from "../i18n/command-error";
 import { noteReference, vaultRelative } from "./note-reference";
-
-export const TERMINAL_CONFIRM =
-  "The terminal runs commands with your rights, like any program you start. A vault from someone else, or a note that tells you to paste a command, can harm your computer. Enable the terminal?";
-
-/** The question of an action that needs the terminal, once the user has confirmed it before. */
-export const TERMINAL_OFF_QUESTION = "The terminal is off. Enable the terminal?";
-
-/** The same question with the security warning, while the user has never confirmed. */
-export const TERMINAL_OFF_CONFIRM = `The terminal is off. ${TERMINAL_CONFIRM}`;
 
 /** One tab of the panel: its own session; `key` is stable for the life of the tab. */
 export interface TerminalTab {
@@ -64,11 +54,21 @@ export class TerminalService {
   /** The presets of `TERMINAL_PRESETS` whose CLI is installed; null until first checked (#1361). */
   readonly installedPresets = signal<ReadonlySet<string> | null>(null);
   private readonly exitHandlers = new Map<number, () => void>();
-  /** A dialog to enable the terminal is open, or its answer is being saved. */
+  /** The question of the core is open, or its answer is being saved. */
   private enabling = false;
 
   constructor() {
     if (!this.supported) return;
+    // The core decides: a setting that says on while the core does not is turned off.
+    effect(() => {
+      if (!this.settings.terminalEnabled()) return;
+      void this.backend
+        .isEnabled()
+        .then((on) => {
+          if (on === false && !this.enabling) this.settings.terminalEnabled.set(false);
+        })
+        .catch(() => undefined);
+    });
     this.commands.register({
       id: "new-terminal-tab",
       group: "View",
@@ -176,15 +176,12 @@ export class TerminalService {
   }
 
   /**
-   * Asks whether to enable the terminal, with the security warning while it was never confirmed.
-   * Resolves to true once it is enabled and saved (the Rust core reads the settings file), and to
-   * false when declined or while another such dialog is open.
+   * Has the core ask whether to enable the terminal. Resolves to true once it is enabled and
+   * saved, and to false when declined or while another such question is open.
    */
   private async offerEnable(): Promise<boolean> {
-    const confirmed = this.settings.terminalConfirmed();
     return this.exclusively(async () => {
-      if (!(await this.confirm(confirmed ? TERMINAL_OFF_QUESTION : TERMINAL_OFF_CONFIRM)))
-        return false;
+      if (!(await this.backend.setEnabled(true))) return false;
       this.settings.terminalConfirmed.set(true);
       this.settings.terminalEnabled.set(true);
       await this.settings.save();
@@ -201,10 +198,6 @@ export class TerminalService {
     } finally {
       this.enabling = false;
     }
-  }
-
-  private confirm(message: string): Promise<boolean> {
-    return ask(message, { title: "Enable terminal", okLabel: "Enable", kind: "warning" });
   }
 
   private showTab(preset: TerminalPreset | null = null): number {
@@ -344,13 +337,18 @@ export class TerminalService {
     this.exitHandlers.clear();
   }
 
-  /** Turns the terminal on or off; turning it on asks once. Returns whether the setting changed to `value`. */
+  /** Turns the terminal on or off; turning it on asks each time. Returns whether the setting changed to `value`. */
   async setEnabled(value: boolean): Promise<boolean> {
     if (!this.supported) return false;
-    if (value && !this.settings.terminalConfirmed()) {
-      const ok = await this.exclusively(() => this.confirm(TERMINAL_CONFIRM));
+    if (value) {
+      const ok = await this.exclusively(async () => {
+        if (!(await this.backend.setEnabled(true))) return false;
+        this.settings.terminalConfirmed.set(true);
+        return true;
+      });
       if (!ok) return false;
-      this.settings.terminalConfirmed.set(true);
+    } else {
+      await this.backend.setEnabled(false);
     }
     this.settings.terminalEnabled.set(value);
     if (!value) {

@@ -25,10 +25,11 @@ The other modules still word their errors in English, and `CommandError::from(St
 
 | Command             | Rust signature                                   | Called from                    | Purpose |
 | -------------------- | ------------------------------------------------- | ------------------------------- | ------- |
+| `request_folder_access` | `(path: String) -> bool` | `WorkspaceService`, `WorkspacesService` | Whether the folder may be opened; a folder the user never chose asks natively first ([access.md](access.md)). False for a missing or declined one. |
 | `take_pending_file`  | `() -> Option<String>`                            | `AppComponent` (startup)        | Drains a path queued by CLI args / file association / second instance. |
 | `read_text_file`     | `(path: String) -> Result<String, CommandError>`        | `DocumentService.open/reload`   | Reads a file as UTF-8 (lossy). |
 | `read_vault_file` | `(path: String) -> Result<String, CommandError>` | `PluginVault` | `read_text_file` for plugins (#915): the canonical path (symlinks resolved) must be a regular file below the vault root. |
-| `read_epub`          | `(path: String, roots: Vec<String>) -> Result<Response, CommandError>` | `backend.readEpub` | The raw bytes of an `.epub` book (#486, `epub.rs`), so the WebView never reads the file. The canonical path (symlinks resolved) must lie below the vault root or one of `roots`, the roots of the open workspace; other extensions, folders and files over 50 MB are refused with an error that names the cause. `roots` comes from the frontend like in `workspace_index`: the check confines a book to folders the user opened, it is no defence against a compromised WebView. |
+| `read_epub`          | `(path: String, roots: Vec<String>) -> Result<Response, CommandError>` | `backend.readEpub` | The raw bytes of an `.epub` book (#486, `epub.rs`), so the WebView never reads the file. The canonical path (symlinks resolved) must lie below the vault root or one of `roots`, the roots of the open workspace; other extensions, folders and files over 50 MB are refused with an error that names the cause. `roots` comes from the frontend; only those the user chose count ([access.md](access.md)). |
 | `read_pdf` | `(path: String, roots: Vec<String>) -> Result<Response, CommandError>` | `backend.readPdf` | The raw bytes of a `.pdf` document for the PDF tab (#831, `pdf.rs`), read off the main thread. The same check as `read_epub` (`rooted.rs`): the extension in any case, the canonical path (`..`, name prefixes and file and folder symlinks resolved) below the vault root or one of `roots`, a regular file, at most 200 MB by its metadata and while it is read; every refusal is an error that names the cause. The books folder is not a root here. The demo build and the e2e fake vault answer with `fixtures/vault/assets/doc.pdf` (`src/demo/nixe/pdf.ts`). |
 | `download_epub` | `(url: String) -> Result<String, CommandError>` | `backend.downloadEpub` (via `TabsService.openEpub`) | Downloads an EPUB from an `https` URL (`ureq`, 60 s, 50 MB, redirects only to `https`) into `books/` of the app data directory and returns the file path; an existing file is reused without a request. Refuses other schemes, an oversized body and a body that is no EPUB (#491). `read_epub` also accepts this folder. |
 | `read_epub_position` | `(key: String) -> Option<String>` | `backend.readEpubPosition` | The saved reading position (JSON text) of a book, from `.nixe/epub/` of the open vault (#489, `reading.rs`). `None` for a missing or damaged file or when no vault is open. |
@@ -144,7 +145,7 @@ A remote operation (`credentials.rs`, `gitsync::with_auth`) fails with `auth-req
 
 | Command | Rust signature | Called from | Purpose |
 |---|---|---|---|
-| `find_vault_root` | `(path: String) -> String` | `WorkspaceService` | The vault root of an opened file or folder: the topmost ancestor with `.obsidian/`, else the folder itself. Writes nothing; the backend remembers it as the open vault. On mobile it also saves the links of the share queue. |
+| `find_vault_root` | `(path: String) -> Result<String, CommandError>` | `WorkspaceService` | The vault root of an opened file or folder: the topmost ancestor with `.obsidian/`, else the folder itself; an ancestor the user did not choose is not taken, and an unchosen folder is refused ([access.md](access.md)). Writes nothing; the backend remembers it as the open vault. On mobile it also saves the links of the share queue. |
 | `list_vault_files` | `(root: String) -> Result<Vec<String>, CommandError>` | `SwitcherService`, `ExportService` and others | Every file below the vault root, relative with forward slashes (`vault::list_vault_files`). |
 | `path_exists` | `(path: String) -> bool` | `DocumentService`, `ScriptsService` and others | Whether an entry exists at `path`, also one the file tree hides. |
 | `watch_roots` | `(paths: Vec<String>) -> Result<(), CommandError>` | `WorkspaceService` | Watches the further roots of the workspace recursively and emits `roots-changed` when a file or folder appears, goes or is renamed (#568). An empty list stops it. |
@@ -284,10 +285,12 @@ The commands of the capture window (see [../capture.md](../capture.md)). On mobi
 
 ## Terminal
 
-Desktop only (`cfg(desktop)`, `terminal.rs`; not compiled on iOS). Every command is refused with `the terminal is turned off in the settings` unless `terminalEnabled` is `true` in the app `settings.json` (off by default).
+Desktop only (`cfg(desktop)`, `terminal.rs`; not compiled on iOS). Every command that starts or drives a session is refused with `the terminal is turned off` until `terminal_set_enabled` asked the user and was confirmed (off by default; the webview cannot turn it on, [access.md](access.md)).
 
 | Command | Signature | Notes |
 |---|---|---|
+| `terminal_is_enabled` | `() -> bool` | Whether the terminal is on. |
+| `terminal_set_enabled` | `(enabled: bool) -> bool` | Turns it on after a native warning, or off; returns whether it is on. |
 | `terminal_open` | `(rows: u16, cols: u16) -> Result<u64, CommandError>` | Starts the detected shell in the vault root and returns the session id; no open vault is an error. Shell: `SHELL`, else `/bin/sh`; Windows: `pwsh`, `powershell`, `cmd`. |
 | `terminal_preset_check` | `(id: String) -> Result<(), CommandError>` | Checks that the CLI of a preset is installed; the error is the install hint. |
 | `terminal_presets_installed` | `(ids: Vec<String>) -> Vec<String>` | The ids of `ids` whose preset CLI (`terminal::PRESETS`) is on the `PATH`, in the order given; an unknown id is left out (#1361). It only looks at the `PATH`, so it answers also while the terminal is off. |

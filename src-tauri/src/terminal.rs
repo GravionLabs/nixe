@@ -18,10 +18,10 @@ use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize}
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::{settings, AppState};
+use crate::access::Access;
+use crate::commands::access::{confirm, german};
+use crate::AppState;
 
-/// Key of the setting that turns the terminal on; off by default.
-const ENABLED_KEY: &str = "terminalEnabled";
 /// How long closing waits for the reader thread to end.
 const JOIN_TIMEOUT: Duration = Duration::from_secs(2);
 
@@ -310,14 +310,6 @@ pub fn default_shell() -> Shell {
     )
 }
 
-/// Whether the text of `settings.json` turns the terminal on (missing or damaged text: off).
-pub fn is_enabled(settings: Option<&str>) -> bool {
-    settings
-        .and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok())
-        .and_then(|v| v.get(ENABLED_KEY).and_then(|b| b.as_bool()))
-        .unwrap_or(false)
-}
-
 /// What a session reports to its sink.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
@@ -529,17 +521,55 @@ struct OutputPayload {
 }
 
 fn ensure_enabled(app: &AppHandle) -> Result<(), String> {
-    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
-    check_enabled(&dir)
+    check_enabled(&app.state::<Access>())
 }
 
-/// Ok when the settings file in `dir` turns the terminal on; every command starts with it.
-fn check_enabled(dir: &Path) -> Result<(), String> {
-    if is_enabled(settings::read_settings(dir)?.as_deref()) {
+/// Ok when the user confirmed the terminal ([`terminal_set_enabled`]); every command starts with
+/// it. The settings file, which the webview writes, does not count.
+fn check_enabled(access: &Access) -> Result<(), String> {
+    if access.terminal_enabled() {
         Ok(())
     } else {
-        Err("the terminal is turned off in the settings".into())
+        Err("the terminal is turned off".into())
     }
+}
+
+/// Whether the terminal is on.
+#[tauri::command]
+pub fn terminal_is_enabled(access: State<'_, Access>) -> bool {
+    access.terminal_enabled()
+}
+
+/// Turns the terminal on or off. Turning it on asks the user natively, with the warning; the
+/// answer is what it returns.
+#[tauri::command]
+pub async fn terminal_set_enabled(app: AppHandle, enabled: bool) -> bool {
+    let access = app.state::<Access>();
+    if !enabled {
+        access.set_terminal(false);
+        return false;
+    }
+    if access.terminal_enabled() {
+        return true;
+    }
+    let (title, message, ok) = if german(&app) {
+        (
+            "Terminal aktivieren",
+            "Das Terminal startet eine Shell mit deinen Rechten im Vault. Befehle darin können alles, was du kannst. Aktivieren?",
+            "Aktivieren",
+        )
+    } else {
+        (
+            "Enable terminal",
+            "The terminal starts a shell with your rights in the vault. Commands in it can do anything you can. Enable it?",
+            "Enable",
+        )
+    };
+    let confirmed = confirm(&app, title, message.to_string(), ok).await;
+    if confirmed {
+        access.set_terminal(true);
+    }
+    confirmed
 }
 
 /// Checks that the CLI of preset `id` is installed; the error is the install hint.

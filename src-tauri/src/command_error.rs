@@ -49,6 +49,8 @@ pub enum ErrorCode {
     WriteFailed,
     VaultBusy,
     RepairFailed,
+    /// A path the user did not choose, see `access`.
+    NotChosen,
     /// An error of a `.base` file; the frontend shows its own message (`detail`).
     Base,
     Unknown,
@@ -57,7 +59,7 @@ pub enum ErrorCode {
 impl ErrorCode {
     /// Every code, for the tests.
     #[cfg(test)]
-    pub const ALL: [ErrorCode; 29] = [
+    pub const ALL: [ErrorCode; 30] = [
         ErrorCode::NoVault,
         ErrorCode::NotARepository,
         ErrorCode::NoRemote,
@@ -85,6 +87,7 @@ impl ErrorCode {
         ErrorCode::WriteFailed,
         ErrorCode::VaultBusy,
         ErrorCode::RepairFailed,
+        ErrorCode::NotChosen,
         ErrorCode::Base,
         ErrorCode::Unknown,
     ];
@@ -119,6 +122,7 @@ impl ErrorCode {
             ErrorCode::WriteFailed => "write-failed",
             ErrorCode::VaultBusy => "vault-busy",
             ErrorCode::RepairFailed => "repair-failed",
+            ErrorCode::NotChosen => "not-chosen",
             ErrorCode::Base => "base",
             ErrorCode::Unknown => "unknown",
         }

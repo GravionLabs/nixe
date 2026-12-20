@@ -130,6 +130,7 @@ pub async fn git_clone_vault(
         return Err("only https urls of github.com or a configured host, without credentials, are supported".into());
     }
     let parent = target_folder(cfg!(mobile), parent, app.path().document_dir().ok())?;
+    app.state::<crate::access::Access>().folder(&parent)?;
     let cancel: Arc<AtomicBool> = state.clone_cancel.clone();
     cancel.store(false, Ordering::SeqCst);
     crate::command_error::blocking_coded(move || {

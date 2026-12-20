@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager, State};
 
 use super::files::vault_root_of;
+use crate::access::Access;
 use crate::*;
 
 /// The media type of an image or font by its extension.
@@ -37,9 +38,13 @@ pub(crate) fn data_uri(path: &Path, bytes: &[u8]) -> Option<String> {
 /// An image of a note as a `data:` URI, for the standalone HTML export. `None` for a file that
 /// is missing or no image.
 #[tauri::command]
-pub(crate) fn read_data_uri(path: String) -> Option<String> {
-    let path = Path::new(&path);
-    data_uri(path, &std::fs::read(path).ok()?)
+pub(crate) fn read_data_uri(access: State<'_, Access>, path: String) -> Option<String> {
+    image_data_uri(&access, Path::new(&path))
+}
+
+fn image_data_uri(access: &Access, path: &Path) -> Option<String> {
+    let real = access.readable(path).ok()?;
+    data_uri(&real, &std::fs::read(&real).ok()?)
 }
 
 /// A file of the frontend bundle (the KaTeX fonts) as a `data:` URI. `None` in a dev build,
@@ -50,16 +55,26 @@ pub(crate) fn read_bundled_data_uri(app: AppHandle, path: String) -> Option<Stri
     data_uri(Path::new(&path), &asset.bytes)
 }
 
+/// The roots of `roots` the user chose: the webview names them, it does not widen them.
+fn chosen_roots(access: &Access, roots: Vec<String>) -> Vec<PathBuf> {
+    roots
+        .into_iter()
+        .map(PathBuf::from)
+        .filter(|root| access.covers_folder(root))
+        .collect()
+}
+
 /// The bytes of an `.epub` book for the reader (#486). Only a book in the vault or in one of the
 /// `roots` of the open workspace is returned, up to `epub::MAX_BYTES`.
 #[tauri::command]
 pub(crate) fn read_epub(
     app: AppHandle,
     state: State<'_, AppState>,
+    access: State<'_, Access>,
     path: String,
     roots: Vec<String>,
 ) -> Result<tauri::ipc::Response, CommandError> {
-    let mut allowed: Vec<PathBuf> = roots.into_iter().map(PathBuf::from).collect();
+    let mut allowed = chosen_roots(&access, roots);
     allowed.extend(state.vault_root.lock().unwrap().clone());
     // The books that were downloaded (#491) live outside every vault.
     allowed.extend(books_dir(&app).ok());
@@ -73,10 +88,11 @@ pub(crate) fn read_epub(
 #[tauri::command]
 pub(crate) async fn read_pdf(
     state: State<'_, AppState>,
+    access: State<'_, Access>,
     path: String,
     roots: Vec<String>,
 ) -> Result<tauri::ipc::Response, CommandError> {
-    let mut allowed: Vec<PathBuf> = roots.into_iter().map(PathBuf::from).collect();
+    let mut allowed = chosen_roots(&access, roots);
     allowed.extend(state.vault_root.lock().unwrap().clone());
     (tauri::async_runtime::spawn_blocking(move || pdf::read_pdf(&allowed, Path::new(&path)))
         .await
@@ -200,6 +216,25 @@ mod tests {
             Some("data:image/png;base64,aGk=")
         );
         assert!(data_uri(Path::new("notes.md"), b"hi").is_none());
-        assert!(read_data_uri("/definitely/missing.png".into()).is_none());
+        assert!(image_data_uri(&Access::default(), Path::new("/definitely/missing.png")).is_none());
+    }
+
+    #[test]
+    fn an_image_or_a_root_outside_the_chosen_folders_is_refused() {
+        let dir = crate::test_dir::TestDir::new("nixe-reader-access-");
+        std::fs::create_dir_all(dir.join("vault")).unwrap();
+        std::fs::create_dir_all(dir.join("other")).unwrap();
+        std::fs::write(dir.join("other/a.png"), "x").unwrap();
+        let access = Access::default();
+        access.grant(&dir.join("vault"));
+        assert!(image_data_uri(&access, &dir.join("other/a.png")).is_none());
+        let roots = vec![
+            path_to_string(&dir.join("vault")),
+            path_to_string(&dir.join("other")),
+        ];
+        assert_eq!(
+            chosen_roots(&access, roots),
+            [PathBuf::from(path_to_string(&dir.join("vault")))]
+        );
     }
 }

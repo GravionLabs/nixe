@@ -8,7 +8,7 @@ import { backend } from "../file/backend";
 import { classifyHref } from "./link-resolver";
 import { createMarkdownRenderer } from "./markdown-renderer";
 import { renderNote, type RenderedNote } from "./note";
-import { dirname, isAbsolutePath, joinPath } from "./paths";
+import { dirname, isAbsolutePath, isUncPath, joinPath } from "./paths";
 import { createSanitizer } from "./sanitize";
 import { vaultRelative } from "../terminal/note-reference";
 
@@ -108,6 +108,8 @@ export class MarkdownService {
     } catch {
       path = target.path;
     }
+    // A note names no server to load from.
+    if (isUncPath(path)) return null;
 
     const { filePath, wikiRoot } = this.current;
     if (path.startsWith("/") && wikiRoot && !path.startsWith(wikiRoot)) {

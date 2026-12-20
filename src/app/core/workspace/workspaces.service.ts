@@ -123,10 +123,13 @@ export class WorkspacesService {
   }
 
   private async presentRoots(ws: Workspace): Promise<Workspace["roots"]> {
-    const checked = await Promise.all(
-      ws.roots.map(async (r) => ((await backend.isDir(r.path)) ? r : null)),
-    );
-    return checked.filter((r) => r !== null);
+    const present: Workspace["roots"] = [];
+    // One after the other: a folder of a stored workspace that is new to the core asks the user.
+    for (const root of ws.roots) {
+      if (!(await backend.isDir(root.path))) continue;
+      if ((await backend.requestFolderAccess(root.path)) !== false) present.push(root);
+    }
+    return present;
   }
 
   private report(ws: Workspace): void {

@@ -71,6 +71,9 @@ pub fn open_link_archive(
     note: String,
     file: String,
 ) -> Result<(), CommandError> {
+    use tauri::Manager;
+    app.state::<crate::access::Access>()
+        .folder(Path::new(&root))?;
     let path = archive_path(Path::new(&root), &note, &file)?;
     (app.opener()
         .open_path(crate::path_to_string(&path), None::<&str>)

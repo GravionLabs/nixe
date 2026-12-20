@@ -160,6 +160,12 @@ class FakeBackend {
     this.skills.push(start);
     return this.nextId++;
   }
+  async isEnabled() {
+    return true;
+  }
+  async setEnabled(enabled: boolean) {
+    return enabled;
+  }
   attached: number[] = [];
   async attach(id: number) {
     this.attached.push(id);

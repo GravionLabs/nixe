@@ -254,6 +254,8 @@ export function createNixeDemo(): NixeDemo {
       return layout();
     },
     is_dir: (a) => vault.isDir(str(a, "path")),
+    // The demo has one vault and no other folder to ask about.
+    request_folder_access: (a) => vault.isDir(str(a, "path")),
     is_file: (a) => vault.isFile(str(a, "path")),
     path_exists: (a) => vault.exists(str(a, "path")),
     list_dir: (a) => vault.listDir(str(a, "path"), roles.get("inbox")?.path),
@@ -521,6 +523,9 @@ export function createNixeDemo(): NixeDemo {
     },
 
     // Terminal: a session that echoes what is typed; `shell.ts` answers the few commands it knows.
+    // The demo has no core that could ask: the answer is yes.
+    terminal_is_enabled: () => true,
+    terminal_set_enabled: (a) => a?.["enabled"] === true,
     terminal_open: () => {
       const id = nextSession++;
       sessions.set(id, "");

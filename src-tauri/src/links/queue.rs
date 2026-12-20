@@ -800,8 +800,10 @@ pub fn start(app: &tauri::AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub fn link_archive_states(
     queue: tauri::State<'_, std::sync::Arc<Queue>>,
+    access: tauri::State<'_, crate::access::Access>,
     root: String,
 ) -> Result<BTreeMap<String, BTreeMap<String, FormatState>>, crate::command_error::CommandError> {
+    access.folder(std::path::Path::new(&root))?;
     let root = dunce::canonicalize(&root).map_err(|e| format!("{root}: {e}"))?;
     Ok(archive_states(&queue, &root))
 }

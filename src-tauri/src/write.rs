@@ -34,6 +34,13 @@ fn checked_target(root: &Path, path: &Path) -> Result<PathBuf, String> {
 
 const NOTE_EXTENSIONS: [&str; 5] = ["md", "markdown", "mdown", "mkd", "txt"];
 
+/// Whether the extension of `path` is that of a note.
+pub(crate) fn is_note(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| NOTE_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+}
+
 /// The root a write of `path` is checked against: the vault root when the note lies below it,
 /// else the folder of the open note when `path` is in that folder. Only note files qualify.
 pub fn write_root(
@@ -41,11 +48,7 @@ pub fn write_root(
     open: Option<&Path>,
     path: &Path,
 ) -> Result<PathBuf, String> {
-    let is_note = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| NOTE_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()));
-    if !is_note {
+    if !is_note(path) {
         return Err(format!("not a note file: {}", path.display()));
     }
     let parent = path

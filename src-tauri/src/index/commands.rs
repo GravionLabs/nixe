@@ -22,6 +22,7 @@ use super::tasks::{self, TaskFilter, TaskRow};
 use super::{
     index_path, open, scan, Backlink, NoteRecord, NoteSummary, RelatedNote, SearchHit, TagCount,
 };
+use crate::access::Access;
 use crate::links::dead::{self, DeadLink};
 use crate::AppState;
 
@@ -87,6 +88,7 @@ pub fn index_start(
 ) -> Result<(), CommandError> {
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let root = PathBuf::from(root);
+    app.state::<Access>().folder(&root)?;
     let db = index_path(&data_dir, &root);
     {
         let mut current = state.db.lock().unwrap();
@@ -323,6 +325,13 @@ pub struct RootArg {
     pub name: String,
 }
 
+/// The roots the user chose: the others are neither scanned nor read.
+fn chosen(app: &AppHandle, mut roots: Vec<RootArg>) -> Vec<RootArg> {
+    let access = app.state::<Access>();
+    roots.retain(|root| access.covers_folder(Path::new(&root.path)));
+    roots
+}
+
 /// A note of the workspace with the root it is in.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct WorkspaceNote {
@@ -343,6 +352,7 @@ pub async fn workspace_index(
 ) -> Result<(), CommandError> {
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let scan_lock = state.scan_lock.clone();
+    let roots = chosen(&app, roots);
     crate::command_error::blocking(move || {
         for root in roots {
             let _one_at_a_time = scan_lock.lock().unwrap_or_else(|e| e.into_inner());
@@ -366,6 +376,7 @@ pub async fn search_workspace(
     query: String,
 ) -> Result<Vec<SearchHit>, CommandError> {
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let roots = chosen(&app, roots);
     crate::command_error::blocking(move || {
         search_workspace_in(&data_dir, &roots, &query).map_err(|e| e.to_string())
     })
@@ -379,6 +390,7 @@ pub async fn workspace_notes(
     roots: Vec<RootArg>,
 ) -> Result<Vec<WorkspaceNote>, CommandError> {
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let roots = chosen(&app, roots);
     crate::command_error::blocking(move || {
         workspace_notes_in(&data_dir, &roots).map_err(|e| e.to_string())
     })
@@ -389,6 +401,7 @@ pub async fn workspace_notes(
 #[tauri::command]
 pub async fn vault_graph(app: AppHandle, roots: Vec<RootArg>) -> Result<VaultGraph, CommandError> {
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let roots = chosen(&app, roots);
     crate::command_error::blocking(move || {
         let conns = open_roots(&data_dir, &roots).map_err(|e| e.to_string())?;
         graph::join(&search_roots_of(&roots, &conns)).map_err(|e| e.to_string())
@@ -404,6 +417,7 @@ pub async fn graph_matches(
     query: String,
 ) -> Result<Vec<search::GraphMatch>, CommandError> {
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let roots = chosen(&app, roots);
     crate::command_error::blocking(move || {
         let conns = open_roots(&data_dir, &roots).map_err(|e| e.to_string())?;
         search::matching_notes(&search_roots_of(&roots, &conns), &query).map_err(|e| e.to_string())
@@ -420,6 +434,7 @@ pub async fn mind_map(
     depth: u32,
 ) -> Result<MindMap, CommandError> {
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let roots = chosen(&app, roots);
     crate::command_error::blocking(move || {
         let conns = open_roots(&data_dir, &roots).map_err(|e| e.to_string())?;
         mind_map::build(&search_roots_of(&roots, &conns), &start, depth)
@@ -489,6 +504,7 @@ pub async fn check_dead_links(
     force: bool,
 ) -> Result<Vec<DeadLink>, CommandError> {
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    app.state::<Access>().folder(Path::new(&root))?;
     let notes = health::link_notes(&state.conn()?, &exclude).map_err(|e| e.to_string())?;
     let cache = dead::cache_path(&data_dir, Path::new(&root));
     crate::command_error::blocking(move || {
