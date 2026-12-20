@@ -6,9 +6,9 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::access::{shown_folder, Access};
+use crate::access::{Access, FolderQuestion};
 use crate::command_error::{CommandError, ErrorCode};
-use crate::open::{open_rule, OpenRule};
+use crate::open::{check_openable, not_openable, open_rule, OpenRule};
 use crate::settings::{self, Language};
 use crate::vault;
 
@@ -35,69 +35,31 @@ pub(crate) async fn confirm(app: &AppHandle, title: &str, message: String, ok: &
         .unwrap_or(false)
 }
 
-/// Lets the asset protocol (images of notes) serve `path`, an allow that grants nothing.
-pub(crate) fn allow_assets(app: &AppHandle, path: &Path) {
-    let access = app.state::<Access>();
-    let scope = app.asset_protocol_scope();
-    access.expect_own_allow(path);
-    let allowed = if path.is_dir() {
-        scope.allow_directory(path, true)
-    } else {
-        scope.allow_file(path)
-    };
-    if let Err(e) = allowed {
-        log::warn!("asset scope {}: {e}", path.display());
-    }
-}
-
-/// The images that go with the chosen `path`.
-fn allow_shown(app: &AppHandle, path: &Path) {
-    if let Some(folder) = shown_folder(path) {
-        allow_assets(app, &folder);
-    }
-}
-
 /// Grants the file or folder the user chose outside a dialog of the webview (command line, file
 /// association, a native question).
 pub(crate) fn choose(app: &AppHandle, path: &Path) {
     app.state::<Access>().grant(path);
-    allow_assets(app, path);
-    allow_shown(app, path);
 }
 
-/// Follows what Tauri adds to the asset scope for a native dialog or a drop on the window.
+/// Follows what Tauri adds to the asset scope for a native dialog or a drop on the window: the
+/// scope only records the choice, the asset protocol of the app reads the grants ([`crate::asset`]).
 pub(crate) fn observe_choices(app: &AppHandle) {
     let handle = app.clone();
     app.asset_protocol_scope().listen(move |event| {
         if let tauri::scope::fs::Event::PathAllowed(path) = event {
-            if handle.state::<Access>().observed(path) {
-                allow_shown(&handle, path);
-            }
+            handle.state::<Access>().grant(path);
         }
     });
-}
-
-/// Opens what the grants of earlier runs cover to the asset protocol.
-pub(crate) fn restore_assets(app: &AppHandle) {
-    let grants = app.state::<Access>().grants();
-    for folder in &grants.folders {
-        allow_assets(app, folder);
-    }
-    for file in &grants.files {
-        allow_assets(app, file);
-        allow_shown(app, file);
-    }
 }
 
 /// True when `folder` is chosen; else asks the user once per run.
 async fn ask_folder(app: &AppHandle, folder: &Path) -> bool {
     let access = app.state::<Access>();
-    if access.covers_folder(folder) {
-        return true;
-    }
-    if !access.may_probe(folder) || !folder.is_dir() || access.was_declined(folder) {
-        return false;
-    }
+    let folder = match access.folder_question(folder) {
+        FolderQuestion::Granted => return true,
+        FolderQuestion::Refused => return false,
+        FolderQuestion::Ask(real) => real,
+    };
     let (title, message, ok) = if german(app) {
         (
             "Zugriff auf Ordner erlauben",
@@ -118,20 +80,24 @@ async fn ask_folder(app: &AppHandle, folder: &Path) -> bool {
         )
     };
     if confirm(app, title, message, ok).await {
-        choose(app, folder);
+        choose(app, &folder);
         true
     } else {
-        access.decline(folder);
+        access.decline(&folder);
         false
     }
 }
 
-/// Asks for access to the folder at `path`, which the webview wants to open (a recent vault, a
-/// stored root of a workspace), unless the user chose it before. A folder inside a vault asks for
-/// the vault as well. False for a folder that is missing or declined.
+/// Whether the folder at `path`, which the webview wants to open, is open to it. With `ask` (the
+/// user's own action: a recent vault, a saved workspace, "Allow access") the core asks for a folder
+/// it does not know, and for the vault around it; without, nothing is asked. A file system root,
+/// the home folder and what is above it are never asked for.
 #[tauri::command]
-pub(crate) async fn request_folder_access(app: AppHandle, path: String) -> bool {
+pub(crate) async fn request_folder_access(app: AppHandle, path: String, ask: bool) -> bool {
     let path = PathBuf::from(path);
+    if !ask {
+        return app.state::<Access>().covers_folder(&path);
+    }
     if !ask_folder(&app, &path).await {
         return false;
     }
@@ -147,11 +113,21 @@ pub(crate) async fn request_folder_access(app: AppHandle, path: String) -> bool 
 /// document asks natively first. Declining does nothing.
 #[tauri::command]
 pub(crate) async fn open_file(app: AppHandle, path: String) -> Result<(), CommandError> {
-    let real = app.state::<Access>().readable(Path::new(&path))?;
-    match open_rule(&real) {
+    let real = check_openable(&app.state::<Access>(), Path::new(&path))?;
+    open_checked(&app, &real, &path).await
+}
+
+/// Opens the readable file at `real`, a canonical path, by the rule of [`open_rule`]; `path` is the
+/// name the caller gave, for the refusal.
+pub(crate) async fn open_checked(
+    app: &AppHandle,
+    real: &Path,
+    path: &str,
+) -> Result<(), CommandError> {
+    match open_rule(real) {
         OpenRule::Open => {}
         OpenRule::Ask => {
-            let (title, text, ok) = if german(&app) {
+            let (title, text, ok) = if german(app) {
                 (
                     "Datei öffnen",
                     "Diese Datei mit der App des Systems öffnen? Öffne nur Dateien, denen du vertraust.",
@@ -165,17 +141,11 @@ pub(crate) async fn open_file(app: AppHandle, path: String) -> Result<(), Comman
                 )
             };
             let message = format!("{text}\n\n{}", real.display());
-            if !confirm(&app, title, message, ok).await {
+            if !confirm(app, title, message, ok).await {
                 return Ok(());
             }
         }
-        OpenRule::Refuse => {
-            return Err(CommandError::coded(
-                ErrorCode::NotOpenable,
-                format!("not opened, it can run code: {}", real.display()),
-            )
-            .with("path", &path));
-        }
+        OpenRule::Refuse => return Err(not_openable(real, path)),
     }
     app.opener()
         .open_path(real.to_string_lossy(), None::<&str>)

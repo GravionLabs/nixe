@@ -666,7 +666,8 @@ export const vaultBackend = {
    * Whether the core may open the folder at `path`. A folder the user never chose in a dialog asks
    * natively first; false for a missing or declined one.
    */
-  requestFolderAccess: (path: string) => invoke<boolean>("request_folder_access", { path }),
+  requestFolderAccess: (path: string, ask: boolean) =>
+    invoke<boolean>("request_folder_access", { path, ask }),
   /** Where a remembered vault is now, after iOS moved the app container; null when it is gone. */
   relocateVault: (path: string) => invoke<string | null>("relocate_vault", { path }),
   /** The vaults in the Documents folder of the app (iOS). */

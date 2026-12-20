@@ -10,7 +10,7 @@
 //! behalf of the webview. Workspace roots, settings and recent lists, which the webview can write,
 //! grant nothing. See `docs/backend/access.md`.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
@@ -48,9 +48,16 @@ pub(crate) fn has_extension(path: &Path, list: &[&str]) -> bool {
 }
 
 /// The share and path of a UNC name with forward slashes (`//host/share/x`), also for the
-/// `\\?\UNC\` form; a device name (`\\.\`) is one too. `None` for any other path.
+/// `\\?\UNC\` form; a device name (`\\.\`) and every NT name (`\??\`) is one too. `None` for any
+/// other path.
 fn unc_key(path: &Path) -> Option<String> {
     let text = path.to_string_lossy().replace('\\', "/");
+    if let Some(rest) = text.strip_prefix("/??/") {
+        return Some(match rest.strip_prefix("UNC/") {
+            Some(share) => format!("//{share}"),
+            None => text.clone(),
+        });
+    }
     if let Some(rest) = text
         .strip_prefix("//?/")
         .or_else(|| text.strip_prefix("//./"))
@@ -80,6 +87,20 @@ fn wiki_top(dir: &Path) -> &Path {
         }
     }
     top.unwrap_or(dir)
+}
+
+/// Whether the canonical folder `real` is too broad to be opened without a native dialog: a file
+/// system root, the home folder or a folder above it.
+fn too_broad(real: &Path, home: Option<&Path>) -> bool {
+    real.parent().is_none() || home.is_some_and(|home| home.starts_with(real))
+}
+
+/// The folder whose documents go with a note or a chosen folder `dir`: the top of its wiki, else
+/// `dir` itself; none when that is too broad.
+fn beside_base<'a>(dir: &'a Path, home: Option<&Path>) -> Option<&'a Path> {
+    [wiki_top(dir), dir]
+        .into_iter()
+        .find(|base| !too_broad(base, home))
 }
 
 /// A document below `base` that is not inside a hidden folder (`.attachments` of a wiki is one
@@ -118,8 +139,8 @@ struct Inner {
     outputs: BTreeSet<PathBuf>,
     /// Folders the user said no to in this run: not asked again.
     declined: BTreeSet<PathBuf>,
-    /// Paths the core itself is adding to the asset scope: their events grant nothing.
-    own_allows: HashMap<PathBuf, usize>,
+    /// The home folder of the user, canonical.
+    home: Option<PathBuf>,
 }
 
 #[derive(Default)]
@@ -161,7 +182,40 @@ fn refused(path: &Path) -> CommandError {
     .with("path", &path.to_string_lossy())
 }
 
+/// The answer of [`Access::folder_question`].
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum FolderQuestion {
+    Granted,
+    Refused,
+    Ask(PathBuf),
+}
+
 impl Access {
+    /// Sets the home folder, which no note and no question opens.
+    pub(crate) fn set_home(&self, home: Option<&Path>) {
+        let home = home.and_then(canonical);
+        self.lock().home = home;
+    }
+
+    /// What `request_folder_access` does for the folder `path`: the question names the canonical
+    /// folder that a yes grants.
+    pub(crate) fn folder_question(&self, path: &Path) -> FolderQuestion {
+        let Some(real) = self.resolve(path) else {
+            return FolderQuestion::Refused;
+        };
+        let inner = self.lock();
+        if Self::in_folders(&inner, &real) {
+            FolderQuestion::Granted
+        } else if !real.is_dir()
+            || inner.declined.contains(&real)
+            || too_broad(&real, inner.home.as_deref())
+        {
+            FolderQuestion::Refused
+        } else {
+            FolderQuestion::Ask(real)
+        }
+    }
+
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner
             .lock()
@@ -191,10 +245,6 @@ impl Access {
         if let Some(real) = canonical(&file) {
             let _ = PROTECTED.set(real);
         }
-    }
-
-    pub(crate) fn grants(&self) -> Grants {
-        self.lock().stored.clone()
     }
 
     /// Records the folder or file at `path` as chosen by the user.
@@ -290,7 +340,8 @@ impl Access {
             let folders = inner.stored.folders.iter().map(PathBuf::as_path);
             notes
                 .chain(folders)
-                .any(|dir| document_below(wiki_top(dir), &real))
+                .filter_map(|dir| beside_base(dir, inner.home.as_deref()))
+                .any(|base| document_below(base, &real))
         };
         if Self::in_folders(&inner, &real) || inner.stored.files.contains(&real) || beside() {
             Ok(real)
@@ -334,50 +385,6 @@ impl Access {
             self.lock().declined.insert(real);
         }
     }
-
-    pub(crate) fn was_declined(&self, path: &Path) -> bool {
-        canonical(path).is_some_and(|real| self.lock().declined.contains(&real))
-    }
-
-    /// Marks `path` as added to the asset scope by the core itself.
-    pub(crate) fn expect_own_allow(&self, path: &Path) {
-        *self
-            .lock()
-            .own_allows
-            .entry(path.to_path_buf())
-            .or_default() += 1;
-    }
-
-    /// The asset scope allowed `path`. True when the user chose it (dialog or drop), which grants
-    /// it; false for an allow of the core itself.
-    pub(crate) fn observed(&self, path: &Path) -> bool {
-        {
-            let mut inner = self.lock();
-            if let Some(count) = inner.own_allows.get_mut(path) {
-                *count -= 1;
-                if *count == 0 {
-                    inner.own_allows.remove(path);
-                }
-                return false;
-            }
-        }
-        self.grant(path);
-        true
-    }
-}
-
-/// The folder whose images a chosen `path` shows: the folder itself or that of a note, up to the
-/// root of its wiki. `None` for a file that is no note.
-pub(crate) fn shown_folder(path: &Path) -> Option<PathBuf> {
-    let real = canonical(path)?;
-    let dir = if real.is_dir() {
-        real.as_path()
-    } else if has_extension(&real, NOTE_EXTENSIONS) {
-        real.parent()?
-    } else {
-        return None;
-    };
-    Some(wiki_top(dir).to_path_buf())
 }
 
 fn save(inner: &Inner) {
@@ -413,8 +420,7 @@ pub(crate) fn from_settings(settings: Option<&str>, home: Option<&Path>) -> Gran
         .map(Path::new)
         .filter(|path| unc_key(path).is_none())
         .filter_map(canonical)
-        .filter(|real| real.is_dir() && real.parent().is_some())
-        .filter(|real| !home.as_ref().is_some_and(|home| home.starts_with(real)))
+        .filter(|real| real.is_dir() && !too_broad(real, home.as_deref()))
         .collect();
     Grants {
         folders,

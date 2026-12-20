@@ -112,6 +112,9 @@ fn a_unc_path_is_refused_unless_the_share_was_chosen() {
         "//host/share/x.png",
         "\\\\?\\UNC\\host\\share\\x.png",
         "\\\\.\\pipe\\x",
+        "\\??\\UNC\\host\\share\\x.png",
+        "/??/UNC/host/share/x.png",
+        "\\??\\Volume{0}\\x.png",
     ] {
         assert!(!access.may_probe(Path::new(path)), "{path}");
         assert!(access.readable(Path::new(path)).is_err(), "{path}");
@@ -142,17 +145,6 @@ fn an_export_goes_only_to_a_file_the_user_named() {
     assert!(access.may_export_to(&root.join("loose/note.md")).is_err());
     access.grant_output(&root.join("secret/out.txt"));
     assert!(access.may_export_to(&root.join("secret/out.txt")).is_ok());
-}
-
-#[test]
-fn an_allow_of_the_core_grants_nothing() {
-    let (_dir, root) = setup("own");
-    let access = Access::default();
-    access.expect_own_allow(&root.join("secret"));
-    assert!(!access.observed(&root.join("secret")));
-    assert!(!access.covers_folder(&root.join("secret")));
-    assert!(access.observed(&root.join("vault")));
-    assert!(access.covers_folder(&root.join("vault")));
 }
 
 #[test]
@@ -188,4 +180,87 @@ fn the_asset_protocol_starts_with_an_empty_scope() {
         serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
     let scope = &config["app"]["security"]["assetProtocol"]["scope"];
     assert_eq!(scope["allow"], serde_json::json!([]));
+}
+
+#[test]
+fn a_note_at_or_above_the_home_folder_opens_nothing_beside_it() {
+    let (_dir, root) = setup("broad");
+    for folder in ["home/me/Documents", "home/other"] {
+        fs::create_dir_all(root.join(folder)).unwrap();
+    }
+    for file in [
+        "home/me/note.md",
+        "home/me/Documents/d.md",
+        "home/note.md",
+        "home/other/o.md",
+    ] {
+        fs::write(root.join(file), "x").unwrap();
+    }
+    for note in ["home/me/note.md", "home/note.md"] {
+        let access = Access::default();
+        access.set_home(Some(&root.join("home/me")));
+        access.grant(&root.join(note));
+        assert!(access.readable(&root.join(note)).is_ok());
+        for other in ["home/me/Documents/d.md", "home/other/o.md"] {
+            assert!(
+                access.readable(&root.join(other)).is_err(),
+                "{note} {other}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_wiki_that_starts_at_the_home_folder_opens_only_the_folder_of_the_note() {
+    let (_dir, root) = setup("broad-wiki");
+    fs::create_dir_all(root.join("home/Sub")).unwrap();
+    for file in [
+        "home/.order",
+        "home/Sub/.order",
+        "home/Sub/p.md",
+        "home/Sub/q.md",
+        "home/x.md",
+    ] {
+        fs::write(root.join(file), "x").unwrap();
+    }
+    let access = Access::default();
+    access.set_home(Some(&root.join("home")));
+    access.grant(&root.join("home/Sub/p.md"));
+    assert!(access.readable(&root.join("home/Sub/q.md")).is_ok());
+    assert!(access.readable(&root.join("home/x.md")).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_question_names_the_real_folder_and_never_the_home_folder_or_above() {
+    let (_dir, root) = setup("question");
+    fs::create_dir_all(root.join("home/me/notes")).unwrap();
+    std::os::unix::fs::symlink(root.join("secret"), root.join("home/me/notes/link")).unwrap();
+    std::os::unix::fs::symlink(root.join("home"), root.join("vault/up")).unwrap();
+    let access = Access::default();
+    access.set_home(Some(&root.join("home/me")));
+    assert_eq!(
+        access.folder_question(&root.join("home/me/notes/link")),
+        FolderQuestion::Ask(root.join("secret"))
+    );
+    for broad in [
+        PathBuf::from("/"),
+        root.join("home"),
+        root.join("home/me"),
+        root.join("vault/up"),
+        root.join("home/me/notes/.."),
+    ] {
+        assert_eq!(
+            access.folder_question(&broad),
+            FolderQuestion::Refused,
+            "{}",
+            broad.display()
+        );
+    }
+    // Chosen in a dialog, it is open without a question.
+    access.grant(&root.join("home/me"));
+    assert_eq!(
+        access.folder_question(&root.join("home/me")),
+        FolderQuestion::Granted
+    );
 }

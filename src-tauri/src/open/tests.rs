@@ -1,6 +1,8 @@
 use std::fs;
 
 use super::*;
+use crate::access::Access;
+use crate::command_error::ErrorCode;
 use crate::test_dir::TestDir;
 
 fn rule_of(name: &str) -> OpenRule {
@@ -96,4 +98,26 @@ fn the_webview_cannot_open_a_path_with_the_opener() {
         names,
         ["opener:allow-open-url", "opener:allow-default-urls"]
     );
+}
+
+#[test]
+fn legacy_office_formats_ask() {
+    for name in ["a.doc", "b.XLS", "c.ppt", "d.rtf"] {
+        assert_eq!(rule_of(name), OpenRule::Ask, "{name}");
+    }
+}
+
+#[test]
+fn a_program_next_to_a_loose_note_is_named_as_one_not_as_out_of_reach() {
+    let dir = TestDir::new("nixe-open-");
+    let note = dir.join("note.md");
+    fs::write(&note, "x").unwrap();
+    let access = Access::default();
+    access.grant(&note);
+    for name in ["run.sh", "setup.exe", "Setup.app"] {
+        let error = check_openable(&access, &dir.join(name)).unwrap_err();
+        assert_eq!(error.code, ErrorCode::NotOpenable, "{name}");
+    }
+    let error = check_openable(&access, &dir.join("key.pem")).unwrap_err();
+    assert_eq!(error.code, ErrorCode::NotChosen);
 }

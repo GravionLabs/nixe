@@ -3,9 +3,10 @@
 //! before anything that could run.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use crate::access::{has_extension, DOCUMENT_EXTENSIONS};
+use crate::access::{has_extension, Access, DOCUMENT_EXTENSIONS};
+use crate::command_error::{CommandError, ErrorCode};
 
 /// Programs, scripts, shortcuts, installers and files that point the system somewhere else.
 const RUNNABLE: &[&str] = &[
@@ -83,8 +84,8 @@ const RUNNABLE: &[&str] = &[
     "configprofile",
 ];
 
-/// Documents that carry script, so they ask although notes show them.
-const SCRIPTABLE: &[&str] = &["svg"];
+/// Documents that can carry script or macros, so they ask although notes show them.
+const ASKED_DOCUMENTS: &[&str] = &["svg", "doc", "xls", "ppt", "rtf"];
 
 /// What happens to a file the webview wants to open with the app of the system.
 #[derive(Debug, PartialEq, Eq)]
@@ -105,17 +106,36 @@ pub(crate) fn open_rule(real: &Path) -> OpenRule {
     if !metadata.is_file() || has_extension(real, RUNNABLE) {
         return OpenRule::Refuse;
     }
-    if has_extension(real, DOCUMENT_EXTENSIONS) && !has_extension(real, SCRIPTABLE) {
+    if has_extension(real, DOCUMENT_EXTENSIONS) && !has_extension(real, ASKED_DOCUMENTS) {
         return OpenRule::Open;
     }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        if metadata.permissions().mode() & 0o111 != 0 && !has_extension(real, SCRIPTABLE) {
+        if metadata.permissions().mode() & 0o111 != 0 && !has_extension(real, ASKED_DOCUMENTS) {
             return OpenRule::Refuse;
         }
     }
     OpenRule::Ask
+}
+
+/// The refusal of a program or script; `path` is the name the webview gave.
+pub(crate) fn not_openable(file: &Path, path: &str) -> CommandError {
+    CommandError::coded(
+        ErrorCode::NotOpenable,
+        format!("programs and scripts are not opened: {}", file.display()),
+    )
+    .with("path", path)
+}
+
+/// The canonical path of the file at `path` when the webview may ask to open it. A program is named
+/// as one by its extension before the access is checked, so the message is not "no access" for one
+/// next to a loose note; nothing is looked at for that.
+pub(crate) fn check_openable(access: &Access, path: &Path) -> Result<PathBuf, CommandError> {
+    if has_extension(path, RUNNABLE) {
+        return Err(not_openable(path, &path.to_string_lossy()));
+    }
+    access.readable(path)
 }
 
 #[cfg(test)]

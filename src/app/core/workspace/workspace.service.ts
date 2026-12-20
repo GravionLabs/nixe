@@ -168,7 +168,7 @@ export class WorkspaceService {
     if (previous && previous !== path) this.rememberState(previous, this.noteIn(previous));
     const switching = previous !== path;
     // A folder from the recent list or the last start that the core does not know asks first.
-    if ((await backend.requestFolderAccess(path)) === false)
+    if ((await backend.requestFolderAccess(path, true)) === false)
       throw new Error(
         $localize`:@@workspace.error.noAccess:Access to the folder ${path}:path: was not allowed.`,
       );

@@ -10,6 +10,7 @@ use tauri::{AppHandle, Emitter, Manager};
 mod access;
 pub mod android_tls;
 mod appearance;
+mod asset;
 mod attachments;
 mod bases;
 mod bookmarks;
@@ -202,15 +203,16 @@ fn load_access(app: &AppHandle) {
     let Ok(data) = app.path().app_data_dir() else {
         return;
     };
+    let home = app.path().home_dir().ok();
+    app.state::<access::Access>().set_home(home.as_deref());
     app.state::<access::Access>().load(&data, || {
         let settings = app
             .path()
             .app_config_dir()
             .ok()
             .and_then(|dir| settings::read_settings(&dir).ok().flatten());
-        access::from_settings(settings.as_deref(), app.path().home_dir().ok().as_deref())
+        access::from_settings(settings.as_deref(), home.as_deref())
     });
-    commands::access::restore_assets(app);
     // A phone has no folder picker: its vaults are in the folders of the app.
     #[cfg(mobile)]
     for dir in [
@@ -222,7 +224,6 @@ fn load_access(app: &AppHandle) {
     .flatten()
     {
         app.state::<access::Access>().grant_session_folder(&dir);
-        commands::access::allow_assets(app, &dir);
     }
 }
 
@@ -232,7 +233,6 @@ fn grant_export(app: &AppHandle, request: &cli_export::ExportRequest) {
     let access = app.state::<access::Access>();
     let vault = Path::new(&request.vault_root);
     access.grant_session_folder(vault);
-    commands::access::allow_assets(app, vault);
     if let Some(out) = &request.out {
         access.grant_output(Path::new(out));
     }
@@ -319,6 +319,7 @@ pub fn run() {
     }
 
     builder = builder
+        .register_asynchronous_uri_scheme_protocol("asset", asset::handle)
         .plugin(navigation::plugin())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())

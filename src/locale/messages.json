@@ -3,6 +3,8 @@
   "translations": {
     "app.captureShortcut.error": "Capture shortcut: {$error}",
     "app.undo": "Undo",
+    "workspace.locked": "Nixe has no access to these folders of the workspace yet: {$names}",
+    "app.allowAccess": "Allow access",
     "app.setVariable": "Set variable",
     "bookmarks.group.untitled": "Group",
     "bookmarks.notice.unreadable": "Bookmarks of the vault are not readable; they are left as they are and not changed.",
@@ -627,6 +629,7 @@
     "workspace.error.noAccess": "Access to the folder {$path} was not allowed.",
     "workspace.skippedOne": "{$names} has no value on this device. The folders that use it are skipped.",
     "workspace.skippedMany": "{$names} have no value on this device. The folders that use it are skipped.",
+    "command.allowWorkspaceFolders": "Allow access to the folders of the workspace…",
     "workspace.error.openFolder": "Open a folder first.",
     "workspace.error.addFolder": "Add a folder to the workspace first.",
     "workspace.error.noFolder": "No folder of the workspace \"{$PH}\":name: exists.",

@@ -5,7 +5,6 @@ use crate::command_error::CommandError;
 use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
-use tauri_plugin_opener::OpenerExt;
 
 use super::ARCHIVE_DIR;
 use crate::index::read;
@@ -63,9 +62,10 @@ pub fn archive_path(root: &Path, note: &str, file: &str) -> Result<PathBuf, Stri
     Ok(path)
 }
 
-/// Opens an archive file of a link note with the application of the system.
+/// Opens an archive file of a link note with the application of the system, by the rule of any
+/// file: a page asks first, as the vault may have brought it.
 #[tauri::command]
-pub fn open_link_archive(
+pub async fn open_link_archive(
     app: tauri::AppHandle,
     root: String,
     note: String,
@@ -75,10 +75,7 @@ pub fn open_link_archive(
     app.state::<crate::access::Access>()
         .folder(Path::new(&root))?;
     let path = archive_path(Path::new(&root), &note, &file)?;
-    (app.opener()
-        .open_path(crate::path_to_string(&path), None::<&str>)
-        .map_err(|e| e.to_string()))
-    .map_err(CommandError::from)
+    crate::commands::access::open_checked(&app, &path, &file).await
 }
 
 #[cfg(test)]
@@ -86,6 +83,21 @@ mod tests {
     use super::*;
     use crate::index;
     use crate::test_dir::TestDir;
+
+    #[test]
+    fn a_planted_html_archive_asks_and_a_screenshot_opens() {
+        let root = vault(&[
+            ("Links/.archive/A.html", "<!doctype html><script></script>"),
+            ("Links/.archive/A.png", "x"),
+            ("Links/A.md", ""),
+        ]);
+        let rule = |file| {
+            let path = archive_path(&root, "Links/A.md", file).unwrap();
+            crate::open::open_rule(&path)
+        };
+        assert_eq!(rule(".archive/A.html"), crate::open::OpenRule::Ask);
+        assert_eq!(rule(".archive/A.png"), crate::open::OpenRule::Open);
+    }
 
     #[test]
     fn the_names_of_clipped_files_are_accepted() {

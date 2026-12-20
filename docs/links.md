@@ -395,7 +395,8 @@ The cards have one width and fill the row with as many as fit. A card shows, fro
 
 - **Reader** opens the note at `## Archive`. The other badges open the file with the application of
   the system (command `open_link_archive`), which accepts only `.archive/<name>.html`, `.png`, `.pdf`, `.jpg`,
-  `.jpeg`, `.gif`, `.webp` or `.svg` next to the note and inside the vault; a file that is missing on this device is reported.
+  `.jpeg`, `.gif` or `.webp` next to the note and inside the vault (an archived page asks first,
+  [access.md](backend/access.md)); a file that is missing on this device is reported.
 - Which notes have reader text comes from the index (command `link_reader_notes`).
 - A format the archive queue has not made yet shows a muted badge with a spinner (`queued`), one it could
   not make a muted, struck-through badge with the reason as tooltip (`unavailable`). The states come from
