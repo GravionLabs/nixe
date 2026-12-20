@@ -56,7 +56,9 @@ describe("bundle metadata", () => {
   });
 
   // Before #1638 the publisher was derived from the identifier, `dev.nixe.app` (#1782).
-  const oldPublisher = json<{ identifier: string }>("src-tauri/tauri.conf.json").identifier.split(".")[1];
+  const oldPublisher = json<{ identifier: string }>("src-tauri/tauri.conf.json").identifier.split(
+    ".",
+  )[1];
 
   it("keeps the MSI install folder of the releases without a publisher", () => {
     const [path] = bundle.windows.wix.fragmentPaths;
@@ -65,7 +67,9 @@ describe("bundle metadata", () => {
       expect(fragment).toContain(`<ComponentGroup Id="${group}" />`);
     }
     expect(fragment).toContain(`Key="Software\\${oldPublisher}\\Nixe" Name="InstallDir"`);
-    expect(fragment).toContain('<SetProperty Id="INSTALLDIR" Value="[NIXE_OLD_INSTALLDIR]" After="AppSearch">');
+    expect(fragment).toContain(
+      '<SetProperty Id="INSTALLDIR" Value="[NIXE_OLD_INSTALLDIR]" After="AppSearch">',
+    );
   });
 
   it("has setup.exe remove an MSI of those releases unless the install is silent", () => {
