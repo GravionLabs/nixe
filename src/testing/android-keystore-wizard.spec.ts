@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 
 /** #1529: the wizard that creates the Android release keystore and sets its secrets. */
 describe("android keystore wizard", () => {
@@ -11,7 +12,10 @@ describe("android keystore wizard", () => {
   const stages = script.slice(script.indexOf("# END wizard library"));
   const releasing = readFileSync(resolve(root, "docs/releasing.md"), "utf8");
   const android = readFileSync(resolve(root, "docs/android.md"), "utf8");
-  const gradle = readFileSync(resolve(root, "src-tauri/gen/android/app/build.gradle.kts"), "utf8");
+  const workflow = readFileSync(resolve(root, ".github/workflows/release.yml"), "utf8");
+  const signing = (
+    parse(workflow) as { jobs: { android: { steps: { name?: string; run?: string }[] } } }
+  ).jobs.android.steps.find((s) => s.name === "Sign the APK")!.run!;
 
   const SECRETS = [
     "ANDROID_KEYSTORE",
@@ -44,10 +48,11 @@ describe("android keystore wizard", () => {
     }
   });
 
-  it("passes the passwords as the Gradle signing config reads them", () => {
-    for (const name of ["ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD"]) {
-      expect(gradle).toContain(`System.getenv("${name}")`);
-    }
+  it("passes alias and passwords as the signing step of the release reads them", () => {
+    expect(signing).toContain('--ks-key-alias "$ANDROID_KEY_ALIAS"');
+    expect(signing).toContain("--ks-pass env:ANDROID_KEYSTORE_PASSWORD");
+    expect(signing).toContain("--key-pass env:ANDROID_KEY_PASSWORD");
+    expect(signing).toContain(`printf '%s' "$ANDROID_KEYSTORE" | base64 --decode`);
   });
 
   it("never puts a password on a command line", () => {

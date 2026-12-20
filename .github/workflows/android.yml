@@ -63,8 +63,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      # Fails on a gradle-wrapper.jar that Gradle did not publish.
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       # Restores the Gradle dependencies and the wrapper distribution, so Maven Central and the Plugin Portal
-      # are not asked on every run (#1697); also checks the wrapper jar. Before `pnpm install`: the key hashes
+      # are not asked on every run (#1697). Before `pnpm install`: the key hashes
       # every Gradle file below the checkout. `basic` is the MIT cache of gradle/actions.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0 # zizmor: ignore[cache-poisoning]
         with:
