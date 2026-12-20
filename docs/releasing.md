@@ -144,8 +144,9 @@ The store upload is manual; no store credentials are in CI:
 `pnpm build` runs `scripts/third-party-notices.mts` before `ng build`, so every bundle carries
 `third-party-notices.txt`; *Settings → About → Licenses* shows it. It lists the production npm dependencies and the
 Rust crates that the app links, each with its license and authors, and the license and notice files of the packages
-(with the vendored libgit2 and OpenSSL). A package without such a file is named under the standard MIT and Apache-2.0
-texts. The script needs `pnpm install` and cargo; the file is not committed. The dev server does not generate it, so
+(with the vendored libgit2, OpenSSL and D-Bus). A package without such a file is named under the standard text of its
+license (`scripts/licenses/`); the script fails for a license without one. A Tauri build lists only the crates of its
+target (`TAURI_ENV_TARGET_TRIPLE`). The script needs `pnpm install` and cargo; the file is not committed. The dev server does not generate it, so
 the dialog says that the build has none; `node scripts/third-party-notices.mts` writes it by hand.
 
 ## macOS signing and notarization

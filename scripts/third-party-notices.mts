@@ -33,10 +33,18 @@ export const EXTRA_FILES: Record<string, string[]> = {
     "standard_fonts/LICENSE_LIBERATION",
     "wasm/LICENSE_JBIG2",
     "wasm/LICENSE_OPENJPEG",
+    "wasm/LICENSE_PDFJS_JBIG2",
+    "wasm/LICENSE_PDFJS_OPENJPEG",
   ],
   "libgit2-sys": ["libgit2/COPYING"],
   "openssl-src": ["openssl/LICENSE.txt"],
+  "libdbus-sys": ["vendor/dbus/COPYING"],
+  ring: ["third_party/fiat/LICENSE"],
+  "regex-syntax": ["src/unicode_tables/LICENSE-UNICODE"],
 };
+
+/** The licenses whose text covers a package without a license file; for "A OR B" the first of them is taken. */
+const STANDARD = ["MIT", "Apache-2.0", "BSD-3-Clause", "BSL-1.0", "MPL-2.0"];
 
 /** Build dependencies whose sources end up in the app: `openssl-src` is the vendored OpenSSL. */
 const LINKED_BUILD_DEPENDENCIES = ["openssl-src"];
@@ -81,36 +89,71 @@ export interface CargoMetadata {
 /** The packages of `cargo metadata` that the root crate links: reached over normal dependencies, without the root. */
 export function linkedCrates(metadata: CargoMetadata): CargoPackage[] {
   const nodes = new Map(metadata.resolve.nodes.map((n) => [n.id, n]));
+  const names = new Map(metadata.packages.map((p) => [p.id, p.name]));
   const reached = new Set([metadata.resolve.root]);
   for (const id of reached) {
     for (const dep of nodes.get(id)?.deps ?? [])
-      if (dep.dep_kinds.some((k) => k.kind === null)) reached.add(dep.pkg);
+      if (
+        dep.dep_kinds.some((k) => k.kind === null) ||
+        LINKED_BUILD_DEPENDENCIES.includes(names.get(dep.pkg) ?? "")
+      )
+        reached.add(dep.pkg);
   }
   reached.delete(metadata.resolve.root);
-  return metadata.packages.filter(
-    (p) => reached.has(p.id) || LINKED_BUILD_DEPENDENCIES.includes(p.name),
-  );
+  return metadata.packages.filter((p) => reached.has(p.id));
+}
+
+/**
+ * The `cargo metadata` arguments for the target of the bundle, as the Tauri CLI names it in
+ * `TAURI_ENV_TARGET_TRIPLE`; without it the crates of all targets are listed.
+ */
+export function platformArgs(triple: string | undefined): string[] {
+  if (!triple) return [];
+  // The universal macOS bundle of Tauri is no target of cargo.
+  const triples =
+    triple === "universal-apple-darwin"
+      ? ["aarch64-apple-darwin", "x86_64-apple-darwin"]
+      : [triple];
+  return triples.flatMap((t) => ["--filter-platform", t]);
+}
+
+/** The standard licenses that apply to the SPDX expression of a package without a license file. */
+export function standardLicenses(expression: string): string[] {
+  return expression
+    .replace(/[()]/g, "")
+    .split(/\s+AND\s+/)
+    .map((part) => {
+      const choices = part.split(/\s+OR\s+|\//);
+      const id = STANDARD.find((s) => choices.includes(s));
+      if (!id) throw new Error(`no standard license text for "${expression}" (scripts/licenses)`);
+      return id;
+    });
 }
 
 const key = (p: Package) => `${p.name} ${p.version}`;
 
 /**
  * The notices: every package with its license and authors, then every license text once with the packages it
- * belongs to. Packages without a license file are listed with `standard`, the texts of the common licenses.
+ * belongs to. Packages without a license file are listed under the standard text of their license (`standard`,
+ * by SPDX id).
  */
-export function render(packages: readonly Package[], standard: readonly string[]): string {
+export function render(packages: readonly Package[], standard: Record<string, string>): string {
   const all = [...new Map(packages.map((p) => [`${p.source} ${key(p)}`, p])).values()].sort(
     (a, b) => key(a).localeCompare(key(b), "en"),
   );
   const users = new Map<string, string[]>();
-  for (const p of all)
+  const without = new Map<string, string[]>();
+  for (const p of all) {
     for (const text of p.texts) users.set(text, [...(users.get(text) ?? []), key(p)]);
+    if (p.texts.length === 0)
+      for (const id of standardLicenses(p.license))
+        without.set(id, [...(without.get(id) ?? []), key(p)]);
+  }
   const rule = "-".repeat(80);
   const list = (source: Package["source"]) =>
     all
       .filter((p) => p.source === source)
       .map((p) => `${key(p)}: ${p.license}${p.authors ? ` (${p.authors})` : ""}`);
-  const without = all.filter((p) => p.texts.length === 0).map(key);
   return [
     "Third-party notices",
     "Nixe contains the following third-party packages.",
@@ -126,9 +169,13 @@ export function render(packages: readonly Package[], standard: readonly string[]
     "License texts",
     ...[...users].flatMap(([text, names]) => [rule, `Used by: ${names.join(", ")}`, "", text]),
     rule,
-    "Standard license texts",
-    `For the packages without a license file of their own: ${without.join(", ") || "none"}.`,
-    ...standard.flatMap((text) => [rule, text]),
+    "Standard license texts, for the packages without a license file of their own",
+    ...STANDARD.filter((id) => without.has(id)).flatMap((id) => [
+      rule,
+      `${id}, used by: ${without.get(id)!.join(", ")}`,
+      "",
+      standard[id],
+    ]),
     "",
   ].join("\n");
 }
@@ -178,6 +225,7 @@ function cargoPackages(): Package[] {
     "1",
     "--manifest-path",
     "src-tauri/Cargo.toml",
+    ...platformArgs(process.env.TAURI_ENV_TARGET_TRIPLE),
   ]);
   return linkedCrates(JSON.parse(json) as CargoMetadata).map((p) => {
     const extra = [...(EXTRA_FILES[p.name] ?? []), ...(p.license_file ? [p.license_file] : [])];
@@ -192,11 +240,20 @@ function cargoPackages(): Package[] {
   });
 }
 
+/** The standard texts by SPDX id: MIT and Apache-2.0 of the repository, the others of `scripts/licenses`. */
+export function standardTexts(): Record<string, string> {
+  const texts = Object.fromEntries(
+    STANDARD.slice(2).map((id) => [id, read(resolve(root, `scripts/licenses/${id}.txt`))]),
+  );
+  // Without the copyright line of this repository.
+  texts["MIT"] = read(resolve(root, "LICENSE-MIT")).replace(/^Copyright .*\n+/m, "");
+  texts["Apache-2.0"] = read(resolve(root, "LICENSE-APACHE"));
+  return texts;
+}
+
 function main(): void {
   const packages = [...npmPackages(), ...cargoPackages()];
-  // The MIT text of the repository without its copyright line.
-  const mit = read(resolve(root, "LICENSE-MIT")).replace(/^Copyright .*\n+/m, "");
-  const standard = [mit, read(resolve(root, "LICENSE-APACHE"))];
+  const standard = standardTexts();
   mkdirSync(dirname(OUTPUT), { recursive: true });
   writeFileSync(OUTPUT, render(packages, standard));
   console.log(`third-party notices: ${packages.length} packages -> ${OUTPUT}`);

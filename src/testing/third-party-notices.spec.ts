@@ -18,7 +18,11 @@ interface Package {
 interface Notices {
   licenseTexts: (dir: string, extra?: string[]) => string[];
   linkedCrates: (metadata: unknown) => { name: string }[];
-  render: (packages: Package[], standard: string[]) => string;
+  render: (packages: Package[], standard: Record<string, string>) => string;
+  EXTRA_FILES: Record<string, string[]>;
+  platformArgs: (triple: string | undefined) => string[];
+  standardLicenses: (expression: string) => string[];
+  standardTexts: () => Record<string, string>;
 }
 const load = async () =>
   (await import(
@@ -67,31 +71,91 @@ describe("third-party notices (#1662)", () => {
         nodes: [
           { id: "app", deps: [dep("lib", null), dep("build", "build"), dep("dev", "dev")] },
           { id: "lib", deps: [dep("deep", null)] },
+          { id: "openssl-sys", deps: [dep("openssl-src", "build")] },
         ],
       },
     }).map((p) => p.name);
-    expect(names).toEqual(["lib", "deep", "openssl-src"]);
+    expect(names).toEqual(["lib", "deep"]);
+  });
+
+  it("takes the vendored OpenSSL only where the target links its crate", async () => {
+    const { linkedCrates } = await load();
+    const names = linkedCrates({
+      packages: ["app", "openssl-sys", "openssl-src"].map((id) => ({ id, name: id })),
+      resolve: {
+        root: "app",
+        nodes: [
+          { id: "app", deps: [{ pkg: "openssl-sys", dep_kinds: [{ kind: null }] }] },
+          { id: "openssl-sys", deps: [{ pkg: "openssl-src", dep_kinds: [{ kind: "build" }] }] },
+        ],
+      },
+    }).map((p) => p.name);
+    expect(names).toEqual(["openssl-sys", "openssl-src"]);
+  });
+
+  it.each([
+    ["libdbus-sys", "vendor/dbus/COPYING"],
+    ["ring", "third_party/fiat/LICENSE"],
+    ["regex-syntax", "src/unicode_tables/LICENSE-UNICODE"],
+    ["pdfjs-dist", "wasm/LICENSE_PDFJS_JBIG2"],
+    ["pdfjs-dist", "wasm/LICENSE_PDFJS_OPENJPEG"],
+  ])("takes the license of the code that %s bundles: %s", async (name, file) => {
+    const { EXTRA_FILES, licenseTexts } = await load();
+    const pkg = mkdtempSync(join(dir, "pkg-"));
+    mkdirSync(join(pkg, file, ".."), { recursive: true });
+    writeFileSync(join(pkg, file), `Text of ${file}`);
+    expect(licenseTexts(pkg, EXTRA_FILES[name])).toEqual([`Text of ${file}`]);
+  });
+
+  it("limits the crates to the target of the bundle", async () => {
+    const { platformArgs } = await load();
+    expect(platformArgs(undefined)).toEqual([]);
+    expect(platformArgs("x86_64-pc-windows-msvc")).toEqual([
+      "--filter-platform",
+      "x86_64-pc-windows-msvc",
+    ]);
+    expect(platformArgs("universal-apple-darwin")).toEqual([
+      "--filter-platform",
+      "aarch64-apple-darwin",
+      "--filter-platform",
+      "x86_64-apple-darwin",
+    ]);
+  });
+
+  it("applies the own license of a package without a license file", async () => {
+    const { standardLicenses, standardTexts } = await load();
+    expect(standardLicenses("MIT/Apache-2.0")).toEqual(["MIT"]);
+    expect(standardLicenses("Zlib OR Apache-2.0 OR MIT")).toEqual(["MIT"]);
+    expect(standardLicenses("(MPL-2.0 OR Apache-2.0)")).toEqual(["Apache-2.0"]);
+    expect(standardLicenses("MIT AND BSD-3-Clause")).toEqual(["MIT", "BSD-3-Clause"]);
+    expect(() => standardLicenses("GPL-3.0")).toThrow("GPL-3.0");
+    const texts = standardTexts();
+    expect(texts["BSD-3-Clause"]).toContain("Neither the name of the copyright holder");
+    expect(texts["BSL-1.0"]).toContain("Boost Software License");
+    expect(texts["MPL-2.0"]).toContain("Mozilla Public License Version 2.0");
+    expect(texts["MIT"]).not.toContain("GravionLabs");
   });
 
   it("lists every package with its license and each text once", async () => {
     const { render } = await load();
-    const pkg = (name: string, texts: string[]): Package => ({
+    const pkg = (name: string, texts: string[], license = "MIT"): Package => ({
       source: "npm",
       name,
       version: "1.0.0",
-      license: "MIT",
+      license,
       authors: "",
       texts,
     });
     const text = render(
-      [pkg("b", ["Shared text"]), pkg("a", ["Shared text"]), pkg("c", [])],
-      ["Standard MIT"],
+      [pkg("b", ["Shared text"]), pkg("a", ["Shared text"]), pkg("c", []), pkg("d", [], "MPL-2.0")],
+      { MIT: "Standard MIT", "MPL-2.0": "Standard MPL", "BSL-1.0": "Unused" },
     );
     expect(text.startsWith("Third-party notices\n")).toBe(true);
-    expect(text).toContain("a 1.0.0: MIT\nb 1.0.0: MIT\nc 1.0.0: MIT");
+    expect(text).toContain("a 1.0.0: MIT\nb 1.0.0: MIT\nc 1.0.0: MIT\nd 1.0.0: MPL-2.0");
     expect(text).toContain("Used by: a 1.0.0, b 1.0.0\n\nShared text");
     expect(text.split("Shared text")).toHaveLength(2);
-    expect(text).toContain("without a license file of their own: c 1.0.0.");
-    expect(text).toContain("Standard MIT");
+    expect(text).toContain("MIT, used by: c 1.0.0\n\nStandard MIT");
+    expect(text).toContain("MPL-2.0, used by: d 1.0.0\n\nStandard MPL");
+    expect(text).not.toContain("Unused");
   });
 });
