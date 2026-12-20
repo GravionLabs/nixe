@@ -20,7 +20,7 @@ use super::resolve::{fold, is_markdown_path, normalize, Resolver};
 use crate::write;
 
 mod format;
-pub use format::{link_format, link_format_sourced, LinkFormat};
+pub use format::{link_format, LinkFormat};
 
 /// A file that changes its path; both vault-relative with forward slashes.
 #[derive(Debug, Clone, PartialEq, Eq)]

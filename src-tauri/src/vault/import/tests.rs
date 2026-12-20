@@ -156,14 +156,11 @@ fn link_format_current_folder_and_a_note_relative_attachment_folder_are_imported
         super::super::relink::LinkFormat::Relative
     );
     assert_eq!(
-        crate::fileops::new_note_location_sourced(&root),
-        (
-            crate::fileops::NewNoteLocation {
-                location: "current".into(),
-                folder: String::new()
-            },
-            SOURCE
-        )
+        crate::fileops::new_note_location(&root),
+        crate::fileops::NewNoteLocation {
+            location: "current".into(),
+            folder: String::new()
+        }
     );
     assert_eq!(
         crate::attachments::attachment_folder(&root, "Notes"),

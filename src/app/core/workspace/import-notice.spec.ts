@@ -28,6 +28,9 @@ describe("importNotice", () => {
     expect(text).toContain("Warning");
     expect(text).toContain("read-only");
     expect(text).not.toContain("Imported");
+    // The fallback to .obsidian/ has ended (ADR 0007): the hint promises no further reads.
+    expect(text).toContain("Nixe does not read .obsidian/");
+    expect(text).not.toContain("keeps reading");
   });
 
   it("reports both the import and a warning of another file", () => {
