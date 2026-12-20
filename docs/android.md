@@ -21,7 +21,10 @@ vaults. Vault profiles are only listed. A private repository needs a token
 
 ## Views
 
-The drawer and the note bar offer the views as on iOS ([ios.md](ios.md#views)).
+The drawer and the note bar offer the views as on iOS ([ios.md](ios.md#views)). The tab count of the
+note bar opens the tab overview: every open tab with its title and type, a tap shows one, each has a
+close action, and *Close all* closes every tab once its text is written; a tab whose text cannot be
+written stays open ([ios.md](ios.md#tabs), #1667).
 
 ## Sign-in and token
 
@@ -117,7 +120,7 @@ The back button and the back gesture do the first of these that applies:
    clone, a vault being created) stays open, and one with unsaved input asks first. The zoom of a
    diagram is such a dialog;
 2. the drawer is open: it closes;
-3. the note sheet, the sync sheet or the sheet of *Photo to inbox* is open: it closes;
+3. the note sheet, the sync sheet, the tab overview or the sheet of *Photo to inbox* is open: it closes;
 4. the settings show: from a page to the list, from the list out of the settings;
 5. a tab other than a note shows (image, base, book, graph, …): it closes, as with its close button, and
    the tab before it shows (the one after it when others follow);
@@ -221,8 +224,9 @@ The phone does not have these; [Views](#views) says where the other views are.
 
 - No folder picker: vaults live in the app's storage only, and no folder can be added to a workspace.
 - No PDF tab, no app actions and no status bar.
-- No tab bar: the app still keeps up to 50 tabs; at that limit, opening a note or a view closes the
-  tab shown longest ago that has no unsaved text ([state-management.md](frontend/state-management.md), #1622).
+- No tab bar: the tab count of the note bar opens the tab overview ([Views](#views)). The app keeps up
+  to 50 tabs; at that limit, opening a note or a view closes the tab shown longest ago that has no
+  unsaved text ([state-management.md](frontend/state-management.md), #1622).
 - Vault profiles can be listed, not managed.
 - No command line, native menu or single instance ([Desktop-only code](#desktop-only-code)).
 - No guaranteed background sync (see [Sync](#sync)).

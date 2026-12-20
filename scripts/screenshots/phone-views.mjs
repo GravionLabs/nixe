@@ -54,6 +54,22 @@ export const PHONE_VIEWS = [
     },
   },
   {
+    // The tab overview of the phone layout, from the tab count of the note bar (#1667).
+    name: "phone-tab-overview",
+    run: async (page) => {
+      await ready(page);
+      await openFolder(page, "Projects");
+      await openNote(page, "Helix");
+      await openNote(page, "Nixe");
+      await page.locator(".cm-content").waitFor();
+      await narrowToPhone(page);
+      await page.locator("app-note-bar .tabs").click();
+      await page.locator(".tab-overview [hx-list-row]").nth(1).waitFor();
+      // The slide-in of the drawer.
+      await page.waitForTimeout(400);
+    },
+  },
+  {
     // The drawer of the phone layout with its grouped lists and the result of a sync (#1460).
     name: "phone-drawer",
     run: async (page) => {
