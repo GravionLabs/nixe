@@ -5,6 +5,7 @@ import taskLists from "markdown-it-task-lists";
 import * as katexModule from "@vscode/markdown-it-katex";
 import hljs from "highlight.js/lib/common";
 
+import { appDataPlugin } from "./app-attributes";
 import { baseFencePlugin } from "./plugins/base-fence.plugin";
 import { adoMermaidPlugin } from "./plugins/ado-mermaid.plugin";
 import { adoTocPlugin } from "./plugins/ado-toc.plugin";
@@ -75,7 +76,8 @@ export function createMarkdownRenderer(options: RendererOptions): MarkdownIt {
     .use(tagPlugin)
     .use(embedPlugin, { bases: options.bases })
     .use(wikilinkPlugin)
-    .use(sourceLinePlugin);
+    .use(sourceLinePlugin)
+    .use(appDataPlugin);
 
   if (options.bases) {
     md.use(baseFencePlugin);

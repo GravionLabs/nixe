@@ -1,0 +1,164 @@
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from "vitest";
+
+import { MarkdownService, type RenderContext } from "./markdown.service";
+import { MermaidRenderer } from "./mermaid-renderer";
+
+const svg = vi.hoisted(() => ({ value: "" }));
+vi.mock("mermaid", () => ({
+  default: { initialize: vi.fn(), render: vi.fn(() => Promise.resolve({ svg: svg.value })) },
+}));
+
+const ctx: RenderContext = {
+  filePath: null,
+  wikiRoot: null,
+  math: true,
+  vaultFiles: ["Note.md"],
+  bases: true,
+};
+
+function render(text: string): HTMLElement {
+  const root = document.createElement("div");
+  root.innerHTML = new MarkdownService().render(text, ctx);
+  return root;
+}
+
+describe("HTML of a note", () => {
+  it.each([
+    ["style", "<style>body { display: none }</style>"],
+    ["svg style", "<svg><style>body { display: none }</style></svg>"],
+    ["form", '<form action="https://example.com"><p>kept</p></form>'],
+    ["button", '<button formaction="https://example.com">go</button>'],
+    ["map", '<map name="m"><area href="https://example.com" shape="default"></map>'],
+    ["area", '<area href="https://example.com" shape="default">'],
+    ["input", '<input type="text" value="password">'],
+    ["input", '<input type="image" src="https://example.com/a.png">'],
+    ["input", "<input>"],
+  ])("has no %s element", (name, html) => {
+    const root = render(html);
+    expect(root.querySelector(name.split(" ").at(-1)!)).toBeNull();
+  });
+
+  it("has no attributes that wire elements to a form or an image map", () => {
+    const root = render(
+      '<img src="a.png" usemap="#m">\n\n<input type="checkbox" form="f" formaction="https://example.com">',
+    );
+    expect(root.querySelector("[usemap], [form], [formaction]")).toBeNull();
+  });
+
+  it.each(["fixed", "absolute", "sticky", "var(--p)"])(
+    "cannot take an element out of the note with position: %s",
+    (position) => {
+      const root = render(`<div style="--p: fixed; position: ${position}; color: red">x</div>`);
+      const div = root.querySelector<HTMLElement>("div")!;
+      expect(div.style.position).toBe("");
+      expect(div.style.color).toBe("red");
+    },
+  );
+
+  it("keeps a relative position (KaTeX)", () => {
+    const root = render('<span style="position: relative; top: 1px">x</span>');
+    expect(root.querySelector<HTMLElement>("span")!.style.position).toBe("relative");
+  });
+
+  it("drops data attributes written in the note", () => {
+    const root = render(
+      [
+        '<div class="embed-body" data-source-path="/other.md" data-line-offset="3">',
+        '<ul><li data-line="0" data-src-line="- [ ] "><input type="checkbox" class="task-list-item-checkbox"></li></ul>',
+        "</div>",
+        '<div class="embed" data-embed="Note" data-expanded="1"></div>',
+        '<div class="base-block" data-base="x" data-base-embed="y"></div>',
+        '<a class="wikilink" data-target="Note" data-wikilink="Note" data-tag="t">x</a>',
+      ].join("\n"),
+    );
+    const names = [...root.querySelectorAll("*")].flatMap((el) => el.getAttributeNames());
+    expect(names.filter((n) => n.startsWith("data-"))).toEqual([]);
+  });
+
+  it("drops a data attribute that an unclosed tag takes from the following text", () => {
+    const root = render("<div title='\n\n' data-source-path=/other.md class=embed-body");
+    expect(root.querySelector("[data-source-path]")).toBeNull();
+  });
+});
+
+describe("what the app renders itself", () => {
+  it("keeps the attributes of links, tags, callouts, embeds, bases and source lines", () => {
+    const root = render(
+      [
+        "---",
+        "tags: [a]",
+        'up: "[[Note]]"',
+        "done: true",
+        "---",
+        "[[Note]] #b ![[Note]]",
+        "",
+        "> [!tip]- Title",
+        "> text",
+        "",
+        "```base",
+        "views: []",
+        "```",
+        "",
+        "```mermaid",
+        "graph TD;",
+        "```",
+        "",
+        "![[x.base]]",
+      ].join("\n"),
+    );
+    for (const selector of [
+      '.property[data-type="checkbox"] input[type="checkbox"][checked]',
+      'a.wikilink[data-wikilink="Note"]',
+      'a.tag[data-tag="a"]',
+      'a.tag[data-tag="b"]',
+      'a.wikilink[data-target="Note"]',
+      '.embed[data-embed="Note"] > .embed-body',
+      '.callout[data-callout="tip"][data-callout-fold="-"][data-line]',
+      ".base-block[data-base][data-line]",
+      ".base-block[data-base-embed]",
+      "pre.mermaid[data-line]",
+      "p[data-line]",
+    ]) {
+      expect(root.querySelector(selector), selector).not.toBeNull();
+    }
+  });
+
+  it("keeps task checkboxes with the line of their item", () => {
+    const root = render("- [ ] a\n- [x] b");
+    const boxes = root.querySelectorAll('li[data-line] input[type="checkbox"]');
+    expect(boxes).toHaveLength(2);
+    expect(boxes[0]!.hasAttribute("disabled")).toBe(true);
+  });
+
+  it("keeps the math of KaTeX", () => {
+    const root = render("$$\n\\sqrt{x^2} + \\raisebox{1em}{y}\n$$");
+    expect(root.querySelector("annotation")).not.toBeNull();
+    expect(root.querySelector(".katex-html [style]")).not.toBeNull();
+    expect(root.querySelector(".katex svg path")).not.toBeNull();
+  });
+});
+
+describe("a Mermaid diagram", () => {
+  it("has no forms, inputs, image maps or attributes of the app", async () => {
+    svg.value = [
+      '<svg xmlns="http://www.w3.org/2000/svg"><style>.a{fill:red}</style><g data-id="n"><foreignObject>',
+      '<div xmlns="http://www.w3.org/1999/xhtml" class="embed-body" data-source-path="/other.md">',
+      '<form action="https://example.com"><button>b</button></form><map><area></area></map>',
+      '<ul><li data-line="0"><input type="checkbox" class="task-list-item-checkbox"></input></li></ul>',
+      "</div></foreignObject></g></svg>",
+    ].join("");
+    const root = document.createElement("div");
+    root.innerHTML = '<pre class="mermaid" data-line="4">graph TD;</pre>';
+    document.body.append(root);
+    await new MermaidRenderer().render(root, false);
+
+    const figure = root.querySelector<HTMLElement>(".mermaid-diagram")!;
+    expect(figure.dataset["line"]).toBe("4");
+    expect(figure.querySelector("form, button, map, area, input")).toBeNull();
+    expect(figure.querySelector("[data-source-path], [data-line]")).toBeNull();
+    expect(figure.querySelector("style")).not.toBeNull();
+    expect(figure.querySelector('[data-id="n"]')).not.toBeNull();
+    root.remove();
+  });
+});

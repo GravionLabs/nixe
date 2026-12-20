@@ -30,7 +30,8 @@
         "img-src": "'self' asset: http://asset.localhost https: data: blob:",
         "font-src": "'self' data:",
         "frame-src": "blob:",
-        "connect-src": "'self' ipc: http://ipc.localhost"
+        "connect-src": "'self' ipc: http://ipc.localhost",
+        "form-action": "'none'"
       },
       "dangerousDisableAssetCspModification": ["style-src"],
       "devCsp": null,

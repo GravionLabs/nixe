@@ -84,6 +84,7 @@ mod menu;
 mod moment;
 #[cfg(desktop)]
 mod native_host;
+mod navigation;
 mod pdf;
 #[cfg(desktop)]
 mod pdf_print;
@@ -269,6 +270,7 @@ pub fn run() {
     }
 
     builder = builder
+        .plugin(navigation::plugin())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())

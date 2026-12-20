@@ -56,8 +56,8 @@ fn connect_src_allows_the_app_itself_for_pdfjs() {
     );
 }
 
-/// The CSP widened by `frame-src blob:` (#485) and `connect-src 'self'` (#832) only: every other
-/// directive is as before.
+/// The CSP widened by `frame-src blob:` (#485) and `connect-src 'self'` (#832) only, and narrowed
+/// by `form-action 'none'` (`default-src` does not cover forms): every other directive is as before.
 #[test]
 fn csp_directives_are_unchanged_besides_frame_src_and_connect_src() {
     let config = config();
@@ -71,7 +71,8 @@ fn csp_directives_are_unchanged_besides_frame_src_and_connect_src() {
         "img-src": "'self' asset: http://asset.localhost https: data: blob:",
         "font-src": "'self' data:",
         "frame-src": "blob:",
-        "connect-src": "'self' ipc: http://ipc.localhost"
+        "connect-src": "'self' ipc: http://ipc.localhost",
+        "form-action": "'none'"
     });
     assert_eq!(&serde_json::Value::Object(csp.clone()), &expected);
 }
